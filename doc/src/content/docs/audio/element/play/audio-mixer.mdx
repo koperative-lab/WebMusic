@@ -108,7 +108,7 @@ document.querySelector<AudioMixerElement>('audio-mixer')!.members = [
 | `loading` / `.loading` | boolean attribute / property | Caller-owned asynchronous preparation, default `false`; the property reflects the attribute. Clearing it returns to ready or source waiting without replacing data or stopping playback. |
 | `master-volume` | attribute | Master fader level, applied live. |
 | `autoplay` | attribute | Start the ensemble on mount. Browsers still gate audio until the user interacts. |
-| `solo` | attribute | Id of the member to solo, applied live. Solo is exclusive across strips. Absent, bare or `true` solos nothing; `false` (or `0`, `no`, `off`) removes the solo toggles — the words `<score-rack-control>` reads (DEC-153). |
+| `solo` | attribute | Id of the member to solo, applied live. Solo is exclusive across strips. Absent, bare or `true` solos nothing; `false` (or `0`, `no`, `off`) removes the solo toggles — the words `<score-rack-control>` reads (DEC-161). |
 | `master` | attribute | Show the master strip. Absent means shown; `master="false"` leaves the channel strips alone. |
 | `mute` | attribute | Show per-channel mute toggles; `mute="false"` removes them. |
 | `.mixer` | property | An existing (shared) `AudioMixer` to drive — never disposed by the element. |

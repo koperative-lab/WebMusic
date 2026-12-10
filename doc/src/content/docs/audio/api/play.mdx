@@ -3,7 +3,7 @@ title: '@webmusic/audio/play'
 description: Audio playback — the dual-engine AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain and offline render.
 ---
 
-`@webmusic/audio/play` is the **playback** capability for Audio. Its root renders clips and edited sequences offline and formats transport time; `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-164).
+`@webmusic/audio/play` is the **playback** capability for Audio. Its root renders clips and edited sequences offline and formats transport time; `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
 
 This page covers the **programmatic API**. For the drop-in custom elements (`<audio-player>` and friends) with live demos, see **[Component › Play](/audio/element/#play)**, and the **[Audio setup](/audio/)** guide for a first end-to-end example. The custom elements live on the `@webmusic/audio/play/element` subpath so this main entry tree-shakes free of DOM code.
 
@@ -139,7 +139,7 @@ decoding, WAV and the decode worker are [`@webmusic/audio/io`](/audio/api/io/)'s
 | `renderClipWithEffect` | Export | Offline-render a clip through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `renderAudioDocument`, `AudioDocumentHolder` | Export | [An edited document's current sound → a new clip](#shared-buffers-and-buffer-modules). |
-| `formatTime`, `parseLoopAttr` | Stateless helpers | Transport-time formatting and `loop` attribute parsing, as Score's `formatTime` writes time; the API's alone, not repeated by the element entry (DEC-165). |
+| `formatTime`, `parseLoopAttr` | Stateless helpers | Transport-time formatting and `loop` attribute parsing, as Score's `formatTime` writes time; the API's alone, not repeated by the element entry (DEC-173). |
 | `PlayerLike`, `PlaybackEngine`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | Types | Structural player, engine and injected media-host contracts; see [Headless Play](/audio/headless/#play). |
 | `AudioPlayerOptions`, `AudioPlayerEvents`, `AudioPlayerSourceDetail`, `AudioPlayerTransport` | Types | Stable player controls/source observation; sequence chunk budget/read size and explicit borrowed transport capabilities. Core owns the document/binding/result/source snapshot types. |
 | `AudioClipPlayerOptions`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind` | Types | Player option / event / engine and [scratch-session](/audio/headless/play/audio-clip-player/#scratch-sessions) shapes. |
@@ -155,7 +155,7 @@ and effect builders are documented under [Headless Play](/audio/headless/#play).
 ## Browser transport drivers
 
 `@webmusic/audio/play/drivers` maps continuous browser input onto a player, as
-`@webmusic/score/play/drivers` does for a score (DEC-165). The functions are
+`@webmusic/score/play/drivers` does for a score (DEC-173). The functions are
 Kernel's (`@webmusic/kernel/drivers`) and the same in both families: a
 `PlaybackTransport` reads `seconds`, `duration` and `playing` and takes
 `scrub`, `seekFraction`, `setRate`, `play` and `pause`, which `AudioPlayer`
@@ -251,10 +251,10 @@ refused one leaves its module unresolved with the reason.
 `renderAudioDocument(document)` renders an audio document's current sound —
 an `AudioClipEditor`, or anything whose `getSnapshot()` gives its `content` and
 `assets` — to a new clip, so an edit made in
-[`<audio-clip>`](/audio/element/view/audio-clip/) can be written back (DEC-164):
+[`<audio-clip>`](/audio/element/view/audio-clip/) can be written back (DEC-172):
 
 A buffer becomes a clip through I/O's `clipFromAudioBuffer`, the synchronous
-form of `loadClip(buffer)` (DEC-165):
+form of `loadClip(buffer)` (DEC-173):
 
 ```ts
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -273,7 +273,7 @@ buffers.set('arabesque', (await renderAudioDocument(editor)).toAudioBuffer(conte
 
 `<audio-panel>` (DEC-108) draws the parameters of a module and of each insert on
 its chain; `@webmusic/audio/play/headless` gives the same groups to code. Kernel
-owns these functions since DEC-152 — `@webmusic/kernel/module` exports them, and
+owns these functions since DEC-160 — `@webmusic/kernel/module` exports them, and
 this entry re-exports them — so Score's Synth Panel groups its effects the same
 way.
 `parameterGroupsOf(module, fallbackLabel = 'Track')` returns the module's own

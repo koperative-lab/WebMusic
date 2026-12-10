@@ -52,7 +52,7 @@ Defaults are neutral greys. Each value is a fallback behind a public token, and
 
 These roles, with the geometry and type tokens below, are the theme
 vocabulary (DEC-088): `THEME_TOKENS` in `@webmusic/ui` lists them for
-editors, and `@webmusic/bridge/component/element` passes the list on (DEC-094, DEC-166). A part's own token always falls back to one of them before
+editors, and `@webmusic/bridge/component/element` passes the list on (DEC-094, DEC-174). A part's own token always falls back to one of them before
 its literal, so setting the roles on a component, or on an app's root,
 restyles every display part at once. A colour that is meaning in itself — a
 piano's black keys, a loop region, a spectral map — keeps its own token and

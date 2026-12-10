@@ -16,7 +16,7 @@ import {
 /** Attributes as an element would read them. */
 const attributes = (values: Record<string, string>) => (name: string): string | null => values[name] ?? null;
 
-/** What each type exposes to a panel, in order (DEC-150). */
+/** What each type exposes to a panel, in order (DEC-158). */
 const PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   gain: ['gain'],
   panner: ['pan'],
@@ -31,7 +31,7 @@ const PARAMETERS: Readonly<Record<string, readonly string[]>> = {
   bitcrusher: ['wet', 'dry'],
 };
 
-describe('the effects both families insert (DEC-150)', () => {
+describe('the effects both families insert (DEC-158)', () => {
   it('offers eleven types, each building the parameters it describes, every one with a unit and a sweep', () => {
     expect([...EFFECT_TYPES]).toEqual(Object.keys(PARAMETERS));
     for (const type of EFFECT_TYPES) {

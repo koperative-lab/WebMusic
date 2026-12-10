@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// The pitch drawing (DEC-161): the package core's frame tracker that Analyze's
+// The pitch drawing (DEC-169): the package core's frame tracker that Analyze's
 // trackPitch and View share, the contour a clip yields and the range fitted to
 // it, the time-axis renderer, and the live projection's pitch column.
 

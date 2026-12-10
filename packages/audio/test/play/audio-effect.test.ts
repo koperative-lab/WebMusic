@@ -50,7 +50,7 @@ afterEach(async () => {
 });
 
 describe('Audio effect declarations', () => {
-  it('declares every effect Score does, each a live insert titled by its type, with the parameters a panel turns (DEC-150)', () => {
+  it('declares every effect Score does, each a live insert titled by its type, with the parameters a panel turns (DEC-158)', () => {
     expect(AUDIO_EFFECT_TYPES).toBe(EFFECT_TYPES);
     expect(AUDIO_EFFECT_TYPES).toHaveLength(11);
     const context = new FakeAudioContext().native;

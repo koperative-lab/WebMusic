@@ -101,10 +101,10 @@ export * from '../../core/editing';
 export * from '../../core/audio-position-map';
 export * from '../../core/sequence';
 
-// ---- Whether a player's position reads on a document (DEC-165), as Score's ----
+// ---- Whether a player's position reads on a document (DEC-173), as Score's ----
 export {audioDocumentPlaybackCompatible} from '../core/document-playback';
 
-// ---- Stateless reductions of a clip or a frame (DEC-164) ----
+// ---- Stateless reductions of a clip or a frame (DEC-172) ----
 // What the Headless view models, the live view and <audio-view> compute from,
 // exposed as data functions as Score's view layouts are.
 export {computeClipPeaks, peaksDuration} from '../core/peaks';

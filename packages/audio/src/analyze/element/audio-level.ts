@@ -27,7 +27,7 @@ function toDbfs(linear: number): number {
 
 /**
  * Sampled dynamics over a borrowed audio graph, drawn as a timeline or a
- * readout (DEC-158). It has no control of its own: a page sets `frozen`,
+ * readout (DEC-166). It has no control of its own: a page sets `frozen`,
  * `threshold-dbfs` and `resetHold()` from its own controls.
  */
 export class AudioLevelAnalyzerElement extends AudioAnalyzeDisplayElement<LevelDisplayState> {

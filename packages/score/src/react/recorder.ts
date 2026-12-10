@@ -22,7 +22,7 @@ export interface UseScoreRecorderResult {
 
 /**
  * Capture played notes into a Score, as `useAudioRecorder` captures the
- * microphone into a clip (DEC-165). Feed `input` from a keyboard, a
+ * microphone into a clip (DEC-173). Feed `input` from a keyboard, a
  * `<score-note-input>` or Web MIDI; `stop` notates the take with `bpm`
  * (default 120) and `quantize` (a fraction of a quarter, default 0.25).
  */

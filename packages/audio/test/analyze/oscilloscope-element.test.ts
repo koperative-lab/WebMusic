@@ -88,7 +88,7 @@ describe('selectOscilloscopeTrace', () => {
 });
 
 describe('<audio-oscilloscope>', () => {
-  it('borrows the playing graph, draws a triggered window, takes its timebase, trigger and freeze from code and reads the window (DEC-158)', () => {
+  it('borrows the playing graph, draws a triggered window, takes its timebase, trigger and freeze from code and reads the window (DEC-166)', () => {
     const tap = analyser();
     const owner = player(tap);
     const scope = panel();

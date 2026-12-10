@@ -1,5 +1,5 @@
 // ============================================================================
-// @webmusic/audio/analyze/render — the painters of <audio-meter> (DEC-159).
+// @webmusic/audio/analyze/render — the painters of <audio-meter> (DEC-167).
 //
 // Each draws one snapshot of the Headless `AudioMeterDisplay` into a canvas
 // the caller owns, with a palette of resolved colours. `<audio-meter>`

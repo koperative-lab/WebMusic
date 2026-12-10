@@ -403,7 +403,7 @@ async function checkCombinedAudioGlobals() {
         const sourcePath = path.join(directory, entry);
         runInNewContext(await readFile(sourcePath, 'utf8'), sandbox, {filename: sourcePath});
       }
-      // <audio-meter> is Analyze's alone (DEC-164): the View bundle neither
+      // <audio-meter> is Analyze's alone (DEC-172): the View bundle neither
       // registers nor exposes it, and either order registers each tag once.
       const registered = defined.get('audio-meter');
       const globals = expectedBrowserGlobals['@webmusic/audio'];
@@ -427,7 +427,7 @@ async function checkCombinedAudioGlobals() {
   }
 }
 
-// Score's three bundles on one page (DEC-165): in any order each registers its
+// Score's three bundles on one page (DEC-173): in any order each registers its
 // own tags once, and none redefines another's.
 async function checkCombinedScoreGlobals() {
   const directory = path.join(packagesRoot, 'score');

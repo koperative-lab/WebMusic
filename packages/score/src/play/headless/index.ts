@@ -209,7 +209,7 @@ export {ScorePlayerModule, type ScorePlayerModuleOptions} from './score-module';
 export {ScoreRackModule, type ScoreRackModuleChannel} from './score-rack-module';
 
 // Offline rendering, WAV encoding and every other stateless function are the
-// API's (`@webmusic/score/play`, DEC-164, DEC-165): tap tempo, LFO waves, the
+// API's (`@webmusic/score/play`, DEC-172, DEC-173): tap tempo, LFO waves, the
 // equalizer's scales, MIDI bytes, sample-zone choice and recording to a Score.
 import type {PlayerLikeKernelContract} from './playerlike-contract';
 

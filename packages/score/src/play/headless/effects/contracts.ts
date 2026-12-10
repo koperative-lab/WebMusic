@@ -23,7 +23,7 @@ export interface EffectRecipe {
   build(context: BaseAudioContext): EffectNode;
 }
 
-/** The options of the insert effects, which are Kernel's recipes (DEC-150), under their Score names. */
+/** The options of the insert effects, which are Kernel's recipes (DEC-158), under their Score names. */
 export type DelayOptions = DelayEffectOptions;
 export type FilterOptions = FilterEffectOptions;
 export type DistortionOptions = DistortionEffectOptions;

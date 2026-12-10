@@ -1,4 +1,4 @@
-// createAudioView (DEC-164): the code-only view behind <audio-view>, as
+// createAudioView (DEC-172): the code-only view behind <audio-view>, as
 // createScoreView is behind <score-view> — its type, its clip, the data each
 // type draws and a timeline over the clip's duration.
 

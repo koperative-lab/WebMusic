@@ -277,7 +277,7 @@ useScorePlayer must be used inside ScoreProvider
 useScoreCursor must be used inside ScoreProvider
 ```
 
-Two hooks need no provider, as Audio's React entry has them (DEC-165).
+Two hooks need no provider, as Audio's React entry has them (DEC-173).
 `useScoreFromUrl(src, options?)` loads through `loadScoreFromUrl`, cancelling a
 superseded request, and returns `{score, loading, error}`; give its `score` to
 a provider. `useScoreRecorder(options?)` captures played notes into a `Score`:

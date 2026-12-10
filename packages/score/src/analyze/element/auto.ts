@@ -15,7 +15,7 @@
 // IIFE. It has no ESM/CommonJS exports; use `@webmusic/score/analyze/auto` for
 // a module import. Need custom tags or tree-shaking? Skip this entry and import
 // the individual `define*` functions from `@webmusic/score/analyze/element`
-// (DEC-165).
+// (DEC-173).
 // ============================================================================
 
 import {defineAllScoreAnalyzeElements} from './index';

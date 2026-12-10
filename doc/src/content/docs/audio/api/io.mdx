@@ -6,7 +6,7 @@ description: Audio I/O — load and decode WAV, MP3, FLAC, Ogg, Opus and AAC int
 `@webmusic/audio/io` is the audio-file boundary for Audio, as
 [`@webmusic/score/io`](/score/api/io/) is Score's: it turns bytes, Blobs,
 Files, URLs and `AudioBuffer`s into immutable `AudioClip`s and writes a clip
-back as WAV bytes (DEC-164). Every capability that reads a file — Play, View,
+back as WAV bytes (DEC-172). Every capability that reads a file — Play, View,
 Analyze — reads it here.
 
 These are data functions, not modules: a loaded `AudioClip` is what an
@@ -75,7 +75,7 @@ const { sampleRate, channelData } = await decodeAudio(bytes, { context: ctx });
 ### Failures and their types
 
 A load fails with a typed error carrying a stable `code`, as Score's I/O does
-(DEC-165); an invalid option stays a `TypeError` or `RangeError`, the caller's
+(DEC-173); an invalid option stays a `TypeError` or `RangeError`, the caller's
 mistake rather than the input's.
 
 | Error | `code` | When |

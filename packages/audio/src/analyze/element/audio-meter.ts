@@ -1,13 +1,13 @@
 // ============================================================================
-// <audio-meter> — one compact live monitor, eight display types (DEC-156,
-// DEC-159).
+// <audio-meter> — one compact live monitor, eight display types (DEC-164,
+// DEC-167).
 //
 // AudioMeterController owns or borrows Web Audio resources. AudioMeterDisplay
 // reduces its windows into one snapshot per frame. @webmusic/ui's canvas stage
 // owns the surface and frame scheduling; the render painters draw the
 // snapshot with a palette resolved from this element's CSS tokens. The frame,
 // its box and its palette are the UI Kit's display frame, the one the four
-// Analyze tools and Score's Analyze Elements draw in (DEC-160). This element
+// Analyze tools and Score's Analyze Elements draw in (DEC-168). This element
 // is the small, inheritable browser composition boundary between them.
 //
 // Attributes: input port type theme size width height mode bands aria-label
@@ -16,8 +16,8 @@
 // Tokens: --wm-audio-meter-* (the display frame's), then the shared roles.
 // A spectrum, a waveform or a trigger is an Analyze tool's: <audio-spectrum>,
 // <audio-oscilloscope>, <audio-level> and <audio-transient> have no display
-// here (DEC-157), nor a scrolling waveform or spectrogram, which is
-// <audio-live>'s (DEC-159).
+// here (DEC-165), nor a scrolling waveform or spectrogram, which is
+// <audio-live>'s (DEC-167).
 // ============================================================================
 
 import {
@@ -344,7 +344,7 @@ export class AudioMeterElement extends WebMusicElement {
 
   /**
    * `type` wins; a legacy `mode` maps level to the VU dial and spectrum to the
-   * band levels, the meter's one spectral display since DEC-157.
+   * band levels, the meter's one spectral display since DEC-165.
    */
   protected get meterType(): AudioMeterDisplayType {
     const type = this.getAttribute('type');

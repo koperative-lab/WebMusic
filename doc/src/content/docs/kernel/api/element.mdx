@@ -35,9 +35,9 @@ readers, and `defineOnce` idempotent registration. `playerControlsAttr`,
 (`auto`/`show`/`hide`, a false word meaning `hide`), `time-control`
 (`full` by default, `simple`, `off`) and `volume-control` (`off` by default,
 `fader`, `knob`), so `<score-player>` and `<audio-player>` take the same words
-(DEC-151); an unknown word reads as the default. `mixerSoloAttr` reads a
+(DEC-159); an unknown word reads as the default. `mixerSoloAttr` reads a
 mixing desk's `solo` as `<score-rack-control>` and `<audio-mixer>` both take it
-(DEC-153): `{shown, channel}`, where absent, bare or `true` draws the solo
+(DEC-161): `{shown, channel}`, where absent, bare or `true` draws the solo
 toggles, a false word removes them and any other value names the channel. Importing this entry
 registers nothing and is SSR-safe; subclassing works in Node.
 Browser-only [`observeElementTarget`](/kernel/api/session/#element-target-discovery) and
@@ -160,7 +160,7 @@ Every value and type `@webmusic/kernel/element` exports, from its barrel, with t
 | `getModuleContextState` | function | Whether a context reaches `host` now: `ready` with one, `pending` under a provider that has none yet, `missing` under no provider. |
 | `hasModuleContextBoundary` | function | True when `host` sits under a provider, or under a custom element not yet defined inside one, whether or not it lends a context yet. |
 | `HTMLElementBase` | class | `HTMLElement` in a browser and an empty class elsewhere: the base every package Element extends, so its module imports in Node, workers and SSR. [Headless page](/kernel/headless/web-music-element/) |
-| `mixerSoloAttr` | function | Read a mixing desk's `solo` attribute as both families' desks read it (DEC-153): absent, bare or `true` draws the solo toggles and solos nothing; a false word (`false` / `0` / `no` / `off`) removes them; any other value names the channel to solo. |
+| `mixerSoloAttr` | function | Read a mixing desk's `solo` attribute as both families' desks read it (DEC-161): absent, bare or `true` draws the solo toggles and solos nothing; a false word (`false` / `0` / `no` / `off`) removes them; any other value names the channel to solo. |
 | `moduleOwner` | function | The Element that exposes `module` (DEC-094), through any source relays it stands behind: the one that announced it with `notifyModuleChange`, as long as that Element still exposes it. |
 | `notifyModuleChange` | function | Tell the companions that follow `host` that its `.module` changed, and remember `host` as that module's owner. |
 | `notifyModuleContext` | function | Tell the observers below `host` that the context it provides changed, so they read it again. |
@@ -172,13 +172,13 @@ Every value and type `@webmusic/kernel/element` exports, from its barrel, with t
 | `observeModuleContext` | function | Discovery is synchronous; observations re-evaluate after provider changes, upgrades and layout moves. |
 | `observeModuleInput` | function | Resolve the module an Element consumes — explicit object, then the `input` selector, then the nearest provider's target — and the named port of one family on it. |
 | `observeModuleTarget` | function | Observe an explicit same-root selector's .module and its public capability invalidations. |
-| `playerControlsAttr` | function | Read a player's `controls` attribute as both families' players read it (DEC-151): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`); anything else — absent, bare, `auto`, `true` — is `auto`. |
+| `playerControlsAttr` | function | Read a player's `controls` attribute as both families' players read it (DEC-159): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`); anything else — absent, bare, `auto`, `true` — is `auto`. |
 | `provideModuleContext` | function | Provide a pending boundary until read() returns a context. |
 | `requestModuleContext` | function | The context the nearest provider above `host` lends now, read once; `undefined` while it is pending or when there is none. |
-| `timeControlAttr` | function | Read a player's `time-control` attribute (DEC-151): `off`, `simple` or `full`. |
+| `timeControlAttr` | function | Read a player's `time-control` attribute (DEC-159): `off`, `simple` or `full`. |
 | `upgradeProperties` | function | `upgradeProperty` for several properties at once. |
 | `upgradeProperty` | function | Classic "lazy properties" upgrade fix: if a property was assigned on the instance BEFORE the element was upgraded (e.g. `el.score = s` ran before `customElements.define`), the plain own property shadows the class accessor. |
-| `volumeControlAttr` | function | Read a player's `volume-control` attribute (DEC-151): `off`, `fader` or `knob`. |
+| `volumeControlAttr` | function | Read a player's `volume-control` attribute (DEC-159): `off`, `fader` or `knob`. |
 | `WebMusicElement` | class | Minimal lifecycle base for WebMusic custom elements. [Headless page](/kernel/headless/web-music-element/) |
 
 ### Types
@@ -193,11 +193,11 @@ Every value and type `@webmusic/kernel/element` exports, from its barrel, with t
 | `ElementSourceResolution` | type | What `observeElementSource` resolved: its state and, when ready, the source and the element it came from, or the error. |
 | `ElementSourceState` | type | A selected element may exist before its non-reflected source is available. |
 | `ElementTargetState` | type | What an element's target resolved to: `ready`, `missing`, `invalid` or `ambiguous`. |
-| `MixerSolo` | type | What a mixing desk's `solo` attribute says (DEC-153): whether its solo toggles are drawn, and which channel it solos. |
+| `MixerSolo` | type | What a mixing desk's `solo` attribute says (DEC-161): whether its solo toggles are drawn, and which channel it solos. |
 | `ModuleContextState` | type | Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. |
 | `ModuleInputState` | type | What an input-observing Element currently borrows. |
 | `ObserveCompanionInputOptions` | type | Options of `observeCompanionInput`: the capability a provider lends companions, an explicit binding, and the schema the follower accepts. |
 | `ObserveModuleInputOptions` | type | Options of `observeModuleInput`: the port family and direction, the port's name, an explicit module binding, and the host's generation guard. |
-| `PlayerControls` | type | Whether a player shows its transport (DEC-151): `auto` lets the player decide — shown alone, hidden as an inherited leaf of another player's Session — and `show` and `hide` decide for it. |
+| `PlayerControls` | type | Whether a player shows its transport (DEC-159): `auto` lets the player decide — shown alone, hidden as an inherited leaf of another player's Session — and `show` and `hide` decide for it. |
 | `PlayerTimeControl` | type | How much of the clock a player's transport shows: none, the elapsed time (`0:12`), or `0:12 / 3:40`. |
 | `PlayerVolumeControl` | type | The volume control a player's transport carries: none, a horizontal fader, or a rotary knob. |

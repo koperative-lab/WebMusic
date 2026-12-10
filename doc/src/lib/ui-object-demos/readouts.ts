@@ -138,7 +138,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       emit(pulses);
     },
   }, {fitToWidth: true, keyName});
-  // The notes sounding now as the score writes them, on a grand staff: what `<score-pitch type="staff">` engraves (DEC-149).
+  // The notes sounding now as the score writes them, on a grand staff: what `<score-pitch type="staff">` engraves (DEC-157).
   const staff = mountStaff(staffHost, {
     snapshot: (): StaffState => ({
       marks: writtenStaffMarks(material.written.filter((note) => note.start <= now && now < note.end), 'grand'),

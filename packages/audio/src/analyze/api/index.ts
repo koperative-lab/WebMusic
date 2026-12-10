@@ -55,9 +55,9 @@ export type {
 
 // The analysis worker's client is Headless (`/analyze/headless` and
 // `/analyze/worker-client`), its message shapes `/analyze/worker-protocol`'s
-// (DEC-164).
+// (DEC-172).
 
-// ---- Meter arithmetic (DEC-164): what `<audio-meter>`'s displays reduce a window to ----
+// ---- Meter arithmetic (DEC-172): what `<audio-meter>`'s displays reduce a window to ----
 export {
   AUDIO_METER_DISPLAY_TYPES,
   PPM_MARKS,

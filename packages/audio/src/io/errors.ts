@@ -1,4 +1,4 @@
-// Typed failures of Audio's I/O (DEC-165), as Score's I/O has them: a load
+// Typed failures of Audio's I/O (DEC-173), as Score's I/O has them: a load
 // cancelled or timed out, an input over its byte limit and decoded audio over
 // its size limits. Each carries a stable `code`; invalid options stay
 // `TypeError` / `RangeError`, a caller's mistake rather than the input's.

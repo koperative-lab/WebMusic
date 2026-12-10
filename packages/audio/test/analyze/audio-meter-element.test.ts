@@ -140,7 +140,7 @@ describe('<audio-meter> shared UI composition', () => {
 
     const stage = element.shadowRoot?.querySelector('.wrap');
     expect(stage).not.toBeNull();
-    // The stage part is named after the tag, as the Analyze tools' are (DEC-160).
+    // The stage part is named after the tag, as the Analyze tools' are (DEC-168).
     expect(stage?.getAttribute('part')).toContain('audio-meter-stage');
     expect(stage?.getAttribute('role')).toBe('img');
     expect(element.shadowRoot?.querySelector('canvas')).not.toBeNull();
@@ -209,7 +209,7 @@ describe('<audio-meter> shared UI composition', () => {
   });
 });
 
-describe('<audio-meter> display frame (DEC-160)', () => {
+describe('<audio-meter> display frame (DEC-168)', () => {
   /**
    * The element's own style node: the UI Kit's display frame, with the outer
    * surface, the frame height and the token probe the painters read. It never
@@ -268,7 +268,7 @@ describe('<audio-meter> display frame (DEC-160)', () => {
     expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('var(--wm-surface-md, 144px)');
     expect(frame.style.getPropertyValue('--wui-display-height')).toBe('');
     element.setAttribute('type', 'stereometer');
-    // A wide stereometer fills its frame with the stereo field beside the diamond (DEC-156).
+    // A wide stereometer fills its frame with the stereo field beside the diamond (DEC-164).
     expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('2.6');
     const bridge = bridges(element)[0]?.textContent ?? '';
     expect(bridge).toContain('aspect-ratio:var(--wui-display-aspect,3)');
@@ -278,7 +278,7 @@ describe('<audio-meter> display frame (DEC-160)', () => {
   });
 });
 
-describe('<audio-meter> freeze and hold (DEC-160)', () => {
+describe('<audio-meter> freeze and hold (DEC-168)', () => {
   it('paints its last reading while frozen and reads nothing, and a new source thaws it', () => {
     stubFrames();
     const fixture = ownedContext(0.5);
@@ -353,7 +353,7 @@ describe('<audio-meter> sizing', () => {
     expect(frame.style.getPropertyValue('--wui-display-height')).toBe('96px');
     expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('96px');
     // A fixed height is the frame's however small: the 3rem floor gives way,
-    // as in every display frame (DEC-159, DEC-160).
+    // as in every display frame (DEC-167, DEC-168).
     expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
     element.height = undefined;
     expect(element.hasAttribute('height')).toBe(false);
@@ -497,7 +497,7 @@ describe('<audio-meter> display types', () => {
   it('maps a legacy mode onto a type until type is set, and reflects type and theme properties', () => {
     stubFrames();
     const element = document.createElement('test-audio-meter') as AudioMeterElement;
-    // The legacy spectrum mode draws the band levels, the meter's one spectral display (DEC-157).
+    // The legacy spectrum mode draws the band levels, the meter's one spectral display (DEC-165).
     element.setAttribute('mode', 'spectrum');
     element.context = ownedContext().context;
     document.body.append(element);
@@ -510,8 +510,8 @@ describe('<audio-meter> display types', () => {
     expect(element.type).toBe('tuner');
     element.setAttribute('type', 'bogus');
     expect(element.type).toBe('vu');
-    // The displays an Analyze tool owns are no meter type (DEC-157), nor the
-    // scrolling histories <audio-live> draws (DEC-159): they read as an unknown word.
+    // The displays an Analyze tool owns are no meter type (DEC-165), nor the
+    // scrolling histories <audio-live> draws (DEC-167): they read as an unknown word.
     for (const retired of ['spectrum', 'oscilloscope', 'waveform', 'spectrogram']) {
       element.setAttribute('type', retired);
       expect(element.type, retired).toBe('vu');

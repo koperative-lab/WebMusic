@@ -1,4 +1,4 @@
-// Audio I/O is its own entry (DEC-164): loading, decoding and WAV live at
+// Audio I/O is its own entry (DEC-172): loading, decoding and WAV live at
 // `@webmusic/audio/io`, the decode worker at `/io/worker-*`, and Play keeps
 // playback and offline render. createAudioPlayerFromUrl loads through I/O.
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -15,7 +15,7 @@ import {createAudioPlayerFromUrl} from '../../src/play/headless';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('Audio entries after DEC-164', () => {
+describe('Audio entries after DEC-172', () => {
   it('reads and writes audio at io, and plays at play', () => {
     for (const name of ['loadClip', 'loadClipFromUrl', 'detectAudioFormat', 'formatFromExtension', 'decodeAudio', 'decodeAudioChunked',
       'parseWav', 'serializeWav', 'clipToWav', 'clipToBlob', 'DEFAULT_MAX_INPUT_BYTES']) {

@@ -1,6 +1,6 @@
 // ============================================================================
 // <score-live> — the notes heard in the last seconds, scrolling as they are
-// played (DEC-162). Score's counterpart of <audio-live>.
+// played (DEC-170). Score's counterpart of <audio-live>.
 //
 // <score-view> draws a score that already exists, ahead of and behind its
 // playhead; this draws what has sounded, as it sounds: a note appears when it

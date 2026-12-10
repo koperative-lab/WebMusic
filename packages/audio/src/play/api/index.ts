@@ -2,7 +2,7 @@
 // @webmusic/audio/play/api — the stateless programming API of playback:
 // offline render and transport helpers. Pure data in / data out — no DOM, no
 // audio-engine state. Reading and writing audio is `@webmusic/audio/io`'s
-// (DEC-164).
+// (DEC-172).
 //
 // The stateful and visual layers live in the companion subpaths:
 //   @webmusic/audio/play/headless   — runtime objects (players, mixer, recorder,

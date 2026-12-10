@@ -1,4 +1,4 @@
-// What an Audio entry holds (DEC-164, DEC-165), as Score's: stateless functions
+// What an Audio entry holds (DEC-172, DEC-173), as Score's: stateless functions
 // are the API's, objects are Headless, and an Element entry repeats no API
 // function.
 import {describe, expect, it} from 'vitest';
@@ -19,7 +19,7 @@ const FACTORY = /^(create|load|bind|play|get|record|watch|configure)[A-Z]/;
  * Functions Headless keeps although their names do not say so: the effect
  * recipes and their composition make objects that build audio graphs, the
  * shared buffers of a context are a registry, and Kernel's parameter groups are
- * re-exported for `<audio-panel>` (DEC-152).
+ * re-exported for `<audio-panel>` (DEC-160).
  */
 const HEADLESS_FUNCTIONS = new Set([
   'gain', 'filter', 'delay', 'compressor', 'reverb', 'panner', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher',
@@ -32,7 +32,7 @@ function strayFunctions(entry: Record<string, unknown>): string[] {
     .map(([name]) => name);
 }
 
-describe('Audio API and Headless after DEC-165', () => {
+describe('Audio API and Headless after DEC-173', () => {
   it('keeps every stateless function out of the Headless entries', () => {
     expect(strayFunctions(playHeadless)).toEqual([]);
     expect(strayFunctions(viewHeadless)).toEqual([]);

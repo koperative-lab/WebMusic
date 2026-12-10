@@ -328,7 +328,7 @@ export interface ProjectModuleInstance {
  * plugin, instead of failing; any other error still fails the restore.
  */
 export class ProjectModuleUnavailableError extends Error {
-  /** Stable across releases, as the families' error codes are (DEC-166). */
+  /** Stable across releases, as the families' error codes are (DEC-174). */
   readonly code = 'kernel-project-module-unavailable';
   /** The underlying failure, when there is one. */
   readonly cause?: unknown;

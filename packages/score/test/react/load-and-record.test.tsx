@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Score's React entry loads and records as Audio's does (DEC-165):
+// Score's React entry loads and records as Audio's does (DEC-173):
 // useScoreFromUrl pairs with useClipFromUrl, useScoreRecorder with
 // useAudioRecorder.
 import {act, cleanup, renderHook} from '@testing-library/react';

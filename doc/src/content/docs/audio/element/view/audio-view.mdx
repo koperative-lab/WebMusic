@@ -11,7 +11,7 @@ import MultibandWaveformDemo from '../../../../../components/MultibandWaveformDe
 
 <AudioViewDemo />
 
-`<audio-view>` is the Audio **projection stage** — one element that draws a recording along its time axis onto a canvas and follows a player. Its three drawings, `waveform`, `spectrogram` and `pitch`, are the *same* tag with a different `type` attribute (and the matching data property); use the type switch above the demo to see each one. Switching `type` at runtime disposes the old visualizer and re-renders; unknown values fall back to `waveform`. What sounds at this instant is a measurement, so a live level belongs to Analyze's [`<audio-meter>`](/audio/element/analyze/audio-meter/), and a live signal scrolling past to [`<audio-live>`](/audio/element/view/audio-live/) (DEC-161). The former `meter` type is retired: `type="meter"` now draws the waveform.
+`<audio-view>` is the Audio **projection stage** — one element that draws a recording along its time axis onto a canvas and follows a player. Its three drawings, `waveform`, `spectrogram` and `pitch`, are the *same* tag with a different `type` attribute (and the matching data property); use the type switch above the demo to see each one. Switching `type` at runtime disposes the old visualizer and re-renders; unknown values fall back to `waveform`. What sounds at this instant is a measurement, so a live level belongs to Analyze's [`<audio-meter>`](/audio/element/analyze/audio-meter/), and a live signal scrolling past to [`<audio-live>`](/audio/element/view/audio-live/) (DEC-169). The former `meter` type is retired: `type="meter"` now draws the waveform.
 
 The demo starts in `drag-mode="scrub"`: the playhead stays centered while the
 track moves underneath. Drag left toward later audio, or right toward earlier
@@ -61,12 +61,12 @@ back to containment. Explicit `.clip` / `.peaks` or loaded View data takes
 precedence over the player's clip, and an `.editor` draws its document instead.
 
 `port` names a source port of the input module, as a Score view's `port` does
-(DEC-161). The module found through `.inputModule`, `input` or containment then
+(DEC-169). The module found through `.inputModule`, `input` or containment then
 lends that port's `webmusic.audio-clip`, which the view draws, while the
 module's owner lends only time; a new clip published there redraws, and the
 port's loading and failure show over the drawing. An `<audio-player>` publishes
 its clip as `source`, and the loading and failure of its own `src` there too
-(DEC-163):
+(DEC-171):
 
 ```html
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
@@ -114,7 +114,7 @@ view.spectrogram = computeSpectrogram(clip.channelData(0)!, clip.sampleRate, {
 
 This drawing is **precomputed only**: `src`, `peaks-src` and a bound player supply no spectrogram, so `.spectrogram` is the one way in. Without data, the view shows the square waiting animation; `No spectrogram to draw — assign .spectrogram` remains an accessible description rather than visible placeholder text. Set `.loading = true` while application-owned analysis prepares that data, then clear it when the operation settles. The view draws normally once data is assigned and loading has cleared. Everything time-axis-shaped is exactly what a waveform gets: a bound player + `follow` move the playhead, `interactive` seeks, `annotate` drags out regions, and `pixels-per-second` / `setZoom()` / `panTo()` / `visibleRange()` / `webaudio:viewportchange` are the same [one geometry model](#one-geometry-model).
 
-**Pitch** — which note sounds, and how true it is: each frame's fundamental placed at its time and its MIDI pitch, a line at each C (DEC-161). Frames close in time and within a step and a half join into one line, so a held note reads as a level stroke, a glide as a slope and a leap as a new line; unpitched frames leave a gap. Without `.pitch`, the view tracks the clip it draws — its channels averaged into one, frame by frame, with the tracker Analyze's `trackPitch` uses — and shows the loading animation while it works; the work yields to the page and is dropped when the clip changes. The vertical range is fitted to the contour, at least an octave tall, unless `min-pitch` and `max-pitch` set it.
+**Pitch** — which note sounds, and how true it is: each frame's fundamental placed at its time and its MIDI pitch, a line at each C (DEC-169). Frames close in time and within a step and a half join into one line, so a held note reads as a level stroke, a glide as a slope and a leap as a new line; unpitched frames leave a gap. Without `.pitch`, the view tracks the clip it draws — its channels averaged into one, frame by frame, with the tracker Analyze's `trackPitch` uses — and shows the loading animation while it works; the work yields to the page and is dropped when the clip changes. The vertical range is fitted to the contour, at least an octave tall, unless `min-pitch` and `max-pitch` set it.
 
 ```html
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
@@ -495,7 +495,7 @@ view.type = 'spectrogram';                                   // switch the drawi
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `input` | attribute | — | CSS selector of an [`<audio-player>`](/audio/element/play/audio-player/) to follow (`webaudio:timeupdate`, `webaudio:loaded`). It resolves exactly one element in the view's Document or ShadowRoot and observes late insertion, upgrade, removal and replacement. Multiple matches are ambiguous and bind nothing until one remains; invalid selector syntax binds nothing and dispatches `webaudio:error`. Neither falls back to containment. Absent, the view follows the enclosing `<audio-player>`, if any. Borrows live position/activity for visible display-frame updates when available; event-only targets remain event-driven. Binding pulls in no play-package code. |
-| `port` | attribute | — | A source port of the input module to draw (DEC-161): the module found through `.inputModule`, `input` or containment lends that port's `webmusic.audio-clip`, and the module's owner lends only time. Its loading and failure show over the drawing, the port being the one authority for them; a module without a port of that name is waited for. An `<audio-player>` publishes its clip as `source`, with the loading and failure of its own `src` (DEC-163). |
+| `port` | attribute | — | A source port of the input module to draw (DEC-169): the module found through `.inputModule`, `input` or containment lends that port's `webmusic.audio-clip`, and the module's owner lends only time. Its loading and failure show over the drawing, the port being the one authority for them; a module without a port of that name is waited for. An `<audio-player>` publishes its clip as `source`, with the loading and failure of its own `src` (DEC-171). |
 | `interactive` | attribute / property | `false` | Enable seeking in `seek`, `scrub` and `none` modes (waveform · spectrogram), and the **default** for `follow`. The property setter writes `"true"` / `"false"`. |
 | `drag-mode` / `.dragMode` | attribute / property | `seek` | `seek` follows the pointer; `scrub` centers the playhead and uses an optional audible scratch session with release inertia; `pan` changes only the viewport with pointer and keyboard input; `none` keeps click/keyboard seeking. See [Dragging and seeking](#dragging-and-seeking) for prerequisites, annotation priority and follow behavior. Unknown values fall back to `seek`. |
 | `annotate` | attribute / property | `false` | Drag to create a region, overriding every `drag-mode`. |

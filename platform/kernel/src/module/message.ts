@@ -151,7 +151,7 @@ export function formatMessage(value: Message): string {
 
 /** Raised when nested message deliveries exceed {@link MAX_MESSAGE_DEPTH}. */
 export class MessageStackOverflowError extends Error {
-  /** Stable across releases, as the families' error codes are (DEC-166). */
+  /** Stable across releases, as the families' error codes are (DEC-174). */
   readonly code = 'kernel-message-stack-overflow';
   constructor() {
     super(`Message delivery nested deeper than ${MAX_MESSAGE_DEPTH}; a patch is probably feeding back into itself.`);

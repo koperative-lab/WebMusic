@@ -3,7 +3,7 @@
 //
 // A live drawing gains one column per animation frame and the oldest falls
 // off the left edge: a ring buffer plus a clock, entirely DOM-free. View's
-// live projections and Analyze's meter histories both keep one (DEC-159), so
+// live projections and Analyze's meter histories both keep one (DEC-167), so
 // it lives in the package core they may both read.
 // ============================================================================
 

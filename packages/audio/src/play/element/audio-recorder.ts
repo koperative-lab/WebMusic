@@ -160,7 +160,7 @@ export class AudioRecorderElement extends WebMusicElement {
 
   // --- recording ---
 
-  /** Begin a take: `.start()`, named as `<score-recorder>` names it (DEC-153). */
+  /** Begin a take: `.start()`, named as `<score-recorder>` names it (DEC-161). */
   record(): Promise<void> {
     return this.start();
   }

@@ -39,7 +39,7 @@ afterEach(() => {
 });
 
 describe("synth-panel module boundaries", () => {
-  it("keeps the panel's attribute parser on its facade and the LFO wave in the API (DEC-165)", () => {
+  it("keeps the panel's attribute parser on its facade and the LFO wave in the API (DEC-173)", () => {
     expect(synthPanelFacade.parseSections).toBe(parseSections);
     expect(playApi.lfoWave).toBe(lfoWave);
     expect("lfoWave" in synthPanelFacade).toBe(false);

@@ -1,5 +1,5 @@
 // The parameters of a module and of each insert on its chain, as groups a
-// panel shows (DEC-108, DEC-152), and one parameter as a panel's control
+// panel shows (DEC-108, DEC-160), and one parameter as a panel's control
 // shows it. Domain-neutral and code-only: `<audio-panel>` and
 // `<score-synth-panel>`'s effects section read both, so the two panels group,
 // caption and range their dials alike; a custom UI can list and watch the same
@@ -69,7 +69,7 @@ export function watchParameterGroups(module: ModuleHandle | undefined, changed: 
   };
 }
 
-/** One parameter as a panel's control shows it (DEC-152). */
+/** One parameter as a panel's control shows it (DEC-160). */
 export interface PanelParameter {
   /** The descriptor's ID: unique within its group. */
   readonly id: string;
@@ -149,7 +149,7 @@ function decimals(parameter: PanelValueFormat): number {
 const UNSHOWN_UNITS = new Set(['linear-gain', 'gain', 'ratio', 'pan', 'native', 'normalized', 'multiplier', 'x', '×']);
 
 /**
- * A value as a panel's control speaks and shows it (DEC-152): a choice's name,
+ * A value as a panel's control speaks and shows it (DEC-160): a choice's name,
  * or the number to a fixed number of places — never a negative zero — with the
  * unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`).
  */

@@ -58,7 +58,7 @@ function shown(player: Player, family: 'score' | 'audio') {
   };
 }
 
-describe('<score-player> and <audio-player> take the same words (DEC-151)', () => {
+describe('<score-player> and <audio-player> take the same words (DEC-159)', () => {
   it('show the same clock and volume control, by default and for every word, changed in place', async () => {
     const {score, audio} = await pair();
     expect(shown(score, 'score')).toEqual({time: true, total: true, volume: 'off'});

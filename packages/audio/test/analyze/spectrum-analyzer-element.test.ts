@@ -76,7 +76,7 @@ describe('<audio-spectrum>', () => {
     expect(spectrum.peakHold).toBe(false);
     expect(realtime.runners).toHaveLength(1);
     realtime.runners[0]!.emit();
-    // No toggle in the frame (DEC-158): a page's own control sets the properties.
+    // No toggle in the frame (DEC-166): a page's own control sets the properties.
     expect(shadowOf(spectrum).querySelector('button, [role="slider"]')).toBeNull();
     spectrum.peakHold = true;
     expect(spectrum.peakHold).toBe(true);

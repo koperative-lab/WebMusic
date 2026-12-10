@@ -37,10 +37,10 @@ do not mix different barrels into a purported root export list.
   exports. List and link them in the root API table; their full
   construction/state/lifecycle explanation belongs on the Headless page and is
   not copied back.
-- Kernel and Bridge organize their entries by concern (DEC-166): each entry has
+- Kernel and Bridge organize their entries by concern (DEC-174): each entry has
   its own page, titled with its path, and its API Reference names every value
   the entry's barrel exports in a `Values` table and gives every type a row of
-  its own, with the first sentence of its JSDoc, in a `Types` table (DEC-167)
+  its own, with the first sentence of its JSDoc, in a `Types` table (DEC-175)
   — the documentation check enforces all three. Kernel's
   main objects have Headless pages that own their construction, members and
   ownership; the entry page explains the entry's behavior and links them.

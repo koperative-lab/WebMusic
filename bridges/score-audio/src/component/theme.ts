@@ -14,10 +14,10 @@
 // A project file may come from anyone: a theme takes only what a setting
 // takes — a name under `--wm-` and a value that loads nothing.
 //
-// Its rules are kept here too, as the project holds them (DEC-167).
+// Its rules are kept here too, as the project holds them (DEC-175).
 //
 // Pure: strings and plain records. Writing a style on an element is
-// `@webmusic/bridge/component/element`'s `applyComponentStyle` (DEC-166).
+// `@webmusic/bridge/component/element`'s `applyComponentStyle` (DEC-174).
 
 import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectStyleRule} from '@webmusic/kernel/module';
 import {isStyleSetting, styleSource} from './settings';
@@ -57,7 +57,7 @@ export function styleDeclarations(style: unknown): string {
   return Object.entries(styleSettings(style)).map(([name, value]) => `${name}: ${value};`).join(' ');
 }
 
-// --- where rules are kept (DEC-101, DEC-167) -----------------------------------------
+// --- where rules are kept (DEC-101, DEC-175) -----------------------------------------
 //
 // A theme's rules and a box's own as the project keeps them, unchecked: what
 // may be applied is checked against the UI Kit's style contracts by

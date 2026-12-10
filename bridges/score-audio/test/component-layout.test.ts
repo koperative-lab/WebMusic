@@ -1,4 +1,4 @@
-// What a component shows and where is data (DEC-167): the data entry says
+// What a component shows and where is data (DEC-175): the data entry says
 // which control each module shows and how large it is, what a level of a
 // component shows, the frame round it and the stage its author sized, here
 // in Node with no DOM, as `mountComponent` draws them on a page.
@@ -18,7 +18,7 @@ const project = () => parseModuleProject({schema: 'webmusic.module-project', ver
   layout: {modules: [{moduleId: 'tempo', x: 40, y: 40}, {moduleId: 'on', x: 120, y: 40}, {moduleId: 'log', x: 40, y: 160}],
     presentation: [{moduleId: 'tempo', x: 16, y: 24}, {moduleId: 'on', x: 80, y: 24}]}});
 
-describe('a component laid out as data (DEC-167)', () => {
+describe('a component laid out as data (DEC-175)', () => {
   it('runs where there is no page', () => {
     expect(typeof document).toBe('undefined');
     expect(typeof keepComponentSessionPreloaded).toBe('function');

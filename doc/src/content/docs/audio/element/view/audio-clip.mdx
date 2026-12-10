@@ -85,11 +85,11 @@ link in the import example:
 ```
 
 `port` names a source port of the input module, as `<audio-view>`'s and a
-Score view's `port` do (DEC-161). Without a clip of its own — `.clip`, `src`
+Score view's `port` do (DEC-169). Without a clip of its own — `.clip`, `src`
 or an `.editor` — the element draws, read-only, the `webmusic.audio-clip` that
 port lends, with its loading and failure; an `<audio-player>` publishes its
 clip as `source`, and the loading and failure of its own `src` there too
-(DEC-163):
+(DEC-171):
 
 ```html
 <audio-player id="deck" src="/wav/Arabesque%20No.1.wav" controls></audio-player>
@@ -173,7 +173,7 @@ the toolbar's content tools for the grid tools, keeping one row:
 | --- | --- | --- |
 | Set downbeat | D (Shift+D at the playhead) | Make the cursor a downbeat; creates a 120 BPM 4/4 grid when there is none. |
 | BPM field | — | Type an exact tempo, 1–999 BPM; the anchor downbeat stays put. |
-| Tap tempo | T | Tap along; the tempo previews from the second tap and commits 1.5 s after the last. It is Kernel's `tapTempo` over the latest fifteen intervals, the median and so steady through one stray tap, as Score's metronome reads its taps; a pause of more than two seconds starts again (DEC-167). |
+| Tap tempo | T | Tap along; the tempo previews from the second tap and commits 1.5 s after the last. It is Kernel's `tapTempo` over the latest fifteen intervals, the median and so steady through one stray tap, as Score's metronome reads its taps; a pause of more than two seconds starts again (DEC-175). |
 | Move earlier / later | `[` / `]` | Shift the whole grid by 1 ms (Shift: 10 ms). |
 | Widen / narrow beats | `,` / `.` | Change the tempo by 0.01 BPM (Shift: 0.1). |
 | ×2 / ×½ | — | Double or halve the tempo. |
@@ -251,7 +251,7 @@ Numeric attributes ignore missing or non-numeric values and use their defaults.
 | --- | --- | --- | --- |
 | `src` / `format` | attributes | none | Decode one URL read-only, with an optional decoder override. Conflicts with `.editor`. |
 | `input` | attribute | none | Unique selector of a player to follow; absent, the enclosing `<audio-player>` is followed. |
-| `port` | attribute | none | A source port of the input module (DEC-161): without a clip of its own, the element draws the clip that port lends, read-only. |
+| `port` | attribute | none | A source port of the input module (DEC-169): without a clip of its own, the element draws the clip that port lends, read-only. |
 | `width` / `height` | attributes | 100% / ruler + 180 px lanes | Bare numbers are px; CSS lengths pass through. |
 | `editable` / `.editable` | boolean attribute / property | false | Enable editing for a ready `.editor`; never creates one. |
 | `tools` / `.tools` | attribute / property | every feature | Offered features, space- or comma-separated: `split`, `delete`, `clipboard`, `trim`, `silence`, `gain`, `fade`, `envelope`, `markers`, `grid`, `process`, `snap`, `zoom`, `history`. The getter returns them in that order; the setter throws `RangeError` for an unknown name. |

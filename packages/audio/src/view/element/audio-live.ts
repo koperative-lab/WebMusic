@@ -11,7 +11,7 @@ import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 //
 // One element, three drawings, as <audio-view> keeps its drawings under one
 // `type`: each appends one column per frame and scrolls, differing only in
-// what a column holds and how it is painted (DEC-161).
+// what a column holds and how it is painted (DEC-169).
 //
 // Attributes: type input port window-seconds width height wave-color color-map
 //             pitch-color min-pitch max-pitch
@@ -196,7 +196,7 @@ export class AudioLiveElement extends HTMLElementBase {
     this.sourceError = undefined;
     this.tappedAnalyser = undefined;
     if (this.getAttribute('port') !== null) {
-      // A `port` names the module's audio output to tap, as an Analyze tool's does (DEC-161).
+      // A `port` names the module's audio output to tap, as an Analyze tool's does (DEC-169).
       let active = true;
       const stop = bindModuleAudioInput(this, this.assignedModule, ({analyser, error}) => {
         if (!active) return;

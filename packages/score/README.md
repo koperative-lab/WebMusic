@@ -504,7 +504,7 @@ new ScorePlayer(score, {synth: Sound.sfz('piano.sfz'), effect: room});
 Built-ins: `reverb`, `delay`, `filter`, `distortion`, `compressor`,
 `limiter`, `gain`, `panner`, `bitcrusher`, `tremolo`, `chorus`, `analyser`,
 `chain`, and `custom`. The eleven insert effects are Kernel's recipes
-(DEC-150), the same ones Audio's effect functions and `<audio-effect>` offer.
+(DEC-158), the same ones Audio's effect functions and `<audio-effect>` offer.
 
 For an ensemble, give each instrument its own player and group them in a
 `Rack` — one shared AudioContext, one master bus, per-member mix strips:

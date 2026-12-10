@@ -195,7 +195,7 @@ describe('meter painters', () => {
     expect(silent.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
   });
 
-  it('draws a bar and a held mark per band, the dB scale at the left and the centres under it (DEC-157)', () => {
+  it('draws a bar and a held mark per band, the dB scale at the left and the centres under it (DEC-165)', () => {
     const context = fakeContext();
     paintAudioMeterDisplay({context, width: 400, height: 144}, rta(), mono);
     const fills = context.calls.filter((call) => call.name === 'fillRect');
@@ -274,7 +274,7 @@ describe('label scaling', () => {
         .filter((call) => call.name === 'set:font')
         .map((call) => Number.parseInt(String(call.args[0]), 10));
     };
-    // The labels (8px at the medium tier) scale with the height; the reading is sized to fit its column (DEC-155).
+    // The labels (8px at the medium tier) scale with the height; the reading is sized to fit its column (DEC-163).
     const small = fontsAt(72);
     const medium = fontsAt(144);
     const large = fontsAt(216);
@@ -296,7 +296,7 @@ describe('painter palette contract', () => {
   });
 });
 
-describe('each display fits and centres itself in its frame (DEC-155)', () => {
+describe('each display fits and centres itself in its frame (DEC-163)', () => {
   const texts = (context: FakeContext) => context.calls.filter((call) => call.name === 'fillText')
     .map((call) => ({text: String(call.args[0]), x: call.args[1] as number, y: call.args[2] as number}));
 
@@ -381,7 +381,7 @@ describe('each display fits and centres itself in its frame (DEC-155)', () => {
   });
 });
 
-describe('the meter types DEC-156 adds, painted in wide and tall frames', () => {
+describe('the meter types DEC-164 adds, painted in wide and tall frames', () => {
   const texts = (context: FakeContext) => context.calls.filter((call) => call.name === 'fillText')
     .map((call) => ({text: String(call.args[0]), x: call.args[1] as number, y: call.args[2] as number}));
   const peak: AudioMeterDisplaySnapshot = {

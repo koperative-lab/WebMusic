@@ -1,5 +1,5 @@
 // ============================================================================
-// The display frame (DEC-160): a sized box round a canvas stage, and a hidden
+// The display frame (DEC-168): a sized box round a canvas stage, and a hidden
 // probe that turns the host's colour tokens into the palette its painter
 // draws with. Score's and Audio's Analyze Elements draw in it alike: one rule
 // for the box, the same tokens under each tag, the same colour roles.

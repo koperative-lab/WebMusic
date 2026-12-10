@@ -161,7 +161,7 @@ to it.
 | `.source` | property | Borrowed `EventTarget \| undefined` for capture-only note events. No default source. Replacement discards unmatched presses; assignment survives reconnect. |
 | `.input(midi, velocity, on)` | method | Monitor a note and, while recording, capture its press (`true`) or release (`false`). Returns `void`. |
 | `.record()` | method | Start a fresh recording, stop take playback and discard the previous completed take, and dispatch `webscore:recordingstart`. Returns `void`. |
-| `.toggle()` | method | Start a take when idle and stop it while recording, as the record button does. The commands, state and start event match `<audio-recorder>`'s (DEC-153). |
+| `.toggle()` | method | Start a take when idle and stop it while recording, as the record button does. The commands, state and start event match `<audio-recorder>`'s (DEC-161). |
 | `.playTake()` / `.stopPlayback()` / `.togglePlayback()` | method | Play the last take back, stop it, or either; nothing happens without a take. |
 | `.downloadTake(fileName?)` | method | Hand the last take to the browser: a name ending `.musicxml` or `.xml` is MusicXML, any other MIDI; default `recording.mid`. |
 | `.stop()` | method | Finish capture and return `Score \| undefined`; empty recordings return `undefined`. When already idle, return the last completed take. |

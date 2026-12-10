@@ -76,7 +76,7 @@ describe('native preset seek controls', () => {
     const {owner} = await nativePlayer();
     const time = owner.querySelector<HTMLElement>('[part~="score-player-time"]')!;
     const total = owner.querySelector<HTMLElement>('[part~="score-player-total"]')!;
-    // Without the attribute the whole clock shows, as on <audio-player> (DEC-151).
+    // Without the attribute the whole clock shows, as on <audio-player> (DEC-159).
     expect([time.hidden, total.hidden]).toEqual([false, false]);
     for (const mode of ['full', 'off', 'simple', 'full']) {
       owner.setAttribute('time-control', mode);

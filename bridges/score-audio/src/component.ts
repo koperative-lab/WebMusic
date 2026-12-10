@@ -1,10 +1,10 @@
-// @webmusic/bridge/component — components made of modules, as data (DEC-166):
+// @webmusic/bridge/component — components made of modules, as data (DEC-174):
 // the manifests that place the packages' Components in a graph (DEC-081),
 // their settings, themes, decorations and style assets as project data
 // (DEC-085, DEC-101, DEC-102), saved scores, the plugins and surfaces a
 // project runs on, MIDI devices, what each level shows and the frame and
 // stage round it, and the code that exports a component (DEC-078, DEC-095,
-// DEC-100, DEC-167). No DOM is touched and no Element or UI Kit module is
+// DEC-100, DEC-175). No DOM is touched and no Element or UI Kit module is
 // reached, so a build script, a server or an editor's model can use it.
 // `@webmusic/bridge/component/element` runs a component on a page.
 export {

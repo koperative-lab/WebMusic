@@ -184,7 +184,7 @@ describe('clip view beat grid', () => {
     expect(editor.getState().history.undoCount).toBe(1);
   });
 
-  it('taps a tempo from the median of the taps, as Score\'s metronome does, and starts again after a pause (DEC-167)', () => {
+  it('taps a tempo from the median of the taps, as Score\'s metronome does, and starts again after a pause (DEC-175)', () => {
     vi.useFakeTimers();
     const {host, editing} = mount({gridEdit: true});
     const now = vi.spyOn(performance, 'now');
@@ -197,7 +197,7 @@ describe('clip view beat grid', () => {
     expect(editing.state.interaction.draft?.content.beatGrid?.bpm).toBeCloseTo(150);
   });
 
-  it('reads a selection to the millisecond with Kernel\'s formatTime (DEC-167)', () => {
+  it('reads a selection to the millisecond with Kernel\'s formatTime (DEC-175)', () => {
     const {host} = mount();
     pointer(stage(host), 'pointerdown', 380); pointer(stage(host), 'pointermove', 1290); pointer(stage(host), 'pointerup', 1290);
     expect(host.querySelector('[role="status"][part~="audio-clip-offscreen"]')!.textContent).toBe('Selected 0:00.380 to 0:01.290');

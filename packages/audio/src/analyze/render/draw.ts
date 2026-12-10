@@ -1,5 +1,5 @@
 // What the live Audio Analyze displays draw alike — <audio-meter>'s and the
-// four tools' (DEC-158, DEC-159): the inset and the type sizes (DEC-155), a
+// four tools' (DEC-166, DEC-167): the inset and the type sizes (DEC-163), a
 // row or a column of readouts, a history of columns with its scale and
 // threshold, and a lamp. Each display fits its frame, keeps its labels inside
 // it and centres what it groups.

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// `port` on the Audio View tags (DEC-161). On <audio-view> and <audio-clip>
+// `port` on the Audio View tags (DEC-169). On <audio-view> and <audio-clip>
 // it names the input module's source port, whose clip is drawn, as a Score
 // view's `port` does; on <audio-live> it names the audio output tapped, as an
 // Analyze tool's does. <audio-live> also takes `width`.
@@ -77,7 +77,7 @@ describe('<audio-view port>', () => {
     expect(view.querySelector('[role="alert"]')?.textContent).toBe('Decode failed');
   });
 
-  it('reads loading and failure from the port it follows, which publishes its owner\'s own load (DEC-163)', async () => {
+  it('reads loading and failure from the port it follows, which publishes its owner\'s own load (DEC-171)', async () => {
     mocks.waveform.mockImplementation(() => fakeVisualizer());
     const {notifyModuleChange} = await import('@webmusic/kernel/element');
     const {module, source} = clipModule();
@@ -126,7 +126,7 @@ describe('<audio-clip port>', () => {
     source.ready(clip);
     expect(mocks.mountClip.mock.calls.at(-1)![1]).toEqual({clip});
 
-    // The port's loading and failure replace the lent drawing (DEC-163).
+    // The port's loading and failure replace the lent drawing (DEC-171).
     source.loading();
     expect(view.querySelector('[data-kind="loading"]')).not.toBeNull();
     source.fail(new Error('Not a RIFF file'));

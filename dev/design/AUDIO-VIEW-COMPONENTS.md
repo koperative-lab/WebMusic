@@ -1,6 +1,6 @@
 # Audio View component responsibilities
 
-> **2026-12-08, [DEC-161](../DECISIONS.md#dec-161--audio-view-draws-recordings-and-live-signals-along-time-under-audio-names):** Audio View draws along time only: `audio-view` (waveform, spectrogram, pitch), `audio-live` (waveform, spectrogram, pitch) and the `audio-clip` editor, renamed from `audio-live-view` and `audio-clip-view`. The `meter` type and `renderLoudnessMeter` are retired; a live reading is Analyze's `audio-meter`. All three take `port`.
+> **2026-12-08, [DEC-169](../DECISIONS.md#dec-169--audio-view-draws-recordings-and-live-signals-along-time-under-audio-names):** Audio View draws along time only: `audio-view` (waveform, spectrogram, pitch), `audio-live` (waveform, spectrogram, pitch) and the `audio-clip` editor, renamed from `audio-live-view` and `audio-clip-view`. The `meter` type and `renderLoudnessMeter` are retired; a live reading is Analyze's `audio-meter`. All three take `port`.
 
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Audio views become companions of `source` and `transport` ports, and the live view reads an `audio` port by containment or `input`; `player=` and `source=` are retired. Roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
@@ -27,7 +27,7 @@ when those interactions are useful. Core/Headless project numeric data without
 DOM; Render owns canvas/browser work; Elements compose these capabilities with
 neutral UIKit presenters. DEC-044 retires the three narrower Audio View tags.
 
-### Alignment with Score View (DEC-161)
+### Alignment with Score View (DEC-169)
 
 Score and Audio split View alike: one tag per kind of data and lifetime, one
 `type` per drawing of the same data, and editors as tags of their own. Tags are
@@ -38,7 +38,7 @@ the family's main stage keeps `-view`.
 |---|---|---|
 | A whole document along time, following a player | `score-view`: piano roll, staff, waterfall, tablature | `audio-view`: waveform, spectrogram, pitch |
 | What sounds now | `score-pitch`: keyboard, staff, fretboard | Analyze's `audio-meter`, `audio-spectrum`, `audio-oscilloscope`: a recording's present is a measurement |
-| What was just played, along time | `score-live`: piano roll, waterfall (DEC-162) | `audio-live`: waveform, spectrogram, pitch |
+| What was just played, along time | `score-live`: piano roll, waterfall (DEC-170) | `audio-live`: waveform, spectrogram, pitch |
 | Editors | `score-grid`, `score-sheet` | `audio-clip` |
 
 The asymmetry in the second row is deliberate: a score states which notes sound
@@ -103,8 +103,8 @@ sound. View creates no player, audio graph or second clock.
 
 ## Meter boundary and player binding
 
-A live reading of what sounds now is Analyze's (DEC-161): `audio-view` has no
-`meter` type and View has no `renderLoudnessMeter`. Since DEC-159 `AudioMeterController`, its pure level/spectrum helpers, the
+A live reading of what sounds now is Analyze's (DEC-169): `audio-view` has no
+`meter` type and View has no `renderLoudnessMeter`. Since DEC-167 `AudioMeterController`, its pure level/spectrum helpers, the
 DOM-free `AudioMeterDisplay` reductions behind the eight meter displays and
 their canvas painters belong to Analyze (`@webmusic/audio/analyze/headless` and
 `@webmusic/audio/analyze/render`), with the `audio-meter` Element, a compact
@@ -153,7 +153,7 @@ exact options, defaults and cleanup behavior.
 - Spectrogram data is supplied explicitly. A View does not automatically run an
   STFT merely because it can display one.
 - Pitch is the exception, because a pitch drawing without data would leave a
-  plain recording blank (DEC-161): without `.pitch`, `audio-view` tracks the
+  plain recording blank (DEC-169): without `.pitch`, `audio-view` tracks the
   clip it draws — channels averaged, a 2048-sample window and a 1024-sample
   hop — with the package core's pitch frames, which Analyze's `trackPitch` also
   runs, so View reads no Analyze code. The work yields every 256 frames, shows

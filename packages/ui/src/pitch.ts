@@ -86,7 +86,7 @@ const fretboardPart = partTokens('fretboard');
  * because it has to be: F#4 and Gb4 are one key on the keyboard and two lines
  * on the staff, and only the caller knows which it meant.
  *
- * The staff is engraved, not sketched (DEC-149). Its lines, clefs, key
+ * The staff is engraved, not sketched (DEC-157). Its lines, clefs, key
  * signature, brace and barlines, its noteheads, accidentals, stems, flags,
  * dots and ledger lines are drawn by VexFlow with the Bravura font — the
  * engraving Score gives a score — so a staff in the kit and a staff in a score
@@ -349,7 +349,7 @@ const pitchParts = {
 
   staffRoot: {...pitchViewport, color: INK, 'font-family': FONT},
   staffSvg: {display: 'block', width: '100%', overflow: 'hidden'},
-  // The engraving's lines, clefs, signature and brace take the staff-line colour (DEC-149).
+  // The engraving's lines, clefs, signature and brace take the staff-line colour (DEC-157).
   staffSystem: {color: STAFF_LINE},
   staffReel: {transition: `transform ${MOTION_COLUMN} ${EASE}`},
   // One column of one staff as VexFlow engraved it; its distance from now dims it, stems and ledgers with the heads.
@@ -1558,7 +1558,7 @@ export interface StaffState {
   marks: readonly StaffMark[];
   system?: StaffSystem;
   /**
-   * Which staves show their clef (DEC-149). Each staff is engraved with its
+   * Which staves show their clef (DEC-157). Each staff is engraved with its
    * own — a G clef on the upper, an F clef on the lower — unless this says
    * otherwise: `false` engraves none, and an object engraves the slots it
    * names with a value. The strings are no longer drawn; a caller that passed
@@ -1649,7 +1649,7 @@ const mountedStaves = new WeakMap<PitchHost, StaffHandle>();
 /**
  * With `fit: 'content'`, room kept before the first column for its accidentals
  * — four of Bravura's sharps side by side — so the staff holds its width as
- * chords come and go (DEC-139, DEC-149). A wider chord widens it.
+ * chords come and go (DEC-139, DEC-157). A wider chord widens it.
  */
 const FIT_LEFT = 42;
 /** With `fit: 'content'`, room kept after a column's heads for a second, two dots or a flag. */

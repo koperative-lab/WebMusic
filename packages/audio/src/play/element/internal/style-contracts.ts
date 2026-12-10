@@ -21,7 +21,7 @@ function contract(value: StyleContract): StyleContract {
 export const AUDIO_PLAY_STYLE_CONTRACTS = {
   'audio-player': contract({
     name: 'audio-player',
-    // Its strip is built from objects (DEC-115): a toggle to play, a slider to seek, and a slider or a dial for the volume (DEC-151).
+    // Its strip is built from objects (DEC-115): a toggle to play, a slider to seek, and a slider or a dial for the volume (DEC-159).
     uses: ['status', 'toggle', 'slider', 'dial'],
     parts: [
       {name: 'audio-player-strip', kind: 'box', role: 'The strip of the play toggle, the seek slider, the clock, the volume control and the loading or error mark'},

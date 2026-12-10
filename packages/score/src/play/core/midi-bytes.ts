@@ -1,4 +1,4 @@
-// The bytes of MIDI messages. Stateless, so they are the API's (DEC-165);
+// The bytes of MIDI messages. Stateless, so they are the API's (DEC-173);
 // the MIDI clock and message sinks in Headless send with them.
 
 import {atomsOf, isNumberAtom, type Message} from '@webmusic/kernel/module';

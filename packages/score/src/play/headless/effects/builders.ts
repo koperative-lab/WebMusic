@@ -1,5 +1,5 @@
 // The Score-only effect builders: the analyser tap and the series chain. The
-// eleven insert effects are Kernel's recipes (DEC-150), shared with Audio.
+// eleven insert effects are Kernel's recipes (DEC-158), shared with Audio.
 
 import {bitcrushCurve, distortionCurve} from '@webmusic/kernel/effect';
 import type {AnalyserOptions, EffectNode, EffectRecipe} from './contracts';

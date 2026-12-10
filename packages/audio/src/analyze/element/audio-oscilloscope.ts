@@ -76,7 +76,7 @@ export function selectOscilloscopeTrace(
 
 /**
  * Triggered inspection of one borrowed, mono AnalyserNode time-domain window,
- * drawn as a trace or a readout (DEC-158). It has no control of its own: a
+ * drawn as a trace or a readout (DEC-166). It has no control of its own: a
  * page sets `frozen`, the timebase and the trigger from its own controls.
  */
 export class AudioOscilloscopeElement extends AudioAnalyzeDisplayElement<OscilloscopeDisplayState> {

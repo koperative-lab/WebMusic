@@ -1,5 +1,5 @@
 // ============================================================================
-// createAudioView — the code-only view behind <audio-view> (DEC-164), as
+// createAudioView — the code-only view behind <audio-view> (DEC-172), as
 // createScoreView is behind <score-view>.
 //
 // It holds what one recording drawn along time needs: the drawing type, the

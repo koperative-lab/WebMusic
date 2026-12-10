@@ -132,7 +132,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     expect(sheet(recorder)).toContain('--war-strip-line:var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))');
     expect(sheet(recorder)).not.toContain('--wm-recorder-border:var(--war-track');
     expect(sheet(recorder)).not.toContain('--wm-recorder-button:var(--war-track');
-    // The meter is Analyze's and draws in the UI Kit's display frame (DEC-159, DEC-160): its tag's tokens, then the shared roles, and no alias.
+    // The meter is Analyze's and draws in the UI Kit's display frame (DEC-167, DEC-168): its tag's tokens, then the shared roles, and no alias.
     expect(sheet(meter)).toContain('background:var(--wm-audio-meter-background,var(--wm-component-background,var(--wm-surface,');
     expect(sheet(meter)).not.toContain('--wameter-');
     expect(sheet(meter)).not.toContain('--wm-meter-');

@@ -1,6 +1,6 @@
 // ============================================================================
 // @webmusic/kernel/react — React readings of Kernel's module contracts
-// (DEC-165): a Session's committed snapshot and a module's ports. Each hook
+// (DEC-173): a Session's committed snapshot and a module's ports. Each hook
 // borrows what it reads: it subscribes while mounted and never commands or
 // disposes it. Nothing here is Score's or Audio's, so both families' `/react`
 // entries carry these hooks, as their `/play/drivers` carry Kernel's drivers.

@@ -29,7 +29,7 @@ export type {PitchReadoutSpelling, CurrentStaffMark, CurrentFretMark, CurrentFre
 // ---- Guitar arrangement (a score's notes on strings and frets) ----
 export {arrangeForGuitar} from '../core/guitar-arrangement';
 
-// ---- Whether a player's position reads on a document (DEC-165) ----
+// ---- Whether a player's position reads on a document (DEC-173) ----
 export {scoreDocumentPlaybackCompatible} from '../core/document-playback';
 export type {GuitarArrangement, GuitarArrangementOptions, GuitarPosition, GuitarShape} from '../core/guitar-arrangement';
 

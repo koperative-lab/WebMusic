@@ -8,7 +8,7 @@
 // keeps no copy of a value.
 //
 // The dials are UI Kit objects, laid out by internal/parameter-dials (DEC-124).
-// The groups and what each dial shows are Kernel's (DEC-152), read as
+// The groups and what each dial shows are Kernel's (DEC-160), read as
 // `<score-synth-panel>`'s effects section reads them.
 //
 // Ownership: the panel owns its subscriptions and its dials. It borrows

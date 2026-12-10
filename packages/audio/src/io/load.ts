@@ -222,7 +222,7 @@ async function readMetadata(buffer: ArrayBuffer): Promise<AudioClipMetadata | un
   }
 }
 
-// The loader's limits and typed failures (DEC-165), as Score's `io/load`
+// The loader's limits and typed failures (DEC-173), as Score's `io/load`
 // exports its own.
 export {
   DEFAULT_MAX_INPUT_BYTES,

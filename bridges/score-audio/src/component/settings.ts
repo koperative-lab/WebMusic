@@ -14,7 +14,7 @@
 //
 // Pure: no DOM is touched. Which of these settings an Element accepts reads
 // its observed attributes, and is `@webmusic/bridge/component/element`'s
-// (`settableAttributes`, `componentSettings`, DEC-166).
+// (`settableAttributes`, `componentSettings`, DEC-174).
 
 import type {ProjectJsonObject} from '@webmusic/kernel/module';
 

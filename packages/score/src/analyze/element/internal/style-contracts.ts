@@ -10,7 +10,7 @@ import type {StyleContract} from '@webmusic/ui';
 import {displayFrameStyleContract} from '@webmusic/ui/stage';
 
 /**
- * The UI Kit's display frame round one canvas stage (DEC-113, DEC-160): the
+ * The UI Kit's display frame round one canvas stage (DEC-113, DEC-168): the
  * frame, the probe the canvas reads its colours from and the stage, the
  * frame's tokens and one token per colour role.
  */

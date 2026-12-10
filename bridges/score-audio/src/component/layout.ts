@@ -1,4 +1,4 @@
-// What a component shows and where (DEC-089, DEC-098, DEC-103, DEC-167):
+// What a component shows and where (DEC-089, DEC-098, DEC-103, DEC-175):
 // the control a module shows and its natural size, what one level of a
 // component shows, the frame drawn round it and the stage its author sized.
 // Plain data and arithmetic with no page, so an editor, a build script or a

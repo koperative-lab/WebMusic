@@ -31,7 +31,7 @@ export {AudioMicrophoneElement, defineAudioMicrophoneElement, type AudioMicropho
 export {AudioPanelElement, defineAudioPanelElement} from './audio-panel';
 
 // `formatTime` and `parseLoopAttr` are stateless, so they are the API's
-// (`@webmusic/audio/play`, DEC-165), not repeated here.
+// (`@webmusic/audio/play`, DEC-173), not repeated here.
 
 import {defineAudioPlayerElement} from './audio-player';
 import {defineAudioPlaylistElement} from './audio-playlist';

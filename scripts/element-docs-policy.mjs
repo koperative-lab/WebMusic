@@ -79,7 +79,7 @@ function pageShapeProblems({pages, readFile, frameFile, kind}) {
       .sort((a, b) => a.index - b.index);
     const first = body.search(/\S/);
     const main = demos[0];
-    // A Kernel object page shows a demo only where one means something (DEC-166):
+    // A Kernel object page shows a demo only where one means something (DEC-174):
     // a clock or a document has nothing to hear or see on its own.
     const demoOptional = kind === 'headless' && /(?:^|\/)kernel\/headless\//.test(file);
     if (!main && demoOptional) {

@@ -7,7 +7,7 @@
 //   createAudioAnalysisSession — incremental analysis over an evolving clip;
 //                            `update` recomputes only what a sample edit touched.
 //   AudioMeterController, AudioMeterDisplay — <audio-meter>'s analyser tap and
-//                            its per-type reductions (DEC-159); the painters
+//                            its per-type reductions (DEC-167); the painters
 //                            are at `@webmusic/audio/analyze/render`.
 //
 // No DOM — pair with your own UI, or the styled Components at
@@ -36,7 +36,7 @@ export {
   type TransientObservation,
 } from './transient';
 
-// <audio-meter>'s Headless half (DEC-159). Its arithmetic is the API's (DEC-164).
+// <audio-meter>'s Headless half (DEC-167). Its arithmetic is the API's (DEC-172).
 export {
   AudioMeterController,
   createAudioMeterController,

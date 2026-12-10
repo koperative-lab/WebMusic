@@ -9,7 +9,7 @@
 // player holds, the frame and its palette, the canvas stage, seeking and the
 // accessible reading. A display paints one frame from one state. The frame,
 // its box and palette are the UI Kit's display frame, as Audio's Analyze
-// Elements draw in (DEC-160).
+// Elements draw in (DEC-168).
 // ============================================================================
 
 import type {ModuleHandle} from '@webmusic/kernel/module';

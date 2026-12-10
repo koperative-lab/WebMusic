@@ -1,10 +1,10 @@
 # Audio Analyze live tools
 
-> **2026-12-06, [DEC-160](../DECISIONS.md#dec-160--scores-and-audios-analyze-components-draw-in-one-display-frame):** the meter and the four tools draw in the UI Kit's display frame, as Score's Analyze tools do: the frame's tokens and eight colour roles under each tag, one box rule, and the meter's `frozen` and `resetHold()`. The presentation section below says so.
+> **2026-12-06, [DEC-168](../DECISIONS.md#dec-168--scores-and-audios-analyze-components-draw-in-one-display-frame):** the meter and the four tools draw in the UI Kit's display frame, as Score's Analyze tools do: the frame's tokens and eight colour roles under each tag, one box rule, and the meter's `frozen` and `resetHold()`. The presentation section below says so.
 
-> **2026-12-06, [DEC-159](../DECISIONS.md#dec-159--the-meter-is-analyzes-reads-only-standard-meters-and-draws-in-the-tools-frame):** the meter keeps eight types, each a meter read by a standard — its scrolling waveform and spectrogram are `audio-live`'s; `audio-level`'s chart is `timeline` and its role the level a page's code reads; the oscilloscope's frequency is a period count, the tuner reads the note; the meter's Element, Headless classes and painters are Analyze's, draw in the tools' frame and keep their View names as reviewed aliases. The tables and sections below say so.
+> **2026-12-06, [DEC-167](../DECISIONS.md#dec-167--the-meter-is-analyzes-reads-only-standard-meters-and-draws-in-the-tools-frame):** the meter keeps eight types, each a meter read by a standard — its scrolling waveform and spectrogram are `audio-live`'s; `audio-level`'s chart is `timeline` and its role the level a page's code reads; the oscilloscope's frequency is a period count, the tuner reads the note; the meter's Element, Headless classes and painters are Analyze's, draw in the tools' frame and keep their View names as reviewed aliases. The tables and sections below say so.
 
-> **2026-12-05, [DEC-158](../DECISIONS.md#dec-158--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
+> **2026-12-05, [DEC-166](../DECISIONS.md#dec-166--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
 
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** live analysers keep their `input`/`port` taps, gain containment discovery in every page and read the `transport` port to reset history on seek, pause and end; `player=` is retired. Roadmap round 7 implements this. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
@@ -29,23 +29,23 @@ One fixed tag names one musical task.
 
 | Element | One surface | User operation |
 |---|---|---|
-| `audio-meter` | Compact type-selected monitor, each type a meter read by a standard: VU or PPM dial, peak or loudness bars, loudness history, band levels, stereometer or tuner (DEC-156, DEC-157, DEC-159) | Choose the display type, a mono or colour theme and per-display tuning from the host; monitor current activity at a glance |
-| `audio-level` | `timeline` of RMS and sample peaks against a threshold, or a `readout` of RMS, held peak and crest | Read the level from a page's code: the page sets the threshold, freezes and resets the hold, and hears `webaudio:levelchange` (DEC-159) |
+| `audio-meter` | Compact type-selected monitor, each type a meter read by a standard: VU or PPM dial, peak or loudness bars, loudness history, band levels, stereometer or tuner (DEC-164, DEC-165, DEC-167) | Choose the display type, a mono or colour theme and per-display tuning from the host; monitor current activity at a glance |
+| `audio-level` | `timeline` of RMS and sample peaks against a threshold, or a `readout` of RMS, held peak and crest | Read the level from a page's code: the page sets the threshold, freezes and resets the hold, and hears `webaudio:levelchange` (DEC-167) |
 | `audio-spectrum` | `curve` of the log-spaced FFT with held peaks, or a `readout` of the strongest frequency, its level and the centroid | Inspect frequency evidence; the page freezes it and holds or resets peaks |
 | `audio-oscilloscope` | `trace` of the trigger-aligned window, or a `readout` of its period frequency, peak to peak and RMS | Inspect the waveform; the page sets trigger and timebase and freezes a frame; the meter's tuner reads the note |
 | `audio-transient` | `timeline` of attack strength with hits marked, or a `readout` of strength, hits and interval | Inspect onset cues; the page sets sensitivity and refractory interval, freezes and clears |
 
 The View family's `audio-live` remains the live signal projection along time
-(waveform, spectrogram or pitch); `audio-view` has no meter type (DEC-161), so a
+(waveform, spectrogram or pitch); `audio-view` has no meter type (DEC-169), so a
 live reading is always Analyze's. The independent `audio-meter` tag is an Analyze monitor; it
 does not replace the more detailed inspection tools. Its displays are
-at-a-glance readings without gestures, and since DEC-158 so are the tools'
+at-a-glance readings without gestures, and since DEC-166 so are the tools'
 (none has a control or a probe in its frame): the level analyzer reports
 sampled dBFS dynamics, history and a threshold; the spectrum analyzer draws
 or reads frequencies and holds peaks; the oscilloscope aligns a window to a
 trigger and reads its period and amplitude. `audio-view type="spectrogram"` projects a time-frequency data
 set; `audio-live` scrolls the live signal as a waveform or a spectrogram,
-which the meter no longer does (DEC-159), and the spectrum analyzer inspects
+which the meter no longer does (DEC-167), and the spectrum analyzer inspects
 *now* across frequency. The transient tool
 provides live onset cues rather than an offline beat grid.
 
@@ -74,12 +74,12 @@ from a valid measured zero.
 
 The meter retains its existing controller and adds a DOM-free display
 reduction (`AudioMeterDisplay`) and canvas painters, all Analyze's since
-DEC-159 (`@webmusic/audio/analyze/headless` and `/analyze/render`, re-exported
+DEC-167 (`@webmusic/audio/analyze/headless` and `/analyze/render`, re-exported
 by View): `type` selects a VU dial with 300 ms ballistics and PK/CL lamps, a
 quasi-peak PPM dial, sample-peak bars, windowed loudness bars, a loudness
 history, band levels, a goniometer with the stereo field or a tuner — no
-display an Analyze tool owns (DEC-157) and no scrolling history of the signal
-(DEC-159); `theme` selects the page greys or colour encoding; `size` presets cap an
+display an Analyze tool owns (DEC-165) and no scrolling history of the signal
+(DEC-167); `theme` selects the page greys or colour encoding; `size` presets cap an
 adaptive, aspect-kept height at the kit's surface tiers, and `width`/`height`
 fix a custom box. Holds decay per frame, not by elapsed time. Readings are meter-grade: windows are polled on animation
 frames, loudness is a windowed K-weighted estimate rather than gated EBU R128
@@ -131,10 +131,10 @@ component. Inspection gestures remain inside the applicable tool.
 
 ## Presentation and controls
 
-The meter and the four tools share one presentation (DEC-155, DEC-158), and
-since DEC-160 the UI Kit's display frame, which Score's Analyze tools draw in
+The meter and the four tools share one presentation (DEC-163, DEC-166), and
+since DEC-168 the UI Kit's display frame, which Score's Analyze tools draw in
 too — the frame's CSS and contract for each tag, the box, the palette — with
-Audio's drawing helpers (DEC-159): an
+Audio's drawing helpers (DEC-167): an
 open shadow root holding one frame round the UI Kit's canvas stage and a
 hidden probe the painters read their colours from; `type` chooses the
 display, `theme` the neutral roles or `color`'s zones and hues, `size` the

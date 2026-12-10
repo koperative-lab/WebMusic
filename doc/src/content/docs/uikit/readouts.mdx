@@ -258,7 +258,7 @@ asks who is playing.
 The three know no music theory, and that is the boundary. A mark is *"MIDI 64, diatonic step 30,
 role `third`, labelled `E4`"* — never *"the third of Cmaj7"*. Spelling has to be the caller's
 answer, because `F#4` and `Gb4` are one key on a keyboard and two lines on a staff, and only the
-caller knows which it meant. The staff is engraved, not sketched (DEC-149): its lines, clefs,
+caller knows which it meant. The staff is engraved, not sketched (DEC-157): its lines, clefs,
 key signature, brace, heads, accidentals, stems, flags, dots and ledger lines are drawn by VexFlow
 with the Bravura font, the engraving Score gives a score, so this staff and
 `<score-pitch type="staff">` are one drawing. Every mark is an outline; no text node is drawn.
@@ -369,7 +369,7 @@ displace each other.
 | Export | Kind | Description |
 |---|---|---|
 | `mountKeyboard(host, binding, options?)` | `KeyboardHandle` | A keyboard that presses and releases with its input. `key(midi)` returns that key's node, or nothing when the pitch is outside the drawn range. |
-| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of notes on a staff engraved by VexFlow with Bravura (DEC-149), with ledgers, accidentals and written values. `note(column, diatonic)` returns one note's group. |
+| `mountStaff(host, binding, options?)` | `StaffHandle` | Columns of notes on a staff engraved by VexFlow with Bravura (DEC-157), with ledgers, accidentals and written values. `note(column, diatonic)` returns one note's group. |
 | `mountFretboard(host, binding, options?)` | `FretboardHandle` | A neck whose window slides to follow the hand. `dot(stringIndex, fret)` returns one stopped position. |
 | `staffPlacement(diatonic, system?)` | `StaffPlacement` | Where a diatonic step sits and what it has to stand on: a half-space `y` plus the `ledgers` it needs, ordered from the staff outward. The step is clamped to `C-1 … E10` — everything MIDI can name, with every ledger it needs — because a malformed `<octave>` makes a *finite* step of `1e9`, and a ledger line per line between staff and note is half a million SVG nodes. A non-finite step answers middle C. |
 | `fretPositionsFor(midi, tuning, window?)` | `FretPosition[]` | Every place inside the window that sounds one pitch. `tuning[i]` is the open pitch of string `i`. |

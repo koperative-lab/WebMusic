@@ -1,7 +1,7 @@
 // The Audio player's transport strip, composed from UI Kit objects (DEC-110,
 // DEC-115): a toggle that plays and pauses, a slider that seeks once a drag is
 // let go, the clock as text, and a slider or a dial for the volume when asked
-// — the same parts as Score's strip, shown by the same words (DEC-151). The
+// — the same parts as Score's strip, shown by the same words (DEC-159). The
 // strip is this package's own interface; the objects are the kit's.
 import {mountDial, mountSlider, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import type {PlayerTimeControl, PlayerVolumeControl} from '@webmusic/kernel/element';

@@ -47,9 +47,9 @@ export default defineConfig({
     '/audio/getting-started': withDocsBase('/audio'),
     '/audio/element/play': withDocsBase('/audio/element/#play'),
     '/audio/element/analyze': withDocsBase('/audio/element/#analyze'),
-    // The meter's Headless page moved with it from View into Analyze (DEC-159).
+    // The meter's Headless page moved with it from View into Analyze (DEC-167).
     '/audio/headless/view/audio-meter': withDocsBase('/audio/headless/analyze/audio-meter/'),
-    // The peaks helpers are stateless, so they are the View API's (DEC-164).
+    // The peaks helpers are stateless, so they are the View API's (DEC-172).
     '/audio/headless/view/peaks': withDocsBase('/audio/api/view/#fit-a-static-overview'),
     // Retired Audio Analyze result tags resolve to their API workflow or live tool.
     '/audio/element/analyze/audio-analysis': withDocsBase('/audio/api/analyze/#analysis-in-a-worker'),
@@ -179,7 +179,7 @@ export default defineConfig({
     '/score/element/analyze/score-interval-analysis': withDocsBase('/score/element/analyze/score-interval/'),
     '/score/element/analyze/score-scale-analysis': withDocsBase('/score/element/analyze/score-scale/'),
     '/score/element/analyze/score-rhythm-analysis': withDocsBase('/score/element/analyze/score-rhythm/'),
-    // Audio's Analyze tags take the same pattern (DEC-154).
+    // Audio's Analyze tags take the same pattern (DEC-162).
     '/audio/element/analyze/audio-level-analyzer': withDocsBase('/audio/element/analyze/audio-level/'),
     '/audio/element/analyze/audio-spectrum-analyzer': withDocsBase('/audio/element/analyze/audio-spectrum/'),
     '/audio/element/analyze/audio-transient-analyzer': withDocsBase('/audio/element/analyze/audio-transient/'),

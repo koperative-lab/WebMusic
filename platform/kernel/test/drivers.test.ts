@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The browser drivers (DEC-165) move any transport with `playing`, seconds,
+// The browser drivers (DEC-173) move any transport with `playing`, seconds,
 // duration, scrub, seekFraction, setRate, play and pause — Score's ScorePlayer
 // and Audio's AudioPlayer alike — and each returns the release of what it
 // installed.

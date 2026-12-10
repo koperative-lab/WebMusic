@@ -17,7 +17,7 @@ draws nothing; decoding, parsing and drawing live in
 
 ## Entry map
 
-Bridge organizes its entries by concern, as Kernel does (DEC-166): the root
+Bridge organizes its entries by concern, as Kernel does (DEC-174): the root
 for Score and Audio together, and the component runtime split into the part
 that is data and the part that is a page.
 
@@ -200,7 +200,7 @@ project-plugin schema version, separate from the package release version.
 | `webmusic.audio-player` | Asset role `source` must resolve to an AudioClip. `offsetSeconds` defaults 0 and `positionScale` 1. Owns one AudioClipPlayer. | Audio `output`; synchronous `volume` (0…1) and `pan` (−1…1). Native automation uses an audio bus/effect parameter. |
 | `webmusic.score-rack` | `masterVolume` defaults 1. Optional `channels` maps stable child module IDs to `{volume?, muted?, solo?}`; channel volume is 0…1. Settings apply after child admission and live states are exported while unresolved records are retained. | Audio `input` and `output`; a child context owned by this module admits outputs as real Rack channels. |
 | `webmusic.audio-bus` | `gain` defaults 1. A child context owned by this module routes its normal outputs into this bus. | Audio `input`, `output`; native gain parameter. |
-| `webmusic.effect` | Required `type`: one of Kernel's eleven effect types (DEC-150) — gain, panner, filter, delay, reverb, compressor, limiter, tremolo, chorus, distortion or bitcrusher. `options` defaults `{}` and uses the effect's named numeric options. Filter options additionally accept a Biquad `type` (default lowpass). | Audio `input`, `output`; the realized effect's shared parameters. |
+| `webmusic.effect` | Required `type`: one of Kernel's eleven effect types (DEC-158) — gain, panner, filter, delay, reverb, compressor, limiter, tremolo, chorus, distortion or bitcrusher. `options` defaults `{}` and uses the effect's named numeric options. Filter options additionally accept a Biquad `type` (default lowpass). | Audio `input`, `output`; the realized effect's shared parameters. |
 | `webmusic.lfo` | Session-relative `frequency` defaults 1 cycle/Session-second, `phase` 0 cycles, `waveform` sine and `loop` repeat (or once). `run` is `session` (default), `free` or `note` (DEC-104). | Control `output`; shared `frequency`, `phase` and `waveform` handles — the waveform an `enum` a menu chooses, the frequency logarithmic. Paused Session produces zero; phase reconstructs from Session position. With `run: 'free'` it runs on the context's clock from when it is prepared, whether the Session plays or not. With `run: 'note'` it also has a note input, `notes`, and runs from the first note held to the last one let go, from its phase each time. |
 
 Gain options are `gain`; filter options are `frequency`, `Q`, `gain`, `type`;

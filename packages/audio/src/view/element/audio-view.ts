@@ -5,7 +5,7 @@ import {observeCompanionSource} from '../../play/element/internal/companion-targ
 // The `type` attribute picks the drawing (`waveform` by default, `spectrogram`,
 // `pitch`); switching it at runtime disposes the old visualizer and re-renders.
 // What sounds now is measured, so live readings are Analyze's (`<audio-meter>`,
-// DEC-161); a live signal scrolling past is `<audio-live>`.
+// DEC-169); a live signal scrolling past is `<audio-live>`.
 //
 //   <audio-player id="p" src="song.mp3"></audio-player>
 //   <audio-view input="#p" type="waveform" pixels-per-second="100" interactive></audio-view>
@@ -18,7 +18,7 @@ import {observeCompanionSource} from '../../play/element/internal/companion-targ
 // `peaks-src` reads BBC audiowaveform v2 JSON and decodes NOTHING. Binding to
 // an `<audio-player>` borrows structural live state/time and DOM events,
 // so binding does not require @webmusic/audio/play; only the `src` loader
-// resolves `@webmusic/audio/io` dynamically (DEC-164).
+// resolves `@webmusic/audio/io` dynamically (DEC-172).
 //
 // Geometry — zoom, offset and the visible window — lives in ONE headless
 // AudioTimeline the element owns, kept in step with what the renderer actually
@@ -290,12 +290,12 @@ export class AudioViewElement extends WebMusicElement {
   private explicitSpectrogram?: SpectrogramData;
   private explicitPitch?: PitchContourData;
   /**
-   * The Headless view of the drawn clip (DEC-164): its peaks, computed once per
+   * The Headless view of the drawn clip (DEC-172): its peaks, computed once per
    * clip, and the pitch it tracks, dropped when the clip changes.
    */
   private model: AudioView = this.createModel();
   private modelError?: Error;
-  /** The source port `port` names on the input module (DEC-161), and its subscription. */
+  /** The source port `port` names on the input module (DEC-169), and its subscription. */
   private followedSource?: SourcePort<AudioClip>;
   private followedSourceCleanup?: () => void;
   private explicitFrequencyData?: SpectrogramData | readonly SpectrogramData[];
@@ -542,7 +542,7 @@ export class AudioViewElement extends WebMusicElement {
   /**
    * The pitch contour the `pitch` type draws — Analyze's `trackPitch` result
    * fits as it is. Without one, the view tracks the clip it draws, its
-   * channels averaged, while it shows that it is loading (DEC-161).
+   * channels averaged, while it shows that it is loading (DEC-169).
    */
   set pitch(pitch: PitchContourData | undefined) {
     this.assertIndependentSource(pitch);
@@ -889,7 +889,7 @@ export class AudioViewElement extends WebMusicElement {
     if (this.hasEditorIntent()) return undefined;
     if (this.explicitClip) return this.explicitClip;
     if (this.sourceClip) return this.sourceClip;
-    // A `port` names the source port that lends the clip (DEC-161); its owner lends only time.
+    // A `port` names the source port that lends the clip (DEC-169); its owner lends only time.
     if (this.getAttribute('port') !== null) {
       const snapshot = this.followedSource?.snapshot();
       return snapshot?.readiness === 'ready' ? snapshot.value : undefined;
@@ -1218,7 +1218,7 @@ export class AudioViewElement extends WebMusicElement {
       this.getAttribute('input') === selector && this.getAttribute('port') === portName;
     let initial = true;
     // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
-    // followed. A `port` follows that module's named source port for the clip (DEC-161).
+    // followed. A `port` follows that module's named source port for the clip (DEC-169).
     const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (!current()) return;
       const changed = target !== this.boundPlayer || source !== this.followedSource;
@@ -1257,7 +1257,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /**
    * Loading and failure of what lends the clip: the named source port's,
-   * which publishes its owner's own load (DEC-163), else the followed owner's.
+   * which publishes its owner's own load (DEC-171), else the followed owner's.
    */
   private ownerState(): {loading?: boolean; loadError?: Error} {
     const snapshot = this.followedSource?.snapshot();
@@ -1269,7 +1269,7 @@ export class AudioViewElement extends WebMusicElement {
 
   /**
    * The pitch to draw: `.pitch`, else the contour the Headless view tracks for
-   * the clip drawn (DEC-164). Tracking starts once per clip and redraws the
+   * the clip drawn (DEC-172). Tracking starts once per clip and redraws the
    * view when it ends; a newer clip or the view's teardown aborts it.
    */
   private resolvePitch(): PitchContourData | undefined {

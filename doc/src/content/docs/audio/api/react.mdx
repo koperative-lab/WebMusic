@@ -5,7 +5,7 @@ description: React provider, hooks, controls and audio views
 
 import AudioReactShowcase from '../../../../components/AudioReactShowcase.astro';
 
-`@webmusic/audio/react` is the React binding capability of the `@webmusic/audio` package, in the shape of [`@webmusic/score/react`](/score/api/react/) (DEC-165). It gives you two levels of API:
+`@webmusic/audio/react` is the React binding capability of the `@webmusic/audio` package, in the shape of [`@webmusic/score/react`](/score/api/react/) (DEC-173). It gives you two levels of API:
 
 - Ready-made presets for direct JSX usage, such as `<SimpleAudioPlayer clip={clip} />`.
 - A provider that owns one `AudioPlayer` for one clip, hooks that read it, and views, controls and a summary for custom layouts.
@@ -194,7 +194,7 @@ WaveformView / SpectrogramView / PitchView -> div -> renderer host
 | `useAudioAnalysis(options?, clip?)` | Hook | Analyse a clip into `{result, pending, error}`. |
 | `useAudioRecorder()` | Hook | Capture the microphone into an `AudioClip` with a live level. |
 | `useClipFromUrl(src, options?)` | Hook | Load and decode a clip from a URL into `{clip, loading, error}`. |
-| `useSessionSnapshot(session)` · `useModulePorts(module)` | Hook | Kernel's readings of a borrowed Session and module (DEC-068, DEC-165). |
+| `useSessionSnapshot(session)` · `useModulePorts(module)` | Hook | Kernel's readings of a borrowed Session and module (DEC-068, DEC-173). |
 | `AudioPlayerControls` | Component | Render a play toggle and a seek slider, objects of the UI Kit; needs `@webmusic/ui`. |
 | `WaveformView` · `SpectrogramView` · `PitchView` | Component | Draw a clip and follow a player. |
 | `AudioProviderProps`, `AudioViewProps`, `WaveformViewProps`, `SpectrogramViewProps`, `PitchViewProps`, `AudioAnalysisSummaryProps`, `UseAudioAnalysisOptions`, `UseAudioAnalysisResult`, `UseAudioRecorderResult`, `UseClipFromUrlResult`, `Simple*Props` | Types | Prop and result contracts. Model, player and analysis types come from their own entries. |

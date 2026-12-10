@@ -4,7 +4,7 @@ This is the content contract for code-object pages under
 `doc/src/content/docs/{score,audio}/headless/<capability>/`,
 for the family inventory at `{score,audio}/headless/index.mdx` that routes to
 them, for the Bridge's `bridge/headless/` documentation, and for Kernel's
-object pages at `kernel/headless/` (DEC-166), which follow the same shape but
+object pages at `kernel/headless/` (DEC-174), which follow the same shape but
 show a demo only where the object can be heard or seen at work. Product layers and
 component design belong in [PRODUCT.md](../PRODUCT.md),
 [DESIGN-PRINCIPLES.md](../DESIGN-PRINCIPLES.md), and

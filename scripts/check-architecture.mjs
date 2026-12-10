@@ -250,7 +250,7 @@ function checkComponentControls() {
   for (const row of unusedSurfaceExemptions(root)) {
     errors.push(`scripts/component-controls-policy.mjs exempts ${row.source} (${row.detail}), which no longer has it; remove the row.`);
   }
-  // Score draws only its reviewed domain views; everything else is the kit's (DEC-141).
+  // Score draws only its reviewed domain views; everything else is the kit's (DEC-156).
   errors.push(...scoreDrawingProblems(root));
 }
 

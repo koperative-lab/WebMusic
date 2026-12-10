@@ -221,7 +221,7 @@ describe('<audio-view> type switching', () => {
     expect(spectrogram.dispose).toHaveBeenCalledOnce();
     expect(mocks.pitch).toHaveBeenCalledOnce();
     expect(mocks.pitch.mock.calls[0]![1]).toBe(view.pitch);
-    // Pitch is drawn along the time axis like the others (DEC-161).
+    // Pitch is drawn along the time axis like the others (DEC-169).
     expect(view.getAttribute('role')).toBe('img');
     expect(view.getAttribute('aria-label')).toBe('Audio pitch');
 

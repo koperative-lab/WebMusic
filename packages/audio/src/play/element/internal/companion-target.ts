@@ -58,7 +58,7 @@ function observeAssignedOwner(
 }
 
 /**
- * Resolve what an Audio view of a recording follows (DEC-161): as
+ * Resolve what an Audio view of a recording follows (DEC-169): as
  * {@link observeCompanionTarget}, until the view's `port` names a source port
  * of its input module — then, as a Score view's `port` does, the module found
  * through `.inputModule`, `input` or containment lends that port, whose

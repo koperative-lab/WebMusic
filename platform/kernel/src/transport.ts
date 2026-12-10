@@ -364,14 +364,14 @@ export function tempoGridMapping(grid: TempoGrid): TimelineMapping {
   });
 }
 
-/** Taps further apart than this many seconds start a new run of taps (DEC-167). */
+/** Taps further apart than this many seconds start a new run of taps (DEC-175). */
 export const TAP_RESET_GAP = 2;
 
-/** How many of the latest intervals a tap history keeps by default (DEC-167): the tempo follows the last six. */
+/** How many of the latest intervals a tap history keeps by default (DEC-175): the tempo follows the last six. */
 export const TAP_WINDOW = 6;
 
 /**
- * A tap history with a tap at `time` seconds appended (DEC-167): a tap more
+ * A tap history with a tap at `time` seconds appended (DEC-175): a tap more
  * than `resetGap` seconds after the last starts the history again, and only
  * the latest `windowSize` intervals — `windowSize + 1` taps — are kept, so
  * the tempo follows the player. Pure: `taps` is never changed.
@@ -385,7 +385,7 @@ export function appendTap(taps: readonly number[], time: number, resetGap = TAP_
 
 /**
  * Tempo from tap times in seconds, on any monotonic clock such as
- * `performance.now() / 1000` (DEC-167): 60 over the median interval of the
+ * `performance.now() / 1000` (DEC-175): 60 over the median interval of the
  * most recent run of taps, where a gap longer than `resetGap` starts a new
  * run, so one late or early tap does not move it. Unrounded; undefined
  * until a run has two taps, or past {@link MAX_TEMPO_GRID_BPM}. Keep the
@@ -559,7 +559,7 @@ export function secondsAtBarsBeatsTicks(position: BarsBeatsTicks, tempo: Musical
 
 /**
  * Seconds as `m:ss`, as every player strip, readout and editor in both
- * families writes a position or a length (DEC-166, DEC-167). `step` is the
+ * families writes a position or a length (DEC-174, DEC-175). `step` is the
  * finest step the text shows, in seconds: 1 writes whole seconds, and a
  * step below 1 adds a decimal for each tenth, to three — `m:ss.d`,
  * `m:ss.dd`, `m:ss.ddd` — as an editor writes a selection or a ruler.

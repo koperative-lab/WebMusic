@@ -106,7 +106,7 @@ export interface AudioDocumentHolder {
 }
 
 /**
- * Render an audio document's current sound to a new clip (DEC-077, DEC-164),
+ * Render an audio document's current sound to a new clip (DEC-077, DEC-172),
  * so a shared buffer edited in `<audio-clip>` can be written back. The clip is
  * the caller's; the document is only read.
  */

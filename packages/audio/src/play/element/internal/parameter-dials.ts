@@ -61,7 +61,7 @@ export interface AudioParameterItem {
   options?: readonly string[];
   group?: string;
   disabled?: boolean;
-  /** The values something else can carry the parameter to, drawn round the dial, as on Score's panel (DEC-152). */
+  /** The values something else can carry the parameter to, drawn round the dial, as on Score's panel (DEC-160). */
   modulationRange?: Readonly<{min: number; max: number}>;
 }
 
@@ -88,7 +88,7 @@ const finite = (value: unknown, fallback = 0): number => {
   return Number.isFinite(number) ? number : fallback;
 };
 
-/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <score-synth-panel>'s dials use too (DEC-152). */
+/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <score-synth-panel>'s dials use too (DEC-160). */
 export function formatAudioParameter(parameter: AudioParameterItem, value: number): string {
   return formatPanelValue(parameter, value);
 }

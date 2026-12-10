@@ -5,7 +5,7 @@
 // The runtime target is `dist/component.global.js`, loaded as a classic
 // <script> or pasted into a page. It carries the five packages and creates
 // `window.WebMusicComponent`: `@webmusic/bridge/component` and
-// `@webmusic/bridge/component/element` together (DEC-166), so a component
+// `@webmusic/bridge/component/element` together (DEC-174), so a component
 // exported from an editor runs with nothing installed. It registers
 // no element until `defineComponentElement` is called. It is not an ESM or
 // CommonJS module; this source exists so the bundle has a declaration file.

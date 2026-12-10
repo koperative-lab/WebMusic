@@ -7,7 +7,7 @@ The `@webmusic/audio` root is the **foundation** of Audio: sequence/asset/docume
 
 It is intentionally thin. Functional APIs live in capability subpaths of the same package:
 
-- **Loading, decoding and writing WAV** live in [`@webmusic/audio/io`](/audio/api/io/), as Score's file formats live in `@webmusic/score/io` (DEC-164).
+- **Loading, decoding and writing WAV** live in [`@webmusic/audio/io`](/audio/api/io/), as Score's file formats live in `@webmusic/score/io` (DEC-172).
 - **Playback, mixing, recording, effects and offline render** live in [`@webmusic/audio/play`](/audio/api/play/).
 - **Document editing, history and range processing** are part of View ([editable documents](/audio/api/view/#editable-documents)); **sequence rendering and WAV export** are part of [Play](/audio/api/play/#render-an-edited-sequence).
 - **Analysis** (peak computation, tempo/beat detection, …) lives in `@webmusic/audio/analyze`.
@@ -38,7 +38,7 @@ capability pages below document what is inside each entry.
 | `@webmusic/audio/play/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioPlay`. |
 | `@webmusic/audio/analyze` | [capability root](/audio/api/analyze/) | Peaks, loudness, tempo, key, onsets, pitch, chromagram, spectrogram, features, summaries. |
 | `@webmusic/audio/analyze/headless` | [Headless](/audio/headless/#analyze) | The analysis session, realtime analyzer and streaming transient detector. |
-| `@webmusic/audio/analyze/render` | code-only sub-entry | The `<audio-meter>` painters and palette helpers (DEC-159); see [Paint meter displays](/audio/api/analyze/#paint-meter-displays). |
+| `@webmusic/audio/analyze/render` | code-only sub-entry | The `<audio-meter>` painters and palette helpers (DEC-167); see [Paint meter displays](/audio/api/analyze/#paint-meter-displays). |
 | `@webmusic/audio/analyze/element` | [Components](/audio/element/#analyze) | `<audio-level>`, `<audio-meter>`, `<audio-oscilloscope>`, `<audio-spectrum>`, `<audio-transient>`. |
 | `@webmusic/audio/analyze/auto` | registration | Imports the analyze elements and registers them on evaluation. |
 | `@webmusic/audio/analyze/global` | browser IIFE | `<script>`-tag bundle exposing `WebMusicAudioAnalyze`. |

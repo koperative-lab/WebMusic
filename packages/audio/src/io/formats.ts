@@ -1,6 +1,6 @@
 // ============================================================================
 // @webmusic/audio/io/formats — decoding and the WAV codec on their own, as
-// `@webmusic/score/io/formats` holds Score's parsers and serializers (DEC-165).
+// `@webmusic/score/io/formats` holds Score's parsers and serializers (DEC-173).
 // `@webmusic/audio/io/load` is the loader; `@webmusic/audio/io` carries both.
 // ============================================================================
 

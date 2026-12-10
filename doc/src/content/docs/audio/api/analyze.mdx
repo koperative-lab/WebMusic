@@ -273,7 +273,7 @@ is one-shot: hand it a clip, get the numbers.
 
 ## Paint meter displays
 
-The eight `<audio-meter>` displays are also available as code (DEC-159): a
+The eight `<audio-meter>` displays are also available as code (DEC-167): a
 DOM-free [`AudioMeterDisplay`](/audio/headless/analyze/audio-meter/) reduces
 analyser windows into a typed snapshot, and `paintAudioMeterDisplay`, from
 `@webmusic/audio/analyze/render`, draws that snapshot into any caller-owned 2D
@@ -318,12 +318,12 @@ nothing and assumes the frame's surface was cleared by its owner.
 
 The meter's palette, type sizes, insets and lamps are the ones the four
 Analyze tools draw with, and its frame is theirs, so the five read alike on a
-page. View's entries no longer carry these names (DEC-164).
+page. View's entries no longer carry these names (DEC-172).
 
 ## Meter arithmetic
 
 What the displays reduce a window to is stateless, so it is this entry's
-(DEC-164): a custom meter reads the same numbers `<audio-meter>` does.
+(DEC-172): a custom meter reads the same numbers `<audio-meter>` does.
 
 ```ts
 import {calculateLevelMeter, decibelsFromLinear, vuDeflection, vuFromRms} from '@webmusic/audio/analyze';
@@ -371,7 +371,7 @@ client.dispose();                          // terminate the worker; in-flight re
 - **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.
 
-The client is stateful, so it is Headless — `@webmusic/audio/analyze/headless`, or the `@webmusic/audio/analyze/worker-client` entry — as Score's is (DEC-164). The wire protocol is its own entry, `@webmusic/audio/analyze/worker-protocol`: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary.
+The client is stateful, so it is Headless — `@webmusic/audio/analyze/headless`, or the `@webmusic/audio/analyze/worker-client` entry — as Score's is (DEC-172). The wire protocol is its own entry, `@webmusic/audio/analyze/worker-protocol`: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary.
 
 ## Audio → Score transcription
 

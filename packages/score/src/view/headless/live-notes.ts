@@ -1,6 +1,6 @@
 // ============================================================================
 // createLiveNoteView — the notes heard in the last seconds, for a drawing that
-// scrolls as they are played (DEC-162).
+// scrolls as they are played (DEC-170).
 //
 // It keeps each occurrence's start and, once released, its end, on whatever
 // clock the caller stamps them with, and drops what has left the window. It

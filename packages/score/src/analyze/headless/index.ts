@@ -36,4 +36,4 @@ export {
 
 // The projections — an analysis shaped for the surfaces that draw it — the
 // report and the transport's rate are stateless functions, so they are the
-// API's (`@webmusic/score/analyze`, DEC-164, DEC-165).
+// API's (`@webmusic/score/analyze`, DEC-172, DEC-173).

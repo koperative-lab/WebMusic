@@ -1,13 +1,13 @@
 // ============================================================================
 // LiveAudioView — the headless half of a live, scrolling projection, as
-// Score's LiveNoteView is of <score-live> (DEC-164).
+// Score's LiveNoteView is of <score-live> (DEC-172).
 //
 // Every offline surface in this capability draws data that already exists.
 // A live one has the opposite shape: one column arrives per animation frame
 // and the oldest falls off the left edge. That is a ring buffer plus a clock,
 // and it is entirely DOM-free — which is what keeps the drawing side a thin
 // painter over a model that can be tested without a canvas. The ring is the
-// package core's LiveScrollBuffer, re-exported here (DEC-159).
+// package core's LiveScrollBuffer, re-exported here (DEC-167).
 // ============================================================================
 
 import {PitchDetector} from 'pitchy';
@@ -20,7 +20,7 @@ export type {LiveColumn, LiveScrollOptions} from '../../core/live-scroll';
 /**
  * What a live column holds: a min/max band (`waveform`), one level per
  * frequency bin (`spectrogram`), or the frame's MIDI pitch and its clarity,
- * the pitch NaN when nothing is pitched (`pitch`, DEC-161).
+ * the pitch NaN when nothing is pitched (`pitch`, DEC-169).
  */
 export type LiveProjectionType = 'waveform' | 'spectrogram' | 'pitch';
 

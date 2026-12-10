@@ -10,7 +10,7 @@ export interface UseScoreFromUrlResult {
 
 /**
  * Load a score from a URL, as `loadScoreFromUrl` does, cancelling a superseded
- * request — the counterpart of Audio's `useClipFromUrl` (DEC-165). `options`
+ * request — the counterpart of Audio's `useClipFromUrl` (DEC-173). `options`
  * are read when a load starts, so an inline object does not reload; change
  * `src` to load again.
  */

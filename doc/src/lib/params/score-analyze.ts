@@ -22,7 +22,7 @@ const PORT = {name: 'port', kind: 'text', placeholder: 'source', fallback: 'foll
 // A type switch shows above a demo once a tag has more than one drawing.
 const type = (options: readonly string[], note: string): ParamSpec => ({name: 'type', kind: 'enum', ...(options.length > 1 ? {switch: true} : {}), options, fallback: options[0]!, note});
 const THEME = {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono', note: 'mono draws with the page greys; color adds a hue per pitch class, neighbours on the circle of fifths sharing a family of hues.'} as const;
-/** The UI Kit's display frame, as Audio's Analyze components size it (DEC-160). */
+/** The UI Kit's display frame, as Audio's Analyze components size it (DEC-168). */
 const SIZE = {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px; a type\'s least height wins over it. Width stays fluid.'} as const;
 const WIDTH = {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'} as const;
 const HEIGHT = {name: 'height', kind: 'text', placeholder: '160 or 10rem', fallback: 'adaptive — follows the width at the type\'s proportions up to the size cap', note: 'Explicit frame height as a CSS length, however small; a bare number is pixels. Overrides size.'} as const;

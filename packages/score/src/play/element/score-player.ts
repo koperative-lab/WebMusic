@@ -111,7 +111,7 @@ export interface ScorePlayerPlaybackSnapshot extends ScorePlayerTimeUpdateEventD
  * `time-control` sets the clock — `full` for `elapsed / total`, the default,
  * `simple` for the elapsed time alone, `off` for none — and `volume-control`
  * adds a volume control as either a `fader` or a `knob` (default `off`). Both
- * change in place and read the same words as `<audio-player>` (DEC-151);
+ * change in place and read the same words as `<audio-player>` (DEC-159);
  * `volume-control` needs the element's own engine, so it is inert in `.rack`
  * and `.controller` mode.
  *
@@ -660,7 +660,7 @@ export class ScorePlayerElement extends WebMusicElement {
 
   /**
    * The clock the chrome should carry, read as `<audio-player>` reads it
-   * (DEC-151): `full` unless the attribute says `off` or `simple`. An
+   * (DEC-159): `full` unless the attribute says `off` or `simple`. An
    * unrecognized word reads as the default rather than throwing: an attribute
    * is authored by hand, and a typo should leave the player working.
    */
@@ -696,7 +696,7 @@ export class ScorePlayerElement extends WebMusicElement {
   private setVolumeValue(volume: number): void {
     this.volumeValue = Math.max(0, volume);
     (this.moduleSource?.player ?? this.handle?.player)?.setVolume(this.volumeValue);
-    // The volume control shows the setting however it changed, as `<audio-player>`'s does (DEC-151).
+    // The volume control shows the setting however it changed, as `<audio-player>`'s does (DEC-159).
     this.handle?.update?.();
   }
 
@@ -1052,7 +1052,7 @@ export class ScorePlayerElement extends WebMusicElement {
   /**
    * The owned host is hidden while a caller prepares the player, and so is the
    * waiting or status chrome it shows in place of a transport while controls
-   * are hidden (DEC-163): `controls="hide"` hides everything the player draws,
+   * are hidden (DEC-171): `controls="hide"` hides everything the player draws,
    * as on `<audio-player>`. A mounted transport hides through its own element.
    */
   private syncTransportHost(): void {

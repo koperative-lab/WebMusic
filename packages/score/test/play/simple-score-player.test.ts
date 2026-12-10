@@ -589,7 +589,7 @@ describe('<score-player> chrome flags', () => {
     expect(state.setChrome).toHaveBeenLastCalledWith({volume: 'knob'});
     element.setAttribute('time-control', 'off');
     expect(state.setChrome).toHaveBeenLastCalledWith({time: 'off'});
-    // A word the element does not know reads as the default, the whole clock, rather than throwing (DEC-151).
+    // A word the element does not know reads as the default, the whole clock, rather than throwing (DEC-159).
     element.setAttribute('time-control', 'nonsense');
     expect(state.setChrome).toHaveBeenLastCalledWith({time: 'full'});
     element.removeAttribute('volume-control');

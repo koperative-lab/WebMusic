@@ -8,7 +8,7 @@
 // Attributes: master-volume  autoplay  solo  master  mute
 //   solo     absent or bare draws the solo toggles; a false word removes them;
 //            any other value is the member to solo — as <score-rack-control>
-//            reads it (DEC-153).
+//            reads it (DEC-161).
 //   master   `master="false"` leaves the channel strips alone, no master strip.
 //   mute     `mute="false"` draws no mute toggles.
 // Properties: .mixer .members .audioContext .destination .masterVolume
@@ -135,7 +135,7 @@ export class AudioMixerElement extends WebMusicElement {
     } else if (name === 'master' || name === 'mute') {
       // Each decides whether a control EXISTS, which the desk settles at
       // mount — so the desk is rebuilt rather than repainted, as on
-      // <score-rack-control> (DEC-153).
+      // <score-rack-control> (DEC-161).
       this.render();
     } else if (name === 'solo') {
       const solo = mixerSoloAttr(this);
@@ -302,7 +302,7 @@ export class AudioMixerElement extends WebMusicElement {
         mixer?.setVolume(id, value);
         this.notifyUI();
       },
-      // Mute and solo appear only when the binding can act on them (DEC-153).
+      // Mute and solo appear only when the binding can act on them (DEC-161).
       ...(boolAttr(this, 'mute', true) ? {setMuted: (id: string, value: boolean) => {
         if (value) mixer?.mute(id);
         else mixer?.unmute(id);

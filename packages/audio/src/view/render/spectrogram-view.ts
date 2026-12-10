@@ -5,7 +5,7 @@
 // @webmusic/audio/analyze without a code dependency). Each frame becomes one image
 // column whose pixels are coloured by a colormap over a dB-scaled magnitude,
 // restricted to [minFreq, maxFreq]. The scrolling surface, regions and playhead
-// overlay are the shared time raster's (DEC-161).
+// overlay are the shared time raster's (DEC-169).
 // ============================================================================
 
 import {colormapByName, type Colormap} from '../core/colormaps';

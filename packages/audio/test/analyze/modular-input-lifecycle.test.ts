@@ -143,7 +143,7 @@ describe.each(tags)('%s modular input ownership', (tag) => {
     const element = document.createElement(tag) as AnalyzerElement;
     element.inputModule = input.module;
     document.body.append(element);
-    // The frame stays in the shadow root; each lifetime mounts its own stage in it (DEC-158).
+    // The frame stays in the shadow root; each lifetime mounts its own stage in it (DEC-166).
     const stages = () => element.shadowRoot!.querySelectorAll(`[part~="${tag}-stage"]`);
     const originalSurface = stages()[0];
     expect(originalSurface).toBeDefined();

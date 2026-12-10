@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 describe('<audio-transient>', () => {
-  it('borrows the playing graph, emits approximate attack cues and takes its freeze, sensitivity and reset from code (DEC-158)', () => {
+  it('borrows the playing graph, emits approximate attack cues and takes its freeze, sensitivity and reset from code (DEC-166)', () => {
     const tap = analyser();
     const owner = player(tap);
     const element = document.createElement('audio-transient') as AudioTransientAnalyzerElement;

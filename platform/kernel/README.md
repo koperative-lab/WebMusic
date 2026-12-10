@@ -23,7 +23,7 @@ no `Note`, no `Score`, no `AudioClip`, no `BeatGrid`.
 ```
 
 Zero dependencies, one optional peer — React, for the `/react` entry alone
-(DEC-165) — ESM + CJS, `sideEffects: false`,
+(DEC-173) — ESM + CJS, `sideEffects: false`,
 one subpath export per module. Score, Audio and Bridge declare it as a required
 peer so applications select a compatible shared implementation. UI does not depend
 on Kernel. Package resolution does not allocate shared runtime objects: a shared
@@ -74,7 +74,7 @@ between the families stays with the families.** The `/audio-context` constructor
 helper does not decide ownership or resume playback. The modular audio environment
 adds an explicit create/borrow lifetime, while callers choose which policy to
 use. InsertChain supplies a common modular effect lifecycle, and the eleven
-insert effects both families offer are Kernel's recipes (DEC-150): Score's
+insert effects both families offer are Kernel's recipes (DEC-158): Score's
 `Effect.*` and Audio's effect functions are these under their own names. WorkerLike and request correlation
 still leave protocol versioning, cancellation and restart policy to callers.
 Common mechanisms do not make distinct domain policies interchangeable.
@@ -83,7 +83,7 @@ Common mechanisms do not make distinct domain policies interchangeable.
 
 Each entry has its own [reference page](../../doc/src/content/docs/kernel/api/index.mdx), and
 its main objects have [Headless pages](../../doc/src/content/docs/kernel/headless/index.mdx)
-(DEC-166).
+(DEC-174).
 
 | Entry | Contract |
 |---|---|

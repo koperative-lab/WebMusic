@@ -1,6 +1,6 @@
 # Bridge integration contracts — the 0.2 sync design (historical)
 
-> **Archived 2026-12-09 (DEC-166).** This was `bridges/README.md` until the
+> **Archived 2026-12-09 (DEC-174).** This was `bridges/README.md` until the
 > Bridge contracts were rewritten for the current package. It records the 0.2
 > master/follower design: `ScoreAudioSync`, `createSyncedPlayback`,
 > `createAudioMasteredPlayback`, `clipAsMaster`, `scoreAsFollower`,

@@ -64,7 +64,7 @@ function drawn(desk: Desk, family: 'score-rack-control' | 'audio-mixer') {
   };
 }
 
-describe('<score-rack-control> and <audio-mixer> take the same words (DEC-153)', () => {
+describe('<score-rack-control> and <audio-mixer> take the same words (DEC-161)', () => {
   it('draw the master strip, mute and solo toggles alike, and take each away alike', () => {
     const cases: Record<string, string>[] = [{}, {master: 'false'}, {mute: 'false'}, {solo: 'false'}, {master: 'false', mute: 'off', solo: '0'}];
     for (const attributes of cases) {
@@ -91,7 +91,7 @@ describe('<score-rack-control> and <audio-mixer> take the same words (DEC-153)',
   });
 });
 
-describe('<score-recorder> and <audio-recorder> answer to the same commands (DEC-153)', () => {
+describe('<score-recorder> and <audio-recorder> answer to the same commands (DEC-161)', () => {
   it('both record, stop, toggle, play a take back, stop and toggle that, and download it, and say whether they record and play', () => {
     const score = document.createElement('score-recorder');
     const audio = document.createElement('audio-recorder');

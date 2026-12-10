@@ -27,7 +27,7 @@ export {
 
 
 // The note surfaces' mappings (`gridCellMidi`, `qwertyMidi`, …) are stateless,
-// so they are the API's (`@webmusic/score/play`, DEC-165), not repeated here.
+// so they are the API's (`@webmusic/score/play`, DEC-173), not repeated here.
 export {
   NoteInputElement,
   defineNoteInputElement,

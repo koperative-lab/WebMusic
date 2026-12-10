@@ -99,7 +99,7 @@ import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 /**
  * Structural UI projection. The handles retain all parameter authority; each
  * dial shows its parameter as Kernel's `panelParameterOf` reads it, as
- * `<audio-panel>`'s dials do (DEC-152).
+ * `<audio-panel>`'s dials do (DEC-160).
  */
 function parameterSurfaceBinding(
   surfaces: readonly {id: string; label: string; handles: readonly ParamHandle[]}[],
@@ -1080,7 +1080,7 @@ export class SynthPanelElement extends WebMusicElement {
   private wireEffects(host: HTMLElement): void {
     if (this.attachedMode) {
       const target = this.attachedTarget;
-      // Kernel's groups, as `<audio-panel>` reads them (DEC-152): each insert on a chain, or an effect's own parameters.
+      // Kernel's groups, as `<audio-panel>` reads them (DEC-160): each insert on a chain, or an effect's own parameters.
       // An instrument's own parameters belong to the sound and envelope sections, not here.
       const groups = parameterGroupsOf(target, 'Effect');
       const surfaces = (target?.inserts

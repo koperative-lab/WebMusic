@@ -1,6 +1,6 @@
 # Score View component families
 
-> **2026-12-08, [DEC-162](../DECISIONS.md#dec-162--score-view-draws-live-notes-as-they-are-played-in-score-live):** `score-live` draws the notes played in the last seconds as a `piano-roll` or a `waterfall` that scrolls in real time, following what `score-pitch` follows. It is Score's counterpart of Audio's `audio-live`.
+> **2026-12-08, [DEC-170](../DECISIONS.md#dec-170--score-view-draws-live-notes-as-they-are-played-in-score-live):** `score-live` draws the notes played in the last seconds as a `piano-roll` or a `waterfall` that scrolls in real time, following what `score-pitch` follows. It is Score's counterpart of Audio's `audio-live`.
 
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Score views become companions that read `source` and `transport` ports by containment or `input`; `player=` is retired. Representation rules below are unchanged; roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 

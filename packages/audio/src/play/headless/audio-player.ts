@@ -381,7 +381,7 @@ export class AudioPlayer {
    * Report the next source as this player's owner prepares it outside the
    * player — an Element fetching and decoding its `src` — so `loading`,
    * `loadError`, `loadstatechange` and the `source` port say so while the
-   * current clip stays selected (DEC-163). Committing a clip or a transport
+   * current clip stays selected (DEC-171). Committing a clip or a transport
    * (a document's included) ends it, as `undefined` does.
    */
   setPreparation(state: AudioPlayerPreparation | undefined): void {
@@ -804,7 +804,7 @@ export interface AudioPlayerFromUrlOptions extends AudioPlayerOptions {
 
 /**
  * Load an audio file and give it to a new player in one code-only operation,
- * as Score's `createScorePlayerFromUrl` does (DEC-164). Decoding uses the
+ * as Score's `createScorePlayerFromUrl` does (DEC-172). Decoding uses the
  * player's `audioContext` when one is given; I/O is imported on demand.
  */
 export async function createAudioPlayerFromUrl(url: string, options: AudioPlayerFromUrlOptions = {}): Promise<AudioPlayer> {

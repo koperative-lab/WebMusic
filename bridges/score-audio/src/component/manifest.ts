@@ -12,7 +12,7 @@
 //
 // Pure data and functions: no DOM is touched, and no Element module is
 // reached; `@webmusic/bridge/component/element` registers the Element a
-// manifest's tag names (DEC-166).
+// manifest's tag names (DEC-174).
 
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {EFFECT_TYPES} from '@webmusic/kernel/effect';
@@ -256,7 +256,7 @@ export const SPECTRUM_PLUGIN = 'webmusic.surface.spectrum';
 export const ROLL_PLUGIN = 'webmusic.surface.roll';
 /** Components placed after DEC-081 take their plugin ID from their tag. */
 export const CLIP_PLUGIN = 'webmusic.component.audio-clip';
-/** Named after the tag the box had when it was placed; saved projects hold it, so `<audio-level>` keeps it (DEC-154). */
+/** Named after the tag the box had when it was placed; saved projects hold it, so `<audio-level>` keeps it (DEC-162). */
 export const LEVEL_PLUGIN = 'webmusic.component.audio-level-analyzer';
 
 const audioIn = (fftSize: number): ComponentPortBinding => ({id: 'input', family: 'audio', direction: 'input', bind: 'analyser', fftSize});
@@ -376,7 +376,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'keyboard', choices: ['keyboard', 'staff', 'fretboard'], attribute: 'type'}],
     width: 320},
-  // What was played in the last seconds, scrolling (DEC-162): it follows what `pitch` follows.
+  // What was played in the last seconds, scrolling (DEC-170): it follows what `pitch` follows.
   {name: 'played', summary: 'The notes of the last seconds, scrolling as they are played', tag: 'score-live', plugin: pluginOf('score-live'),
     ports: [sourceIn, {id: 'notes', family: 'note', direction: 'input', bind: 'inputModule'}],
     parameters: [{name: 'type', label: 'type', kind: 'word', fallback: 'piano-roll', choices: ['piano-roll', 'waterfall'], attribute: 'type'}],
@@ -403,7 +403,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ],
     width: 320},
   {name: 'transients', summary: 'Onsets in the incoming audio', tag: 'audio-transient',
-    // The identifier names the tag the box was placed under; saved projects hold it (DEC-154).
+    // The identifier names the tag the box was placed under; saved projects hold it (DEC-162).
     plugin: pluginOf('audio-transient-analyzer'),
     ports: [audioIn(2048)], parameters: [], width: 288},
   {name: 'live', summary: 'Scrolling waveform, spectrogram or pitch of the incoming audio', tag: 'audio-live', plugin: pluginOf('audio-live'),
@@ -458,7 +458,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [{id: 'target', family: 'source', direction: 'input', bind: 'moduleTarget'}], parameters: [],
     attributes: {sections: 'sound,envelope,effects', 'aria-label': 'Synth panel'}, width: 320},
   // A read-only drawing: of a named buffer, or of the track cabled to it, following its playhead; `clip` is the one
-  // that edits. The host computes its spectrogram; the Element tracks its pitch itself (DEC-161).
+  // that edits. The host computes its spectrogram; the Element tracks its pitch itself (DEC-169).
   {name: 'wave', summary: 'Waveform, spectrogram or pitch of a named buffer, or of the track cabled to it', tag: 'audio-view', plugin: pluginOf('audio-view'),
     // Its source is its player (DEC-094): the module the cord carries, whose owner the view follows.
     ports: [sourceIn],

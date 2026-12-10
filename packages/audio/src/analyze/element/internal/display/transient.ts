@@ -1,4 +1,4 @@
-// What <audio-transient> draws (DEC-158): `timeline`, the recent attack
+// What <audio-transient> draws (DEC-166): `timeline`, the recent attack
 // strength as columns with the hits marked and the threshold dashed across,
 // and `readout`, the strength, the hits with a lamp that lights on each, and
 // the last interval between hits.
@@ -68,7 +68,7 @@ export const TRANSIENT_DISPLAYS: Record<TransientDisplayType, AnalyzeDisplay<Tra
   },
 };
 
-/** `<audio-transient>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-transient-*` and `audio-transient-*`. */
+/** `<audio-transient>` in the UI Kit's display frame (DEC-166, DEC-168): its tokens and parts are `--wm-audio-transient-*` and `audio-transient-*`. */
 export const TRANSIENT_SPEC: AnalyzeDisplaySpec<TransientDisplayState> = {
   tag: 'audio-transient',
   types: TRANSIENT_DISPLAYS,

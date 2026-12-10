@@ -11,7 +11,7 @@ import AudioLivePlayground from '../../../../../components/elements/AudioLivePla
 
 `<audio-live>` draws what was heard in the **last few seconds**. The newest column sits at the right edge and history slides left, so the strip reads as "now" scrolling away. Each column is painted as a `waveform` (default), a `spectrogram` or a `pitch`; use the type switch above the demo to see each.
 
-Every other View surface draws a recording that already exists — a decoded clip, a peaks pyramid, a precomputed spectrogram. This element is the live time-axis surface. What sounds at this very instant is a measurement, Analyze's: [`<audio-meter>`](/audio/element/analyze/audio-meter/) reads the level, the loudness or a tuner, and [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) the current sample window (DEC-161).
+Every other View surface draws a recording that already exists — a decoded clip, a peaks pyramid, a precomputed spectrogram. This element is the live time-axis surface. What sounds at this very instant is a measurement, Analyze's: [`<audio-meter>`](/audio/element/analyze/audio-meter/) reads the level, the loudness or a tuner, and [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/) the current sample window (DEC-169).
 
 ## Import
 
@@ -44,7 +44,7 @@ no transport and sends no commands. Its analyser resolves in this order:
 1. `.analyser`: an `AnalyserNode` assigned directly.
 2. `port`: an audio output of the input module — found through `.inputModule`,
    `input` or containment — tapped as an Analyze tool's `port` taps it
-   (DEC-161): `output` on a player, a recorder or a microphone, `master` on a
+   (DEC-169): `output` on a player, a recorder or a microphone, `master` on a
    mixer. The element creates the analyser of that tap on the port's context
    and releases both when the port, the module or the element goes; it never
    reroutes or prepares the source, so a player's port appears once it
@@ -109,7 +109,7 @@ structural canvas frame, so both halves are independently reusable without the E
 | --- | --- | --- | --- |
 | `type` | attribute / property | `waveform` | `waveform`, `spectrogram` or `pitch`; unknown values fall back to `waveform`. Changing it starts a fresh history. |
 | `input` | attribute | — | CSS selector of an element exposing an `AnalyserNode`; absent, the enclosing `<audio-player>` is used. Changing it starts a fresh history. |
-| `port` | attribute | — | An audio output of the input module to tap, as an Analyze tool's `port` does (DEC-161): `output`, or `master` on a mixer. The element owns that tap. |
+| `port` | attribute | — | An audio output of the input module to tap, as an Analyze tool's `port` does (DEC-169): `output`, or `master` on a mixer. The element owns that tap. |
 | `window-seconds` | attribute / `.windowSeconds` | `5` | Seconds of history the strip holds, minimum `0.5`. Changing it starts a fresh history. |
 | `width` | attribute | fills container | Strip width — a bare number is `px`, or any CSS length. Like an `<img>`'s, it is a default: a page rule or an inline width set later wins, and only a width the element wrote is removed. |
 | `height` | attribute | `4rem` | Strip height — a bare number is `px`, or any CSS length. |

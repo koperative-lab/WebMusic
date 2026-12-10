@@ -109,7 +109,7 @@ you trust.
 
 ## Components outside Studio
 
-The component runtime is two entries (DEC-166). `@webmusic/bridge/component`
+The component runtime is two entries (DEC-174). `@webmusic/bridge/component`
 holds components as data: it touches no DOM and reaches no Element or UI Kit
 module, so a build script, a server or an editor's document model can use it.
 
@@ -123,9 +123,9 @@ module, so a build script, a server or an editor's document model can use it.
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
 | `componentAssetDataUri`, `componentAssetMediaType`, `embeddedProcessorPlugin` | An asset as a `data:` URI typed by its file name; a processor plugin from worklet text |
-| `controlKindOf`, `controlSize`, `componentContents`, `componentFrame`, `componentStage` | Which control a module shows and its natural size, what a level shows, and the frame and stage round it, computed with no page (DEC-167) |
+| `controlKindOf`, `controlSize`, `componentContents`, `componentFrame`, `componentStage` | Which control a module shows and its natural size, what a level shows, and the frame and stage round it, computed with no page (DEC-175) |
 | `keepComponentSessionPreloaded` | A host's own runtime preloading its Session as members join |
-| `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules`, `withStyleRule` | The rules a theme and a box keep, read and written unchecked (DEC-101, DEC-167) |
+| `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules`, `withStyleRule` | The rules a theme and a box keep, read and written unchecked (DEC-101, DEC-175) |
 
 `@webmusic/bridge/component/element` puts a component on a page. It uses the
 UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:

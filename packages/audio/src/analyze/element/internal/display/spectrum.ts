@@ -1,4 +1,4 @@
-// What <audio-spectrum> draws (DEC-158): `curve`, the spectrum on a
+// What <audio-spectrum> draws (DEC-166): `curve`, the spectrum on a
 // logarithmic frequency axis with the held peaks dashed over it, and
 // `readout`, the strongest frequency, its level and the spectral centroid.
 
@@ -252,7 +252,7 @@ export const SPECTRUM_DISPLAYS: Record<SpectrumDisplayType, AnalyzeDisplay<Spect
   },
 };
 
-/** `<audio-spectrum>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-spectrum-*` and `audio-spectrum-*`. */
+/** `<audio-spectrum>` in the UI Kit's display frame (DEC-166, DEC-168): its tokens and parts are `--wm-audio-spectrum-*` and `audio-spectrum-*`. */
 export const SPECTRUM_SPEC: AnalyzeDisplaySpec<SpectrumDisplayState> = {
   tag: 'audio-spectrum',
   types: SPECTRUM_DISPLAYS,

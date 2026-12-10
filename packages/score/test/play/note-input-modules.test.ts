@@ -7,7 +7,7 @@ import * as model from '../../src/play/core/note-input-model';
 import {mountNoteInputSurface, type NoteInputSurfaceState} from '../../src/play/element/internal/note-input-surface';
 
 describe('note-input module boundaries', () => {
-  it('keeps the mappings in the API and out of the element facade (DEC-165)', () => {
+  it('keeps the mappings in the API and out of the element facade (DEC-173)', () => {
     expect(api.DEFAULT_CHORDS).toBe(model.DEFAULT_CHORDS);
     expect(api.QWERTY_KEY_MAP).toBe(model.QWERTY_KEY_MAP);
     expect(api.gridKeyboardMidi).toBe(model.gridKeyboardMidi);

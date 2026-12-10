@@ -37,7 +37,7 @@ type EffectFactory = (context: BaseAudioContext) => EffectNodes;
 export interface GainOptions {
   value?: number;
 }
-/** The options of the insert effects, which are Kernel's recipes (DEC-150), under their Audio names. */
+/** The options of the insert effects, which are Kernel's recipes (DEC-158), under their Audio names. */
 export type FilterOptions = FilterEffectOptions;
 export type DelayOptions = DelayEffectOptions;
 export type CompressorOptions = CompressorEffectOptions;
@@ -64,7 +64,7 @@ export function customEffect(impl: EffectFactory | EffectNodes, label?: string):
   return makeEffect(typeof impl === 'function' ? impl : () => impl, label);
 }
 
-// The insert effects are Kernel's recipes (DEC-150), the ones Score's `Effect.*` are: one set of types,
+// The insert effects are Kernel's recipes (DEC-158), the ones Score's `Effect.*` are: one set of types,
 // parameters and sounds on both sides. Each is lazy, carries its label and the parameters a panel turns.
 
 /** A simple gain stage. */

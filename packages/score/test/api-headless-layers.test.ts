@@ -1,4 +1,4 @@
-// What a Score entry holds (DEC-164, DEC-165): stateless functions are the
+// What a Score entry holds (DEC-172, DEC-173): stateless functions are the
 // API's, objects are Headless, an Element entry repeats no API function, and
 // the names Score shares with Audio carry its prefix.
 import {describe, expect, it} from 'vitest';
@@ -25,7 +25,7 @@ function strayFunctions(entry: Record<string, unknown>): string[] {
     .map(([name]) => name);
 }
 
-describe('Score API and Headless after DEC-164', () => {
+describe('Score API and Headless after DEC-172', () => {
   it('keeps the analysis projections in the API', () => {
     for (const name of ['projectNameplate', 'projectBasicInspection', 'projectRhythmPatternFlow', 'projectKeyFlow', 'soundingMidisAt']) {
       expect(name in analyze, name).toBe(true);
@@ -48,7 +48,7 @@ describe('Score API and Headless after DEC-164', () => {
     }
   });
 
-  it('keeps every stateless function out of the Headless entries (DEC-165)', () => {
+  it('keeps every stateless function out of the Headless entries (DEC-173)', () => {
     expect(strayFunctions(playHeadless)).toEqual([]);
     expect(strayFunctions(analyzeHeadless)).toEqual([]);
     expect(strayFunctions(viewHeadless)).toEqual([]);
@@ -64,13 +64,13 @@ describe('Score API and Headless after DEC-164', () => {
     expect('scoreDocumentPlaybackCompatible' in viewHeadless).toBe(false);
   });
 
-  it('repeats no API function in the Play element entry (DEC-165)', () => {
+  it('repeats no API function in the Play element entry (DEC-173)', () => {
     for (const name of ['gridCellMidi', 'qwertyMidi', 'parseGridMap', 'DEFAULT_TR808_GRID_MAP', 'lfoWave', 'formatTime', 'pianoKeys']) {
       expect(name in playElement, name).toBe(false);
     }
   });
 
-  it('publishes the same kinds of entries as Audio and no teaching entry (DEC-165)', () => {
+  it('publishes the same kinds of entries as Audio and no teaching entry (DEC-173)', () => {
     const exports = Object.keys(manifest.exports);
     for (const entry of ['./view/auto', './view/global', './analyze/auto', './analyze/global', './analyze/render', './play/drivers']) {
       expect(exports, entry).toContain(entry);

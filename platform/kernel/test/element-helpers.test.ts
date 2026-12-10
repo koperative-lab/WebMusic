@@ -57,7 +57,7 @@ describe('element helpers', () => {
     expect(cssSizeAttr(element, 'width')).toBe('calc(100% - 2rem)');
   });
 
-  it('reads a player\'s controls, clock and volume control in the words both families\' players take (DEC-151)', () => {
+  it('reads a player\'s controls, clock and volume control in the words both families\' players take (DEC-159)', () => {
     const element = document.createElement('div');
     const controls = (value: string | null) => {
       if (value === null) element.removeAttribute('controls'); else element.setAttribute('controls', value);
@@ -78,7 +78,7 @@ describe('element helpers', () => {
     expect([null, 'fader', 'knob', 'KNOB', 'slider'].map(volume)).toEqual(['off', 'fader', 'knob', 'knob', 'off']);
   });
 
-  it('reads a desk\'s solo as both families\' desks take it: toggles drawn, taken away, or a channel named (DEC-153)', () => {
+  it('reads a desk\'s solo as both families\' desks take it: toggles drawn, taken away, or a channel named (DEC-161)', () => {
     const element = document.createElement('div');
     const solo = (value: string | null) => {
       if (value === null) element.removeAttribute('solo'); else element.setAttribute('solo', value);

@@ -62,7 +62,7 @@ test('exempts only the reviewed surface, for its own rule and detail', () => {
   assert.deepEqual(rules(surface), ['1:widget-role']);
 });
 
-test('finds what a Score element, renderer or React view draws itself (DEC-141)', () => {
+test('finds what a Score element, renderer or React view draws itself (DEC-156)', () => {
   const render = 'packages/score/src/view/render/example.ts';
   for (const text of [
     "const svg = document.createElementNS(SVG, 'svg');",

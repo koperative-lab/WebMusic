@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Audio's React entry in Score's shape (DEC-165): a provider owning one
+// Audio's React entry in Score's shape (DEC-173): a provider owning one
 // AudioPlayer per clip, hooks reading the clip, the player and its position,
 // three views and player controls, analysis, recording, loading, Kernel's
 // module hooks and presets.

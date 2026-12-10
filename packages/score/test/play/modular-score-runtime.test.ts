@@ -399,7 +399,7 @@ describe('Score module graph and Session integration', () => {
   });
 });
 
-describe('<score-player controls> without a score (DEC-163)', () => {
+describe('<score-player controls> without a score (DEC-171)', () => {
   it('hides the waiting transport it shows in place of one, as every other part it draws', async () => {
     const player = document.createElement('score-player') as ScorePlayerElement;
     player.setAttribute('controls', 'hide');

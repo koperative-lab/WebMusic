@@ -760,7 +760,7 @@ The styled [`<score-view>`](/score/element/view/score-view/) supplies its own de
 
 `paintLiveNotes(frame, snapshot, type, options?)` paints one frame of the notes
 played in the last seconds onto a 2D canvas context, as
-[`<score-live>`](/score/element/view/score-live/) does (DEC-162). `frame` is
+[`<score-live>`](/score/element/view/score-live/) does (DEC-170). `frame` is
 `{context, width, height}` in CSS pixels; the context is cleared first.
 `snapshot` comes from the window's `snapshot(now)`
 ([`createLiveNoteView`](/score/element/view/score-live/#headless-window)). `type`
@@ -1082,7 +1082,7 @@ Output:
 | `ScoreEditorOptions` | Type | [History limit and listener error handling](/score/headless/view/score-editor/), from `/headless`. |
 | `LoadScoreEditorOptions` | Type | [`LoadScoreOptions` plus `ScoreEditorOptions`](/score/headless/view/score-editor/#load-from-a-url), from `/headless`. |
 | `createScoreViewEditing(editor, options?)` | Headless model | [Selection/draft controller](/score/headless/view/score-view/#follow-an-editing-document), from `/headless`. |
-| `scoreDocumentPlaybackCompatible(document, playback?)` | Predicate | Exact ready/applied revision and authored-coordinate compatibility; stateless, so the API's (DEC-165), as Audio's `audioDocumentPlaybackCompatible` is. |
+| `scoreDocumentPlaybackCompatible(document, playback?)` | Predicate | Exact ready/applied revision and authored-coordinate compatibility; stateless, so the API's (DEC-173), as Audio's `audioDocumentPlaybackCompatible` is. |
 | `createScoreMapView(options?)` | Headless model | [Map navigation and source following](/score/headless/view/score-map-view/), from `/headless`. |
 | `createPitchView(options?)` | Headless model | [Current pitches and source following](/score/headless/view/pitch-view/), from `/headless`. |
 | `renderPianoRollVisualizer(score, svg, config?)` | Visualizer | Render an SVG piano roll and return a visualizer handle (from `@webmusic/score/view/render`). |

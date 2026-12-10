@@ -15,7 +15,7 @@ describe('Audio View element registration', () => {
       ['audio-live', AudioLiveElement],
       ['audio-clip', AudioClipElement],
     ] as const;
-    // The meter is Analyze's alone (DEC-164): View no longer registers it.
+    // The meter is Analyze's alone (DEC-172): View no longer registers it.
     const retired = ['audio-meter', 'audio-clip-thumbnail', 'audio-minimap', 'audio-region-list'] as const;
 
     for (const [tag] of retained) expect(customElements.get(tag)).toBeUndefined();

@@ -32,9 +32,9 @@ export type PlayerLikeKernelContract = [
   Satisfies<AudioClipPlayer, RateControlledPlayerLike>,
   Satisfies<AudioClipPlayer, VolumeControlledPlayerLike>,
   Satisfies<AudioClipPlayer, DisposablePlayerLike>,
-  // The unified player is Audio's counterpart of ScorePlayer (DEC-153): it
+  // The unified player is Audio's counterpart of ScorePlayer (DEC-161): it
   // meets the same tiers and is the transport the browser drivers move
-  // (DEC-165).
+  // (DEC-173).
   Satisfies<AudioPlayer, PlayerLike>,
   Satisfies<AudioPlayer, TimedPlayerLike>,
   Satisfies<AudioPlayer, StatefulPlayerLike>,

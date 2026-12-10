@@ -29,7 +29,7 @@ const demoComponents = new Set([
   'PitchViewPlayground', 'ScoreLivePlayground', 'ReactPresetShowcase', 'AudioReactShowcase', 'ScoreViewDemo', 'WaterfallKeyboardDemo',
   'UiPresenterLiveDemo', 'ScoreReportPlayground', 'ProgrammaticTransportDriverDemo', 'ModularCompositionDemo', 'ModularModulationDemo', 'ModularProjectDemo', 'ScoreEditorHeadlessDemo', 'ScoreEditingDemo',
   'ScoreGridViewDemo', 'EffectDemo',
-  // Kernel's object pages (DEC-166).
+  // Kernel's object pages (DEC-174).
   'HlKernelInsertChainDemo', 'HlKernelAnalyserMeterDemo', 'HlKernelSessionDemo',
 ]);
 const htmlElements = new Set(['details', 'summary', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'a', 'br', 'p', 'div', 'span', 'strong', 'em', 'code', 'sup', 'sub']);

@@ -277,7 +277,7 @@ export interface ParameterRackHandle {
   destroy(): void;
 }
 
-/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <audio-panel>'s dials use too (DEC-152). */
+/** A value as the panel shows it: Kernel's `formatPanelValue`, the one <audio-panel>'s dials use too (DEC-160). */
 export function formatParameter(parameter: ParameterRackItem, value: number): string {
   return formatPanelValue(parameter, value);
 }

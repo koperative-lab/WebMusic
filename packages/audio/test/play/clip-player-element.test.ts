@@ -736,7 +736,7 @@ describe('<audio-player>', () => {
   });
 });
 
-describe('<audio-player> takes the words and settings <score-player> takes (DEC-151)', () => {
+describe('<audio-player> takes the words and settings <score-player> takes (DEC-159)', () => {
   const part = (element: AudioPlayerElement, name: string): HTMLElement =>
     transportOf(element).querySelector<HTMLElement>(`[part~="audio-player-${name}"]`)!;
 
@@ -813,7 +813,7 @@ describe('<audio-player> takes the words and settings <score-player> takes (DEC-
 });
 
 
-describe('<audio-player> publishes its own load on its source port (DEC-163)', () => {
+describe('<audio-player> publishes its own load on its source port (DEC-171)', () => {
   type Readiness = {readiness: string; value?: unknown; error?: unknown};
   const sourceOf = (element: AudioPlayerElement): {snapshot(): Readiness} => {
     const port = element.module?.ports?.().find((each) => each.id === 'source' && each.family === 'source');

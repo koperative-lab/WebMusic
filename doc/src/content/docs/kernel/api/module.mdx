@@ -324,7 +324,7 @@ the metadata/state/construction above.
 
 A panel of a module's parameters reads them through three functions, so
 `<audio-panel>` and `<score-synth-panel>`'s effects section group, range and
-print one effect alike (DEC-152). All borrow; none builds, prepares or disposes.
+print one effect alike (DEC-160). All borrow; none builds, prepares or disposes.
 
 | Export | Use |
 | --- | --- |
@@ -933,7 +933,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `floatAtom` | function | A `float` atom. |
 | `floatMessage` | function | A `float` message of one atom, at `time` when given. |
 | `formatMessage` | function | Message-box text for a message; `parseMessage(formatMessage(m))` gives an equal message for int, float and symbol atoms. |
-| `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-152): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
+| `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-160): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
 | `getModulePort` | function | Resolve a module's port by name and family (and optionally direction). |
 | `GraphModule` | class | The Headless base of the modules a graph places (DEC-097): a subclass names its ports, holds its state and is used from code through its members, while a graph reaches the same instance through `ports()` and a project saves it as its `type` and `exportOptions()`. [Headless page](/kernel/headless/graph-module/) |
 | `InletModule` | class | Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. |
@@ -1125,7 +1125,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `OscPacket` | type | What `decodeOsc` reads and `encodeOsc` writes: an OSC message or bundle. |
 | `PadNode` | type | One node of an interpolation pad, in the unit square. |
 | `PadResponse` | type | One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. |
-| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-152). |
+| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-160). |
 | `PanelValueFormat` | type | What `formatPanelValue` reads of a parameter: its choices, its unit, its step and the range a control sweeps. |
 | `ParamAutomationEvent` | type | One automation event on a parameter: set, or ramp linearly or exponentially, to a value at a time on the AudioContext's clock. |
 | `ParamDescriptor` | type | Metadata for one numeric base value; modulation mappings are separate. |

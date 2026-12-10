@@ -525,7 +525,7 @@ be made to look as if it had been drawn for it.
   `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`, and
   its spectrum analyzer the same under `--wm-spectrum-`, with `-peak` for
   its held maxima. Score's and Audio's Analyze components draw in the UI
-  Kit's display frame (DEC-160), whose probe reads eight roles under each
+  Kit's display frame (DEC-168), whose probe reads eight roles under each
   tag: `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
   `-playhead`, `-warning` and `-danger`. The UI Kit's meters
   (`--wm-meter-fill`, `-peak`, `-track`, `-warning`, `-muted`), the waveform views (`--wm-waveform`,
@@ -549,7 +549,7 @@ be made to look as if it had been drawn for it.
   name is still the box's label.
 - **A box followed.** A component with a fit is as high as its box, and its
   drawing takes the room of a row a rule takes out. Every Analyze component
-  has one, its `height` attribute, down to 32 pixels (DEC-160); a component
+  has one, its `height` attribute, down to 32 pixels (DEC-168); a component
   that is a strip or a table of its own height keeps it, and is scaled down
   only when its box is too small (DEC-099).
 - **A look changed without a rebuild.** A box's `rules`, `skin` and `style`

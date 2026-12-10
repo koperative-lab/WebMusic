@@ -1,6 +1,6 @@
 // ============================================================================
 // paintLiveNotes — the notes of a live window on a canvas, as they scroll
-// (DEC-162).
+// (DEC-170).
 //
 // `piano-roll`: a row per pitch, the newest moment at the right edge, so what
 // was played slides left. `waterfall`: a column per pitch laid out like the

@@ -1,6 +1,6 @@
 // ============================================================================
 // mountTimeRaster — the surface every rasterized time-axis view shares
-// (DEC-161): a native horizontal scroller with its scrollbar hidden, one
+// (DEC-169): a native horizontal scroller with its scrollbar hidden, one
 // canvas holding a buffered stripe of the visible window, a region layer and a
 // playhead overlay moved with translateX, so a playhead tick never repaints
 // the image. What a stripe holds is the painter's: the spectrogram's colour

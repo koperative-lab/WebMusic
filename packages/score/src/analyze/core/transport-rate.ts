@@ -1,5 +1,5 @@
 // A transport's rate from two durations. Stateless, so it is the API's
-// (DEC-165); the transport clock in Headless and the Analyze components'
+// (DEC-173); the transport clock in Headless and the Analyze components'
 // frame read it.
 
 /**

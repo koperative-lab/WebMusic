@@ -130,7 +130,7 @@ const GRID_SHIFT_MS = 1;
 const GRID_TEMPO_STEP = .01;
 /** A tap run commits its tempo after this much silence. */
 const TAP_COMMIT_MS = 1500;
-/** A beat grid is tapped from up to fifteen intervals, more than a metronome follows (DEC-167), so the tempo it sets is as exact as the taps. */
+/** A beat grid is tapped from up to fifteen intervals, more than a metronome follows (DEC-175), so the tempo it sets is as exact as the taps. */
 const GRID_TAP_WINDOW = 15;
 /** An editor's selection, cursor and lengths read to the millisecond (Kernel's `formatTime`). */
 const MILLISECOND = .001;

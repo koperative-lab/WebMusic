@@ -881,7 +881,7 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 | `inspectScoreRhythm(score, options?)` | Rhythm inspection | Inspect meter-aligned beats, subdivisions, note onsets and explicit accent/offbeat cues in a quarter-note region. |
 | `rhythmPatterns(score, length?)` | Rhythm analysis | Count repeated duration patterns and their onset positions. |
 | `voiceLeading(score)` | Voice-leading analysis | Report large leaps and simple parallel-motion issues. |
-| `createScoreReport(score)`, `ScoreReport` | Report / type | [Whole-score formatted reports](#reports); stateless, so the API's (DEC-165). |
+| `createScoreReport(score)`, `ScoreReport` | Report / type | [Whole-score formatted reports](#reports); stateless, so the API's (DEC-173). |
 | `createScoreAnalysisSession(score, opts?)` | Headless session | [Incremental analysis](/score/headless/analyze/analysis-session/), from `@webmusic/score/analyze/headless`. |
 | `createAnalysisFollower(options?)` | Headless follower | [Playback-connected analysis and navigation](/score/headless/analyze/analysis-follower/), from `/headless`. |
 | `createLiveChordTracker(callbacks)` | Live analysis | Track sounding MIDI notes and publish chord, note-set and recent-history state with no UI. |
@@ -913,7 +913,7 @@ Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Ana
 ## The projections
 
 Import these projections from the capability root, `@webmusic/score/analyze`:
-they are stateless functions and return data without mounting UI (DEC-164).
+they are stateless functions and return data without mounting UI (DEC-172).
 
 The **projections** turn a result into the shapes a read-out draws: marks for a
 keyboard, columns for a stave, dots for a fretboard, bands for a scrolling lane,
@@ -1049,7 +1049,7 @@ They take the `Score` and not just the `ScoreAnalysisResult` on purpose: a
 `@webmusic/score/analyze/render` holds the displays of the four Analyze tools —
 `<score-chord>`, `<score-interval>`, `<score-scale>` and `<score-rhythm>` — for a
 canvas you own, as `@webmusic/audio/analyze/render` holds the meter's painters
-(DEC-165). A display paints one frame from one state; it reads its data through
+(DEC-173). A display paints one frame from one state; it reads its data through
 a source made from the options the tag takes as attributes, memoised on the
 state's `revision`. The tags compose the same displays with a player binding
 and the UI Kit's display frame.
@@ -1097,7 +1097,7 @@ that `seeks` — the quarter under a point through `hit?(x, y, frame, state)`.
 
 [createTransportClock](/score/headless/analyze/analysis-follower/#presentation-clock) is
 exported by `@webmusic/score/analyze/headless`; `rateFromDurations`, the
-stateless rate it reads from two durations, by this entry (DEC-165). The
+stateless rate it reads from two durations, by this entry (DEC-173). The
 object reference owns samples, readings, scrubbing, defaults and time units.
 It predicts display motion between supplied timestamps and owns no playback
 clock or scheduler.

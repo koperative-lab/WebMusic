@@ -10,7 +10,7 @@ export interface UseClipFromUrlResult {
 
 /**
  * Load (and decode) a clip from a URL, as `loadClipFromUrl` does, cancelling
- * a superseded request (DEC-165). `options` are read when a load starts, so an
+ * a superseded request (DEC-173). `options` are read when a load starts, so an
  * inline object does not reload; change `src` to load again.
  */
 export function useClipFromUrl(

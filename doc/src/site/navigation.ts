@@ -104,7 +104,7 @@ export const SITE_NAVIGATION: readonly Spec[] = [
     link('Modular composition', '/bridge/modular-composition/'),
     link('Components', '/bridge/components/'),
     group('Headless', [directory('bridge/headless')]),
-    // One reference page per entry (DEC-166).
+    // One reference page per entry (DEC-174).
     group('API', BRIDGE_ENTRIES.map((entry) => link(`@webmusic/bridge${entry ? `/${entry}` : ''}`, `/bridge/api/${entry ? `${entry}/` : ''}`)), true),
   ]),
   group('UI Kit', [
@@ -119,7 +119,7 @@ export const SITE_NAVIGATION: readonly Spec[] = [
     link('Overview', '/kernel/'),
     link('Write a processor', '/kernel/processors/'),
     group('Headless', [directory('kernel/headless')]),
-    // One reference page per entry, in the order the package map lists them (DEC-166).
+    // One reference page per entry, in the order the package map lists them (DEC-174).
     group('API', KERNEL_ENTRIES.map((entry) => link(`@webmusic/kernel${entry ? `/${entry}` : ''}`, `/kernel/api/${entry ? `${entry}/` : ''}`)), true),
   ]),
 ];

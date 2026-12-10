@@ -1,6 +1,6 @@
 // ============================================================================
 // @webmusic/kernel/drivers — browser input mapped onto a player's transport
-// (DEC-165): page scroll, a pointer drag, device orientation and any polled
+// (DEC-173): page scroll, a pointer drag, device orientation and any polled
 // value. Extracted from Score's `/play/drivers` because nothing here is
 // Score's: the transport is structural, and Score's and Audio's `/play/drivers`
 // entries both carry these functions.

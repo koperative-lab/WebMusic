@@ -120,7 +120,7 @@ test('Headless pages share the shape without Styling and render HeadlessDemoFram
   assert.ok(run(headless.replace('<PlayerDemo />\n\n', '').replace('It follows a player.', 'It follows a player.\n\n<PlayerDemo />')).some((failure) => failure.includes('first visible content')));
 });
 
-test('a Kernel object page may open with its introduction instead of a demo (DEC-166)', async () => {
+test('a Kernel object page may open with its introduction instead of a demo (DEC-174)', async () => {
   const {headlessShapeProblems} = await import('./element-docs-policy.mjs');
   const kernelPage = `---\ntitle: 'TransportClock'\n---\n\`TransportClock\` is affine time math.\n\n## Import\n\nCode.\n\n## Ports and composition\n\nNone.\n\n<details class="component-section">\n<summary>API</summary>\nMembers.\n</details>\n\n## Related\n\n- [Session](/kernel/headless/session-transport/) — the conductor\n`;
   const run = (file, source) => headlessShapeProblems({pages: [{file, source}], frameFile: 'components/HeadlessDemoFrame.astro', readFile() { throw new Error('none'); }});

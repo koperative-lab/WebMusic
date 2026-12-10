@@ -114,7 +114,7 @@ export function mergePeaks(peaks: readonly WaveformChannelPeak[]): WaveformChann
 
 /**
  * Resolve a whole peaks pyramid into one merged min/max column per CSS pixel,
- * the fit-to-box geometry of a compact waveform preview (DEC-164). The same
+ * the fit-to-box geometry of a compact waveform preview (DEC-172). The same
  * columns a merged `WaveformViewModel` gives for the whole duration.
  */
 export function fitWaveformColumns(peaks: AudioPeaks, width: number): readonly WaveformColumn[] {

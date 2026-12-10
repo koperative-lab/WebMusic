@@ -26,7 +26,7 @@ function meterTypes(...values: Array<(typeof METER_TYPES)[number]>) {
   return {attribute: 'type', values, fallback: 'vu'} as const;
 }
 
-/** The UI Kit's display frame the meter and the four live tools draw in, as Score's Analyze components do (DEC-158–160): palette, size preset, width and height. */
+/** The UI Kit's display frame the meter and the four live tools draw in, as Score's Analyze components do (DEC-166–168): palette, size preset, width and height. */
 const THEME = {name: 'theme', kind: 'enum', options: ['mono', 'color'], fallback: 'mono — the page greys', note: 'mono draws in the neutral roles; color adds level zones (green, amber from -18 dBFS, red from -6) and hues along the frequency axis.'} as const;
 const SIZE = {name: 'size', kind: 'enum', options: ['sm', 'md', 'lg'], fallback: 'md — height up to the 144px surface tier', note: 'Preset cap for the adaptive height: the kit surface tiers of 72, 144 or 216px. Width stays fluid.'} as const;
 const WIDTH = {name: 'width', kind: 'text', placeholder: '320 or 20rem', fallback: 'fluid — fills the container', note: 'Explicit host width as a CSS length; a bare number is pixels.'} as const;

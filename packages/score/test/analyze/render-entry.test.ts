@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Score's Analyze displays are an entry of their own (DEC-165), as Audio's
+// Score's Analyze displays are an entry of their own (DEC-173), as Audio's
 // meter painters are: a page makes a source from options, a display of a type,
 // and paints it with no element. Small deterministic fixture only — demos use
 // Arabesque No. 1.
@@ -34,7 +34,7 @@ function state(score: Score | undefined, revision: number, extra: Partial<render
   return {score, revision, quarters: 0.5, seconds: 0.25, playing: false, sounding: [], soundingAt: -Infinity, now: 0, palette: defaultDisplayPalette(), ...extra};
 }
 
-describe('@webmusic/score/analyze/render (DEC-165)', () => {
+describe('@webmusic/score/analyze/render (DEC-173)', () => {
   it('holds the four families of displays, their types and their sources, and nothing of an element', () => {
     for (const name of ['createChordDisplay', 'createIntervalDisplay', 'createScaleDisplay', 'createRhythmDisplay',
       'createChordSource', 'createIntervalSource', 'createScaleSource', 'createRhythmSource']) {

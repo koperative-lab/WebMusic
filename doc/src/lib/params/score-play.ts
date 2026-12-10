@@ -77,7 +77,7 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
         kind: 'enum',
         options: ['full', 'simple', 'off'],
         fallback: 'full — the elapsed time and the total',
-        note: 'How much of the clock to show: full is elapsed / total, simple the elapsed time alone, off none. Changes in place, without remounting the transport; <audio-player> reads the same words (DEC-151).',
+        note: 'How much of the clock to show: full is elapsed / total, simple the elapsed time alone, off none. Changes in place, without remounting the transport; <audio-player> reads the same words (DEC-159).',
       },
       {
         name: 'volume-control',
@@ -198,7 +198,7 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
         kind: 'text',
         placeholder: 'piano',
         fallback: 'on — an S button per channel, nothing soloed',
-        note: 'Show the per-channel solo; false (0, no, off) removes it, and any other value names the part to solo, as on <audio-mixer> (DEC-153). Exclusive: soloing one channel clears the rest.',
+        note: 'Show the per-channel solo; false (0, no, off) removes it, and any other value names the part to solo, as on <audio-mixer> (DEC-161). Exclusive: soloing one channel clears the rest.',
       },
       {
         name: 'master-volume',
@@ -342,7 +342,7 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
       {name: 'inputModule', note: 'Explicit note Source module whose notes port (or the one port names) is recorded; wins over input. null disables module input.'},
       {name: 'module', note: 'Read-only: this recorder as a note Sink module with a notes input port that captures delivered events while armed.'},
       {name: 'record()', note: 'Arm a fresh take, discard the previous one and dispatch webscore:recordingstart.'},
-      {name: 'toggle()', note: 'Record when idle, stop while recording, as the button does — the commands <audio-recorder> takes (DEC-153).'},
+      {name: 'toggle()', note: 'Record when idle, stop while recording, as the button does — the commands <audio-recorder> takes (DEC-161).'},
       {name: 'playTake()', note: 'Play the last take back; stopPlayback() and togglePlayback() stop it or either.'},
       {name: 'downloadTake()', note: '(fileName = "recording.mid") — a .musicxml or .xml name downloads MusicXML, any other MIDI.'},
       {name: 'stop()', note: 'Notate completed notes and return the Score, or undefined for an empty take. When idle, return the last take.'},

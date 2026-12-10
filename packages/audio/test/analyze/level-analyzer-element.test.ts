@@ -48,7 +48,7 @@ describe('audio-level', () => {
     }
   });
 
-  it('samples a caller-owned graph, keeps a peak hold, and takes its threshold, freeze and reset from code (DEC-158)', () => {
+  it('samples a caller-owned graph, keeps a peak hold, and takes its threshold, freeze and reset from code (DEC-166)', () => {
     const source = analyser();
     const element = document.createElement('audio-level') as AudioLevelAnalyzerElement;
     element.analyser = source.node;

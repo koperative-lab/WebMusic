@@ -41,7 +41,7 @@ function realize(tag: 'score-effect' | 'audio-effect', attributes: Record<string
   };
 }
 
-describe('<score-effect> and <audio-effect> are one effect (DEC-150)', () => {
+describe('<score-effect> and <audio-effect> are one effect (DEC-158)', () => {
   it('offer the same types', () => {
     expect([...SCORE_EFFECT_TYPES]).toEqual([...EFFECT_TYPES]);
     expect([...AUDIO_EFFECT_TYPES]).toEqual([...EFFECT_TYPES]);
@@ -64,7 +64,7 @@ function dialsOf(panel: HTMLElement) {
   ]);
 }
 
-describe('<score-synth-panel>\'s effects section and <audio-panel> draw one effect alike (DEC-152)', () => {
+describe('<score-synth-panel>\'s effects section and <audio-panel> draw one effect alike (DEC-160)', () => {
   it.each([...EFFECT_TYPES])('draw the same dials for a %s', (type) => {
     const attributes = {type, wet: '0.6', time: '0.4', threshold: '-18', drive: '2'};
     const score = document.createElement('score-synth-panel') as HTMLElement & {moduleTarget?: unknown};

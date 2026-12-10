@@ -15,7 +15,7 @@
 // IIFE. It has no ESM/CommonJS exports; use `@webmusic/score/view/auto` for a
 // module import. Need custom tags, tree-shaking, or to wire elements by hand?
 // Skip this entry and import the individual `define*` functions from
-// `@webmusic/score/view/element` (DEC-165).
+// `@webmusic/score/view/element` (DEC-173).
 // ============================================================================
 
 import {defineAllScoreViewElements} from './index';

@@ -59,7 +59,7 @@ presses, and a gap longer than `TAP_RESET_GAP` (2) seconds starts a fresh
 series rather than reading across a pause — the alternative is a tempo that
 drifts toward wrong for as long as anyone remembers tapping. The tempo is 60
 over the median of those intervals, rounded, so one early or late press does
-not move it. That reading is Kernel's (DEC-167): `tapTempo(taps)` is the
+not move it. That reading is Kernel's (DEC-175): `tapTempo(taps)` is the
 inference on its own and `appendTap(taps, time, resetGap?, windowSize?)` the
 windowing, both stateless and re-exported from `@webmusic/score/play`, for a
 caller that holds the tap array itself; Audio's beat-grid editor taps with the

@@ -46,7 +46,7 @@ required peers; the UI Kit is an optional peer that only
 
 ## 2. Entries
 
-The platform packages organize their entries by concern (DEC-166): each entry
+The platform packages organize their entries by concern (DEC-174): each entry
 is one contract an application imports alone, and the entry that touches the
 DOM is separate from the one that does not.
 
@@ -139,7 +139,7 @@ script, a server or an editor's document model can use it with no DOM.
 - **Layout as data.** Which control a module shows and its natural size
   (`controlKindOf`, `controlSize`), what one level shows (`componentContents`),
   and the frame and stage round it (`componentFrame`, `componentStage`), as
-  `mountComponent` draws them (DEC-167).
+  `mountComponent` draws them (DEC-175).
 - **Settings and style as data.** Box attributes and `--wm-` tokens
   (DEC-085), themes (DEC-088), the rules a theme and a box keep (DEC-101),
   decorations (DEC-102) and style assets are read from and written into a

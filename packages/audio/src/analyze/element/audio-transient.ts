@@ -28,7 +28,7 @@ function thresholdFor(sensitivity: number): number {
 
 /**
  * Streaming attack inspector over a borrowed audio graph, drawn as a timeline
- * or a readout (DEC-158). It has no control of its own: a page sets `frozen`,
+ * or a readout (DEC-166). It has no control of its own: a page sets `frozen`,
  * `sensitivity`, `min-interval-ms` and `reset()` from its own controls.
  */
 export class AudioTransientAnalyzerElement extends AudioAnalyzeDisplayElement<TransientDisplayState> {

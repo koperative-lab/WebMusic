@@ -1,6 +1,6 @@
 // The custom elements the packages' official components are (DEC-081): the
 // one place the component runtime reaches the families' Element entries
-// (DEC-166). A manifest names its Element by tag and stays plain data; this
+// (DEC-174). A manifest names its Element by tag and stays plain data; this
 // registers the Element a tag names, at that tag.
 
 import {defineAudioLevelAnalyzerElement, defineAudioMeterElement, defineAudioOscilloscopeElement, defineAudioSpectrumAnalyzerElement,

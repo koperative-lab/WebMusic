@@ -1,4 +1,4 @@
-// The staff's engraving (DEC-149). Every mark the kit's staff draws — the lines,
+// The staff's engraving (DEC-157). Every mark the kit's staff draws — the lines,
 // clefs, key signature, brace and barlines, the noteheads, accidentals, stems,
 // flags, dots and ledger lines — is drawn by VexFlow with the Bravura font: the
 // library Score engraves its scores with, so a staff of the kit and a staff of a

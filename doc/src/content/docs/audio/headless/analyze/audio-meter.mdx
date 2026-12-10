@@ -16,8 +16,8 @@ of [`<audio-meter>`](/audio/element/analyze/audio-meter/): VU, PPM, peak,
 loudness, loudness history, band levels, stereometer and tuner. Neither draws;
 the [Analyze render entry](/audio/api/analyze/#paint-meter-displays) paints a
 snapshot. The Element composes exactly these two objects. They moved here
-from View with the Element (DEC-159); View's entries no longer carry their
-names (DEC-164).
+from View with the Element (DEC-167); View's entries no longer carry their
+names (DEC-172).
 
 ## Import
 
@@ -85,7 +85,7 @@ call of the same method overwrites; copy a frame to retain it.
 The pure helpers `calculateLevelMeter(samples, {previousPeak?, peakDecay?})` and
 `calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` are stateless, so
 they are the [Analyze API](/audio/api/analyze/#meter-arithmetic)'s,
-`@webmusic/audio/analyze` (DEC-164).
+`@webmusic/audio/analyze` (DEC-172).
 The PCM helper returns unscaled `{rms, peak, peakHold}`, ignores nonfinite
 samples as zero, and retains the previous sample peak by a multiplicative
 `peakDecay` in 0–1 (default 0.96). It differs intentionally from the live scaled
@@ -109,7 +109,7 @@ reads the stereo branch (`stereometer`, `ppm`, `peak`, `loudness` and `history`)
 
 | Option | Default | Used by |
 | --- | --- | --- |
-| `type` | `vu` | Selects the reduction; `AUDIO_METER_DISPLAY_TYPES` lists the eight. `waveform` and `spectrogram` are no longer types (DEC-159) and read as `vu`. |
+| `type` | `vu` | Selects the reduction; `AUDIO_METER_DISPLAY_TYPES` lists the eight. `waveform` and `spectrogram` are no longer types (DEC-167) and read as `vu`. |
 | `windowSeconds`, `columnsPerSecond` | `4`, `60` | `history` and the `stereometer`'s correlation: history length (minimum 0.5 s) and the capture rate that sizes the ring. |
 | `loudnessMode` | `momentary` | `loudness`: `momentary` (K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
 | `referenceDbfs` | `-18` | `vu`, `ppm`: sine level in dBFS peak that reads 0 VU and PPM mark 4. |
@@ -143,7 +143,7 @@ material give no steady reading.
 
 The reduction's arithmetic is exported for custom displays from the
 [Analyze API](/audio/api/analyze/#meter-arithmetic), `@webmusic/audio/analyze`
-(DEC-164), all but `LoudnessHistogram`, which keeps state and stays here: `windowLevel`
+(DEC-172), all but `LoudnessHistogram`, which keeps state and stays here: `windowLevel`
 (mean square and absolute peak), `alignTrigger` (latest rising zero crossing
 that fits a window, kept for custom displays), `stereoCorrelation` (Pearson correlation, 0 for silence),
 `stereoField` (`balance` and `width` of two windows), `bandLevels` (one frame's power per band of an
@@ -170,7 +170,7 @@ true-peak measurements. Holds decay per read or capture, not by elapsed time.
 
 Import the controller and the display from
 `@webmusic/audio/analyze/headless`, where they moved with `<audio-meter>`
-(DEC-159), and the stateless helpers from `@webmusic/audio/analyze` (DEC-164).
+(DEC-167), and the stateless helpers from `@webmusic/audio/analyze` (DEC-172).
 View's entries no longer re-export them. Their former `play/headless`
 exports were removed earlier so Play depends on neither. The retired
 `waveform` and `spectrogram` displays took `AudioMeterWaveformSnapshot`,

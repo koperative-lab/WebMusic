@@ -9,7 +9,7 @@ import HlViewModelsDemo from '../../../../../components/headless/HlViewModelsDem
 <HlViewModelsDemo />
 
 `createAudioView` is the code-only view behind `<audio-view>`, as
-`createScoreView` is behind `<score-view>` (DEC-164): the drawing type, the
+`createScoreView` is behind `<score-view>` (DEC-172): the drawing type, the
 clip, the data each type draws and a timeline over the clip's duration. Below
 it, two view models do one job: given data and a viewport, produce the
 **columns** a renderer paints — and only the columns in view. They share a page because a
@@ -87,7 +87,7 @@ a waveform stays cheap at every zoom: each draw reads one coarse layer rather
 than the samples.
 
 `fitWaveformColumns(peaks, width)`, a stateless function of the
-[View API](/audio/api/view/) (DEC-164), is the whole-clip shortcut: one merged
+[View API](/audio/api/view/) (DEC-172), is the whole-clip shortcut: one merged
 `{min, max}` column per pixel, fitting the entire pyramid into `width` with no
 timeline at all. A caller-owned compact preview can use that fit-to-box
 geometry and recompute it on resize.

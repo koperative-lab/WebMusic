@@ -332,7 +332,7 @@ describe('createDecoderWorker', () => {
 });
 
 describe('decoder worker URL resolution', () => {
-  it('resolves the io worker from any file of the package and from a public subpath (DEC-164)', () => {
+  it('resolves the io worker from any file of the package and from a public subpath (DEC-172)', () => {
     // Files under dist/ resolve to dist/io/worker.js wherever they are emitted.
     for (const file of ['io/worker-client.js', 'io/worker-client.cjs', 'chunk-ABC.js', 'play/auto.global.js', 'play/element/auto.cjs']) {
       expect(resolveDecoderWorkerUrl(`https://cdn.test/pkg/dist/${file}`)?.href, file).toBe('https://cdn.test/pkg/dist/io/worker.js');

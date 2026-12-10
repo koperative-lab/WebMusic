@@ -117,7 +117,7 @@ function resolveModuleList(file, name, seen = new Set()) {
 /**
  * A list constant imported by name, from a relative module such as a shared
  * base class or from a workspace package's entry, such as Kernel's effect
- * attributes that both families' effect declarations observe (DEC-150).
+ * attributes that both families' effect declarations observe (DEC-158).
  */
 function resolveImportedList(source, file, name) {
   for (const match of source.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) {
@@ -175,7 +175,7 @@ function elementSources() {
       for (const name of readdirSync(abs(dir))) {
         if (!name.endsWith('.ts')) continue;
         if (['index.ts', 'auto.ts', 'global.ts', 'base.ts'].includes(name)) continue;
-        // A reviewed alias re-exports an Element another capability owns (DEC-159).
+        // A reviewed alias re-exports an Element another capability owns (DEC-167).
         if (capabilityAliases[`@webmusic/${family}`]?.[`${capability}/element/${name}`]) continue;
         byTag[name.replace(/\.ts$/, '')] = {path: `${dir}/${name}`, family, capability};
       }
@@ -415,7 +415,7 @@ async function checkUiKitLabels() {
 
 /** Every sub-entry section of a root API page carries its subpath (API template). */
 /**
- * A package whose entries each have a reference page (DEC-166): `<dir>/<entry>.mdx`
+ * A package whose entries each have a reference page (DEC-174): `<dir>/<entry>.mdx`
  * for every published entry, nested as the entry is (`component/element`), and
  * no page for anything else; each titled with its entry path, and each page's
  * `## API Reference` naming every value its entry's barrel exports. Values
@@ -450,7 +450,7 @@ function checkEntryPages(dir, packageJson, packageName) {
 
 /**
  * A page's `## API Reference` names every value and every type `barrel`
- * exports, in the first column of its tables (DEC-166, DEC-167).
+ * exports, in the first column of its tables (DEC-174, DEC-175).
  */
 function checkReferenceNames(file, barrel, entry) {
   const source = read(file);
@@ -493,7 +493,7 @@ function entryNames(packageJson) {
  * API page only).
  *
  * Kernel's and Bridge's root pages map their entries, each of which has a page
- * of its own (DEC-166); the family roots carry a subpath table whose rows link
+ * of its own (DEC-174); the family roots carry a subpath table whose rows link
  * to the capability, headless and element pages. Both satisfy the same rule —
  * the entry is NAMED on the root page — so this check looks for the entry
  * specifier rather than prescribing which form it appears in.
@@ -566,7 +566,7 @@ function valueExports(file, seen = new Set()) {
  * {@link valueExports} follows them: the `type` names of an `export {…}`
  * list, every name of an `export type {…}` list, and the interfaces and type
  * aliases the file declares. Kernel's and Bridge's API Reference gives each
- * its row (DEC-167); the families' Headless pages describe theirs beside the
+ * its row (DEC-175); the families' Headless pages describe theirs beside the
  * object that takes them, as `valueExports` explains.
  */
 function typeExports(file, seen = new Set()) {
@@ -935,7 +935,7 @@ checkLiveDemoCanvases(files);
 checkTitles(files);
 checkCapabilityGroups(files);
 await checkUiKitLabels();
-// Kernel organizes its entries by concern, one reference page each (DEC-166):
+// Kernel organizes its entries by concern, one reference page each (DEC-174):
 // a page per entry, titled with its path, and its API Reference names every
 // value the entry exports.
 checkEntryPages(`${DOCS}/kernel/api`, 'platform/kernel/package.json', '@webmusic/kernel');
@@ -943,7 +943,7 @@ checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'platform/kernel/package.
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
 checkRootEntryCoverage(`${DOCS}/audio/api/index.mdx`, 'packages/audio/package.json', '@webmusic/audio');
 checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@webmusic/ui');
-// The Bridge organizes its entries by concern as Kernel does (DEC-166): the
+// The Bridge organizes its entries by concern as Kernel does (DEC-174): the
 // root page maps all four, each component entry has its page, and every page's
 // API Reference names every value its barrel exports.
 checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');

@@ -5,11 +5,11 @@
 // Side-effect free: nothing registers until `defineAudioViewElement()` (or the
 // aggregate `defineAllAudioViewElements()`) runs.
 //
-// Three elements, one job each (DEC-161):
+// Three elements, one job each (DEC-169):
 //   <audio-view>   a recording along its time axis: waveform / spectrogram / pitch
 //   <audio-live>   a live signal scrolling past: waveform / spectrogram / pitch
 //   <audio-clip>   the waveform editor over a borrowed AudioClipEditor
-// <audio-meter> is Analyze's (DEC-159, DEC-164).
+// <audio-meter> is Analyze's (DEC-167, DEC-172).
 
 export {
   AudioViewElement,

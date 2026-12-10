@@ -6,7 +6,7 @@ import * as playApi from '../../src/play';
 import {chooseZone, playbackRateFor} from '../../src/play/core/sample-zones';
 
 describe('Sound module boundaries', () => {
-  it('keeps the sampler on the Sound facade and its zone choice in the API (DEC-165)', () => {
+  it('keeps the sampler on the Sound facade and its zone choice in the API (DEC-173)', () => {
     expect(soundFacade.RangeSampler).toBe(RangeSampler);
     expect(playApi.chooseZone).toBe(chooseZone);
     expect(playApi.playbackRateFor).toBe(playbackRateFor);

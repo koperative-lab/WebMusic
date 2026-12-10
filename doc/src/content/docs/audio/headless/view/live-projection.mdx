@@ -68,7 +68,7 @@ thread.
 
 The analyser gives two different kinds of data, and three column builders are
 how one buffer takes them. They are stateless functions of the
-[View API](/audio/api/view/), `@webmusic/audio/view` (DEC-164):
+[View API](/audio/api/view/), `@webmusic/audio/view` (DEC-172):
 
 - `timeDomainColumn(frame)` reduces a time-domain window to a `[min, max]`
   pair — two rows, a waveform band in normalized −1…1 units.
@@ -77,7 +77,7 @@ how one buffer takes them. They are stateless functions of the
   the hot path allocates nothing.
 - `pitchColumn(hz, clarity)` holds one frame's fundamental as its fractional
   MIDI pitch and its clarity — two rows, the pitch `NaN` below a clarity of
-  0.8 or without a fundamental (DEC-161). The live view reads the frame with
+  0.8 or without a fundamental (DEC-169). The live view reads the frame with
   `getFloatTimeDomainData` and the McLeod method.
 
 `LiveAudioView` uses two rows for the waveform pair and the pitch, and

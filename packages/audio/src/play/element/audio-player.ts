@@ -9,7 +9,7 @@
 //             pan preload time-control volume-control
 // Properties: .clip .player .effect .audioContext (share one page-wide context)
 //   controls        `auto` (absent), `show` or `hide` — the words <score-player>
-//                   reads (DEC-151); `false`/`0`/`no`/`off` mean `hide`. Alone,
+//                   reads (DEC-159); `false`/`0`/`no`/`off` mean `hide`. Alone,
 //                   `auto` shows the transport: unlike <audio>, an absent
 //                   attribute cannot mean "no UI".
 //   time-control    `full` (default, `0:12 / 3:40`), `simple` (`0:12`) or `off`.
@@ -72,7 +72,7 @@ let audioElementSequence = 0;
 
 /** Attributes that reach a live player through a setter — owned or borrowed. */
 const LIVE_ATTRIBUTES = ['volume', 'rate', 'pan', 'loop', 'preserves-pitch'] as const;
-/** The live settings a property sets too, as on `<score-player>` (DEC-151). */
+/** The live settings a property sets too, as on `<score-player>` (DEC-159). */
 type Knob = 'volume' | 'rate' | 'pan' | 'loop';
 type KnobValues = {volume?: number; rate?: number; pan?: number; loop?: boolean | {start: number; end: number}};
 const isKnob = (name: string): name is Knob => name === 'volume' || name === 'rate' || name === 'pan' || name === 'loop';
@@ -162,7 +162,7 @@ export class AudioPlayerElement extends WebMusicElement {
   private sourceCommit?: {clip: AudioClip | undefined};
 
   private transportHandle?: AudioPlayerStripHandle;
-  /** Values a property or the transport's volume control set, read before the attribute's (DEC-151). */
+  /** Values a property or the transport's volume control set, read before the attribute's (DEC-159). */
   private knobValues: KnobValues = {};
   /** The settings a property assigned: their attribute is ignored from then on, as on `<score-player>`. */
   private readonly pinnedKnobs = new Set<Knob>();
@@ -297,7 +297,7 @@ export class AudioPlayerElement extends WebMusicElement {
    * Volume (linear, 1 = unchanged, 0–4). Applies live. Each of `volume`,
    * `rate`, `pan` and `loop` is seeded from its attribute until the property
    * is assigned; from then on the property wins and the attribute is
-   * ignored, as on `<score-player>` (DEC-151).
+   * ignored, as on `<score-player>` (DEC-159).
    */
   set volume(value: number) { this.setKnob('volume', knobNumber(value, 1, 0, 4), true); }
   get volume(): number { return this.knobValues.volume ?? numAttr(this, 'volume', 1, 0, 4); }
@@ -534,7 +534,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
     } else this._player?.stop();
     this.notifyUI();
-    // Announced as `<score-player>` announces its stop (DEC-151).
+    // Announced as `<score-player>` announces its stop (DEC-159).
     this.dispatch('stop', undefined);
   }
 
@@ -736,7 +736,7 @@ export class AudioPlayerElement extends WebMusicElement {
    * Replace this hook to provide a completely custom UI while retaining
    * ownership. The stock one is a strip of UI Kit objects (DEC-115): a play
    * toggle, a seek slider that commits on release, the clock, and the volume
-   * control `volume-control` asks for (DEC-151).
+   * control `volume-control` asks for (DEC-159).
    */
   protected mountTransportUI(root: ShadowRoot): AudioPlayerStripHandle {
     return mountAudioPlayerStrip(root, this.createTransportBinding(), {
@@ -1319,7 +1319,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.syncPreparation();
     this.offFns.push(
       player.on('timeupdate', (d) => {
-        // `playing` as `<score-player>`'s timeupdate carries it (DEC-151).
+        // `playing` as `<score-player>`'s timeupdate carries it (DEC-159).
         this.dispatch('timeupdate', {...d, playing: this.playing});
         this.notifyUI();
         this.scheduleRender();
@@ -1478,7 +1478,7 @@ export class AudioPlayerElement extends WebMusicElement {
     // Without a mounted transport there is nothing to show or hide (SSR, or a
     // DOM-free lifecycle harness).
     if (!this.transportHandle) return;
-    // The words both families' players read (DEC-151): `show`, `hide` or a false word, else `auto`.
+    // The words both families' players read (DEC-159): `show`, `hide` or a false word, else `auto`.
     const controls = playerControlsAttr(this);
     const visible = this.modular
       ? controls === 'show' || (controls !== 'hide' && (!this.parentModuleContext?.session || this.getAttribute('session') === 'local'))
@@ -1574,7 +1574,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.applyControls();
   }
 
-  /** Show the clock and the volume control the attributes ask for, in place (DEC-151). */
+  /** Show the clock and the volume control the attributes ask for, in place (DEC-159). */
   private applyChrome(): void {
     try {
       this.transportHandle?.setChrome?.({time: timeControlAttr(this), volume: volumeControlAttr(this)});
@@ -1618,7 +1618,7 @@ export class AudioPlayerElement extends WebMusicElement {
    * Hand the player what this element prepares itself — its own `src` or
    * `load()` and a caller's `loading` attribute — so the player's `source`
    * port publishes the loading and the failure while the old clip stays
-   * selected (DEC-163). The committed clip ends it.
+   * selected (DEC-171). The committed clip ends it.
    */
   private syncPreparation(): void {
     const loading = boolAttr(this, 'loading', false) || this.loadController !== null;

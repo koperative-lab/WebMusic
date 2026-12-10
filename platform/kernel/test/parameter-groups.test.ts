@@ -17,7 +17,7 @@ function track() {
   return {module, inserts};
 }
 
-describe('the groups and dials a panel shows (DEC-152)', () => {
+describe('the groups and dials a panel shows (DEC-160)', () => {
   it('groups a module\'s own parameters first, then each insert in chain order, leaving triggers out', () => {
     const {module, inserts} = track();
     const groups = parameterGroupsOf(module);

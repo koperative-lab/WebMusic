@@ -49,7 +49,7 @@ families pin their players against the tiers they advertise at the type
 level (`ScorePlayer` and `AudioClipPlayer`: all five; `AudioPlayer`: timed,
 stateful, rate-controlled, disposable), so drift fails `typecheck`.
 `ScorePlayer` reads its playing state as `playing`, as Audio's players do,
-besides its own `isPlaying()` (DEC-165).
+besides its own `isPlaying()` (DEC-173).
 
 ```ts
 import {isTimedPlayer, type PlayerLike} from '@webmusic/kernel/player';

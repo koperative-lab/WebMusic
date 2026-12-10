@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Score's and Audio's Analyze Elements draw in one frame (DEC-160): the same
+// Score's and Audio's Analyze Elements draw in one frame (DEC-168): the same
 // box attributes and least height, the same tokens under each tag, the same
 // colour roles, and an error event each in its own namespace.
 
@@ -40,7 +40,7 @@ function shape(tag: string) {
 
 afterEach(() => document.body.replaceChildren());
 
-describe('Score and Audio Analyze Elements are drawn alike (DEC-160)', () => {
+describe('Score and Audio Analyze Elements are drawn alike (DEC-168)', () => {
   it('declare the same frame and colour tokens, parts and style attributes under each tag', () => {
     const reference = shape('score-chord');
     expect(reference.tokens.map((token) => token.name)).toEqual(expect.arrayContaining(

@@ -182,7 +182,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Level analyzer',
     summary: 'Live dBFS RMS and sample-peak history with hold, threshold and freeze controls.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold for a page to bind to the properties of `<audio-level>` beside its canvas (DEC-158).',
+    replacement: 'A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold for a page to bind to the properties of `<audio-level>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'lfo',
@@ -238,7 +238,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Oscilloscope',
     summary: 'Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls.',
     consumerTags: [],
-    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge for a page to bind to the properties of `<audio-oscilloscope>` beside its canvas (DEC-158).',
+    replacement: 'A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge for a page to bind to the properties of `<audio-oscilloscope>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'panel',
@@ -292,7 +292,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Spectrum analyzer',
     summary: 'Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold.',
     consumerTags: [],
-    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them for a page to bind to the properties of `<audio-spectrum>` beside its canvas (DEC-158).',
+    replacement: 'A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them for a page to bind to the properties of `<audio-spectrum>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'stage',
@@ -329,7 +329,7 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     label: 'Transient analyzer',
     summary: 'Recent attack-strength and hit history with sensitivity, freeze and clear actions.',
     consumerTags: [],
-    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity for a page to bind to the properties of `<audio-transient>` beside its canvas (DEC-158).',
+    replacement: 'A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity for a page to bind to the properties of `<audio-transient>` beside its canvas (DEC-166).',
   },
   {
     presenter: 'transport',

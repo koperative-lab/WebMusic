@@ -39,7 +39,7 @@ const handles: ComponentHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
 
 describe('component export', () => {
-  it('gives every name one entry: the data and the page entries share none (DEC-166, DEC-167)', () => {
+  it('gives every name one entry: the data and the page entries share none (DEC-174, DEC-175)', () => {
     expect(Object.keys(ComponentData).filter(name => name in ComponentElement)).toEqual([]);
   });
 
@@ -231,7 +231,7 @@ describe('mountComponent', () => {
 
   it('takes each view\'s fit from its Element, and keeps one only for a box held to one layout (DEC-094)', () => {
     const declared = (name: string) => { const manifest = findComponentManifest(name)!; return {own: manifest.fit, element: elementFitOf(createComponentElement(manifest, {}))}; };
-    // The Analyze tools follow their box too: since DEC-158 each is one frame, whose height attribute is its box's.
+    // The Analyze tools follow their box too: since DEC-166 each is one frame, whose height attribute is its box's.
     for (const name of ['roll', 'scope', 'meter', 'spectrum', 'level', 'transients', 'clip', 'sheet', 'view', 'played', 'live', 'wave']) {
       const {own, element} = declared(name);
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);

@@ -230,20 +230,20 @@ state or tuning must not reconstruct unrelated presentation or reset selection.
 
 Where Audio's and Score's Play components do the same thing they take the same
 words, and where the words are read by shared code it lives in Kernel, so the
-two cannot drift (DEC-150–DEC-153):
+two cannot drift (DEC-158–DEC-161):
 
 | Pair | What is shared | Owner |
 |---|---|---|
-| `audio-effect` · `score-effect` | The eleven effect types, their parameters, units, ranges and attributes | Kernel `/effect` recipes and `effectFromAttributes` (DEC-150) |
-| `audio-player` · `score-player` | `controls`, `time-control` (default `full`), `volume-control`; `volume`/`rate`/`pan`/`loop` as properties; `stop` and `playing` in `timeupdate` | Kernel `/element` readers (DEC-151) |
-| `audio-panel` · `score-synth-panel` effects | Groups, the dial each parameter gets and the value it speaks | Kernel `/module` `parameterGroupsOf`, `panelParameterOf`, `formatPanelValue` (DEC-152) |
-| `audio-recorder` · `score-recorder` | `record`/`stop`/`toggle`, take playback, `downloadTake`, `recording`/`playing`, a start event | Each Element (DEC-153) |
-| `audio-mixer` · `score-rack-control` | `master`, `mute`, `solo` (a false word hides, a value names a channel), `master-volume` | Kernel `/element` `mixerSoloAttr` (DEC-153) |
+| `audio-effect` · `score-effect` | The eleven effect types, their parameters, units, ranges and attributes | Kernel `/effect` recipes and `effectFromAttributes` (DEC-158) |
+| `audio-player` · `score-player` | `controls`, `time-control` (default `full`), `volume-control`; `volume`/`rate`/`pan`/`loop` as properties; `stop` and `playing` in `timeupdate` | Kernel `/element` readers (DEC-159) |
+| `audio-panel` · `score-synth-panel` effects | Groups, the dial each parameter gets and the value it speaks | Kernel `/module` `parameterGroupsOf`, `panelParameterOf`, `formatPanelValue` (DEC-160) |
+| `audio-recorder` · `score-recorder` | `record`/`stop`/`toggle`, take playback, `downloadTake`, `recording`/`playing`, a start event | Each Element (DEC-161) |
+| `audio-mixer` · `score-rack-control` | `master`, `mute`, `solo` (a false word hides, a value names a channel), `master-volume` | Kernel `/element` `mixerSoloAttr` (DEC-161) |
 
 Each package still draws its own interface from UI Kit objects (DEC-110,
 DEC-115), and each keeps what belongs to its domain: a clip's seconds and
 regions or a score's nominal time, an `engine` or a `sound-font`. The
-metronome stays Score's and the playlist Audio's (DEC-153).
+metronome stays Score's and the playlist Audio's (DEC-161).
 
 ## Acceptance
 

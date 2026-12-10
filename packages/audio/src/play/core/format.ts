@@ -1,7 +1,7 @@
 // Pure (DOM-free) helpers shared by the transport elements, split out so they
 // are unit-testable without evaluating a custom-element class.
 
-// Transport time as text is Kernel's (DEC-166): both families' Play APIs
+// Transport time as text is Kernel's (DEC-174): both families' Play APIs
 // export the one `formatTime`.
 export {formatTime} from '@webmusic/kernel/transport';
 

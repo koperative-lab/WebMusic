@@ -19,7 +19,7 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-chord';
   protected readonly displayTypes: readonly string[] = CHORD_DISPLAY_TYPES;
 
-  /** The chords every display of this Element reads, from its attributes (DEC-165). */
+  /** The chords every display of this Element reads, from its attributes (DEC-173). */
   readonly #source = createChordSource(() => ({
     mode: this.mode,
     grouping: this.grouping,

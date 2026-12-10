@@ -254,7 +254,7 @@ export interface SpectrogramRenderOptions extends TimelineRenderOptions {
 /**
  * A recording's pitch, one reading per frame — the shape Analyze's
  * `trackPitch` returns, declared here so View reads it without a code
- * dependency (DEC-161).
+ * dependency (DEC-169).
  */
 export interface PitchContourData {
   /** Frame times in seconds, ascending. */

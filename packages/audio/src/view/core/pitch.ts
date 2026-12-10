@@ -1,5 +1,5 @@
 // ============================================================================
-// Pitch contours — what View's `pitch` drawing reads (DEC-161).
+// Pitch contours — what View's `pitch` drawing reads (DEC-169).
 //
 // A recording's pitch is tracked on its channels averaged into one, frame by
 // frame, with the package core's tracker that Analyze's `trackPitch` also

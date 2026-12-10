@@ -79,7 +79,7 @@ export class AudioClipElement extends HTMLElementBase {
   private editorGeneration = 0;
   private playerCleanup?: () => void;
   private playerTarget?: EventTarget;
-  /** The source port `port` names on the input module (DEC-161): it lends the clip drawn. */
+  /** The source port `port` names on the input module (DEC-169): it lends the clip drawn. */
   private followedSource?: SourcePort<AudioClip>;
   private playerGeneration = 0;
   private loadToken = 0;
@@ -338,7 +338,7 @@ export class AudioClipElement extends HTMLElementBase {
     const generation = ++this.playerGeneration;
     this.unbindPlayer();
     // `.inputModule`, then `input` (an alias of `player`); with neither, the enclosing player scope is
-    // followed. A `port` follows that module's named source port for the clip (DEC-161).
+    // followed. A `port` follows that module's named source port for the clip (DEC-169).
     const cleanup = observeCompanionSource(this, (target, state, source) => {
       if (generation !== this.playerGeneration || !this.isConnected) return;
       this.followSource(source);
@@ -443,8 +443,8 @@ export class AudioClipElement extends HTMLElementBase {
     if (this.editable) this.setAttribute('data-editable-state', 'unavailable');
     if (this.loading) { this.showStatus('loading', 'Loading audio'); return; }
     if (this.loadError !== undefined) { this.showStatus('error', this.errorText(this.loadError)); return; }
-    // Without a clip of its own, the one the named source port lends (DEC-161),
-    // with the loading and the failure the port publishes (DEC-163).
+    // Without a clip of its own, the one the named source port lends (DEC-169),
+    // with the loading and the failure the port publishes (DEC-171).
     const lent = this.clip ? undefined : this.followedSource?.snapshot();
     if (lent?.readiness === 'loading') { this.showStatus('loading', 'Loading audio'); return; }
     if (lent?.readiness === 'error') { this.showStatus('error', this.errorText(lent.error)); return; }

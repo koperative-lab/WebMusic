@@ -24,7 +24,7 @@ export interface UseAudioAnalysisResult {
 }
 
 /**
- * Analyze a clip, as `useScoreAnalysisAsync` analyzes a score (DEC-165). By
+ * Analyze a clip, as `useScoreAnalysisAsync` analyzes a score (DEC-173). By
  * default the clip comes from the enclosing AudioProvider; pass one to analyze
  * outside a provider, or `null` for none. `result` keeps the latest finished
  * analysis while a newer clip is `pending`; a superseded request never

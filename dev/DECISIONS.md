@@ -8201,12 +8201,14 @@ fitted width; Score's tests hold the written marks and the pitch view's staff
 — values, dots, stems apart, one flag on an eighth — at one size whatever
 sounds; in a browser Arabesque's chords keep one width.
 
-## DEC-141 — Score draws only its domain views, listed with what they draw
+## DEC-156 — Score draws only its domain views, listed with what they draw
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request,
 with the owner's choice to keep the analysis displays of DEC-113 and the
-notation, tablature, piano roll and waterfall in Score. (DEC-140 is taken by
-the Audio Analyze work prepared on `dev` at the same time.)
+notation, tablature, piano roll and waterfall in Score. Numbered DEC-141 on
+its branch; renumbered DEC-156 when the branch was merged into `dev`
+(2026-12-10), past the decisions `dev` had accepted meanwhile (DEC-140–148,
+DEC-151, DEC-154 and DEC-155).
 
 **Problem:** DEC-136's check rejects a control a Component builds, but not a
 generic part drawn as SVG or canvas — a keyboard, a ruler, a staff — which is
@@ -8236,13 +8238,16 @@ imports, an audio context and comments alone, read only the drawing layers,
 and give every row a reason; on the sources before DEC-139 it finds the
 pitch view's own staff.
 
-## DEC-149 — The UI Kit's staff is engraved by VexFlow, as a score is
+## DEC-157 — The UI Kit's staff is engraved by VexFlow, as a score is
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "uikit和test的五线谱的样式还是和<score-pitch>的不一样，直接使用staff的渲染方式"
 (the UI Kit's and the runner's staves still look unlike `<score-pitch>`'s; use
-the staff's rendering directly) — refining DEC-139. Numbered past the
-decisions prepared on `dev` at the same time (DEC-140–148).
+the staff's rendering directly) — refining DEC-139. Numbered DEC-149 on its
+branch; it and the branch's next eighteen decisions (DEC-150–167 there) were
+renumbered DEC-157–175 when the branch was merged into `dev` (2026-12-10),
+past the decisions `dev` had accepted meanwhile (DEC-140–148, DEC-151,
+DEC-154 and DEC-155).
 
 **Problem:** DEC-139 made `<score-pitch type="staff">` the kit's staff, and
 the kit drew its staff itself: ellipse heads, stroked accidentals, a drawn
@@ -8308,7 +8313,7 @@ frame-wide width, the columns dimming as one, values, dots, flags and two
 voices; in a browser the Readouts canvas, `<score-pitch>` and the runner's
 staves are one engraving.
 
-## DEC-150 — The effects both families insert are Kernel's
+## DEC-158 — The effects both families insert are Kernel's
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "下一步开始开发audio，先从play开始，确认与score一致 … <audio-effect>和<score-effect>相比type少了好多"
@@ -8371,7 +8376,7 @@ realizes all eleven `<audio-effect>` types; a Bridge test finds `<score-effect>`
 and `<audio-effect>` building identical inserts — title, parameters, units,
 ranges and values — for every type, and the project module restoring each.
 
-## DEC-151 — Score's and Audio's players take the same words
+## DEC-159 — Score's and Audio's players take the same words
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 phase 2 of "确认与score一致" (Audio's Play consistent with Score's), and
@@ -8437,7 +8442,7 @@ Bridge test gives both players the same words and finds the same clock,
 volume control and volume, the control following a volume set from code, and
 a stop announced by each.
 
-## DEC-152 — Both panels read a module's parameters through Kernel
+## DEC-160 — Both panels read a module's parameters through Kernel
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 phase 3 of "确认与score一致" and "<audio-panel>有没有留的必要" (whether
@@ -8450,7 +8455,7 @@ copies of the same code: two groupings (Audio's `parameterGroupsOf`, Score's
 own list of inserts, titled by `slotId` without a label and keeping
 triggers), two projections of a handle onto a dial (Score widened the sweep to
 hold the value, hid a `native` unit and drew a modulation range; Audio did
-none of these), and two copies of the value formatter, which DEC-150 had to
+none of these), and two copies of the value formatter, which DEC-158 had to
 fix twice.
 
 **Decision:**
@@ -8484,7 +8489,7 @@ project a handle and format values; a Bridge test finds `<score-synth-panel
 sections="effects">` and `<audio-panel>` drawing the same dials — names, values,
 sweeps and spoken values — for every effect type.
 
-## DEC-153 — The recorders and the mixing desks take the same words
+## DEC-161 — The recorders and the mixing desks take the same words
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 phase 4 of "确认与score一致" (the remaining Play pairs), and
@@ -8526,7 +8531,7 @@ drawn, on `<audio-mixer>` which member to solo — and only Score's took
 
 **Alternatives:** renaming either recorder's members breaks code written
 against them; an `<audio-metronome>` would copy Score's click engine into
-Audio, the duplication DEC-150 removed for effects.
+Audio, the duplication DEC-158 removed for effects.
 
 **Consequences:** `<score-rack-control solo="piano">` now solos the part
 `piano` where it only showed the toggles; `<audio-mixer solo="true">` solos
@@ -8538,7 +8543,7 @@ toggles, solos the channel named, clears it, and sets the master level from the
 attribute and the property; it finds the recorders' shared commands and state on
 both, and a Score recorder announcing a take and toggling as its button does.
 
-## DEC-154 — Audio's Analyze tags take the same pattern: the domain and the subject
+## DEC-162 — Audio's Analyze tags take the same pattern: the domain and the subject
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "把名字也改成audio-xxx对齐score你已经做的修复" (rename them to `audio-…`,
@@ -8594,7 +8599,7 @@ the former three; the style-contract tests hold each Element to its renamed
 parts; the documentation check finds every page at its tag's route; the Bridge
 tests place the boxes under their kept identifiers.
 
-## DEC-155 — Each meter display lays itself out in the frame it gets
+## DEC-163 — Each meter display lays itself out in the frame it gets
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "现在<audio-meter>里，VU没有上下剧中，弧形表很靠下Loudness页没有做好自适应，元素全记在左边，为我做好全部type的设计和自适应"
@@ -8644,11 +8649,11 @@ a wide frame and centred in a tall one, the stereometer group in the middle and
 the spectrum labels under the plot; the documentation page and runner check B6
 show every type at several widths.
 
-## DEC-156 — The meter reads peaks, loudness over time and pitch, and the stereometer fills its rectangle
+## DEC-164 — The meter reads peaks, loudness over time and pitch, and the stereometer fills its rectangle
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "为我加上，并且优化Stereometer的设计，实现现在长方形的优化" (add the peak,
-loudness-history and tuner types proposed after DEC-155, and redesign the
+loudness-history and tuner types proposed after DEC-163, and redesign the
 stereometer for the rectangle it is drawn in). The layouts, scales and
 constants are the implementer's and stand until the owner changes them.
 
@@ -8683,7 +8688,7 @@ frames two to four times wider than tall and left the rest empty.
    snapshots built by hand. A frame at least 1.9 times as wide as tall puts
    the diamond at the left and the correlation, balance and width bars with,
    room permitting, the correlation's history across the rest; a frame near
-   square keeps DEC-155's diamond and upright bar; a tall frame puts the
+   square keeps DEC-163's diamond and upright bar; a tall frame puts the
    correlation and balance bars under the diamond. Its adaptive aspect becomes
    2.6:1, as the dial's.
 5. **The catalog order groups the displays:** `vu`, `peak`, `loudness`,
@@ -8707,7 +8712,7 @@ the painter tests hold every label inside wide and tall frames, the peak
 bars' two layouts, the history's readings and the tuner's needle colour, and
 the stereometer's three layouts; runner check B6 shows every type.
 
-## DEC-157 — The meter keeps no display of an Analyze tool's, and reads PPM and band levels
+## DEC-165 — The meter keeps no display of an Analyze tool's, and reads PPM and band levels
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "把 PPM 和 RTA 也加上，确保现有的meter的所有type都不和analyze的其他几个元素冲突"
@@ -8765,7 +8770,7 @@ the painter tests draw the PPM's marks and needles and a bar and a held mark
 per band with the centres under them; the element tests map the legacy mode
 and read `bands`.
 
-## DEC-158 — The four Analyze tools are frames of a chart or a readout, with no control in them
+## DEC-166 — The four Analyze tools are frames of a chart or a readout, with no control in them
 
 **Date / status:** 2026-12-05; accepted at the repository owner's request —
 "为我优化其他几个audio-component，audio-level，audio-spectrum，audio-oscilloscope，audio-transient，全部都优化成之前的思路，取消可以控制的按钮保持整洁，用户如果需要可以改代码接ui kit，读数最好也取消，可以分成多个type一个图表版一读数版供用户使用，面板设计和type逻辑都向meter看齐"
@@ -8794,7 +8799,7 @@ time probe) that the drawing alone does not need.
    the meter's `theme` (`mono`, `color`), `size` (`sm`, `md`, `lg`: the
    kit's surface tiers), `width` and `height`; without a height the frame
    keeps the display's aspect under the preset's cap, and every display lays
-   itself out in the frame it gets (DEC-155). The host fit is the `height`
+   itself out in the frame it gets (DEC-163). The host fit is the `height`
    attribute. Status is the stage's: the shared waiting and loading signal,
    a failure in words, nothing while reading.
 2. **`type`: a chart and a readout.**
@@ -8829,7 +8834,7 @@ time probe) that the drawing alone does not need.
 
 **Alternatives considered:** keeping the panels and hiding their rows by
 default, which keeps two layouts to maintain; folding the four tools into the
-meter's types, which DEC-157 declined; keeping the pointer probes as the one
+meter's types, which DEC-165 declined; keeping the pointer probes as the one
 gesture, which leaves a drawing that is also a control.
 
 **Consequences:** Breaking for code written against `0.4.0`: the tools render
@@ -8851,7 +8856,7 @@ frames, probes and tokens; Bridge's component tests read the attribute fit;
 the runner's K13–K16 mount each tool with its types, themes and boxes and the
 page's own controls, and X1 and X4 restyle the frames by rule and token.
 
-## DEC-159 — The meter is Analyze's, reads only standard meters, and draws in the tools' frame
+## DEC-167 — The meter is Analyze's, reads only standard meters, and draws in the tools' frame
 
 **Date / status:** 2026-12-06; accepted at the repository owner's request. The
 owner asked whether `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>`,
@@ -8861,7 +8866,7 @@ owner asked whether `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>`,
 the proposed changes). The names below are the implementer's and stand until
 the owner changes them.
 
-**Problem:** after DEC-157 and DEC-158 the five live Analyze Components still
+**Problem:** after DEC-165 and DEC-166 the five live Analyze Components still
 overlapped in four places. `type="history"` meant K-weighted loudness on the
 meter and RMS columns on `<audio-level>`, whose chart was the same kind of
 drawing as `<audio-transient>`'s `timeline` under another name. The meter's
@@ -8916,7 +8921,7 @@ implementation of the frame, box and palette the four tools share.
    red.
 
 **Alternatives considered:** folding `<audio-level>` into the meter as a type
-with a threshold, which DEC-157 and DEC-158 declined and which would give the
+with a threshold, which DEC-165 and DEC-166 declined and which would give the
 meter the first control-like attribute; keeping `waveform` and `spectrogram`
 on the meter as a glance, which leaves two Components drawing the same
 history; moving the meter without a new entry, which would leave its painters
@@ -8941,7 +8946,7 @@ height), the style contracts against the generated CSS, and that the View
 entries' meter values are Analyze's own; `check:architecture` holds the four
 aliases; the runner's K13 and B6 checks name the new types.
 
-## DEC-160 — Score's and Audio's Analyze components draw in one display frame
+## DEC-168 — Score's and Audio's Analyze components draw in one display frame
 
 **Date / status:** 2026-12-06; accepted at the repository owner's request. The
 owner asked whether Audio's Analyze was aligned with Score's —
@@ -8949,7 +8954,7 @@ owner asked whether Audio's Analyze was aligned with Score's —
 proposed in answer, said "全部照建议改" (make all the proposed changes). The
 names below are the implementer's and stand until the owner changes them.
 
-**Problem:** after DEC-113 and DEC-158–159 both families drew one reading per
+**Problem:** after DEC-113 and DEC-166–167 both families drew one reading per
 tag on a canvas in a shadow-root frame, chose the drawing with `type`, read
 their colours through a hidden probe and followed a source through `input`,
 `port` and `.inputModule`. They differed in five places. Score's four tags
@@ -8960,7 +8965,7 @@ of 144px by default, a floor of 3rem and 32px. Score's frame tokens were
 `--wm-<tag>-surface-*` with the older `--wm-analysis-*`, `--wm-meter-*` and
 `--wameter-*` chains. Score's colours were six roles under each tag
 (`foreground`, `active`, `muted`, `line`, `raised`, `playhead`); Audio's were
-named per tool under prefixes from before DEC-154 (`--wm-level-analyzer-peak`,
+named per tool under prefixes from before DEC-162 (`--wm-level-analyzer-peak`,
 `--wm-oscilloscope-trace`, `--wm-meter-fill`). Score's tags said a failure
 only on the console, where Score's Play components and Audio's tools
 dispatch an error event. And the meter alone among Audio's tags had neither
@@ -9042,7 +9047,7 @@ least height and box; Score's tests pin `size`, `width`, the floor and
 `resetHold()` and `resetHolds()`; the style contract checks hold every tag
 to the generated CSS. The runner's A7 shows the nine side by side.
 
-## DEC-161 — Audio View draws recordings and live signals along time under audio names
+## DEC-169 — Audio View draws recordings and live signals along time under audio names
 
 **Date / status:** 2026-12-08; accepted at the repository owner's request. The
 owner asked whether Audio View's design was sound, aligned with Score's and in
@@ -9055,7 +9060,7 @@ implementer's and stand until the owner changes them.
 **Problem:** Audio View split its tags as Score View does — one tag per kind of
 data and lifetime, a `type` per drawing, editors apart — but differed in four
 places. `<audio-view type="meter">` drew a live level with no time axis, the
-reading Analyze's `<audio-meter>` makes since DEC-157 and DEC-159, with its own
+reading Analyze's `<audio-meter>` makes since DEC-165 and DEC-167, with its own
 `mode`, `bars`, `color` and `peak-color` and View's `renderLoudnessMeter`.
 Score's four View tags take `port`; none of Audio's three did, and
 `<audio-live-view>` also lacked `width`. Score draws notes on a pitch axis in
@@ -9136,10 +9141,10 @@ live strip's `width`; the meter type's fallback; the style contracts read
 from the shared time raster. The runner's R group shows the three tags
 against Arabesque No. 1.
 
-## DEC-162 — Score View draws live notes as they are played in `<score-live>`
+## DEC-170 — Score View draws live notes as they are played in `<score-live>`
 
 **Date / status:** 2026-12-08; accepted at the repository owner's request. After
-DEC-161 gave Audio View `<audio-live>`, the owner asked for the same in Score —
+DEC-169 gave Audio View `<audio-live>`, the owner asked for the same in Score —
 "给Score也可以加上实时输入滚动显示" (give Score a real-time input display that
 scrolls too). The tag, attribute and function names below are the
 implementer's and stand until the owner changes them.
@@ -9148,7 +9153,7 @@ implementer's and stand until the owner changes them.
 `<score-sheet>`) and the pitches sounding this instant (`<score-pitch>`), but
 nothing drew what had just been played. A keyboard played into
 `<score-note-input>`, a MIDI controller or a player's notes left no trace once
-released; `<audio-live>` had no Score counterpart, and DEC-161's alignment table
+released; `<audio-live>` had no Score counterpart, and DEC-169's alignment table
 showed the gap.
 
 **Decision:**
@@ -9186,7 +9191,7 @@ showed the gap.
    in `/view/render` paint a snapshot onto a 2D context.
 6. **In a graph** it is the official component `played`, with `source` and
    `notes` inputs bound to `inputModule` as `pitch` has. The same change adds
-   `pitch` to the `live` and `wave` boxes' types, which DEC-161 gave their
+   `pitch` to the `live` and `wave` boxes' types, which DEC-169 gave their
    Elements.
 
 **Alternatives considered:** a `live` attribute on `<score-view>`, which would
@@ -9210,10 +9215,10 @@ Element following a note source, a stop, a source port and a new source, with
 its size defaults and its style contract. Bridge's tests place `played`. The
 runner's group L shows it against a keyboard and a player of Arabesque No. 1.
 
-## DEC-163 — A player's source port publishes its own load, and `controls="hide"` hides all its chrome
+## DEC-171 — A player's source port publishes its own load, and `controls="hide"` hides all its chrome
 
 **Date / status:** 2026-12-08; accepted at the repository owner's request. The
-two gaps DEC-161 and DEC-162 recorded were put to the owner, who answered
+two gaps DEC-169 and DEC-170 recorded were put to the owner, who answered
 "修复" (fix them). The member names below are the implementer's and stand until
 the owner changes them.
 
@@ -9221,7 +9226,7 @@ the owner changes them.
 Headless `AudioPlayer`, so while it loaded, or after the load failed, the
 player's `source` port still said `ready` with the clip it had. A view
 following that port (`<audio-view port="source">`, `<audio-clip
-port="source">`) drew the old clip; DEC-161 made the views read the owner
+port="source">`) drew the old clip; DEC-169 made the views read the owner
 element's state first, which only works when the port's owner is such an
 element. Separately, `<score-player>` without a score showed a disabled
 transport with the waiting indicator in place of one whatever its `controls`
@@ -9247,7 +9252,7 @@ said, so `controls="hide"` hid a mounted transport but not that one.
    before.
 4. **`controls="hide"` hides all of a `<score-player>`'s own chrome**: the
    waiting, loading or failure chrome shown in place of a transport too, as
-   `<audio-player>`'s does (DEC-151). An outermost player without `controls`
+   `<audio-player>`'s does (DEC-159). An outermost player without `controls`
    still shows it; a nested one hides it, as it hides its transport. A caller's
    `loading` attribute keeps its own status.
 
@@ -9271,7 +9276,7 @@ withdrawal, the same and a new clip ending it, and the events — the element's
 views reading the port alone; Score's test pins a source-free player hiding its
 waiting chrome with `controls`. The runner's R3 and L1 show both.
 
-## DEC-164 — Audio's API and Headless follow Score's: an `io` entry, functions in the API, objects in Headless, names in pairs
+## DEC-172 — Audio's API and Headless follow Score's: an `io` entry, functions in the API, objects in Headless, names in pairs
 
 **Date / status:** 2026-12-08; accepted at the repository owner's request. The
 owner asked whether Audio's Headless and API were aligned —
@@ -9286,7 +9291,7 @@ where Score's View and Analyze load through `@webmusic/score/io`. Stateless
 functions sat in Headless in both packages — Audio's peaks, pitch contour,
 live columns and some twenty meter functions; Score's analysis projections and
 three offline renderers that `/play` also exported. View still carried every
-name of `<audio-meter>` from before DEC-159, and its `defineAllAudioElements()`
+name of `<audio-meter>` from before DEC-167, and its `defineAllAudioElements()`
 registered the meter. Audio's analysis worker client and its worker-side
 handler were API exports, where Score's client is Headless and its handler only
 a worker entry's. Paired names differed: Score's `createAnalysisSession`,
@@ -9370,7 +9375,7 @@ abort and timeline. Score's tests pin the projections in the API, the renamed
 names and the renders only in `/play`.
 
 
-## DEC-165 — Score and Audio offer the same entries: functions in the API, bundles and renderers in both, shared drivers, and React in one shape
+## DEC-173 — Score and Audio offer the same entries: functions in the API, bundles and renderers in both, shared drivers, and React in one shape
 
 **Date / status:** 2026-12-08; accepted at the repository owner's request. The
 owner asked whether Score's Headless and API were aligned and whether the two
@@ -9379,7 +9384,7 @@ packages were aligned with each other and with the architecture —
 — and, on the differences found, answered "Apply all". The entry and member
 names below are the implementer's and stand until the owner changes them.
 
-**Problem:** After DEC-164 the dependency direction held in both packages, but
+**Problem:** After DEC-172 the dependency direction held in both packages, but
 their entries still differed in nine ways. Score's `/play/headless` exported
 stateless functions — tap tempo, LFO waves, the equalizer's scales, MIDI
 bytes, sample-zone choice and recording to a score — `createScoreReport` and
@@ -9405,14 +9410,14 @@ names lacked Score's prefix. Score's entry map omitted `<score-live>`,
 
 **Decision:**
 
-1. **Every stateless function is the API's** (DEC-164, extended). Score's
+1. **Every stateless function is the API's** (DEC-172, extended). Score's
    `appendTap`, `tapBpm`, `TAP_RESET_GAP`, `TAP_WINDOW`, `lfoWave`,
    `LFO_SHAPES`, `eqFrequencyToX`, `eqXToFrequency`, `eqGainToY`,
    `eqYToGain`, `DEFAULT_EQ_BANDS`, the `EQ_*` constants, `midiBytes`,
    `sendSysex`, `MIDI_CLOCK_PPQ`, `chooseZone`, `playbackRateFor`,
    `recordedNotesToScore`, `recorderNow`, `SCORE_RECORDER_VOICE`,
    `formatTime` and `pianoKeys` are `/play`'s; `createScoreReport` and
-   `rateFromDurations` are `/analyze`'s, superseding DEC-164's note that the
+   `rateFromDurations` are `/analyze`'s, superseding DEC-172's note that the
    rate stays beside its clock; `scoreDocumentPlaybackCompatible` and
    `audioDocumentPlaybackCompatible` are each `/view`'s. Their code lives in
    each capability's core, so Headless computes with it without depending on
@@ -9473,7 +9478,7 @@ one register-all name per package, which collides when Score and Audio are
 imported together; copying the drivers and the two module hooks into Audio,
 which leaves the same code in two packages; keeping Audio's React hooks
 hook-based beside Score's provider; and unifying how effects are built —
-Score's `Effect.gain()` against Audio's `gain()` — which DEC-150 kept per
+Score's `Effect.gain()` against Audio's `gain()` — which DEC-158 kept per
 family and the owner was not asked to reverse.
 
 **Consequences:** Breaking for `0.4.0` code: imports of every moved member
@@ -9481,7 +9486,7 @@ from its former Headless or Element entry, the six register-all names,
 `/play/demos`, `clipOfBuffer`, Audio's React hooks and Score's four renamed
 React names; Audio's I/O failures change class but keep their messages.
 Audio's Play Headless keeps re-exporting Kernel's `parameterGroupsOf` and
-`watchParameterGroups`, as DEC-152 decided: `<audio-panel>` reads them there. The
+`watchParameterGroups`, as DEC-160 decided: `<audio-panel>` reads them there. The
 [0.5.0 notes](release/0.5.0.md) list each. Kernel gains its first optional
 peer, React, for `/react` alone. Three differences remain and are recorded in
 STATUS: effect construction (above); Score's imperative player mounters
@@ -9500,7 +9505,7 @@ Kernel's pin the drivers. The package export check loads each of Score's
 three bundles and all three together on one page. Type-level pins hold
 `ScorePlayer` and `AudioPlayer` to `PlaybackTransport` and Kernel's tiers.
 
-## DEC-166 — Kernel and Bridge organize their entries by concern, each with its own reference, and Bridge's component runtime splits into data and page
+## DEC-174 — Kernel and Bridge organize their entries by concern, each with its own reference, and Bridge's component runtime splits into data and page
 
 **Date / status:** 2026-12-09; accepted at the repository owner's request. The
 owner asked whether Bridge and Kernel were aligned and said their
@@ -9511,7 +9516,7 @@ changes them.
 
 **Problem:** Kernel and Bridge had drifted from what they ship and from the
 families. Current guidance was stale: the Kernel overview said Kernel had no
-peer dependencies after DEC-165 gave it React; ARCHITECTURE listed the retired
+peer dependencies after DEC-173 gave it React; ARCHITECTURE listed the retired
 `/objects` entry, omitted `/message`, `/drivers` and `/react`, and named only
 Score Play's browser global; the platform ledger kept the removed `/sync` row
 and had no row for `/processor`, `/processor-worklet`, `/sequence` or
@@ -9600,14 +9605,14 @@ its API Reference, and its policy tests cover a Kernel object page without a
 demo; Kernel's tests pin `formatTime`; Studio's and the runner's type checks
 and tests pass on the split.
 
-## DEC-167 — Every Kernel and Bridge type has a row, a component's layout is data, and tap tempo and time as text are Kernel's
+## DEC-175 — Every Kernel and Bridge type has a row, a component's layout is data, and tap tempo and time as text are Kernel's
 
 **Date / status:** 2026-12-09; accepted at the repository owner's request.
-After DEC-166 the owner asked for what STATUS ALIGN-02 still listed as open
+After DEC-174 the owner asked for what STATUS ALIGN-02 still listed as open
 to be fixed — "把 ALIGN-02 里剩下的问题也修掉". The member and page names below
 are the implementer's and stand until the owner changes them.
 
-**Problem:** DEC-166 left four things open. Kernel's reference pages named
+**Problem:** DEC-174 left four things open. Kernel's reference pages named
 their types in one closing paragraph and Bridge's under "Other types", so no
 type said what it was for, and 223 of the 438 types Kernel and Bridge export
 had no documentation at all. `componentStage` and `withComponentStage` read
@@ -9624,7 +9629,7 @@ rounded mean of a window for `<score-metronome>` and `TempoController`, so
 the same taps gave the families different tempos and one late press moved
 Score's. Audio's clip editor kept a `formatTime` of its own for its
 millisecond readouts, which rounded `59.9996` up to `0:60.000`, though
-DEC-166 said every readout wrote time with Kernel's. And the demos and
+DEC-174 said every readout wrote time with Kernel's. And the demos and
 Studio's export had been checked by the runner's groups but never measured
 for sound.
 
@@ -9675,7 +9680,7 @@ must not reach; keeping Score's mean, which one late press moves; and making
 `tapTempo` round, which takes the decimals a beat grid needs.
 
 **Consequences:** The layout and rule-keeping names never left `/component`
-for a `0.4.x` host; code written against DEC-166's split imports them from
+for a `0.4.x` host; code written against DEC-174's split imports them from
 `/component` again. `tapBpm(taps)` becomes `tapTempo(taps)`, rounded, with `undefined`
 for `null`, and a caller naming `tapTempo`'s second argument calls it
 `resetGap`. Score's metronome reads the median: a run with one late press

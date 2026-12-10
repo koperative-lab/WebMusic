@@ -16,7 +16,7 @@
 //
 // Pure except `createStyleAssets`, which may make object URLs and releases
 // the ones it made. Adding a theme's faces to a document is
-// `@webmusic/bridge/component/element`'s `loadStyleFonts` (DEC-166).
+// `@webmusic/bridge/component/element`'s `loadStyleFonts` (DEC-174).
 
 import {parseModuleProject, type ModuleProject, type ProjectAssetReference, type ProjectFont} from '@webmusic/kernel/module';
 

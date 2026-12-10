@@ -1,5 +1,5 @@
 // ============================================================================
-// Meter arithmetic (DEC-164): the stateless reductions `<audio-meter>`'s
+// Meter arithmetic (DEC-172): the stateless reductions `<audio-meter>`'s
 // displays and any custom meter read — decibels, a frequency axis, spectrum
 // projection, a note from a frequency, centroid, window levels, a trigger,
 // stereo correlation and field, VU and PPM deflection, band levels and

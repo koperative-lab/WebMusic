@@ -305,7 +305,7 @@ plain Node.
 
 Twenty-one public subpaths plus the root barrel, `"sideEffects": false`, and
 one runtime dependency: `vexflow`, with which `/pitch`'s staff engraves as a
-score is engraved (DEC-149); `/pitch` and the root barrel load it, no other
+score is engraved (DEC-157); `/pitch` and the root barrel load it, no other
 entry does. Importing `@webmusic/ui/eq` pulls the EQ presenter and
 its shared chunk, nothing else; because no entry registers anything on
 evaluation, a bundler may drop every presenter an application does not name.

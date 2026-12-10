@@ -669,7 +669,7 @@ describe('modular Audio Session and route ownership', () => {
 });
 
 describe('Audio module ports (DEC-068 MC-20)', () => {
-  it('publishes the next source as its owner prepares it, and ends that when a clip is committed (DEC-163)', async () => {
+  it('publishes the next source as its owner prepares it, and ends that when a clip is committed (DEC-171)', async () => {
     const {getModulePort} = await import('@webmusic/kernel/module');
     const first = clip();
     const owner = new AudioPlayer(first);

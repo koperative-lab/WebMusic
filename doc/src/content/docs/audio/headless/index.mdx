@@ -47,7 +47,7 @@ No DOM, no styles. Import from `@webmusic/audio/play/headless`; the elements
 that wrap these objects are under
 [Components › Play](/audio/element/#play), and the loaders and decoders
 that produce a clip in the first place are on
-[`@webmusic/audio/io`](/audio/api/io/) (DEC-164).
+[`@webmusic/audio/io`](/audio/api/io/) (DEC-172).
 
 | Export | Kind | Page |
 | --- | --- | --- |
@@ -117,7 +117,7 @@ No DOM, no styles, no drawing: analysis produces facts, and
 
 The meter's arithmetic — `calculateLevelMeter`, `vuDeflection`, `bandLevels`
 and the rest — is stateless, so it is the
-[Analyze API](/audio/api/analyze/#meter-arithmetic)'s (DEC-164).
+[Analyze API](/audio/api/analyze/#meter-arithmetic)'s (DEC-172).
 
 **Type ownership**
 
@@ -137,7 +137,7 @@ detector retains preceding FFT/RMS evidence and provides `reset()`, but owns no
 timer or graph. None of those three exposes a generic dispose method; the
 meter controller does, and its display reduction is cleared with `clear()`.
 The meter's controller, display and helpers moved here from View with
-`<audio-meter>` (DEC-159); `@webmusic/audio/view/headless` still exports the
+`<audio-meter>` (DEC-167); `@webmusic/audio/view/headless` still exports the
 same values.
 
 The session analyses a **decoded clip** you already hold, and re-analyses it
@@ -200,7 +200,7 @@ The source barrel is `packages/audio/src/view/headless/index.ts`. AudioPeaks and
 Region input types belong to the [Audio core API](/audio/api/); SpectrogramData
 belongs to the [View API](/audio/api/view/). Stateless functions —
 `computeClipPeaks`, `peaksDuration`, `fitWaveformColumns`, `computePitchContour`,
-`fitPitchRange` and the live column builders — are the View API's (DEC-164).
+`fitPitchRange` and the live column builders — are the View API's (DEC-172).
 Model query results do not imply an internal refresh timer.
 
 `AudioTimeline` and the view models describe a clip or sequence you already have;

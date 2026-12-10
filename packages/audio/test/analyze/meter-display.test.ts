@@ -170,7 +170,7 @@ describe('AudioMeterDisplay', () => {
     expect(display.loudnessMode).toBe('rms-slow');
     expect(display.gain).toBe(2);
     // Every type is a meter read by a standard: no spectrum to probe or triggered
-    // trace (DEC-157), and no scrolling waveform or spectrogram (DEC-159).
+    // trace (DEC-165), and no scrolling waveform or spectrogram (DEC-167).
     expect(AUDIO_METER_DISPLAY_TYPES).toEqual(['vu', 'ppm', 'peak', 'loudness', 'history', 'rta', 'stereometer', 'tuner']);
     for (const retired of ['spectrum', 'oscilloscope', 'waveform', 'spectrogram']) {
       display.configure({type: retired as never});
@@ -321,7 +321,7 @@ describe('AudioMeterDisplay', () => {
   });
 });
 
-describe('letting go of what the meter holds (DEC-160)', () => {
+describe('letting go of what the meter holds (DEC-168)', () => {
   it('resets each channel\'s peak hold and clip lamp, and the band maxima, without clearing what it integrates', () => {
     const display = new AudioMeterDisplay({type: 'peak'});
     const loud = sine(480, 2_048, 1);
@@ -353,7 +353,7 @@ describe('letting go of what the meter holds (DEC-160)', () => {
   });
 });
 
-describe('the meter types DEC-156 adds', () => {
+describe('the meter types DEC-164 adds', () => {
   it('reads each channel\'s sample peak with an instant attack, a 20 dB in 1.7 s release, a 1.5 s hold and a clip lamp', () => {
     const display = new AudioMeterDisplay({type: 'peak'});
     const loud = sine(480, 2_048, 1);

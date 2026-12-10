@@ -1,6 +1,6 @@
 /**
  * Suggested control sweeps by parameter name, for a parameter whose recipe gives none; these are not the
- * AudioParam's legal limits. Kernel's effect recipes (DEC-150) carry their own, which come first.
+ * AudioParam's legal limits. Kernel's effect recipes (DEC-158) carry their own, which come first.
  */
 export const PARAM_RANGE: Readonly<Record<string, [number, number, number]>> = {
   frequency: [20, 12_000, 1],

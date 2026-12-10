@@ -85,7 +85,7 @@ never stops or disposes a borrowed backend merely because it is detached.
 
 An owner that fetches and decodes the next source outside the facade — as
 `<audio-player>` does for its `src` — reports it with `setPreparation({loading})`
-and, if that fails, `setPreparation({error})` (DEC-163). The selected clip stays
+and, if that fails, `setPreparation({error})` (DEC-171). The selected clip stays
 selected and playable, while `loading`, `loadError`, `loadstatechange` and the
 `source` port say what is coming: `loading`, then the failure. Committing a clip
 or a transport ends the preparation, the same clip included, and so does
@@ -236,10 +236,10 @@ throws. Sequence scratch sessions are unavailable.
 
 | Member | Contract |
 | --- | --- |
-| `createAudioPlayerFromUrl(url, options?)` | Load a file through [`@webmusic/audio/io`](/audio/api/io/) and give it to a new player in one call, as Score's `createScorePlayerFromUrl` does (DEC-164). `options` are the player's, plus `load`: the `loadClipFromUrl` options; decoding uses the player's `audioContext` when one is given. |
+| `createAudioPlayerFromUrl(url, options?)` | Load a file through [`@webmusic/audio/io`](/audio/api/io/) and give it to a new player in one call, as Score's `createScorePlayerFromUrl` does (DEC-172). `options` are the player's, plus `load`: the `loadClipFromUrl` options; decoding uses the player's `audioContext` when one is given. |
 | `new AudioPlayer(clip?, options?)` / `createAudioPlayer(clip?, options?)` | Empty by default. `AudioPlayerOptions` uses the [clip engine options](/audio/headless/play/audio-clip-player/): context/destination, engine, media adapter, rate, volume, pan, loop, pitch preservation and effects. Adds positive safe-integer `chunkFrames` (16,384) and `preparedBytesLimit` (67,108,864 bytes) for document sequences. |
 | `setClip(clip \| undefined)` | Replace the selected source; undefined clears it. Source replacement invalidates the old owned playback and scratch work. While a document source is attached, a clip rejects with `source-conflict` and undefined detaches the document. |
-| `setPreparation(state \| undefined)` | Report the owner preparing the next source outside the facade: `AudioPlayerPreparation` `{loading?, error?}`. Publishes through `loading`, `loadError`, `loadstatechange` and the `source` port; an equal state publishes nothing. Ended by the next committed clip or transport, or by undefined (DEC-163). |
+| `setPreparation(state \| undefined)` | Report the owner preparing the next source outside the facade: `AudioPlayerPreparation` `{loading?, error?}`. Publishes through `loading`, `loadError`, `loadstatechange` and the `source` port; an equal state publishes nothing. Ended by the next committed clip or transport, or by undefined (DEC-171). |
 | `setTransport(transport \| undefined)` | Borrow an `AudioPlayerTransport`; undefined detaches the selected borrowed backend. Direct and indirect facade borrowing cycles are rejected. While a document source is attached, a transport rejects with `source-conflict` and undefined detaches the document. |
 | `clip` / `transport` | Readonly selected clip or selected transport; sequences and mixes return no clip. Document playback owns its transport even though this property exposes the borrowed facade path. |
 | `source` | `AudioPlaybackSourceSnapshot`: `{kind: 'empty', clip: undefined, revision}`, `{kind: 'clip', clip, revision}`, or `{kind: 'sequence', clip: undefined, sequence, assets, documentId, documentRevision, revision}`. `revision` counts source publications, independently of the document revision. |

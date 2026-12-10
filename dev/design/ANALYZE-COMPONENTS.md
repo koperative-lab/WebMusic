@@ -1,6 +1,6 @@
 # Elementary Score analysis and view composition
 
-> **2026-12-06, [DEC-160](../DECISIONS.md#dec-160--scores-and-audios-analyze-components-draw-in-one-display-frame):** the four tools draw in the UI Kit's display frame with Audio's Analyze components: `size`, `width` and `height`, the frame's six tokens and eight colour roles under each tag, a least height of 32px, and `webscore:error` for a failure.
+> **2026-12-06, [DEC-168](../DECISIONS.md#dec-168--scores-and-audios-analyze-components-draw-in-one-display-frame):** the four tools draw in the UI Kit's display frame with Audio's Analyze components: `size`, `width` and `height`, the frame's six tokens and eight colour roles under each tag, a least height of 32px, and `webscore:error` for a failure.
 
 > **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Score analysis Elements become analyser modules reading `source` (or live `note`) and `transport` ports by containment or `input`; `player=` is retired. Roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
 
@@ -13,7 +13,7 @@ Related decisions: DEC-002, DEC-004, DEC-007, DEC-009, DEC-011 through DEC-015,
 DEC-017, DEC-034, DEC-038 through DEC-043, DEC-045, DEC-047 and DEC-048.
 Source and types: [Analyze barrel](../../packages/score/src/analyze/element/index.ts),
 [shared composition](../../packages/score/src/analyze/element/internal/display/display-element.ts),
-[projection](../../packages/score/src/analyze/api/basic-inspection.ts) (Analyze API since DEC-164).
+[projection](../../packages/score/src/analyze/api/basic-inspection.ts) (Analyze API since DEC-172).
 Owning references and demos: [Analyze inventory](../../doc/src/content/docs/score/element/index.mdx#analyze).
 
 ## User task and boundary

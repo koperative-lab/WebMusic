@@ -254,7 +254,7 @@ export function boolAttr(el: Element, name: string, fallback = false): boolean {
 }
 
 /**
- * Whether a player shows its transport (DEC-151): `auto` lets the player
+ * Whether a player shows its transport (DEC-159): `auto` lets the player
  * decide — shown alone, hidden as an inherited leaf of another player's
  * Session — and `show` and `hide` decide for it.
  */
@@ -266,7 +266,7 @@ export type PlayerVolumeControl = 'off' | 'fader' | 'knob';
 
 /**
  * Read a player's `controls` attribute as both families' players read it
- * (DEC-151): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`);
+ * (DEC-159): `show`; `hide`, or a false word (`false` / `0` / `no` / `off`);
  * anything else — absent, bare, `auto`, `true` — is `auto`.
  */
 export function playerControlsAttr(el: Element, name = 'controls'): PlayerControls {
@@ -276,7 +276,7 @@ export function playerControlsAttr(el: Element, name = 'controls'): PlayerContro
 }
 
 /**
- * Read a player's `time-control` attribute (DEC-151): `off`, `simple` or
+ * Read a player's `time-control` attribute (DEC-159): `off`, `simple` or
  * `full`. Absent, or a word the player does not know, is the default `full`,
  * so a typo leaves the clock where it was.
  */
@@ -286,7 +286,7 @@ export function timeControlAttr(el: Element, name = 'time-control'): PlayerTimeC
 }
 
 /**
- * Read a player's `volume-control` attribute (DEC-151): `off`, `fader` or
+ * Read a player's `volume-control` attribute (DEC-159): `off`, `fader` or
  * `knob`. Absent, or a word the player does not know, is the default `off`.
  */
 export function volumeControlAttr(el: Element, name = 'volume-control'): PlayerVolumeControl {
@@ -378,7 +378,7 @@ export function observeElementSource<T>(
   });
 }
 
-/** What a mixing desk's `solo` attribute says (DEC-153): whether its solo toggles are drawn, and which channel it solos. */
+/** What a mixing desk's `solo` attribute says (DEC-161): whether its solo toggles are drawn, and which channel it solos. */
 export interface MixerSolo {
   readonly shown: boolean;
   readonly channel: string | null;
@@ -386,7 +386,7 @@ export interface MixerSolo {
 
 /**
  * Read a mixing desk's `solo` attribute as both families' desks read it
- * (DEC-153): absent, bare or `true` draws the solo toggles and solos nothing;
+ * (DEC-161): absent, bare or `true` draws the solo toggles and solos nothing;
  * a false word (`false` / `0` / `no` / `off`) removes them; any other value
  * names the channel to solo.
  */

@@ -1,4 +1,4 @@
-// What <audio-oscilloscope> draws (DEC-158): `trace`, the trigger-aligned
+// What <audio-oscilloscope> draws (DEC-166): `trace`, the trigger-aligned
 // window on a graticule with the trigger level dashed across it, and
 // `readout`, the window's frequency, peak-to-peak and RMS amplitude.
 
@@ -198,7 +198,7 @@ export const OSCILLOSCOPE_DISPLAYS: Record<OscilloscopeDisplayType, AnalyzeDispl
   },
 };
 
-/** `<audio-oscilloscope>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-oscilloscope-*` and `audio-oscilloscope-*`. */
+/** `<audio-oscilloscope>` in the UI Kit's display frame (DEC-166, DEC-168): its tokens and parts are `--wm-audio-oscilloscope-*` and `audio-oscilloscope-*`. */
 export const OSCILLOSCOPE_SPEC: AnalyzeDisplaySpec<OscilloscopeDisplayState> = {
   tag: 'audio-oscilloscope',
   types: OSCILLOSCOPE_DISPLAYS,

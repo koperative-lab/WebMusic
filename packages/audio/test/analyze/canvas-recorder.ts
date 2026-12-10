@@ -1,5 +1,5 @@
 // A 2D context that accepts every call and keeps the text it is given, so a
-// test can read what an Analyze display painted (DEC-158). jsdom has no canvas.
+// test can read what an Analyze display painted (DEC-166). jsdom has no canvas.
 import {vi} from 'vitest';
 
 export interface CanvasRecord {

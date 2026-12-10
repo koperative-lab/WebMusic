@@ -1,5 +1,5 @@
 // ============================================================================
-// renderPitchVisualizer — a recording's pitch contour on a note axis (DEC-161).
+// renderPitchVisualizer — a recording's pitch contour on a note axis (DEC-169).
 //
 // Each pitched frame is placed at its time and its MIDI pitch; consecutive
 // frames close in time and pitch join into one line, so a held note reads as a

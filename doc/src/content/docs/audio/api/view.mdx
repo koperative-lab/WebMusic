@@ -11,7 +11,7 @@ It is **bring-your-own-data**: the renderers consume the typed-array structures 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. `<audio-view src="…">` dynamically resolves [`@webmusic/audio/io`](/audio/api/io/) (DEC-164); callers that provide clips, analysis data, or a structural player never load it.
+The root model and this capability ship in that one package. `<audio-view src="…">` dynamically resolves [`@webmusic/audio/io`](/audio/api/io/) (DEC-172); callers that provide clips, analysis data, or a structural player never load it.
 
 The view capability has these entry points — the [package subpath table](/audio/api/#package-subpaths) lists them with every other `@webmusic/audio` entry:
 
@@ -256,7 +256,7 @@ Mutation results are `committed`, `noop` or `failed`; failures do not create
 history. A failed result retains its own typed error even if a synchronous
 subscriber clears `state.error`. Local selections and drafts do not mark content dirty. A conflicting
 revision cancels the draft. `audioDocumentPlaybackCompatible(document, binding)`,
-a stateless predicate of this entry as Score's is of `/view` (DEC-165), returns true only for a ready document and binding with exact applied document
+a stateless predicate of this entry as Score's is of `/view` (DEC-173), returns true only for a ready document and binding with exact applied document
 ID/revision and `documentCoordinates: true`. Use it to gate transport overlays
 and document-coordinate seeks; it does not issue a player command.
 
@@ -403,7 +403,7 @@ Because `SpectrogramData` is declared in `@webmusic/audio/view` itself (`times`,
 
 ## Render a pitch contour
 
-`renderPitchVisualizer` draws a recording's pitch along its time axis (DEC-161): each pitched frame at its time and its MIDI pitch, joined into one line with the frame before it when they are within a step and a half and a few frames apart, with a line at each C. It takes a `PitchContourData` — `{times, frequencies, confidences?}`, Hz per frame and `0` where nothing is pitched, exactly what [`trackPitch`](/audio/api/analyze/) returns. Its scrolling surface, regions, playhead overlay and viewport are the spectrogram's: both are rasterized into a buffered stripe of the visible window.
+`renderPitchVisualizer` draws a recording's pitch along its time axis (DEC-169): each pitched frame at its time and its MIDI pitch, joined into one line with the frame before it when they are within a step and a half and a few frames apart, with a line at each C. It takes a `PitchContourData` — `{times, frequencies, confidences?}`, Hz per frame and `0` where nothing is pitched, exactly what [`trackPitch`](/audio/api/analyze/) returns. Its scrolling surface, regions, playhead overlay and viewport are the spectrogram's: both are rasterized into a buffered stripe of the visible window.
 
 ```ts
 import {renderPitchVisualizer} from '@webmusic/audio/view/render';
@@ -427,14 +427,14 @@ rendered.redraw(4.0);
 | `playheadColor` | `#000000` | Playhead overlay colour (the Element supplies its semantic playhead token). |
 | `durationSeconds`, `regions`, `devicePixelRatio`, `scrollable`, `playheadMode`, `virtualization` | | Shared timeline options (see the spectrogram table). |
 
-`computePitchContour(clip, options?)` from `@webmusic/audio/view` (the API: a stateless function, DEC-164) tracks a clip's channels averaged into one, frame by frame, with the McLeod method — the package core's tracker that Analyze's `trackPitch` also runs. Its defaults are a 2048-sample window and a 1024-sample hop; it yields to the event loop every 256 frames and rejects with the signal's reason when `options.signal` aborts. A clip without samples resolves empty. `fitPitchRange(contour)` returns the `{minPitch, maxPitch}` the renderer fits by default: the pitched frames from the 2nd to the 98th percentile, a whole tone wider each side and at least an octave tall, or `undefined` when no frame is pitched.
+`computePitchContour(clip, options?)` from `@webmusic/audio/view` (the API: a stateless function, DEC-172) tracks a clip's channels averaged into one, frame by frame, with the McLeod method — the package core's tracker that Analyze's `trackPitch` also runs. Its defaults are a 2048-sample window and a 1024-sample hop; it yields to the event loop every 256 frames and rejects with the signal's reason when `options.signal` aborts. A clip without samples resolves empty. `fitPitchRange(contour)` returns the `{minPitch, maxPitch}` the renderer fits by default: the pitched frames from the 2nd to the 98th percentile, a whole tone wider each side and at least an octave tall, or `undefined` when no frame is pitched.
 
 ## Paint meter displays
 
 The `<audio-meter>` painters, its controller and its display reduction moved
-into Analyze with the Element (DEC-159): see
+into Analyze with the Element (DEC-167): see
 [Analyze › Paint meter displays](/audio/api/analyze/#paint-meter-displays).
-View's entries no longer carry their names (DEC-164).
+View's entries no longer carry their names (DEC-172).
 
 ## Bind a player to a visualizer
 
@@ -529,7 +529,7 @@ No `AudioContext`, no samples, no decode: this is the path that draws a three-ho
 
 ## Fit a static overview
 
-This entry publishes the stateless data and geometry for a compact, caller-owned overview (DEC-164):
+This entry publishes the stateless data and geometry for a compact, caller-owned overview (DEC-172):
 
 ```ts
 import {

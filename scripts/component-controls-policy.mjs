@@ -128,7 +128,7 @@ export function unusedSurfaceExemptions(repositoryRoot) {
 }
 
 // ---------------------------------------------------------------------------
-// What Score draws itself (DEC-141)
+// What Score draws itself (DEC-156)
 // ---------------------------------------------------------------------------
 
 /**
@@ -168,7 +168,7 @@ export const scoreDrawingOwners = Object.freeze({
   'packages/score/src/view/render/renderers/svg.ts': `The SVG shapes the piano roll and waterfall share. ${ROLL}`,
   'packages/score/src/view/render/score-visualizer.ts': 'The SVG a view mounts its renderer into; it draws nothing itself.',
   'packages/score/src/view/render/thumbnail.ts': `A whole score's notes in miniature. ${ROLL}`,
-  'packages/score/src/view/render/live-notes.ts': 'The notes just played on a time axis — the domain view itself, as the piano roll and waterfall are (DEC-162); it paints on the UI Kit\'s canvas stage, whose frame and status are the kit\'s.',
+  'packages/score/src/view/render/live-notes.ts': 'The notes just played on a time axis — the domain view itself, as the piano roll and waterfall are (DEC-170); it paints on the UI Kit\'s canvas stage, whose frame and status are the kit\'s.',
   'packages/score/src/view/render/score-grid.ts': `The piano roll's notes, rows, bar lines and velocity stems. ${ROLL} Its keys, ruler and controls are the kit's (DEC-134, DEC-137, DEC-138).`,
 });
 
@@ -187,7 +187,7 @@ export function scoreDrawingProblems(repositoryRoot) {
   };
   walk(path.join(repositoryRoot, 'packages', 'score', 'src'));
   for (const source of [...drawing].sort()) {
-    if (!(source in scoreDrawingOwners)) problems.push(`${source} draws on its own; compose the UI Kit's object, or list it in scoreDrawingOwners with what it draws (DEC-141).`);
+    if (!(source in scoreDrawingOwners)) problems.push(`${source} draws on its own; compose the UI Kit's object, or list it in scoreDrawingOwners with what it draws (DEC-156).`);
   }
   for (const source of Object.keys(scoreDrawingOwners)) {
     if (!drawing.has(source)) problems.push(`scoreDrawingOwners lists ${source}, which draws nothing any more; remove the row.`);

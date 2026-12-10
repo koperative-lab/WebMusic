@@ -32,7 +32,7 @@ export type PlayerLikeKernelContract = [
   // ScorePlayer advertises volume control with a non-optional setVolume, so
   // isVolumeControlledPlayer() must keep narrowing it.
   Satisfies<ScorePlayer, VolumeControlledPlayerLike>,
-  // Its playing state reads synchronously, as Audio's players' does (DEC-165),
+  // Its playing state reads synchronously, as Audio's players' does (DEC-173),
   // and it is the transport the browser drivers move.
   Satisfies<ScorePlayer, StatefulPlayerLike>,
   Satisfies<ScorePlayer, PlaybackTransport>,

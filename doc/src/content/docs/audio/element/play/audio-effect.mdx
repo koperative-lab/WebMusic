@@ -17,7 +17,7 @@ the demo to hear each recipe replace the slot in place.
 
 It offers the same eleven effects as [`<score-effect>`](/score/element/play/score-effect/),
 with the same attributes, parameters and sound: both are Kernel's effect recipes
-(DEC-150), so an insert reads alike whichever player it is on.
+(DEC-158), so an insert reads alike whichever player it is on.
 
 A Rack desk or mixer can host the same declaration on its master bus, as the
 [modular composition](/bridge/modular-composition/) example shows with Score and
@@ -67,7 +67,7 @@ routing semantics here.
 
 | Member | Contract |
 | --- | --- |
-| `type` | Recipe kind, default `gain`; unknown kinds report an error. `AUDIO_EFFECT_TYPES` from this entry lists the kinds (DEC-094): Kernel's `EFFECT_TYPES`, the ones `<score-effect>` accepts (DEC-150). |
+| `type` | Recipe kind, default `gain`; unknown kinds report an error. `AUDIO_EFFECT_TYPES` from this entry lists the kinds (DEC-094): Kernel's `EFFECT_TYPES`, the ones `<score-effect>` accepts (DEC-158). |
 | `target` | Unique module selector in the current root; discovery follows replacement without preparing audio. |
 | `.moduleTarget` | `ModuleHandle`, `null`, or `undefined`. Object wins; null unbinds; undefined resumes selector/context lookup. |
 | `.effect` | Custom domain `Effect` recipe; overrides the built-in type and numeric attributes. Assign undefined to restore declaration recipes. |

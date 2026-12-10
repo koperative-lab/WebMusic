@@ -106,7 +106,7 @@ export class Effect {
     );
   }
 
-  // The insert effects are Kernel's recipes (DEC-150), the ones Audio's effect functions are: one set of
+  // The insert effects are Kernel's recipes (DEC-158), the ones Audio's effect functions are: one set of
   // types, parameters and sounds on both sides. Each carries its label and the parameters a panel turns.
 
   static gain(value = 1): Effect {

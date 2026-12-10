@@ -20,7 +20,7 @@ function host(): {element: HTMLElement; root: ShadowRoot} {
   return {element, root: element.attachShadow({mode: 'open'})};
 }
 
-describe('the display frame (DEC-160)', () => {
+describe('the display frame (DEC-168)', () => {
   it('builds one frame with its probe, named after the tag it is given', () => {
     const {root} = host();
     const handle = mountDisplayFrame(root, {tag: 'score-chord'});

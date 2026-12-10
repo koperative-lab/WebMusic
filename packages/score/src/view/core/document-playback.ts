@@ -1,5 +1,5 @@
 // Whether a player's position can be read on a document. Stateless, so it is
-// the API's (DEC-165); the score view and its editing session in Headless
+// the API's (DEC-173); the score view and its editing session in Headless
 // read it.
 
 import type {ScoreDocumentSnapshot, ScorePlaybackSnapshot} from '../../core';

@@ -199,7 +199,7 @@ export class AudioEffectElement extends WebMusicElement {
 /**
  * The `type` values `<audio-effect>` accepts, in the order a list shows them
  * (DEC-094): Kernel's effect types, the ones `<score-effect>` accepts
- * (DEC-150). A host that offers a choice of effects reads them here.
+ * (DEC-158). A host that offers a choice of effects reads them here.
  */
 export const AUDIO_EFFECT_TYPES = EFFECT_TYPES;
 export type AudioEffectType = EffectType;

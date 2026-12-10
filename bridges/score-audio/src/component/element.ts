@@ -1,4 +1,4 @@
-// @webmusic/bridge/component/element — a component on a page (DEC-166): its
+// @webmusic/bridge/component/element — a component on a page (DEC-174): its
 // project mounted in a host or defined as a custom element (DEC-078), the
 // packages' Components it places, their controls, a box's settings applied to
 // its Element, style rules and skins compiled against the UI Kit's style

@@ -19,7 +19,7 @@ export class ScaleAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-scale';
   protected readonly displayTypes: readonly string[] = SCALE_DISPLAY_TYPES;
 
-  /** The pitches and the reference every display of this Element reads, from its attributes (DEC-165). */
+  /** The pitches and the reference every display of this Element reads, from its attributes (DEC-173). */
   readonly #source = createScaleSource(() => ({
     tonic: this.tonic,
     scale: this.scale,

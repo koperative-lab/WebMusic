@@ -1,6 +1,6 @@
 // ============================================================================
-// Painters for the eight `<audio-meter>` display types (DEC-155 to DEC-157,
-// DEC-159).
+// Painters for the eight `<audio-meter>` display types (DEC-163 to DEC-165,
+// DEC-167).
 //
 // Each painter draws one headless snapshot into a presenter-owned canvas
 // frame using a resolved palette. The palette is data (RGB triples and a font
@@ -57,7 +57,7 @@ const VU_COS = Math.SQRT1_2;
  * The dial a frame holds: its radius, its pivot and whether it keeps the
  * inner percentage scale. The dial — outer labels to the lowest inner label —
  * is as large as the frame's height and width allow and sits in the middle of
- * the frame both ways (DEC-155); the pivot lies below it, as on a VU face.
+ * the frame both ways (DEC-163); the pivot lies below it, as on a VU face.
  */
 export function vuDialLayout(width: number, height: number): {radius: number; pivotX: number; pivotY: number; inner: boolean; label: number} {
   const pad = insetOf(height);
@@ -197,7 +197,7 @@ const LOUDNESS_MODES = {momentary: 'M · 400 ms', 'short-term': 'S · 3 s', 'rms
 
 /**
  * Paint a windowed loudness value beside its sample peak, on a 0 to -50 scale,
- * laid out for the frame (DEC-155): a wide frame reads the value large at the
+ * laid out for the frame (DEC-163): a wide frame reads the value large at the
  * left and draws the two bars across the rest, the scale under them; a tall one
  * stands the bars upright in the middle with the value above them.
  */
@@ -337,7 +337,7 @@ export function paintLoudnessMeter(
 }
 
 /**
- * Paint a quasi-peak programme meter (DEC-157): a dial fitted and centred as
+ * Paint a quasi-peak programme meter (DEC-165): a dial fitted and centred as
  * the VU dial is, marked 1 to 7, 4 dB apart with mark 4 at `referenceDbfs`,
  * the span past mark 6 emphasised, and a needle per channel — L in ink and R
  * muted (red and green in `color`, as broadcast meters pair them).
@@ -424,7 +424,7 @@ function formatBand(hz: number): string {
 const RTA_LABELS = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000];
 
 /**
- * Paint band levels (DEC-157): a bar per band of an octave or a third of one,
+ * Paint band levels (DEC-165): a bar per band of an octave or a third of one,
  * across the frame, each with its held level, on a 60 dB scale whose top is
  * the snapshot's ceiling, the band centres under it. In `color` each band
  * takes the hue of its place on the axis.
@@ -523,7 +523,7 @@ function peakZoneColor(palette: AudioMeterPalette, decibels: number): string {
 }
 
 /**
- * Paint per-channel sample peaks on a 0 to -60 dBFS scale (DEC-156): each a
+ * Paint per-channel sample peaks on a 0 to -60 dBFS scale (DEC-164): each a
  * bar with its held peak, the held value and a clip lamp. A wide frame runs the
  * bars across it, captioned `L` and `R` (or `M`), with the scale under them; a
  * tall one stands them upright in the middle with the scale at their left.
@@ -647,7 +647,7 @@ export function paintPeakMeter(frame: AudioMeterFrame, snapshot: AudioMeterPeakS
 const HISTORY_MARKS = [0, -10, -20, -30, -40, -50];
 
 /**
- * Paint loudness over time (DEC-156): the short-term curve in ink over the
+ * Paint loudness over time (DEC-164): the short-term curve in ink over the
  * momentary one, newest at the right on a 0 to -50 LUFS scale, the integrated
  * loudness as a muted line across, and the readings — integrated large, then the
  * range, momentary and short-term — at the left of a wide frame or above the
@@ -760,7 +760,7 @@ export function paintLoudnessHistory(frame: AudioMeterFrame, snapshot: AudioMete
 }
 
 /**
- * Paint a tuner (DEC-156): the note in the middle, large, its frequency under
+ * Paint a tuner (DEC-164): the note in the middle, large, its frequency under
  * the scale, and a needle on a -50 to +50 cents scale whose middle ±5 cents is
  * the in-tune zone. A held reading draws its needle muted; with nothing heard
  * the note is a dash and there is no needle.
@@ -916,7 +916,7 @@ function balanceText(balance: number): string {
 }
 
 /**
- * Paint a goniometer with the stereo field beside it (DEC-155, DEC-156). A
+ * Paint a goniometer with the stereo field beside it (DEC-163, DEC-164). A
  * frame at least 1.9 times as wide as it is tall puts the diamond at the left
  * and fills the rest with correlation, balance and width bars and, room
  * permitting, the correlation's history; a frame near square keeps the

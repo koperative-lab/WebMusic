@@ -1,5 +1,5 @@
 // Whether a player's position can be read on a document. Stateless, so it is
-// the API's (DEC-165), as Score's is; the views in Headless and Element read it.
+// the API's (DEC-173), as Score's is; the views in Headless and Element read it.
 
 import type {AudioDocumentPlaybackBinding, AudioDocumentSnapshot} from '../../core';
 

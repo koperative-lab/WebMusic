@@ -85,7 +85,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | Entry | What it is |
 |---|---|
 | `@webmusic/audio` | The core model: immutable `AudioClip`, regions, edit sessions, `BeatGrid`, peaks, events, JSON. Zero DOM. |
-| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-164), with typed failures (DEC-165). |
+| `@webmusic/audio/io` | Loading, format detection and decoding (WAV pure-JS; compressed formats prefer a supplied context, then optional WASM fallback), the WAV codec and writing a clip as WAV (DEC-172), with typed failures (DEC-173). |
 | `@webmusic/audio/io/load` | Just the loader: `loadClip`, `loadClipFromUrl`, `clipFromAudioBuffer`, limits and typed failures. |
 | `@webmusic/audio/io/formats` | Decoding and the WAV codec only. |
 | `@webmusic/audio/io/worker-client` | Main-thread client for worker-offloaded decoding (`createDecoderWorker`). |
@@ -236,11 +236,11 @@ core ◀── play ◀── view
 either. The editing API and `AudioClipEditor` depend only on Core and injected
 ports; `loadAudioClipEditor` loads URLs through Play's loader over View's
 existing Play dependency. `<audio-meter>`, its controller, display reduction
-and painters are Analyze's (DEC-159); four View files re-export them so the
+and painters are Analyze's (DEC-167); four View files re-export them so the
 View entries keep their names, and `scripts/package-policy.mjs` lists those
 files as reviewed aliases that may consist of nothing but that re-export.
 View's pitch drawing tracks with the package core's pitch frames, which
-Analyze's `trackPitch` also runs (DEC-161), so View depends on no Analyze code. The checker enforces the aliases and the rest of
+Analyze's `trackPitch` also runs (DEC-169), so View depends on no Analyze code. The checker enforces the aliases and the rest of
 the table, so the DAG cannot quietly acquire a cycle.
 
 Across packages the rule is starker: **`@webmusic/audio` never imports

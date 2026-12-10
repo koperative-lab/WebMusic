@@ -70,7 +70,7 @@ describe('TempoGrid', () => {
     expect(tapTempo([0, 3, 6], 4)).toBeCloseTo(20);
   });
 
-  it('keeps one tap history for every caller (DEC-167)', async () => {
+  it('keeps one tap history for every caller (DEC-175)', async () => {
     const {TAP_RESET_GAP, TAP_WINDOW, appendTap} = await import('../src/transport');
     expect([TAP_RESET_GAP, TAP_WINDOW]).toEqual([2, 6]);
     const start: readonly number[] = Object.freeze([0, 0.5]);
@@ -125,7 +125,7 @@ describe('TempoClock', () => {
   });
 });
 
-describe('formatTime (DEC-166, DEC-167)', () => {
+describe('formatTime (DEC-174, DEC-175)', () => {
   it('writes seconds as m:ss, dropping fractions and reading negatives as zero', async () => {
     const {formatTime} = await import('../src/transport');
     expect(formatTime(0)).toBe('0:00');

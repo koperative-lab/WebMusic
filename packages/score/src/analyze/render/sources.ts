@@ -1,5 +1,5 @@
 // ============================================================================
-// What each Analyze display reads (DEC-165): a source made from a few options
+// What each Analyze display reads (DEC-173): a source made from a few options
 // and memoised on the state's `revision`. <score-chord>, <score-interval>,
 // <score-scale> and <score-rhythm> make theirs from their attributes; a page
 // that draws a display itself makes one from the same options.

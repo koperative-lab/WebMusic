@@ -29,7 +29,7 @@ function setup(observe?: (instance: ProjectModuleInstance) => void) {
 }
 
 describe('standard WebMusic project factories', () => {
-  it('restores every one of Kernel\'s effect types as an effect module, each with its live parameters (DEC-150)', async () => {
+  it('restores every one of Kernel\'s effect types as an effect module, each with its live parameters (DEC-158)', async () => {
     const {runtime} = setup();
     const options: Record<string, Record<string, number>> = {gain: {gain: 0.5}, panner: {pan: -0.5}, limiter: {threshold: -6}, tremolo: {frequency: 3},
       chorus: {frequency: 1.2}, distortion: {drive: 2}, bitcrusher: {bits: 4}};

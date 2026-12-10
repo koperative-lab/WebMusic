@@ -182,7 +182,7 @@ export const capabilityDependencies = Object.freeze({
  * Files that only alias another capability's module, by package: each may
  * import its one target, across the capability DAG, and must consist of
  * re-exports alone. None remain: `<audio-meter>`'s names left View with
- * DEC-164.
+ * DEC-172.
  */
 export const capabilityAliases = Object.freeze({});
 
@@ -292,7 +292,7 @@ export const expectedBrowserGlobals = Object.freeze({
 
 /** Public entries a package root deliberately does not re-export, by package.
  * Kernel's root re-exports every entry except `/react`, which imports React,
- * an optional peer the root must not require (DEC-165). */
+ * an optional peer the root must not require (DEC-173). */
 export const rootReexportExemptions = Object.freeze({
   "@webmusic/kernel": Object.freeze(["./react"]),
 });
@@ -358,7 +358,7 @@ export const expectedSideEffectEntries = Object.freeze({
  * importing `<family>/react` without react present is a caller error by
  * contract. */
 export const staticOptionalPeerEntries = Object.freeze({
-  // The React readings of Kernel's module contracts (DEC-165).
+  // The React readings of Kernel's module contracts (DEC-173).
   "@webmusic/kernel": Object.freeze({
     "react.ts": ["react"],
   }),
@@ -369,7 +369,7 @@ export const staticOptionalPeerEntries = Object.freeze({
     "play/element/auto.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
     "analyze/element/auto.ts": ["@webmusic/ui"],
-    // The displays take the UI Kit's canvas frame and display palette (DEC-165).
+    // The displays take the UI Kit's canvas frame and display palette (DEC-173).
     "analyze/render/index.ts": ["@webmusic/ui"],
     // The note grid composes its toolbar and values card from UI Kit
     // controls (DEC-134), so the render entry and React's wrapper reach it.
@@ -384,11 +384,11 @@ export const staticOptionalPeerEntries = Object.freeze({
     "play/element/auto.ts": ["@webmusic/ui"],
     "analyze/element/index.ts": ["@webmusic/ui"],
     "analyze/element/auto.ts": ["@webmusic/ui"],
-    // The meter's painters take the UI Kit's display palette (DEC-160).
+    // The meter's painters take the UI Kit's display palette (DEC-168).
     "analyze/render/index.ts": ["@webmusic/ui"],
     "react/index.tsx": ["react", "@webmusic/ui"],
   }),
-  // A component on a page uses the UI Kit; the components as data do not (DEC-166).
+  // A component on a page uses the UI Kit; the components as data do not (DEC-174).
   "@webmusic/bridge": Object.freeze({
     "component/element.ts": ["@webmusic/ui"],
   }),
@@ -454,7 +454,7 @@ export const domFreeEntrySources = Object.freeze({
     "analyze/worker-client.ts",
     "analyze/worker-protocol.ts",
   ],
-  // The Bridge's API and its components as data (DEC-166); a component on a
+  // The Bridge's API and its components as data (DEC-174); a component on a
   // page is `/component/element`'s.
   "@webmusic/bridge": [
     "index.ts",

@@ -19,7 +19,7 @@ type SpectrumStatus = 'loading' | 'waiting' | 'live' | 'paused' | 'unavailable' 
 
 /**
  * Live FFT spectrum from a borrowed audio graph, drawn as a curve or a
- * readout (DEC-158). It has no control of its own: a page sets `frozen`,
+ * readout (DEC-166). It has no control of its own: a page sets `frozen`,
  * `peak-hold`, the frequency range and `resetPeaks()` from its own controls.
  */
 export class AudioSpectrumAnalyzerElement extends AudioAnalyzeDisplayElement<SpectrumDisplayState> {

@@ -1,5 +1,5 @@
 // ============================================================================
-// Live columns (DEC-164): what one analyser frame becomes in a live drawing —
+// Live columns (DEC-172): what one analyser frame becomes in a live drawing —
 // a min/max band of the waveform, a normalized spectrum, or a MIDI pitch with
 // its clarity. Stateless; `LiveAudioView` captures frames and keeps them.
 // ============================================================================

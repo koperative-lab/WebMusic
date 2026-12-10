@@ -216,7 +216,7 @@ export class PitchViewElement extends HTMLElementBase {
         whiteKeyHeight: this.whiteKeyHeight, blackKeyHeight: this.blackKeyHeight});
     } else if (this.type === 'staff') {
       // The UI Kit's staff with the written values (DEC-139), only as wide as its clef and chord, engraved by
-      // VexFlow with Bravura as the score itself is (DEC-149).
+      // VexFlow with Bravura as the score itself is (DEC-157).
       this.#handle = mountStaff(this, {
         snapshot: () => ({
           system: this.system,

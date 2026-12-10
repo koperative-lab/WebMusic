@@ -1,4 +1,4 @@
-// Choosing a sample for a note. Stateless, so it is the API's (DEC-165); the
+// Choosing a sample for a note. Stateless, so it is the API's (DEC-173); the
 // range sampler in Headless plays with it. `chooseZone` advances the
 // round-robin count the caller passes, and keeps none of its own.
 

@@ -61,7 +61,7 @@ shows save/load, missing-plugin recovery and keyboard-accessible graph editing.
 ## Components
 
 A component is a project of modules with a presentation (DEC-078, DEC-081).
-The runtime is two entries (DEC-166).
+The runtime is two entries (DEC-174).
 
 `@webmusic/bridge/component` holds a component as data, with no DOM:
 `createComponentPlugins` registers everything such a project may use,

@@ -1,4 +1,4 @@
-// The colours a Score Analyze display paints with (DEC-113, DEC-160). The
+// The colours a Score Analyze display paints with (DEC-113, DEC-168). The
 // frame and its probe are the UI Kit's display frame, which reads the tag's
 // role tokens into a `DisplayPalette`; this module adds what only Score's
 // displays need: the hue of a pitch class in the `color` theme.

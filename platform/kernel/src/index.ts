@@ -15,4 +15,4 @@ export * from './processor-worklet';
 export * from './message';
 export * from './sequence';
 // `/react` is left out: it imports React, Kernel's optional peer, and the root
-// stays importable without it (DEC-165).
+// stays importable without it (DEC-173).

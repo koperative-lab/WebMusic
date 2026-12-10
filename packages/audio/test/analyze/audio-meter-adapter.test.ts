@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// <audio-meter> is Analyze's alone (DEC-159, DEC-164): View's entries no longer
+// <audio-meter> is Analyze's alone (DEC-167, DEC-172): View's entries no longer
 // carry its names, and its arithmetic is the Analyze API's.
 import {describe, expect, it} from 'vitest';
 import * as analyzeApi from '../../src/analyze/api';
@@ -10,7 +10,7 @@ import * as viewElement from '../../src/view/element';
 import * as viewHeadless from '../../src/view/headless';
 import * as viewRender from '../../src/view/render';
 
-describe('<audio-meter> belongs to Analyze (DEC-164)', () => {
+describe('<audio-meter> belongs to Analyze (DEC-172)', () => {
   it('is absent from every View entry, and View registers no meter', () => {
     for (const name of ['AudioMeterController', 'createAudioMeterController', 'AudioMeterDisplay', 'createAudioMeterDisplay',
       'AUDIO_METER_DISPLAY_TYPES', 'calculateLevelMeter', 'bandLevels', 'stereoField']) {

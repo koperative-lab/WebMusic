@@ -86,7 +86,7 @@ within the same scope keeps them.
 `controls="auto"` hides the transport of an inherited leaf, `show` displays a
 second control view of the same authority, and `hide` suppresses local chrome:
 the transport and the waiting, loading or failure chrome shown in its place
-alike (DEC-163).
+alike (DEC-171).
 These controls do not register another participant. `.sessionTransport` exposes
 the borrowed/owned authority and `.module` exposes the local capability handle;
 a source-free root has no fabricated audio output.
@@ -305,7 +305,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.module` | read-only property | `undefined` until scoped | This player's `ModuleHandle`: its ports, inserts, parameters and note-input capability. See [Ports and composition](#ports-and-composition). |
 | `session` | attribute | borrow | `local` starts an independent Session boundary instead of borrowing the nearest one. `conduct` makes a player with no score the transport of its Session at once. |
 | `preload` | attribute | on | A player that owns its Session prepares every member as it joins — the AudioContext (created suspended; the first play resumes it from its gesture), engines, samples, desk channels and inserts — so nested desks, effect panels and analysers show their real surface before the first play. Nothing plays. `preload="none"` defers preparation to the first play. A page without Web Audio skips it. |
-| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome, the waiting, loading or failure chrome shown in place of a transport included (DEC-163); `false`, `0`, `no` and `off` also mean `hide`. `<audio-player>` reads the same words (DEC-151). |
+| `controls` | attribute | `auto` | `auto` hides the transport of an inherited leaf, `show` displays it, `hide` suppresses local chrome, the waiting, loading or failure chrome shown in place of a transport included (DEC-171); `false`, `0`, `no` and `off` also mean `hide`. `<audio-player>` reads the same words (DEC-159). |
 | `.rack` | property | — | A borrowed [`Rack`](/score/headless/play/rack/) whose members share these transport commands. Overrides the nested desk, `.score` and `src`. |
 | `.controller` | property | — | A borrowed [`PlayerController`](/score/headless/play/player-controller/). Overrides every other source; see [Four ways to drive it](#four-ways-to-drive-it). |
 | `.sound` | property | — | A `Sound` / `HeadlessSynth` timbre. Overrides `sound-font`. A mounted engine swaps it in place unless the Session timing class changes. |
@@ -321,7 +321,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `volume` / `.volume` | attribute + property | `1` | Native linear volume, applied live and clamped to `>= 0`. Rack mixing belongs to `<score-rack-control>`; inert in Rack/controller mode. |
 | `pan` / `.pan` | attribute + property | `0` | Native stereo pan, applied live and clamped to `[-1, 1]`. Inert in Rack/controller mode. |
 | `loop` / `.loop` | attribute + property | `false` | Native whole-piece looping. A bare `loop` is on; `loop="false"` (also `0` / `no` / `off`) is off. In editor mode it is re-applied to each applied revision's full extent. Inert in Rack/controller mode. |
-| `time-control` | attribute | `full` | The clock in the chrome: `full` is `0:12 / 3:40`, `simple` the elapsed time alone (`0:12`), `off` no clock. Works in every mode; `<audio-player>` reads the same words and default (DEC-151). |
+| `time-control` | attribute | `full` | The clock in the chrome: `full` is `0:12 / 3:40`, `simple` the elapsed time alone (`0:12`), `off` no clock. Works in every mode; `<audio-player>` reads the same words and default (DEC-159). |
 | `volume-control` | attribute | `off` | Add a volume control to the chrome, as a horizontal `fader` or a rotary `knob`. Either moves the same knob `volume` sets, and needs the element's own engine, so both are inert in `.rack` and `.controller` mode. |
 | `.currentTime` | property (read-only) | `0` | Live transport seconds from the native player, borrowed controller or longest built Rack member. |
 | `.duration` | property (read-only) | `0` | Live transport duration from the same owner. Rack duration remains `0` before member players are built. |
@@ -368,7 +368,7 @@ native note/state/navigation events are non-composed.
 
 **Subclassing.** `ScorePlayerElement` is exported from `/element` without registering a tag, and exposes protected seams for the two things a custom player usually needs to change: which UI is mounted (`mountScore()`, `mountRack()`, `mountController()`, and `replaceHandle()` to swap one safely) and where the music comes from (`resolveScore()`, `buildSynth()`). `render()` and `teardown()` bracket the whole lifecycle if you need to wrap it.
 
-Pending score loading displays the shared square loading animation. With no source, the player still shows its transport, disabled, with the quieter square waiting animation over it (DEC-082, DEC-094), unless its controls are hidden (DEC-163); `.score` stays `undefined`. Both retain screen-reader status text and respect reduced-motion preferences. Source and mount failures show a visible error message while retaining lifecycle error reporting. A successful mount replaces the status with transport controls; source replacement and disconnect release the previous status without removing authored child elements or disposing borrowed playback resources.
+Pending score loading displays the shared square loading animation. With no source, the player still shows its transport, disabled, with the quieter square waiting animation over it (DEC-082, DEC-094), unless its controls are hidden (DEC-171); `.score` stays `undefined`. Both retain screen-reader status text and respect reduced-motion preferences. Source and mount failures show a visible error message while retaining lifecycle error reporting. A successful mount replaces the status with transport controls; source replacement and disconnect release the previous status without removing authored child elements or disposing borrowed playback resources.
 
 For direct `mountPresetPlayer(score, host, options)` integration, the optional
 `PresetPlayerOptions.onSeek` callback reports native seek-bar navigation. The

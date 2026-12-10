@@ -25,7 +25,7 @@ for the FFT curve or its strongest frequency, choose
 for a triggered window, choose
 [`<audio-oscilloscope>`](/audio/element/analyze/audio-oscilloscope/); for a
 scrolling waveform or spectrogram, choose
-[`<audio-live>`](/audio/element/view/audio-live/) (DEC-159). The
+[`<audio-live>`](/audio/element/view/audio-live/) (DEC-167). The
 meter has no inspection gestures and makes no certified measurement claim.
 
 ## Import
@@ -44,8 +44,8 @@ meter has no inspection gestures and makes no certified measurement claim.
 
 The demo pairs one real player with this meter in its default display.
 `@webmusic/audio/analyze/auto` also registers
-the tag. The meter's source is Analyze's (DEC-159), and only Analyze's
-entries export and register it (DEC-164).
+the tag. The meter's source is Analyze's (DEC-167), and only Analyze's
+entries export and register it (DEC-172).
 
 ## Ports and composition
 
@@ -75,23 +75,23 @@ output can be tapped, including a neutral Score output.
 
 | `type` | Draws | Reads |
 | --- | --- | --- |
-| `ppm` | A needle dial marked 1 to 7, 4 dB apart with mark 4 at `reference-dbfs`, the span past mark 6 emphasised, and a needle per channel — L in ink and R muted, red and green in `color` — fitted and centred as the VU dial is (DEC-157) | Each channel's quasi-peak reading (EBU/BBC Type IIa): an attack that brings a 10 ms burst within 2 dB, a return of 24 dB in 2.8 s; the needle rests 2 dB under mark 1 |
+| `ppm` | A needle dial marked 1 to 7, 4 dB apart with mark 4 at `reference-dbfs`, the span past mark 6 emphasised, and a needle per channel — L in ink and R muted, red and green in `color` — fitted and centred as the VU dial is (DEC-165) | Each channel's quasi-peak reading (EBU/BBC Type IIa): an attack that brings a 10 ms burst within 2 dB, a return of 24 dB in 2.8 s; the needle rests 2 dB under mark 1 |
 | `vu` (default) | Needle dial from -20 to +3 VU with a held maximum tick and square PK/CL lamps, as large as the frame allows and centred in it | RMS of each window through a first-order 300 ms ballistic; a sine at `reference-dbfs` (peak) reads 0 VU |
-| `peak` | A bar per channel (`L` and `R`, or `M` without the stereo branch) on a 0 to -60 dBFS scale with its held peak, the held value and a clip lamp: across a wide frame, upright in a tall one (DEC-156) | Each channel's window sample peak: instant attack, release of 20 dB in 1.7 s, the highest of the last 1.5 s held, full scale lighting the lamp for 2 s |
+| `peak` | A bar per channel (`L` and `R`, or `M` without the stereo branch) on a 0 to -60 dBFS scale with its held peak, the held value and a clip lamp: across a wide frame, upright in a tall one (DEC-164) | Each channel's window sample peak: instant attack, release of 20 dB in 1.7 s, the highest of the last 1.5 s held, full scale lighting the lamp for 2 s |
 | `loudness` | Sample-peak bar with a held tick beside a windowed loudness bar on a 0 to -50 scale, with a numeric readout: in a wide frame the reading at the left and the two bars across the rest, in a tall one the bars upright under the reading | `loudness-mode`: K-weighted 400 ms (momentary) or 3 s (short-term) windows in LUFS, or plain 300 ms / 1 s RMS windows in dBFS |
-| `history` | Short-term loudness in ink over momentary loudness, newest at the right on a 0 to -50 LUFS scale, with the integrated loudness as a line across and the readings — integrated large, then loudness range, momentary and short-term — beside or above the plot (DEC-156) | K-weighted 400 ms and 3 s windows over `window-seconds`; integrated loudness gated as BS.1770-4 and loudness range as EBU Tech 3342 since the type was chosen or the source replaced |
-| `rta` | A bar per band — thirds of an octave from 25 Hz to 20 kHz, or octaves from 31.5 Hz to 16 kHz with `bands="octave"` — with its held level, on a 60 dB scale under the analyser's ceiling, the band centres under it (DEC-157) | The power of the FFT bins in each band, averaged over 125 ms, the highest of the last 1.5 s held and then falling 12 dB/s |
-| `stereometer` | Goniometer point cloud in a diamond frame. In a wide frame the stereo field fills the rest: correlation, balance and width bars and, room permitting, the correlation over `window-seconds`; near square, an upright correlation bar centred with the diamond; in a tall frame, correlation and balance bars under it (DEC-156) | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis. Balance from the channels' RMS, width from side over mid plus side energy, both smoothed over 250 ms as the correlation is |
-| `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-156) | One voice's fundamental by the McLeod pitch method from the analyser window, held 400 ms after it stops; chords give no steady reading |
+| `history` | Short-term loudness in ink over momentary loudness, newest at the right on a 0 to -50 LUFS scale, with the integrated loudness as a line across and the readings — integrated large, then loudness range, momentary and short-term — beside or above the plot (DEC-164) | K-weighted 400 ms and 3 s windows over `window-seconds`; integrated loudness gated as BS.1770-4 and loudness range as EBU Tech 3342 since the type was chosen or the source replaced |
+| `rta` | A bar per band — thirds of an octave from 25 Hz to 20 kHz, or octaves from 31.5 Hz to 16 kHz with `bands="octave"` — with its held level, on a 60 dB scale under the analyser's ceiling, the band centres under it (DEC-165) | The power of the FFT bins in each band, averaged over 125 ms, the highest of the last 1.5 s held and then falling 12 dB/s |
+| `stereometer` | Goniometer point cloud in a diamond frame. In a wide frame the stereo field fills the rest: correlation, balance and width bars and, room permitting, the correlation over `window-seconds`; near square, an upright correlation bar centred with the diamond; in a tall frame, correlation and balance bars under it (DEC-164) | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis. Balance from the channels' RMS, width from side over mid plus side energy, both smoothed over 250 ms as the correlation is |
+| `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-164) | One voice's fundamental by the McLeod pitch method from the analyser window, held 400 ms after it stops; chords give no steady reading |
 
 ### The meter and the Analyze tools
 
 The meter is a display to glance at, each type read by a standard; the four
 other Analyze Components measure what a page's code reads and sets — a
 threshold, a trigger, an event per reading — each as a chart or a readout in
-the same frame as the meter's (DEC-158–160). Like them, the meter can be
+the same frame as the meter's (DEC-166–168). Like them, the meter can be
 frozen and its holds let go from code (`frozen`, `resetHold()`). No
-meter type draws what one of them is for (DEC-157), and no meter type is a
+meter type draws what one of them is for (DEC-165), and no meter type is a
 scrolling history of the signal, which is
 [`<audio-live>`](/audio/element/view/audio-live/)'s:
 
@@ -125,9 +125,9 @@ every meter that uses it. A `min-height` of 3rem keeps the narrowest column
 readable unless `height` fixes a smaller frame. Labels scale with the frame
 height within a legible band. The frame, its box and its palette are the UI
 Kit's display frame, which the four Analyze tools and Score's Analyze
-components draw in too (DEC-159, DEC-160).
+components draw in too (DEC-167, DEC-168).
 
-Every display lays itself out in the frame it gets (DEC-155): nothing sits
+Every display lays itself out in the frame it gets (DEC-163): nothing sits
 in a corner of a frame larger than it needs. The VU dial grows until the
 frame's height or width stops it and stays in the middle both ways, dropping
 its inner percentage scale when it is small; the loudness bars run across a
@@ -240,7 +240,7 @@ windows, close to a Type IIa meter's ballistics but not a certified one.
 | --- | --- | --- |
 | `input` | attribute | Same-root selector of one module element whose audio output is tapped; default absent, which uses containment. Late insertion, upgrade, replacement and removal are observed. |
 | `port` | attribute | Audio output name on the input module; default `output`. |
-| `type` | attribute | `vu` (default), `ppm`, `peak`, `loudness`, `history`, `rta`, `stereometer` or `tuner`; other values — `spectrum` and `oscilloscope` since DEC-157, `waveform` and `spectrogram` since DEC-159 — use `vu`. Changes the reduction and paint, not the graph or stage. |
+| `type` | attribute | `vu` (default), `ppm`, `peak`, `loudness`, `history`, `rta`, `stereometer` or `tuner`; other values — `spectrum` and `oscilloscope` since DEC-165, `waveform` and `spectrogram` since DEC-167 — use `vu`. Changes the reduction and paint, not the graph or stage. |
 | `theme` | attribute | `mono` (default) or `color`. Re-resolves the palette on change. |
 | `size` | attribute | `sm`, `md` (default) or `lg`: caps the adaptive height at the matching `--wm-surface-*` tier (72, 144 or 216px); other values read as `md`. Ignored while `height` or a height token is set. |
 | `width` | attribute | Explicit host width as a CSS length; a bare number is pixels. Absent: fills the container. |
@@ -299,7 +299,7 @@ and a hidden probe, `part="audio-meter-palette"`, the canvas takes its colours
 from. See [Sizing](#sizing).
 
 The frame is the UI Kit's display frame, the one Score's Analyze components
-draw in too (DEC-160). It uses `--wm-audio-meter-background`, `--wm-audio-meter-border`,
+draw in too (DEC-168). It uses `--wm-audio-meter-background`, `--wm-audio-meter-border`,
 `--wm-audio-meter-padding` and `--wm-audio-meter-radius`, then the shared `--wm-component-*`
 tokens, then the neutral surface, a 1px line, `.6rem` and square corners. Its
 height is `--wm-audio-meter-height`, then the `height` attribute, then the adaptive

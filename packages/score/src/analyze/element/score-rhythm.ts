@@ -17,7 +17,7 @@ export class RhythmAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-rhythm';
   protected readonly displayTypes: readonly string[] = RHYTHM_DISPLAY_TYPES;
 
-  /** The attacks every display of this Element reads, from its attributes (DEC-165). */
+  /** The attacks every display of this Element reads, from its attributes (DEC-173). */
   readonly #source = createRhythmSource(() => ({
     beatGroups: parseBeatGroups(this.getAttribute('beat-groups')),
     subdivision: this.subdivision,

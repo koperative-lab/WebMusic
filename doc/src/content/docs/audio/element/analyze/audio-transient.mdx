@@ -80,7 +80,7 @@ and what was observed; only the drawing changes.
 ## Controls in your page
 
 The frame holds no button, slider or tab and draws no explanatory text
-(DEC-158): what the tool measures is set through its attributes and
+(DEC-166): what the tool measures is set through its attributes and
 properties, which every display reads. A page that wants a control mounts
 one from the [UI Kit](/uikit/values/) and binds it to them. Here a slider sets the sensitivity and a button clears the history:
 
@@ -133,7 +133,7 @@ such as paused or frozen draw nothing over it. Input failures dispatch
 
 ## Sizing and themes
 
-The frame is the meter's (DEC-155, DEC-158). It fills its container's width
+The frame is the meter's (DEC-163, DEC-166). It fills its container's width
 and, without a height, keeps the display's aspect — 3:1 for both displays — until it
 reaches the cap of its `size` preset: `sm` at `--wm-surface-sm` (72px), `md`
 (default) at `--wm-surface-md` (144px) and `lg` at `--wm-surface-lg` (216px).
@@ -192,7 +192,7 @@ The frame carries `data-type` with the display in use. The full-width host
 honors native `hidden`.
 
 The frame is the UI Kit's display frame, the one Score's Analyze components
-draw in too (DEC-160). It uses `--wm-audio-transient-background`, `--wm-audio-transient-border`,
+draw in too (DEC-168). It uses `--wm-audio-transient-background`, `--wm-audio-transient-border`,
 `--wm-audio-transient-padding` and `--wm-audio-transient-radius`, then the shared `--wm-component-*`
 tokens, then the neutral surface, a 1px line, `.6rem` and square corners. Its
 height is `--wm-audio-transient-height`, then the `height` attribute, then the adaptive

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// <score-live> (DEC-162): the notes heard in the last seconds, scrolling as
+// <score-live> (DEC-170): the notes heard in the last seconds, scrolling as
 // they are played. The headless window that keeps them, the two drawings, and
 // the Element following what <score-pitch> follows.
 

@@ -139,7 +139,7 @@ domain logic nor a component:
   it binds playback to caller-owned DOM, which is exactly why it may not
   live in `play/headless`. It imports nothing from the package: it carries
   Kernel's `@webmusic/kernel/drivers` and their structural `PlaybackTransport`,
-  which `ScorePlayer` and Audio's `AudioPlayer` satisfy (DEC-165).
+  which `ScorePlayer` and Audio's `AudioPlayer` satisfy (DEC-173).
 
 ---
 
@@ -495,7 +495,7 @@ current verification.
 The current contract includes the shared nonvisual playback-source seam (with
 legacy event adapters), the injected Tone
 transport alternative, and technical `/render` and `/drivers` entries; the
-`/demos` teaching entry was retired by DEC-165. Optional peers are defined by the manifest, not
+`/demos` teaching entry was retired by DEC-173. Optional peers are defined by the manifest, not
 by claims of universal bundle size.
 
 Same-instance session-clock injection and cross-boundary loop scheduling require

@@ -2,7 +2,7 @@ import type {CSSProperties} from 'react';
 
 /**
  * The same self-contained outer surface the DOM presenters draw, as Score's
- * React entry gives its components (DEC-165).
+ * React entry gives its components (DEC-173).
  *
  * React components cannot rely on a documentation wrapper or a globally
  * installed stylesheet, so the declarations live on their rendered root and

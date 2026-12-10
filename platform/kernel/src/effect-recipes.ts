@@ -1,5 +1,5 @@
 // ============================================================================
-// The effects both families insert (DEC-150): eleven lazy recipes built from
+// The effects both families insert (DEC-158): eleven lazy recipes built from
 // Web Audio nodes alone, with the parameters a panel turns and how far it
 // sweeps them. Score's `Effect.*` and Audio's effect functions are these
 // recipes under their own names, and `<score-effect>` and `<audio-effect>`

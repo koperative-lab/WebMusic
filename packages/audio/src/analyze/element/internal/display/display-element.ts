@@ -1,5 +1,5 @@
 // ============================================================================
-// The shared shell of the four live Audio Analyze tools (DEC-158).
+// The shared shell of the four live Audio Analyze tools (DEC-166).
 //
 // Each tag is one question about the sound — its level, its spectrum, its
 // waveform, its attacks — and `type` chooses how the answer is drawn, a chart
@@ -7,7 +7,7 @@
 // what it measures and how (its source, its sampling, its freeze, threshold
 // and trigger); this shell owns the frame, its size and palette, the UI Kit's
 // canvas stage and the accessible reading. The frame is the UI Kit's display
-// frame, the one Score's Analyze Elements draw in too (DEC-160). There is no
+// frame, the one Score's Analyze Elements draw in too (DEC-168). There is no
 // control in the frame: a page that wants one wires a UI Kit control to the
 // tool's properties.
 // ============================================================================

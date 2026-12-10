@@ -1,4 +1,4 @@
-// What a component's Element accepts and how a page shows it (DEC-166): the
+// What a component's Element accepts and how a page shows it (DEC-174): the
 // DOM side of the component runtime. Which of a box's settings its Element
 // takes reads the Element's observed attributes from a custom element
 // registry; a style is written on an element; a theme's fonts are added to a

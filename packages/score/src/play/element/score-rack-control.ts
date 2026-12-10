@@ -52,7 +52,7 @@ export interface RackControlErrorDetail { operation: "rack-control"; error: unkn
  * Its own attributes are mostly about what the desk SHOWS: `master`, `mute`
  * and `solo` each add or take away a control. `solo` also names a channel to
  * solo, by its part's id, and `master-volume` sets the master level — the
- * words and settings `<audio-mixer>` takes (DEC-153).
+ * words and settings `<audio-mixer>` takes (DEC-161).
  */
 export class RackControlElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
@@ -174,7 +174,7 @@ export class RackControlElement extends WebMusicElement {
 
   /**
    * The master level (linear, 1 = unchanged), applied live, as on
-   * `<audio-mixer>` (DEC-153). A present `master-volume` attribute wins when a
+   * `<audio-mixer>` (DEC-161). A present `master-volume` attribute wins when a
    * Rack is bound; set before one is, the level waits for it.
    */
   set masterVolume(volume: number) {

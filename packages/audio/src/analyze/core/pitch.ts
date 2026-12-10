@@ -31,7 +31,7 @@ export interface PitchOptions {
  * ```
  *
  * `frequencies[f]` is 0 for unvoiced / sub-threshold frames. The frame loop is
- * the package core's, shared with View's pitch drawing (DEC-161).
+ * the package core's, shared with View's pitch drawing (DEC-169).
  */
 export async function trackPitch(
   channel: Float32Array,

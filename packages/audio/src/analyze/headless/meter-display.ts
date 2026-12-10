@@ -11,7 +11,7 @@
 // freeze or a trigger is for belongs to the Analyze tools — `<audio-spectrum>`,
 // `<audio-oscilloscope>`, `<audio-level>`, `<audio-transient>` — and a
 // scrolling waveform or spectrogram to `<audio-live>`; the meter keeps
-// no display of theirs (DEC-157, DEC-159). A painter
+// no display of theirs (DEC-165, DEC-167). A painter
 // decides what the snapshot looks like; this class never schedules a frame,
 // creates DOM or touches the audio graph.
 //

@@ -31,7 +31,7 @@ export interface TempoControllerConfig {
 export interface TempoControllerState {
   mode: TempoMode;
   conduct: TempoConductMode;
-  /** The tapped tempo, rounded: Kernel's `tapTempo`, the median of the latest intervals (DEC-167); null until two taps. */
+  /** The tapped tempo, rounded: Kernel's `tapTempo`, the median of the latest intervals (DEC-175); null until two taps. */
   bpm: number | null;
   holding: boolean;
   /** Increments once for every accepted press. Useful to drive transient UI. */

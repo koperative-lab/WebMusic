@@ -1,4 +1,4 @@
-// What <audio-level> draws (DEC-158): `timeline`, the recent RMS as columns
+// What <audio-level> draws (DEC-166): `timeline`, the recent RMS as columns
 // with a tick at each sample peak and the threshold dashed across, and
 // `readout`, the RMS, the held peak with its over lamp, and the crest.
 
@@ -78,7 +78,7 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
   },
 };
 
-/** `<audio-level>` in the UI Kit's display frame (DEC-158, DEC-160): its tokens and parts are `--wm-audio-level-*` and `audio-level-*`. */
+/** `<audio-level>` in the UI Kit's display frame (DEC-166, DEC-168): its tokens and parts are `--wm-audio-level-*` and `audio-level-*`. */
 export const LEVEL_SPEC: AnalyzeDisplaySpec<LevelDisplayState> = {
   tag: 'audio-level',
   types: LEVEL_DISPLAYS,

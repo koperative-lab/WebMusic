@@ -1,6 +1,6 @@
 // ============================================================================
 // @webmusic/score/analyze/render — the displays of Score's four Analyze
-// components (DEC-113, DEC-165), as `@webmusic/audio/analyze/render` holds the
+// components (DEC-113, DEC-173), as `@webmusic/audio/analyze/render` holds the
 // meter's painters.
 //
 // A display paints one frame of a canvas stage the caller owns from one

@@ -391,7 +391,7 @@ describe('the Elements', () => {
     }
   });
 
-  it("sizes its frame as Audio's Analyze Elements do: the display's aspect between its floor and the size cap, a fixed height or a width (DEC-160)", () => {
+  it("sizes its frame as Audio's Analyze Elements do: the display's aspect between its floor and the size cap, a fixed height or a width (DEC-168)", () => {
     const host = document.createElement('score-chord') as ChordAnalysisElement;
     document.body.append(host);
     const frame = frameOf(host);
@@ -418,7 +418,7 @@ describe('the Elements', () => {
     expect(frameOf(host).style.getPropertyValue('--wui-display-aspect')).not.toBe('2.6');
   });
 
-  it('says a score that does not load as webscore:error (DEC-160)', async () => {
+  it('says a score that does not load as webscore:error (DEC-168)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     const host = document.createElement('score-scale') as ScaleAnalysisElement;

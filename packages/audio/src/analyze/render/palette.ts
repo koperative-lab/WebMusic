@@ -1,5 +1,5 @@
 // The colours every live Audio Analyze display paints with: <audio-meter>'s
-// and the four tools' (DEC-158–160). The frame and its probe are the UI Kit's
+// and the four tools' (DEC-166–168). The frame and its probe are the UI Kit's
 // display frame, which reads the tag's role tokens into a `DisplayPalette`;
 // this module adds what only Audio's displays draw: the level zones and the
 // hues of the `color` theme.

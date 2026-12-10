@@ -283,7 +283,7 @@ function effectRecipe(config: ProjectJsonObject): Effect {
   if (options === null || typeof options !== 'object' || Array.isArray(options)) throw new TypeError('Effect options must be an object.');
   const values = options as ProjectJsonObject;
   const numeric = (keys: readonly string[]) => Object.fromEntries(keys.filter(key => values[key] !== undefined).map(key => [key, number(values, key, 0)]));
-  // Every one of Kernel's effect types (DEC-150), with the options its recipe names.
+  // Every one of Kernel's effect types (DEC-158), with the options its recipe names.
   switch (config.type) {
     case 'gain': return Effect.gain(number(values, 'gain', 1));
     case 'panner': return Effect.panner(number(values, 'pan', 0));

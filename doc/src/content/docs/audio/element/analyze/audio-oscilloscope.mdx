@@ -80,12 +80,12 @@ reads a sine or a steady single tone exactly; on a tone rich in harmonics, a
 chord or noise the crossings come more often than the fundamental and it reads
 high. To read the note being played, use the `tuner` type of
 [`<audio-meter>`](/audio/element/analyze/audio-meter/), which finds the
-fundamental by the McLeod pitch method (DEC-159).
+fundamental by the McLeod pitch method (DEC-167).
 
 ## Controls in your page
 
 The frame holds no button, slider or tab and draws no explanatory text
-(DEC-158): what the tool measures is set through its attributes and
+(DEC-166): what the tool measures is set through its attributes and
 properties, which every display reads. A page that wants a control mounts
 one from the [UI Kit](/uikit/values/) and binds it to them. Here a slider sets the timebase and tabs choose the trigger edge:
 
@@ -137,7 +137,7 @@ such as paused or frozen draw nothing over it. Input failures dispatch
 
 ## Sizing and themes
 
-The frame is the meter's (DEC-155, DEC-158). It fills its container's width
+The frame is the meter's (DEC-163, DEC-166). It fills its container's width
 and, without a height, keeps the display's aspect — about 2.6:1 for the trace and 3:1 for the readout — until it
 reaches the cap of its `size` preset: `sm` at `--wm-surface-sm` (72px), `md`
 (default) at `--wm-surface-md` (144px) and `lg` at `--wm-surface-lg` (216px).
@@ -196,7 +196,7 @@ The frame carries `data-type` with the display in use. The full-width host
 honors native `hidden`.
 
 The frame is the UI Kit's display frame, the one Score's Analyze components
-draw in too (DEC-160). It uses `--wm-audio-oscilloscope-background`, `--wm-audio-oscilloscope-border`,
+draw in too (DEC-168). It uses `--wm-audio-oscilloscope-background`, `--wm-audio-oscilloscope-border`,
 `--wm-audio-oscilloscope-padding` and `--wm-audio-oscilloscope-radius`, then the shared `--wm-component-*`
 tokens, then the neutral surface, a 1px line, `.6rem` and square corners. Its
 height is `--wm-audio-oscilloscope-height`, then the `height` attribute, then the adaptive
@@ -238,6 +238,6 @@ The older height token, `--wm-oscilloscope-height`, is read after
 ## Related
 
 - [`<audio-spectrum>`](/audio/element/analyze/audio-spectrum/) — the same signal in the frequency domain.
-- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — its `tuner` reads the note; the triggered window and its readout are this tool's alone (DEC-157, DEC-159).
+- [`<audio-meter>`](/audio/element/analyze/audio-meter/) — its `tuner` reads the note; the triggered window and its readout are this tool's alone (DEC-165, DEC-167).
 - [`<audio-live>`](/audio/element/view/audio-live/) — a scrolling waveform of the same signal.
 - [`RealtimeAnalyzer`](/audio/headless/analyze/realtime-analyzer/) — the Headless analyzer behind live readings.

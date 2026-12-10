@@ -17,7 +17,7 @@ export class IntervalAnalysisElement extends AnalysisDisplayElement {
   protected readonly displayTag = 'score-interval';
   protected readonly displayTypes: readonly string[] = INTERVAL_DISPLAY_TYPES;
 
-  /** The intervals every display of this Element reads, from its attributes (DEC-165). */
+  /** The intervals every display of this Element reads, from its attributes (DEC-173). */
   readonly #source = createIntervalSource(() => ({
     kind: this.kind,
     pitchMode: this.pitchMode,

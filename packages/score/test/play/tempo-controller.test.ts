@@ -35,7 +35,7 @@ describe('TempoController pure tap tempo', () => {
   });
 });
 
-describe('TempoController tap tempo is Kernel\'s (DEC-167)', () => {
+describe('TempoController tap tempo is Kernel\'s (DEC-175)', () => {
   it('reads the median of the taps, rounded for its readout, so one late tap does not move it', () => {
     let now = 0;
     const controller = new TempoController({now: () => now});

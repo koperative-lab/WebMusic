@@ -3,7 +3,7 @@
 // rules in the project's `layout.rules`, where they reach that part in every
 // box; a box keeps its own in its module's config under `rules`, where they
 // reach it in that box alone and follow the theme's. Where they are kept is
-// data, `./theme`'s (DEC-167); what may be applied, and the stylesheet, are
+// data, `./theme`'s (DEC-175); what may be applied, and the stylesheet, are
 // checked here against the UI Kit's style contracts.
 //
 // A part's name is its style contract's: `knob-arc`, `mixer-label`,

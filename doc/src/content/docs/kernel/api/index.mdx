@@ -17,7 +17,7 @@ they use. Install it with `npm install @webmusic/kernel`; the
 
 ## Entry map
 
-Kernel organizes its entries by concern, not by layer (DEC-166): each is one
+Kernel organizes its entries by concern, not by layer (DEC-174): each is one
 contract an application imports alone. The [Headless pages](/kernel/headless/)
 explain the objects these entries export.
 
@@ -44,7 +44,7 @@ explain the objects these entries export.
 ## Errors
 
 Kernel's own errors carry a stable `code`, as the families' errors do
-(DEC-166): `MessageStackOverflowError` (`kernel-message-stack-overflow`) from
+(DEC-174): `MessageStackOverflowError` (`kernel-message-stack-overflow`) from
 [`/module`](/kernel/api/module/), `ProjectModuleUnavailableError`
 (`kernel-project-module-unavailable`) from [`/module`](/kernel/api/module/),
 and `ProcessorUnavailableError` (`kernel-processor-unavailable`) from
@@ -52,7 +52,7 @@ and `ProcessorUnavailableError` (`kernel-processor-unavailable`) from
 
 ## Limits
 
-Limits are named `MAX_*` (DEC-166). `/module` bounds messages
+Limits are named `MAX_*` (DEC-174). `/module` bounds messages
 (`MAX_MESSAGE_DEPTH`), curves (`MAX_CURVE_POINTS`), multichannel modules
 (`MAX_MC_CHANNELS`), modulation matrices (`MAX_MODULATION_MATRIX_SOURCES`,
 `MAX_MODULATION_MATRIX_TARGETS`) and wavetables (`MAX_WAVETABLE_TABLES`,

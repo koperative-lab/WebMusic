@@ -150,11 +150,11 @@ styling is the style contract as `STYLE_CONTRACTS` renders it.
 | Components | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
 | Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
 | createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
-| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/component/global/` | The root page maps all four entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-166, DEC-167) |
+| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/component/global/` | The root page maps all four entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
 | Kernel Overview | `/kernel/` | Platform scope, the seventeen entries by concern and the admission boundary |
 | Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
-| Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-166) |
-| Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-166, DEC-167) |
+| Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-174) |
+| Kernel API | `/kernel/api/` and `/kernel/api/<entry>/` for each entry | The root page maps the entries; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
 
 Bridge has no published `/headless` subpath. Its composition factory and
 participant adapter are root exports: list them in the root API Reference and
@@ -168,7 +168,7 @@ a catalog generator exists. Any proposed `headless-params/bridge.ts` integration
 is an implementation task until the file and wiring exist; STATUS records it.
 The Headless template defines the content requirement and supported fallback.
 
-The platform packages organize their entries by concern (DEC-166), so Kernel
+The platform packages organize their entries by concern (DEC-174), so Kernel
 and Bridge have one API page per entry rather than capability pages. Kernel's
 main objects have Headless pages under `/kernel/headless/`; a page shows a
 demo only where the object can be heard or seen at work, and the shape check

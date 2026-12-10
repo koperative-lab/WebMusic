@@ -78,7 +78,7 @@ export type {LiveChordState} from '../headless/live-trackers';
 
 // The projections: an analysis, shaped for the surfaces that draw it. A
 // consumer rendering its own markup calls these instead of mounting an element,
-// and gets exactly what the element draws. Stateless, so API (DEC-164).
+// and gets exactly what the element draws. Stateless, so API (DEC-172).
 export * from './workbench';
 export {createScoreReport, type ScoreReport} from './report';
 export {rateFromDurations} from '../core/transport-rate';

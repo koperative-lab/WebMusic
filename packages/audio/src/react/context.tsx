@@ -27,7 +27,7 @@ interface ProvidedPlayback {
 
 /**
  * Own one `AudioPlayer` for one clip and provide both, with the player's
- * position, to the components inside (DEC-165), as `ScoreProvider` does for a
+ * position, to the components inside (DEC-173), as `ScoreProvider` does for a
  * score. `playerOptions` are read once; remount (with a React `key`) to apply
  * new ones. A new clip replaces the player.
  */

@@ -337,7 +337,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     return this.session.active;
   }
 
-  /** Whether a take is being captured: `.recordingActive`, named as `<audio-recorder>` names it (DEC-153). */
+  /** Whether a take is being captured: `.recordingActive`, named as `<audio-recorder>` names it (DEC-161). */
   get recording(): boolean {
     return this.session.active;
   }
@@ -361,7 +361,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   /**
    * Download the last take, under `fileName`: a name ending `.musicxml` or
    * `.xml` is MusicXML, any other MIDI — as `<audio-recorder>` downloads its
-   * take as WAV (DEC-153). Nothing happens without a take.
+   * take as WAV (DEC-161). Nothing happens without a take.
    */
   downloadTake(fileName = 'recording.mid'): void {
     if (!this.takeScore) return;
@@ -385,7 +385,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.session.start();
     this.takeScore = undefined;
     this.refresh();
-    // Capture began, as `<audio-recorder>` announces it (DEC-153).
+    // Capture began, as `<audio-recorder>` announces it (DEC-161).
     this.dispatchEvent(new CustomEvent('webscore:recordingstart', {bubbles: true, composed: true}));
   }
 

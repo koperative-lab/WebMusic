@@ -9,7 +9,7 @@ import {defineConfig} from 'tsup';
 export const moduleEntries = ['src/index.ts', 'src/component.ts', 'src/component/element.ts', 'src/component/global.ts'];
 
 /**
- * The browser bundle's source (DEC-166): both component entries as one
+ * The browser bundle's source (DEC-174): both component entries as one
  * global. It is built only into `dist/component.global.js`; its export,
  * `./component/global`, maps to the declaration source `global.ts`.
  */
@@ -52,7 +52,7 @@ export default defineConfig([
     dts: {only: true},
   },
   // Browser IIFE (DEC-095): `@webmusic/bridge/component` and its `/element`
-  // half (DEC-166) with Kernel, UI Kit, Score and Audio bundled from SOURCE
+  // half (DEC-174) with Kernel, UI Kit, Score and Audio bundled from SOURCE
   // through the repo-level browser tsconfig paths — never from dist — as the
   // WebMusicComponent global.
   {

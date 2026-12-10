@@ -63,7 +63,7 @@ describe('documentation navigation', () => {
     expect(pager(tree, '/')).toEqual({prev: undefined, next: {type: 'link', label: 'Quick Start', href: '/quick-start/'}});
     expect(pager(tree, '/quick-start').next?.href).toBe('/agent-toolkit/');
     expect(pager(tree, '/agent-toolkit/agents-md/').next?.href).toBe('/score/');
-    // Kernel's entry pages close the reading order, the root page first (DEC-166).
+    // Kernel's entry pages close the reading order, the root page first (DEC-174).
     expect(pager(tree, '/kernel/api/').next?.href).toBe('/kernel/api/events/');
     expect(pager(tree, '/kernel/api/react/').next).toBeUndefined();
     expect(pager(tree, '/not-listed/')).toEqual({});

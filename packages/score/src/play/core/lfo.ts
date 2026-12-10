@@ -1,4 +1,4 @@
-// LFO waveforms. Stateless, so they are the API's (DEC-165); `LfoController`
+// LFO waveforms. Stateless, so they are the API's (DEC-173); `LfoController`
 // in Headless and `<score-synth-panel>` draw and run with them.
 
 /** The waveforms an LFO draws. */

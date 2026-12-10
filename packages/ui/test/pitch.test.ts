@@ -43,7 +43,7 @@ function host(): HTMLElement {
 /**
  * The extent of an engraved outline in the staff's own coordinates: the points
  * of its path (or its rectangle), moved by every group it sits in. The staff
- * is VexFlow's engraving (DEC-149), so a position is read from the outline.
+ * is VexFlow's engraving (DEC-157), so a position is read from the outline.
  */
 function extent(node: Element): {x0: number; x1: number; y0: number; y1: number} {
   let dx = 0;
@@ -597,7 +597,7 @@ describe('mountStaff', () => {
     const handle = mountStaff(host(), {
       snapshot: (): StaffState => ({marks: [{midi: 60, diatonic: 28, role: 'root', accidental: 'sharp', value: 'eighth', dots: 1}]}),
     });
-    // VexFlow draws Bravura's glyphs as paths (DEC-149): no notation character reaches the page as text.
+    // VexFlow draws Bravura's glyphs as paths (DEC-157): no notation character reaches the page as text.
     expect(handle.element.querySelectorAll('text')).toHaveLength(0);
     expect(handle.svg.querySelectorAll('text')).toHaveLength(0);
     expect(handle.svg.querySelectorAll('.wui-pitch-staff__clef path').length).toBeGreaterThan(0);

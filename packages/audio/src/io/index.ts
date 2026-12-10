@@ -1,5 +1,5 @@
 // ============================================================================
-// @webmusic/audio/io — audio I/O (DEC-164): reading audio into an AudioClip
+// @webmusic/audio/io — audio I/O (DEC-172): reading audio into an AudioClip
 // and writing one back as bytes, as `@webmusic/score/io` reads and writes
 // scores. Stateless functions only; every capability that loads audio — Play,
 // View, Analyze — loads it here.

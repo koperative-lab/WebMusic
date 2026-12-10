@@ -1,7 +1,7 @@
 // ============================================================================
 // Pitch frames — monophonic fundamental-frequency tracking over a channel.
 //
-// Analyze's `trackPitch` and View's pitch drawing (DEC-161) both read a
+// Analyze's `trackPitch` and View's pitch drawing (DEC-169) both read a
 // recording's pitch frame by frame, so the frame loop lives in the package
 // core they may both import. The default detector is `pitchy` (McLeod Pitch
 // Method, pure TS); a caller may hand in another one per frame.

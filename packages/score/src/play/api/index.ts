@@ -14,7 +14,7 @@ export {
 } from '../core';
 
 // Stateless functions are the API's, even where a Headless class computes
-// with them (DEC-164, DEC-165): tap tempo, LFO waves, the equalizer's scales,
+// with them (DEC-172, DEC-173): tap tempo, LFO waves, the equalizer's scales,
 // MIDI bytes, sample-zone choice, recording to a Score and transport text.
 export {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from '../core';
 export {LFO_SHAPES, lfoWave, type LfoShape} from '../core';

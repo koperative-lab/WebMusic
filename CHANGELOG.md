@@ -9,7 +9,7 @@ Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0
 say what a host upgrading from `0.4.0` has to know.
 
 - Every Kernel and Bridge type is documented with a row of its own, a
-  component's layout is data, and tap tempo is Kernel's (DEC-167). **Added:**
+  component's layout is data, and tap tempo is Kernel's (DEC-175). **Added:**
   `appendTap`, `TAP_RESET_GAP` and `TAP_WINDOW` in
   `@webmusic/kernel/transport` (Score's `/play` re-exports them with
   `tapTempo`); a `step` argument to `formatTime`, which writes Audio's clip
@@ -23,7 +23,7 @@ say what a host upgrading from `0.4.0` has to know.
   `withStyleRule` stay there. **Removed:** Score's `tapBpm` (round `tapTempo`
   instead).
 - Kernel and Bridge organize their entries by concern, each with its own
-  reference (DEC-166). **Added:** `@webmusic/bridge/component/element`, with
+  reference (DEC-174). **Added:** `@webmusic/bridge/component/element`, with
   `defineManifestElement`, `OFFICIAL_ELEMENT_TAGS` and everything that puts a
   component on a page; `formatTime` in `@webmusic/kernel/transport` (Score's
   and Audio's `/play` re-export it); stable `code`s on Kernel's
@@ -39,7 +39,7 @@ say what a host upgrading from `0.4.0` has to know.
   Kernel's `*_MOST_*` limits to `MAX_*`. **Removed:** `define` from
   `ComponentManifest` and its `container` (use
   `defineManifestElement(manifest)`).
-- Score and Audio offer the same entries (DEC-165). **Added:**
+- Score and Audio offer the same entries (DEC-173). **Added:**
   `@webmusic/score/view/auto`, `/view/global`, `/analyze/auto`,
   `/analyze/global` and `/analyze/render` (the four Analyze tools' displays
   and their `create*Source`); `@webmusic/audio/io/load`, `/io/formats`,
@@ -66,7 +66,7 @@ say what a host upgrading from `0.4.0` has to know.
   **Removed:** `@webmusic/score/play/demos`; Audio's `clipOfBuffer`,
   `useAudioClipPlayer` and the React entry's re-exported model types; the API
   functions the Element entries repeated.
-- Audio's API and Headless follow Score's (DEC-164). **Added:**
+- Audio's API and Headless follow Score's (DEC-172). **Added:**
   `@webmusic/audio/io` with `/io/worker-client`, `/io/worker-protocol` and
   `/io/worker`; `createAudioView` and its `AudioView*` types;
   `createAudioPlayerFromUrl` and `AudioPlayerFromUrlOptions`;
@@ -90,14 +90,14 @@ say what a host upgrading from `0.4.0` has to know.
   `bufferToWav` from `@webmusic/score/play/headless` (they remain in
   `/play`).
 - A player's source port publishes its own load, and `controls="hide"` hides
-  all of a player's chrome (DEC-163). **Added:** `AudioPlayer.setPreparation`
+  all of a player's chrome (DEC-171). **Added:** `AudioPlayer.setPreparation`
   and the `AudioPlayerPreparation` type in `@webmusic/audio/play/headless`.
   **Changed:** `<audio-player>`'s `source` port says `loading`, then any
   failure, while the element loads its `src` or a `load()` input or a caller
   sets `loading`; `<audio-view port>` and `<audio-clip port>` read that state
   from the port alone; a source-free `<score-player controls="hide">` hides
   the waiting transport it shows in place of one.
-- Score View draws live notes as they are played (DEC-162). **Added:**
+- Score View draws live notes as they are played (DEC-170). **Added:**
   `<score-live>` (`ScoreLiveElement`, `defineScoreLiveElement`,
   `ScoreLiveType`), a `piano-roll` or `waterfall` of the notes heard in the
   last `window-seconds` that scrolls in real time, following what
@@ -107,10 +107,10 @@ say what a host upgrading from `0.4.0` has to know.
   `LiveNote`, `LiveNoteSnapshot`, `LiveNoteView` and `LiveNoteViewOptions`
   types in `/view/headless`; `paintLiveNotes`, `liveNotesRange` and their
   types in `/view/render`; the Bridge component `played`. **Changed:** the
-  Bridge components `live` and `wave` offer the `pitch` type DEC-161 gave
+  Bridge components `live` and `wave` offer the `pitch` type DEC-169 gave
   their Elements.
 - Audio View draws recordings and live signals along time, under Audio names
-  (DEC-161). **Added:** the `pitch` type on `<audio-view>` — a contour on a
+  (DEC-169). **Added:** the `pitch` type on `<audio-view>` — a contour on a
   note axis from `.pitch` or tracked from the clip drawn, with `min-pitch`,
   `max-pitch`, `pitch-color` and `--wm-audio-view-pitch` / `-guide` — and on
   `<audio-live>`, with the same attributes and `--wm-audio-live-pitch` /
@@ -129,7 +129,7 @@ say what a host upgrading from `0.4.0` has to know.
   **Changed:** Analyze's `trackPitch` runs the package core's frame loop,
   which View shares; its results are unchanged.
 - Score's and Audio's Analyze components draw in one display frame, the UI
-  Kit's (DEC-160). **Added:** `mountDisplayFrame`, `displayFrameStyle`,
+  Kit's (DEC-168). **Added:** `mountDisplayFrame`, `displayFrameStyle`,
   `displayFrameStyleContract`, `defaultDisplayPalette`, `parseDisplayColor`,
   `DISPLAY_ROLES`, `DISPLAY_SIZES`, `DISPLAY_FRAME_LEAST` and the `Display*`
   types on `@webmusic/ui/stage`; `size` and `width` on `<score-chord>`,
@@ -148,7 +148,7 @@ say what a host upgrading from `0.4.0` has to know.
   `audio-meter-stage`; Score's tags default to the 144px `md` cap and a least
   height of 32px.
 - `<audio-meter>` is Analyze's, reads only standard meters and draws in the
-  four tools' frame; `<audio-level>`'s chart is `timeline` (DEC-159).
+  four tools' frame; `<audio-level>`'s chart is `timeline` (DEC-167).
   **Added:** `@webmusic/audio/analyze/render` (the meter's painters and
   palette helpers, with the `AudioMeterFrame` type);
   `AudioMeterController`, `AudioMeterDisplay` and their helpers on
@@ -165,7 +165,7 @@ say what a host upgrading from `0.4.0` has to know.
   files re-export them.
 - `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and
   `<audio-transient>` are each one frame of a chart or a readout, with no
-  control in it (DEC-158). **Added:** `type` (`timeline|readout`,
+  control in it (DEC-166). **Added:** `type` (`timeline|readout`,
   `curve|readout`, `trace|readout`, `timeline|readout`), `theme`, `size`,
   `width` and `height` as on `<audio-meter>`; a reflected `frozen` attribute
   on `<audio-level>` and `<audio-transient>`; `<audio-level>.resetHold()`;
@@ -176,7 +176,7 @@ say what a host upgrading from `0.4.0` has to know.
   types) and the tokens only the panels read. **Changed:** the tools render
   in a shadow root and fit a box by their `height` attribute.
 - `<audio-meter>` keeps no display of an Analyze tool's, and reads PPM and
-  band levels (DEC-157). **Added:** `type="ppm"` (a quasi-peak programme
+  band levels (DEC-165). **Added:** `type="ppm"` (a quasi-peak programme
   meter, marks 1 to 7), `type="rta"` with `bands="third|octave"` (band levels
   with holds); `paintPpmMeter`, `paintRtaBands`, `bandLevels`,
   `ppmDeflection`, `ppmMarkDeflection`, `PPM_MARKS` and the snapshot types.
@@ -184,7 +184,7 @@ say what a host upgrading from `0.4.0` has to know.
   `<audio-spectrum>` and `<audio-oscilloscope>`, or `rta` and `waveform` to
   glance at — with `bars`, `timebase-ms`, `trigger`, their snapshot types and
   painters; `mode="spectrum"` now draws `rta`.
-- `<audio-meter>` gains three types and a wider stereometer (DEC-156).
+- `<audio-meter>` gains three types and a wider stereometer (DEC-164).
   **Added:** `type="peak"` (per-channel sample peaks with hold, clip lamps
   and the held value), `type="history"` (momentary and short-term loudness
   over time with gated integrated loudness and loudness range) and
@@ -197,20 +197,20 @@ say what a host upgrading from `0.4.0` has to know.
   and the correlation's history beside the diamond, its adaptive aspect is
   2.6:1, and `AUDIO_METER_DISPLAY_TYPES` lists ten types in a new order.
 - **Fixed:** each `<audio-meter>` display lays itself out in its frame
-  (DEC-155): the VU dial is as large as the frame allows and centred in it;
+  (DEC-163): the VU dial is as large as the frame allows and centred in it;
   the loudness display reads its value at the left of a wide frame with the
   bars across the rest, or stands them upright under it in a tall one; the
   spectrum's frequency labels have a strip under the plot; the stereometer's
   diamond and correlation bar are centred together.
 - Audio's Analyze tags take Score's pattern, the domain and the subject
-  (DEC-154). **Changed:** `<audio-level-analyzer>`,
+  (DEC-162). **Changed:** `<audio-level-analyzer>`,
   `<audio-spectrum-analyzer>` and `<audio-transient-analyzer>` are
   `<audio-level>`, `<audio-spectrum>` and `<audio-transient>`; their parts
   and tokens named after the tag follow (`audio-level-root`,
   `--wm-audio-level-surface-*`), their pages move and the former routes
   redirect. Classes, `define…Element` functions, events, attributes and the
   graph boxes' plugin identifiers are unchanged.
-- The recorders and the mixing desks take the same words (DEC-153).
+- The recorders and the mixing desks take the same words (DEC-161).
   **Added:** `<score-recorder>`'s `toggle()`, `.recording`, `.playing`,
   `playTake()`, `stopPlayback()`, `togglePlayback()`, `downloadTake()` and
   `webscore:recordingstart`; `<audio-recorder>`'s `record()`;
@@ -219,7 +219,7 @@ say what a host upgrading from `0.4.0` has to know.
   `@webmusic/kernel/element`. **Changed:** `<score-rack-control solo="piano">`
   solos the part `piano`; `<audio-mixer solo="false">` removes its solo
   toggles, and `solo="true"` solos nothing.
-- Both panels read a module's parameters through Kernel (DEC-152).
+- Both panels read a module's parameters through Kernel (DEC-160).
   **Added:** in `@webmusic/kernel/module` `parameterGroupsOf`,
   `watchParameterGroups` and `ParameterGroup` (Audio's Headless entry
   re-exports them), `panelParameterOf` with `PanelParameter`, and
@@ -227,7 +227,7 @@ say what a host upgrading from `0.4.0` has to know.
   range, sweep a range widened to hold the value and print no `native` unit;
   the Synth Panel's effects section captions an unlabelled insert `Insert 1`,
   … and leaves trigger parameters out.
-- Score's and Audio's players take the same words (DEC-151). **Added:**
+- Score's and Audio's players take the same words (DEC-159). **Added:**
   `<audio-player>`'s `time-control` and `volume-control`, its `.volume`,
   `.rate`, `.pan` and `.loop` properties, the `webaudio:stop` event,
   `playing` in `webaudio:timeupdate`, the `audio-player-volume` part; in
@@ -239,7 +239,7 @@ say what a host upgrading from `0.4.0` has to know.
   controls="hide">` hides its transport. **Fixed:** a `<score-player>`'s
   volume control now moves when `.volume` is set from code.
 - The effects both families insert are Kernel's, so `<audio-effect>` offers
-  all eleven of `<score-effect>`'s types (DEC-150). **Added:** in
+  all eleven of `<score-effect>`'s types (DEC-158). **Added:** in
   `@webmusic/kernel/effect` the eleven recipes (`gainEffect` …
   `bitcrusherEffect`), their option types, `EFFECT_TYPES`,
   `EFFECT_ATTRIBUTES`, `EFFECT_FILTER_TYPES`, `effectFromAttributes` and the
@@ -258,7 +258,7 @@ say what a host upgrading from `0.4.0` has to know.
   it (`createScoreMapView`, the map demo).
 - The UI Kit's staff is engraved by VexFlow with the Bravura font, as a
   score is, so the Readouts canvas, `<score-pitch type="staff">` and a staff
-  in a page are one engraving (DEC-149). **Added:** `@webmusic/ui` depends on
+  in a page are one engraving (DEC-157). **Added:** `@webmusic/ui` depends on
   `vexflow` 4.2.5, which `/pitch` and the root entry load; the staff parts
   `staff-lines`, `staff-barline`, `staff-chords` and `staff-chord`, and
   `data-flags` on a stem; `writtenStaffMarks`, `writtenStaffValue` and their
@@ -272,7 +272,7 @@ say what a host upgrading from `0.4.0` has to know.
   control border had hidden, and a sheet that stopped letting go of its
   objects when one of them threw.
 - Score draws only its domain views, and the grid's keys and ruler and the
-  pitch view's staff are the UI Kit's (DEC-137–139, DEC-141). **Added:**
+  pitch view's staff are the UI Kit's (DEC-137–139, DEC-156). **Added:**
   `KeyboardOptions.layout: 'rows'`, `TimelineOptions.lane` and `surface`,
   `StaffMark.value`, `dots`, `voice` and `staff`, `StaffOptions.fit`, the
   staff parts `staff-stem`, `staff-stem-line`, `staff-flag` and `staff-dot`,
@@ -308,7 +308,7 @@ say what a host upgrading from `0.4.0` has to know.
   card on the Values page.
 - The audio clip editor's controls are the UI Kit's objects (DEC-132).
   **Added:** thirty-one editor glyphs in `ControlGlyph`. **Changed:**
-  `<audio-clip-view>`'s (now `<audio-clip>`, DEC-161) tools are buttons and
+  `<audio-clip-view>`'s (now `<audio-clip>`, DEC-169) tools are buttons and
   toggles, the fade curve and beats per bar menus, the tempo and card fields
   numbers and the gain HUD a dial; `audio-clip-view-tool-button` is now
   `audio-clip-tool` and `audio-clip-view-tool-readout` is gone.

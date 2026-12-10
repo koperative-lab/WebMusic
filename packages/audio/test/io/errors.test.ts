@@ -1,4 +1,4 @@
-// Audio's I/O fails with typed errors, as Score's does (DEC-165): a cancelled
+// Audio's I/O fails with typed errors, as Score's does (DEC-173): a cancelled
 // or timed-out load, an input over its byte limit and decoded audio over its
 // size limits, each with a stable code. The loader and the codecs are also
 // entries of their own, `/io/load` and `/io/formats`.
@@ -32,7 +32,7 @@ function decoded(channels: number, frames: number) {
   };
 }
 
-describe('typed I/O failures (DEC-165)', () => {
+describe('typed I/O failures (DEC-173)', () => {
   it('names an input over maxInputBytes', async () => {
     const failure = await loadClip(new ArrayBuffer(8), {maxInputBytes: 4}).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(AudioInputLimitError);
@@ -89,7 +89,7 @@ describe('typed I/O failures (DEC-165)', () => {
   });
 });
 
-describe('the loader and the codecs as entries of their own (DEC-165)', () => {
+describe('the loader and the codecs as entries of their own (DEC-173)', () => {
   it('holds the loader, its limits and its failures at /io/load', () => {
     for (const name of ['loadClip', 'loadClipFromUrl', 'clipFromAudioBuffer', 'detectAudioFormat', 'formatFromExtension',
       'DEFAULT_MAX_INPUT_BYTES', 'AudioLoadAbortError', 'AudioLoadTimeoutError', 'AudioInputLimitError', 'AudioDecodeLimitError']) {

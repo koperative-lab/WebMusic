@@ -1,6 +1,6 @@
 // ============================================================================
 // @webmusic/audio/react — React bindings over @webmusic/audio, in the shape of
-// @webmusic/score/react (DEC-165): a provider that owns one player for one
+// @webmusic/score/react (DEC-173): a provider that owns one player for one
 // clip, hooks that read the clip, the player and its position, views that
 // follow and seek the player, player controls made of the UI Kit's objects,
 // analysis, recording, loading, Kernel's module and Session readings, and

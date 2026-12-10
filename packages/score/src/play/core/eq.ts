@@ -1,5 +1,5 @@
 // The equalizer's scales: band frequencies on a logarithmic axis and gains in
-// dB, as a graph draws them. Stateless, so they are the API's (DEC-165);
+// dB, as a graph draws them. Stateless, so they are the API's (DEC-173);
 // `EqController` in Headless computes with them.
 
 /** One peaking equalizer band. */

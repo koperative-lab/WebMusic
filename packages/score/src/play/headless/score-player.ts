@@ -662,7 +662,7 @@ export class ScorePlayer {
 
   /**
    * Whether it plays now: `isPlaying()` read as Kernel's `StatefulPlayerLike`
-   * reads a player, as Audio's players do (DEC-165).
+   * reads a player, as Audio's players do (DEC-173).
    */
   get playing(): boolean {
     return this.scheduler.isPlaying;

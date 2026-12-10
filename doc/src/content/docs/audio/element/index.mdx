@@ -148,7 +148,7 @@ These Elements compose published UI Kit surfaces. `<audio-view>` uses stage + st
 in Audio Headless/render adapters; the presenters own generic DOM, canvas
 sizing/DPR, accessible interaction, status and cleanup.
 
-Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and every drawing **follows the playhead** as it plays; `port="source"` draws the clip the player's source port lends. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). Existing `@webmusic/audio/view/element` and `/view/auto` imports still expose and register `<audio-meter>`, whose source is Analyze's since DEC-159; a live signal scrolling past — waveform, spectrogram or pitch — is `<audio-live>`'s (DEC-161).
+Point `<audio-view>` at an [`<audio-player>`](/audio/element/play/audio-player/) with `input="#id"`, or nest it inside one, and every drawing **follows the playhead** as it plays; `port="source"` draws the clip the player's source port lends. This binding is event-based and uses no player-package imports. For browser renderers, code-only view models, colormaps and layout math behind the tags, see the [View API](/audio/api/view/). Existing `@webmusic/audio/view/element` and `/view/auto` imports still expose and register `<audio-meter>`, whose source is Analyze's since DEC-167; a live signal scrolling past — waveform, spectrogram or pitch — is `<audio-live>`'s (DEC-169).
 
 | Element | Register | Renders |
 | --- | --- | --- |
@@ -170,7 +170,7 @@ strips run edge to edge inside the frame. Override those defaults with
 `--wm-component-radius`. The `--wap-*`, `--wapl-*`, `--wam-*` and `--war-*`
 families remain compatibility and inner-control palettes, so the transport or recording colour
 can be retuned independently of the outer surface. The Analyze components draw in the UI Kit's
-display frame, as Score's do (DEC-160): each takes the frame's tokens and eight colour roles
+display frame, as Score's do (DEC-168): each takes the frame's tokens and eight colour roles
 under its tag, such as `--wm-audio-meter-foreground`. Without `--war-accent`, the
 recorder's recording colour falls back to the shared `--wm-recording` token:
 

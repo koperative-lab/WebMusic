@@ -29,7 +29,7 @@ npm install @webmusic/ui
 ```
 
 It has no required peers, and one dependency: VexFlow, which the staff of
-`@webmusic/ui/pitch` engraves with (DEC-149); only `/pitch` and the root entry
+`@webmusic/ui/pitch` engraves with (DEC-157); only `/pitch` and the root entry
 load it. Score declares it as an
 **optional** peer: package roots and `/headless` entries never reach it, so a
 headless-only install does not pull it in.
@@ -188,7 +188,7 @@ stage.redraw();
 #### The display frame
 
 A Component that draws one reading on a canvas sits it in a display frame
-(DEC-160): a box that follows its container's width at the drawing's
+(DEC-168): a box that follows its container's width at the drawing's
 proportions up to a size preset's cap, or takes a fixed height, and a hidden
 probe that turns the Component's colour tokens into the palette its painter
 reads. Score's and Audio's Analyze components all draw in it, so they size
