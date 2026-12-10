@@ -11,6 +11,7 @@ const contextEvent = 'webmusic:contextchange';
 const moduleEvent = 'webmusic:modulechange';
 const providers = new WeakMap<Element, () => ModuleContext | undefined>();
 
+/** Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. */
 export type ModuleContextState = 'ready' | 'pending' | 'missing';
 interface ContextRequest {
   requester: Element;
@@ -416,6 +417,10 @@ export interface ModuleInputState<F extends PortFamily> {
   readonly error?: unknown;
 }
 
+/**
+ * Options of `observeModuleInput`: the port family and direction, the port's name,
+ * an explicit module binding, and the host's generation guard.
+ */
 export interface ObserveModuleInputOptions<F extends PortFamily> {
   family: F;
   direction?: PortDirection;
@@ -538,6 +543,10 @@ export interface CompanionInput {
   readonly error?: unknown;
 }
 
+/**
+ * Options of `observeCompanionInput`: the capability a provider lends companions,
+ * an explicit binding, and the schema the follower accepts.
+ */
 export interface ObserveCompanionInputOptions {
   /** Capability a provider scope lends to companions found by containment. */
   readonly capability: CapabilityKey<unknown>;

@@ -5,7 +5,8 @@
 // text beside its boxes; and a restyle leaves the parameters as they are.
 import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, ParameterControl, PublishedParameter, parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
-import {SKINNED_CONTROL_KINDS, controlKindOf, controlSkin, componentSkins, mountComponent, type ComponentHandle} from '../src/component/element';
+import {controlKindOf} from '../src/component';
+import {SKINNED_CONTROL_KINDS, controlSkin, componentSkins, mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

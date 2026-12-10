@@ -85,6 +85,7 @@ export function assertParamDescriptor(descriptor: ParamDescriptor): void {
   if (type === 'trigger' && descriptor.defaultValue !== 0) throw new RangeError(`Trigger parameter ${descriptor.id} rests at 0.`);
 }
 
+/** A parameter's state: its base value, its revisions, whether it is disposed, and its live value. */
 export interface ParamSnapshot {
   readonly baseValue: number;
   readonly revision: number;
@@ -98,6 +99,7 @@ export interface ParamSnapshot {
   readonly automation?: readonly ParamAutomationEvent[];
 }
 
+/** Options of `ParamHandle`: the base value it starts at, and the synchronous write to its backend. */
 export interface ParamHandleOptions {
   readonly baseValue?: number;
   /** Synchronous backend write. A thrown failure leaves the snapshot unchanged. */

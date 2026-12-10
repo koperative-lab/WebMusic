@@ -25,7 +25,7 @@ import {observeModuleContext} from '@webmusic/kernel/element';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountSteps, type SignalHandle} from '@webmusic/ui/signal';
-import {appendTap, tapBpm} from '../core/tempo';
+import {appendTap, tapTempo} from '../core/tempo';
 import {WebMusicElement, numAttr} from './internal/base';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
@@ -160,11 +160,11 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#paint();
   }
 
-  /** A tap: two or more within two seconds of each other set the tempo to their average. */
+  /** A tap: two or more within two seconds of each other set the tempo, rounded, from the median of their intervals (Kernel's `tapTempo`). */
   tap(atSeconds = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000): void {
     this.#taps = appendTap(this.#taps, atSeconds);
-    const bpm = tapBpm(this.#taps);
-    if (bpm !== null) this.bpm = bpm;
+    const tempo = tapTempo(this.#taps);
+    if (tempo !== undefined) this.bpm = Math.round(tempo);
   }
 
   protected override onMount(): void {

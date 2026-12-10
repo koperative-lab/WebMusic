@@ -39,7 +39,9 @@ One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lis
 
 ## API Reference
 
-Every value `@webmusic/kernel/drivers` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/drivers` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -48,4 +50,12 @@ Every value `@webmusic/kernel/drivers` exports, from its barrel. A class with a 
 | `bindScroll` | function | Drive `transport` from scrolling `container` (the window by default). |
 | `bindValue` | function | Drive `transport` from any value read every `interval` milliseconds (50 by default): in `seek` mode a value from 0 to 1 seeks that fraction of the length; in `rate` mode it is the rate, at least 0.1. |
 
-**Types.** `OrientationDriverOptions` · `PlaybackTransport` · `PointerDriverOptions` · `ScrollDriverOptions` · `ValueDriverOptions` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `OrientationDriverOptions` | type | Options of `bindOrientation`: the angle read, its range in degrees, and whether it seeks or sets the rate. |
+| `PlaybackTransport` | type | The minimal structural transport the browser drivers need. |
+| `PointerDriverOptions` | type | Options of `bindPointer`: the axis a drag follows, the pixels a second takes, and the cursor shown over the element. |
+| `ScrollDriverOptions` | type | Options of `bindScroll`: the scrolled container, `position` or `delta` mode, the pixels a second takes in `delta` mode, and whether scrolling plays. |
+| `ValueDriverOptions` | type | Options of `bindValue`: the value read, how often in milliseconds, and whether it seeks or sets the rate. |

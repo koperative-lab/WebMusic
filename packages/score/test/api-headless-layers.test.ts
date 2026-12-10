@@ -52,7 +52,7 @@ describe('Score API and Headless after DEC-164', () => {
     expect(strayFunctions(playHeadless)).toEqual([]);
     expect(strayFunctions(analyzeHeadless)).toEqual([]);
     expect(strayFunctions(viewHeadless)).toEqual([]);
-    for (const name of ['appendTap', 'tapBpm', 'lfoWave', 'eqFrequencyToX', 'midiBytes', 'sendSysex', 'chooseZone', 'playbackRateFor', 'recordedNotesToScore', 'recorderNow', 'formatTime', 'pianoKeys']) {
+    for (const name of ['appendTap', 'tapTempo', 'lfoWave', 'eqFrequencyToX', 'midiBytes', 'sendSysex', 'chooseZone', 'playbackRateFor', 'recordedNotesToScore', 'recorderNow', 'formatTime', 'pianoKeys']) {
       expect(typeof (play as Record<string, unknown>)[name], name).toBe('function');
       expect(name in playHeadless, name).toBe(false);
     }

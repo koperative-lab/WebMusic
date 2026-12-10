@@ -3,6 +3,7 @@ import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProce
 import {createProcessorNode, listenToProcessor, processorParam, type ProcessorNodeFactory} from './node';
 import {isProcessorPrepared} from './prepare';
 
+/** Options of `processorEffect`: its caption, the configuration each realization receives, and how its node is made. */
 export interface ProcessorEffectOptions {
   /** Caption for controls; default: the definition ID. */
   readonly label?: string;

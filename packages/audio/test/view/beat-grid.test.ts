@@ -184,6 +184,25 @@ describe('clip view beat grid', () => {
     expect(editor.getState().history.undoCount).toBe(1);
   });
 
+  it('taps a tempo from the median of the taps, as Score\'s metronome does, and starts again after a pause (DEC-167)', () => {
+    vi.useFakeTimers();
+    const {host, editing} = mount({gridEdit: true});
+    const now = vi.spyOn(performance, 'now');
+    const tap = (time: number) => { now.mockReturnValue(time); action(host, 'grid-tap').click(); };
+    // Intervals of 0.5, 0.5, 0.9 and 0.5 s: their median, 0.5 s, is 120 beats a minute; their mean would read 100.
+    for (const time of [20_000, 20_500, 21_000, 21_900, 22_400]) tap(time);
+    expect(editing.state.interaction.draft?.content.beatGrid?.bpm).toBeCloseTo(120);
+    // A tap more than two seconds after the last starts a new run.
+    for (const time of [30_000, 30_400]) tap(time);
+    expect(editing.state.interaction.draft?.content.beatGrid?.bpm).toBeCloseTo(150);
+  });
+
+  it('reads a selection to the millisecond with Kernel\'s formatTime (DEC-167)', () => {
+    const {host} = mount();
+    pointer(stage(host), 'pointerdown', 380); pointer(stage(host), 'pointermove', 1290); pointer(stage(host), 'pointerup', 1290);
+    expect(host.querySelector('[role="status"][part~="audio-clip-offscreen"]')!.textContent).toBe('Selected 0:00.380 to 0:01.290');
+  });
+
   it('snaps to beats and bars, quantizes ruler seeks and jumps by bars', () => {
     const {host, editing, onSeek, onBeatJump, handle} = mount({snap: 'beat', quantize: true});
     pointer(stage(host), 'pointerdown', 380); pointer(stage(host), 'pointermove', 1290); pointer(stage(host), 'pointerup', 1290);

@@ -240,7 +240,9 @@ box is a graph editor's text, which the editor translates to
 
 ## API Reference
 
-Every value `@webmusic/kernel/message` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/message` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -293,4 +295,46 @@ Every value `@webmusic/kernel/message` exports, from its barrel. A class with a 
 | `unpack` | function | One message per slot from a list, each made the type of its slot; undefined where the list is shorter. |
 | `ValueList` | class | A list of numbers within one range, shown as a row of sliders. |
 
-**Types.** `ChoiceOptions` · `CompiledExpr` · `ControlSourceOptions` · `CounterOptions` · `CurveOptions` · `DelayOptions` · `ExprOptions` · `ExprValue` · `FunctionBinding` · `FunctionHost` · `FunctionInstance` · `FunctionModuleOptions` · `FunctionPortSpec` · `GamepadSourceOptions` · `GateOptions` · `LineOptions` · `MatrixOptions` · `MessageBoxOptions` · `MessageFunction` · `MessageValue` · `MetroOptions` · `NumberValueOptions` · `OscOptions` · `PrintOptions` · `RandomOptions` · `RouteOptions` · `ScaleOptions` · `ScriptModuleOptions` · `ScriptSandboxOptions` · `ScriptWorkerLike` · `SelectOptions` · `Slot` · `SlotOptions` · `SlotType` · `SpanValueOptions` · `ToggleOptions` · `TriggerOptions` · `TriggerOutput` · `ValueListOptions` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ChoiceOptions` | type | Options of `Choice`: the control that shows it, the items, and the index chosen at the start. |
+| `CompiledExpr` | type | An expression `compileExpr` compiled: how many inlets it reads, and `evaluate`, which reads them. |
+| `ControlSourceOptions` | type | Options of `ControlSource`: the value it starts at. |
+| `CounterOptions` | type | Options of `Counter`: the first value, the last before it wraps, and the value it sends next. |
+| `CurveOptions` | type | Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. |
+| `DelayOptions` | type | Options of `Delay`: the delay in milliseconds. |
+| `ExprOptions` | type | Options of `expr`: the expression it evaluates over its inlets. |
+| `ExprValue` | type | One result of a compiled expression: its value, whether it is a float, and `invalid` when it was not a finite number. |
+| `FunctionBinding` | type | How a function is placed in a graph: its module type, options and ports. |
+| `FunctionHost` | type | What a function's module instance may use. |
+| `FunctionInstance` | type | One function at work in a graph: it holds the operands its inputs store. |
+| `FunctionModuleOptions` | type | Options of a function module: the function's options, the random numbers a function draws, and what every graph module takes. |
+| `FunctionPortSpec` | type | One port of a function module: its ID and the label a host shows. |
+| `GamepadSourceOptions` | type | Options of `GamepadSource`: which gamepad it reads. |
+| `GateOptions` | type | Options of `Gate` and `Switch`: how many outputs or inputs it chooses among, and which one is open. |
+| `LineOptions` | type | Options of `Line`: where its ramps start, the milliseconds between their values, and whether it sends floats. |
+| `MatrixOptions` | type | Options of `Matrix`: its columns and rows, and its cells by row. |
+| `MessageBoxOptions` | type | Options of `MessageBox`: the message text, where commas separate messages and `$1`…`$9` take the input's values. |
+| `MessageFunction` | type | A function a graph can place. |
+| `MessageValue` | type | A number or a word, as options and function arguments carry them. |
+| `MetroOptions` | type | Options of `Metro`: the interval, in milliseconds or as a time value that follows the Session's transport, and whether it starts ticking. |
+| `NumberValueOptions` | type | Options of `NumberValue`: the control that shows it, its range and step, and whether it holds floats. |
+| `OscOptions` | type | Options of `OscSource` and `OscSink`: the WebSocket address of the OSC bridge. |
+| `PrintOptions` | type | Options of `print`: the name each printed line starts with. |
+| `RandomOptions` | type | Options of `random`: the range of its results, and a seed that makes the series repeat. |
+| `RouteOptions` | type | Options of `route`: the first atoms that each send the rest of a message from their own output. |
+| `ScaleOptions` | type | Options of `scale`: the input and output ranges, the curve's exponent, and whether a graph sends floats for an int. |
+| `ScriptModuleOptions` | type | Options of `ScriptModule`: how many inputs and outputs it has, and the script's source. |
+| `ScriptSandboxOptions` | type | Options of `ScriptSandbox`: the host functions a script may call, and the global name it calls them by. |
+| `ScriptWorkerLike` | type | The part of a Worker a sandbox uses; injectable for tests. |
+| `SelectOptions` | type | Options of `select`: the values that each send a bang from their own output. |
+| `Slot` | type | One element of a packed list: its type, and the value it holds until one arrives. |
+| `SlotOptions` | type | Options of `pack` and `unpack`: the slots, each a type or a type with the value it starts with. |
+| `SlotType` | type | The type of one slot of `pack` or `unpack`: `int`, `float` or `symbol`. |
+| `SpanValueOptions` | type | Options of `SpanValue`: the range either end may take, whether the ends are floats, and where they start. |
+| `ToggleOptions` | type | Options of `Toggle`: whether it starts on. |
+| `TriggerOptions` | type | Options of `trigger`: what each output sends, right to left. |
+| `TriggerOutput` | type | What one trigger output sends: a conversion of the input, or a fixed value. |
+| `ValueListOptions` | type | Options of `ValueList`: how many values, their range, whether they are floats, and the values it starts with. |

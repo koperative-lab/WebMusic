@@ -40,6 +40,7 @@ function values(name: string, key: string, input: unknown, what: string): readon
 
 // --- the binding and its adapter ---------------------------------------------
 
+/** One port of a function module: its ID and the label a host shows. */
 export interface FunctionPortSpec { readonly id: string; readonly label: string }
 
 /** What a function's module instance may use. */
@@ -71,6 +72,10 @@ export interface FunctionBinding<Options> {
 /** A function a graph can place. */
 export interface MessageFunction<Options> { readonly module: FunctionBinding<Options> }
 
+/**
+ * Options of a function module: the function's options, the random numbers a
+ * function draws, and what every graph module takes.
+ */
 export interface FunctionModuleOptions<Options> extends GraphModuleOptions {
   /** The function's options; absent ones take their defaults. */
   readonly options?: Partial<Options>;
@@ -120,6 +125,10 @@ const numbered = (direction: 'in' | 'out', labels: readonly string[]): FunctionP
 
 // --- scale -----------------------------------------------------------------------
 
+/**
+ * Options of `scale`: the input and output ranges, the curve's exponent, and
+ * whether a graph sends floats for an int.
+ */
 export interface ScaleOptions {
   readonly inLow: number;
   readonly inHigh: number;
@@ -163,6 +172,7 @@ export const scale = bind(function scale(value: number, range: ScaleOptions): nu
 
 // --- select and route --------------------------------------------------------------
 
+/** Options of `select`: the values that each send a bang from their own output. */
 export interface SelectOptions { readonly matches: readonly MessageValue[] }
 
 /** The index of the first of `matches` that equals `value`, or -1. Numbers compare by value, whatever their type. */
@@ -188,6 +198,7 @@ export const select = bind(function select(value: MessageValue | Atom | undefine
   },
 });
 
+/** Options of `route`: the first atoms that each send the rest of a message from their own output. */
 export interface RouteOptions { readonly keys: readonly MessageValue[] }
 
 /**
@@ -215,6 +226,7 @@ export const route = bind(function route(value: Message, keys: readonly MessageV
 
 /** What one trigger output sends: a conversion of the input, or a fixed value. */
 export type TriggerOutput = 'bang' | 'int' | 'float' | 'symbol' | 'list' | 'any' | {readonly value: MessageValue; readonly float?: boolean};
+/** Options of `trigger`: what each output sends, right to left. */
 export interface TriggerOptions { readonly outputs: readonly TriggerOutput[] }
 
 const TRIGGER_KINDS: readonly string[] = ['bang', 'int', 'float', 'symbol', 'list', 'any'];
@@ -257,9 +269,11 @@ export const trigger = bind(function trigger(value: Message, outputs: readonly T
 
 // --- pack and unpack ---------------------------------------------------------------
 
+/** The type of one slot of `pack` or `unpack`: `int`, `float` or `symbol`. */
 export type SlotType = 'int' | 'float' | 'symbol';
 /** One element of a packed list: its type, and the value it holds until one arrives. */
 export type Slot = SlotType | {readonly type: SlotType; readonly value?: MessageValue};
+/** Options of `pack` and `unpack`: the slots, each a type or a type with the value it starts with. */
 export interface SlotOptions { readonly slots: readonly Slot[] }
 
 const SLOT_TYPES: readonly string[] = ['int', 'float', 'symbol'];
@@ -329,6 +343,7 @@ export const unpack = bind(function unpack(value: Message, slots: readonly Slot[
 
 // --- expr --------------------------------------------------------------------------
 
+/** Options of `expr`: the expression it evaluates over its inlets. */
 export interface ExprOptions { readonly expression: string }
 
 /**
@@ -379,6 +394,7 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** Options of `random`: the range of its results, and a seed that makes the series repeat. */
 export interface RandomOptions {
   /** Results are 0 to `range` − 1. Default 2. */
   readonly range?: number;
@@ -418,6 +434,7 @@ export const random = bind(function random(range: number, next: () => number = M
 
 // --- print -------------------------------------------------------------------------
 
+/** Options of `print`: the name each printed line starts with. */
 export interface PrintOptions { readonly name?: string }
 
 /** Write a message as text, as `name: text`, and return that line. */

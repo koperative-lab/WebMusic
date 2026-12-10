@@ -874,7 +874,9 @@ cords. Presentation subscriptions never own the graph.
 
 ## API Reference
 
-Every value `@webmusic/kernel/module` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/module` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -1040,4 +1042,191 @@ Every value `@webmusic/kernel/module` exports, from its barrel. A class with a H
 | `wavetableAt` | function | The wave at `position` of a table, 0 at its first frame and 1 at its last: the two frames beside it, mixed by how far between them it is. |
 | `withTime` | function | A copy of `value` at `time` (or untimed when `time` is undefined). |
 
-**Types.** `Atom` · `AudioConnectionMode` · `AudioInputPortOptions` · `AudioMessageClockOptions` · `AudioOutputPortOptions` · `BoundaryInlet` · `BoundaryKind` · `BoundaryModuleOptions` · `BoundaryOutlet` · `CapabilityKey` · `CaptureSinkOptions` · `ChannelOptions` · `ComponentBoundary` · `ConnectionLease` · `ControlEnvelopeOptions` · `ControlEvent` · `ControlLFOOptions` · `ControlMappingOptions` · `ControlPort` · `ControlSignal` · `CurvePoint` · `DerivedModuleContextOptions` · `EnvelopeFollowerOptions` · `EnvelopeStage` · `GraphModuleOptions` · `HoldableClock` · `JsonValue` · `MappableParameter` · `Message` · `MessageClock` · `MessageInputPortOptions` · `MessageOutputPortOptions` · `MessageProbeEvent` · `ModulationDepthKind` · `ModulationDepthOptions` · `ModulationEditOptions` · `ModulationEditState` · `ModulationMatrixOptions` · `ModulationMatrixSource` · `ModulationMatrixTarget` · `ModulationRoute` · `ModulationRoutes` · `ModuleAdmission` · `ModuleAudioEnvironmentOptions` · `ModuleConformanceFailure` · `ModuleConformanceOptions` · `ModuleConformanceReport` · `ModuleConformanceSubject` · `ModuleContextOptions` · `ModuleControl` · `ModuleEnvironment` · `ModuleGraphRenderOptions` · `ModuleHandle` · `ModuleOptionsJson` · `ModulePort` · `ModulePortInfo` · `ModulePortMap` · `ModuleProject` · `ModuleProjectHooks` · `ModuleRegistryOptions` · `MusicalTimeSource` · `NestedComponentOptions` · `NodesModuleOptions` · `NoteEvent` · `NoteInputHandler` · `NoteInputPortOptions` · `NoteMakerOptions` · `NoteOutputPortOptions` · `NotePitch` · `NoteProbeEvent` · `ObservableRuntime` · `OfflineEnvironmentOptions` · `OfflineModuleEnvironment` · `OscArgument` · `OscBundle` · `OscMessage` · `OscPacket` · `PadNode` · `PadResponse` · `PanelParameter` · `PanelValueFormat` · `ParamAutomationEvent` · `ParamDescriptor` · `ParameterBindingHost` · `ParameterBindingState` · `ParameterControlKind` · `ParameterControlOptions` · `ParameterEnvelopeOptions` · `ParameterGroup` · `ParameterPadOptions` · `ParameterWavetableOptions` · `ParamHandleOptions` · `ParamMacroTarget` · `ParamMapping` · `ParamMappingOptions` · `ParamMeter` · `ParamSnapshot` · `ParamType` · `PolyComponentOptions` · `PolyVoice` · `PortDirection` · `PortFamily` · `PortMultiplicity` · `PortReadiness` · `PresetModuleOptions` · `PresetValues` · `ProbeEvent` · `ProjectAssetReference` · `ProjectAutomationPoint` · `ProjectAutomationRecord` · `ProjectBindingInput` · `ProjectBindingRecord` · `ProjectBindingSource` · `ProjectComment` · `ProjectConnectionRecord` · `ProjectConnectionRequest` · `ProjectConnector` · `ProjectContextRecord` · `ProjectDiagnostic` · `ProjectEditorBinding` · `ProjectEditorConnection` · `ProjectEditorConnectRequest` · `ProjectEditorModule` · `ProjectEditorOptions` · `ProjectEditorPort` · `ProjectEditorState` · `ProjectEndpoint` · `ProjectFactoryRequest` · `ProjectFont` · `ProjectGroup` · `ProjectJson` · `ProjectJsonObject` · `ProjectLayout` · `ProjectMacroRecord` · `ProjectMappingRecord` · `ProjectMappingSource` · `ProjectModulationRecord` · `ProjectModuleInstance` · `ProjectModuleLayout` · `ProjectModuleRecord` · `ProjectParamEndpoint` · `ProjectPluginFactory` · `ProjectPluginLookup` · `ProjectPluginReference` · `ProjectPortDescriptor` · `ProjectPreloadOptions` · `ProjectRestoreOptions` · `ProjectRestoreResult` · `ProjectRuntimeModule` · `ProjectRuntimeOptions` · `ProjectRuntimeResources` · `ProjectRuntimeSnapshot` · `ProjectSessionState` · `ProjectSignalKind` · `ProjectStyleRule` · `ProviderScope` · `ProviderScopeOptions` · `PublishedParameterLender` · `PublishedParameterOptions` · `PublishedParameterSpec` · `PublishedParameterTarget` · `RackChannel` · `RackModuleOptions` · `RestoredOptions` · `SignalProbe` · `SourcePort` · `SourcePublisherOptions` · `SourceReadiness` · `SourceSnapshot` · `TransportCommands` · `TransportPort` · `TransportPortOptions` · `TransportPortOutcome` · `TransportPortSnapshot` · `VoiceAssignment` · `VoiceSteal` · `WamConstructorLike` · `WamInstanceLike` · `WamModule` · `WamNodeLike` · `WamParameterInfoLike` · `WamPluginOptions` · `Watchpoint` · `WatchpointHit` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `Atom` | type | One element of a message. |
+| `AudioConnectionMode` | type | How a producer reaches an input: as its main route, or as an extra branch. |
+| `AudioInputPortOptions` | type | Options of `AudioInputPort`: its ID, whether it sums producers or takes one, and its declared latency in seconds. |
+| `AudioMessageClockOptions` | type | Options of `AudioMessageClock`: how early timed messages are delivered, the polling period, and where errors go. |
+| `AudioOutputPortOptions` | type | Options of `AudioOutputPort`: its ID, the destination it plays to while nothing is connected, and where cleanup errors go. |
+| `BoundaryInlet` | type | One inlet channel, seen from inside the component. |
+| `BoundaryKind` | type | What crosses a nested component's boundary: `message`, `audio`, `note` or `source`. |
+| `BoundaryModuleOptions` | type | Options of `InletModule` and `OutletModule`: what crosses the boundary there, and which of the enclosing component's channels. |
+| `BoundaryOutlet` | type | One outlet channel, seen from inside the component. |
+| `CapabilityKey` | type | Identity is the symbol token, not its diagnostic name. |
+| `CaptureSinkOptions` | type | Options of `CaptureSink`: its ID, the recording's media type, and a recorder for an environment without `MediaRecorder`. |
+| `ChannelOptions` | type | Options of `ChannelPack` and `ChannelUnpack`: how many channels, 1 to 32. |
+| `ComponentBoundary` | type | What a component lends its child context. |
+| `ConnectionLease` | type | A precise, revocable resource relationship. |
+| `ControlEnvelopeOptions` | type | Options of `ControlEnvelope`: attack, decay and release in seconds, and the sustain level from 0 to 1. |
+| `ControlEvent` | type | One control gesture from an input device. |
+| `ControlLFOOptions` | type | Options of `ControlLFO`: its frequency in hertz, 1 by default, and its waveform, a sine by default. |
+| `ControlMappingOptions` | type | Options of `ControlMappings`: how a mapping finds its live parameter, and the callback after learning or removing one. |
+| `ControlPort` | type | The control family as a port: a borrowed parameter surface and its handles. |
+| `ControlSignal` | type | A normalized, domain-neutral control output. |
+| `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
+| `DerivedModuleContextOptions` | type | Options of `ModuleContext.derive`: what a child context replaces, inherits or, given `null`, takes away from its parent. |
+| `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
+| `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
+| `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
+| `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
+| `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
+| `MappableParameter` | type | What a mapping writes: a `ParamHandle`, or anything shaped like one, such as an adapter over an interface object's value. |
+| `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
+| `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
+| `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
+| `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
+| `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
+| `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |
+| `ModulationDepthOptions` | type | Options of `ModulationDepth`: the module and parameter whose modulation depth it shows, the modulation, its span, and the control that shows it. |
+| `ModulationEditOptions` | type | Options of `ModulationEdit`: the module whose modulations are set while it is on. |
+| `ModulationEditState` | type | Which modulation source the controls of one context are setting the depth of, if any. |
+| `ModulationMatrixOptions` | type | Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. |
+| `ModulationMatrixSource` | type | One row: a module that makes a control signal. |
+| `ModulationMatrixTarget` | type | One column: a parameter of a module. |
+| `ModulationRoute` | type | One modulation to connect: a module's control outlet, a parameter of a module, and how far it is carried. |
+| `ModulationRoutes` | type | The modulations of a running project, kept with it: connect one more, or take one away, as an edit of the project. |
+| `ModuleAdmission` | type | How a module context admits a module's audio output into its mix: it returns the lease that connects it, released to disconnect. |
+| `ModuleAudioEnvironmentOptions` | type | Options of `ModuleAudioEnvironment`: a context to borrow or a factory that makes one, whether a made one is owned, and the time driver its schedulers use. |
+| `ModuleConformanceFailure` | type | One failed check of `checkModuleConformance`: which check, and why. |
+| `ModuleConformanceOptions` | type | Options of `checkModuleConformance`: whether to prepare, how many instances to create and dispose, and the module ID each must report. |
+| `ModuleConformanceReport` | type | What `checkModuleConformance` found: whether it passed, how many instances it made, and each failure. |
+| `ModuleConformanceSubject` | type | One module instance under test and the owner-side cleanup the module itself does not expose. |
+| `ModuleContextOptions` | type | Options of `ModuleContext`: its ID, audio environment, registry, Session, destination, admission, target, capabilities and transport. |
+| `ModuleControl` | type | The control a module offers a host (DEC-078): the kind that shows it, the state to draw, change notifications, and the commands it takes. |
+| `ModuleEnvironment` | type | Shared services for the modules of one plugin set. |
+| `ModuleGraphRenderOptions` | type | Options of `renderModuleGraph`: the offline environment, the root scope's ID, the Session position to start from, and the graph to build. |
+| `ModuleHandle` | type | Borrowed module view. |
+| `ModuleOptionsJson` | type | A value saved for a module: its options and the state it exports, by name. |
+| `ModulePort` | type | Any port a module can expose. |
+| `ModulePortInfo` | type | Fields every port declares, whatever its family. |
+| `ModulePortMap` | type | Ports by family; each family's input and output types. |
+| `ModuleProject` | type | Serializable project state. |
+| `ModuleProjectHooks` | type | What a module may add to its project instance beyond ports and options. |
+| `ModuleRegistryOptions` | type | Options of `ModuleRegistry`: where an observer's failure goes. |
+| `MusicalTimeSource` | type | The Session's musical time, lent to every module of a project (DEC-077): its tempo and meter, the position in bars, beats and ticks, and the audio time of a Session position, for timers that follow the transport. |
+| `NestedComponentOptions` | type | Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. |
+| `NodesModuleOptions` | type | Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. |
+| `NoteEvent` | type | One gate change of one note occurrence. |
+| `NoteInputHandler` | type | What an instrument or note sink does with admitted events. |
+| `NoteInputPortOptions` | type | Options of `NoteInputPort`: its ID, and how many producers it accepts. |
+| `NoteMakerOptions` | type | Options of `NoteMaker`: the next note's velocity, and how long a note sounds. |
+| `NoteOutputPortOptions` | type | Options of `NoteOutputPort`: its ID, and where a listener's failure goes. |
+| `NotePitch` | type | MIDI note number plus an optional detune; no other pitch unit is implied. |
+| `NoteProbeEvent` | type | A note event about to be delivered along a note cord. |
+| `ObservableRuntime` | type | What a debugger needs from a runtime. |
+| `OfflineEnvironmentOptions` | type | Options of `createOfflineModuleEnvironment`: the sample rate, the length in seconds or frames, the channels, and the offline context's constructor. |
+| `OfflineModuleEnvironment` | type | An offline environment for realizing a module graph and rendering it once. |
+| `OscArgument` | type | An OSC argument: int32 (`i`), float32 (`f`), string (`s`), blob (`b`), true/false (`T`/`F`) or nil (`N`). |
+| `OscBundle` | type | An OSC bundle: its time tag, and the messages and bundles it holds. |
+| `OscMessage` | type | One OSC message: its address and arguments. |
+| `OscPacket` | type | What `decodeOsc` reads and `encodeOsc` writes: an OSC message or bundle. |
+| `PadNode` | type | One node of an interpolation pad, in the unit square. |
+| `PadResponse` | type | One of `PAD_RESPONSES`: the filter response a pad draws, `lowpass`, `bandpass`, `highpass` or `notch`. |
+| `PanelParameter` | type | One parameter as a panel's control shows it (DEC-152). |
+| `PanelValueFormat` | type | What `formatPanelValue` reads of a parameter: its choices, its unit, its step and the range a control sweeps. |
+| `ParamAutomationEvent` | type | One automation event on a parameter: set, or ramp linearly or exponentially, to a value at a time on the AudioContext's clock. |
+| `ParamDescriptor` | type | Metadata for one numeric base value; modulation mappings are separate. |
+| `ParameterBindingHost` | type | What `ParameterBindings` reads from its host: the live parameter, message output and message input of an endpoint, while they are there. |
+| `ParameterBindingState` | type | Whether a binding is applied now. |
+| `ParameterControlKind` | type | The control that shows a `ParameterControl`: a number, slider, dial, toggle, menu, tabs, list or button. |
+| `ParameterControlOptions` | type | Options of `ParameterControl`: the module and parameter it shows, and the control that shows it. |
+| `ParameterEnvelopeOptions` | type | Options of `ParameterEnvelope`: the module whose envelope it shows, and the parameter of each stage. |
+| `ParameterGroup` | type | One group: what it is captioned, and the handles under it. |
+| `ParameterPadOptions` | type | Options of `ParameterPad`: the module and the two parameters the pad moves, and the response it draws. |
+| `ParameterWavetableOptions` | type | Options of `ParameterWavetable`: the module, and the parameter of the table position it shows. |
+| `ParamHandleOptions` | type | Options of `ParamHandle`: the base value it starts at, and the synchronous write to its backend. |
+| `ParamMacroTarget` | type | One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. |
+| `ParamMapping` | type | A connected modulation of a parameter: its name, the module whose signal drives it, its depth and polarity; release it to disconnect. |
+| `ParamMappingOptions` | type | Additive depth is expressed in the destination parameter's native unit. |
+| `ParamMeter` | type | A reading of the value a parameter has with its modulation (DEC-104), for something that shows it. |
+| `ParamSnapshot` | type | A parameter's state: its base value, its revisions, whether it is disposed, and its live value. |
+| `ParamType` | type | What a parameter's number means (DEC-100). |
+| `PolyComponentOptions` | type | Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. |
+| `PolyVoice` | type | What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. |
+| `PortDirection` | type | Which way a port faces: `input` or `output`. |
+| `PortFamily` | type | The signal families a module port can carry (DEC-068; `message` from DEC-075). |
+| `PortMultiplicity` | type | `single` accepts one producer (or, for an output, one main route); `sum` accepts several. |
+| `PortReadiness` | type | Observable resolution state. |
+| `PresetModuleOptions` | type | Options of `PresetModule`: how many slots, and the stored slots by number. |
+| `PresetValues` | type | A preset's values by key; an array blends element by element. |
+| `ProbeEvent` | type | What a `MessageDebugger` probe saw on a connection: a message or a note. |
+| `ProjectAssetReference` | type | An asset a project declares: its ID and URI, and optionally its media type and integrity hash. |
+| `ProjectAutomationPoint` | type | One point of an automation track: set or ramp to a value at a time in Session seconds. |
+| `ProjectAutomationRecord` | type | An automation track in a project: the parameter it drives, its points, how it loops, and whether it is suspended. |
+| `ProjectBindingInput` | type | A source a binding reads (DEC-100): a control device, as a mapping's; the base value of a parameter; or the first number of each message a module sends from one of its message outputs. |
+| `ProjectBindingRecord` | type | One binding from a source to a parameter (DEC-100), applied by the project runtime wherever the project runs. |
+| `ProjectBindingSource` | type | What drives a bound parameter (DEC-100): one input, or an expression over up to nine of them, read as `$f1`…`$f9` in the order listed and compiled by `compileExpr`. |
+| `ProjectComment` | type | A text note on the canvas of one context (DEC-076). |
+| `ProjectConnectionRecord` | type | A connection in a project: its ID, kind, ends and mode. |
+| `ProjectConnectionRequest` | type | What a runtime's `connect` receives for a connection its modules cannot make themselves: the record, both instances, the context and an abort signal. |
+| `ProjectConnector` | type | Adapters explicitly opt in to domain signals; undefined means retained unresolved. |
+| `ProjectContextRecord` | type | A module context in a project: its ID, its parent, and the module that owns a nested one. |
+| `ProjectDiagnostic` | type | Why part of a project did not resolve: its kind, its ID and the reason. |
+| `ProjectEditorBinding` | type | An editor's binding to a running project, from `createProjectEditorBinding`: read its state, connect, disconnect, move a module, and subscribe. |
+| `ProjectEditorConnection` | type | A connection as a project editor draws it: its ends and mode, whether it is connected, and why not. |
+| `ProjectEditorConnectRequest` | type | A connection an editor asks for: its ends and its mode. |
+| `ProjectEditorModule` | type | A module as a project editor draws it: its ID, context, label, ports and position. |
+| `ProjectEditorOptions` | type | Options of `createProjectEditorBinding`: the depth a new modulation starts at, in the destination's own unit. |
+| `ProjectEditorPort` | type | A port as a project editor draws it: its ID, label, direction and signal kind. |
+| `ProjectEditorState` | type | What a project editor draws: the modules, the connections, and whether editing is disabled. |
+| `ProjectEndpoint` | type | One end of a connection: a module and its port. |
+| `ProjectFactoryRequest` | type | What a plugin factory's `create` receives: the module record, its context, an abort signal, and the module's assets by role. |
+| `ProjectFont` | type | A font of the presentation (DEC-101): a family name and the project asset its face loads from. |
+| `ProjectGroup` | type | Modules selected and moved together. |
+| `ProjectJson` | type | A value a project file holds: read-only JSON. |
+| `ProjectJsonObject` | type | An object in a project file: string keys with `ProjectJson` values. |
+| `ProjectLayout` | type | A project's layout: the canvas, the presentation, comments and groups, and the stage, theme, rules, skins, fonts, decorations and page a component keeps there. |
+| `ProjectMacroRecord` | type | A macro in a project: its value, and the parameters it moves, each with its range. |
+| `ProjectMappingRecord` | type | One mapping from a control source to a parameter (DEC-076). |
+| `ProjectMappingSource` | type | What drives a mapped parameter: a MIDI controller, pitch bend, program change or a computer key. |
+| `ProjectModulationRecord` | type | A modulation in a project: its source, the parameter it drives, its depth and polarity. |
+| `ProjectModuleInstance` | type | Exclusively owned by one staged graph. |
+| `ProjectModuleLayout` | type | Where a module's box is on the canvas or in the presentation, and its size once resized. |
+| `ProjectModuleRecord` | type | A module in a project: its ID, plugin, context, label and config, and the assets it uses by role. |
+| `ProjectParamEndpoint` | type | A parameter in a project: a module and the parameter's ID. |
+| `ProjectPluginFactory` | type | A project plugin: its ID and version, and `create`, which makes a fresh module instance for a record. |
+| `ProjectPluginLookup` | type | Where a runtime finds the factory for a plugin ID and version, such as a `ProjectPluginRegistry`. |
+| `ProjectPluginReference` | type | Which plugin makes a module: its ID and version. |
+| `ProjectPortDescriptor` | type | A port a running module declares: its ID, label, kind and direction. |
+| `ProjectPreloadOptions` | type | How a runtime preloads its Session. |
+| `ProjectRestoreOptions` | type | Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. |
+| `ProjectRestoreResult` | type | What a restore ended in: committed or cancelled, with the snapshot. |
+| `ProjectRuntimeModule` | type | A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. |
+| `ProjectRuntimeOptions` | type | Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins, the destination, and how it connects, preloads and resolves assets. |
+| `ProjectRuntimeResources` | type | Borrowed current resources; disposal stays with ModuleProjectRuntime. |
+| `ProjectRuntimeSnapshot` | type | A running project's state: the project and its revision, whether it is restoring or disposed, its modules, and what did not resolve. |
+| `ProjectSessionState` | type | The Session state a project saves: its position, rate, loop and tempo. |
+| `ProjectSignalKind` | type | What a connection carries: `audio`, `control`, `note`, `transport`, `source` or `message`. |
+| `ProjectStyleRule` | type | One style rule (DEC-101): declarations for one named part, in one named state or in all of them. |
+| `ProviderScope` | type | A provider's derived context plus the resources it created and must release. |
+| `ProviderScopeOptions` | type | Options of `createProviderScope`: the derived context's ID, the context it borrows, and whether it owns a Session of its own. |
+| `PublishedParameterLender` | type | What a component lends its child context: the handle of each parameter it declares, by name. |
+| `PublishedParameterOptions` | type | Options of `PublishedParameter`: the parameter it publishes, and the parameters of the modules beside it that follow it. |
+| `PublishedParameterSpec` | type | One published parameter, as options: what a project saves and a host reads. |
+| `PublishedParameterTarget` | type | An inner parameter a published one sets. |
+| `RackChannel` | type | Read-only view of one Rack channel. |
+| `RackModuleOptions` | type | Options of `RackModule`: its ID, the effect in its master chain's compatibility slot, and where errors go. |
+| `RestoredOptions` | type | A module's own options from a saved config and the registration's base options. |
+| `SignalProbe` | type | A signal probe: an analyser that listens to one output across rebuilds. |
+| `SourcePort` | type | Read side of the source family, as companions see it. |
+| `SourcePublisherOptions` | type | Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. |
+| `SourceReadiness` | type | Whether a source has its data: `empty`, `loading`, `ready` or `error`. |
+| `SourceSnapshot` | type | One coherent observation. |
+| `TransportCommands` | type | Commands a provider chose to lend. |
+| `TransportPort` | type | Read side, plus optional lent commands, of one Session. |
+| `TransportPortOptions` | type | Options of `createTransportPort`: its ID, and whether it lends play, pause, seek, rate and loop commands to its consumers. |
+| `TransportPortOutcome` | type | A command result. |
+| `TransportPortSnapshot` | type | A transport observation in the port's named axis. |
+| `VoiceAssignment` | type | Where `VoiceAllocator` put a key: the voice that plays it, and the key that lost the voice to it. |
+| `VoiceSteal` | type | What `VoiceAllocator` does when every voice is busy: take the oldest (`oldest`), or drop the new key (`none`). |
+| `WamConstructorLike` | type | A WAM module's default export. |
+| `WamInstanceLike` | type | The part of a `WebAudioModule` instance the adapter uses. |
+| `WamModule` | type | What a WAM module lends its editor: the instance and its own GUI. |
+| `WamNodeLike` | type | The part of a `WamNode` the adapter uses. |
+| `WamParameterInfoLike` | type | The parameter description a WAM node reports. |
+| `WamPluginOptions` | type | Options of `wamPlugin`: its plugin ID, the host group of each AudioContext, and which module URLs it may load. |
+| `Watchpoint` | type | A watchpoint on a connection: whether it traces each hit or also breaks, and the condition a message must meet. |
+| `WatchpointHit` | type | One hit of a watchpoint: the watchpoint, and the event that hit it. |

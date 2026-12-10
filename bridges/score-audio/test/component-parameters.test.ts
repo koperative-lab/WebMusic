@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MODULE_CONTROL, ModuleAudioEnvironment, ModulationDepth, ModulationEdit, ParameterControl, ParameterEnvelope, floatMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
-import {CONTROL_KINDS, controlKindOf, controlSize, controlStyleContract, mountComponent, mountModuleControl, type ComponentHandle} from '../src/component/element';
+import {CONTROL_KINDS, controlKindOf, controlSize} from '../src/component';
+import {controlStyleContract, mountComponent, mountModuleControl, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

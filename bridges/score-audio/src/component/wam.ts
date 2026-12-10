@@ -26,6 +26,10 @@ import {midiControlEvent} from './devices';
 import {projectManifest, type ComponentPort} from './manifest';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from './mount';
 
+/**
+ * Options of `createComponentWam`: the plugin's name, vendor and version as a host
+ * shows them, with the options of `mountComponent` but those a WAM host decides.
+ */
 export interface ComponentWamOptions extends Omit<MountComponentOptions, 'audio' | 'destination' | 'boundary' | 'place' | 'midiControls'> {
   /** The plugin's name in a host. Defaults to the project's ID. */
   readonly name?: string;
@@ -92,6 +96,10 @@ export interface ComponentWamNode extends WamNodeLike {
   destroy(): void;
 }
 
+/**
+ * One instance of a component's Web Audio Module, as a WAM host holds it: its IDs,
+ * descriptor, context, audio node, state and interface.
+ */
 export interface ComponentWamInstance extends WamInstanceLike {
   readonly isWebAudioModule: true;
   readonly groupId: string;
@@ -109,6 +117,11 @@ export interface ComponentWamInstance extends WamInstanceLike {
   destroyGui(gui: Element): void;
 }
 
+/**
+ * The class `createComponentWam` returns: a WAM constructor whose `descriptor`
+ * says what the plugin is before any instance, and whose `createInstance` makes
+ * one.
+ */
 export interface ComponentWamConstructor extends WamConstructorLike {
   readonly isWebAudioModuleConstructor: true;
   /** What the plugin is, before any instance: its name, and which ports the project gives it. */

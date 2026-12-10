@@ -315,7 +315,9 @@ rendering until the node is collected.
 
 ## API Reference
 
-Every value `@webmusic/kernel/processor` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/processor` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -344,4 +346,36 @@ Every value `@webmusic/kernel/processor` exports, from its barrel. A class with 
 | `projectProcessorPlugin` | function | The project plugin of `webmusic.processor` (DEC-100): a processor a project carries itself, so authored DSP is saved, shared and exported with the component that uses it and needs no plugin written for it. |
 | `resolveProcessorDefinition` | function | Validate a definition and apply its defaults. |
 
-**Types.** `ProcessorAudioParamDescriptor` · `ProcessorAudioPort` · `ProcessorCapabilities` · `ProcessorCloseMessage` · `ProcessorConfigMessage` · `ProcessorDataReport` · `ProcessorDefinition` · `ProcessorEffectOptions` · `ProcessorErrorReport` · `ProcessorFlushMessage` · `ProcessorGraphMessage` · `ProcessorInstrumentOptions` · `ProcessorInstrumentState` · `ProcessorLateReport` · `ProcessorMessage` · `ProcessorModuleOptions` · `ProcessorModuleState` · `ProcessorNodeFactory` · `ProcessorNodeOptions` · `ProcessorNoteMessage` · `ProcessorNoteTime` · `ProcessorPluginOptions` · `ProcessorReport` · `ProcessorSharedRingRequest` · `ProcessorSource` · `ProcessorTransportMessage` · `ProcessorWasmSource` · `ProjectProcessorPluginOptions` · `ResolvedProcessorDefinition` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ProcessorAudioParamDescriptor` | type | The `AudioParamDescriptor` shape, declared here because worklet globals have no DOM types. |
+| `ProcessorAudioPort` | type | One audio bus of a processor. |
+| `ProcessorCapabilities` | type | Where shared memory and the other optional processor features are available. |
+| `ProcessorCloseMessage` | type | The owner released the node: the processor stops at its next block instead of waiting for collection. |
+| `ProcessorConfigMessage` | type | Author-defined configuration; never used for per-block control. |
+| `ProcessorDataReport` | type | Author-defined observation, posted at a bounded rate. |
+| `ProcessorDefinition` | type | Serializable description of one authored DSP processor. |
+| `ProcessorEffectOptions` | type | Options of `processorEffect`: its caption, the configuration each realization receives, and how its node is made. |
+| `ProcessorErrorReport` | type | The processor threw; Web Audio has stopped calling it. |
+| `ProcessorFlushMessage` | type | The Session invalidated its schedule (seek, pause, stop, loop or rate change): withdraw every queued scheduled onset and cancel every sounding scheduled note. |
+| `ProcessorGraphMessage` | type | A message of a graph as it crosses to and from a processor (DEC-109): its selector — `list`, `float`, `bang` or a word — and the values of its atoms in order. |
+| `ProcessorInstrumentOptions` | type | Options of `createProcessorInstrument`: borrowed parameter handles that outlive one node, and how the node is made. |
+| `ProcessorInstrumentState` | type | `ready` until the processor fails (`error`) or the instrument is disposed (`detached`, terminal). |
+| `ProcessorLateReport` | type | Note events that arrived after their frame since the last report. |
+| `ProcessorMessage` | type | Everything the main thread can post to a processor. |
+| `ProcessorModuleOptions` | type | Options of `createProcessorModule`: the module's ID, the configuration the processor's `create` receives, and how its node is made. |
+| `ProcessorModuleState` | type | `ready` until the processor fails (`error`) or the module is disposed (`detached`, terminal). |
+| `ProcessorNodeFactory` | type | Builds the node; injectable for tests and for applications that wrap node creation. |
+| `ProcessorNodeOptions` | type | `processorOptions` handed to the processor's constructor. |
+| `ProcessorNoteMessage` | type | One gate change of one note occurrence, already converted for the audio thread: an absolute context frame instead of seconds, an integer occurrence instead of a string ID. |
+| `ProcessorNoteTime` | type | Where a note event falls on the audio clock; see `ProcessorModuleOptions.noteTime`. |
+| `ProcessorPluginOptions` | type | Options of `processorPlugin`: where to load the processor when a context has not prepared it, and how its node is made. |
+| `ProcessorReport` | type | Everything a processor can post to the main thread. |
+| `ProcessorSharedRingRequest` | type | A processor's request for a shared ring. |
+| `ProcessorSource` | type | Where a processor's code comes from. |
+| `ProcessorTransportMessage` | type | A Session anchor copied to the audio thread. |
+| `ProcessorWasmSource` | type | A WebAssembly binary: its URL, its bytes, or an already compiled module. |
+| `ProjectProcessorPluginOptions` | type | Options of `projectProcessorPlugin`: how a node is made, and where an instance's reports and failures go. |
+| `ResolvedProcessorDefinition` | type | A validated definition with every default applied. |

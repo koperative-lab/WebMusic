@@ -59,6 +59,7 @@ export interface SessionParticipantOptions extends FollowerOptions {
   timing?: ParticipantTiming;
 }
 
+/** A participant's registration with a Session: its token, whether it is active, when it is ready, and the release. */
 export interface SessionParticipantLease {
   readonly token: symbol;
   readonly active: boolean;
@@ -93,11 +94,16 @@ export interface SessionPendingSourceLease {
   release(): void;
 }
 
+/** Options of `SessionTransport`: a transport group's options, and explicit bounds in Session seconds. */
 export interface SessionTransportOptions extends TransportGroupOptions {
   /** Explicit Session-seconds bounds override inferred member duration/end policy. */
   range?: SyncLoopRegion;
 }
 
+/**
+ * The Session's state: a transport snapshot on its seconds axis, with its
+ * duration, participants, pending sources and membership revision.
+ */
 export interface SessionTransportSnapshot extends TransportSnapshot {
   readonly axis: 'session-seconds';
   readonly durationSeconds: number | null;
@@ -117,6 +123,10 @@ type WithSessionSnapshot<Event> = Event extends {snapshot: TransportSnapshot}
   ? Omit<Event, 'snapshot'> & {readonly snapshot: SessionTransportSnapshot}
   : never;
 
+/**
+ * What a `SessionTransport` emits: a transport event with its snapshot, a change
+ * of participants, or a source's failure.
+ */
 export type SessionTransportEvent = WithSessionSnapshot<TransportEvent>
   | {readonly type: 'participants'; readonly snapshot: SessionTransportSnapshot}
   | {readonly type: 'source-error'; readonly error: unknown; readonly snapshot: SessionTransportSnapshot}

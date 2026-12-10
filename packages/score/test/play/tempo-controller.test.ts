@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {TempoController} from '../../src/play/headless/tempo';
-import {appendTap, tapBpm} from '../../src/play';
+import {tapTempo as kernelTapTempo} from '@webmusic/kernel/transport';
+import {appendTap, tapTempo} from '../../src/play';
 
 describe('TempoController pure tap tempo', () => {
   it('keeps tap history and reports a rolling BPM without any DOM', () => {
@@ -30,7 +31,18 @@ describe('TempoController pure tap tempo', () => {
       taps = appendTap(taps, index * 0.5);
     }
     expect(taps).toHaveLength(7);
-    expect(tapBpm(taps)).toBe(120);
+    expect(tapTempo(taps)).toBeCloseTo(120);
+  });
+});
+
+describe('TempoController tap tempo is Kernel\'s (DEC-167)', () => {
+  it('reads the median of the taps, rounded for its readout, so one late tap does not move it', () => {
+    let now = 0;
+    const controller = new TempoController({now: () => now});
+    for (const at of [0, 0.49, 0.98, 1.9, 2.39]) { now = at; controller.press(); }
+    // The intervals' mean, 0.5975 s, would read 100; their median, 0.49 s, reads 122.
+    expect(controller.snapshot().bpm).toBe(122);
+    expect(tapTempo).toBe(kernelTapTempo);
   });
 });
 

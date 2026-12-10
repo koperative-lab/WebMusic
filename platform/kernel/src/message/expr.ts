@@ -4,6 +4,10 @@
 // floats keep Max's typing: an operation on two ints is an int (division
 // truncates), anything touching a float is a float.
 
+/**
+ * One result of a compiled expression: its value, whether it is a float, and
+ * `invalid` when it was not a finite number.
+ */
 export interface ExprValue {
   readonly value: number;
   readonly float: boolean;
@@ -19,6 +23,7 @@ type Node =
   | {kind: 'conditional'; test: Node; then: Node; otherwise: Node}
   | {kind: 'call'; name: string; args: Node[]};
 
+/** An expression `compileExpr` compiled: how many inlets it reads, and `evaluate`, which reads them. */
 export interface CompiledExpr {
   /** Number of inlets the expression reads (at least 1). */
   readonly inlets: number;

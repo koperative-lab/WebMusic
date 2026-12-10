@@ -173,7 +173,7 @@ the toolbar's content tools for the grid tools, keeping one row:
 | --- | --- | --- |
 | Set downbeat | D (Shift+D at the playhead) | Make the cursor a downbeat; creates a 120 BPM 4/4 grid when there is none. |
 | BPM field | — | Type an exact tempo, 1–999 BPM; the anchor downbeat stays put. |
-| Tap tempo | T | Tap along; the tempo previews from the second tap and commits 1.5 s after the last. |
+| Tap tempo | T | Tap along; the tempo previews from the second tap and commits 1.5 s after the last. It is Kernel's `tapTempo` over the latest fifteen intervals, the median and so steady through one stray tap, as Score's metronome reads its taps; a pause of more than two seconds starts again (DEC-167). |
 | Move earlier / later | `[` / `]` | Shift the whole grid by 1 ms (Shift: 10 ms). |
 | Widen / narrow beats | `,` / `.` | Change the tempo by 0.01 BPM (Shift: 0.1). |
 | ×2 / ×½ | — | Double or halve the tempo. |

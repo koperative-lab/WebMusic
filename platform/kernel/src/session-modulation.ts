@@ -5,6 +5,7 @@ import {ParamHandle} from './module/parameter';
 import type {ControlSignal, ParamAutomationEvent} from './module/param-audio';
 import type {SessionScheduleSegment, SessionSchedulingBinding} from './session-scheduling';
 
+/** One point of Session automation: set or ramp to a value at a position on the binding's seconds axis. */
 export interface SessionAutomationPoint {
   readonly type: 'set' | 'linear' | 'exponential';
   readonly value: number;
@@ -12,6 +13,10 @@ export interface SessionAutomationPoint {
   readonly timeSeconds: number;
 }
 
+/**
+ * What Session automation and a Session LFO share: whether they follow a loop's
+ * wrapped or unwrapped position, and how far ahead native work is submitted.
+ */
 export interface SessionModulationOptions {
   /** Repeat follows wrapped positions; once follows the unwrapped shared axis. */
   readonly loop?: 'repeat' | 'once';
@@ -21,6 +26,7 @@ export interface SessionModulationOptions {
   readonly onError?: (error: unknown) => void;
 }
 
+/** Options of `attachSessionAutomation`: the value before the first point, and the callback once its ownership ends. */
 export interface SessionAutomationOptions extends SessionModulationOptions {
   /** Baseline at axis zero before the first point; defaults to the parameter base at attachment. */
   readonly initialValue?: number;
@@ -28,6 +34,10 @@ export interface SessionAutomationOptions extends SessionModulationOptions {
   readonly onRelease?: () => void;
 }
 
+/**
+ * What `attachSessionAutomation` returns: the lease that detaches it, its failure
+ * if any, and the value it started from.
+ */
 export interface SessionAutomationLease extends ConnectionLease { readonly error: unknown; readonly initialValue: number; }
 const automationOwners = new WeakMap<ParamHandle, SessionAutomationLease>();
 
@@ -133,6 +143,10 @@ export function attachSessionAutomation(binding: SessionSchedulingBinding, conte
   return result;
 }
 
+/**
+ * Options of `SessionLFO`: its frequency in cycles per axis second, its waveform,
+ * and the cycle a `custom` waveform plays.
+ */
 export interface SessionLFOOptions extends SessionModulationOptions {
   /** Cycles per binding-axis second, scaled by Session playback rate. */
   readonly frequency?: number;
@@ -166,6 +180,7 @@ const GATE_OPEN_SECONDS = 0.01, GATE_CLOSE_SECONDS = 0.03;
 
 /** The waveforms a Session LFO makes, in the order its `waveform` parameter counts them; `custom` plays its `shape` (DEC-105). */
 export const SESSION_LFO_WAVEFORMS = Object.freeze(['sine', 'square', 'triangle', 'sawtooth', 'custom'] as const);
+/** One of `SESSION_LFO_WAVEFORMS`: the waveform a Session LFO plays. */
 export type SessionLFOWaveform = typeof SESSION_LFO_WAVEFORMS[number];
 
 /**

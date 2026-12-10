@@ -23,8 +23,10 @@ import {followParameter, type ParameterFollower} from './parameter-follow';
 import type {ParamMeter} from './param-audio';
 import {isWholeParameter, type ParamHandle, type ParamSnapshot} from './parameter';
 
+/** The control that shows a `ParameterControl`: a number, slider, dial, toggle, menu, tabs, list or button. */
 export type ParameterControlKind = 'number' | 'slider' | 'dial' | 'toggle' | 'menu' | 'tab' | 'list' | 'button';
 
+/** Options of `ParameterControl`: the module and parameter it shows, and the control that shows it. */
 export interface ParameterControlOptions extends GraphModuleOptions {
   /** The module whose parameter this shows: a module ID in the control's own context. Without one the control is disabled. */
   readonly module?: string;

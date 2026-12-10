@@ -256,7 +256,7 @@ const DECISION_TOPICS = [
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 161, 164]],
   ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 141, 149, 160]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
-  ['Packaging and release scope', [21, 45, 46, 112, 128, 165, 166]],
+  ['Packaging and release scope', [21, 45, 46, 112, 128, 165, 166, 167]],
 ];
 const decisionId = (number) => `DEC-${String(number).padStart(3, '0')}`;
 const headingSlug = (heading) => heading.toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');

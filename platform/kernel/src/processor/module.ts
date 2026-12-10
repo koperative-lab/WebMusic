@@ -17,6 +17,10 @@ import {PROCESSOR_IMMEDIATE_FRAME, isProcessorGraphMessage, type ProcessorGraphM
 
 export type {ProcessorNodeFactory} from './node';
 
+/**
+ * Options of `createProcessorModule`: the module's ID, the configuration the
+ * processor's `create` receives, and how its node is made.
+ */
 export interface ProcessorModuleOptions {
   /** Module ID; immutable for the module's life and unique in its registry. */
   readonly id: string;

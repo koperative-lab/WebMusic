@@ -176,9 +176,14 @@ describe('<score-metronome> is composed of the UI Kit\'s objects (DEC-110, DEC-1
     // Every button and field in the strip belongs to an object.
     for (const control of root.querySelectorAll('button, input')) expect(control.closest('[class^="wui-"]')).not.toBeNull();
     expect(tapOf(element).getAttribute('aria-label')).toBe('Tap the tempo');
+    // Its button taps on the page's clock: two taps 0.4 s apart are 150 beats a minute (DEC-167).
+    let clock = 1000;
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock);
     tapOf(element).click();
+    clock = 1400;
     tapOf(element).click();
-    expect(element.bpm).not.toBe(120);
+    now.mockRestore();
+    expect(element.bpm).toBe(150);
     element.remove();
     expect(root.querySelector('[part~="toggle-root"]')).toBeNull();
   });

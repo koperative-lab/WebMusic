@@ -18,6 +18,10 @@ export interface ParamMappingOptions {
   readonly source?: string;
 }
 
+/**
+ * A connected modulation of a parameter: its name, the module whose signal drives
+ * it, its depth and polarity; release it to disconnect.
+ */
 export interface ParamMapping extends ConnectionLease {
   /** The name it was connected under, if any. */
   readonly id?: string;
@@ -28,6 +32,10 @@ export interface ParamMapping extends ConnectionLease {
   setDepth(depth: number): void;
 }
 
+/**
+ * One automation event on a parameter: set, or ramp linearly or exponentially, to
+ * a value at a time on the AudioContext's clock.
+ */
 export interface ParamAutomationEvent {
   readonly type: 'set' | 'linear' | 'exponential';
   readonly value: number;

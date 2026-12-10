@@ -39,6 +39,7 @@ export class Button extends ControlModule {
   protected receive(value: Message): void { this.press(value.time); }
 }
 
+/** Options of `Toggle`: whether it starts on. */
 export interface ToggleOptions extends GraphModuleOptions {
   /** Whether it starts on. Default false. */
   readonly value?: boolean;
@@ -71,6 +72,7 @@ export class Toggle extends ControlModule {
 
 // --- number ------------------------------------------------------------------------
 
+/** Options of `NumberValue`: the control that shows it, its range and step, and whether it holds floats. */
 export interface NumberValueOptions extends GraphModuleOptions {
   /** Which control shows it. Default `number`, a number box. */
   readonly control?: 'number' | 'slider' | 'dial';
@@ -147,6 +149,7 @@ export class NumberValue extends ControlModule {
 
 // --- span --------------------------------------------------------------------------
 
+/** Options of `SpanValue`: the range either end may take, whether the ends are floats, and where they start. */
 export interface SpanValueOptions extends GraphModuleOptions {
   /** The lowest value either end can have. Default 0. */
   readonly min?: number;
@@ -234,6 +237,7 @@ export class SpanValue extends ControlModule {
 
 // --- choice ------------------------------------------------------------------------
 
+/** Options of `Choice`: the control that shows it, the items, and the index chosen at the start. */
 export interface ChoiceOptions extends GraphModuleOptions {
   /** Which control shows it: a menu, tabs or a list of rows (DEC-114). Default `menu`. */
   readonly control?: 'menu' | 'tab' | 'list';
@@ -289,6 +293,7 @@ export class Choice extends ControlModule {
 
 // --- message box ---------------------------------------------------------------------
 
+/** Options of `MessageBox`: the message text, where commas separate messages and `$1`…`$9` take the input's values. */
 export interface MessageBoxOptions extends GraphModuleOptions {
   /** The message text; commas separate messages sent one after another, and `$1`…`$9` take the input's values. */
   readonly text?: string;
@@ -326,6 +331,7 @@ export class MessageBox extends ControlModule {
 
 // --- value list --------------------------------------------------------------------
 
+/** Options of `ValueList`: how many values, their range, whether they are floats, and the values it starts with. */
 export interface ValueListOptions extends GraphModuleOptions {
   /** How many values, 1 to 128. Default 8. */
   readonly count?: number;
@@ -387,6 +393,7 @@ export class ValueList extends ControlModule {
 
 // --- matrix ------------------------------------------------------------------------
 
+/** Options of `Matrix`: its columns and rows, and its cells by row. */
 export interface MatrixOptions extends GraphModuleOptions {
   /** 1 to 32. Default 4. */
   readonly columns?: number;

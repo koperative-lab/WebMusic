@@ -378,7 +378,9 @@ if (host) {
 
 ## API Reference
 
-Every value `@webmusic/kernel/session` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/session` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -387,4 +389,32 @@ Every value `@webmusic/kernel/session` exports, from its barrel. A class with a 
 | `SessionLFO` | class | Native waveform segments whose phase is derived from the shared Session axis, or — with `run: 'free'` — one looping source on the context's clock. [Headless page](/kernel/headless/session-transport/) |
 | `SessionTransport` | class | A source-free conductor on Session seconds. [Headless page](/kernel/headless/session-transport/) |
 
-**Types.** `FollowerOptions` · `ModuleSession` · `ParticipantTiming` · `SessionAutomationLease` · `SessionAutomationOptions` · `SessionAutomationPoint` · `SessionLFOOptions` · `SessionLFOWaveform` · `SessionModulationOptions` · `SessionParticipantLease` · `SessionParticipantOptions` · `SessionPendingSourceLease` · `SessionScheduleSegment` · `SessionSchedulingBinding` · `SessionSchedulingEvent` · `SessionSchedulingSnapshot` · `SessionTransportEvent` · `SessionTransportOptions` · `SessionTransportSnapshot` · `SyncFollowerTransport` · `SyncLoopRegion` · `TransportCommand` · `TransportCommit` · `TransportEvent` · `TransportSnapshot` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `FollowerOptions` | type | Per-follower registration options. |
+| `ModuleSession` | type | The Session authority as modules borrow it through a ModuleContext. |
+| `ParticipantTiming` | type | How a participant actually times its sound (DEC-068). |
+| `SessionAutomationLease` | type | What `attachSessionAutomation` returns: the lease that detaches it, its failure if any, and the value it started from. |
+| `SessionAutomationOptions` | type | Options of `attachSessionAutomation`: the value before the first point, and the callback once its ownership ends. |
+| `SessionAutomationPoint` | type | One point of Session automation: set or ramp to a value at a position on the binding's seconds axis. |
+| `SessionLFOOptions` | type | Options of `SessionLFO`: its frequency in cycles per axis second, its waveform, and the cycle a `custom` waveform plays. |
+| `SessionLFOWaveform` | type | One of `SESSION_LFO_WAVEFORMS`: the waveform a Session LFO plays. |
+| `SessionModulationOptions` | type | What Session automation and a Session LFO share: whether they follow a loop's wrapped or unwrapped position, and how far ahead native work is submitted. |
+| `SessionParticipantLease` | type | A participant's registration with a Session: its token, whether it is active, when it is ready, and the release. |
+| `SessionParticipantOptions` | type | Domain adapters name their stable local seconds axis explicitly. |
+| `SessionPendingSourceLease` | type | A pending data load, never a fabricated transport participant. |
+| `SessionScheduleSegment` | type | A stretch of reference time a scheduler fills: its epoch, its loop pass, and its reference and position bounds. |
+| `SessionSchedulingBinding` | type | A borrowed read-only view of one authority, mapped into one named local axis. |
+| `SessionSchedulingEvent` | type | A change of the Session's scheduling binding: invalidated, anchored or disposed, with the snapshot and the command that caused it. |
+| `SessionSchedulingSnapshot` | type | The Session's scheduling binding at one moment: its epoch and phase, the anchor between reference time and position, the rate, and whether it is paused. |
+| `SessionTransportEvent` | type | What a `SessionTransport` emits: a transport event with its snapshot, a change of participants, or a source's failure. |
+| `SessionTransportOptions` | type | Options of `SessionTransport`: a transport group's options, and explicit bounds in Session seconds. |
+| `SessionTransportSnapshot` | type | The Session's state: a transport snapshot on its seconds axis, with its duration, participants, pending sources and membership revision. |
+| `SyncFollowerTransport` | type | Follower role: a transport that can join the master's timeline. |
+| `SyncLoopRegion` | type | A loop region on the master position axis. |
+| `TransportCommand` | type | Commands accepted by the group's single authority. |
+| `TransportCommit` | type | What a transport command ended in: its revision and command, committed or superseded, and the snapshot. |
+| `TransportEvent` | type | Invalidation precedes participant commands, settlement follows their asynchronous work. |
+| `TransportSnapshot` | type | Coherent observation at one reference-clock instant. |

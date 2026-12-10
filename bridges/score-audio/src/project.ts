@@ -17,6 +17,10 @@ const version = '1.0.0';
 const audioOutput = Object.freeze([{id: 'output', direction: 'output' as const, kind: 'audio' as const}]);
 const audioInsert = Object.freeze([{id: 'input', direction: 'input' as const, kind: 'audio' as const}, ...audioOutput]);
 
+/**
+ * Options of `createWebMusicProjectPlugins`: where module failures go and the
+ * clock for timed messages, and the Web MIDI the MIDI modules share.
+ */
 export interface WebMusicProjectPluginOptions {
   /** Where printing, script output and module failures go, and the clock for timed messages; see Kernel's `ModuleEnvironment`. */
   readonly modules?: ModuleEnvironment;

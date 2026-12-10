@@ -56,6 +56,10 @@ export interface PublishedParameterTarget extends ParameterEndpoint {
   readonly max?: number;
 }
 
+/**
+ * Options of `PublishedParameter`: the parameter it publishes, and the parameters
+ * of the modules beside it that follow it.
+ */
 export interface PublishedParameterOptions extends GraphModuleOptions, PublishedParameterSpec {
   /** The parameters of modules in the same context that follow this one. */
   readonly targets?: readonly PublishedParameterTarget[];

@@ -21,6 +21,7 @@ import {
   type Score,
 } from '@webmusic/score';
 
+/** Options of `scoreFromTranscription`: the score's tempo, time signature and notation grid. */
 export interface ScoreFromTranscriptionOptions {
   /** Tempo of the produced score. Default 120 (pass the transcriber's bpm). */
   bpm?: number;

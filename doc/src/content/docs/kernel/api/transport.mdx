@@ -39,7 +39,26 @@ readers below, and `TempoGridSnapOptions`.
 | `tempoGridJump(grid, from, to)` | The quantized jump target: the beat nearest `to`, plus the phase of `from`, so a running transport lands in time. |
 | `tempoGridLines(grid, start, end, division = 1)` | `{position, beat, downbeat}` for each line inside `[start, end]`, at most 100,001. |
 | `tempoGridMapping(grid)` | The grid as a `TimelineMapping` between beats and positions. |
-| `tapTempo(times, resetSeconds = 2)` | BPM from tap times in seconds: the median interval of the latest run, where a gap longer than `resetSeconds` starts a new run; `undefined` until a run has two taps. |
+
+### Tap tempo
+
+Tap tempo is Kernel's alone (DEC-167): Score's `<score-metronome>` and
+`TempoController` and Audio's beat-grid editor all read the same taps the
+same way, and Score's `play` entry re-exports these four.
+
+| Member | Contract |
+| --- | --- |
+| `appendTap(taps, time, resetGap?, windowSize?)` | A new history with a tap at `time` seconds: a tap more than `resetGap` seconds (`TAP_RESET_GAP` by default) after the last starts it again, and only the latest `windowSize` intervals (`TAP_WINDOW`) are kept, so the tempo follows the player. `taps` is never changed. |
+| `tapTempo(taps, resetGap?)` | 60 over the median interval of the latest run of taps, so one early or late tap does not move it; unrounded, and `undefined` until a run has two taps or past `MAX_TEMPO_GRID_BPM`. A readout rounds it; a beat grid keeps its decimals. |
+| `TAP_RESET_GAP`, `TAP_WINDOW` | 2 seconds and 6 intervals: a metronome's defaults. Audio's beat grid keeps fifteen intervals, for a tempo as exact as the taps. |
+
+```ts
+import {appendTap, tapTempo} from '@webmusic/kernel/transport';
+
+let taps: number[] = [];
+for (const time of [0, 0.5, 1, 1.9, 2.4]) taps = appendTap(taps, time);
+tapTempo(taps); // 120: the median ignores the late tap
+```
 
 `new TempoClock(clock, grid)` reads beats from a `TransportClockReader` without
 re-anchoring it. It is immutable; `withGrid(grid)` pairs the same clock with
@@ -92,37 +111,46 @@ formatBarsBeatsTicks(barsBeatsTicksAt(4, tempo)); // '3.1.0'
 
 ## Time as text
 
-`formatTime(seconds)` writes a position or a length as `m:ss`, as every
-player strip and readout in both families does (DEC-166): fractions are
-dropped, a negative reads `0:00`, and minutes grow past 59 (`60:00`). Score's
-and Audio's `play` entries re-export it, so a custom readout shows time as
-their players do. `formatBarsBeatsTicks(position)` writes a musical position
-as `bar.beat.tick`.
+`formatTime(seconds, step = 1)` writes a position or a length as `m:ss`, as
+every player strip, readout and editor in both families does (DEC-166,
+DEC-167). `step` is the finest step shown, in seconds: below 1 it adds a
+decimal for each tenth, to three, as Audio's clip editor writes a selection
+to the millisecond. Time is cut, never rounded up, so `0:59.999` never reads
+`0:60.000`; a negative or non-finite time reads as zero, and minutes grow
+past 59 (`60:00`). Score's and Audio's `play` entries re-export it, so a
+custom readout shows time as their players do. `formatBarsBeatsTicks(position)`
+writes a musical position as `bar.beat.tick`.
 
 ```ts
 import {formatTime} from '@webmusic/kernel/transport';
 
 formatTime(212.4); // '3:32'
+formatTime(212.4567, 0.001); // '3:32.456'
 ```
 
 ## API Reference
 
-Every value `@webmusic/kernel/transport` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/transport` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
+| `appendTap` | function | A tap history with a tap at `time` seconds appended (DEC-167): a tap more than `resetGap` seconds after the last starts the history again, and only the latest `windowSize` intervals — `windowSize + 1` taps — are kept, so the tempo follows the player. |
 | `barsBeatsTicksAt` | function | Bars, beats and ticks at `seconds` from `anchor` (where bar 1 beat 1 begins). |
 | `createMusicalTempo` | function | Validate and freeze a tempo. |
 | `createTempoGrid` | function | Validate and freeze a grid. |
 | `DEFAULT_MUSICAL_TEMPO` | constant | 120 beats per minute in 4/4: the tempo a musical-time source starts with when none is given. |
 | `formatBarsBeatsTicks` | function | A bars-beats-ticks position as `bar.beat.tick`, such as `3.2.240`. |
-| `formatTime` | function | Seconds as `m:ss`, as every player strip and readout in both families writes a position or a length (DEC-166). |
+| `formatTime` | function | Seconds as `m:ss`, as every player strip, readout and editor in both families writes a position or a length (DEC-166, DEC-167). |
 | `MAX_TEMPO_GRID_BEATS_PER_BAR` | constant | Upper bound on beats per bar. |
 | `MAX_TEMPO_GRID_BPM` | constant | Upper bound on a grid tempo; beyond it beat lines are denser than any musical use. |
 | `nextGridTime` | function | The next multiple of `interval` seconds at or after `position`, measured from `anchor`. |
 | `secondsAtBarsBeatsTicks` | function | Seconds at a bars:beats:ticks position. |
 | `snapToTempoGrid` | function | The grid line nearest a position, or the next/previous one. |
-| `tapTempo` | function | Tempo from tap times (any monotonic seconds, such as `performance.now() / 1000`): the median interval of the most recent run of taps, where a gap longer than `resetSeconds` starts a new run. |
+| `TAP_RESET_GAP` | constant | Taps further apart than this many seconds start a new run of taps (DEC-167). |
+| `TAP_WINDOW` | constant | How many of the latest intervals a tap history keeps by default (DEC-167): the tempo follows the last six. |
+| `tapTempo` | function | Tempo from tap times in seconds, on any monotonic clock such as `performance.now() / 1000` (DEC-167): 60 over the median interval of the most recent run of taps, where a gap longer than `resetGap` starts a new run, so one late or early tap does not move it. |
 | `TempoClock` | class | Beats read from a transport clock: a `TransportClockReader` paired with a `TempoGrid` on the same position axis. [Headless page](/kernel/headless/transport-clock/) |
 | `tempoGridBeatLength` | function | Length of one beat on the grid's position axis (60 / bpm for a seconds axis). |
 | `tempoGridBeatPosition` | function | Position of a (possibly fractional) beat index. |
@@ -138,4 +166,16 @@ Every value `@webmusic/kernel/transport` exports, from its barrel. A class with 
 | `timeValueTicks` | function | The length in ticks of a time value: a note value (`1n`, `4n`, `8nd` dotted, `16nt` triplet), `bars.beats.ticks` as a length (`1.0.0` is one bar), or `480 ticks`. |
 | `TransportClock` | class | Affine mapping between an external monotonic reference clock (any number domain — `AudioContext.currentTime`, `performance.now()/1000`, a test counter) and a timeline position. [Headless page](/kernel/headless/transport-clock/) |
 
-**Types.** `BarsBeatsTicks` · `MusicalTempo` · `TempoGrid` · `TempoGridInit` · `TempoGridPosition` · `TempoGridSnapOptions` · `TimelineMapping` · `TransportClockReader` · `TransportClockState` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `BarsBeatsTicks` | type | A position as bars, beats and ticks, all counted from 1 except ticks (from 0). |
+| `MusicalTempo` | type | A tempo with its meter: quarter notes a minute, beats in a bar, and the note value of a beat. |
+| `TempoGrid` | type | A constant-tempo beat grid on a transport position axis (typically seconds). |
+| `TempoGridInit` | type | What `createTempoGrid` takes: the tempo, where beat one is on the position axis, and the beats in a bar. |
+| `TempoGridPosition` | type | Where a position falls on a `TempoGrid`. |
+| `TempoGridSnapOptions` | type | Options of `snapToTempoGrid`: the grid lines in a beat, and which way to snap. |
+| `TimelineMapping` | type | Monotonic non-decreasing map between a musical position axis (quarters, beats — the consumer defines the unit) and media seconds. |
+| `TransportClockReader` | type | Read-only view of a `TransportClock` — what a transport OWNER exposes to consumers (the sync bridge, views) so they can anchor against the clock without being able to re-anchor it. |
+| `TransportClockState` | type | Immutable snapshot of a transport anchor. |

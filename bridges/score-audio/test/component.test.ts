@@ -6,13 +6,15 @@ import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
   componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
   migrateBufferViews, projectManifest, isStyleSetting, withComponentSetting, SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins,
-  decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource,
+  decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource, controlKindOf, controlSize,
+  COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, keepComponentSessionPreloaded,
 } from '../src/component';
 import {
-  controlKindOf, controlSize, defineComponentElement, COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage,
-  fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement, createComponentElement,
-  settableAttributes, keepComponentSessionPreloaded, THEME_TOKENS, applyComponentStyle, defineManifestElement
+  defineComponentElement, fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement,
+  createComponentElement, settableAttributes, THEME_TOKENS, applyComponentStyle, defineManifestElement,
 } from '../src/component/element';
+import * as ComponentData from '../src/component';
+import * as ComponentElement from '../src/component/element';
 import manifest from '../package.json';
 import {NestedComponent, createStructurePlugins} from '@webmusic/kernel/module';
 import {moduleRecord, portOf} from '../../../test-support/module-text';
@@ -37,6 +39,10 @@ const handles: ComponentHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
 
 describe('component export', () => {
+  it('gives every name one entry: the data and the page entries share none (DEC-166, DEC-167)', () => {
+    expect(Object.keys(ComponentData).filter(name => name in ComponentElement)).toEqual([]);
+  });
+
   it('lists what a project needs beyond the packages', () => {
     expect(componentResources(project())).toEqual({assets: ['midi/Arabesque%20No.1.mid'], plugins: ['webmusic.reference.poly-synth']});
     expect(componentResources(project(), ['webmusic.reference.poly-synth']).plugins).toEqual([]);

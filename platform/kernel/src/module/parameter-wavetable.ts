@@ -22,6 +22,7 @@ export const MAX_WAVETABLE_FRAMES = 64;
 /** The most samples in one frame. */
 export const MAX_WAVETABLE_SAMPLES = 512;
 
+/** Options of `ParameterWavetable`: the module, and the parameter of the table position it shows. */
 export interface ParameterWavetableOptions extends GraphModuleOptions {
   /** The module whose position this shows: a module ID in the control's own context. Without one the control is disabled. */
   readonly module?: string;

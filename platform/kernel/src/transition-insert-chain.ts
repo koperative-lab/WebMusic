@@ -2,6 +2,7 @@ import {InsertChain, type EffectNodes, type InsertChainOptions, type InsertSlot}
 import {effectGenerationGuards} from './effect-generation-guard';
 import {createTickSource, type TickSource, type TickSourceOptions} from './tick';
 
+/** How a `TransitionInsertChain` swaps its graph: the crossfade in seconds, and the tail the outgoing graph keeps. */
 export interface InsertTransitionOptions {
   /** Linear crossfade in audio seconds. Default 0.02; finite and nonnegative. */
   readonly fadeSeconds?: number;
@@ -9,12 +10,17 @@ export interface InsertTransitionOptions {
   readonly tailSeconds?: number;
 }
 
+/**
+ * Options of `TransitionInsertChain`: an insert chain's options, how many old
+ * graphs may fade at once, and the tick that retires them.
+ */
 export interface TransitionInsertChainOptions extends InsertChainOptions {
   /** Maximum simultaneously retiring generations. Default 8; positive integer. */
   readonly maxRetiring?: number;
   readonly tick?: TickSourceOptions;
 }
 
+/** An old graph a `TransitionInsertChain` is fading out: the chain, and the context time it is retired at. */
 export interface RetiringInsertChain {
   readonly chain: InsertChain;
   /** Absolute audio-context time; suspension does not consume the tail budget. */

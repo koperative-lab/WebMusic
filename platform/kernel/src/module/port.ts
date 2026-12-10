@@ -1,5 +1,6 @@
 /** The signal families a module port can carry (DEC-068; `message` from DEC-075). */
 export type PortFamily = 'audio' | 'note' | 'control' | 'transport' | 'source' | 'message';
+/** Which way a port faces: `input` or `output`. */
 export type PortDirection = 'input' | 'output';
 /** `single` accepts one producer (or, for an output, one main route); `sum` accepts several. */
 export type PortMultiplicity = 'single' | 'sum';

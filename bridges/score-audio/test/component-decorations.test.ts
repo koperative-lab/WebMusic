@@ -5,9 +5,9 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type ModuleProject, type ProjectAssetReference} from '@webmusic/kernel/module';
 import {
   DECORATION_KINDS, componentDecorations, componentModuleSource, decorationPart, styleAssetKind, styleDecorations, withComponentDecoration,
-  withComponentDecorations,
+  withComponentDecorations, componentFrame,
 } from '../src/component';
-import {COMPONENT_FRAME_CONTRACT, componentFrame, isRuleDeclaration, mountComponent, type ComponentHandle} from '../src/component/element';
+import {COMPONENT_FRAME_CONTRACT, isRuleDeclaration, mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

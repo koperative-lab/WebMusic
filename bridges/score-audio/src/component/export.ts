@@ -13,6 +13,7 @@ import {createComponentPlugins} from './plugins';
 import {STYLE_ASSET_MEDIA_TYPES} from './style-assets';
 import {ComponentSurfaces} from './surfaces';
 
+/** What every exporter takes: the custom element's tag, and the plugin IDs the host's own code supplies. */
 export interface ComponentExportOptions {
   /** The custom element's tag: lowercase, with a hyphen. */
   readonly tag: string;
@@ -20,6 +21,11 @@ export interface ComponentExportOptions {
   readonly provided?: readonly string[];
 }
 
+/**
+ * Options of `componentPageSource`: the page's title, where
+ * `@webmusic/bridge/component/element` loads from, and the base its assets resolve
+ * against.
+ */
 export interface ComponentPageOptions extends ComponentExportOptions {
   readonly title?: string;
   /** Where `@webmusic/bridge/component/element` loads from. Defaults to jsDelivr's ESM build of `version`. */
@@ -161,6 +167,11 @@ export interface EmbeddedProcessor {
   readonly worklet: string;
 }
 
+/**
+ * Options of `componentStandalonePageSource` and
+ * `componentStandaloneModuleSource`: the text of the global runtime to carry, the
+ * page's title, and the assets and processors to embed.
+ */
 export interface ComponentStandaloneOptions extends ComponentExportOptions {
   /**
    * The text of `@webmusic/bridge/component/global`: the file

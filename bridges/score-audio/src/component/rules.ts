@@ -2,7 +2,9 @@
 // of what it shows, in one named state or in all of them. A theme keeps its
 // rules in the project's `layout.rules`, where they reach that part in every
 // box; a box keeps its own in its module's config under `rules`, where they
-// reach it in that box alone and follow the theme's.
+// reach it in that box alone and follow the theme's. Where they are kept is
+// data, `./theme`'s (DEC-167); what may be applied, and the stylesheet, are
+// checked here against the UI Kit's style contracts.
 //
 // A part's name is its style contract's: `knob-arc`, `mixer-label`,
 // `score-grid-toolbar`. No two presenters share one, so a rule compiles
@@ -28,11 +30,11 @@
 //
 // Pure except `adoptStyleRules`, which writes the root it is given.
 
-import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectStyleRule} from '@webmusic/kernel/module';
+import type {ProjectStyleRule} from '@webmusic/kernel/module';
 import {STYLE_CONTRACTS, styleContract, styleContractsOf, styleProperty, type StyleContract, type StylePart, type StyleState} from '@webmusic/ui';
-import {CONTROL_KINDS} from './controls';
+import {CONTROL_KINDS} from './layout';
 import {OFFICIAL_COMPONENTS, type ComponentManifest} from './manifest';
-import {isStyleSetting, isStyleValue, styleSource} from './settings';
+import {isStyleSetting, isStyleValue} from './settings';
 import {namesStyleAsset, styleAssetUrl, withStyleAssets} from './style-assets';
 
 // The contracts are the UI Kit's own data: this entry passes them on, so a
@@ -247,53 +249,6 @@ export function compileStyleRules(rules: unknown, contracts: readonly StyleContr
     });
     return declarations.length ? `:where(${selectors}) { ${declarations.join(' ')} }` : '';
   }).filter(Boolean).join('\n');
-}
-
-// --- where rules are kept ---------------------------------------------------------
-
-/** A theme's rules as its project keeps them: `layout.rules`, unchecked. */
-export function componentRules(project: Pick<ModuleProject, 'layout'>): readonly ProjectStyleRule[] {
-  return project.layout.rules ?? [];
-}
-
-/** `project` with its theme's rules replaced; none drops the key. */
-export function withComponentRules(project: ModuleProject, rules: readonly ProjectStyleRule[]): ModuleProject {
-  const {rules: _previous, ...layout} = project.layout;
-  return parseModuleProject({...project, layout: rules.length ? {...layout, rules} : layout});
-}
-
-/** The rules a box's `config` keeps under `rules`, unchecked; none while the box inherits its style (DEC-090). */
-export function ownRules(config: Readonly<Record<string, unknown>>): readonly ProjectStyleRule[] {
-  return styleSource(config) === 'inherit' || !Array.isArray(config.rules) ? [] : config.rules as readonly ProjectStyleRule[];
-}
-
-/** `config` with its box's rules replaced; none drops the key, so a box without rules has the config it had. */
-export function withOwnRules(config: ProjectJsonObject, rules: readonly ProjectStyleRule[]): ProjectJsonObject {
-  const {rules: _previous, ...rest} = config;
-  return rules.length ? {...rest, rules: rules.map(rule => ({...(rule.part !== undefined ? {part: rule.part} : {}), ...(rule.state !== undefined ? {state: rule.state} : {}), declarations: {...rule.declarations}}))} : rest;
-}
-
-/**
- * `rules` with one declaration written for a part in a state, or removed
- * when `value` is undefined. The rule for that part and state is made when
- * there is none and dropped when it is left empty; the others keep their
- * order. An editor that sets one property at a time uses this for a theme
- * and for a box alike.
- */
-export function withStyleRule(rules: readonly ProjectStyleRule[], part: string, state: string | undefined, property: string, value: string | undefined): ProjectStyleRule[] {
-  const same = (rule: ProjectStyleRule) => rule.part === part && rule.state === state;
-  const out: ProjectStyleRule[] = [];
-  let found = false;
-  for (const rule of rules) {
-    if (!same(rule)) { out.push(rule); continue; }
-    if (found) continue;                      // a second rule for the same part and state is folded into the first
-    found = true;
-    const {[property]: _previous, ...rest} = rule.declarations;
-    const declarations = value === undefined ? rest : {...rest, [property]: value};
-    if (Object.keys(declarations).length) out.push({...rule, declarations});
-  }
-  if (!found && value !== undefined) out.push({part, ...(state !== undefined ? {state} : {}), declarations: {[property]: value}});
-  return out;
 }
 
 // --- applying -----------------------------------------------------------------------

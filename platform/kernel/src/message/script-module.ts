@@ -24,6 +24,7 @@ import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
 import {ScriptSandbox, scriptMessage, type ScriptWorkerLike} from './script';
 
+/** Options of `ScriptModule`: how many inputs and outputs it has, and the script's source. */
 export interface ScriptModuleOptions extends GraphModuleOptions {
   /** How many inputs, 1 to 16. Default 1. */
   readonly inputs?: number;

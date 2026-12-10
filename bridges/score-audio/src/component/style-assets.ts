@@ -104,6 +104,11 @@ export function withStyleAssets(value: string, to: (id: string) => string | unde
 
 // --- resolving -------------------------------------------------------------------------
 
+/**
+ * Options of `createStyleAssets`: the declared assets, the base URL, the embedded
+ * `data:` URIs, a host's own loader, and the callbacks for a late address and a
+ * failure.
+ */
 export interface StyleAssetsOptions {
   /** The project's declared assets, until {@link StyleAssets.declare} gives others. */
   readonly assets: readonly ProjectAssetReference[];

@@ -1,4 +1,4 @@
-import {appendTap, tapBpm, TAP_RESET_GAP, TAP_WINDOW} from '../core/tempo';
+import {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from '../core/tempo';
 
 export type TempoMode = 'tap' | 'conduct';
 export type TempoConductMode = 'hold' | 'full';
@@ -16,7 +16,9 @@ export interface TempoControllerOptions {
   target?: AdvanceTarget;
   /** Injectable monotonic clock, in seconds. */
   now?: () => number;
+  /** Taps further apart than this many seconds start again; Kernel's `TAP_RESET_GAP`, 2, by default. */
   resetGap?: number;
+  /** How many of the latest intervals the tempo is read from; Kernel's `TAP_WINDOW`, 6, by default. */
   windowSize?: number;
 }
 
@@ -29,6 +31,7 @@ export interface TempoControllerConfig {
 export interface TempoControllerState {
   mode: TempoMode;
   conduct: TempoConductMode;
+  /** The tapped tempo, rounded: Kernel's `tapTempo`, the median of the latest intervals (DEC-167); null until two taps. */
   bpm: number | null;
   holding: boolean;
   /** Increments once for every accepted press. Useful to drive transient UI. */
@@ -168,7 +171,8 @@ export class TempoController {
 
     if (this.modeValue === 'tap') {
       this.taps = appendTap(this.taps, time, this.resetGap, this.windowSize);
-      this.bpmValue = tapBpm(this.taps);
+      const tempo = tapTempo(this.taps, this.resetGap);
+      this.bpmValue = tempo === undefined ? null : Math.round(tempo);
       this.emit();
       return {type: 'tap', bpm: this.bpmValue};
     }

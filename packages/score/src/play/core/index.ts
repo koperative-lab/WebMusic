@@ -18,7 +18,7 @@ export {
   type RecordToScoreOptions,
   type ScoreRecorderNotationOptions,
 } from './record';
-export {appendTap, tapBpm, TAP_RESET_GAP, TAP_WINDOW} from './tempo';
+export {appendTap, tapTempo, TAP_RESET_GAP, TAP_WINDOW} from './tempo';
 export {LFO_SHAPES, lfoWave, type LfoShape} from './lfo';
 export {
   DEFAULT_EQ_BANDS,

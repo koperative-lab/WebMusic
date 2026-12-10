@@ -35,6 +35,7 @@ function controlValue(module: ModuleHandle): {value: number | number[]; restore(
   }
 }
 
+/** Options of `PresetModule`: how many slots, and the stored slots by number. */
 export interface PresetModuleOptions extends GraphModuleOptions {
   /** How many slots, 1 to 64. Default 16. */
   readonly count?: number;
@@ -132,6 +133,7 @@ export function nodeWeights(nodes: readonly PadNode[], cursor: {x: number; y: nu
   return total > 0 ? raw.map(weight => weight / total) : raw;
 }
 
+/** Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. */
 export interface NodesModuleOptions extends GraphModuleOptions {
   /** How many nodes, 2 to 12. Default 4. */
   readonly count?: number;

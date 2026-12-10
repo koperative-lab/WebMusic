@@ -10,6 +10,10 @@ export type ElementHeightFit =
   /** The Element's `height` attribute, in CSS pixels; `content`, when given, is measured to find what its tools take. */
   | {readonly kind: 'attribute'; readonly least: number; readonly content?: string};
 
+/**
+ * Options of `fitElementHeight`: the fit to apply in place of the one the
+ * Element's class declares, and the height it returns to when the fit is released.
+ */
 export interface ElementFitOptions {
   /** The fit to apply instead of the one the Element's class declares. */
   readonly fit?: ElementHeightFit;

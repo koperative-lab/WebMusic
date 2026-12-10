@@ -57,6 +57,7 @@ export interface ModulationMatrixTarget {
   readonly span?: number;
 }
 
+/** Options of `ModulationMatrix`: its sources as rows and the parameters they modulate as columns. */
 export interface ModulationMatrixOptions extends GraphModuleOptions {
   /** The rows, at most `MAX_MODULATION_MATRIX_SOURCES`: a module ID, or a module with its outlet and a label. */
   readonly sources?: readonly (string | ModulationMatrixSource)[];

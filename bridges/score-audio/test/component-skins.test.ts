@@ -7,12 +7,12 @@ import {ModuleAudioEnvironment, parseModuleProject, serializeModuleProject, type
 import {
   COMPONENT_PLUGIN_VERSION, STYLE_ASSET_MEDIA_TYPES, componentAssetDataUri, componentAssetMediaType, componentFonts, componentStandaloneModuleSource,
   createStyleAssets, findComponentManifest, styleAssetAddress, styleAssetIds, styleAssetKind, styleAssetUrl, styleFonts, withComponentFonts,
-  withStyleAssets,
+  withStyleAssets, CONTROL_KINDS, controlCaption, controlSize,
 } from '../src/component';
 import {
-  CONTROL_KINDS, SKINNED_CONTROL_KINDS, SKIN_LAYER_KINDS, compileStyleRules, componentSkins, componentStyleContracts, controlCaption, controlSize,
-  controlSkin, defineComponentElements, isRuleDeclaration, loadStyleFonts, mountComponent, ownSkin, skinAssetIds, skinStyleContract, styleRules,
-  styleSkin, withComponentSkin, withOwnSkin, type ComponentHandle,
+  SKINNED_CONTROL_KINDS, SKIN_LAYER_KINDS, compileStyleRules, componentSkins, componentStyleContracts, controlSkin, defineComponentElements,
+  isRuleDeclaration, loadStyleFonts, mountComponent, ownSkin, skinAssetIds, skinStyleContract, styleRules, styleSkin, withComponentSkin, withOwnSkin,
+  type ComponentHandle,
 } from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 

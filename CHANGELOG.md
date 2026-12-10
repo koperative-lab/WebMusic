@@ -8,6 +8,20 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Every Kernel and Bridge type is documented with a row of its own, a
+  component's layout is data, and tap tempo is Kernel's (DEC-167). **Added:**
+  `appendTap`, `TAP_RESET_GAP` and `TAP_WINDOW` in
+  `@webmusic/kernel/transport` (Score's `/play` re-exports them with
+  `tapTempo`); a `step` argument to `formatTime`, which writes Audio's clip
+  readouts to the millisecond. **Changed:** `tapTempo`'s second parameter is
+  `resetGap`; Score's metronome and `TempoController` read the median of their
+  taps; `@webmusic/bridge/component` holds a component's layout and the rules
+  its project keeps, so `controlKindOf`, `controlSize`, `controlCaption`,
+  `CONTROL_KINDS`, `componentContents`, `COMPONENT_FRAME`, `componentFrame`,
+  `componentStage`, `withComponentStage`, `keepComponentSessionPreloaded`,
+  `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules` and
+  `withStyleRule` stay there. **Removed:** Score's `tapBpm` (round `tapTempo`
+  instead).
 - Kernel and Bridge organize their entries by concern, each with its own
   reference (DEC-166). **Added:** `@webmusic/bridge/component/element`, with
   `defineManifestElement`, `OFFICIAL_ELEMENT_TAGS` and everything that puts a
@@ -19,10 +33,11 @@ say what a host upgrading from `0.4.0` has to know.
   `mountComponent`, `defineComponentElement`, `createComponentWam`,
   `componentSettings`, `settableAttributes`, `applyComponentStyle`,
   `loadStyleFonts`, `THEME_TOKENS`, `themeToken`, the component views,
-  controls, rules and skins from `@webmusic/bridge/component` to
-  `/component/element`; `@webmusic/bridge/component` now needs no DOM or UI
-  Kit. **Renamed:** Kernel's `*_MOST_*` limits to `MAX_*`. **Removed:**
-  `define` from `ComponentManifest` and its `container` (use
+  `mountModuleControl`, the rule checks and stylesheet, and the skins from
+  `@webmusic/bridge/component` to `/component/element`;
+  `@webmusic/bridge/component` now needs no DOM or UI Kit. **Renamed:**
+  Kernel's `*_MOST_*` limits to `MAX_*`. **Removed:** `define` from
+  `ComponentManifest` and its `container` (use
   `defineManifestElement(manifest)`).
 - Score and Audio offer the same entries (DEC-165). **Added:**
   `@webmusic/score/view/auto`, `/view/global`, `/analyze/auto`,

@@ -55,6 +55,7 @@ export interface WamConstructorLike {
   createInstance(groupId: string, context: BaseAudioContext, initialState?: unknown): Promise<WamInstanceLike>;
 }
 
+/** Options of `wamPlugin`: its plugin ID, the host group of each AudioContext, and which module URLs it may load. */
 export interface WamPluginOptions {
   /** Plugin ID. Defaults to `webmusic.wam`. */
   readonly id?: string;

@@ -9599,3 +9599,94 @@ check requires a page per Kernel and Bridge entry and every value named in
 its API Reference, and its policy tests cover a Kernel object page without a
 demo; Kernel's tests pin `formatTime`; Studio's and the runner's type checks
 and tests pass on the split.
+
+## DEC-167 — Every Kernel and Bridge type has a row, a component's layout is data, and tap tempo and time as text are Kernel's
+
+**Date / status:** 2026-12-09; accepted at the repository owner's request.
+After DEC-166 the owner asked for what STATUS ALIGN-02 still listed as open
+to be fixed — "把 ALIGN-02 里剩下的问题也修掉". The member and page names below
+are the implementer's and stand until the owner changes them.
+
+**Problem:** DEC-166 left four things open. Kernel's reference pages named
+their types in one closing paragraph and Bridge's under "Other types", so no
+type said what it was for, and 223 of the 438 types Kernel and Bridge export
+had no documentation at all. `componentStage` and `withComponentStage` read
+and write a project, and `COMPONENT_FRAME`, `componentFrame`,
+`componentContents`, `CONTROL_KINDS`, `controlKindOf`, `controlSize`,
+`controlCaption` and `keepComponentSessionPreloaded` compute without a page,
+and `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules` and
+`withStyleRule` only read and write the rules a project keeps, yet all of them
+were `/component/element`'s, so an editor's model that only lays a component
+out or edits its rules imported the page entry and the UI Kit behind it. Tap
+tempo was computed twice: Kernel's `tapTempo` read the median interval of the
+latest run and Audio's beat grid used it, while Score's `tapBpm` read the
+rounded mean of a window for `<score-metronome>` and `TempoController`, so
+the same taps gave the families different tempos and one late press moved
+Score's. Audio's clip editor kept a `formatTime` of its own for its
+millisecond readouts, which rounded `59.9996` up to `0:60.000`, though
+DEC-166 said every readout wrote time with Kernel's. And the demos and
+Studio's export had been checked by the runner's groups but never measured
+for sound.
+
+**Decision:**
+
+1. **Every type has a row.** Each Kernel and Bridge API Reference has a
+   `Values` table and a `Types` table with one row per exported type and the
+   first sentence of its JSDoc; every exported type has JSDoc. The
+   documentation check requires every type an entry exports to be named in
+   its API Reference, as it requires every value. Bridge's grouped value rows
+   keep their prose; the types leave them for their own rows.
+2. **A component's layout is data.** `@webmusic/bridge/component` holds
+   `CONTROL_KINDS`, `controlKindOf`, `controlSize`, `controlCaption`,
+   `componentContents` and `ComponentContent`, `COMPONENT_FRAME`,
+   `componentFrame`, `ComponentFrameRect` and `ComponentFrameLayout`,
+   `componentStage`, `withComponentStage` and
+   `keepComponentSessionPreloaded`, and, beside the theme, the rules a
+   project keeps: `componentRules`, `withComponentRules`, `ownRules`,
+   `withOwnRules` and `withStyleRule`. `/component/element` keeps what draws
+   and what reads the UI Kit: `mountModuleControl`, `padResponseTrace`,
+   mounting, the rule checks and the stylesheet (`styleRules`,
+   `compileStyleRules`, `isRuleDeclaration`, `adoptStyleRules`), the skins and
+   the style contracts. No name is exported by both entries, and a test holds
+   that.
+3. **Tap tempo is Kernel's.** `@webmusic/kernel/transport` adds
+   `appendTap(taps, time, resetGap?, windowSize?)`, `TAP_RESET_GAP` (2 s) and
+   `TAP_WINDOW` (6 intervals) beside `tapTempo(taps, resetGap?)`, whose second
+   parameter is renamed `resetGap` and defaults to `TAP_RESET_GAP`. Score's
+   `/play` re-exports the four, as it does `formatTime`, and `tapBpm` is gone.
+   `TempoController` and `<score-metronome>` round `tapTempo`; Audio's beat
+   grid keeps its decimals and a window of fifteen intervals.
+4. **`formatTime(seconds, step = 1)`.** A `step` below 1 adds a decimal for
+   each tenth, to three. Time is cut, never rounded up, and a non-finite time
+   reads as zero. Audio's clip editor writes its selection, cursor and
+   lengths with it, to the millisecond, and keeps no copy of its own.
+5. **What sounds is measured before the owner listens.** The Kernel and
+   Bridge demos and the runner's component checks are played in a browser
+   with a level meter on the output: there is sound while they play and none
+   once paused. Listening stays the owner's manual acceptance.
+
+**Alternatives considered:** describing each type beside the value that
+takes it, as the families' Headless pages do, which leaves a type that no
+value names undescribed and gives the check nothing to hold; leaving the
+layout in `/component/element` and re-exporting it from `/component`, which
+gives a name two homes and the global bundle a collision; moving the rules
+and skins too, which read the UI Kit's style contracts that `/component`
+must not reach; keeping Score's mean, which one late press moves; and making
+`tapTempo` round, which takes the decimals a beat grid needs.
+
+**Consequences:** The layout and rule-keeping names never left `/component`
+for a `0.4.x` host; code written against DEC-166's split imports them from
+`/component` again. `tapBpm(taps)` becomes `tapTempo(taps)`, rounded, with `undefined`
+for `null`, and a caller naming `tapTempo`'s second argument calls it
+`resetGap`. Score's metronome reads the median: a run with one late press
+reads the tempo of the others. Audio's readouts no longer round up past a
+second or a minute. The [0.5.0 notes](release/0.5.0.md) list each change.
+
+**Verification:** Kernel's tests pin `appendTap`, `tapTempo` and
+`formatTime`'s steps; Score's pin the median in `TempoController` and the
+metronome's tap button on a set clock; Audio's pin its beat grid's tapped
+tempo and its millisecond readout; Bridge's lay a component out from
+`/component` in Node with no DOM, keep rules there, and hold that the two
+entries share no name;
+the documentation check fails on a type without a row. The demos were
+measured in Chromium with a level meter on each AudioContext's output.

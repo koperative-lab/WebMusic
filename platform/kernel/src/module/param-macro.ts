@@ -1,5 +1,6 @@
 import type {ParamHandle} from './parameter';
 
+/** One parameter a macro moves: the parameter, and the ends of its range in the parameter's own unit. */
 export interface ParamMacroTarget {
   readonly target: ParamHandle;
   /** Mapping endpoints in this target's native unit; reversal is allowed. */

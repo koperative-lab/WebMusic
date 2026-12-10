@@ -8,7 +8,7 @@ import {
   audioSegmentFadeEnvelope, audioSegmentSpans, decibelsToGain, editAudioEnvelope, gainToDecibels, nearestAudioZeroCrossing,
   type AudioFadeCurve, type AudioSegmentSpan,
 } from '../core/clip-edits';
-import {snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
+import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
@@ -130,6 +130,10 @@ const GRID_SHIFT_MS = 1;
 const GRID_TEMPO_STEP = .01;
 /** A tap run commits its tempo after this much silence. */
 const TAP_COMMIT_MS = 1500;
+/** A beat grid is tapped from up to fifteen intervals, more than a metronome follows (DEC-167), so the tempo it sets is as exact as the taps. */
+const GRID_TAP_WINDOW = 15;
+/** An editor's selection, cursor and lengths read to the millisecond (Kernel's `formatTime`). */
+const MILLISECOND = .001;
 const CURVE_LABELS: Record<AudioFadeCurve, string> = {linear: 'Linear', logarithmic: 'Logarithmic', cosine: 'Cosine'};
 
 
@@ -625,8 +629,8 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const flash = (text: string) => { message.textContent = text; message.title = text; };
   const seconds = (frames: number) => frames / sequence.sampleRate;
   const describe = (range: AudioFrameRange) => range.endFrame > range.startFrame
-    ? `Selected ${formatTime(seconds(range.startFrame))} to ${formatTime(seconds(range.endFrame))}`
-    : `Cursor at ${formatTime(seconds(range.startFrame))}`;
+    ? `Selected ${formatTime(seconds(range.startFrame), MILLISECOND)} to ${formatTime(seconds(range.endFrame), MILLISECOND)}`
+    : `Cursor at ${formatTime(seconds(range.startFrame), MILLISECOND)}`;
 
   function fail(error: unknown): void {
     const text = error instanceof Error ? error.message : String(error);
@@ -1080,7 +1084,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     if (!editing || !canEdit() || !has('clipboard')) return;
     if (kind === 'copy') {
       const result = editing.copy();
-      if (result.status === 'failed') fail(result.error); else { flash(''); say(`Copied ${formatTime(seconds(result.length))}`); syncChrome(); }
+      if (result.status === 'failed') fail(result.error); else { flash(''); say(`Copied ${formatTime(seconds(result.length), MILLISECOND)}`); syncChrome(); }
       return;
     }
     completed(kind === 'cut' ? editing.cut() : editing.paste());
@@ -1235,7 +1239,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   /** One tap; a run previews its tempo and commits after a pause. */
   function tap(time: number): void {
     if (!editing || !canEdit() || !has('grid')) return;
-    taps = [...taps.filter((value) => time - value <= 8), time].slice(-16);
+    taps = appendTap(taps, time, TAP_RESET_GAP, GRID_TAP_WINDOW);
     const tapped = tapTempo(taps);
     if (tapTimer !== undefined) clearTimeout(tapTimer);
     tapTimer = setTimeout(() => commitTap(), TAP_COMMIT_MS);
@@ -1404,7 +1408,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
       const length = side === 'in' ? frameAt(point.x) - span.start : span.end - frameAt(point.x);
       previewDrag([{type: 'set-envelope', segmentId: span.segment.id,
         points: audioSegmentFadeEnvelope(span.segment.envelope, size, side, Math.max(0, Math.min(size, length)), settings.fadeCurve)}]);
-      flash(`Fade ${side} ${formatTime(seconds(Math.max(0, length)))}`);
+      flash(`Fade ${side} ${formatTime(seconds(Math.max(0, length)), MILLISECOND)}`);
     } else if (drag.kind === 'gain') {
       const decibels = gainToDecibels(drag.gain) + (drag.y - point.y) / laneHeight() * 52;
       const gain = decibelsToGain(Math.max(-40, Math.min(12, decibels)));
@@ -1722,13 +1726,6 @@ function normalizeSettings(current: AudioClipSettings, next: Partial<AudioClipSe
     amplitude: Math.min(16, Math.max(1, amplitude)), grid: Boolean(next.grid ?? current.grid),
     quantize: Boolean(next.quantize ?? current.quantize),
     gridEdit: Boolean(next.gridEdit ?? current.gridEdit) && features.includes('grid')});
-}
-
-function formatTime(value: number, step = .001): string {
-  const minutes = Math.floor(value / 60);
-  const rest = value - minutes * 60;
-  const digits = step < .01 ? 3 : step < .1 ? 2 : step < 1 ? 1 : 0;
-  return `${minutes}:${rest.toFixed(digits).padStart(digits ? digits + 3 : 2, '0')}`;
 }
 
 function formatDecibels(gain: number): string {

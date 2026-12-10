@@ -4,7 +4,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {SpanValue} from '@webmusic/kernel/message';
 import type {Message, ModuleControl} from '@webmusic/kernel/module';
-import {CONTROL_KINDS, controlKindOf, controlSize, controlStyleContract, mountModuleControl} from '../src/component/element';
+import {CONTROL_KINDS, controlKindOf, controlSize} from '../src/component';
+import {controlStyleContract, mountModuleControl} from '../src/component/element';
 
 afterEach(() => { document.body.replaceChildren(); });
 

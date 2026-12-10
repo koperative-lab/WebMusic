@@ -106,6 +106,7 @@ export function multichannelPlugin(inner: ProjectPluginFactory, id = `${inner.id
   });
 }
 
+/** Options of `ChannelPack` and `ChannelUnpack`: how many channels, 1 to 32. */
 export interface ChannelOptions extends GraphModuleOptions {
   /** How many channels, 1 to 32. Default 2. */
   readonly channels?: number;

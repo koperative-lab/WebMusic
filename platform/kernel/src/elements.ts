@@ -318,6 +318,10 @@ export {elementFitOf, fitElementHeight, type ElementFitOptions, type ElementHeig
 /** A selected element may exist before its non-reflected source is available. */
 export type ElementSourceState = ElementTargetState | 'unavailable';
 
+/**
+ * Options of `observeElementSource`: an explicit source, a selector to find one,
+ * the property it is read from, and the test it must pass.
+ */
 export interface ElementSourceOptions<T> {
   /** An explicit value takes precedence. Only undefined enables selector lookup. */
   readonly source?: unknown;
@@ -327,6 +331,10 @@ export interface ElementSourceOptions<T> {
   readonly accepts: (value: unknown) => value is T;
 }
 
+/**
+ * What `observeElementSource` resolved: its state and, when ready, the source and
+ * the element it came from, or the error.
+ */
 export interface ElementSourceResolution<T> {
   readonly state: ElementSourceState;
   readonly source?: T;

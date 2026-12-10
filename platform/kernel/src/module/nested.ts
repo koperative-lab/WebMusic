@@ -23,6 +23,7 @@ import type {ModuleHandle} from './registry';
 import {SourceRelay} from './source-relay';
 import {VoiceAllocator} from './voices';
 
+/** What crosses a nested component's boundary: `message`, `audio`, `note` or `source`. */
 export type BoundaryKind = 'message' | 'audio' | 'note' | 'source';
 const BOUNDARY_KINDS: readonly BoundaryKind[] = ['message', 'audio', 'note', 'source'];
 
@@ -86,6 +87,7 @@ const repeat = (relay: NoteOutputPort) => (event: NoteEvent) => {
   relay.emit(event);
 };
 
+/** Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. */
 export interface NestedComponentOptions extends GraphModuleOptions {
   /** Each inlet channel's kind, in order. Ports `in0`, `in1`…. */
   readonly inlets?: readonly BoundaryKind[];
@@ -273,6 +275,7 @@ export class NestedComponent extends GraphModule {
   }
 }
 
+/** Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. */
 export interface PolyComponentOptions extends NestedComponentOptions {
   /** How many voices, 1 to 64. Default 4. */
   readonly voices?: number;
@@ -301,6 +304,10 @@ export class PolyComponent extends NestedComponent {
 
 // --- the modules at the boundary, inside a component ------------------------------------
 
+/**
+ * Options of `InletModule` and `OutletModule`: what crosses the boundary there,
+ * and which of the enclosing component's channels.
+ */
 export interface BoundaryModuleOptions extends GraphModuleOptions {
   /** What crosses the boundary here. Default `message`. */
   readonly kind?: BoundaryKind;

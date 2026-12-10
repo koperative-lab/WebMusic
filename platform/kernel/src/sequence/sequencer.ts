@@ -28,6 +28,7 @@ export function sequenceDocumentOf(module: ModuleHandle | undefined): SequenceDo
   return module?.capabilities?.get(SEQUENCE_DOCUMENT);
 }
 
+/** Options of `Sequencer`: the sequence it holds, and whether it loops. */
 export interface SequencerOptions extends GraphModuleOptions {
   /** The sequence to hold: a `Sequence`, or its saved JSON. Default: an empty one. */
   readonly sequence?: unknown;

@@ -25,10 +25,16 @@ One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lis
 
 ## API Reference
 
-Every value `@webmusic/kernel/events` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/events` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `EventEmitter` | class | Tiny typed pub-sub. [Headless page](/kernel/headless/event-emitter/) |
 
-**Types.** `EventListenerFailureMode` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `EventListenerFailureMode` | type | How a listener failed, as `emitSafely` reports it: it threw (`throw`), or the promise it returned rejected (`rejection`). |

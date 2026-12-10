@@ -10,6 +10,7 @@ import {MAX_CURVE_POINTS, DEFAULT_CURVE, curveFromList, curveToList, curveValueA
 import {ControlModule} from '../module/module-control';
 import type {GraphModuleOptions, ModuleOptionsJson} from '../module/graph-module';
 
+/** Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. */
 export interface CurveOptions extends GraphModuleOptions {
   /**
    * The points it starts with, each `[x, y]` or `[x, y, bend]` on the unit

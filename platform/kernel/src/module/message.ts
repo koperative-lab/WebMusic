@@ -8,6 +8,7 @@ import type {ParamHandle} from './parameter';
 // Delivery is synchronous and depth first, inputs in connection order.
 // ============================================================================
 
+/** A value JSON holds: null, a boolean, a number, a string, or an array or object of them. */
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | {readonly [key: string]: JsonValue};
 
 /** One element of a message. Ints and floats stay distinct, as in Max. */
@@ -18,6 +19,7 @@ export type Atom =
   | {readonly type: 'dict'; readonly value: {readonly [key: string]: JsonValue}}
   | {readonly type: 'array'; readonly value: readonly JsonValue[]};
 
+/** A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. */
 export interface Message {
   /** `bang`, `int`, `float`, `symbol`, `list`, or the leading word of any other message. */
   readonly selector: string;
@@ -161,6 +163,7 @@ export class MessageStackOverflowError extends Error {
 export const MAX_MESSAGE_DEPTH = 512;
 let depth = 0;
 
+/** Options of `MessageOutputPort`: its ID, and where a listener's failure goes. */
 export interface MessageOutputPortOptions {
   id?: string;
   /** Receives a listener's failure and stack overflows; delivery continues to the next input. */
@@ -211,6 +214,7 @@ export class MessageOutputPort {
   }
 }
 
+/** Options of `MessageInputPort`: its ID, and how many producers it accepts. */
 export interface MessageInputPortOptions {
   id?: string;
   multiplicity?: PortMultiplicity;
@@ -380,6 +384,7 @@ export class ManualMessageClock extends QueueClock {
   get pendingEvents(): number { return this.pending; }
 }
 
+/** Options of `AudioMessageClock`: how early timed messages are delivered, the polling period, and where errors go. */
 export interface AudioMessageClockOptions {
   /** How early events are delivered, in seconds. Defaults to 0.05. */
   readonly lookahead?: number;

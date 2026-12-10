@@ -447,7 +447,10 @@ function checkEntryPages(dir, packageJson, packageName) {
   }
 }
 
-/** A page's `## API Reference` names every value `barrel` exports, in the first column of its tables. */
+/**
+ * A page's `## API Reference` names every value and every type `barrel`
+ * exports, in the first column of its tables (DEC-166, DEC-167).
+ */
 function checkReferenceNames(file, barrel, entry) {
   const source = read(file);
   const at = source.indexOf('\n## API Reference');
@@ -458,6 +461,9 @@ function checkReferenceNames(file, barrel, entry) {
   }
   for (const name of valueExports(barrel)) {
     if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name ${name}, which ${entry} exports`);
+  }
+  for (const name of new Set(typeExports(barrel))) {
+    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name the type ${name}, which ${entry} exports`);
   }
 }
 
@@ -550,6 +556,36 @@ function valueExports(file, seen = new Set()) {
     const resolved = [`${base}.ts`, `${base}/index.ts`].find((candidate) => existsSync(abs(candidate)));
     if (resolved) names.push(...valueExports(resolved, seen));
     else fail('plan', `${file}: export * from '${star[1]}' resolves to no file`);
+  }
+  return names;
+}
+
+/**
+ * Type exports of one barrel, followed through `export * from './x'` as
+ * {@link valueExports} follows them: the `type` names of an `export {…}`
+ * list, every name of an `export type {…}` list, and the interfaces and type
+ * aliases the file declares. Kernel's and Bridge's API Reference gives each
+ * its row (DEC-167); the families' Headless pages describe theirs beside the
+ * object that takes them, as `valueExports` explains.
+ */
+function typeExports(file, seen = new Set()) {
+  if (seen.has(file)) return [];
+  seen.add(file);
+  const source = read(file);
+  const names = [];
+  const named = (part) => part.trim().split(/\s+as\s+/).pop().trim();
+  for (const block of source.matchAll(/export\s+type\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(',')) if (part.trim()) names.push(named(part));
+  }
+  for (const block of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const part of block[1].split(',')) if (part.trim().startsWith('type ')) names.push(named(part.trim().slice(5)));
+  }
+  for (const decl of source.matchAll(/export\s+(?:declare\s+)?(?:interface|type)\s+([A-Za-z0-9_$]+)/g)) names.push(decl[1]);
+  const dir = file.slice(0, file.lastIndexOf('/'));
+  for (const star of source.matchAll(/export\s+\*\s+from\s+'(\.[^']*)'/g)) {
+    const base = join(dir, star[1]);
+    const resolved = [`${base}.ts`, `${base}/index.ts`].find((candidate) => existsSync(abs(candidate)));
+    if (resolved) names.push(...typeExports(resolved, seen));
   }
   return names;
 }

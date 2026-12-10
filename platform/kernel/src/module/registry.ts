@@ -78,6 +78,7 @@ export function assertModuleId(id: string): void {
   }
 }
 
+/** Options of `ModuleRegistry`: where an observer's failure goes. */
 export interface ModuleRegistryOptions { onObserverError?: (error: unknown) => void }
 
 /** One explicit scope. Registration borrows modules and never transfers their disposal rights. */

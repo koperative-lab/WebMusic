@@ -175,6 +175,7 @@ export interface TransportSnapshot {
   readonly disposed: boolean;
 }
 
+/** What a transport command ended in: its revision and command, committed or superseded, and the snapshot. */
 export interface TransportCommit {
   readonly revision: number;
   readonly command: TransportCommand;

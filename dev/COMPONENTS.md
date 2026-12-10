@@ -95,7 +95,7 @@ One control panel for every knob and curve surface — the sections attribute pi
 
 Click on every beat, type or tap the tempo; in a graph or an app it follows the Session and sets its tempo.
 
-- Behavior/data collaboration: Lookahead clicks on the Session's MusicalTimeSource or its own tempo + appendTap/tapBpm.
+- Behavior/data collaboration: Lookahead clicks on the Session's MusicalTimeSource or its own tempo + Kernel's appendTap/tapTempo.
 - Reviewed UI composition: `@webmusic/ui/controls`, `@webmusic/ui/signal`.
 - Attribute controls: `bpm`, `beats`
 - Properties and methods: `bpm`, `beats`, `running`, `followsSession`, `start() / stop()`, `tap(atSeconds?)`

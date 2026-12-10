@@ -5,12 +5,11 @@
 // replaced.
 //
 // A control fills its host (DEC-080): the host is a box of the size the
-// author gave it, or of the control's natural size from `controlSize`.
+// author gave it, or of the control's natural size from `controlSize`
+// (`./layout`, which also says which control a module shows).
 
-import {Button, Choice, Curve, Matrix, MessageBox, NumberValue, SpanValue, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
-  ModulationDepth, ModulationEdit, ModulationMatrix, NodesModule, PAD_RESPONSES, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PresetModule, bang, floatAtom, floatMessage, intAtom, intMessage,
-  message, parseMessage,
+  PAD_RESPONSES, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
@@ -23,6 +22,10 @@ import type {ControlSkin} from '@webmusic/ui';
 
 type Snapshot = Record<string, unknown>;
 
+/**
+ * The control `mountModuleControl` mounted for a module: rebind it to the module's
+ * current control, draw it with a skin, or destroy it.
+ */
 export interface ModuleControlView {
   /** Bind to the module's current control (or none, while it is unresolved). */
   refresh(next: ModuleControl | undefined): void;
@@ -56,9 +59,6 @@ const parameterState = (state: Snapshot) => {
   };
 };
 
-/** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
-export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'list', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable', 'modmatrix', 'range']);
 
 /** How many places along a pad its filter response is drawn at. */
 const RESPONSE_STEPS = 64;
@@ -86,103 +86,6 @@ export function padResponseTrace(response: PadResponse, x: Pick<PadAxisState, 'v
     const decibels = 20 * Math.log10(Math.max(1e-6, gain));
     return {x: place, y: Math.min(1, Math.max(0, (decibels - RESPONSE_BOTTOM) / (RESPONSE_TOP - RESPONSE_BOTTOM)))};
   });
-}
-
-type Config = Readonly<Record<string, unknown>>;
-/** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
-const PARAMETER_CONTROLS: readonly string[] = ['number', 'slider', 'dial', 'toggle', 'menu', 'tab', 'list', 'button'];
-const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string)>> = Object.freeze({
-  [Button.type]: 'button',
-  [Toggle.type]: 'toggle',
-  [NumberValue.type]: (config: Config) => config.control === 'slider' || config.control === 'dial' ? config.control : 'number',
-  [Choice.type]: (config: Config) => config.control === 'tab' || config.control === 'list' ? config.control : 'menu',
-  [MessageBox.type]: 'message',
-  [ValueList.type]: 'multislider',
-  [Matrix.type]: 'matrix',
-  [PresetModule.type]: 'preset',
-  [NodesModule.type]: 'nodes',
-  // A control of a parameter (DEC-100) is drawn by the control its options name; a dial unless they say otherwise.
-  [ParameterControl.type]: (config: Config) => typeof config.control === 'string' && PARAMETER_CONTROLS.includes(config.control) ? config.control : 'dial',
-  // The four parameters of an envelope, as one curve that is dragged (DEC-104).
-  [ParameterEnvelope.type]: 'envelope',
-  // How far a modulation carries a parameter (DEC-104): a number, on a dial unless its options say a slider or a number.
-  [ModulationDepth.type]: (config: Config) => config.control === 'slider' || config.control === 'number' ? config.control : 'dial',
-  // The switch that chooses a modulation source, so that a drag on a dial it modulates sets its depth (DEC-104).
-  [ModulationEdit.type]: 'toggle',
-  // What is drawn (DEC-105): a curve of points, two parameters as a point on a pad, and a table position as its wave.
-  [Curve.type]: 'curve',
-  [ParameterPad.type]: 'pad',
-  [ParameterWavetable.type]: 'wavetable',
-  // The depths of several sources on several parameters as one grid (DEC-106).
-  [ModulationMatrix.type]: 'modmatrix',
-  // Two ends of a part of a range, as a slider with two handles (DEC-109).
-  [SpanValue.type]: 'range',
-});
-
-/** Which control shows a module record, from its type and options; undefined for a module that shows none. */
-export function controlKindOf(record: {readonly plugin: {readonly id: string}; readonly config: Config}): string | undefined {
-  const kind = KIND_OF_TYPE[record.plugin.id];
-  return typeof kind === 'function' ? kind(record.config) : kind;
-}
-
-/** One cell of a control's natural size, in CSS pixels. */
-const CELL = 32;
-
-/**
- * The natural size of a control of `kind`, in CSS pixels: the size of its
- * box until the author resizes it. The module's options decide how many
- * cells a matrix, a preset grid or tabs have, and how wide a message is. A
- * control drawn with a skin (DEC-101) has the skin's design size.
- */
-export function controlSize(kind: string, config: Config = {}, skin?: {readonly width: number; readonly height: number}): {width: number; height: number} {
-  // A dial with a name under it (DEC-103) is taller by the line the name takes, with or without a skin.
-  const named = kind === 'dial' && controlCaption(config) !== undefined ? CAPTION_LINE : 0;
-  if (skin && Number.isFinite(skin.width) && Number.isFinite(skin.height) && skin.width > 0 && skin.height > 0) return {width: skin.width, height: skin.height + named};
-  const count = (value: unknown, fallback: number, most: number) =>
-    typeof value === 'number' && Number.isInteger(value) && value >= 1 ? Math.min(most, value) : fallback;
-  const items = Array.isArray(config.items) ? config.items.map(String) : [];
-  // The controls draw text in a small monospace face: about 7.5 px a character.
-  const wide = (characters: number) => Math.ceil(characters * 7.5) + 18;
-  const within = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
-  switch (kind) {
-    case 'number': return {width: 96, height: CELL};
-    case 'slider': case 'menu': case 'range': return {width: 128, height: CELL};
-    case 'dial': return {width: 48, height: 64 + named};
-    case 'message': return {width: within(wide(typeof config.text === 'string' ? config.text.length : 0), 48, 320), height: CELL};
-    case 'tab': return {width: within(items.reduce((sum, item) => sum + wide(item.length), 0), 64, 480), height: CELL};
-    // A list (DEC-114) is as wide as its longest item and shows up to eight rows; more scroll inside it.
-    case 'list': return {width: within(wide(Math.max(0, ...items.map((item) => item.length))), 96, 320), height: within(items.length, 1, 8) * CELL};
-    case 'multislider': return {width: 128, height: 96};
-    case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};
-    case 'preset': { const slots = count(config.count, 16, 64); return {width: Math.min(8, slots) * CELL, height: Math.ceil(slots / 8) * CELL}; }
-    case 'nodes': return {width: 160, height: 160};
-    case 'envelope': return {width: 192, height: 128};
-    case 'curve': return {width: 192, height: 96};
-    case 'pad': return {width: 160, height: 96};
-    case 'wavetable': return {width: 128, height: 64};
-    // A cell for each source on each parameter, a line of names over them and a column of names before them.
-    case 'modmatrix': {
-      const many = (value: unknown, most: number) => Math.min(most, Math.max(1, Array.isArray(value) ? value.length : 1));
-      return {width: MATRIX_NAMES + many(config.targets, 16) * 48, height: 16 + many(config.sources, 8) * CELL};
-    }
-    default: return {width: CELL, height: CELL};
-  }
-}
-
-/** The room the names of a modulation matrix's rows take before them, in pixels. */
-const MATRIX_NAMES = 56;
-
-/** The room a dial's caption takes under it, in pixels. */
-const CAPTION_LINE = 14;
-
-/**
- * The name a dial shows under itself (DEC-103): its box's `config.caption`,
- * a trimmed text of at most 64 characters. Undefined for a box that names
- * none, which shows none.
- */
-export function controlCaption(config: Config): string | undefined {
-  const text = typeof config.caption === 'string' ? config.caption.trim() : '';
-  return text && text.length <= 64 ? text : undefined;
 }
 
 /** Mount the control of `kind` into `host`; the control fills the host. `caption` is the name a dial shows under itself. */

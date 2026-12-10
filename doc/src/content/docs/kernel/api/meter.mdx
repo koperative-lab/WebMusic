@@ -48,7 +48,9 @@ loudness/true-peak measurements or decay measured in seconds.
 
 ## API Reference
 
-Every value `@webmusic/kernel/meter` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/meter` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -56,4 +58,11 @@ Every value `@webmusic/kernel/meter` exports, from its barrel. A class with a He
 | `AnalyserMeter` | class | Live analyser meter. [Headless page](/kernel/headless/analyser-meter/) |
 | `createAnalyserMeter` | function | Build an `AnalyserMeter` (the `createX` convention). |
 
-**Types.** `AnalyserMeterConfiguration` · `AnalyserMeterFrame` · `AnalyserMeterOptions` · `SpectrumBarOptions` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AnalyserMeterConfiguration` | type | Live configuration; omitted fields retain their current values. |
+| `AnalyserMeterFrame` | type | One time-domain reading, before a family decides what to publish. |
+| `AnalyserMeterOptions` | type | Options of `AnalyserMeter`: a context to build an owned tap in or a borrowed analyser, its FFT size and smoothing, and how levels and peaks are read. |
+| `SpectrumBarOptions` | type | Options of `aggregateSpectrumBars`: how many bars, the fewest there may be, and whether the input is byte FFT data. |

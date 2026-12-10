@@ -17,6 +17,10 @@ function portsOf(resolved: ResolvedProcessorDefinition): readonly ProjectPortDes
   ]);
 }
 
+/**
+ * Options of `processorPlugin`: where to load the processor when a context has not
+ * prepared it, and how its node is made.
+ */
 export interface ProcessorPluginOptions {
   /**
    * Where to load the processor when a project restores it into a context
@@ -111,6 +115,7 @@ export const PROCESSOR_WORKLET_ROLE = 'worklet';
 export const PROCESSOR_WASM_ROLE = 'wasm';
 const PROCESSOR_MODULE_VERSION = '1.0.0';
 
+/** Options of `projectProcessorPlugin`: how a node is made, and where an instance's reports and failures go. */
 export interface ProjectProcessorPluginOptions {
   readonly createNode?: ProcessorNodeFactory;
   /** Author-defined observations from any instance, with its module ID. */

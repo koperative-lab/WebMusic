@@ -19,6 +19,7 @@ import type {ControlSignal} from './param-audio';
 import type {ProjectJsonObject, ProjectPortDescriptor, ProjectSignalKind} from './project-types';
 import {assertModuleId, type ModuleHandle, type ModulePort} from './registry';
 
+/** What every graph module takes: its ID, a borrowed module context, and a borrowed environment. */
 export interface GraphModuleOptions {
   /** The module's ID. Defaults to the short name of its type, such as `metro`. */
   readonly id?: string;

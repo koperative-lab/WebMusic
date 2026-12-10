@@ -5,6 +5,10 @@ import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import {PROCESSOR_IMMEDIATE_FRAME, type ProcessorNoteMessage} from './protocol';
 
+/**
+ * Options of `createProcessorInstrument`: borrowed parameter handles that outlive
+ * one node, and how the node is made.
+ */
 export interface ProcessorInstrumentOptions {
   /**
    * Borrowed handles for the declared parameters, for a surface that outlives

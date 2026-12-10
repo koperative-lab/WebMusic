@@ -6,10 +6,10 @@
 // Audio Module (DEC-100). It uses the UI Kit and the packages' Elements, so it
 // needs @webmusic/ui installed; `@webmusic/bridge/component` holds the same
 // components as data and needs neither.
-export {CONTROL_KINDS, controlCaption, controlKindOf, controlSize, mountModuleControl, padResponseTrace, type ModuleControlView} from './controls';
+export {mountModuleControl, padResponseTrace, type ModuleControlView} from './controls';
 export {
-  COMPONENT_FRAME_CONTRACT, STYLE_CONTRACTS, STYLE_PROPERTIES, adoptStyleRules, boxStyleContracts, compileStyleRules, componentRules, componentStyleContract, componentStyleContracts,
-  controlStyleContract, isRuleDeclaration, ownRules, styleContract, styleContractsOf, styleProperty, stylePropertiesOf, styleRules, withComponentRules, withOwnRules, withStyleRule,
+  COMPONENT_FRAME_CONTRACT, STYLE_CONTRACTS, STYLE_PROPERTIES, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts,
+  controlStyleContract, isRuleDeclaration, styleContract, styleContractsOf, styleProperty, stylePropertiesOf, styleRules,
   type AdoptedStyleRules, type SkinKind, type StyleContract, type StylePart, type StylePartKind, type StyleProperty, type StylePropertyGroup, type StyleRule, type StyleState,
   type StyleToken, type StyleValueKind,
 } from './rules';
@@ -21,8 +21,7 @@ export {
   bindBufferView, bindComponentElement, componentTarget, configureComponentElement, createComponentElement, fitComponentElement, rebindsOnConfig,
   type BufferViewOptions, type ComponentBindOptions,
 } from './views';
-export {COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, defineComponentElement, keepComponentSessionPreloaded, mountComponent,
-  type ComponentContent, type ComponentFrameLayout, type ComponentFrameRect, type ComponentHandle, type MountComponentOptions} from './mount';
+export {defineComponentElement, mountComponent, type ComponentHandle, type MountComponentOptions} from './mount';
 export {
   createComponentWam,
   type ComponentWamConstructor, type ComponentWamDescriptor, type ComponentWamInstance, type ComponentWamNode, type ComponentWamOptions, type ComponentWamParameterInfo,

@@ -423,8 +423,7 @@ it (DEC-164, DEC-165). None owns a device, an audio graph or a clock.
 
 | Function or value | What it gives |
 | --- | --- |
-| `appendTap(taps, time, resetGap?, windowSize?)` | A new tap history with `time` (seconds) appended. A tap more than `resetGap` seconds (`TAP_RESET_GAP`, 2) after the last starts a fresh one, and at most `windowSize + 1` taps (`TAP_WINDOW`, 6) are kept. The input is never mutated. |
-| `tapBpm(taps)` | The rounded tempo the history's mean interval implies, or `null` for fewer than two taps or no positive interval. `TempoController` and `<score-metronome>` tap with these two. |
+| `appendTap(taps, time, resetGap?, windowSize?)` · `tapTempo(taps, resetGap?)` | Kernel's tap tempo, re-exported (DEC-167): a new tap history with `time` (seconds) appended — a tap more than `resetGap` seconds (`TAP_RESET_GAP`, 2) after the last starts a fresh one, and at most `windowSize` intervals (`TAP_WINDOW`, 6) are kept, the input never changed — and 60 over the median interval of the latest run, unrounded, or `undefined` before two taps. `TempoController` and `<score-metronome>` round it; Audio's beat grid keeps its decimals. See [`@webmusic/kernel/transport`](/kernel/api/transport/#tap-tempo). |
 | `lfoWave(shape, phase)` | The LFO value in −1…1 at `phase` 0…1 of a cycle for `sine`, `triangle`, `square` or `saw`; `LFO_SHAPES` lists the four. |
 | `eqFrequencyToX(hz)` · `eqXToFrequency(x)` | A band frequency on the equalizer's logarithmic axis, 0…1 between `EQ_MIN_FREQUENCY` (30 Hz) and `EQ_MAX_FREQUENCY` (18 kHz), and back. Values outside are clamped. |
 | `eqGainToY(db)` · `eqYToGain(y)` | A gain on the graph's vertical axis, 0 at the top for +`EQ_MAX_GAIN` (18 dB) to 1 at the bottom, and back. `DEFAULT_EQ_BANDS` are three flat bands at 120 Hz, 1 kHz and 6 kHz; `EQ_RESPONSE_SAMPLES` (64) is how many points a response curve has. |

@@ -31,11 +31,19 @@ test; returning `null` forces the main-thread fallback.
 
 ## API Reference
 
-Every value `@webmusic/kernel/tick` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/tick` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `createTickSource` | function | Create a `TickSource`. |
 | `MAX_TIMER_DELAY_MS` | constant | Largest delay accepted by browser/Node integer timer implementations. |
 
-**Types.** `TickSource` · `TickSourceOptions` · `TickWorkerLike` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `TickSource` | type | A steady tick that keeps time in a background tab: start it with a callback, stop it, and read whether it runs. |
+| `TickSourceOptions` | type | Options of `createTickSource`: the cadence in milliseconds, and an injected worker factory. |
+| `TickWorkerLike` | type | Minimal Worker surface the tick source needs (a real `Worker` satisfies it). |

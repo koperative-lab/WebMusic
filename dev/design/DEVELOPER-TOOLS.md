@@ -123,6 +123,9 @@ module, so a build script, a server or an editor's document model can use it.
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
 | `componentAssetDataUri`, `componentAssetMediaType`, `embeddedProcessorPlugin` | An asset as a `data:` URI typed by its file name; a processor plugin from worklet text |
+| `controlKindOf`, `controlSize`, `componentContents`, `componentFrame`, `componentStage` | Which control a module shows and its natural size, what a level shows, and the frame and stage round it, computed with no page (DEC-167) |
+| `keepComponentSessionPreloaded` | A host's own runtime preloading its Session as members join |
+| `componentRules`, `withComponentRules`, `ownRules`, `withOwnRules`, `withStyleRule` | The rules a theme and a box keep, read and written unchecked (DEC-101, DEC-167) |
 
 `@webmusic/bridge/component/element` puts a component on a page. It uses the
 UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:
@@ -135,7 +138,7 @@ UI Kit and the families' Elements, so it needs `@webmusic/ui` installed:
 | `defineManifestElement`, `defineComponentElements` | Register the Element a manifest names by its tag, or every official component's |
 | `createComponentElement`, `bindComponentElement`, `fitComponentElement`, `bindBufferView` | A component's Element made, bound and fitted to its box from its manifest (DEC-080); a shared buffer in a clip view |
 | `settableAttributes`, `componentSettings`, `applyComponentStyle` | Which of a box's settings its Element takes, read from the attributes it observes, and a style written on an element |
-| `mountModuleControl`, `controlSize` | The UI Kit control of an interface module, filling its host, and its natural size |
+| `mountModuleControl` | The UI Kit control of an interface module, filling its host |
 
 A mounted component shows the modules placed in the project's presentation,
 or every official component and interface object at its editing position when

@@ -15,6 +15,10 @@ function sessionPort(session: ModuleSession): TransportPort {
   return port;
 }
 
+/**
+ * Options of `ModuleAudioEnvironment`: a context to borrow or a factory that makes
+ * one, whether a made one is owned, and the time driver its schedulers use.
+ */
 export interface ModuleAudioEnvironmentOptions {
   context?: BaseAudioContext;
   create?: () => BaseAudioContext;
@@ -88,8 +92,16 @@ export class ModuleAudioEnvironment {
   }
 }
 
+/**
+ * How a module context admits a module's audio output into its mix: it returns the
+ * lease that connects it, released to disconnect.
+ */
 export type ModuleAdmission = (module: ModuleHandle, port: AudioOutputPort) => ConnectionLease;
 
+/**
+ * Options of `ModuleContext`: its ID, audio environment, registry, Session,
+ * destination, admission, target, capabilities and transport.
+ */
 export interface ModuleContextOptions {
   id: string;
   audio: ModuleAudioEnvironment;
@@ -103,6 +115,10 @@ export interface ModuleContextOptions {
   transport?: TransportPort | null;
 }
 
+/**
+ * Options of `ModuleContext.derive`: what a child context replaces, inherits or,
+ * given `null`, takes away from its parent.
+ */
 export interface DerivedModuleContextOptions {
   id: string;
   registry?: ModuleRegistry;

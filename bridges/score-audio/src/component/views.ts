@@ -146,6 +146,11 @@ export function rebindsOnConfig(manifest: ComponentManifest): boolean {
   return !!manifest.portsFor || manifest.parameters.some(parameter => parameter.buffer);
 }
 
+/**
+ * Options of `bindComponentElement`: the callback inside a gesture, the shared
+ * buffers a buffer parameter names, whether a shown buffer may be edited, and
+ * where errors go.
+ */
 export interface ComponentBindOptions {
   /** Runs inside a pointer or key gesture on the Element, so the caller can resume audio there. */
   readonly onGesture?: () => void;
@@ -618,6 +623,7 @@ export function fitComponentElement(element: HTMLElement, manifest: ComponentMan
   return () => { held.delete(element); release(); };
 }
 
+/** Options of `bindBufferView`: whether the waveform may be edited, and where a failed write goes. */
 export interface BufferViewOptions {
   /** Allow editing; each committed edit is rendered and written back to the buffer. */
   readonly editable?: boolean;

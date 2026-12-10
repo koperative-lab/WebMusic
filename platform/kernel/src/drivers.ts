@@ -32,6 +32,10 @@ export interface PlaybackTransport {
   setRate(rate: number): void;
 }
 
+/**
+ * Options of `bindScroll`: the scrolled container, `position` or `delta` mode, the
+ * pixels a second takes in `delta` mode, and whether scrolling plays.
+ */
 export interface ScrollDriverOptions {
   container?: Element | Window;
   mode?: 'position' | 'delta';
@@ -84,6 +88,10 @@ export function bindScroll(transport: PlaybackTransport, options: ScrollDriverOp
   };
 }
 
+/**
+ * Options of `bindPointer`: the axis a drag follows, the pixels a second takes,
+ * and the cursor shown over the element.
+ */
 export interface PointerDriverOptions {
   axis?: 'x' | 'y';
   pixelsPerSecond?: number;
@@ -136,6 +144,7 @@ export function bindPointer(transport: PlaybackTransport, element: Element, opti
   };
 }
 
+/** Options of `bindOrientation`: the angle read, its range in degrees, and whether it seeks or sets the rate. */
 export interface OrientationDriverOptions {
   axis?: 'alpha' | 'beta' | 'gamma';
   range?: [number, number];
@@ -165,6 +174,7 @@ export function bindOrientation(transport: PlaybackTransport, options: Orientati
   return () => window.removeEventListener('deviceorientation', onOrientation);
 }
 
+/** Options of `bindValue`: the value read, how often in milliseconds, and whether it seeks or sets the rate. */
 export interface ValueDriverOptions {
   getValue: () => number;
   interval?: number;

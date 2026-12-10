@@ -8,6 +8,10 @@ import type {MappableParameter} from './mapping';
 import {floatAtom, intAtom, message, type JsonValue, type Message} from './message';
 import type {ModuleHandle} from './registry';
 
+/**
+ * The control a module offers a host (DEC-078): the kind that shows it, the state
+ * to draw, change notifications, and the commands it takes.
+ */
 export interface ModuleControl {
   /** Which control shows the module, such as `toggle`, `slider` or `matrix`. */
   readonly kind: string;

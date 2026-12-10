@@ -18,6 +18,7 @@ import type {Effect, EffectNodes} from './effect-chain';
 export const EFFECT_TYPES = Object.freeze([
   'gain', 'panner', 'filter', 'delay', 'reverb', 'compressor', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher',
 ] as const);
+/** One of `EFFECT_TYPES`: the name of a built-in effect recipe. */
 export type EffectType = typeof EFFECT_TYPES[number];
 
 /** The attributes an effect declaration reads besides `target`. */
@@ -32,6 +33,10 @@ export const EFFECT_FILTER_TYPES = Object.freeze([
   'lowpass', 'highpass', 'bandpass', 'lowshelf', 'highshelf', 'peaking', 'notch', 'allpass',
 ] as const);
 
+/**
+ * Options of `filterEffect`: the biquad shape, its frequency in hertz, its Q and,
+ * for shelves and peaks, its gain in decibels.
+ */
 export interface FilterEffectOptions {
   type?: BiquadFilterType;
   /** Hz, default 1000. */
@@ -42,6 +47,10 @@ export interface FilterEffectOptions {
   gain?: number;
 }
 
+/**
+ * Options of `delayEffect`: the delay in seconds, the feedback, and the levels of
+ * the echoes and of the untouched signal.
+ */
 export interface DelayEffectOptions {
   /** Seconds, default 0.25. */
   delaySeconds?: number;
@@ -53,6 +62,7 @@ export interface DelayEffectOptions {
   dry?: number;
 }
 
+/** Options of `reverbEffect`: the length and decay of the room's tail, and the wet and dry levels. */
 export interface ReverbEffectOptions {
   /** Length of the room's tail in seconds, default 1.8. */
   seconds?: number;
@@ -64,6 +74,10 @@ export interface ReverbEffectOptions {
   dry?: number;
 }
 
+/**
+ * Options of `compressorEffect`: threshold and knee in decibels, ratio, attack and
+ * release; a value left out keeps the node's default.
+ */
 export interface CompressorEffectOptions {
   /** dB. Unset values keep the node's own defaults (-24 dB, 30 dB knee, 12:1, 3 ms, 250 ms). */
   threshold?: number;
@@ -73,6 +87,7 @@ export interface CompressorEffectOptions {
   release?: number;
 }
 
+/** Options of `limiterEffect`: the ceiling in decibels and the release in seconds. */
 export interface LimiterEffectOptions {
   /** dB, default -3. */
   threshold?: number;
@@ -80,6 +95,7 @@ export interface LimiterEffectOptions {
   release?: number;
 }
 
+/** Options of `tremoloEffect`: the rate in hertz and the depth from 0 to 1. */
 export interface TremoloEffectOptions {
   /** Hz, default 5. */
   frequency?: number;
@@ -87,6 +103,7 @@ export interface TremoloEffectOptions {
   depth?: number;
 }
 
+/** Options of `chorusEffect`: the delay and its sweep in seconds, the rate in hertz, and the wet level. */
 export interface ChorusEffectOptions {
   /** Seconds, default 0.025. */
   delaySeconds?: number;
@@ -98,6 +115,10 @@ export interface ChorusEffectOptions {
   wet?: number;
 }
 
+/**
+ * Options of `distortionEffect`: the curve's amount, oversampling, the drive into
+ * the shaper, and the wet and dry levels.
+ */
 export interface DistortionEffectOptions {
   /** Shape of the curve, default 0.4. */
   amount?: number;
@@ -110,6 +131,7 @@ export interface DistortionEffectOptions {
   dry?: number;
 }
 
+/** Options of `bitcrusherEffect`: the bit depth, and the wet and dry levels. */
 export interface BitcrusherEffectOptions {
   /** Bit depth 1–16, default 6: fewer bits sound crunchier. */
   bits?: number;

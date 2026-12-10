@@ -25,6 +25,10 @@ export interface AnalyserMeterFrame {
   peakHold: number;
 }
 
+/**
+ * Options of `aggregateSpectrumBars`: how many bars, the fewest there may be, and
+ * whether the input is byte FFT data.
+ */
 export interface SpectrumBarOptions {
   /** Requested bar count, floored to a positive integer. Non-finite values use the default 28. */
   bars?: number;
@@ -34,6 +38,10 @@ export interface SpectrumBarOptions {
   normalizeBytes?: boolean;
 }
 
+/**
+ * Options of `AnalyserMeter`: a context to build an owned tap in or a borrowed
+ * analyser, its FFT size and smoothing, and how levels and peaks are read.
+ */
 export interface AnalyserMeterOptions {
   /** Build and own a transparent `input -> analyser -> output` tap. */
   context?: BaseAudioContext;

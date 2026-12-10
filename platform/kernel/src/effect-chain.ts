@@ -37,6 +37,10 @@ export interface Effect {
   createAudioNodes(context: BaseAudioContext): EffectNodes;
 }
 
+/**
+ * One slot of an insert chain: its ID, the effect recipe it realizes, who owns the
+ * realized bundle, and its parameter descriptors.
+ */
 export interface InsertSlot {
   readonly id: string;
   readonly recipe: Effect;
@@ -45,6 +49,7 @@ export interface InsertSlot {
   readonly parameterDescriptors?: Effect['parameterDescriptors'];
 }
 
+/** A realized slot of an insert chain: its identity, recipe, Web Audio nodes, parameter surface and ownership. */
 export interface EffectInstance {
   /** Stable realization identity; a slot replacement receives a new identity. */
   readonly id: string;
@@ -55,6 +60,7 @@ export interface EffectInstance {
   readonly ownership: 'owned' | 'borrowed';
 }
 
+/** Options of `InsertChain`: its ID, and where errors from retiring old effects go. */
 export interface InsertChainOptions {
   readonly id?: string;
   /** Retirement errors occur after commit and cannot invalidate the new graph. */

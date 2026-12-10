@@ -20,6 +20,10 @@ export interface ModulationRoute {
   readonly polarity?: 'bipolar' | 'unipolar';
 }
 
+/**
+ * The modulations of a running project, kept with it: connect one more, or take
+ * one away, as an edit of the project.
+ */
 export interface ModulationRoutes {
   /**
    * Connect one more modulation and keep it with the project. Returns the

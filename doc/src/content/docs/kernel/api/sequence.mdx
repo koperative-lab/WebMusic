@@ -179,7 +179,9 @@ module stays unresolved with the reason.
 
 ## API Reference
 
-Every value `@webmusic/kernel/sequence` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -212,4 +214,25 @@ Every value `@webmusic/kernel/sequence` exports, from its barrel. A class with a
 | `updateEvents` | function | Rewrite the named events (every event when `ids` is omitted); the ID of each is kept. |
 | `updateTrack` | function | Change a track's label, kind or muted state; its ID and events stay. |
 
-**Types.** `NoteSinkOptions` · `QuantizeOptions` · `Sequence` · `SequenceClock` · `SequenceDocumentOptions` · `SequenceDocumentSnapshot` · `SequenceEvent` · `SequenceEventInit` · `SequenceInit` · `SequenceNote` · `SequencePlayedEvent` · `SequencePlayerOptions` · `SequencerOptions` · `SequenceSink` · `SequenceTimeSource` · `SequenceTrack` · `SequenceTrackInit` · `SequenceUnit` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `NoteSinkOptions` | type | Options of `createNoteSink`: the borrowed port the notes leave from, the clock, their `sourceId`, and their scheduling generation. |
+| `QuantizeOptions` | type | Options of `quantizeEvents`: how far each start moves toward the grid, and whether lengths are rounded too. |
+| `Sequence` | type | Timed events on tracks (DEC-095): the schema and version, the time unit, the length a loop wraps at, and the tracks. |
+| `SequenceClock` | type | What the player schedules on. |
+| `SequenceDocumentOptions` | type | Options of `SequenceDocument`: how many earlier sequences undo can return to, and where a listener's failure goes. |
+| `SequenceDocumentSnapshot` | type | A sequence document's state: the sequence, its revision, and whether it can undo or redo. |
+| `SequenceEvent` | type | One event on a track: its ID, its start and length on the sequence's axis, and its value. |
+| `SequenceEventInit` | type | An event before it has an ID; `insertEvents` gives it one. |
+| `SequenceInit` | type | What `createSequence` takes: the unit, the length and the tracks, each with a default. |
+| `SequenceNote` | type | A note track's value: a MIDI pitch and a velocity from 0 to 1. |
+| `SequencePlayedEvent` | type | One event a `SequencePlayer` hands a sink: the track, the event, and its start and length on the clock. |
+| `SequencePlayerOptions` | type | Options of `SequencePlayer`: the sequence it reads, its time source and clock, the sinks by track kind, and how far ahead it schedules. |
+| `SequencerOptions` | type | Options of `Sequencer`: the sequence it holds, and whether it loops. |
+| `SequenceSink` | type | Where a `SequencePlayer` sends the events of a track kind, and what it releases when the timeline breaks. |
+| `SequenceTimeSource` | type | What the player reads time from. |
+| `SequenceTrack` | type | One track of a sequence: its ID, the kind its events' values are read as, and its events in time order. |
+| `SequenceTrackInit` | type | A track as `createSequence` takes it: its events may be left out. |
+| `SequenceUnit` | type | The axis event times are written on: musical ticks (480 per quarter note) or seconds. |

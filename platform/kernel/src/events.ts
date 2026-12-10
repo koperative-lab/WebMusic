@@ -6,6 +6,10 @@
 
 type Listener<T> = (data: T) => unknown;
 
+/**
+ * How a listener failed, as `emitSafely` reports it: it threw (`throw`), or the
+ * promise it returned rejected (`rejection`).
+ */
 export type EventListenerFailureMode = 'throw' | 'rejection';
 
 function isPromiseLike(value: unknown): value is PromiseLike<unknown> {

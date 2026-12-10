@@ -138,7 +138,9 @@ defineProcessor(brickwall, {
 
 ## API Reference
 
-Every value `@webmusic/kernel/processor-worklet` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/processor-worklet` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -153,4 +155,18 @@ Every value `@webmusic/kernel/processor-worklet` exports, from its barrel. A cla
 | `ProcessorRing` | class | A lock-free ring of `float32` samples in one `SharedArrayBuffer`. |
 | `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
 
-**Types.** `CurvePoint` · `FFT` · `ProcessorBlock` · `ProcessorGraphMessage` · `ProcessorImplementation` · `ProcessorNoteEvent` · `ProcessorSetup` · `ProcessorTransport` · `ProcessorWorkletScope` · `SpectralFrame` · `SpectralFrameOptions` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
+| `FFT` | type | An in-place complex FFT of a fixed power-of-two size. |
+| `ProcessorBlock` | type | One render quantum. |
+| `ProcessorGraphMessage` | type | A message of a graph as it crosses to and from a processor (DEC-109): its selector — `list`, `float`, `bang` or a word — and the values of its atoms in order. |
+| `ProcessorImplementation` | type | The author's DSP. |
+| `ProcessorNoteEvent` | type | One gate change of one note occurrence, delivered just before the `process` call of the block it falls in. |
+| `ProcessorSetup` | type | What `create` receives. |
+| `ProcessorTransport` | type | The Session transport as the audio thread sees it, derived each block from the last anchor the module posted. |
+| `ProcessorWorkletScope` | type | The part of `AudioWorkletGlobalScope` the kit uses; injectable for tests. |
+| `SpectralFrame` | type | Overlap-add spectral processing for one channel: feed blocks of any length; every `hop` samples a Hann-windowed frame is transformed, handed to `onFrame(real, imag)` to change in place, transformed back, windowed again and added to the output. |
+| `SpectralFrameOptions` | type | Options of `createSpectralFrame`: the FFT size, and the hop between frames. |

@@ -53,7 +53,7 @@ DOM is separate from the one that does not.
 | Entry | Contract | DOM |
 |---|---|---|
 | `@webmusic/bridge` | Score and Audio under one Session, conversions between their time models, offline render, transcription to a Score, and the standard project plugins | Free at import; the Session's engines use Web Audio when they play |
-| `@webmusic/bridge/component` | Components as data: manifests of the official components, box settings, themes, rules and skins as project data, decorations, style assets, saved scores, devices, the plugins a component runs on, and the code an exporter writes | Free; reaches no Element and no UI Kit module |
+| `@webmusic/bridge/component` | Components as data: manifests of the official components, box settings, themes and the rules a project keeps, decorations, style assets, what each level shows and the frame and stage round it, saved scores, devices, the plugins a component runs on, and the code an exporter writes | Free; reaches no Element and no UI Kit module |
 | `@webmusic/bridge/component/element` | A component on a page: mounted in a host or defined as a custom element, the Elements its manifests name, controls drawn by the UI Kit, settings applied to Elements, compiled rules and skins, a theme's fonts, and a component as a Web Audio Module | Uses the DOM, the UI Kit and the families' Elements |
 | `@webmusic/bridge/component/global` | Both component entries as one classic browser bundle, the `WebMusicComponent` global, with the five packages inside (DEC-095) | Browser only; registers no element until `defineComponentElement` is called |
 
@@ -136,10 +136,16 @@ script, a server or an editor's document model can use it with no DOM.
   published parameters, the asset it plays and how it fits a box.
   `projectManifest` derives a graph-authored component's manifest from its
   inlet and outlet modules. A manifest is plain data and registers nothing.
+- **Layout as data.** Which control a module shows and its natural size
+  (`controlKindOf`, `controlSize`), what one level shows (`componentContents`),
+  and the frame and stage round it (`componentFrame`, `componentStage`), as
+  `mountComponent` draws them (DEC-167).
 - **Settings and style as data.** Box attributes and `--wm-` tokens
-  (DEC-085), themes (DEC-088), rules and skins (DEC-101), decorations
-  (DEC-102) and style assets are read from and written into a project; a value
-  that would load something the project does not declare is refused.
+  (DEC-085), themes (DEC-088), the rules a theme and a box keep (DEC-101),
+  decorations (DEC-102) and style assets are read from and written into a
+  project; a setting, token or decoration that would load something the
+  project does not declare is refused. Rules are kept unchecked: what may be
+  applied is checked against the UI Kit's style contracts on the page.
 - **Exported code.** `componentModuleSource` and `componentPageSource` write a
   module and a page that import `@webmusic/bridge/component/element`;
   the standalone writers carry the global bundle, the project and its
@@ -152,7 +158,9 @@ makes it a Web Audio Module (DEC-100). Which Element a manifest's tag names is
 this entry's registry: `defineManifestElement(manifest)` registers it, and
 `defineComponentElements()` registers every official one. Which of a box's
 settings an Element takes reads the Element's observed attributes, so
-`settableAttributes` and `componentSettings` are here too.
+`settableAttributes` and `componentSettings` are here too, and so are the
+rule checks, the stylesheet and the skins, which read the UI Kit's style
+contracts.
 
 ## 7. Ownership and lifetime
 

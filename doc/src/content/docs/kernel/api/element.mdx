@@ -145,7 +145,9 @@ fit owns the attribute or token until released.
 
 ## API Reference
 
-Every value `@webmusic/kernel/element` exports, from its barrel. A class with a Headless page links to it.
+Every value and type `@webmusic/kernel/element` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -179,4 +181,23 @@ Every value `@webmusic/kernel/element` exports, from its barrel. A class with a 
 | `volumeControlAttr` | function | Read a player's `volume-control` attribute (DEC-151): `off`, `fader` or `knob`. |
 | `WebMusicElement` | class | Minimal lifecycle base for WebMusic custom elements. [Headless page](/kernel/headless/web-music-element/) |
 
-**Types.** `CompanionInput` · `ElementCleanup` · `ElementFitOptions` · `ElementHeightFit` · `ElementSourceOptions` · `ElementSourceResolution` · `ElementSourceState` · `ElementTargetState` · `MixerSolo` · `ModuleContextState` · `ModuleInputState` · `ObserveCompanionInputOptions` · `ObserveModuleInputOptions` · `PlayerControls` · `PlayerTimeControl` · `PlayerVolumeControl` — each is explained with the export that takes or returns it.
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CompanionInput` | type | What a companion (a view or analysis that borrows a player) currently follows. |
+| `ElementCleanup` | type | Cleanup owned by one connected lifetime of a `WebMusicElement`. |
+| `ElementFitOptions` | type | Options of `fitElementHeight`: the fit to apply in place of the one the Element's class declares, and the height it returns to when the fit is released. |
+| `ElementHeightFit` | type | How an Element is made as tall as the box a host gives it (DEC-094). |
+| `ElementSourceOptions` | type | Options of `observeElementSource`: an explicit source, a selector to find one, the property it is read from, and the test it must pass. |
+| `ElementSourceResolution` | type | What `observeElementSource` resolved: its state and, when ready, the source and the element it came from, or the error. |
+| `ElementSourceState` | type | A selected element may exist before its non-reflected source is available. |
+| `ElementTargetState` | type | What an element's target resolved to: `ready`, `missing`, `invalid` or `ambiguous`. |
+| `MixerSolo` | type | What a mixing desk's `solo` attribute says (DEC-153): whether its solo toggles are drawn, and which channel it solos. |
+| `ModuleContextState` | type | Whether an element has its module context: `ready`, `pending` while a provider may still answer, or `missing`. |
+| `ModuleInputState` | type | What an input-observing Element currently borrows. |
+| `ObserveCompanionInputOptions` | type | Options of `observeCompanionInput`: the capability a provider lends companions, an explicit binding, and the schema the follower accepts. |
+| `ObserveModuleInputOptions` | type | Options of `observeModuleInput`: the port family and direction, the port's name, an explicit module binding, and the host's generation guard. |
+| `PlayerControls` | type | Whether a player shows its transport (DEC-151): `auto` lets the player decide — shown alone, hidden as an inherited leaf of another player's Session — and `show` and `hide` decide for it. |
+| `PlayerTimeControl` | type | How much of the clock a player's transport shows: none, the elapsed time (`0:12`), or `0:12 / 3:40`. |
+| `PlayerVolumeControl` | type | The volume control a player's transport carries: none, a horizontal fader, or a rotary knob. |

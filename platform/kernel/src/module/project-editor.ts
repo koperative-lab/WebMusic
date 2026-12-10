@@ -1,6 +1,7 @@
 import type {ModuleProjectRuntime} from './project-runtime';
 import type {ProjectConnectionRecord, ProjectEndpoint, ProjectSignalKind} from './project-types';
 
+/** A port as a project editor draws it: its ID, label, direction and signal kind. */
 export interface ProjectEditorPort {
   readonly id: string;
   readonly label?: string;
@@ -16,6 +17,7 @@ export interface ProjectEditorPort {
    */
   readonly accepts?: readonly ProjectSignalKind[];
 }
+/** A module as a project editor draws it: its ID, context, label, ports and position. */
 export interface ProjectEditorModule {
   readonly id: string;
   /** The context the module belongs to; nested components have their own (DEC-076). */
@@ -28,6 +30,7 @@ export interface ProjectEditorModule {
   readonly status: 'ready' | 'unresolved';
   readonly diagnostic?: string;
 }
+/** A connection as a project editor draws it: its ends and mode, whether it is connected, and why not. */
 export interface ProjectEditorConnection {
   readonly id: string;
   readonly from: ProjectEndpoint;
@@ -39,16 +42,22 @@ export interface ProjectEditorConnection {
   /** The project connection this cord shows, for runtime observation (DEC-078); absent for modulations and default routes. */
   readonly recordId?: string;
 }
+/** What a project editor draws: the modules, the connections, and whether editing is disabled. */
 export interface ProjectEditorState {
   readonly modules: readonly ProjectEditorModule[];
   readonly connections: readonly ProjectEditorConnection[];
   readonly disabled: boolean;
 }
+/** A connection an editor asks for: its ends and its mode. */
 export interface ProjectEditorConnectRequest {
   readonly from: ProjectEndpoint;
   readonly to: ProjectEndpoint;
   readonly mode: 'connect' | 'replace' | 'send' | 'tap';
 }
+/**
+ * An editor's binding to a running project, from `createProjectEditorBinding`:
+ * read its state, connect, disconnect, move a module, and subscribe.
+ */
 export interface ProjectEditorBinding {
   snapshot(): ProjectEditorState;
   connect(connection: ProjectEditorConnectRequest): Promise<void>;
@@ -56,6 +65,7 @@ export interface ProjectEditorBinding {
   moveModule(id: string, position: {readonly x: number; readonly y: number}): void;
   subscribe(notify: () => void): () => void;
 }
+/** Options of `createProjectEditorBinding`: the depth a new modulation starts at, in the destination's own unit. */
 export interface ProjectEditorOptions {
   /** Additive depth in the destination's native unit. Defaults to one unit. */
   readonly modulationDepth?: number;

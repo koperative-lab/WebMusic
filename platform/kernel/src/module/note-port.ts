@@ -46,6 +46,7 @@ export function assertNoteEvent(event: NoteEvent): void {
   if (!Number.isInteger(event.epoch) || event.epoch < 0) throw new RangeError('epoch must be a nonnegative integer');
 }
 
+/** Options of `NoteOutputPort`: its ID, and where a listener's failure goes. */
 export interface NoteOutputPortOptions {
   id?: string;
   onListenerError?: (error: unknown) => void;
@@ -128,6 +129,7 @@ export interface NoteInputHandler {
   disconnect?(producer: NoteOutputPort): void;
 }
 
+/** Options of `NoteInputPort`: its ID, and how many producers it accepts. */
 export interface NoteInputPortOptions {
   id?: string;
   multiplicity?: PortMultiplicity;

@@ -12,6 +12,7 @@ export const SOURCE_SCHEMAS = Object.freeze({
   audioDocument: 'webmusic.audio-document',
 } as const);
 
+/** Whether a source has its data: `empty`, `loading`, `ready` or `error`. */
 export type SourceReadiness = 'empty' | 'loading' | 'ready' | 'error';
 
 /** One coherent observation. `value` is present only when `readiness` is `ready`. */
@@ -36,6 +37,7 @@ export interface SourcePort<T = unknown> {
   subscribe(listener: (snapshot: SourceSnapshot<T>) => void): () => void;
 }
 
+/** Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. */
 export interface SourcePublisherOptions {
   id?: string;
   schemaVersion?: number;

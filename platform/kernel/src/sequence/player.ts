@@ -30,6 +30,7 @@ export interface SequenceClock {
   schedule(time: number, callback: (time: number) => void): () => void;
 }
 
+/** One event a `SequencePlayer` hands a sink: the track, the event, and its start and length on the clock. */
 export interface SequencePlayedEvent {
   readonly track: SequenceTrack;
   readonly event: SequenceEvent;
@@ -41,6 +42,7 @@ export interface SequencePlayedEvent {
   readonly pass: number;
 }
 
+/** Where a `SequencePlayer` sends the events of a track kind, and what it releases when the timeline breaks. */
 export interface SequenceSink {
   event(played: SequencePlayedEvent): void;
   /**
@@ -50,6 +52,10 @@ export interface SequenceSink {
   invalidate?(time: number): void;
 }
 
+/**
+ * Options of `SequencePlayer`: the sequence it reads, its time source and clock,
+ * the sinks by track kind, and how far ahead it schedules.
+ */
 export interface SequencePlayerOptions {
   /** The sequence to play now; read again whenever the player schedules. */
   read(): Sequence;
@@ -287,6 +293,10 @@ export class SequencePlayer {
   }
 }
 
+/**
+ * Options of `createNoteSink`: the borrowed port the notes leave from, the clock,
+ * their `sourceId`, and their scheduling generation.
+ */
 export interface NoteSinkOptions {
   /** The port the notes leave from; borrowed. */
   port: NoteOutputPort;

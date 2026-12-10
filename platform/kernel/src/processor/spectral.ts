@@ -65,6 +65,7 @@ export function hannWindow(size: number): Float32Array {
   return window;
 }
 
+/** Options of `createSpectralFrame`: the FFT size, and the hop between frames. */
 export interface SpectralFrameOptions {
   /** FFT size, a power of two. */
   readonly size: number;

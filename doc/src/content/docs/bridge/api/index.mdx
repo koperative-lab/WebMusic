@@ -221,7 +221,9 @@ See [the complete project example](/bridge/modular-composition/#save-and-edit-a-
 
 ## API Reference
 
-Every value and type the root exports.
+Every value the root exports, then every type with the first sentence of its documentation.
+
+### Values
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
@@ -231,11 +233,19 @@ Every value and type the root exports.
 | `timeMapFromBeatGrid` | function | Carry a detected beat grid into a score `TimeMap`. |
 | `renderScoreToClip` | function | Render a score offline into an `AudioClip`. |
 | `scoreFromTranscription` | function | Assemble transcribed note events into a `Score`. |
-| `createWebMusicProjectPlugins` · `WebMusicProjectPluginOptions` | function · type | The standard set for Kernel project restore: the Bridge's Score, Audio, Rack, bus, effect and Session-LFO factories with the module types Kernel, Score and Audio register. |
+| `createWebMusicProjectPlugins` | function | The standard set for Kernel project restore: the Bridge's Score, Audio, Rack, bus, effect and Session-LFO factories with the module types Kernel, Score and Audio register. |
 | `DEFAULT_MAX_MAPPED_BEATS` | constant | The beat ceiling `beatGridFromTimeMap` will not exceed. |
 | `DEFAULT_MAX_TRANSCRIPTION_MEASURES` | constant | Measure ceiling for one assembly. |
 | `DEFAULT_MAX_TRANSCRIPTION_NOTES` | constant | Note ceiling for one assembly. |
-| `CreateScoreAudioSessionOptions` · `ScoreAudioSession` | type | Options and result of `createScoreAudioSession`. |
-| `AudioParticipantOptions` · `AudioParticipantPlayer` | type | Options and engine surface of `registerAudioParticipant`. |
-| `BeatGridFromTimeMapOptions` | type | Options for `beatGridFromTimeMap`. |
-| `ScoreFromTranscriptionOptions` | type | Options for `scoreFromTranscription`. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `AudioParticipantOptions` | type | Options of `registerAudioParticipant`: where the engine's timeline sits against the Session's (`offsetSeconds`, `positionScale`), and the `prepare` the Session awaits before it anchors a start. |
+| `AudioParticipantPlayer` | type | The engine surface a participant adapter needs; `AudioPlayer` and `AudioClipPlayer` both provide it. |
+| `BeatGridFromTimeMapOptions` | type | Options of `beatGridFromTimeMap`: how many quarters to sample, the beats in a quarter, and a cap on the samples. |
+| `CreateScoreAudioSessionOptions` | type | Options of `createScoreAudioSession`: a borrowed context, the Score synth, and where the Score and Audio timelines sit against the Session's. |
+| `ScoreAudioSession` | type | One Session conducting a Score engine and an Audio player (DEC-068). |
+| `ScoreFromTranscriptionOptions` | type | Options of `scoreFromTranscription`: the score's tempo, time signature and notation grid. |
+| `WebMusicProjectPluginOptions` | type | Options of `createWebMusicProjectPlugins`: where module failures go and the clock for timed messages, and the Web MIDI the MIDI modules share. |

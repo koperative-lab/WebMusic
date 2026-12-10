@@ -1,3 +1,4 @@
+/** What an element's target resolved to: `ready`, `missing`, `invalid` or `ambiguous`. */
 export type ElementTargetState = 'ready' | 'missing' | 'invalid' | 'ambiguous';
 
 /** Release the host callback even if an unknown custom element is never defined. */

@@ -116,7 +116,15 @@ export interface SkinArcLayer extends LayerBase {
   readonly kind: 'arc'; readonly radius: number; readonly from: number; readonly to: number;
   readonly origin?: readonly [number, number]; readonly stroke?: string; readonly strokeWidth?: number; readonly linecap?: 'butt' | 'round';
 }
+/**
+ * One layer of a layered skin: an image, a film strip, a turning or sliding
+ * picture, a fill, an arc, a shape, or the value as text.
+ */
 export type SkinLayer = SkinImageLayer | SkinStripLayer | SkinRotateLayer | SkinSlideLayer | SkinFillLayer | SkinArcLayer | SkinShapeLayer | SkinTextLayer;
+/**
+ * The kind of a skin layer, one of `SKIN_LAYER_KINDS`: `image`, `strip`, `rotate`,
+ * `slide`, `fill`, `arc`, `shape` or `text`.
+ */
 export type SkinLayerKind = SkinLayer['kind'];
 
 /** A skin as data: the size it is designed at, and its layers from back to front. */
