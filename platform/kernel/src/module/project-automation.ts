@@ -16,6 +16,7 @@ export interface AutomatableParameter {
   readonly max: number;
 }
 
+/** The project's automation, as a runtime lends it to its modules (DEC-145): read it, list what it may name, replace it, and hear it change. */
 export interface ProjectAutomationAccess {
   /** The project's automation records now. */
   records(): readonly ProjectAutomationRecord[];
@@ -27,4 +28,5 @@ export interface ProjectAutomationAccess {
   subscribe(listener: () => void): () => void;
 }
 
+/** The capability a project runtime lends its automation under. */
 export const PROJECT_AUTOMATION: CapabilityKey<ProjectAutomationAccess> = createCapabilityKey<ProjectAutomationAccess>('webmusic.project-automation');

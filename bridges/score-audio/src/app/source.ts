@@ -10,6 +10,7 @@ import type {ModuleProject} from '@webmusic/kernel/module';
 import {APP_PAGE_CSS, appPageMarkup} from './mount';
 import {pageStyleSheet, parseAppPage, type AppPage} from './page';
 
+/** Options of `appPageSource`: the page's title, where `/app` loads from, and the base its asset addresses resolve against. */
 export interface AppPageOptions {
   readonly title: string;
   /** Where `@webmusic/bridge/app` loads from. Defaults to jsDelivr's ESM build of `version`. */

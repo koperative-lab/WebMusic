@@ -177,6 +177,28 @@ Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
 Session's musical time, or with a saved sequence that does not read, the
 module stays unresolved with the reason.
 
+### Clip tracks
+
+A track of kind `clip` (`CLIP_TRACK`, DEC-145) holds regions of something
+else, each an event with a duration on a sequence in seconds. Its value says
+what it plays from and how: `{source, offset?, gain?, fadeIn?, fadeOut?}`,
+where `source` is `{buffer: name}` (a named buffer), `{asset: id}` or
+`{score: id}`, `offset` is where it starts in its source, in seconds (0),
+`gain` 0–4 (1) and the fades are seconds (0). The Kernel reads and edits
+regions; Audio and Score play them.
+
+| Function | Does |
+| --- | --- |
+| `clipRegion(value)` | Reads a region's value from untrusted data; undefined for one that is not a region |
+| `clipRegionValue(region)` | The value a sequence keeps, leaving out what is at its default |
+| `regionsBetween(sequence, from, to)` | The regions of unmuted clip tracks that sound anywhere in `[from, to)`, in time order, each `{track, event, region, start, end}` |
+| `moveRegion(sequence, track, event, start)` | Moves a region, not before 0 |
+| `trimRegion(sequence, track, event, start, end)` | Trims it to `[start, end)`; moving its start moves its offset with it, so what is heard stays in place, never before its source's start |
+| `splitRegion(sequence, track, event, at)` | Cuts it in two at `at`, the second part's offset moved on; nothing when `at` is not inside it |
+| `removeRegion(sequence, track, event)` | The sequence without it |
+
+Each returns a new sequence; commit it to a `SequenceDocument` for undo.
+
 ## API Reference
 
 Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
@@ -186,15 +208,21 @@ Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with 
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `addTrack` | function | Add a track at `index`, or at the end. |
+| `CLIP_TRACK` | constant | The track kind whose events are regions. |
+| `clipRegion` | function | A region's value read from untrusted data; undefined for one that is not a region. |
+| `clipRegionValue` | function | A region's value as a sequence keeps it, leaving out what is at its default. |
 | `createMessageSink` | function | A sink for `message` tracks: a text value is parsed as a message, a number becomes a `float`, and anything else is skipped. |
 | `createNoteSink` | function | A sink for `note` tracks: each event becomes a note on the port at its time and is released after its duration. |
 | `createSequence` | function | A new sequence, in ticks unless `unit` says seconds. |
 | `eventIndexAt` | function | Index of the first event at or after `time` (after it, when `inclusive` is false). |
 | `eventsBetween` | function | The events of a track that start in `[start, end)`. |
 | `insertEvents` | function | Add events to a track. |
+| `moveRegion` | function | The sequence with a region moved to start at `start` (not before 0). |
 | `parseSequence` | function | Read a sequence from untrusted JSON: validate it, order its events and freeze the result. |
 | `quantizeEvents` | function | Move the named events' starts toward the nearest multiple of `grid`. |
+| `regionsBetween` | function | The regions of unmuted clip tracks that sound anywhere in [from, to), in time order. |
 | `removeEvents` | function | Remove the named events; IDs the track does not hold are ignored. |
+| `removeRegion` | function | The sequence without a region. |
 | `removeTrack` | function | The sequence without the track `trackId`. |
 | `SEQUENCE_DOCUMENT` | constant | The capability under which a sequencer lends the document it plays. |
 | `SEQUENCE_SCHEMA` | constant | The `schema` of a saved sequence. |
@@ -211,6 +239,8 @@ Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with 
 | `setSequenceLength` | function | Set where the sequence ends, or let it end with its last event again. |
 | `shiftEvents` | function | Move the named events by `delta`; an event never starts before 0. |
 | `sliceSequence` | function | The part of a sequence in `[start, end)` as a sequence of its own: events that start there, moved to begin at 0, with durations cut at the end. |
+| `splitRegion` | function | The sequence with a region cut in two at `at`; nothing when `at` is not inside it. |
+| `trimRegion` | function | The sequence with a region trimmed to [start, end): moving its start moves its offset with it, so what is heard stays where it was. |
 | `updateEvents` | function | Rewrite the named events (every event when `ids` is omitted); the ID of each is kept. |
 | `updateTrack` | function | Change a track's label, kind or muted state; its ID and events stay. |
 
@@ -218,6 +248,7 @@ Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with 
 
 | Type | Kind | What it is |
 | --- | --- | --- |
+| `ClipRegion` | type | What a region plays from, and how. |
 | `NoteSinkOptions` | type | Options of `createNoteSink`: the borrowed port the notes leave from, the clock, their `sourceId`, and their scheduling generation. |
 | `QuantizeOptions` | type | Options of `quantizeEvents`: how far each start moves toward the grid, and whether lengths are rounded too. |
 | `Sequence` | type | Timed events on tracks (DEC-095): the schema and version, the time unit, the length a loop wraps at, and the tracks. |
@@ -236,3 +267,4 @@ Every value and type `@webmusic/kernel/sequence` exports, from its barrel, with 
 | `SequenceTrack` | type | One track of a sequence: its ID, the kind its events' values are read as, and its events in time order. |
 | `SequenceTrackInit` | type | A track as `createSequence` takes it: its events may be left out. |
 | `SequenceUnit` | type | The axis event times are written on: musical ticks (480 per quarter note) or seconds. |
+| `SoundingRegion` | type | One region of a clip track that sounds: its event, its value and where it is. |

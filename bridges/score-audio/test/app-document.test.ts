@@ -6,7 +6,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
-import {parseWav} from '@webmusic/audio/play';
+import {parseWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {BROWSER_DOCUMENT_LIMIT, browserDocumentStore, mountApp, parseAppDocument, type AppHandle} from '../src/app';
 import {FakeAudioContext, fakeAudioBuffer} from '../../../test-support/web-audio';

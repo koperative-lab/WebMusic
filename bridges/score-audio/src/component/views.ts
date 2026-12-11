@@ -27,7 +27,7 @@ import type {AudioOutputPort, ConnectionLease, ModuleHandle, NoteEvent, NoteOutp
 import {parameterValue, publishedParameterStart, type ComponentManifest} from './manifest';
 import {componentSettings} from './presentation';
 import type {ComponentSettings} from './settings';
-import {defineManifestElement} from './registry';
+import {OFFICIAL_ELEMENT_TAGS, defineManifestElement} from './registry';
 import type {SurfaceSlot} from './surfaces';
 
 type ClipElement = HTMLElement & {editor: AudioClipEditor | undefined; editable: boolean};
@@ -43,16 +43,29 @@ const listen = (element: HTMLElement, listener: () => void): (() => void) => obs
 const admitting = (module: ModuleHandle | undefined): module is Admitting => typeof (module as Partial<Admitting> | undefined)?.admit === 'function';
 
 
-/** A component's Element, configured from its module's config. */
+/**
+ * Register the Element a tag names when it is one of the packages'. Any other
+ * tag is its host's to define (DEC-174): a manifest a host adds names its own
+ * custom element, which may be defined later — an Element made before then is
+ * upgraded.
+ */
+const defineKnown = (manifest: {readonly tag: string}): void => {
+  if (OFFICIAL_ELEMENT_TAGS.includes(manifest.tag)) defineManifestElement(manifest);
+};
+
+/**
+ * A component's Element, configured from its module's config. The packages'
+ * Elements are registered first; a host's own tag is created as it is.
+ */
 export function createComponentElement(manifest: ComponentManifest, config: ProjectJsonObject, document: Document = globalThis.document): HTMLElement {
-  defineManifestElement(manifest);
+  defineKnown(manifest);
   const element = document.createElement(manifest.tag);
   for (const [name, value] of Object.entries(manifest.attributes ?? {})) element.setAttribute(name, value);
   configureComponentElement(element, manifest, config);
   const container = manifest.container;
   if (!container) return element;
   // A declaration works inside its owner: the box holds the owner, and the owner holds the declaration.
-  defineManifestElement(container);
+  defineKnown(container);
   const outer = document.createElement(container.tag);
   for (const [name, value] of Object.entries(container.attributes ?? {})) outer.setAttribute(name, value);
   outer.append(element);

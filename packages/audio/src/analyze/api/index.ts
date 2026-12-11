@@ -143,3 +143,6 @@ export {
   type LevelMeterOptions,
   type SpectrumBarsOptions,
 } from "../core/meter-math";
+
+// What an analysis job finds and the messages it sends (DEC-144); `AnalysisJob` is Headless.
+export {ANALYSIS_KINDS, analysisItems, analysisMessage, type AnalysisKind, type AnalysisResult} from "../core";

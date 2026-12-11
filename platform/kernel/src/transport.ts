@@ -606,9 +606,11 @@ export interface TempoChange {
   readonly beatUnit?: number;
 }
 
+/** Where a `TempoMap`'s bar 1 begins and the changes that follow it. */
 export interface TempoMapInit {
   /** The Session position, in seconds, where bar 1 begins. Default 0. */
   readonly anchor?: number;
+  /** The changes of tempo and meter, each at a Session position; none by default. */
   readonly changes?: readonly TempoChange[];
 }
 

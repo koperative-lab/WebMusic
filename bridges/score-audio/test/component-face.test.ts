@@ -6,7 +6,8 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {InletModule, ModuleAudioEnvironment, NestedComponent, OutletModule, PublishedParameter, parseMessage, parseModuleProject,
   type Message} from '@webmusic/kernel/module';
-import {componentPorts, findComponentManifest, mountComponent, projectManifest, type ComponentHandle} from '../src/component';
+import {componentPorts, findComponentManifest, projectManifest} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 import {moduleRecord} from '../../../test-support/module-text';
 

@@ -32,6 +32,7 @@ import {playBufferRegion, sharedBuffersFor} from '@webmusic/audio/play/headless'
 import {createOscillatorSynth, playScoreRegion, type OscillatorSynth} from '@webmusic/score/play/headless';
 import type {Score} from '@webmusic/score';
 
+/** Options of `Arrangement`: where it plays, the sequence it starts with, its outputs, what its regions name and how it schedules. */
 export interface ArrangementOptions {
   /** Where it plays: its Session's position and clock, its AudioContext and its destination. */
   readonly context: ModuleContext;

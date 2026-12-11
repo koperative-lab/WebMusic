@@ -450,6 +450,7 @@ export class Matrix extends ControlModule {
   }
 }
 
+/** Options of `Plot`: how it draws, the ends of what it draws, and the values it starts with. */
 export interface PlotOptions extends GraphModuleOptions {
   /** `line` (default), `bars` or `map` (a strip of cells, darker for more). */
   readonly mode?: 'line' | 'bars' | 'map';

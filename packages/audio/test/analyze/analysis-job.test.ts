@@ -3,7 +3,8 @@
 // a late result.
 import {describe, expect, it} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage, type Message} from '@webmusic/kernel/module';
-import {AnalysisJob, analysisItems, analysisMessage} from '../../src/analyze/headless/job';
+import {AnalysisJob} from '../../src/analyze/headless/job';
+import {analysisItems, analysisMessage} from '../../src/analyze/core/analysis-messages';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
 /** A buffer of clicks: a short burst every half second at 8 kHz. */

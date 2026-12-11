@@ -10287,6 +10287,12 @@ becomes `defineManifestElement(manifest)`; the renamed limits; and code that
 generated pages with the old module URL. Studio, the runner and the Bridge
 tests import from both entries. `@webmusic/bridge/component` now imports in
 Node with no DOM. The [0.5.0 notes](release/0.5.0.md) list each change.
+A manifest names its Element by tag, so a host may add manifests of its
+own: `createComponentElement` registers the packages' Elements and creates
+any other tag as it is, for its host to define — an Element made before its
+definition is upgraded — while `defineManifestElement` still refuses a tag
+the packages do not register (added when the branch was merged into `dev`,
+2026-12-10, for Studio's Pro looks).
 
 **Verification:** the Bridge component suite runs against both entries; the
 architecture check holds `@webmusic/bridge` and `/component` DOM-free and

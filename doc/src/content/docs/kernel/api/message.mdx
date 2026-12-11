@@ -126,6 +126,7 @@ silently; a bang sends what is held.
 | `Choice` | `webmusic.choice`: `control` — `menu`, `tab` or `list` (DEC-114); `items` (at least one), `value`, the index | `index` → `index`, `item` | `value`, `set(index, …)`, `items`; `{items, index}` |
 | `MessageBox` | `webmusic.message-box`: `text`, with `$1`…`$9` and commas between messages | `trigger` (bang sends, any message fills `$n`) → `message` | `text`, `send(values?, time?)`; `{text}` |
 | `ValueList` | `webmusic.value-list`: `count` (8), `min` (0), `max` (1), `float` (true), `values` | `values` → `values` | `values`, `set(values, …)`; `{values, min, max, float}` |
+| `Plot` | `webmusic.plot`: `mode` (`line`, `bars` or `map`), `min`, `max`, `values` | `values` (a list sets, a number adds, `mode …`, `clear`) | A list of numbers drawn (DEC-144), at most `PLOT_MOST` (4096), the oldest leaving first; `values`, `mode`, `set(values)`, `add(value)`; `{values, mode, min, max}`, the ends from the values when none is given. It sends nothing |
 | `Curve` | `webmusic.curve`: `points`, each `[x, y]` or `[x, y, bend]` on the unit square (a rise to the top at the middle and a fall back) | `curve` (a list of `x y bend` for each point sets it; `set` stores silently; a bang sends; `point i x y [bend]`, `bend i amount`, `add x y [bend]`, `remove i`) → `curve`, the points as that list | A curve that is drawn (DEC-105): `points`, `valueAt(x)`, `set(points, …)`; `{points, most}`. The curve itself — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `curveBend`, `sampleCurve`, `curveToList`, `curveFromList`, `DEFAULT_CURVE` and `MAX_CURVE_POINTS` (64) — is in `/module`: points in order of `x` with the first at 0 and the last at 1, two at one place a step, and a `bend` from −1 to 1 for the segment that leaves a point |
 | `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
 
@@ -136,6 +137,11 @@ silently; a bang sends what is held.
 | `ControlSource` | `webmusic.control-source`: `value` (0) | `value` → control output `output` | Drives a `ConstantSourceNode` with `setValueAtTime`, so the output changes on the message's sample; `set(value, time?)`, `value`, `control`. Needs a context |
 | `ControlRamp` | `webmusic.control-ramp`: `value` (0) | `target` (a target, or target and ms pairs; `stop`) → `done`, control output `output` | `ramp(pairs, time?)`, `stop(time?)`, `value`, `control`. Needs a context |
 | `TransportReadout` | `webmusic.transport-readout` | `trigger` → `position` (`bar beat tick`), `tempo`, `seconds`, `playing` | `report(time?)`; silent without a Session's musical time |
+| `Quantizer` | `webmusic.quantize`; `grid` (`beat` by default, `bar` or a note value such as `8n`), `session` | `message` (anything), `grid` (a new grid) → `message`, timed | Passes a message on at the Session's next grid line, with that time (DEC-143); while the Session does not play it passes at once. `landing(time?)` says when one would land; `gridSeconds(grid, tempo?)` and `nextGridLine(segments, time, grid)` are the same steps on their own |
+| `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until the widest window has passed, then is a miss; a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1). A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
+| `KeySource` | `webmusic.key`; `keys` (codes, `KeyD KeyF KeyJ KeyK` by default), `base` (60), `target` (the document by default) | → note output `notes`, `lane` (`<lane> 1` and `<lane> 0`), timed | The computer keyboard as lanes (DEC-143): each key plays a note `base` + its lane with the time it went down on the audio clock; a key typed into a field is the field's. `press(lane, down, time?)` does it from code |
+| `LatencyCheck` | `webmusic.latency`; `clicks` (8), `interval` (0.5 s) | `command` (`start`, `keep`, `reset`), `tap` → `offset` (`offset <ms>`) | A latency check (DEC-143): `start()` plays clicks; each tap is set against the nearest one; after four, the middle of their errors plus the offset in use is sent and kept as the `offset` parameter; `keep()` makes it the device's offset |
+| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid and through loop passes, from the Session's scheduling binding; a pause, seek or tempo change takes back what was scheduled. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each pass. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`) and `playing` (boolean): setting one commands the Session, and each follows it. `play()`, `pause()`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end)` or `loop(null)`, `setTempo(bpm)`, `playing`, `tempo`, `position()` and `phase()` — how far through the beat and the bar, each 0–1. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
 | `GamepadSource` | `webmusic.gamepad`: `index` (0) | `trigger` (bang reports all) → `events`: `button i value`, `axis i value` | Polls every 16 ms while active; `report(all?)` |
 | `HidSource` | `webmusic.hid` | `control` (`open`, `close`) → `reports` (`report id bytes…`), `device` | `open()` asks the browser for a device, from a user gesture; `close()` |
 | `OscSource` | `webmusic.osc-in`: `url`, a `ws://` or `wss://` bridge | → `messages` (`/address args…`), `status` | Connects in `activate()` and reconnects every 2 s; a page cannot open UDP, so the application runs the bridge |
@@ -148,7 +154,7 @@ messages whose selector is an address.
 
 ## Scripts
 
-`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?})`
+`new ScriptModule({inputs?, outputs?, code?, parameters?, createWorker?, print?, buffers?})`
 (`webmusic.script`; 1 to 16 ports each side, `in0`… and `out0`…) runs user code
 in a `ScriptSandbox`. A message at input i calls the script's function named
 by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
@@ -156,6 +162,14 @@ by its selector (`bang`, `msg_int`, `msg_float`, `list`, or any word), else
 sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arrive
 asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
 message and `code` reads its source.
+
+With `buffers` — a `ScriptBuffers` a host lends, as the Bridge's standard
+plugins lend a context's named buffers through `ModuleEnvironment.scriptBuffers`
+— a script reaches named buffers (DEC-144): `await buffers.read(name)` gives
+`{sampleRate, channels}` with each channel an array of samples, or `null`, and
+`await buffers.write(name, sampleRate, channels)` replaces one, each sample kept
+between −1 and 1. Both move copies, at most `SCRIPT_BUFFER_LIMIT` samples
+(2 000 000) at a time; a sandbox is lent no shared memory.
 
 A script declares parameters and sends timed output (DEC-100). `parameters`
 is a list of `PublishedParameterSpec` — a name, a range, a unit, a first
@@ -208,6 +222,36 @@ await sandbox.evaluate('const bpm = await app.tempo(); post("quarter is", 60 / b
 sandbox.terminate();
 ```
 
+### A picture drawn by code
+
+`new Drawing({code?, width?, height?, parameters?, createWorker?, print?})`
+(`webmusic.canvas`, DEC-146) runs an author's drawing in a Worker on an
+`OffscreenCanvas` a page lends it: the page only shows the canvas. Its code
+defines `draw(ctx, frame)`, called once each time the page draws a frame,
+with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
+audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
+beat) and `bpm` from the Session's musical time, with `width`, `height` and
+`params`. A picture shows what is heard: while the Session plays, the
+position and the bar, beat, phase and tempo at it are those leaving the
+speakers, scheduled the output's latency ago as the context's input clock
+reckons it (the device's measured offset included, at most half a second);
+paused, they are where the Session is. It may define `setup(ctx, size)`, `param(name, value)` and message
+handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
+`anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
+are declared as a script's are and read as `params.<name>`.
+
+It is shown by the control of kind `canvas`: its `ModuleControl` has a
+`surface` (`DrawingSurface`) whose `attach(canvas, {width, height, ratio})`
+moves the canvas off the page and returns what gives it back, `frame()`
+sends one frame unless the last is still being drawn, and `resize(size)`
+follows the box. A browser without `OffscreenCanvas` is told so in the
+control's `error`, as a failure of the code is; the page keeps running.
+Members: `code`, `setCode(code)`, `error`, `params`, `width`, `height`;
+`exportOptions()` is `{code, width, height, parameters?}`. `DEFAULT_DRAWING`
+is the code a new one starts with, `DRAWING_PRELUDE` the source its Worker
+runs first. A script's Worker may now be handed transferred objects
+(`ScriptWorkerLike.postMessage(data, transfer?)`).
+
 ## Message modules in a project
 
 `createMessagePlugins(environment?)` returns the restore registration of every
@@ -255,30 +299,43 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `Counter` | class | Counts up by one for each bang and reports when it wraps. |
 | `createMessagePlugins` | function | Project plugins for every message module: the functions, timers and counters, values with a control, control sources, the script module and the device, network and Session sources. |
 | `Curve` | class | A curve of up to 64 points. |
+| `DEFAULT_DRAWING` | constant | The code a new `Drawing` starts with: a disc that shrinks over each beat of the Session. |
+| `DEFAULT_TIMING_WINDOWS` | constant | The windows a judge grades with unless it is given others: 35, 70 and 120 ms. |
 | `Delay` | class | Sends one bang a time after it is triggered; a new trigger replaces the pending one. |
+| `Drawing` | class | A picture drawn by code (`webmusic.canvas`, DEC-146). |
+| `DRAWING_PRELUDE` | constant | The source the drawing's Worker runs first. |
 | `expr` | function | Evaluate an expression of the `compileExpr` language with `inputs` as `$i1`, `$f2`…. |
 | `fromOsc` | function | A message from an OSC packet: the address is the selector. |
 | `functionModule` | function | A module with ports that calls `fn` as messages arrive. |
 | `FunctionModule` | class | The one Headless adapter that gives a message function ports. [Headless page](/kernel/headless/graph-module/) |
 | `GamepadSource` | class | While active, each change of a gamepad's button or axis as `button i value` or `axis i value`. |
 | `Gate` | class | Passes messages to the one output that is open. |
+| `gridSeconds` | function | The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. |
 | `HidSource` | class | A HID device the user chooses: each input report as `report id bytes…`. |
+| `judgeTiming` | function | Grade what was played against what was expected (DEC-143). |
+| `KeySource` | class | The computer keyboard as lanes (DEC-143): each chosen key, pressed, plays a note — pitch `base` plus its lane — and sends `<lane> 1`, and released ends it and sends `<lane> 0`, each with the time it was pressed on the audio clock. |
+| `LatencyCheck` | class | A latency check (DEC-143): `start` plays clicks; a person taps along — `tap`, or any message, with the time of the gesture — and each tap is set against the click nearest it. |
 | `Line` | class | Ramps to a target in steps: one value every `grain` milliseconds, then a bang. |
 | `LoadBang` | class | Sends a bang when it is activated, and again for anything at its input. |
 | `Matrix` | class | A grid of on/off cells. |
 | `MESSAGE_FUNCTIONS` | constant | Every message function, for a host that registers or lists them. |
 | `MessageBox` | class | A message kept as text and sent when triggered. |
 | `Metro` | class | A metronome. |
+| `nextGridLine` | function | The first grid line at or after audio-clock `time` in a stretch of the Session's schedule: its audio-clock time and its Session position. |
 | `numberMessage` | function | A number message of the right type. |
 | `NumberValue` | class | A number within a range, shown as a number box, a slider or a dial. |
 | `OscSink` | class | While active, sends each message named by an address through a bridge as OSC. |
 | `OscSource` | class | While active, each OSC message arriving through a bridge, as a message named by its address. |
 | `pack` | function | A list of `values`, each made the type of its slot; a slot with no value keeps its own. |
 | `Pipe` | class | Sends every value it receives a time later, each on its own. |
+| `Plot` | class | A list of numbers drawn (DEC-144): a level over time, an analysis's bands, a table a script made. |
+| `PLOT_MOST` | constant | The most values a plot keeps. |
 | `print` | function | Write a message as text, as `name: text`, and return that line. |
+| `Quantizer` | class | Pass a message on at the Session's next grid line, with that time (DEC-143): a press becomes a start on the next bar. |
 | `random` | function | A random integer from 0 to `range` − 1, drawn from `next`. |
 | `route` | function | Route a message by its first element: the index of the key it starts with and the rest of the message, or -1 and the message itself. |
 | `scale` | function | Map `value` from the input range onto the output range. |
+| `SCRIPT_BUFFER_LIMIT` | constant | The most samples, all channels together, one read or write may move: about 20 s of stereo at 48 kHz. |
 | `SCRIPT_PRELUDE` | constant | The source the Worker runs first. |
 | `scriptAtom` | function | A script value as an atom: integers stay ints, other numbers floats, strings symbols. |
 | `scriptMessage` | function | Values from `outlet(...)` as a message: one number or symbol, a leading word as selector, else a list; at `time` when one is given. |
@@ -286,8 +343,13 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `ScriptSandbox` | class | One user script on its own thread. |
 | `seededRandom` | function | A repeatable generator of uniform numbers in [0, 1) from a seed (mulberry32). |
 | `select` | function | The index of the first of `matches` that equals `value`, or -1. |
+| `SESSION_CONTROL_TEMPO` | constant | The tempo a `tempo` parameter shows and takes, in quarter notes per minute. |
+| `SessionControl` | class | The Session's transport as a module: commands in, beats, bars and changes out, tempo and playing as parameters. |
+| `sessionPosition` | function | A Session position from message atoms: one number is seconds; two or three whole numbers are bar, beat and tick; a word is `bar.beat[.tick]` or a time value such as `0.5s` or `250ms`. |
 | `SpanValue` | class | Two numbers that are the ends of a part of a range (DEC-109) — the keys or the velocities something answers to — shown as a slider with two handles. |
 | `Switch` | class | Passes the messages of the one input that is open. |
+| `timingGrade` | function | The grade of an error in seconds, or undefined outside the widest window. |
+| `TimingJudge` | class | A judge (DEC-143): expected notes in — as a score's note stream sends them, ahead of when they sound — and played notes in, with the times they were played; for each, a timed result out, `hit <lane> <ms> <grade>`, `miss <lane>` or `extra <lane>`; and `score`, `combo` and `accuracy` as values. |
 | `Toggle` | class | An on/off value: a bang flips it, a number sets it. |
 | `toOsc` | function | An OSC message from a message whose selector is an address. |
 | `TransportReadout` | class | On a bang, the Session's position as `bar beat tick`, its tempo, its seconds and whether it plays. |
@@ -305,6 +367,8 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `CounterOptions` | type | Options of `Counter`: the first value, the last before it wraps, and the value it sends next. |
 | `CurveOptions` | type | Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. |
 | `DelayOptions` | type | Options of `Delay`: the delay in milliseconds. |
+| `DrawingFrame` | type | What `draw` is given each frame, beside `width` and `height` in CSS pixels and `params`. |
+| `DrawingOptions` | type | Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. |
 | `ExprOptions` | type | Options of `expr`: the expression it evaluates over its inlets. |
 | `ExprValue` | type | One result of a compiled expression: its value, whether it is a float, and `invalid` when it was not a finite number. |
 | `FunctionBinding` | type | How a function is placed in a graph: its module type, options and ports. |
@@ -314,6 +378,8 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `FunctionPortSpec` | type | One port of a function module: its ID and the label a host shows. |
 | `GamepadSourceOptions` | type | Options of `GamepadSource`: which gamepad it reads. |
 | `GateOptions` | type | Options of `Gate` and `Switch`: how many outputs or inputs it chooses among, and which one is open. |
+| `KeySourceOptions` | type | Options of `KeySource`: the keys that are lanes, the pitch the first plays and where key presses come from. |
+| `LatencyCheckOptions` | type | Options of `LatencyCheck`: how many clicks it plays and how far apart. |
 | `LineOptions` | type | Options of `Line`: where its ramps start, the milliseconds between their values, and whether it sends floats. |
 | `MatrixOptions` | type | Options of `Matrix`: its columns and rows, and its cells by row. |
 | `MessageBoxOptions` | type | Options of `MessageBox`: the message text, where commas separate messages and `$1`…`$9` take the input's values. |
@@ -322,18 +388,27 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `MetroOptions` | type | Options of `Metro`: the interval, in milliseconds or as a time value that follows the Session's transport, and whether it starts ticking. |
 | `NumberValueOptions` | type | Options of `NumberValue`: the control that shows it, its range and step, and whether it holds floats. |
 | `OscOptions` | type | Options of `OscSource` and `OscSink`: the WebSocket address of the OSC bridge. |
+| `PlotOptions` | type | Options of `Plot`: how it draws, the ends of what it draws, and the values it starts with. |
 | `PrintOptions` | type | Options of `print`: the name each printed line starts with. |
+| `QuantizerOptions` | type | Options of `Quantizer`: the grid it waits for and the Session it reads. |
 | `RandomOptions` | type | Options of `random`: the range of its results, and a seed that makes the series repeat. |
 | `RouteOptions` | type | Options of `route`: the first atoms that each send the rest of a message from their own output. |
 | `ScaleOptions` | type | Options of `scale`: the input and output ranges, the curve's exponent, and whether a graph sends floats for an int. |
+| `ScriptBuffers` | type | Named buffers a script reads and writes (DEC-144), as copies: what a host lends. |
 | `ScriptModuleOptions` | type | Options of `ScriptModule`: how many inputs and outputs it has, and the script's source. |
 | `ScriptSandboxOptions` | type | Options of `ScriptSandbox`: the host functions a script may call, and the global name it calls them by. |
 | `ScriptWorkerLike` | type | The part of a Worker a sandbox uses; injectable for tests. |
 | `SelectOptions` | type | Options of `select`: the values that each send a bang from their own output. |
+| `SessionControlOptions` | type | Options of `SessionControl`: the Session it commands. |
 | `Slot` | type | One element of a packed list: its type, and the value it holds until one arrives. |
 | `SlotOptions` | type | Options of `pack` and `unpack`: the slots, each a type or a type with the value it starts with. |
 | `SlotType` | type | The type of one slot of `pack` or `unpack`: `int`, `float` or `symbol`. |
 | `SpanValueOptions` | type | Options of `SpanValue`: the range either end may take, whether the ends are floats, and where they start. |
+| `TimedHit` | type | What was expected, or played, at a time in a lane. |
+| `TimingGrade` | type | How close a hit was: within the perfect, the great or the good window. |
+| `TimingJudgeOptions` | type | Options of `TimingJudge`: its windows, how a played note finds its expected one, and the Session it counts on. |
+| `TimingResult` | type | What a judge found for one note: a hit with its error and grade, an expected note missed, or a played one nothing expected. |
+| `TimingWindows` | type | A judge's windows (DEC-143), in seconds either side of the expected time. |
 | `ToggleOptions` | type | Options of `Toggle`: whether it starts on. |
 | `TriggerOptions` | type | Options of `trigger`: what each output sends, right to left. |
 | `TriggerOutput` | type | What one trigger output sends: a conversion of the input, or a fixed value. |

@@ -99,10 +99,15 @@ export interface AppInteraction {
   readonly do: readonly AppAction[];
 }
 
+/** A node's own style: CSS properties from the lists below, by name, each with its value as text (DEC-155). */
 export type NodeStyle = Readonly<Record<string, string>>;
+/** The element a text node is written as: a heading of three levels or a paragraph. */
 export type TextLevel = 'h1' | 'h2' | 'h3' | 'p';
+/** Every text level, in order. */
 export const TEXT_LEVELS: readonly TextLevel[] = Object.freeze(['h1', 'h2', 'h3', 'p']);
+/** How a box lays out its children: in a column, in a row, on a grid, or stacked on one another. */
 export type BoxLayout = 'column' | 'row' | 'grid' | 'stack';
+/** Every box layout, in order. */
 export const BOX_LAYOUTS: readonly BoxLayout[] = Object.freeze(['column', 'row', 'grid', 'stack']);
 
 interface NodeBase {
@@ -118,6 +123,7 @@ interface NodeBase {
   /** What a pressable node is called to assistive technology; its text by default. */
   readonly label?: string;
 }
+/** A box of the page: its layout and its children, and, at the first level, a scene. */
 export interface BoxNode extends NodeBase {
   readonly type: 'box';
   readonly name?: string;
@@ -130,7 +136,9 @@ export interface BoxNode extends NodeBase {
   readonly stage?: Readonly<{width: number; height: number}>;
   readonly children: readonly PageNode[];
 }
+/** Text on the page, at a level, with the fields whose sources fill it. */
 export interface TextNode extends NodeBase { readonly type: 'text'; readonly as: TextLevel; readonly text: string; readonly fields?: readonly AppField[] }
+/** An image on the page, from an address or one of the project's image assets. */
 export interface ImageNode extends NodeBase {
   readonly type: 'image';
   /** A web address or a path of the site; empty when the picture is one of the project's assets. */
@@ -146,6 +154,7 @@ export interface ImageNode extends NodeBase {
  * proportion to it, so a canvas or a view can be the page's background.
  */
 export interface ComponentNode extends NodeBase { readonly type: 'component'; readonly module: string; readonly fit?: 'fill' }
+/** Any node of a page. */
 export type PageNode = BoxNode | TextNode | ImageNode | ComponentNode;
 
 /** The page: its root box, its version, whether its first-level boxes are scenes, its interactions and its style sheet. */
@@ -171,14 +180,18 @@ export interface AppPage extends BoxNode {
  */
 export const LAYOUT_PROPERTIES = Object.freeze(['display', 'flex-direction', 'flex-wrap', 'gap', 'padding', 'align-items', 'justify-content', 'align-content',
   'place-items', 'place-content', 'grid-template-columns', 'grid-template-rows', 'grid-template-areas', 'grid-auto-flow']);
+/** How big a node is and how it sits among its siblings (DEC-155). */
 export const SIZE_PROPERTIES = Object.freeze(['width', 'max-width', 'min-width', 'height', 'min-height', 'max-height', 'flex', 'align-self', 'margin', 'aspect-ratio',
   'box-sizing', 'grid-area', 'grid-column', 'grid-row', 'justify-self', 'place-self', 'order']);
 /** Where a node stands (DEC-155): out of the flow, over or under others, turned. A fixed node stays inside the app, which contains it. */
 export const PLACE_PROPERTIES = Object.freeze(['position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index', 'transform', 'transform-origin', 'translate', 'rotate', 'scale']);
+/** What a node looks like: its background, colour, border, shadow, filters, transitions and animations (DEC-155). */
 export const FACE_PROPERTIES = Object.freeze(['background', 'color', 'border', 'border-radius', 'opacity', 'overflow', 'box-shadow',
   'filter', 'backdrop-filter', 'mix-blend-mode', 'transition', 'animation', 'pointer-events', 'cursor']);
+/** How a node's text is set: its font, spacing, alignment and decoration (DEC-155). */
 export const TEXT_PROPERTIES = Object.freeze(['font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform',
   'text-shadow', 'text-decoration', 'white-space']);
+/** How an image fills its node (DEC-155). */
 export const IMAGE_PROPERTIES = Object.freeze(['object-fit', 'object-position']);
 const PROPERTIES = new Set([...LAYOUT_PROPERTIES, ...SIZE_PROPERTIES, ...PLACE_PROPERTIES, ...FACE_PROPERTIES, ...TEXT_PROPERTIES, ...IMAGE_PROPERTIES]);
 const TOKEN = /^--wm-[a-z0-9-]+$/;

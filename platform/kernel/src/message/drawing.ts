@@ -94,6 +94,7 @@ export interface DrawingFrame {
   readonly bpm: number;
 }
 
+/** Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. */
 export interface DrawingOptions extends GraphModuleOptions {
   /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)` and message handlers. */
   readonly code?: string;
@@ -108,6 +109,7 @@ export interface DrawingOptions extends GraphModuleOptions {
   readonly print?: (text: string) => void;
 }
 
+/** The code a new `Drawing` starts with: a disc that shrinks over each beat of the Session. */
 export const DEFAULT_DRAWING = `// Called once a frame: ctx is a 2D context of the canvas, frame has the Session's time.
 function draw(ctx, frame) {
   ctx.clearRect(0, 0, frame.width, frame.height);

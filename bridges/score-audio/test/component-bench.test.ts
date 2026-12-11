@@ -4,7 +4,8 @@
 // boundary it lends, with nothing added to the component.
 import {afterEach, describe, expect, it} from 'vitest';
 import {InletModule, ModuleAudioEnvironment, OutletModule, parseMessage, parseModuleProject} from '@webmusic/kernel/module';
-import {createComponentBench, mountComponent, projectChannelKinds, type BenchOutput, type ComponentHandle} from '../src/component';
+import {createComponentBench, projectChannelKinds, type BenchOutput} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 import {moduleRecord} from '../../../test-support/module-text';
 

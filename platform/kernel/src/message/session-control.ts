@@ -24,6 +24,7 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../m
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 
+/** Options of `SessionControl`: the Session it commands. */
 export interface SessionControlOptions extends GraphModuleOptions {
   /** Borrowed. Defaults to the Session the context lends. */
   readonly session?: ModuleSession;

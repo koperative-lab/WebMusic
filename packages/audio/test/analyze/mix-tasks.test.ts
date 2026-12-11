@@ -8,7 +8,7 @@ import {
   handleAnalyzeRequest,
   prepareResponseForPost,
   type AnalyzeWorkerRequest,
-} from '../../src/analyze/api/worker-protocol';
+} from '../../src/analyze/headless/worker-protocol';
 import {beatFixture, matchTimes} from './beat-fixture';
 
 /**

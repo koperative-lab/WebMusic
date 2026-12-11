@@ -33,6 +33,7 @@ const TEMPO = '\u0000tempo';
 /** The tempos a change is set to, from the card. */
 const TEMPOS = Object.freeze([60, 72, 80, 90, 96, 100, 108, 112, 120, 126, 132, 140, 152, 160, 176, 200]);
 
+/** The events `<arrangement-view>` sends: the sequence after each edit, and what failed. */
 export interface ArrangementViewEventMap {
   /** After every edit, with the sequence now. */
   'webmusic:arrangementchange': CustomEvent<{sequence: Sequence}>;
@@ -133,6 +134,7 @@ function sourceLabel(value: unknown): string {
   return source?.buffer ?? source?.asset ?? source?.score ?? '';
 }
 
+/** `<arrangement-view>` (DEC-145): clip tracks along a Session, with a tempo lane and the project's automation lanes, editing its `Arrangement`. */
 export class ArrangementViewElement extends WebMusicElement {
   static readonly styleContract = ARRANGEMENT_VIEW_STYLE_CONTRACT;
   static get observedAttributes(): string[] { return ['outputs']; }
@@ -756,7 +758,7 @@ export class ArrangementViewElement extends WebMusicElement {
   }
 }
 
-/** Register <arrangement-view> (or a custom tag). Idempotent and SSR-safe. */
+/** Register `<arrangement-view>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineArrangementViewElement(tag = 'arrangement-view'): void {
   if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, ArrangementViewElement);
 }

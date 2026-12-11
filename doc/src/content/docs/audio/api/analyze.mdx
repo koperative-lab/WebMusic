@@ -590,7 +590,7 @@ one chord — has no answer here and reports a confidence near 0.
 [`BeatGrid.positionAt`](/audio/api/#beatgrid--beat--seconds) reads bar, beat
 in the bar and phase at a time; a sixteenth step is
 `Math.floor((beatInBar + phase) * 4)`. For a constant tempo, Kernel's
-[`createTempoGrid` and `tempoGridPosition`](/kernel/api/#tempo-grids-and-the-tempo-clock)
+[`createTempoGrid` and `tempoGridPosition`](/kernel/api/transport/#tempo-grids-and-the-tempo-clock)
 answer the same question from `bpm` and one downbeat, with snapping and grid
 lines. `DownbeatResult` and `DownbeatOptions` are the types.
 
@@ -906,7 +906,9 @@ const peakDbfs = decibelsFromLinear(peak);
 `result`: `tempo <bpm> <confidence> <beats>`, `onsets <count>`,
 `notes <count>`, `key <tonic> <mode> <confidence>` or `loudness <lufs> <peak dB>`, or
 `failed <reason>`; `result` keeps the whole `AnalysisResult` and
-`analysisMessage(result, time?)` writes one. Before that message, `found`
+`analysisMessage(result, time?)` writes one. The kinds, the result and the
+two functions that write its messages are this API's (DEC-172); only the
+job is Headless. Before that message, `found`
 sends each thing the run found as a message of its own, in time order:
 `beat <seconds>` for each beat of a tempo, `onset <seconds> <strength>` for
 each onset, its strength the height of its rise against the largest, 0 to 1

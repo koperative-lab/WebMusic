@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/bridge'
-description: 'The Bridge root: Score and Audio under one Session, timeline conversions, offline rendering, transcription assembly and the standard project plugins; the map of its four entries.'
+description: 'The Bridge root: Score and Audio under one Session, timeline conversions, offline rendering, transcription assembly, the arrangement and the standard project plugins; the map of its five entries.'
 ---
 
 `@webmusic/bridge` is the only package allowed to import both families, and
@@ -13,13 +13,13 @@ draws nothing; decoding, parsing and drawing live in
 
 ## Install
 
-`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component/element`; otherwise it inherits whatever the two families need.
+`npm install @webmusic/bridge` — use an available published version or the local workspace. Its one optional peer is `@webmusic/ui`, needed only by `/component/element` and `/app`; otherwise it inherits whatever the two families need.
 
 ## Entry map
 
 Bridge organizes its entries by concern, as Kernel does (DEC-174): the root
-for Score and Audio together, and the component runtime split into the part
-that is data and the part that is a page.
+for Score and Audio together, the component runtime split into the part
+that is data and the part that is a page, and an app's page (DEC-142).
 
 | Entry | Form | What is there |
 | --- | --- | --- |
@@ -27,10 +27,12 @@ that is data and the part that is a page.
 | — | [Headless](/bridge/headless/) | `createScoreAudioSession` and `registerAudioParticipant`, root exports documented as the composition you construct and dispose. |
 | [`@webmusic/bridge/component`](/bridge/api/component/) | components as data | Manifests of the official components, settings, themes, decorations, style assets, saved scores, devices, plugins and the code an exporter writes. No DOM, no UI Kit. |
 | [`@webmusic/bridge/component/element`](/bridge/api/component/element/) | a component on a page | `mountComponent`, `defineComponentElement`, `createComponentWam`, the Elements the manifests name, controls, compiled rules and skins. Needs `@webmusic/ui`. |
-| [`@webmusic/bridge/component/global`](/bridge/api/component/global/) | browser bundle | Both component entries as the `WebMusicComponent` global, with the five packages inside. A classic script, not a module. |
+| [`@webmusic/bridge/app`](/bridge/api/app/) | an app as a page | `mountApp`, which draws an app's page and runs it over its project, the page read from data, an app's document and the one HTML page it is exported as. Needs `@webmusic/ui`. |
+| [`@webmusic/bridge/component/global`](/bridge/api/component/global/) | browser bundle | Both component entries and `/app` as the `WebMusicComponent` global, with the five packages inside. A classic script, not a module. |
 
-There is no `/headless` or `/auto` subpath: the Bridge ships no Components of
-its own; `/component/element` defines the element a project asks for.
+There is no `/headless` or `/auto` subpath: the Bridge's one Element of its
+own, `<arrangement-view>`, and the packages' Elements a project asks for are
+defined by `/component/element`.
 
 ## Session composition
 
@@ -219,6 +221,44 @@ sample data or install missing code. A saved plugin reference without a matching
 registry entry remains unresolved until an explicit registration and retry.
 See [the complete project example](/bridge/modular-composition/#save-and-edit-a-project).
 
+## The arrangement
+
+`Arrangement` (from `@webmusic/bridge`, DEC-145) is clip tracks along a
+Session: it holds a `SequenceDocument` in seconds whose `clip` tracks hold
+regions, and plays each at the clock time of its place — Audio's
+`playBufferRegion` for a named buffer or an asset's recording, Score's
+`playScoreRegion` for a score — scheduled a second ahead over the Session's
+scheduling segments, so the next pass of a loop starts at the loop's start
+without a gap and a region crossing the loop's end is cut there. A play,
+pause, seek or new loop, and every edit, let go of what was scheduled and
+schedule again; edits never touch a recording or a score.
+
+`new Arrangement({context, sequence?, outputs?, scores?, clips?,
+historyLimit?, lookahead?, onError?, clock?})` takes a borrowed
+`ModuleContext` with a Session; `scores(id)` and `clips(id)` find what a
+region names. With `outputs` 0 (the default) it plays one mix through its
+`output` port on the context's default route; with 1–16 each clip track
+plays from `track<N>`, which reaches only what it is cabled to, the last
+taking the tracks past the count. Members: `document`, `sequence`, `tracks`,
+`musicalTime`, `sounding`, `getPort(name)`, `subscribe(listener)`,
+`addTrack(label?)`, `muteTrack(id, muted)`, `place(track, {source, start,
+duration?, offset?, gain?, fadeIn?, fadeOut?})` — a buffer's or clip's
+length when no duration is given —, `placeBuffer(name, track?, start?)`,
+`move`, `trim`, `split`, `remove`, `undo`, `redo` and `dispose()`.
+
+`<arrangement-view>` (from [`@webmusic/bridge/component/element`](/bridge/api/component/element/)) is the component: a
+toolbar to add a track, place a named buffer, a clip or a score at the
+Session's position, split and remove the selected region, undo, redo and
+snap to the beats; one UI Kit timeline per track over the Session's bars; a
+tempo lane over them whose card sets the tempo at the playhead, and whose
+changes are moved along it; and, in a project, a lane of the project's
+automation for each parameter chosen from its card. Its `module` is its
+`Arrangement`; `sequence` starts it from a saved one; `score`, `scores` and
+`clips` give what regions name; it sends `webmusic:arrangementchange` after
+each edit. Inside a module scope it plays in that scope's Session; alone, in
+one of its own. In a graph it is `arrange` (`outputs` its argument), which
+saves its sequence with its box and plays its asset's score as `score`.
+
 ## API Reference
 
 Every value the root exports, then every type with the first sentence of its documentation.
@@ -227,21 +267,24 @@ Every value the root exports, then every type with the first sentence of its doc
 
 | Export | Kind | Use it for |
 | --- | --- | --- |
-| `createScoreAudioSession` | function | [createScoreAudioSession](/bridge/headless/score-audio-session/) — one Session over a Score engine and an Audio clip. |
-| `registerAudioParticipant` | function | Register a Headless Audio engine with a Session on `clip-seconds`. |
+| `Arrangement` | class | Clip tracks along the Session (DEC-145). |
 | `beatGridFromTimeMap` | function | Sample a score's exact tempo map onto an audio `BeatGrid`. |
-| `timeMapFromBeatGrid` | function | Carry a detected beat grid into a score `TimeMap`. |
-| `renderScoreToClip` | function | Render a score offline into an `AudioClip`. |
-| `scoreFromTranscription` | function | Assemble transcribed note events into a `Score`. |
+| `createScoreAudioSession` | function | [createScoreAudioSession](/bridge/headless/score-audio-session/) — one Session over a Score engine and an Audio clip. |
 | `createWebMusicProjectPlugins` | function | The standard set for Kernel project restore: the Bridge's Score, Audio, Rack, bus, effect and Session-LFO factories with the module types Kernel, Score and Audio register. |
 | `DEFAULT_MAX_MAPPED_BEATS` | constant | The beat ceiling `beatGridFromTimeMap` will not exceed. |
 | `DEFAULT_MAX_TRANSCRIPTION_MEASURES` | constant | Measure ceiling for one assembly. |
 | `DEFAULT_MAX_TRANSCRIPTION_NOTES` | constant | Note ceiling for one assembly. |
+| `registerAudioParticipant` | function | Register a Headless Audio engine with a Session on `clip-seconds`. |
+| `renderScoreToClip` | function | Render a score offline into an `AudioClip`. |
+| `scoreFromTranscription` | function | Assemble transcribed note events into a `Score`. |
+| `timeMapFromBeatGrid` | function | Carry a detected beat grid into a score `TimeMap`. |
 
 ### Types
 
 | Type | Kind | What it is |
 | --- | --- | --- |
+| `ArrangementOptions` | type | Options of `Arrangement`: where it plays, the sequence it starts with, its outputs, what its regions name and how it schedules. |
+| `ArrangementPlacement` | type | Where a new region comes from and where it goes. |
 | `AudioParticipantOptions` | type | Options of `registerAudioParticipant`: where the engine's timeline sits against the Session's (`offsetSeconds`, `positionScale`), and the `prepare` the Session awaits before it anchors a start. |
 | `AudioParticipantPlayer` | type | The engine surface a participant adapter needs; `AudioPlayer` and `AudioClipPlayer` both provide it. |
 | `BeatGridFromTimeMapOptions` | type | Options of `beatGridFromTimeMap`: how many quarters to sample, the beats in a quarter, and a cap on the samples. |

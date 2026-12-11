@@ -20,6 +20,7 @@ import {
 } from '@webmusic/kernel/module';
 import {projectManifest} from './manifest';
 
+/** Options of `createComponentBench`: what each channel of the component under trial carries, and the audio context it plays in. */
 export interface ComponentBenchOptions {
   /**
    * What crosses channel `index` of a side, as the component under trial
@@ -33,6 +34,7 @@ export interface ComponentBenchOptions {
 /** What comes out of an outlet: a message or a note, with the time it carries. */
 export type BenchOutput = {readonly kind: 'message'; readonly message: Message} | {readonly kind: 'note'; readonly note: NoteEvent};
 
+/** A bench (DEC-147): the outside of a component, which a person or a test feeds through its inlets and reads at its outlets. */
 export interface ComponentBench {
   /** Lend this to the runtime the component runs in. */
   readonly boundary: ComponentBoundary;

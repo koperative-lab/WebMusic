@@ -229,7 +229,7 @@ downbeat and before the first, bars repeat every `beatsPerBar` beats, which
 defaults to the spacing of the first two downbeats, or 4. Without downbeats,
 bars are counted from the first beat. Before the first downbeat `bar` and
 `beat` are negative. The fields match Kernel's
-[`tempoGridPosition`](/kernel/api/#tempo-grids-and-the-tempo-clock), which
+[`tempoGridPosition`](/kernel/api/transport/#tempo-grids-and-the-tempo-clock), which
 answers the same question for a constant tempo; `beatsPerBar` must be a
 positive integer. A tempo tracker fills `beats` only:
 [`detectDownbeats`](/audio/api/analyze/#downbeats-and-bars) adds the downbeats.

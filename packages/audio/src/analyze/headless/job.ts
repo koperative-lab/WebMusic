@@ -9,23 +9,9 @@
 // ports and the run under way, which a new run, `cancel` or dispose
 // abandons — a result that arrives after is dropped.
 
-import {GraphModule, floatAtom, intAtom, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {GraphModule, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {sharedBuffersFor} from '../../play/headless/buffers';
-import {detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type NoteOnset} from '../core';
-
-/** What a job analyzes. */
-export type AnalysisKind = 'tempo' | 'onsets' | 'notes' | 'key' | 'loudness';
-export const ANALYSIS_KINDS: readonly AnalysisKind[] = Object.freeze(['tempo', 'onsets', 'notes', 'key', 'loudness']);
-
-/** A job's whole result, by kind. */
-export type AnalysisResult =
-  | {readonly kind: 'tempo'; readonly bpm: number; readonly confidence: number; readonly beats: readonly number[]; readonly downbeats?: readonly number[]}
-  /** Each onset's time in seconds and, in the same order, its strength: the height of its rise against the largest, 0 to 1. */
-  | {readonly kind: 'onsets'; readonly onsets: readonly number[]; readonly strengths: readonly number[]}
-  /** The onsets of a pitched recording's notes, each with its strength and the note most likely beginning (`detectNoteOnsets`). */
-  | {readonly kind: 'notes'; readonly notes: readonly NoteOnset[]}
-  | {readonly kind: 'key'; readonly tonic: string; readonly mode: 'major' | 'minor'; readonly confidence: number}
-  | {readonly kind: 'loudness'; readonly integratedLufs: number; readonly truePeakDb: number; readonly rms: number};
+import {ANALYSIS_KINDS, analysisItems, analysisMessage, detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type AnalysisKind, type AnalysisResult} from '../core';
 
 export interface AnalysisJobOptions extends GraphModuleOptions {
   readonly kind?: AnalysisKind;
@@ -33,7 +19,6 @@ export interface AnalysisJobOptions extends GraphModuleOptions {
   readonly buffer?: string;
 }
 
-const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
 /** The channels' mean, sample by sample: one pass a channel, which a long recording needs on the page's thread. */
 function mixDown(channels: readonly Float32Array[]): Float32Array {
@@ -41,30 +26,6 @@ function mixDown(channels: readonly Float32Array[]): Float32Array {
   for (const channel of channels) for (let index = 0; index < mono.length; index++) mono[index]! += channel[index] ?? 0;
   for (let index = 0; index < mono.length; index++) mono[index]! /= channels.length;
   return mono;
-}
-
-/** The message a result is sent as. */
-export function analysisMessage(result: AnalysisResult, time?: number): Message {
-  switch (result.kind) {
-    case 'tempo': return message('tempo', [floatAtom(round(result.bpm)), floatAtom(round(result.confidence)), intAtom(result.beats.length)], time);
-    case 'onsets': return message('onsets', [intAtom(result.onsets.length)], time);
-    case 'notes': return message('notes', [intAtom(result.notes.length)], time);
-    case 'key': return message('key', [symbolAtom(result.tonic), symbolAtom(result.mode), floatAtom(round(result.confidence))], time);
-    case 'loudness': return message('loudness', [floatAtom(round(result.integratedLufs, 1)), floatAtom(round(result.truePeakDb, 1))], time);
-  }
-}
-
-/**
- * What a result found, one message an item, in time order: `beat <seconds>`
- * for each beat of a tempo, `onset <seconds> <strength>` for each onset,
- * `note <seconds> <midi> <strength>` for each note's onset. A key or a
- * loudness is one finding, said by its result alone.
- */
-export function analysisItems(result: AnalysisResult, time?: number): Message[] {
-  if (result.kind === 'tempo') return result.beats.map(beat => message('beat', [floatAtom(round(beat, 3))], time));
-  if (result.kind === 'onsets') return result.onsets.map((onset, index) => message('onset', [floatAtom(round(onset, 3)), floatAtom(round(result.strengths[index] ?? 1))], time));
-  if (result.kind === 'notes') return result.notes.map(note => message('note', [floatAtom(round(note.seconds, 3)), intAtom(note.midi), floatAtom(round(note.strength))], time));
-  return [];
 }
 
 /**

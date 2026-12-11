@@ -5,7 +5,8 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/module';
 import type {ScriptWorkerLike} from '@webmusic/kernel/message';
-import {controlKindOf, controlSize, mountComponent, type ComponentHandle} from '../src/component';
+import {controlKindOf, controlSize} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {FakeAudioContext} from '../../../test-support/web-audio';
 
 const handles: ComponentHandle[] = [];

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {componentSurfaceExemptions, drawsItself, findOwnControls, scoreDrawingOwners, withoutComments} from './component-controls-policy.mjs';
+import {appPageExemptions, componentSurfaceExemptions, controlsToBreakUp, drawsItself, findOwnControls, scoreDrawingOwners, withoutComments} from './component-controls-policy.mjs';
 
 const source = 'packages/score/src/view/render/example.ts';
 const rules = (text, file = source) => findOwnControls(file, text).map((found) => `${found.line}:${found.rule}`);
@@ -90,4 +90,16 @@ test('lists each Score drawing with what it draws', () => {
   }
   // The staff of sounding notes and the grid's keys and ruler are the kit's now.
   assert.equal('packages/score/src/view/render/pitch-staff.ts' in scoreDrawingOwners, false);
+});
+
+test('an app page\'s cases and the debt to break up pass only their own rows', () => {
+  for (const row of [...appPageExemptions, ...controlsToBreakUp]) assert.ok(row.reason.length > 20, row.source);
+  const page = 'bridges/score-audio/src/app/mount.ts';
+  assert.deepEqual(rules("element.setAttribute('role', 'button');", page), []);
+  assert.deepEqual(rules("element.setAttribute('role', 'slider');", page), ['1:widget-role']);
+  const view = 'bridges/score-audio/src/component/arrangement-view.ts';
+  assert.deepEqual(rules("document.createElement('button');", view), []);
+  // The arrangement view gets no pass for a control it does not draw yet.
+  assert.deepEqual(rules("document.createElement('select');", view), ['1:form-control']);
+  assert.deepEqual(rules("document.createElement('button');"), ['1:form-control']);
 });

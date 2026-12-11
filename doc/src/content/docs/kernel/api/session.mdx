@@ -109,6 +109,9 @@ Old lease releases cannot cancel a newer owner.
 change its anchor. Every member's binding shares `authority` identity while
 naming its own local `axis` and affine mapping. The clock is continuous through
 loops; read `positionAt()` for folded position or `segments()` for future passes.
+When a loop is cleared or moved, the clock is put at the folded position, so
+playback continues from where it is heard rather than from the time counted
+through the passes (a once-policy curve then reads that position).
 
 | Member | Contract |
 | --- | --- |

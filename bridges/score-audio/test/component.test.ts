@@ -599,6 +599,21 @@ describe('a component\'s own settings (DEC-085)', () => {
     expect(typed).toEqual({buffer: 'loop', attributes: {type: 'rta'}});
   });
 
+  it('creates a host\'s own tag as it is, for the host to define (DEC-174)', () => {
+    // A manifest a host adds, such as a look of its own, names a tag the packages do not register.
+    const own = {...findComponentManifest('meter')!, name: 'host-look', tag: 'host-look-view', plugin: 'example.host-look'};
+    expect(() => defineManifestElement(own)).toThrow(TypeError);
+    const element = createComponentElement(own, {});
+    expect(element.localName).toBe('host-look-view');
+    expect(customElements.get('host-look-view')).toBeUndefined();
+    // Defined later, the Element made before then is upgraded.
+    class HostLook extends HTMLElement { readonly upgraded = true; }
+    document.body.append(element);
+    customElements.define('host-look-view', HostLook);
+    expect((element as HTMLElement & {upgraded?: boolean}).upgraded).toBe(true);
+    element.remove();
+  });
+
   it('applies settings to the Element over the manifest\'s own attributes, and gives them back', () => {
     const element = createComponentElement(roll, {attributes: {'note-height': '10', 'min-pitch': '48'}, style: {'--wm-score-grid-max-height': '20rem'}});
     expect([element.getAttribute('note-height'), element.getAttribute('min-pitch'), element.getAttribute('height')]).toEqual(['10', '48', '176']);

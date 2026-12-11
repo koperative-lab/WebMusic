@@ -8,7 +8,9 @@
 
 import {parseModuleProject, type ModuleProject} from '@webmusic/kernel/module';
 
+/** The schema an app's document names (DEC-146). */
 export const APP_DOCUMENT_SCHEMA = 'webmusic.app-document';
+/** The version of an app's document this reads and writes. */
 export const APP_DOCUMENT_VERSION = 1;
 
 /** One take: a named buffer's samples, as 16-bit WAV bytes in base64. */
@@ -17,6 +19,7 @@ export interface AppDocumentTake {
   readonly wav: string;
 }
 
+/** An app's document (DEC-146): its project as it stands, its page in its layout, and the named buffers recorded or changed in it. */
 export interface AppDocument {
   readonly schema: typeof APP_DOCUMENT_SCHEMA;
   readonly version: typeof APP_DOCUMENT_VERSION;
@@ -62,6 +65,7 @@ export function bytesToBase64(bytes: ArrayBuffer | Uint8Array): string {
   return btoa(text);
 }
 
+/** The bytes base64 text holds; `bytesToBase64` writes them back. */
 export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);

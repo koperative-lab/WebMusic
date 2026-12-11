@@ -36,7 +36,8 @@ export {
   type TransientInput,
   type TransientObservation,
 } from './transient';
-export {ANALYSIS_KINDS, AnalysisJob, analysisItems, analysisMessage, createAnalysisPlugins, type AnalysisJobOptions, type AnalysisKind, type AnalysisResult} from './job';
+// The job that sends them; what it finds and the messages it writes are the API's (DEC-172).
+export {AnalysisJob, createAnalysisPlugins, type AnalysisJobOptions} from './job';
 
 // <audio-meter>'s Headless half (DEC-167). Its arithmetic is the API's (DEC-172).
 export {

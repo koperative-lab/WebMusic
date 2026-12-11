@@ -100,6 +100,9 @@ beat from 1, with `TICKS_PER_QUARTER` = 480 (DEC-077).
 | `secondsAtBarsBeatsTicks(position, tempo, anchor = 0)` | The Session seconds of a position |
 | `formatBarsBeatsTicks(position)` | `bar.beat.tick`, as Max shows it |
 | `nextGridTime(position, interval, anchor = 0)` | The next multiple of `interval` seconds at or after `position` |
+| `TempoMap` · `TempoChange` · `TempoMapInit` | A tempo and meter over the Session's timeline (DEC-143): `new TempoMap(tempo, {anchor, changes})`; `quarterAt(seconds)` and `secondsAtQuarter(quarter)`, `tempoAt(seconds)`, `barsBeatsTicksAt(seconds)` and `secondsAt(position)` through the changes; `nextLine(seconds, grid, inclusive = true)` for `beat`, `bar` or a note value; `simple` when it is one tempo from 0; `toJSON()` its `anchor` and `changes`. Pure |
+| `InputClock` · `inputClockFor(context)` · `InputClockOptions` · `InputClockContext` | When a person did something, on the audio clock (DEC-143): `audioTimeOf(performanceMs)` and `timeOfEvent({timeStamp})` place a gesture against what was heard — through the context's `getOutputTimestamp()`, else its current time less `outputLatency` — less `offset`, the device's latency, between −0.5 and 0.5 s (`setOffset`). `inputClockFor` gives one clock per context, made with the stored offset. The clock borrows its context; `InputClockContext` is the part of an AudioContext it reads (`currentTime`, and where given `getOutputTimestamp()`, `outputLatency`, `baseLatency`), so this DOM-free entry names no DOM type |
+| `readInputOffset(store?)` · `writeInputOffset(seconds, store?)` · `INPUT_OFFSET_KEY` · `InputOffsetStore` | The device's offset as a page keeps it in `localStorage` (`webmusic-input-offset`), or in a store with its `getItem` and `setItem`; `writeInputOffset` throws `RangeError` outside ±0.5 s |
 
 ```ts
 import {barsBeatsTicksAt, createMusicalTempo, formatBarsBeatsTicks, timeValueSeconds} from '@webmusic/kernel/transport';
@@ -143,9 +146,13 @@ Every value and type `@webmusic/kernel/transport` exports, from its barrel, with
 | `DEFAULT_MUSICAL_TEMPO` | constant | 120 beats per minute in 4/4: the tempo a musical-time source starts with when none is given. |
 | `formatBarsBeatsTicks` | function | A bars-beats-ticks position as `bar.beat.tick`, such as `3.2.240`. |
 | `formatTime` | function | Seconds as `m:ss`, as every player strip, readout and editor in both families writes a position or a length (DEC-174, DEC-175). |
+| `INPUT_OFFSET_KEY` | constant | Where a page keeps the device's offset. |
+| `InputClock` | class | Map gesture times to the audio clock of one context. |
+| `inputClockFor` | function | The one input clock of a context, made with the device's stored offset the first time it is asked for. |
 | `MAX_TEMPO_GRID_BEATS_PER_BAR` | constant | Upper bound on beats per bar. |
 | `MAX_TEMPO_GRID_BPM` | constant | Upper bound on a grid tempo; beyond it beat lines are denser than any musical use. |
 | `nextGridTime` | function | The next multiple of `interval` seconds at or after `position`, measured from `anchor`. |
+| `readInputOffset` | function | The device's offset in seconds, as a page stored it; undefined when none was. |
 | `secondsAtBarsBeatsTicks` | function | Seconds at a bars:beats:ticks position. |
 | `snapToTempoGrid` | function | The grid line nearest a position, or the next/previous one. |
 | `TAP_RESET_GAP` | constant | Taps further apart than this many seconds start a new run of taps (DEC-175). |
@@ -158,6 +165,7 @@ Every value and type `@webmusic/kernel/transport` exports, from its barrel, with
 | `tempoGridLines` | function | Positions of the grid lines inside [start, end], with their beat index. |
 | `tempoGridMapping` | function | The grid as a `TimelineMapping` between beats and its position axis. |
 | `tempoGridPosition` | function | Beat, bar and phase at a position. |
+| `TempoMap` | class | A tempo and meter over the Session's timeline. |
 | `TICKS_PER_QUARTER` | constant | Ticks in one quarter note, as in Max. |
 | `tickSeconds` | function | Seconds per tick at a tempo. |
 | `ticksPerBar` | function | Ticks in one bar. |
@@ -165,17 +173,23 @@ Every value and type `@webmusic/kernel/transport` exports, from its barrel, with
 | `timeValueSeconds` | function | The length in seconds of a time value at `tempo`: any musical value of `timeValueTicks`, or `250ms`, `0.5s`, `2hz` (one period) or a plain number of milliseconds. |
 | `timeValueTicks` | function | The length in ticks of a time value: a note value (`1n`, `4n`, `8nd` dotted, `16nt` triplet), `bars.beats.ticks` as a length (`1.0.0` is one bar), or `480 ticks`. |
 | `TransportClock` | class | Affine mapping between an external monotonic reference clock (any number domain — `AudioContext.currentTime`, `performance.now()/1000`, a test counter) and a timeline position. [Headless page](/kernel/headless/transport-clock/) |
+| `writeInputOffset` | function | Keep the device's offset for this page's origin. |
 
 ### Types
 
 | Type | Kind | What it is |
 | --- | --- | --- |
 | `BarsBeatsTicks` | type | A position as bars, beats and ticks, all counted from 1 except ticks (from 0). |
+| `InputClockContext` | type | What the clock reads of an AudioContext: its time and, where it gives them, its output timestamp and latencies. |
+| `InputClockOptions` | type | Options of `InputClock`: the device's measured offset and the performance clock it reads. |
+| `InputOffsetStore` | type | Where a page keeps the device's offset: `localStorage`, or a store like it. |
 | `MusicalTempo` | type | A tempo with its meter: quarter notes a minute, beats in a bar, and the note value of a beat. |
+| `TempoChange` | type | One change, at a Session position in seconds: a new tempo, a new meter, or both. |
 | `TempoGrid` | type | A constant-tempo beat grid on a transport position axis (typically seconds). |
 | `TempoGridInit` | type | What `createTempoGrid` takes: the tempo, where beat one is on the position axis, and the beats in a bar. |
 | `TempoGridPosition` | type | Where a position falls on a `TempoGrid`. |
 | `TempoGridSnapOptions` | type | Options of `snapToTempoGrid`: the grid lines in a beat, and which way to snap. |
+| `TempoMapInit` | type | Where a `TempoMap`'s bar 1 begins and the changes that follow it. |
 | `TimelineMapping` | type | Monotonic non-decreasing map between a musical position axis (quarters, beats — the consumer defines the unit) and media seconds. |
 | `TransportClockReader` | type | Read-only view of a `TransportClock` — what a transport OWNER exposes to consumers (the sync bridge, views) so they can anchor against the clock without being able to re-anchor it. |
 | `TransportClockState` | type | Immutable snapshot of a transport anchor. |

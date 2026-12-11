@@ -145,6 +145,7 @@ export function passesFilter(message: Message | undefined, filter: AppInteractio
   return true;
 }
 
+/** Options of `mountApp`: how its project is mounted, the scene it starts on and whether the address follows it, who does the page's document actions or the store that keeps its document and the name it is kept under, and where errors go. */
 export interface MountAppOptions {
   /** How the app's project is mounted (its assets, audio, plugins); `place` is the app's own. */
   readonly component?: Omit<MountComponentOptions, 'place'>;
@@ -176,6 +177,7 @@ export interface AppExportOptions {
   readonly signal?: AbortSignal;
 }
 
+/** A running app: its mounted component, its page and scene, presses and actions, what a source reads, its project and document saved and loaded, its output as audio, and `destroy`. */
 export interface AppHandle {
   /** The app's project, mounted. */
   readonly component: ComponentHandle;

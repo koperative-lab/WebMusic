@@ -50,6 +50,7 @@ export function nextGridLine(segments: readonly SessionScheduleSegment[], time: 
   return undefined;
 }
 
+/** Options of `Quantizer`: the grid it waits for and the Session it reads. */
 export interface QuantizerOptions extends GraphModuleOptions {
   /** `beat` (default), `bar` or a note value such as `8n`. */
   readonly grid?: string;
@@ -107,11 +108,14 @@ export class Quantizer extends GraphModule {
 
 /** A judge's windows (DEC-143), in seconds either side of the expected time. */
 export interface TimingWindows { readonly perfect: number; readonly great: number; readonly good: number }
+/** The windows a judge grades with unless it is given others: 35, 70 and 120 ms. */
 export const DEFAULT_TIMING_WINDOWS: TimingWindows = Object.freeze({perfect: 0.035, great: 0.07, good: 0.12});
+/** How close a hit was: within the perfect, the great or the good window. */
 export type TimingGrade = 'perfect' | 'great' | 'good';
 
 /** What was expected, or played, at a time in a lane. */
 export interface TimedHit { readonly time: number; readonly lane?: number }
+/** What a judge found for one note: a hit with its error and grade, an expected note missed, or a played one nothing expected. */
 export type TimingResult =
   | {readonly kind: 'hit'; readonly lane: number; readonly expected: number; readonly played: number; readonly error: number; readonly grade: TimingGrade}
   | {readonly kind: 'miss'; readonly lane: number; readonly expected: number}
@@ -152,6 +156,7 @@ export function judgeTiming(expected: readonly TimedHit[], played: readonly Time
 const POINTS: Readonly<Record<TimingGrade, number>> = {perfect: 300, great: 200, good: 100};
 interface Pending { readonly time: number; readonly lane: number; cancel: () => void }
 
+/** Options of `TimingJudge`: its windows, how a played note finds its expected one, and the Session it counts on. */
 export interface TimingJudgeOptions extends GraphModuleOptions {
   /** Window sizes in milliseconds. */
   readonly windows?: Partial<Record<keyof TimingWindows, number>>;
@@ -284,6 +289,7 @@ export class TimingJudge extends GraphModule {
   }
 }
 
+/** Options of `KeySource`: the keys that are lanes, the pitch the first plays and where key presses come from. */
 export interface KeySourceOptions extends GraphModuleOptions {
   /** The keys that are lanes, by their codes (`KeyD`, `Space`, `ArrowLeft`); lane 0 first. Default D F J K. */
   readonly keys?: readonly string[];
@@ -360,6 +366,7 @@ export class KeySource extends GraphModule {
   }
 }
 
+/** Options of `LatencyCheck`: how many clicks it plays and how far apart. */
 export interface LatencyCheckOptions extends GraphModuleOptions {
   /** How many clicks a check plays. Default 8. */
   readonly clicks?: number;

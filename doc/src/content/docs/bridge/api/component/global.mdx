@@ -5,15 +5,17 @@ description: 'Both component entries as one classic browser bundle, the WebMusic
 
 `@webmusic/bridge/component/global` is a classic browser script, not a
 module: `dist/component.global.js` sets `window.WebMusicComponent` to every
-value of [`/component`](/bridge/api/component/) and
-[`/component/element`](/bridge/api/component/element/) together (DEC-095,
-DEC-174), with Kernel, the UI Kit, Score and Audio bundled inside. It
+value of [`/component`](/bridge/api/component/),
+[`/component/element`](/bridge/api/component/element/) and
+[`/app`](/bridge/api/app/) together (DEC-095, DEC-174, DEC-142), with Kernel,
+the UI Kit, Score and Audio bundled inside, so a component or an app exported
+from an editor runs with nothing installed. It
 registers no element until a page calls `defineComponentElement`, so a page
 that carries it installs nothing and loads nothing it does not hold.
 
 ## Entry map
 
-One of the Bridge's four entries; the [package map](/bridge/api/#entry-map)
+One of the Bridge's five entries; the [package map](/bridge/api/#entry-map)
 lists them all. Its export map has `types` and `default` only: the types
 declare the global, and the default is the script.
 
@@ -44,6 +46,6 @@ are not part of a classic bundle; that work runs on the main thread there.
 ## API Reference
 
 This entry exports no module values. `WebMusicComponent` holds every value
-listed in the API Reference of [`/component`](/bridge/api/component/#api-reference)
-and of [`/component/element`](/bridge/api/component/element/#api-reference),
-under the same names.
+listed in the API Reference of [`/component`](/bridge/api/component/#api-reference),
+of [`/component/element`](/bridge/api/component/element/#api-reference) and
+of [`/app`](/bridge/api/app/#api-reference), under the same names.

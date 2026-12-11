@@ -14,6 +14,7 @@
 
 const LIMIT = 0.5;
 
+/** Options of `InputClock`: the device's measured offset and the performance clock it reads. */
 export interface InputClockOptions {
   /** Seconds taken away from every gesture: the device's own latency, measured. Default 0. */
   readonly offset?: number;

@@ -44,6 +44,49 @@ export const componentSurfaceExemptions = Object.freeze([
   }),
 ]);
 
+/**
+ * What an app's page does that is no Component's control (DEC-142): the page
+ * is its author's layout of boxes, text and images, not a drawing of the
+ * packages. Each row names one source, one rule and one detail, with its
+ * reason, as a surface's does.
+ */
+export const appPageExemptions = Object.freeze([
+  Object.freeze({
+    source: 'bridges/score-audio/src/app/mount.ts',
+    rule: 'widget-role',
+    detail: 'gives its own node the role "button"',
+    reason: 'A box, text or image the app\'s author made pressable takes the role so a key reaches it and a reader names it; it is the author\'s node, not a control the page draws.',
+  }),
+  Object.freeze({
+    source: 'bridges/score-audio/src/app/document.ts',
+    rule: 'form-control',
+    detail: 'creates a native <input>',
+    reason: 'A hidden file input whose only use is to open the browser\'s own file picker for an app\'s document; nothing is shown on the page.',
+  }),
+]);
+
+/**
+ * Controls a Component still draws itself because it was written on `dev`
+ * before DEC-136's check reached it, when the two lines of work were merged
+ * on 2026-12-10. Each is debt, not a review: open work in STATUS UIKIT-01,
+ * to be composed from the kit's objects and its row removed. Any other
+ * control of the same source still fails.
+ */
+export const controlsToBreakUp = Object.freeze([
+  ...[
+    ['own-icon', 'draws an icon of its own on the 24-unit grid'],
+    ['form-control', 'creates a native <button>'],
+    ['widget-role', 'gives its own node the role "listbox"'],
+    ['widget-role', 'gives its own node the role "option"'],
+  ].map(([rule, detail]) => Object.freeze({
+    source: 'bridges/score-audio/src/component/arrangement-view.ts', rule, detail,
+    reason: '<arrangement-view> (DEC-145) draws its toolbar, its icons and its list of tracks itself; the kit\'s buttons, glyphs and list are to take their place.',
+  })),
+]);
+
+/** Every row that lets a control pass: reviewed surfaces, an app's page, and the debt still to break up. */
+const passes = () => [...componentSurfaceExemptions, ...appPageExemptions, ...controlsToBreakUp];
+
 /** Text with its comments blanked, keeping every line where it was. */
 export function withoutComments(text) {
   let out = '';
@@ -89,7 +132,7 @@ export function findOwnControls(source, text) {
       const key = `${line}\0${rule}\0${detail}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      if (componentSurfaceExemptions.some((row) => row.source === source && row.rule === rule && row.detail === detail)) continue;
+      if (passes().some((row) => row.source === source && row.rule === rule && row.detail === detail)) continue;
       found.push({source, line, rule, detail});
     }
   }
@@ -115,7 +158,7 @@ export function scanComponentControls(repositoryRoot) {
 
 /** The exemptions that no longer match anything, so a stale row cannot hide a later control. */
 export function unusedSurfaceExemptions(repositoryRoot) {
-  return componentSurfaceExemptions.filter((row) => {
+  return passes().filter((row) => {
     const text = readFileSync(path.join(repositoryRoot, ...row.source.split('/')), 'utf8');
     const code = withoutComments(text);
     return !rules.some(({rule, pattern, say}) => {

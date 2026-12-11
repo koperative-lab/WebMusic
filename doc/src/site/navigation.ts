@@ -84,7 +84,7 @@ const KERNEL_ENTRIES = ['', 'events', 'element', 'worker', 'audio-context', 'pla
   'transport', 'tick', 'session', 'processor', 'processor-worklet', 'message', 'sequence', 'react'] as const;
 
 /** The Bridge's entries by concern; '' is the root. */
-const BRIDGE_ENTRIES = ['', 'component', 'component/element', 'component/global'] as const;
+const BRIDGE_ENTRIES = ['', 'component', 'component/element', 'app', 'component/global'] as const;
 
 /** The published hierarchy. Top-level links are the start section; top-level groups are sections. */
 export const SITE_NAVIGATION: readonly Spec[] = [
