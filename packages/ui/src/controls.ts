@@ -1,3 +1,4 @@
+import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
@@ -173,7 +174,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__pad > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 :where(.wui-control__nodes) { position: absolute; inset: 0; pointer-events: none; }
-:where(.wui-control__pad .wui-control__plot-grid line) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__pad .wui-control__plot-grid line) { stroke: ${LINE}; stroke-opacity: .7; stroke-width: 1; stroke-dasharray: 1 4; vector-effect: non-scaling-stroke; }
 /* A node's reach is a ring, round whatever the pad's proportions, filled as far as the cursor draws on it. */
 :where(.wui-control__node) {
   position: absolute; width: calc(var(--wui-node-reach, .2) * 200cqmin); aspect-ratio: 1; transform: translate(-50%, -50%);
@@ -186,7 +187,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__node[data-near="true"])::after { background: ${INK}; }
 :where(.wui-control__link) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
-:where(.wui-control__cursor line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__cursor line) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 :where(.wui-control--curve, .wui-control--pad, .wui-control--wavetable) { width: 100%; }
 :where(.wui-control__plot) { position: relative; width: 100%; min-width: 8rem; height: calc(${SIZE} * 3); border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; }
 :where(.wui-control__plot[data-drag="any"]) { cursor: crosshair; }
@@ -197,14 +198,15 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__plot-area) { position: absolute; inset: 7px; }
 :where(.wui-control__plot-area > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* The grid is dotted and recedes; the data is the one solid line. */
-:where(.wui-control__plot-grid line, .wui-control__plot-axis) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+/* The grid stays behind what it holds (DEC-177): sparse dots, lighter than the frame. */
+:where(.wui-control__plot-grid line, .wui-control__plot-axis) { stroke: ${LINE}; stroke-opacity: .7; stroke-width: 1; stroke-dasharray: 1 4; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-line) { fill: none; stroke: ${INK}; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-fill) { fill: ${INK}; fill-opacity: .05; stroke: none; }
 :where(.wui-control__plot-ghost) { fill: none; stroke: ${MUTED}; stroke-width: 1; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-live) { fill: none; stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-reach) { fill: ${INK}; fill-opacity: .06; stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-cursor) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
-:where(.wui-control__plot-cross line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-cross line) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-guides line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 /* A handle is a square: open while it rests, filled while it is hovered, focused or dragged. */
 :where(.wui-control__dot) {
@@ -2115,10 +2117,7 @@ export interface CurveOptions extends ControlOptions {
 
 /** How far along a bent segment the level has come at `part` of its length: the curve a bend of −1 to 1 gives. */
 export function curveBend(part: number, bend: number): number {
-  const t = unit(part);
-  if (!bend) return t;
-  const k = 6 * Math.min(1, Math.max(-1, bend));
-  return (Math.exp(k * t) - 1) / (Math.exp(k) - 1);
+  return bendAt(part, bend);
 }
 
 /**

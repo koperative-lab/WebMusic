@@ -31,7 +31,12 @@ say what a host upgrading from `0.4.0` has to know.
   handles that fill when taken; the handle that is taken shows its value in a
   tag beside it, marked `data-value-tag` so `mountTooltips` leaves it; the
   wavetable stands its table in a stack and nodes are round rings.
-  **Added:** `EqOptions.fill`, which fills the host as the envelope's does.
+  **Added:** `EqOptions.fill`, which fills the host as the envelope's does;
+  `EnvelopeState.curve` (`EnvelopeCurve`), which bends the attack, decay and
+  release by a diamond in the middle of each (DEC-178); and
+  `EqBinding.addBand` and `removeBand`, which add a band by a double-click on
+  the plot or Enter and take one out by a double-click on its point or
+  Delete. The plots' grids are sparser and fainter.
   **Removed:** the envelope's and the EQ's readouts — the parts
   `envelope-readout` and `eq-readout`, their `readout` class and part keys
   and `--wm-envelope-text` — and `EqOptions.formatFrequency`; the envelope,

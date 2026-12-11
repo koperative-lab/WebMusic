@@ -147,6 +147,70 @@ describe("mountEnvelope", () => {
     expect(host.querySelector(".area")?.getAttribute("fill")).toBe("none");
   });
 
+  it("bends its timed stages where the binding plays bent stages, by a diamond in the middle of each (DEC-178)", () => {
+    const frames = installFrames();
+    // A binding that plays straight stages only: no diamonds and no bend keys.
+    const plain = document.createElement("div");
+    mountEnvelope(plain, new FakeEnvelope());
+    expect([...plain.querySelectorAll(".wui-envelope__bend")].map((diamond) => diamond.getAttribute("visibility"))).toEqual(["hidden", "hidden", "hidden"]);
+    expect(plain.querySelectorAll("input[data-bend]")).toHaveLength(0);
+    expect(plain.querySelectorAll('input[type="range"]')).toHaveLength(4);
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const binding = new FakeEnvelope();
+    binding.state = {envelope: {attack: 0.5, decay: 0.5, sustain: 0.5, release: 1, curve: {attack: 0, decay: 0, release: 0}}, ranges: {attackMax: 2, decayMax: 2, releaseMax: 2}};
+    mountEnvelope(host, binding);
+    const svg = host.querySelector("svg")!;
+    Object.defineProperty(svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 100, height: 100})});
+    const line = () => host.querySelector(".wui-envelope__curve")!.getAttribute("points")!;
+    const diamond = (stage: string) => host.querySelector<SVGRectElement>(`.wui-envelope__bend[data-bend="${stage}"]`)!;
+    // Straight, each diamond halfway along its stage.
+    expect(line()).toBe("0,100 6.25,0 12.5,50 37.5,50 50,100");
+    expect(["attack", "decay", "release"].map((stage) => [diamond(stage).dataset.cx, diamond(stage).dataset.cy, diamond(stage).getAttribute("visibility")]))
+      .toEqual([["3.125", "50", "visible"], ["9.375", "25", "visible"], ["43.75", "75", "visible"]]);
+
+    // Up bulges the decay up: thirty pixels is half a bend, and the stage stays high longer.
+    pointer(diamond("decay"), "pointerdown", {pointerId: 1, clientX: 9.375, clientY: 25});
+    pointer(svg, "pointermove", {pointerId: 1, clientX: 9.375, clientY: -5});
+    frames.flush();
+    pointer(svg, "pointerup", {pointerId: 1, clientX: 9.375, clientY: -5});
+    expect(binding.changes.at(-1)).toEqual({attack: 0.5, decay: 0.5, sustain: 0.5, release: 1, curve: {attack: 0, decay: 0.5, release: 0}});
+    expect(Number(diamond("decay").dataset.cy)).toBeCloseTo(50 * ((Math.exp(1.5) - 1) / (Math.exp(3) - 1)), 3);
+    expect(line().split(" ")).toHaveLength(2 + 24 + 1 + 1);
+    // Up on the attack bulges it up too: it starts quickly.
+    pointer(diamond("attack"), "pointerdown", {pointerId: 2, clientX: 3.125, clientY: 50});
+    pointer(svg, "pointermove", {pointerId: 2, clientX: 3.125, clientY: 38});
+    frames.flush();
+    pointer(svg, "pointerup", {pointerId: 2, clientX: 3.125, clientY: 38});
+    expect(binding.changes.at(-1)!.curve!.attack).toBeCloseTo(-0.2);
+
+    // A double-click straightens a stage. The press before it captured the pointer, so it reaches the plot, where the diamond is.
+    const at = {x: Number(diamond("decay").dataset.cx), y: Number(diamond("decay").dataset.cy)};
+    svg.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, clientX: at.x + 2, clientY: at.y - 2}));
+    expect(binding.changes.at(-1)!.curve).toEqual({attack: -0.2, decay: 0, release: 0});
+    // On a handle it straightens nothing, however near a diamond is.
+    const before = binding.changes.length;
+    svg.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, clientX: 12.5, clientY: 50}));
+    expect(binding.changes).toHaveLength(before);
+
+    // From the keyboard: a range for each stage's bend, read out in words, its diamond shown as focused.
+    const release = host.querySelector<HTMLInputElement>('input[data-bend="release"]')!;
+    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(7);
+    expect([release.getAttribute("aria-label"), release.getAttribute("aria-valuetext")]).toEqual(["Release curve", "straight"]);
+    release.focus();
+    expect(diamond("release").classList.contains("is-focused")).toBe(true);
+    release.value = "0.4";
+    release.dispatchEvent(new Event("input", {bubbles: true}));
+    expect(binding.changes.at(-1)!.curve!.release).toBe(0.4);
+    expect(release.getAttribute("aria-valuetext")).toBe("slow start, 40%");
+    // A time typed into its own range keeps the bends.
+    range(host, "attack").value = "1";
+    range(host, "attack").dispatchEvent(new Event("input", {bubbles: true}));
+    expect(binding.changes.at(-1)).toMatchObject({attack: 1, curve: {attack: -0.2, decay: 0, release: 0.4}});
+    document.body.replaceChildren();
+  });
+
   it("keeps square handles square across non-uniform SVG resizes", () => {
     let resize!: ResizeObserverCallback;
     const observe = vi.fn();

@@ -4,6 +4,7 @@ import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/d
 import {componentSurfaceCss} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
+import {bendAt} from './internal/bend';
 import {
   createDragFrame,
   keepSvgCirclesRound,
@@ -18,11 +19,24 @@ const envelopePart = partTokens('envelope');
 // resource behind those commands.
 // ============================================================================
 
-/** An envelope's four stages: `attack`, `decay` and `release` in seconds, and `sustain` as a level from 0 to 1. */
+/** An envelope's four stages: `attack`, `decay` and `release` in seconds, `sustain` as a level from 0 to 1, and how the timed stages bend. */
 export interface EnvelopeState {
   attack: number;
   decay: number;
   sustain: number;
+  release: number;
+  /**
+   * How each timed stage bends (DEC-178). A binding that plays bent stages
+   * gives it, and the envelope then draws a diamond in the middle of each to
+   * bend it; without it the stages are straight and have no diamonds.
+   */
+  curve?: EnvelopeCurve;
+}
+
+/** How the attack, decay and release bend, each from −1 to 1: 0 is straight, above 0 the stage starts slowly and ends quickly, below 0 it starts quickly and ends slowly. */
+export interface EnvelopeCurve {
+  attack: number;
+  decay: number;
   release: number;
 }
 
@@ -54,7 +68,7 @@ export interface EnvelopeBinding {
   place?(stage: EnvelopeTimeStage, value: number): number;
   valueAt?(stage: EnvelopeTimeStage, place: number): number;
   /** A stage's value in words, for assistive technology. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. */
-  format?(stage: keyof EnvelopeState, value: number): string | undefined;
+  format?(stage: 'attack' | 'decay' | 'sustain' | 'release', value: number): string | undefined;
 }
 
 /** The stages of an envelope that are a time. */
@@ -69,6 +83,7 @@ export interface EnvelopeClassNames {
   area?: string;
   curve?: string;
   handle?: string;
+  bend?: string;
   inputs?: string;
   input?: string;
 }
@@ -82,6 +97,7 @@ export interface EnvelopeParts {
   area?: string;
   curve?: string;
   handle?: string;
+  bend?: string;
   inputs?: string;
   input?: string;
 }
@@ -122,7 +138,10 @@ type EnvelopeHandleName = "a" | "ds" | "s" | "r";
 const HANDLE_NAMES = ["a", "ds", "s", "r"] as const;
 /** What a press takes hold of: a handle. A press on the held line takes the held level's. */
 type EnvelopeGrip = EnvelopeHandleName;
-type EnvelopeStage = keyof EnvelopeState;
+type EnvelopeStage = 'attack' | 'decay' | 'sustain' | 'release';
+const TIME_STAGES = ["attack", "decay", "release"] as const;
+/** Samples drawn along a bent stage: enough for a smooth line at any size the plot is drawn. */
+const BEND_STEPS = 24;
 
 interface NormalizedSnapshot {
   envelope: EnvelopeState;
@@ -135,6 +154,8 @@ const SEGMENT = 25;
 const HEIGHT = 100;
 /** Half a handle's side on screen, in CSS pixels, whatever the plot's size: a 9 px square (DEC-177). */
 const HANDLE_RADIUS = 4.5;
+/** Half a diamond's side on screen, in CSS pixels: a 7 px square turned on its corner (DEC-178). */
+const BEND_RADIUS = 3.5;
 /** How near a press must be to a handle, or to the held level, to take hold of it: CSS pixels. */
 const GRAB_DISTANCE = 14;
 const DEFAULT_RANGES: EnvelopeRanges = {
@@ -183,7 +204,8 @@ ${componentSurfaceCss('envelope')}
 :where(.wui-envelope__grid, .wui-envelope__divider) {
   stroke: var(--wm-envelope-grid, ${lineFallback});
   stroke-width: 1;
-  stroke-dasharray: 1 3;
+  stroke-opacity: .7;
+  stroke-dasharray: 1 4;
   vector-effect: non-scaling-stroke;
 }
 /* The area under the curve is a breath of ink, not a grey block (DEC-177). */
@@ -207,6 +229,18 @@ ${componentSurfaceCss('envelope')}
 }
 :where(.wui-envelope__handle:hover, .wui-envelope__handle.is-dragging, .wui-envelope__handle.is-focused) { fill: var(--wm-envelope-handle, currentColor); }
 :where(.wui-envelope__handle.is-dragging) { cursor: grabbing; }
+/* A diamond bends its stage (DEC-178): smaller and muted, filled in ink while it is pointed at, dragged or focused. */
+:where(.wui-envelope__bend) {
+  fill: var(--wm-envelope-background, var(--wm-surface, light-dark(#fff, #111)));
+  stroke: var(--wm-foreground-muted, ${neutralColor('muted')});
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+  cursor: ns-resize;
+}
+:where(.wui-envelope__bend:hover, .wui-envelope__bend.is-dragging, .wui-envelope__bend.is-focused) {
+  fill: var(--wm-envelope-handle, currentColor);
+  stroke: var(--wm-envelope-handle, currentColor);
+}
 /* Focus on a hidden range is shown on its handle: filled, and a wider ink edge, not a hue. */
 :where(.wui-envelope__handle.is-focused) {
   stroke: var(--wm-foreground, ${neutralColor('foreground')});
@@ -230,7 +264,7 @@ ${componentSurfaceCss('envelope')}
   opacity: 0;
 }
 :where(.wui-envelope.is-disabled) { opacity: .3; }
-:where(.wui-envelope.is-disabled .wui-envelope__handle) { cursor: default; }
+:where(.wui-envelope.is-disabled :is(.wui-envelope__handle, .wui-envelope__bend)) { cursor: default; }
 @media (forced-colors: active) {
   .wui-envelope { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .wui-envelope__svg { border-color: CanvasText; background: Canvas; }
@@ -240,8 +274,37 @@ ${componentSurfaceCss('envelope')}
   .wui-envelope__handle { fill: ButtonFace; stroke: ButtonText; }
   .wui-envelope__handle:hover, .wui-envelope__handle.is-dragging { fill: ButtonText; }
   .wui-envelope__handle.is-focused { stroke: Highlight; }
+  .wui-envelope__bend { fill: ButtonFace; stroke: ButtonText; }
+  .wui-envelope__bend:hover, .wui-envelope__bend.is-dragging, .wui-envelope__bend.is-focused { fill: ButtonText; }
 }
 `);
+
+function bendOf(value: unknown): number {
+  return Math.min(1, Math.max(-1, finite(value, 0)));
+}
+
+/** A stage from `from` to `to`, bent by `bend`, as the points after `from`. */
+function stageLine(from: [number, number], to: [number, number], bend: number): [number, number][] {
+  if (!bend) return [to];
+  return Array.from({length: BEND_STEPS}, (_, index) => {
+    const part = (index + 1) / BEND_STEPS;
+    return [from[0] + (to[0] - from[0]) * part, from[1] + (to[1] - from[1]) * bendAt(part, bend)];
+  });
+}
+
+/** The middle of a stage, where its diamond is, and whether the stage is long and tall enough to be bent there. */
+function stageMiddle(from: [number, number], to: [number, number], bend: number): {at: [number, number]; open: boolean} {
+  return {
+    at: [(from[0] + to[0]) / 2, from[1] + (to[1] - from[1]) * bendAt(0.5, bend)],
+    open: Math.abs(to[0] - from[0]) >= 3 && Math.abs(to[1] - from[1]) >= 3,
+  };
+}
+
+/** A bend in words: which way it leans and how far. */
+function bendText(bend: number): string {
+  if (!bend) return "straight";
+  return `${bend > 0 ? "slow start" : "fast start"}, ${Math.round(Math.abs(bend) * 100)}%`;
+}
 
 function positive(value: unknown, fallback: number): number {
   const number = finite(value, fallback);
@@ -257,6 +320,11 @@ function normalizeSnapshot(snapshot: EnvelopeSnapshot): NormalizedSnapshot {
       decay: finite(sourceEnvelope?.decay, 0),
       sustain: finite(sourceEnvelope?.sustain, 0),
       release: finite(sourceEnvelope?.release, 0),
+      ...(sourceEnvelope?.curve && typeof sourceEnvelope.curve === "object" ? {curve: {
+        attack: bendOf(sourceEnvelope.curve.attack),
+        decay: bendOf(sourceEnvelope.curve.decay),
+        release: bendOf(sourceEnvelope.curve.release),
+      }} : {}),
     },
     ranges: {
       attackMax: positive(sourceRanges?.attackMax, DEFAULT_RANGES.attackMax),
@@ -375,6 +443,25 @@ export function mountEnvelope(
   setParts(curve, envelopePart('curve'), options.parts?.curve);
   svg.append(curve);
 
+  // A diamond in the middle of each timed stage bends it, where the binding plays bent stages (DEC-178).
+  const bends = new Map<EnvelopeTimeStage, SVGRectElement>();
+  for (const stage of TIME_STAGES) {
+    const diamond = createSvgElement(document, "rect");
+    diamond.classList.add("wui-envelope__bend");
+    diamond.dataset.bend = stage;
+    diamond.setAttribute("data-diamond", "");
+    // A diamond is smaller than a handle: a bend is the finer adjustment.
+    diamond.setAttribute("data-radius", String(BEND_RADIUS));
+    diamond.setAttribute("width", "4");
+    diamond.setAttribute("height", "4");
+    diamond.setAttribute("aria-hidden", "true");
+    diamond.setAttribute("visibility", "hidden");
+    addClassNames(diamond, options.classNames?.bend);
+    setParts(diamond, envelopePart('bend'), options.parts?.bend);
+    bends.set(stage, diamond);
+    svg.append(diamond);
+  }
+
   // A handle is a square, open at rest and filled while it is taken (DEC-177).
   const handles = new Map<EnvelopeHandleName, SVGRectElement>();
   for (const name of HANDLE_NAMES) {
@@ -406,6 +493,21 @@ export function mountEnvelope(
     inputByStage.set(stage, input);
     inputs.append(input);
   }
+  // How each timed stage bends, from the keyboard: in the editor only while the binding plays bent stages.
+  const bendInputs = new Map<EnvelopeTimeStage, HTMLInputElement>();
+  for (const stage of TIME_STAGES) {
+    const input = document.createElement("input");
+    input.type = "range";
+    input.className = "wui-envelope__input";
+    input.dataset.bend = stage;
+    input.min = "-1";
+    input.max = "1";
+    input.step = "0.05";
+    input.setAttribute("aria-label", `${stageLabel(stage)} curve`);
+    addClassNames(input, options.classNames?.input);
+    setParts(input, envelopePart('input'), options.parts?.input);
+    bendInputs.set(stage, input);
+  }
   root.append(svg, inputs);
 
   let destroyed = false;
@@ -414,6 +516,8 @@ export function mountEnvelope(
   let pointerId: number | null = null;
   let unsubscribe: (() => void) | undefined;
   let roundHandles: RoundSvgCirclesHandle | undefined;
+  /** A diamond being dragged: its stage, where the press was in the plot, and the bend it had. */
+  let bending: {stage: EnvelopeTimeStage; y: number; from: number} | null = null;
   let commandRevision = 0;
   const cleanups: Array<() => void> = [];
   const isCurrent = (): boolean =>
@@ -453,9 +557,40 @@ export function mountEnvelope(
     if (!isCurrent()) return;
     current = snapshot;
     const points = envelopePoints(snapshot.envelope, (stage, value) => placeOf(snapshot.ranges, stage, value));
-    const line = `0,${HEIGHT} ${points.a[0]},${points.a[1]} ${points.ds[0]},${points.ds[1]} ${points.ds[0] + SEGMENT},${points.ds[1]} ${points.r[0]},${points.r[1]}`;
+    const bent = snapshot.envelope.curve;
+    const start: [number, number] = [0, HEIGHT];
+    // Each timed stage from where it starts to where it ends, bent as the binding says.
+    const stages: Record<EnvelopeTimeStage, [[number, number], [number, number]]> = {
+      attack: [start, points.a],
+      decay: [points.a, points.ds],
+      release: [points.s, points.r],
+    };
+    const path: [number, number][] = [
+      start,
+      ...stageLine(start, points.a, bent?.attack ?? 0),
+      ...stageLine(points.a, points.ds, bent?.decay ?? 0),
+      points.s,
+      ...stageLine(points.s, points.r, bent?.release ?? 0),
+    ];
+    const line = path.map(([x, y]) => `${Math.round(x * 1000) / 1000},${Math.round(y * 1000) / 1000}`).join(" ");
     curve.setAttribute("points", line);
-    area.setAttribute("points", `0,100 ${line} ${points.r[0]},100`);
+    area.setAttribute("points", `${line} ${points.r[0]},100`);
+    for (const stage of TIME_STAGES) {
+      const diamond = bends.get(stage)!, input = bendInputs.get(stage)!;
+      const [from, to] = stages[stage];
+      const middle = stageMiddle(from, to, bent?.[stage] ?? 0);
+      diamond.setAttribute("data-cx", String(middle.at[0]));
+      diamond.setAttribute("data-cy", String(middle.at[1]));
+      // A stage too short or too flat to show a bend has no diamond; its key still bends it.
+      diamond.setAttribute("visibility", bent && middle.open ? "visible" : "hidden");
+      // A binding of straight stages has no bend fields at all; one that bends them has all three.
+      if (bent && !input.isConnected) inputs.append(input);
+      else if (!bent && input.parentNode) input.remove();
+      input.disabled = snapshot.disabled;
+      input.value = String(bent?.[stage] ?? 0);
+      input.setAttribute("aria-valuetext", bendText(bent?.[stage] ?? 0));
+    }
+
     for (const name of HANDLE_NAMES) {
       handles.get(name)!.setAttribute("data-cx", String(points[name][0]));
       handles.get(name)!.setAttribute("data-cy", String(points[name][1]));
@@ -522,7 +657,7 @@ export function mountEnvelope(
       }
     };
     try {
-      const pending = binding.setEnvelope({ ...next });
+      const pending = binding.setEnvelope({ ...next, ...(next.curve ? { curve: { ...next.curve } } : {}) });
       void Promise.resolve(pending).then(
         repaintLatestSafely,
         (error: unknown) => {
@@ -577,11 +712,38 @@ export function mountEnvelope(
     return event.clientX >= from && event.clientX <= to && Math.abs(event.clientY - level) <= GRAB_DISTANCE ? "s" : undefined;
   };
 
+  /** The diamond a press that missed every handle is on, or near: a stage whose bend it takes. */
+  const bendNear = (event: PointerEvent, bounds: { left: number; top: number; width: number; height: number }): EnvelopeTimeStage | undefined => {
+    let nearest: EnvelopeTimeStage | undefined, least = GRAB_DISTANCE;
+    for (const [stage, diamond] of bends) {
+      if (diamond.getAttribute("visibility") !== "visible") continue;
+      const x = bounds.left + Number(diamond.getAttribute("data-cx")) / 100 * bounds.width;
+      const y = bounds.top + Number(diamond.getAttribute("data-cy")) / HEIGHT * bounds.height;
+      const distance = Math.hypot(event.clientX - x, event.clientY - y);
+      if (distance < least) { nearest = stage; least = distance; }
+    }
+    return nearest;
+  };
+
   /** The handle a grip is shown on. */
   const handleOf = (grip: EnvelopeGrip): SVGRectElement | undefined => handles.get(grip);
 
+  /** A new bend for a stage, written back as the whole envelope. */
+  const bendStage = (stage: EnvelopeTimeStage, bend: number): void => {
+    if (!current?.envelope.curve) return;
+    commit({...current.envelope, curve: {...current.envelope.curve, [stage]: bendOf(Math.round(bend * 100) / 100)}});
+  };
+
   const applyDrag = ({ x, y }: { x: number; y: number }): void => {
-    if (!isCurrent() || !current || current.disabled || !drag) return;
+    if (!isCurrent() || !current || current.disabled) return;
+    if (bending) {
+      // Up bulges the stage up, as on a drawn curve: early for the rise, late for a fall.
+      const rise = bending.stage === "attack" ? -1 : 1;
+      const pixels = (bending.y - y) / HEIGHT * (dragBounds?.height ?? 100);
+      bendStage(bending.stage, bending.from + rise * pixels / 60);
+      return;
+    }
+    if (!drag) return;
     const next = { ...current.envelope };
     const ranges = current.ranges;
     if (drag === "s") {
@@ -613,7 +775,9 @@ export function mountEnvelope(
     const captured = pointerId;
     pointerId = null;
     handleOf(drag ?? "a")?.classList.remove("is-dragging");
+    if (bending) bends.get(bending.stage)?.classList.remove("is-dragging");
     drag = null;
+    bending = null;
     if (captured !== null) {
       try {
         svg.releasePointerCapture?.(captured);
@@ -627,7 +791,22 @@ export function mountEnvelope(
     if (!isCurrent() || current?.disabled || pointerId !== null) return;
     const bounds = plotBounds();
     const pressed = (event.target as SVGElement).getAttribute?.("data-h");
-    const candidate = pressed === "a" || pressed === "ds" || pressed === "s" || pressed === "r" ? pressed : gripNear(event, bounds);
+    const onBend = (event.target as SVGElement).getAttribute?.("data-bend");
+    const candidate = pressed === "a" || pressed === "ds" || pressed === "s" || pressed === "r" ? pressed : onBend ? undefined : gripNear(event, bounds);
+    const stage = candidate ? undefined : onBend === "attack" || onBend === "decay" || onBend === "release" ? onBend : bendNear(event, bounds);
+    if (stage && current?.envelope.curve) {
+      bending = {stage, y: (event.clientY - bounds.top) / Math.max(1, bounds.height) * HEIGHT, from: current.envelope.curve[stage]};
+      pointerId = event.pointerId;
+      dragBounds = bounds;
+      bends.get(stage)?.classList.add("is-dragging");
+      event.preventDefault();
+      try {
+        svg.setPointerCapture?.(event.pointerId);
+      } catch {
+        // Synthetic pointer events can still exercise the drag contract.
+      }
+      return;
+    }
     if (!candidate) return;
     drag = candidate;
     pointerId = event.pointerId;
@@ -644,7 +823,7 @@ export function mountEnvelope(
     if (
       !isCurrent() ||
       current?.disabled ||
-      !drag ||
+      (!drag && !bending) ||
       pointerId !== event.pointerId ||
       !current
     )
@@ -658,6 +837,31 @@ export function mountEnvelope(
   listen(svg, "lostpointercapture", ((event: PointerEvent) =>
     endDrag(event)) as EventListener);
 
+  // A double-click on a diamond straightens its stage.
+  // Found by where it is: the press before it captured the pointer, so the double-click is the plot's.
+  listen(svg, "dblclick", ((event: MouseEvent) => {
+    if (!isCurrent() || current?.disabled) return;
+    const own = (event.target as SVGElement).getAttribute?.("data-bend");
+    let stage: EnvelopeTimeStage | undefined = own === "attack" || own === "decay" || own === "release" ? own : undefined;
+    if (!stage) {
+      // A diamond the double-click is nearer to than to any handle.
+      const bounds = plotBounds();
+      const near = bendNear(event as PointerEvent, bounds);
+      const distance = (element: SVGRectElement | undefined): number => element
+        ? Math.hypot(event.clientX - (bounds.left + Number(element.getAttribute("data-cx")) / 100 * bounds.width), event.clientY - (bounds.top + Number(element.getAttribute("data-cy")) / HEIGHT * bounds.height))
+        : Infinity;
+      if (near && [...handles.values()].every((square) => distance(square) > distance(bends.get(near)))) stage = near;
+    }
+    if (stage) bendStage(stage, 0);
+  }) as EventListener);
+  for (const [stage, input] of bendInputs) {
+    listen(input, "focus", (() => bends.get(stage)?.classList.add("is-focused")) as EventListener);
+    listen(input, "blur", (() => bends.get(stage)?.classList.remove("is-focused")) as EventListener);
+    listen(input, "input", (() => {
+      if (!isCurrent() || !current || input.disabled) return;
+      bendStage(stage, finite(Number(input.value), 0));
+    }) as EventListener);
+  }
   for (const [stage, input] of inputByStage) {
     listen(input, "focus", (() =>
       handles
@@ -760,7 +964,7 @@ export function mountEnvelope(
     if (!isCurrent()) return handle;
     const nextRoundHandles = keepSvgCirclesRound(
       svg,
-      () => handles.values(),
+      () => [...bends.values(), ...handles.values()],
       {onError: reportAsyncError, radius: HANDLE_RADIUS},
     );
     if (!isCurrent()) {

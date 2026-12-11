@@ -547,6 +547,7 @@ const PRESENTERS: readonly StyleContract[] = [
       part('envelope-area', 'shape', 'The area under the curve'),
       part('envelope-curve', 'shape', 'The envelope\'s line'),
       part('envelope-handle', 'shape', 'A square handle that is dragged, filled while it is pointed at, dragged or focused', ['hover']),
+      part('envelope-bend', 'shape', 'The diamond in the middle of a timed stage that bends it, where the binding plays bent stages', ['hover']),
       part('envelope-inputs', 'box', 'The row of fields'),
       part('envelope-input', 'box', 'A field that takes a value', ['hover', 'focus', 'disabled']),
     ],
@@ -574,7 +575,7 @@ const PRESENTERS: readonly StyleContract[] = [
     parts: [
       part('eq-root', 'box', 'The equalizer', ['disabled']),
       part('eq-svg', 'shape', 'The drawing'),
-      part('eq-grid', 'shape', 'The grid lines: each decade and every 12 dB, the steps between them fainter'),
+      part('eq-grid', 'shape', 'The grid lines: each decade, and 12 dB up and down'),
       part('eq-zero', 'shape', 'The line at zero gain'),
       part('eq-area', 'shape', 'The area between the response and zero gain'),
       part('eq-curve', 'shape', 'The response line'),

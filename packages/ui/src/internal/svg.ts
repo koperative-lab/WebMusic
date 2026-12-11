@@ -40,7 +40,9 @@ export interface RoundSvgCirclesOptions {
  * `circles` is a getter because some presenters rebuild their points as their
  * binding changes. A circle is placed by its `cx` and `cy`; a square handle
  * (DEC-177) is a `rect` placed by its `data-cx` and `data-cy`, and is sized
- * here to `radius` either side of them. Each keeps its native tag, classes,
+ * here to `radius` either side of them; a `rect` marked `data-diamond` is
+ * turned a quarter on its corner (DEC-178). An element's own `data-radius`
+ * takes the place of `radius` for it. Each keeps its native tag, classes,
  * parts and pointer hit target; only presenter-owned geometry and a transform
  * attribute are applied.
  */
@@ -80,8 +82,10 @@ export function keepSvgCirclesRound(
       const cx = Number(circle.getAttribute(square ? 'data-cx' : 'cx'));
       const cy = Number(circle.getAttribute(square ? 'data-cy' : 'cy'));
       if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
-      if (radius !== undefined && unit !== undefined) {
-        const r = Math.round(radius / unit * 1000) / 1000;
+      const own = Number(circle.getAttribute('data-radius'));
+      const size = Number.isFinite(own) && own > 0 ? own : radius;
+      if (size !== undefined && unit !== undefined) {
+        const r = Math.round(size / unit * 1000) / 1000;
         if (square) {
           circle.setAttribute('x', String(Math.round((cx - r) * 1000) / 1000));
           circle.setAttribute('y', String(Math.round((cy - r) * 1000) / 1000));
@@ -91,9 +95,11 @@ export function keepSvgCirclesRound(
       }
       const inverseCx = cx === 0 ? 0 : -cx;
       const inverseCy = cy === 0 ? 0 : -cy;
+      // Turned inside the compensation, so a diamond stays a diamond on screen.
+      const turn = square && circle.hasAttribute('data-diamond') ? ` rotate(45 ${cx} ${cy})` : '';
       circle.setAttribute(
         'transform',
-        `translate(${cx} ${cy}) scale(${compensation} 1) translate(${inverseCx} ${inverseCy})`,
+        `translate(${cx} ${cy}) scale(${compensation} 1) translate(${inverseCx} ${inverseCy})${turn}`,
       );
     }
   };

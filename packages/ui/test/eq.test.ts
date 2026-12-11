@@ -106,9 +106,9 @@ describe("mountEq", () => {
     expect([...handle.element.children].map((node) => node.getAttribute("class"))).toEqual(["wui-eq__svg", "wui-eq__empty", "wui-eq__inputs"]);
     // The response is shaded against 0 dB, not against the floor.
     expect(host.querySelector(".wui-eq__area")?.getAttribute("points")).toBe("0,50 0,50 100,33.333333333333336 100,50");
-    // A dotted log grid: a line at each decade and the steps between, and every 6 dB.
-    expect(host.querySelectorAll(".wui-eq__grid line")).toHaveLength(12);
-    expect(host.querySelectorAll('.wui-eq__grid line:not([data-minor])')).toHaveLength(5);
+    // A sparse dotted log grid: a line at each decade, and 12 dB up and down.
+    expect([...host.querySelectorAll(".wui-eq__grid line")].map((line) => [line.getAttribute("x1"), line.getAttribute("y1")]))
+      .toEqual([["18.82", "0"], ["54.82", "0"], ["90.81", "0"], ["0", "83.33"], ["0", "16.67"]]);
     expect(host.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(host.querySelector("input")?.getAttribute("aria-label")).toBe("Band 1 frequency");
   });
@@ -270,6 +270,63 @@ describe("mountEq", () => {
     expect(binding.writes.at(-1)).toEqual({index: 0, frequency: 735, gain: -0});
     pointer(handle.svg, "pointerup", {pointerId: 1});
     handle.destroy();
+  });
+
+  it("adds a band where the plot is double-clicked or after a band with Enter, and takes one out by a double-click or Delete (DEC-178)", () => {
+    // Without the commands the bands are what it is given.
+    const fixed = mountEq(document.createElement("div"), new FakeEq());
+    expect(fixed.svg.dataset.add).toBe("false");
+    fixed.svg.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, clientX: 50, clientY: 50}));
+    expect(fixed.svg.querySelectorAll(".wui-eq__point")).toHaveLength(2);
+
+    class Editable extends FakeEq {
+      readonly added: Array<{frequency: number; gain: number; q: number}> = [];
+      addBand(band: {frequency: number; gain: number; q: number}): void {
+        this.added.push(band);
+        this.state.bands = [...this.state.bands, band].sort((a, b) => a.frequency - b.frequency);
+        this.subscribers.forEach((notify) => notify());
+      }
+      removeBand(index: number): void {
+        this.state.bands = this.state.bands.filter((_, at) => at !== index);
+        this.subscribers.forEach((notify) => notify());
+      }
+    }
+    const host = document.createElement("div");
+    document.body.append(host);
+    const binding = new Editable();
+    const handle = mountEq(host, binding);
+    Object.defineProperty(handle.svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 100, height: 100})});
+    expect(handle.svg.dataset.add).toBe("true");
+    const frequencies = () => binding.state.bands.map((band) => band.frequency);
+    // The middle of the plot across and a quarter down: 735 Hz, 9 dB up.
+    handle.svg.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, clientX: 50, clientY: 25}));
+    expect(binding.added.at(-1)).toEqual({frequency: 735, gain: 9, q: 1});
+    expect(host.querySelectorAll(".wui-eq__point")).toHaveLength(3);
+    expect(host.querySelectorAll('input[type="range"]')).toHaveLength(6);
+    // A double-click on a point takes its band out. The press before it captured the pointer, so the
+    // double-click reaches the plot: the point is found by where it is, not as the event's target.
+    const added = host.querySelector<SVGRectElement>('.wui-eq__point[data-i="1"]')!;
+    handle.svg.dispatchEvent(new MouseEvent("dblclick", {bubbles: true, clientX: Number(added.dataset.cx) + 3, clientY: Number(added.dataset.cy) + 3}));
+    expect(frequencies()).toEqual([120, 1000]);
+    expect(binding.added).toHaveLength(1);
+
+    // Enter adds a band halfway, by ratio, to the next and moves the focus to it; Delete takes it out again.
+    const first = host.querySelector<HTMLInputElement>('input[data-i="0"][data-axis="frequency"]')!;
+    expect(first.getAttribute("aria-keyshortcuts")).toBe("Enter Delete");
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+    expect(binding.added.at(-1)).toEqual({frequency: 346, gain: 0, q: 0.8});
+    expect(document.activeElement).toBe(host.querySelector('input[data-i="1"][data-axis="frequency"]'));
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", {key: "Delete", bubbles: true, cancelable: true}));
+    expect(frequencies()).toEqual([120, 1000]);
+    expect(document.activeElement).toBe(host.querySelector('input[data-i="0"][data-axis="frequency"]'));
+    // A disabled band stays.
+    binding.state.bands[1]!.disabled = true;
+    handle.update();
+    host.querySelector('.wui-eq__point[data-i="1"]')!.dispatchEvent(new MouseEvent("dblclick", {bubbles: true}));
+    expect(frequencies()).toEqual([120, 1000]);
+    handle.destroy();
+    document.body.replaceChildren();
   });
 
   it("maps dragging to the resized SVG rather than its taller root", () => {

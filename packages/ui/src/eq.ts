@@ -41,6 +41,14 @@ export interface EqBinding {
     band: {frequency: number; gain: number},
   ): Promise<void> | void;
   subscribe?(notify: () => void): () => void;
+  /**
+   * Optional: add a band (DEC-178) — where the plot is double-clicked, or
+   * after the band whose field has focus when Enter is pressed. The binding
+   * places it among its bands. Without it the EQ has the bands it is given.
+   */
+  addBand?(band: {frequency: number; gain: number; q: number}): Promise<void> | void;
+  /** Optional: take a band out (DEC-178) — by a double-click on its point, or Delete on one of its fields. */
+  removeBand?(index: number): Promise<void> | void;
 }
 
 /** Class names of your own for each node an EQ draws, by part, added beside its own. */
@@ -103,6 +111,8 @@ const MAX_FREQUENCY = 18_000;
 const MAX_GAIN = 18;
 /** Half a point's side on screen, in CSS pixels, whatever the plot's size: a 9 px square (DEC-177). */
 const POINT_RADIUS = 4.5;
+/** How near a double-click must be to a point to be on it: CSS pixels. */
+const POINT_REACH = 8;
 
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
@@ -140,10 +150,9 @@ ${componentSurfaceCss('eq')}
 .wui-eq[data-fill='true'] { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .wui-eq[data-fill='true'] > .wui-eq__svg { flex: 1 1 0; min-height: 0; height: auto; padding: ${POINT_RADIUS + 1}px; }
 .wui-eq[data-fill='true'] > .wui-eq__empty { flex: none; }
-:where(.wui-eq__grid) { stroke: var(--wm-eq-grid, ${lineFallback}); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
-/* A decade or 12 dB is a grid line; the steps between are fainter (DEC-177). */
-:where(.wui-eq__grid line[data-minor='true']) { stroke-opacity: .55; }
-:where(.wui-eq__zero) { stroke: var(--wm-eq-zero, var(--wm-foreground-muted, ${neutralColor('muted')})); stroke-width: 1; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
+:where(.wui-eq__svg[data-add='true']) { cursor: crosshair; }
+:where(.wui-eq__grid) { stroke: var(--wm-eq-grid, ${lineFallback}); stroke-opacity: .7; stroke-width: 1; stroke-dasharray: 1 4; vector-effect: non-scaling-stroke; }
+:where(.wui-eq__zero) { stroke: var(--wm-eq-zero, var(--wm-foreground-muted, ${neutralColor('muted')})); stroke-width: 1; stroke-opacity: .4; vector-effect: non-scaling-stroke; }
 /* What the bands add above 0 dB and take below it, as a breath of ink. */
 :where(.wui-eq__area) { fill: var(--wm-eq-fill, color-mix(in srgb, currentColor 8%, transparent)); stroke: none; }
 :where(.wui-eq__curve) { fill: none; stroke: var(--wm-eq-curve, var(--wm-foreground, ${neutralColor('foreground')})); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -233,21 +242,20 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   grid.classList.add("wui-eq__grid");
   addClassNames(grid, options.classNames?.grid);
   setParts(grid, eqPart('grid'), options.parts?.grid);
-  // A log grid, dotted (DEC-177): each decade a line, the steps between them fainter; and gain every 6 dB.
-  const gridLine = (x1: number, y1: number, x2: number, y2: number, minor: boolean): void => {
+  // A sparse log grid, dotted (DEC-177): a line at each decade and at 12 dB up and down, and nothing between.
+  const gridLine = (x1: number, y1: number, x2: number, y2: number): void => {
     const line = document.createElementNS(SVG_NS, "line");
     line.setAttribute("x1", String(Math.round(x1 * 10000) / 100));
     line.setAttribute("y1", String(Math.round(y1 * 10000) / 100));
     line.setAttribute("x2", String(Math.round(x2 * 10000) / 100));
     line.setAttribute("y2", String(Math.round(y2 * 10000) / 100));
-    if (minor) line.setAttribute("data-minor", "true");
     grid.append(line);
   };
-  for (const frequency of [50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000]) {
+  for (const frequency of [100, 1_000, 10_000]) {
     const x = frequencyToX(frequency);
-    gridLine(x, 0, x, 1, !/^1/.test(String(frequency)));
+    gridLine(x, 0, x, 1);
   }
-  for (let gain = -12; gain <= 12; gain += 6) if (gain) gridLine(0, gainToY(gain), 1, gainToY(gain), Math.abs(gain) !== 12);
+  for (const gain of [-12, 12]) gridLine(0, gainToY(gain), 1, gainToY(gain));
   const zero = document.createElementNS(SVG_NS, "line");
   zero.classList.add("wui-eq__zero");
   addClassNames(zero, options.classNames?.zero);
@@ -319,6 +327,8 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       frequency.dataset.i = String(index);
       frequency.dataset.axis = "frequency";
       frequency.setAttribute("aria-label", `Band ${index + 1} frequency`);
+      const keys = [typeof binding.addBand === "function" ? "Enter" : "", typeof binding.removeBand === "function" ? "Delete" : ""].filter(Boolean).join(" ");
+      if (keys) frequency.setAttribute("aria-keyshortcuts", keys);
       addClassNames(frequency, options.classNames?.input);
       setParts(frequency, eqPart('input'), options.parts?.input);
       const gain = frequency.cloneNode() as HTMLInputElement;
@@ -346,6 +356,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const paint = (state: EqState): void => {
     if (points.childElementCount !== state.bands.length) rebuildBands(state);
     root.setAttribute("aria-disabled", String(state.disabled === true));
+    svg.dataset.add = String(typeof binding.addBand === "function" && state.disabled !== true);
     empty.hidden = state.ready === true;
     const response = state.response ?? [];
     const curvePoints = response
@@ -530,6 +541,82 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       // Synthetic pointer.
     }
   };
+  // Bands added and taken out (DEC-178): the binding changes its bands, and the EQ reads them again.
+  const changeBands = (run: () => Promise<void> | void, focusAt?: number): void => {
+    if (!isCurrent() || current.disabled) return;
+    commandRevisions.clear();
+    const refocus = (): void => {
+      if (focusAt === undefined || !isCurrent()) return;
+      const count = current.bands.length;
+      if (!count) return;
+      inputs.querySelector<HTMLInputElement>(`input[data-i="${Math.min(count - 1, Math.max(0, focusAt))}"][data-axis="frequency"]`)?.focus();
+    };
+    let pending: Promise<void> | void;
+    try {
+      pending = run();
+    } catch (error) {
+      update();
+      report(error);
+      return;
+    }
+    update();
+    refocus();
+    void Promise.resolve(pending).then(
+      () => { if (isCurrent()) { update(); refocus(); } },
+      (error: unknown) => { if (isCurrent()) { update(); report(error); } },
+    );
+  };
+  const removable = (index: number): boolean =>
+    typeof binding.removeBand === "function" && Number.isInteger(index) && current.bands[index] !== undefined && current.bands[index]!.disabled !== true;
+  /**
+   * The point a press is on or near, found by where it is: a press on a point
+   * captures the pointer for the drag, so the double-click that follows is
+   * the plot's, not the point's.
+   */
+  const pointNear = (event: MouseEvent): number | undefined => {
+    const bounds = plotBounds();
+    let nearest: number | undefined, least = POINT_REACH;
+    for (const point of points.children) {
+      const x = bounds.left + Number(point.getAttribute("data-cx")) / 100 * bounds.width;
+      const y = bounds.top + Number(point.getAttribute("data-cy")) / 100 * bounds.height;
+      const distance = Math.hypot(event.clientX - x, event.clientY - y);
+      if (distance <= least) { nearest = Number(point.getAttribute("data-i")); least = distance; }
+    }
+    return nearest;
+  };
+  const onDoubleClick = (event: MouseEvent): void => {
+    if (!isCurrent() || current.disabled) return;
+    const rawIndex = (event.target as Element | null)?.getAttribute?.("data-i");
+    const index = rawIndex != null ? Number(rawIndex) : pointNear(event);
+    if (index !== undefined) {
+      if (removable(index)) changeBands(() => binding.removeBand!(index));
+      return;
+    }
+    if (typeof binding.addBand !== "function") return;
+    const {x, y} = coordinates(event as PointerEvent);
+    changeBands(() => binding.addBand!({frequency: Math.round(xToFrequency(x)), gain: Math.round(yToGain(y) * 10) / 10, q: 1}));
+  };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const input = event.target as HTMLInputElement | null;
+    const index = Number(input?.dataset?.i);
+    if (!input || !Number.isInteger(index) || input.disabled) return;
+    if ((event.key === "Delete" || event.key === "Backspace") && removable(index)) {
+      event.preventDefault();
+      changeBands(() => binding.removeBand!(index), index - 1);
+    } else if (event.key === "Enter" && typeof binding.addBand === "function" && current.bands[index]) {
+      event.preventDefault();
+      // Halfway, by ratio, to the next band; past the last, an octave up.
+      const band = current.bands[index]!, next = current.bands[index + 1];
+      const frequency = next ? Math.sqrt(band.frequency * next.frequency) : Math.min(MAX_FREQUENCY, band.frequency * 2);
+      changeBands(() => binding.addBand!({frequency: Math.round(frequency), gain: 0, q: band.q ?? 1}), index + 1);
+    }
+  };
+  svg.addEventListener("dblclick", onDoubleClick);
+  inputs.addEventListener("keydown", onKeyDown);
+  cleanups.push(
+    () => svg.removeEventListener("dblclick", onDoubleClick),
+    () => inputs.removeEventListener("keydown", onKeyDown),
+  );
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
   svg.addEventListener("pointerup", releasePointer);

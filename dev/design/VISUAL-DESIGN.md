@@ -126,7 +126,7 @@ language (DEC-177):
 
 | Element | Drawing |
 | --- | --- |
-| Grid | Dotted hairlines (`1 3`) in the line colour, receding behind the data; a meaningful step, such as a decade of frequency, is a full-strength line and the steps between are fainter |
+| Grid | Sparse dotted hairlines (`1 4`) in the line colour at 70%, only at meaningful steps — quarters, a decade of frequency, 12 dB — so the plot's background never competes with the data; a crosshair through a position is dashed in the line colour, not the muted one |
 | Data | One ink line, 1.5px, round joins, over a shade of 5–8% ink; a reference such as 0 dB is a solid line at reduced strength |
 | Handle | A 9px square: open (surface fill, 1.5px ink edge) at rest, filled with ink while pointed at, dragged or focused; a secondary handle, such as a bend, is a smaller muted diamond |
 | Position | A filled square, larger than a handle, where a value is set by pressing anywhere; a 5px square where something plays |

@@ -169,6 +169,13 @@ A handle is a nine-pixel square on screen whatever the plot's height. A press wi
 pixels of a handle takes hold of it, and a press on the held line between its two handles takes
 the held level's.
 
+A binding that plays bent stages gives `envelope.curve` (DEC-178): how the attack, decay and
+release each bend, from −1 to 1. The envelope then draws each timed stage bent and a small diamond
+in its middle. Dragging a diamond up bulges its stage up — the attack rises sooner, a fall holds
+longer — and down the other way; a double-click straightens it. A stage too short or too flat to
+show a bend hides its diamond. Without `curve` the stages are straight and there are no diamonds;
+every command then carries no `curve`, so a binding that plays straight stages is unchanged.
+
 A binding whose times are not drawn evenly from nothing to the longest gives `place` and
 `valueAt` (DEC-104): where a stage's value sits along its segment on `0…1`, and the value at a
 place. A logarithmic time is then drawn, dragged and stepped by its ratio. With both, the three
@@ -200,6 +207,7 @@ shown below; curve geometry clamps values to each visible range without mutating
 | `envelope.decay` | `number` | Decay seconds; visible geometry clamps to `0…decayMax`. |
 | `envelope.sustain` | `number` | Sustain level clamped to `0…1` for geometry and input. |
 | `envelope.release` | `number` | Release seconds; visible geometry clamps to `0…releaseMax`. |
+| `envelope.curve?` | `EnvelopeCurve` | How `attack`, `decay` and `release` bend, each `−1…1`; `0` is straight. Given by a binding that plays bent stages; every command then carries it back whole. |
 | `ranges` | `EnvelopeRanges` | Required positive range maxima for time-stage scaling. |
 | `ranges.attackMax` | `number` | Attack scale maximum; invalid values become `2`. |
 | `ranges.decayMax` | `number` | Decay scale maximum; invalid values become `2`. |
@@ -238,7 +246,9 @@ shown below; curve geometry clamps values to each visible range without mutating
 
 **Accessibility.** The root is a `role="group"` named by `label`. Four visually clipped native
 ranges are labelled Attack, Decay, Sustain and Release and expose formatted `aria-valuetext`;
-their native keys are the keyboard-equivalent editing path. SVG curve and handles
+their native keys are the keyboard-equivalent editing path. Where the binding gives `curve`, three
+more — Attack curve, Decay curve and Release curve, `−1…1` — bend the stages and read out
+`straight`, `slow start` or `fast start` with how far; without `curve` they are not there. SVG curve and handles
 are `aria-hidden`, so they do not duplicate the ranges. Focus on a range fills its related
 SVG handle and widens its ink edge. Disabled state reaches every native input and drops the root to
 30% opacity; forced-colors rules retain curve, handle and focus contrast.
@@ -277,14 +287,15 @@ together; handle outlines follow the plot background so they stay paired.
 | Filled polygon | `.wui-envelope__area` | `area` |
 | Curve polyline | `.wui-envelope__curve` | `curve` |
 | Each handle (a `rect`) | `.wui-envelope__handle` | `handle` |
+| Each diamond (a `rect` turned on its corner) | `.wui-envelope__bend` | `bend` |
 | Clipped input wrapper | `.wui-envelope__inputs` | `inputs` |
 | Each native range | `.wui-envelope__input` | `input` |
 
-Runtime modifiers are `.is-disabled` on the root and `.is-dragging` / `.is-focused` on handles.
+Runtime modifiers are `.is-disabled` on the root and `.is-dragging` / `.is-focused` on handles and diamonds.
 
 **Parts**
 
-The canonical part tokens are `root`, `svg`, `grid`, `divider`, `area`, `curve`, `handle`,
+The canonical part tokens are `root`, `svg`, `grid`, `divider`, `area`, `curve`, `handle`, `bend`,
 `inputs` and `input`; `EnvelopeParts` adds tokens beside each matching name and de-duplicates them.
 
 </details>
@@ -294,7 +305,8 @@ The canonical part tokens are `root`, `svg`, `grid`, `divider`, `area`, `curve`,
 `mountEq()` renders a logarithmic-frequency response curve, fill, zero line and draggable band
 points. It shows no figures (DEC-177): a page that wants the bands' values reads `snapshot()` and
 draws its own readout. The caller owns filters and response calculation; the presenter paints
-`EqState` and commits only frequency/gain changes through `setBand()`.
+`EqState` and commits frequency/gain changes through `setBand()`, and new and removed bands through
+`addBand()` and `removeBand()` where the binding has them.
 
 [`<score-synth-panel>`](/score/element/play/score-synth-panel/) composes it with its audio graph.
 
@@ -325,6 +337,14 @@ canvas above computes it so a drag stays visible. Latest-command revisions are
 tracked independently per band. See the
 [shared presenter shape](/uikit/api/#the-shared-presenter-shape) for common lifecycle rules.
 
+A binding with `addBand` and `removeBand` (DEC-178) lets bands come and go: a double-click on an
+empty place in the plot adds a band there — its frequency and gain where the pointer is, `q` 1 —
+and a double-click on a point takes its band out. From the keyboard, Enter on a band's field adds
+one halfway, by ratio, to the next band (an octave up past the last) and moves the focus to it,
+and Delete takes the focused band out. The binding places a new band among its own; a `disabled`
+band is not taken out. Without the commands the EQ has the bands it is given, and its plot shows
+no crosshair.
+
 <details class="component-section">
 <summary>API</summary>
 
@@ -353,6 +373,8 @@ tracked independently per band. See the
 | `snapshot()` | `() => EqState` | Required pull port read on mount, notification, command settlement and `update()`. |
 | `setBand(index, band)` | `(number, {frequency: number; gain: number}) => void \| Promise<void>` | Required command for one dragged/edited band; `q` is intentionally not sent. |
 | `subscribe?(notify)` | `(notify: () => void) => () => void` | Optional external-state subscription released on destruction. |
+| `addBand?(band)` | `({frequency: number; gain: number; q: number}) => void \| Promise<void>` | Optional command adding a band where the plot is double-clicked, or after the focused band on Enter. The binding places it among its bands. |
+| `removeBand?(index)` | `(number) => void \| Promise<void>` | Optional command taking a band out by a double-click on its point, or Delete on one of its fields. |
 
 **Options**
 
@@ -379,7 +401,9 @@ tracked independently per band. See the
 **Accessibility.** The root is a named `role="group"` and reflects disabled state through
 `aria-disabled`. Every band has two visually hidden, focusable native ranges: frequency and gain.
 Tab selects a range and the native arrow keys edit it; `aria-valuetext` announces hertz or
-decibels rather than normalized coordinates. Focus fills the corresponding band point. SVG graphics are decorative pointer targets.
+decibels rather than normalized coordinates. Focus fills the corresponding band point. With
+`addBand` or `removeBand` each frequency field names Enter and Delete in `aria-keyshortcuts`.
+SVG graphics are decorative pointer targets.
 The empty message is a live status region.
 
 </details>
@@ -392,9 +416,9 @@ background (including `transparent`), foreground, accent, outer border and corne
 Its own tokens, listed with their fallbacks in the style contract under Styling, take precedence within their roles.
 
 The presenter installs `eqStyle` unless `stylesheet: false`. The SVG fills its container width
-and keeps the height set by `--wm-eq-height`, unless the EQ is mounted with `fill`. Its grid is dotted: a line at each decade from
-100 Hz and at ±12 dB, fainter lines at the steps between and at ±6 dB, and the response is shaded
-against 0 dB. The empty text is a row of its own below the plot, so it adds to the total height
+and keeps the height set by `--wm-eq-height`, unless the EQ is mounted with `fill`. Its grid is
+sparse and faint: a dotted line at 100 Hz, 1 kHz and 10 kHz and at ±12 dB, and the response is
+shaded against 0 dB. The empty text is a row of its own below the plot, so it adds to the total height
 and does not cover the response. Pointer coordinates use the SVG's bounds measured when the press starts.
 Supply the exported stylesheet or your own CSS from the host when opting out.
 
@@ -467,12 +491,13 @@ Every value and type the drawn controls use: their own from `@webmusic/ui/contro
 | `CurveState` | type | What a `CurveBinding`'s `snapshot()` gives to draw: `points`, `most` and `disabled`. |
 | `EnvelopeBinding` | type | Structural presenter port; it owns no DOM or audio resource. |
 | `EnvelopeClassNames` | type | Class names of your own for each node an envelope draws, by part, added beside its own. |
+| `EnvelopeCurve` | type | How the attack, decay and release bend, each from −1 to 1: 0 is straight, above 0 the stage starts slowly and ends quickly, below 0 it starts quickly and ends slowly. |
 | `EnvelopeHandle` | type | What `mountEnvelope` returns: `element`, `update()` and `destroy()`. |
 | `EnvelopeOptions` | type | Options of `mountEnvelope`: `label`, `classNames`, `parts`, `onError()`, `stylesheet` and `fill`. |
 | `EnvelopeParts` | type | Part names of your own for each node an envelope draws, by part, added to its `part` attribute beside the names its style contract declares. |
 | `EnvelopeRanges` | type | How long an envelope's timed stages may be, in seconds: `attackMax`, `decayMax` and `releaseMax`. |
 | `EnvelopeSnapshot` | type | What an `EnvelopeBinding`'s `snapshot()` gives to draw: the `envelope`, its `ranges` and whether it is `disabled`. |
-| `EnvelopeState` | type | An envelope's four stages: `attack`, `decay` and `release` in seconds, and `sustain` as a level from 0 to 1. |
+| `EnvelopeState` | type | An envelope's four stages: `attack`, `decay` and `release` in seconds, `sustain` as a level from 0 to 1, and how the timed stages bend. |
 | `EnvelopeTimeStage` | type | The stages of an envelope that are a time. |
 | `EqBandState` | type | One band of an EQ: its `frequency` in hertz, `gain` in decibels and `q`, and whether it is `disabled`. |
 | `EqBinding` | type | Structural presenter port. |

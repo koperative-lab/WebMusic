@@ -10531,3 +10531,64 @@ and placing, and that the envelope, the EQ and the matrix draw no figures; the s
 suite renders every new part. Looked at in a browser on the Drawn controls
 page; the private runner holds the manual check.
 
+## DEC-178 — The envelope bends its stages, the EQ adds and removes bands, and the plots' grids recede
+
+**Date / status:** 2026-12-11; accepted at the repository owner's request —
+"Envelop应该可以添加弧线，EQ应该可以添加删除点，并且背景太抢眼了" (the envelope
+should take curves, the EQ should add and remove points, and the background
+is too loud). Extends DEC-177 for the envelope and the EQ.
+
+**Problem:** the envelope drew its attack, decay and release as straight
+lines, where an instrument's envelope is usually bent — a quick rise, falls
+that slow as they go — and nothing on it could bend them. The EQ drew only
+the bands it was given; a user could not add a band where the response needed
+one, or take one out. And the plots' dotted grids, dense on the EQ (eight
+frequency lines and four gain lines), drew the eye away from the curve.
+
+**Decision:**
+
+1. `EnvelopeState` gains an optional `curve` — `EnvelopeCurve`, how the
+   attack, decay and release bend, each −1 to 1 with the same shape as the
+   drawn curve's bend (`curveBend`). A binding that plays bent stages gives
+   it; the envelope then draws each timed stage bent and a small muted
+   diamond (`envelope-bend`) in its middle. Up bulges a stage up, down the
+   other way, a double-click straightens it, and three more clipped ranges —
+   Attack curve, Decay curve, Release curve — bend them from the keyboard. Without
+   `curve` nothing changes: straight stages, no diamonds, no bend ranges and
+   no `curve` in a command.
+2. `EqBinding` gains optional `addBand(band)` and `removeBand(index)`. A
+   double-click on an empty place in the plot adds a band there; a
+   double-click on a point takes its band out; Enter on a band's field adds
+   one halfway, by ratio, to the next, and Delete takes the focused band out.
+   The binding places a new band among its own. Without the commands the EQ
+   has the bands it is given.
+3. The grids recede: sparse dots (`1 4`) at 70% of the line colour on every
+   drawn plot, the crosshairs of the pad and the nodes in the line colour,
+   and the EQ's grid at the decades and ±12 dB only.
+4. A double-click after a press is found by where it is, not by its target:
+   the press captured the pointer for a drag, so the double-click reaches
+   the plot.
+
+**Alternatives considered:** a curve per stage as a separate control beside
+the envelope, which splits one picture into two; adding EQ bands from a
+toolbar button, which the plot itself makes unnecessary and VISUAL-DESIGN's
+no-text rule would leave unnamed; removing the grids, which loses the
+reference a drag needs.
+
+**Consequences:** additive for bindings; `keepSvgCirclesRound` also turns a
+`rect` marked `data-diamond` and sizes an element by its own `data-radius`.
+The sound engines that compose the envelope — `<score-synth-panel>` and the
+Bridge envelope module — give no `curve`, so they show no diamonds until they
+play bent stages; the synth panel's EQ, whose bands are its filters, gives no
+`addBand` or `removeBand`.
+
+**Owner:** [`envelope.ts`](../packages/ui/src/envelope.ts),
+[`eq.ts`](../packages/ui/src/eq.ts), the
+[Drawn controls page](../doc/src/content/docs/uikit/drawn.mdx) and
+[Visual design](design/VISUAL-DESIGN.md#drawn-controls).
+
+**Verification:** the UI suite checks the bent stages, their diamonds, drag,
+double-click and keys, and bands added and taken out by pointer and keys,
+including double-clicks that reach the plot; looked at in a browser on the
+Drawn controls page; runner check K28.
+

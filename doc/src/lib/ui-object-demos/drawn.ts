@@ -42,7 +42,8 @@ export function mountDrawnFamily(host: HTMLElement): UiObjectDemoHandle {
     cursor: {x: 0.5, y: 0.5},
     position: 0.25,
     depths: [[0.5, -0.25, 0], [0, 0.75, 0]] as readonly (readonly number[])[],
-    envelope: {attack: 0.08, decay: 0.32, sustain: 0.62, release: 0.9} as EnvelopeState,
+    // Bent as an instrument's envelope often is: a quick rise, then falls that slow as they go.
+    envelope: {attack: 0.5, decay: 0.9, sustain: 0.55, release: 2.4, curve: {attack: -0.3, decay: 0.5, release: 0.5}} as EnvelopeState,
     bands: [
       {frequency: 120, gain: 3.5, q: 0.75},
       {frequency: 1200, gain: -2.5, q: 1.1},
@@ -82,12 +83,15 @@ export function mountDrawnFamily(host: HTMLElement): UiObjectDemoHandle {
   ];
   const envelope = mountEnvelope(body('envelope'), {
     snapshot: () => ({envelope: store.get().envelope, ranges: {attackMax: 2, decayMax: 2, releaseMax: 4}}),
-    setEnvelope: (next) => store.set({envelope: {...next}}),
+    setEnvelope: (next) => store.set({envelope: {...next, ...(next.curve ? {curve: {...next.curve}} : {})}}),
     subscribe,
   }, fill);
   const eq = mountEq(body('eq'), {
     snapshot: () => ({bands: [...store.get().bands], response: eqResponse(store.get().bands), ready: true}),
     setBand: (index, band) => store.set({bands: store.get().bands.map((entry, at) => at === index ? {...entry, ...band} : entry)}),
+    // Bands come and go; they stay in order of frequency.
+    addBand: (band) => store.set({bands: [...store.get().bands, band].sort((a, b) => a.frequency - b.frequency)}),
+    removeBand: (index) => store.set({bands: store.get().bands.filter((_, at) => at !== index)}),
     subscribe,
   }, fill);
   let destroyed = false;

@@ -148,7 +148,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   }),
 
   envelope: () => render((host) => mountEnvelope(host, {
-    snapshot: () => ({envelope: {attack: .1, decay: .1, sustain: .5, release: .2}, ranges: {attackMax: 2, decayMax: 2, releaseMax: 2}}), setEnvelope: noop,
+    snapshot: () => ({envelope: {attack: .1, decay: .1, sustain: .5, release: .2, curve: {attack: -.5, decay: .5, release: .5}}, ranges: {attackMax: 2, decayMax: 2, releaseMax: 2}}), setEnvelope: noop,
   })),
   eq: () => render(
     (host) => mountEq(host, {
