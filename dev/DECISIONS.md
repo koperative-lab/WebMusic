@@ -10399,7 +10399,8 @@ measured in Chromium with a level meter on each AudioContext's output.
 **Date / status:** 2026-12-10; accepted at the repository owner's request —
 "把 uikit、start 和 Agent 页面也对齐" (align the UI Kit, Start and Agent pages
 too), after a review found the UI Kit short of what DEC-174 and DEC-175 gave
-Kernel and Bridge. Applies DEC-110 rule 4.
+Kernel and Bridge. Applies DEC-110 rule 4. The owner confirmed the removal
+in `0.5.0` rather than `0.6.0` on 2026-12-11 ("0.5.0 就删").
 
 **Problem:** DEC-110 deprecated the eighteen entries that drew a component's
 interface, to leave the public entries in the minor release after the last
