@@ -131,15 +131,15 @@ language (DEC-177):
 | Handle | A 9px square: open (surface fill, 1.5px ink edge) at rest, filled with ink while pointed at, dragged or focused; a secondary handle, such as a bend, is a smaller muted diamond |
 | Position | A filled square, larger than a handle, where a value is set by pressing anywhere; a 5px square where something plays |
 | Value | A small ink tag with on-ink mono figures beside the handle that is taken, flipped to stay inside the plot, with dotted guides to the edges where position matters; the handle is marked `data-value-tag` so the site's tooltip leaves it |
-| Readout | Cells in one row, divided by hairlines: a muted key and an ink value, never a sentence that wraps |
+| Figures | None in the envelope, the EQ or the modulation matrix: the picture is the value, and a page that wants the numbers reads the binding and draws its own readout |
 
 - Strokes in a stretched SVG keep their width with
   `vector-effect: non-scaling-stroke`; circles and squares are kept to shape
   on screen, never left as ellipses or oblongs.
 - Many values in one picture, such as a wavetable's frames, are drawn as a
   stack or a series that fades with distance, not overlaid at one strength.
-- Bars in a grid of depths are slim and centred; a zero is a tick, and the
-  figure appears only while its cell is pointed at, focused or dragged.
+- Bars in a grid of depths are slim and centred; a zero is a tick, and a cell
+  pointed at or dragged is raised.
 
 ## Icons
 

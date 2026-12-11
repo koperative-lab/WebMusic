@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {mountEq, type EqBinding, type EqState} from "../src/eq";
+import {eqStyle, mountEq, type EqBinding, type EqState} from "../src/eq";
 
 function pointer(target: Element, type: string, init: Record<string, number>): void {
   const event = new Event(type, {bubbles: true});
@@ -67,10 +67,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Each band's cell in the readout, as its number, frequency and gain. */
-const cells = (host: ParentNode) => [...host.querySelectorAll(".wui-eq__value")].map((cell) =>
-  [".wui-eq__key", ".wui-eq__frequency", ".wui-eq__gain"].map((selector) => cell.querySelector(selector)?.textContent));
-
 describe("mountEq", () => {
   afterEach(() => document.body.replaceChildren());
 
@@ -96,7 +92,7 @@ describe("mountEq", () => {
     const host = document.createElement("div");
     const binding = new FakeEq();
     const handle = mountEq(host, binding, {
-      classNames: {root: "graph", point: "point", readout: "read"},
+      classNames: {root: "graph", point: "point"},
       parts: {root: "control", point: "handle"},
     });
 
@@ -105,9 +101,9 @@ describe("mountEq", () => {
     expect(host.querySelectorAll(".point")).toHaveLength(2);
     expect(host.querySelector(".point")?.getAttribute("part")).toContain("handle");
     expect(host.querySelector(".wui-eq__curve")?.getAttribute("points")).toBe("0,50 100,33.333333333333336");
-    // The readout is a cell for each band: its number, its frequency, and its gain under it (DEC-177).
-    expect(cells(host)).toEqual([["1", "120", "+0.0 dB"], ["2", "1.0k", "+3.0 dB"]]);
-    expect(host.querySelector(".read")?.children).toHaveLength(2);
+    // No figures (DEC-177): the bands' values are said to assistive technology only, and a page draws its own.
+    expect(host.querySelector(".wui-eq__readout")).toBeNull();
+    expect([...handle.element.children].map((node) => node.getAttribute("class"))).toEqual(["wui-eq__svg", "wui-eq__empty", "wui-eq__inputs"]);
     // The response is shaded against 0 dB, not against the floor.
     expect(host.querySelector(".wui-eq__area")?.getAttribute("points")).toBe("0,50 0,50 100,33.333333333333336 100,50");
     // A dotted log grid: a line at each decade and the steps between, and every 6 dB.
@@ -221,7 +217,6 @@ describe("mountEq", () => {
     const frequency = host.querySelector<HTMLInputElement>('input[data-i="1"][data-axis="frequency"]')!;
     const gain = host.querySelector<HTMLInputElement>('input[data-i="1"][data-axis="gain"]')!;
     const point = host.querySelector('.wui-eq__point[data-i="1"]')!;
-    const second = () => host.querySelectorAll<HTMLElement>('.wui-eq__value')[1]!;
     expect(frequency.closest("[hidden]")).toBeNull();
     expect(frequency.getAttribute("aria-valuetext")).toBe("1000 hertz");
     expect(gain.getAttribute("aria-valuetext")).toBe("3.0 decibels");
@@ -229,20 +224,15 @@ describe("mountEq", () => {
     frequency.focus();
     expect(document.activeElement).toBe(frequency);
     expect(point.classList.contains("is-focused")).toBe(true);
-    // The focused band's cell is raised; every band stays in the readout.
-    expect(second().dataset.focused).toBe("true");
-    expect(host.querySelectorAll('.wui-eq__value[data-focused="true"]')).toHaveLength(1);
+    expect(host.querySelectorAll(".is-focused")).toHaveLength(1);
     gain.focus();
     expect(point.classList.contains("is-focused")).toBe(true);
-    expect(second().dataset.focused).toBe("true");
     gain.value = "1";
     gain.dispatchEvent(new Event("input", {bubbles: true}));
     expect(binding.writes.at(-1)).toEqual({index: 1, frequency: 1000, gain: 18});
     expect(gain.getAttribute("aria-valuetext")).toBe("18.0 decibels");
     gain.blur();
     expect(point.classList.contains("is-focused")).toBe(false);
-    expect(second().dataset.focused).toBe("false");
-    expect(cells(host)).toEqual([["1", "120", "+0.0 dB"], ["2", "1.0k", "+18.0 dB"]]);
     handle.destroy();
   });
 
@@ -255,12 +245,34 @@ describe("mountEq", () => {
     binding.state.bands = [{frequency: 400, gain: -2}];
     handle.update();
     expect(host.querySelector(".is-focused")).toBeNull();
-    expect(cells(host)).toEqual([["1", "400", "-2.0 dB"]]);
+    expect(host.querySelector<HTMLInputElement>('input[data-axis="gain"]')!.getAttribute("aria-valuetext")).toBe("-2.0 decibels");
     expect(host.querySelectorAll('input[type="range"]')).toHaveLength(2);
     handle.destroy();
   });
 
-  it("maps dragging to the resized SVG rather than the taller readout container", () => {
+  it("fills a box its host sized, the plot taking the whole box and pointers mapped inside the room it keeps for its points", () => {
+    const frames = installFrames();
+    const host = document.createElement("div");
+    const binding = new FakeEq();
+    const handle = mountEq(host, binding, {fill: true});
+    expect(handle.element.dataset.fill).toBe("true");
+    expect(mountEq(document.createElement("div"), new FakeEq()).element.dataset.fill).toBeUndefined();
+    // What makes it fill is written after the plot's own height, so it is what holds.
+    const at = (text: string) => { const index = eqStyle.indexOf(text); expect(index).toBeGreaterThan(-1); return index; };
+    expect(at(".wui-eq[data-fill='true'] > .wui-eq__svg")).toBeGreaterThan(at(":where(.wui-eq__svg) {"));
+    expect(at(".wui-eq[data-fill='true'])")).toBeGreaterThan(at(":where(.wui-eq) {"));
+    // A plot 100 by 80 inside ten pixels of room: the middle of the room is the middle of the plot.
+    handle.svg.style.padding = "10px";
+    Object.defineProperty(handle.svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 120, height: 100})});
+    pointer(host.querySelector(".wui-eq__point")!, "pointerdown", {pointerId: 1});
+    pointer(handle.svg, "pointermove", {pointerId: 1, clientX: 60, clientY: 50});
+    frames.flush();
+    expect(binding.writes.at(-1)).toEqual({index: 0, frequency: 735, gain: -0});
+    pointer(handle.svg, "pointerup", {pointerId: 1});
+    handle.destroy();
+  });
+
+  it("maps dragging to the resized SVG rather than its taller root", () => {
     const frames = installFrames();
     const host = document.createElement("div");
     const binding = new FakeEq();

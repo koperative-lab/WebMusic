@@ -53,11 +53,6 @@ export interface EqClassNames {
   curve?: string;
   points?: string;
   point?: string;
-  readout?: string;
-  value?: string;
-  key?: string;
-  frequency?: string;
-  gain?: string;
   empty?: string;
   input?: string;
 }
@@ -65,16 +60,21 @@ export interface EqClassNames {
 /** Part names of your own for each node an EQ draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export type EqParts = EqClassNames;
 
-/** Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `formatFrequency()`, `onError()` and `stylesheet`. */
+/** Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `onError()`, `stylesheet` and `fill`. */
 export interface EqOptions {
   label?: string;
   emptyLabel?: string;
   classNames?: EqClassNames;
   parts?: EqParts;
-  formatFrequency?: (frequency: number) => string;
   onError?: (error: unknown) => void;
   /** Install the exported stylesheet into the host. Defaults to true. */
   stylesheet?: boolean;
+  /**
+   * Fill the host instead of keeping the EQ's own height, as the envelope
+   * does (DEC-104): the plot takes the whole box, or what the empty message
+   * leaves, so the host must have a height of its own.
+   */
+  fill?: boolean;
 }
 
 /** What a mounted EQ gives back: its `element` and `svg`, `update()` and `destroy()`. */
@@ -101,6 +101,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_FREQUENCY = 30;
 const MAX_FREQUENCY = 18_000;
 const MAX_GAIN = 18;
+/** Half a point's side on screen, in CSS pixels, whatever the plot's size: a 9 px square (DEC-177). */
+const POINT_RADIUS = 4.5;
 
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
@@ -119,8 +121,9 @@ ${componentSurfaceCss('eq')}
   color: var(--wm-eq-text, var(--wm-foreground-muted, ${neutralColor('muted')}));
   user-select: none;
 }
-/* The plot shares the component surface; a hairline under it separates the
-   readout. A theme inverts it through --wm-eq-background and the ink tokens. */
+/* The plot shares the component surface, with a hairline under it. It shows no
+   figures (DEC-177): a page that wants the bands' values reads the binding and
+   draws its own. A theme inverts it through --wm-eq-background and the ink tokens. */
 :where(.wui-eq__svg) {
   display: block;
   width: 100%;
@@ -132,6 +135,11 @@ ${componentSurfaceCss('eq')}
   border-radius: var(--wm-eq-radius, var(--wm-control-radius, 0));
   background: var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)));
 }
+/* In a box its host sized the plot takes the whole box: no frame of its own, and room kept inside the plot
+   for the points at its edges, so a point is whole whatever is round the box. */
+.wui-eq[data-fill='true'] { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
+.wui-eq[data-fill='true'] > .wui-eq__svg { flex: 1 1 0; min-height: 0; height: auto; padding: ${POINT_RADIUS + 1}px; }
+.wui-eq[data-fill='true'] > .wui-eq__empty { flex: none; }
 :where(.wui-eq__grid) { stroke: var(--wm-eq-grid, ${lineFallback}); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
 /* A decade or 12 dB is a grid line; the steps between are fainter (DEC-177). */
 :where(.wui-eq__grid line[data-minor='true']) { stroke-opacity: .55; }
@@ -144,18 +152,6 @@ ${componentSurfaceCss('eq')}
 :where(.wui-eq__point:hover, .wui-eq__point.is-dragging, .wui-eq__point.is-focused) { fill: var(--wm-eq-point, var(--wm-foreground, ${neutralColor('foreground')})); }
 :where(.wui-eq__point.is-focused) { stroke: var(--wm-foreground, ${neutralColor('foreground')}); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 :where(.wui-eq[aria-disabled='true'] .wui-eq__point) { cursor: default; opacity: .3; }
-:where(.wui-eq__readout) { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; min-width: 0; color: inherit; font: 500 .6875rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric: tabular-nums; }
-/* Each band's cell: its number muted, its frequency and gain in ink; a hairline between cells. */
-:where(.wui-eq__value) {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .375rem; row-gap: .25rem; min-width: 0; padding: .4rem .5rem;
-  color: var(--wm-foreground, ${neutralColor('foreground')}); white-space: nowrap;
-}
-:where(.wui-eq__frequency, .wui-eq__gain) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-:where(.wui-eq__gain) { grid-column: 2; }
-:where(.wui-eq__value + .wui-eq__value) { border-left: var(--wm-line-width, 1px) solid var(--wm-eq-border, ${lineFallback}); }
-:where(.wui-eq__value[data-focused='true']) { background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
-:where(.wui-eq__key) { grid-row: span 2; color: var(--wm-eq-text, var(--wm-foreground-muted, ${neutralColor('muted')})); }
-.wui-eq__readout:empty { display: none; }
 .wui-eq__empty { padding: .4rem .5rem; overflow-wrap: anywhere; color: inherit; font: .78rem/1.4 var(--wm-font-family, var(--wm-font, system-ui, sans-serif)); }
 .wui-eq__inputs { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .wui-eq__empty[hidden] { display: none; }
@@ -210,11 +206,6 @@ function yToGain(y: number): number {
   return -(clamp(y, 0, 1, 0.5) - 0.5) * MAX_GAIN * 2;
 }
 
-function defaultFormatFrequency(frequency: number): string {
-  return frequency >= 1_000
-    ? `${(frequency / 1_000).toFixed(frequency >= 10_000 ? 0 : 1)}k`
-    : String(Math.round(frequency));
-}
 
 
 /** Mount an accessible graphic-EQ editor over a structural binding. */
@@ -227,6 +218,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   setParts(root, eqPart('root'), options.parts?.root);
   root.setAttribute("role", "group");
   root.setAttribute("aria-label", options.label ?? "Equalizer");
+  if (options.fill) root.dataset.fill = "true";
 
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.classList.add("wui-eq__svg");
@@ -280,10 +272,6 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   setParts(points, eqPart('points'), options.parts?.points);
   svg.append(grid, zero, area, curve, points);
 
-  const readout = document.createElement("div");
-  readout.className = "wui-eq__readout";
-  addClassNames(readout, options.classNames?.readout);
-  setParts(readout, eqPart('readout'), options.parts?.readout);
   const empty = document.createElement("div");
   empty.className = "wui-eq__empty";
   addClassNames(empty, options.classNames?.empty);
@@ -292,7 +280,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   empty.textContent = options.emptyLabel ?? "Connect an equalizer graph";
   const inputs = document.createElement("div");
   inputs.className = "wui-eq__inputs"; inputs.setAttribute('part', 'eq-inputs');
-  root.append(svg, readout, empty, inputs);
+  root.append(svg, empty, inputs);
 
   let destroyed = false;
   let current = normalizeState(undefined);
@@ -307,8 +295,6 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const isCurrent = (): boolean => !destroyed && mountedEq.get(host) === handle;
   const report = createErrorSink(options.onError);
 
-  /** Each band's cell in the readout: its number muted, its frequency, and its gain under it. */
-  let figures: {cell: HTMLElement; frequency: HTMLElement; gain: HTMLElement}[] = [];
   const rebuildBands = (state: EqState): void => {
     // A band's handle is a square, open at rest and filled while it is taken (DEC-177).
     const pointNodes = state.bands.map((band, index) => {
@@ -322,28 +308,6 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       return point;
     });
     points.replaceChildren(...pointNodes);
-    figures = state.bands.map((_, index) => {
-      const cell = document.createElement("span");
-      cell.className = "wui-eq__value";
-      addClassNames(cell, options.classNames?.value);
-      setParts(cell, eqPart('value'), options.parts?.value);
-      const key = document.createElement("span");
-      key.className = "wui-eq__key";
-      addClassNames(key, options.classNames?.key);
-      setParts(key, eqPart('key'), options.parts?.key);
-      key.textContent = String(index + 1);
-      const frequency = document.createElement("span");
-      frequency.className = "wui-eq__frequency";
-      addClassNames(frequency, options.classNames?.frequency);
-      setParts(frequency, eqPart('frequency'), options.parts?.frequency);
-      const gain = document.createElement("span");
-      gain.className = "wui-eq__gain";
-      addClassNames(gain, options.classNames?.gain);
-      setParts(gain, eqPart('gain'), options.parts?.gain);
-      cell.append(key, frequency, gain);
-      return {cell, frequency, gain};
-    });
-    readout.replaceChildren(...figures.map(({cell}) => cell));
     const controls: HTMLElement[] = [];
     state.bands.forEach((band, index) => {
       const frequency = document.createElement("input");
@@ -372,25 +336,11 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     focusedInput = undefined;
   };
 
-  const paintFocusAndReadout = (state: EqState): void => {
+  const paintFocus = (): void => {
     const focusedIndex = focusedInput && !focusedInput.disabled ? Number(focusedInput.dataset.i) : -1;
     for (let index = 0; index < points.children.length; index++) {
       points.children[index]?.classList.toggle("is-focused", index === focusedIndex);
     }
-    const format = options.formatFrequency ?? defaultFormatFrequency;
-    const gainText = (band: EqBandState): string => {
-      const gain = band.gain ?? 0;
-      return `${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`;
-    };
-    // Every band at once, a cell each; the focused band's cell is raised.
-    state.bands.forEach((band, index) => {
-      const figure = figures[index];
-      if (!figure) return;
-      const frequency = format(band.frequency), gain = gainText(band);
-      if (figure.frequency.textContent !== frequency) figure.frequency.textContent = frequency;
-      if (figure.gain.textContent !== gain) figure.gain.textContent = gain;
-      figure.cell.dataset.focused = String(index === focusedIndex);
-    });
   };
 
   const paint = (state: EqState): void => {
@@ -422,7 +372,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       }
     });
     roundPoints?.update();
-    paintFocusAndReadout(state);
+    paintFocus();
   };
 
   const onFocus = (event: FocusEvent): void => {
@@ -430,7 +380,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     const target = (event.type === "focusin" ? event.target : event.relatedTarget) as HTMLInputElement | null;
     focusedInput = target?.nodeType === 1 && inputs.contains(target) && target.matches("input[data-axis]") ? target : undefined;
     try {
-      paintFocusAndReadout(current);
+      paintFocus();
     } catch (error) {
       report(error);
     }
@@ -522,8 +472,16 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   // The plot is measured once per press, not per move: reading layout between
   // the previous move's writes would force a synchronous reflow every event.
   let dragRect: {left: number; top: number; width: number; height: number} | undefined;
+  /** Where the viewBox is drawn on screen: the SVG's box inside any room it keeps round the plot. */
+  const plotBounds = (): {left: number; top: number; width: number; height: number} => {
+    const box = svg.getBoundingClientRect();
+    const style = svg.ownerDocument.defaultView?.getComputedStyle?.(svg);
+    const edge = (value: string | undefined): number => { const size = Number.parseFloat(value ?? ""); return Number.isFinite(size) && size > 0 ? size : 0; };
+    const left = edge(style?.paddingLeft), top = edge(style?.paddingTop);
+    return {left: box.left + left, top: box.top + top, width: box.width - left - edge(style?.paddingRight), height: box.height - top - edge(style?.paddingBottom)};
+  };
   const coordinates = (event: PointerEvent): {x: number; y: number} => {
-    const rect = dragRect ?? svg.getBoundingClientRect();
+    const rect = dragRect ?? plotBounds();
     return {
       x: clamp((event.clientX - rect.left) / Math.max(1, rect.width), 0, 1, 0),
       y: clamp((event.clientY - rect.top) / Math.max(1, rect.height), 0, 1, 0.5),
@@ -538,7 +496,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     pointerId = event.pointerId;
     dragIndex = index;
     points.children[index]?.classList.add("is-dragging");
-    dragRect = svg.getBoundingClientRect();
+    dragRect = plotBounds();
     try {
       svg.setPointerCapture?.(event.pointerId);
     } catch {
@@ -637,7 +595,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const nextRoundPoints = keepSvgCirclesRound(
     svg,
     () => points.querySelectorAll<SVGRectElement>('.wui-eq__point'),
-    {onError: report, radius: 4.5},
+    {onError: report, radius: POINT_RADIUS},
   );
   if (!claim.isCurrent()) {
     nextRoundPoints.destroy();

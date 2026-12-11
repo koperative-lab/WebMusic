@@ -136,7 +136,6 @@ const INK = 'var(--wm-foreground, light-dark(#111, #eee))';
 const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const LINE = 'var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))';
 const SURFACE = 'var(--wm-surface, light-dark(#fff, #111))';
-const RAISED = 'var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))';
 
 // The panel is the component's one frame. Sections are divided by hairlines,
 // and every presenter mounted in a section leaves its own frame to the panel.
@@ -184,16 +183,18 @@ const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
   stroke: var(--synth-graph-grid, var(--wm-envelope-grid, ${LINE}));
 }
 :where(.graph.env [part~="area"].area) {
-  fill: var(--synth-graph-fill, var(--wm-envelope-fill, ${RAISED}));
+  fill: var(--synth-graph-fill, var(--wm-envelope-fill, color-mix(in srgb, currentColor 5%, transparent)));
 }
 :where(.graph.env [part~="curve"].curve) {
   stroke: var(--synth-graph, var(--wm-envelope-curve, currentColor));
 }
+/* An open square, filled while it is pointed at, dragged or focused (DEC-177). */
 :where(.graph.env [part~="handle"].handle) {
-  fill: var(--synth-graph, var(--wm-envelope-handle, currentColor));
+  fill: var(--synth-graph-bg, var(--wm-envelope-handle-border, var(--wm-envelope-background, ${SURFACE})));
+  stroke: var(--synth-graph, var(--wm-envelope-handle, currentColor));
 }
-:where(.graph.env [part~="readout"].read) {
-  color: var(--synth-graph-text, var(--wm-envelope-text, ${MUTED}));
+:where(.graph.env [part~="handle"].handle:is(:hover, .is-dragging, .is-focused)) {
+  fill: var(--synth-graph, var(--wm-envelope-handle, currentColor));
 }
 `;
 
@@ -213,9 +214,10 @@ const SYNTH_EQ_COMPATIBILITY_STYLE = `
 }
 :where(.graph.eq [part~="grid"].grid) { stroke: var(--synth-graph-grid, var(--wm-eq-grid, ${LINE})); }
 :where(.graph.eq [part~="zero"].zero) { stroke: var(--synth-graph-grid, var(--wm-eq-zero, ${MUTED})); }
-:where(.graph.eq [part~="area"].area) { fill: var(--synth-graph-fill, var(--wm-eq-fill, ${RAISED})); }
+:where(.graph.eq [part~="area"].area) { fill: var(--synth-graph-fill, var(--wm-eq-fill, color-mix(in srgb, currentColor 8%, transparent))); }
 :where(.graph.eq [part~="curve"].curve) { stroke: var(--synth-graph, var(--wm-eq-curve, ${INK})); }
-:where(.graph.eq [part~="point"].point) { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
+:where(.graph.eq [part~="point"].point) { fill: var(--synth-graph-bg, var(--wm-eq-point-border, var(--wm-eq-background, ${SURFACE}))); stroke: var(--synth-graph, var(--wm-eq-point, ${INK})); }
+:where(.graph.eq [part~="point"].point:is(:hover, .is-dragging, .is-focused)) { fill: var(--synth-graph, var(--wm-eq-point, ${INK})); }
 `;
 
 export { parseSections };
@@ -1155,7 +1157,6 @@ export class SynthPanelElement extends WebMusicElement {
         area: "area",
         curve: "curve",
         handle: "handle",
-        readout: "read",
       },
       onError: (error) => this.reportEnvelopeError(error),
     });
@@ -1247,7 +1248,6 @@ export class SynthPanelElement extends WebMusicElement {
         curve: "curve",
         points: "points",
         point: "point",
-        readout: "read",
         empty: "needs-ctx",
       },
       onError: (error) => this.reportLfoError(error),

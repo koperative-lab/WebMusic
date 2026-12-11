@@ -261,7 +261,7 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   position: relative; width: calc(${SIZE} * 1.5); height: ${SIZE}; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); border: ${HAIR} solid ${LINE};
   background: linear-gradient(${LINE}, ${LINE}) center / ${HAIR} 100% no-repeat ${FACE}; overflow: hidden; touch-action: none; cursor: ew-resize;
 }
-:where(.wui-control__depth:hover:not([aria-disabled="true"])) { background-color: ${RAISED}; }
+:where(.wui-control__depth:hover:not([aria-disabled="true"]), .wui-control__depth[data-active="true"]) { background-color: ${RAISED}; }
 :where(.wui-control__depth:focus-visible) { z-index: 1; }
 :where(.wui-control__depth[aria-disabled="true"]) { opacity: .3; cursor: default; }
 :where(.wui-control__depth-fill) { position: absolute; top: calc(50% - 3px); height: 6px; left: 50%; background: ${INK}; pointer-events: none; transition: width ${EASE}; }
@@ -270,11 +270,6 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__depth[data-zero="true"])::after {
   content: ''; position: absolute; left: calc(50% - 3px); top: 50%; width: 7px; height: ${HAIR}; background: ${LINE}; pointer-events: none;
 }
-:where(.wui-control__depth-value) {
-  position: absolute; left: 0; right: 0; top: 2px; color: ${INK}; font: 500 .5625rem/1 ${MONO}; font-variant-numeric: tabular-nums; text-align: center;
-  opacity: 0; pointer-events: none; transition: opacity ${EASE};
-}
-:where(.wui-control__depth:hover .wui-control__depth-value, .wui-control__depth:focus-visible .wui-control__depth-value, .wui-control__depth[data-active="true"] .wui-control__depth-value) { opacity: 1; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
   position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
@@ -2811,7 +2806,7 @@ export interface ModulationMatrixState {
    * its column can be set to, below zero for a source that is turned over.
    */
   depths: readonly (readonly number[])[];
-  /** Each depth as it is read out, such as `300 Hz`, by row and then column. A percent where there is none. */
+  /** Each depth in words for assistive technology, such as `300 Hz`, by row and then column. A percent where there is none. */
   texts?: readonly (readonly string[])[];
   disabled?: boolean;
 }
@@ -2839,7 +2834,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     const document = root.ownerDocument;
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', options.label ?? 'Modulation matrix');
-    let cells: {cell: HTMLElement; fill: HTMLElement; value: HTMLElement}[][] = [];
+    let cells: {cell: HTMLElement; fill: HTMLElement}[][] = [];
     let names: {columns: HTMLElement[]; rows: HTMLElement[]} = {columns: [], rows: []};
     let shape = '';
     /** The column each row was last focused in: the row's one tab stop. */
@@ -2861,7 +2856,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       setParts(node, `${axis} modmatrix-${axis}`);
       return node;
     };
-    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement; value: HTMLElement} => {
+    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement} => {
       const node = document.createElement('div');
       node.className = 'wui-control__depth';
       setParts(node, 'cell modmatrix-cell');
@@ -2872,12 +2867,8 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       const fill = document.createElement('span');
       fill.className = 'wui-control__depth-fill';
       setParts(fill, 'fill modmatrix-fill');
-      // The depth as it is read out, shown while the cell is hovered, focused or dragged (DEC-177).
-      const value = document.createElement('span');
-      value.className = 'wui-control__depth-value';
-      setParts(value, 'value modmatrix-value');
-      value.setAttribute('aria-hidden', 'true');
-      node.append(fill, value);
+      // No figures (DEC-177): the bar is the depth; a page that wants the number reads the binding.
+      node.append(fill);
       node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
       node.addEventListener('pointerdown', event => {
         const state = binding.snapshot();
@@ -2912,7 +2903,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         event.preventDefault();
         cells[row]?.[Math.max(0, Math.min(state.columns.length - 1, column + move))]?.cell.focus();
       });
-      return {cell: node, fill, value};
+      return {cell: node, fill};
     };
     const paint = () => {
       const state = binding.snapshot();
@@ -2938,14 +2929,12 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
         node.setAttribute('aria-disabled', String(axis.disabled === true));
       });
-      cells.forEach((line, row) => line.forEach(({cell: node, fill, value}, column) => {
+      cells.forEach((line, row) => line.forEach(({cell: node, fill}, column) => {
         const depth = depthOf(state, column, row);
         // From the middle: to the right above zero, to the left below.
         fill.dataset.side = depth < 0 ? 'below' : 'above';
         fill.style.width = `${Math.abs(depth) * 50}%`;
         const percent = Math.round(depth * 100);
-        const text = state.texts?.[row]?.[column] ?? `${percent > 0 ? '+' : ''}${percent}%`;
-        if (value.textContent !== text) value.textContent = text;
         node.dataset.zero = String(depth === 0);
         const label = `${state.rows[row]!.label} to ${state.columns[column]!.label}`;
         node.setAttribute('aria-label', label);

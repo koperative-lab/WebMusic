@@ -56,7 +56,9 @@ square handles, open at rest and filled while they are pointed at, dragged or
 focused. The handle that is taken shows its value in a small ink tag beside
 it, the curve's with dotted guides to the left and the bottom of the plot;
 such a handle is marked `data-value-tag`, so the
-[tooltip](/uikit/values/#over-the-objects) does not name it as well.
+[tooltip](/uikit/values/#over-the-objects) does not name it as well. The
+envelope, the EQ and the modulation matrix show no figures at all: a page
+that wants their values reads the binding and draws its own readout.
 `mountCurve` takes `columns` and `rows` (4 and 2), the divisions of its grid,
 which a point dragged with Shift held lands on; a curve's ends stay at the
 ends, and a point stays between its neighbours. `curveBend(part, bend)` is
@@ -114,8 +116,8 @@ const matrix = mountModulationMatrix(host, {
 and a column for each thing it moves, with their names before and over them,
 and in each cell a slim bar from its middle: to the right for a depth above
 zero, to the left below, half the cell being the whole of a depth; a zero
-depth is a short tick at the middle, and a cell shows its depth in figures
-while it is pointed at, focused or dragged. A depth is its
+depth is a short tick at the middle. A cell shows no figure; one that is
+pointed at or dragged is raised. A depth is its
 part of the most its column can be set to, so the caller decides what a full
 cell means; `texts` says each in its own unit for assistive technology, and
 a percent is read out without it. A drag is relative — the whole of a depth
@@ -134,8 +136,9 @@ Each cell is a `slider` from −100 to 100 named `<row> to <column>`.
 ## Envelope
 
 `mountEnvelope()` renders an ADSR curve over a faint shade, dotted level lines at each quarter
-and a dotted line where each stage ends, four draggable square handles, a readout of four cells —
-each stage's letter and its value — and four native range inputs. It paints `EnvelopeSnapshot`; the caller owns envelope and
+and a dotted line where each stage ends, four draggable square handles and four native range
+inputs. It shows no figures (DEC-177): a page that wants the values beside it reads `snapshot()`
+and draws its own readout. It paints `EnvelopeSnapshot`; the caller owns envelope and
 range state and commits complete `EnvelopeState` objects through `setEnvelope()`.
 
 [`<score-synth-panel>`](/score/element/play/score-synth-panel/) composes it, and a
@@ -212,18 +215,18 @@ shown below; curve geometry clamps values to each visible range without mutating
 | `subscribe?(notify)` | `(notify: () => void) => () => void` | Optional external-state subscription released by `destroy()`. |
 | `place?(stage, value)` | `(EnvelopeTimeStage, number) => number` | Where an `attack`, `decay` or `release` value sits along its segment, `0…1`. Used only together with `valueAt`. |
 | `valueAt?(stage, place)` | `(EnvelopeTimeStage, number) => number` | The value at a place on a stage's segment: what a drag or a key writes. |
-| `format?(stage, value)` | `(keyof EnvelopeState, number) => string \| undefined` | A stage's value in words, for the readout and `aria-valuetext`. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. |
+| `format?(stage, value)` | `(keyof EnvelopeState, number) => string \| undefined` | A stage's value in words, for `aria-valuetext`. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. |
 
 **Options**
 
 | Member | Kind | Default | Description |
 |---|---|---|---|
 | `label` | `string` | `'Envelope'` | Accessible name of the root group. |
-| `classNames` | `EnvelopeClassNames` | `{}` | Adds compatibility classes to root, SVG, grid, dividers, area, curve, handles, readout, its cells and their letters, inputs wrapper and inputs. |
+| `classNames` | `EnvelopeClassNames` | `{}` | Adds compatibility classes to root, SVG, grid, dividers, area, curve, handles, inputs wrapper and inputs. |
 | `parts` | `EnvelopeParts` | `{}` | Adds tokens beside the canonical parts for the same node set. |
 | `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, stabilization and cleanup failures. |
 | `stylesheet` | `boolean \| 'shared'` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. `'shared'` installs it once in the document's head or the shadow root the host is in, for every envelope mounted there. |
-| `fill` | `boolean` | `false` | The editor takes its host's whole width and height: the readout keeps one line and the plot takes the rest. The host must have a height of its own. The root says `data-fill="true"`, brings no padding, border or background of its own, and the plot keeps six pixels inside itself on every side so the handles at its edges are whole. |
+| `fill` | `boolean` | `false` | The editor takes its host's whole width and height, all of it the plot. The host must have a height of its own. The root says `data-fill="true"`, brings no padding, border or background of its own, and the plot keeps six pixels inside itself on every side so the handles at its edges are whole. |
 
 **Handle**
 
@@ -235,7 +238,7 @@ shown below; curve geometry clamps values to each visible range without mutating
 
 **Accessibility.** The root is a `role="group"` named by `label`. Four visually clipped native
 ranges are labelled Attack, Decay, Sustain and Release and expose formatted `aria-valuetext`;
-their native keys are the keyboard-equivalent editing path. SVG curve, handles and visual readout
+their native keys are the keyboard-equivalent editing path. SVG curve and handles
 are `aria-hidden`, so they do not duplicate the ranges. Focus on a range fills its related
 SVG handle and widens its ink edge. Disabled state reaches every native input and drops the root to
 30% opacity; forced-colors rules retain curve, handle and focus contrast.
@@ -251,17 +254,15 @@ Its own tokens, listed with their fallbacks in the style contract under Styling,
 
 The presenter installs `envelopeStyle` unless `stylesheet: false`. The SVG fills its container
 width and keeps the height set by `--wm-envelope-height`, unless the editor is mounted with
-`fill`. The readout's four cells occupy one row below the plot, divided from it and from each
-other by hairlines, and add to the total height; a value too long for its cell ends in an ellipsis. Drag
-coordinates use the SVG's bounds measured when the press starts, so wrapping text and container
-resizing do not change the time/level mapping.
+`fill`. A hairline under the plot is the floor the envelope starts from and returns to. Drag
+coordinates use the SVG's bounds measured when the press starts, so container resizing does not
+change the time/level mapping.
 Supply the exported stylesheet or your own CSS from the host when opting out.
 
 The plot shares the component surface: by default its background is `--wm-surface` and its
 curve and handles use `--wm-foreground`, with no inner border. To invert the plot, set
 `--wm-envelope-background` and `--wm-envelope-foreground` (or the curve and handle tokens)
-together; handle outlines follow the plot background so they stay paired. The readout below uses
-ordinary muted foreground tokens.
+together; handle outlines follow the plot background so they stay paired.
 
 **Classes**
 
@@ -276,9 +277,6 @@ ordinary muted foreground tokens.
 | Filled polygon | `.wui-envelope__area` | `area` |
 | Curve polyline | `.wui-envelope__curve` | `curve` |
 | Each handle (a `rect`) | `.wui-envelope__handle` | `handle` |
-| Visual readout | `.wui-envelope__readout` | `readout` |
-| Each stage's cell | `.wui-envelope__value` | `value` |
-| Its letter | `.wui-envelope__key` | `key` |
 | Clipped input wrapper | `.wui-envelope__inputs` | `inputs` |
 | Each native range | `.wui-envelope__input` | `input` |
 
@@ -287,14 +285,15 @@ Runtime modifiers are `.is-disabled` on the root and `.is-dragging` / `.is-focus
 **Parts**
 
 The canonical part tokens are `root`, `svg`, `grid`, `divider`, `area`, `curve`, `handle`,
-`readout`, `value`, `key`, `inputs` and `input`; `EnvelopeParts` adds tokens beside each matching name and de-duplicates them.
+`inputs` and `input`; `EnvelopeParts` adds tokens beside each matching name and de-duplicates them.
 
 </details>
 
 ## EQ
 
-`mountEq()` renders a logarithmic-frequency response curve, fill, zero line, draggable band points
-and a per-band readout. The caller owns filters and response calculation; the presenter paints
+`mountEq()` renders a logarithmic-frequency response curve, fill, zero line and draggable band
+points. It shows no figures (DEC-177): a page that wants the bands' values reads `snapshot()` and
+draws its own readout. The caller owns filters and response calculation; the presenter paints
 `EqState` and commits only frequency/gain changes through `setBand()`.
 
 [`<score-synth-panel>`](/score/element/play/score-synth-panel/) composes it with its audio graph.
@@ -363,9 +362,9 @@ tracked independently per band. See the
 | `emptyLabel` | `string` | `'Connect an equalizer graph'` | Status text while `ready !== true`. |
 | `classNames` | `EqClassNames` | `{}` | Adds compatibility classes to all EQ node kinds. |
 | `parts` | `EqParts` | `{}` | Adds tokens beside every canonical EQ part; this type has the same keys as `EqClassNames`. |
-| `formatFrequency` | `(frequency: number) => string` | Compact Hz/kHz | Formats each frequency in the visible band readout. |
-| `onError` | `(error: unknown) => void` | — | Receives snapshot, formatter, command, subscription, stabilization and cleanup failures. |
+| `onError` | `(error: unknown) => void` | — | Receives snapshot, command, subscription, stabilization and cleanup failures. |
 | `stylesheet` | `boolean` | `true` | Installs the presenter's stylesheet unless explicitly `false`, for a light-DOM host that cannot inject CSS into its page. |
+| `fill` | `boolean` | `false` | The EQ takes its host's whole width and height, all of it the plot but the empty message. The host must have a height of its own. The root says `data-fill="true"` and brings no padding, border or background of its own, and the plot keeps room inside itself on every side so the points at its edges are whole. |
 
 **Handle**
 
@@ -380,8 +379,7 @@ tracked independently per band. See the
 **Accessibility.** The root is a named `role="group"` and reflects disabled state through
 `aria-disabled`. Every band has two visually hidden, focusable native ranges: frequency and gain.
 Tab selects a range and the native arrow keys edit it; `aria-valuetext` announces hertz or
-decibels rather than normalized coordinates. Focus fills the corresponding band point and raises
-its cell in the readout. SVG graphics are decorative pointer targets.
+decibels rather than normalized coordinates. Focus fills the corresponding band point. SVG graphics are decorative pointer targets.
 The empty message is a live status region.
 
 </details>
@@ -394,17 +392,16 @@ background (including `transparent`), foreground, accent, outer border and corne
 Its own tokens, listed with their fallbacks in the style contract under Styling, take precedence within their roles.
 
 The presenter installs `eqStyle` unless `stylesheet: false`. The SVG fills its container width
-and keeps the height set by `--wm-eq-height`. Its grid is dotted: a line at each decade from
+and keeps the height set by `--wm-eq-height`, unless the EQ is mounted with `fill`. Its grid is dotted: a line at each decade from
 100 Hz and at ±12 dB, fainter lines at the steps between and at ±6 dB, and the response is shaded
-against 0 dB. The readout is one row of cells, a band each — its number, its frequency and its gain
-under it — and the empty text is a row of its own; both sit below the plot, divided from the plot by a hairline, so they add to the total height and do not
-cover the response. Pointer coordinates use the SVG's bounds measured when the press starts.
+against 0 dB. The empty text is a row of its own below the plot, so it adds to the total height
+and does not cover the response. Pointer coordinates use the SVG's bounds measured when the press starts.
 Supply the exported stylesheet or your own CSS from the host when opting out.
 
 The plot shares the component surface: by default its background is `--wm-surface` and its curve
 and points use `--wm-foreground`, with no inner border. To invert the plot, set
 `--wm-eq-background` together with `--wm-eq-curve` and `--wm-eq-point`; point outlines follow the
-plot background so they stay paired. The readout below uses ordinary muted foreground tokens.
+plot background so they stay paired. The empty text uses ordinary muted foreground tokens.
 
 **Classes**
 
@@ -420,11 +417,6 @@ plot background so they stay paired. The readout below uses ordinary muted foreg
 | Response polyline | `.wui-eq__curve` | `curve` |
 | Point group | `.wui-eq__points` | `points` |
 | Each point (a `rect`) | `.wui-eq__point` | `point` |
-| Band readout | `.wui-eq__readout` | `readout` |
-| Each band's cell | `.wui-eq__value` | `value` |
-| Its number | `.wui-eq__key` | `key` |
-| Its frequency | `.wui-eq__frequency` | `frequency` |
-| Its gain | `.wui-eq__gain` | `gain` |
 | Empty message | `.wui-eq__empty` | `empty` |
 | Each generated range | `.wui-eq__input` | `input` |
 
@@ -433,7 +425,7 @@ Every empty state is a live region — `role="status"`, `aria-live="polite"` —
 **Parts**
 
 The canonical part tokens are `root`, `svg`, `grid`, `zero`, `area`, `curve`, `points`, `point`,
-`readout`, `value`, `key`, `frequency`, `gain`, `empty`, and `input`. `EqParts` adds tokens beside every matching canonical part.
+`empty`, and `input`. `EqParts` adds tokens beside every matching canonical part.
 
 </details>
 
@@ -486,7 +478,7 @@ Every value and type the drawn controls use: their own from `@webmusic/ui/contro
 | `EqBinding` | type | Structural presenter port. |
 | `EqClassNames` | type | Class names of your own for each node an EQ draws, by part, added beside its own. |
 | `EqHandle` | type | What a mounted EQ gives back: its `element` and `svg`, `update()` and `destroy()`. |
-| `EqOptions` | type | Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `formatFrequency()`, `onError()` and `stylesheet`. |
+| `EqOptions` | type | Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `onError()`, `stylesheet` and `fill`. |
 | `EqParts` | type | Part names of your own for each node an EQ draws, by part, added to its `part` attribute beside the names its style contract declares. |
 | `EqResponsePoint` | type | One point of an EQ's drawn response: `x` from 0 to 1 across the frequency axis and the `gain` there in decibels. |
 | `EqState` | type | What an `EqBinding`'s `snapshot()` gives to draw: `bands`, `response`, `ready` and `disabled`. |

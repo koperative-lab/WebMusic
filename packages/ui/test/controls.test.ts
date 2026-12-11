@@ -1050,9 +1050,8 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     expect(fills.map(fill => [fill.dataset.side, fill.style.width])).toEqual([['above', '25%'], ['below', '12.5%'], ['above', '0%'], ['above', '0%'], ['above', '50%'], ['above', '0%']]);
     expect(cells.slice(0, 2).map(cell => [cell.getAttribute('role'), cell.getAttribute('aria-label'), cell.getAttribute('aria-valuenow'), cell.getAttribute('aria-valuetext')]))
       .toEqual([['slider', 'LFO 1 to Cutoff', '50', '2000 Hz'], ['slider', 'LFO 1 to Pitch', '-25', '-3 st']]);
-    // Each depth in figures, shown while its cell is pointed at; a zero depth is a tick at the middle (DEC-177).
-    expect(cells.map(cell => [cell.querySelector('[part~="modmatrix-value"]')!.textContent, cell.dataset.zero]))
-      .toEqual([['2000 Hz', 'false'], ['-3 st', 'false'], ['', 'true'], ['0 Hz', 'true'], ['12 st', 'false'], ['', 'true']]);
+    // No figures in a cell (DEC-177): the bar is the depth, and a zero depth is a tick at the middle.
+    expect(cells.map(cell => [cell.textContent, cell.dataset.zero])).toEqual([['', 'false'], ['', 'false'], ['', 'true'], ['', 'true'], ['', 'false'], ['', 'true']]);
     // A cell of a column that is not there is no stop; each row has one tab stop.
     expect(cells.map(cell => [cell.getAttribute('aria-disabled'), cell.tabIndex])).toEqual([['false', 0], ['false', -1], ['true', -1], ['false', 0], ['false', -1], ['true', -1]]);
     // Without texts a depth is read out as a percent; the whole grid can be disabled.

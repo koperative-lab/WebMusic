@@ -10455,8 +10455,11 @@ the documentation check fails on a UI export without a row.
 **Date / status:** 2026-12-11; accepted at the repository owner's request —
 "uikit里Drawn controls的这一套组件太生硬了，而且不是很美观，为我优化，需要更有设计感"
 (the UI Kit's Drawn controls are stiff and not attractive; refine them with
-more sense of design). Refines DEC-105 and DEC-106 within DEC-101's default
-theme; changes no binding, command or keyboard contract.
+more sense of design). The owner then asked the same day that the envelope,
+the EQ and the modulation matrix show no figures — "Envelop和EQ，Modulation
+matrix不要度数，用户需要度数回自己加" (no readouts; a user who wants them adds
+their own). Refines DEC-105 and DEC-106 within DEC-101's default theme;
+changes no binding, command or keyboard contract.
 
 **Problem:** the seven drawn objects had grown apart. Grid lines were solid
 and as dark as the frame, and stopped short of it; area fills were flat grey
@@ -10484,11 +10487,16 @@ site's tooltip, which named the handle instead.
    positions in a receding stack, with the cycle at its depth and a square on
    the depth line; nodes are rings as wide as their reach, kept round in an
    HTML layer, shaded by their share and joined to the cursor by a line as
-   opaque; the matrix draws slim centred bars, a tick for zero and the figure
-   on hover, focus or drag; the envelope draws level lines at quarters, a
-   line where each stage ends and a readout of four cells; the EQ draws a
-   log grid by decade and 6 dB, shades the response against 0 dB and shows a
-   cell per band.
+   opaque; the matrix draws slim centred bars and a tick for zero, and
+   raises a cell pointed at or dragged; the envelope draws level lines at
+   quarters and a line where each stage ends; the EQ draws a log grid by
+   decade and 6 dB and shades the response against 0 dB.
+5. The envelope, the EQ and the modulation matrix show no figures. Their
+   values reach assistive technology through their ranges' and cells'
+   `aria-valuetext`; a page that wants them on screen reads the binding and
+   draws its own readout. The envelope's readout, the EQ's readout and its
+   `formatFrequency` option go. Without a readout to size it, the EQ gains
+   `fill`, as the envelope has, so it can take a box its host sizes.
 4. `keepSvgCirclesRound` also keeps a `rect` square, placed by its `data-cx`
    and `data-cy`; the envelope's and the EQ's handles are such rects.
 
@@ -10500,13 +10508,16 @@ which hides the wave being played behind the others.
 **Consequences:** the style contracts of the seven declare new parts (`*-tag`,
 `curve-guide`, `curve-head`, `pad-grid`, `nodes-grid`, `nodes-link`,
 `nodes-nodes`, `nodes-point`, `wavetable-depth`, `wavetable-head`,
-`modmatrix-value`, `envelope-divider`, `envelope-value`, `envelope-key`,
-`eq-value`, `eq-key`, `eq-frequency`, `eq-gain`). `nodes-node` is an HTML
-ring, not an SVG circle; the envelope's and the EQ's handles are `rect`s
-placed by `data-cx`/`data-cy`; the readouts' text is split into cells; the
-envelope's and EQ's fill tokens end in an ink shade instead of
-`--wm-surface-muted`. Code that read those nodes as circles or the readouts
-as one sentence must change; none in the repository did beyond the tests.
+`envelope-divider`). `nodes-node` is an HTML ring, not an SVG circle; the
+envelope's and the EQ's handles are `rect`s placed by `data-cx`/`data-cy`;
+the envelope's and EQ's fill tokens end in an ink shade instead of
+`--wm-surface-muted`. Breaking for `0.4.0` code: the parts
+`envelope-readout` and `eq-readout`, the `readout` keys of their
+`classNames` and `parts`, the token `--wm-envelope-text` and
+`EqOptions.formatFrequency` are removed; `EnvelopeBinding.format` now words
+only `aria-valuetext`. `<score-synth-panel>` draws its envelope and EQ the
+same way. Code that read those nodes as circles or the readouts' text must
+change; none in the repository did beyond the tests.
 
 **Owner:** [`controls.ts`](../packages/ui/src/controls.ts),
 [`envelope.ts`](../packages/ui/src/envelope.ts),
@@ -10515,8 +10526,8 @@ as one sentence must change; none in the repository did beyond the tests.
 [Visual design](design/VISUAL-DESIGN.md#drawn-controls).
 
 **Verification:** the UI suite checks the tag, guides and head of the curve,
-the stack's geometry, the rings' shares and links, the matrix's figures, the
-square handles' size and placing and the readouts' cells; the style-contract
+the stack's geometry, the rings' shares and links, the square handles' size
+and placing, and that the envelope, the EQ and the matrix draw no figures; the style-contract
 suite renders every new part. Looked at in a browser on the Drawn controls
 page; the private runner holds the manual check.
 

@@ -53,7 +53,7 @@ export interface EnvelopeBinding {
    */
   place?(stage: EnvelopeTimeStage, value: number): number;
   valueAt?(stage: EnvelopeTimeStage, place: number): number;
-  /** A stage's value in words, for the readout and assistive technology. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. */
+  /** A stage's value in words, for assistive technology. Without it, or where it returns nothing, a time is seconds to two places and sustain a percentage. */
   format?(stage: keyof EnvelopeState, value: number): string | undefined;
 }
 
@@ -69,9 +69,6 @@ export interface EnvelopeClassNames {
   area?: string;
   curve?: string;
   handle?: string;
-  readout?: string;
-  value?: string;
-  key?: string;
   inputs?: string;
   input?: string;
 }
@@ -85,9 +82,6 @@ export interface EnvelopeParts {
   area?: string;
   curve?: string;
   handle?: string;
-  readout?: string;
-  value?: string;
-  key?: string;
   inputs?: string;
   input?: string;
 }
@@ -106,8 +100,8 @@ export interface EnvelopeOptions {
   stylesheet?: boolean | 'shared';
   /**
    * Fill the host instead of keeping the editor's own height (DEC-104): the
-   * curve takes the height the readout leaves, so the host must have one, as
-   * a resizable box does.
+   * curve takes the whole box, so the host must have a height, as a
+   * resizable box does.
    */
   fill?: boolean;
 }
@@ -166,14 +160,15 @@ ${componentSurfaceCss('envelope')}
   color: var(--wm-envelope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
   user-select: none;
 }
-/* In a box its host sized (DEC-104) the curve takes what the readout leaves. */
+/* In a box its host sized (DEC-104) the curve takes the whole box. It shows no figures (DEC-177): a page
+   that wants them reads the binding and draws its own. */
 /* Its box is then the editor: it brings no frame of its own, and the plot keeps room inside itself for the
    handles at its edges, so a handle is whole whatever is round the box. */
 .wui-envelope[data-fill='true'] { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .wui-envelope[data-fill='true'] > .wui-envelope__svg { flex: 1 1 0; min-height: 0; height: auto; padding: ${HANDLE_RADIUS + 1}px; }
-.wui-envelope[data-fill='true'] > .wui-envelope__readout { flex: none; overflow: hidden; }
-/* The plot shares the component surface; a hairline under it separates the
-   readout. A theme inverts it through --wm-envelope-background/-foreground. */
+/* The plot shares the component surface; a hairline under it is the floor the
+   envelope starts from and returns to. A theme inverts it through
+   --wm-envelope-background/-foreground. */
 :where(.wui-envelope__svg) {
   display: block;
   width: 100%;
@@ -218,25 +213,6 @@ ${componentSurfaceCss('envelope')}
   stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
-:where(.wui-envelope__readout) {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  min-width: 0;
-  color: var(--wm-envelope-text, var(--wm-foreground-muted, ${neutralColor('muted')}));
-  font: 500 .6875rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-variant-numeric: tabular-nums;
-}
-/* Each stage's cell: its letter muted, its value in ink, a hairline between cells. */
-:where(.wui-envelope__value) {
-  min-width: 0;
-  padding: .45rem .5rem;
-  overflow: hidden;
-  color: var(--wm-envelope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-:where(.wui-envelope__value + .wui-envelope__value) { border-left: var(--wm-line-width, 1px) solid var(--wm-envelope-border, ${lineFallback}); }
-:where(.wui-envelope__key) { color: var(--wm-envelope-text, var(--wm-foreground-muted, ${neutralColor('muted')})); letter-spacing: .08em; }
 .wui-envelope__inputs {
   position: absolute;
   top: 0;
@@ -414,29 +390,6 @@ export function mountEnvelope(
     svg.append(square);
   }
 
-  // The readout is a row of four cells: each stage's letter, then its value.
-  const output = document.createElement("div");
-  output.className = "wui-envelope__readout";
-  output.setAttribute("aria-hidden", "true");
-  addClassNames(output, options.classNames?.readout);
-  setParts(output, envelopePart('readout'), options.parts?.readout);
-  const figures = new Map<EnvelopeStage, Text>();
-  for (const stage of ["attack", "decay", "sustain", "release"] as const) {
-    const cell = document.createElement("span");
-    cell.className = "wui-envelope__value";
-    addClassNames(cell, options.classNames?.value);
-    setParts(cell, envelopePart('value'), options.parts?.value);
-    const key = document.createElement("span");
-    key.className = "wui-envelope__key";
-    addClassNames(key, options.classNames?.key);
-    setParts(key, envelopePart('key'), options.parts?.key);
-    key.textContent = stage[0]!.toUpperCase();
-    const figure = document.createTextNode("");
-    cell.append(key, " ", figure);
-    figures.set(stage, figure);
-    output.append(cell);
-  }
-
   const inputs = document.createElement("div");
   inputs.className = "wui-envelope__inputs";
   addClassNames(inputs, options.classNames?.inputs);
@@ -453,7 +406,7 @@ export function mountEnvelope(
     inputByStage.set(stage, input);
     inputs.append(input);
   }
-  root.append(svg, output, inputs);
+  root.append(svg, inputs);
 
   let destroyed = false;
   let current: NormalizedSnapshot | undefined;
@@ -491,11 +444,9 @@ export function mountEnvelope(
     clamp01(mapped ? finite(binding.place!(stage, value), 0) : value / longest(ranges, stage));
   const valueOf = (ranges: EnvelopeRanges, stage: EnvelopeTimeStage, place: number): number =>
     mapped ? finite(binding.valueAt!(stage, clamp01(place)), 0) : clamp01(place) * longest(ranges, stage);
-  const words = (stage: EnvelopeStage, value: number, long = false): string => {
+  const words = (stage: EnvelopeStage, value: number): string => {
     const own = binding.format?.(stage, value);
-    if (typeof own === "string") return own;
-    if (long) return stageValueText(stage, value);
-    return stage === "sustain" ? `${Math.round(value * 100)}%` : `${value.toFixed(2)}s`;
+    return typeof own === "string" ? own : stageValueText(stage, value);
   };
 
   const paint = (snapshot: NormalizedSnapshot): void => {
@@ -514,10 +465,6 @@ export function mountEnvelope(
       dividers[index]!.setAttribute("x1", String(points[name][0]));
       dividers[index]!.setAttribute("x2", String(points[name][0]));
     });
-    for (const [stage, figure] of figures) {
-      const text = words(stage, snapshot.envelope[stage]);
-      if (figure.data !== text) figure.data = text;
-    }
     root.classList.toggle("is-disabled", snapshot.disabled);
     for (const [stage, input] of inputByStage) {
       // A time the binding places is stepped along its segment, so a key moves it as far as a drag would.
@@ -532,7 +479,7 @@ export function mountEnvelope(
       input.value = String(value);
       input.defaultValue = String(value);
       input.disabled = snapshot.disabled;
-      input.setAttribute("aria-valuetext", words(stage, snapshot.envelope[stage], true));
+      input.setAttribute("aria-valuetext", words(stage, snapshot.envelope[stage]));
     }
   };
 

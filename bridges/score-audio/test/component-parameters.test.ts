@@ -143,7 +143,7 @@ describe('an envelope of four parameters in a component (DEC-104)', () => {
     expect(controlKindOf({plugin: {id: ModulationDepth.type}, config: {module: 'synth', parameter: 'cutoff', control: 'slider'}})).toBe('slider');
     // The switch that chooses a modulation source is a toggle.
     expect(controlKindOf({plugin: {id: ModulationEdit.type}, config: {source: 'lfo'}})).toBe('toggle');
-    expect(controlStyleContract('envelope')!.parts.map(part => part.name)).toEqual(expect.arrayContaining(['envelope-root', 'envelope-curve', 'envelope-handle', 'envelope-readout']));
+    expect(controlStyleContract('envelope')!.parts.map(part => part.name)).toEqual(expect.arrayContaining(['envelope-root', 'envelope-curve', 'envelope-handle']));
   });
 
   it('draws the module\'s four values as one curve that fills its box, and writes them back in each parameter\'s own unit', () => {
@@ -172,7 +172,8 @@ describe('an envelope of four parameters in a component (DEC-104)', () => {
     const attackAt = 25 * Math.log(0.1 / 0.001) / Math.log(4 / 0.001);
     expect(x('a')).toBeCloseTo(attackAt);
     expect(x('ds')).toBeCloseTo(attackAt + 25 * (0.5 - 0.001) / (6 - 0.001));
-    expect([...host.querySelectorAll('[part~="envelope-value"]')].map(cell => cell.textContent)).toEqual(['A 100ms', 'D 500ms', 'S 75%', 'R 1.00s']);
+    // No figures (DEC-177): each parameter's own unit is what its range says.
+    expect([...host.querySelectorAll<HTMLInputElement>('[part~="envelope-input"]')].map(input => input.getAttribute('aria-valuetext'))).toEqual(['100ms', '500ms', '75%', '1.00s']);
     // A write made elsewhere is drawn.
     state = {...state, sustain: -36, stages: {...(state.stages as object), sustain: stage(-36, -48, 0)}};
     for (const listener of listeners) listener();

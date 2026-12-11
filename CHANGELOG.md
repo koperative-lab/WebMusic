@@ -25,6 +25,18 @@ say what a host upgrading from `0.4.0` has to know.
   say which objects replace each. **Added:** every value and type the kit
   exports has JSDoc and a row in the API Reference of its family page or of
   the `@webmusic/ui` page, and the documentation check requires it.
+- The UI Kit's drawn controls share one way of drawing (DEC-177).
+  **Changed:** the curve, pad, nodes, wavetable, modulation matrix, envelope
+  and EQ draw a dotted grid, one ink line over a faint shade and square
+  handles that fill when taken; the handle that is taken shows its value in a
+  tag beside it, marked `data-value-tag` so `mountTooltips` leaves it; the
+  wavetable stands its table in a stack and nodes are round rings.
+  **Added:** `EqOptions.fill`, which fills the host as the envelope's does.
+  **Removed:** the envelope's and the EQ's readouts — the parts
+  `envelope-readout` and `eq-readout`, their `readout` class and part keys
+  and `--wm-envelope-text` — and `EqOptions.formatFrequency`; the envelope,
+  the EQ and the modulation matrix show no figures, which a page that wants
+  them draws from the binding.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard

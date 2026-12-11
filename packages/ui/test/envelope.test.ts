@@ -112,7 +112,6 @@ describe("mountEnvelope", () => {
         area: "area",
         curve: "curve",
         handle: "handle",
-        readout: "read",
       },
       parts: { root: "editor", handle: "point" },
     });
@@ -134,11 +133,12 @@ describe("mountEnvelope", () => {
     expect(host.querySelector('.handle[data-h="ds"]')?.getAttribute("data-cy")).toBe(
       "40",
     );
-    // The readout is four cells, each stage's letter then its value (DEC-177).
-    expect(host.querySelector(".read")?.children).toHaveLength(4);
+    // No figures (DEC-177): the values are said to assistive technology only, and a page draws its own.
+    expect(host.querySelector(".wui-envelope__readout")).toBeNull();
+    expect(handle.element.textContent).toBe("");
     expect(
-      [...host.querySelectorAll(".wui-envelope__value")].map((cell) => cell.textContent),
-    ).toEqual(["A 0.05s", "D 0.20s", "S 60%", "R 0.40s"]);
+      ["attack", "decay", "sustain", "release"].map((stage) => range(host, stage as never).getAttribute("aria-valuetext")),
+    ).toEqual(["0.05 seconds", "0.20 seconds", "60%", "0.40 seconds"]);
     // A dotted line marks where the attack, the decay and the held level end.
     expect(
       [...host.querySelectorAll(".wui-envelope__divider")].map((line) => line.getAttribute("x1")),
@@ -334,7 +334,7 @@ describe("mountEnvelope", () => {
     expect(binding.changes).toHaveLength(1);
   });
 
-  it("keeps drag values tied to the resized plot when the readout adds height", () => {
+  it("keeps drag values tied to the resized plot when the editor is taller than it", () => {
     const frames = installFrames();
     const host = document.createElement("div");
     const binding = new FakeEnvelope();
@@ -600,7 +600,7 @@ describe("mountEnvelope", () => {
     expect(at("a")).toBeCloseTo(25 / 3);
     expect(at("ds")).toBeCloseTo(25 / 3 + 50 / 3);
     expect(at("r")).toBeCloseTo(25 / 3 + 50 / 3 + 25);
-    expect([...host.querySelectorAll(".wui-envelope__value")].map((cell) => cell.textContent)).toEqual(["A 100 ms", "D 1000 ms", "S 0.5", "R 10 ms"]);
+    expect(["attack", "decay", "sustain", "release"].map((stage) => range(host, stage as never).getAttribute("aria-valuetext"))).toEqual(["100 ms", "1000 ms", "0.5", "10 ms"]);
 
     // A drag to the middle of the attack's quarter is the middle of its placing, not half its longest.
     pointer(host.querySelector('[data-h="a"]')!, "pointerdown", {pointerId: 1});
@@ -618,7 +618,7 @@ describe("mountEnvelope", () => {
     // Sustain is a level, placed by no one.
     expect(range(host, "sustain").max).toBe("1");
   });
-  it("fills a box its host sized, the curve taking what the readout leaves, from one stylesheet for every envelope there (DEC-104)", () => {
+  it("fills a box its host sized, the curve taking the whole box, from one stylesheet for every envelope there (DEC-104)", () => {
     const first = document.body.appendChild(document.createElement("div"));
     const second = document.body.appendChild(document.createElement("div"));
     const one = mountEnvelope(first, new FakeEnvelope(), {fill: true, stylesheet: "shared"});

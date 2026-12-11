@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  controlsStyle,
   envelopeStyle,
   eqStyle,
   harmonyPresenterStyle,
@@ -126,8 +127,9 @@ describe('shared theme composition', () => {
     expect(rule).toMatch(/var\(--wm-font-family,\s*var\(--wm-font,/);
   });
 
-  it('keeps readouts and icon-button captions on the shared mono typography path', () => {
-    expectRuleToContain(envelopeStyle, '.wui-envelope__readout', '--wm-font-mono');
+  it('keeps value figures on the shared mono typography path', () => {
+    // A drawn control's value tag (DEC-177); the envelope and the EQ show no figures of their own.
+    expectRuleToContain(controlsStyle, '.wui-control__tag', '--wm-font-mono');
   });
 
 

@@ -85,14 +85,11 @@ export function mountDrawnFamily(host: HTMLElement): UiObjectDemoHandle {
     setEnvelope: (next) => store.set({envelope: {...next}}),
     subscribe,
   }, fill);
-  // The EQ has no fill option: its plot is shortened so the plot and its
-  // read-out of the bands fit the card together.
-  body('eq').style.setProperty('--wm-eq-height', '96px');
   const eq = mountEq(body('eq'), {
     snapshot: () => ({bands: [...store.get().bands], response: eqResponse(store.get().bands), ready: true}),
     setBand: (index, band) => store.set({bands: store.get().bands.map((entry, at) => at === index ? {...entry, ...band} : entry)}),
     subscribe,
-  });
+  }, fill);
   let destroyed = false;
   return {
     destroy() {

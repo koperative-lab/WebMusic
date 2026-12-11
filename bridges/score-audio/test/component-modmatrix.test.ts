@@ -29,7 +29,7 @@ describe('the modulation matrix as a control kind (DEC-106)', () => {
     expect(controlKindOf({plugin: {id: ModulationMatrix.type}, config: {}})).toBe('modmatrix');
     // A cell for each source on each parameter, with the names over and before them.
     expect([controlSize('modmatrix'), controlSize('modmatrix', {sources: ['a', 'b'], targets: [{}, {}, {}, {}, {}]})]).toEqual([{width: 104, height: 48}, {width: 296, height: 80}]);
-    expect(controlStyleContract('modmatrix')!.parts.map(part => part.name)).toEqual(['modmatrix-root', 'modmatrix-column', 'modmatrix-row', 'modmatrix-cell', 'modmatrix-fill', 'modmatrix-value']);
+    expect(controlStyleContract('modmatrix')!.parts.map(part => part.name)).toEqual(['modmatrix-root', 'modmatrix-column', 'modmatrix-row', 'modmatrix-cell', 'modmatrix-fill']);
   });
 
   it('draws each depth as its part of what its column can be set to, reads it out in its unit, and writes it back in that unit', () => {

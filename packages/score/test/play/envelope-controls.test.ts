@@ -86,10 +86,11 @@ describe("<score-synth-panel> envelope presenter composition", () => {
     // Attack, decay with sustain, the held level alone (DEC-104), and release.
     expect(root.querySelectorAll(".env .handle[data-h]")).toHaveLength(4);
     expect(root.querySelectorAll('.env input[type="range"]')).toHaveLength(4);
-    // The readout is a cell for each stage (DEC-177).
+    // The envelope shows no figures (DEC-177); its ranges say the values.
+    expect(root.querySelector(".env .wui-envelope__readout")).toBeNull();
     expect(
-      [...root.querySelectorAll(".env .read .wui-envelope__value")].map((cell) => cell.textContent),
-    ).toEqual(["A 0.05s", "D 0.20s", "S 60%", "R 0.40s"]);
+      [...root.querySelectorAll<HTMLInputElement>('.env input[type="range"]')].map((input) => input.getAttribute("aria-valuetext")),
+    ).toEqual(["0.05 seconds", "0.20 seconds", "60%", "0.40 seconds"]);
     const style = root.querySelector<HTMLStyleElement>(
       'style[data-wsp-rules]',
     )?.textContent;
