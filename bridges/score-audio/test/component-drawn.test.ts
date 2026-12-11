@@ -94,14 +94,16 @@ describe('the drawn control kinds (DEC-105)', () => {
     const wave = shown('wavetable', {value: 0.5, min: 0, max: 1, frames: [[0, 1, 0, -1], [1, 1, -1, -1]], table: 0, disabled: false});
     const view = mountModuleControl(host, 'wavetable', {label: 'Oscillator A'});
     view.refresh(wave.control);
-    expect(host.querySelector('[part~="wavetable-line"]')!.getAttribute('d')).toBe('M0 25L25 0L50 75L75 100L100 25');
+    // Halfway through the table, halfway back in its stack (DEC-177).
+    expect(host.querySelector('[part~="wavetable-line"]')!.getAttribute('d')).toBe('M12 41.5L30.5 28L49 68.5L67.5 82L86 41.5');
     const ghosts = () => [...host.querySelectorAll('[part~="wavetable-frames"] path')];
     const first = ghosts()[0];
     // The same table is drawn once; another table is drawn again.
     wave.set({value: 0, min: 0, max: 1, frames: [[0, 1, 0, -1], [1, 1, -1, -1]], table: 0, disabled: false});
     expect(ghosts()[0]).toBe(first);
     wave.set({value: 0, min: 0, max: 1, frames: [[-1, 1]], table: 1, disabled: false});
-    expect([ghosts().length, ghosts()[0] === first]).toEqual([1, false]);
+    // A table of one frame has no stack behind its wave.
+    expect([ghosts().length, ghosts()[0] === first]).toEqual([0, false]);
     host.querySelector<HTMLElement>('[part~="wavetable-plot"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'End', bubbles: true, cancelable: true}));
     expect([wave.sent[0]!.selector, numbers(wave.sent[0]!)]).toEqual(['float', [1]]);
 
@@ -146,7 +148,7 @@ describe('drawn controls in a mounted component (DEC-105)', () => {
     // The wave moves the position it shows.
     moduleControlOf(handle.runtime.getModule('wave'))!.interact(parseMessage('1'));
     expect(value('pos', 'pos')).toBe(1);
-    expect(host.querySelector('[part~="wavetable-line"]')!.getAttribute('d')).toBe('M0 0L25 0L50 100L75 100L100 0');
+    expect(host.querySelector('[part~="wavetable-line"]')!.getAttribute('d')).toBe('M24 10L42.5 10L61 64L79.5 64L98 10');
     // A curve that is drawn is the cycle the oscillator plays from then on, and both are saved with the project.
     expect(value('lfo', 'waveform')).toBe(0);
     moduleControlOf(handle.runtime.getModule('shape'))!.interact(parseMessage('0 1 0 0.5 1 0 0.5 0 0 1 0 0'));

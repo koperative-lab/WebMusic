@@ -165,31 +165,73 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
 :where(.wui-control--preset .wui-control__cell[aria-pressed="true"]) { color: ${ON_INK}; box-shadow: none; }
 :where(.wui-control--nodes) { width: 100%; }
-:where(.wui-control__pad) { position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; cursor: crosshair; }
-:where(.wui-control__pad svg) { display: block; width: 100%; height: 100%; overflow: hidden; }
-:where(.wui-control__pad circle) { fill: ${INK}; stroke: ${INK}; stroke-width: .5; vector-effect: non-scaling-stroke; }
-:where(.wui-control__cursor line) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* Drawn controls (DEC-177) share one plot language: a hairline frame, a dotted grid that recedes, data in ink,
+   square handles that fill when they are taken, and a value tag by the handle that is hovered, focused or dragged. */
+:where(.wui-control__pad) {
+  position: relative; width: 100%; min-width: 8rem; aspect-ratio: 1; border: ${HAIR} solid ${LINE}; background: ${FACE};
+  touch-action: none; cursor: crosshair; container-type: size; overflow: hidden;
+}
+:where(.wui-control__pad > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+:where(.wui-control__nodes) { position: absolute; inset: 0; pointer-events: none; }
+:where(.wui-control__pad .wui-control__plot-grid line) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+/* A node's reach is a ring, round whatever the pad's proportions, filled as far as the cursor draws on it. */
+:where(.wui-control__node) {
+  position: absolute; width: calc(var(--wui-node-reach, .2) * 200cqmin); aspect-ratio: 1; transform: translate(-50%, -50%);
+  border: ${HAIR} dashed ${LINE}; border-radius: 50%; background: color-mix(in srgb, ${INK} calc(var(--wui-node-weight, 0) * 10%), transparent);
+  pointer-events: none;
+}
+:where(.wui-control__node[data-near="true"]) { border-style: solid; border-color: ${MUTED}; }
+:where(.wui-control__node)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: ${MUTED};
+}
+:where(.wui-control__node[data-near="true"])::after { background: ${INK}; }
+:where(.wui-control__link) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control__cursor line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 :where(.wui-control--curve, .wui-control--pad, .wui-control--wavetable) { width: 100%; }
 :where(.wui-control__plot) { position: relative; width: 100%; min-width: 8rem; height: calc(${SIZE} * 3); border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; }
 :where(.wui-control__plot[data-drag="any"]) { cursor: crosshair; }
 :where(.wui-control__plot[data-drag="up"]) { cursor: ns-resize; }
 :where(.wui-control__plot[aria-disabled="true"]) { opacity: .3; cursor: default; }
-/* What is drawn keeps clear of the frame, so a point at an edge is whole. */
-:where(.wui-control__plot-area) { position: absolute; inset: 6px; }
+:where(.wui-control__plot:focus-visible, .wui-control__pad:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
+/* What is drawn keeps clear of the frame, so a handle at an edge is whole. */
+:where(.wui-control__plot-area) { position: absolute; inset: 7px; }
 :where(.wui-control__plot-area > svg) { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-:where(.wui-control__plot-grid line, .wui-control__plot-axis) { stroke: ${LINE}; stroke-width: 1; vector-effect: non-scaling-stroke; }
-:where(.wui-control__plot-line) { fill: none; stroke: ${INK}; stroke-width: 1.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-:where(.wui-control__plot-fill) { fill: ${INK}; fill-opacity: .08; stroke: none; }
-:where(.wui-control__plot-ghost) { fill: none; stroke: ${MUTED}; stroke-width: 1; stroke-opacity: .3; vector-effect: non-scaling-stroke; }
+/* The grid is dotted and recedes; the data is the one solid line. */
+:where(.wui-control__plot-grid line, .wui-control__plot-axis) { stroke: ${LINE}; stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-line) { fill: none; stroke: ${INK}; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-fill) { fill: ${INK}; fill-opacity: .05; stroke: none; }
+:where(.wui-control__plot-ghost) { fill: none; stroke: ${MUTED}; stroke-width: 1; vector-effect: non-scaling-stroke; }
 :where(.wui-control__plot-live) { fill: none; stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
-:where(.wui-control__plot-reach) { fill: ${INK}; fill-opacity: .12; stroke: none; }
-:where(.wui-control__plot-cursor) { stroke: ${MUTED}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-reach) { fill: ${INK}; fill-opacity: .06; stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-cursor) { stroke: ${INK}; stroke-width: 1; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-cross line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+:where(.wui-control__plot-guides line) { stroke: ${MUTED}; stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+/* A handle is a square: open while it rests, filled while it is hovered, focused or dragged. */
 :where(.wui-control__dot) {
-  position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; padding: 0; border: ${HAIR} solid ${INK}; border-radius: 50%; background: ${INK}; cursor: grab; touch-action: none;
+  position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; padding: 0; border: 1.5px solid ${INK}; border-radius: var(--wm-mark-radius, 0);
+  background: ${FACE}; cursor: grab; touch-action: none; transition: background-color ${EASE}, transform ${EASE};
 }
-:where(.wui-control__dot[data-dot="bend"]) { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: ${FACE}; cursor: ns-resize; }
-:where(.wui-control__dot[data-dot="live"]) { background: transparent; border-color: ${MUTED}; pointer-events: none; }
-:where(.wui-control__dot:focus-visible) { outline-offset: 2px; }
+:where(.wui-control__dot:hover, .wui-control__dot:focus-visible, .wui-control__dot[data-active="true"]) { background: ${INK}; }
+:where(.wui-control__dot[data-active="true"]) { cursor: grabbing; }
+:where(.wui-control__dot:focus-visible) { outline: ${FOCUS}; outline-offset: 2px; }
+/* A bend is the secondary handle: a small open diamond on its segment. */
+:where(.wui-control__dot[data-dot="bend"]) { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border: ${HAIR} solid ${MUTED}; transform: rotate(45deg); cursor: ns-resize; }
+:where(.wui-control__dot[data-dot="bend"]:hover, .wui-control__dot[data-dot="bend"]:focus-visible, .wui-control__dot[data-dot="bend"][data-active="true"]) { border-color: ${INK}; background: ${INK}; }
+/* A pad's point and the nodes' cursor are the value itself: a larger square, always filled. */
+:where(.wui-control__dot[data-dot="puck"]) { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; background: ${INK}; pointer-events: none; }
+:where(.wui-control__dot[data-dot="live"]) { border: ${HAIR} dashed ${MUTED}; background: transparent; pointer-events: none; }
+/* Where something plays a curve now: a small filled square that rides the line. */
+:where(.wui-control__head) { position: absolute; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: ${INK}; pointer-events: none; }
+/* The value of what is taken, by its handle: ink with on-ink figures, as a tooltip is. */
+:where(.wui-control__tag) {
+  position: absolute; z-index: 2; padding: 2px 5px; background: ${INK}; color: ${ON_INK}; font: 500 .625rem/1.2 ${MONO};
+  font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 9px));
+}
+:where(.wui-control__tag[data-place="below"]) { transform: translate(-50%, 9px); }
+:where(.wui-control__tag[data-align="start"]) { transform: translate(-9px, calc(-100% - 9px)); }
+:where(.wui-control__tag[data-align="start"][data-place="below"]) { transform: translate(-9px, 9px); }
+:where(.wui-control__tag[data-align="end"]) { transform: translate(calc(-100% + 9px), calc(-100% - 9px)); }
+:where(.wui-control__tag[data-align="end"][data-place="below"]) { transform: translate(calc(-100% + 9px), 9px); }
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
 :where(.wui-control--range) { width: 100%; min-width: 6rem; }
 :where(.wui-control__span) {
@@ -207,9 +249,12 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--modmatrix) { display: inline-grid; gap: 0; align-items: stretch; }
 /* The names of the columns come first, and leave the corner over the names of the rows empty. */
 :where(.wui-control--modmatrix > :first-child) { grid-column-start: 2; }
-:where(.wui-control__depth-name) { display: block; min-width: 0; overflow: hidden; color: ${MUTED}; font-size: ${CAPTION_SIZE}; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
-:where(.wui-control__depth-name[data-axis="column"]) { padding: 0 .125rem .25rem; text-align: center; }
-:where(.wui-control__depth-name[data-axis="row"]) { align-self: center; padding: 0 .5rem 0 0; }
+:where(.wui-control__depth-name) {
+  display: block; min-width: 0; overflow: hidden; color: ${MUTED}; font-size: .625rem; line-height: 1.2; letter-spacing: var(--wm-caption-spacing, .08em);
+  text-transform: var(--wm-caption-transform, uppercase); white-space: nowrap; text-overflow: ellipsis;
+}
+:where(.wui-control__depth-name[data-axis="column"]) { padding: 0 .125rem .375rem; text-align: center; }
+:where(.wui-control__depth-name[data-axis="row"]) { align-self: center; padding: 0 .625rem 0 0; text-align: end; }
 :where(.wui-control__depth-name[aria-disabled="true"]) { opacity: .3; }
 /* A cell: a hairline at its middle, where no depth is, and a bar from there. */
 :where(.wui-control__depth) {
@@ -219,8 +264,17 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__depth:hover:not([aria-disabled="true"])) { background-color: ${RAISED}; }
 :where(.wui-control__depth:focus-visible) { z-index: 1; }
 :where(.wui-control__depth[aria-disabled="true"]) { opacity: .3; cursor: default; }
-:where(.wui-control__depth-fill) { position: absolute; top: 0; bottom: 0; left: 50%; background: ${INK}; pointer-events: none; }
+:where(.wui-control__depth-fill) { position: absolute; top: calc(50% - 3px); height: 6px; left: 50%; background: ${INK}; pointer-events: none; transition: width ${EASE}; }
 :where(.wui-control__depth-fill[data-side="below"]) { left: auto; right: 50%; }
+/* A cell at zero shows a short tick across its middle line: nothing goes there yet. */
+:where(.wui-control__depth[data-zero="true"])::after {
+  content: ''; position: absolute; left: calc(50% - 3px); top: 50%; width: 7px; height: ${HAIR}; background: ${LINE}; pointer-events: none;
+}
+:where(.wui-control__depth-value) {
+  position: absolute; left: 0; right: 0; top: 2px; color: ${INK}; font: 500 .5625rem/1 ${MONO}; font-variant-numeric: tabular-nums; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity ${EASE};
+}
+:where(.wui-control__depth:hover .wui-control__depth-value, .wui-control__depth:focus-visible .wui-control__depth-value, .wui-control__depth[data-active="true"] .wui-control__depth-value) { opacity: 1; }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
   position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
@@ -1803,9 +1857,11 @@ export interface NodesBinding extends Subscribable {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /**
- * An interpolation pad: circles for nodes and a crosshair cursor. Drag the
- * cursor (or use the arrow keys) to blend; with `moveNode`, Shift-drag a node
- * to move it. Weights are read back from the binding.
+ * An interpolation pad: a ring for each node's reach, filled as far as the
+ * cursor draws on it, a line from the cursor to each node as dark as its
+ * share, and a square cursor (DEC-177). Drag the cursor (or use the arrow
+ * keys) to blend; with `moveNode`, Shift-drag a node to move it. Weights are
+ * read back from the binding.
  */
 export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('nodes', host, binding, options, (root, report) => {
@@ -1815,22 +1871,44 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     setParts(pad, 'pad nodes-pad');
     pad.tabIndex = 0;
     pad.setAttribute('role', 'slider');
+    pad.dataset.valueTag = '';
     pad.setAttribute('aria-label', options.label ?? 'Interpolation');
     const svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('viewBox', '0 0 100 100');
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.setAttribute('aria-hidden', 'true');
-    const nodeLayer = document.createElementNS(SVG_NS, 'g');
+    // The grid in quarters, dotted; a line from the cursor to each node it draws on, as dark as it draws (DEC-177).
+    const grid = document.createElementNS(SVG_NS, 'g');
+    grid.setAttribute('class', 'wui-control__plot-grid');
+    grid.setAttribute('part', 'grid nodes-grid');
+    for (const place of ['25', '50', '75']) {
+      for (const [x1, y1, x2, y2] of [[place, '0', place, '100'], ['0', place, '100', place]]) {
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', x1!); line.setAttribute('y1', y1!); line.setAttribute('x2', x2!); line.setAttribute('y2', y2!);
+        grid.append(line);
+      }
+    }
+    const linkLayer = document.createElementNS(SVG_NS, 'g');
     const cursorLayer = document.createElementNS(SVG_NS, 'g');
     const horizontal = document.createElementNS(SVG_NS, 'line'), vertical = document.createElementNS(SVG_NS, 'line');
     cursorLayer.append(horizontal, vertical);
     cursorLayer.setAttribute('class', 'wui-control__cursor');
     cursorLayer.setAttribute('part', 'cursor nodes-cursor');
-    svg.append(nodeLayer, cursorLayer);
-    pad.append(svg);
+    svg.append(grid, cursorLayer, linkLayer);
+    const ringLayer = document.createElement('div');
+    ringLayer.className = 'wui-control__nodes';
+    setParts(ringLayer, 'nodes nodes-nodes');
+    const handle = document.createElement('div');
+    handle.className = 'wui-control__dot';
+    handle.dataset.dot = 'puck';
+    setParts(handle, 'dot nodes-point');
+    pad.append(ringLayer, svg, handle);
     root.append(pad);
-    let circles: SVGCircleElement[] = [];
+    const tag = valueTag(pad, 'nodes');
+    let rings: HTMLElement[] = [];
+    let links: SVGLineElement[] = [];
     let drag: {pointerId: number; node?: number} | undefined;
+    let focused = false;
     const point = (event: PointerEvent) => {
       const rect = pad.getBoundingClientRect();
       return {x: Math.min(1, Math.max(0, (event.clientX - rect.left) / (rect.width || 1))), y: Math.min(1, Math.max(0, (event.clientY - rect.top) / (rect.height || 1)))};
@@ -1850,8 +1928,11 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       if (drag.node !== undefined) command(report, () => binding.moveNode!(drag!.node!, at.x, at.y));
       else command(report, () => binding.setCursor(at.x, at.y));
     });
-    pad.addEventListener('pointerup', () => { drag = undefined; });
-    pad.addEventListener('pointercancel', () => { drag = undefined; });
+    const end = () => { drag = undefined; paint(); };
+    pad.addEventListener('pointerup', end);
+    pad.addEventListener('pointercancel', end);
+    pad.addEventListener('focus', () => { focused = pad.matches?.(':focus-visible') === true; paint(); });
+    pad.addEventListener('blur', () => { focused = false; paint(); });
     pad.addEventListener('keydown', event => {
       const step = event.shiftKey ? 0.1 : 0.02;
       const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
@@ -1862,21 +1943,42 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     });
     const paint = () => {
       const state = binding.snapshot();
-      if (circles.length !== state.nodes.length) {
-        circles = state.nodes.map(() => document.createElementNS(SVG_NS, 'circle'));
-        for (const circle of circles) circle.setAttribute('part', 'node nodes-node');
-        nodeLayer.replaceChildren(...circles);
+      if (rings.length !== state.nodes.length) {
+        rings = state.nodes.map(() => {
+          const ring = document.createElement('div');
+          ring.className = 'wui-control__node';
+          setParts(ring, 'node nodes-node');
+          return ring;
+        });
+        links = state.nodes.map(() => {
+          const link = document.createElementNS(SVG_NS, 'line');
+          link.setAttribute('class', 'wui-control__link');
+          link.setAttribute('part', 'link nodes-link');
+          return link;
+        });
+        ringLayer.replaceChildren(...rings);
+        linkLayer.replaceChildren(...links);
       }
-      state.nodes.forEach((node, index) => {
-        const circle = circles[index]!;
-        circle.setAttribute('cx', String(node.x * 100));
-        circle.setAttribute('cy', String(node.y * 100));
-        circle.setAttribute('r', String(node.radius * 100));
-        circle.style.fillOpacity = String(0.08 + 0.5 * (state.weights?.[index] ?? 0));
-      });
       const x = state.cursor.x * 100, y = state.cursor.y * 100;
+      state.nodes.forEach((node, index) => {
+        const weight = Math.min(1, Math.max(0, state.weights?.[index] ?? 0));
+        const ring = rings[index]!;
+        ring.style.left = `${node.x * 100}%`;
+        ring.style.top = `${node.y * 100}%`;
+        ring.style.setProperty('--wui-node-reach', String(Math.max(0, node.radius)));
+        ring.style.setProperty('--wui-node-weight', String(Math.round(weight * 1000) / 1000));
+        ring.dataset.near = String(weight > 0.01);
+        const link = links[index]!;
+        link.setAttribute('x1', String(x)); link.setAttribute('y1', String(y));
+        link.setAttribute('x2', String(node.x * 100)); link.setAttribute('y2', String(node.y * 100));
+        link.style.strokeOpacity = String(Math.round(weight * 1000) / 1000);
+      });
       horizontal.setAttribute('x1', '0'); horizontal.setAttribute('x2', '100'); horizontal.setAttribute('y1', String(y)); horizontal.setAttribute('y2', String(y));
       vertical.setAttribute('y1', '0'); vertical.setAttribute('y2', '100'); vertical.setAttribute('x1', String(x)); vertical.setAttribute('x2', String(x));
+      handle.style.left = `${x}%`; handle.style.top = `${y}%`;
+      const shares = (state.weights ?? []).map((weight, index) => ({index, weight})).filter(({weight}) => weight >= 0.01);
+      if ((drag || focused) && shares.length) tag.show(state.cursor.x, 1 - state.cursor.y, shares.map(({index, weight}) => `${index + 1}·${Math.round(weight * 100)}`).join('  '));
+      else tag.hide();
       const weights = (state.weights ?? []).map((weight, index) => `node ${index + 1} ${Math.round(weight * 100)}%`).join(', ');
       pad.setAttribute('aria-valuetext', `x ${Math.round(state.cursor.x * 100)}%, y ${Math.round(state.cursor.y * 100)}%${weights ? `; ${weights}` : ''}`);
       pad.setAttribute('aria-disabled', String(state.disabled === true));
@@ -1915,6 +2017,52 @@ const shape = (svg: SVGSVGElement, tag: 'path' | 'line' | 'rect' | 'g', classNam
   svg.append(node);
   return node;
 };
+
+/** Two decimals, the figures a value tag shows. */
+const figure = (value: number): string => (Math.round(value * 100) / 100).toFixed(2);
+
+/**
+ * The value tag of a drawn control (DEC-177): the value of what is hovered,
+ * focused or dragged, by its handle — above it, or below it near the top,
+ * and kept inside the plot at either side. `x` and `y` are places on the
+ * unit square, `y` up.
+ */
+function valueTag(area: HTMLElement, kind: string): {show(x: number, y: number, text: string): void; hide(): void} {
+  const tag = area.ownerDocument.createElement('div');
+  tag.className = 'wui-control__tag';
+  setParts(tag, `tag ${kind}-tag`);
+  tag.setAttribute('aria-hidden', 'true');
+  tag.hidden = true;
+  area.append(tag);
+  return {
+    show(x, y, text) {
+      tag.textContent = text;
+      tag.style.left = `${at(unit(x))}%`;
+      tag.style.top = `${at(1 - unit(y))}%`;
+      tag.dataset.align = x < 0.2 ? 'start' : x > 0.8 ? 'end' : 'center';
+      tag.dataset.place = y > 0.72 ? 'below' : 'above';
+      tag.hidden = false;
+    },
+    hide() { tag.hidden = true; },
+  };
+}
+
+/** Dotted guides from a handle to the left and the bottom of the plot, shown while it is taken (DEC-177). */
+function plotGuides(svg: SVGSVGElement, kind: string): {show(x: number, y: number): void; hide(): void} {
+  const group = shape(svg, 'g', 'wui-control__plot-guides', `guide ${kind}-guide`);
+  const across = svg.ownerDocument.createElementNS(SVG_NS, 'line'), down = svg.ownerDocument.createElementNS(SVG_NS, 'line');
+  group.append(across, down);
+  group.setAttribute('visibility', 'hidden');
+  return {
+    show(x, y) {
+      const left = at(unit(x)), top = at(1 - unit(y));
+      across.setAttribute('x1', '0'); across.setAttribute('x2', left); across.setAttribute('y1', top); across.setAttribute('y2', top);
+      down.setAttribute('x1', left); down.setAttribute('x2', left); down.setAttribute('y1', top); down.setAttribute('y2', '100');
+      group.setAttribute('visibility', 'visible');
+    },
+    hide() { group.setAttribute('visibility', 'hidden'); },
+  };
+}
 
 /** A point's place in an area, 0 to 1 along and 0 to 1 up, from a pointer event. */
 const placeIn = (area: HTMLElement, event: {clientX: number; clientY: number}): {x: number; y: number} => {
@@ -1997,11 +2145,37 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     const line = shape(svg, 'path', 'wui-control__plot-line', 'line curve-line');
     const cursor = shape(svg, 'line', 'wui-control__plot-cursor', 'cursor curve-cursor');
     cursor.setAttribute('y1', '0'); cursor.setAttribute('y2', '100');
+    const guides = plotGuides(svg, 'curve');
+    // Where something plays the curve now: a square that rides the line (DEC-177).
+    const head = document.createElement('div');
+    head.className = 'wui-control__head';
+    setParts(head, 'head curve-head');
+    head.hidden = true;
+    area.append(head);
+    const tag = valueTag(area, 'curve');
     let points: HTMLElement[] = [], bends: HTMLElement[] = [];
+    /** The handle that is dragged, hovered or focused, in that order: its value is shown by it. */
+    type Hot = {kind: 'point' | 'bend'; index: number};
+    let active: Hot | undefined, hover: Hot | undefined, focused: Hot | undefined;
     const read = (): CurvePointState[] => binding.snapshot().points.map(point => ({x: unit(point.x), y: unit(point.y), bend: Math.min(1, Math.max(-1, finite(point.bend)))}));
     const write = (next: CurvePointState[]) => command(report, () => binding.setPoints(next));
     const off = () => binding.snapshot().disabled === true;
     const snap = (value: number, divisions: number) => Math.round(value * divisions * 2) / (divisions * 2);
+    const showHot = (): void => {
+      const hot = active ?? hover ?? focused, now = read();
+      const point = hot ? now[hot.index] : undefined;
+      if (!hot || !point) { tag.hide(); guides.hide(); return; }
+      if (hot.kind === 'point') {
+        tag.show(point.x, point.y, `${figure(point.x)}  ${figure(point.y)}`);
+        guides.show(point.x, point.y);
+        return;
+      }
+      const next = now[hot.index + 1];
+      if (!next) { tag.hide(); guides.hide(); return; }
+      const bend = point.bend ?? 0;
+      tag.show((point.x + next.x) / 2, point.y + (next.y - point.y) * curveBend(0.5, bend), `bend ${bend > 0 ? '+' : ''}${figure(bend)}`);
+      guides.hide();
+    };
 
     const dot = (kind: 'point' | 'bend', index: number): HTMLElement => {
       const node = document.createElement('div');
@@ -2009,12 +2183,21 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       node.dataset.dot = kind;
       setParts(node, `dot curve-${kind}`);
       node.tabIndex = 0;
+      node.dataset.valueTag = '';
       node.setAttribute('role', 'slider');
       let drag: {pointer: number; y: number; bend: number} | undefined;
+      const same = (hot: Hot | undefined) => hot?.kind === kind && hot.index === index;
+      node.addEventListener('pointerenter', () => { hover = {kind, index}; showHot(); });
+      node.addEventListener('pointerleave', () => { if (same(hover)) hover = undefined; showHot(); });
+      node.addEventListener('focus', () => { focused = node.matches?.(':focus-visible') ? {kind, index} : undefined; showHot(); });
+      node.addEventListener('blur', () => { if (same(focused)) focused = undefined; showHot(); });
       node.addEventListener('pointerdown', event => {
         if (event.button !== 0 || off()) return;
         event.stopPropagation();
         drag = {pointer: event.pointerId, y: event.clientY, bend: read()[index]?.bend ?? 0};
+        active = {kind, index};
+        node.dataset.active = 'true';
+        showHot();
         try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
       });
       node.addEventListener('pointermove', event => {
@@ -2035,7 +2218,13 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
         }
         write(now);
       });
-      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) drag = undefined; };
+      const end = (event: PointerEvent) => {
+        if (drag?.pointer !== event.pointerId) return;
+        drag = undefined;
+        delete node.dataset.active;
+        if (same(active)) active = undefined;
+        showHot();
+      };
       node.addEventListener('pointerup', end);
       node.addEventListener('pointercancel', end);
       node.addEventListener('dblclick', event => {
@@ -2099,9 +2288,12 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
 
     const follow = eachFrame(root, () => {
       const phase = binding.phase?.();
-      if (phase === undefined || !Number.isFinite(phase)) { cursor.setAttribute('visibility', 'hidden'); return false; }
+      if (phase === undefined || !Number.isFinite(phase)) { cursor.setAttribute('visibility', 'hidden'); head.hidden = true; return false; }
+      const x = unit(phase);
       cursor.setAttribute('visibility', 'visible');
-      cursor.setAttribute('x1', at(unit(phase))); cursor.setAttribute('x2', at(unit(phase)));
+      cursor.setAttribute('x1', at(x)); cursor.setAttribute('x2', at(x));
+      head.hidden = false;
+      head.style.left = `${at(x)}%`; head.style.top = `${at(1 - curveLevel(read(), x))}%`;
       return true;
     }, report);
 
@@ -2110,10 +2302,13 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       frame.setAttribute('aria-disabled', String(state.disabled === true));
       if (points.length !== now.length) {
         for (const node of [...points, ...bends]) node.remove();
+        active = hover = focused = undefined;
         points = now.map((_, index) => dot('point', index));
         bends = now.slice(0, -1).map((_, index) => dot('bend', index));
-        // The bends first: a point over a bend is the one that is taken.
+        // The bends first: a point over a bend is the one that is taken; the tag over both.
+        area.insertBefore(head, null);
         area.append(...bends, ...points);
+        tag.hide();
       }
       let path = '';
       now.forEach((point, index) => {
@@ -2142,10 +2337,22 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
         bendNode.setAttribute('aria-valuemin', '-100'); bendNode.setAttribute('aria-valuemax', '100'); bendNode.setAttribute('aria-valuenow', String(Math.round(bend * 100)));
         bendNode.setAttribute('aria-disabled', String(state.disabled === true));
       });
+      showHot();
       follow.start();
     };
     return {paint, destroy: () => follow.stop()};
   });
+}
+
+/** The level of a drawn curve at `x`, 0 to 1 along: on the segment `x` falls in, as it is bent. */
+function curveLevel(points: readonly CurvePointState[], x: number): number {
+  if (!points.length) return 0;
+  if (x <= points[0]!.x) return points[0]!.y;
+  for (let index = 0; index < points.length - 1; index++) {
+    const point = points[index]!, next = points[index + 1]!;
+    if (x <= next.x) return next.x > point.x ? point.y + (next.y - point.y) * curveBend((x - point.x) / (next.x - point.x), point.bend ?? 0) : next.y;
+  }
+  return points[points.length - 1]!.y;
 }
 
 // --- pad ------------------------------------------------------------------------------
@@ -2198,20 +2405,41 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
     const document = root.ownerDocument;
     const {frame, area, svg} = plot(root, 'pad', options.label ?? 'Pad');
     frame.setAttribute('role', 'slider');
+    frame.dataset.valueTag = '';
     frame.dataset.drag = 'any';
     const reach = shape(svg, 'rect', 'wui-control__plot-reach', 'reach pad-reach');
     const trace = shape(svg, 'path', 'wui-control__plot-line', 'trace pad-trace');
-    const cursor = shape(svg, 'g', 'wui-control__plot-cursor', 'cursor pad-cursor');
+    // The grid in quarters, dotted, under everything the pad draws (DEC-177).
+    const grid = shape(svg, 'g', 'wui-control__plot-grid', 'grid pad-grid');
+    for (const place of [0.25, 0.5, 0.75]) {
+      for (const [x1, y1, x2, y2] of [[place, 0, place, 1], [0, place, 1, place]] as const) {
+        const line = document.createElementNS(SVG_NS, 'line');
+        line.setAttribute('x1', at(x1)); line.setAttribute('y1', at(y1)); line.setAttribute('x2', at(x2)); line.setAttribute('y2', at(y2));
+        grid.append(line);
+      }
+    }
+    svg.prepend(grid);
+    const cursor = shape(svg, 'g', 'wui-control__plot-cross', 'cursor pad-cursor');
     const across = document.createElementNS(SVG_NS, 'line'), up = document.createElementNS(SVG_NS, 'line');
     cursor.append(across, up);
     const live = document.createElement('div');
     live.className = 'wui-control__dot'; live.dataset.dot = 'live';
     setParts(live, 'dot pad-live');
     const point = document.createElement('div');
-    point.className = 'wui-control__dot'; point.dataset.dot = 'point';
+    point.className = 'wui-control__dot'; point.dataset.dot = 'puck';
     setParts(point, 'dot pad-point');
     area.append(live, point);
+    const tag = valueTag(area, 'pad');
     let drag: number | undefined;
+    let focused = false;
+    const amount = (axis: PadAxisState): string => `${Number(finite(axis.value).toPrecision(3))}${axis.unit ? ` ${axis.unit}` : ''}`;
+    const showTag = (): void => {
+      const state = binding.snapshot();
+      if (drag === undefined && !focused) { tag.hide(); return; }
+      tag.show(axisPlace(state.x, state.x.value), axisPlace(state.y, state.y.value), `${amount(state.x)}  ${amount(state.y)}`);
+    };
+    frame.addEventListener('focus', () => { focused = frame.matches?.(':focus-visible') === true; showTag(); });
+    frame.addEventListener('blur', () => { focused = false; showTag(); });
     const put = (event: PointerEvent) => {
       const state = binding.snapshot(), where = placeIn(area, event);
       command(report, () => binding.setValue(axisValue(state.x, where.x), axisValue(state.y, where.y)));
@@ -2223,7 +2451,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       put(event);
     });
     frame.addEventListener('pointermove', event => { if (drag === event.pointerId) put(event); });
-    const end = (event: PointerEvent) => { if (drag === event.pointerId) drag = undefined; };
+    const end = (event: PointerEvent) => { if (drag === event.pointerId) { drag = undefined; showTag(); } };
     frame.addEventListener('pointerup', end);
     frame.addEventListener('pointercancel', end);
     frame.addEventListener('keydown', event => {
@@ -2264,6 +2492,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       frame.setAttribute('aria-valuenow', String(Math.round(x * 100)));
       frame.setAttribute('aria-valuemin', '0'); frame.setAttribute('aria-valuemax', '100');
       frame.setAttribute('aria-disabled', String(state.disabled === true));
+      showTag();
       follow.start();
     };
     return {paint, destroy: () => follow.stop()};
@@ -2299,20 +2528,30 @@ const waveMix = (frames: readonly (readonly number[])[], place: number): number[
   const from = frames[low]!, to = frames[high]!;
   return from.map((sample, index) => sample + ((to[index] ?? sample) - sample) * part);
 };
-/** One cycle as a path across the plot: the last sample is followed by the first, which closes the cycle. */
-const wavePath = (samples: readonly number[]): string => {
+/**
+ * The frames of a table stand in a stack (DEC-177): the first in front at the
+ * bottom left, each later one further back, up and to the right. A frame is
+ * `WAVE_WIDTH` along and `WAVE_HEIGHT` high in the plot's hundred units.
+ */
+const WAVE_WIDTH = 74, WAVE_HEIGHT = 54, STACK_ALONG = 24, STACK_UP = 36, STACK_LAYERS = 9;
+/** Where the zero line of a frame at `depth` (0 in front, 1 at the back) begins, and where its middle is. */
+const stackAt = (depth: number): {left: number; middle: number} => ({left: unit(depth) * STACK_ALONG, middle: 100 - WAVE_HEIGHT / 2 - unit(depth) * STACK_UP});
+/** One cycle as a path at its depth in the stack: the last sample is followed by the first, which closes the cycle. */
+const wavePath = (samples: readonly number[], depth = 0): string => {
   if (samples.length < 2) return '';
+  const {left, middle} = stackAt(depth);
   let path = '';
   for (let index = 0; index <= samples.length; index++) {
     const sample = Math.min(1, Math.max(-1, finite(samples[index % samples.length])));
-    path += `${index ? 'L' : 'M'}${at(index / samples.length)} ${at((1 - sample) / 2)}`;
+    path += `${index ? 'L' : 'M'}${Math.round((left + index / samples.length * WAVE_WIDTH) * 100) / 100} ${Math.round((middle - sample * WAVE_HEIGHT / 2) * 100) / 100}`;
   }
   return path;
 };
 
 /**
- * A wave from a table: the cycle at a position between the table's frames,
- * over the frames it lies between, drawn faintly. With `setValue`, drag up
+ * A wave from a table: the table's frames as a stack, back to front, and
+ * the cycle at the position between them in ink at its place in the stack,
+ * with a square on the stack's depth line (DEC-177). With `setValue`, drag up
  * or down — or use the arrow keys — to move the position; with a modulation
  * it also draws the wave where the position is now.
  */
@@ -2321,12 +2560,25 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
     const {frame, area, svg} = plot(root, 'wavetable', options.label ?? 'Wavetable');
     const movable = typeof binding.setValue === 'function';
     frame.setAttribute('role', movable ? 'slider' : 'img');
+    if (movable) frame.dataset.valueTag = '';
     if (movable) frame.dataset.drag = 'up'; else frame.tabIndex = -1;
-    const axis = shape(svg, 'line', 'wui-control__plot-axis', 'axis wavetable-axis');
-    axis.setAttribute('x1', '0'); axis.setAttribute('x2', '100'); axis.setAttribute('y1', '50'); axis.setAttribute('y2', '50');
+    // The depth line the stack stands on, and the zero line of the wave that is shown.
+    const depthLine = shape(svg, 'line', 'wui-control__plot-axis', 'depth wavetable-depth');
+    const front = stackAt(0), back = stackAt(1);
+    depthLine.setAttribute('x1', String(front.left)); depthLine.setAttribute('y1', String(front.middle));
+    depthLine.setAttribute('x2', String(back.left)); depthLine.setAttribute('y2', String(back.middle));
     const ghosts = shape(svg, 'g', 'wui-control__plot-ghosts', 'frames wavetable-frames');
+    const axis = shape(svg, 'line', 'wui-control__plot-axis', 'axis wavetable-axis');
     const now = shape(svg, 'path', 'wui-control__plot-live', 'live wavetable-live');
     const line = shape(svg, 'path', 'wui-control__plot-line', 'line wavetable-line');
+    const marker = root.ownerDocument.createElement('div');
+    marker.className = 'wui-control__head';
+    setParts(marker, 'head wavetable-head');
+    area.append(marker);
+    const tag = valueTag(area, 'wavetable');
+    let focused = false;
+    frame.addEventListener('focus', () => { focused = frame.matches?.(':focus-visible') === true; paint(); });
+    frame.addEventListener('blur', () => { focused = false; paint(); });
     const place = (state: WavetableState, value: number): number => state.max > state.min ? unit((value - state.min) / (state.max - state.min)) : 0;
     let drag: {pointer: number; y: number; place: number} | undefined;
     const move = (state: WavetableState, to: number) => command(report, () => binding.setValue!(state.min + unit(to) * (state.max - state.min)));
@@ -2343,7 +2595,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
         const travel = Math.max(120, area.getBoundingClientRect().height || 0);
         move(binding.snapshot(), drag.place + (drag.y - event.clientY) / travel);
       });
-      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) drag = undefined; };
+      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) { drag = undefined; paint(); } };
       frame.addEventListener('pointerup', end);
       frame.addEventListener('pointercancel', end);
       frame.addEventListener('keydown', event => {
@@ -2362,7 +2614,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       const value = reached ? binding.live!() : undefined;
       if (value === undefined || !Number.isFinite(value)) { now.setAttribute('visibility', 'hidden'); return Boolean(reached); }
       now.setAttribute('visibility', 'visible');
-      now.setAttribute('d', wavePath(waveMix(state.frames, place(state, value))));
+      now.setAttribute('d', wavePath(waveMix(state.frames, place(state, value)), place(state, value)));
       return true;
     }, report);
     let drawn: readonly (readonly number[])[] | undefined;
@@ -2370,17 +2622,25 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       const state = binding.snapshot();
       if (state.frames !== drawn) {
         drawn = state.frames;
-        // Every frame of a short table, and at most twelve of a long one: enough to see where the table goes.
-        const every = Math.max(1, Math.ceil(state.frames.length / 12));
-        ghosts.replaceChildren(...state.frames.filter((_, index) => index % every === 0).map(samples => {
+        // The table at nine evenly spaced places, however many frames it has: a stack that morphs as the
+        // table does. The back first, so a nearer wave is drawn over a further one; nearer is darker.
+        const layers = state.frames.length > 1 ? STACK_LAYERS : 0;
+        ghosts.replaceChildren(...Array.from({length: layers}, (_, index) => (layers - 1 - index) / (layers - 1)).map(depth => {
           const path = root.ownerDocument.createElementNS(SVG_NS, 'path');
           path.setAttribute('class', 'wui-control__plot-ghost');
-          path.setAttribute('d', wavePath(samples));
+          path.setAttribute('d', wavePath(waveMix(state.frames, depth), depth));
+          path.style.strokeOpacity = String(Math.round((0.38 - 0.26 * depth) * 100) / 100);
           return path;
         }));
       }
       const where = place(state, state.value);
-      line.setAttribute('d', wavePath(waveMix(state.frames, where)));
+      const depth = state.frames.length > 1 ? where : 0;
+      line.setAttribute('d', wavePath(waveMix(state.frames, where), depth));
+      const {left, middle} = stackAt(depth);
+      axis.setAttribute('x1', String(left)); axis.setAttribute('x2', String(left + WAVE_WIDTH));
+      axis.setAttribute('y1', String(middle)); axis.setAttribute('y2', String(middle));
+      marker.style.left = `${left}%`; marker.style.top = `${middle}%`;
+      if (drag || focused) tag.show(left / 100, 1 - middle / 100, `${Math.round(where * 100)}%`); else tag.hide();
       frame.setAttribute('aria-disabled', String(state.disabled === true));
       if (movable) {
         frame.setAttribute('aria-valuemin', '0'); frame.setAttribute('aria-valuemax', '100');
@@ -2579,7 +2839,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     const document = root.ownerDocument;
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', options.label ?? 'Modulation matrix');
-    let cells: {cell: HTMLElement; fill: HTMLElement}[][] = [];
+    let cells: {cell: HTMLElement; fill: HTMLElement; value: HTMLElement}[][] = [];
     let names: {columns: HTMLElement[]; rows: HTMLElement[]} = {columns: [], rows: []};
     let shape = '';
     /** The column each row was last focused in: the row's one tab stop. */
@@ -2601,7 +2861,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       setParts(node, `${axis} modmatrix-${axis}`);
       return node;
     };
-    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement} => {
+    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement; value: HTMLElement} => {
       const node = document.createElement('div');
       node.className = 'wui-control__depth';
       setParts(node, 'cell modmatrix-cell');
@@ -2612,7 +2872,12 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       const fill = document.createElement('span');
       fill.className = 'wui-control__depth-fill';
       setParts(fill, 'fill modmatrix-fill');
-      node.append(fill);
+      // The depth as it is read out, shown while the cell is hovered, focused or dragged (DEC-177).
+      const value = document.createElement('span');
+      value.className = 'wui-control__depth-value';
+      setParts(value, 'value modmatrix-value');
+      value.setAttribute('aria-hidden', 'true');
+      node.append(fill, value);
       node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
       node.addEventListener('pointerdown', event => {
         const state = binding.snapshot();
@@ -2621,6 +2886,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         node.focus();
         const width = node.getBoundingClientRect().width;
         drag = {pointer: event.pointerId, column, row, x: event.clientX, from: depthOf(state, column, row), travel: Math.max(DEPTH_TRAVEL, width / 2)};
+        node.dataset.active = 'true';
         try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
       });
       node.addEventListener('pointermove', event => {
@@ -2630,6 +2896,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       const end = (event: PointerEvent): void => {
         if (!drag || drag.pointer !== event.pointerId) return;
         drag = undefined;
+        delete node.dataset.active;
         try { node.releasePointerCapture?.(event.pointerId); } catch { /* It may be gone already. */ }
       };
       node.addEventListener('pointerup', end);
@@ -2645,7 +2912,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         event.preventDefault();
         cells[row]?.[Math.max(0, Math.min(state.columns.length - 1, column + move))]?.cell.focus();
       });
-      return {cell: node, fill};
+      return {cell: node, fill, value};
     };
     const paint = () => {
       const state = binding.snapshot();
@@ -2671,12 +2938,15 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
         node.setAttribute('aria-disabled', String(axis.disabled === true));
       });
-      cells.forEach((line, row) => line.forEach(({cell: node, fill}, column) => {
+      cells.forEach((line, row) => line.forEach(({cell: node, fill, value}, column) => {
         const depth = depthOf(state, column, row);
         // From the middle: to the right above zero, to the left below.
         fill.dataset.side = depth < 0 ? 'below' : 'above';
         fill.style.width = `${Math.abs(depth) * 50}%`;
         const percent = Math.round(depth * 100);
+        const text = state.texts?.[row]?.[column] ?? `${percent > 0 ? '+' : ''}${percent}%`;
+        if (value.textContent !== text) value.textContent = text;
+        node.dataset.zero = String(depth === 0);
         const label = `${state.rows[row]!.label} to ${state.columns[column]!.label}`;
         node.setAttribute('aria-label', label);
         node.title = label;

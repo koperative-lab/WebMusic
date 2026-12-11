@@ -118,6 +118,29 @@ is ink, not colour.
   sits against the play button, the strip's one ink fill, and must read
   apart from it.
 
+## Drawn controls
+
+A control that is set by dragging a picture — a curve, a pad, nodes, a
+wavetable, a modulation matrix, an envelope, an EQ — draws in one plot
+language (DEC-177):
+
+| Element | Drawing |
+| --- | --- |
+| Grid | Dotted hairlines (`1 3`) in the line colour, receding behind the data; a meaningful step, such as a decade of frequency, is a full-strength line and the steps between are fainter |
+| Data | One ink line, 1.5px, round joins, over a shade of 5–8% ink; a reference such as 0 dB is a solid line at reduced strength |
+| Handle | A 9px square: open (surface fill, 1.5px ink edge) at rest, filled with ink while pointed at, dragged or focused; a secondary handle, such as a bend, is a smaller muted diamond |
+| Position | A filled square, larger than a handle, where a value is set by pressing anywhere; a 5px square where something plays |
+| Value | A small ink tag with on-ink mono figures beside the handle that is taken, flipped to stay inside the plot, with dotted guides to the edges where position matters; the handle is marked `data-value-tag` so the site's tooltip leaves it |
+| Readout | Cells in one row, divided by hairlines: a muted key and an ink value, never a sentence that wraps |
+
+- Strokes in a stretched SVG keep their width with
+  `vector-effect: non-scaling-stroke`; circles and squares are kept to shape
+  on screen, never left as ellipses or oblongs.
+- Many values in one picture, such as a wavetable's frames, are drawn as a
+  stack or a series that fades with distance, not overlaid at one strength.
+- Bars in a grid of depths are slim and centred; a zero is a tick, and the
+  figure appears only while its cell is pointed at, focused or dragged.
+
 ## Icons
 
 - Inline SVG, 24-unit view box drawn at 16px, `currentColor` stroke 1.5, no
@@ -257,6 +280,8 @@ inversion.
       off and nothing overlaps.
 - [ ] No scrollbars are visible; labels of scrolling content are sticky.
 - [ ] No explanatory text inside the component or the demo canvas.
+- [ ] A drawn control uses the plot language: dotted grid, one ink line,
+      square handles that fill when taken, a value tag instead of a tooltip.
 - [ ] Element demos show the default composition without Parameters, plus a type switch when the element has several drawings, surfaces or recipes; Headless demos show the object with its defaults and no Parameters; a UI Kit family shows its objects with their defaults in one canvas and no Parameters.
 - [ ] Checked in a browser beside an existing component, at a narrow width and
       with keyboard focus; dark-scheme fallbacks are present.

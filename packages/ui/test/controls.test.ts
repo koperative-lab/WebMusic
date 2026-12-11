@@ -647,7 +647,13 @@ describe('single-value controls', () => {
     key(pad, 'ArrowLeft', {shiftKey: true});
     expect(state.get().cursor.x).toBeCloseTo(0.4);
     expect(pad.getAttribute('aria-valuetext')).toMatch(/node 1 60%, node 2 40%/);
-    expect(handle.element.querySelectorAll('circle')).toHaveLength(2);
+    // Each node is a ring as wide as its reach, shaded by its share, and joined to the cursor by a line as opaque (DEC-177).
+    const rings = [...handle.element.querySelectorAll<HTMLElement>('.wui-control__node')];
+    expect(rings.map(ring => ring.style.getPropertyValue('--wui-node-weight'))).toEqual(['0.6', '0.4']);
+    expect(rings.map(ring => ring.style.getPropertyValue('--wui-node-reach'))).toEqual(['0.5', '0.5']);
+    expect([...handle.element.querySelectorAll<SVGLineElement>('.wui-control__link')].map(link => link.style.strokeOpacity)).toEqual(['0.6', '0.4']);
+    // The shares show beside the cursor while it is focused from the keyboard, and the tooltip leaves it alone.
+    expect(pad.hasAttribute('data-value-tag')).toBe(true);
   });
 
   it('mapping overlay outlines targets only while active and learns or unmaps them', () => {
@@ -783,6 +789,38 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     handle.destroy();
   });
 
+  it('curve shows the value of the handle it is pointed at, with guides to the edges, and a square where its cycle is (DEC-177)', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { frames.push(callback); return frames.length; });
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const state = store({points: [{x: 0, y: 0}, {x: 0.5, y: 1, bend: 0.5}, {x: 1, y: 0}] as {x: number; y: number; bend?: number}[]});
+    const handle = mountCurve(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setPoints: points => state.set({points}), phase: () => 0.25});
+    const tag = handle.element.querySelector<HTMLElement>('[part~="curve-tag"]')!, guides = handle.element.querySelector('[part~="curve-guide"]')!;
+    const dots = [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-point"]')], bends = [...handle.element.querySelectorAll<HTMLElement>('[part~="curve-bend"]')];
+    // At rest: no tag, no guides, and the handles keep the site's tooltip to themselves.
+    expect([tag.hidden, guides.getAttribute('visibility')]).toEqual([true, 'hidden']);
+    expect([...dots, ...bends].every(dot => dot.hasAttribute('data-value-tag'))).toBe(true);
+    // Pointed at: its two figures beside it, and dotted lines to the left and the bottom.
+    dots[1]!.dispatchEvent(new MouseEvent('pointerenter'));
+    expect([tag.hidden, tag.textContent, tag.style.left, tag.dataset.place]).toEqual([false, '0.50  1.00', '50%', 'below']);
+    expect([...guides.querySelectorAll('line')].map(line => ['x1', 'y1', 'x2', 'y2'].map(name => line.getAttribute(name)))).toEqual([['0', '0', '50', '0'], ['50', '0', '50', '100']]);
+    expect(guides.getAttribute('visibility')).toBe('visible');
+    // Taken, it is filled, and the tag follows it; let go and left, both go.
+    pointer(dots[1]!, 'pointerdown', 100, 0);
+    expect(dots[1]!.dataset.active).toBe('true');
+    pointer(dots[1]!, 'pointerup', 100, 0);
+    dots[1]!.dispatchEvent(new MouseEvent('pointerleave'));
+    expect([dots[1]!.dataset.active, tag.hidden, guides.getAttribute('visibility')]).toEqual([undefined, true, 'hidden']);
+    // A bend says how far its segment bends, and draws no guides.
+    bends[1]!.dispatchEvent(new MouseEvent('pointerenter'));
+    expect([tag.textContent, guides.getAttribute('visibility')]).toEqual(['bend +0.50', 'hidden']);
+    // The square on the curve where what plays it is now: a quarter along, at the level the curve has there.
+    const head = handle.element.querySelector<HTMLElement>('[part~="curve-head"]')!;
+    expect([head.hidden, head.style.left, head.style.top]).toEqual([false, '25%', '50%']);
+    handle.destroy();
+    vi.unstubAllGlobals();
+  });
+
   it('curve is worked from the keyboard, shows where its cycle is, and is still when disabled', () => {
     const state = store({points: [{x: 0, y: 0.5}, {x: 0.5, y: 0.5}, {x: 1, y: 0.5}] as {x: number; y: number; bend?: number}[], disabled: false});
     let phase: number | undefined = 0.25;
@@ -874,15 +912,23 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     box(area, 200, 200);
     const line = handle.element.querySelector('[part~="wavetable-line"]')!;
     expect([frame.getAttribute('role'), frame.getAttribute('aria-label'), frame.getAttribute('aria-valuetext')]).toEqual(['slider', 'Oscillator A', 'Position 0%']);
-    // One cycle, closed by its first sample: zero is the middle, +1 the top.
-    expect(line.getAttribute('d')).toBe('M0 50L25 0L50 50L75 100L100 50');
-    expect(handle.element.querySelectorAll('[part~="wavetable-frames"] path')).toHaveLength(2);
+    // One cycle, closed by its first sample, at the front of the stack (DEC-177): 74 along from the left,
+    // its middle 27 above the bottom, +1 at the top of its 54.
+    expect(line.getAttribute('d')).toBe('M0 73L18.5 46L37 73L55.5 100L74 73');
+    // The table at nine places stands behind it, the back drawn first and fainter.
+    const layers = [...handle.element.querySelectorAll<SVGPathElement>('[part~="wavetable-frames"] path')];
+    expect(layers).toHaveLength(9);
+    expect(layers[0]!.getAttribute('d')).toBe('M24 10L42.5 10L61 64L79.5 64L98 10');
+    expect(Number(layers[0]!.style.strokeOpacity)).toBeLessThan(Number(layers[8]!.style.strokeOpacity));
+    expect(frame.hasAttribute('data-value-tag')).toBe(true);
     // Up by half the height is half the table.
     pointer(frame, 'pointerdown', 10, 150);
     pointer(frame, 'pointermove', 10, 50);
     pointer(frame, 'pointerup', 10, 50);
     expect(state.get().value).toBeCloseTo(0.5);
-    expect(line.getAttribute('d')).toBe('M0 25L25 0L50 75L75 100L100 25');
+    // Halfway through the table is halfway back in the stack: 12 along and 18 up.
+    expect(line.getAttribute('d')).toBe('M12 41.5L30.5 28L49 68.5L67.5 82L86 41.5');
+    expect(handle.element.querySelector<HTMLElement>('[part~="wavetable-head"]')!.style.left).toBe('12%');
     key(frame, 'End');
     key(frame, 'ArrowDown', {shiftKey: true});
     expect(state.get().value).toBeCloseTo(0.9);
@@ -898,13 +944,13 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     const handle = mountWavetable(host(), {snapshot: () => ({frames: table, value: 0, min: 0, max: 1, modulation: {min: 0, max: 1}}), live: () => now});
     const frame = handle.element.querySelector<HTMLElement>('[part~="wavetable-plot"]')!, live = handle.element.querySelector('[part~="wavetable-live"]')!;
     expect([frame.getAttribute('role'), frame.tabIndex]).toEqual(['img', -1]);
-    expect([live.getAttribute('visibility'), live.getAttribute('d')]).toEqual(['visible', 'M0 0L25 0L50 100L75 100L100 0']);
+    expect([live.getAttribute('visibility'), live.getAttribute('d')]).toEqual(['visible', 'M24 10L42.5 10L61 64L79.5 64L98 10']);
     now = undefined;
     frames.at(-1)!(0);
     expect(live.getAttribute('visibility')).toBe('hidden');
-    // A long table shows twelve of its frames at most.
+    // A long table stands in the same nine layers as a short one.
     const long = mountWavetable(host(), {snapshot: () => ({frames: Array.from({length: 40}, () => [0, 0]), value: 0, min: 0, max: 1})});
-    expect(long.element.querySelectorAll('[part~="wavetable-frames"] path').length).toBeLessThanOrEqual(12);
+    expect(long.element.querySelectorAll('[part~="wavetable-frames"] path')).toHaveLength(9);
     handle.destroy(); long.destroy();
     vi.unstubAllGlobals();
   });
@@ -1004,6 +1050,9 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     expect(fills.map(fill => [fill.dataset.side, fill.style.width])).toEqual([['above', '25%'], ['below', '12.5%'], ['above', '0%'], ['above', '0%'], ['above', '50%'], ['above', '0%']]);
     expect(cells.slice(0, 2).map(cell => [cell.getAttribute('role'), cell.getAttribute('aria-label'), cell.getAttribute('aria-valuenow'), cell.getAttribute('aria-valuetext')]))
       .toEqual([['slider', 'LFO 1 to Cutoff', '50', '2000 Hz'], ['slider', 'LFO 1 to Pitch', '-25', '-3 st']]);
+    // Each depth in figures, shown while its cell is pointed at; a zero depth is a tick at the middle (DEC-177).
+    expect(cells.map(cell => [cell.querySelector('[part~="modmatrix-value"]')!.textContent, cell.dataset.zero]))
+      .toEqual([['2000 Hz', 'false'], ['-3 st', 'false'], ['', 'true'], ['0 Hz', 'true'], ['12 st', 'false'], ['', 'true']]);
     // A cell of a column that is not there is no stop; each row has one tab stop.
     expect(cells.map(cell => [cell.getAttribute('aria-disabled'), cell.tabIndex])).toEqual([['false', 0], ['false', -1], ['true', -1], ['false', 0], ['false', -1], ['true', -1]]);
     // Without texts a depth is read out as a percent; the whole grid can be disabled.

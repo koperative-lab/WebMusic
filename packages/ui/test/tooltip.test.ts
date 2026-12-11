@@ -66,6 +66,15 @@ describe('tooltipContent', () => {
     expect(tooltipContent(plain)).toBeUndefined();
     plain.title = 'Gain';
     expect(tooltipContent(plain)?.name).toBe('Gain');
+    // A drawn control's handle shows its own value beside it (DEC-177): no box, except to describe it in help mode.
+    const handle = document.createElement('div');
+    handle.setAttribute('role', 'slider');
+    handle.setAttribute('aria-label', 'Point 2 of 3');
+    handle.setAttribute('aria-description', 'Drag to move the point');
+    expect(tooltipContent(handle)?.name).toBe('Point 2 of 3');
+    handle.dataset.valueTag = '';
+    expect(tooltipContent(handle)).toBeUndefined();
+    expect(tooltipContent(handle, true)).toEqual({name: 'Point 2 of 3', description: 'Drag to move the point'});
   });
 
   it('adds the description only in help mode, naming even a control that shows its name', () => {

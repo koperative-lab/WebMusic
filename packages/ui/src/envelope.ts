@@ -65,10 +65,13 @@ export interface EnvelopeClassNames {
   root?: string;
   svg?: string;
   grid?: string;
+  divider?: string;
   area?: string;
   curve?: string;
   handle?: string;
   readout?: string;
+  value?: string;
+  key?: string;
   inputs?: string;
   input?: string;
 }
@@ -78,10 +81,13 @@ export interface EnvelopeParts {
   root?: string;
   svg?: string;
   grid?: string;
+  divider?: string;
   area?: string;
   curve?: string;
   handle?: string;
   readout?: string;
+  value?: string;
+  key?: string;
   inputs?: string;
   input?: string;
 }
@@ -133,8 +139,8 @@ interface NormalizedSnapshot {
 const SVG_NS = "http://www.w3.org/2000/svg";
 const SEGMENT = 25;
 const HEIGHT = 100;
-/** A handle's radius on screen, in CSS pixels, whatever the plot's size. */
-const HANDLE_RADIUS = 5;
+/** Half a handle's side on screen, in CSS pixels, whatever the plot's size: a 9 px square (DEC-177). */
+const HANDLE_RADIUS = 4.5;
 /** How near a press must be to a handle, or to the held level, to take hold of it: CSS pixels. */
 const GRAB_DISTANCE = 14;
 const DEFAULT_RANGES: EnvelopeRanges = {
@@ -165,7 +171,7 @@ ${componentSurfaceCss('envelope')}
    handles at its edges, so a handle is whole whatever is round the box. */
 .wui-envelope[data-fill='true'] { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: transparent; }
 .wui-envelope[data-fill='true'] > .wui-envelope__svg { flex: 1 1 0; min-height: 0; height: auto; padding: ${HANDLE_RADIUS + 1}px; }
-.wui-envelope[data-fill='true'] > .wui-envelope__readout { flex: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wui-envelope[data-fill='true'] > .wui-envelope__readout { flex: none; overflow: hidden; }
 /* The plot shares the component surface; a hairline under it separates the
    readout. A theme inverts it through --wm-envelope-background/-foreground. */
 :where(.wui-envelope__svg) {
@@ -179,12 +185,15 @@ ${componentSurfaceCss('envelope')}
   background: var(--wm-envelope-background, var(--wm-surface, light-dark(#fff, #111)));
   touch-action: none;
 }
-:where(.wui-envelope__grid) {
+:where(.wui-envelope__grid, .wui-envelope__divider) {
   stroke: var(--wm-envelope-grid, ${lineFallback});
-  stroke-width: .5;
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+  vector-effect: non-scaling-stroke;
 }
+/* The area under the curve is a breath of ink, not a grey block (DEC-177). */
 :where(.wui-envelope__area) {
-  fill: var(--wm-envelope-fill, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
+  fill: var(--wm-envelope-fill, color-mix(in srgb, currentColor 5%, transparent));
   stroke: none;
 }
 :where(.wui-envelope__curve) {
@@ -193,30 +202,41 @@ ${componentSurfaceCss('envelope')}
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
+/* A handle is an open square in ink, filled while it is hovered, dragged or focused (DEC-177). */
 :where(.wui-envelope__handle) {
-  fill: var(--wm-envelope-handle, currentColor);
-  stroke: var(--wm-envelope-handle-border, var(--wm-envelope-background, var(--wm-surface, light-dark(#fff, #111))));
-  stroke-width: 1;
+  fill: var(--wm-envelope-handle-border, var(--wm-envelope-background, var(--wm-surface, light-dark(#fff, #111))));
+  stroke: var(--wm-envelope-handle, currentColor);
+  stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
   cursor: grab;
 }
+:where(.wui-envelope__handle:hover, .wui-envelope__handle.is-dragging, .wui-envelope__handle.is-focused) { fill: var(--wm-envelope-handle, currentColor); }
 :where(.wui-envelope__handle.is-dragging) { cursor: grabbing; }
-/* Focus on a hidden range is shown on its handle: an ink ring, not a hue. */
+/* Focus on a hidden range is shown on its handle: filled, and a wider ink edge, not a hue. */
 :where(.wui-envelope__handle.is-focused) {
   stroke: var(--wm-foreground, ${neutralColor('foreground')});
-  stroke-width: 2;
+  stroke-width: 2.5;
   vector-effect: non-scaling-stroke;
 }
 :where(.wui-envelope__readout) {
-  display: block;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   min-width: 0;
-  padding: .4rem .5rem;
-  overflow-wrap: anywhere;
   color: var(--wm-envelope-text, var(--wm-foreground-muted, ${neutralColor('muted')}));
-  font: 500 .6875rem/1.4 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font: 500 .6875rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-variant-numeric: tabular-nums;
-  text-align: start;
 }
+/* Each stage's cell: its letter muted, its value in ink, a hairline between cells. */
+:where(.wui-envelope__value) {
+  min-width: 0;
+  padding: .45rem .5rem;
+  overflow: hidden;
+  color: var(--wm-envelope-foreground, var(--wm-foreground, ${neutralColor('foreground')}));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:where(.wui-envelope__value + .wui-envelope__value) { border-left: var(--wm-line-width, 1px) solid var(--wm-envelope-border, ${lineFallback}); }
+:where(.wui-envelope__key) { color: var(--wm-envelope-text, var(--wm-foreground-muted, ${neutralColor('muted')})); letter-spacing: .08em; }
 .wui-envelope__inputs {
   position: absolute;
   top: 0;
@@ -238,10 +258,11 @@ ${componentSurfaceCss('envelope')}
 @media (forced-colors: active) {
   .wui-envelope { border-color: CanvasText; background: Canvas; color: CanvasText; }
   .wui-envelope__svg { border-color: CanvasText; background: Canvas; }
-  .wui-envelope__grid { stroke: GrayText; }
+  .wui-envelope__grid, .wui-envelope__divider { stroke: GrayText; }
   .wui-envelope__area { fill: Canvas; }
   .wui-envelope__curve { stroke: CanvasText; }
   .wui-envelope__handle { fill: ButtonFace; stroke: ButtonText; }
+  .wui-envelope__handle:hover, .wui-envelope__handle.is-dragging { fill: ButtonText; }
   .wui-envelope__handle.is-focused { stroke: Highlight; }
 }
 `);
@@ -338,17 +359,29 @@ export function mountEnvelope(
   addClassNames(svg, options.classNames?.svg);
   setParts(svg, envelopePart('svg'), options.parts?.svg);
 
-  for (const x of [25, 50, 75]) {
+  // Levels in quarters, dotted (DEC-177).
+  for (const y of [25, 50, 75]) {
     const line = createSvgElement(document, "line");
     line.classList.add("wui-envelope__grid");
-    line.setAttribute("x1", String(x));
-    line.setAttribute("y1", "0");
-    line.setAttribute("x2", String(x));
-    line.setAttribute("y2", "100");
+    line.setAttribute("x1", "0");
+    line.setAttribute("y1", String(y));
+    line.setAttribute("x2", "100");
+    line.setAttribute("y2", String(y));
     addClassNames(line, options.classNames?.grid);
     setParts(line, envelopePart('grid'), options.parts?.grid);
     svg.append(line);
   }
+  // Where each stage ends: after the attack, the decay and the held level.
+  const dividers = ["a", "ds", "s"].map(() => {
+    const line = createSvgElement(document, "line");
+    line.classList.add("wui-envelope__divider");
+    line.setAttribute("y1", "0");
+    line.setAttribute("y2", "100");
+    addClassNames(line, options.classNames?.divider);
+    setParts(line, envelopePart('divider'), options.parts?.divider);
+    svg.append(line);
+    return line;
+  });
 
   const area = createSvgElement(document, "polygon");
   area.classList.add("wui-envelope__area");
@@ -366,24 +399,43 @@ export function mountEnvelope(
   setParts(curve, envelopePart('curve'), options.parts?.curve);
   svg.append(curve);
 
-  const handles = new Map<EnvelopeHandleName, SVGCircleElement>();
+  // A handle is a square, open at rest and filled while it is taken (DEC-177).
+  const handles = new Map<EnvelopeHandleName, SVGRectElement>();
   for (const name of HANDLE_NAMES) {
-    const circle = createSvgElement(document, "circle");
-    circle.classList.add("wui-envelope__handle");
-    circle.dataset.h = name;
-    circle.setAttribute("r", "3.4");
-    circle.setAttribute("aria-hidden", "true");
-    addClassNames(circle, options.classNames?.handle);
-    setParts(circle, envelopePart('handle'), options.parts?.handle);
-    handles.set(name, circle);
-    svg.append(circle);
+    const square = createSvgElement(document, "rect");
+    square.classList.add("wui-envelope__handle");
+    square.dataset.h = name;
+    square.setAttribute("width", "6");
+    square.setAttribute("height", "6");
+    square.setAttribute("aria-hidden", "true");
+    addClassNames(square, options.classNames?.handle);
+    setParts(square, envelopePart('handle'), options.parts?.handle);
+    handles.set(name, square);
+    svg.append(square);
   }
 
+  // The readout is a row of four cells: each stage's letter, then its value.
   const output = document.createElement("div");
   output.className = "wui-envelope__readout";
   output.setAttribute("aria-hidden", "true");
   addClassNames(output, options.classNames?.readout);
   setParts(output, envelopePart('readout'), options.parts?.readout);
+  const figures = new Map<EnvelopeStage, Text>();
+  for (const stage of ["attack", "decay", "sustain", "release"] as const) {
+    const cell = document.createElement("span");
+    cell.className = "wui-envelope__value";
+    addClassNames(cell, options.classNames?.value);
+    setParts(cell, envelopePart('value'), options.parts?.value);
+    const key = document.createElement("span");
+    key.className = "wui-envelope__key";
+    addClassNames(key, options.classNames?.key);
+    setParts(key, envelopePart('key'), options.parts?.key);
+    key.textContent = stage[0]!.toUpperCase();
+    const figure = document.createTextNode("");
+    cell.append(key, " ", figure);
+    figures.set(stage, figure);
+    output.append(cell);
+  }
 
   const inputs = document.createElement("div");
   inputs.className = "wui-envelope__inputs";
@@ -445,8 +497,6 @@ export function mountEnvelope(
     if (long) return stageValueText(stage, value);
     return stage === "sustain" ? `${Math.round(value * 100)}%` : `${value.toFixed(2)}s`;
   };
-  const readout = (envelope: EnvelopeState): string =>
-    `A ${words("attack", envelope.attack)} · D ${words("decay", envelope.decay)} · S ${words("sustain", envelope.sustain)} · R ${words("release", envelope.release)}`;
 
   const paint = (snapshot: NormalizedSnapshot): void => {
     if (!isCurrent()) return;
@@ -456,11 +506,18 @@ export function mountEnvelope(
     curve.setAttribute("points", line);
     area.setAttribute("points", `0,100 ${line} ${points.r[0]},100`);
     for (const name of HANDLE_NAMES) {
-      handles.get(name)!.setAttribute("cx", String(points[name][0]));
-      handles.get(name)!.setAttribute("cy", String(points[name][1]));
+      handles.get(name)!.setAttribute("data-cx", String(points[name][0]));
+      handles.get(name)!.setAttribute("data-cy", String(points[name][1]));
     }
     roundHandles?.update();
-    output.textContent = readout(snapshot.envelope);
+    (["a", "ds", "s"] as const).forEach((name, index) => {
+      dividers[index]!.setAttribute("x1", String(points[name][0]));
+      dividers[index]!.setAttribute("x2", String(points[name][0]));
+    });
+    for (const [stage, figure] of figures) {
+      const text = words(stage, snapshot.envelope[stage]);
+      if (figure.data !== text) figure.data = text;
+    }
     root.classList.toggle("is-disabled", snapshot.disabled);
     for (const [stage, input] of inputByStage) {
       // A time the binding places is stepped along its segment, so a key moves it as far as a drag would.
@@ -574,7 +631,7 @@ export function mountEnvelope(
   };
 
   /** The handle a grip is shown on. */
-  const handleOf = (grip: EnvelopeGrip): SVGCircleElement | undefined => handles.get(grip);
+  const handleOf = (grip: EnvelopeGrip): SVGRectElement | undefined => handles.get(grip);
 
   const applyDrag = ({ x, y }: { x: number; y: number }): void => {
     if (!isCurrent() || !current || current.disabled || !drag) return;

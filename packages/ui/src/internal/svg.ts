@@ -34,15 +34,19 @@ export interface RoundSvgCirclesOptions {
 }
 
 /**
- * Keep circles round inside an SVG whose viewBox is scaled non-uniformly.
+ * Keep circles round, and squares square, inside an SVG whose viewBox is
+ * scaled non-uniformly.
  *
  * `circles` is a getter because some presenters rebuild their points as their
- * binding changes. The circles keep their native tag, classes, parts and
- * pointer hit target; only a presenter-owned transform attribute is applied.
+ * binding changes. A circle is placed by its `cx` and `cy`; a square handle
+ * (DEC-177) is a `rect` placed by its `data-cx` and `data-cy`, and is sized
+ * here to `radius` either side of them. Each keeps its native tag, classes,
+ * parts and pointer hit target; only presenter-owned geometry and a transform
+ * attribute are applied.
  */
 export function keepSvgCirclesRound(
   svg: SVGSVGElement,
-  circles: () => Iterable<SVGCircleElement>,
+  circles: () => Iterable<SVGCircleElement | SVGRectElement>,
   options: RoundSvgCirclesOptions = {},
 ): RoundSvgCirclesHandle {
   const report = createErrorSink(options.onError);
@@ -72,10 +76,19 @@ export function keepSvgCirclesRound(
   const apply = (): void => {
     if (compensation === undefined) return;
     for (const circle of circles()) {
-      const cx = Number(circle.getAttribute('cx'));
-      const cy = Number(circle.getAttribute('cy'));
+      const square = circle.tagName.toLowerCase() === 'rect';
+      const cx = Number(circle.getAttribute(square ? 'data-cx' : 'cx'));
+      const cy = Number(circle.getAttribute(square ? 'data-cy' : 'cy'));
       if (!Number.isFinite(cx) || !Number.isFinite(cy)) continue;
-      if (radius !== undefined && unit !== undefined) circle.setAttribute('r', String(Math.round(radius / unit * 1000) / 1000));
+      if (radius !== undefined && unit !== undefined) {
+        const r = Math.round(radius / unit * 1000) / 1000;
+        if (square) {
+          circle.setAttribute('x', String(Math.round((cx - r) * 1000) / 1000));
+          circle.setAttribute('y', String(Math.round((cy - r) * 1000) / 1000));
+          circle.setAttribute('width', String(r * 2));
+          circle.setAttribute('height', String(r * 2));
+        } else circle.setAttribute('r', String(r));
+      }
       const inverseCx = cx === 0 ? 0 : -cx;
       const inverseCy = cy === 0 ? 0 : -cy;
       circle.setAttribute(

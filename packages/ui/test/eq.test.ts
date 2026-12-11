@@ -67,6 +67,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Each band's cell in the readout, as its number, frequency and gain. */
+const cells = (host: ParentNode) => [...host.querySelectorAll(".wui-eq__value")].map((cell) =>
+  [".wui-eq__key", ".wui-eq__frequency", ".wui-eq__gain"].map((selector) => cell.querySelector(selector)?.textContent));
+
 describe("mountEq", () => {
   afterEach(() => document.body.replaceChildren());
 
@@ -101,12 +105,19 @@ describe("mountEq", () => {
     expect(host.querySelectorAll(".point")).toHaveLength(2);
     expect(host.querySelector(".point")?.getAttribute("part")).toContain("handle");
     expect(host.querySelector(".wui-eq__curve")?.getAttribute("points")).toBe("0,50 100,33.333333333333336");
-    expect(host.querySelector(".read")?.textContent).toBe("120 +0.0dB  ·  1.0k +3.0dB");
+    // The readout is a cell for each band: its number, its frequency, and its gain under it (DEC-177).
+    expect(cells(host)).toEqual([["1", "120", "+0.0 dB"], ["2", "1.0k", "+3.0 dB"]]);
+    expect(host.querySelector(".read")?.children).toHaveLength(2);
+    // The response is shaded against 0 dB, not against the floor.
+    expect(host.querySelector(".wui-eq__area")?.getAttribute("points")).toBe("0,50 0,50 100,33.333333333333336 100,50");
+    // A dotted log grid: a line at each decade and the steps between, and every 6 dB.
+    expect(host.querySelectorAll(".wui-eq__grid line")).toHaveLength(12);
+    expect(host.querySelectorAll('.wui-eq__grid line:not([data-minor])')).toHaveLength(5);
     expect(host.querySelectorAll('input[type="range"]')).toHaveLength(4);
     expect(host.querySelector("input")?.getAttribute("aria-label")).toBe("Band 1 frequency");
   });
 
-  it("keeps point circles round across non-uniform SVG resizes", () => {
+  it("keeps square points square across non-uniform SVG resizes", () => {
     let resize!: ResizeObserverCallback;
     const observe = vi.fn();
     const disconnect = vi.fn();
@@ -127,8 +138,9 @@ describe("mountEq", () => {
 
     resize([], {} as ResizeObserver);
 
-    const circles = [...host.querySelectorAll<SVGCircleElement>("circle")];
+    const circles = [...host.querySelectorAll<SVGRectElement>("rect.wui-eq__point")];
     expect(observe).toHaveBeenCalledWith(handle.svg);
+    expect(host.querySelectorAll("circle")).toHaveLength(0);
     expect(circles).toHaveLength(2);
     expect(circles.every((circle) => circle.classList.contains("wui-eq__point"))).toBe(true);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.2 1)"))).toBe(true);
@@ -136,6 +148,9 @@ describe("mountEq", () => {
     scaleX = 2;
     resize([], {} as ResizeObserver);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.5 1)"))).toBe(true);
+    // Nine pixels on screen, centred on the band's place.
+    expect(circles.every((circle) => circle.getAttribute("width") === "9")).toBe(true);
+    expect(circles.every((circle) => Math.abs(Number(circle.getAttribute("y")) - (Number(circle.dataset.cy) - 4.5)) < 0.001)).toBe(true);
 
     handle.destroy();
     expect(disconnect).toHaveBeenCalledOnce();
@@ -206,7 +221,7 @@ describe("mountEq", () => {
     const frequency = host.querySelector<HTMLInputElement>('input[data-i="1"][data-axis="frequency"]')!;
     const gain = host.querySelector<HTMLInputElement>('input[data-i="1"][data-axis="gain"]')!;
     const point = host.querySelector('.wui-eq__point[data-i="1"]')!;
-    const readout = host.querySelector('.wui-eq__readout')!;
+    const second = () => host.querySelectorAll<HTMLElement>('.wui-eq__value')[1]!;
     expect(frequency.closest("[hidden]")).toBeNull();
     expect(frequency.getAttribute("aria-valuetext")).toBe("1000 hertz");
     expect(gain.getAttribute("aria-valuetext")).toBe("3.0 decibels");
@@ -214,17 +229,20 @@ describe("mountEq", () => {
     frequency.focus();
     expect(document.activeElement).toBe(frequency);
     expect(point.classList.contains("is-focused")).toBe(true);
-    expect(readout.textContent).toBe("Band 2 frequency: 1.0k +3.0dB");
+    // The focused band's cell is raised; every band stays in the readout.
+    expect(second().dataset.focused).toBe("true");
+    expect(host.querySelectorAll('.wui-eq__value[data-focused="true"]')).toHaveLength(1);
     gain.focus();
     expect(point.classList.contains("is-focused")).toBe(true);
-    expect(readout.textContent).toBe("Band 2 gain: 1.0k +3.0dB");
+    expect(second().dataset.focused).toBe("true");
     gain.value = "1";
     gain.dispatchEvent(new Event("input", {bubbles: true}));
     expect(binding.writes.at(-1)).toEqual({index: 1, frequency: 1000, gain: 18});
     expect(gain.getAttribute("aria-valuetext")).toBe("18.0 decibels");
     gain.blur();
     expect(point.classList.contains("is-focused")).toBe(false);
-    expect(readout.textContent).toBe("120 +0.0dB  ·  1.0k +18.0dB");
+    expect(second().dataset.focused).toBe("false");
+    expect(cells(host)).toEqual([["1", "120", "+0.0 dB"], ["2", "1.0k", "+18.0 dB"]]);
     handle.destroy();
   });
 
@@ -237,7 +255,7 @@ describe("mountEq", () => {
     binding.state.bands = [{frequency: 400, gain: -2}];
     handle.update();
     expect(host.querySelector(".is-focused")).toBeNull();
-    expect(host.querySelector(".wui-eq__readout")?.textContent).toBe("400 -2.0dB");
+    expect(cells(host)).toEqual([["1", "400", "-2.0 dB"]]);
     expect(host.querySelectorAll('input[type="range"]')).toHaveLength(2);
     handle.destroy();
   });

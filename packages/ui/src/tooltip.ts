@@ -85,11 +85,14 @@ const WORDS = /[\p{L}\p{N}]/u;
  * What a tooltip would show for `element`, or undefined when it has nothing
  * to add. Only an element that shows no words of its own — an icon button —
  * is named: its `title`, or the `aria-label` of a control. Anything that
- * shows text (a card, a tab, a chip, a component) already says what it is.
- * In help mode an element with an `aria-description` is described, with its
+ * shows text (a card, a tab, a chip, a component) already says what it is,
+ * and so does an element marked `data-value-tag`, whose presenter shows its
+ * value beside it while it is pointed at. In help mode an element with an `aria-description` is described, with its
  * name above, whether or not it shows text.
  */
 export function tooltipContent(element: HTMLElement, help = false, title = element.getAttribute('title')): TooltipContent | undefined {
+  // A handle that shows its own value beside it while it is pointed at (a drawn control's, DEC-177) needs no box.
+  if (!help && element.hasAttribute('data-value-tag')) return undefined;
   const label = squash(element.getAttribute('aria-label'));
   const description = help ? squash(element.getAttribute('aria-description')) : '';
   const shown = shownText(element);

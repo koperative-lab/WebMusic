@@ -86,9 +86,10 @@ describe("<score-synth-panel> envelope presenter composition", () => {
     // Attack, decay with sustain, the held level alone (DEC-104), and release.
     expect(root.querySelectorAll(".env .handle[data-h]")).toHaveLength(4);
     expect(root.querySelectorAll('.env input[type="range"]')).toHaveLength(4);
-    expect(root.querySelector(".env .read")?.textContent).toBe(
-      "A 0.05s · D 0.20s · S 60% · R 0.40s",
-    );
+    // The readout is a cell for each stage (DEC-177).
+    expect(
+      [...root.querySelectorAll(".env .read .wui-envelope__value")].map((cell) => cell.textContent),
+    ).toEqual(["A 0.05s", "D 0.20s", "S 60%", "R 0.40s"]);
     const style = root.querySelector<HTMLStyleElement>(
       'style[data-wsp-rules]',
     )?.textContent;

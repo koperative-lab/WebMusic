@@ -10450,3 +10450,73 @@ and [`@webmusic/ui` page](../doc/src/content/docs/uikit/api.mdx), the
 the architecture check reconciles the entries, the catalog and the families;
 the documentation check fails on a UI export without a row.
 
+## DEC-177 — Drawn controls share one plot language: a dotted grid, one ink line, square handles and a value tag
+
+**Date / status:** 2026-12-11; accepted at the repository owner's request —
+"uikit里Drawn controls的这一套组件太生硬了，而且不是很美观，为我优化，需要更有设计感"
+(the UI Kit's Drawn controls are stiff and not attractive; refine them with
+more sense of design). Refines DEC-105 and DEC-106 within DEC-101's default
+theme; changes no binding, command or keyboard contract.
+
+**Problem:** the seven drawn objects had grown apart. Grid lines were solid
+and as dark as the frame, and stopped short of it; area fills were flat grey
+blocks; handles were round dots of different sizes, filled at rest, so a
+taken handle looked like every other; the nodes' circles were drawn in a
+stretched SVG and became ellipses; the wavetable laid its frames over one
+another at one strength; the matrix drew full-height blocks; the envelope's
+grid lines fell at arbitrary places and the EQ's readout wrapped into a
+sentence. Nothing showed the value of the handle being moved except the
+site's tooltip, which named the handle instead.
+
+**Decision:**
+
+1. One plot language for all seven, recorded in
+   [Visual design](design/VISUAL-DESIGN.md#drawn-controls): a dotted grid in
+   the line colour, the data as one 1.5px ink line over a 5–8% ink shade,
+   handles as 9px squares — open at rest, filled while pointed at, dragged or
+   focused — with a muted diamond for a bend, a filled square for a pad's or
+   the nodes' position and a 5px square where something plays.
+2. The handle that is taken shows its value in an ink tag beside it (the
+   `*-tag` parts), the curve's with dotted guides to the plot's left and
+   bottom. A handle with a tag is marked `data-value-tag`, and
+   `tooltipContent` gives it no box outside help mode.
+3. Per object: the wavetable stands the table at nine evenly spaced
+   positions in a receding stack, with the cycle at its depth and a square on
+   the depth line; nodes are rings as wide as their reach, kept round in an
+   HTML layer, shaded by their share and joined to the cursor by a line as
+   opaque; the matrix draws slim centred bars, a tick for zero and the figure
+   on hover, focus or drag; the envelope draws level lines at quarters, a
+   line where each stage ends and a readout of four cells; the EQ draws a
+   log grid by decade and 6 dB, shades the response against 0 dB and shows a
+   cell per band.
+4. `keepSvgCirclesRound` also keeps a `rect` square, placed by its `data-cx`
+   and `data-cy`; the envelope's and the EQ's handles are such rects.
+
+**Alternatives considered:** keeping each object's drawing and only lightening
+colours, which leaves seven dialects; colour for the active handle, which the
+monochrome palette does not allow; drawing the wavetable as a 3D surface,
+which hides the wave being played behind the others.
+
+**Consequences:** the style contracts of the seven declare new parts (`*-tag`,
+`curve-guide`, `curve-head`, `pad-grid`, `nodes-grid`, `nodes-link`,
+`nodes-nodes`, `nodes-point`, `wavetable-depth`, `wavetable-head`,
+`modmatrix-value`, `envelope-divider`, `envelope-value`, `envelope-key`,
+`eq-value`, `eq-key`, `eq-frequency`, `eq-gain`). `nodes-node` is an HTML
+ring, not an SVG circle; the envelope's and the EQ's handles are `rect`s
+placed by `data-cx`/`data-cy`; the readouts' text is split into cells; the
+envelope's and EQ's fill tokens end in an ink shade instead of
+`--wm-surface-muted`. Code that read those nodes as circles or the readouts
+as one sentence must change; none in the repository did beyond the tests.
+
+**Owner:** [`controls.ts`](../packages/ui/src/controls.ts),
+[`envelope.ts`](../packages/ui/src/envelope.ts),
+[`eq.ts`](../packages/ui/src/eq.ts), the
+[Drawn controls page](../doc/src/content/docs/uikit/drawn.mdx) and
+[Visual design](design/VISUAL-DESIGN.md#drawn-controls).
+
+**Verification:** the UI suite checks the tag, guides and head of the curve,
+the stack's geometry, the rings' shares and links, the matrix's figures, the
+square handles' size and placing and the readouts' cells; the style-contract
+suite renders every new part. Looked at in a browser on the Drawn controls
+page; the private runner holds the manual check.
+

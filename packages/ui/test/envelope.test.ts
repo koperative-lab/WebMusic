@@ -121,27 +121,33 @@ describe("mountEnvelope", () => {
     expect(handle.element.getAttribute("part")).toContain("editor");
     expect(host.querySelectorAll(".grid")).toHaveLength(3);
     expect(
-      [...host.querySelectorAll<SVGCircleElement>("circle.handle")].map(
+      [...host.querySelectorAll<SVGRectElement>("rect.handle")].map(
         (node) => node.dataset.h,
       ),
     ).toEqual(["a", "ds", "s", "r"]);
-    expect(host.querySelector('.handle[data-h="a"]')?.getAttribute("cx")).toBe(
+    expect(host.querySelector('.handle[data-h="a"]')?.getAttribute("data-cx")).toBe(
       "0.625",
     );
-    expect(host.querySelector('.handle[data-h="ds"]')?.getAttribute("cx")).toBe(
+    expect(host.querySelector('.handle[data-h="ds"]')?.getAttribute("data-cx")).toBe(
       "3.125",
     );
-    expect(host.querySelector('.handle[data-h="ds"]')?.getAttribute("cy")).toBe(
+    expect(host.querySelector('.handle[data-h="ds"]')?.getAttribute("data-cy")).toBe(
       "40",
     );
-    expect(host.querySelector(".read")?.textContent).toBe(
-      "A 0.05s · D 0.20s · S 60% · R 0.40s",
-    );
+    // The readout is four cells, each stage's letter then its value (DEC-177).
+    expect(host.querySelector(".read")?.children).toHaveLength(4);
+    expect(
+      [...host.querySelectorAll(".wui-envelope__value")].map((cell) => cell.textContent),
+    ).toEqual(["A 0.05s", "D 0.20s", "S 60%", "R 0.40s"]);
+    // A dotted line marks where the attack, the decay and the held level end.
+    expect(
+      [...host.querySelectorAll(".wui-envelope__divider")].map((line) => line.getAttribute("x1")),
+    ).toEqual(["0.625", "3.125", "28.125"]);
     expect(host.querySelector(".curve")?.getAttribute("fill")).toBe("none");
     expect(host.querySelector(".area")?.getAttribute("fill")).toBe("none");
   });
 
-  it("keeps handle circles round across non-uniform SVG resizes", () => {
+  it("keeps square handles square across non-uniform SVG resizes", () => {
     let resize!: ResizeObserverCallback;
     const observe = vi.fn();
     const disconnect = vi.fn();
@@ -163,8 +169,9 @@ describe("mountEnvelope", () => {
 
     resize([], {} as ResizeObserver);
 
-    const circles = [...host.querySelectorAll<SVGCircleElement>("circle")];
+    const circles = [...host.querySelectorAll<SVGRectElement>("rect.wui-envelope__handle")];
     expect(observe).toHaveBeenCalledWith(svg);
+    expect(host.querySelectorAll("circle")).toHaveLength(0);
     expect(circles).toHaveLength(4);
     expect(circles.every((circle) => circle.classList.contains("wui-envelope__handle"))).toBe(true);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.25 1)"))).toBe(true);
@@ -172,11 +179,12 @@ describe("mountEnvelope", () => {
     scaleX = 2;
     resize([], {} as ResizeObserver);
     expect(circles.every((circle) => circle.getAttribute("transform")?.includes("scale(0.5 1)"))).toBe(true);
-    // A handle is five pixels in radius on screen whatever the plot's height: here one unit of the viewBox is one pixel.
-    expect(circles.every((circle) => circle.getAttribute("r") === "5")).toBe(true);
+    // A handle is a nine-pixel square on screen whatever the plot's height, centred on its point: here one unit of the viewBox is one pixel.
+    expect(circles.every((circle) => circle.getAttribute("width") === "9" && circle.getAttribute("height") === "9")).toBe(true);
+    expect(circles.every((circle) => Number(circle.getAttribute("x")) === Number(circle.dataset.cx) - 4.5)).toBe(true);
     Object.defineProperty(svg, "getScreenCTM", {configurable: true, value: () => ({a: 2, b: 0, c: 0, d: 0.5})});
     resize([], {} as ResizeObserver);
-    expect(circles.every((circle) => circle.getAttribute("r") === "10")).toBe(true);
+    expect(circles.every((circle) => circle.getAttribute("width") === "18")).toBe(true);
 
     handle.destroy();
     expect(disconnect).toHaveBeenCalledOnce();
@@ -587,12 +595,12 @@ describe("mountEnvelope", () => {
     mountEnvelope(host, binding);
     const svg = host.querySelector("svg")!;
     Object.defineProperty(svg, "getBoundingClientRect", {value: () => ({left: 0, top: 0, width: 100, height: 100})});
-    const at = (name: string) => Number(host.querySelector(`[data-h="${name}"]`)!.getAttribute("cx"));
+    const at = (name: string) => Number(host.querySelector(`[data-h="${name}"]`)!.getAttribute("data-cx"));
     // A third of the attack's quarter, then two thirds of the decay's, the held quarter, and none of the release's.
     expect(at("a")).toBeCloseTo(25 / 3);
     expect(at("ds")).toBeCloseTo(25 / 3 + 50 / 3);
     expect(at("r")).toBeCloseTo(25 / 3 + 50 / 3 + 25);
-    expect(host.querySelector(".wui-envelope__readout")?.textContent).toBe("A 100 ms · D 1000 ms · S 0.5 · R 10 ms");
+    expect([...host.querySelectorAll(".wui-envelope__value")].map((cell) => cell.textContent)).toEqual(["A 100 ms", "D 1000 ms", "S 0.5", "R 10 ms"]);
 
     // A drag to the middle of the attack's quarter is the middle of its placing, not half its longest.
     pointer(host.querySelector('[data-h="a"]')!, "pointerdown", {pointerId: 1});
@@ -656,7 +664,7 @@ describe("mountEnvelope", () => {
     expect(binding.changes.length).toBeGreaterThan(before);
     // The held level has a handle of its own, at the end of the held line, and that handle shows it is held.
     const held = host.querySelector('[data-h="s"]')!;
-    expect([held.getAttribute("cx"), held.getAttribute("cy")]).toEqual(["30", "75"]);
+    expect([held.getAttribute("data-cx"), held.getAttribute("data-cy")]).toEqual(["30", "75"]);
     pointer(svg, "pointerdown", {pointerId: 2, clientX: 20, clientY: 75});
     expect(held.classList.contains("is-dragging")).toBe(true);
     pointer(svg, "pointerup", {pointerId: 2, clientX: 20, clientY: 75});

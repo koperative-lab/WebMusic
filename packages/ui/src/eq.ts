@@ -54,6 +54,10 @@ export interface EqClassNames {
   points?: string;
   point?: string;
   readout?: string;
+  value?: string;
+  key?: string;
+  frequency?: string;
+  gain?: string;
   empty?: string;
   input?: string;
 }
@@ -128,14 +132,29 @@ ${componentSurfaceCss('eq')}
   border-radius: var(--wm-eq-radius, var(--wm-control-radius, 0));
   background: var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)));
 }
-:where(.wui-eq__grid) { stroke: var(--wm-eq-grid, ${lineFallback}); stroke-width: .5; }
-:where(.wui-eq__zero) { stroke: var(--wm-eq-zero, var(--wm-foreground-muted, ${neutralColor('muted')})); stroke-width: .6; stroke-dasharray: 2 2; }
-:where(.wui-eq__area) { fill: var(--wm-eq-fill, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); stroke: none; }
+:where(.wui-eq__grid) { stroke: var(--wm-eq-grid, ${lineFallback}); stroke-width: 1; stroke-dasharray: 1 3; vector-effect: non-scaling-stroke; }
+/* A decade or 12 dB is a grid line; the steps between are fainter (DEC-177). */
+:where(.wui-eq__grid line[data-minor='true']) { stroke-opacity: .55; }
+:where(.wui-eq__zero) { stroke: var(--wm-eq-zero, var(--wm-foreground-muted, ${neutralColor('muted')})); stroke-width: 1; stroke-opacity: .6; vector-effect: non-scaling-stroke; }
+/* What the bands add above 0 dB and take below it, as a breath of ink. */
+:where(.wui-eq__area) { fill: var(--wm-eq-fill, color-mix(in srgb, currentColor 8%, transparent)); stroke: none; }
 :where(.wui-eq__curve) { fill: none; stroke: var(--wm-eq-curve, var(--wm-foreground, ${neutralColor('foreground')})); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
-:where(.wui-eq__point) { fill: var(--wm-eq-point, var(--wm-foreground, ${neutralColor('foreground')})); stroke: var(--wm-eq-point-border, var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)))); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: grab; }
-:where(.wui-eq__point.is-focused) { stroke: var(--wm-foreground, ${neutralColor('foreground')}); stroke-width: 2; vector-effect: non-scaling-stroke; }
+/* A band's handle is an open square in ink, filled while it is hovered, dragged or focused (DEC-177). */
+:where(.wui-eq__point) { fill: var(--wm-eq-point-border, var(--wm-eq-background, var(--wm-surface, light-dark(#fff, #111)))); stroke: var(--wm-eq-point, var(--wm-foreground, ${neutralColor('foreground')})); stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: grab; }
+:where(.wui-eq__point:hover, .wui-eq__point.is-dragging, .wui-eq__point.is-focused) { fill: var(--wm-eq-point, var(--wm-foreground, ${neutralColor('foreground')})); }
+:where(.wui-eq__point.is-focused) { stroke: var(--wm-foreground, ${neutralColor('foreground')}); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 :where(.wui-eq[aria-disabled='true'] .wui-eq__point) { cursor: default; opacity: .3; }
-:where(.wui-eq__readout) { padding: .4rem .5rem; min-width: 0; overflow-wrap: anywhere; color: inherit; font: 500 .6875rem/1.5 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric: tabular-nums; }
+:where(.wui-eq__readout) { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; min-width: 0; color: inherit; font: 500 .6875rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-variant-numeric: tabular-nums; }
+/* Each band's cell: its number muted, its frequency and gain in ink; a hairline between cells. */
+:where(.wui-eq__value) {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .375rem; row-gap: .25rem; min-width: 0; padding: .4rem .5rem;
+  color: var(--wm-foreground, ${neutralColor('foreground')}); white-space: nowrap;
+}
+:where(.wui-eq__frequency, .wui-eq__gain) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+:where(.wui-eq__gain) { grid-column: 2; }
+:where(.wui-eq__value + .wui-eq__value) { border-left: var(--wm-line-width, 1px) solid var(--wm-eq-border, ${lineFallback}); }
+:where(.wui-eq__value[data-focused='true']) { background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
+:where(.wui-eq__key) { grid-row: span 2; color: var(--wm-eq-text, var(--wm-foreground-muted, ${neutralColor('muted')})); }
 .wui-eq__readout:empty { display: none; }
 .wui-eq__empty { padding: .4rem .5rem; overflow-wrap: anywhere; color: inherit; font: .78rem/1.4 var(--wm-font-family, var(--wm-font, system-ui, sans-serif)); }
 .wui-eq__inputs { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -145,7 +164,8 @@ ${componentSurfaceCss('eq')}
 @media (forced-colors: active) {
   .wui-eq { border-color: CanvasText; }
   .wui-eq__svg { border-color: CanvasText; background: Canvas; }
-  .wui-eq__point { fill: CanvasText; stroke: Canvas; }
+  .wui-eq__point { fill: Canvas; stroke: CanvasText; }
+  .wui-eq__point:hover, .wui-eq__point.is-dragging { fill: CanvasText; }
   .wui-eq__point.is-focused { stroke: Highlight; }
 }
 `);
@@ -221,22 +241,21 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   grid.classList.add("wui-eq__grid");
   addClassNames(grid, options.classNames?.grid);
   setParts(grid, eqPart('grid'), options.parts?.grid);
-  for (const position of [25, 50, 75]) {
-    const vertical = document.createElementNS(SVG_NS, "line");
-    vertical.setAttribute("x1", String(position));
-    vertical.setAttribute("y1", "0");
-    vertical.setAttribute("x2", String(position));
-    vertical.setAttribute("y2", "100");
-    grid.append(vertical);
+  // A log grid, dotted (DEC-177): each decade a line, the steps between them fainter; and gain every 6 dB.
+  const gridLine = (x1: number, y1: number, x2: number, y2: number, minor: boolean): void => {
+    const line = document.createElementNS(SVG_NS, "line");
+    line.setAttribute("x1", String(Math.round(x1 * 10000) / 100));
+    line.setAttribute("y1", String(Math.round(y1 * 10000) / 100));
+    line.setAttribute("x2", String(Math.round(x2 * 10000) / 100));
+    line.setAttribute("y2", String(Math.round(y2 * 10000) / 100));
+    if (minor) line.setAttribute("data-minor", "true");
+    grid.append(line);
+  };
+  for (const frequency of [50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000]) {
+    const x = frequencyToX(frequency);
+    gridLine(x, 0, x, 1, !/^1/.test(String(frequency)));
   }
-  for (const position of [25, 75]) {
-    const horizontal = document.createElementNS(SVG_NS, "line");
-    horizontal.setAttribute("x1", "0");
-    horizontal.setAttribute("y1", String(position));
-    horizontal.setAttribute("x2", "100");
-    horizontal.setAttribute("y2", String(position));
-    grid.append(horizontal);
-  }
+  for (let gain = -12; gain <= 12; gain += 6) if (gain) gridLine(0, gainToY(gain), 1, gainToY(gain), Math.abs(gain) !== 12);
   const zero = document.createElementNS(SVG_NS, "line");
   zero.classList.add("wui-eq__zero");
   addClassNames(zero, options.classNames?.zero);
@@ -288,17 +307,43 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   const isCurrent = (): boolean => !destroyed && mountedEq.get(host) === handle;
   const report = createErrorSink(options.onError);
 
+  /** Each band's cell in the readout: its number muted, its frequency, and its gain under it. */
+  let figures: {cell: HTMLElement; frequency: HTMLElement; gain: HTMLElement}[] = [];
   const rebuildBands = (state: EqState): void => {
+    // A band's handle is a square, open at rest and filled while it is taken (DEC-177).
     const pointNodes = state.bands.map((band, index) => {
-      const point = document.createElementNS(SVG_NS, "circle");
+      const point = document.createElementNS(SVG_NS, "rect");
       point.classList.add("wui-eq__point");
       addClassNames(point, options.classNames?.point);
       setParts(point, eqPart('point'), options.parts?.point);
       point.setAttribute("data-i", String(index));
-      point.setAttribute("r", "3.6");
+      point.setAttribute("width", "6");
+      point.setAttribute("height", "6");
       return point;
     });
     points.replaceChildren(...pointNodes);
+    figures = state.bands.map((_, index) => {
+      const cell = document.createElement("span");
+      cell.className = "wui-eq__value";
+      addClassNames(cell, options.classNames?.value);
+      setParts(cell, eqPart('value'), options.parts?.value);
+      const key = document.createElement("span");
+      key.className = "wui-eq__key";
+      addClassNames(key, options.classNames?.key);
+      setParts(key, eqPart('key'), options.parts?.key);
+      key.textContent = String(index + 1);
+      const frequency = document.createElement("span");
+      frequency.className = "wui-eq__frequency";
+      addClassNames(frequency, options.classNames?.frequency);
+      setParts(frequency, eqPart('frequency'), options.parts?.frequency);
+      const gain = document.createElement("span");
+      gain.className = "wui-eq__gain";
+      addClassNames(gain, options.classNames?.gain);
+      setParts(gain, eqPart('gain'), options.parts?.gain);
+      cell.append(key, frequency, gain);
+      return {cell, frequency, gain};
+    });
+    readout.replaceChildren(...figures.map(({cell}) => cell));
     const controls: HTMLElement[] = [];
     state.bands.forEach((band, index) => {
       const frequency = document.createElement("input");
@@ -333,14 +378,19 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       points.children[index]?.classList.toggle("is-focused", index === focusedIndex);
     }
     const format = options.formatFrequency ?? defaultFormatFrequency;
-    const bandText = (band: EqBandState): string => {
+    const gainText = (band: EqBandState): string => {
       const gain = band.gain ?? 0;
-      return `${format(band.frequency)} ${gain >= 0 ? "+" : ""}${gain.toFixed(1)}dB`;
+      return `${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB`;
     };
-    const focusedBand = state.bands[focusedIndex];
-    readout.textContent = focusedBand
-      ? `Band ${focusedIndex + 1} ${focusedInput?.dataset.axis}: ${bandText(focusedBand)}`
-      : state.bands.map(bandText).join("  ·  ");
+    // Every band at once, a cell each; the focused band's cell is raised.
+    state.bands.forEach((band, index) => {
+      const figure = figures[index];
+      if (!figure) return;
+      const frequency = format(band.frequency), gain = gainText(band);
+      if (figure.frequency.textContent !== frequency) figure.frequency.textContent = frequency;
+      if (figure.gain.textContent !== gain) figure.gain.textContent = gain;
+      figure.cell.dataset.focused = String(index === focusedIndex);
+    });
   };
 
   const paint = (state: EqState): void => {
@@ -352,11 +402,12 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
       .map((point) => `${point.x * 100},${gainToY(point.gain) * 100}`)
       .join(" ");
     curve.setAttribute("points", curvePoints);
-    area.setAttribute("points", curvePoints ? `0,100 ${curvePoints} 100,100` : "");
+    // The area between the response and 0 dB: what the bands add above it and take below it.
+    area.setAttribute("points", curvePoints ? `0,50 ${curvePoints} 100,50` : "");
     state.bands.forEach((band, index) => {
-      const point = points.children[index] as SVGCircleElement | undefined;
-      point?.setAttribute("cx", String(frequencyToX(band.frequency) * 100));
-      point?.setAttribute("cy", String(gainToY(band.gain ?? 0) * 100));
+      const point = points.children[index] as SVGRectElement | undefined;
+      point?.setAttribute("data-cx", String(frequencyToX(band.frequency) * 100));
+      point?.setAttribute("data-cy", String(gainToY(band.gain ?? 0) * 100));
       const frequencyInput = inputs.querySelector<HTMLInputElement>(`input[data-i="${index}"][data-axis="frequency"]`);
       const gainInput = inputs.querySelector<HTMLInputElement>(`input[data-i="${index}"][data-axis="gain"]`);
       if (frequencyInput) {
@@ -486,6 +537,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     if (!Number.isInteger(index) || current.disabled || current.bands[index]?.disabled) return;
     pointerId = event.pointerId;
     dragIndex = index;
+    points.children[index]?.classList.add("is-dragging");
     dragRect = svg.getBoundingClientRect();
     try {
       svg.setPointerCapture?.(event.pointerId);
@@ -512,6 +564,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     dragFrame.cancel();
     dragRect = undefined;
     pointerId = undefined;
+    points.children[dragIndex]?.classList.remove("is-dragging");
     dragIndex = -1;
     try {
       svg.releasePointerCapture?.(event.pointerId);
@@ -583,8 +636,8 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   }
   const nextRoundPoints = keepSvgCirclesRound(
     svg,
-    () => points.querySelectorAll<SVGCircleElement>('.wui-eq__point'),
-    {onError: report},
+    () => points.querySelectorAll<SVGRectElement>('.wui-eq__point'),
+    {onError: report, radius: 4.5},
   );
   if (!claim.isCurrent()) {
     nextRoundPoints.destroy();

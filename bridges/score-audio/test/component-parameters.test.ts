@@ -168,11 +168,11 @@ describe('an envelope of four parameters in a component (DEC-104)', () => {
     expect(drawn).toBeTruthy();
     // Each time sits where its parameter's range and scale place it, as a dial of it would turn: a logarithmic
     // attack by its ratio, a linear decay by its share; and each is said in its unit, short times in milliseconds.
-    const x = (name: string) => Number(host.querySelector(`[part~="envelope-handle"][data-h="${name}"]`)!.getAttribute('cx'));
+    const x = (name: string) => Number(host.querySelector(`[part~="envelope-handle"][data-h="${name}"]`)!.getAttribute('data-cx'));
     const attackAt = 25 * Math.log(0.1 / 0.001) / Math.log(4 / 0.001);
     expect(x('a')).toBeCloseTo(attackAt);
     expect(x('ds')).toBeCloseTo(attackAt + 25 * (0.5 - 0.001) / (6 - 0.001));
-    expect(host.querySelector('[part~="envelope-readout"]')!.textContent).toBe('A 100ms · D 500ms · S 75% · R 1.00s');
+    expect([...host.querySelectorAll('[part~="envelope-value"]')].map(cell => cell.textContent)).toEqual(['A 100ms', 'D 500ms', 'S 75%', 'R 1.00s']);
     // A write made elsewhere is drawn.
     state = {...state, sustain: -36, stages: {...(state.stages as object), sustain: stage(-36, -48, 0)}};
     for (const listener of listeners) listener();
