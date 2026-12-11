@@ -1,30 +1,15 @@
+// @webmusic/ui — the kit's objects (DEC-110), its shared status part and
+// stage (DEC-126, DEC-127), and the style roles, contracts and skins every
+// presenter shares. Each object entry is also its own subpath.
+export * from "./controls";
 export * from "./envelope";
-export * from "./analysis";
 export * from "./eq";
 export * from "./harmony";
-export * from "./lfo";
-export * from "./macro";
-export * from "./recorder";
+export * from "./pitch";
+export * from "./signal";
+export * from "./timeline";
 export * from "./stage";
 export * from "./status";
-export * from "./meter";
-export * from "./level-analyzer";
-export * from "./mixer";
-export * from "./minimap";
-export * from "./note";
-export * from "./oscilloscope";
-export * from "./panel";
-export * from "./controls";
-export * from "./parameter";
-export * from "./pitch";
-export * from "./playlist";
-export * from "./signal";
-export * from "./spectrum-analyzer";
-export * from "./transient-analyzer";
 export * from "./style";
 export * from "./theme";
-export * from "./timeline";
-export * from "./track-list";
-export * from "./transport";
-export * from "./workbench";
 export * from "./skin";

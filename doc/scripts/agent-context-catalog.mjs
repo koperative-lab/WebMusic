@@ -53,15 +53,13 @@ export function componentCatalog(pages, presenters, composition, extension, fami
     const sources = (headlessSources[`${family}/${name}`] ?? [name]).map((module) => `packages/score/src/${family}/headless/${module}.ts`);
     components.push(record(`headless/${name}`, 'headless', page, sources, {styles: false}));
   }
-  // DEC-110: an object entry is documented on its objects' family page; a
-  // deprecated component-level entry is listed on the root API page, and a
-  // shared entry among its shared exports (DEC-126, DEC-127).
+  // DEC-110: an object entry is documented on its objects' family page, and a
+  // shared entry among the root API page's shared exports (DEC-126, DEC-127).
   for (const entry of presenters) {
     const family = families.find((candidate) => candidate.objects.some((object) => object.entry === entry.presenter));
     const route = entry.level === 'object' && family ? `/uikit/${family.slug}/` : '/uikit/api/';
     const description = entry.level === 'object' ? entry.summary
-      : entry.level === 'shared' ? `Shared entry every object and component builds on (DEC-126, DEC-127): ${entry.summary}`
-      : `Deprecated component-level entry (DEC-110): ${entry.summary}`;
+      : `Shared entry every object and component builds on (DEC-126, DEC-127): ${entry.summary}`;
     components.push(record(`ui/${entry.presenter}`, 'ui', requirePage(route), [`packages/ui/src/${entry.presenter}.ts`], {description}));
   }
   components.push(...(extension?.components(pages, record) ?? []));

@@ -2,12 +2,6 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {authored} from '../../../test-support/style-contract';
-import {
-  ANALYSIS_SPAN_SELECTOR,
-  createAnalysisPlayhead,
-  readAnalysisIdleStyle,
-  readAnalysisSpans,
-} from '../src/analysis';
 import {harmonyPresenterStyle, mountFlowLane, type FlowBand, type FlowLaneState, type FlowReadout} from '../src/harmony';
 import {joinFrameLoop, type FrameClock, type FrameTick} from '../src/internal/frame';
 
@@ -228,26 +222,6 @@ describe('the shared frame loop', () => {
 // ---------------------------------------------------------------------------
 
 describe('mountFlowLane geometry', () => {
-  it('draws a band box from the band’s own fields and NEVER from the position', () => {
-    let now = 0;
-    const handle = lane({}, {position: () => now});
-    const band = handle.band('b')!;
-    const before = band.style.cssText;
-    expect(before).toContain('left: 40%');
-    expect(before).toContain('width: 20%');
-
-    // Sixty ticks that walk the position clean across this band. The playhead
-    // replaces a lit node's whole `cssText` with the idle string, so any
-    // per-frame inline write here would be erased at exactly the instant the
-    // band matters — the invariant is that there is nothing to erase.
-    for (let step = 0; step < 60; step += 1) {
-      now = (step / 59) * 10;
-      handle.tick();
-    }
-    expect(band.style.cssText).toBe(before);
-    expect(readAnalysisIdleStyle(band)).toBe(before);
-    handle.destroy();
-  });
 
   it('moves the reel, and only the reel', () => {
     let now = 0;
@@ -544,26 +518,6 @@ describe('mountFlowLane geometry', () => {
 });
 
 describe('mountFlowLane and the playhead', () => {
-  it('stamps in the caller’s OTHER unit, and the playhead reads it back', () => {
-    const handle = lane();
-    const band = handle.band('b')!;
-    // The lane's axis is 4 to 6; the stamp is 8 to 12. Two rulers, deliberately.
-    expect(readAnalysisSpans(band)).toEqual([{startQuarters: 8, endQuarters: 12}]);
-    expect(band.dataset.spans).toBeUndefined();
-
-    const spanNodes = handle.element.querySelectorAll(ANALYSIS_SPAN_SELECTOR);
-    expect(spanNodes).toHaveLength(3);
-
-    const playhead = createAnalysisPlayhead(handle.element, {scroll: false});
-    playhead.update(9);
-    // Exactly one lit, and it is the one whose stamped span contains 9.
-    const lit = [...handle.element.querySelectorAll<HTMLElement>(ANALYSIS_SPAN_SELECTOR)].filter(
-      (node) => node.style.cssText.includes('outline'),
-    );
-    expect(lit).toEqual([band]);
-    playhead.destroy();
-    handle.destroy();
-  });
 
   it('stamps the multi-span form for a band that recurs', () => {
     const handle = lane({
@@ -582,116 +536,6 @@ describe('mountFlowLane and the playhead', () => {
     const band = handle.band('motif')!;
     expect(band.dataset.spans).toBe('0:3 8:11');
     expect(band.dataset.startQuarters).toBeUndefined();
-    handle.destroy();
-  });
-
-  it('re-stamps a band whose stamping axis moved but whose box did not', () => {
-    // The two axes move independently: a re-analysis can leave a chord in the
-    // same place on the conveyor and give it a different metrical span. A
-    // signature built from the box alone would keep the old numbers, and the
-    // playhead would light the right band at the wrong moment for ever.
-    let stampStart = 8;
-    let notify = (): void => {};
-    const handle = lane(
-      {},
-      {
-        snapshot: () => ({
-          bands: [{id: 'b', start: 4, end: 6, stampStart, stampEnd: stampStart + 4}],
-          span: {start: 0, end: 10},
-          now: 0,
-        }),
-        subscribe: (listener) => {
-          notify = listener;
-          return () => {};
-        },
-      },
-    );
-    const band = handle.band('b')!;
-    const box = band.style.cssText;
-    stampStart = 20;
-    notify();
-    expect(band.style.cssText).toBe(box);
-    expect(readAnalysisSpans(band)).toEqual([{startQuarters: 20, endQuarters: 24}]);
-    expect(readAnalysisIdleStyle(band)).toBe(box);
-    handle.destroy();
-  });
-
-  it('leaves a lit band byte-identical while the material runs past it', () => {
-    // R14, asserted against a MOUNTED lane and a real playhead rather than
-    // against a hand-built div: the whole two-layer design exists so that a
-    // band's inline style is a pure function of its own fields, and the moment
-    // it is not, the playhead's idle string restores the wrong geometry on the
-    // one band that mattered.
-    let now = 0;
-    const handle = lane({}, {position: () => now}, {scale: 10, fallbackWidth: 300});
-    const band = handle.band('b')!;
-    const idle = band.style.cssText;
-    const playhead = createAnalysisPlayhead(handle.element, {scroll: false});
-    const seen = new Set<string>();
-    for (let step = 0; step < 60; step += 1) {
-      now = (step / 59) * 10;
-      handle.tick();
-      playhead.update(readAnalysisSpans(band)[0]!.startQuarters + (step - 20) / 4);
-      seen.add(band.style.cssText);
-    }
-    // Two strings and no more: the idle box, and the idle box plus the
-    // playhead's own declarations. Every per-frame write landed on the reel.
-    expect(seen.size).toBe(2);
-    const lit = [...seen].filter((css) => css !== idle);
-    expect(lit).toHaveLength(1);
-    expect(lit[0]!.startsWith(idle)).toBe(true);
-    expect(lit[0]).toContain('outline');
-    playhead.update(1e6);
-    expect(band.style.cssText).toBe(idle);
-    playhead.destroy();
-    handle.destroy();
-  });
-
-  it('hands the highlight back to a band it had to re-box while it was lit', () => {
-    // The playhead lights a node ONCE and skips it while it stays active, so a
-    // writer that rewrites a lit node's box does not lose one frame — it leaves
-    // the band dark for the rest of the chord, still carrying the
-    // `aria-current` that says it is the one sounding.
-    let span = {start: 0, end: 10};
-    let notify = (): void => {};
-    const handle = lane(
-      {},
-      {
-        snapshot: () => ({bands: BANDS, span, now: 0}),
-        subscribe: (listener) => {
-          notify = listener;
-          return () => {};
-        },
-      },
-    );
-    const band = handle.band('a')!;
-    const playhead = createAnalysisPlayhead(handle.element, {scroll: false});
-    playhead.update(2);
-    expect(band.style.cssText).toContain('outline');
-
-    span = {start: 0, end: 20};
-    notify();
-    expect(band.style.left).toBe('0%');
-    expect(band.style.width).toBe('20%');
-    expect(band.style.cssText).toContain('outline');
-    // And the idle string it will be restored to is the NEW box, not the box
-    // plus the highlight — which would be a highlight nothing could remove.
-    expect(readAnalysisIdleStyle(band)).not.toContain('outline');
-    playhead.update(19);
-    expect(band.style.cssText).toBe(readAnalysisIdleStyle(band));
-    playhead.destroy();
-    handle.destroy();
-  });
-
-  it('keeps a band stamped when the caller’s occurrence list came back empty', () => {
-    // `spans: motif.occurrences.map(…)` is the natural caller shape, and an
-    // empty result is not a request to un-stamp a band that has a perfectly
-    // good start and end — it is a band the playhead could then never light,
-    // silently missing from its selector.
-    const handle = lane({bands: [{id: 'm', start: 0, end: 2, spans: []}]});
-    const band = handle.band('m')!;
-    expect(readAnalysisSpans(band)).toEqual([{startQuarters: 0, endQuarters: 2}]);
-    expect(handle.element.querySelectorAll(ANALYSIS_SPAN_SELECTOR)).toHaveLength(1);
     handle.destroy();
   });
 
@@ -719,26 +563,6 @@ describe('mountFlowLane and the playhead', () => {
 });
 
 describe('mountFlowLane accessibility and input', () => {
-  it('publishes a semantic twin that matches the bands item for item', () => {
-    let now = 0;
-    const handle = lane({}, {position: () => now});
-    expect([...handle.index.children].map((item) => item.textContent)).toEqual([
-      'Am7',
-      'D7',
-      'Gmaj7',
-    ]);
-    now = 5;
-    handle.tick();
-    const current = [...handle.index.children].filter(
-      (item) => item.getAttribute('aria-current') === 'true',
-    );
-    expect(current).toHaveLength(1);
-    expect(current[0]?.textContent).toBe('D7');
-    // The twin carries no spans: the band is the span-carrying node, and a
-    // second one per item would double every pinned span count in the repo.
-    expect(handle.index.querySelectorAll(ANALYSIS_SPAN_SELECTOR)).toHaveLength(0);
-    handle.destroy();
-  });
 
   it('is one tab stop, and only when there is something to seek', () => {
     const still = lane();
@@ -1185,27 +1009,6 @@ describe('mountFlowLane regressions', () => {
     source.bands = [BANDS[0]!];
     source.notify();
     expect(handle.element.querySelectorAll('.wui-harmony-flow__band')).toHaveLength(1);
-    handle.destroy();
-  });
-
-  it('keeps a band’s own range when every occurrence is still unplaced', () => {
-    // `spans: motif.occurrences.map(...)` with one occurrence that has no
-    // position yet reaches the stamp non-empty and comes out with nothing to
-    // write — and took the band's perfectly good start and end down with it,
-    // dropping it out of the selector so it could never be lit.
-    const handle = lane({
-      bands: [
-        {id: 'lost', start: 4, end: 8, primary: 'F', spans: [{start: Number.NaN, end: Number.NaN}]},
-      ],
-    });
-    const band = handle.band('lost')!;
-    expect(band.dataset.spans).toBeUndefined();
-    expect(readAnalysisSpans(band)).toEqual([{startQuarters: 4, endQuarters: 8}]);
-    expect(band.matches(ANALYSIS_SPAN_SELECTOR)).toBe(true);
-    const playhead = createAnalysisPlayhead(handle.element);
-    playhead.update(5);
-    expect(band.getAttribute('aria-current')).toBe('true');
-    playhead.destroy();
     handle.destroy();
   });
 

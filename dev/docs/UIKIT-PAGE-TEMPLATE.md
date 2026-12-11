@@ -22,18 +22,22 @@ file explains how to document one. Navigation belongs to
 | Page | Owns |
 | --- | --- |
 | `uikit/index.mdx` | What the kit is for, one object mounted against application state, the families and the three integration choices |
-| `uikit/<family>.mdx` | The family's canvas, then each object's import, interaction, binding, options, handle, accessibility and style contract |
+| `uikit/<family>.mdx` | The family's canvas, then each object's import, interaction, binding, options, handle, accessibility and style contract, and last the API Reference of what its entries export for its objects |
 | `uikit/theming.mdx` | The shared `--wm-*` roles every object resolves its tokens through |
 | `uikit/styling.mdx` | Style contracts, part names, zero specificity, Elements' contracts, skins and every contract |
-| `uikit/api.mdx` | The object entries, the deprecated component-level entries, the shared exports, the shared presenter shape and the release boundary |
+| `uikit/api.mdx` | The object entries, the shared exports, the shared presenter shape, the release boundary and the API Reference of the shared entries and of what only the root exports |
 
 The shared presenter shape — host, mount, handle, replacement on one host,
 destruction, errors and import safety — lives on the API page. A family page
 links it and documents only how an object departs from it.
 
-A component-level entry has no page (DEC-110 rule 4). Its row on the API page
-names what it draws and what replaces it; link a deprecated entry as
-`/uikit/api/#component-level-entries`.
+Every value and type `@webmusic/ui` exports has a row in one of these API
+References, with its kind and the first sentence of its JSDoc (DEC-176): an
+object entry's on the family pages of its objects — `/controls` between
+Values and Drawn controls, `/signal` between Signals and Readouts — a shared
+entry's and the root's own on the API page. The documentation check holds
+each entry to them. The component-level entries `0.4.0` published were
+removed in `0.5.0` (DEC-176).
 
 ## Supporting files
 
@@ -41,7 +45,7 @@ Here, `src/` paths are relative to `doc/`.
 
 | File | Responsibility |
 | --- | --- |
-| `doc/shared/ui-presenter-catalog.ts` | `UI_PRESENTER_CATALOG`: every entry, its level, summary, consumers and, for a component entry, its replacement. `UI_OBJECT_FAMILIES`: each family's slug, label, summary and objects (style contract name, entry and mount) |
+| `doc/shared/ui-presenter-catalog.ts` | `UI_PRESENTER_CATALOG`: every entry, its level (`object` or `shared`), summary and consumers. `UI_OBJECT_FAMILIES`: each family's slug, label, summary and objects (style contract name, entry and mount) |
 | `src/lib/ui-object-demos/<family>.ts` | The family canvas: one caller-owned store, every object mounted with its defaults in its card, and cleanup |
 | `src/lib/ui-object-demos/types.ts` | `objectCards`: one card per catalog object, in catalog order |
 | `src/components/UiObjectFamily.astro` | The panel title, the shared canvas, the card sizes, the client mount and one feedback line |

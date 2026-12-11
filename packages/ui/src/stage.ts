@@ -26,11 +26,13 @@ export {
 const stagePart = partTokens('stage');
 const canvasStagePart = partTokens('canvas-stage');
 
+/** The binding `mountStage` takes: `render()` and `subscribe()`. */
 export interface StageBinding {
   render(surface: HTMLElement): void | (() => void);
   subscribe?(notify: () => void): () => void;
 }
 
+/** Options of `mountStage`: `label`, `fill`, `surfaceMinWidth`, `background`, `overflow`, `classNames`, `parts`, `onError()` and `stylesheet`. */
 export interface StageOptions {
   label?: string;
   /** Fill a host with a definite height; the default stage remains content-sized. */
@@ -56,16 +58,19 @@ export interface StageOptions {
   stylesheet?: boolean;
 }
 
+/** Class names of your own for each node a stage draws, by part, added beside its own. */
 export interface StageClassNames {
   root?: string;
   surface?: string;
 }
 
+/** Part names of your own for each node a stage draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface StageParts {
   root?: string;
   surface?: string;
 }
 
+/** What `mountStage` returns: `element`, `surface`, `update()` and `destroy()`. */
 export interface StageHandle {
   element: HTMLElement;
   surface: HTMLElement;
@@ -73,6 +78,7 @@ export interface StageHandle {
   destroy(): void;
 }
 
+/** Options of `mountScrollRegion`: `label` and `hideScrollbar`. */
 export interface ScrollRegionOptions {
   /** Accessible region name. Existing authored role/name attributes are preserved. */
   label?: string;
@@ -80,6 +86,7 @@ export interface ScrollRegionOptions {
   hideScrollbar?: boolean;
 }
 
+/** What `mountScrollRegion` returns: `element` and `destroy()`. */
 export interface ScrollRegionHandle {
   readonly element: HTMLElement;
   /** Restore only presenter-owned attributes/styles that the application has not changed. */
@@ -116,6 +123,7 @@ export interface SurfaceSliderPoint {
   }>;
 }
 
+/** The binding `mountSurfaceSlider` takes: `snapshot()`, `gesture()`, `valueAt()`, `commit()`, `preview()` and `subscribe()`. */
 export interface SurfaceSliderBinding {
   snapshot(): SurfaceSliderState;
   /** Start precedes pointer commands; end follows the final commit; cancel drops pending work. */
@@ -133,6 +141,11 @@ export interface SurfaceSliderBinding {
   subscribe?(notify: () => void): () => void;
 }
 
+/**
+ * Options of `mountSurfaceSlider`: `label`, `orientation`, `pointerTarget`,
+ * `pointerMode`, `cursor`, `dragCursor`, `keyboardStep`, `commitOn`,
+ * `formatValue()` and `onError()`.
+ */
 export interface SurfaceSliderOptions {
   label?: string;
   orientation?: 'horizontal' | 'vertical';
@@ -167,6 +180,7 @@ export interface SurfaceSliderOptions {
   onError?: (error: unknown) => void;
 }
 
+/** What `mountSurfaceSlider` returns: `element`, `surface`, `update()`, `cancelGesture()` and `destroy()`. */
 export interface SurfaceSliderHandle {
   element: HTMLElement;
   surface: HTMLElement;
@@ -176,6 +190,10 @@ export interface SurfaceSliderHandle {
   destroy(): void;
 }
 
+/**
+ * What a canvas stage hands its `draw()` each frame: the 2D `context` and
+ * `canvas`, their CSS `width` and `height`, the `pixelRatio` and the `time`.
+ */
 export interface CanvasStageFrame {
   context: CanvasRenderingContext2D;
   canvas: HTMLCanvasElement;
@@ -188,12 +206,14 @@ export interface CanvasStageFrame {
   time: number;
 }
 
+/** The binding `mountCanvasStage` takes: `draw()`, `status()` and `subscribe()`. */
 export interface CanvasStageBinding {
   draw(frame: CanvasStageFrame): void;
   status?(): StatusState;
   subscribe?(notify: () => void): () => void;
 }
 
+/** Options of `mountCanvasStage`: `label`, `animate`, `fallbackWidth`, `fallbackHeight`, `classNames`, `parts`, `onError()` and `stylesheet`. */
 export interface CanvasStageOptions {
   label?: string;
   /** Continuously redraw with requestAnimationFrame. Defaults to false. */
@@ -207,18 +227,21 @@ export interface CanvasStageOptions {
   stylesheet?: boolean;
 }
 
+/** Class names of your own for each node a canvas stage draws, by part, added beside its own. */
 export interface CanvasStageClassNames {
   root?: string;
   canvas?: string;
   status?: string;
 }
 
+/** Part names of your own for each node a canvas stage draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface CanvasStageParts {
   root?: string;
   canvas?: string;
   status?: string;
 }
 
+/** What `mountCanvasStage` returns: `element`, `canvas`, `update()`, `redraw()` and `destroy()`. */
 export interface CanvasStageHandle {
   element: HTMLElement;
   canvas: HTMLCanvasElement;
@@ -272,6 +295,7 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
   return handle;
 }
 
+/** The stylesheet of the stage entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const stageStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-stage {
 ${componentSurfaceCss('stage')}

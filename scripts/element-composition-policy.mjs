@@ -52,7 +52,7 @@ export const elementCompositionPolicy = Object.freeze([
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['minimap', 'playlist', 'track-list', 'timeline', 'controls', 'signal', 'transport', 'recorder', 'mixer', 'level-analyzer', 'oscilloscope', 'spectrum-analyzer', 'transient-analyzer', 'meter', 'panel', 'parameter', 'macro', 'lfo', 'note', 'analysis', 'harmony', 'workbench']);
+export const standaloneUiPresenters = Object.freeze(['timeline', 'controls', 'signal', 'harmony']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.

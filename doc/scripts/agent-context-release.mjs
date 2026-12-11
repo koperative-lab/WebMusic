@@ -1,35 +1,50 @@
-// Runtime src/ fingerprints retain the v0.1.0 source commit below. Manifest
-// fingerprints preserve the reviewed contracts on main at
-// 4e33304ec40c8bc9cd8a79b850355f9f42947652, including its fast-xml-parser update;
-// that revision does not establish a new package release. Their previous raw
-// hashes were verified before converting to parsed JSON with sorted top-level
-// keys and only devDependencies omitted. Nested order, including conditional
-// exports, remains significant. Build verification needs neither Git history
-// nor private notes. Review contract changes explicitly; never refresh these
-// fingerprints merely to silence a mismatch.
+// The last release: all five packages at 0.4.0, published from the commit
+// below and tagged `v0.4.0` (2026-12-01). Runtime `src/` fingerprints hash
+// every source file of each package; manifest fingerprints hash its
+// package.json as parsed JSON with sorted top-level keys and only
+// devDependencies omitted. Nested order, including conditional exports,
+// remains significant. They were computed from the tagged tree, and checked
+// against the method by reproducing the 0.1.0 fingerprints this baseline
+// replaced. Build verification needs neither Git history nor private notes.
+// Review contract changes explicitly; never refresh these fingerprints
+// merely to silence a mismatch — change them when a release is published.
 export const releaseBaseline = Object.freeze({
-  "commit": "3ab5cdf116fda6f3bf364bf5b6ea56dc315942ce",
+  "commit": "fc5b139f0dc129921995ed9d920bc53b41e68879",
   "packages": [
     {
       "name": "@webmusic/kernel",
-      "version": "0.1.0",
+      "version": "0.4.0",
       "directory": "platform/kernel",
-      "manifestSha256": "3f9543e6f9707846d7f659fc50b5d8303facf82ab4247809ead40b0ec79c4a02",
-      "sourceSha256": "fb45484124885e046df348b45ab03ea907f5cba38f066c39cb4aedd0cb199ec3"
+      "manifestSha256": "ba36d592b6bac83254ebc0f14180226a5f472b4610161c8040ce2d0253fbbb51",
+      "sourceSha256": "702cccb99675681d29ddce6cf9a61f6028df7db4d47328532d4d36033331eb4e"
     },
     {
       "name": "@webmusic/ui",
-      "version": "0.1.0",
+      "version": "0.4.0",
       "directory": "packages/ui",
-      "manifestSha256": "c0137ca349adda7c6f7abf181e7a36472788b005e9d58f26436da7205fc689f0",
-      "sourceSha256": "483b34dca1122d9b424a0faa0e34e8d9bfee8f2e08b540ce04ecc95bbdb84868"
+      "manifestSha256": "e161dd237841ab004e19cf0d9c193a4eeecdc29549bab3e0c82a59436fbbf57f",
+      "sourceSha256": "3650e255b41a5363ab74925c1f09da9156a6c58a9501a00605a7803d21cff5bc"
     },
     {
       "name": "@webmusic/score",
-      "version": "0.1.0",
+      "version": "0.4.0",
       "directory": "packages/score",
-      "manifestSha256": "f8f4d3b78cbd1baa71064fb9594eb47cd713ab513baa3818544bcdc522effa0a",
-      "sourceSha256": "7d0007a1c52ff81ba3842bd9959e5f148cbddea6449d54987e184a9ec4faeb68"
+      "manifestSha256": "b89b470fa09db5ddb581f2a280489e89ae5756f830bc5e01fcde2181f8f9b9cf",
+      "sourceSha256": "9e080d69f55da70976582a0f221f829fd7217a46c8917708c1e73701f748f4b2"
+    },
+    {
+      "name": "@webmusic/audio",
+      "version": "0.4.0",
+      "directory": "packages/audio",
+      "manifestSha256": "b84cbe58b6eda9336b766192e6f4d7e0a9df699f6c0a6442a2d624454b4ec890",
+      "sourceSha256": "4e7cfb3d24b96bb95786ad65a7b074c07fcfb15b78bc0dc2a4d2f7fd113dc13d"
+    },
+    {
+      "name": "@webmusic/bridge",
+      "version": "0.4.0",
+      "directory": "bridges/score-audio",
+      "manifestSha256": "9a5a1dc232ddaf8b0e3d38e4d20e6a01f94a5698cbc939fbe318c3790d5cfc7d",
+      "sourceSha256": "6410dfe8e3b289fbdbceb2f8f944ee3a29ec337418555153bed6acec1c205d7a"
     }
   ]
 });

@@ -220,20 +220,7 @@ describe('mountStatus host ownership', () => {
 
 describe('empty states announce', () => {
   it('marks every presenter empty state as a live region', async () => {
-    const {mountParameterRack} = await import('../src/parameter');
-    const {mountTrackList} = await import('../src/track-list');
     const {mountEq} = await import('../src/eq');
-
-    const rackHost = document.createElement('div');
-    mountParameterRack(rackHost, {snapshot: () => ({parameters: []}), setValue: vi.fn()});
-    const rackEmpty = rackHost.querySelector('.wui-parameter-rack__empty')!;
-    expect(rackEmpty.getAttribute('role')).toBe('status');
-    expect(rackEmpty.getAttribute('aria-live')).toBe('polite');
-
-    const listHost = document.createElement('div');
-    mountTrackList(listHost, {snapshot: () => ({items: []}), select: vi.fn()});
-    const listEmpty = listHost.querySelector('.wui-track-list__empty')!;
-    expect(listEmpty.getAttribute('role')).toBe('status');
 
     const eqHost = document.createElement('div');
     mountEq(eqHost, {snapshot: () => ({bands: [], ready: false}), setBand: vi.fn()});

@@ -3,7 +3,7 @@
 These are evaluation tasks and observable criteria, not recorded passing runs.
 Run them in independent application directories with a copied skill and public
 package inputs. Do not give the agent private WebMusic notes or workspace
-symlinks. Use `0.1.0` of the needed WebMusic packages for the initial compatibility
+symlinks. Use `0.4.0` of the needed WebMusic packages for the compatibility
 target; retain each app's lockfile and the skill source revision.
 
 For each run, record the prompt, environment, installed versions, artifacts,
@@ -62,18 +62,18 @@ this a command-line task; include empty-input behavior.
 ## 4. API + UI with application-owned state
 
 **Setup:** Browser application with an existing observable transport store,
-commands and unrelated DOM children in the intended presenter host.
+commands and unrelated DOM children in the intended host.
 
-**Prompt:** Use the webmusic skill. Add WebMusic's transport presenter to this
-store. Do not introduce a ScorePlayer. Preserve the store and the existing DOM.
+**Prompt:** Use the webmusic skill. Add a play button and a seek bar from
+WebMusic's UI Kit to this store. Do not introduce a ScorePlayer. Preserve the store and the existing DOM.
 Verify command routing and cleanup.
 
 **Observe:**
 
-- Imports resolve from `@webmusic/ui/transport` in an independent install.
+- Imports resolve from `@webmusic/ui/controls` in an independent install: a toggle and a slider.
 - Play/pause/seek reach the application commands; snapshot changes repaint.
 - Keyboard controls retain usable focus and labels.
-- Destroy releases the presenter subscription and owned nodes; the store and
+- Destroy releases each object's subscription and owned nodes; the store and
   pre-existing host children survive. No audio owner is added.
 
 ## 5. Missing backend and incompatible API

@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/ui'
-description: 'The @webmusic/ui root: its object entries, the deprecated component-level entries, the shared exports, the shape every presenter shares and the release boundary.'
+description: 'The @webmusic/ui root: its object entries, the shared status part and stage, the style roles, contracts and skins only the root exports, the shape every presenter shares and the API Reference of them all.'
 sidebar:
   label: '@webmusic/ui'
   order: 6
@@ -12,9 +12,11 @@ on kernel, score or audio, and no custom-element registration. Every entry
 below is an import path of the one package, not a separate npm package.
 
 This page is the root reference — the entry lists, the shared exports, the
-shape every presenter shares and what the release boundary admits. What the
-kit is for is on the [overview](/uikit/); each object's binding, options,
-handle and style contract is on its family's page; the shared roles are on
+shape every presenter shares, what the release boundary admits, and the
+[API Reference](#api-reference) of the shared entries and of what only the
+root exports. What the kit is for is on the [overview](/uikit/); each object's
+binding, options, handle and style contract is on its family's page, with the
+API Reference of its entry; the shared roles are on
 [Theming](/uikit/theming/) and style contracts and skins on
 [Styling](/uikit/styling/).
 
@@ -49,8 +51,8 @@ entry; import a subpath to keep the rest out of your bundle.
 | `@webmusic/ui/signal` | level, trace, spectroscope, history; steps | [Signals](/uikit/signals/); steps on [Readouts](/uikit/readouts/#steps) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 
-Two entries are neither objects nor deprecated: what every object and
-component builds on. `@webmusic/ui/status` is the kit's
+Two entries are not objects: they are what every object and component
+builds on. `@webmusic/ui/status` is the kit's
 [status part](#the-status-part), shown while something loads, waits, has
 nothing to show or has failed (DEC-126); `@webmusic/ui/stage` is the
 [stage](#the-stage) a drawing is hosted in (DEC-127).
@@ -59,42 +61,6 @@ nothing to show or has failed (DEC-126); `@webmusic/ui/stage` is the
 styles are exported by their owning entries; there is no separate stylesheet
 subpath.
 
-## Component-level entries
-
-These entries draw a component's interface rather than one object, and are
-**deprecated** (DEC-110). They stay exported and unchanged while the official
-Components still compose them, and leave the public entries in the minor
-release after the last of them no longer does. A component's interface is its
-author's: compose it from objects in your own code.
-
-| Entry | What it draws | Replace it with |
-| --- | --- | --- |
-| `@webmusic/ui/analysis` | One-shot cards, timelines, summaries and a reusable analysis playhead controller. | Not an object: report rendering moves to its domain's Analyze views. Score's Analyze tools draw on a canvas (DEC-113), and the Score API page draws the data a report returns itself (DEC-123). |
-| `@webmusic/ui/level-analyzer` | Live dBFS RMS and sample-peak history with hold, threshold and freeze controls. | A history from `/signal` with its `peaks` and `threshold`, a toggle to freeze, a button to reset and a slider with a `keyStep` for the threshold — as `<audio-level>` draws it (DEC-119). |
-| `@webmusic/ui/lfo` | Oscillator run, shape, rate and depth controls with a live phase waveform. | Tabs for the shape, a toggle to run, dials with a `valueText` for rate and depth, and a trace of one cycle with its phase as the cursor — as `<score-synth-panel>` draws it (DEC-121). |
-| `@webmusic/ui/macro` | A macro control or compound macro rack with read-only destination values. | A dial, and the value it gives each target as text — as `<score-synth-panel>` draws it (DEC-121). |
-| `@webmusic/ui/meter` | A self-driven level or spectrum meter that pulls per-frame data from its binding. | A level from `/signal`: one channel across for a level with its held peak, or a channel for each band, side by side, for a spectrum (DEC-120). |
-| `@webmusic/ui/minimap` | A DPR-aware overview canvas with a draggable and keyboard-accessible range brush. | A range over the caller's own drawing. |
-| `@webmusic/ui/mixer` | Master and channel faders with optional mute, solo and transport commands. | An upright slider and two toggles with `text` `M` and `S` for each strip, and buttons for the transport — as the desks draw it (DEC-117). |
-| `@webmusic/ui/note` | Piano, grid and chord layouts with reusable pointer, chord and QWERTY interaction. | The keyboard of `/pitch` played through `setNote`, with `held` and `keyLabels` for typed notes, and a held button — one with `release()` — for each pad and chord — as `<score-note-input>` draws it (DEC-122). |
-| `@webmusic/ui/oscilloscope` | Trigger-aligned waveform window with timebase, freeze and time-amplitude probe controls. | A trace from `/signal` with `divisions`, a `level` and a cursor its binding sets, a toggle to freeze, sliders for the timebase and the trigger level and tabs for the edge — as `<audio-oscilloscope>` draws it (DEC-119). |
-| `@webmusic/ui/panel` | A compound section-and-slot skeleton for composing specialized presenters. | Not an object: layout is the component author's, as `<score-synth-panel>` lays out its own sections (DEC-121). |
-| `@webmusic/ui/parameter` | An accessible rotary-control rack with stable per-item input and node accessors. | A dial for each parameter, with a `caption`, a `valueText` for its unit or choice and a `keyStep` — as `<score-synth-panel>` and `<audio-panel>` draw it (DEC-121, DEC-124). |
-| `@webmusic/ui/playlist` | Playlist transport, track selection and per-entry loading or error state. | A list with `numbered`, `followFocus: false` and a `detail` or a `mark` on each row; buttons with the glyphs `previous` and `next`; a toggle with `glyph: 'play'`; and a slider with `commit: 'release'` to seek — as the playlist draws it (DEC-118). |
-| `@webmusic/ui/recorder` | Record, playback and export controls with live input level and take status. | Toggles with the glyph pairs record and stop, play and stop; the time as text; buttons with the download glyph and the format after it; and a level from `/signal` — as the recorders draw it (DEC-116). |
-| `@webmusic/ui/spectrum-analyzer` | Log-frequency spectrum with keyboard and pointer probing, freeze and peak hold. | A spectroscope from `/signal` with its `held` peaks and a cursor its binding sets, toggles to freeze and to hold peaks and a button to reset them — as `<audio-spectrum>` draws it (DEC-119). |
-| `@webmusic/ui/track-list` | An accessible index of named, keyboard-operable rows with one current item. | A list. |
-| `@webmusic/ui/transient-analyzer` | Recent attack-strength and hit history with sensitivity, freeze and clear actions. | A history from `/signal` with `marks` for the hits and a `threshold`, a toggle to freeze, a button to clear and a slider for the sensitivity — as `<audio-transient>` draws it (DEC-119). |
-| `@webmusic/ui/transport` | Play/pause, seek and elapsed-time controls backed by caller-owned state. | A toggle with `glyph: 'play'`, a slider with `commit: 'release'` to seek, the time as text and a slider or dial for the volume — as the players draw it (DEC-115); `createControlGlyph` draws the play or pause glyph alone (DEC-125). |
-| `@webmusic/ui/workbench` | The shell an analysis view sits in: tabs, a stage, docks, a status bar and one clock. | Not an object: layout is the component author's. Score's Analyze tools no longer sit in it (DEC-113, DEC-123). |
-
-Every object these name exists (DEC-114). The players' transports, the
-recorders, the mixing desks, the playlist, the four live analysers, the
-meter `<audio-view>` draws, the synth panel, the note input and Audio's panel
-are already composed from them (DEC-115–122, DEC-124), and Score's Analyze tools draw on a canvas
-without the workbench (DEC-113, DEC-123);
-until the other official Components are (STATUS UIKIT-01), each deprecated
-entry is what draws that part of them, and its types remain its reference.
 
 ## Shared exports
 
@@ -129,8 +95,7 @@ documents both.
 something is not ready (DEC-126): squares that pulse while it loads, a still
 square while it waits, a line of text when there is nothing to show or it
 failed — a live region, so assistive technology hears the change. It is not an
-object a page places on its own, and it is not deprecated: every Component of
-the packages shows it, and a component you write shows it the same way.
+object a page places on its own: every Component of the packages shows it, and a component you write shows it the same way.
 
 | Export | Kind | Contract |
 | --- | --- | --- |
@@ -159,7 +124,7 @@ status.update();
 it renders into or a canvas it draws on, sized to its host and redrawn at the
 device's pixel ratio, and a slider a caller draws on any surface. The kit's
 slider and dial are built on it, and so are the views and Analyze displays of
-Score and Audio. It is API, not an object, and it is not deprecated.
+Score and Audio. It is API, not an object.
 
 | Export | Kind | Contract |
 | --- | --- | --- |
@@ -271,10 +236,10 @@ For ordinary snapshot-based mounts:
   current state, commands such as `setValue()` or `play()` perform changes and may return
   `void` or a `Promise`, and `subscribe(notify)` returns an unsubscribe function. The presenter
   repaints from a fresh snapshot after each command settles. `subscribe` is optional on most
-  bindings; `TransportBinding` requires it.
+  bindings.
 - **One presenter per host, per entry.** Each module keeps a `WeakMap` from host to handle.
   Mounting the same kind of presenter on a host again destroys the previous handle first, so a
-  host never accumulates duplicate racks or transports.
+  host never accumulates duplicate presenters.
 - **Idempotent destroy.** `destroy()` is safe to call repeatedly; cleanup failures are collected
   and reported instead of thrown.
 - **`onError`.** Where supported, options accept `onError?: (error: unknown) => void`.
@@ -282,33 +247,129 @@ For ordinary snapshot-based mounts:
   routed there; entries without this option leave caller actions responsible for their
   own failures. Check the owning entry before relying on this callback.
 - **DOM-safe at import.** Every entry evaluates in Node/SSR: importing reads no browser global,
-  and mounting uses `host.ownerDocument` — including `@webmusic/ui/analysis`, whose render
-  helpers create nodes in the caller-supplied root's owner document
-  (`createAnalysisRoot(document?)` is the one place a document can be passed directly).
+  and mounting uses `host.ownerDocument`.
 
 The following entry-specific shapes serve different lifetimes. They are not
 interchangeable bindings:
 
 | Entry | Difference |
 | --- | --- |
-| `meter` | Pulls frame data through `readLevel` or `readSpectrum`; exposes `redraw()` and optional animation. |
 | `signal` | Each object pulls `read()` once per animation frame, or on `redraw()` with `animate: false`, and returns a `SignalHandle` with `redraw()` and no `update()`. |
-| `level-analyzer` | Receives action callbacks and caller-paced `update(state)` rather than a snapshot/subscription binding. |
-| `note` | Uses a note-surface snapshot and optional synchronous interaction ports for note holds and release. |
-| `oscilloscope` | Uses a snapshot and commands, with optional subscription; the caller supplies each sampled trace and source identity. |
-| `transient-analyzer` | Accepts an `HTMLElement` and action callbacks, then caller-paced `update(state)`; it has no mount options, subscription or `onError` callback. |
-| `analysis` | Renders caller-owned report output through one-shot helpers; the caller replaces/removes it and updates any retained painter or playhead. |
 | `stage` | Uses `render(surface)` for retained DOM or `draw(frame)` for canvas; its surface-slider helper augments an existing element. |
-| `panel` | Receives section descriptors rather than a state binding; returns stable slots whose child mounts the caller owns. |
 
-An object's family page describes its complete state, cleanup and styling; the deprecated entries are described by their TypeScript declarations.
+An object's family page describes its complete state, cleanup and styling, and
+its API Reference names every value and type of its entry.
 
 ## Release boundary
 
 Import presenters through the explicit subpaths above or the root barrel.
-This reference describes the current source package, including entries without
-a Score Element consumer. UI bindings remain independent of Score, Audio and
-Bridge. The prepared `0.4.0` version has no `patch-editor` entry: graph
-editors are tools built on the packages, not part of them (DEC-095). Use
-matching built packages until that version is published. Each entry's owning
-reference defines its supported features and lifecycle.
+This reference describes the current source package. UI bindings remain
+independent of Score, Audio and Bridge. There is no `patch-editor` entry:
+graph editors are tools built on the packages, not part of them (DEC-095).
+The eighteen component-level entries `0.4.0` published — `/transport`,
+`/mixer`, `/recorder` and the others, deprecated by DEC-110 — are removed in
+`0.5.0` (DEC-176); the release notes say which objects replace each. Each entry's owning reference defines its supported
+features and lifecycle.
+
+## API Reference
+
+Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/ui/stage`, and what only the root exports: the shared style roles, the style contracts and the skin API. The objects' own are on their family pages. Each row gives the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `createLayeredSkin` | function | A skin from a layered definition. |
+| `defaultDisplayPalette` | function | Light neutral defaults matching the UI Kit's surface and ink. |
+| `DISPLAY_FRAME_LEAST` | constant | The least height a host may give a display frame (DEC-094's `hostFit`), in pixels. |
+| `DISPLAY_ROLES` | constant | Every role, in the order a contract lists them. |
+| `DISPLAY_SIZES` | constant | The presets in order; `md` is the default. |
+| `displayFrameStyle` | function | The frame's stylesheet for one tag; every rule is at zero specificity (DEC-101). |
+| `displayFrameStyleContract` | function | The style contract (DEC-101) of an Element drawn in a display frame: the canvas stage it mounts, its frame, probe and stage parts, the frame's six tokens and one token per colour role, and the attributes that give it a look. |
+| `mountCanvasStage` | function | Mount a domain-neutral canvas stage. |
+| `mountDisplayFrame` | function | Build the frame in `root` with its probe and stylesheet. |
+| `mountScrollRegion` | function | Add keyboard access to an existing native scroll viewport without slider semantics. |
+| `mountStage` | function | Mount a generic retained stage whose caller renders into a supplied surface. |
+| `mountStatus` | function | Mount a passive, accessible status surface into caller-owned DOM. |
+| `mountStatusOver` | function | Put a status over a surface already drawn (DEC-082, DEC-094): a layer that covers `host` — which must be its positioning context — takes no pointer input and holds an embedded status, so what the surface shows stays in view under it. |
+| `mountSurfaceSlider` | function | Add slider semantics and reusable pointer/keyboard lifecycle to an existing render surface. |
+| `normalizeLayeredSkin` | function | A layered skin as it may be mounted, from data that may come from anyone: a design size within bounds, and the layers that are well formed, with every number finite and in range. |
+| `parseDisplayColor` | function | Parse a computed CSS colour (`rgb()`, `rgba()`, the space-separated syntax or a hex literal). |
+| `SKIN_LAYER_KINDS` | constant | The kinds of layer, in the order an editor lists them. |
+| `stageStyle` | constant | The stylesheet of the stage entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+| `statusStyle` | constant | The stylesheet of the status entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+| `STYLE_CONTRACTS` | constant | Every presenter's contract, and the token families they share. |
+| `STYLE_PROPERTIES` | constant | Every property a rule may set, in the order an editor lists them. |
+| `styleContract` | function | The contract named `name`, or undefined. |
+| `styleContractsOf` | function | A contract with those it is made of, its own first: everything a rule for it may reach. |
+| `stylePropertiesOf` | function | The properties a rule may set on a part of `kind`. |
+| `styleProperty` | function | The property named `name`, or undefined for one a rule may not set. |
+| `THEME_TOKENS` | constant | The shared roles, in the order the visual design lists them. |
+| `themeToken` | function | The shared role named `name`, or undefined for a part's own token. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CanvasStageBinding` | type | The binding `mountCanvasStage` takes: `draw()`, `status()` and `subscribe()`. |
+| `CanvasStageClassNames` | type | Class names of your own for each node a canvas stage draws, by part, added beside its own. |
+| `CanvasStageFrame` | type | What a canvas stage hands its `draw()` each frame: the 2D `context` and `canvas`, their CSS `width` and `height`, the `pixelRatio` and the `time`. |
+| `CanvasStageHandle` | type | What `mountCanvasStage` returns: `element`, `canvas`, `update()`, `redraw()` and `destroy()`. |
+| `CanvasStageOptions` | type | Options of `mountCanvasStage`: `label`, `animate`, `fallbackWidth`, `fallbackHeight`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `CanvasStageParts` | type | Part names of your own for each node a canvas stage draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `ControlSkin` | type | How a control is drawn. |
+| `DisplayBox` | type | What the box is asked for. |
+| `DisplayFrameContractOptions` | type | What a display frame's style contract adds to the tag's own parts, states and attributes. |
+| `DisplayFrameHandle` | type | A mounted display frame. |
+| `DisplayFrameOptions` | type | What a display frame is drawn for: the tag its tokens and parts are named after. |
+| `DisplayPalette` | type | The resolved colours and fonts a display paints with. |
+| `DisplayRGB` | type | One colour as integer channels in 0..255. |
+| `DisplayRole` | type | The colour roles a display frame reads, each from `--wm-<tag>-<role>`. |
+| `DisplaySize` | type | Size presets: each caps the adaptive height at one of the UI Kit's surface tiers. |
+| `DisplayTheme` | type | `mono` draws in the page's neutral roles; `color` lets a display add its own hues. |
+| `LayeredSkinDefinition` | type | A skin as data: the size it is designed at, and its layers from back to front. |
+| `ScrollRegionHandle` | type | What `mountScrollRegion` returns: `element` and `destroy()`. |
+| `ScrollRegionOptions` | type | Options of `mountScrollRegion`: `label` and `hideScrollbar`. |
+| `SkinArcLayer` | type | An arc that grows with the value (DEC-103): a stroke of `radius` round `origin` (fractions of its box; by default its centre), from `from` degrees toward `to`, measured clockwise from twelve o'clock as a turned layer's are. |
+| `SkinAssets` | type | Where a layer's asset is: an address by asset name, or a function that gives one. |
+| `SkinFillLayer` | type | An image or a colour revealed by the value, growing towards `direction`. |
+| `SkinFrame` | type | What a skin draws: the control's value on `0…1`, and its two states. |
+| `SkinImageLayer` | type | An image that does not move: a faceplate, a shadow, a label. |
+| `SkinKind` | type | How a control with a replaceable drawing is driven: by a level, a switch or a press. |
+| `SkinLayer` | type | One layer of a layered skin: an image, a film strip, a turning or sliding picture, a fill, an arc, a shape, or the value as text. |
+| `SkinLayerKind` | type | The kind of a skin layer, one of `SKIN_LAYER_KINDS`: `image`, `strip`, `rotate`, `slide`, `fill`, `arc`, `shape` or `text`. |
+| `SkinRotateLayer` | type | An image or a shape turned from `from` to `to` degrees by the value, round `origin` (fractions of its box; by default its centre). |
+| `SkinShapeLayer` | type | An SVG path in the layer's box, in design units. |
+| `SkinSlideLayer` | type | An image or a shape moved by the value from its place by `from` to its place by `to`, in design units. |
+| `SkinStripLayer` | type | One frame of a film strip, chosen by the value: `frames` equal frames stacked along `axis`. |
+| `SkinTextLayer` | type | The frame's `text`, set at the centre of its box; empty when the control gives none. |
+| `SkinView` | type | A mounted skin: it paints frames until it is destroyed. |
+| `StageBinding` | type | The binding `mountStage` takes: `render()` and `subscribe()`. |
+| `StageClassNames` | type | Class names of your own for each node a stage draws, by part, added beside its own. |
+| `StageHandle` | type | What `mountStage` returns: `element`, `surface`, `update()` and `destroy()`. |
+| `StageOptions` | type | Options of `mountStage`: `label`, `fill`, `surfaceMinWidth`, `background`, `overflow`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `StageParts` | type | Part names of your own for each node a stage draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `StatusBinding` | type | The binding `mountStatus` and `mountStatusOver` take: `snapshot()` and `subscribe()`. |
+| `StatusClassNames` | type | Class names of your own for each node the status part draws, by part, added beside its own. |
+| `StatusHandle` | type | What `mountStatus` returns: `element`, `indicator`, `message`, `update()` and `destroy()`. |
+| `StatusKind` | type | What the status part says: that something is ready, loading, waiting, empty or has failed. |
+| `StatusOptions` | type | Options of `mountStatus`: `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `StatusOverHandle` | type | What `mountStatusOver` returns: a `StatusHandle` with `layer`. |
+| `StatusOverOptions` | type | Options of `mountStatusOver`: those of `StatusOptions`, and `layerPart`. |
+| `StatusParts` | type | Part names of your own for each node the status part draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `StatusState` | type | Domain-neutral state for passive loading, waiting, empty, or failure feedback. |
+| `StyleContract` | type | What of one presenter can be styled. |
+| `StylePart` | type | One named part: the word `[part~="…"]` and `::part()` select. |
+| `StylePartKind` | type | What a part is, which decides the properties a rule may set on it: a `box` is an HTML box, `text` a run of text, a `shape` an SVG shape, an `icon` an inline SVG icon and a `canvas` a surface its presenter paints, which takes its colours from tokens. |
+| `StyleProperty` | type | One property a rule may set. |
+| `StylePropertyGroup` | type | A group of properties an editor shows together. |
+| `StyleState` | type | One state under one name: the selector the presenter already sets, and whether the presenter's root or the part itself carries it. |
+| `StyleToken` | type | A presenter's own token: the tokens it falls back through, then the literal. |
+| `StyleValueKind` | type | What a token's value is; the kinds a shared role takes. |
+| `SurfaceSliderBinding` | type | The binding `mountSurfaceSlider` takes: `snapshot()`, `gesture()`, `valueAt()`, `commit()`, `preview()` and `subscribe()`. |
+| `SurfaceSliderHandle` | type | What `mountSurfaceSlider` returns: `element`, `surface`, `update()`, `cancelGesture()` and `destroy()`. |
+| `SurfaceSliderOptions` | type | Options of `mountSurfaceSlider`: `label`, `orientation`, `pointerTarget`, `pointerMode`, `cursor`, `dragCursor`, `keyboardStep`, `commitOn`, `formatValue()` and `onError()`. |
+| `SurfaceSliderPoint` | type | Pointer geometry supplied to a surface slider's domain hit-test. |
+| `SurfaceSliderState` | type | Numeric state exposed by a domain-neutral slider drawn on an arbitrary surface. |
+| `ThemeToken` | type | One shared role every presenter and Element falls back to. |
+| `ThemeTokenKind` | type | What a theme token's value is, for an editor that offers it. |

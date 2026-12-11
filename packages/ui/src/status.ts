@@ -3,6 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
 const statusPart = partTokens('status');
+/** What the status part says: that something is ready, loading, waiting, empty or has failed. */
 export type StatusKind = 'ready' | 'loading' | 'waiting' | 'empty' | 'error';
 
 /** Domain-neutral state for passive loading, waiting, empty, or failure feedback. */
@@ -11,23 +12,30 @@ export interface StatusState {
   message?: string;
 }
 
+/** The binding `mountStatus` and `mountStatusOver` take: `snapshot()` and `subscribe()`. */
 export interface StatusBinding {
   snapshot(): StatusState;
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node the status part draws, by part, added beside its own. */
 export interface StatusClassNames {
   root?: string;
   indicator?: string;
   message?: string;
 }
 
+/**
+ * Part names of your own for each node the status part draws, by part, added
+ * to its `part` attribute beside the names its style contract declares.
+ */
 export interface StatusParts {
   root?: string;
   indicator?: string;
   message?: string;
 }
 
+/** Options of `mountStatus`: `classNames`, `parts`, `onError()` and `stylesheet`. */
 export interface StatusOptions {
   classNames?: StatusClassNames;
   parts?: StatusParts;
@@ -36,6 +44,7 @@ export interface StatusOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountStatus` returns: `element`, `indicator`, `message`, `update()` and `destroy()`. */
 export interface StatusHandle {
   element: HTMLElement;
   indicator: HTMLSpanElement;
@@ -48,6 +57,7 @@ type StatusHost = HTMLElement | ShadowRoot;
 
 const mounted = new WeakMap<StatusHost, StatusHandle>();
 
+/** The stylesheet of the status entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const statusStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-status) {
 ${componentSurfaceCss('status', {
@@ -272,11 +282,13 @@ export function mountStatus(
   return handle;
 }
 
+/** Options of `mountStatusOver`: those of `StatusOptions`, and `layerPart`. */
 export interface StatusOverOptions extends StatusOptions {
   /** The layer's `part`; by default the kind the binding reports when it is mounted. */
   layerPart?: string;
 }
 
+/** What `mountStatusOver` returns: a `StatusHandle` with `layer`. */
 export interface StatusOverHandle extends StatusHandle {
   /** The layer over the surface that holds the status. */
   readonly layer: HTMLElement;

@@ -63,16 +63,19 @@ treat an empty score as positive evidence for a key.
 
 ## API + UI composition
 
-Select the relevant [UI presenter](https://koperative-lab.github.io/WebMusic/uikit/)
-and read its specific binding contract. Presenters work with structural ports
-over application-owned state; they need no Score or Kernel model when the
+Select the relevant [UI Kit object](https://koperative-lab.github.io/WebMusic/uikit/)
+and read its binding on its family page; the page's API Reference names every
+value and type of its entry. Objects work with structural ports over
+application-owned state; they need no Score or Kernel model when the
 application already supplies that state.
 
-For example, [transport](https://koperative-lab.github.io/WebMusic/uikit/api/#component-level-entries)
-is imported from `@webmusic/ui/transport`. Its binding pulls a snapshot and
-dispatches play/pause/fractional-seek commands to the existing owner. Its
-required subscription tells it when to re-read that snapshot. Do not replace
-an application store with a second player just to satisfy a presenter binding.
+For example, a transport is two objects from `@webmusic/ui/controls`: a
+toggle with `glyph: 'play'` whose binding's `setOn` plays or pauses the
+existing owner, and a slider with `commit: 'release'` whose `setValue` seeks
+it ([Values](https://koperative-lab.github.io/WebMusic/uikit/values/)). Each
+pulls a snapshot and re-reads it when its subscription says the state
+changed. Do not replace an application store with a second player just to
+satisfy a binding.
 
 Mount into a caller-supplied host and keep the returned handle. Destroy the
 presenter during cleanup; dispose an underlying player separately only if the

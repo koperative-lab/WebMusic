@@ -839,7 +839,7 @@ The second argument is notes per pattern, a positive safe integer; invalid value
 
 Call these functions again with the next immutable score when an editor or importer changes it. They describe the supplied score rather than the player's current position. [`createScoreAnalysisSession`](/score/headless/analyze/analysis-session/) separately maintains key, chord, Roman, melodic-motif and voice-leading results across score edits; its `result` does not contain summary, histogram or rhythmic-vocabulary fields.
 
-For a custom visual report, pass these plain values to [`renderSummaryCard`, `renderHistogram` or `renderRhythmPatternList`](/uikit/api/#component-level-entries). DOM ownership and presenter cleanup remain in the application or demo, outside the Headless calculation.
+For a custom visual report, draw these plain values with your own markup or the UI Kit's [objects](/uikit/), as this page's report demo does (DEC-123). DOM ownership and cleanup remain in the application or demo, outside the Headless calculation.
 
 <details class="component-section">
 <summary>API</summary>
@@ -856,7 +856,7 @@ For a custom visual report, pass these plain values to [`renderSummaryCard`, `re
 
 ### Report Related
 
-Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Analyze Components](/score/element/#analyze) for performance-following surfaces. The [analysis UI presenters](/uikit/api/#component-level-entries) can render reports without an Element wrapper.
+Use the [Analyze API](/score/api/analyze/) for one-shot algorithms and [live Analyze Components](/score/element/#analyze) for performance-following surfaces. A report's values are plain data, drawn by the page that shows them.
 
 ## API Reference
 

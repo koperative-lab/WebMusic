@@ -70,8 +70,10 @@ without fetching or reading context.
 
 ## Versions, output and failures
 
-The scripts require context for Score, UI Kit and Kernel `0.1.0`, then verify
-each fetched output against the manifest's SHA-256 hash. This detects mixed or
+The scripts read a context of the five packages: a `0.4.0` release context, or
+the source snapshot a documentation build names, with which packages changed
+since `0.4.0`. They verify each fetched output against the manifest's SHA-256
+hash. This detects mixed or
 incomplete builds; it is not an independent signature of the documentation
 publisher. Compare the target application's installed package versions yourself.
 The scripts do not inspect or change the application's dependencies.

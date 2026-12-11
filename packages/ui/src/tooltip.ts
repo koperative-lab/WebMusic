@@ -11,11 +11,13 @@ import {neutralColor} from './internal/palette';
 // reads; what carries one is the page's choice.
 // ============================================================================
 
+/** Options of `mountTooltips`: `help`. */
 export interface TooltipOptions {
   /** Start with help mode on: hovered elements also show their `aria-description`. Defaults to off. */
   help?: boolean;
 }
 
+/** What `mountTooltips` returns: `help`, `setHelp()` and `dispose()`. */
 export interface TooltipHandle {
   /** Whether help mode is on. Help mode is one per document, shared by every handle. */
   readonly help: boolean;

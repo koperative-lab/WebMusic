@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: Documentation for the five WebMusic packages — Score for notation, Audio for digital audio, the Bridge that syncs them, and the shared UI and kernel foundations.
+description: Documentation for the five WebMusic packages — Score for notation, Audio for digital audio, the Bridge that joins them and runs components and apps, and the shared UI Kit and Kernel.
 sidebar:
   label: Introduction
   order: 0
@@ -25,22 +25,25 @@ both lives above:
 | --- | --- |
 | [`@webmusic/score`](/score/) | Symbolic music — MIDI, MusicXML, MXL, ABC: playback, views, analysis. |
 | [`@webmusic/audio`](/audio/) | Digital audio — decoding, playback, waveforms, MIR analysis. |
-| [`@webmusic/bridge`](/bridge/) | The only package that knows both domains — synchronized playback, score→clip rendering, transcription. |
-| [`@webmusic/ui`](/uikit/) | Domain-neutral DOM presenters and styling hooks both families compose. |
-| [`@webmusic/kernel`](/kernel/) | The zero-domain runtime kernel — contracts and pure logic everything builds on. |
+| [`@webmusic/bridge`](/bridge/) | The only package that knows both domains — Score and Audio under one Session, score→clip rendering and transcription — and the runtime of components and apps: `/component`, `/component/element` and `/app`. |
+| [`@webmusic/ui`](/uikit/) | The UI Kit: domain-neutral objects — values, drawn controls, read-outs and signals — with the style contracts both families and your own components compose. |
+| [`@webmusic/kernel`](/kernel/) | What both families share, with no domain of its own: transport and Session time, modules and messages, effects, meters, sequences, workers and React readings, each an entry of its own. |
 
 Inside each family the docs follow the package's own vocabulary:
 **Components** document the `/element` form, **Headless** documents
 `/headless`, **API** documents the package root and its capability subpaths,
-and **UI Kit** documents `@webmusic/ui`. Pick the family that matches your
+and **UI Kit** documents `@webmusic/ui`, a page for each family of objects.
+Kernel and Bridge give each entry a reference page of its own, and their
+Headless classes a page each. Pick the family that matches your
 source material: notation — MIDI, MusicXML, MXL, ABC — is Score; recorded
 sound is Audio.
 
-Participants performing together should follow one session time authority,
-with explicit mappings between musical positions and audio time. The current
-[Bridge](/bridge/) coordinates separate clocks; shared-instance injection is
-further work. Rendering chooses a sound realization, while transcription
-estimates notes: conversion does not imply a lossless round trip.
+Everything that plays together follows one Session: a timeline that commands
+every participant from one anchor, with an explicit mapping between musical
+positions and audio time for each ([Kernel `/session`](/kernel/api/session/)).
+The [Bridge](/bridge/) puts a Score player and an Audio player under it.
+Rendering chooses a sound realization, while transcription estimates notes:
+conversion does not imply a lossless round trip.
 
 Start with **[Quick Start](/quick-start/)**: a Score player with synchronized notation and keyboard, plus a compact Audio
 example. [Score](/score/) owns setup and registration; [Audio](/audio/) includes
@@ -52,9 +55,18 @@ other.
 
 ## Objects, components and apps
 
-WebMusic builds music software in three layers. An **object** is one node
-with inlets and outlets — a source, an effect, a keyboard, a scope. A
-**component** is a graph of objects that you copy into a web project; once the
-WebMusic packages are installed, it runs. The packages' own Components,
-such as `<score-player>` and `<audio-oscilloscope>`, are the official
-components. An **app** is music software assembled from several components.
+WebMusic builds music software in three layers.
+
+- An **object** is a typed box with inlets and outlets that runs only inside
+  a graph — a timer, a filter, a slider. Studio places objects; the packages
+  hold none, and ship the Headless classes and API a graph's modules are made
+  from.
+- A **component** is self-contained code with its own interface: copied into
+  a web project with the WebMusic packages installed, it runs alone on a
+  page. It is written in code, as the packages' own Components such as
+  `<score-player>` and `<audio-oscilloscope>` are, or as a graph of objects in
+  Studio, and the [Bridge](/bridge/components/) runs it.
+- An **app** is music software designed as a web page: boxes that lay out
+  text, images and the components chosen for it, all on one Session. What a
+  component follows or hears is chosen on the page, not cabled
+  ([`@webmusic/bridge/app`](/bridge/api/app/)).

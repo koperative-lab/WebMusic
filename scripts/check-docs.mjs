@@ -248,9 +248,6 @@ async function checkCatalogs(pages, paramsCatalog) {
     if (!pages.has(href)) fail('catalog', `UI object family ${family.slug} has no page at ${href}`);
   }
   for (const entry of UI_PRESENTER_CATALOG) {
-    if (entry.level === 'component' && !entry.replacement) {
-      fail('catalog', `deprecated presenter ${entry.presenter} names nothing that replaces it`);
-    }
     for (const tag of entry.consumerTags) {
       if (!tags.has(tag)) fail('catalog', `presenter ${entry.presenter}: consumer <${tag}> is not a catalog tag`);
     }
@@ -450,22 +447,45 @@ function checkEntryPages(dir, packageJson, packageName) {
 
 /**
  * A page's `## API Reference` names every value and every type `barrel`
- * exports, in the first column of its tables (DEC-174, DEC-175).
+ * exports, in the first column of its tables (DEC-174, DEC-175). Given
+ * several pages, between them: an entry the UI Kit documents across two
+ * family pages (DEC-176).
  */
-function checkReferenceNames(file, barrel, entry) {
-  const source = read(file);
-  const at = source.indexOf('\n## API Reference');
-  if (at < 0) { fail('plan', `${relative(DOCS, file)}: no ## API Reference`); return; }
+function checkReferenceNames(files, barrel, entry) {
+  const list = [files].flat();
+  const where = list.map((file) => relative(DOCS, file)).join(' and ');
   const named = new Set();
-  for (const row of source.slice(at).matchAll(/^\|([^|\n]*)\|/gm)) {
-    for (const name of row[1].matchAll(/`([A-Za-z_$][\w$]*)/g)) named.add(name[1]);
+  for (const file of list) {
+    const source = read(file);
+    const at = source.indexOf('\n## API Reference');
+    if (at < 0) { fail('plan', `${relative(DOCS, file)}: no ## API Reference`); return; }
+    for (const row of source.slice(at).matchAll(/^\|([^|\n]*)\|/gm)) {
+      for (const name of row[1].matchAll(/`([A-Za-z_$][\w$]*)/g)) named.add(name[1]);
+    }
   }
   for (const name of valueExports(barrel)) {
-    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name ${name}, which ${entry} exports`);
+    if (!named.has(name)) fail('plan', `${where}: the API Reference does not name ${name}, which ${entry} exports`);
   }
   for (const name of new Set(typeExports(barrel))) {
-    if (!named.has(name)) fail('plan', `${relative(DOCS, file)}: the API Reference does not name the type ${name}, which ${entry} exports`);
+    if (!named.has(name)) fail('plan', `${where}: the API Reference does not name the type ${name}, which ${entry} exports`);
   }
+}
+
+/**
+ * The UI Kit's API References (DEC-110, DEC-176): what an object entry
+ * exports is named on the family pages of its objects, a shared entry's on
+ * the `@webmusic/ui` page, and everything the root exports on one of them.
+ */
+async function checkUiReferenceNames() {
+  const {UI_PRESENTER_CATALOG, UI_OBJECT_FAMILIES} = await load('doc/shared/ui-presenter-catalog.ts');
+  const api = `${DOCS}/uikit/api.mdx`;
+  for (const {presenter, level} of UI_PRESENTER_CATALOG) {
+    const homes = level === 'shared' ? [api]
+      : UI_OBJECT_FAMILIES.filter((family) => family.objects.some((object) => object.entry === presenter)).map((family) => `${DOCS}/uikit/${family.slug}.mdx`);
+    if (!homes.length) { fail('plan', `@webmusic/ui/${presenter} has no page whose API Reference names its exports`); continue; }
+    checkReferenceNames(homes, `packages/ui/src/${presenter}.ts`, `@webmusic/ui/${presenter}`);
+  }
+  checkReferenceNames([...UI_OBJECT_FAMILIES.map((family) => `${DOCS}/uikit/${family.slug}.mdx`), api], 'packages/ui/src/index.ts', '@webmusic/ui');
 }
 
 /** The source module behind a built declaration path such as `./dist/elements.d.ts`. */
@@ -943,6 +963,8 @@ checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'platform/kernel/package.
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
 checkRootEntryCoverage(`${DOCS}/audio/api/index.mdx`, 'packages/audio/package.json', '@webmusic/audio');
 checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@webmusic/ui');
+// The UI Kit names every export on the page that owns it (DEC-176).
+await checkUiReferenceNames();
 // The Bridge organizes its entries by concern as Kernel does (DEC-174): the
 // root page maps all four, each component entry has its page, and every page's
 // API Reference names every value its barrel exports.

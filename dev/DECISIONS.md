@@ -10393,3 +10393,59 @@ tempo and its millisecond readout; Bridge's lay a component out from
 entries share no name;
 the documentation check fails on a type without a row. The demos were
 measured in Chromium with a level meter on each AudioContext's output.
+
+## DEC-176 — The UI Kit's component-level entries are removed in 0.5.0, and every UI Kit export has a row
+
+**Date / status:** 2026-12-10; accepted at the repository owner's request —
+"把 uikit、start 和 Agent 页面也对齐" (align the UI Kit, Start and Agent pages
+too), after a review found the UI Kit short of what DEC-174 and DEC-175 gave
+Kernel and Bridge. Applies DEC-110 rule 4.
+
+**Problem:** DEC-110 deprecated the eighteen entries that drew a component's
+interface, to leave the public entries in the minor release after the last
+official Component stopped composing them. By the merge of 2026-12-10 none did
+— no Component, documentation page, Studio or runner imported one — so `0.5.0`
+would have shipped eighteen entries, their style contracts and tests that only
+`0.4.0` users could reach. The UI Kit also documented its exports unevenly:
+no page had an API Reference, the check only asked that each entry path be
+named, and 174 of its 315 exports had no JSDoc, where every Kernel and Bridge
+value and type has both.
+
+**Decision:**
+
+1. `@webmusic/ui` loses `/analysis`, `/level-analyzer`, `/lfo`, `/macro`,
+   `/meter`, `/minimap`, `/mixer`, `/note`, `/oscilloscope`, `/panel`,
+   `/parameter`, `/playlist`, `/recorder`, `/spectrum-analyzer`,
+   `/track-list`, `/transient-analyzer`, `/transport` and `/workbench`, with
+   their sources, tests, style contracts and the root's re-exports. The kit
+   is its nine entries: seven object entries and the shared `/status` and
+   `/stage`. The `0.5.0` notes say which objects replace each removed entry.
+2. Every value and type the kit exports has JSDoc and a row of its own, with
+   its kind and the first sentence of that JSDoc, in an `## API Reference`:
+   an object entry's on the family pages of its objects (`/controls` between
+   Values and Drawn controls, `/signal` between Signals and Readouts), a
+   shared entry's and what only the root exports on the `@webmusic/ui` page.
+   The family pages stay the only pages of their objects (DEC-110); there is
+   no page per entry. The documentation check holds every entry to them.
+
+**Alternatives considered:** keeping the eighteen through `0.5.0` and removing
+them in `0.6.0`, as the `0.5.0` notes had planned, which ships code nothing in
+the repository exercises; a reference page per UI entry as Kernel and Bridge
+have, which brings back the per-entry tree DEC-110 withdrew and splits an
+object's documentation from its canvas.
+
+**Consequences:** Breaking for `0.4.0` code that imports a removed entry or
+reads one of their style contracts from `STYLE_CONTRACTS`; Element contracts
+named none of them. `UI_PRESENTER_CATALOG` has `object` and `shared` levels
+only. The family pages grow an API Reference at their end. Score keeps a test
+of its note input's escaping; the UI tests of the removed presenters go with
+them.
+
+**Owner:** the UI Kit's [family pages](../doc/src/content/docs/uikit/index.mdx)
+and [`@webmusic/ui` page](../doc/src/content/docs/uikit/api.mdx), the
+[UI page template](docs/UIKIT-PAGE-TEMPLATE.md); STATUS UIKIT-01.
+
+**Verification:** the UI, Score and Studio suites pass on the nine entries;
+the architecture check reconciles the entries, the catalog and the families;
+the documentation check fails on a UI export without a row.
+

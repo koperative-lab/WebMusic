@@ -55,6 +55,13 @@ export interface ControlOptions {
   onError?: (error: unknown) => void;
 }
 
+/**
+ * What `mountToggle`, `mountNumber`, `mountSlider`, `mountDial`, `mountText`,
+ * `mountMenu`, `mountTabs`, `mountList`, `mountMultislider`, `mountPlot`,
+ * `mountCanvas`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`,
+ * `mountPad`, `mountWavetable`, `mountRangeSlider`, `mountModulationMatrix`
+ * and `mountMappingOverlay` return: `element`, `update()` and `destroy()`.
+ */
 export interface ControlHandle {
   readonly element: HTMLElement;
   /** Repaint from the binding's snapshot. */
@@ -83,6 +90,7 @@ const CAPTION_SIZE = 'var(--wm-caption-size, .6875rem)';
 const EASE = 'var(--wm-motion-duration, 0s) var(--wm-motion-easing, ease)';
 const hidden = Object.entries(visuallyHiddenDeclarations).map(([property, value]) => `${property}: ${value};`).join(' ');
 
+/** The stylesheet of the controls entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderStyle}${knobStyle}
 :where(.wui-control) { box-sizing: border-box; display: inline-flex; align-items: stretch; vertical-align: top; color: ${INK}; font: ${TEXT}; }
 :where(.wui-control *, .wui-control *::before, .wui-control *::after) { box-sizing: border-box; }
@@ -381,9 +389,11 @@ const cell = (document: Document, kind: string, label: string): HTMLButtonElemen
 
 // --- button ---------------------------------------------------------------------
 
+/** What a `ButtonBinding`'s `snapshot()` gives to draw: `active` and `disabled`. */
 export interface ButtonState { active?: boolean; disabled?: boolean }
 /** The gesture a press came from: its time on the page's clock (DEC-143). */
 export interface ControlGesture { readonly timeStamp: number }
+/** The binding `mountButton` takes: `snapshot()`, `press()` and `release()`, and `subscribe()` to hear it change. */
 export interface ButtonBinding extends Subscribable {
   snapshot(): ButtonState;
   press(gesture?: ControlGesture): unknown;
@@ -396,6 +406,7 @@ export interface ButtonBinding extends Subscribable {
    */
   release?(): unknown;
 }
+/** Options of `mountButton` and `mountMessage`: those of `ControlOptions`, and `flashMs`, `glyph` and `text`. */
 export interface ButtonOptions extends ControlOptions {
   /** How long a press or {@link ButtonHandle.flash} shows inverted, in ms. Defaults to 120. */
   flashMs?: number;
@@ -409,6 +420,7 @@ export interface ButtonOptions extends ControlOptions {
    */
   text?: string;
 }
+/** What `mountButton` and `mountMessage` return: a `ControlHandle` with `flash()`. */
 export interface ButtonHandle extends ControlHandle {
   /** Show the inverted state briefly, as when the button receives a bang. */
   flash(): void;
@@ -518,7 +530,9 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
 
 // --- toggle ---------------------------------------------------------------------
 
+/** What a `ToggleBinding`'s `snapshot()` gives to draw: `on` and `disabled`. */
 export interface ToggleState { on: boolean; disabled?: boolean }
+/** The binding `mountToggle` takes: `snapshot()` and `setOn()`, and `subscribe()` to hear it change. */
 export interface ToggleBinding extends Subscribable { snapshot(): ToggleState; setOn(on: boolean): unknown }
 /** A toggle's options: those of any control, what it draws and how it is named in each state (DEC-115). */
 export interface ToggleOptions extends ControlOptions {
@@ -591,7 +605,9 @@ export function mountToggle(host: HTMLElement | ShadowRoot, binding: ToggleBindi
 
 // --- number -----------------------------------------------------------------------
 
+/** What a `NumberBinding`'s `snapshot()` gives to draw: `value`, `min`, `max`, `step`, `float` and `disabled`. */
 export interface NumberState { value: number; min?: number; max?: number; step?: number; float?: boolean; disabled?: boolean }
+/** The binding `mountNumber` takes: `snapshot()` and `setValue()`, and `subscribe()` to hear it change. */
 export interface NumberBinding extends Subscribable { snapshot(): NumberState; setValue(value: number): unknown }
 
 /** Format a number box value: ints plain, floats with up to three decimals. */
@@ -677,6 +693,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
 
 // --- slider and dial ---------------------------------------------------------------
 
+/** What a `RangeBinding`'s `snapshot()` gives to draw: `value`, `min`, `max`, `step`, `float`, `disabled`, `scale`, `origin` and `modulation`. */
 export interface RangeState {
   value: number; min: number; max: number; step?: number; float?: boolean; disabled?: boolean;
   /** `logarithmic` turns equal distances into equal ratios, for a range above zero; anything else is linear. */
@@ -709,6 +726,7 @@ export interface RangeState {
     editing?: boolean;
   };
 }
+/** The binding `mountSlider` and `mountDial` take: `snapshot()`, `setValue()`, `setDepth()` and `live()`, and `subscribe()` to hear it change. */
 export interface RangeBinding extends Subscribable {
   snapshot(): RangeState;
   setValue(value: number): unknown;
@@ -721,6 +739,7 @@ export interface RangeBinding extends Subscribable {
    */
   live?(): number | undefined;
 }
+/** Options of `mountSlider`: those of `ControlOptions`, and `commit`, `valueText()`, `orientation` and `keyStep`. */
 export interface SliderOptions extends ControlOptions {
   /**
    * When a drag sets the value (DEC-115). `'continuous'` (the default) sends
@@ -900,10 +919,6 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
   });
 }
 
-/**
- * A rotary knob with its value under it. A drag turns it: up or right raises
- * the value, down or left lowers it.
- */
 /** A dial's options: those of any control, and the name it may show under itself. */
 export interface DialOptions extends ControlOptions {
   /**
@@ -930,6 +945,10 @@ export interface DialOptions extends ControlOptions {
   keyStep?: number;
 }
 
+/**
+ * A rotary knob with its value under it. A drag turns it: up or right raises
+ * the value, down or left lowers it.
+ */
 export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: DialOptions = {}): ControlHandle {
   return mountControl('dial', host, binding, options, (root, report) => {
     const knob = createKnob(root.ownerDocument, {
@@ -981,13 +1000,16 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
 
 // --- message box --------------------------------------------------------------------
 
+/** What a `MessageBoxBinding`'s `snapshot()` gives to draw: `text` and `disabled`. */
 export interface MessageBoxState { text: string; disabled?: boolean }
+/** The binding `mountMessage` takes: `snapshot()` and `press()`, and `subscribe()` to hear it change. */
 export interface MessageBoxBinding extends Subscribable { snapshot(): MessageBoxState; press(gesture?: ControlGesture): unknown }
 
 // --- text --------------------------------------------------------------------------
 
 /** What a text field shows: its value, a hint while it is empty, and whether it takes input. */
 export interface TextState { value: string; placeholder?: string; disabled?: boolean }
+/** The binding `mountText` takes: `snapshot()` and `setValue()`, and `subscribe()` to hear it change. */
 export interface TextBinding extends Subscribable { snapshot(): TextState; setValue(value: string): unknown }
 
 /**
@@ -1070,8 +1092,11 @@ export function mountMessage(host: HTMLElement | ShadowRoot, binding: MessageBox
 
 // --- menu and tabs ------------------------------------------------------------------
 
+/** What a `ChoiceBinding`'s `snapshot()` gives to draw: `items`, `index` and `disabled`. */
 export interface ChoiceState { items: readonly string[]; index: number; disabled?: boolean }
+/** The binding `mountMenu` and `mountTabs` take: `snapshot()` and `select()`, and `subscribe()` to hear it change. */
 export interface ChoiceBinding extends Subscribable { snapshot(): ChoiceState; select(index: number): unknown }
+/** Options of `mountMenu`: those of `ControlOptions`, and `cardHost` and `glyphs`. */
 export interface MenuOptions extends ControlOptions {
   /**
    * The component window the choices open over, as an adjustment card behind
@@ -1270,8 +1295,11 @@ export interface ListItem {
    */
   mark?: 'loading' | 'error';
 }
+/** What a `ListBinding`'s `snapshot()` gives to draw: `items`, `index` and `disabled`. */
 export interface ListState { items: readonly (string | ListItem)[]; index: number; disabled?: boolean }
+/** The binding `mountList` takes: `snapshot()` and `select()`, and `subscribe()` to hear it change. */
 export interface ListBinding extends Subscribable { snapshot(): ListState; select(index: number): unknown }
+/** Options of `mountList`: those of `ControlOptions`, and `numbered`, `followFocus` and `markLabels`. */
 export interface ListOptions extends ControlOptions {
   /** Number the rows from 1 before their text. Default false. */
   numbered?: boolean;
@@ -1418,7 +1446,9 @@ export function mountList(host: HTMLElement | ShadowRoot, binding: ListBinding, 
 
 // --- multislider --------------------------------------------------------------------
 
+/** What a `MultisliderBinding`'s `snapshot()` gives to draw: `values`, `min`, `max`, `float` and `disabled`. */
 export interface MultisliderState { values: readonly number[]; min: number; max: number; float?: boolean; disabled?: boolean }
+/** The binding `mountMultislider` takes: `snapshot()` and `setValues()`, and `subscribe()` to hear it change. */
 export interface MultisliderBinding extends Subscribable { snapshot(): MultisliderState; setValues(values: readonly number[]): unknown }
 
 /** A row of bars, one per value: draw across them with the pointer, or step through them with the keyboard. */
@@ -1504,7 +1534,9 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
 
 // --- plot ---------------------------------------------------------------------------
 
+/** What a `PlotBinding`'s `snapshot()` gives to draw: `values`, `mode`, `min`, `max` and `disabled`. */
 export interface PlotState { values: readonly number[]; mode: 'line' | 'bars' | 'map'; min: number; max: number; disabled?: boolean }
+/** The binding `mountPlot` takes `snapshot()`, and `subscribe()` to hear it change. */
 export interface PlotBinding extends Subscribable { snapshot(): PlotState }
 
 /**
@@ -1570,7 +1602,9 @@ export interface CanvasSurface {
   /** The canvas was resized. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio: number}): void;
 }
+/** What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error` and `disabled`. */
 export interface CanvasState { label?: string; error?: string; disabled?: boolean }
+/** The binding `mountCanvas` takes: `snapshot()` and `surface()`, and `subscribe()` to hear it change. */
 export interface CanvasBinding extends Subscribable {
   snapshot(): CanvasState;
   /** What the canvas is lent to now; a new one is given a new canvas. */
@@ -1634,7 +1668,9 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
 
 // --- matrix -------------------------------------------------------------------------
 
+/** What a `MatrixBinding`'s `snapshot()` gives to draw: `columns`, `rows`, `cells` and `disabled`. */
 export interface MatrixState { columns: number; rows: number; cells: readonly number[]; disabled?: boolean }
+/** The binding `mountMatrix` takes: `snapshot()` and `setCell()`, and `subscribe()` to hear it change. */
 export interface MatrixBinding extends Subscribable { snapshot(): MatrixState; setCell(column: number, row: number, on: boolean): unknown }
 
 /** A routing grid of square cells; a pressed cell is on. Arrow keys move between cells. */
@@ -1680,7 +1716,9 @@ export function mountMatrix(host: HTMLElement | ShadowRoot, binding: MatrixBindi
 
 // --- preset grid -----------------------------------------------------------------
 
+/** What a `PresetGridBinding`'s `snapshot()` gives to draw: `count`, `stored`, `current` and `disabled`. */
 export interface PresetGridState { count: number; stored: readonly number[]; current: number; disabled?: boolean }
+/** The binding `mountPresetGrid` takes: `snapshot()`, `recall()`, `store()` and `clear()`, and `subscribe()` to hear it change. */
 export interface PresetGridBinding extends Subscribable {
   snapshot(): PresetGridState;
   /** Recall a stored slot (1-based). */
@@ -1745,6 +1783,7 @@ export function mountPresetGrid(host: HTMLElement | ShadowRoot, binding: PresetG
 
 // --- nodes (interpolation pad) ---------------------------------------------------
 
+/** What a `NodesBinding`'s `snapshot()` gives to draw: `nodes`, `cursor`, `weights` and `disabled`. */
 export interface NodesState {
   /** Node centres and reach on the unit square. */
   nodes: readonly {x: number; y: number; radius: number}[];
@@ -1753,6 +1792,7 @@ export interface NodesState {
   weights?: readonly number[];
   disabled?: boolean;
 }
+/** The binding `mountNodes` takes: `snapshot()`, `setCursor()` and `moveNode()`, and `subscribe()` to hear it change. */
 export interface NodesBinding extends Subscribable {
   snapshot(): NodesState;
   setCursor(x: number, y: number): unknown;
@@ -1907,6 +1947,7 @@ function eachFrame(root: HTMLElement, draw: () => boolean, report: (error: unkno
 
 /** One point of a drawn curve: its place on the unit square, and how the segment that leaves it is bent, −1 to 1. */
 export interface CurvePointState { x: number; y: number; bend?: number }
+/** What a `CurveBinding`'s `snapshot()` gives to draw: `points`, `most` and `disabled`. */
 export interface CurveState {
   /** The points in order of `x`, the first at 0 and the last at 1. */
   points: readonly CurvePointState[];
@@ -1914,6 +1955,7 @@ export interface CurveState {
   most?: number;
   disabled?: boolean;
 }
+/** The binding `mountCurve` takes: `snapshot()`, `setPoints()` and `phase()`, and `subscribe()` to hear it change. */
 export interface CurveBinding extends Subscribable {
   snapshot(): CurveState;
   /** Replace the curve: every edit is one call with all of its points. */
@@ -1921,6 +1963,7 @@ export interface CurveBinding extends Subscribable {
   /** Optional: where something that plays the curve as a cycle is now, 0 to 1; read once a frame while it answers. */
   phase?(): number | undefined;
 }
+/** Options of `mountCurve`: those of `ControlOptions`, and `columns` and `rows`. */
 export interface CurveOptions extends ControlOptions {
   /** How many divisions the grid has along and up; a point dragged with Shift held lands on a line. Defaults to 4 and 2. */
   columns?: number;
@@ -2119,6 +2162,7 @@ export interface PadAxisState {
   /** The lowest and highest value its modulation can carry it to (DEC-104); the pad draws the reach. */
   modulation?: {min: number; max: number};
 }
+/** What a `PadBinding`'s `snapshot()` gives to draw: `x`, `y`, `trace` and `disabled`. */
 export interface PadState {
   x: PadAxisState;
   y: PadAxisState;
@@ -2126,6 +2170,7 @@ export interface PadState {
   trace?: readonly {x: number; y: number}[];
   disabled?: boolean;
 }
+/** The binding `mountPad` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. */
 export interface PadBinding extends Subscribable {
   snapshot(): PadState;
   setValue(x: number, y: number): unknown;
@@ -2227,6 +2272,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
 
 // --- wavetable -----------------------------------------------------------------------------
 
+/** What a `WavetableBinding`'s `snapshot()` gives to draw: `frames`, `value`, `min`, `max`, `modulation` and `disabled`. */
 export interface WavetableState {
   /** The frames of a table in order, each one cycle as samples from −1 to 1; one frame is a single wave. */
   frames: readonly (readonly number[])[];
@@ -2238,6 +2284,7 @@ export interface WavetableState {
   modulation?: {min: number; max: number};
   disabled?: boolean;
 }
+/** The binding `mountWavetable` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. */
 export interface WavetableBinding extends Subscribable {
   snapshot(): WavetableState;
   /** Optional: set the position. Without it the wave is shown and not moved. */
@@ -2348,6 +2395,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
 
 // --- range slider -------------------------------------------------------------------
 
+/** What a `SpanBinding`'s `snapshot()` gives to draw: `low`, `high`, `min`, `max`, `step`, `float` and `disabled`. */
 export interface SpanState {
   /** The lower and the upper end of what is chosen; `low` is never above `high`. */
   low: number; high: number;
@@ -2357,6 +2405,7 @@ export interface SpanState {
   float?: boolean;
   disabled?: boolean;
 }
+/** The binding `mountRangeSlider` takes: `snapshot()` and `setSpan()`, and `subscribe()` to hear it change. */
 export interface SpanBinding extends Subscribable {
   snapshot(): SpanState;
   /** Set both ends; the presenter never passes `low` above `high`. */
@@ -2491,6 +2540,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
 
 /** One row or one column of a modulation matrix. */
 export interface ModulationMatrixAxis { label: string; disabled?: boolean }
+/** What a `ModulationMatrixBinding`'s `snapshot()` gives to draw: `rows`, `columns`, `depths`, `texts` and `disabled`. */
 export interface ModulationMatrixState {
   /** The sources of modulation, top to bottom. */
   rows: readonly ModulationMatrixAxis[];
@@ -2505,6 +2555,7 @@ export interface ModulationMatrixState {
   texts?: readonly (readonly string[])[];
   disabled?: boolean;
 }
+/** The binding `mountModulationMatrix` takes: `snapshot()` and `setDepth()`, and `subscribe()` to hear it change. */
 export interface ModulationMatrixBinding extends Subscribable {
   snapshot(): ModulationMatrixState;
   /** Set one depth, from −1 to 1. */
@@ -2641,6 +2692,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
 
 // --- mapping overlay ----------------------------------------------------------------
 
+/** A control the mapping overlay covers: its `id`, its `label`, its `element` on the page and whether it is `mapped`. */
 export interface MappingTarget {
   /** Stable identity of the mappable control. */
   id: string;
@@ -2650,7 +2702,9 @@ export interface MappingTarget {
   /** The source mapped to it, as text (for example `CC 74`), if any. */
   mapped?: string;
 }
+/** What a `MappingOverlayBinding`'s `snapshot()` gives to draw: `active`, `targets` and `learning`. */
 export interface MappingOverlayState { active: boolean; targets: readonly MappingTarget[]; learning?: string }
+/** The binding `mountMappingOverlay` takes: `snapshot()`, `learn()` and `unmap()`, and `subscribe()` to hear it change. */
 export interface MappingOverlayBinding extends Subscribable {
   snapshot(): MappingOverlayState;
   /** Wait for the next control to map to this target. */

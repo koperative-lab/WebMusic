@@ -79,9 +79,10 @@ files, sound resources or npm packages.
 
 ## Match the installed version
 
-The [context manifest](/agent-context/manifest.json) identifies the release
-baseline, package versions and documentation revision. Check it against the
-packages in your application. Refresh saved files when adopting a new reference
+The [context manifest](/agent-context/manifest.json) identifies the source
+snapshot the documentation was built from, its package versions, the
+documentation revision and, package by package, whether it equals the `0.4.0`
+release. Check it against the packages in your application. Refresh saved files when adopting a new reference
 revision; the manifest and files used together must come from the same build.
 
 A newer reference does not establish that an older installed package exports

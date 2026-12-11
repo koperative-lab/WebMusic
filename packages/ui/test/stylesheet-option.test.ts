@@ -2,16 +2,11 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {mountEnvelope} from '../src/envelope';
-import {mountMacro, mountMacroRack} from '../src/macro';
-import {mountMeter} from '../src/meter';
-import {mountSectionPanel} from '../src/panel';
 import {mountCanvasStage, mountStage} from '../src/stage';
 import {mountChipStrip, mountFlowLane, mountNameplate, mountWheel} from '../src/harmony';
 import {mountFretboard, mountKeyboard, mountStaff} from '../src/pitch';
 import {mountStatus} from '../src/status';
 import {mountTimeline} from '../src/timeline';
-import {createFader, faderStyle, transportStyle} from '../src/transport';
-import {mountWorkbench} from '../src/workbench';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -36,12 +31,6 @@ const MOUNTS: ReadonlyArray<[string, (host: HTMLElement, stylesheet: boolean) =>
         {stylesheet},
       ),
   ],
-  [
-    'meter',
-    (host, stylesheet) =>
-      mountMeter(host, {readLevel: () => ({level: 0.5}), readSpectrum: () => [0.5]}, {stylesheet}),
-  ],
-  ['panel', (host, stylesheet) => mountSectionPanel(host, [{id: 'a', label: 'A'}], {stylesheet})],
   ['stage', (host, stylesheet) => mountStage(host, {render: vi.fn()}, {stylesheet})],
   ['status', (host, stylesheet) => mountStatus(host, {snapshot: () => ({kind: 'ready'})}, {stylesheet})],
   [
@@ -104,21 +93,6 @@ const MOUNTS: ReadonlyArray<[string, (host: HTMLElement, stylesheet: boolean) =>
         {stylesheet},
       ),
   ],
-  [
-    'workbench',
-    (host, stylesheet) =>
-      mountWorkbench(
-        host,
-        {
-          snapshot: () => ({
-            views: [{id: 'a', label: 'A'}],
-            activeViewId: 'a',
-            docks: [{id: 'b', label: 'B'}],
-          }),
-        },
-        {stylesheet},
-      ),
-  ],
 ];
 
 describe('the kit-wide stylesheet opt-out', () => {
@@ -141,27 +115,14 @@ describe('the kit-wide stylesheet opt-out', () => {
     expect(without.children.length).toBe(0);
   });
 
-  it('exports the transport stylesheet the opt-out tells callers to install', () => {
-    // `stylesheet: false` documents "the caller must style these classes"; the
-    // sheet lives in an unpublished module, so the transport entry re-exports it.
-    expect(transportStyle).toContain('.wui-transport');
-    expect(transportStyle).toContain('.wui-fader');
-    expect(faderStyle).toContain('.wui-fader:focus-visible');
-
-    const fader = createFader(document, {label: 'Volume', orientation: 'horizontal'});
-    expect(fader.element.className).toBe('wui-fader wui-fader--horizontal');
-    fader.destroy();
-  });
-
   it.each([false, true])('keeps embedded harmony and pitch transparent with stylesheet:%s', (stylesheet) => {
     const shellHost = document.createElement('div');
     shellHost.style.setProperty('--wm-component-background', 'rgba(10, 20, 30, .4)');
     shellHost.style.setProperty('--wm-component-border', '3px dashed purple');
     shellHost.style.setProperty('--wm-component-radius', '12px');
-    const shell = mountWorkbench(shellHost, {
-      snapshot: () => ({views: [{id: 'a', label: 'A'}], activeViewId: 'a', docks: []}),
-    }, {chrome: 'bare', stylesheet, parts: {frame: 'surface'}});
-    expect(shell.element.querySelector('[part~=frame][part~=surface]')).not.toBeNull();
+    // A component's own frame round them: the kit's read-outs inside take none of its surface.
+    const stage = document.createElement('div');
+    shellHost.append(stage);
     const factories = [
       (node: HTMLElement) => mountKeyboard(node, {snapshot: () => ({marks: [{midi: 60}]})}, {stylesheet, surface: 'none'}),
       (node: HTMLElement) => mountStaff(node, {snapshot: () => ({marks: [{midi: 60, diatonic: 28}]})}, {stylesheet, surface: 'none'}),
@@ -173,7 +134,7 @@ describe('the kit-wide stylesheet opt-out', () => {
     ];
     for (const mount of factories) {
       const node = document.createElement('div');
-      shell.stage.append(node);
+      stage.append(node);
       const child = mount(node);
       for (const repaint of [() => {}, () => child.update()]) {
         repaint();
@@ -185,31 +146,7 @@ describe('the kit-wide stylesheet opt-out', () => {
       child.destroy();
       node.remove();
     }
-    shell.destroy();
-    expect(shellHost.childElementCount).toBe(0);
-  });
-
-  it.each([false, true])('applies stylesheet:%s to every child in a macro rack', (stylesheet) => {
-    const binding = {
-      snapshot: () => ({label: 'Macro', value: 0.5, targets: []}),
-      setValue: vi.fn(),
-    };
-    const host = document.createElement('div');
-    const macro = mountMacro(host, binding, {stylesheet});
-    expect([...host.querySelectorAll('style')].map((node) => node.dataset.webmusicUi))
-      // A presenter that holds another puts its stylesheet after it, so its rule for what it holds is the later one.
-      .toEqual(stylesheet ? ['parameter', 'macro'] : []);
-    macro.destroy();
-
-    const rack = mountMacroRack(host, [binding, binding], {stylesheet});
-    expect([...host.querySelectorAll('style')].map((node) => node.dataset.webmusicUi))
-      .toEqual(stylesheet ? ['parameter', 'macro', 'parameter', 'macro', 'macro-rack'] : []);
-    const input = host.querySelector<HTMLInputElement>('input[type="range"]')!;
-    input.value = '0.75';
-    input.dispatchEvent(new Event('input', {bubbles: true}));
-    expect(binding.setValue).toHaveBeenCalledWith(0.75);
-    rack.destroy();
-    expect(host.childElementCount).toBe(0);
+    expect(stage.childElementCount).toBe(0);
   });
 
   it.each([false, true])('applies stylesheet:%s to a canvas status overlay', (stylesheet) => {

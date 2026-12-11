@@ -30,19 +30,14 @@ const rootTsconfig = JSON.parse(await readFile(path.join(root, 'tsconfig.json'),
 const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
 
 // The UI Kit holds objects (DEC-110). An object entry exports objects that one
-// family page each documents; a component entry draws a component's interface,
-// is deprecated and has no page; a shared entry is what every object and
+// family page each documents; a shared entry is what every object and
 // component builds on — the status part, the stage a drawing is hosted in —
-// documented on the root page (DEC-126, DEC-127). Keep the lists
-// explicit so moving an entry between them is a reviewed change.
+// documented on the root page (DEC-126, DEC-127). The component-level entries
+// were removed in 0.5.0 (DEC-176). Keep the lists explicit so moving an entry
+// between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
   object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
   shared: ['stage', 'status'],
-  component: [
-    'analysis', 'level-analyzer', 'lfo', 'macro', 'meter', 'minimap', 'mixer', 'note', 'oscilloscope', 'panel',
-    'parameter', 'playlist', 'recorder', 'spectrum-analyzer', 'track-list', 'transient-analyzer',
-    'transport', 'workbench',
-  ],
 });
 
 // Scan every library package in this checkout, including packages that have
@@ -1388,13 +1383,13 @@ async function checkElementComposition() {
   compareExactSet(
     'UI entry level policy',
     'published presenter subpath',
-    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.shared, ...uiEntryLevelPolicy.component],
+    [...uiEntryLevelPolicy.object, ...uiEntryLevelPolicy.shared],
     publishedUiSubpaths,
   );
 
   const presenterCatalogPath = path.join(root, 'doc/shared/ui-presenter-catalog.ts');
   const presenterCatalog = await readFile(presenterCatalogPath, 'utf8');
-  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|component|shared)'/g)]
+  const catalogLevels = [...presenterCatalog.matchAll(/\bpresenter:\s*'([^']+)',\s*level:\s*'(object|shared)'/g)]
     .map((match) => `${match[2]}/${match[1]}`);
   compareExactSet(
     'UI presenter catalog',
@@ -1496,16 +1491,7 @@ async function checkElementComposition() {
   // The withdrawn per-presenter tree must not come back (DEC-110).
   for (const item of await readdir(uikitDocsRoot, {withFileTypes: true})) {
     if (item.isDirectory()) {
-      errors.push(`UI Kit docs hold the directory ${item.name}; families are single pages, and component-level entries have none.`);
-    }
-  }
-  const apiPage = await readFile(path.join(uikitDocsRoot, 'api.mdx'), 'utf8');
-  const deprecatedStart = apiPage.indexOf('## Component-level entries');
-  const deprecatedSection = deprecatedStart < 0 ? '' : apiPage.slice(deprecatedStart, apiPage.indexOf('\n## ', deprecatedStart + 1));
-  if (deprecatedStart < 0) errors.push('The @webmusic/ui page must list the deprecated component-level entries.');
-  for (const entry of uiEntryLevelPolicy.component) {
-    if (!deprecatedSection.includes(`| \`@webmusic/ui/${entry}\` |`)) {
-      errors.push(`The @webmusic/ui page's component-level entries do not list @webmusic/ui/${entry}.`);
+      errors.push(`UI Kit docs hold the directory ${item.name}; families are single pages.`);
     }
   }
 }

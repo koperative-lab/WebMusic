@@ -18,6 +18,7 @@ const envelopePart = partTokens('envelope');
 // resource behind those commands.
 // ============================================================================
 
+/** An envelope's four stages: `attack`, `decay` and `release` in seconds, and `sustain` as a level from 0 to 1. */
 export interface EnvelopeState {
   attack: number;
   decay: number;
@@ -25,12 +26,14 @@ export interface EnvelopeState {
   release: number;
 }
 
+/** How long an envelope's timed stages may be, in seconds: `attackMax`, `decayMax` and `releaseMax`. */
 export interface EnvelopeRanges {
   attackMax: number;
   decayMax: number;
   releaseMax: number;
 }
 
+/** What an `EnvelopeBinding`'s `snapshot()` gives to draw: the `envelope`, its `ranges` and whether it is `disabled`. */
 export interface EnvelopeSnapshot {
   envelope: EnvelopeState;
   ranges: EnvelopeRanges;
@@ -57,6 +60,7 @@ export interface EnvelopeBinding {
 /** The stages of an envelope that are a time. */
 export type EnvelopeTimeStage = 'attack' | 'decay' | 'release';
 
+/** Class names of your own for each node an envelope draws, by part, added beside its own. */
 export interface EnvelopeClassNames {
   root?: string;
   svg?: string;
@@ -69,6 +73,7 @@ export interface EnvelopeClassNames {
   input?: string;
 }
 
+/** Part names of your own for each node an envelope draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface EnvelopeParts {
   root?: string;
   svg?: string;
@@ -81,6 +86,7 @@ export interface EnvelopeParts {
   input?: string;
 }
 
+/** Options of `mountEnvelope`: `label`, `classNames`, `parts`, `onError()`, `stylesheet` and `fill`. */
 export interface EnvelopeOptions {
   label?: string;
   classNames?: EnvelopeClassNames;
@@ -100,6 +106,7 @@ export interface EnvelopeOptions {
   fill?: boolean;
 }
 
+/** What `mountEnvelope` returns: `element`, `update()` and `destroy()`. */
 export interface EnvelopeHandle {
   element: HTMLElement;
   update(): void;
@@ -139,6 +146,7 @@ const mountedEnvelopes = new WeakMap<EnvelopeHost, EnvelopeHandle>();
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
+/** The stylesheet of the envelope entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const envelopeStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-envelope,
 .wui-envelope * { box-sizing: border-box; }

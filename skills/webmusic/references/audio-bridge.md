@@ -1,28 +1,25 @@
-# Audio and Bridge source context
+# Audio and Bridge
 
 Audio adds decoded-clip playback, recording, waveform/spectral views and
-analysis. Bridge coordinates Score and Audio. These additions use the same
-Components, Headless and API + UI choices and resource-ownership workflow
-as the main WebMusic Skill.
-
-Use the existing lookup commands with the context source for the checkout you
-are developing against. No additional command or mode is needed:
+analysis. Bridge puts Score and Audio under one Session and runs components
+and apps. Both use the same Components, Headless and API + UI choices and
+resource-ownership workflow as the rest of the WebMusic Skill, and the same
+lookup commands:
 
 ```sh
-node scripts/list_components.mjs --base-url http://localhost:4321/
-node scripts/get_component_docs.mjs headless/audio/audio-clip-player --context-dir /path/to/site
-node scripts/get_source.mjs element/audio-view --context-dir /path/to/site
-node scripts/get_docs.mjs /bridge/composition/ --context-dir /path/to/site
+node scripts/list_components.mjs --kind headless
+node scripts/get_component_docs.mjs headless/audio/audio-clip-player
+node scripts/get_source.mjs element/audio-view
+node scripts/get_docs.mjs /bridge/composition/
 ```
 
-Include any deployment prefix in the URL. Keep the complete generated context
-from one build together. Audio/Bridge context identifies the current five-package
-source snapshot, verifies source/manifest fingerprints and output hashes, and
-records its exact comparison with main's unchanged release baseline. A package
-version label does not establish published compatibility. Read the checkout's
-exports and declarations before selecting an API.
+Add `--base-url` with any deployment prefix, or `--context-dir`, to read the
+context of another build, such as a local documentation server
+(`--base-url http://localhost:4321/`). Keep the complete generated context
+from one build together.
 
-The default lookup still uses the published Score, UI Kit and Kernel context.
-Source snapshots require an explicitly selected URL or directory. This keeps
-release references and application-owned source checkouts distinguishable
-without changing the main commands or installation workflow.
+Every context identifies the source snapshot of the five packages it was
+built from, verifies source and manifest fingerprints and output hashes, and
+records package by package whether it equals the `0.4.0` release. Where a
+package changed, the pages may describe what the installed `0.4.0` does not
+have: read the installed exports and declarations before selecting an API.

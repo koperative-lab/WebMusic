@@ -299,3 +299,88 @@ with `createKnob` or `createFader` outside these objects needs `knobStyle` or
 `data-fill="true"` on its root.
 
 <UiStyleContracts names="button toggle number text slider range dial message menu tabs list multislider matrix preset knob fader mapping tooltip" />
+
+## API Reference
+
+Every value and type of `@webmusic/ui/controls` that the value objects use, and what every control shares; the drawn controls' own are on [Drawn controls](/uikit/drawn/#api-reference). Each row gives the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `controlsStyle` | constant | The stylesheet of the controls entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+| `createControlGlyph` | function | The glyph a button or a toggle draws, as an SVG of its own for a caller's control (DEC-125): 16 px, stroked in `currentColor`, hidden from assistive technology, as the objects draw it. |
+| `curveBend` | function | How far along a bent segment the level has come at `part` of its length: the curve a bend of −1 to 1 gives. |
+| `formatControlNumber` | function | Format a number box value: ints plain, floats with up to three decimals. |
+| `mountButton` | function | A square bang button: pressing it issues `press()` and flashes. |
+| `mountCanvas` | function | A canvas lent to a drawing (DEC-146): it fills the control, is handed to the binding's surface, and asks for a frame each time the page draws one. |
+| `mountDial` | function | A rotary knob with its value under it. |
+| `mountList` | function | A choice shown as a column of rows, one of them current (DEC-114): the third view of a choice beside the menu and the tabs. |
+| `mountMappingOverlay` | function | Mapping mode: while active, an outline over each mappable control; click one (or press Enter on it) to learn its control, Delete to remove its mapping. |
+| `mountMatrix` | function | A routing grid of square cells; a pressed cell is on. |
+| `mountMenu` | function | A menu: the current item, opening its choices as an adjustment card. |
+| `mountMessage` | function | A clickable message box showing its text; pressing it issues `press()` and flashes. |
+| `mountMultislider` | function | A row of bars, one per value: draw across them with the pointer, or step through them with the keyboard. |
+| `mountNumber` | function | A number box: drag vertically or use the arrow keys to change it, or type a value and press Enter. |
+| `mountPlot` | function | A list of numbers drawn (DEC-144): a line through them, a bar for each, or a strip of cells, darker for more. |
+| `mountPresetGrid` | function | A grid of preset slots. |
+| `mountRangeSlider` | function | A slider with two handles (DEC-109): a part of a range, such as the keys or the velocities something answers to. |
+| `mountSlider` | function | A fader over a value range, horizontal by default. |
+| `mountTabs` | function | Tabs: one square cell per item, edge to edge, the current one inverted. |
+| `mountText` | function | A field of one line of text (DEC-133): a name, a title, a value a number box cannot hold such as `3/2`. |
+| `mountToggle` | function | A square on/off switch drawn with a cross when on. |
+| `mountTooltips` | function | Show the name of the element under the pointer in an ink box beside it, at once, in place of the platform's delayed title tooltip. |
+| `tooltipContent` | function | What a tooltip would show for `element`, or undefined when it has nothing to add. |
+| `tooltipStyle` | constant | The box beside the pointer. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ButtonBinding` | type | The binding `mountButton` takes: `snapshot()`, `press()` and `release()`, and `subscribe()` to hear it change. |
+| `ButtonHandle` | type | What `mountButton` and `mountMessage` return: a `ControlHandle` with `flash()`. |
+| `ButtonOptions` | type | Options of `mountButton` and `mountMessage`: those of `ControlOptions`, and `flashMs`, `glyph` and `text`. |
+| `ButtonState` | type | What a `ButtonBinding`'s `snapshot()` gives to draw: `active` and `disabled`. |
+| `CanvasBinding` | type | The binding `mountCanvas` takes: `snapshot()` and `surface()`, and `subscribe()` to hear it change. |
+| `CanvasState` | type | What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error` and `disabled`. |
+| `CanvasSurface` | type | What a canvas is lent to (DEC-146): it draws there off the page, and is asked for a frame each time the page draws one. |
+| `ChoiceBinding` | type | The binding `mountMenu` and `mountTabs` take: `snapshot()` and `select()`, and `subscribe()` to hear it change. |
+| `ChoiceState` | type | What a `ChoiceBinding`'s `snapshot()` gives to draw: `items`, `index` and `disabled`. |
+| `ControlGesture` | type | The gesture a press came from: its time on the page's clock (DEC-143). |
+| `ControlGlyph` | type | The glyphs a button or a toggle can draw (DEC-116): the kit's bang and cross, and the transport and action marks of its icon set. |
+| `ControlHandle` | type | What `mountToggle`, `mountNumber`, `mountSlider`, `mountDial`, `mountText`, `mountMenu`, `mountTabs`, `mountList`, `mountMultislider`, `mountPlot`, `mountCanvas`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`, `mountPad`, `mountWavetable`, `mountRangeSlider`, `mountModulationMatrix` and `mountMappingOverlay` return: `element`, `update()` and `destroy()`. |
+| `ControlOptions` | type | Options every control accepts. |
+| `DialOptions` | type | A dial's options: those of any control, and the name it may show under itself. |
+| `ListBinding` | type | The binding `mountList` takes: `snapshot()` and `select()`, and `subscribe()` to hear it change. |
+| `ListItem` | type | A row of a list that says more than its text (DEC-118): a detail at its end, and a mark while it is loading or after it failed. |
+| `ListOptions` | type | Options of `mountList`: those of `ControlOptions`, and `numbered`, `followFocus` and `markLabels`. |
+| `ListState` | type | What a `ListBinding`'s `snapshot()` gives to draw: `items`, `index` and `disabled`. |
+| `MappingOverlayBinding` | type | The binding `mountMappingOverlay` takes: `snapshot()`, `learn()` and `unmap()`, and `subscribe()` to hear it change. |
+| `MappingOverlayState` | type | What a `MappingOverlayBinding`'s `snapshot()` gives to draw: `active`, `targets` and `learning`. |
+| `MappingTarget` | type | A control the mapping overlay covers: its `id`, its `label`, its `element` on the page and whether it is `mapped`. |
+| `MatrixBinding` | type | The binding `mountMatrix` takes: `snapshot()` and `setCell()`, and `subscribe()` to hear it change. |
+| `MatrixState` | type | What a `MatrixBinding`'s `snapshot()` gives to draw: `columns`, `rows`, `cells` and `disabled`. |
+| `MenuOptions` | type | Options of `mountMenu`: those of `ControlOptions`, and `cardHost` and `glyphs`. |
+| `MessageBoxBinding` | type | The binding `mountMessage` takes: `snapshot()` and `press()`, and `subscribe()` to hear it change. |
+| `MessageBoxState` | type | What a `MessageBoxBinding`'s `snapshot()` gives to draw: `text` and `disabled`. |
+| `MultisliderBinding` | type | The binding `mountMultislider` takes: `snapshot()` and `setValues()`, and `subscribe()` to hear it change. |
+| `MultisliderState` | type | What a `MultisliderBinding`'s `snapshot()` gives to draw: `values`, `min`, `max`, `float` and `disabled`. |
+| `NumberBinding` | type | The binding `mountNumber` takes: `snapshot()` and `setValue()`, and `subscribe()` to hear it change. |
+| `NumberState` | type | What a `NumberBinding`'s `snapshot()` gives to draw: `value`, `min`, `max`, `step`, `float` and `disabled`. |
+| `PlotBinding` | type | The binding `mountPlot` takes `snapshot()`, and `subscribe()` to hear it change. |
+| `PlotState` | type | What a `PlotBinding`'s `snapshot()` gives to draw: `values`, `mode`, `min`, `max` and `disabled`. |
+| `PresetGridBinding` | type | The binding `mountPresetGrid` takes: `snapshot()`, `recall()`, `store()` and `clear()`, and `subscribe()` to hear it change. |
+| `PresetGridState` | type | What a `PresetGridBinding`'s `snapshot()` gives to draw: `count`, `stored`, `current` and `disabled`. |
+| `RangeBinding` | type | The binding `mountSlider` and `mountDial` take: `snapshot()`, `setValue()`, `setDepth()` and `live()`, and `subscribe()` to hear it change. |
+| `RangeState` | type | What a `RangeBinding`'s `snapshot()` gives to draw: `value`, `min`, `max`, `step`, `float`, `disabled`, `scale`, `origin` and `modulation`. |
+| `SliderOptions` | type | Options of `mountSlider`: those of `ControlOptions`, and `commit`, `valueText()`, `orientation` and `keyStep`. |
+| `SpanBinding` | type | The binding `mountRangeSlider` takes: `snapshot()` and `setSpan()`, and `subscribe()` to hear it change. |
+| `SpanState` | type | What a `SpanBinding`'s `snapshot()` gives to draw: `low`, `high`, `min`, `max`, `step`, `float` and `disabled`. |
+| `TextBinding` | type | The binding `mountText` takes: `snapshot()` and `setValue()`, and `subscribe()` to hear it change. |
+| `TextState` | type | What a text field shows: its value, a hint while it is empty, and whether it takes input. |
+| `ToggleBinding` | type | The binding `mountToggle` takes: `snapshot()` and `setOn()`, and `subscribe()` to hear it change. |
+| `ToggleOptions` | type | A toggle's options: those of any control, what it draws and how it is named in each state (DEC-115). |
+| `ToggleState` | type | What a `ToggleBinding`'s `snapshot()` gives to draw: `on` and `disabled`. |
+| `TooltipContent` | type | What a tooltip shows for one element. |
+| `TooltipHandle` | type | What `mountTooltips` returns: `help`, `setHelp()` and `dispose()`. |
+| `TooltipOptions` | type | Options of `mountTooltips`: `help`. |

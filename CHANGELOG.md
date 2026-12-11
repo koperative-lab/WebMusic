@@ -8,6 +8,24 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- The Agent Toolkit targets the published `0.4.0` of all five packages.
+  **Changed:** the agent context's release baseline is `0.4.0` (Score,
+  Audio, Bridge, UI Kit and Kernel); a documentation build's manifest is a
+  source snapshot (`adapter: 'source'`) that records which packages changed
+  since that release; the `webmusic` skill reads it by default and says so,
+  and catalogues Kernel's Headless classes. The skill's examples compose the
+  UI Kit's objects. The documentation's introduction describes the three
+  layers, the Session and the packages as they now are.
+- The UI Kit is its objects (DEC-176). **Removed:** the eighteen
+  component-level entries of `@webmusic/ui` that DEC-110 deprecated —
+  `/analysis`, `/level-analyzer`, `/lfo`, `/macro`, `/meter`, `/minimap`,
+  `/mixer`, `/note`, `/oscilloscope`, `/panel`, `/parameter`, `/playlist`,
+  `/recorder`, `/spectrum-analyzer`, `/track-list`, `/transient-analyzer`,
+  `/transport` and `/workbench` — with their style contracts; the 0.5.0 notes
+  say which objects replace each. **Added:** every value and type the kit
+  exports has JSDoc and a row in the API Reference of its family page or of
+  the `@webmusic/ui` page, and the documentation check requires it.
+
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard
   when the loop is cleared or moved, not ahead by the time it played in the

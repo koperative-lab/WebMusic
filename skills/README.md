@@ -3,8 +3,9 @@
 The [webmusic skill](webmusic/SKILL.md) helps a coding agent develop applications
 with the public WebMusic packages. It covers Components, Headless behavior,
 API-only operations and API + UI composition. Its bundled instructions target
-Kernel, UI Kit and Score `0.1.0`; installed exports and declarations remain the
-authority for the application being changed.
+all five packages — Kernel, UI Kit, Score, Audio and Bridge — at `0.4.0`;
+installed exports and declarations remain the authority for the application
+being changed.
 
 The skill is separate from the npm packages. Installing `@webmusic/score` does
 not install or activate agent instructions. No MCP server is required.

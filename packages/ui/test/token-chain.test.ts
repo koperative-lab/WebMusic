@@ -2,24 +2,12 @@
 
 import {describe, expect, it} from 'vitest';
 import {
-  ANALYSIS_SPAN_SELECTOR,
-  analysisStyle,
-  createAnalysisPlayhead,
-  createAnalysisRoot,
-  readAnalysisIdleStyle,
-  renderChordTimeline,
-  renderMotifList,
-  renderRomanStrip,
-  renderVoiceLeadingList,
-} from '../src/analysis';
-import {
   harmonyDensity,
   harmonyInline,
   harmonyMotion,
   harmonyParts,
   harmonyRootDeclarations,
   harmonyScheme,
-  harmonyStyle,
   harmonyTokens,
   harmonyValues,
   progressionTone,
@@ -339,105 +327,6 @@ describe('the generated strings', () => {
       const inline = harmonyInline(part);
       expect(inline.endsWith(';'), `${name} does not end with a semicolon`).toBe(true);
       expect(inline.includes(';;'), `${name} contains an empty declaration`).toBe(false);
-    }
-  });
-
-  it('namespaces its own selectors away from the docs stylesheet', () => {
-    for (const selector of harmonyStyle.matchAll(/\.(wui-[a-z0-9-]+)/g)) {
-      expect(selector[1]).toMatch(/^wui-harmony/);
-    }
-    for (const selector of analysisStyle.matchAll(/\.(wui-[a-z0-9-]+)/g)) {
-      expect(selector[1]).toMatch(/^wui-analysis/);
-    }
-  });
-
-  it('switches on the class the root actually carries', () => {
-    // A sheet whose state rules named a class nothing stamps would look
-    // installed and do nothing at all.
-    const {className} = createAnalysisRoot(document);
-    for (const attribute of ['[data-density="compact"]', '[data-scheme="dark"]']) {
-      expect(analysisStyle).toContain(`.wui-analysis${attribute}`);
-    }
-    expect(className.split(' ')).toContain('wui-analysis');
-    expect(analysisStyle).toContain('prefers-reduced-motion');
-    expect(harmonyStyle).toContain('[data-density="compact"]');
-    expect(harmonyStyle).toContain('prefers-reduced-motion');
-  });
-});
-
-describe('the analysis root', () => {
-  it('defers to the page it was dropped into', () => {
-    // Every value below was the rendered default before the token record
-    // existed. A refactor that moved them would be a redesign with no notice.
-    const root = createAnalysisRoot(document);
-    expect(root.style.getPropertyValue('color-scheme')).toBe('');
-    expect(root.style.background).toContain('transparent');
-    expect(root.style.color).toContain('inherit');
-    expect(root.style.fontFamily).toContain('inherit');
-    expect(root.style.padding).toContain('.75rem');
-    expect(root.style.border).toContain('var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))');
-  });
-});
-
-describe('the playhead highlight', () => {
-  /**
-   * The regression this commit fixes. The active style begins with
-   * `background:`, and it is concatenated onto the idle string a renderer
-   * stamped. While the idle strings did not end with a semicolon the join
-   * produced one malformed declaration, and a browser dropped BOTH the idle
-   * string's last declaration and the active background — leaving only the
-   * outline, which is why every `.includes('outline')` assertion kept passing.
-   */
-  it('carries the background it always claimed to, not just the outline', () => {
-    const root = createAnalysisRoot(document);
-    renderChordTimeline([{chord: 'C', startQuarters: 0, endQuarters: 4}], root);
-    const row = root.querySelector<HTMLElement>(ANALYSIS_SPAN_SELECTOR)!;
-
-    const idle = readAnalysisIdleStyle(row)!;
-    expect(idle.endsWith(';')).toBe(true);
-    // The last declaration of the idle string is the one the join used to eat.
-    expect(row.style.fontSize).toBeTruthy();
-
-    createAnalysisPlayhead(root, {scroll: false}).update(1);
-    // `cssText` containing the substring proves nothing — in a real engine the
-    // malformed join contained it too. Only the parsed property does.
-    expect(row.style.background).toBeTruthy();
-    expect(row.style.outline).toContain('2px');
-    // The idle box survives underneath the highlight.
-    expect(row.style.display).toBe('flex');
-    expect(row.style.fontSize).toBeTruthy();
-  });
-
-  it('stamps a terminated idle style on every span-carrying renderer', () => {
-    const root = createAnalysisRoot(document);
-    renderChordTimeline([{chord: 'C', startQuarters: 0, endQuarters: 4}], root);
-    renderRomanStrip(
-      {tonic: 'C', mode: 'major', confidence: 1, scores: []},
-      [{chord: 'C', roman: 'I', startQuarters: 0, endQuarters: 4}],
-      root,
-    );
-    renderMotifList([{intervals: [2], rhythm: [1], occurrences: [{startQuarters: 0}]}], root);
-    renderVoiceLeadingList(
-      [{type: 'parallel-fifths', severity: 'warning', voices: ['s', 'a'], startQuarters: 0, endQuarters: 1}],
-      root,
-    );
-
-    const nodes = [...root.querySelectorAll<HTMLElement>(ANALYSIS_SPAN_SELECTOR)];
-    expect(nodes.length).toBe(4);
-    for (const node of nodes) {
-      const idle = readAnalysisIdleStyle(node);
-      expect(idle, 'a span-carrying node stamped no idle style').toBeTruthy();
-      expect(idle!.endsWith(';')).toBe(true);
-    }
-
-    const playhead = createAnalysisPlayhead(root, {scroll: false});
-    playhead.update(0.5);
-    for (const node of nodes) expect(node.style.background).toBeTruthy();
-    // And the highlight leaves nothing of itself behind when it moves on.
-    playhead.clear();
-    for (const node of nodes) {
-      expect(node.style.background).toBe('');
-      expect(node.style.outline).toBe('');
     }
   });
 });

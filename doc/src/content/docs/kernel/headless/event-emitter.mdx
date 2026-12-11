@@ -23,7 +23,7 @@ off();
 
 ## Ports and composition
 
-An emitter has no ports: it is how an object tells observers what changed.
+An emitter has no ports: it is how an instance tells observers what changed.
 Objects that join a graph expose `subscribe(listener)` instead, which returns
 its release; both families' players also expose their events through an
 emitter of this class.

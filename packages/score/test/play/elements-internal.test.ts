@@ -2,7 +2,6 @@
 // run in plain Node — no happy-dom — which is exactly the point of the SSR test.
 import {describe, expect, it, vi} from 'vitest';
 import {numAttr} from '../../src/play/element/internal/base';
-import {PointerSurface} from '@webmusic/ui/note';
 import {HTMLElementBase, upgradeProperty} from '../../src/play/element/internal/base';
 
 /** Minimal stand-in for an Element carrying attributes. */
@@ -40,49 +39,6 @@ describe('numAttr', () => {
     expect(numAttr(fakeEl({}), 'bars', 2, 4)).toBe(4);
   });
 });
-
-describe('PointerSurface', () => {
-  function makeSurface() {
-    const events: Array<[number, boolean]> = [];
-    const surface = new PointerSurface({
-      root: () => undefined, // no DOM — highlight lookups just no-op
-      keySelector: '.key',
-      fire: (midi, on) => events.push([midi, on]),
-    });
-    return {surface, events};
-  }
-
-  it('refcounts presses so only the first/last holder fires', () => {
-    const {surface, events} = makeSurface();
-    surface.press(60);
-    surface.press(60);
-    surface.release(60);
-    surface.release(60);
-    expect(events).toEqual([[60, true], [60, false]]);
-  });
-
-  it('ignores releases of notes that are not held', () => {
-    const {surface, events} = makeSurface();
-    surface.release(61);
-    expect(events).toEqual([]);
-  });
-
-  it('releaseAll emits a note-off for every held note exactly once', () => {
-    const {surface, events} = makeSurface();
-    surface.press(60);
-    surface.press(64);
-    surface.press(64); // second holder of the same note
-    surface.press(67);
-    events.length = 0;
-    surface.releaseAll();
-    expect(events.sort((a, b) => a[0] - b[0])).toEqual([[60, false], [64, false], [67, false]]);
-    // Everything is forgotten: another releaseAll / release fires nothing.
-    surface.releaseAll();
-    surface.release(60);
-    expect(events.length).toBe(3);
-  });
-});
-
 describe('SSR safety', () => {
   it('HTMLElementBase exists even without a DOM', () => {
     expect(typeof HTMLElementBase).toBe('function');

@@ -167,3 +167,36 @@ nothing leaves its lines out. With `fill` the root and its drawing take the
 host's box. Each object's parts, states and tokens are its style contract:
 
 <UiStyleContracts names="level trace spectroscope history" />
+
+## API Reference
+
+Every value and type of `@webmusic/ui/signal` but the steps' own, which are on [Readouts](/uikit/readouts/#api-reference). Each row gives the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `mountHistory` | function | A history: a column for each recent value, the newest at the right, and a dashed line at a threshold where the frame has one. |
+| `mountLevel` | function | A level meter: one bar per channel, filled to its level, with a line at its held peak. |
+| `mountSpectroscope` | function | A spectroscope: a magnitude for each frequency, drawn as a line over the area under it, on a logarithmic frequency axis by default, with a rule at each power of ten hertz. |
+| `mountTrace` | function | A waveform trace: samples on −1…1 across the width, round a centre line. |
+| `signalStyle` | constant | The stylesheet of the signal entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `HistoryBinding` | type | The binding `mountHistory` takes: `read()`. |
+| `HistoryFrame` | type | What a history's binding reads each frame: the `values` over time, a `threshold`, and the `peaks` and `marks` to draw over them. |
+| `LevelBinding` | type | The binding `mountLevel` takes: `read()`. |
+| `LevelChannel` | type | One channel of a level meter, each on 0…1 on the caller's own scale. |
+| `LevelOptions` | type | Options of `mountLevel`: those of `SignalOptions`, and `orientation`. |
+| `LevelState` | type | What a level's binding reads each frame: its `channels`, each a level with its held peak. |
+| `SignalHandle` | type | What `mountLevel`, `mountTrace`, `mountSpectroscope`, `mountHistory` and `mountSteps` return: `element`, `redraw()` and `destroy()`. |
+| `SignalOptions` | type | The options every signal object takes. |
+| `SpectroscopeBinding` | type | The binding `mountSpectroscope` takes: `read()` and `setCursor()`. |
+| `SpectroscopeFrame` | type | What a spectroscope's binding reads each frame: its `magnitudes` at a `sampleRate`, the `held` peaks, and the `cursor` with its `cursorText`. |
+| `SpectroscopeOptions` | type | Options of `mountSpectroscope`: those of `SignalOptions`, and `minFrequency`, `maxFrequency` and `scale`. |
+| `TraceBinding` | type | The binding `mountTrace` takes: `read()` and `setCursor()`. |
+| `TraceFrame` | type | What a trace's binding reads each frame: the `samples` to draw, the trigger `level`, and the `cursor` with its `cursorText`. |
+| `TraceOptions` | type | Options of `mountTrace`: those of `SignalOptions`, and `divisions`. |

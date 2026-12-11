@@ -120,26 +120,26 @@ member reference.
 | Signals | `/uikit/signals/` | The same for the read-outs of an audio signal, on Arabesque No. 1's recording |
 | Theming | `/uikit/theming/` | The shared `--wm-*` roles, surfaces, geometry and colour scheme |
 | Styling and skins | `/uikit/styling/` | Style contracts, part names, zero specificity, skins and tooltips |
-| Root API | `/uikit/api/` | Entry inventory, the deprecated component-level entries, the shared presenter shape and the release boundary |
+| Root API | `/uikit/api/` | Entry inventory, the shared exports, the shared presenter shape, the release boundary and the API Reference of the shared entries and of what only the root exports |
 
 DEC-110 makes the UI Kit the kit of objects. A family groups objects by what
 they are — a value, a drawn control or a read-out — not by the entry that
 exports them, and its page shows them all in one canvas with their defaults.
 `UI_OBJECT_FAMILIES` in `doc/shared/ui-presenter-catalog.ts` owns the families,
 their labels and their objects; `UI_PRESENTER_CATALOG` owns the entries, each
-`object` or `component` level. The architecture check reconciles both with the
+`object` or `shared` level. The architecture check reconciles both with the
 published entries and their exports, and the navigation lists the families from
 that one source. Do not add a family in a page.
 
-The eighteen component-level entries are deprecated (DEC-110 rule 4): they have
-no page, and the root API page lists each with what replaces it. `/status` and
-`/stage`, what every object and component builds on, are `shared` entries
-(DEC-126, DEC-127) documented among the root page's shared exports, at
-`/uikit/api/#the-status-part` and `/uikit/api/#the-stage`. A link to one
-from an Element or Headless page goes to its row there,
-`/uikit/api/#component-level-entries`. A family page is the only page for its
-objects: its sections own their import, binding, options and handle, and its
-styling is the style contract as `STYLE_CONTRACTS` renders it.
+The eighteen component-level entries `0.4.0` published are removed in `0.5.0`
+(DEC-176). `/status` and `/stage`, what every object and component builds on,
+are `shared` entries (DEC-126, DEC-127) documented among the root page's
+shared exports, at `/uikit/api/#the-status-part` and `/uikit/api/#the-stage`;
+link one there from an Element or Headless page. A family page is the only
+page for its objects: its sections own their import, binding, options and
+handle, its styling is the style contract as `STYLE_CONTRACTS` renders it,
+and its API Reference names every value and type its entries export for its
+objects (DEC-176).
 
 ### Bridge and Kernel
 

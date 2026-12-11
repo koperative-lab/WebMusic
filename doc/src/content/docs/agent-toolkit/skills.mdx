@@ -34,8 +34,10 @@ Follow your agent's normal skill discovery or reload procedure, then select
 installation, ask it to read the copied `SKILL.md` and follow the relevant
 references. Installing the npm packages alone does not install the skill.
 
-The skill targets WebMusic 0.1.0. It reads the installed package's exports and
-types before selecting an API. Detailed API lookup uses the public references
+The skill targets WebMusic 0.4.0, all five packages. It reads the installed
+package's exports and types before selecting an API, and says when the
+documentation it reads was built from a package that changed since that
+release. Detailed API lookup uses the public references
 and may need network access; the bundled files are not a complete offline API
 manual. To update, replace your installed skill folder with the complete folder
 from the source revision you choose, then review its compatibility metadata.
@@ -94,8 +96,8 @@ node scripts/get_component_docs.mjs element/score-player
 | --- | --- | --- |
 | `list_components.mjs` | List Components, Headless classes and UI presenters with stable identifiers. | `node scripts/list_components.mjs --kind headless` |
 | `get_component_docs.mjs` | Read a selected component's public reference. | `node scripts/get_component_docs.mjs headless/score-player` |
-| `get_source.mjs` | Inspect selected implementation entry files from the verified release. | `node scripts/get_source.mjs element/score-player` |
-| `get_styles.mjs` | Read a component's documented styling contract, such as tokens, parts and visual bindings. | `node scripts/get_styles.mjs ui/transport` |
+| `get_source.mjs` | Inspect selected implementation entry files from the source snapshot the context was built from. | `node scripts/get_source.mjs element/score-player` |
+| `get_styles.mjs` | Read a component's documented styling contract, such as tokens, parts and visual bindings. | `node scripts/get_styles.mjs ui/controls` |
 | `get_theme.mjs` | Read shared theming guidance and its selected source definitions. | `node scripts/get_theme.mjs` |
 | `get_docs.mjs` | Read a documentation page or one of the four bundles. | `node scripts/get_docs.mjs patterns` |
 

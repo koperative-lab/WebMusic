@@ -78,7 +78,7 @@ describe('the style contracts (DEC-101)', () => {
       }
     }
     expect(styleContractsOf('dial').map((item) => item.name)).toEqual(['dial', 'knob']);
-    expect(styleContractsOf('macro-rack').map((item) => item.name)).toEqual(['macro-rack', 'macro', 'parameter-rack']);
+    expect(styleContractsOf('canvas-stage').map((item) => item.name)).toEqual(['canvas-stage', 'stage', 'status']);
     expect(styleContractsOf('nothing')).toEqual([]);
   });
 
@@ -97,7 +97,7 @@ describe('the style contracts (DEC-101)', () => {
     for (const family of families) {
       expect(family.tokens.length).toBeGreaterThan(0);
       expect(STYLE_CONTRACTS.filter((item) => item.uses?.includes(family.name)).map((item) => item.name).sort())
-        .toEqual(['chip-strip', 'flow-lane', 'fretboard', 'keyboard', 'nameplate', 'staff', 'wheel', 'workbench']);
+        .toEqual(['chip-strip', 'flow-lane', 'fretboard', 'keyboard', 'nameplate', 'staff', 'wheel']);
     }
   });
 
@@ -222,8 +222,8 @@ describe('zero specificity (DEC-101)', () => {
   const sheets = Object.entries(kit).filter((entry): entry is [string, string] => typeof entry[1] === 'string' && /\{[^}]*:[^}]*\}/.test(entry[1]));
 
   it('finds the kit\'s stylesheets', () => {
-    expect(sheets.map(([name]) => name)).toEqual(expect.arrayContaining(['controlsStyle', 'envelopeStyle', 'harmonyPresenterStyle', 'mixerStyle', 'pitchStyle', 'transportStyle', 'workbenchStyle']));
-    expect(sheets.length).toBeGreaterThan(25);
+    expect(sheets.map(([name]) => name)).toEqual(expect.arrayContaining(['controlsStyle', 'envelopeStyle', 'eqStyle', 'harmonyPresenterStyle', 'pitchStyle', 'signalStyle', 'stageStyle', 'statusStyle', 'timelineStyle']));
+    expect(sheets.length).toBeGreaterThan(8);
   });
 
   it.each(sheets)('%s is already in the form the transform gives', (_name, css) => {
@@ -283,7 +283,11 @@ describe('the added roles (DEC-101)', () => {
   it('gives every shared role at least one reader in the kit\'s stylesheets', () => {
     const sheets = Object.values(kit).map((value) => typeof value === 'string' ? value : value && typeof value === 'object' ? JSON.stringify(value) : '').join('\n');
     const read = tokensRead(sheets);
-    for (const token of THEME_TOKENS) expect(read.has(token.name), `${token.name} has no reader`).toBe(true);
+    // The recording colour and the gap between a strip's controls are read by the recorders and players
+    // Score and Audio draw from the kit's objects (DEC-115, DEC-116); the kit's own recorder and transport
+    // that read them went with the component-level entries (DEC-176).
+    const readElsewhere = new Set(['--wm-recording', '--wm-control-gap']);
+    for (const token of THEME_TOKENS) expect(read.has(token.name) || readElsewhere.has(token.name), `${token.name} has no reader`).toBe(true);
   });
 
   it('ends each chain in what the controls drew before the role was listed', () => {

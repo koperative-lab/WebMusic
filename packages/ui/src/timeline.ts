@@ -4,11 +4,13 @@ import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom
 import {componentSurfaceCss, controlBorderFallback, embeddedSurfaceDeclarations} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 const timelinePart = partTokens('timeline');
+/** A span of a timeline: its `start` and `end` in the timeline's own unit. */
 export interface TimelineRange {
   start: number;
   end: number;
 }
 
+/** A tick of a timeline's ruler: its `id`, `position`, `label` and `level` (a bar line is higher than a beat). */
 export interface TimelineTick {
   id: string;
   position: number;
@@ -16,6 +18,7 @@ export interface TimelineTick {
   level?: 'major' | 'minor';
 }
 
+/** A region on a timeline's lane: its `id`, `start` and `end`, `label` and `color`, and whether it is `selected` or `disabled`. */
 export interface TimelineRegion {
   id: string;
   start: number;
@@ -27,6 +30,11 @@ export interface TimelineRegion {
   disabled?: boolean;
 }
 
+/**
+ * What a `TimelineBinding`'s `snapshot()` gives to draw: `duration`,
+ * `viewport`, `playhead`, `ticks`, `selection`, `loop`, `regions`, `snap` and
+ * `disabled`.
+ */
 export interface TimelineState {
   duration: number;
   viewport?: TimelineRange;
@@ -41,6 +49,7 @@ export interface TimelineState {
   disabled?: boolean;
 }
 
+/** How a timeline selects a region: `additive` keeps what is selected already. */
 export interface TimelineSelectOptions {
   additive: boolean;
 }
@@ -68,6 +77,7 @@ export interface TimelineBinding {
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node a timeline draws, by part, added beside its own. */
 export interface TimelineClassNames {
   root?: string;
   ruler?: string;
@@ -83,6 +93,7 @@ export interface TimelineClassNames {
   seek?: string;
 }
 
+/** Part names of your own for each node a timeline draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface TimelineParts {
   root?: string;
   ruler?: string;
@@ -98,6 +109,11 @@ export interface TimelineParts {
   seek?: string;
 }
 
+/**
+ * Options of `mountTimeline`: `label`, `majorStep`, `keyboardStep`,
+ * `formatPosition()`, `classNames`, `parts`, `onError()`, `stylesheet`, `lane`
+ * and `surface`.
+ */
 export interface TimelineOptions {
   label?: string;
   /** Fixed major-tick interval. By default a readable interval is derived. */
@@ -121,6 +137,7 @@ export interface TimelineOptions {
   surface?: 'default' | 'none';
 }
 
+/** What `mountTimeline` returns: `element`, `ruler`, `lane`, `seek`, `regionElement()`, `update()` and `destroy()`. */
 export interface TimelineHandle {
   readonly element: HTMLElement;
   readonly ruler: HTMLElement;
@@ -131,8 +148,10 @@ export interface TimelineHandle {
   destroy(): void;
 }
 
+/** Where a timeline is mounted: an element or a shadow root. */
 export type TimelineHost = HTMLElement | ShadowRoot;
 
+/** The stylesheet of the timeline entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const timelineStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :host { display: block; }
 

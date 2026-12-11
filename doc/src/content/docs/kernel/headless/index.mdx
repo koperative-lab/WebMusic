@@ -1,17 +1,18 @@
 ---
 title: 'Headless'
-description: 'The stateful objects @webmusic/kernel exports, each with its construction, ownership and members, and the rules every one of them follows.'
+description: 'The Headless classes @webmusic/kernel exports, each with its construction, ownership and members, and the rules every one of them follows.'
 sidebar:
   label: 'Overview'
   order: 0
 ---
 
-Kernel has no `/headless` subpath: its objects are exported by the entry whose
-contract they carry, such as `InsertChain` from `@webmusic/kernel/effect` and
+Kernel has no `/headless` subpath: its Headless classes are exported by the
+entry whose contract they carry, such as `InsertChain` from `@webmusic/kernel/effect` and
 `SessionTransport` from `@webmusic/kernel/session`. This section documents the
-objects you construct, hold and release, rather than a function you call. They
+Headless instances you construct, hold and release, rather than a function you
+call. They
 have no DOM or styles of their own; each says what it creates, what it borrows
-and what `dispose()` releases. A page shows a demo where the object can be
+and what `dispose()` releases. A page shows a demo where the instance can be
 heard or seen at work; a clock, a document or a registry is explained without
 one.
 
@@ -34,13 +35,13 @@ one.
 
 ## The rules they share
 
-- **Borrowed or owned, never both.** An object that is given an
+- **Borrowed or owned, never both.** An instance that is given an
   `AudioContext`, a Session, a registry or an analyser borrows it and never
   closes or disposes it; one it creates, it releases in `dispose()`.
 - **`dispose()` is repeatable.** It releases everything it can even when one
   release throws, then rethrows the first failure.
 - **Subscriptions return their release.** `subscribe(listener)` returns the
-  function that removes the listener; a disposed object calls no one.
+  function that removes the listener; a disposed instance calls no one.
 - **Errors carry codes.** Kernel's error classes carry a stable `code`
   (DEC-174), listed on the [package map](/kernel/api/#errors).
 

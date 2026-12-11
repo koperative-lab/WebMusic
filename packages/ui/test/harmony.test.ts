@@ -3,12 +3,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {authored} from '../../../test-support/style-contract';
 import {
-  ANALYSIS_SPAN_SELECTOR,
-  createAnalysisPlayhead,
-  readAnalysisIdleStyle,
-  readAnalysisSpans,
-} from '../src/analysis';
-import {
   harmonyPresenterStyle,
   mountChipStrip,
   mountNameplate,
@@ -323,60 +317,6 @@ describe('mountChipStrip', () => {
     handle.destroy();
   });
 
-  it('stamps the same span contract the lane does', () => {
-    const handle = mountChipStrip(host(), {
-      snapshot: () => ({
-        items: [
-          {id: 'one', start: 0, end: 4, primary: 'I', roman: 'I'},
-          {id: 'two', start: 4, end: 8, primary: 'V', spans: [{start: 4, end: 8}]},
-        ],
-      }),
-    });
-    expect(readAnalysisSpans(handle.item('one')!)).toEqual([{startQuarters: 0, endQuarters: 4}]);
-    expect(handle.item('two')!.dataset.spans).toBe('4:8');
-    expect(handle.item('two')!.dataset.startQuarters).toBeUndefined();
-    expect(handle.element.querySelectorAll(ANALYSIS_SPAN_SELECTOR)).toHaveLength(2);
-    // Stamped last, after the paint, or the first de-highlight restores a box
-    // the chip never had.
-    expect(readAnalysisIdleStyle(handle.item('one')!)).toBe(handle.item('one')!.style.cssText);
-    handle.destroy();
-  });
-
-  it('does not put the sounding chip out every time its text changes', () => {
-    // The playhead lights a node ONCE and skips it while it stays active. A
-    // guard against `style.cssText` therefore never fires while a chip is lit —
-    // the comparison is against a string carrying the highlight — so every
-    // snapshot update used to reset the sounding chip to its idle box and leave
-    // it dark, still carrying the `aria-current` that says it is the one.
-    let count = 3;
-    let notify = (): void => {};
-    const handle = mountChipStrip(host(), {
-      snapshot: () => ({
-        items: [{id: 'one', start: 0, end: 4, primary: 'I', trailing: `x${count}`}],
-      }),
-      subscribe: (listener) => {
-        notify = listener;
-        return () => {};
-      },
-    });
-    const chip = handle.item('one')!;
-    const idle = readAnalysisIdleStyle(chip);
-    const playhead = createAnalysisPlayhead(handle.element, {scroll: false});
-    playhead.update(1);
-    expect(chip.style.cssText).toContain('outline');
-
-    count = 4;
-    notify();
-    expect(chip.querySelector('.wui-harmony-chip__trailing')?.textContent).toBe('x4');
-    expect(chip.style.cssText).toContain('outline');
-    expect(readAnalysisIdleStyle(chip)).toBe(idle);
-    // And it still goes out when the playhead says so, not before.
-    playhead.update(9);
-    expect(chip.style.cssText).toBe(idle);
-    playhead.destroy();
-    handle.destroy();
-  });
-
   it('says what is missing rather than rendering nothing', () => {
     const handle = mountChipStrip(host(), {
       snapshot: () => ({items: [], emptyLabel: 'No key yet.'}),
@@ -656,21 +596,6 @@ describe('harmony read-out regressions', () => {
     expect(chip.style.cursor).toBe('pointer');
     handle.destroy();
     expect(harmonyPresenterStyle).toContain('.wui-harmony-chip__item[data-selectable="true"]');
-  });
-
-  it('keeps a chip’s own range when every occurrence is still unplaced', () => {
-    const handle = mountChipStrip(host(), {
-      snapshot: () => ({
-        items: [
-          {id: 'a', start: 2, end: 6, primary: 'C', spans: [{start: Number.NaN, end: Number.NaN}]},
-        ],
-      }),
-    });
-    const chip = handle.element.querySelector<HTMLElement>('.wui-harmony-chip__item')!;
-    expect(chip.dataset.spans).toBeUndefined();
-    expect(readAnalysisSpans(chip)).toEqual([{startQuarters: 2, endQuarters: 6}]);
-    expect(chip.matches(ANALYSIS_SPAN_SELECTOR)).toBe(true);
-    handle.destroy();
   });
 
   it('sizes a hero symbol on the inline path too', () => {

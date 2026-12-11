@@ -74,7 +74,7 @@ describe('the contracts a rule may name (DEC-101)', () => {
     expect(meter.name).toBe('audio-meter');
     expect(componentStyleContract({tag: 'no-such-element'})).toBeUndefined();
     const names = componentStyleContracts().map(contract => contract.name);
-    expect(names).toEqual(expect.arrayContaining(['component', 'knob', 'mixer', 'audio-meter', 'score-grid', 'score-note-input']));
+    expect(names).toEqual(expect.arrayContaining(['component', 'knob', 'dial', 'audio-meter', 'score-grid', 'score-note-input']));
     expect(new Set(names).size).toBe(names.length);
     // A box may name the frame's parts, its own and those of what it is made of; no other presenter's.
     const box = boxStyleContracts(controlStyleContract('dial')).map(contract => contract.name);
@@ -110,21 +110,21 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
   it('takes a property of the vocabulary that applies to the part\'s kind, and a --wm- token', () => {
     expect(isRuleDeclaration(part('knob-arc'), 'stroke', '#e8b100')).toBe(true);
     expect(isRuleDeclaration(part('knob-arc'), 'background', 'red')).toBe(false);        // a shape takes no background
-    expect(isRuleDeclaration(part('mixer-label'), 'background', 'red')).toBe(true);
-    expect(isRuleDeclaration(part('mixer-strip'), '--wm-fader-fill', 'crimson')).toBe(true);
-    expect(isRuleDeclaration(part('mixer-strip'), '--my-token', 'crimson')).toBe(false);
+    expect(isRuleDeclaration(part('timeline-region'), 'background', 'red')).toBe(true);
+    expect(isRuleDeclaration(part('level-channel'), '--wm-fader-fill', 'crimson')).toBe(true);
+    expect(isRuleDeclaration(part('level-channel'), '--my-token', 'crimson')).toBe(false);
     for (const property of ['position', 'content', 'z-index', 'pointer-events', 'behavior', 'margin']) {
-      expect(isRuleDeclaration(part('mixer-label'), property, 'none'), property).toBe(false);
+      expect(isRuleDeclaration(part('timeline-region'), property, 'none'), property).toBe(false);
     }
   });
 
   it('takes display with the one value that takes a part out (DEC-103)', () => {
-    for (const name of ['mixer-label', 'knob-arc', 'oscilloscope-plot', 'oscilloscope-controls']) expect(isRuleDeclaration(part(name), 'display', ' none '), name).toBe(true);
-    for (const value of ['block', 'flex', 'contents', 'none !important', 'var(--x)', '']) expect(isRuleDeclaration(part('mixer-label'), 'display', value), value).toBe(false);
+    for (const name of ['timeline-region', 'knob-arc', 'timeline-lane', 'timeline-ruler']) expect(isRuleDeclaration(part(name), 'display', ' none '), name).toBe(true);
+    for (const value of ['block', 'flex', 'contents', 'none !important', 'var(--x)', '']) expect(isRuleDeclaration(part('timeline-region'), 'display', value), value).toBe(false);
     const contracts = all();
-    expect(compileStyleRules([{part: 'oscilloscope-controls', declarations: {display: 'none', opacity: '0.5'}}], contracts))
-      .toBe(':where([part~="oscilloscope-controls"]) { display: none !important; opacity: 0.5; }');
-    expect(compileStyleRules([{part: 'oscilloscope-controls', declarations: {display: 'grid'}}], contracts)).toBe('');
+    expect(compileStyleRules([{part: 'timeline-ruler', declarations: {display: 'none', opacity: '0.5'}}], contracts))
+      .toBe(':where([part~="timeline-ruler"]) { display: none !important; opacity: 0.5; }');
+    expect(compileStyleRules([{part: 'timeline-ruler', declarations: {display: 'grid'}}], contracts)).toBe('');
   });
 
   it('leaves out what the presenter writes from its data', () => {
@@ -137,10 +137,10 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
   it('refuses a value that loads, ends the declaration, escapes a name or outranks a page', () => {
     for (const value of ['url(https://example.com/a.png)', 'URL( x.png )', 'image-set("a.png" 1x)', 'image("a.png")', 'cross-fade(url(a), url(b))', 'element(#a)', 'paint(worklet)',
       'red; background: url(x)', 'red } * { color: blue', '<script>', 'u\\72l(x.png)', 'red !important', '', '   ', 'x'.repeat(257), 3, null, undefined, ['red']]) {
-      expect(isRuleDeclaration(part('mixer-label'), 'background', value), String(value)).toBe(false);
+      expect(isRuleDeclaration(part('timeline-region'), 'background', value), String(value)).toBe(false);
     }
     for (const value of ['red', 'linear-gradient(#333, #111)', 'var(--wm-accent)', 'light-dark(#fff, #111)', 'rgb(0 0 0 / 40%)', '0 1px 2px rgb(0 0 0 / 40%)', 'calc(1px + .5rem)']) {
-      expect(isRuleDeclaration(part('mixer-label'), 'background', value), value).toBe(true);
+      expect(isRuleDeclaration(part('timeline-region'), 'background', value), value).toBe(true);
     }
     // The same text is refused as a token's value, in a rule and in a setting alike.
     expect(isStyleValue('u\\72l(x.png)')).toBe(false);
@@ -156,7 +156,7 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
       {part: 'knob-arc', state: 'hover', declarations: {stroke: 'white'}},
       {part: 'knob-arc', state: 'pressed', declarations: {stroke: 'white'}},         // a knob declares no such state
       {part: 'no-such-part', declarations: {color: 'red'}},
-      {part: 'mixer-label', declarations: {display: 'block'}},                       // nothing left to set
+      {part: 'timeline-region', declarations: {display: 'block'}},                       // nothing left to set
       {declarations: {color: 'red'}},                                                // names no part
       {part: 'toggle-cell', state: 'pressed', declarations: {background: ' teal '}},
       'not a rule', null,
@@ -176,8 +176,8 @@ describe('what a rule may set (DEC-101, STYLE-A3)', () => {
 describe('a rule as a stylesheet (DEC-101)', () => {
   it('is one zero-specificity selector for the part, with its state where the presenter sets it', () => {
     const contracts = all();
-    expect(compileStyleRules([{part: 'mixer-label', declarations: {color: 'red', 'font-size': '11px'}}], contracts))
-      .toBe(':where([part~="mixer-label"]) { color: red; font-size: 11px; }');
+    expect(compileStyleRules([{part: 'timeline-region', declarations: {color: 'red', 'font-size': '11px'}}], contracts))
+      .toBe(':where([part~="timeline-region"]) { color: red; font-size: 11px; }');
     // A state the part carries itself.
     expect(compileStyleRules([{part: 'toggle-cell', state: 'pressed', declarations: {background: 'teal'}}], contracts))
       .toBe(':where([part~="toggle-cell"][aria-pressed="true"]) { background: teal; }');

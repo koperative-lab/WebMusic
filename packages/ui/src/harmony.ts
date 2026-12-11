@@ -1168,6 +1168,7 @@ export interface FlowReadoutField {
   value: string;
 }
 
+/** What a flow lane's band says when it is read out: its `primary` and `secondary` text and named `fields`. */
 export interface FlowReadout {
   primary?: string;
   secondary?: string;
@@ -1221,6 +1222,7 @@ export interface FlowBand {
   disabled?: boolean;
 }
 
+/** A row of a flow lane: its `id`, `label` and `sublabel`, and whether it is `muted`. */
 export interface FlowTrack {
   id: string;
   label?: string;
@@ -1229,6 +1231,7 @@ export interface FlowTrack {
   muted?: boolean;
 }
 
+/** A mark at one position of a flow lane's track: `id`, `at`, `track`, its `severity` and `label`. */
 export interface FlowFlag {
   id: string;
   at: number;
@@ -1237,6 +1240,7 @@ export interface FlowFlag {
   label?: string;
 }
 
+/** A bracket over a span of a flow lane, from one track to another: `id`, `start`, `end`, `from`, `to`, its `severity` and `label`. */
 export interface FlowBracket {
   id: string;
   start: number;
@@ -1247,6 +1251,11 @@ export interface FlowBracket {
   label?: string;
 }
 
+/**
+ * What a `FlowLaneBinding`'s `snapshot()` gives to draw: `bands`, `tracks`,
+ * `primaryTrack`, `flags`, `brackets`, `ruler`, `span`, `now`, `playing`,
+ * `future`, `pinned`, `focusGroup`, `emptyLabel` and `disabled`.
+ */
 export interface FlowLaneState {
   bands: readonly FlowBand[];
   /**
@@ -1280,6 +1289,7 @@ export interface FlowLaneState {
   disabled?: boolean;
 }
 
+/** The binding `mountFlowLane` takes: `snapshot()`, `position()`, `seek()`, `selectBand()`, `focusBand()` and `subscribe()`. */
 export interface FlowLaneBinding {
   /** Content. Pulled on domain events — NOT per frame. */
   snapshot(): FlowLaneState;
@@ -1300,18 +1310,27 @@ export interface FlowLaneBinding {
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node a flow lane draws, by part, added beside its own. */
 export interface FlowLaneClassNames {
   root?: string;
   viewport?: string;
   reel?: string;
 }
 
+/** Part names of your own for each node a flow lane draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface FlowLaneParts {
   root?: string;
   viewport?: string;
   reel?: string;
 }
 
+/**
+ * Options of `mountFlowLane`: `surface`, `label`, `anchor`, `scale`,
+ * `visibleSpan`, `trackLayout`, `labelOverflow`, `reservePinned`,
+ * `fallbackWidth`, `motion`, `animate`, `clock`, `spans`, `keyboardStep`,
+ * `keyboardPage`, `formatPosition()`, `classNames`, `parts`, `onError()` and
+ * `stylesheet`.
+ */
 export interface FlowLaneOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
@@ -1370,6 +1389,7 @@ export interface FlowLaneOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountFlowLane` returns: `element`, `viewport`, `reel`, `nowLine`, `index`, `track()`, `band()`, `tick()`, `update()` and `destroy()`. */
 export interface FlowLaneHandle {
   element: HTMLElement;
   readonly viewport: HTMLElement;
@@ -2992,6 +3012,11 @@ export function mountFlowLane(
 // The nameplate.
 // ---------------------------------------------------------------------------
 
+/**
+ * One name a nameplate may give the notes it reads: the chord `symbol` and its
+ * `full` name, the bass `note`, its `weight`, and `pressed` and `key` while it
+ * is chosen.
+ */
 export interface ChordNameCandidate {
   /** The caller's spelling. The kit never names anything. */
   symbol: string;
@@ -3011,6 +3036,11 @@ export interface ChordNameCandidate {
   key?: string;
 }
 
+/**
+ * What a `NameplateBinding`'s `snapshot()` gives to draw: `primary`,
+ * `alternates`, `voicing`, `caption`, `history`, `confidence`, `emphasis`,
+ * `emptyLabel` and `next`.
+ */
 export interface NameplateState {
   primary?: ChordNameCandidate;
   alternates?: readonly ChordNameCandidate[];
@@ -3024,6 +3054,7 @@ export interface NameplateState {
   next?: ChordNameCandidate;
 }
 
+/** The binding `mountNameplate` takes: `snapshot()`, `subscribe()`, `selectAlternate()` and `approach()`. */
 export interface NameplateBinding {
   snapshot(): NameplateState;
   subscribe?(notify: () => void): () => void;
@@ -3038,16 +3069,23 @@ export interface NameplateBinding {
   approach?(tick: FrameTick): number | undefined;
 }
 
+/** Class names of your own for each node a nameplate draws, by part, added beside its own. */
 export interface NameplateClassNames {
   root?: string;
   symbol?: string;
 }
 
+/** Part names of your own for each node a nameplate draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface NameplateParts {
   root?: string;
   symbol?: string;
 }
 
+/**
+ * Options of `mountNameplate`: `surface`, `stableLayout`, `label`, `motion`,
+ * `popDuration`, `animate`, `clock`, `classNames`, `parts`, `onError()` and
+ * `stylesheet`.
+ */
 export interface NameplateOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
@@ -3067,6 +3105,7 @@ export interface NameplateOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountNameplate` returns: `element`, `symbol`, `pop()`, `tick()`, `update()` and `destroy()`. */
 export interface NameplateHandle {
   element: HTMLElement;
   /** The primary symbol's node. Its identity survives every `update()`. */
@@ -3483,6 +3522,11 @@ export function mountNameplate(
 // a second implementation inside the first.
 // ---------------------------------------------------------------------------
 
+/**
+ * One chip of a chip strip: its `id` and span (`start`, `end`), what it reads
+ * (`primary`, `secondary`, `roman`, `trailing`), its meters, its `occurrences`
+ * and `spans`, and its `tone` and `severity`.
+ */
 export interface ChipItem {
   id: string;
   /** Domain-neutral position. The strip only compares and stamps these. */
@@ -3502,6 +3546,7 @@ export interface ChipItem {
   severity?: Severity;
 }
 
+/** What a `ChipStripBinding`'s `snapshot()` gives to draw: `items`, `layout` and `emptyLabel`. */
 export interface ChipStripState {
   items: readonly ChipItem[];
   /**
@@ -3514,22 +3559,26 @@ export interface ChipStripState {
   emptyLabel?: string;
 }
 
+/** The binding `mountChipStrip` takes: `snapshot()`, `subscribe()` and `selectItem()`. */
 export interface ChipStripBinding {
   snapshot(): ChipStripState;
   subscribe?(notify: () => void): () => void;
   selectItem?(id: string, item: ChipItem): Promise<void> | void;
 }
 
+/** Class names of your own for each node a chip strip draws, by part, added beside its own. */
 export interface ChipStripClassNames {
   root?: string;
   list?: string;
 }
 
+/** Part names of your own for each node a chip strip draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface ChipStripParts {
   root?: string;
   list?: string;
 }
 
+/** Options of `mountChipStrip`: `surface`, `label`, `spans`, `classNames`, `parts`, `onError()` and `stylesheet`. */
 export interface ChipStripOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
@@ -3543,6 +3592,7 @@ export interface ChipStripOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountChipStrip` returns: `element`, `list`, `item()`, `update()` and `destroy()`. */
 export interface ChipStripHandle {
   element: HTMLElement;
   readonly list: HTMLOListElement;
@@ -3805,6 +3855,7 @@ export function mountChipStrip(
 // The wheel.
 // ---------------------------------------------------------------------------
 
+/** One segment of a wheel: its `id`, `label`, its `weight` in the ring and whether it is `active`. */
 export interface WheelSegment {
   id: string;
   label: string;
@@ -3812,6 +3863,7 @@ export interface WheelSegment {
   active?: boolean;
 }
 
+/** What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `centre`, `needle`, `trail` and `emptyLabel`. */
 export interface WheelState {
   /** The outer ring, drawn clockwise IN THE ORDER GIVEN. The order is the caller's answer. */
   outer: readonly WheelSegment[];
@@ -3838,22 +3890,26 @@ export interface WheelState {
   emptyLabel?: string;
 }
 
+/** The binding `mountWheel` takes: `snapshot()`, `subscribe()` and `selectSegment()`. */
 export interface WheelBinding {
   snapshot(): WheelState;
   subscribe?(notify: () => void): () => void;
   selectSegment?(id: string, segment: WheelSegment): Promise<void> | void;
 }
 
+/** Class names of your own for each node a wheel draws, by part, added beside its own. */
 export interface WheelClassNames {
   root?: string;
   svg?: string;
 }
 
+/** Part names of your own for each node a wheel draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface WheelParts {
   root?: string;
   svg?: string;
 }
 
+/** Options of `mountWheel`: `surface`, `label`, `motion`, `placeholderSegments`, `classNames`, `parts`, `onError()` and `stylesheet`. */
 export interface WheelOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
@@ -3868,6 +3924,7 @@ export interface WheelOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountWheel` returns: `element`, `svg`, `index`, `segment()`, `update()` and `destroy()`. */
 export interface WheelHandle {
   element: HTMLElement;
   svg: SVGSVGElement;

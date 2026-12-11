@@ -1,27 +1,12 @@
 import {describe, expect, it} from 'vitest';
 import {
-  analysisStyle,
   envelopeStyle,
   eqStyle,
-  lfoStyle,
   harmonyPresenterStyle,
   pitchStyle,
-  workbenchStyle,
-  macroRackStyle,
-  macroStyle,
-  meterStyle,
-  minimapStyle,
-  mixerStyle,
-  noteStyle,
-  parameterRackStyle,
-  playlistStyle,
-  recorderStyle,
-  sectionPanelStyle,
   stageStyle,
   statusStyle,
   timelineStyle,
-  trackListStyle,
-  transportStyle,
 } from '../src';
 import {
   componentSurfaceDeclarations,
@@ -54,28 +39,13 @@ describe('component surfaces', () => {
   });
 
   it.each([
-    ['analysis', analysisStyle],
     ['envelope', envelopeStyle],
     ['eq', eqStyle],
-    ['lfo', lfoStyle],
     ['harmony', harmonyPresenterStyle],
     ['pitch', pitchStyle],
-    ['workbench', workbenchStyle],
-    ['macro', macroStyle],
-    ['macro-rack', macroRackStyle],
-    ['meter', meterStyle],
-    ['minimap', minimapStyle],
-    ['mixer', mixerStyle],
-    ['note', noteStyle],
-    ['parameter', parameterRackStyle],
-    ['playlist', playlistStyle],
-    ['recorder', recorderStyle],
-    ['panel', sectionPanelStyle],
     ['stage', stageStyle],
     ['status', statusStyle],
     ['timeline', timelineStyle],
-    ['track-list', trackListStyle],
-    ['transport', transportStyle],
   ])('%s owns its outer frame', (name, style) => {
     expect(style).toContain(`--wm-${name}-surface-background`);
     expect(style).toContain(`--wm-${name}-surface-border`);
@@ -92,19 +62,12 @@ describe('component surfaces', () => {
     expect(eqStyle).toMatch(/\.wui-eq__svg[\s\S]*--wm-eq-background/);
   });
 
-  it('keeps canvas geometry inside the padded minimap and stage viewports', () => {
-    expect(minimapStyle).toContain('.wui-minimap__viewport');
+  it('keeps canvas geometry inside the padded stage viewport', () => {
     expect(stageStyle).toContain('.wui-stage__surface');
     expect(statusStyle).toContain('.wui-status--embedded');
     expect(statusStyle).toContain('background: transparent');
-    expect(macroRackStyle).toContain('.wui-macro-rack__item > .wui-macro');
   });
 
-  it('narrows the mixer strips to fit instead of scrolling them', () => {
-    expectRuleToContain(mixerStyle, '.wui-mixer__strip', 'min-inline-size:min-content');
-    expect(mixerStyle).not.toMatch(/\.wui-mixer__channels\) \{[^}]*overflow/);
-    expect(mixerStyle).not.toContain('margin-block-start:-4px');
-  });
 });
 
 describe('internal control borders', () => {
@@ -116,8 +79,6 @@ describe('internal control borders', () => {
   });
 
   it.each([
-    ['LFO shape chip', lfoStyle, '.wui-lfo__shape', 'border:', '--wm-lfo-chip-border'],
-    ['note key', noteStyle, '.wui-note__key', 'border:', '--wm-note-border'],
     ['timeline ruler', timelineStyle, '.wui-timeline__ruler', 'border:', '--wm-timeline-border'],
     ['timeline lane', timelineStyle, '.wui-timeline__lane', 'border:', '--wm-timeline-border'],
   ])('%s uses the shared light control edge', (_name, style, selector, property, token) => {
@@ -126,58 +87,12 @@ describe('internal control borders', () => {
     expectRuleToContain(style, selector, controlBorderFallback);
   });
 
-  it.each([
-    ['recorder', recorderStyle, '.wui-recorder__button'],
-    ['mixer', mixerStyle, '.wui-mixer__button'],
-    ['playlist', playlistStyle, '.wui-playlist__button'],
-  ])('draws %s buttons as icon buttons: unframed and muted idle, inverted ink when pressed', (_name, style, selector) => {
-    expectRuleToContain(style, selector, 'border: 0');
-    expectRuleToContain(style, selector, '--wm-foreground-muted');
-    // One rule inverts both the pressed and the expanded state.
-    expectRuleToContain(style, `${selector}[aria-expanded="true"]`, 'background: var(--wm-foreground');
-    expect(style).toContain(`${selector}[aria-pressed="true"]`);
-    expectRuleToContain(style, `${selector}:disabled`, 'opacity: .3');
-  });
-
-  it('separates parameter groups and note cells with hairlines instead of boxes', () => {
-    expectRuleToContain(parameterRackStyle, '.wui-parameter-rack__group + .wui-parameter-rack__group', 'border-inline-start: var(--wm-line-width, 1px) solid var(--wm-parameter-item-border');
-    expectRuleToContain(parameterRackStyle, ".wui-parameter-rack[data-layout='flat'] > .wui-parameter-rack__item", 'border: 0');
-    expectRuleToContain(noteStyle, '.wui-note__chords', 'gap:var(--wm-note-gap,1px)');
-    expectRuleToContain(noteStyle, '.wui-note__chords', 'flex-wrap:wrap');
-    expectRuleToContain(mixerStyle, '.wui-mixer__input', '--wm-mixer-track-border');
-  });
-
-  it('keeps the transport primary action distinct while the LFO run button inverts only when pressed', () => {
-    expectRuleToContain(lfoStyle, ".wui-lfo__run[aria-pressed='true']", 'var(--wm-foreground');
-    expectRuleToContain(lfoStyle, '.wui-lfo__run', '--wm-foreground-muted');
-    expectRuleToContain(
-      transportStyle,
-      '.wui-transport__play',
-      'background: var(--wui-transport-button-bg)',
-    );
-  });
-
-  it('does not turn filled transport tracks and slider thumbs into outlined boxes', () => {
-    expectRuleToContain(transportStyle, '.wui-transport__track', 'border: 0');
-    expectRuleToContain(transportStyle, '.wui-transport__seek', 'border: 0');
-    expectRuleToContain(
-      lfoStyle,
-      '.wui-lfo__input::-webkit-slider-thumb',
-      'border: 0',
-    );
-    expectRuleToContain(
-      lfoStyle,
-      '.wui-lfo__input::-moz-range-thumb',
-      'border: 0',
-    );
-  });
 });
 
 describe('shared theme composition', () => {
   it.each([
     ['envelope', envelopeStyle, '.wui-envelope', '.wui-envelope__svg'],
     ['EQ', eqStyle, '.wui-eq__curve', '.wui-eq__svg'],
-    ['LFO', lfoStyle, '.wui-lfo__curve', '.wui-lfo__wave'],
   ])('draws %s on the component surface in its ink, inverting only through its own tokens', (_name, style, ink, surface) => {
     const inkRules = ruleBodies(style, ink).join('\n');
     expect(inkRules).toContain('var(--wm-foreground');
@@ -205,9 +120,6 @@ describe('shared theme composition', () => {
   });
 
   it.each([
-    ['recorder', recorderStyle, '.wui-recorder'],
-    ['macro', macroStyle, '.wui-macro'],
-    ['mixer', mixerStyle, '.wui-mixer'],
     ['EQ empty state', eqStyle, '.wui-eq__empty'],
   ])('lets the shared font family reach %s while retaining the legacy fallback', (_name, style, selector) => {
     const rule = ruleBodies(style, selector).join('\n');
@@ -216,21 +128,10 @@ describe('shared theme composition', () => {
 
   it('keeps readouts and icon-button captions on the shared mono typography path', () => {
     expectRuleToContain(envelopeStyle, '.wui-envelope__readout', '--wm-font-mono');
-    expectRuleToContain(recorderStyle, '.wui-recorder__status[data-kind="error"]', '--wm-font-mono');
-    expectRuleToContain(recorderStyle, '.wui-recorder__button', '--wm-font-mono');
-    expectRuleToContain(playlistStyle, '.wui-playlist__button', '--wm-font-mono');
   });
 
-  it('gives recorder and playlist controls the shared inside focus ring', () => {
-    expectRuleToContain(recorderStyle, '.wui-recorder__button:focus-visible', '--wm-focus-ring');
-    expectRuleToContain(recorderStyle, '.wui-recorder__button:focus-visible', 'outline-offset: -2px');
-    expectRuleToContain(playlistStyle, '.wui-playlist__button:focus-visible', '--wm-focus-ring');
-  });
 
-  it('lets one control-size token resize analysis buttons as well as transport controls', () => {
-    expectRuleToContain(workbenchStyle, '.wui-workbench__tab', '--wm-control-size');
-    expectRuleToContain(workbenchStyle, '.wui-workbench__dock-toggle', '--wm-control-size');
-    expectRuleToContain(workbenchStyle, '.wui-workbench__dock-knob', '--wm-control-size');
+  it('lets one control-size token resize the nameplate\'s alternate buttons', () => {
     expectRuleToContain(harmonyPresenterStyle, 'button.wui-harmony-nameplate__alternate', '--wm-control-size');
   });
 });

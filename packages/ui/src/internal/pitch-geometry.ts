@@ -181,6 +181,7 @@ export function staffY(diatonic: number): number {
   return 38 - diatonic;
 }
 
+/** Where a note sits on a staff: its `y` in staff spaces and the ledger lines it needs (`ledgers`). */
 export interface StaffPlacement {
   /** Half-spaces down from diatonic 38 — the treble staff's top line. */
   y: number;

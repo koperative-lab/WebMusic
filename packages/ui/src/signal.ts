@@ -35,6 +35,7 @@ export interface SignalOptions {
   onError?: (error: unknown) => void;
 }
 
+/** What `mountLevel`, `mountTrace`, `mountSpectroscope`, `mountHistory` and `mountSteps` return: `element`, `redraw()` and `destroy()`. */
 export interface SignalHandle {
   element: HTMLElement;
   /** Read the binding and draw now. */
@@ -72,6 +73,7 @@ const cursorTokens = (kind: string): string => `
 :where(.wui-${kind}[role="slider"]) { cursor: crosshair; touch-action: none; }
 :where(.wui-${kind}[role="slider"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid ${INK}); outline-offset: -2px; }`;
 
+/** The stylesheet of the signal entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const signalStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-level, .wui-level *, .wui-trace, .wui-spectroscope, .wui-history) { box-sizing: border-box; }
 :where(.wui-level) { display: inline-flex; gap: var(--wm-level-gap, 2px); }
@@ -185,15 +187,18 @@ export interface LevelChannel {
   peak?: number;
 }
 
+/** What a level's binding reads each frame: its `channels`, each a level with its held peak. */
 export interface LevelState {
   channels: readonly LevelChannel[];
 }
 
+/** The binding `mountLevel` takes: `read()`. */
 export interface LevelBinding {
   /** Pulled once per animation frame, or on `redraw()`. */
   read(): LevelState;
 }
 
+/** Options of `mountLevel`: those of `SignalOptions`, and `orientation`. */
 export interface LevelOptions extends SignalOptions {
   /** `'vertical'` (the default) stands the channels side by side and fills them upward. */
   orientation?: 'vertical' | 'horizontal';
@@ -433,6 +438,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
 
 // --- trace --------------------------------------------------------------------------
 
+/** What a trace's binding reads each frame: the `samples` to draw, the trigger `level`, and the `cursor` with its `cursorText`. */
 export interface TraceFrame {
   /** Samples on −1…1, oldest first, drawn across the whole width. */
   samples: ArrayLike<number>;
@@ -444,6 +450,7 @@ export interface TraceFrame {
   cursorText?: string;
 }
 
+/** The binding `mountTrace` takes: `read()` and `setCursor()`. */
 export interface TraceBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws a flat line. */
   read(): TraceFrame | undefined;
@@ -454,6 +461,7 @@ export interface TraceBinding {
   setCursor?(position: number): void;
 }
 
+/** Options of `mountTrace`: those of `SignalOptions`, and `divisions`. */
 export interface TraceOptions extends SignalOptions {
   /** Divide the trace into this many columns and rows with grid lines, as a scope's graticule. Default none: the centre line only. */
   divisions?: number;
@@ -542,6 +550,7 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
 
 // --- spectroscope ---------------------------------------------------------------------
 
+/** What a spectroscope's binding reads each frame: its `magnitudes` at a `sampleRate`, the `held` peaks, and the `cursor` with its `cursorText`. */
 export interface SpectroscopeFrame {
   /** One magnitude per bin on 0…1, the bins evenly spaced from 0 Hz to half `sampleRate`. */
   magnitudes: ArrayLike<number>;
@@ -554,6 +563,7 @@ export interface SpectroscopeFrame {
   cursorText?: string;
 }
 
+/** The binding `mountSpectroscope` takes: `read()` and `setCursor()`. */
 export interface SpectroscopeBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws an empty plot. */
   read(): SpectroscopeFrame | undefined;
@@ -564,6 +574,7 @@ export interface SpectroscopeBinding {
   setCursor?(frequency: number): void;
 }
 
+/** Options of `mountSpectroscope`: those of `SignalOptions`, and `minFrequency`, `maxFrequency` and `scale`. */
 export interface SpectroscopeOptions extends SignalOptions {
   /** The lowest and highest frequency drawn, in hertz. Default 20 and 20 000. */
   minFrequency?: number;
@@ -659,6 +670,7 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
 
 // --- history ------------------------------------------------------------------------
 
+/** What a history's binding reads each frame: the `values` over time, a `threshold`, and the `peaks` and `marks` to draw over them. */
 export interface HistoryFrame {
   /** Recent values on 0…1, oldest first; each is one column, the newest at the right. */
   values: ArrayLike<number>;
@@ -670,6 +682,7 @@ export interface HistoryFrame {
   marks?: ArrayLike<boolean>;
 }
 
+/** The binding `mountHistory` takes: `read()`. */
 export interface HistoryBinding {
   /** Pulled once per animation frame, or on `redraw()`; nothing draws an empty plot. */
   read(): HistoryFrame | undefined;
@@ -736,11 +749,13 @@ export interface StepsState {
   accents?: readonly number[];
 }
 
+/** The binding `mountSteps` takes: `read()`. */
 export interface StepsBinding {
   /** Pulled once per animation frame while it animates, or on `redraw()`. */
   read(): StepsState;
 }
 
+/** Options of `mountSteps`: those of `SignalOptions`, and `surface`. */
 export interface StepsOptions extends SignalOptions {
   /** A hairline frame round the steps (`'default'`), or none where a host's frame holds them. Defaults to `'default'`. */
   surface?: 'default' | 'none';

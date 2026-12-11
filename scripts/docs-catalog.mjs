@@ -80,11 +80,9 @@ function referenceForEntry(manifest, entry) {
   if (family === 'bridge') return entry === '.' ? `${DOCS}/bridge/api/index.mdx` : `${DOCS}/bridge/api/${entry.slice(2)}.mdx`;
   if (family === 'ui') {
     // DEC-110: an object entry is documented on its objects' family page; a
-    // deprecated component-level entry in the root page's list; a shared entry
-    // in the root page's shared exports (DEC-126, DEC-127).
+    // shared entry in the root page's shared exports (DEC-126, DEC-127).
     const presenter = UI_PRESENTER_CATALOG.find((p) => `./${p.presenter}` === entry);
     if (!presenter) return `${DOCS}/uikit/api.mdx`;
-    if (presenter.level === 'component') return `${DOCS}/uikit/api.mdx#component-level-entries`;
     if (presenter.level === 'shared') return `${DOCS}/uikit/api.mdx#shared-exports`;
     return uiEntryPage(presenter.presenter);
   }
@@ -142,7 +140,7 @@ async function componentIndex(files) {
       }
     }
   }
-  lines.push('## UI presenters', '', 'Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, a component-level entry is deprecated and listed on the `@webmusic/ui` page with what replaces it, and a shared entry every object and component builds on — the status part, the stage — is documented among that page\'s shared exports (DEC-126, DEC-127).', '', '| Entry | Responsibility | Level | Contract and implementation |', '|---|---|---|---|');
+  lines.push('## UI presenters', '', 'Under DEC-110 the UI Kit holds objects: an object entry is documented on its family page, whose API Reference names what it exports, and a shared entry every object and component builds on — the status part, the stage — among the `@webmusic/ui` page\'s shared exports (DEC-126, DEC-127); the component-level entries were removed in 0.5.0 (DEC-176).', '', '| Entry | Responsibility | Level | Contract and implementation |', '|---|---|---|---|');
   for (const presenter of UI_PRESENTER_CATALOG) {
     const page = presenter.level === 'object' ? uiEntryPage(presenter.presenter) : `${DOCS}/uikit/api.mdx`;
     lines.push(`| ${code(`@webmusic/ui/${presenter.presenter}`)} | ${clean(presenter.summary)} | ${presenter.level === 'object' ? 'Object' : presenter.level === 'shared' ? 'Shared' : 'Component (deprecated)'} | ${link(output, page, 'Reference')} · ${link(output, `packages/ui/src/${presenter.presenter}.ts`, 'Source')} |`);
@@ -254,7 +252,7 @@ const DECISION_TOPICS = [
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 170]],
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172]],
-  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 156, 157, 168]],
+  ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 156, 157, 168, 176]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
   ['Packaging and release scope', [21, 45, 46, 112, 128, 173, 174, 175]],
 ];

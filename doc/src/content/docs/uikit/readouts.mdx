@@ -1202,3 +1202,112 @@ writes wins. Each object's parts, states and tokens are its style contract;
 harmony read-outs share:
 
 <UiStyleContracts names="timeline steps keyboard staff fretboard flow-lane nameplate chip-strip wheel harmony" />
+
+## API Reference
+
+Every value and type of `@webmusic/ui/timeline`, `@webmusic/ui/pitch` and `@webmusic/ui/harmony`, and the steps' own from `@webmusic/ui/signal`; the rest of that entry is on [Signals](/uikit/signals/#api-reference). Each row gives the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `fretPositionsFor` | function | Every place inside the window that sounds this pitch. |
+| `harmonyPresenterStyle` | constant | The stylesheet for all four read-outs. |
+| `mountChipStrip` | function | Mount a ranked or atemporal read-out: candidates, bins, a compatibility card. |
+| `mountFlowLane` | function | Mount the conveyor: a fixed now line, and the material running under it. |
+| `mountFretboard` | function | Mount a passive fretboard read-out whose window slides to follow the hand. |
+| `mountKeyboard` | function | Mount a keyboard read-out that presses and releases with its input, and is played as well when its binding has `setNote` (DEC-114). |
+| `mountNameplate` | function | Mount the one line the reader is actually reading. |
+| `mountStaff` | function | Mount a passive staff read-out whose columns can flow past a fixed line. |
+| `mountSteps` | function | The steps of a cycle side by side, the current one inverted (DEC-131): the beats of a bar, the steps of a sequence. |
+| `mountTimeline` | function | Mount a domain-neutral ruler, region lane, selection and playhead. |
+| `mountWheel` | function | Mount a radial read-out: a ring of segments and a needle on the conclusion. |
+| `pitchStyle` | constant | The stylesheet for all three surfaces. |
+| `staffPlacement` | function | Where one diatonic step sits, and what it has to stand on. |
+| `timelineStyle` | constant | The stylesheet of the timeline entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `ChipItem` | type | One chip of a chip strip: its `id` and span (`start`, `end`), what it reads (`primary`, `secondary`, `roman`, `trailing`), its meters, its `occurrences` and `spans`, and its `tone` and `severity`. |
+| `ChipStripBinding` | type | The binding `mountChipStrip` takes: `snapshot()`, `subscribe()` and `selectItem()`. |
+| `ChipStripClassNames` | type | Class names of your own for each node a chip strip draws, by part, added beside its own. |
+| `ChipStripHandle` | type | What `mountChipStrip` returns: `element`, `list`, `item()`, `update()` and `destroy()`. |
+| `ChipStripOptions` | type | Options of `mountChipStrip`: `surface`, `label`, `spans`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `ChipStripParts` | type | Part names of your own for each node a chip strip draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `ChipStripState` | type | What a `ChipStripBinding`'s `snapshot()` gives to draw: `items`, `layout` and `emptyLabel`. |
+| `ChordNameCandidate` | type | One name a nameplate may give the notes it reads: the chord `symbol` and its `full` name, the bass `note`, its `weight`, and `pressed` and `key` while it is chosen. |
+| `FlowBand` | type | One item on the conveyor. |
+| `FlowBracket` | type | A bracket over a span of a flow lane, from one track to another: `id`, `start`, `end`, `from`, `to`, its `severity` and `label`. |
+| `FlowFlag` | type | A mark at one position of a flow lane's track: `id`, `at`, `track`, its `severity` and `label`. |
+| `FlowLaneBinding` | type | The binding `mountFlowLane` takes: `snapshot()`, `position()`, `seek()`, `selectBand()`, `focusBand()` and `subscribe()`. |
+| `FlowLaneClassNames` | type | Class names of your own for each node a flow lane draws, by part, added beside its own. |
+| `FlowLaneHandle` | type | What `mountFlowLane` returns: `element`, `viewport`, `reel`, `nowLine`, `index`, `track()`, `band()`, `tick()`, `update()` and `destroy()`. |
+| `FlowLaneOptions` | type | Options of `mountFlowLane`: `surface`, `label`, `anchor`, `scale`, `visibleSpan`, `trackLayout`, `labelOverflow`, `reservePinned`, `fallbackWidth`, `motion`, `animate`, `clock`, `spans`, `keyboardStep`, `keyboardPage`, `formatPosition()`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `FlowLaneParts` | type | Part names of your own for each node a flow lane draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `FlowLaneState` | type | What a `FlowLaneBinding`'s `snapshot()` gives to draw: `bands`, `tracks`, `primaryTrack`, `flags`, `brackets`, `ruler`, `span`, `now`, `playing`, `future`, `pinned`, `focusGroup`, `emptyLabel` and `disabled`. |
+| `FlowReadout` | type | What a flow lane's band says when it is read out: its `primary` and `secondary` text and named `fields`. |
+| `FlowReadoutField` | type | One named slot in a fixed three-column readout. |
+| `FlowTrack` | type | A row of a flow lane: its `id`, `label` and `sublabel`, and whether it is `muted`. |
+| `FrameClock` | type | A clock somebody else owns. |
+| `FrameTick` | type | One frame, as every live mount sees it. |
+| `FretboardBarre` | type | A barre across a fretboard: its `fret` and the strings it covers, `fromString` to `toString`. |
+| `FretboardBinding` | type | The binding `mountFretboard` takes: `snapshot()` and `subscribe()`. |
+| `FretboardClassNames` | type | Class names of your own for each node a fretboard draws, by part, added beside its own. |
+| `FretboardHandle` | type | What `mountFretboard` returns: `element`, `svg`, `dot()`, `update()` and `destroy()`. |
+| `FretboardOptions` | type | Options of `mountFretboard`: `fretWidth`, `stringSpacing`, `stringWidth`, `surface`, `label`, `motion`, `release`, `ageSpan`, `classNames`, `parts`, `onError()`, `density`, `scheme` and `stylesheet`. |
+| `FretboardParts` | type | Part names of your own for each node a fretboard draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `FretboardState` | type | What a `FretboardBinding`'s `snapshot()` gives to draw: `strings`, `firstFret`, `fretCount`, `marks`, `muted`, `stringLabels`, `inlays`, `orientation`, `emptyLabel`, `barre` and `now`. |
+| `FretMark` | type | A note on a fretboard: where it is (`stringIndex`, `fret`) and what (`midi`, `role`, `label`, `mark`, `finger`), whether it is `active`, `since` when, its `weight` and `id`. |
+| `FretPosition` | type | Where one pitch can be stopped on one string. |
+| `HarmonyVoice` | type | One sounding pitch, as a read-out needs it: what to print and what colour it is doing. |
+| `KeyboardBinding` | type | The binding `mountKeyboard` takes: `snapshot()`, `subscribe()` and `setNote()`. |
+| `KeyboardClassNames` | type | Class names of your own for each node a keyboard draws, by part, added beside its own. |
+| `KeyboardDirection` | type | The direction of the key fronts; labels remain upright in every direction. |
+| `KeyboardHandle` | type | What `mountKeyboard` returns: `element`, `board`, `key()`, `release()`, `update()` and `destroy()`. |
+| `KeyboardOptions` | type | Options of `mountKeyboard`: `direction`, `layout`, `fitToWidth`, `whiteKeyWidth`, `blackKeyWidth`, `whiteKeyHeight`, `blackKeyHeight`, `surface`, `label`, `follow`, `motion`, `release`, `trail`, `ageSpan`, `classNames`, `parts`, `onError()`, `density`, `scheme`, `stylesheet` and `keyName()`. |
+| `KeyboardParts` | type | Part names of your own for each node a keyboard draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `KeyboardState` | type | What a `KeyboardBinding`'s `snapshot()` gives to draw: `low`, `high`, `marks`, `ghostPitchClasses`, `labels`, `octaveLabels`, `now`, `keyLabels` and `held`. |
+| `MotionMode` | type | How much a live surface is allowed to move. |
+| `NameplateBinding` | type | The binding `mountNameplate` takes: `snapshot()`, `subscribe()`, `selectAlternate()` and `approach()`. |
+| `NameplateClassNames` | type | Class names of your own for each node a nameplate draws, by part, added beside its own. |
+| `NameplateHandle` | type | What `mountNameplate` returns: `element`, `symbol`, `pop()`, `tick()`, `update()` and `destroy()`. |
+| `NameplateOptions` | type | Options of `mountNameplate`: `surface`, `stableLayout`, `label`, `motion`, `popDuration`, `animate`, `clock`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `NameplateParts` | type | Part names of your own for each node a nameplate draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `NameplateState` | type | What a `NameplateBinding`'s `snapshot()` gives to draw: `primary`, `alternates`, `voicing`, `caption`, `history`, `confidence`, `emphasis`, `emptyLabel` and `next`. |
+| `PitchMark` | type | One mark any pitch surface can draw. |
+| `Severity` | type | How loud a read-out shouts. |
+| `StaffAccidental` | type | The accidental glyphs, drawn rather than typed. |
+| `StaffBinding` | type | The binding `mountStaff` takes: `snapshot()` and `subscribe()`. |
+| `StaffClassNames` | type | Class names of your own for each node a staff draws, by part, added beside its own. |
+| `StaffHandle` | type | What `mountStaff` returns: `element`, `svg`, `note()`, `update()` and `destroy()`. |
+| `StaffMark` | type | A note on a staff: a pitch mark with its `diatonic` step and `accidental`, the `column` it stands in, its written `value` and `dots`, and its `voice` and `staff` (DEC-157). |
+| `StaffOptions` | type | Options of `mountStaff`: `surface`, `fit`, `label`, `anchor`, `motion`, `ageSpan`, `classNames`, `parts`, `onError()`, `density`, `scheme` and `stylesheet`. |
+| `StaffParts` | type | Part names of your own for each node a staff draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `StaffPlacement` | type | Where a note sits on a staff: its `y` in staff spaces and the ledger lines it needs (`ledgers`). |
+| `StaffState` | type | What a `StaffBinding`'s `snapshot()` gives to draw: `marks`, `system`, `clefs`, `keySignature`, `columns`, `activeColumn`, `emptyLabel`, `follow` and `now`. |
+| `StaffSystem` | type | Which staves a system draws, outermost first. |
+| `StaffValue` | type | A note's written value (DEC-139), as the caller reads it from its score: a whole or half note draws a hollow head, a half note and shorter a stem, an eighth and shorter flags. |
+| `StepsBinding` | type | The binding `mountSteps` takes: `read()`. |
+| `StepsOptions` | type | Options of `mountSteps`: those of `SignalOptions`, and `surface`. |
+| `StepsState` | type | Where a cycle of steps stands (DEC-131): how many, the one now, and those accented. |
+| `TimelineBinding` | type | Structural, domain-neutral state and commands consumed by the presenter. |
+| `TimelineClassNames` | type | Class names of your own for each node a timeline draws, by part, added beside its own. |
+| `TimelineHandle` | type | What `mountTimeline` returns: `element`, `ruler`, `lane`, `seek`, `regionElement()`, `update()` and `destroy()`. |
+| `TimelineHost` | type | Where a timeline is mounted: an element or a shadow root. |
+| `TimelineOptions` | type | Options of `mountTimeline`: `label`, `majorStep`, `keyboardStep`, `formatPosition()`, `classNames`, `parts`, `onError()`, `stylesheet`, `lane` and `surface`. |
+| `TimelineParts` | type | Part names of your own for each node a timeline draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `TimelineRange` | type | A span of a timeline: its `start` and `end` in the timeline's own unit. |
+| `TimelineRegion` | type | A region on a timeline's lane: its `id`, `start` and `end`, `label` and `color`, and whether it is `selected` or `disabled`. |
+| `TimelineSelectOptions` | type | How a timeline selects a region: `additive` keeps what is selected already. |
+| `TimelineState` | type | What a `TimelineBinding`'s `snapshot()` gives to draw: `duration`, `viewport`, `playhead`, `ticks`, `selection`, `loop`, `regions`, `snap` and `disabled`. |
+| `TimelineTick` | type | A tick of a timeline's ruler: its `id`, `position`, `label` and `level` (a bar line is higher than a beat). |
+| `ToneRole` | type | What a sounding pitch is DOING in the chord a caller named. |
+| `WheelBinding` | type | The binding `mountWheel` takes: `snapshot()`, `subscribe()` and `selectSegment()`. |
+| `WheelClassNames` | type | Class names of your own for each node a wheel draws, by part, added beside its own. |
+| `WheelHandle` | type | What `mountWheel` returns: `element`, `svg`, `index`, `segment()`, `update()` and `destroy()`. |
+| `WheelOptions` | type | Options of `mountWheel`: `surface`, `label`, `motion`, `placeholderSegments`, `classNames`, `parts`, `onError()` and `stylesheet`. |
+| `WheelParts` | type | Part names of your own for each node a wheel draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `WheelSegment` | type | One segment of a wheel: its `id`, `label`, its `weight` in the ring and whether it is `active`. |
+| `WheelState` | type | What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `centre`, `needle`, `trail` and `emptyLabel`. |

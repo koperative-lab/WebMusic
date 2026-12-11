@@ -20,9 +20,11 @@ matching supported composition when it satisfies the user, or explain which
 dependency/feature decision is needed. Do not mask a missing API with casts,
 deep imports into package internals or a silent runtime upgrade.
 
-This skill's `0.1.0` target includes Score, UI Kit and Kernel. A request for
-unreleased Audio or Bridge functionality requires an explicit change of scope
-or an application-owned alternative; it must not produce invented package APIs.
+This skill's `0.4.0` target includes all five packages. A request for
+functionality the installed version lacks — one the documentation describes
+because a package changed since that release — requires an explicit change of
+scope or an application-owned alternative; it must not produce invented
+package APIs.
 Likewise, do not quietly substitute an oscillator when the user specifically
 requires a SoundFont. Explain the missing backend/resource and complete work
 that does not depend on it.

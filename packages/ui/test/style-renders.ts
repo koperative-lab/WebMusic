@@ -3,18 +3,9 @@
 // contract to what these render; a presenter that gains a node gains it here.
 
 import {vi} from 'vitest';
-import {
-  mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard,
-  mountCanvas, mountHistory, mountLevel, mountLevelAnalyzer, mountLfo, mountList, mountMacro, mountMacroRack, mountMappingOverlay, mountMatrix, mountMenu,
-  mountMessage, mountMeter, mountMinimap, mountMixer, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNoteSurface, mountNumber,
-  mountOscilloscope, mountPad, mountParameterRack, mountPlaylist, mountPlot, mountPresetGrid, mountRangeSlider, mountRecorder, mountSectionPanel, mountSlider,
-  mountSpectroscope, mountSpectrumAnalyzer, mountStaff, mountStage, mountStatus, mountStatusOver, mountSteps, mountTabs, mountText, mountTimeline, mountToggle,
-  mountTrace, mountTrackList, mountTransientAnalyzer, mountTransport, mountWavetable, mountWheel,
-  mountWorkbench, pianoKeyLayout,
-} from '../src';
+import {mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard, mountCanvas, mountHistory, mountLevel, mountList, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNumber, mountPad, mountPlot, mountPresetGrid, mountRangeSlider, mountSlider, mountSpectroscope, mountStaff, mountStage, mountStatus, mountStatusOver, mountSteps, mountTabs, mountText, mountTimeline, mountToggle, mountTrace, mountWavetable, mountWheel} from '../src';
 import {createFader, faderStyle} from '../src/fader';
 import {createKnob, knobStyle} from '../src/knob';
-import {analysisControlStyle, createAnalysisFader} from '../src/internal/analysis-controls';
 import {createLayeredSkin} from '../src/skin';
 import {mountTooltips, tooltipStyle} from '../src/tooltip';
 
@@ -61,15 +52,6 @@ function render(...mounts: Mount[]): Rendered {
 
 const range = {snapshot: () => ({value: 40, min: 0, max: 127}), setValue: noop};
 const choice = {snapshot: () => ({items: ['sine', 'saw', 'square'], index: 1}), select: noop};
-const macro = (targets: {label: string; value: number; unit?: string}[]) => ({snapshot: () => ({label: 'MORPH', value: .25, targets}), setValue: noop});
-const transport = (playing: boolean) => ({
-  snapshot: () => ({playing, progress: .3, seconds: 3, duration: 10, volume: .8}),
-  play: noop, pause: noop, seekFraction: noop, setVolume: noop, subscribe: () => noop,
-});
-const playlist = (items: {id: string; label: string; duration?: string; active?: boolean; status?: 'loading' | 'error'}[]) => ({
-  snapshot: () => ({playing: true, progress: .3, items, status: {kind: 'loading' as const, message: 'Loading'}}),
-  toggle: noop, previous: noop, next: noop, seek: noop, select: noop,
-});
 const BANDS = [
   {id: 'a', start: 0, end: 4, track: 0, primary: 'Am7', secondary: 'vi', trailing: '7', glyph: '•', tone: 9, role: 'root' as const, severity: 'warning' as const,
     readout: {primary: 'Am7', secondary: 'A C E G', fields: [{id: 'f', label: 'Function', value: 'Tonic'}]}, points: [{at: 0, y: .2}, {at: 4, y: .8}]},
@@ -175,70 +157,6 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     }),
     (host) => mountEq(host, {snapshot: () => ({bands: []}), setBand: noop}),
   ),
-  lfo: () => render((host) => mountLfo(host, {
-    snapshot: () => ({shape: 'sine', rate: 2, depth: .5, phase: .2, running: true}), setRunning: noop, setShape: noop, setRate: noop, setDepth: noop,
-  })),
-  macro: () => render(
-    (host) => mountMacro(host, macro([{label: 'cutoff', value: 500, unit: 'Hz'}])),
-    (host) => mountMacro(host, macro([])),
-  ),
-  'macro-rack': () => render((host) => mountMacroRack(host, [macro([])])),
-  meter: () => render(
-    (host) => mountMeter(host, {readLevel: () => ({level: .5, peak: .7}), readSpectrum: () => [.5, .2]}, {animate: false}),
-    (host) => mountMeter(host, {readLevel: () => ({level: .5}), readSpectrum: () => [.5, .2], readStatus: () => ({kind: 'waiting', message: 'Waiting'})}, {mode: 'spectrum', bars: 2, animate: false}),
-  ),
-  'level-analyzer': () => render((host) => {
-    const handle = mountLevelAnalyzer(host, {onThresholdChange: noop, onFreezeChange: noop, onResetHold: noop});
-    handle.update({sample: {rmsDbfs: -20, peakDbfs: -10}, heldPeakDbfs: -8, history: [{rmsDbfs: -20, peakDbfs: -10}], thresholdDbfs: -12, frozen: false, status: 'Analyser unavailable', waiting: true});
-    return handle;
-  }),
-  'transient-analyzer': () => render((host) => {
-    const handle = mountTransientAnalyzer(host, {onSensitivityChange: noop, onFreezeChange: noop, onClear: noop});
-    handle.update({sample: {strength: .5, hit: true}, history: [{strength: .5, hit: true}], sensitivity: .5, threshold: .4, frozen: false, hitCount: 2, lastIntervalMs: 500, status: 'Analyser unavailable', waiting: true});
-    return handle;
-  }),
-  'analysis-fader': () => ({...render((host) => {
-    const fader = createAnalysisFader(document, {label: 'Timebase', part: 'timebase', min: 1, max: 100, step: 1, value: 10, formatValue: String, onInput: noop});
-    host.append(fader.element);
-    return fader;
-  }), css: analysisControlStyle}),
-  mixer: () => render((host) => mountMixer(host, {
-    snapshot: () => ({master: 1, channels: [{id: 'a', label: 'Piano', value: .8, muted: true, solo: false}], status: {kind: 'loading', message: 'Loading'}}),
-    setMaster: noop, setChannel: noop, setMuted: noop, setSolo: noop, play: noop, pause: noop, stop: noop,
-  })),
-  minimap: () => render((host) => mountMinimap(host, {snapshot: () => ({minimum: 0, maximum: 100, start: 20, end: 40}), draw: noop, setRange: noop, seek: noop})),
-  'note-surface': () => render(
-    (host) => mountNoteSurface(host, {
-      snapshot: () => ({layout: 'piano', piano: pianoKeyLayout(60, 64).map((key) => ({...key, label: 'C'})), activeMidis: [60], keyboard: true, octaveLabel: 'C4'}),
-      interaction: {setNote: noop, canShiftOctave: () => true, requestOctaveShift: noop},
-    }),
-    (host) => mountNoteSurface(host, {
-      snapshot: () => ({layout: 'grid', grid: [{midi: 60, code: 'KeyA', ref: 'A', label: 'KIK 1'}, {}], gridColumns: 4, activeMidis: [60], keyboard: true}), interaction: {setNote: noop},
-    }),
-    (host) => mountNoteSurface(host, {snapshot: () => ({layout: 'chords', chords: [{label: 'C', index: 0, midis: [60, 64, 67]}], activeMidis: [60]}), interaction: {setNote: noop}}),
-  ),
-  oscilloscope: () => render((host) => mountOscilloscope(host, {
-    snapshot: () => ({availableTimeMs: 40, timebaseMs: 20, triggerLevel: 0, triggerEdge: 'rising', frozen: false, status: 'unavailable'}),
-    setFrozen: noop, setTimebaseMs: noop, setTriggerLevel: noop, setTriggerEdge: noop,
-  })),
-  'spectrum-analyzer': () => render((host) => mountSpectrumAnalyzer(host, {
-    snapshot: () => ({sourceRevision: 0, frozen: false, peakHold: true, minFrequency: 20, maxFrequency: 20000, status: 'unavailable'}), setFrozen: noop, setPeakHold: noop,
-  })),
-  'section-panel': () => render((host) => {
-    const handle = mountSectionPanel(host, [{id: 'a', label: 'A'}]);
-    handle.describe('a', 'The first section.');
-    return handle;
-  }),
-  'parameter-rack': () => render(
-    (host) => mountParameterRack(host, {
-      snapshot: () => ({parameters: [
-        {id: 'a', label: 'Cutoff', value: 500, min: 20, max: 2000, unit: 'Hz', group: 'Filter', modulationRange: {min: 100, max: 900}},
-        {id: 'b', label: 'Shape', value: 1, min: 0, max: 2, options: ['sine', 'saw', 'square'], group: 'Oscillator'},
-      ]}),
-      setValue: noop,
-    }, {layout: 'grouped'}),
-    (host) => mountParameterRack(host, {snapshot: () => ({parameters: []}), setValue: noop}),
-  ),
   keyboard: () => render(
     (host) => mountKeyboard(host, {snapshot: () => ({low: 48, high: 72, marks: [{midi: 60, role: 'root', label: 'C'}], ghostPitchClasses: [4], labels: 'all', octaveLabels: new Map([[60, 'C4']])})}),
     (host) => mountKeyboard(host, {snapshot: () => ({marks: [{midi: 60, role: 'root', label: 'C'}], octaveLabels: new Map([[60, 'C4']])})}, {orientation: 'vertical'} as never),
@@ -269,14 +187,6 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     })} as never),
     (host) => mountFretboard(host, {snapshot: () => ({marks: [], emptyLabel: 'No notes'})}),
   ),
-  playlist: () => render(
-    (host) => mountPlaylist(host, playlist([{id: 'a', label: 'One', duration: '1:00', active: true}, {id: 'b', label: 'Two', status: 'loading'}])),
-    (host) => mountPlaylist(host, playlist([])),
-  ),
-  recorder: () => render((host) => mountRecorder(host, {
-    snapshot: () => ({recording: true, playing: false, level: .4, recordedCount: 3, takeCount: 1, status: 'Recording', elapsed: '0:03', canPlay: true, canExport: true}),
-    toggleRecording: noop, togglePlayback: noop, export: noop,
-  }, {exportFormats: [{id: 'midi', label: 'MIDI'}]} as never)),
   stage: () => render((host) => mountStage(host, {render: noop})),
   'canvas-stage': () => render((host) => mountCanvasStage(host, {draw: noop, status: () => ({kind: 'loading', message: 'Loading'})})),
   status: () => render(
@@ -291,21 +201,6 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       regions: [{id: 'r', start: 1, end: 3, label: 'A', selected: true}, {id: 'm', start: 5, end: 5, label: 'M'}],
     }),
     seek: noop, selectRegion: noop,
-  } as never)),
-  'track-list': () => render(
-    (host) => mountTrackList(host, {snapshot: () => ({items: [{id: 'a', label: 'Piano', detail: '12 notes', color: 'red', active: true}]}), select: noop}),
-    (host) => mountTrackList(host, {snapshot: () => ({items: []}), select: noop}),
-  ),
-  transport: () => render(
-    (host) => mountTransport(host, transport(false), {showVolume: 'fader', showTime: true}),
-    (host) => mountTransport(host, transport(true), {showVolume: 'knob', seekControl: 'surface'}),
-  ),
-  workbench: () => render((host) => mountWorkbench(host, {
-    snapshot: () => ({
-      views: [{id: 'a', label: 'A', description: 'The first view'}, {id: 'b', label: 'B'}], activeViewId: 'a',
-      docks: [{id: 'd', label: 'Dock', toggleable: true}, {id: 's', label: 'Strip', placement: 'strip'}], dockVisibility: {d: true, s: true},
-      title: 'Workbench', subtitle: 'Arabesque No. 1', status: {message: 'Ready', detail: 'Idle'}, phase: 'empty',
-    }),
   } as never)),
   'flow-lane': () => render(
     (host) => mountFlowLane(host, {snapshot: () => ({

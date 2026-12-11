@@ -732,6 +732,11 @@ function pitchScroll(root: HTMLElement, content: Element, onResize?: () => void,
 // The keyboard.
 // ---------------------------------------------------------------------------
 
+/**
+ * What a `KeyboardBinding`'s `snapshot()` gives to draw: `low`, `high`,
+ * `marks`, `ghostPitchClasses`, `labels`, `octaveLabels`, `now`, `keyLabels`
+ * and `held`.
+ */
 export interface KeyboardState {
   /** Lowest MIDI pitch drawn. Defaults to 48. */
   low?: number;
@@ -765,6 +770,7 @@ export interface KeyboardState {
   held?: readonly number[];
 }
 
+/** The binding `mountKeyboard` takes: `snapshot()`, `subscribe()` and `setNote()`. */
 export interface KeyboardBinding {
   snapshot(): KeyboardState;
   subscribe?(notify: () => void): () => void;
@@ -779,11 +785,13 @@ export interface KeyboardBinding {
   setNote?(midi: number, on: boolean): unknown;
 }
 
+/** Class names of your own for each node a keyboard draws, by part, added beside its own. */
 export interface KeyboardClassNames {
   root?: string;
   board?: string;
 }
 
+/** Part names of your own for each node a keyboard draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface KeyboardParts {
   root?: string;
   board?: string;
@@ -792,6 +800,13 @@ export interface KeyboardParts {
 /** The direction of the key fronts; labels remain upright in every direction. */
 export type KeyboardDirection = 'up' | 'down' | 'left' | 'right';
 
+/**
+ * Options of `mountKeyboard`: `direction`, `layout`, `fitToWidth`,
+ * `whiteKeyWidth`, `blackKeyWidth`, `whiteKeyHeight`, `blackKeyHeight`,
+ * `surface`, `label`, `follow`, `motion`, `release`, `trail`, `ageSpan`,
+ * `classNames`, `parts`, `onError()`, `density`, `scheme`, `stylesheet` and
+ * `keyName()`.
+ */
 export interface KeyboardOptions {
   /** Key-front direction, default down. Pitch increases rightward for up/down and upward for left/right. */
   direction?: KeyboardDirection;
@@ -845,6 +860,7 @@ export interface KeyboardOptions {
   keyName?: (midi: number) => string;
 }
 
+/** What `mountKeyboard` returns: `element`, `board`, `key()`, `release()`, `update()` and `destroy()`. */
 export interface KeyboardHandle {
   element: HTMLElement;
   board: HTMLElement;
@@ -876,7 +892,6 @@ interface Sounding {
 
 const mountedKeyboards = new WeakMap<PitchHost, KeyboardHandle>();
 
-/** Mount a passive keyboard read-out that presses and releases with its input. */
 let keyboardCount = 0;
 
 /** Draw a key held, or not: under the pointer, or elsewhere (DEC-122). */
@@ -995,6 +1010,10 @@ function keyboardPlay(
   };
 }
 
+/**
+ * Mount a keyboard read-out that presses and releases with its input, and is
+ * played as well when its binding has `setNote` (DEC-114).
+ */
 export function mountKeyboard(
   host: PitchHost,
   binding: KeyboardBinding,
@@ -1525,6 +1544,11 @@ export type {StaffAccidental, StaffSystem, StaffPlacement, FretPosition};
  */
 export type StaffValue = 'whole' | 'half' | 'quarter' | 'eighth' | 'sixteenth' | 'thirty-second' | 'sixty-fourth';
 
+/**
+ * A note on a staff: a pitch mark with its `diatonic` step and `accidental`,
+ * the `column` it stands in, its written `value` and `dots`, and its `voice`
+ * and `staff` (DEC-157).
+ */
 export interface StaffMark extends PitchMark {
   /**
    * The diatonic step: C0 = 0, D0 = 1 … B0 = 6, C1 = 7, middle C (C4) = 28.
@@ -1554,6 +1578,11 @@ export interface StaffMark extends PitchMark {
   staff?: 'upper' | 'lower';
 }
 
+/**
+ * What a `StaffBinding`'s `snapshot()` gives to draw: `marks`, `system`,
+ * `clefs`, `keySignature`, `columns`, `activeColumn`, `emptyLabel`, `follow`
+ * and `now`.
+ */
 export interface StaffState {
   marks: readonly StaffMark[];
   system?: StaffSystem;
@@ -1579,21 +1608,29 @@ export interface StaffState {
   now?: number;
 }
 
+/** The binding `mountStaff` takes: `snapshot()` and `subscribe()`. */
 export interface StaffBinding {
   snapshot(): StaffState;
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node a staff draws, by part, added beside its own. */
 export interface StaffClassNames {
   root?: string;
   svg?: string;
 }
 
+/** Part names of your own for each node a staff draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface StaffParts {
   root?: string;
   svg?: string;
 }
 
+/**
+ * Options of `mountStaff`: `surface`, `fit`, `label`, `anchor`, `motion`,
+ * `ageSpan`, `classNames`, `parts`, `onError()`, `density`, `scheme` and
+ * `stylesheet`.
+ */
 export interface StaffOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
@@ -1631,6 +1668,7 @@ export interface StaffOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountStaff` returns: `element`, `svg`, `note()`, `update()` and `destroy()`. */
 export interface StaffHandle {
   element: HTMLElement;
   svg: SVGSVGElement;
@@ -2099,6 +2137,11 @@ export function mountStaff(
 // The fretboard.
 // ---------------------------------------------------------------------------
 
+/**
+ * A note on a fretboard: where it is (`stringIndex`, `fret`) and what (`midi`,
+ * `role`, `label`, `mark`, `finger`), whether it is `active`, `since` when,
+ * its `weight` and `id`.
+ */
 export interface FretMark {
   /** 0 is the string drawn at the edge of the board. */
   stringIndex: number;
@@ -2125,12 +2168,18 @@ export interface FretMark {
   id?: string;
 }
 
+/** A barre across a fretboard: its `fret` and the strings it covers, `fromString` to `toString`. */
 export interface FretboardBarre {
   fret: number;
   fromString: number;
   toString: number;
 }
 
+/**
+ * What a `FretboardBinding`'s `snapshot()` gives to draw: `strings`,
+ * `firstFret`, `fretCount`, `marks`, `muted`, `stringLabels`, `inlays`,
+ * `orientation`, `emptyLabel`, `barre` and `now`.
+ */
 export interface FretboardState {
   strings?: number;
   /**
@@ -2155,21 +2204,29 @@ export interface FretboardState {
   now?: number;
 }
 
+/** The binding `mountFretboard` takes: `snapshot()` and `subscribe()`. */
 export interface FretboardBinding {
   snapshot(): FretboardState;
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node a fretboard draws, by part, added beside its own. */
 export interface FretboardClassNames {
   root?: string;
   svg?: string;
 }
 
+/** Part names of your own for each node a fretboard draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export interface FretboardParts {
   root?: string;
   svg?: string;
 }
 
+/**
+ * Options of `mountFretboard`: `fretWidth`, `stringSpacing`, `stringWidth`,
+ * `surface`, `label`, `motion`, `release`, `ageSpan`, `classNames`, `parts`,
+ * `onError()`, `density`, `scheme` and `stylesheet`.
+ */
 export interface FretboardOptions {
   /** Exact adjacent-fret spacing in CSS px; absent/invalid retains responsive spacing. */
   fretWidth?: number;
@@ -2199,6 +2256,7 @@ export interface FretboardOptions {
   stylesheet?: boolean;
 }
 
+/** What `mountFretboard` returns: `element`, `svg`, `dot()`, `update()` and `destroy()`. */
 export interface FretboardHandle {
   element: HTMLElement;
   svg: SVGSVGElement;

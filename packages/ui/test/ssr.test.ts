@@ -3,25 +3,12 @@
 import { describe, expect, it } from "vitest";
 import {
   envelopeStyle,
-  lfoStyle,
-  minimapStyle,
   mountCanvasStage,
   mountEnvelope,
-  mountLfo,
-  mountMinimap,
-  mountParameterRack,
-  mountSectionPanel,
-  mountPlaylist,
   mountTimeline,
-  mountTransport,
   mountStatus,
-  parameterRackStyle,
-  sectionPanelStyle,
-  playlistStyle,
   timelineStyle,
   statusStyle,
-  mountTrackList,
-  trackListStyle,
 } from "../src";
 // Imported from its own module rather than the barrel, even though the barrel
 // re-exports it: the import PATH is the point. This file is the tripwire that
@@ -46,10 +33,6 @@ import {
   mountNameplate,
   mountWheel,
 } from "../src/harmony";
-// And once more for the shell, which owns the single reading per frame: it
-// resolves a motion preference and joins the shared loop, so it has the same
-// two chances to reach for a global a server does not have.
-import {mountWorkbench, workbenchStyle} from "../src/workbench";
 import {joinFrameLoop} from "../src/internal/frame";
 // The signal objects (DEC-114) open a frame loop and observe their size: both only once mounted.
 import {mountHistory, mountLevel, mountSpectroscope, mountTrace, signalStyle} from "../src/signal";
@@ -61,28 +44,14 @@ describe("SSR-safe module surface", () => {
     expect(signalStyle).toContain(".wui-level__fill");
     expect(typeof mountEnvelope).toBe("function");
     expect(typeof mountCanvasStage).toBe("function");
-    expect(typeof mountLfo).toBe("function");
-    expect(typeof mountMinimap).toBe("function");
     expect(typeof mountStatus).toBe("function");
-    expect(typeof mountTransport).toBe("function");
-    expect(typeof mountParameterRack).toBe("function");
-    expect(typeof mountSectionPanel).toBe("function");
-    expect(typeof mountPlaylist).toBe("function");
     expect(typeof mountTimeline).toBe("function");
-    expect(typeof mountTrackList).toBe("function");
     expect(typeof mountKeyboard).toBe("function");
     expect(typeof mountStaff).toBe("function");
     expect(typeof mountFretboard).toBe("function");
     expect(envelopeStyle).toContain(".wui-envelope");
-    expect(lfoStyle).toContain(".wui-lfo");
-    expect(minimapStyle).toContain(".wui-minimap");
-    expect(parameterRackStyle).toContain(".wui-parameter-rack");
-    expect(sectionPanelStyle).toContain(".wui-section-panel");
-    expect(playlistStyle).toContain(".wui-playlist__item");
     expect(timelineStyle).toContain(".wui-timeline__playhead");
     expect(statusStyle).toContain(".wui-status");
-    expect(trackListStyle).toContain(".wui-track-list__row");
-    expect(trackListStyle).toContain('.wui-track-list__row[aria-current="true"]');
     expect(pitchStyle).toContain(".wui-pitch-keyboard__key");
     expect(pitchStyle).toContain(".wui-pitch-staff__note");
     expect(pitchStyle).toContain(".wui-pitch-fretboard__dot");
@@ -94,9 +63,6 @@ describe("SSR-safe module surface", () => {
     expect(harmonyPresenterStyle).toContain(".wui-harmony-nameplate__symbol");
     expect(harmonyPresenterStyle).toContain(".wui-harmony-chip__item");
     expect(harmonyPresenterStyle).toContain(".wui-harmony-wheel__sector");
-    expect(typeof mountWorkbench).toBe("function");
-    expect(workbenchStyle).toContain(".wui-workbench__stage");
-    expect(workbenchStyle).toContain(".wui-workbench__dock-body");
   });
 
   it("joins no frame loop where there is no view to ask", () => {

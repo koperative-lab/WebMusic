@@ -99,35 +99,36 @@ handle.update();  // re-read binding.snapshot() and repaint
 handle.destroy(); // remove this presenter's nodes, listeners and subscription
 ```
 
-This is the common binding shape. `level-analyzer` and `transient-analyzer`
-take action callbacks and `update(state)` because the caller already owns
-each sampled frame. `oscilloscope` uses snapshot, commands and optional
-subscriptions; the one-shot `analysis` helpers document their own smaller
-contract.
+This is the common binding shape. The signal objects pull each frame instead
+(`read()` and `redraw()`), and the stage takes what to draw; the table at the
+end of this section lists where the shape bends.
 
 ### The binding is a port, not a model
 
-```ts
-import {mountTransport, type TransportBinding} from '@webmusic/ui/transport';
+A player's transport is a toggle and a slider (DEC-115): two objects over the
+caller's own player.
 
-const binding: TransportBinding = {
-  snapshot: () => ({
-    playing: player.playing,
-    progress: player.progress,
-    seconds: player.seconds,
-    duration: player.duration,
-  }),
-  play: () => player.play(),
-  pause: () => player.pause(),
-  seekFraction: (value) => player.seekFraction(value),
-  subscribe: (notify) => {
-    const off = [player.on('timeupdate', notify), player.on('end', notify)];
-    return () => off.forEach((dispose) => dispose());
-  },
+```ts
+import {mountSlider, mountToggle, type RangeBinding, type ToggleBinding} from '@webmusic/ui/controls';
+
+const listeners = new Set<() => void>();
+player.on('timeupdate', () => listeners.forEach((notify) => notify()));
+const subscribe = (notify: () => void) => { listeners.add(notify); return () => listeners.delete(notify); };
+
+const play: ToggleBinding = {
+  snapshot: () => ({on: player.playing}),
+  setOn: (on) => (on ? player.play() : player.pause()),
+  subscribe,
+};
+const seek: RangeBinding = {
+  snapshot: () => ({value: player.seconds, min: 0, max: player.duration, float: true}),
+  setValue: (seconds) => player.seek(seconds),
+  subscribe,
 };
 
-const view = mountTransport(host, binding, {label: 'Transport'});
-// Later: view.destroy(); dispose the player separately if you own it.
+const toggle = mountToggle(playHost, play, {label: 'Play', glyph: 'play', labels: {off: 'Play', on: 'Pause'}});
+const slider = mountSlider(seekHost, seek, {label: 'Position', commit: 'release'});
+// Later: toggle.destroy(); slider.destroy(); dispose the player separately if you own it.
 ```
 
 Three deliberate choices are visible here:
@@ -146,10 +147,9 @@ presenter awaits, repaints from the authoritative snapshot, and routes failures
 to `onError`.
 
 Bindings are minimal by design and optional members change what renders: a
-timeline without `seek` hides its seek control, a mixer without `setMuted`
-renders no M/S row, a recorder without `togglePlayback` renders no play button.
-Only `TransportBinding` requires `subscribe`; every other first-release binding
-that exposes a subscription treats it as optional.
+timeline without `seek` hides its seek control, a button without `release()`
+flashes on a press instead of being held, a keyboard without `setNote` is read
+but not played. A subscription is optional wherever a binding has one.
 
 ### The handle owns nodes, never domain objects
 
@@ -160,27 +160,22 @@ subscription. It never disposes a player, controller, analyser or
 
 ### Named node accessors are the stable route into presenter DOM
 
-Presenters expose significant nodes on their handles — transport
-(`controls.play/track/seek?/fill?/time?`), lfo (`controls`, nine nodes), parameter
-(`itemElement(id)`, `inputElement(id)`, `emptyElement()`), eq (`svg`,
-`emptyElement()`), timeline (`ruler`, `lane`, `seek`, `regionElement(id)`),
-stage (`surface`, or `canvas` for a canvas stage), note (`board`), minimap
-(`canvas`, `brush`), status (`message`), the compound panel (`slot(id)`) and
-macro rack (`item(index)`). Analysis exposes a controller handle whose
-`update(quarters)` owns span discovery, active paint and scrolling.
+Presenters expose significant nodes on their handles — every control its
+`element`, a button `flash()`, eq (`svg`, `emptyElement()`), timeline
+(`ruler`, `lane`, `seek`, `regionElement(id)`), keyboard (`board`, `key(midi)`),
+staff (`svg`, `note(id)`), fretboard (`svg`, `dot(id)`), the harmony
+read-outs (`band(id)`, `item(id)`, `segment(id)`), stage (`surface`, or
+`canvas` for a canvas stage) and status (`message`).
 
 This exists because decorating presenter output is a legitimate need and
-`querySelector('.wui-lfo__rate')` is not a contract. Class-name internals and
+`querySelector('.wui-control__fill')` is not a contract. Class-name internals and
 node order may change in any release; the handle and the `part` tokens may not.
 
 ### Where the canonical shape deliberately bends
 
 | Entry | Deviation | Why |
 |---|---|---|
-| `/meter` | `redraw()` instead of `update()`; binding is a pull port (`readLevel`, `readSpectrum`), no `snapshot`, no `subscribe`; drives its own `requestAnimationFrame` loop unless `animate: false` | per-frame audio data must not round-trip through a change notification |
-| `/note` | `mountNoteSurface(host, binding, options)` accepts optional `binding.interaction` pitch/octave ports; the presenter owns pointer, chord, QWERTY, focus, pressed/ARIA and release lifecycle. The same entry also exports the lower-level `PointerSurface` primitive | musical mapping stays Headless while the reusable presenter owns input DOM behavior |
-| `/analysis` | one-shot `render*(data, root)` helpers plus `createAnalysisPlayhead(root)`, whose handle owns span discovery, active paint and scrolling | analysis output remains caller-selected while playhead presentation stays UI-owned |
-| `/panel` | `mountSectionPanel(host, sections, options)` receives section descriptors and returns stable slots; the caller owns child mounts | a layout skeleton has no domain snapshot or commands |
+| `/signal` | each object pulls `read()` once per animation frame, or on `redraw()` with `animate: false`; the handle has `redraw()` and no `update()` | per-frame audio data must not round-trip through a change notification |
 | `/stage` | `mountStage` binding pushes `render(surface)` instead of `snapshot()`; `mountCanvasStage` owns canvas sizing, DPR, resize, optional animation and status; `mountSurfaceSlider` adds domain-neutral pointer/keyboard/ARIA behavior to an existing surface; `mountScrollRegion` owns native viewport focus and optional scrollbar hiding | callers can provide arbitrary markup, a draw-only canvas port or a hit-test/value port without rebuilding lifecycle machinery |
 
 ## 4. Design principles
@@ -235,8 +230,8 @@ a music application must not take down the audio thread's owner.
 Each module keeps a `WeakMap` from host to handle; mounting the same kind of
 presenter into the same host destroys the previous one first, while unrelated
 caller DOM in that host is preserved. Re-rendering a component is therefore
-idempotent instead of accumulating duplicate racks. The most re-entrancy-
-sensitive first-release presenters (parameter, envelope and lfo) claim
+idempotent instead of accumulating duplicate presenters. The most re-entrancy-
+sensitive presenters (the controls and the envelope) claim
 ownership *before* destroying the previous mount and re-check ownership after
 every user callback, so a callback that remounts the same host cannot produce
 two trees.
@@ -251,22 +246,20 @@ drives the same command**:
 - EQ's visually hidden frequency/gain ranges remain in tab order and announce
   hertz or decibels. Focus outlines the actual band point and identifies its
   axis in the readout below the graph;
-- parameter and transport's default mode go further and make the native control *be* the
-  gesture: the knob's drag surface is a transparent full-size range input over
-  the decorative SVG, and the transport's seek bar is a styled range whose own
-  `input` event issues the command. Transport also offers `seekControl: 'surface'`
-  for compatibility layouts; that surface owns an ARIA slider, pointer capture,
-  Home/End/Arrow handling and its progress fill;
-- minimap's brush and `mountSurfaceSlider` expose the same pointer and keyboard
-  interaction through an ARIA slider, while note owns pointer, chord and QWERTY
-  focus/pressed state on behalf of its headless mapping.
+- the slider and the dial go further and make the native control *be* the
+  gesture: the dial's drag surface is a transparent full-size range input over
+  the decorative SVG, and the slider is a styled range whose own `input` event
+  issues the command;
+- `mountSurfaceSlider` exposes the same pointer and keyboard interaction
+  through an ARIA slider over any surface, and a played keyboard owns pointer,
+  key and focus state for the notes its binding plays.
 
 Decorative graphics are `aria-hidden` with `focusable="false"`; composite
 controls announce themselves through `role="group"` with an overridable label;
 `aria-valuetext` turns raw slider numbers into domain-meaningful announcements,
 fed by the same formatter that produces the visible readout. Live regions are
 used sparingly and deliberately: status uses a polite status for loading/empty
-messages and an assertive alert for errors, while transport's clock is
+messages and an assertive alert for errors, while a time readout is
 explicitly `aria-live="off"` so a moving playhead does not flood a screen
 reader.
 
@@ -290,7 +283,7 @@ contract (`STYLE_CONTRACTS`), as data exported from the root entry.
 names are not. *Enforced:* string and template literals outside `packages/ui`
 may not embed a `wui-*__` fragment. The scan is a literal-level tripwire against
 real selector usage, not a sandbox — a runtime-composed selector still slips
-through, and it deliberately leaves block-level names such as `.wui-transport`
+through, and it deliberately leaves block-level names such as `.wui-control`
 alone, since those are the documented hook for compatibility stylesheets.
 
 ### 4.10 SSR-safe at import
@@ -303,7 +296,7 @@ plain Node.
 
 ### 4.11 One entry per presenter
 
-Twenty-one public subpaths plus the root barrel, `"sideEffects": false`, and
+Nine public subpaths plus the root barrel, `"sideEffects": false`, and
 one runtime dependency: `vexflow`, with which `/pitch`'s staff engraves as a
 score is engraved (DEC-157); `/pitch` and the root barrel load it, no other
 entry does. Importing `@webmusic/ui/eq` pulls the EQ presenter and
@@ -314,8 +307,8 @@ cross-checked in both directions.
 
 ## 5. Runtime model
 
-The mature presenters (parameter, envelope and lfo) implement the full model
-described here; it is the target every presenter converges on (see §9).
+The controls and the envelope implement the full model described here; it is
+the target every presenter converges on (see §9).
 
 **Mount.** Build the style and root nodes, claim host ownership, append, wire
 listeners, subscribe, paint the first frame. If anything in the mount tail
@@ -352,15 +345,15 @@ Three layers, with different contract strength:
 
 | Layer | Example | Contract |
 |---|---|---|
-| Block class | `.wui-transport`, `.wui-meter` | public hook, safe to select |
+| Block class | `.wui-control`, `.wui-timeline` | public hook, safe to select |
 | `part` token | `::part(play)`, `[part~="envelope-curve"]` | public, caller-extensible; `<presenter>-<role>` is unique to one presenter |
-| Element class | `.wui-transport__play` | **private**, may change any release |
-| Custom property | `--wm-transport-fill` | public, the intended styling surface |
+| Element class | `.wui-timeline__lane` | **private**, may change any release |
+| Custom property | `--wm-timeline-region` | public, the intended styling surface |
 
 Custom properties follow `--wm-<presenter>-<role>` and resolve through a
 fallback chain to a shared semantic `--wm-<role>` token and finally to a
 literal, so setting `--wm-accent` once re-themes many presenters while
-`--wm-lfo-thumb` re-themes exactly one.
+`--wm-envelope-curve` re-themes exactly one.
 
 **The style contract (DEC-101).** What of a presenter can be styled is
 declared as data, not found by reading its stylesheet: `STYLE_CONTRACTS` gives
@@ -369,7 +362,7 @@ the presenter already sets, its own tokens with the chain each falls back
 through, the properties it writes from its data (`driven`, which a rule cannot
 change), and the contracts it is made of. A contract with no parts is a
 family of tokens several presenters read: `harmony` is the palette, type
-scale and motion budget of the harmony and pitch read-outs and the workbench.
+scale and motion budget of the harmony and pitch read-outs.
 `STYLE_PROPERTIES` lists the CSS properties a rule may set on each kind of
 part. Every presenter has a contract, and `test/style-contract.test.ts` holds
 each to what `test/style-renders.ts` mounts: the parts it renders are the ones
@@ -395,7 +388,7 @@ the control's natural one under the control's own size tokens
 (`src/skin.ts`, `src/internal/skin.ts`, `test/skin.test.ts`).
 
 **Part names.** A part is `<presenter>-<role>`, the first `<presenter>-root`
-(`mixer-root`, `mixer-label`); no other presenter uses the name, so a rule
+(`timeline-root`, `timeline-lane`); no other presenter uses the name, so a rule
 for it reaches that part alone. The node also carries the short token it has
 always had (`root`, `label`, a control's own name on its root), which many
 presenters share, and then the caller's. `partTokens(presenter)` in
@@ -408,36 +401,32 @@ pseudo-elements outside, and the rules are put in the order the cascade gave
 them, so a stylesheet resolves as it was written and any selector outside it
 wins. Write a stylesheet with ordinary selectors and let the transform order
 it. Two things follow. A stylesheet built from another's rules is built from
-their source, not from the exported text, whose specificity is gone (see
-`transportStateSource`). And a presenter that holds another installs its
-stylesheet after it, since the later rule now wins: `mountMacro` appends its
-`<style>` after its root, which holds the parameter rack's.
+their source, not from the exported text, whose specificity is gone. And a
+presenter that holds another installs its stylesheet after it, since the
+later rule now wins.
 
 Customization paths, in increasing invasiveness: declare `--wm-*` in CSS; add
 your own class names and part tokens through the `classNames` / `parts` options;
 select `::part()` on an open shadow root; reach a specific node through the
 handle's named accessors.
 
-Most mounts accept `classNames`/`parts`; each owning reference lists the named slots.
-Analysis helpers, Note and Recorder have fixed public hooks. Workbench's `frame`
-part names its painted box, while `root` names the unpainted query container.
+Most mounts accept `classNames`/`parts`; each family page's API Reference lists the named slots.
 
 All visible presenter families accept the outer-surface quartet:
 `--wm-<presenter>-surface-background`, `-border`, `-padding`, and `-radius` resolve
 through `--wm-component-background`, `-border`, `-padding`, and `-radius`, then
 existing presenter and semantic fallbacks. `--wm-component-border` is a complete
 border shorthand; `--wm-border` is a colour. Backgrounds accept `transparent`.
-Harmony and Pitch retain unframed defaults; Workbench's `chrome: 'bare'` retains
-zero border/padding unless a caller explicitly supplies surface tokens.
+Harmony and Pitch retain unframed defaults.
 
 Set shared `--wm-surface`, `--wm-foreground`, `--wm-foreground-muted`,
 `--wm-accent`, `--wm-accent-foreground`, `--wm-border` and `--wm-control-radius`
 on the containing element. Specific surface/paint tokens and historical
 compatibility prefixes retain their existing override positions. Selected text
 uses an explicit accent foreground, never a background: the former Analyze
-background-as-text fallback and LFO surface-as-text fallback were removed so
-transparent surfaces do not erase labels. Musical role palettes and inverse
-surfaces retain separate public colour tokens. Envelope, EQ and LFO graph surfaces
+background-as-text fallback was removed so transparent surfaces do not erase
+labels. Musical role palettes and inverse surfaces retain separate public
+colour tokens. Envelope and EQ graph surfaces
 pair `--wm-surface-inverse` with `--wm-foreground-on-inverse`; generic surface
 and foreground values do not recolor those inverse plots. Set both inverse
 tokens when replacing that palette. Use `--wm-font-family` for UI text and
@@ -450,13 +439,11 @@ owner; marks, internal controls and palette remain independent. This option also
 works with `stylesheet: false`. It avoids repeated borders and alpha blending.
 
 `stylesheet: false` skips stylesheet installation and propagates to children
-owned by compound presenters. Harmony, Pitch, Workbench and Transport retain
-inline declarations; other mounts require caller-supplied exported styles or
-replacement CSS. The knob and the fader keep their box and paint in
-`knobStyle` and `faderStyle` (DEC-101), which the controls, the mixer, the
-analysis rows and `transportStateStyle` carry; a transport mounted with
-`stylesheet: false` therefore needs `transportStateStyle` for its volume
-control to have a box. Inline styles cannot replace pseudo states, native range
+owned by compound presenters. Harmony and Pitch retain inline declarations;
+other mounts require caller-supplied exported styles or replacement CSS. The
+dial and the slider keep their box and paint in `controlsStyle` (DEC-101), so
+a control mounted with `stylesheet: false` needs it, or replacement CSS, to
+have a box. Inline styles cannot replace pseudo states, native range
 pseudo elements, focus rules or container queries. Private `--wui-*` data and
 resolution properties are not a second public theme system.
 
@@ -474,13 +461,6 @@ variable prefix onto the presenter's `--wm-*` names — `--meter-*`, `--synth-*`
 so an application's existing declarations keep working. Where such a sheet
 must select presenter internals it uses `[part~="token"].alias`, never
 `wui-*__*`.
-
-### The transport stylesheet is private
-
-Transport consumes its canonical stylesheet as an internal implementation
-dependency. That stylesheet source is not a published entry: consumers import
-the transport presenter and customize it through its block class, `part` tokens
-and `--wm-*` properties, just like every other first-release presenter.
 
 ## 7. Ownership rules
 
@@ -501,9 +481,9 @@ and `--wm-*` properties, just like every other first-release presenter.
   mount/destroy pair fits any lifecycle.
 - **No domain semantics.** No `AudioParam`s, automation curves, scheduling,
   playback maps or note models.
-- **No universal parameter system.** The parameter rack is a scalar rotary rack.
-  Envelope, LFO and EQ are separate presenters precisely because their
-  interactions are not the same interaction.
+- **No universal parameter system.** A dial is one scalar; the envelope, the
+  EQ and the curve are separate objects precisely because their interactions
+  are not the same interaction.
 - **No visual skinning of other DAWs.** Workflow patterns may be familiar;
   the visual language is WebMusic's own, and applications restyle it.
 
@@ -512,37 +492,25 @@ and `--wm-*` properties, just like every other first-release presenter.
 The following notes describe package-specific compatibility boundaries.
 They establish the behavior callers should account for, not a prioritized backlog.
 
-- **Lifecycle machinery differs by module.** parameter, envelope and lfo
-  implement the full §5 model. Other first-release presenters use a smaller
-  subset suited to their input and rendering model. Notably transport has no
-  command revisions, so an out-of-order settlement repaints unconditionally;
-  stage and minimap do own their resize observers, subscriptions and animation
-  cleanup.
-- **Optimistic isolation is an lfo guarantee, not a package guarantee.** In eq
-  and parameter any update repaints every control from the authoritative
-  snapshot, discarding a sibling's in-flight optimistic paint.
-- **`classNames`/`parts` are not yet universal across every presenter.** This
-  pass added stable hooks for Score/Audio element compatibility styling,
-  including mixer, stage, minimap, panel, macro and LFO. Presenters
-  without a current composition need may still expose only canonical classes.
-- **Motion policy is entry-specific.** Workbench and participating Harmony
-  surfaces resolve `motion: 'auto'` from ancestor `data-motion` and then the
-  reduced-motion preference at mount. Meter and canvas stage offer explicit
-  `animate: false`; other drawing loops do not inherit Workbench's policy.
-  Inspect the owning entry when deciding whether animation should run.
-- **`/analysis` reads a global `document` when called.** Import stays safe, but
-  `createAnalysisRoot()` and `renderAudioAnalysisCard()` default to the global
-  at call time; pass a `Document` explicitly outside a browser.
-- **`analysisStyle` is exported but never installed** by the analysis helpers,
-  which style their nodes inline; a consumer wanting those class hooks must
-  inject the sheet.
+- **Lifecycle machinery differs by module.** The controls and the envelope
+  implement the full §5 model. The read-outs use a smaller subset suited to
+  their input and rendering model; the stage and the signal objects own their
+  resize observers, subscriptions and animation cleanup.
+- **Optimistic isolation is per control.** In the EQ any update repaints every
+  band from the authoritative snapshot, discarding a sibling's in-flight
+  optimistic paint.
+- **Motion policy is entry-specific.** The harmony read-outs resolve
+  `motion: 'auto'` from ancestor `data-motion` and then the reduced-motion
+  preference at mount. The signal objects and the canvas stage offer explicit
+  `animate: false`. Inspect the owning entry when deciding whether animation
+  should run.
 
 ## 10. Entry map
 
 The kit holds **objects** (DEC-110): each draws one value, one drawn control or
 one read-out over one binding. A component's interface — a transport strip, a
 desk, a toolbar over a drawing — is written from objects by the component's
-author. The documentation shows the objects in three families; grouping does
+author. The documentation shows the objects in four families; grouping does
 not change the npm subpath.
 
 | Entry | Objects | Family |
@@ -559,37 +527,16 @@ not change the npm subpath.
 `@webmusic/ui/status` is the shared ready/loading/waiting/empty/error status
 part every object and component shows (DEC-126), and `@webmusic/ui/stage` the
 API a drawing is hosted in — a DPR-aware canvas or DOM stage and a slider drawn
-on any surface (DEC-127). Neither is an object of a family, and neither is
-deprecated.
+on any surface (DEC-127). Neither is an object of a family.
 
-These entries draw a component's interface and are **deprecated**. They stay
-exported while the official Score and Audio Components still compose them,
-and leave the public entries in a later minor release; the
-[`@webmusic/ui` reference](../../doc/src/content/docs/uikit/api.mdx) lists what replaces each.
-
-| Entry | Purpose |
-|---|---|
-| `@webmusic/ui/transport` | play/pause/seek presenter with named controls |
-| `@webmusic/ui/minimap` | DPR-aware overview canvas with draggable, keyboard-accessible range brush |
-| `@webmusic/ui/playlist` | playlist transport, track selection and per-entry state |
-| `@webmusic/ui/track-list` | accessible index of named rows, one of them current |
-| `@webmusic/ui/parameter` | rotary rack with per-item node accessors |
-| `@webmusic/ui/macro` | macro control, compound macro rack and destination readouts |
-| `@webmusic/ui/lfo` | oscillator controls and waveform |
-| `@webmusic/ui/mixer` | master and channel faders |
-| `@webmusic/ui/meter` | level and spectrum meter (self-driven) |
-| `@webmusic/ui/recorder` | record/play/export controls |
-| `@webmusic/ui/note` | piano/grid/chord surface with presenter-owned pointer/chord/QWERTY interaction, plus reusable `PointerSurface` |
-| `@webmusic/ui/analysis` | analysis cards, timelines, summaries and playhead controller |
-| `@webmusic/ui/level-analyzer` | sampled dBFS RMS and peak history with threshold, hold and freeze controls |
-| `@webmusic/ui/oscilloscope` | trigger-aligned time-domain window with timebase, freeze and probe controls |
-| `@webmusic/ui/spectrum-analyzer` | inspectable log-frequency spectrum with freeze and peak hold |
-| `@webmusic/ui/transient-analyzer` | caller-supplied attack-strength history with sensitivity, freeze and clear actions |
-| `@webmusic/ui/panel` | compound section/slot skeleton for composing specialized presenters |
-| `@webmusic/ui/workbench` | tabbed shell, stable content hosts and a shared presentation clock |
+The eighteen entries `0.4.0` published that drew a component's interface —
+`/transport`, `/mixer`, `/recorder`, `/meter`, `/workbench` and the others,
+deprecated by DEC-110 — are removed in `0.5.0` (DEC-176); a component draws
+its interface from the objects above.
 
 Canonical `part` tokens per presenter, plus every semantic custom property, are
-listed in the [presenter reference][docs-presenters].
+listed on the [family pages][docs-presenters], each of which ends with the API
+Reference of its entries.
 
 ## 11. Choosing a layer
 

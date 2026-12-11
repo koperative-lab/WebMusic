@@ -1,9 +1,9 @@
 ---
 name: webmusic
-description: Build or fix music interactions in applications using WebMusic's published Score, UI Kit and Kernel packages. Use for playback, notation, musical input, score analysis or custom interfaces with Components, Headless classes or API + UI composition.
+description: Build or fix music interactions in applications using WebMusic's published Score, Audio, Bridge, UI Kit and Kernel packages. Use for playback, notation, recorded audio, musical input, analysis or custom interfaces with Components, Headless classes or API + UI composition.
 license: Apache-2.0
 metadata:
-  runtime-compatibility: "@webmusic/score 0.1.0; @webmusic/ui 0.1.0; @webmusic/kernel 0.1.0"
+  runtime-compatibility: "@webmusic/score 0.4.0; @webmusic/audio 0.4.0; @webmusic/bridge 0.4.0; @webmusic/ui 0.4.0; @webmusic/kernel 0.4.0"
 ---
 
 # Develop with WebMusic
@@ -34,12 +34,14 @@ and its linked references. Network or documentation failure
 does not justify inventing members: use installed declarations and report the
 specific missing contract when necessary.
 
-The compatibility target is `0.1.0` of Score, UI Kit and Kernel. Audio and Bridge
-are outside this skill's supported release surface. Headless means no UI DOM;
-it does not guarantee that an audio operation runs in Node or during SSR.
+The compatibility target is `0.4.0` of all five packages: Score, Audio, Bridge,
+UI Kit and Kernel. The documentation context names the source it was built
+from and which packages changed since that release; where one did, trust the
+installed declarations over the pages. Headless means no UI DOM; it does not
+guarantee that an audio operation runs in Node or during SSR.
 
-For Audio/Bridge source-checkout work, use the same workflow and existing lookup
-options with the [Audio/Bridge context reference](references/audio-bridge.md).
+For recorded audio and for Score and Audio together, use the same workflow and
+lookup options with the [Audio and Bridge reference](references/audio-bridge.md).
 
 ## Build the requested interaction
 

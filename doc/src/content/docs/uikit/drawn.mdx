@@ -422,3 +422,58 @@ specificity, so a rule an application writes wins. Each object's parts,
 states and tokens are its style contract:
 
 <UiStyleContracts names="curve pad nodes wavetable modmatrix envelope eq" />
+
+## API Reference
+
+Every value and type the drawn controls use: their own from `@webmusic/ui/controls`, and all of `@webmusic/ui/envelope` and `@webmusic/ui/eq`. What every control shares is on [Values](/uikit/values/#api-reference). Each row gives the first sentence of its documentation.
+
+### Values
+
+| Export | Kind | Use it for |
+| --- | --- | --- |
+| `envelopeStyle` | constant | The stylesheet of the envelope entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+| `eqStyle` | constant | The stylesheet of the eq entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
+| `mountCurve` | function | A curve that is drawn: points joined in order, each segment straight or bent. |
+| `mountEnvelope` | function | Mount an accessible ADSR editor into an element or open shadow root. |
+| `mountEq` | function | Mount an accessible graphic-EQ editor over a structural binding. |
+| `mountModulationMatrix` | function | A grid of depths: a row for each source of modulation, a column for each thing it moves, and in each cell a bar from the middle — to the right for a depth above zero, to the left below. |
+| `mountNodes` | function | An interpolation pad: circles for nodes and a crosshair cursor. |
+| `mountPad` | function | A pad: one point that sets two values, the first along and the second up. |
+| `mountWavetable` | function | A wave from a table: the cycle at a position between the table's frames, over the frames it lies between, drawn faintly. |
+
+### Types
+
+| Type | Kind | What it is |
+| --- | --- | --- |
+| `CurveBinding` | type | The binding `mountCurve` takes: `snapshot()`, `setPoints()` and `phase()`, and `subscribe()` to hear it change. |
+| `CurveOptions` | type | Options of `mountCurve`: those of `ControlOptions`, and `columns` and `rows`. |
+| `CurvePointState` | type | One point of a drawn curve: its place on the unit square, and how the segment that leaves it is bent, −1 to 1. |
+| `CurveState` | type | What a `CurveBinding`'s `snapshot()` gives to draw: `points`, `most` and `disabled`. |
+| `EnvelopeBinding` | type | Structural presenter port; it owns no DOM or audio resource. |
+| `EnvelopeClassNames` | type | Class names of your own for each node an envelope draws, by part, added beside its own. |
+| `EnvelopeHandle` | type | What `mountEnvelope` returns: `element`, `update()` and `destroy()`. |
+| `EnvelopeOptions` | type | Options of `mountEnvelope`: `label`, `classNames`, `parts`, `onError()`, `stylesheet` and `fill`. |
+| `EnvelopeParts` | type | Part names of your own for each node an envelope draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `EnvelopeRanges` | type | How long an envelope's timed stages may be, in seconds: `attackMax`, `decayMax` and `releaseMax`. |
+| `EnvelopeSnapshot` | type | What an `EnvelopeBinding`'s `snapshot()` gives to draw: the `envelope`, its `ranges` and whether it is `disabled`. |
+| `EnvelopeState` | type | An envelope's four stages: `attack`, `decay` and `release` in seconds, and `sustain` as a level from 0 to 1. |
+| `EnvelopeTimeStage` | type | The stages of an envelope that are a time. |
+| `EqBandState` | type | One band of an EQ: its `frequency` in hertz, `gain` in decibels and `q`, and whether it is `disabled`. |
+| `EqBinding` | type | Structural presenter port. |
+| `EqClassNames` | type | Class names of your own for each node an EQ draws, by part, added beside its own. |
+| `EqHandle` | type | What a mounted EQ gives back: its `element` and `svg`, `update()` and `destroy()`. |
+| `EqOptions` | type | Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `formatFrequency()`, `onError()` and `stylesheet`. |
+| `EqParts` | type | Part names of your own for each node an EQ draws, by part, added to its `part` attribute beside the names its style contract declares. |
+| `EqResponsePoint` | type | One point of an EQ's drawn response: `x` from 0 to 1 across the frequency axis and the `gain` there in decibels. |
+| `EqState` | type | What an `EqBinding`'s `snapshot()` gives to draw: `bands`, `response`, `ready` and `disabled`. |
+| `ModulationMatrixAxis` | type | One row or one column of a modulation matrix. |
+| `ModulationMatrixBinding` | type | The binding `mountModulationMatrix` takes: `snapshot()` and `setDepth()`, and `subscribe()` to hear it change. |
+| `ModulationMatrixState` | type | What a `ModulationMatrixBinding`'s `snapshot()` gives to draw: `rows`, `columns`, `depths`, `texts` and `disabled`. |
+| `MountedEqHandle` | type | What `mountEq` returns: an `EqHandle` with `emptyElement()`. |
+| `NodesBinding` | type | The binding `mountNodes` takes: `snapshot()`, `setCursor()` and `moveNode()`, and `subscribe()` to hear it change. |
+| `NodesState` | type | What a `NodesBinding`'s `snapshot()` gives to draw: `nodes`, `cursor`, `weights` and `disabled`. |
+| `PadAxisState` | type | One direction of a pad: a value in a range, which may turn by ratio, and how far something else can carry it. |
+| `PadBinding` | type | The binding `mountPad` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. |
+| `PadState` | type | What a `PadBinding`'s `snapshot()` gives to draw: `x`, `y`, `trace` and `disabled`. |
+| `WavetableBinding` | type | The binding `mountWavetable` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. |
+| `WavetableState` | type | What a `WavetableBinding`'s `snapshot()` gives to draw: `frames`, `value`, `min`, `max`, `modulation` and `disabled`. |

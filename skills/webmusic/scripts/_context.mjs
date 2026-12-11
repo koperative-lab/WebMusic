@@ -4,7 +4,9 @@ import path from 'node:path';
 import {sourceContextReference} from './_source-context.mjs';
 
 const defaultBase = 'https://koperative-lab.github.io/WebMusic/';
-const packages = ['@webmusic/kernel', '@webmusic/ui', '@webmusic/score'];
+const packages = ['@webmusic/kernel', '@webmusic/ui', '@webmusic/score', '@webmusic/audio', '@webmusic/bridge'];
+/** The release this skill was written against. */
+const release = '0.4.0';
 const bundles = {index: 'llms.txt', full: 'llms-full.txt', components: 'llms-components.txt', patterns: 'llms-patterns.txt'};
 const maxBytes = 32 * 1024 * 1024;
 
@@ -81,9 +83,9 @@ export async function loadContext(settings) {
 
   const manifest = json(await read('agent-context/manifest.json'), 'Context manifest');
   if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.outputs) || !Array.isArray(manifest.pages)) throw new Error('Unsupported context manifest. Update the skill and context together.');
-  const sourceReference = sourceContextReference(manifest, settings);
+  const sourceReference = sourceContextReference(manifest);
   for (const name of sourceReference ? [] : packages) {
-    if (manifest.release?.packages?.[name] !== '0.1.0') throw new Error(`Unsupported context version for ${name}: ${manifest.release?.packages?.[name] ?? 'missing'}. This skill supports 0.1.0; use matching context and installed package declarations.`);
+    if (manifest.release?.packages?.[name] !== release) throw new Error(`Unsupported context version for ${name}: ${manifest.release?.packages?.[name] ?? 'missing'}. This skill supports ${release}; use matching context and installed package declarations.`);
   }
   const hashes = new Map();
   for (const record of manifest.outputs) {

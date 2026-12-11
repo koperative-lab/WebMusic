@@ -49,7 +49,7 @@ beforeAll(async () => {
   ]);
   manifest = {
     schemaVersion: 1,
-    release: {commit: '3ab5cdf116fda6f3bf364bf5b6ea56dc315942ce', packages: {'@webmusic/kernel': '0.1.0', '@webmusic/ui': '0.1.0', '@webmusic/score': '0.1.0'}},
+    release: {commit: 'fc5b139f0dc129921995ed9d920bc53b41e68879', packages: {'@webmusic/kernel': '0.4.0', '@webmusic/ui': '0.4.0', '@webmusic/score': '0.4.0', '@webmusic/audio': '0.4.0', '@webmusic/bridge': '0.4.0'}},
     catalog: 'agent-context/catalog.json',
     pages: [{route: '/score/element/score-player/', output: docs}],
     outputs: [...files].map(([output, contents]) => ({path: output, sha256: sha256(contents)})),
@@ -214,15 +214,16 @@ it('retains JSON syntax errors behind the context manifest message', async () =>
 });
 
 
-it('uses main source-selection options for Audio/Bridge snapshots without another CLI mode', async () => {
-  const directory = path.join(temporary, 'audio-bridge-source');
+it('reads a source snapshot of the five packages by default, saying which changed since the release', async () => {
+  const directory = path.join(temporary, 'source-snapshot');
   await cp(site, directory, {recursive: true});
   const owners = {'@webmusic/kernel': 'platform/kernel', '@webmusic/ui': 'packages/ui', '@webmusic/score': 'packages/score', '@webmusic/audio': 'packages/audio', '@webmusic/bridge': 'bridges/score-audio'};
-  const packages = Object.fromEntries(Object.keys(owners).map((name) => [name, '0.1.0']));
+  const packages = Object.fromEntries(Object.keys(owners).map((name) => [name, '0.4.0']));
   const fingerprints = Object.entries(owners).map(([name, directory]) => ({name, directory, version: packages[name], sourceSha256: sha256(name), manifestSha256: sha256(packages[name])}));
   const snapshot = {...manifest, sourceSnapshot: {
-    adapter: 'audio-bridge', revision: sha256(json(fingerprints)), packages, fingerprints,
+    adapter: 'source', revision: sha256(json(fingerprints)), packages, fingerprints,
     verification: 'working-tree-source-and-manifest-sha256',
+    releaseComparison: {commit: 'fc5b139f0dc129921995ed9d920bc53b41e68879', packages: {...Object.fromEntries(Object.keys(owners).map((name) => [name, true])), '@webmusic/ui': false}},
   }};
   delete snapshot.release;
   await writeFile(path.join(directory, 'agent-context/manifest.json'), json(snapshot));
@@ -234,14 +235,15 @@ it('uses main source-selection options for Audio/Bridge snapshots without anothe
     const result = await cli(command, args, directory);
     expect(result, command).toMatchObject({code: 0, stderr: ''});
     if (command === 'get_source' || command === 'get_theme') {
-      expect(result.stdout).toContain(`source snapshot ${snapshot.sourceSnapshot.revision}`);
+      expect(result.stdout).toContain(`source snapshot ${snapshot.sourceSnapshot.revision} (changed since the last release: @webmusic/ui`);
       expect(result.stdout).not.toContain('at release');
     }
     if (command === 'list_components') expect(JSON.parse(result.stdout)[0].id).toBe('element/score-player');
   }
   expect((await cli('get_docs', ['index', '--development'], directory)).stderr).toContain('Unknown option');
   vi.stubGlobal('fetch', vi.fn(async (url) => new Response(String(url).endsWith('/manifest.json') ? json(snapshot) : files.get('llms.txt'))));
-  await expect(loadContext({})).rejects.toThrow('explicitly selected');
+  // The published site serves a source snapshot, so the default lookup reads one.
+  expect(await (await loadContext({})).document('index')).toBe(files.get('llms.txt'));
   const remote = await loadContext({'--base-url': 'https://preview.example/'});
   expect(await remote.document('index')).toBe(files.get('llms.txt'));
   snapshot.sourceSnapshot.revision = sha256('wrong revision');
@@ -249,5 +251,5 @@ it('uses main source-selection options for Audio/Bridge snapshots without anothe
   expect((await cli('get_docs', ['index'], directory)).stderr).toContain('fingerprint mismatch');
   delete snapshot.sourceSnapshot.packages['@webmusic/audio'];
   await writeFile(path.join(directory, 'agent-context/manifest.json'), json(snapshot));
-  expect((await cli('get_docs', ['index'], directory)).stderr).toContain('Incomplete Audio/Bridge');
+  expect((await cli('get_docs', ['index'], directory)).stderr).toContain('Incomplete source');
 });

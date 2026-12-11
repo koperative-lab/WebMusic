@@ -200,7 +200,7 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('agent-context/quick-start.md')).toContain('https://docs.example.test/WebMusic/mxl/Arabesque%20No.1.mxl');
     expect(pages.files.has('agent-context/uikit/catalog.md')).toBe(false);
     expect(pages.files.get('agent-context/uikit/values.md')).toContain('[Interactive example on the documentation page]');
-    expect(pages.files.get('agent-context/uikit/api.md')).toContain('`@webmusic/ui/transport`');
+    expect(pages.files.get('agent-context/uikit/api.md')).toContain('`@webmusic/ui/status`');
     expect(pages.files.get('agent-context/score/api/play.md')).toContain('renderScoreToBuffer');
     for (const tag of ['audio-meter', 'audio-level', 'audio-spectrum', 'audio-oscilloscope', 'audio-transient']) {
       const page = pages.files.get(`agent-context/audio/element/analyze/${tag}.md`);
@@ -229,7 +229,7 @@ describe('agent context release and output contracts', () => {
       return [name, manifest.version];
     })));
     expect(pages.manifest.sourceSnapshot.packages).toEqual(sourceVersions);
-    expect(pages.manifest.sourceSnapshot.adapter).toBe('audio-bridge');
+    expect(pages.manifest.sourceSnapshot.adapter).toBe('source');
     expect(pages.manifest.mode).toBeUndefined();
     expect(pages.manifest.release).toBeUndefined();
     expect(pages.manifest.sourceSnapshot.revision).toMatch(/^[a-f0-9]{64}$/);
@@ -365,7 +365,9 @@ describe('agent context release and output contracts', () => {
       source: ['agent-context/source/packages/audio/src/analyze/element/audio-meter.ts.txt'],
     });
     expect(catalog.components.find(({id}) => id === 'element/score-rack-part').styles).toEqual([]);
-    expect(catalog.components.find(({id}) => id === 'ui/transport')).toMatchObject({docs: ['agent-context/uikit/api.md'], styles: expect.arrayContaining(['agent-context/uikit/theming.md'])});
+    expect(catalog.components.find(({id}) => id === 'ui/status')).toMatchObject({docs: ['agent-context/uikit/api.md'], styles: expect.arrayContaining(['agent-context/uikit/theming.md'])});
+    // Kernel's Headless classes are catalogued with their owning module (DEC-174).
+    expect(catalog.components.find(({id}) => id === 'headless/kernel/session-transport')).toMatchObject({kind: 'headless', docs: ['agent-context/kernel/headless/session-transport.md'], source: ['agent-context/source/platform/kernel/src/session.ts.txt']});
     expect(catalog.components.find(({id}) => id === 'ui/controls').docs).toEqual(['agent-context/uikit/values.md']);
     for (const output of manifest.outputs) expect(digest(files.get(output.path))).toBe(output.sha256);
     expect(() => assertPublicRuntimeSource('.dev/STATUS.md', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);

@@ -9,6 +9,7 @@ const eqPart = partTokens('eq');
 // Domain-neutral graphic equalizer presenter. It owns only DOM and interaction;
 // the binding owns filters, response calculation and audio-resource lifetime.
 
+/** One band of an EQ: its `frequency` in hertz, `gain` in decibels and `q`, and whether it is `disabled`. */
 export interface EqBandState {
   frequency: number;
   gain?: number;
@@ -16,6 +17,7 @@ export interface EqBandState {
   disabled?: boolean;
 }
 
+/** One point of an EQ's drawn response: `x` from 0 to 1 across the frequency axis and the `gain` there in decibels. */
 export interface EqResponsePoint {
   /** Normalized logarithmic frequency position. */
   x: number;
@@ -23,6 +25,7 @@ export interface EqResponsePoint {
   gain: number;
 }
 
+/** What an `EqBinding`'s `snapshot()` gives to draw: `bands`, `response`, `ready` and `disabled`. */
 export interface EqState {
   bands: EqBandState[];
   response?: EqResponsePoint[];
@@ -40,6 +43,7 @@ export interface EqBinding {
   subscribe?(notify: () => void): () => void;
 }
 
+/** Class names of your own for each node an EQ draws, by part, added beside its own. */
 export interface EqClassNames {
   root?: string;
   svg?: string;
@@ -54,8 +58,10 @@ export interface EqClassNames {
   input?: string;
 }
 
+/** Part names of your own for each node an EQ draws, by part, added to its `part` attribute beside the names its style contract declares. */
 export type EqParts = EqClassNames;
 
+/** Options of `mountEq`: `label`, `emptyLabel`, `classNames`, `parts`, `formatFrequency()`, `onError()` and `stylesheet`. */
 export interface EqOptions {
   label?: string;
   emptyLabel?: string;
@@ -67,6 +73,7 @@ export interface EqOptions {
   stylesheet?: boolean;
 }
 
+/** What a mounted EQ gives back: its `element` and `svg`, `update()` and `destroy()`. */
 export interface EqHandle {
   element: HTMLElement;
   svg: SVGSVGElement;
@@ -74,6 +81,7 @@ export interface EqHandle {
   destroy(): void;
 }
 
+/** What `mountEq` returns: an `EqHandle` with `emptyElement()`. */
 export interface MountedEqHandle extends EqHandle {
   /**
    * The presenter-owned empty-state node. Callers that replace its content go
@@ -93,6 +101,7 @@ const MAX_GAIN = 18;
 /** Hairline: grid, divider and the plot edge share the control line colour. */
 const lineFallback = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
+/** The stylesheet of the eq entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const eqStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 .wui-eq,
 .wui-eq * { box-sizing: border-box; }

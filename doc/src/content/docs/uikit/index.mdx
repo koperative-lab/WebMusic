@@ -80,13 +80,14 @@ each one. [Theming](/uikit/theming/) sets the shared roles every object
 reads, and [Styling and skins](/uikit/styling/) reaches one part of one
 object, or draws a control with your own pictures.
 
-The package still exports eighteen component-level entries, such as
-`/transport`, `/mixer` and `/recorder`. They are deprecated: the
-[`@webmusic/ui` reference](/uikit/api/#component-level-entries) lists each
-with the objects that replace it. `/status` and `/stage` are not among them:
-they are the [status part](/uikit/api/#the-status-part) and the
+Besides its objects, the package exports the
+[status part](/uikit/api/#the-status-part) and the
 [stage](/uikit/api/#the-stage) every object and component builds on (DEC-126,
-DEC-127).
+DEC-127). Each family page ends with the API Reference of its entries, and
+the [`@webmusic/ui` page](/uikit/api/#api-reference) with that of the shared
+entries and of what only the root exports. The eighteen component-level
+entries `0.4.0` published, such as `/transport`, `/mixer` and `/recorder`,
+are removed in `0.5.0` (DEC-176).
 
 ## Choose an integration
 
