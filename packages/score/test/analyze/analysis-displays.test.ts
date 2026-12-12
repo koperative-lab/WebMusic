@@ -19,7 +19,7 @@ import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
 import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/render/rhythm-displays';
 import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/render/scale-displays';
 import type {DisplayState} from '../../src/analyze/render/types';
-import {figureAndReading, label, musical} from '../../src/analyze/render/draw';
+import {figureAndReading, label, musical, shade} from '../../src/analyze/render/draw';
 
 defineAllScoreAnalyzeElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -444,6 +444,12 @@ describe('what each display paints', () => {
     display.paint(frame, state(score, 5.5));
     expect(texts).toEqual(expect.arrayContaining(['1/4', '1', '4', '1 beat', 'AT BEAT + 0']));
     expect(display.describe(state(score, 5.5))).toBe('latest attack at beat + 0, next after 1 beat');
+  });
+
+  it('shades a neutral at 8% in either theme, and a hue more so it reads as one (DEC-182)', () => {
+    expect(shade(defaultPalette('mono'))).toBe('rgba(17, 17, 17, 0.080)');
+    expect(shade(defaultPalette('color'))).toBe('rgba(17, 17, 17, 0.080)');
+    expect(shade(defaultPalette('color'), [40, 120, 200])).toBe('rgba(40, 120, 200, 0.200)');
   });
 
   it('sets accidentals as music does, and leaves out text that will not fit rather than squeeze it', () => {

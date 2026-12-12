@@ -2,7 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
-import {hiddenDividers} from '../../../../test-support/style-contract';
+import {hiddenDividers, readsItsOwnSetting} from '../../../../test-support/style-contract';
 import {FakeAudioContext} from '../../../../test-support/web-audio';
 import {defineAudioMicrophoneElement, type AudioMicrophoneElement} from '../../src/play/element';
 import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element';
@@ -57,6 +57,14 @@ describe('<audio-microphone> is composed of the UI Kit\'s objects (DEC-110, DEC-
     const css = [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
     expect(hiddenDividers(css)).toEqual([]);
     expect(css).toMatch(/:where\(\.wam-strip__meter\)\{[^}]*border-inline-start:var\(--wm-line-width,1px\) solid var\(--wm-border,/);
+    element.remove();
+  });
+
+  it('keeps the toggle\'s glyph apart from its face while it is on', () => {
+    const element = mount();
+    const css = [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
+    expect(css).toContain('.wam-strip__toggle > [data-on="true"]){--wm-control-background:var(--wam-strip-ink)');
+    expect(readsItsOwnSetting(css)).toEqual([]);
     element.remove();
   });
 });

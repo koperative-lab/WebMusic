@@ -81,7 +81,9 @@ say what a host upgrading from `0.4.0` has to know.
   before the current one in `<score-chord type="name">` were drawn on each
   other; the playhead of `<score-scale type="keyscape">` crossed the key's
   name; the interval names of `<score-interval type="contour">` stood on its
-  lines. **Changed:** grids are dots; every playhead is a hairline with a
+  lines; the glyph of `<audio-microphone>`'s and `<score-metronome>`'s toggle
+  was drawn in the colour of its face while it was on. **Changed:** grids are
+  dots; every playhead is a hairline with a
   square at its top; the peak and loudness meters are ladders of rungs; notes
   in `<score-grid>` are square; a seek bar, a volume, a mixer's and a rack's
   faders and the parameter dials are the kit's slim slider and dial, with

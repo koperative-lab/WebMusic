@@ -195,3 +195,23 @@ export function hiddenDividers(css: string): string[] {
   }
   return hidden;
 }
+
+/**
+ * Every custom property a rule gives the value of another one that the same
+ * rule sets: `--a:var(--b);--b:…` reads the new `--b`, not the one inherited.
+ * A toggle that took the ink for its face and, in the same rule, handed its
+ * glyph the colour on ink drew both alike, and its glyph was gone while it was
+ * on. Answers `selector: --a reads --b` for each, so an empty list is the pass.
+ */
+export function readsItsOwnSetting(css: string): string[] {
+  const found: string[] = [];
+  for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const declarations = [...body!.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)].map(([, name, value]) => ({name: name!, value: value!}));
+    const set = new Set(declarations.map(({name}) => name));
+    for (const {name, value} of declarations) {
+      const first = /^var\((--[\w-]+)/.exec(value.trim())?.[1];
+      if (first && first !== name && set.has(first)) found.push(`${selector!.trim()}: ${name} reads ${first}`);
+    }
+  }
+  return found;
+}

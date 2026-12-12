@@ -39,13 +39,15 @@ const MICROPHONE_STYLE = [
   ':where(.wam-strip){display:flex;align-items:stretch;box-sizing:border-box;min-width:0;min-height:var(--wm-control-size,2rem);' +
     'border:var(--wm-component-border,var(--wm-line-width,1px) solid var(--wm-border,light-dark(#d8d8d8,#333)));' +
     'border-radius:var(--wm-component-radius,0);background:var(--wm-component-background,var(--wm-surface,light-dark(#fff,#111)));' +
+    // Read here, before a place hands the shared roles over to the object in it.
+    '--wam-strip-ink:var(--wm-foreground,light-dark(#111,#eee));' +
     'color:var(--wm-foreground,light-dark(#111,#eee));font-family:var(--wm-font-mono,ui-monospace,monospace);font-size:.75rem}',
   // Each place is one control tall, so the frame grows round the controls rather than squeezing them.
   ':where(.wam-strip > *){display:flex;box-sizing:border-box;min-width:0;min-height:var(--wm-control-size,2rem)}',
   ':where(.wam-strip__toggle){flex:none;width:var(--wm-control-size,2rem);' +
     '--wm-control-background:transparent;--wm-control-border:transparent;--wm-foreground:var(--wm-foreground-muted,light-dark(#777,#aaa))}',
-  ':where(.wam-strip__toggle > [data-on="true"]){--wm-control-background:var(--wm-foreground,light-dark(#111,#eee));' +
-    '--wm-surface-muted:var(--wm-foreground,light-dark(#111,#eee));--wm-foreground:var(--wm-accent-foreground,light-dark(#fff,#111))}',
+  ':where(.wam-strip__toggle > [data-on="true"]){--wm-control-background:var(--wam-strip-ink);' +
+    '--wm-surface-muted:var(--wam-strip-ink);--wm-foreground:var(--wm-accent-foreground,light-dark(#fff,#111))}',
   ':where(.wam-strip__meter){flex:1 1 auto;align-items:center;gap:.5rem;padding:0 .5rem;' +
     'border-inline-start:var(--wm-line-width,1px) solid var(--wm-border,light-dark(#d8d8d8,#333))}',
   ':where(.wam-strip__level){flex:1 1 auto;display:flex;align-items:center;min-width:2rem;--wm-level-thickness:.375rem;' +

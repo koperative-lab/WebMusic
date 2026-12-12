@@ -4,7 +4,7 @@ import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext,
 import type {MusicalTempo} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
-import {hiddenDividers} from '../../../../test-support/style-contract';
+import {hiddenDividers, readsItsOwnSetting} from '../../../../test-support/style-contract';
 import {FakeAudioContext} from '../../../../test-support/web-audio';
 import {defineScoreMetronomeElement, type ScoreMetronomeElement, type ScoreMetronomeBeatDetail} from '../../src/play/element';
 
@@ -57,6 +57,14 @@ describe('<score-metronome> strip', () => {
     for (const place of ['.wsm-strip__beats', '.wsm-strip__tempo', '.wsm-strip__tap']) {
       expect(css, place).toMatch(new RegExp(`:where\\([^)]*\\${place}[^)]*\\)\\{border-inline-start:`));
     }
+    element.remove();
+  });
+
+  it('keeps the toggle\'s glyph apart from its face while it is on', () => {
+    const element = mount();
+    const css = [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
+    expect(css).toContain('.wsm-strip__toggle > [data-on="true"]){--wm-control-background:var(--wsm-strip-ink)');
+    expect(readsItsOwnSetting(css)).toEqual([]);
     element.remove();
   });
 });

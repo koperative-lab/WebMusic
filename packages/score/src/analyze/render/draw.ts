@@ -209,9 +209,9 @@ export function grid(context: Context, lines: readonly PlotLine[], palette: Anal
   drawPlotGrid(context, lines, rgba(color));
 }
 
-/** The faint shade under a line or inside a shape: 8% of a colour in `mono`, more in `color`, where a hue has to read. */
+/** The faint shade under a line or inside a shape: 8% of a neutral, and more of a hue, which has to read as one. */
 export function shade(palette: AnalysisPalette, color: RGB = palette.foreground): string {
-  return rgba(color, palette.theme === 'color' ? 0.2 : 0.08);
+  return rgba(color, palette.theme === 'color' && Math.max(...color) - Math.min(...color) > 24 ? 0.2 : 0.08);
 }
 
 /**

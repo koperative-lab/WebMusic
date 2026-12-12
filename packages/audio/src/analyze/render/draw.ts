@@ -35,8 +35,9 @@ export function insetOf(height: number): number {
 
 export const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
 
-/** How faint the shade under a line is: the kit's 8%, and more in `color`, where a hue has to read. */
-export const shadeOf = (palette: AudioMeterPalette, color: RGB): string => css(color, palette.theme === 'color' ? 0.2 : 0.08);
+/** The faint shade under a line: the kit's 8% of a neutral, and more of a hue, which has to read as one. */
+export const shadeOf = (palette: AudioMeterPalette, color: RGB): string =>
+  css(color, palette.theme === 'color' && Math.max(...color) - Math.min(...color) > 24 ? 0.2 : 0.08);
 
 /** A level in dB with one decimal, or a dash. */
 export function formatDb(decibels: number | undefined): string {
