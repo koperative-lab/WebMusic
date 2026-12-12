@@ -237,7 +237,7 @@ export function mountAudioRecorderStrip(
       }, {...common, fill: false, label: `Download ${format.label}`, glyph: 'download', text: exportReadout(format)}));
     }
     level = mountLevel(meterHost, {read: () => ({channels: [{level: state.level ?? 0}]})},
-      {orientation: 'horizontal', fill: true, animate: false, label: 'Input level', onError: report});
+      {orientation: 'horizontal', fill: true, animate: false, surface: 'none', label: 'Input level', onError: report});
     let feedbackState: StatusState = {kind: 'ready'};
     feedback = mountStatus(status, {snapshot: () => feedbackState}, {
       stylesheet: false, classNames: {root: 'wui-status--embedded'}, parts: {root: 'status', message: 'status-message', indicator: 'status-indicator'}, onError: report,

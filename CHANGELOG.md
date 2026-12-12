@@ -67,6 +67,15 @@ say what a host upgrading from `0.4.0` has to know.
   `timeline-line`, and `--wm-harmony-chip-width`. **Removed:**
   `WheelState.centre` with its parts — the wheel draws no words, and
   `needle.label` is announced instead — and `--wm-timeline-grid-size`.
+- The UI Kit's signal objects draw as the drawn controls do (DEC-181).
+  **Fixed:** a spectroscope keeps the height of a peak narrower than a pixel,
+  and draws a smooth curve where its bins are far apart. **Changed:** a level
+  is a ladder of rungs; a trace shades the wave to its centre over a
+  graticule; a history's columns are a shade with a line, fainter with age,
+  muted under the threshold and filled when marked; a cursor has a square
+  where it meets the drawing; each has one hairline frame. **Added:**
+  `SignalOptions.surface`, and the tokens `--wm-level-rung`,
+  `--wm-level-rung-gap`, `--wm-trace-fill` and `--wm-history-fill`.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard

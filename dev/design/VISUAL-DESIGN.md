@@ -151,6 +151,19 @@ What shows where the music is draws in the same language (DEC-180):
 - A text that changes never sets the size of what holds it: the blocks share
   the width evenly and a longer text is cut short.
 
+## Signals
+
+What an audio signal is doing draws in the same language (DEC-181), inside
+one hairline frame on the surface colour:
+
+| Object | Drawing |
+| --- | --- |
+| Level | A ladder of 2px rungs, faint until the level reaches them; a held peak is a rung of its own while it stands clear |
+| Trace | The wave as one ink line, with a shade between it and a solid centre rule, over a dotted graticule |
+| Spectroscope | One ink line over a shade, dots at each decade and at the quarters; every peak at its height, however narrow; a peak hold is a muted hairline behind it |
+| History | A column for each value: a shade with a line at its top, fainter the older it is, muted under the threshold, filled when it is marked; a square on the newest |
+| Cursor | A dotted line with a 5px square where it meets the drawing |
+
 ## Drawn controls
 
 A control that is set by dragging a picture — a curve, a pad, nodes, a

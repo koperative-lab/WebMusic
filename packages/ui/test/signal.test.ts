@@ -19,7 +19,7 @@ function recordingCanvas(width = 100, height = 50) {
     setTransform: record('setTransform'), clearRect: record('clearRect'), beginPath: record('beginPath'),
     moveTo: record('moveTo'), lineTo: record('lineTo'), stroke: record('stroke'), fill: record('fill'),
     closePath: record('closePath'), fillRect: record('fillRect'), setLineDash: (dash: number[]) => calls.push(['setLineDash', ...dash]),
-    lineWidth: 0, strokeStyle: '', fillStyle: '', lineJoin: '',
+    lineWidth: 0, strokeStyle: '', fillStyle: '', lineJoin: '', globalAlpha: 1,
   };
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
   vi.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(width);
@@ -48,6 +48,23 @@ describe('level (DEC-114)', () => {
     expect(root.getAttribute('aria-valuetext')).toBe('100%');
     handle.destroy();
     expect(root.isConnected).toBe(false);
+  });
+
+  it('is a ladder of rungs in a frame of its own, and shows a held peak only while it stands clear of the level (DEC-181)', () => {
+    let channel = {level: .5, peak: .505};
+    const handle = mountLevel(host(), {read: () => ({channels: [channel]})}, {animate: false});
+    const peak = handle.element.querySelector<HTMLElement>('[part="level-peak"]')!;
+    // On the top rung the peak would only thicken it.
+    expect(peak.hidden).toBe(true);
+    channel = {level: .4, peak: .5};
+    handle.redraw();
+    expect(peak.hidden).toBe(false);
+    expect(handle.element.dataset.surface).toBe('default');
+    handle.destroy();
+    expect(mountLevel(host(), {read: () => ({channels: []})}, {animate: false, surface: 'none'}).element.dataset.surface).toBe('none');
+    // The lit rungs and the unlit ones are one ladder from one end, so they line up.
+    for (const token of ['--wm-level-track', '--wm-level-fill'])
+      expect(signalStyle).toContain(`repeating-linear-gradient(var(--wui-level-axis, to top), var(${token}`);
   });
 
   it('runs across in a horizontal meter', () => {
@@ -101,8 +118,11 @@ describe('trace (DEC-114)', () => {
     expect(handle.element.getAttribute('role')).toBe('img');
     expect(handle.element.getAttribute('aria-label')).toBe('Waveform');
     const lines = canvas.calls.filter((call) => call[0] === 'lineTo');
-    // The rule, then four segments joining five samples.
-    expect(lines).toHaveLength(1 + 4);
+    // The centre rule; a graticule of two rows and three columns; the shade between the wave and the centre, four
+    // segments and back along the centre; then four segments joining five samples.
+    expect(lines).toHaveLength(1 + 5 + (4 + 2) + 4);
+    expect(canvas.count('fill')).toBe(1);
+    expect(lines.slice(6, 12).slice(-2)).toEqual([['lineTo', 100, 25], ['lineTo', 0, 25]]);
     expect(lines.at(-1)![1]).toBe(100);
     handle.destroy();
   });
@@ -110,7 +130,7 @@ describe('trace (DEC-114)', () => {
   it('draws a dense window column by column, from its lowest to its highest sample', () => {
     const canvas = recordingCanvas(10, 20);
     const samples = Array.from({length: 1000}, (_, index) => (index % 2 ? 1 : -1));
-    const handle = mountTrace(host(), {read: () => ({samples})}, {animate: false});
+    const handle = mountTrace(host(), {read: () => ({samples})}, {animate: false, divisions: 0});
     // The rule, then one path: a move to the first column and two points for each.
     expect(canvas.count('moveTo')).toBe(1 + 1);
     expect(canvas.count('lineTo')).toBe(1 + 10 * 2 - 1);
@@ -135,11 +155,40 @@ describe('spectroscope (DEC-114)', () => {
     const canvas = recordingCanvas(300, 60);
     const magnitudes = new Float32Array(1024);
     const handle = mountSpectroscope(host(), {read: () => ({magnitudes, sampleRate: 48000})}, {animate: false});
-    // 100 Hz, 1 kHz and 10 kHz between 20 Hz and 20 kHz.
-    expect(canvas.count('stroke')).toBe(3 + 1);
+    // 100 Hz, 1 kHz and 10 kHz between 20 Hz and 20 kHz, and the quarters of the height, in one path of dots; then the line.
+    expect(canvas.count('stroke')).toBe(1 + 1);
+    const grid = canvas.calls.slice(0, canvas.calls.findIndex((call) => call[0] === 'stroke')).filter((call) => call[0] === 'moveTo');
+    expect(grid).toHaveLength(3 + 3);
+    expect(grid.slice(3).map((call) => call[1])).toEqual([70.5, 170.5, 270.5]);
     expect(canvas.count('fill')).toBe(1);
     expect(handle.element.getAttribute('aria-label')).toBe('Spectrum');
     handle.destroy();
+  });
+
+  it('keeps the height of a peak narrower than a pixel, and never draws past the values it joins (DEC-181)', () => {
+    const heights = (magnitudes: Float32Array, options: {minFrequency: number; maxFrequency: number}) => {
+      const canvas = recordingCanvas(100, 60);
+      const handle = mountSpectroscope(host(), {read: () => ({magnitudes, sampleRate: 48000})}, {animate: false, ...options});
+      const line = canvas.calls.slice(canvas.calls.map((call) => call[0]).lastIndexOf('beginPath')).filter((call) => call[0] === 'lineTo' || call[0] === 'moveTo');
+      handle.destroy();
+      vi.restoreAllMocks();
+      // The line keeps two pixels from the edges: back to 0…1.
+      return line.map((call) => (58 - call[2]!) / 56);
+    };
+    // Some twenty bins to a pixel at 10 kHz: wherever the lone bin falls in its pixel, it is drawn whole.
+    for (const bin of [700, 701, 703, 707, 711]) {
+      const magnitudes = new Float32Array(2049);
+      magnitudes[bin] = 1;
+      expect(Math.max(...heights(magnitudes, {minFrequency: 20, maxFrequency: 20000})), `bin ${bin}`).toBeCloseTo(1, 6);
+    }
+    // Some fifty pixels to a bin: a curve runs through the values and stays between them.
+    const few = new Float32Array(2049).fill(.2);
+    few[5] = .8;
+    const drawn = heights(few, {minFrequency: 40, maxFrequency: 90});
+    expect(Math.max(...drawn)).toBeLessThanOrEqual(.8 + 1e-6);
+    expect(Math.min(...drawn)).toBeGreaterThanOrEqual(.2 - 1e-6);
+    const rising = drawn.slice(0, drawn.indexOf(Math.max(...drawn)));
+    expect(rising.every((value, index) => index === 0 || value >= rising[index - 1]! - 1e-9)).toBe(true);
   });
 
   it('places a frequency by its ratio on a log axis, and by its hertz on a linear one', () => {
@@ -167,10 +216,26 @@ describe('history (DEC-114)', () => {
     const canvas = recordingCanvas(40, 20);
     const handle = mountHistory(host(), {read: () => ({values: [0, .5, 1, .25], threshold: .5})}, {animate: false});
     const bars = canvas.calls.filter((call) => call[0] === 'fillRect');
-    expect(bars).toHaveLength(3);
-    expect(bars.at(-1)![1]).toBe(30);
-    expect(bars[1]).toEqual(['fillRect', 20, 0, 9, 20]);
-    expect(canvas.calls.find((call) => call[0] === 'setLineDash')).toEqual(['setLineDash', 4, 3]);
+    // A shade and a line at its top for each of three values, and the square at the newest, whole inside the plot.
+    expect(bars).toEqual([
+      ['fillRect', 10, 10, 8, 10], ['fillRect', 10, 10, 8, 2],
+      ['fillRect', 20, 0, 8, 20], ['fillRect', 20, 0, 8, 2],
+      ['fillRect', 30, 15, 8, 5], ['fillRect', 30, 15, 8, 2], ['fillRect', 31.5, 13.5, 5, 5],
+    ]);
+    expect(canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1)).toEqual([['setLineDash', 1, 4], ['setLineDash', 4, 3]]);
+    handle.destroy();
+  });
+
+  it('draws what is under the threshold muted, and older columns fainter (DEC-181)', () => {
+    const canvas = recordingCanvas(40, 20);
+    const context = HTMLCanvasElement.prototype.getContext.call(document.createElement('canvas'), '2d') as unknown as {fillRect: unknown; fillStyle: string; globalAlpha: number};
+    const lines: [string, number][] = [];
+    context.fillRect = (_x: number, _y: number, _width: number, height: number) => { if (height === 2) lines.push([context.fillStyle, context.globalAlpha]); };
+    const handle = mountHistory(host(), {read: () => ({values: [.9, .2, .2, .9], threshold: .5})}, {animate: false});
+    expect(lines.map(([paint]) => paint)).toEqual(['#111', '#777', '#777', '#111']);
+    expect(lines.map(([, alpha]) => alpha)).toEqual([...lines.map(([, alpha]) => alpha)].sort((a, b) => a - b));
+    expect(lines.at(-1)![1]).toBe(1);
+    expect(canvas.count('stroke')).toBeGreaterThan(0);
     handle.destroy();
   });
 });
@@ -189,9 +254,11 @@ describe('cursors, levels, held lines, peaks and marks (DEC-119)', () => {
     expect(root.tabIndex).toBe(0);
     expect(root.getAttribute('aria-valuenow')).toBe('25');
     expect(root.getAttribute('aria-valuetext')).toBe('0.25 of the window');
-    // The dashed level, then the dashed cursor a quarter of the way across.
+    // The dotted grid, the dashed level, then the dotted cursor a quarter of the way across, its square on the wave.
     const dashes = canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1);
-    expect(dashes).toEqual([['setLineDash', 4, 3], ['setLineDash', 3, 3]]);
+    expect(dashes).toEqual([['setLineDash', 1, 4], ['setLineDash', 4, 3], ['setLineDash', 1, 3]]);
+    // Half way up the first of two segments: from the middle, 25, to the top of the reach, 2.
+    expect(canvas.calls.find((call) => call[0] === 'fillRect')).toEqual(['fillRect', 23, 13.5 - 2.5, 5, 5]);
     expect(canvas.calls.filter((call) => call[0] === 'moveTo').at(-1)).toEqual(['moveTo', 25.5, 0]);
     key(root, 'ArrowRight');
     expect(setCursor).toHaveBeenLastCalledWith(.26);
@@ -214,12 +281,14 @@ describe('cursors, levels, held lines, peaks and marks (DEC-119)', () => {
     const handle = mountTrace(host(), {read: () => ({samples: [0, 0]})}, {animate: false, divisions: 4});
     expect(handle.element.getAttribute('role')).toBe('img');
     expect(handle.element.tabIndex).toBe(-1);
-    // The centre rule, two more rows and three columns, then the trace.
-    expect(canvas.count('stroke')).toBe(1 + 2 + 3 + 1);
+    // The centre rule; two more rows and three columns in sparse dots; then the trace.
+    expect(canvas.count('stroke')).toBe(1 + 1 + 1);
+    expect(canvas.calls.filter((call) => call[0] === 'setLineDash')).toEqual([['setLineDash', 1, 4], ['setLineDash']]);
+    expect(canvas.count('moveTo')).toBe(1 + (2 + 3) + 1 + 1);
     handle.destroy();
   });
 
-  it('moves a spectroscope cursor along its log axis in hertz, and draws held magnitudes dashed', () => {
+  it('moves a spectroscope cursor along its log axis in hertz, and draws held magnitudes behind the line', () => {
     const canvas = recordingCanvas(300, 60);
     const magnitudes = new Float32Array(1024);
     const setCursor = vi.fn();
@@ -227,7 +296,9 @@ describe('cursors, levels, held lines, peaks and marks (DEC-119)', () => {
     const root = handle.element;
     // 1 kHz is half way along 100 Hz…10 kHz.
     expect(root.getAttribute('aria-valuenow')).toBe('50');
-    expect(canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1)).toEqual([['setLineDash', 4, 3], ['setLineDash', 3, 3]]);
+    expect(canvas.calls.filter((call) => call[0] === 'setLineDash' && call.length > 1)).toEqual([['setLineDash', 1, 4], ['setLineDash', 1, 3]]);
+    // The grid, the held line, the spectrum and the cursor.
+    expect(canvas.count('stroke')).toBe(4);
     key(root, 'Home');
     expect(setCursor).toHaveBeenLastCalledWith(100);
     key(root, 'End');
@@ -239,8 +310,11 @@ describe('cursors, levels, held lines, peaks and marks (DEC-119)', () => {
     const canvas = recordingCanvas(40, 20);
     const handle = mountHistory(host(), {read: () => ({values: [.5, .5], peaks: [1, .75], marks: [false, true]})}, {animate: false});
     const rects = canvas.calls.filter((call) => call[0] === 'fillRect');
-    // A column and its peak tick, twice; a tick is two pixels high at the peak.
-    expect(rects).toEqual([['fillRect', 0, 10, 19, 10], ['fillRect', 0, 0, 19, 2], ['fillRect', 20, 10, 19, 10], ['fillRect', 20, 5, 19, 2]]);
+    // A shade, its line and a hairline at its peak; then a marked column, filled, its peak and the newest one's square.
+    expect(rects).toEqual([
+      ['fillRect', 0, 10, 18, 10], ['fillRect', 0, 10, 18, 2], ['fillRect', 0, 0, 18, 1],
+      ['fillRect', 20, 10, 18, 10], ['fillRect', 20, 5, 18, 1], ['fillRect', 26.5, 8.5, 5, 5],
+    ]);
     handle.destroy();
   });
 });

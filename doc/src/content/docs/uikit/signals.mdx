@@ -26,6 +26,11 @@ that plays no sound. The levels and the history are measured from its
 samples; the spectrum is the package's own `computeSpectrogram` from
 `@webmusic/audio/analyze`, computed once.
 
+They draw as the [drawn controls](/uikit/drawn/) do (DEC-181): one ink line
+over a faint shade, on sparse dots in the line colour, inside one hairline
+frame; what is now, or under a cursor, is a small square. A host that frames
+the object itself passes `surface: 'none'`.
+
 ## Import
 
 ```ts
@@ -62,8 +67,10 @@ one drawing.
 
 ## Level
 
-`mountLevel` draws one bar for each channel, filled to its `level`, with a
-line at its held `peak` where the channel has one. Both are on 0…1 on the
+`mountLevel` draws one bar for each channel, a ladder of thin rungs lit up to
+its `level`, with a line at its held `peak` while that stands clear of the
+level. `--wm-level-rung` and `--wm-level-rung-gap` (`2px` each) set the
+ladder; a gap of `0px` makes the bar solid. Both are on 0…1 on the
 caller's scale: map decibels to it yourself, so a meter of −60 to 0 dB and
 one of −20 to +3 dB are the same object. `orientation: 'vertical'`, the
 default, stands the channels side by side and fills them upward;
@@ -74,40 +81,47 @@ changed, so a silent channel writes nothing frame after frame. It is a
 ## Trace
 
 `mountTrace` draws `samples` on −1…1 across its width, round a centre rule,
-oldest first. Where there are more samples than pixels, each column is drawn
-from its lowest to its highest sample, so a dense window keeps its envelope.
+oldest first, with a shade between the wave and the centre. Where there are
+more than eight samples to a pixel, each column is drawn from its lowest to
+its highest sample, so a dense window keeps its envelope.
 Nothing to read draws a flat line. Aligning the window — to a rising zero
 crossing, as the canvas does, or to a trigger — is the caller's, which keeps
 the trace a picture of whatever window it is handed. A frame's `level`, on
 −1…1, is drawn as a dashed line across it, such as a trigger level, and
-`divisions` rules the trace into that many columns and rows, as a scope's
-graticule (DEC-119).
+`divisions` divides the trace into that many columns and rows with dotted
+lines, as a scope's graticule (DEC-119): 4 by default, and `0` leaves the
+centre rule alone.
 
 ## Spectroscope
 
 `mountSpectroscope` draws `magnitudes` on 0…1, one per bin evenly spaced from
 0 Hz to half the `sampleRate`, as a line over the area under it. The axis
 runs from `minFrequency` to `maxFrequency` (20 Hz and 20 kHz), logarithmic by
-default so each octave has the same width, or `scale: 'linear'`; a rule marks
-each power of ten hertz. Between two bins the magnitude is interpolated. A
-frame's `held` magnitudes, on the same bins, are drawn as a dashed line: a
-peak hold the caller keeps (DEC-119).
+default so each octave has the same width, or `scale: 'linear'`; a dotted
+line marks each power of ten hertz, and the quarters of the height. Where
+several bins fall on one pixel the highest is drawn, so a narrow peak keeps
+its height; where one bin spans many pixels, a smooth curve runs through the
+bins and never past them (DEC-181). A frame's `held` magnitudes, on the same
+bins, are drawn as a hairline behind the spectrum: a peak hold the caller
+keeps (DEC-119).
 
 ## History
 
 `mountHistory` draws `values` on 0…1, oldest first, as a column each with the
 newest at the right, and a dashed line at `threshold` where the frame has
-one — a gate, or the strength an onset must pass. The caller keeps the
+one — a gate, or the strength an onset must pass. A column is a shade with a
+line at its value (DEC-181): fainter the older it is, muted while it is under
+the threshold, and a small square on the newest. The caller keeps the
 values: a level per block, a transient's strength per hit. A frame's `peaks`
-draw a short line across each column at its peak, such as a sample peak over
-an RMS level, and its `marks` draw the columns they flag in the mark ink,
+draw a hairline across each column at its peak, such as a sample peak over
+an RMS level, and its `marks` fill the columns they flag with the mark ink,
 such as the frames that were hits (DEC-119).
 
 ## Cursor
 
 A trace and a spectroscope can carry a cursor (DEC-119). A frame's `cursor`
-is drawn as a dashed line: across the trace as a fraction of its width,
-`0…1`, and on the spectroscope in hertz. When the binding has `setCursor`,
+is drawn as a dotted line with a small square where it meets the drawing: on
+the trace as a fraction of its width, `0…1`, and on the spectroscope in hertz. When the binding has `setCursor`,
 the object is a slider over its drawing: a press or a drag puts the cursor
 under the pointer, the arrow keys move it by a hundredth of the width, Page
 Up and Down by a tenth, and Home and End to either end. It sends the new
@@ -126,7 +140,7 @@ open `ShadowRoot`, and returns a `SignalHandle`: `element`, `redraw()` and
 | Mount | `read()` returns | Options of its own |
 | --- | --- | --- |
 | `mountLevel` | `LevelState`: `channels`, each a `LevelChannel` — `level`, `peak?` | `orientation` (`'vertical'`) |
-| `mountTrace` | `TraceFrame \| undefined`: `samples`, `level?`, `cursor?`, `cursorText?` | `divisions` (none) |
+| `mountTrace` | `TraceFrame \| undefined`: `samples`, `level?`, `cursor?`, `cursorText?` | `divisions` (4) |
 | `mountSpectroscope` | `SpectroscopeFrame \| undefined`: `magnitudes`, `sampleRate`, `held?`, `cursor?` (Hz), `cursorText?` | `minFrequency` (20), `maxFrequency` (20000), `scale` (`'log'`) |
 | `mountHistory` | `HistoryFrame \| undefined`: `values`, `threshold?`, `peaks?`, `marks?` | — |
 
@@ -144,6 +158,7 @@ Values out of range are clamped; a value that is not a finite number is 0.
 | `className`, `part` | — | Extra class and part token on the root. |
 | `animate` | `true` | Pull `read()` once per animation frame; `false` draws on mount and on `redraw()` only. |
 | `fill` | `false` | Take the host's whole width and height instead of the object's own height. The host must have a size. |
+| `surface` | `'default'` | A hairline frame round the object, or `'none'` where a host's frame holds it (DEC-181). |
 | `stylesheet` | `true` | Install `signalStyle` beside the object; `false` leaves styling to the host. |
 | `onError` | — | Receives read, drawing and cleanup failures. |
 
@@ -177,8 +192,8 @@ Every value and type of `@webmusic/ui/signal` but the steps' own, which are on [
 | Export | Kind | Use it for |
 | --- | --- | --- |
 | `mountHistory` | function | A history: a column for each recent value, the newest at the right, and a dashed line at a threshold where the frame has one. |
-| `mountLevel` | function | A level meter: one bar per channel, filled to its level, with a line at its held peak. |
-| `mountSpectroscope` | function | A spectroscope: a magnitude for each frequency, drawn as a line over the area under it, on a logarithmic frequency axis by default, with a rule at each power of ten hertz. |
+| `mountLevel` | function | A level meter: one bar per channel, a ladder of thin rungs lit up to its level, with a line at its held peak. |
+| `mountSpectroscope` | function | A spectroscope: a magnitude for each frequency, drawn as a line over the area under it, on a logarithmic frequency axis by default, with a dotted line at each power of ten hertz. |
 | `mountTrace` | function | A waveform trace: samples on −1…1 across the width, round a centre line. |
 | `signalStyle` | constant | The stylesheet of the signal entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
 

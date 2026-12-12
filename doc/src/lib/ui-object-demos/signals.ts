@@ -65,8 +65,12 @@ function mountSignals(host: HTMLElement, clip: AudioClip): UiObjectDemoHandle {
   let heldAt = 0;
   const {grid, body} = objectCards(host, uiObjectFamily('signals'));
   const fill = {fill: true};
+  // A meter is tall and slim: it takes the card's height and not its width.
+  const meter = host.ownerDocument.createElement('div');
+  meter.style.cssText = 'width:6rem;height:100%';
+  body('level').append(meter);
   const handles: SignalHandle[] = [
-    mountLevel(body('level'), {
+    mountLevel(meter, {
       read: () => {
         const at = sampleAt();
         const now = seconds();

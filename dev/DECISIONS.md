@@ -10736,3 +10736,64 @@ keeps as much above the name as below, that the wheel shows no text and
 announces its label, and the keyboard's single hairlines; looked at in a
 browser on the Readouts page and the pages of the components that use these
 objects; runner check K30.
+
+## DEC-181 — The signal objects draw in the plot language, and a spectrum keeps its peaks
+
+**Date / status:** 2026-12-12; accepted at the repository owner's request —
+"下一步，让Signals的组件更有设计感" (next, make the Signals components more
+designed). Extends DEC-177, DEC-179 and DEC-180 to the signal objects, and
+changes how DEC-114 and DEC-119 draw.
+
+**Problem:** the four were drawn on grey slabs without a frame: a level as two
+solid blocks, a history as a wall of solid columns in which a marked one could
+not be told from the rest, a trace as a line on an empty ground. The
+spectroscope read one point for each pixel, so at high frequencies, where many
+bins fall on one, a narrow peak was drawn or missed by chance and flickered;
+at low frequencies, where a bin spans many pixels, it drew straight lines
+between bins as if the spectrum had corners. A trace of more than two samples
+to a pixel was drawn as a staircase.
+
+**Decision:**
+
+1. One hairline frame on the surface colour round each, and `surface: 'none'`
+   for a host that frames it: an option of every signal object, as the steps
+   had. A shade is 8% of the ink, the grid is sparse dots in the line colour.
+2. A level is a ladder of thin rungs lit up to its level. The same ladder
+   serves a meter that fills a box and the slim one of a recorder's strip;
+   `--wm-level-rung` and `--wm-level-rung-gap` set it, and a gap of 0 makes a
+   solid bar. A held peak is drawn while it stands clear of the level.
+3. A trace shades the wave to its centre, and `divisions` is 4 by default. It
+   draws every sample up to eight to a pixel, and each column's extremes past
+   that.
+4. A spectroscope draws the highest bin of those that fall on a pixel, and a
+   monotone curve through the bins where they are further apart, which never
+   passes the values it joins. A peak hold is a hairline: dashes over narrow
+   peaks fall apart.
+5. A history's column is a shade with a line at its value, fainter the older
+   it is and muted while it is under the threshold; a marked one is filled, so
+   hits stand out; the newest carries a square.
+6. A cursor is a dotted line with a square where it meets the drawing.
+
+**Alternatives considered:** solid bars with a gradient, which Visual design
+rules out; rungs snapped to the level with CSS `round()`, which would leave an
+older browser with no bar at all; smoothing the spectrum over a fraction of an
+octave, which is analysis and the caller's.
+
+**Consequences:** additive for bindings. The tokens `--wm-trace-fill`,
+`--wm-history-fill`, a `-border` for each object, `--wm-level-background`,
+`--wm-steps-background` and the two of the ladder are added; a plot's
+background falls back to the surface colour, and `--wm-history-peak` to the
+muted ink. The recorders, the microphone and the synth panel's LFO are drawn
+with these objects and follow. The Audio Analyze displays draw their own
+canvases and are unchanged.
+
+**Owner:** [`signal.ts`](../packages/ui/src/signal.ts), the
+[Signals page](../doc/src/content/docs/uikit/signals.mdx) and
+[Visual design](design/VISUAL-DESIGN.md#signals).
+
+**Verification:** the UI suite checks the ladder and when a peak shows, the
+trace's shade and grid, that a lone bin among twenty to a pixel is drawn at
+its height and a sparse spectrum stays between its values, the history's muted,
+fading and marked columns and the cursor's square; looked at in a browser on
+the Signals page, the recorders, the microphone and the synth panel's LFO;
+runner check K3.

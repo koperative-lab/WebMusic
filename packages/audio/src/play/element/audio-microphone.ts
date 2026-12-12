@@ -148,7 +148,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
     // The level is a picture for the eye; whether the microphone is open is the toggle's name.
     // Speech sits near 0.05–0.2 RMS: the level is scaled so ordinary input reaches its middle.
     this.#meter = mountLevel(levelHost, {read: () => ({channels: [{level: Math.min(1, this.#level * 4)}]})},
-      {orientation: 'horizontal', animate: false, label: 'Microphone level', onError: report});
+      {orientation: 'horizontal', animate: false, surface: 'none', label: 'Microphone level', onError: report});
     levelHost.setAttribute('aria-hidden', 'true');
     this.#status = mountStatus(statusHost, {snapshot: () => this.#statusState()});
     // The strip's own rules come after the objects' sheets, so they win where they set an object's token.

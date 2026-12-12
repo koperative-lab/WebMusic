@@ -29,6 +29,8 @@ export interface SignalOptions {
   animate?: boolean;
   /** Take the host's whole width and height instead of the object's own height. The host must have a size. */
   fill?: boolean;
+  /** A hairline frame round the object (`'default'`), or none where a host's frame holds it (DEC-181). Defaults to `'default'`. */
+  surface?: 'default' | 'none';
   /** Install `signalStyle` beside the object. Defaults to true. */
   stylesheet?: boolean;
   /** Receives read, drawing and cleanup failures. */
@@ -48,6 +50,7 @@ type SignalHost = HTMLElement | ShadowRoot;
 const INK = `var(--wm-foreground, ${neutralColor('foreground')})`;
 const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const PLOT = 'var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))';
+const SURFACE = 'var(--wm-surface, light-dark(#fff, #111))';
 const LINE = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))`;
 
 /**
@@ -57,15 +60,22 @@ const LINE = `var(--wm-control-border, var(--wm-border, ${neutralColor('border')
  */
 const canvasTokens = (kind: string, ink: string, extra = ''): string => `
 :where(.wui-${kind}) { display: block; width: 100%; min-width: 0; }
+:where(.wui-${kind}[data-surface="default"]) { border: var(--wm-line-width, 1px) solid var(--wm-${kind}-border, ${LINE}); }
 :where(.wui-${kind}[data-fill="true"]) { height: 100%; }
 :where(.wui-${kind}__plot) { display: block; width: 100%; height: ${surfaceHeight(kind, 'sm')}; border: 0;
-  background: var(--wm-${kind}-background, ${PLOT});
+  background: var(--wm-${kind}-background, ${SURFACE});
   color: var(--wm-${kind}-ink, ${ink});
   caret-color: var(--wm-${kind}-grid, ${LINE});
-  stroke-width: var(--wm-${kind}-width, 1.5px);${extra}
+  stroke-width: var(--wm-${kind}-width, 1.5px);
+  column-rule-color: var(--wm-${kind}-fill, color-mix(in srgb, var(--wm-${kind}-ink, ${ink}) 8%, transparent));${extra}
   transition: color 1ms, caret-color 1ms, stroke-width 1ms, column-rule-color 1ms, text-decoration-color 1ms,
     border-left-color 1ms, border-right-color 1ms, border-top-color 1ms; }
 :where(.wui-${kind}[data-fill="true"] .wui-${kind}__plot) { height: 100%; }`;
+
+/** How thick a rung of a level's ladder is, and how far from the next. */
+const RUNG = 'var(--wm-level-rung, 2px)';
+const LADDER = (token: string, paint: string): string =>
+  `repeating-linear-gradient(var(--wui-level-axis, to top), var(${token}, ${paint}) 0 ${RUNG}, transparent ${RUNG} calc(${RUNG} + var(--wm-level-rung-gap, 2px)))`;
 
 /** The cursor of an object whose binding can set it (DEC-119): a slider over the drawing. */
 const cursorTokens = (kind: string): string => `
@@ -80,35 +90,37 @@ export const signalStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-level[data-orientation="vertical"]) { flex-direction: row; height: ${surfaceHeight('level', 'sm')}; }
 :where(.wui-level[data-orientation="horizontal"]) { flex-direction: column; width: 100%; }
 :where(.wui-level[data-fill="true"]) { display: flex; width: 100%; height: 100%; }
-:where(.wui-level__channel) { position: relative; overflow: hidden; background: var(--wm-level-track, ${PLOT}); }
+:where(.wui-level[data-surface="default"]) { padding: 3px; border: var(--wm-line-width, 1px) solid var(--wm-level-border, ${LINE}); background: var(--wm-level-background, ${SURFACE}); }
+:where(.wui-level[data-orientation="horizontal"]) { --wui-level-axis: to right; }
+/* A channel is a ladder of thin rungs, faint until the level reaches them (DEC-181). */
+:where(.wui-level__channel) { position: relative; overflow: hidden; background: ${LADDER('--wm-level-track', PLOT)}; }
 :where(.wui-level[data-orientation="vertical"] .wui-level__channel) { width: var(--wm-level-thickness, .5rem); height: 100%; }
 :where(.wui-level[data-orientation="horizontal"] .wui-level__channel) { width: 100%; height: var(--wm-level-thickness, .5rem); }
 :where(.wui-level[data-fill="true"] .wui-level__channel) { flex: 1 1 0; width: auto; height: auto; }
 :where(.wui-level[data-fill="true"][data-orientation="vertical"] .wui-level__channel) { height: 100%; }
 :where(.wui-level[data-fill="true"][data-orientation="horizontal"] .wui-level__channel) { width: 100%; }
 :where(.wui-level__fill, .wui-level__peak) { position: absolute; left: 0; bottom: 0; pointer-events: none; }
-:where(.wui-level__fill) { background: var(--wm-level-fill, ${INK}); }
+:where(.wui-level__fill) { background: ${LADDER('--wm-level-fill', INK)}; }
 :where(.wui-level__peak) { background: var(--wm-level-peak, ${INK}); }
 :where(.wui-level[data-orientation="vertical"] .wui-level__fill) { width: 100%; height: 0; }
-:where(.wui-level[data-orientation="vertical"] .wui-level__peak) { width: 100%; height: var(--wm-line-width, 1px); bottom: 0; }
+:where(.wui-level[data-orientation="vertical"] .wui-level__peak) { width: 100%; height: ${RUNG}; bottom: 0; }
 :where(.wui-level[data-orientation="horizontal"] .wui-level__fill) { top: 0; width: 0; height: 100%; }
-:where(.wui-level[data-orientation="horizontal"] .wui-level__peak) { top: 0; width: var(--wm-line-width, 1px); height: 100%; }
+:where(.wui-level[data-orientation="horizontal"] .wui-level__peak) { top: 0; width: ${RUNG}; height: 100%; }
 :where(.wui-level__peak[hidden]) { display: none; }
 ${canvasTokens('trace', INK, `
   text-decoration-color: var(--wm-trace-level, ${MUTED});`)}
 ${cursorTokens('trace')}
 ${canvasTokens('spectroscope', INK, `
-  column-rule-color: var(--wm-spectroscope-fill, color-mix(in srgb, var(--wm-spectroscope-ink, ${INK}) 18%, transparent));
   border-left-color: var(--wm-spectroscope-held, ${MUTED});`)}
 ${cursorTokens('spectroscope')}
 ${canvasTokens('history', INK, `
   text-decoration-color: var(--wm-history-threshold, ${MUTED});
   border-left-color: var(--wm-history-mark, ${INK});
-  border-top-color: var(--wm-history-peak, ${INK});`)}
+  border-top-color: var(--wm-history-peak, ${MUTED});`)}
 :where(.wui-steps, .wui-steps *) { box-sizing: border-box; }
 :where(.wui-steps) { display: flex; gap: 2px; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
 :where(.wui-steps[data-fill="true"]) { height: 100%; }
-:where(.wui-steps[data-surface="default"]) { padding: 3px; border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); }
+:where(.wui-steps[data-surface="default"]) { padding: 3px; border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); background: var(--wm-steps-background, ${SURFACE}); }
 /* A step is a faint block with a line over it, in ink for an accent; the step now is ink (DEC-180). */
 :where(.wui-steps__step) { flex: 1 1 0; min-width: var(--wm-steps-min-width, .5rem);
   border-top: 2px solid var(--wm-steps-line, ${LINE}); background: var(--wm-steps-step, ${PLOT}); }
@@ -138,6 +150,7 @@ function mountSignal(
   addClassNames(root, options.className);
   setParts(root, `${kind}-root`, options.part);
   if (options.fill) root.dataset.fill = 'true';
+  root.dataset.surface = options.surface === 'none' ? 'none' : 'default';
   let destroyed = false;
   let frame: number | undefined;
   const built: {value?: {paint(): void; destroy?(): void}} = {};
@@ -183,7 +196,7 @@ function mountSignal(
 /** One channel of a level meter, each on 0…1 on the caller's own scale. */
 export interface LevelChannel {
   level: number;
-  /** A held peak, drawn as a line across the channel. */
+  /** A held peak, drawn as a line across the channel while it stands clear of the level. */
   peak?: number;
 }
 
@@ -204,6 +217,9 @@ export interface LevelOptions extends SignalOptions {
   orientation?: 'vertical' | 'horizontal';
 }
 
+/** How far over the level a held peak is before it is a line of its own. */
+const PEAK_CLEAR = .02;
+
 interface LevelNode {
   channel: HTMLElement;
   fill: HTMLElement;
@@ -213,8 +229,8 @@ interface LevelNode {
 }
 
 /**
- * A level meter: one bar per channel, filled to its level, with a line at its
- * held peak. A `meter` for assistive technology, valued at the loudest channel.
+ * A level meter: one bar per channel, a ladder of thin rungs lit up to its
+ * level, with a line at its held peak. A `meter` for assistive technology, valued at the loudest channel.
  */
 export function mountLevel(host: SignalHost, binding: LevelBinding, options: LevelOptions = {}): SignalHandle {
   const vertical = options.orientation !== 'horizontal';
@@ -255,14 +271,15 @@ export function mountLevel(host: SignalHost, binding: LevelBinding, options: Lev
       channels.forEach((channel, index) => {
         const node = nodes[index]!;
         const level = clamp01(channel.level);
-        const held = channel.peak === undefined ? undefined : clamp01(channel.peak);
+        // A peak is drawn while it stands clear of the level: on the top rung it would only thicken it.
+        const held = channel.peak === undefined || clamp01(channel.peak) - level < PEAK_CLEAR ? undefined : clamp01(channel.peak);
         loudest = Math.max(loudest, level);
         // One write per change: a silent channel writes nothing frame after frame.
         if (level !== node.level) { node.level = level; place(node.fill, level); }
         if (held !== node.held) {
           node.held = held;
           node.peak.hidden = held === undefined;
-          if (held !== undefined) node.peak.style[vertical ? 'bottom' : 'left'] = `calc(${(held * 100).toFixed(2)}% - var(--wm-line-width, 1px))`;
+          if (held !== undefined) node.peak.style[vertical ? 'bottom' : 'left'] = `calc(${(held * 100).toFixed(2)}% - ${RUNG})`;
         }
       });
       const percent = Math.round(loudest * 100);
@@ -323,11 +340,11 @@ function canvasPlot(root: HTMLElement, kind: string, label: string) {
         ink: canvasPaint(canvas, 'color', '#111'),
         grid: canvasPaint(canvas, 'caret-color', '#d8d8d8'),
         width: Math.min(16, Math.max(.5, Number.parseFloat(canvasPaint(canvas, 'stroke-width', '1.5')) || 1.5)),
-        fill: canvasPaint(canvas, 'column-rule-color', 'rgba(17, 17, 17, .18)'),
+        fill: canvasPaint(canvas, 'column-rule-color', 'rgba(17, 17, 17, .08)'),
         threshold: canvasPaint(canvas, 'text-decoration-color', '#777'),
         cursor: canvasPaint(canvas, 'border-right-color', '#111'),
         mark: canvasPaint(canvas, 'border-left-color', '#111'),
-        peak: canvasPaint(canvas, 'border-top-color', '#111'),
+        peak: canvasPaint(canvas, 'border-top-color', '#777'),
       };
       const ratio = Math.max(1, view?.devicePixelRatio || 1);
       const pixelWidth = Math.round(size.width * ratio);
@@ -353,13 +370,39 @@ const rule = (context: CanvasRenderingContext2D, y: number, width: number): void
   context.stroke();
 };
 
-/** A dashed vertical line at a fraction of the plot's width: the cursor. */
-const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: number, height: number, paint: string): void => {
+/** Sparse dots, as a drawn control's grid is (DEC-181): `[x1, y1, x2, y2]` for each line, on the device-pixel grid. */
+const dottedLines = (context: CanvasRenderingContext2D, lines: readonly (readonly [number, number, number, number])[], paint: string): void => {
   if (isClearPaint(paint)) return;
-  const x = Math.round(clamp01(fraction) * (width - 1)) + .5;
   context.lineWidth = 1;
   context.strokeStyle = paint;
-  context.setLineDash([3, 3]);
+  context.setLineDash([1, 4]);
+  context.beginPath();
+  for (const [x1, y1, x2, y2] of lines) { context.moveTo(x1, y1); context.lineTo(x2, y2); }
+  context.stroke();
+  context.setLineDash([]);
+};
+const crisp = (value: number): number => Math.round(value) + .5;
+/** The quarters of a plot's height, as lines across it. */
+const quarterRows = (width: number, height: number): [number, number, number, number][] =>
+  [.25, .5, .75].map((part) => [0, crisp(height * part), width, crisp(height * part)]);
+
+/** How thick the line at a column's value is. */
+const CAP = 2;
+/** The side of the square that stands where something is now, as on a drawn curve. */
+const HEAD = 5;
+const head = (context: CanvasRenderingContext2D, x: number, y: number, width: number, paint: string): void => {
+  context.fillStyle = paint;
+  context.fillRect(Math.max(0, Math.min(width - HEAD, x - HEAD / 2)), y - HEAD / 2, HEAD, HEAD);
+};
+
+/** The cursor: a dotted line down the plot at a fraction of its width, and a square where it meets the drawing. */
+const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: number, height: number, paint: string, y: number | undefined): void => {
+  if (isClearPaint(paint)) return;
+  const x = Math.round(clamp01(fraction) * (width - 1)) + .5;
+  if (y !== undefined) head(context, x, y, width, paint);
+  context.lineWidth = 1;
+  context.strokeStyle = paint;
+  context.setLineDash([1, 3]);
   context.beginPath();
   context.moveTo(x, 0);
   context.lineTo(x, height);
@@ -444,7 +487,7 @@ export interface TraceFrame {
   samples: ArrayLike<number>;
   /** A value on −1…1 drawn as a dashed line across the trace, such as a trigger level (DEC-119). */
   level?: number;
-  /** Where the cursor is, `0…1` across the trace, drawn as a dashed line (DEC-119). */
+  /** Where the cursor is, `0…1` across the trace, drawn as a dotted line with a square on the wave (DEC-119). */
   cursor?: number;
   /** What the cursor says to assistive technology, such as `'4.20 ms, +0.31'`. */
   cursorText?: string;
@@ -463,7 +506,7 @@ export interface TraceBinding {
 
 /** Options of `mountTrace`: those of `SignalOptions`, and `divisions`. */
 export interface TraceOptions extends SignalOptions {
-  /** Divide the trace into this many columns and rows with grid lines, as a scope's graticule. Default none: the centre line only. */
+  /** Divide the trace into this many columns and rows with dotted lines, as a scope's graticule. Default 4; `0` leaves the centre line alone. */
   divisions?: number;
 }
 
@@ -473,7 +516,7 @@ export interface TraceOptions extends SignalOptions {
  * lowest to its highest sample, so a dense window keeps its envelope.
  */
 export function mountTrace(host: SignalHost, binding: TraceBinding, options: TraceOptions = {}): SignalHandle {
-  const divisions = Math.max(0, Math.floor(finite(options.divisions)));
+  const divisions = Math.max(0, Math.floor(finite(options.divisions, 4)));
   return mountSignal('trace', host, options, (root, report) => {
     const label = options.label ?? 'Waveform';
     const plot = canvasPlot(root, 'trace', label);
@@ -491,15 +534,14 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
         context.lineWidth = 1;
         context.strokeStyle = paints.grid;
         rule(context, middle, width);
-        for (let index = 1; index < divisions; index += 1) {
-          if (index * 2 !== divisions) rule(context, middle - reach + 2 * reach * index / divisions, width);
-          const x = Math.round(width * index / divisions) + .5;
-          context.beginPath();
-          context.moveTo(x, 0);
-          context.lineTo(x, height);
-          context.stroke();
-        }
       }
+      const lines: [number, number, number, number][] = [];
+      for (let index = 1; index < divisions; index += 1) {
+        const y = crisp(middle - reach + 2 * reach * index / divisions), x = crisp(width * index / divisions);
+        if (index * 2 !== divisions) lines.push([0, y, width, y]);
+        lines.push([x, 0, x, height]);
+      }
+      if (lines.length) dottedLines(context, lines, paints.grid);
       if (frame?.level !== undefined && !isClearPaint(paints.threshold)) {
         context.lineWidth = 1;
         context.strokeStyle = paints.threshold;
@@ -509,6 +551,25 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
       }
       const samples = frame?.samples;
       const count = samples?.length ?? 0;
+      const yOf = (value: number | undefined): number => middle - Math.max(-1, Math.min(1, finite(value))) * reach;
+      // Every sample as it comes while they are few to a pixel; past that, each column's highest and lowest.
+      const dense = count > width * 8;
+      const wave = (): void => {
+        for (let index = 0; index < count; index += 1) {
+          const x = index / (count - 1) * width;
+          if (index === 0) context.moveTo(x, yOf(samples![index]));
+          else context.lineTo(x, yOf(samples![index]));
+        }
+      };
+      if (count >= 2 && !dense && !isClearPaint(paints.fill)) {
+        // The shade between the wave and the centre, to either side of it.
+        context.fillStyle = paints.fill;
+        context.beginPath();
+        wave();
+        context.lineTo(width, middle);
+        context.lineTo(0, middle);
+        context.fill();
+      }
       context.lineWidth = paints.width;
       context.strokeStyle = paints.ink;
       context.lineJoin = 'round';
@@ -516,7 +577,7 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
       if (!samples || count < 2) {
         context.moveTo(0, middle);
         context.lineTo(width, middle);
-      } else if (count > width * 2) {
+      } else if (dense) {
         for (let x = 0; x < width; x += 1) {
           const from = Math.floor(x / width * count);
           const to = Math.max(from + 1, Math.floor((x + 1) / width * count));
@@ -533,20 +594,28 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
           else context.lineTo(x + .5, middle - high * reach);
           context.lineTo(x + .5, middle - low * reach + .01);
         }
-      } else {
-        for (let index = 0; index < count; index += 1) {
-          const x = index / (count - 1) * width;
-          const y = middle - Math.max(-1, Math.min(1, finite(samples[index]))) * reach;
-          if (index === 0) context.moveTo(x, y);
-          else context.lineTo(x, y);
-        }
-      }
+      } else wave();
       context.stroke();
-      if (frame?.cursor !== undefined) cursorLine(context, frame.cursor, width, height, paints.cursor);
+      if (frame?.cursor !== undefined) {
+        const at = clamp01(frame.cursor) * Math.max(0, count - 1), index = Math.floor(at);
+        const value = samples && count >= 2 ? finite(samples[index]) + (finite(samples[Math.min(count - 1, index + 1)]) - finite(samples[index])) * (at - index) : 0;
+        cursorLine(context, frame.cursor, width, height, paints.cursor, yOf(value));
+      }
     };
     return {paint, destroy: () => { slider?.destroy(); plot.destroy(); }};
   });
 }
+
+/**
+ * A cubic through `b` and `c`, a fraction `t` between them, whose slope at
+ * each comes from its neighbours and is flat at a peak or a dip: smooth, and
+ * never above or below the values it joins.
+ */
+const monotone = (a: number, b: number, c: number, d: number, t: number): number => {
+  const slope = (left: number, right: number): number => left * right <= 0 ? 0 : 2 * left * right / (left + right);
+  const rise = c - b, from = slope(b - a, rise), to = slope(rise, d - c);
+  return b + t * (from + t * (3 * rise - 2 * from - to + t * (from + to - 2 * rise)));
+};
 
 // --- spectroscope ---------------------------------------------------------------------
 
@@ -555,9 +624,9 @@ export interface SpectroscopeFrame {
   /** One magnitude per bin on 0…1, the bins evenly spaced from 0 Hz to half `sampleRate`. */
   magnitudes: ArrayLike<number>;
   sampleRate: number;
-  /** Held magnitudes on the same bins, drawn as a dashed line: a peak hold (DEC-119). */
+  /** Held magnitudes on the same bins, drawn as a hairline behind the spectrum: a peak hold (DEC-119). */
   held?: ArrayLike<number>;
-  /** Where the cursor is, in hertz, drawn as a dashed line (DEC-119). */
+  /** Where the cursor is, in hertz, drawn as a dotted line with a square on the spectrum (DEC-119). */
   cursor?: number;
   /** What the cursor says to assistive technology, such as `'1.0 kHz, −42 dB'`. */
   cursorText?: string;
@@ -585,8 +654,10 @@ export interface SpectroscopeOptions extends SignalOptions {
 
 /**
  * A spectroscope: a magnitude for each frequency, drawn as a line over the
- * area under it, on a logarithmic frequency axis by default, with a rule at
- * each power of ten hertz.
+ * area under it, on a logarithmic frequency axis by default, with a dotted
+ * line at each power of ten hertz. Where several bins fall on one pixel the
+ * highest is drawn, so a narrow peak keeps its height; where one bin spans
+ * many, a smooth curve runs through them and never past them.
  */
 export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding, options: SpectroscopeOptions = {}): SignalHandle {
   const low = Math.max(1, finite(options.minFrequency, 20));
@@ -609,31 +680,28 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
       if (!begun) return;
       const {context, width, height, paints} = begun;
       const inset = Math.ceil(paints.width / 2) + 1;
-      if (!isClearPaint(paints.grid)) {
-        context.lineWidth = 1;
-        context.strokeStyle = paints.grid;
-        for (let decade = 10 ** Math.ceil(Math.log10(low)); decade < high; decade *= 10) {
-          const x = Math.round(xAt(decade, width)) + .5;
-          context.beginPath();
-          context.moveTo(x, 0);
-          context.lineTo(x, height);
-          context.stroke();
-        }
+      const lines = quarterRows(width, height);
+      for (let decade = 10 ** Math.ceil(Math.log10(low)); decade < high; decade *= 10) {
+        const x = crisp(xAt(decade, width));
+        lines.push([x, 0, x, height]);
       }
+      dottedLines(context, lines, paints.grid);
       const nyquist = finite(frame?.sampleRate) / 2;
       const curve = (magnitudes: ArrayLike<number> | undefined): number[] => {
         const count = magnitudes?.length ?? 0;
-        const yAt = (x: number): number => {
-          if (!magnitudes || count < 2 || nyquist <= 0) return height - inset;
-          const position = frequencyAt(x, width) / nyquist * (count - 1);
-          const index = Math.floor(position);
-          if (index >= count - 1) return height - inset - clamp01(magnitudes[count - 1]) * (height - 2 * inset);
-          const fraction = position - index;
-          const value = clamp01(magnitudes[index]) * (1 - fraction) + clamp01(magnitudes[index + 1]) * fraction;
-          return height - inset - value * (height - 2 * inset);
+        const bin = (index: number): number => clamp01(magnitudes![Math.max(0, Math.min(count - 1, index))]);
+        const position = (x: number): number => frequencyAt(x, width) / nyquist * (count - 1);
+        const valueAt = (x: number): number => {
+          if (!magnitudes || count < 2 || nyquist <= 0) return 0;
+          const at = position(x), index = Math.floor(at);
+          if (index >= count - 1) return bin(count - 1);
+          let value = monotone(bin(index - 1), bin(index), bin(index + 1), bin(index + 2), at - index);
+          const last = Math.min(count - 1, Math.floor(position(x + .5)));
+          for (let within = Math.max(0, Math.ceil(position(x - .5))); within <= last; within += 1) value = Math.max(value, bin(within));
+          return value;
         };
         const points: number[] = [];
-        for (let x = 0; x <= width; x += 1) points.push(yAt(x));
+        for (let x = 0; x <= width; x += 1) points.push(height - inset - valueAt(x) * (height - 2 * inset));
         return points;
       };
       const points = curve(frame?.magnitudes);
@@ -648,13 +716,13 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
       }
       if (frame?.held && frame.held.length > 1 && !isClearPaint(paints.mark)) {
         const held = curve(frame.held);
+        // A hairline, not dashes: over narrow peaks dashes fall apart.
         context.lineWidth = 1;
         context.strokeStyle = paints.mark;
-        context.setLineDash([4, 3]);
+        context.lineJoin = 'round';
         context.beginPath();
         held.forEach((y, x) => (x === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
         context.stroke();
-        context.setLineDash([]);
       }
       context.lineWidth = paints.width;
       context.strokeStyle = paints.ink;
@@ -662,7 +730,10 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
       context.beginPath();
       points.forEach((y, x) => (x === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
       context.stroke();
-      if (frame?.cursor !== undefined) cursorLine(context, xAt(Math.max(low, finite(frame.cursor)), 1), width, height, paints.cursor);
+      if (frame?.cursor !== undefined) {
+        const at = clamp01(xAt(Math.max(low, finite(frame.cursor)), 1));
+        cursorLine(context, at, width, height, paints.cursor, points[Math.round(at * width)]);
+      }
     };
     return {paint, destroy: () => { slider?.destroy(); plot.destroy(); }};
   });
@@ -678,7 +749,7 @@ export interface HistoryFrame {
   threshold?: number;
   /** A peak for each column on 0…1, drawn as a short line across it, such as a sample peak over an RMS level (DEC-119). */
   peaks?: ArrayLike<number>;
-  /** The columns drawn in the mark ink, such as the frames that were hits (DEC-119). */
+  /** The columns filled with the mark ink, such as the frames that were hits (DEC-119). */
   marks?: ArrayLike<boolean>;
 }
 
@@ -690,8 +761,10 @@ export interface HistoryBinding {
 
 /**
  * A history: a column for each recent value, the newest at the right, and a
- * dashed line at a threshold where the frame has one. Values the caller keeps
- * — a level each block, an onset's strength each hit — are drawn as handed over.
+ * dashed line at a threshold where the frame has one. A column is a shade
+ * with a line at its value, fainter the older it is and muted while it is
+ * under the threshold; a marked one is filled. Values the caller keeps — a
+ * level each block, an onset's strength each hit — are drawn as handed over.
  */
 export function mountHistory(host: SignalHost, binding: HistoryBinding, options: SignalOptions = {}): SignalHandle {
   return mountSignal('history', host, options, (root) => {
@@ -703,26 +776,44 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
       const {context, width, height, paints} = begun;
       const values = frame?.values;
       const count = values?.length ?? 0;
+      dottedLines(context, quarterRows(width, height), paints.grid);
       if (values && count > 0) {
         const column = width / count;
-        const gap = column >= 4 ? 1 : 0;
+        const gap = column >= 6 ? 2 : column >= 4 ? 1 : 0;
         const marks = frame?.marks;
         const peaks = frame?.peaks;
+        const passes = frame?.threshold === undefined ? 0 : clamp01(frame.threshold);
         for (let index = 0; index < count; index += 1) {
           const x = Math.floor(index * column);
           const next = Math.floor((index + 1) * column);
           const bar = Math.max(1, next - x - gap);
           const value = clamp01(values[index]);
+          const top = Math.min(height - CAP, Math.round(height - value * height));
+          const age = .3 + .7 * (index + 1) / count;
           if (value > 0) {
-            context.fillStyle = marks?.[index] === true && !isClearPaint(paints.mark) ? paints.mark : paints.ink;
-            const top = Math.round(height - value * height);
-            context.fillRect(x, top, bar, height - top);
+            if (marks?.[index] === true && !isClearPaint(paints.mark)) {
+              context.fillStyle = paints.mark;
+              context.fillRect(x, top, bar, height - top);
+            } else {
+              if (!isClearPaint(paints.fill)) {
+                context.fillStyle = paints.fill;
+                context.fillRect(x, top, bar, height - top);
+              }
+              context.globalAlpha = age;
+              context.fillStyle = value < passes && !isClearPaint(paints.threshold) ? paints.threshold : paints.ink;
+              context.fillRect(x, top, bar, CAP);
+              context.globalAlpha = 1;
+            }
           }
           const peak = peaks?.[index];
           if (peak !== undefined && Number.isFinite(peak) && peak > 0 && !isClearPaint(paints.peak)) {
+            context.globalAlpha = age;
             context.fillStyle = paints.peak;
-            context.fillRect(x, Math.min(height - 2, Math.round(height - clamp01(peak) * height)), bar, 2);
+            context.fillRect(x, Math.min(height - 1, Math.round(height - clamp01(peak) * height)), bar, 1);
+            context.globalAlpha = 1;
           }
+          // The newest value is where the history is now.
+          if (index === count - 1 && value > 0) head(context, x + bar / 2, top + CAP / 2, width, paints.ink);
         }
       }
       if (frame?.threshold !== undefined && !isClearPaint(paints.threshold)) {
@@ -755,11 +846,8 @@ export interface StepsBinding {
   read(): StepsState;
 }
 
-/** Options of `mountSteps`: those of `SignalOptions`, and `surface`. */
-export interface StepsOptions extends SignalOptions {
-  /** A hairline frame round the steps (`'default'`), or none where a host's frame holds them. Defaults to `'default'`. */
-  surface?: 'default' | 'none';
-}
+/** Options of `mountSteps`: those of `SignalOptions`. */
+export type StepsOptions = SignalOptions;
 
 /**
  * The steps of a cycle side by side, the current one inverted (DEC-131): the
@@ -769,7 +857,6 @@ export interface StepsOptions extends SignalOptions {
 export function mountSteps(host: SignalHost, binding: StepsBinding, options: StepsOptions = {}): SignalHandle {
   return mountSignal('steps', host, options, (root) => {
     const document = root.ownerDocument;
-    root.dataset.surface = options.surface === 'none' ? 'none' : 'default';
     root.setAttribute('role', 'img');
     const label = options.label ?? 'Steps';
     root.setAttribute('aria-label', label);
