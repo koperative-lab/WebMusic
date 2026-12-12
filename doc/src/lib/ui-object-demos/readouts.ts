@@ -204,9 +204,9 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   const plate = mountNameplate(plateHost, {
     snapshot: (): NameplateState => {
       const [primary, ...alternates] = readings();
-      // A chord's notes stand under its name; a single note is its own name.
-      const {voicing} = span().chord;
-      return {primary, alternates, voicing: voicing.length > 1 ? voicing : []};
+      // A chord's notes stand under its name; notes that spell no chord are their own name.
+      const {group, voicing} = span().chord;
+      return {primary, alternates, voicing: group ? voicing : []};
     },
     selectAlternate: (offset) => {
       reading = (reading + offset + 1) % (span().chord.alternates.length + 1);
