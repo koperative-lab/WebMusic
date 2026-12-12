@@ -1,10 +1,11 @@
-// What <audio-oscilloscope> draws (DEC-166): `trace`, the trigger-aligned
-// window on a graticule with the trigger level dashed across it, and
+// What <audio-oscilloscope> draws (DEC-166, DEC-182): `trace`, the
+// trigger-aligned window shaded to its centre on a dotted graticule with the
+// trigger level dashed across it, and
 // `readout`, the window's frequency, peak-to-peak and RMS amplitude.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
+import {drawPlotGrid, type CanvasStageFrame, type PlotLine} from '@webmusic/ui/stage';
 import {fontPx, formatHz, insetOf, paintReadouts} from '../../../render/draw';
-import {css, hueColor, mix, type AnalyzePalette} from '../../../render/palette';
+import {css, hueColor, type AnalyzePalette} from '../../../render/palette';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 export type OscilloscopeTriggerEdge = 'off' | 'rising' | 'falling';
@@ -104,22 +105,13 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
   const yOf = (amplitude: number): number => middle - Math.max(-1, Math.min(1, amplitude)) * plotHeight / 2;
   // The graticule: as many divisions across as fit at the frame's proportion, four up.
   const across = Math.max(4, Math.min(10, Math.round(plotWidth / plotHeight * 4)));
-  context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.line, 0.6));
+  const grid: PlotLine[] = [0.5, -0.5].map((amplitude) => [left, yOf(amplitude), right, yOf(amplitude)]);
   for (let division = 1; division < across; division += 1) {
-    const x = Math.round(left + division / across * plotWidth) + 0.5;
-    context.beginPath();
-    context.moveTo(x, top);
-    context.lineTo(x, bottom);
-    context.stroke();
+    const x = left + division / across * plotWidth;
+    grid.push([x, top, x, bottom]);
   }
-  for (const amplitude of [0.5, -0.5]) {
-    const y = Math.round(yOf(amplitude)) + 0.5;
-    context.beginPath();
-    context.moveTo(left, y);
-    context.lineTo(right, y);
-    context.stroke();
-  }
+  drawPlotGrid(context, grid, css(palette.line));
+  context.lineWidth = 1;
   context.strokeStyle = css(palette.line);
   context.beginPath();
   context.moveTo(left, Math.round(middle) + 0.5);
@@ -145,10 +137,31 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
   }
   const samples = state.trace?.samples;
   if (!samples || samples.length < 2) return;
-  context.beginPath();
   const last = samples.length - 1;
-  // More samples than pixels: each column draws the span it covers.
-  if (samples.length > plotWidth * 2) {
+  const ink = palette.theme === 'color' ? hueColor(palette, 0.45) : css(palette.foreground);
+  // Every sample as it comes while they are few to a pixel; past that, each column draws the span it covers.
+  const dense = samples.length > plotWidth * 8;
+  const wave = (): void => {
+    for (let index = 0; index <= last; index += 1) {
+      const x = left + index / last * plotWidth;
+      const y = yOf(samples[index]!);
+      if (index === 0) context.moveTo(x, y);
+      else context.lineTo(x, y);
+    }
+  };
+  if (!dense) {
+    context.beginPath();
+    wave();
+    context.lineTo(right, middle);
+    context.lineTo(left, middle);
+    context.closePath();
+    context.globalAlpha = palette.theme === 'color' ? 0.2 : 0.08;
+    context.fillStyle = ink;
+    context.fill();
+    context.globalAlpha = 1;
+  }
+  context.beginPath();
+  if (dense) {
     const columns = Math.max(1, Math.round(plotWidth));
     for (let column = 0; column < columns; column += 1) {
       const from = Math.floor(column / columns * last);
@@ -165,15 +178,8 @@ function paintTrace(frame: CanvasStageFrame, state: OscilloscopeDisplayState, pa
       else context.lineTo(x, yOf(high));
       context.lineTo(x, yOf(low));
     }
-  } else {
-    for (let index = 0; index <= last; index += 1) {
-      const x = left + index / last * plotWidth;
-      const y = yOf(samples[index]!);
-      if (index === 0) context.moveTo(x, y);
-      else context.lineTo(x, y);
-    }
-  }
-  context.strokeStyle = palette.theme === 'color' ? hueColor(palette, 0.45) : css(palette.foreground);
+  } else wave();
+  context.strokeStyle = ink;
   context.lineWidth = 1.5;
   context.lineJoin = 'round';
   context.stroke();

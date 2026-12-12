@@ -273,6 +273,31 @@ features and lifecycle.
 
 ## API Reference
 
+A canvas draws in the plot language of the kit's objects through the plot
+marks of the same entry (DEC-182), which Score's and Audio's Analyze displays
+and views use too. Each takes a 2D context already scaled to CSS pixels and
+resolved colours, and keeps nothing: `drawPlotGrid` draws the sparse dots of a
+scale, `drawPlotColumn` a value as a shade with a line at its top,
+`drawPlotRungs` a level as a ladder, `drawPlotHead` the 5px square where
+something is now and `drawPlayhead` the hairline under one; `monotoneBetween`
+joins values on a curve that never passes them.
+
+```ts
+import {drawPlayhead, drawPlotColumn, drawPlotGrid, mountCanvasStage} from '@webmusic/ui/stage';
+
+const levels = [0.2, 0.6, 0.4, 0.9];
+mountCanvasStage(document.querySelector<HTMLElement>('#levels')!, {
+  draw: ({context, width, height}) => {
+    drawPlotGrid(context, [0.25, 0.5, 0.75].map((part) => [0, height * part, width, height * part] as const), '#d8d8d8');
+    levels.forEach((level, index) => drawPlotColumn(
+      context, {x: index * width / 4, width: width / 4 - 2, top: height * (1 - level), bottom: height},
+      {line: '#111', shade: 'rgba(17, 17, 17, 0.08)'},
+    ));
+    drawPlayhead(context, width / 2, 0, height, '#111');
+  },
+});
+```
+
 Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/ui/stage`, and what only the root exports: the shared style roles, the style contracts and the skin API. The objects' own are on their family pages. Each row gives the first sentence of its documentation.
 
 ### Values
@@ -286,6 +311,12 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `DISPLAY_SIZES` | constant | The presets in order; `md` is the default. |
 | `displayFrameStyle` | function | The frame's stylesheet for one tag; every rule is at zero specificity (DEC-101). |
 | `displayFrameStyleContract` | function | The style contract (DEC-101) of an Element drawn in a display frame: the canvas stage it mounts, its frame, probe and stage parts, the frame's six tokens and one token per colour role, and the attributes that give it a look. |
+| `drawPlayhead` | function | Draw a playhead: a hairline from `top` to `bottom` with a square at its top. |
+| `drawPlotColumn` | function | Draw one value as a column: a faint shade from `bottom` up to `top` with a line across its top. |
+| `drawPlotGrid` | function | Draw a plot's grid: sparse dots, one pixel in five, which recede behind what they hold. |
+| `drawPlotHead` | function | Draw the small filled square that marks where something is now, centred on a point. |
+| `drawPlotRungs` | function | Draw a level as a ladder of thin rungs, lit up to the level: two pixels a rung, two to the next. |
+| `monotoneBetween` | function | A value a fraction `t` of the way from `b` to `c`, on a smooth curve whose slope at each comes from its neighbours `a` and `d` and is flat at a peak or a dip: it never passes the values it joins. |
 | `mountCanvasStage` | function | Mount a domain-neutral canvas stage. |
 | `mountDisplayFrame` | function | Build the frame in `root` with its probe and stylesheet. |
 | `mountScrollRegion` | function | Add keyboard access to an existing native scroll viewport without slider semantics. |
@@ -295,6 +326,8 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `mountSurfaceSlider` | function | Add slider semantics and reusable pointer/keyboard lifecycle to an existing render surface. |
 | `normalizeLayeredSkin` | function | A layered skin as it may be mounted, from data that may come from anyone: a design size within bounds, and the layers that are well formed, with every number finite and in range. |
 | `parseDisplayColor` | function | Parse a computed CSS colour (`rgb()`, `rgba()`, the space-separated syntax or a hex literal). |
+| `PLOT_CAP` | constant | How thick the line at a column's value is. |
+| `PLOT_HEAD` | constant | The side of the square that stands where something is now, in CSS pixels. |
 | `SKIN_LAYER_KINDS` | constant | The kinds of layer, in the order an editor lists them. |
 | `stageStyle` | constant | The stylesheet of the stage entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
 | `statusStyle` | constant | The stylesheet of the status entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. |
@@ -328,6 +361,9 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `DisplaySize` | type | Size presets: each caps the adaptive height at one of the UI Kit's surface tiers. |
 | `DisplayTheme` | type | `mono` draws in the page's neutral roles; `color` lets a display add its own hues. |
 | `LayeredSkinDefinition` | type | A skin as data: the size it is designed at, and its layers from back to front. |
+| `PlotColumnPaint` | type | How a column is drawn: the line at its value, the shade under it, how strong the line is, and whether the column is filled instead. |
+| `PlotLine` | type | A line of a plot, from `(x1, y1)` to `(x2, y2)` in CSS pixels. |
+| `PlotRungs` | type | A ladder of rungs: where it runs, how much of it is lit and in what. |
 | `ScrollRegionHandle` | type | What `mountScrollRegion` returns: `element` and `destroy()`. |
 | `ScrollRegionOptions` | type | Options of `mountScrollRegion`: `label` and `hideScrollbar`. |
 | `SkinArcLayer` | type | An arc that grows with the value (DEC-103): a stroke of `radius` round `origin` (fractions of its box; by default its centre), from `from` degrees toward `to`, measured clockwise from twelve o'clock as a turned layer's are. |

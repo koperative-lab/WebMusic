@@ -58,6 +58,35 @@ function names(context: FakeContext): string[] {
   return context.calls.map((call) => call.name);
 }
 
+/** The rectangles a call list fills, with the fill each was drawn in. */
+function fills(context: FakeContext): {x: number; y: number; width: number; height: number; fill: string}[] {
+  const found: {x: number; y: number; width: number; height: number; fill: string}[] = [];
+  let fill = '';
+  for (const call of context.calls) {
+    if (call.name === 'set:fillStyle') fill = String(call.args[0]);
+    else if (call.name === 'fillRect') {
+      const [x, y, width, height] = call.args as number[];
+      found.push({x: x!, y: y!, width: width!, height: height!, fill});
+    }
+  }
+  return found;
+}
+
+/** The ladders of rungs (DEC-182) in a drawing, one per line of rungs. */
+function ladders(context: FakeContext, axis: 'across' | 'up'): {from: number; to: number; lit: number; rungs: number}[] {
+  const unlit = `rgb(${mono.raised.join(',')})`;
+  const lines = new Map<string, {from: number; to: number; lit: number; rungs: number}>();
+  for (const rect of fills(context)) {
+    const thin = axis === 'across' ? rect.width <= 2 && rect.height > 2 : rect.height <= 2 && rect.width > 2;
+    if (!thin) continue;
+    const key = axis === 'across' ? `${rect.y}/${rect.height}` : `${rect.x}/${rect.width}`;
+    const [from, to] = axis === 'across' ? [rect.x, rect.x + rect.width] : [rect.y, rect.y + rect.height];
+    const line = lines.get(key) ?? {from, to, lit: 0, rungs: 0};
+    lines.set(key, {from: Math.min(line.from, from), to: Math.max(line.to, to), lit: line.lit + (rect.fill === unlit ? 0 : 1), rungs: line.rungs + 1});
+  }
+  return [...lines.values()].filter((line) => line.rungs > 10);
+}
+
 const mono = defaultAudioMeterPalette('mono');
 const color = defaultAudioMeterPalette('color');
 const ink = 'rgb(17,17,17)';
@@ -192,21 +221,25 @@ describe('meter painters', () => {
     const silentTexts = silent.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]));
     expect(silentTexts).toContain('— dB');
     expect(silentTexts).toContain('RMS · 300 ms · mono');
-    expect(silent.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
+    // Both ladders stand, with no rung of either lit.
+    expect(ladders(silent, 'across')).toHaveLength(2);
+    expect(ladders(silent, 'across').every((line) => line.lit === 0)).toBe(true);
   });
 
   it('draws a bar and a held mark per band, the dB scale at the left and the centres under it (DEC-165)', () => {
     const context = fakeContext();
     paintAudioMeterDisplay({context, width: 400, height: 144}, rta(), mono);
-    const fills = context.calls.filter((call) => call.name === 'fillRect');
-    // Ten bars and ten held marks.
-    expect(fills).toHaveLength(20);
+    // The foot, then for each of ten bands its shade, the line at its level and the hairline it holds.
+    const drawn = fills(context);
+    expect(drawn).toHaveLength(31);
+    expect(drawn.filter((rect) => rect.height === 2)).toHaveLength(10);
+    expect(drawn.filter((rect) => rect.height === 1 && rect.width < 100)).toHaveLength(10);
     const texts = context.calls.filter((call) => call.name === 'fillText').map((call) => String(call.args[0]));
     expect(texts).toEqual(expect.arrayContaining(['0', '-12', '-24', '31.5', '16k']));
-    // A band under the floor draws nothing.
+    // A band under the floor draws nothing: only the foot is left.
     const quiet = fakeContext();
     paintAudioMeterDisplay({context: quiet, width: 400, height: 144}, rta({levels: new Float32Array(10).fill(-Infinity), holds: new Float32Array(10).fill(-Infinity)}), mono);
-    expect(quiet.calls.filter((call) => call.name === 'fillRect')).toHaveLength(0);
+    expect(fills(quiet)).toHaveLength(1);
   });
 
   it('draws the PPM dial with marks 1 to 7 and a needle per channel, L over R', () => {
@@ -234,7 +267,7 @@ describe('meter painters', () => {
     const anti = fakeContext();
     paintAudioMeterDisplay({context: anti, width: 200, height: 100}, stereometer({correlation: -0.8, silent: true}), color);
     expect(styles(anti)).toContain('rgb(224,68,91)');
-    expect(anti.calls.filter((call) => call.name === 'fillRect' && call.args[2] === 2)).toHaveLength(0);
+    expect(anti.calls.filter((call) => call.name === 'fillRect' && call.args[2] === 2 && call.args[3] === 2)).toHaveLength(0);
   });
 });
 
@@ -326,11 +359,13 @@ describe('each display fits and centres itself in its frame (DEC-163)', () => {
   it('reads loudness at the left of a wide frame with the bars across the rest, and stands them upright in a tall one', () => {
     const wide = fakeContext();
     paintAudioMeterDisplay({context: wide, width: 644, height: 144}, loudness(), mono);
-    const tracks = wide.calls.filter((call) => call.name === 'strokeRect');
+    const tracks = ladders(wide, 'across');
     expect(tracks).toHaveLength(2);
     for (const track of tracks) {
-      expect(track.args[0] as number).toBeGreaterThan(644 * 0.25);
-      expect((track.args[0] as number) + (track.args[2] as number)).toBeGreaterThan(644 * 0.9);
+      expect(track.from).toBeGreaterThan(644 * 0.25);
+      expect(track.to).toBeGreaterThan(644 * 0.9);
+      expect(track.lit).toBeGreaterThan(0);
+      expect(track.lit).toBeLessThan(track.rungs);
     }
     const reading = texts(wide).find((label) => label.text === '-19.9 LUFS')!;
     expect(reading.x).toBeLessThan(20);
@@ -338,9 +373,10 @@ describe('each display fits and centres itself in its frame (DEC-163)', () => {
 
     const tall = fakeContext();
     paintAudioMeterDisplay({context: tall, width: 160, height: 300}, loudness(), mono);
-    const bars = tall.calls.filter((call) => call.name === 'fillRect' && (call.args[3] as number) > 4);
-    const left = Math.min(...bars.map((bar) => bar.args[0] as number));
-    const right = Math.max(...bars.map((bar) => (bar.args[0] as number) + (bar.args[2] as number)));
+    expect(ladders(tall, 'up')).toHaveLength(2);
+    const bars = fills(tall).filter((rect) => rect.height <= 2 && rect.width > 2);
+    const left = Math.min(...bars.map((bar) => bar.x));
+    const right = Math.max(...bars.map((bar) => bar.x + bar.width));
     // The scale labels sit at the bars' left, so the bars lean right of the middle by the labels' width.
     expect((left + right) / 2).toBeGreaterThan(160 * 0.45);
     expect((left + right) / 2).toBeLessThan(160 * 0.65);
@@ -352,19 +388,19 @@ describe('each display fits and centres itself in its frame (DEC-163)', () => {
     paintAudioMeterDisplay({context: wide, width: 600, height: 144}, stereometer({balance: -0.3, width: 0.4}), mono);
     const words = texts(wide).map((label) => label.text);
     expect(words).toEqual(expect.arrayContaining(['CORRELATION', 'BALANCE', 'WIDTH', 'L 30%', '40%']));
-    // Three tracks run to the frame's right inset, starting past the diamond.
-    const tracks = wide.calls.filter((call) => call.name === 'strokeRect');
-    expect(tracks.length).toBeGreaterThanOrEqual(3);
-    for (const track of tracks.slice(0, 3)) {
-      expect(track.args[0] as number).toBeGreaterThan(144);
-      expect((track.args[0] as number) + (track.args[2] as number)).toBeGreaterThan(600 - 16);
+    // Three grooves run to the frame's right inset, starting past the diamond.
+    const tracks = fills(wide).filter((rect) => rect.height === 2 && rect.width > 100 && rect.fill === `rgb(${mono.line.join(',')})`);
+    expect(tracks).toHaveLength(3);
+    for (const track of tracks) {
+      expect(track.x).toBeGreaterThan(144);
+      expect(track.x + track.width).toBeGreaterThan(600 - 16);
     }
     const square = fakeContext();
     paintAudioMeterDisplay({context: square, width: 240, height: 160}, stereometer(), mono);
-    const bar = square.calls.find((call) => call.name === 'strokeRect')!;
+    const bar = fills(square).find((rect) => rect.width === 2 && rect.height > 50)!;
     const corners = square.calls.filter((call) => call.name === 'lineTo' || call.name === 'moveTo').map((call) => call.args[0] as number);
     const left = Math.min(...corners);
-    const right = (bar.args[0] as number) + (bar.args[2] as number) + 18;
+    const right = bar.x + bar.width + 18;
     expect(Math.abs(left - (240 - right))).toBeLessThan(30);
     const tall = fakeContext();
     paintAudioMeterDisplay({context: tall, width: 160, height: 300}, stereometer(), mono);
@@ -376,7 +412,7 @@ describe('each display fits and centres itself in its frame (DEC-163)', () => {
     paintAudioMeterDisplay({context, width: 400, height: 144}, rta(), mono);
     const labels = texts(context).filter((label) => ['31.5', '1k', '16k'].includes(label.text));
     expect(labels.length).toBeGreaterThanOrEqual(2);
-    const barBottom = Math.max(...context.calls.filter((call) => call.name === 'fillRect').map((call) => (call.args[1] as number) + (call.args[3] as number)));
+    const barBottom = Math.max(...context.calls.filter((call) => call.name === 'fillRect').filter((call) => (call.args[2] as number) < 100).map((call) => (call.args[1] as number) + (call.args[3] as number)));
     for (const label of labels) expect(label.y).toBeGreaterThanOrEqual(barBottom);
   });
 });
@@ -420,14 +456,15 @@ describe('the meter types DEC-164 adds, painted in wide and tall frames', () => 
     const wide = fakeContext();
     paintAudioMeterDisplay({context: wide, width: 644, height: 144}, peak, color);
     expect(texts(wide).map((label) => label.text)).toEqual(expect.arrayContaining(['L', 'R', '-3.1', '-9.0', '60', '0']));
-    const tracks = wide.calls.filter((call) => call.name === 'strokeRect' && (call.args[2] as number) > 100);
-    expect(tracks).toHaveLength(2);
+    expect(ladders(wide, 'across')).toHaveLength(2);
     // The R channel clipped: its lamp is lit in the danger colour.
     expect(styles(wide)).toContain('rgb(224,68,91)');
     const tall = fakeContext();
     paintAudioMeterDisplay({context: tall, width: 160, height: 320}, peak, mono);
-    const upright = tall.calls.filter((call) => call.name === 'strokeRect' && (call.args[3] as number) > 100);
+    const upright = ladders(tall, 'up');
     expect(upright).toHaveLength(2);
+    // L is the louder, so more of its rungs are lit.
+    expect(upright[0]!.lit).toBeGreaterThan(upright[1]!.lit);
   });
 
   it('draws the loudness history with its integrated line and readings', () => {
@@ -435,6 +472,8 @@ describe('the meter types DEC-164 adds, painted in wide and tall frames', () => 
     paintAudioMeterDisplay({context, width: 644, height: 144}, loudnessHistory, mono);
     expect(texts(context).map((label) => label.text)).toEqual(expect.arrayContaining(['INTEGRATED', '-20.3 LUFS', 'LRA 6.4 LU', 'M -18.4', 'S -19.2', 'I']));
     expect(context.calls.filter((call) => call.name === 'lineTo').length).toBeGreaterThan(30);
+    // The newest short-term value wears the square the kit's curves wear.
+    expect(fills(context).filter((rect) => rect.width === 5 && rect.height === 5)).toHaveLength(1);
   });
 
   it('names the note, places the needle by its cents and colours it by how far off it is', () => {

@@ -16,6 +16,7 @@ import {surfaceHeight} from './internal/control';
 import {addClassNames, clamp01, finite, setParts} from './internal/dom';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {neutralColor} from './internal/palette';
+import {PLOT_CAP, PLOT_HEAD, drawPlotColumn, drawPlotGrid, drawPlotHead, monotoneBetween, type PlotLine} from './internal/plot-marks';
 import {installStyle, zeroSpecificity} from './internal/style';
 
 /** The options every signal object takes. */
@@ -370,30 +371,13 @@ const rule = (context: CanvasRenderingContext2D, y: number, width: number): void
   context.stroke();
 };
 
-/** Sparse dots, as a drawn control's grid is (DEC-181): `[x1, y1, x2, y2]` for each line, on the device-pixel grid. */
-const dottedLines = (context: CanvasRenderingContext2D, lines: readonly (readonly [number, number, number, number])[], paint: string): void => {
-  if (isClearPaint(paint)) return;
-  context.lineWidth = 1;
-  context.strokeStyle = paint;
-  context.setLineDash([1, 4]);
-  context.beginPath();
-  for (const [x1, y1, x2, y2] of lines) { context.moveTo(x1, y1); context.lineTo(x2, y2); }
-  context.stroke();
-  context.setLineDash([]);
-};
-const crisp = (value: number): number => Math.round(value) + .5;
 /** The quarters of a plot's height, as lines across it. */
-const quarterRows = (width: number, height: number): [number, number, number, number][] =>
-  [.25, .5, .75].map((part) => [0, crisp(height * part), width, crisp(height * part)]);
+const quarterRows = (width: number, height: number): PlotLine[] =>
+  [.25, .5, .75].map((part) => [0, Math.round(height * part), width, Math.round(height * part)] as const);
 
-/** How thick the line at a column's value is. */
-const CAP = 2;
-/** The side of the square that stands where something is now, as on a drawn curve. */
-const HEAD = 5;
-const head = (context: CanvasRenderingContext2D, x: number, y: number, width: number, paint: string): void => {
-  context.fillStyle = paint;
-  context.fillRect(Math.max(0, Math.min(width - HEAD, x - HEAD / 2)), y - HEAD / 2, HEAD, HEAD);
-};
+/** The square where something is now, whole inside the plot. */
+const head = (context: CanvasRenderingContext2D, x: number, y: number, width: number, paint: string): void =>
+  drawPlotHead(context, Math.max(PLOT_HEAD / 2, Math.min(width - PLOT_HEAD / 2, x)), y, paint);
 
 /** The cursor: a dotted line down the plot at a fraction of its width, and a square where it meets the drawing. */
 const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: number, height: number, paint: string, y: number | undefined): void => {
@@ -535,13 +519,13 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
         context.strokeStyle = paints.grid;
         rule(context, middle, width);
       }
-      const lines: [number, number, number, number][] = [];
+      const lines: PlotLine[] = [];
       for (let index = 1; index < divisions; index += 1) {
-        const y = crisp(middle - reach + 2 * reach * index / divisions), x = crisp(width * index / divisions);
+        const y = Math.round(middle - reach + 2 * reach * index / divisions), x = Math.round(width * index / divisions);
         if (index * 2 !== divisions) lines.push([0, y, width, y]);
         lines.push([x, 0, x, height]);
       }
-      if (lines.length) dottedLines(context, lines, paints.grid);
+      drawPlotGrid(context, lines, paints.grid);
       if (frame?.level !== undefined && !isClearPaint(paints.threshold)) {
         context.lineWidth = 1;
         context.strokeStyle = paints.threshold;
@@ -605,17 +589,6 @@ export function mountTrace(host: SignalHost, binding: TraceBinding, options: Tra
     return {paint, destroy: () => { slider?.destroy(); plot.destroy(); }};
   });
 }
-
-/**
- * A cubic through `b` and `c`, a fraction `t` between them, whose slope at
- * each comes from its neighbours and is flat at a peak or a dip: smooth, and
- * never above or below the values it joins.
- */
-const monotone = (a: number, b: number, c: number, d: number, t: number): number => {
-  const slope = (left: number, right: number): number => left * right <= 0 ? 0 : 2 * left * right / (left + right);
-  const rise = c - b, from = slope(b - a, rise), to = slope(rise, d - c);
-  return b + t * (from + t * (3 * rise - 2 * from - to + t * (from + to - 2 * rise)));
-};
 
 // --- spectroscope ---------------------------------------------------------------------
 
@@ -682,10 +655,10 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
       const inset = Math.ceil(paints.width / 2) + 1;
       const lines = quarterRows(width, height);
       for (let decade = 10 ** Math.ceil(Math.log10(low)); decade < high; decade *= 10) {
-        const x = crisp(xAt(decade, width));
+        const x = Math.round(xAt(decade, width));
         lines.push([x, 0, x, height]);
       }
-      dottedLines(context, lines, paints.grid);
+      drawPlotGrid(context, lines, paints.grid);
       const nyquist = finite(frame?.sampleRate) / 2;
       const curve = (magnitudes: ArrayLike<number> | undefined): number[] => {
         const count = magnitudes?.length ?? 0;
@@ -695,7 +668,7 @@ export function mountSpectroscope(host: SignalHost, binding: SpectroscopeBinding
           if (!magnitudes || count < 2 || nyquist <= 0) return 0;
           const at = position(x), index = Math.floor(at);
           if (index >= count - 1) return bin(count - 1);
-          let value = monotone(bin(index - 1), bin(index), bin(index + 1), bin(index + 2), at - index);
+          let value = monotoneBetween(bin(index - 1), bin(index), bin(index + 1), bin(index + 2), at - index);
           const last = Math.min(count - 1, Math.floor(position(x + .5)));
           for (let within = Math.max(0, Math.ceil(position(x - .5))); within <= last; within += 1) value = Math.max(value, bin(within));
           return value;
@@ -776,7 +749,7 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
       const {context, width, height, paints} = begun;
       const values = frame?.values;
       const count = values?.length ?? 0;
-      dottedLines(context, quarterRows(width, height), paints.grid);
+      drawPlotGrid(context, quarterRows(width, height), paints.grid);
       if (values && count > 0) {
         const column = width / count;
         const gap = column >= 6 ? 2 : column >= 4 ? 1 : 0;
@@ -788,22 +761,14 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
           const next = Math.floor((index + 1) * column);
           const bar = Math.max(1, next - x - gap);
           const value = clamp01(values[index]);
-          const top = Math.min(height - CAP, Math.round(height - value * height));
+          const top = Math.min(height - PLOT_CAP, Math.round(height - value * height));
           const age = .3 + .7 * (index + 1) / count;
           if (value > 0) {
-            if (marks?.[index] === true && !isClearPaint(paints.mark)) {
-              context.fillStyle = paints.mark;
-              context.fillRect(x, top, bar, height - top);
-            } else {
-              if (!isClearPaint(paints.fill)) {
-                context.fillStyle = paints.fill;
-                context.fillRect(x, top, bar, height - top);
-              }
-              context.globalAlpha = age;
-              context.fillStyle = value < passes && !isClearPaint(paints.threshold) ? paints.threshold : paints.ink;
-              context.fillRect(x, top, bar, CAP);
-              context.globalAlpha = 1;
-            }
+            const marked = marks?.[index] === true && !isClearPaint(paints.mark);
+            drawPlotColumn(context, {x, width: bar, top, bottom: height}, {
+              line: marked ? paints.mark : value < passes && !isClearPaint(paints.threshold) ? paints.threshold : paints.ink,
+              shade: paints.fill, alpha: age, filled: marked,
+            });
           }
           const peak = peaks?.[index];
           if (peak !== undefined && Number.isFinite(peak) && peak > 0 && !isClearPaint(paints.peak)) {
@@ -813,7 +778,7 @@ export function mountHistory(host: SignalHost, binding: HistoryBinding, options:
             context.globalAlpha = 1;
           }
           // The newest value is where the history is now.
-          if (index === count - 1 && value > 0) head(context, x + bar / 2, top + CAP / 2, width, paints.ink);
+          if (index === count - 1 && value > 0) head(context, x + bar / 2, top + PLOT_CAP / 2, width, paints.ink);
         }
       }
       if (frame?.threshold !== undefined && !isClearPaint(paints.threshold)) {

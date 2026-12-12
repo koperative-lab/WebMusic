@@ -2,9 +2,11 @@
 // four tools' (DEC-166, DEC-167): the inset and the type sizes (DEC-163), a
 // row or a column of readouts, a history of columns with its scale and
 // threshold, and a lamp. Each display fits its frame, keeps its labels inside
-// it and centres what it groups.
+// it and centres what it groups. The grids, columns, rungs and squares are the
+// UI Kit's plot marks, as its signal objects draw them (DEC-182).
 
-import {css, mix, type AnalyzePalette, type AudioMeterPalette, type RGB} from './palette';
+import {drawPlotColumn, drawPlotGrid, drawPlotHead, drawPlotRungs, type PlotLine} from '@webmusic/ui/stage';
+import {css, type AnalyzePalette, type AudioMeterPalette, type RGB} from './palette';
 
 /** The canvas a painter draws one frame into, sized in CSS pixels. */
 export interface AnalyzePaintFrame {
@@ -33,6 +35,9 @@ export function insetOf(height: number): number {
 
 export const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
 
+/** How faint the shade under a line is: the kit's 8%, and more in `color`, where a hue has to read. */
+export const shadeOf = (palette: AudioMeterPalette, color: RGB): string => css(color, palette.theme === 'color' ? 0.2 : 0.08);
+
 /** A level in dB with one decimal, or a dash. */
 export function formatDb(decibels: number | undefined): string {
   return decibels !== undefined && Number.isFinite(decibels) ? decibels.toFixed(1) : '—';
@@ -55,6 +60,22 @@ export function paintLamp(context: CanvasRenderingContext2D, palette: AudioMeter
     context.strokeStyle = css(palette.line);
     context.strokeRect(x + 0.5, y + 0.5, size - 1, size - 1);
   }
+}
+
+/**
+ * A level as a ladder of rungs (DEC-182), as the kit's level is drawn, with a
+ * rung of its own at a held peak. `at` and `hold` are places along it, 0 to 1.
+ */
+export function paintLadder(
+  context: CanvasRenderingContext2D, palette: AudioMeterPalette, box: {x: number; y: number; width: number; height: number}, axis: 'across' | 'up',
+  at: number, lit: string | ((at: number) => string), hold?: number,
+): void {
+  const x = Math.round(box.x), y = Math.round(box.y), width = Math.round(box.width), height = Math.round(box.height);
+  drawPlotRungs(context, {x, y, width, height, axis, level: at, lit, unlit: css(palette.raised)});
+  if (hold === undefined || !Number.isFinite(hold) || hold <= 0) return;
+  context.fillStyle = typeof lit === 'string' ? css(palette.foreground) : lit(clamp01(hold));
+  if (axis === 'across') context.fillRect(Math.max(x, Math.round(x + clamp01(hold) * width) - 2), y, 2, height);
+  else context.fillRect(x, Math.round(y + (1 - clamp01(hold)) * height), width, 2);
 }
 
 /** One readout: its term, its value with the unit after it, and an optional lamp beside the term. */
@@ -169,7 +190,7 @@ export interface ColumnHistory {
   values: readonly number[];
   /** A tick per column, such as the sample peak; `NaN` draws none. */
   ticks?: readonly number[];
-  /** Columns drawn in the mark colour instead of the muted body, such as a hit. */
+  /** Columns filled with the mark colour, such as a hit. */
   marks?: readonly boolean[];
   /** The colour of a marked column; the foreground when absent. */
   markColor?: RGB;
@@ -177,16 +198,20 @@ export interface ColumnHistory {
   threshold?: number;
   /** Whether the latest reading is at or over the threshold: the line is drawn solid in the danger colour. */
   over?: boolean;
-  /** The colour of one column; the muted role when absent. */
+  /** The colour of one column's line; the foreground when absent. */
   colorOf?(index: number, value: number): RGB;
+  /** Whether what the threshold is compared with is the tick and not the column: a sample peak over an RMS level. */
+  ticksPass?: boolean;
   /** Marks of the vertical scale, on 0..1, with their text, drawn at the left when the frame is wide enough. */
   scale?: readonly {at: number; text: string}[];
 }
 
 /**
- * Paint a history of columns: the newest at the right, a tick on each, the
- * threshold dashed across, the scale's lines faint behind and its labels at
- * the left inside the frame.
+ * Paint a history of columns, the newest at the right with a square on it:
+ * each a faint shade with a line at its value, fainter the older it is, muted
+ * while what the threshold judges is under it and filled when it is marked; a
+ * tick on each, the threshold dashed across, the scale's marks as dots behind
+ * and its labels at the left inside the frame (DEC-182).
  */
 export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, palette: AnalyzePalette): void {
   const {context, width, height} = frame;
@@ -213,18 +238,13 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
   const plotHeight = Math.max(1, bottom - top);
   const yOf = (value: number): number => bottom - clamp01(value) * plotHeight;
   // The scale: faint lines across, labels in the gutter.
-  context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.line, 0.7));
+  drawPlotGrid(context, scale.filter((mark) => mark.at > 0).map((mark): PlotLine => [left, yOf(mark.at), right, yOf(mark.at)]), css(palette.line));
   context.fillStyle = css(palette.muted);
   context.textAlign = 'right';
   context.textBaseline = 'middle';
   let previous = Infinity;
   for (const mark of [...scale].sort((a, b) => a.at - b.at)) {
     const y = Math.round(yOf(mark.at)) + 0.5;
-    context.beginPath();
-    context.moveTo(left, y);
-    context.lineTo(right, y);
-    context.stroke();
     if (labelled && previous - y >= small * 1.1) {
       context.fillText(mark.text, left - small * 0.5, y);
       previous = y;
@@ -233,7 +253,8 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
   // Columns, newest at the right.
   const columns = Math.max(1, history.columns);
   const step = plotWidth / columns;
-  const gap = step >= 4 ? 1 : 0;
+  const gap = step >= 6 ? 2 : step >= 4 ? 1 : 0;
+  const threshold = history.threshold !== undefined && Number.isFinite(history.threshold) ? history.threshold : 0;
   const values = history.values.slice(-columns);
   const ticks = history.ticks?.slice(-columns) ?? [];
   const marks = history.marks?.slice(-columns) ?? [];
@@ -242,15 +263,23 @@ export function paintColumns(frame: AnalyzePaintFrame, history: ColumnHistory, p
     const value = values[index]!;
     if (!Number.isFinite(value)) continue;
     const x = left + (offset + index) * step;
-    const y = yOf(value);
-    const colour = marks[index] ? history.markColor ?? palette.foreground : history.colorOf?.(index, value) ?? palette.muted;
-    context.fillStyle = css(colour);
-    context.fillRect(x, y, Math.max(1, step - gap), Math.max(0, bottom - y));
+    const bar = Math.max(1, step - gap);
+    const y = Math.round(yOf(value));
     const tick = ticks[index];
+    const passes = (history.ticksPass ? tick ?? -Infinity : value) >= threshold;
+    const colour = marks[index] ? history.markColor ?? palette.foreground
+      : history.colorOf?.(index, value) ?? (passes || history.ticksPass ? palette.foreground : palette.muted);
+    const alpha = 0.3 + 0.7 * (offset + index + 1) / columns;
+    if (value > 0) drawPlotColumn(context, {x, width: bar, top: y, bottom}, {line: css(colour), shade: shadeOf(palette, colour), alpha, filled: marks[index] === true});
     if (tick !== undefined && Number.isFinite(tick)) {
-      context.fillStyle = css(palette.foreground);
-      context.fillRect(x, Math.round(yOf(tick)) - 1, Math.max(1, step - gap), 2);
+      // A peak over the threshold is a line of its own; the rest are hairlines.
+      const over = history.ticksPass === true && passes;
+      context.globalAlpha = alpha;
+      context.fillStyle = css(over ? palette.theme === 'color' ? palette.danger : palette.foreground : palette.muted);
+      context.fillRect(x, Math.round(yOf(tick)) - (over ? 1 : 0), bar, over ? 2 : 1);
+      context.globalAlpha = 1;
     }
+    if (index === values.length - 1 && value > 0) drawPlotHead(context, x + bar / 2, Math.min(bottom - 1, y + 1), css(colour));
   }
   // The baseline and the threshold.
   context.strokeStyle = css(palette.line);

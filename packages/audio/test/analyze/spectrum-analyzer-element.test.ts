@@ -193,13 +193,14 @@ describe('<audio-spectrum>', () => {
     realtime.runners[0]!.emit(loud);
     canvas.reset();
     realtime.runners[0]!.emit(new Uint8Array(1024).fill(0));
-    // The held curve is dashed over the live one.
-    expect(canvas.calls).toContain('setLineDash');
+    // The held curve is a line of its own behind the live one.
+    const strokes = () => canvas.calls.filter((call) => call === 'stroke').length;
+    const held = strokes();
     spectrum.resetPeaks();
     spectrum.peakHold = false;
     canvas.reset();
     realtime.runners[0]!.emit(new Uint8Array(1024).fill(0));
-    expect(canvas.calls).not.toContain('setLineDash');
+    expect(strokes()).toBe(held - 1);
     vi.advanceTimersByTime(501);
     expect(spectrum.frame).toBeUndefined();
     expect(shadowOf(spectrum).querySelector('.wui-status')!.textContent).toContain('Analyser unavailable');

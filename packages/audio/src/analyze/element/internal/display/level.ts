@@ -1,5 +1,5 @@
 // What <audio-level> draws (DEC-166): `timeline`, the recent RMS as columns
-// with a tick at each sample peak and the threshold dashed across, and
+// with a tick at each sample peak, dark when it is over the threshold dashed across, and
 // `readout`, the RMS, the held peak with its over lamp, and the crest.
 
 import {clamp01, formatDb, paintColumns, paintReadouts} from '../../../render/draw';
@@ -54,7 +54,8 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
         ticks: recent.map((sample) => (Number.isFinite(sample.peakDbfs) ? heightOf(sample.peakDbfs) : Number.NaN)),
         threshold: heightOf(state.thresholdDbfs),
         over: levelOver(state),
-        colorOf: (_index, value) => zoneColor(palette, MIN_DB - value * MIN_DB, palette.muted),
+        ticksPass: true,
+        colorOf: (_index, value) => zoneColor(palette, MIN_DB - value * MIN_DB),
         scale: SCALE.map((db) => ({at: heightOf(db), text: String(db)})),
       }, palette);
     },

@@ -23,6 +23,19 @@ export {
   type DisplaySize,
   type DisplayTheme,
 } from './internal/display-frame';
+export {
+  PLOT_CAP,
+  PLOT_HEAD,
+  drawPlayhead,
+  drawPlotColumn,
+  drawPlotGrid,
+  drawPlotHead,
+  drawPlotRungs,
+  monotoneBetween,
+  type PlotColumnPaint,
+  type PlotLine,
+  type PlotRungs,
+} from './internal/plot-marks';
 const stagePart = partTokens('stage');
 const canvasStagePart = partTokens('canvas-stage');
 

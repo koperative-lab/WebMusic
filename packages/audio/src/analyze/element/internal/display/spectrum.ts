@@ -1,10 +1,10 @@
 // What <audio-spectrum> draws (DEC-166): `curve`, the spectrum on a
-// logarithmic frequency axis with the held peaks dashed over it, and
+// logarithmic frequency axis with the held peaks as a hairline behind it, and
 // `readout`, the strongest frequency, its level and the spectral centroid.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
+import {drawPlotGrid, monotoneBetween, type CanvasStageFrame, type PlotLine} from '@webmusic/ui/stage';
 import {fontPx, formatDb, formatHz, insetOf, paintReadouts} from '../../../render/draw';
-import {css, hueColor, mix, type AnalyzePalette} from '../../../render/palette';
+import {css, hueColor, type AnalyzePalette} from '../../../render/palette';
 import type {AnalyzeDisplay, AnalyzeDisplaySpec} from './display-element';
 
 /** A frequency-domain snapshot. Values are the analyser's bins in dB. */
@@ -89,7 +89,7 @@ function describe(state: SpectrumDisplayState): string {
 const GRID_HZ = [20, 50, 100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000];
 const label = (hz: number): string => (hz >= 1_000 ? `${hz / 1_000}k` : String(hz));
 
-/** The level of `bins` over one column of the axis: the loudest bin under it, or between two bins the line joining them. */
+/** The level of `bins` over one column of the axis: the loudest bin under it, or between two bins the curve joining them. */
 function levelAt(bins: ArrayLike<number>, from: number, to: number): number {
   const count = bins.length;
   if (to - from < 1) {
@@ -98,7 +98,10 @@ function levelAt(bins: ArrayLike<number>, from: number, to: number): number {
     const high = Math.min(count - 1, low + 1);
     const a = bins[low]!;
     const b = bins[high]!;
-    return Number.isFinite(a) && Number.isFinite(b) ? a + (b - a) * (at - low) : Number.isFinite(a) ? a : b;
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return Number.isFinite(a) ? a : b;
+    const before = bins[Math.max(0, low - 1)]!;
+    const after = bins[Math.min(count - 1, high + 1)]!;
+    return monotoneBetween(Number.isFinite(before) ? before : a, a, b, Number.isFinite(after) ? after : b, at - low);
   }
   let peak = -Infinity;
   for (let index = Math.max(0, Math.floor(from)); index <= Math.min(count - 1, Math.ceil(to)); index += 1) {
@@ -140,23 +143,9 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
   const xOf = (hz: number): number => left + Math.log(hz / min) / ratio * plotWidth;
   const yOf = (db: number): number => bottom - clamp((db - floor) / (ceiling - floor), 0, 1) * plotHeight;
   // The grid: decades and their halves across, every 20 dB along.
-  context.lineWidth = 1;
-  context.strokeStyle = css(mix(palette.background, palette.line, 0.7));
-  for (const hz of GRID_HZ) {
-    if (hz <= min || hz >= max) continue;
-    const x = Math.round(xOf(hz)) + 0.5;
-    context.beginPath();
-    context.moveTo(x, top);
-    context.lineTo(x, bottom);
-    context.stroke();
-  }
-  for (const db of dbMarks) {
-    const y = Math.round(yOf(db)) + 0.5;
-    context.beginPath();
-    context.moveTo(left, y);
-    context.lineTo(right, y);
-    context.stroke();
-  }
+  const grid: PlotLine[] = GRID_HZ.filter((hz) => hz > min && hz < max).map((hz) => [xOf(hz), top, xOf(hz), bottom]);
+  for (const db of dbMarks) grid.push([left, yOf(db), right, yOf(db)]);
+  drawPlotGrid(context, grid, css(palette.line));
   if (labelled) {
     context.fillStyle = css(palette.muted);
     context.textBaseline = 'middle';
@@ -209,24 +198,25 @@ function paintCurve(frame: CanvasStageFrame, state: SpectrumDisplayState, palett
   for (const [x, y] of points) context.lineTo(x, y);
   context.lineTo(right, bottom);
   context.closePath();
-  context.globalAlpha = palette.theme === 'color' ? 0.22 : 0.12;
+  context.globalAlpha = palette.theme === 'color' ? 0.2 : 0.08;
   context.fillStyle = paint;
   context.fill();
   context.globalAlpha = 1;
-  context.beginPath();
-  points.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
-  context.strokeStyle = paint;
-  context.lineWidth = 1.5;
-  context.stroke();
+  // The held peaks, a hairline behind the curve: dashes over narrow peaks fall apart.
   if (state.held && state.held.length === source.bins.length) {
     context.beginPath();
     trace(state.held).forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
     context.strokeStyle = css(palette.muted);
     context.lineWidth = 1;
-    context.setLineDash([3, 3]);
+    context.lineJoin = 'round';
     context.stroke();
-    context.setLineDash([]);
   }
+  context.beginPath();
+  points.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+  context.strokeStyle = paint;
+  context.lineWidth = 1.5;
+  context.lineJoin = 'round';
+  context.stroke();
 }
 
 export const SPECTRUM_DISPLAYS: Record<SpectrumDisplayType, AnalyzeDisplay<SpectrumDisplayState>> = {
