@@ -280,7 +280,8 @@ resolved colours, and keeps nothing: `drawPlotGrid` draws the sparse dots of a
 scale, `drawPlotColumn` a value as a shade with a line at its top,
 `drawPlotRungs` a level as a ladder, `drawPlotHead` the 5px square where
 something is now and `drawPlayhead` the hairline under one; `monotoneBetween`
-joins values on a curve that never passes them.
+joins values on a curve that never passes them. `stylePlayhead` gives a DOM box
+the same playhead, to move over a drawing that need not be painted again.
 
 ```ts
 import {drawPlayhead, drawPlotColumn, drawPlotGrid, mountCanvasStage} from '@webmusic/ui/stage';
@@ -336,6 +337,7 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `styleContract` | function | The contract named `name`, or undefined. |
 | `styleContractsOf` | function | A contract with those it is made of, its own first: everything a rule for it may reach. |
 | `stylePropertiesOf` | function | The properties a rule may set on a part of `kind`. |
+| `stylePlayhead` | function | Give a DOM box the look of `drawPlayhead`, for a playhead that moves over a drawing without repainting it: a hairline the box's full height with a square at its top, in `color`. |
 | `styleProperty` | function | The property named `name`, or undefined for one a rule may not set. |
 | `THEME_TOKENS` | constant | The shared roles, in the order the visual design lists them. |
 | `themeToken` | function | The shared role named `name`, or undefined for a part's own token. |

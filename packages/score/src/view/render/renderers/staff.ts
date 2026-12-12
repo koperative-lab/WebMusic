@@ -1,3 +1,4 @@
+import {stylePlayhead} from '@webmusic/ui/stage';
 import {
   Accidental, Articulation, Beam, ClefNote, Dot, GraceNote, Modifier, ModifierContext, Stave,
   StaveConnector, StaveNote, Stem, SVGContext, TickContext, Tuplet,
@@ -317,7 +318,8 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.playhead = document.createElement('div');
     this.playhead.setAttribute('part', 'score-staff-playhead');
     this.playhead.dataset.webscoreStaffPlayhead = '';
-    this.playhead.style.cssText = 'position:absolute;top:0;bottom:0;width:2px;pointer-events:none;background:var(--webscore-staff-active);';
+    this.playhead.style.cssText = 'position:absolute;top:0;bottom:0;';
+    stylePlayhead(this.playhead, 'var(--webscore-staff-active)');
     this.playhead.hidden = true;
     this.container.append(this.playhead);
     this.inputCursor = document.createElement('div');

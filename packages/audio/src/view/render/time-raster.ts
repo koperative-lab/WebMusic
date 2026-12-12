@@ -7,6 +7,7 @@
 // cells and the pitch view's contour both draw into it.
 // ============================================================================
 
+import {stylePlayhead} from '@webmusic/ui/stage';
 import type {Region} from '../../core';
 import {
   clampCanvasBackingSize,
@@ -23,6 +24,8 @@ export interface TimeRasterOptions extends TimelineRenderOptions {
   height: number;
   /** Seconds the surface spans. */
   durationSeconds: number;
+  /** A colour round the playhead, for a drawing of many shades it would be lost on. */
+  playheadHalo?: string;
 }
 
 /** One buffered stripe of the surface, in backing (device) pixels. */
@@ -131,10 +134,8 @@ export function mountTimeRaster(
   overlay.style.position = 'absolute';
   overlay.style.top = '0';
   overlay.style.left = '0';
-  overlay.style.width = '2px';
   overlay.style.height = `${height}px`;
-  overlay.style.background = playheadColor;
-  overlay.style.pointerEvents = 'none';
+  stylePlayhead(overlay, playheadColor, options.playheadHalo);
   overlay.style.willChange = 'transform';
   overlay.style.transform = 'translateX(0)';
 

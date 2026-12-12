@@ -767,6 +767,9 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
         fill: BLACK.has(midi % 12) ? 'color-mix(in srgb, currentColor 7%, transparent)' : 'transparent',
         stroke: 'color-mix(in srgb, currentColor 8%, transparent)', 'stroke-width': midi % 12 === 0 ? 1 : .5, 'pointer-events': 'none'});
     }
+    // The kit's sparse dots: a subdivision fainter than a beat, a beat than a bar.
+    const dots = (at: number, opacity: string, data: Record<string, number> = {}) => shape('line', {x1: quarterX(at), x2: quarterX(at), y1: RULER_HEIGHT, y2: gridBottom,
+      stroke: 'currentColor', 'stroke-opacity': opacity, 'stroke-dasharray': '1 4', 'pointer-events': 'none', ...data});
     const bars = barLines(score, (to - KEY_WIDTH) / settings.pixelsPerQuarter + 1).filter((bar) => quarterX(bar.quarter + bar.length) >= from && quarterX(bar.quarter) <= to);
     const subdivision = grid();
     for (const bar of bars) {
@@ -776,13 +779,13 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
       if (sub) {
         for (let at = bar.quarter + sub; at < barEnd - 1e-9; at += sub) {
           if (isBeat(at - bar.quarter, bar.beat)) continue;
-          shape('line', {x1: quarterX(at), x2: quarterX(at), y1: RULER_HEIGHT, y2: gridBottom, stroke: 'currentColor', 'stroke-opacity': '.06', 'pointer-events': 'none'});
+          dots(at, '.3');
         }
       }
       for (let at = bar.quarter + bar.beat; at < barEnd - 1e-9; at += bar.beat) {
-        shape('line', {x1: quarterX(at), x2: quarterX(at), y1: RULER_HEIGHT, y2: gridBottom, stroke: 'currentColor', 'stroke-opacity': '.14', 'pointer-events': 'none'});
+        dots(at, '.5');
       }
-      shape('line', {x1: quarterX(bar.quarter), x2: quarterX(bar.quarter), y1: RULER_HEIGHT, y2: gridBottom, stroke: 'currentColor', 'stroke-opacity': '.35', 'pointer-events': 'none', 'data-bar': bar.number});
+      dots(bar.quarter, '.9', {'data-bar': bar.number});
     }
     const selected = new Set<string>(selectedIds());
     const draft = editing?.state.interaction.draft;
@@ -796,7 +799,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
       const isSelected = selected.has(note.id);
       const drafted = Boolean(draft && base.getNote(note.id) !== note);
       // Selection, draft and playing states each have a non-colour cue: double ring, dashes, lane height.
-      const rectangle = shape('rect', {x, ...band(noteTop, false), width: noteWidth - 1, rx: 2, fill: idleFill,
+      const rectangle = shape('rect', {x, ...band(noteTop, false), width: noteWidth - 1, fill: idleFill,
         'fill-opacity': drafted ? .55 : .35 + .65 * (note.velocity / 127),
         stroke: isSelected && !drafted ? contrast : 'currentColor', 'stroke-width': isSelected || drafted ? 1.5 : .5,
         'stroke-dasharray': drafted ? '4 2' : 'none', 'data-note-id': note.id,
@@ -805,11 +808,11 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
       const title = owner.createElementNS(SVG, 'title'); title.textContent = rectangle.getAttribute('aria-label'); rectangle.append(title);
       drawnNotes.set(note.id, {rectangle, top: noteTop, active: false});
       if (isSelected) {
-        shape('rect', {x: x - 2, y: noteTop + .75, width: noteWidth + 3, height: Math.max(2, lane - 1.5), rx: 3, fill: 'none',
+        shape('rect', {x: x - 2, y: noteTop + .75, width: noteWidth + 3, height: Math.max(2, lane - 1.5), fill: 'none',
           stroke: 'currentColor', 'stroke-width': 1.5, 'data-selection-outline': '', 'pointer-events': 'none'});
         if (editable() && has('resize')) {
           shape('line', {x1: x + noteWidth - 5, x2: x + noteWidth - 5, y1: noteTop + Math.min(5, lane / 3), y2: noteTop + lane - Math.min(5, lane / 3),
-            stroke: contrast, 'stroke-width': 2, 'stroke-linecap': 'round', 'data-resize-handle': '', 'pointer-events': 'none'});
+            stroke: contrast, 'stroke-width': 2, 'data-resize-handle': '', 'pointer-events': 'none'});
         }
       }
     }
@@ -991,7 +994,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     else {
       const x = String(quarterX(rulerAt));
       if (!playhead) {
-        playhead = shape('line', {y1: RULER_HEIGHT, y2: RULER_HEIGHT + (max - min + 1) * settings.noteHeight, stroke: 'currentColor', 'stroke-width': 2, 'data-playhead': '', 'pointer-events': 'none'});
+        playhead = shape('line', {y1: RULER_HEIGHT, y2: RULER_HEIGHT + (max - min + 1) * settings.noteHeight, stroke: 'currentColor', 'stroke-width': 1, 'data-playhead': '', 'pointer-events': 'none'});
       }
       playhead.setAttribute('x1', x); playhead.setAttribute('x2', x);
     }

@@ -18,17 +18,26 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A 2D context that records what is filled, and in which colour. */
+/** A 2D context that records what is filled, and in which colour, and the lines its grid runs along. */
 function recordingContext(canvas: unknown = {}) {
   const fills: Array<{color: string; x: number; y: number; width: number; height: number}> = [];
+  const grid: Array<{color: string; from: [number, number]; to: [number, number]}> = [];
+  let from: [number, number] = [0, 0];
   const context = {
     canvas,
     fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    setLineDash: () => undefined,
+    beginPath: () => undefined,
+    stroke: () => undefined,
+    moveTo: (x: number, y: number) => { from = [x, y]; },
+    lineTo: (x: number, y: number) => { grid.push({color: String(context.strokeStyle), from, to: [x, y]}); },
     clearRect: () => undefined,
     setTransform: () => undefined,
     fillRect(x: number, y: number, width: number, height: number) { fills.push({color: String(context.fillStyle), x, y, width, height}); },
   };
-  return {context: context as unknown as CanvasRenderingContext2D, fills};
+  return {context: context as unknown as CanvasRenderingContext2D, fills, grid};
 }
 
 describe('the live note window', () => {
@@ -93,17 +102,17 @@ describe('the live drawings', () => {
     view.noteOn(60, 0);
     view.noteOff(60, 1);
     view.noteOn(72, 2);
-    const {context, fills} = recordingContext();
+    const {context, fills, grid} = recordingContext();
     paintLiveNotes({context, width: 400, height: 130}, view.snapshot(4), 'piano-roll',
       {minPitch: 60, maxPitch: 72, noteColor: 'black', activeNoteColor: 'red', guideColor: 'grey'});
-    const notes = fills.filter((fill) => fill.color !== 'grey');
+    const notes = fills;
     // Rows of 10 px from B4... C5 at the top down to C4 at the bottom.
     expect(notes).toEqual([
       {color: 'black', x: 0, y: 120.5, width: 100, height: 9},
       {color: 'red', x: 200, y: 0.5, width: 200, height: 9},
     ]);
-    // A line under each C's row.
-    expect(fills.filter((fill) => fill.color === 'grey').map((fill) => fill.y)).toEqual([129, 10]);
+    // Dots under each C's row.
+    expect(grid).toEqual([{color: 'grey', from: [0, 129.5], to: [400, 129.5]}, {color: 'grey', from: [0, 10.5], to: [400, 10.5]}]);
   });
 
   it('draws a waterfall whose columns are a keyboard\'s keys, the newest moment at the bottom', () => {
@@ -111,12 +120,12 @@ describe('the live drawings', () => {
     view.noteOn(61, 1);
     view.noteOn(60, 1.5);
     view.noteOff(60, 1.9);
-    const {context, fills} = recordingContext();
+    const {context, fills, grid} = recordingContext();
     // C4–B4: seven white keys of 20 px.
     paintLiveNotes({context, width: 140, height: 200}, view.snapshot(2), 'waterfall',
       {minPitch: 60, maxPitch: 71, noteColor: 'black', activeNoteColor: 'red', guideColor: 'grey'});
-    const [guide, white, black] = fills;
-    expect(guide).toEqual({color: 'grey', x: 0, y: 0, width: 1, height: 200});
+    const [white, black] = fills;
+    expect(grid).toEqual([{color: 'grey', from: [0.5, 0], to: [0.5, 200]}]);
     // C4 sounded from 1.5 to 1.9 s: 50 to 10 px above the bottom, in its white column.
     expect(white).toMatchObject({color: 'black', x: 0.5, width: 19});
     expect([white!.y, white!.y + white!.height]).toEqual([150, 190]);

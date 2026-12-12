@@ -476,6 +476,10 @@ describe('score grid playback', () => {
     const quarter = editor.score.timeMap.secondsToQuarters(1).toFloat();
     expect(view.currentTime).toBe(1); expect(element.dataset.playbackState).toBe('ready');
     expect(view.querySelector('[data-playhead]')!.getAttribute('x1')).toBe(String(X(quarter)));
+    // Under the square of the ruler's playhead, a hairline; the notes are square and the grid is dots (DEC-182).
+    expect(view.querySelector('[data-playhead]')!.getAttribute('stroke-width')).toBe('1');
+    expect(view.querySelectorAll('rect[rx]')).toHaveLength(0);
+    expect([...view.querySelectorAll('[data-bar]')].every((bar) => bar.getAttribute('stroke-dasharray') === '1 4')).toBe(true);
     // Editor-bound sounding notes come from the player's report (none while paused), not from the position.
     const reported = player.playback.snapshot().activeNotes.some((note) => note.noteId === a);
     expect(view.querySelector('[data-note-id="a"]')!.getAttribute('data-active')).toBe(String(reported));

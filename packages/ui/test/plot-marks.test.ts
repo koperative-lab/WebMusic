@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import {describe, expect, it} from 'vitest';
-import {PLOT_CAP, PLOT_HEAD, drawPlayhead, drawPlotColumn, drawPlotGrid, drawPlotHead, drawPlotRungs, monotoneBetween} from '../src/stage';
+import {PLOT_CAP, PLOT_HEAD, drawPlayhead, drawPlotColumn, drawPlotGrid, drawPlotHead, drawPlotRungs, monotoneBetween, stylePlayhead} from '../src/stage';
 
 interface Rect {x: number; y: number; width: number; height: number; fill: string; alpha: number}
 
@@ -38,6 +39,15 @@ describe('the plot marks every canvas of the packages shares (DEC-182)', () => {
       [50, 4, 1, 76],
       [48, 4, PLOT_HEAD, PLOT_HEAD],
     ]);
+  });
+
+  it('gives a DOM box the same playhead, its hairline at the box\'s place', () => {
+    const box = document.createElement('div');
+    stylePlayhead(box, 'rgb(1, 2, 3)');
+    expect(box.style.width).toBe('5px');
+    expect(box.style.marginLeft).toBe('-2px');
+    expect(box.style.pointerEvents).toBe('none');
+    expect(box.style.background).toContain('rgb(1, 2, 3)');
   });
 
   it('draws a column as a shade with a line at its value, and fills it when it is the one', () => {

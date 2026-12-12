@@ -365,7 +365,10 @@ describe('<audio-clip>', () => {
     player.documentBinding = {...player.documentBinding, status: 'ready'};
     player.dispatchEvent(new CustomEvent('webaudio:timeupdate', {detail: {seconds: .5}}));
     expect(view.getAttribute('data-playback-state')).toBe('ready');
-    expect(view.querySelector('[data-playhead]')).not.toBeNull();
+    // A hairline with a square at its top, as every playhead is drawn (DEC-182).
+    const line = view.querySelector('[data-playhead]')!, head = view.querySelector('[data-playhead-head]')!;
+    expect([line.getAttribute('width'), head.getAttribute('width'), head.getAttribute('height'), head.getAttribute('y')]).toEqual(['1', '5', '5', '0']);
+    expect(Number(head.getAttribute('x')) + 2).toBe(Number(line.getAttribute('x')));
   });
 });
 

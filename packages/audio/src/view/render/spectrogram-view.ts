@@ -96,6 +96,7 @@ export function renderSpectrogramVisualizer(
     ...options,
     height: options.height ?? DEFAULTS.height,
     playheadColor: options.playheadColor ?? DEFAULTS.playheadColor,
+    playheadHalo: 'var(--wm-surface, light-dark(#fff, #111))',
     durationSeconds: options.durationSeconds ?? Math.max(lastTime, 0),
   }, (stripe, ctx) => {
     if (frames === 0 || bins === 0) return undefined;

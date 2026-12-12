@@ -10,6 +10,7 @@
 // rises once released. Held notes take the sounding colour; a line marks each C.
 // ============================================================================
 
+import {drawPlotGrid, type PlotLine} from '@webmusic/ui/stage';
 import type {LiveNoteSnapshot} from '../headless/live-notes';
 
 /** The two drawings of a live note window. */
@@ -94,10 +95,13 @@ export function paintLiveNotes(
   if (type === 'waterfall') {
     const columns = keyColumns(range, width);
     const yOf = (time: number): number => height - ((now - time) / windowSeconds) * height;
-    context.fillStyle = guide;
+    const guides: PlotLine[] = [];
     for (let midi = range.minPitch; midi <= range.maxPitch; midi += 1) {
-      if (midi % 12 === 0) context.fillRect(Math.round(columns.get(midi)!.x), 0, 1, height);
+      if (midi % 12 !== 0) continue;
+      const x = Math.round(columns.get(midi)!.x);
+      guides.push([x, 0, x, height]);
     }
+    drawPlotGrid(context, guides, guide);
     // Black columns overlap their white neighbours, so they are painted last.
     for (const black of [false, true]) {
       for (const note of snapshot.notes) {
@@ -115,11 +119,13 @@ export function paintLiveNotes(
   const rowHeight = height / rows;
   const yOf = (midi: number): number => (range.maxPitch - midi) * rowHeight;
   const xOf = (time: number): number => width - ((now - time) / windowSeconds) * width;
-  context.fillStyle = guide;
+  const guides: PlotLine[] = [];
   for (let midi = Math.ceil(range.minPitch / 12) * 12; midi <= range.maxPitch; midi += 12) {
     // Under the C's row: the boundary between it and the B below.
-    context.fillRect(0, Math.min(height - 1, Math.round(yOf(midi) + rowHeight)), width, 1);
+    const y = Math.min(height - 1, Math.round(yOf(midi) + rowHeight));
+    guides.push([0, y, width, y]);
   }
+  drawPlotGrid(context, guides, guide);
   const gap = rowHeight > 4 ? 1 : 0;
   for (const note of snapshot.notes) {
     if (note.midi < range.minPitch || note.midi > range.maxPitch) continue;

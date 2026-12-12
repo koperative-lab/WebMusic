@@ -22,17 +22,19 @@ function sine(hz: number, seconds: number, amplitude = 0.5): Float32Array {
   return samples;
 }
 
-/** A context that records what is drawn. */
+/** A context that records what is drawn. Lines stroked while a dash is set are a grid's, under `gridTo`. */
 function recordingContext(canvas: unknown = {}) {
   const calls: Array<[string, ...number[]]> = [];
+  let dash: number[] = [];
   const context = {
     canvas,
-    fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'miter', lineCap: 'butt',
+    fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: 'miter', lineCap: 'butt', lineDashOffset: 0,
+    setLineDash: (next: number[]) => { dash = next; },
     clearRect: (...args: number[]) => calls.push(['clearRect', ...args]),
     fillRect: (...args: number[]) => calls.push(['fillRect', ...args]),
     beginPath: () => calls.push(['beginPath']),
-    moveTo: (...args: number[]) => calls.push(['moveTo', ...args]),
-    lineTo: (...args: number[]) => calls.push(['lineTo', ...args]),
+    moveTo: (...args: number[]) => { if (!dash.length) calls.push(['moveTo', ...args]); },
+    lineTo: (...args: number[]) => calls.push([dash.length ? 'gridTo' : 'lineTo', ...args]),
     stroke: () => calls.push(['stroke']),
     setTransform: () => undefined,
   };
@@ -127,8 +129,8 @@ describe('renderPitchVisualizer', () => {
     const frequencies = [440, 440, 0, 0, 440, 440];
     const {calls, rendered} = mountRendered({times, frequencies}, {minPitch: 60, maxPitch: 72});
     // C4 (60) at the bottom edge and C5 (72) at the top.
-    const guides = calls.filter(([name]) => name === 'fillRect').map(([, , y]) => y);
-    expect(guides).toEqual([119, 0]);
+    const guides = calls.filter(([name]) => name === 'gridTo').map(([, , y]) => y);
+    expect(guides).toEqual([119.5, 0.5]);
     // Two runs: each starts with a move, and the gap ends the first.
     expect(calls.filter(([name]) => name === 'moveTo')).toHaveLength(2);
     expect(calls.some(([name]) => name === 'stroke')).toBe(true);
@@ -179,7 +181,7 @@ describe('live pitch', () => {
     live.capture(16);
     const {context, calls} = recordingContext();
     paintLiveProjection({context, width: 200, height: 100}, live.buffer, 'pitch', {minPitch: 48, maxPitch: 72, pitchColor: '#000', guideColor: '#ccc'});
-    expect(calls.filter(([name]) => name === 'fillRect').map(([, , y]) => y)).toEqual([99, 50, 0]);
+    expect(calls.filter(([name]) => name === 'gridTo').map(([, , y]) => y)).toEqual([99.5, 50.5, 0.5]);
     expect(calls.filter(([name]) => name === 'moveTo')).toHaveLength(1);
     expect(calls.filter(([name]) => name === 'lineTo').length).toBeGreaterThanOrEqual(2);
   });

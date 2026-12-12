@@ -3,6 +3,7 @@
 // the rhythm of the attacks below the strings, scrolling to follow playback
 // the way the staff does. Playback stays borrowed; nothing here makes sound.
 
+import {stylePlayhead} from '@webmusic/ui/stage';
 import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
 import {secondsToQuarters} from '../../core/note-sequence';
@@ -376,7 +377,8 @@ export class TabSVGVisualizer extends BaseVisualizer {
     this.playhead = document.createElement('div');
     this.playhead.setAttribute('part', 'score-tab-playhead');
     this.playhead.dataset.webscoreTabPlayhead = '';
-    this.playhead.style.cssText = `position:absolute;top:${(top - 14) * scale}px;height:${(bottom - top + 28) * scale}px;width:2px;pointer-events:none;background:var(--webscore-tab-active);`;
+    this.playhead.style.cssText = `position:absolute;top:${(top - 14) * scale}px;height:${(bottom - top + 28) * scale}px;`;
+    stylePlayhead(this.playhead, 'var(--webscore-tab-active)');
     this.playhead.hidden = true;
     this.container.append(this.playhead);
     const scroll = (): void => { this.followRequested = false; this.paintViewport(); };

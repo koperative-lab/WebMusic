@@ -89,7 +89,7 @@ to its Session.
 | --- | --- | --- |
 | **`waveform`** (default) | Min/max waveform with a playhead. | `.peaks` — an `AudioPeaks` pyramid from [`computePeaks`](/audio/api/analyze/), a `peaks-src` JSON file, a `.clip` or a bound player. |
 | **`spectrogram`** | STFT magnitude heatmap (time × frequency). | `.spectrogram` — `SpectrogramData` from [`computeSpectrogram`](/audio/api/analyze/). |
-| **`pitch`** | The recording's pitch as a contour on a note axis, a line at each C. | `.pitch` — a contour from [`trackPitch`](/audio/api/analyze/) — or a clip to track: `.clip`, `src` or a bound player. |
+| **`pitch`** | The recording's pitch as a contour on a note axis, a dotted line at each C. | `.pitch` — a contour from [`trackPitch`](/audio/api/analyze/) — or a clip to track: `.clip`, `src` or a bound player. |
 
 **Waveform** — the default. Give it a multi-resolution `AudioPeaks` pyramid and it draws a min/max waveform; with a bound player (`input` or containment) and `interactive`, it follows the playhead and turns clicks into `webaudio:seek`. Build the peaks once from the decoded channels with [`computePeaks`](/audio/api/analyze/):
 
@@ -114,7 +114,7 @@ view.spectrogram = computeSpectrogram(clip.channelData(0)!, clip.sampleRate, {
 
 This drawing is **precomputed only**: `src`, `peaks-src` and a bound player supply no spectrogram, so `.spectrogram` is the one way in. Without data, the view shows the square waiting animation; `No spectrogram to draw — assign .spectrogram` remains an accessible description rather than visible placeholder text. Set `.loading = true` while application-owned analysis prepares that data, then clear it when the operation settles. The view draws normally once data is assigned and loading has cleared. Everything time-axis-shaped is exactly what a waveform gets: a bound player + `follow` move the playhead, `interactive` seeks, `annotate` drags out regions, and `pixels-per-second` / `setZoom()` / `panTo()` / `visibleRange()` / `webaudio:viewportchange` are the same [one geometry model](#one-geometry-model).
 
-**Pitch** — which note sounds, and how true it is: each frame's fundamental placed at its time and its MIDI pitch, a line at each C (DEC-169). Frames close in time and within a step and a half join into one line, so a held note reads as a level stroke, a glide as a slope and a leap as a new line; unpitched frames leave a gap. Without `.pitch`, the view tracks the clip it draws — its channels averaged into one, frame by frame, with the tracker Analyze's `trackPitch` uses — and shows the loading animation while it works; the work yields to the page and is dropped when the clip changes. The vertical range is fitted to the contour, at least an octave tall, unless `min-pitch` and `max-pitch` set it.
+**Pitch** — which note sounds, and how true it is: each frame's fundamental placed at its time and its MIDI pitch, a dotted line at each C (DEC-169). Frames close in time and within a step and a half join into one line, so a held note reads as a level stroke, a glide as a slope and a leap as a new line; unpitched frames leave a gap. Without `.pitch`, the view tracks the clip it draws — its channels averaged into one, frame by frame, with the tracker Analyze's `trackPitch` uses — and shows the loading animation while it works; the work yields to the page and is dropped when the clip changes. The vertical range is fitted to the contour, at least an octave tall, unless `min-pitch` and `max-pitch` set it.
 
 ```html
 <audio-player id="p" src="/wav/Arabesque%20No.1.wav" controls></audio-player>

@@ -29,6 +29,7 @@
 // at both ends), the way a DAW transport reads.
 // ============================================================================
 
+import {stylePlayhead} from '@webmusic/ui/stage';
 import {peakCount, peaksLevelForResolution, type AudioPeaks, type Region} from '../../core';
 import {peaksDuration} from '../core/peaks';
 import {secondsToPixel, pixelToSeconds, clampCanvasBackingSize, MAX_CANVAS_DIMENSION} from '../core/windowing';
@@ -157,10 +158,8 @@ export function renderWaveformVisualizer(
   overlay.style.position = 'absolute';
   overlay.style.top = '0';
   overlay.style.left = '0';
-  overlay.style.width = '2px';
   overlay.style.height = `${height}px`;
-  overlay.style.background = playheadColor;
-  overlay.style.pointerEvents = 'none';
+  stylePlayhead(overlay, playheadColor);
   overlay.style.willChange = 'transform';
   overlay.style.transform = 'translateX(0)';
 

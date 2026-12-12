@@ -921,13 +921,23 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
         svg('rect', {x: left - .5, y: RULER, width: 1, height: laneTotal, fill: 'var(--ac-ink)'});
         svg('rect', {x: right - .5, y: RULER, width: 1, height: laneTotal, fill: 'var(--ac-ink)'});
       } else {
-        svg('rect', {x: left - .5, y: 0, width: 1, height: total, fill: 'var(--ac-ink)', 'data-cursor': ''});
+        // Where an edit lands: a dotted line with a square where it leaves the ruler, as the kit draws a cursor.
+        svg('line', {x1: left, x2: left, y1: RULER, y2: total, stroke: 'var(--ac-ink)', 'stroke-width': 1, 'stroke-dasharray': '1 3', 'data-cursor': ''});
+        svg('rect', {x: left - 2.5, y: RULER - 5, width: 5, height: 5, fill: 'var(--ac-ink)', 'data-cursor-head': ''});
       }
     }
     if (playbackSeconds !== null) {
       const x = playbackSeconds * pps - scrollX();
-      if (x >= 0 && x <= width) svg('rect', {x: x - 1, y: 0, width: 2, height: total, fill: 'var(--ac-active)', 'data-playhead': ''});
+      if (x >= 0 && x <= width) {
+        svg('rect', {x: Math.round(x), y: 0, width: 1, height: total, fill: 'var(--ac-active)', 'data-playhead': ''});
+        svg('rect', {x: Math.round(x) - 2, y: 0, width: 5, height: 5, fill: 'var(--ac-active)', 'data-playhead-head': ''});
+      }
     }
+  }
+
+  /** One grid line as the kit's sparse dots, which recede behind the wave. */
+  function dots(x: number, stroke: string, opacity: number, data: Record<string, string | number>): void {
+    svg('line', {x1: Math.round(x) + .5, x2: Math.round(x) + .5, y1: RULER, y2: RULER + laneTotal, stroke, 'stroke-width': 1, 'stroke-dasharray': '1 4', opacity, ...data});
   }
 
   function drawGrid(width: number, total: number): void {
@@ -946,15 +956,15 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
         const fraction = line.beat - Math.floor(line.beat);
         let level = 1;
         while (level < 6 && Math.abs(fraction * 2 ** level - Math.round(fraction * 2 ** level)) > 1e-6) level += 1;
-        svg('rect', {x: x - .5, y: RULER, width: 1, height: laneTotal, fill: 'var(--ac-muted)', opacity: Math.max(.08, .22 - level * .03), 'data-grid-sub': ''});
+        dots(x, 'var(--ac-muted)', Math.max(.25, .6 - level * .08), {'data-grid-sub': ''});
       } else if (line.downbeat) {
-        svg('rect', {x: x - .5, y: RULER, width: 1, height: laneTotal, fill: 'var(--ac-ink)', opacity: .55, 'data-grid-bar': line.beat / grid.beatsPerBar + 1});
+        dots(x, 'var(--ac-ink)', .9, {'data-grid-bar': line.beat / grid.beatsPerBar + 1});
         if (barPixels >= 28) {
           const label = svg('text', {x: x + 3, y: RULER + 10, fill: 'var(--ac-muted)', 'font-size': 9, 'font-family': 'var(--ac-mono)'});
           label.textContent = String(Math.round(line.beat / grid.beatsPerBar) + 1);
         }
       } else {
-        svg('rect', {x: x - .5, y: RULER, width: 1, height: laneTotal, fill: 'var(--ac-muted)', opacity: .35, 'data-grid-beat': line.beat});
+        dots(x, 'var(--ac-muted)', .9, {'data-grid-beat': line.beat});
       }
     }
     const anchor = grid.anchor * pps - scrollX();

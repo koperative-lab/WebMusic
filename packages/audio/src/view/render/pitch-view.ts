@@ -67,10 +67,19 @@ export function renderPitchVisualizer(
     return (context) => {
       context.clearRect(0, 0, width, height);
       const line = Math.max(1, Math.round(stripe.scaleY));
-      context.fillStyle = guide;
+      // The kit's dots, one CSS pixel in five, held to the clip so a pan never makes them crawl.
+      context.strokeStyle = guide;
+      context.lineWidth = line;
+      context.setLineDash([stripe.scaleX, stripe.scaleX * 4]);
+      context.lineDashOffset = stripe.firstPixel % (stripe.scaleX * 5);
+      context.beginPath();
       for (let pitch = Math.ceil(range.minPitch / 12) * 12; pitch <= range.maxPitch; pitch += 12) {
-        context.fillRect(0, Math.min(height - line, Math.round(yOf(pitch))), width, line);
+        const y = Math.min(height - line, Math.round(yOf(pitch))) + line / 2;
+        context.moveTo(0, y);
+        context.lineTo(width, y);
       }
+      context.stroke();
+      context.setLineDash([]);
       if (last <= first) return;
       context.strokeStyle = ink;
       context.lineWidth = 2 * stripe.scaleY;

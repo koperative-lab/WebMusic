@@ -53,6 +53,25 @@ export function drawPlayhead(context: CanvasRenderingContext2D, x: number, top: 
   context.fillRect(at - (PLOT_HEAD - 1) / 2, top, PLOT_HEAD, PLOT_HEAD);
 }
 
+/**
+ * Give a DOM box the look of {@link drawPlayhead}, for a playhead that moves
+ * over a drawing without repainting it: a hairline the box's full height with
+ * a square at its top, in `color`. Place the box with its height, `top` and
+ * `left` (or a transform) at the time it marks; the hairline is at that point.
+ * `halo` draws a hair of another colour round both, so they read on a picture
+ * of many shades, such as a spectrogram.
+ */
+export function stylePlayhead(element: HTMLElement, color: string, halo?: string): void {
+  const paint = `linear-gradient(${color}, ${color})`;
+  const round = halo === undefined ? '' : `, linear-gradient(${halo}, ${halo}) 50% 0 / 3px 100% no-repeat`;
+  Object.assign(element.style, {
+    width: `${PLOT_HEAD}px`,
+    marginLeft: `${-(PLOT_HEAD - 1) / 2}px`,
+    background: `${paint} 50% 0 / 1px 100% no-repeat, ${paint} 50% 0 / ${PLOT_HEAD}px ${PLOT_HEAD}px no-repeat${round}`,
+    pointerEvents: 'none',
+  });
+}
+
 /** How a column is drawn: the line at its value, the shade under it, how strong the line is, and whether the column is filled instead. */
 export interface PlotColumnPaint {
   line: string;

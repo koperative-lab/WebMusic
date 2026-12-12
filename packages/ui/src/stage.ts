@@ -32,6 +32,7 @@ export {
   drawPlotHead,
   drawPlotRungs,
   monotoneBetween,
+  stylePlayhead,
   type PlotColumnPaint,
   type PlotLine,
   type PlotRungs,

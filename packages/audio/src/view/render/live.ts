@@ -1,3 +1,4 @@
+import {drawPlotGrid, type PlotLine} from '@webmusic/ui/stage';
 import {colormapByName, type Colormap} from '../core/colormaps';
 import type {LiveProjectionType, LiveScrollBuffer} from '../headless/live';
 import {canvasInk, canvasPaint, type AudioCanvasFrame} from './overview';
@@ -92,7 +93,7 @@ export function paintLiveProjection(
 }
 
 /**
- * The live pitch: a line at each C, then each pitched column at its MIDI
+ * The live pitch: dots at each C, then each pitched column at its MIDI
  * pitch, joined to the one before it when they are within a step and a half.
  */
 function paintLivePitch(frame: AudioCanvasFrame, buffer: LiveScrollBuffer | undefined, options: LiveProjectionRenderOptions): void {
@@ -100,10 +101,12 @@ function paintLivePitch(frame: AudioCanvasFrame, buffer: LiveScrollBuffer | unde
   const low = Math.max(0, Math.min(126, Math.round(options.minPitch ?? 36)));
   const high = Math.max(low + 1, Math.min(127, Math.round(options.maxPitch ?? 84)));
   const yOf = (pitch: number): number => (high - pitch) / (high - low) * height;
-  context.fillStyle = canvasPaint(context, options.guideColor ?? GUIDE);
+  const guides: PlotLine[] = [];
   for (let pitch = Math.ceil(low / 12) * 12; pitch <= high; pitch += 12) {
-    context.fillRect(0, Math.min(height - 1, Math.round(yOf(pitch))), width, 1);
+    const y = Math.min(height - 1, Math.round(yOf(pitch)));
+    guides.push([0, y, width, y]);
   }
+  drawPlotGrid(context, guides, canvasPaint(context, options.guideColor ?? GUIDE));
   if (!buffer || buffer.length === 0) return;
   const columnWidth = Math.max(1, width / buffer.capacity);
   const originX = width - buffer.length * columnWidth;
