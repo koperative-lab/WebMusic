@@ -84,6 +84,8 @@ export interface TimelineClassNames {
   tick?: string;
   tickLabel?: string;
   lane?: string;
+  /** The lines behind the regions, one at each tick of the ruler. */
+  grid?: string;
   region?: string;
   marker?: string;
   label?: string;
@@ -100,6 +102,8 @@ export interface TimelineParts {
   tick?: string;
   tickLabel?: string;
   lane?: string;
+  /** The lines behind the regions, one at each tick of the ruler. */
+  grid?: string;
   region?: string;
   marker?: string;
   label?: string;
@@ -156,7 +160,7 @@ export const timelineStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :host { display: block; }
 
 .wui-timeline {
-${componentSurfaceCss('timeline')}
+${componentSurfaceCss('timeline', {padding: '0'})}
   position: relative;
   display: grid;
   grid-template-rows: var(--wm-timeline-ruler-height, 1.65rem) minmax(${surfaceHeight('timeline-lane', 'sm')}, auto);
@@ -173,17 +177,16 @@ ${componentSurfaceCss('timeline')}
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
-  border-bottom: 0;
+  border-bottom: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0)) 0 0;
-  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
+  background: var(--wm-timeline-ruler-background, transparent);
   color: var(--wm-timeline-muted, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa))));
   user-select: none;
 }
 
-/* The ruler alone (DEC-138) closes its own frame. */
+/* The ruler alone (DEC-138) has no lane to be divided from. */
 .wui-timeline[data-lane="false"] .wui-timeline__ruler {
-  border-bottom: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
+  border-bottom: 0;
   border-radius: var(--wm-timeline-radius, var(--wm-control-radius, 0));
 }
 
@@ -195,36 +198,55 @@ ${componentSurfaceCss('timeline')}
 }
 
 .wui-timeline__tick[data-level="minor"] {
-  border-inline-start-color: transparent;
+  border-inline-start-color: var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333)));
 }
 
-.wui-timeline__tick[data-level="minor"]::before {
-  content: '';
-  position: absolute;
-  inset-block: 50% 0;
-  border-inline-start: var(--wm-line-width, 1px) solid var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333)));
+/* A tick that names its place runs the ruler's height; one that does not is short, clear of the labels (DEC-180). */
+.wui-timeline__tick[data-label-visible="false"] {
+  inset-block: 68% 0;
+}
+
+/* The frame draws the first place. */
+.wui-timeline__tick[data-edge="true"],
+.wui-timeline__line[data-edge="true"] {
+  border-inline-start-color: transparent;
+  background: none;
 }
 
 .wui-timeline__tick-label {
   position: absolute;
-  inset-block-start: .25rem;
+  inset-block-start: .3rem;
   left: .3rem;
-  font-family: var(--wm-font-mono, ui-monospace, monospace);
+  font: .6875rem/1.2 var(--wm-font-mono, ui-monospace, monospace);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  background: var(--wm-timeline-ruler-background, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));
 }
 
 .wui-timeline__lane {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: var(--wm-line-width, 1px) solid var(--wm-timeline-border, ${controlBorderFallback});
   border-radius: 0 0 var(--wm-timeline-radius, var(--wm-control-radius, 0)) var(--wm-timeline-radius, var(--wm-control-radius, 0));
-  background-color: var(--wm-timeline-background, var(--wm-surface, light-dark(#fff, #111)));
-  background-image: linear-gradient(90deg, var(--wm-grid-minor, var(--wm-border, rgba(0, 0, 0, .06))) 1px, transparent 1px);
-  background-size: var(--wm-timeline-grid-size, 2rem) 100%;
+  background: var(--wm-timeline-background, var(--wm-surface, light-dark(#fff, #111)));
   touch-action: manipulation;
+}
+
+/* The lane's grid stands at the ruler's ticks (DEC-180): sparse dots, as a drawn control's grid is. */
+.wui-timeline__grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wui-timeline__line {
+  position: absolute;
+  inset-block: 0;
+  width: var(--wm-line-width, 1px);
+  background: repeating-linear-gradient(var(--wm-grid-major, var(--wm-border, light-dark(#c8c8c8, #444))) 0 1px, transparent 1px 4px);
+}
+
+.wui-timeline__line[data-level="minor"] {
+  background: repeating-linear-gradient(var(--wm-grid-minor, var(--wm-border, light-dark(#dedede, #333))) 0 1px, transparent 1px 6px);
 }
 
 .wui-timeline__lane:focus-visible,
@@ -244,8 +266,9 @@ ${componentSurfaceCss('timeline')}
   padding: 0;
   overflow: hidden;
   border: 0;
-  /* Unfilled until it is the current one (Visual design → Controls): many regions stay readable side by side. */
-  box-shadow: inset 0 0 0 1px var(--wm-timeline-region-border, var(--wm-border, light-dark(#d8d8d8, #333)));
+  /* A span of time is a faint block with a line over it (DEC-180); the hair clipped off its end parts it from the next. */
+  box-shadow: inset 0 2px 0 var(--wm-timeline-region-border, var(--wm-foreground, light-dark(#111, #eee)));
+  clip-path: inset(0 1px 0 0);
   border-radius: var(--wm-timeline-region-radius, var(--wm-control-radius, 0));
   background: var(--wui-timeline-region-color, var(--wm-timeline-region, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
   color: var(--wm-timeline-region-foreground, var(--wm-foreground, light-dark(#111, #eee)));
@@ -254,19 +277,20 @@ ${componentSurfaceCss('timeline')}
 
 /* A region the caller colours keeps its colour, with the ink that reads on it. */
 .wui-timeline__region[data-colored="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--wui-timeline-region-color) 70%, #000);
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--wui-timeline-region-color) 70%, #000);
   color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
 }
 
 .wui-timeline__marker {
   min-width: 2px;
+  clip-path: none;
 }
 
 /* The current region is inverted. */
 .wui-timeline__region[aria-pressed="true"] {
   background: var(--wui-timeline-region-color, var(--wm-timeline-region-selected, var(--wm-accent, light-dark(#111, #eee))));
   color: var(--wm-timeline-region-selected-foreground, var(--wm-accent-foreground, light-dark(#fff, #111)));
-  box-shadow: inset 0 0 0 2px var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
+  box-shadow: inset 0 2px 0 var(--wm-selection, var(--wm-foreground, light-dark(#111, #eee)));
 }
 
 .wui-timeline__region:disabled {
@@ -305,9 +329,21 @@ ${componentSurfaceCss('timeline')}
   position: absolute;
   z-index: 3;
   inset-block: 0;
-  width: var(--wm-timeline-playhead-width, 2px);
+  width: var(--wm-timeline-playhead-width, 1px);
   background: var(--wm-playhead, #c0392b);
   pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* What plays is a small square on its line, as on a drawn curve. */
+.wui-timeline__playhead::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: inherit;
   transform: translateX(-50%);
 }
 
@@ -405,6 +441,14 @@ export function mountTimeline(
   lane.className = 'wui-timeline__lane';
   addClassNames(lane, options.classNames?.lane);
   setParts(lane, timelinePart('lane'), options.parts?.lane);
+
+  // The grid the regions lie on, one line for each tick of the ruler.
+  const gridLines = document.createElement('div');
+  gridLines.className = 'wui-timeline__grid';
+  gridLines.setAttribute('aria-hidden', 'true');
+  addClassNames(gridLines, options.classNames?.grid);
+  setParts(gridLines, timelinePart('grid'), options.parts?.grid);
+  if (laneShown) lane.append(gridLines);
 
   const selection = document.createElement('div');
   selection.className = 'wui-timeline__selection';
@@ -510,6 +554,7 @@ export function mountTimeline(
 
   const renderRuler = (state: TimelineState): void => {
     const tickNodes: HTMLElement[] = [];
+    const lineNodes: HTMLElement[] = [];
     const formatPosition = options.formatPosition ?? defaultFormatPosition;
     const tickState: TimelineTick[] = [];
 
@@ -547,8 +592,20 @@ export function mountTimeline(
       tick.dataset.tickId = item.id;
       tick.dataset.level = item.level ?? 'major';
       tick.style.left = `${positionPercent(item.position)}%`;
+      const edge = positionPercent(item.position) === 0;
+      if (edge) tick.dataset.edge = 'true';
       addClassNames(tick, options.classNames?.tick);
       setParts(tick, timelinePart('tick'), options.parts?.tick);
+
+      if (laneShown) {
+        const line = document.createElement('span');
+        line.className = 'wui-timeline__line';
+        setParts(line, timelinePart('line'));
+        line.dataset.level = tick.dataset.level;
+        line.style.left = tick.style.left;
+        if (edge) line.dataset.edge = 'true';
+        lineNodes.push(line);
+      }
 
       const label = document.createElement('span');
       label.className = 'wui-timeline__tick-label';
@@ -562,6 +619,7 @@ export function mountTimeline(
     }
 
     ruler.replaceChildren(...tickNodes);
+    gridLines.replaceChildren(...lineNodes);
     layoutRulerLabels();
     observeRuler();
   };
@@ -710,7 +768,7 @@ export function mountTimeline(
       regionElements.set(region.id, button);
     }
 
-    lane.replaceChildren(...nodes);
+    lane.replaceChildren(gridLines, ...nodes);
   };
 
   const update = (): void => {

@@ -56,6 +56,17 @@ say what a host upgrading from `0.4.0` has to know.
   `--wm-knob-pointer-width` 6. **Added:** `--wm-fader-track-thickness` and
   `--wm-fader-thumb-thickness`, which a strip sets to `100%` for a filled
   track, as the players, the playlist, the mixer and the rack desks do.
+- The UI Kit's read-outs share one way of drawing (DEC-180). **Fixed:** a
+  timeline's grid stands at its ruler's ticks; a chip strip's chips are of one
+  size whatever they say; a raised key that fades no longer shows the keys
+  under it. **Changed:** a region, a step and a chip are a faint block with a
+  line over it, filled with ink when it is now; a nameplate stands its name in
+  the middle, and with `stableLayout` keeps it there at one height; a wheel is
+  a slimmer ring with a square needle joined to its trail; white keys share
+  one hairline and frets recede. **Added:** the parts `timeline-grid` and
+  `timeline-line`, and `--wm-harmony-chip-width`. **Removed:**
+  `WheelState.centre` with its parts — the wheel draws no words, and
+  `needle.label` is announced instead — and `--wm-timeline-grid-size`.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard

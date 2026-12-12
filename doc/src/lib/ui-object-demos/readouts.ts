@@ -7,19 +7,20 @@ import {mountFretboard, mountKeyboard, mountStaff, type FretboardState, type Key
 import {mountSteps} from '@webmusic/ui/signal';
 import {mountTimeline, type TimelineState} from '@webmusic/ui/timeline';
 import {writtenStaffMarks} from '@webmusic/score/view';
-import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan} from './arabesque-material';
+import {mountArabesqueMaterial, sourceSpanAt, type ArabesqueMaterial, type DemoSpan, type DemoWrittenNote} from './arabesque-material';
 import {uiObjectFamily} from '../../../shared/ui-presenter-catalog';
 import {objectCards, type UiObjectDemoHandle} from './types';
 
-/** Whether middle C is called C4 is a convention, so the caller supplies it. */
-const OCTAVES: ReadonlyMap<number, string> = new Map([[48, 'C3'], [60, 'C4'], [72, 'C5'], [84, 'C6']]);
+/** The one octave the keyboard draws, C to B: a note of any octave is shown on its key here. */
+const OCTAVE = 60;
+const inOctave = (midi: number): number => OCTAVE + (((midi % 12) + 12) % 12);
 /** The strings low to high, named as `<score-pitch type="fretboard">` names them; a tuning is the caller's. */
 const STRINGS: readonly string[] = ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'];
 const INLAYS: readonly number[] = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
 /** A note's letter, and its sharp or flat, as the fretboard prints it in its dot. */
 const markOf = (label: string): string => label.replace(/-?\d+$/, '').replace('♯', '#').replace('♭', 'b');
-/** How the canvas spells a key it is asked to name: its own choice, since the kit spells none. */
-const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+/** How the canvas spells a key it is asked to name, in the piece's E major: its own choice, since the kit spells none. */
+const KEY_NAMES = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
 const keyName = (midi: number): string => `${KEY_NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;
 /** The wheel's reference ring: twelve labels in the order it draws them clockwise. */
 const FIFTHS: readonly string[] = ['C', 'G', 'D', 'A', 'E', 'B', 'F#', 'Db', 'Ab', 'Eb', 'Bb', 'F'];
@@ -38,10 +39,7 @@ export function mountReadoutsFamily(host: HTMLElement): UiObjectDemoHandle {
 function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObjectDemoHandle {
   const document = host.ownerDocument;
   const view = document.defaultView;
-  const {spans, chords, duration, bars, arrangement} = material;
-  // The keyboard spans whole octaves, C to B, around every note the excerpt plays.
-  const low = Math.floor(material.low / 12) * 12;
-  const high = Math.ceil((material.high + 1) / 12) * 12 - 1;
+  const {spans, duration, bars, arrangement} = material;
   // Two cadences: the pitch read-outs and the timeline age and move with
   // every poll; the harmony read-outs are rebuilt only when the span changes,
   // since their own frame loops place them between snapshots.
@@ -84,10 +82,9 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   // The staff fills its card and draws itself only as wide as its clef and chord, centred, as `<score-pitch type="staff">` does.
   const staffHost = body('staff');
   staffHost.dataset.stretch = '';
-  // The wheel is as tall as it is wide: a narrower box keeps it, and its
-  // centre line, inside the card.
+  // The wheel is as tall as it is wide: a square box keeps it inside the card.
   const wheelHost = document.createElement('div');
-  wheelHost.style.width = 'min(100%, 6.5rem)';
+  wheelHost.style.width = 'min(100%, 11rem)';
   body('wheel').append(wheelHost);
 
   // A region for each bar, the one playing selected: a note per region is too dense to read.
@@ -95,6 +92,12 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
     snapshot: (): TimelineState => ({
       duration,
       playhead: now,
+      // The ruler names the second each bar starts at; the beats between are short ticks.
+      ticks: bars.flatMap((bar) => Array.from({length: Math.round(bar.stampEnd - bar.stampStart)}, (_, beat) => ({
+        id: `beat-${bar.number}-${beat}`, level: beat === 0 ? 'major' as const : 'minor' as const,
+        position: bar.start + (bar.end - bar.start) * beat / Math.round(bar.stampEnd - bar.stampStart),
+        label: beat === 0 ? `${Number(bar.start.toFixed(1))}s` : '',
+      }))),
       regions: bars.map((bar) => ({
         id: `bar-${bar.number}`, label: `Bar ${bar.number}`, start: bar.start, end: bar.end, selected: bar.start <= now && now < bar.end,
       })),
@@ -122,15 +125,18 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   // The keyboard is also played (DEC-114): a held key joins the marks, and plays no sound here.
   const played = new Set<number>();
   const keyboard = mountKeyboard(keyboardHost, {
-    snapshot: (): KeyboardState => ({
-      low, high,
-      marks: [
-        ...tones().filter((tone) => !played.has(tone.midi)).map((tone) => ({midi: tone.midi, role: tone.role, since: span().start})),
-        ...[...played].map((midi) => ({midi, role: 'other' as const})),
-      ],
-      octaveLabels: OCTAVES,
-      now,
-    }),
+    snapshot: (): KeyboardState => {
+      // Two notes an octave apart fall on one key, which is drawn once.
+      const sounding = new Map(tones().map((tone) => [inOctave(tone.midi), tone]));
+      return {
+        low: OCTAVE, high: OCTAVE + 11,
+        marks: [
+          ...[...sounding].filter(([midi]) => !played.has(midi)).map(([midi, tone]) => ({midi, role: tone.role, mark: '', label: markOf(tone.label), since: span().start})),
+          ...[...played].map((midi) => ({midi, role: 'other' as const})),
+        ],
+        now,
+      };
+    },
     subscribe,
     setNote: (midi, on) => {
       if (on) played.add(midi);
@@ -153,7 +159,7 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       const at = span().stampStart;
       const shape = arrangement.shapeAt(at);
       return {
-        strings: STRINGS.length, firstFret: 'auto', fretCount: 6,
+        strings: STRINGS.length, firstFret: 'auto', fretCount: 5,
         marks: (shape?.positions ?? []).map((position) => {
           const sounding = position.startQuarters <= at && at < position.endQuarters;
           const label = keyName(position.midi);
@@ -170,8 +176,8 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
       bands: spans.flatMap((entry): FlowBand[] => {
         const shared = {start: entry.start, end: entry.end, stampStart: entry.stampStart, stampEnd: entry.stampEnd, tone: entry.chord.rootPitchClass, ...(entry.chord.group ? {group: entry.chord.group} : {})};
         return [
-          {id: entry.id, track: 0, primary: entry.chord.symbol, secondary: entry.chord.description, ...shared},
-          {id: `${entry.id}-pitches`, track: 1, primary: entry.chord.pitchNames, secondary: `q${entry.stampStart}`, ...shared},
+          {id: entry.id, track: 0, primary: entry.chord.symbol, ...shared},
+          {id: `${entry.id}-pitches`, track: 1, primary: entry.chord.pitchNames, ...shared},
         ];
       }),
       tracks: [{id: 'chords', label: 'Chords'}, {id: 'pitches', label: 'Pitches'}],
@@ -197,13 +203,10 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
   // its rows in place while the note sets change.
   const plate = mountNameplate(plateHost, {
     snapshot: (): NameplateState => {
-      const next = spans[(index + 1) % spans.length];
       const [primary, ...alternates] = readings();
-      return {
-        primary, alternates, voicing: span().chord.voicing,
-        history: spans.slice(Math.max(0, index - 3), index + 1).map((heard) => heard.chord.symbol),
-        next: {symbol: next.chord.symbol, key: next.id},
-      };
+      // A chord's notes stand under its name; a single note is its own name.
+      const {voicing} = span().chord;
+      return {primary, alternates, voicing: voicing.length > 1 ? voicing : []};
     },
     selectAlternate: (offset) => {
       reading = (reading + offset + 1) % (span().chord.alternates.length + 1);
@@ -212,45 +215,47 @@ function mountReadouts(host: HTMLElement, material: ArabesqueMaterial): UiObject
     subscribe: subscribeChanges,
   }, {popDuration: 0, stableLayout: true});
 
-  const heard = () => spans.slice(0, index + 1);
+  // The six notes the excerpt strikes most, by name, in one order throughout: what grows is how often each has
+  // been heard, over how often it comes.
+  const struck = new Map<string, DemoWrittenNote[]>();
+  for (const note of material.written) {
+    const name = `${note.step}${note.alter > 0 ? '#' : note.alter < 0 ? 'b' : ''}`;
+    struck.set(name, [...(struck.get(name) ?? []), note]);
+  }
+  const ranked = [...struck].sort((a, b) => b[1].length - a[1].length || a[1][0].start - b[1][0].start).slice(0, 6);
+  const most = Math.max(1, ranked[0]?.[1].length ?? 1);
   const chips = mountChipStrip(chipHost, {
     snapshot: (): ChipStripState => ({
-      // A ranking: the six collections heard most so far, most first.
-      items: chords.map((chord): ChipItem => {
-        const every = spans.filter((entry) => entry.chord === chord);
-        const soFar = heard().filter((entry) => entry.chord === chord);
+      items: ranked.map(([name, notes]): ChipItem => {
+        const heard = notes.filter((note) => note.start <= now).length;
         return {
-          id: `${chord.symbol}:${chord.pitchNames}`,
-          start: every[0].stampStart, end: every[0].stampEnd,
-          primary: chord.symbol, roman: chord.pitchNames,
-          spans: soFar.map((entry) => ({start: entry.stampStart, end: entry.stampEnd})),
-          occurrences: soFar.map((entry) => entry.stampStart),
-          meter: soFar.length / Math.max(1, heard().length),
-          meterGhost: every.length / spans.length,
-          tone: chord.rootPitchClass,
+          id: name, start: notes[0].start, end: notes[0].end, primary: name, trailing: String(heard),
+          occurrences: notes.map((note) => note.start),
+          meter: heard / most, meterGhost: notes.length / most,
         };
-      }).filter((item) => item.occurrences?.length)
-        .sort((a, b) => (b.occurrences?.length ?? 0) - (a.occurrences?.length ?? 0) || a.start - b.start)
-        .slice(0, 6),
+      }),
     }),
     selectItem: (_id, item) => {
-      const first = spans.find((entry) => entry.stampStart === item.occurrences?.[0]);
-      if (first) seek(first.start);
+      seek(item.start);
     },
     subscribe: subscribeChanges,
   });
 
+  // The wheel turns once a beat, to the root of the chord on it or its lowest note: a needle that followed every note of an arpeggio
+  // would never come to rest.
+  const beats = Array.from({length: Math.floor(material.quarters)}, (_, at) =>
+    (spans.find((entry) => entry.stampStart <= at && at < entry.stampEnd) ?? spans[0]).chord.fifthsIndex);
   const wheel = mountWheel(wheelHost, {
     snapshot: (): WheelState => {
-      const {chord} = span();
+      const beat = Math.max(0, Math.min(beats.length - 1, Math.floor(span().stampStart)));
       const weights = new Map<number, number>();
-      for (const entry of heard()) weights.set(entry.chord.fifthsIndex, (weights.get(entry.chord.fifthsIndex) ?? 0) + 1);
+      for (const at of beats.slice(0, beat + 1)) weights.set(at, (weights.get(at) ?? 0) + 1);
       const most = Math.max(1, ...weights.values());
+      const at = beats[beat];
       return {
-        outer: FIFTHS.map((label, at) => ({id: label, label, weight: (weights.get(at) ?? 0) / most, active: at === chord.fifthsIndex})),
-        centre: {primary: 'Root', secondary: chord.description},
-        ...(chord.fifthsIndex < 0 ? {} : {needle: {at: chord.fifthsIndex, spread: 0, label: `Root ${FIFTHS[chord.fifthsIndex]}`}}),
-        trail: spans.slice(Math.max(0, index - 3), index).filter((entry) => entry.chord.fifthsIndex >= 0).map((entry) => ({at: entry.chord.fifthsIndex})),
+        outer: FIFTHS.map((label, index) => ({id: label, label, weight: (weights.get(index) ?? 0) / most, active: index === at})),
+        ...(at < 0 ? {} : {needle: {at, spread: 0, label: `Root ${FIFTHS[at]}`}}),
+        trail: beats.slice(Math.max(0, beat - 3), beat).filter((each) => each >= 0).map((each) => ({at: each})),
       };
     },
     subscribe: subscribeChanges,

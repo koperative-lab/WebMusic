@@ -337,6 +337,36 @@ describe('mountKeyboard played (DEC-114)', () => {
 });
 
 describe('mountKeyboard', () => {
+  it('fades a raised key into its own black and stays opaque over the white keys (DEC-180)', () => {
+    let marks: {midi: number}[] = [{midi: 61}, {midi: 62}];
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 71, marks, now: 2})});
+    const opacity = (midi: number) => getComputedStyle(handle.key(midi)!).opacity;
+    expect(opacity(61)).toBe('1');
+    expect(opacity(62)).toContain('--wui-harmony-age');
+    marks = [];
+    handle.update();
+    expect([handle.key(61)!.dataset.phase, opacity(61), opacity(62)]).toEqual(['release', '1', '0.72']);
+    handle.destroy();
+  });
+
+  it('draws one hairline between two white keys, and leaves its edges to its own frame (DEC-180)', () => {
+    const state = {snapshot: () => ({low: 60, high: 71, marks: []})};
+    const sides = (handle: {key(midi: number): HTMLElement | undefined}, midi: number) => {
+      const style = getComputedStyle(handle.key(midi)!);
+      return [style.borderInlineStartWidth || style.borderLeftWidth, style.borderInlineEndWidth || style.borderRightWidth].map((width) => width === '0' || width === '0px' ? 0 : 1);
+    };
+    const framed = mountKeyboard(host(), state);
+    expect(framed.element.dataset.framed).toBe('true');
+    // C to D: D draws the line they share. The frame is C's left edge and B's right one.
+    expect([sides(framed, 60)[1], sides(framed, 62)[0], sides(framed, 62)[1], sides(framed, 64)[0]]).toEqual([0, 1, 0, 1]);
+    expect([sides(framed, 60)[0], sides(framed, 71)[1]]).toEqual([0, 0]);
+    // With no frame of its own the keys close their outer edges.
+    const bare = mountKeyboard(host(), state, {surface: 'none'});
+    expect(bare.element.dataset.framed).toBeUndefined();
+    expect([sides(bare, 60), sides(bare, 71)]).toEqual([[1, 0], [1, 1]]);
+    framed.destroy(); bare.destroy();
+  });
+
   it('lays one equal row per key with layout rows, lined up with a piano roll\'s rows (DEC-137)', () => {
     const labels = new Map([[60, 'C4']]);
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 71, marks: [], keyLabels: labels})},

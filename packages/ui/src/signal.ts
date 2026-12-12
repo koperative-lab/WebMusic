@@ -106,14 +106,14 @@ ${canvasTokens('history', INK, `
   border-left-color: var(--wm-history-mark, ${INK});
   border-top-color: var(--wm-history-peak, ${INK});`)}
 :where(.wui-steps, .wui-steps *) { box-sizing: border-box; }
-:where(.wui-steps) { display: flex; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
+:where(.wui-steps) { display: flex; gap: 2px; width: 100%; height: var(--wm-steps-height, var(--wm-control-size, 2rem)); min-width: 0; }
 :where(.wui-steps[data-fill="true"]) { height: 100%; }
-:where(.wui-steps[data-surface="default"]) { border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); }
+:where(.wui-steps[data-surface="default"]) { padding: 3px; border: var(--wm-line-width, 1px) solid var(--wm-steps-border, ${LINE}); }
+/* A step is a faint block with a line over it, in ink for an accent; the step now is ink (DEC-180). */
 :where(.wui-steps__step) { flex: 1 1 0; min-width: var(--wm-steps-min-width, .5rem);
-  border-left: var(--wm-line-width, 1px) solid var(--wm-steps-line, ${LINE}); }
-:where(.wui-steps__step:first-child) { border-left: 0; }
-:where(.wui-steps__step[data-accent]) { background: var(--wm-steps-accent, ${PLOT}); }
-:where(.wui-steps__step[data-current]) { background: var(--wm-steps-current, ${INK}); }
+  border-top: 2px solid var(--wm-steps-line, ${LINE}); background: var(--wm-steps-step, ${PLOT}); }
+:where(.wui-steps__step[data-accent]) { border-top-color: var(--wm-steps-accent, ${INK}); }
+:where(.wui-steps__step[data-current]) { border-top-color: var(--wm-steps-current, ${INK}); background: var(--wm-steps-current, ${INK}); }
 @media (forced-colors: active) {
   :where(.wui-steps__step[data-current]) { background: CanvasText; }
   :where(.wui-level__fill, .wui-level__peak) { background: CanvasText; }
@@ -745,7 +745,7 @@ export interface StepsState {
   count: number;
   /** The step now, from 0; outside the steps, none is lit. */
   current: number;
-  /** Steps drawn with a fill, such as the first beat of a bar. */
+  /** Steps with an ink line over them, such as the first beat of a bar. */
   accents?: readonly number[];
 }
 

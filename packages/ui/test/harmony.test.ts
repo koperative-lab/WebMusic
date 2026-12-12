@@ -287,6 +287,34 @@ describe('mountNameplate', () => {
 });
 
 describe('mountChipStrip', () => {
+  it('gives every chip one size, whatever it says, and writes its meter over it (DEC-180)', () => {
+    let name = 'C';
+    const handle = mountChipStrip(host(), {
+      snapshot: () => ({items: [
+        {id: 'a', start: 0, end: 1, primary: name, secondary: name, meter: 0.5},
+        {id: 'b', start: 1, end: 2, primary: 'E', trailing: '2', meter: 0.5},
+      ]}),
+    });
+    const chip = handle.item('a')!;
+    const layout = () => {
+      const list = getComputedStyle(handle.list), box = getComputedStyle(chip);
+      return [list.display, list.gridTemplateColumns, list.gridAutoRows, box.minWidth, chip.style.width];
+    };
+    const before = layout();
+    // Shares of the strip, as many as fit: no column is sized by what is in it.
+    expect(before[1]).toMatch(/^repeat\(auto-fill, minmax\(min\(100%, var\(--wm-harmony-chip-width, 5rem\)\), 1fr\)\)$/);
+    expect(before.slice(2)).toEqual(['1fr', '0px', '']);
+    name = 'F♯ minor seventh flat five over C';
+    handle.update();
+    expect(layout()).toEqual(before);
+    for (const part of ['primary', 'secondary']) {
+      const text = getComputedStyle(chip.querySelector(`.wui-harmony-chip__${part}`)!);
+      expect([text.overflow, text.textOverflow, text.whiteSpace, text.minWidth]).toEqual(['hidden', 'ellipsis', 'nowrap', '0px']);
+    }
+    expect(getComputedStyle(chip.querySelector('.wui-harmony-chip__meter')!).position).toBe('absolute');
+    handle.destroy();
+  });
+
   it('is a list, not a performance: no frame loop, and an `ol` of `li`', () => {
     const raf = vi.spyOn(window, 'requestAnimationFrame');
     const handle = mountChipStrip(host(), {
@@ -334,7 +362,6 @@ describe('mountWheel', () => {
   function circle(overrides: Partial<WheelState> = {}): WheelState {
     return {
       outer: KEYS.map((label, at) => ({id: label, label, weight: at === 0 ? 1 : 0.1})),
-      centre: {primary: 'C major', secondary: 'confidence 82%'},
       ...overrides,
     };
   }
@@ -402,8 +429,8 @@ describe('mountWheel', () => {
     handle.destroy();
   });
 
-  it('keeps the centre read-out’s nodes, because it is a live region now', () => {
-    let state = circle({needle: {at: 'C'}});
+  it('draws no words, and says what the needle concludes when it changes (DEC-180)', () => {
+    let state = circle({needle: {at: 'C', label: 'C major'}});
     let notify = (): void => {};
     const handle = mountWheel(host(), {
       snapshot: () => state,
@@ -412,27 +439,46 @@ describe('mountWheel', () => {
         return () => {};
       },
     });
-    const centre = handle.element.querySelector('.wui-harmony-wheel__centre')!;
-    const primary = centre.querySelector('.wui-harmony-wheel__primary')!;
-    expect(centre.getAttribute('role')).toBe('status');
-    expect(primary.textContent).toBe('C major');
-    state = circle({centre: {primary: 'A minor', secondary: 'confidence 61%'}, needle: {at: 'A'}});
+    const status = handle.element.querySelector('.wui-harmony-wheel__status')!;
+    expect([status.getAttribute('role'), status.getAttribute('aria-live')]).toEqual(['status', 'polite']);
+    expect([status.textContent, handle.element.getAttribute('aria-label')]).toEqual(['C major', 'C major']);
+    state = circle({needle: {at: 'A', label: 'A minor'}});
     notify();
-    expect(centre.querySelector('.wui-harmony-wheel__primary')).toBe(primary);
-    expect(primary.textContent).toBe('A minor');
+    expect(handle.element.querySelector('.wui-harmony-wheel__status')).toBe(status);
+    expect(status.textContent).toBe('A minor');
+    // Everything that holds text is for assistive technology: nothing of it takes room on the page.
+    expect(handle.svg.querySelector('text')).toBeNull();
+    const worded = [...handle.element.children].filter((node) => node !== handle.svg && node.textContent);
+    expect(worded.map((node) => node.className)).toEqual(['wui-harmony-wheel__status', 'wui-harmony-wheel__index']);
+    for (const node of worded) expect([getComputedStyle(node).position, getComputedStyle(node).width]).toEqual(['absolute', '1px']);
     handle.destroy();
   });
 
-  it('draws an unsure answer as a wedge rather than a confident hair', () => {
-    const hair = mountWheel(host(), {snapshot: () => circle({needle: {at: 'C'}})});
+  it('fills the needle’s own segment with ink, shades the rest by weight, and joins where it was to where it is', () => {
+    const handle = mountWheel(host(), {snapshot: () => circle({needle: {at: 'G'}, trail: [{at: 'C'}, {at: 'D'}]})});
+    expect(handle.segment('G')!.getAttribute('opacity')).toBe('1');
+    expect(Number(handle.segment('C')!.getAttribute('opacity'))).toBeGreaterThan(Number(handle.segment('D')!.getAttribute('opacity')));
+    expect(Number(handle.segment('C')!.getAttribute('opacity'))).toBeLessThan(1);
+    const marks = [...handle.element.querySelectorAll('[part~="wheel-mark"]')], paths = [...handle.element.querySelectorAll('[part~="wheel-path"]')];
+    expect([marks.length, paths.length]).toEqual([2, 2]);
+    // The line runs through the trail: one ends where the next begins.
+    expect([paths[0]!.getAttribute('x2'), paths[0]!.getAttribute('y2')]).toEqual([paths[1]!.getAttribute('x1'), paths[1]!.getAttribute('y1')]);
+    expect(Number(marks[0]!.getAttribute('opacity'))).toBeLessThan(Number(marks[1]!.getAttribute('opacity')));
+    handle.destroy();
+  });
+
+  it('shades the span of an unsure answer behind the needle’s square', () => {
+    const sure = mountWheel(host(), {snapshot: () => circle({needle: {at: 'C'}})});
     const wedge = mountWheel(host(), {snapshot: () => circle({needle: {at: 'C', spread: 2}})});
-    const path = (handle: {element: HTMLElement}): string =>
-      handle.element.querySelector('.wui-harmony-wheel__pointer')?.getAttribute('d') ?? '';
-    expect(path(hair)).toMatch(/^M[\d.]+ [\d.]+ L/);
-    // An arc, not a line: forty per cent confidence should LOOK like forty per
-    // cent, and a thin needle on an unsure answer is a picture of certainty.
-    expect(path(wedge)).toContain('A');
-    hair.destroy();
+    const path = (handle: {element: HTMLElement}, part: string): string =>
+      handle.element.querySelector(`.wui-harmony-wheel__${part}`)?.getAttribute('d') ?? '';
+    expect(path(sure, 'pointer')).toMatch(/Z$/);
+    expect(path(wedge, 'pointer')).toBe(path(sure, 'pointer'));
+    // Forty per cent confidence should LOOK like forty per cent: a square alone
+    // on an unsure answer is a picture of certainty.
+    expect(path(sure, 'spread')).toBe('');
+    expect(path(wedge, 'spread')).toContain('A');
+    sure.destroy();
     wedge.destroy();
   });
 
@@ -510,17 +556,6 @@ describe('harmony read-out regressions', () => {
     );
     expect(current).toHaveLength(1);
     expect(current[0]?.textContent).toBe('C minor 100%');
-    handle.destroy();
-  });
-
-  it('lets the centre speak one fact at a time', () => {
-    // `update()` runs on every notify, so an atomic centre re-announced the key
-    // name on every tick of a confidence that had moved a percent.
-    const handle = mountWheel(host(), {snapshot: () => ({outer: [{id: 'C', label: 'C'}]})});
-    const centre = handle.element.querySelector('.wui-harmony-wheel__centre')!;
-    expect(centre.getAttribute('role')).toBe('status');
-    expect(centre.getAttribute('aria-live')).toBe('polite');
-    expect(centre.getAttribute('aria-atomic')).toBeNull();
     handle.destroy();
   });
 
@@ -624,7 +659,17 @@ describe('harmony read-out regressions', () => {
 
 
 describe('mountNameplate responsive content', () => {
-  it.each([true, false])('reserves a separate caption row without shrinking the stable symbol row (stylesheet=%s)', (stylesheet) => {
+  it('stands its name, and every row under it, in the middle of the plate (DEC-180)', () => {
+    const handle = mountNameplate(host(), {
+      snapshot: (): NameplateState => ({primary: {symbol: 'C'}, history: ['G'], alternates: [{symbol: 'Am7'}]}), selectAlternate: () => {},
+    });
+    expect(getComputedStyle(handle.element).textAlign).toBe('center');
+    for (const part of ['alternates', 'history'])
+      expect(getComputedStyle(handle.element.querySelector(`.wui-harmony-nameplate__${part}`)!).justifyContent, part).toBe('center');
+    handle.destroy();
+  });
+
+  it.each([true, false])('keeps the stable name in the middle of the plate, with a caption or without (stylesheet=%s)', (stylesheet) => {
     let state: NameplateState = {primary: {symbol: 'C'}, caption: 'MIDI note spelling is inferred'};
     const handle = mountNameplate(host(), {snapshot: () => state}, {stableLayout: true, stylesheet});
     const plate = handle.element;
@@ -632,11 +677,11 @@ describe('mountNameplate responsive content', () => {
     const caption = plate.querySelector<HTMLElement>('.wui-harmony-nameplate__caption')!;
     const assertSlots = (withCaption: boolean) => {
       const styles = getComputedStyle(plate);
-      const rows = styles.gridTemplateRows.split(' ');
-      expect(rows).toEqual(withCaption ? ['1.25rem', '3.5rem', '1.25rem', '1.25rem'] : ['3.5rem', '1.25rem', '1.25rem']);
-      expect(styles.height).toBe(withCaption ? '128px' : '104px');
-      expect(live.style.gridRow).toBe(withCaption ? '2' : '1');
-      expect(rows[Number(live.style.gridRow) - 1]).toBe('3.5rem');
+      const rows = styles.gridTemplateRows.split(' ').map(Number.parseFloat);
+      const gap = Number.parseFloat(styles.gap);
+      expect(getComputedStyle(live).gridRow).toContain('2');
+      // As much above the name as below it.
+      expect(rows[0]).toBeCloseTo(rows[2]! + gap + rows[3]!, 6);
       expect(caption.hidden).toBe(!withCaption);
     };
     assertSlots(true);
@@ -662,7 +707,7 @@ describe('mountNameplate responsive content', () => {
     const alternates = plate.querySelector<HTMLElement>('.wui-harmony-nameplate__alternates')!;
     const empty = plate.querySelector<HTMLElement>('.wui-harmony-nameplate__empty')!;
     const live = handle.symbol.parentElement;
-    const height = getComputedStyle(plate).height;
+    const rows = getComputedStyle(plate).gridTemplateRows;
 
     expect(plate.dataset.layout).toBe('stable');
     expect(plate.dataset.reading).toBe('rest');
@@ -681,7 +726,7 @@ describe('mountNameplate responsive content', () => {
     expect(handle.symbol.hidden).toBe(true);
     expect(voicing.textContent).toBe('A4  A5');
     expect(voicing.style.visibility).toBe('visible');
-    expect(voicing.style.gridRow).toBe('2');
+    expect(getComputedStyle(voicing).gridRow).toContain('3');
     // The live region already speaks these notes; the visible row is not read twice.
     expect(voicing.getAttribute('aria-hidden')).toBe('true');
     const noteStyle = getComputedStyle(voicing);
@@ -691,10 +736,10 @@ describe('mountNameplate responsive content', () => {
     expect(noteStyle.whiteSpace).toBe('nowrap');
     expect(noteStyle.overflowX).toBe('auto');
     expect(noteStyle.textOverflow).not.toBe('ellipsis');
-    expect(live?.style.gridRow).toBe('1');
+    expect(getComputedStyle(live!).gridRow).toContain('2');
     expect(live?.querySelector('.wui-harmony-nameplate__full')?.textContent).toBe('A4 · A5');
     expect(empty.textContent).toBe('');
-    expect(getComputedStyle(plate).height).toBe(height);
+    expect(getComputedStyle(plate).gridTemplateRows).toBe(rows);
 
     state = {
       primary: {symbol: 'Am', full: 'A minor'},
@@ -712,19 +757,19 @@ describe('mountNameplate responsive content', () => {
     expect(voicing.getAttribute('aria-hidden')).toBeNull();
     expect(alternates.style.visibility).toBe('visible');
     expect(alternates.querySelector('button')).toBeNull();
-    expect(getComputedStyle(plate).height).toBe(height);
+    expect(getComputedStyle(plate).gridTemplateRows).toBe(rows);
 
     state = {voicing: ['B2', 'E3', 'F#4', 'G#4', 'B4'].map((label) => ({label})), emptyLabel: 'B2 E3 F#4 G#4 B4'};
     handle.update();
     expect(handle.symbol.textContent).toBe('');
     expect(voicing.textContent).toBe('B2  E3  F#4  G#4  B4');
-    expect(voicing.style.gridRow).toBe('2');
-    expect(getComputedStyle(plate).height).toBe(height);
+    expect(getComputedStyle(voicing).gridRow).toContain('3');
+    expect(getComputedStyle(plate).gridTemplateRows).toBe(rows);
 
     state = {emptyLabel: '—'};
     handle.update();
     expect(handle.symbol.textContent).toBe('—');
-    expect(getComputedStyle(plate).height).toBe(height);
+    expect(getComputedStyle(plate).gridTemplateRows).toBe(rows);
     handle.destroy();
   });
 

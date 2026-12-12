@@ -227,6 +227,45 @@ describe('mountTimeline', () => {
   });
 });
 
+describe('timeline grid (DEC-180)', () => {
+  it('stands at the ruler’s own ticks, wherever they are, and follows them', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    let state: TimelineState = {
+      duration: 8, regions: [{id: 'a', start: 0, end: 8}],
+      ticks: [
+        {id: 'one', position: 0, label: '1', level: 'major'},
+        {id: 'beat', position: 1.3, label: '', level: 'minor'},
+        {id: 'two', position: 2.6, label: '2', level: 'major'},
+      ],
+    };
+    const handle = mountTimeline(host, {snapshot: () => state});
+    const places = (root: Element, part: string) => [...root.querySelectorAll<HTMLElement>(`[part~="${part}"]`)]
+      .map((node) => [node.style.left, node.dataset.level, node.dataset.edge ?? '']);
+    expect(places(handle.lane, 'timeline-line')).toEqual([['0%', 'major', 'true'], ['16.25%', 'minor', ''], ['32.5%', 'major', '']]);
+    expect(places(handle.lane, 'timeline-line')).toEqual(places(handle.ruler, 'timeline-tick'));
+    // Without ticks of its own a timeline rules itself, and the lane with it.
+    state = {...state, ticks: undefined, viewport: {start: 2, end: 6}};
+    handle.update();
+    expect(places(handle.lane, 'timeline-line')).toEqual(places(handle.ruler, 'timeline-tick'));
+    expect(places(handle.lane, 'timeline-line').length).toBeGreaterThan(3);
+    // The lines lie behind the regions, and the regions are redrawn over the same layer.
+    expect(handle.lane.firstElementChild!.getAttribute('part')).toContain('timeline-grid');
+    expect(handle.regionElement('a')!.compareDocumentPosition(handle.lane.firstElementChild!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(timelineStyle).not.toContain('background-size');
+    handle.destroy();
+  });
+
+  it('draws a tick that names no place short, clear of the labels', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountTimeline(host, {snapshot: () => ({duration: 4, regions: [], ticks: [{id: 'a', position: 1, label: ''}]})});
+    expect(handle.ruler.querySelector<HTMLElement>('[part~="timeline-tick"]')!.dataset.labelVisible).toBe('false');
+    expect(timelineStyle).toContain('.wui-timeline__tick[data-label-visible="false"]');
+    handle.destroy();
+  });
+});
+
 describe('mountTimeline with lane false (DEC-138)', () => {
   it('draws the ruler alone, its playhead running down the ruler, with no seek control or regions', () => {
     const host = document.createElement('div');

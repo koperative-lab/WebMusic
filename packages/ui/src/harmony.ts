@@ -156,7 +156,6 @@ const INK_MUTED = harmonyValues.inkMuted;
 const SURFACE = harmonyValues.surface;
 const LINE = harmonyValues.line;
 const ACCENT = harmonyValues.accent;
-const ON_ACCENT = harmonyValues.onAccent;
 const METER_BED = harmonyValues.track;
 
 // Standalone mounts can inherit public typography without a Workbench token root.
@@ -513,17 +512,19 @@ const flowParts = {
   },
   gutterLabel: {'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap'},
   decorations: {'pointer-events': 'none'},
+  // Sparse dots, as a drawn control's grid is (DEC-180), so the bands stay in front.
   tick: {
     position: 'absolute',
     top: '0',
     bottom: '0',
     width: '1px',
-    background: LINE,
+    background: `repeating-linear-gradient(${LINE} 0 1px, transparent 1px 4px)`,
     opacity: '.5',
   },
   tickLabel: {
     position: 'absolute',
     top: '0',
+    'padding-inline-start': '.25rem',
     'font-size': SIZE_MICRO,
     color: INK_MUTED,
     'white-space': 'nowrap',
@@ -574,6 +575,8 @@ const nameplateParts = {
     position: 'relative',
     color: INK,
     'font-family': FONT,
+    // A name stands in the middle of its plate (DEC-180), as every row under it does.
+    'text-align': 'center',
   },
   live: {display: 'block'},
   symbol: {
@@ -616,6 +619,7 @@ const nameplateParts = {
   },
   alternates: {
     display: 'flex',
+    'justify-content': 'center',
     gap: SPACE_1,
     'flex-wrap': 'wrap',
     'list-style': 'none',
@@ -651,26 +655,24 @@ const nameplateParts = {
   alternateItem: {'min-width': '0', 'max-width': '100%'},
   history: {
     display: 'flex',
+    'justify-content': 'center',
     gap: '.35rem',
     'flex-wrap': 'wrap',
     'min-height': '1.4rem',
   },
   empty: {margin: '0', 'font-size': SIZE_LABEL, color: INK_MUTED},
-  // A live performance readout keeps the same three rows as the note set
-  // changes. The rows scroll horizontally when a spelling is unusually long.
+  // A live performance readout keeps the same rows as the note set changes,
+  // and its name stays in the middle of the plate: the caption's row above it
+  // is as tall as the two rows below it, whether or not any of them says
+  // something (DEC-180). A row scrolls sideways when a spelling is long.
   stableRoot: {
     display: 'grid',
-    'grid-template-rows': '3.5rem 1.25rem 1.25rem',
+    'grid-template-rows': '2.75rem 2.5rem 1.25rem 1.25rem',
     gap: '.25rem',
-    height: '6.5rem',
-    overflow: 'hidden',
-  },
-  stableCaptionRoot: {
-    'grid-template-rows': '1.25rem 3.5rem 1.25rem 1.25rem',
-    height: '8rem',
   },
   stableCaption: {
     'grid-row': '1',
+    'align-self': 'end',
     margin: '0',
     'min-width': '0',
     'line-height': '1.25rem',
@@ -679,10 +681,12 @@ const nameplateParts = {
     'overflow-y': 'hidden',
     'scrollbar-width': 'none',
   },
-  stableLive: {'min-width': '0', overflow: 'hidden'},
+  stableLive: {'grid-row': '2', 'min-width': '0', overflow: 'hidden'},
   stableSymbol: {
     display: 'flex',
     'align-items': 'center',
+    // `safe`: a name wider than the plate starts at its edge, where it can be scrolled to.
+    'justify-content': 'safe center',
     height: '100%',
     'min-height': '0',
     'font-size': SIZE_DISPLAY,
@@ -693,6 +697,7 @@ const nameplateParts = {
     'scrollbar-width': 'none',
   },
   stableVoicing: {
+    'grid-row': '3',
     margin: '0',
     color: INK_MUTED,
     'min-height': '0',
@@ -703,9 +708,11 @@ const nameplateParts = {
     'scrollbar-width': 'none',
   },
   stableAlternates: {
+    'grid-row': '4',
     'min-width': '0',
     'flex-wrap': 'nowrap',
     'align-items': 'center',
+    'justify-content': 'safe center',
     'overflow-x': 'auto',
     'overflow-y': 'hidden',
     'scrollbar-width': 'none',
@@ -715,60 +722,83 @@ const nameplateParts = {
     'max-width': 'none',
     'white-space': 'nowrap',
   },
+  stableAlternateButton: {'min-height': '0', height: '1.25rem', padding: '0 .45rem', 'line-height': '1'},
 } satisfies Readonly<Record<string, Declarations>>;
+
+/** How wide a chip is at least; the chips of a strip share its width evenly (DEC-180). */
+const CHIP_WIDTH = 'var(--wm-harmony-chip-width, 5rem)';
+/** One line, cut short: a chip's text never sets its size. */
+const chipLine: Declarations = {
+  'min-width': '0', overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap',
+};
 
 const chipParts = {
   root: {
     ...harmonySurface,
     display: 'block',
+    'min-width': '0',
     color: INK,
     'font-family': FONT,
     'font-size': SIZE_BODY,
   },
   list: {
-    display: 'flex',
-    gap: '.4rem',
+    display: 'grid',
+    gap: '2px',
     'list-style': 'none',
     margin: '0',
     padding: '0',
   },
-  flow: {'flex-direction': 'row', 'flex-wrap': 'wrap'},
+  // Every chip has one size whatever it says, so a name that changes moves nothing.
+  flow: {'grid-template-columns': `repeat(auto-fill, minmax(min(100%, ${CHIP_WIDTH}), 1fr))`, 'grid-auto-rows': '1fr'},
   ribbon: {
-    'flex-direction': 'row',
-    'flex-wrap': 'nowrap',
+    'grid-auto-flow': 'column',
+    'grid-auto-columns': CHIP_WIDTH,
     'overflow-x': 'auto',
     'scrollbar-width': 'none',
   },
-  stack: {'flex-direction': 'column', gap: '.3rem'},
+  stack: {'grid-template-columns': 'minmax(0, 1fr)', gap: '.3rem'},
+  // A faint block with a line over it, as a step is. The line takes the chip's tone, and is its meter's groove.
   item: {
+    'box-sizing': 'border-box',
+    display: 'grid',
+    'grid-template-columns': 'auto minmax(0, 1fr) auto',
+    'align-content': 'start',
+    'align-items': 'baseline',
+    'row-gap': '.2rem',
+    'min-width': '0',
+    padding: '.4rem .5rem',
+    border: '0',
+    'border-top': `2px solid ${LINE}`,
     'border-radius': 'var(--wm-harmony-radius, var(--wm-control-radius, 0))',
-    border: `var(--wm-line-width, 1px) solid ${LINE}`,
-    padding: '.3rem .5rem',
-    'min-width': '2.5rem',
+    background: METER_BED,
     position: 'relative',
   },
   row: {
-    display: 'grid',
-    'grid-template-columns': '4.5rem 1fr auto',
+    'grid-template-columns': '4.5rem minmax(0, 1fr) auto',
     'align-items': 'center',
     gap: '.5rem',
-    border: 'none',
+    'border-top': '0',
+    background: 'none',
     padding: '.15rem 0',
   },
   primary: {
+    ...chipLine,
     'font-family': FONT_DISPLAY,
     'font-weight': '700',
     'font-size': SIZE_TITLE,
+    'line-height': '1.2',
   },
   secondary: {
+    ...chipLine,
     'font-size': SIZE_MICRO,
     'font-family': FONT_MONO,
+    'line-height': '1.2',
     color: INK_MUTED,
   },
   meter: {
     position: 'relative',
-    height: '.5rem',
-    background: METER_BED,
+    height: '2px',
+    background: LINE,
     display: 'block',
   },
   // The whole-piece answer, drawn BEHIND the part that has been heard. One row
@@ -777,23 +807,34 @@ const chipParts = {
   ghost: {
     position: 'absolute',
     inset: '0 auto 0 0',
-    background: METER_BED,
-    filter: 'brightness(.94)',
+    background: INK_MUTED,
+    opacity: '.5',
   },
   fill: {position: 'absolute', inset: '0 auto 0 0', background: ACCENT},
   trailing: {
     'font-size': SIZE_MICRO,
     'font-family': FONT_MONO,
+    'font-variant-numeric': 'tabular-nums',
     color: INK_MUTED,
     'text-align': 'right',
   },
   bead: {
-    width: '.55rem',
-    height: '.55rem',
-    'border-radius': '50%',
+    width: '.4rem',
+    height: '.4rem',
+    'margin-right': '.35rem',
+    'align-self': 'center',
     flex: '0 0 auto',
   },
   empty: {margin: '0', 'font-size': SIZE_LABEL, color: INK_MUTED},
+} satisfies Readonly<Record<string, Declarations>>;
+
+/** Where each line of a chip stands, in a strip or a ribbon; a stack's row keeps them in order on one line. */
+const chipPlaces = {
+  bead: {'grid-area': '1 / 1'},
+  primary: {'grid-area': '1 / 2'},
+  trailing: {'grid-area': '1 / 3', 'padding-left': '.35rem'},
+  secondary: {'grid-area': '2 / 1 / auto / -1'},
+  meter: {position: 'absolute', inset: '-2px 0 auto 0', background: 'none'},
 } satisfies Readonly<Record<string, Declarations>>;
 
 const wheelParts = {
@@ -815,20 +856,6 @@ const wheelParts = {
     'transform-box': 'view-box',
     'transform-origin': 'center',
     transition: `transform ${MOTION_TURN} ${EASE}`,
-  },
-  centre: {display: 'block', 'text-align': 'center', 'margin-top': '.35rem'},
-  primary: {
-    display: 'block',
-    'font-family': FONT_DISPLAY,
-    'font-weight': '700',
-    'font-size': SIZE_TITLE,
-    'min-height': '1.2em',
-  },
-  secondary: {
-    display: 'block',
-    'font-size': SIZE_MICRO,
-    color: INK_MUTED,
-    'min-height': '1.2em',
   },
   index: {
     position: 'absolute',
@@ -918,6 +945,11 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-harmony-flow__bead', flowParts.bead),
   harmonyRule('.wui-harmony-flow__glyph', flowParts.glyph),
   harmonyRule('.wui-harmony-flow__now', flowParts.now),
+  // What plays is a small square on its line, as on a timeline (DEC-180).
+  harmonyRule('.wui-harmony-flow__now::before', {
+    content: "''", position: 'absolute', top: '0', left: '50%', width: '5px', height: '5px',
+    background: 'inherit', transform: 'translateX(-50%)',
+  }),
   harmonyRule('.wui-harmony-flow__pinned', flowParts.pinned),
   harmonyRule('.wui-harmony-flow__pinned-name', flowParts.pinnedName),
   harmonyRule('.wui-harmony-flow__pinned-note', flowParts.pinnedNote),
@@ -989,13 +1021,13 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-harmony-nameplate__chip[data-current="true"]', harmonyParts.historyChipActive),
   harmonyRule('.wui-harmony-nameplate__empty', nameplateParts.empty),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"]', nameplateParts.stableRoot),
-  harmonyRule('.wui-harmony-nameplate[data-layout="stable"][data-caption="true"]', nameplateParts.stableCaptionRoot),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__caption', nameplateParts.stableCaption),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__live', nameplateParts.stableLive),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__symbol', nameplateParts.stableSymbol),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__voicing', nameplateParts.stableVoicing),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__alternates', nameplateParts.stableAlternates),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] li.wui-harmony-nameplate__alternate', nameplateParts.stableAlternate),
+  harmonyRule('.wui-harmony-nameplate[data-layout="stable"] button.wui-harmony-nameplate__alternate', nameplateParts.stableAlternate, nameplateParts.stableAlternateButton),
   // The part records carry `scrollbar-width`; WebKit needs its pseudo-element.
   hiddenScrollbarCss([
     'caption', 'symbol', 'voicing', 'alternates',
@@ -1022,16 +1054,15 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-harmony-chip__fill', chipParts.fill),
   harmonyRule('.wui-harmony-chip__trailing', chipParts.trailing),
   harmonyRule('.wui-harmony-chip__bead', chipParts.bead),
+  ...Object.entries(chipPlaces).map(([name, place]) =>
+    harmonyRule(`.wui-harmony-chip__list:not([data-layout="stack"]) .wui-harmony-chip__${name}`, place)),
   harmonyRule('.wui-harmony-chip__empty', chipParts.empty),
 
   harmonyRule('.wui-harmony-wheel', HARMONY_MOTION.full, wheelParts.root),
   harmonyRule('.wui-harmony-wheel__svg', wheelParts.svg),
   harmonyRule('.wui-harmony-wheel__sector', wheelParts.sector),
   harmonyRule('.wui-harmony-wheel__needle', wheelParts.needle),
-  harmonyRule('.wui-harmony-wheel__centre', wheelParts.centre),
-  harmonyRule('.wui-harmony-wheel__primary', wheelParts.primary),
-  harmonyRule('.wui-harmony-wheel__secondary', wheelParts.secondary),
-  harmonyRule('.wui-harmony-wheel__index', wheelParts.index),
+  harmonyRule('.wui-harmony-wheel__status, .wui-harmony-wheel__index', wheelParts.index),
   harmonyRule('.wui-harmony-wheel__empty', wheelParts.empty),
 
   // The escape a `cssText` string cannot carry, and the reason it is here as
@@ -3089,7 +3120,7 @@ export interface NameplateParts {
 export interface NameplateOptions {
   /** Outer surface, or no frame/background when a containing presenter owns it. Defaults to 'default'. */
   surface?: 'default' | 'none';
-  /** Reserve the symbol, voicing and alternate rows through changing live note sets. */
+  /** Keep the name in the middle of the plate and reserve the caption, voicing and alternate rows round it through changing live note sets. */
   stableLayout?: boolean;
   label?: string;
   motion?: MotionMode;
@@ -3303,20 +3334,6 @@ export function mountNameplate(
 
       setText(caption, state.caption ?? '');
       setHidden(caption, !state.caption);
-      if (options.stableLayout) {
-        const hasCaption = Boolean(state.caption);
-        setData(root, 'caption', hasCaption ? 'true' : undefined);
-        const rows = hasCaption ? nameplateParts.stableCaptionRoot : nameplateParts.stableRoot;
-        if (inline) {
-          setStyleValue(root, 'grid-template-rows', rows['grid-template-rows']);
-          setStyleValue(root, 'height', rows.height);
-        }
-        // Optional content must never auto-place the main symbol into a
-        // shorter metadata row. Its full-height slot follows the caption.
-        setStyleValue(live, 'grid-row', hasCaption ? '2' : '1');
-        setStyleValue(voicing, 'grid-row', hasCaption ? '3' : '2');
-        setStyleValue(alternates, 'grid-row', hasCaption ? '4' : '3');
-      }
       setText(next, state.next?.symbol ?? '');
       setHidden(next, !state.next);
       setData(root, 'emphasis', state.emphasis);
@@ -3380,7 +3397,8 @@ export function mountNameplate(
               : candidate.symbol;
             if (candidate.pressed !== undefined)
               button.setAttribute('aria-pressed', String(candidate.pressed));
-            dress(button, nameplateParts.alternate, nameplateParts.alternateButton);
+            dress(button, nameplateParts.alternate, nameplateParts.alternateButton,
+              ...(options.stableLayout ? [nameplateParts.stableAlternate, nameplateParts.stableAlternateButton] : []));
             button.addEventListener('click', () => {
               try {
                 void Promise.resolve(binding.selectAlternate!(at, candidate)).catch(report);
@@ -3696,6 +3714,7 @@ export function mountChipStrip(
   };
 
   const paintChip = (node: HTMLLIElement, item: ChipItem, layout: string): void => {
+    const place = (name: keyof typeof chipPlaces): Declarations => layout === 'stack' ? {} : chipPlaces[name];
     node.className = 'wui-harmony-chip__item'; node.setAttribute('part', 'chip-strip-item');
     node.dataset.chip = item.id;
     const css = harmonyInline(
@@ -3748,25 +3767,25 @@ export function mountChipStrip(
       const bead = document.createElement('span');
       bead.className = 'wui-harmony-chip__bead'; bead.setAttribute('part', 'chip-strip-bead');
       bead.style.background = severityFill(item.severity);
-      dress(bead, chipParts.bead);
+      dress(bead, chipParts.bead, place('bead'));
       children.push(bead);
     }
     const primary = document.createElement('span');
     primary.className = 'wui-harmony-chip__primary'; primary.setAttribute('part', 'chip-strip-primary');
     primary.textContent = item.roman ?? item.primary;
-    dress(primary, chipParts.primary);
+    dress(primary, chipParts.primary, place('primary'));
     children.push(primary);
     if (item.secondary ?? item.roman) {
       const secondary = document.createElement('span');
       secondary.className = 'wui-harmony-chip__secondary'; secondary.setAttribute('part', 'chip-strip-secondary');
       secondary.textContent = item.roman ? item.primary : (item.secondary ?? '');
-      dress(secondary, chipParts.secondary);
+      dress(secondary, chipParts.secondary, place('secondary'));
       children.push(secondary);
     }
     if (item.meter !== undefined || item.meterGhost !== undefined) {
       const meter = document.createElement('span');
       meter.className = 'wui-harmony-chip__meter'; meter.setAttribute('part', 'chip-strip-meter');
-      dress(meter, chipParts.meter);
+      dress(meter, chipParts.meter, place('meter'));
       if (item.meterGhost !== undefined) {
         const ghost = document.createElement('span');
         ghost.className = 'wui-harmony-chip__ghost'; ghost.setAttribute('part', 'chip-strip-ghost');
@@ -3785,7 +3804,7 @@ export function mountChipStrip(
       const trailing = document.createElement('span');
       trailing.className = 'wui-harmony-chip__trailing'; trailing.setAttribute('part', 'chip-strip-trailing');
       trailing.textContent = item.trailing ?? `x${item.occurrences?.length ?? 0}`;
-      dress(trailing, chipParts.trailing);
+      dress(trailing, chipParts.trailing, place('trailing'));
       children.push(trailing);
     }
     node.replaceChildren(...children);
@@ -3863,12 +3882,11 @@ export interface WheelSegment {
   active?: boolean;
 }
 
-/** What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `centre`, `needle`, `trail` and `emptyLabel`. */
+/** What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `needle`, `trail` and `emptyLabel`. */
 export interface WheelState {
   /** The outer ring, drawn clockwise IN THE ORDER GIVEN. The order is the caller's answer. */
   outer: readonly WheelSegment[];
   inner?: readonly WheelSegment[];
-  centre?: {primary: string; secondary?: string};
   /**
    * The needle. `at` is a segment id or a fractional index — 2.5 is halfway
    * between the third and fourth segments. The kit turns that into an angle,
@@ -3883,6 +3901,7 @@ export interface WheelState {
      * LOOK unsure rather than point precisely at a guess.
      */
     spread?: number;
+    /** What the needle concludes, in words: the wheel's accessible name, announced when it changes. It is not drawn. */
     label?: string;
   };
   /** Recent needle positions, oldest first: a comet's tail. */
@@ -3937,9 +3956,16 @@ export interface WheelHandle {
 
 const WHEEL_SIZE = 100;
 const WHEEL_CENTRE = 50;
-const RING_OUTER = 47;
-const RING_MIDDLE = 34;
-const RING_INNER = 22;
+const RING_OUTER = 48;
+const RING_MIDDLE = 39;
+const RING_INNER = 28;
+/** How far inside the innermost ring the needle's square and its trail run, and their sides. */
+const HEAD_INSET = 6;
+const HEAD_SIZE = 5;
+const MARK_SIZE = 2.5;
+/** How dark a segment of no weight and one of full weight are; the needle's own is ink. */
+const WEIGHT_FLOOR = 0.1;
+const WEIGHT_RANGE = 0.5;
 const SEGMENT_GAP = 1.2;
 
 const mountedWheels = new WeakMap<HarmonyHost, WheelHandle>();
@@ -3986,34 +4012,23 @@ export function mountWheel(
   const needle = svg(document, 'g');
   needle.setAttribute('class', 'wui-harmony-wheel__needle'); needle.setAttribute('part', 'wheel-needle');
   dress(needle, wheelParts.needle);
+  const spread = svg(document, 'path', {fill: ACCENT, opacity: '.12'});
+  spread.setAttribute('class', 'wui-harmony-wheel__spread'); spread.setAttribute('part', 'wheel-spread');
   const pointer = svg(document, 'path', {fill: ACCENT});
   pointer.setAttribute('class', 'wui-harmony-wheel__pointer'); pointer.setAttribute('part', 'wheel-pointer');
-  needle.append(pointer);
+  needle.append(spread, pointer);
   surface.append(rings, trail, needle);
   root.append(surface);
 
-  // The centre is a live read-out now, so it obeys the nameplate's rule: the
-  // text nodes keep their identity for life and only their content changes.
-  const centre = document.createElement('div');
-  centre.className = 'wui-harmony-wheel__centre'; centre.setAttribute('part', 'wheel-centre');
-  centre.setAttribute('role', 'status');
-  centre.setAttribute('aria-live', 'polite');
-  // NOT atomic, and the difference from the nameplate is the point. The
-  // nameplate's two children are one fact said twice — the symbol and its spoken
-  // form — so they are announced together. These two are different facts: the
-  // key, and how sure the analysis is of it. `update()` runs on every
-  // `binding.subscribe` notify, so with `aria-atomic` a confidence ticking from
-  // 74% to 78% re-announced the key name with it, over and over, for a key that
-  // had not changed. Without it only the child that changed speaks.
-  dress(centre, wheelParts.centre);
-  const centrePrimary = document.createElement('strong');
-  centrePrimary.className = 'wui-harmony-wheel__primary'; centrePrimary.setAttribute('part', 'wheel-primary');
-  dress(centrePrimary, wheelParts.primary);
-  const centreSecondary = document.createElement('span');
-  centreSecondary.className = 'wui-harmony-wheel__secondary'; centreSecondary.setAttribute('part', 'wheel-secondary');
-  dress(centreSecondary, wheelParts.secondary);
-  centre.append(centrePrimary, centreSecondary);
-  root.append(centre);
+  // The wheel writes nothing on the page (DEC-180): what the needle concludes
+  // is said to assistive technology when it changes, and a page that wants it
+  // in words prints its own.
+  const status = document.createElement('div');
+  status.className = 'wui-harmony-wheel__status'; status.setAttribute('part', 'wheel-status');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  dress(status, wheelParts.index);
+  root.append(status);
 
   const index = document.createElement('ol');
   index.className = 'wui-harmony-wheel__index'; index.setAttribute('part', 'wheel-index');
@@ -4028,6 +4043,7 @@ export function mountWheel(
   root.append(empty);
 
   const sectors = new Map<string, SVGPathElement>();
+  const shades = new Map<string, string>();
   let ringSignature = '';
   let angle = 0;
   let destroyed = false;
@@ -4052,17 +4068,15 @@ export function mountWheel(
       const to = ((at + 1) * 360) / count - SEGMENT_GAP / 2;
       const node = svg(document, 'path', {
         d: wheelSector(WHEEL_CENTRE, outer, inner, from, to),
-        fill: progressionTone(at),
+        fill: ACCENT,
       });
       node.setAttribute('class', 'wui-harmony-wheel__sector'); node.setAttribute('part', 'wheel-sector');
       node.setAttribute('data-segment', segment.id);
       node.setAttribute('data-ring', ring);
       // Weight is opacity, not radius: a ring whose segments have different
       // radii is a ring the eye reads as a shape rather than as a comparison.
-      node.setAttribute(
-        'opacity',
-        coordinate(0.25 + clamp01(segment.weight ?? (segment.active ? 1 : 0.4)) * 0.75),
-      );
+      shades.set(`${ring}:${segment.id}`,
+        coordinate(WEIGHT_FLOOR + clamp01(segment.weight ?? (segment.active ? 1 : 0.2)) * WEIGHT_RANGE));
       dress(node, wheelParts.sector);
       sectors.set(`${ring}:${segment.id}`, node);
       into.push(node);
@@ -4104,6 +4118,7 @@ export function mountWheel(
       if (signature !== ringSignature) {
         ringSignature = signature;
         sectors.clear();
+        shades.clear();
         const shapes: SVGElement[] = [];
         const entries: HTMLLIElement[] = [];
         drawRing(outer, RING_OUTER, RING_MIDDLE, 'outer', shapes, entries);
@@ -4114,6 +4129,8 @@ export function mountWheel(
       }
 
       const onInner = state.needle?.ring === 'inner' && inner.length > 0;
+      const edge = inner.length > 0 ? RING_INNER : RING_MIDDLE;
+      const headRadius = edge - HEAD_INSET;
       const ring = onInner ? inner : outer;
       const ids = ring.map((segment) => segment.id);
       const at = segmentIndexOf(state.needle?.at, ids);
@@ -4128,48 +4145,44 @@ export function mountWheel(
         angle = unwrapAngle(angle, ((at + 0.5) * 360) / ring.length);
         setStyleValue(needle, 'transform', `rotate(${coordinate(angle)}deg)`);
         const half = (Math.max(0, finite(state.needle?.spread, 0)) * 360) / ring.length / 2;
-        const radius = onInner ? RING_MIDDLE - 2 : RING_OUTER;
-        const hub = RING_INNER * 0.4;
-        if (half > 0) {
-          // A wedge, not a hair. An answer held at forty per cent confidence
-          // has to LOOK unsure; a thin needle on an unsure answer is a picture
-          // of certainty the data does not have.
-          setAttr(pointer, 'd', wheelSector(WHEEL_CENTRE, radius, hub, -half, half));
-          setAttr(pointer, 'fill', ACCENT);
-          setAttr(pointer, 'stroke', 'none');
-          setAttr(pointer, 'opacity', '.35');
-        } else {
-          const tip = wheelPoint(WHEEL_CENTRE, radius, 0);
-          const base = wheelPoint(WHEEL_CENTRE, hub, 0);
-          setAttr(pointer, 'd', `M${base.x} ${base.y} L${tip.x} ${tip.y}`);
-          setAttr(pointer, 'fill', 'none');
-          setAttr(pointer, 'stroke', ACCENT);
-          setAttr(pointer, 'stroke-width', '2');
-          setAttr(pointer, 'opacity', '1');
-        }
+        // A square inside the ring at the conclusion, not a hand from the centre.
+        const side = HEAD_SIZE / 2, top = WHEEL_CENTRE - headRadius;
+        setAttr(pointer, 'd', `M${WHEEL_CENTRE - side} ${top - side}h${HEAD_SIZE}v${HEAD_SIZE}h-${HEAD_SIZE}Z`);
+        // An answer held at forty per cent confidence has to LOOK unsure: the
+        // span it may be in is shaded behind the square.
+        setStyleValue(spread, 'display', half > 0 ? undefined : 'none');
+        setAttr(spread, 'd', half > 0 ? wheelSector(WHEEL_CENTRE, edge, HEAD_SIZE, -half, half) : undefined);
       }
 
-      const marks: SVGElement[] = [];
-      (state.trail ?? []).forEach((entry, order, all) => {
+      // Where the needle was, oldest first: small squares at its places, joined
+      // up to where it is now, each fainter the older it is.
+      const past = (state.trail ?? []).flatMap((entry, order, all) => {
         const step = segmentIndexOf(entry.at, ids);
-        if (step === undefined) return;
-        const point = wheelPoint(
-          WHEEL_CENTRE,
-          (RING_MIDDLE + RING_INNER) / 2,
-          ((step + 0.5) * 360) / ring.length,
-        );
-        const mark = svg(document, 'circle', {
-          cx: point.x,
-          cy: point.y,
-          r: 1.6,
-          fill: ON_ACCENT,
-          stroke: ACCENT,
-          'stroke-width': 0.6,
-          opacity: coordinate(clamp01(entry.weight ?? (order + 1) / Math.max(1, all.length))),
+        return step === undefined ? [] : [{
+          turn: ((step + 0.5) * 360) / ring.length,
+          strength: clamp01(entry.weight ?? (order + 1) / (all.length + 1)),
+        }];
+      });
+      const marks: SVGElement[] = [];
+      const stops = at === undefined ? past : [...past, {turn: ((at + 0.5) * 360) / ring.length, strength: 1}];
+      past.forEach((stop, order) => {
+        const next = stops[order + 1];
+        if (!next || next.turn === stop.turn) return;
+        const from = wheelPoint(WHEEL_CENTRE, headRadius, stop.turn), to = wheelPoint(WHEEL_CENTRE, headRadius, next.turn);
+        const path = svg(document, 'line', {
+          x1: from.x, y1: from.y, x2: to.x, y2: to.y, stroke: ACCENT, 'stroke-width': 0.7, opacity: coordinate(stop.strength * 0.6),
+        });
+        path.setAttribute('class', 'wui-harmony-wheel__path'); path.setAttribute('part', 'wheel-path');
+        marks.push(path);
+      });
+      for (const stop of past) {
+        const mark = svg(document, 'rect', {
+          x: WHEEL_CENTRE - MARK_SIZE / 2, y: WHEEL_CENTRE - headRadius - MARK_SIZE / 2, width: MARK_SIZE, height: MARK_SIZE,
+          transform: `rotate(${coordinate(stop.turn)} ${WHEEL_CENTRE} ${WHEEL_CENTRE})`, fill: ACCENT, opacity: coordinate(stop.strength),
         });
         mark.setAttribute('class', 'wui-harmony-wheel__mark'); mark.setAttribute('part', 'wheel-mark');
         marks.push(mark);
-      });
+      }
       trail.replaceChildren(...marks);
 
       const currentKey =
@@ -4178,6 +4191,7 @@ export function mountWheel(
           : `${onInner ? 'inner' : 'outer'}:${currentSegment}`;
       for (const [key, node] of sectors) {
         setAttr(node, 'data-current', key === currentKey ? 'true' : undefined);
+        setAttr(node, 'opacity', key === currentKey ? '1' : shades.get(key));
       }
       // Keyed on RING and id, the way `sectors` already is. On id alone, an
       // outer and an inner segment that happen to share one — 'C' on both rings
@@ -4191,17 +4205,14 @@ export function mountWheel(
         setAttr(entry, 'aria-current', active ? 'true' : undefined);
       }
 
-      setText(centrePrimary, state.centre?.primary ?? '');
-      setText(centreSecondary, state.centre?.secondary ?? '');
+      setText(status, state.needle?.label ?? '');
       const message = state.emptyLabel ?? '';
       const showEmpty = (state.outer?.length ?? 0) === 0 && message !== '';
       setText(empty, showEmpty ? message : '');
       setHidden(empty, !showEmpty);
       setLabel(
         root,
-        options.label ??
-          state.needle?.label ??
-          describe('Wheel', state.centre?.primary ? [state.centre.primary] : []),
+        options.label ?? state.needle?.label ?? 'Wheel',
       );
     } catch (error) {
       report(error);

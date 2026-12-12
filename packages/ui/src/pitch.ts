@@ -200,10 +200,11 @@ const STAFF_LINE = 'var(--wui-pitch-staff-line, var(--wm-pitch-staff-line, var(-
 const STAFF_SPACE = 'var(--wui-harmony-staff-space, var(--wm-staff-space, 9px))';
 
 const FRET_NECK = `var(--wui-pitch-fret-neck, var(--wm-pitch-fret-neck, var(--wm-surface, ${neutralColor('surfaceMuted')})))`;
-const FRET_WIRE = 'var(--wui-pitch-fret-wire, var(--wm-pitch-fret-wire, var(--wm-foreground, light-dark(#999, #777))))';
+// The frets and inlays recede in the line colour, as a drawn control's grid does; the strings and the hand are the ink (DEC-180).
+const FRET_WIRE = `var(--wui-pitch-fret-wire, var(--wm-pitch-fret-wire, var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))))`;
 const FRET_NUT = 'var(--wui-pitch-fret-nut, var(--wm-pitch-fret-nut, var(--wm-foreground, light-dark(#444, #ccc))))';
-const FRET_STRING = 'var(--wui-pitch-fret-string, var(--wm-pitch-fret-string, var(--wm-foreground, light-dark(#888, #aaa))))';
-const FRET_INLAY = 'var(--wui-pitch-fret-inlay, var(--wm-pitch-fret-inlay, var(--wm-foreground, light-dark(#ccc, #444))))';
+const FRET_STRING = 'var(--wui-pitch-fret-string, var(--wm-pitch-fret-string, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#888, #aaa)))))';
+const FRET_INLAY = `var(--wui-pitch-fret-inlay, var(--wm-pitch-fret-inlay, var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))))`;
 const FRETBOARD_HEIGHT =
   'var(--wui-harmony-fretboard-height, var(--wm-fretboard-height, 104px))';
 
@@ -399,6 +400,14 @@ const PITCH_ROOTS = ['.wui-pitch-keyboard', '.wui-pitch-staff', '.wui-pitch-fret
 const pitchRoots = (suffix = ''): string =>
   PITCH_ROOTS.map((selector) => `${selector}${suffix}`).join(', ');
 
+const LINE_WIDTH = 'var(--wm-line-width, 1px)';
+const KEY = '.wui-pitch-keyboard__key';
+const WHITE_KEY = `.wui-pitch-keyboard:not([data-layout="rows"]) ${KEY}--white`;
+/** White keys of a keyboard whose pitch runs up the page. */
+const WHITE_KEY_UPRIGHT = `.wui-pitch-keyboard[data-upright="true"]:not([data-layout="rows"]) ${KEY}--white`;
+/** A keyboard across the page with a frame of its own. */
+const FRAMED = '.wui-pitch-keyboard[data-framed="true"]';
+
 const indent = (rule: string): string =>
   rule
     .split('\n')
@@ -434,6 +443,15 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-keyboard__key', pitchParts.keyboardKey),
   harmonyRule('.wui-pitch-keyboard__key--white', pitchParts.keyboardWhite),
   harmonyRule('.wui-pitch-keyboard__key--black', pitchParts.keyboardBlack),
+  // Two white keys share one hairline, and a keyboard with a frame of its own lets the frame draw its
+  // edges (DEC-180). A piano roll's key column keeps whole rows.
+  harmonyRule(`${WHITE_KEY}:not(:last-child)`, {'border-inline-end-width': '0'}),
+  harmonyRule(`${WHITE_KEY_UPRIGHT}`, {'border-inline-end-width': LINE_WIDTH}),
+  harmonyRule(`${WHITE_KEY_UPRIGHT}:not(:first-child)`, {'border-bottom-width': '0'}),
+  harmonyRule(`${FRAMED} ${KEY}`, {'border-top-width': '0'}),
+  harmonyRule(`${FRAMED} ${KEY}--white:first-child`, {'border-inline-start-width': '0'}),
+  harmonyRule(`${FRAMED} ${KEY}--white:last-child`, {'border-inline-end-width': '0'}),
+  harmonyRule(`${FRAMED} .wui-pitch-keyboard__board:has(+ [hidden]) ${KEY}--white`, {'border-bottom-width': '0'}),
   harmonyRule('.wui-pitch-keyboard__mark', pitchParts.keyboardMark),
   harmonyRule('.wui-pitch-keyboard__label', pitchParts.keyboardLabel),
   harmonyRule('.wui-pitch-keyboard__ruler', pitchParts.keyboardRuler),
@@ -442,6 +460,11 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-keyboard__key[data-phase="release"]', {opacity: '.72'}),
   harmonyRule('.wui-pitch-keyboard__key[data-ghost="true"]', {'border-style': 'dashed'}),
   harmonyRule('.wui-pitch-keyboard__key[data-active="true"]', {opacity: AGE_FADE}),
+  // A raised key lies over the line between two white ones: it fades into its own black, never through itself (DEC-180).
+  harmonyRule(`${KEY}--black[data-phase="release"]`, {opacity: '1'}),
+  harmonyRule(`${KEY}--black[data-active="true"]`, {
+    opacity: '1', 'background-color': `color-mix(in srgb, var(--wui-pitch-key-face, ${KEY_BLACK}) calc(${AGE_FADE} * 100%), ${KEY_BLACK})`,
+  }),
   // A played keyboard (DEC-114): keys take the pointer, a held key shows its bar,
   // and focus marks the key Space or Enter would play, inside its edge.
   harmonyRule('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board', {'touch-action': 'none'}),
@@ -1076,6 +1099,8 @@ export function mountKeyboard(
     pitchParts.keyboardRoot,
   );
   if (options.surface === 'none') paint(root, embeddedSurfaceDeclarations);
+  else if (!vertical && direction === 'down') root.dataset.framed = 'true';
+  if (vertical) root.dataset.upright = 'true';
   if (vertical) paint(root, {
     display: 'flex', 'flex-direction': 'column', height: '100%', 'min-height': '0',
     width: keyDepth,
@@ -2459,7 +2484,7 @@ export function mountFretboard(
         map(along, 0, vertical),
         map(along, across, vertical),
         fret === 0 ? FRET_NUT : FRET_WIRE,
-        fret === 0 ? 1.6 : 0.7,
+        fret === 0 ? 1.6 : 0.5,
       );
       wire.setAttribute('data-fret', String(fret));
       children.push(wire);

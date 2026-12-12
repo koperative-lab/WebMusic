@@ -80,8 +80,8 @@ describe('internal control borders', () => {
   });
 
   it.each([
-    ['timeline ruler', timelineStyle, '.wui-timeline__ruler', 'border:', '--wm-timeline-border'],
-    ['timeline lane', timelineStyle, '.wui-timeline__lane', 'border:', '--wm-timeline-border'],
+    // One frame round the timeline, and a hairline between its ruler and its lane (DEC-180).
+    ['timeline ruler', timelineStyle, '.wui-timeline__ruler', 'border-bottom:', '--wm-timeline-border'],
   ])('%s uses the shared light control edge', (_name, style, selector, property, token) => {
     expectRuleToContain(style, selector, property);
     expectRuleToContain(style, selector, token);

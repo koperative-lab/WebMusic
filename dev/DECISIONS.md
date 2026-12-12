@@ -10660,3 +10660,79 @@ tokens, that a slider on its side grows to its object and is centred while an
 upright one keeps its width, and the dial's pointer from inside the ring to
 the rim; looked at in a browser on the Values page, the transport and the
 synth panel; runner check K29.
+
+## DEC-180 — The read-outs share one way of drawing, a timeline's grid stands at its ruler's ticks, and the wheel draws no words
+
+**Date / status:** 2026-12-12; accepted at the repository owner's request —
+"让Readouts的组件更有设计感，现在Timeline的网格没有对齐，Keyboard太长了只需要一个八度，Chip
+Strip的方块不要被长度撑的乱动，NamePlace要默认居中，Wheel不要有多余的文字" (make the read-outs more
+designed; the timeline's grid is not aligned, the keyboard is too long and
+needs one octave, the chip strip's blocks must not be moved about by the
+length of what they say, the nameplate is centred by default, and the wheel
+has no superfluous text). Extends DEC-177 and DEC-179 to the read-outs.
+
+**Problem:** the timeline's lane drew a line every 2rem, whatever its ruler
+said, so the two met only by chance, and it stood in three frames, one inside
+another. A chip was as wide as its text, so a strip moved as the music did. A
+name stood at its plate's left edge. The wheel printed its conclusion under
+the ring, and kept two empty lines there when it was given none. Adjacent
+white keys drew two lines between them, and frets as dark as the notes on
+them.
+
+**Decision:**
+
+1. A span of time — a timeline's region, a step, a chip — is a faint block
+   with a line over it, and the one that is now or selected is filled with
+   ink. Where something plays is a 1px line with a 5px square at its head.
+2. A timeline's lane draws a line for each tick of its ruler, at the same
+   place and level: the parts `timeline-grid` and `timeline-line` replace the
+   background of `--wm-timeline-grid-size`, which is removed. One frame
+   surrounds the timeline and a hairline divides ruler from lane. A tick
+   whose label is shown runs the ruler's height; one without is short.
+3. The chips of a strip share its width evenly, as many to a row as fit at
+   `--wm-harmony-chip-width` (5rem), and a longer text is cut short. The line
+   over a chip is its meter.
+4. A nameplate centres its name and its rows. With `stableLayout` the name
+   stays in the middle of a plate of one height, with or without a caption.
+5. The wheel draws no words: `WheelState.centre` is removed with its parts,
+   and `needle.label` is announced when it changes, as an unseen status. Its
+   needle is a square inside a slimmer ring, its segment in ink, the others
+   shaded by weight in one ink; `trail` is joined by a line, and `spread` is
+   shaded behind the square.
+6. Two white keys share one hairline and a framed keyboard leaves its edges
+   to the frame; a raised key fades into its own black, not through itself.
+   Frets and inlays take the line colour.
+7. The Readouts canvas shows one octave, with a note of any octave on its key
+   there. The range a keyboard draws when it is given none stays 48 to 84:
+   which keys a caller's notes need is the caller's.
+
+**Alternatives considered:** a grid size derived from the ruler's step, which
+serves an even ruler and not the uneven ticks of a tempo map; drawing `centre`
+only when it is given, which keeps a second way to say what the needle's
+label says; measuring the widest chip and giving every chip its width, which
+still moves the strip when a longer name comes.
+
+**Consequences:** `WheelState.centre`, the parts `wheel-centre`,
+`wheel-primary` and `wheel-secondary` and `--wm-timeline-grid-size` are
+removed in 0.5.0. `--wm-timeline-region-border` colours the line over a region
+and falls back to ink, `--wm-timeline-ruler-background` is transparent,
+`--wm-timeline-playhead-width` is 1px, the timeline's surface has no padding,
+and `--wm-pitch-fret-wire` and `--wm-pitch-fret-inlay` fall back to the line
+colour. `<score-metronome>`, the piano roll's ruler, the arrangement view,
+`<score-pitch>` and `<score-note-input>` are drawn with these objects and
+follow.
+
+**Owner:** [`timeline.ts`](../packages/ui/src/timeline.ts),
+[`harmony.ts`](../packages/ui/src/harmony.ts),
+[`pitch.ts`](../packages/ui/src/pitch.ts),
+[`signal.ts`](../packages/ui/src/signal.ts), the
+[Readouts page](../doc/src/content/docs/uikit/readouts.mdx) and
+[Visual design](design/VISUAL-DESIGN.md#read-outs).
+
+**Verification:** the UI suite checks that the lane's lines stand at the
+ruler's ticks, the owner's and the derived ones, that a chip's text changes no
+column or height, that the name and its rows are centred and a stable plate
+keeps as much above the name as below, that the wheel shows no text and
+announces its label, and the keyboard's single hairlines; looked at in a
+browser on the Readouts page and the pages of the components that use these
+objects; runner check K30.

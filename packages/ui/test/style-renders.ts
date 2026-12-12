@@ -226,7 +226,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   ),
   wheel: () => render(
     (host) => mountWheel(host, {snapshot: () => ({
-      outer: [{id: 'c', label: 'C', weight: 1, active: true}, {id: 'g', label: 'G'}], inner: [{id: 'a', label: 'Am'}], centre: {primary: 'C', secondary: 'major'},
+      outer: [{id: 'c', label: 'C', weight: 1, active: true}, {id: 'g', label: 'G'}], inner: [{id: 'a', label: 'Am'}],
       needle: {at: 'c', spread: .2, label: 'C major'}, trail: [{at: 'g', weight: .5}],
     })}),
     (host) => mountWheel(host, {snapshot: () => ({outer: [], emptyLabel: 'No key'})}),

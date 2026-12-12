@@ -23,11 +23,19 @@ The canvas above follows the opening sixteen quarter notes of
 [Arabesque No. 1](/mxl/Arabesque%20No.1.mxl) on one visual clock that plays
 no sound. Its written pitches supply every mark; spans whose notes spell a
 complete chord are named, and other spans keep their pitch names. The
-timeline shows the excerpt's four bars, the steps the beat of the bar, the keyboard whole octaves, the staff
-the notes sounding now and the fretboard the hand a guitarist holds — the
-arrangement `<score-pitch type="fretboard">` shows (DEC-129). The timeline and
-the flow lane seek the clock, and the other read-outs follow it; the chip
-strip ranks the six collections heard most so far.
+timeline shows the excerpt's four bars and their beats, the steps the beat of
+the bar, the keyboard one octave, with a note of any octave on its key there,
+the staff the notes sounding now and the fretboard the hand a guitarist
+holds — the arrangement `<score-pitch type="fretboard">` shows (DEC-129). The
+timeline and the flow lane seek the clock, and the other read-outs follow it;
+the chip strip counts the six notes struck most, and the wheel turns once a
+beat on the circle of fifths, to the root of the chord there or its lowest note.
+
+The read-outs share one way of drawing (DEC-180). A span of time — a
+timeline's region, a step, a chip — is a faint block with a line over it, and
+the one that is now is filled with ink; where something plays is a small
+square on a hairline; a grid is sparse dots in the line colour at the places
+the ruler names.
 
 ## Timeline
 
@@ -174,11 +182,18 @@ Its own tokens, listed with their fallbacks in the style contract under Styling,
 
 The installed stylesheet resolves presenter-specific `--wm-timeline-*` tokens through shared
 `--wm-*` values and then literals. A region's `color` is written to the internal
-`--wui-timeline-region-color`; it takes precedence over the theme's region fill and border
-source. A region is unfilled — `--wm-timeline-region` over `--wm-surface-muted`, with a hairline
-— until it is selected, when it is inverted: `--wm-timeline-region-selected` over `--wm-accent`,
-with `--wm-timeline-region-selected-foreground`. Region borders use an inset shadow so they do
-not alter geometry. Forced-colors mode
+`--wui-timeline-region-color`; it takes precedence over the theme's region fill and line.
+A region is a faint block — `--wm-timeline-region` over `--wm-surface-muted` — with a line over it,
+`--wm-timeline-region-border` over `--wm-foreground`, until it is selected, when it is inverted:
+`--wm-timeline-region-selected` over `--wm-accent`, with `--wm-timeline-region-selected-foreground`.
+The line is an inset shadow, so it does not alter geometry, and a hair clipped off a region's end
+parts it from the next. One frame surrounds the timeline, and a hairline, `--wm-timeline-border`,
+divides the ruler from the lane.
+
+The lane's grid stands at the ruler's ticks, whatever they are: each tick, the binding's own or the
+ones the timeline derives, has a line in the lane at the same place, `--wm-grid-major` or
+`--wm-grid-minor` by its level. A tick whose label is shown runs the ruler's height and one without
+is short, so no tick crosses a label. Forced-colors mode
 uses an inward outline, including a distinct selected/focus outline, because shadows may be suppressed. `--wm-timeline-marker-width` is read from each marker's inline width declaration.
 
 **Classes**
@@ -233,7 +248,7 @@ seek `aria-valuetext`.
 
 `mountSteps(host, binding, options?)` draws the steps of a cycle side by
 side — the beats of a bar, the steps of a sequence — with the `current` one
-inverted and the `accents` shaded (DEC-131). It is a read-out: it draws what
+filled with ink and an ink line over the `accents` (DEC-131). It is a read-out: it draws what
 `read()` returns and takes no input. `count` is clamped to 1–64, and a
 `current` outside the steps lights none. It shares the signal objects'
 options and handle, so with `animate: false` it reads only on `redraw()`, as
@@ -791,9 +806,8 @@ const strip = mountChipStrip(stripHost, {
 const wheel = mountWheel(wheelHost, {
   snapshot: () => ({
     outer: keyNames.map((label) => ({id: label, label})),
-    // A wedge, not a hair: an answer held at sixty per cent has to look unsure.
-    needle: {at: 'G', spread: 0.8},
-    centre: {primary: 'C major', secondary: '86% sure'},
+    // Shaded behind its square: an answer held at sixty per cent has to look unsure.
+    needle: {at: 'G', spread: 0.8, label: 'G major, 60% sure'},
   }),
 });
 
@@ -996,11 +1010,10 @@ again"* are told apart. The kit only ever compares it with `!==`.
 rate, the metre and on what the caller thinks *near* means, so it is a number the caller returns
 rather than one the kit infers from a lane it cannot see. `NameplateOptions` adds `popDuration`
 (default `180`, `0` in any reduced mode), `animate` and `clock` to the shared six.
-Set `stableLayout: true` for a live nameplate without `next` or `history`:
-it reserves fixed symbol, muted voicing and alternate rows through note changes. An optional
-`caption` adds a separate row above the full-height symbol row. Keep the caption
-present through silence and note changes when the whole surface must retain its height;
-adding or removing it switches between the four-row and three-row layouts. When no
+A nameplate stands its name, and every row under it, in the middle of the plate (DEC-180).
+Set `stableLayout: true` for a live nameplate without `next` or `history`: its name then stays
+in the middle of a plate of one height, with a row for a `caption` above it as tall as the
+muted voicing and alternate rows below, whether or not any of them says something. When no
 primary reading exists, literal `voicing` labels stay in the voicing row below
 the empty symbol row; they never become a primary name. With no voicing either,
 the symbol row may show `emptyLabel`. Long lines scroll horizontally, without a visible
@@ -1009,8 +1022,10 @@ scrollbar, instead of changing the surface height. The default is `false` and ke
 **The chip strip**
 
 `ChipItem` is `{id, start, end, primary, secondary?, roman?, trailing?, meter?, meterGhost?,
-occurrences?, spans?, tone?, severity?}`. `meter` is the bar and `meterGhost` the whole-piece answer
-drawn as an outline behind it. `layout` is `'flow' | 'ribbon' | 'stack'` — all three are **order**,
+occurrences?, spans?, tone?, severity?}`. The line over a chip is its meter: `meter` is the part in
+ink and `meterGhost` the whole-piece answer, fainter behind it; a `tone` colours the rest of the line.
+Every chip has one size whatever it says (DEC-180): the chips share the strip's width evenly, as many
+to a row as fit at `--wm-harmony-chip-width` (`5rem`), and a longer text is cut short. `layout` is `'flow' | 'ribbon' | 'stack'` — all three are **order**,
 not time. A strip has no axis and no now line, which is exactly why it is not a lane: making it a
 degenerate mode of the conveyor would hide a frame loop and pointer capture inside a static list.
 
@@ -1018,10 +1033,15 @@ degenerate mode of the conveyor would hide a frame loop and pointer capture insi
 
 `outer` is drawn clockwise **in the order given** — the order is the caller's answer, and twelve is
 not assumed. `needle.at` is a segment id or a fractional index, so *"between the third and the
-fourth"* is said without anyone writing a number of degrees; `spread` widens it into a wedge,
-because an answer held at forty per cent confidence should look unsure rather than point precisely
-at a guess. The needle's rotation is **accumulated**: segment 11 to segment 0 is plus one segment,
-not minus eleven. `trail` is recent positions, oldest first.
+fourth"* is said without anyone writing a number of degrees. The needle is a square inside the ring,
+and its segment is filled with ink; the others are shaded by their `weight`. `spread` shades the span
+behind the square, because an answer held at forty per cent confidence should look unsure rather than
+point precisely at a guess. The needle's rotation is **accumulated**: segment 11 to segment 0 is plus
+one segment, not minus eleven. `trail` is recent positions, oldest first, joined by a line up to where
+the needle is.
+
+The wheel draws no words (DEC-180). `needle.label` says what it concludes to assistive technology; a
+page that wants it on screen, or the segments' names, prints its own beside the wheel.
 
 **Motion**
 
@@ -1047,8 +1067,7 @@ twelve segments announcing `0%` is worse than saying nothing about strength. `ar
 keyed on the ring as well as the id, so an outer `C` and an inner `C` are two answers rather than
 one. The nameplate has exactly one live region and the primary symbol lives inside it for its whole
 life, because a replaced node inside `aria-live` is a change nobody hears; it is `aria-atomic`
-because its two children are one fact said twice. The wheel's centre is deliberately **not**,
-because its two are different facts and a confidence ticking a percent must not re-announce the key.
+because its two children are one fact said twice. The wheel announces `needle.label` when it changes.
 `next` and `history` stay outside the region. The viewport becomes a `role="slider"` only where
 `binding.seek` exists, and `aria-valuenow` is on the **lane** axis, never the stamping one.
 
@@ -1073,7 +1092,7 @@ which paints a band invisible — the one failure a colour system may not have.
 
 By default, nameplate symbols and alternate names wrap within the available width. Optional
 rows with no content collapse instead of reserving height, and revealing them restores their
-flex or block layout. With `stableLayout`, those rows remain mounted at fixed heights and
+flex or block layout. With `stableLayout`, the rows remain mounted at fixed heights and
 long readings scroll horizontally without a visible scrollbar; a `ribbon` chip list hides its
 scrollbar the same way. The live-region nodes remain mounted in either mode.
 
@@ -1147,7 +1166,7 @@ of the `--wm-degree-*` names a theme sets — and a band's block colour from the
 | Decorations / semantic twin | `.wui-harmony-flow__decorations`, `__tick`, `__tick-label`, `__flag`, `__bracket`, `__index` | The twin is an `<ol>`, `aria-current` on the sounding entry. |
 | Nameplate | `.wui-harmony-nameplate`, `__live`, `__symbol`, `__full`, `__next`, `__voicing`, `__alternates`, `__history`, `__chip` | `data-emphasis`, `data-confidence`, opt-in `data-layout="stable"` and current `data-reading="chord|notes|rest"` on the root; `data-current` on a history chip. |
 | Chip strip | `.wui-harmony-chip`, `__list`, `__item`, `__primary`, `__secondary`, `__meter`, `__ghost`, `__fill`, `__trailing`, `__bead` | `data-layout` on the list; `data-chip`, `data-selectable` on an item. |
-| Wheel | `.wui-harmony-wheel`, `__svg`, `__sector`, `__needle`, `__trail`, `__mark`, `__centre`, `__index` | `data-segment`, `data-ring`, `data-current` on a sector. |
+| Wheel | `.wui-harmony-wheel`, `__svg`, `__sector`, `__needle`, `__pointer`, `__spread`, `__trail`, `__path`, `__mark`, `__status`, `__index` | `data-segment`, `data-ring`, `data-current` on a sector. |
 
 Two rules that look like performance notes and are correctness rules.
 
@@ -1310,4 +1329,4 @@ Every value and type of `@webmusic/ui/timeline`, `@webmusic/ui/pitch` and `@webm
 | `WheelOptions` | type | Options of `mountWheel`: `surface`, `label`, `motion`, `placeholderSegments`, `classNames`, `parts`, `onError()` and `stylesheet`. |
 | `WheelParts` | type | Part names of your own for each node a wheel draws, by part, added to its `part` attribute beside the names its style contract declares. |
 | `WheelSegment` | type | One segment of a wheel: its `id`, `label`, its `weight` in the ring and whether it is `active`. |
-| `WheelState` | type | What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `centre`, `needle`, `trail` and `emptyLabel`. |
+| `WheelState` | type | What a `WheelBinding`'s `snapshot()` gives to draw: `outer`, `inner`, `needle`, `trail` and `emptyLabel`. |

@@ -134,6 +134,23 @@ A strip whose fader is a filled track — a transport's seek bar, a desk's
 faders — sets `--wm-fader-track-thickness` and `--wm-fader-thumb-thickness`
 to `100%`.
 
+## Read-outs
+
+What shows where the music is draws in the same language (DEC-180):
+
+| Element | Drawing |
+| --- | --- |
+| A span of time: a region, a step, a chip | A faint block with a 2px line over it, a hair apart from the next; the one that is now or selected is filled with ink. A chip's line is its meter |
+| Where something plays | A 1px line with a 5px square at its head |
+| Grid | Sparse dots in the line colour, standing at the ruler's own ticks — never at a spacing of its own; a tick that names no place is short |
+| Frame | One round the read-out; a hairline divides its rows, and nothing inside draws a second frame |
+| Keys and necks | One hairline between two white keys; frets and inlays recede in the line colour, the notes are the ink |
+| Name | In the middle of its plate; a live plate keeps the name there and its own height while the notes change |
+| Wheel | A slim ring shaded by weight, the needle's segment in ink, a square inside the ring joined to where it was; no words |
+
+- A text that changes never sets the size of what holds it: the blocks share
+  the width evenly and a longer text is cut short.
+
 ## Drawn controls
 
 A control that is set by dragging a picture — a curve, a pad, nodes, a
