@@ -114,9 +114,9 @@ is ink, not colour.
 - Native select arrows, rounded native controls and platform popups are
   replaced by square equivalents.
 - A pressed state never relies on colour alone: it inverts fill and content.
-- A seek handle is muted, not ink (DEC-099): at the start of a transport it
-  sits against the play button, the strip's one ink fill, and must read
-  apart from it.
+- The play button is a transport's one ink block. Its seek handle is an ink
+  square that never touches it: the groove is set in from the ends of its cell
+  (DEC-099, DEC-182).
 
 Value objects that set a level draw in the drawn controls' plot language
 (DEC-179):
@@ -165,6 +165,27 @@ one hairline frame on the surface colour:
 | Spectroscope | One ink line over a shade, dots at each decade and at the quarters; every peak at its height, however narrow; a peak hold is a muted hairline behind it |
 | History | A column for each value: a shade with a line at its top, fainter the older it is, muted under the threshold, filled when it is marked; a square on the newest |
 | Cursor | A dotted line with a 5px square where it meets the drawing |
+
+## Canvases
+
+What Score and Audio draw on a canvas of their own — the Analyze displays and
+the views — uses the same marks, through `@webmusic/ui/stage` (DEC-182). Do not
+write another grid, column, ladder or playhead:
+
+| Mark | Function | Use |
+| --- | --- | --- |
+| Grid | `drawPlotGrid` | Every scale, graticule, barline and ring, as sparse dots; a step of a higher rank is darker, never solid |
+| Column | `drawPlotColumn` | A value over time or per band, and a span of time: a shade with a 2px line at its top, filled when it is the one now |
+| Ladder | `drawPlotRungs` | A level |
+| Square | `drawPlotHead` | Where something is now: the newest value, the end of a path |
+| Playhead | `drawPlayhead`, or `stylePlayhead` for a DOM layer | A hairline with the square at its top; over a picture of many shades, with a hair of the surface colour each side |
+
+- A signed value on a track is a groove with a square, as a slider is.
+- A name is placed where it is clear of every line and every other name, and
+  left out when there is no such place. What is now is always named.
+- A playhead does not cross a title or a reading: end it at the drawing.
+- Notation, tablature, a spectrogram's colours and a waveform's body are
+  content and keep their own drawing; so does the needle of a VU or a PPM.
 
 ## Drawn controls
 
@@ -330,6 +351,8 @@ inversion.
 - [ ] No explanatory text inside the component or the demo canvas.
 - [ ] A drawn control uses the plot language: dotted grid, one ink line,
       square handles that fill when taken, a value tag instead of a tooltip.
+- [ ] A canvas draws through the kit's plot marks, and nothing in it lands on
+      a name, a line or the playhead.
 - [ ] Element demos show the default composition without Parameters, plus a type switch when the element has several drawings, surfaces or recipes; Headless demos show the object with its defaults and no Parameters; a UI Kit family shows its objects with their defaults in one canvas and no Parameters.
 - [ ] Checked in a browser beside an existing component, at a narrow width and
       with keyboard focus; dark-scheme fallbacks are present.

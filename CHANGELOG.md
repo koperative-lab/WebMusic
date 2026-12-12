@@ -76,6 +76,21 @@ say what a host upgrading from `0.4.0` has to know.
   where it meets the drawing; each has one hairline frame. **Added:**
   `SignalOptions.surface`, and the tokens `--wm-level-rung`,
   `--wm-level-rung-gap`, `--wm-trace-fill` and `--wm-history-fill`.
+- Score's and Audio's Analyze displays, their views and every transport and
+  desk draw as the UI Kit's objects do (DEC-182). **Fixed:** the two chords
+  before the current one in `<score-chord type="name">` were drawn on each
+  other; the playhead of `<score-scale type="keyscape">` crossed the key's
+  name; the interval names of `<score-interval type="contour">` stood on its
+  lines. **Changed:** grids are dots; every playhead is a hairline with a
+  square at its top; the peak and loudness meters are ladders of rungs; notes
+  in `<score-grid>` are square; a seek bar, a volume, a mixer's and a rack's
+  faders and the parameter dials are the kit's slim slider and dial, with
+  `--wm-transport-track`, `--wm-mixer-track` and `--wm-playlist-track` falling
+  back to the line colour, their fill and handle to ink, the handle 12px and
+  `--wm-mixer-track-border` to none. **Added:** the plot marks of
+  `@webmusic/ui/stage` — `drawPlotGrid`, `drawPlotColumn`, `drawPlotRungs`,
+  `drawPlotHead`, `drawPlayhead`, `stylePlayhead`, `monotoneBetween` — and
+  `--wm-transport-seek-padding` and `--wm-playlist-seek-padding`.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard

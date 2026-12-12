@@ -10797,3 +10797,90 @@ its height and a sparse spectrum stays between its values, the history's muted,
 fading and marked columns and the cursor's square; looked at in a browser on
 the Signals page, the recorders, the microphone and the synth panel's LFO;
 runner check K3.
+
+## DEC-182 — Every canvas and every fader of the packages draws in the plot language
+
+**Date / status:** 2026-12-12; accepted at the repository owner's request —
+"为我全部对齐" (align all of it for me), after an audit of the 28 component
+pages found which drew apart from the UI Kit. Extends DEC-177 and DEC-179 to
+DEC-181 from the kit's objects to Score's and Audio's own drawings, and
+refines DEC-099 and DEC-179 for transports.
+
+**Problem:** the kit's objects had one plot language and the components made
+round them did not. Score's and Audio's Analyze displays and views drew solid
+grids, solid bars in outlined boxes and bare 1.5 or 2px playheads; a piano roll
+rounded its notes; a transport's seek bar, a playlist's and a desk's faders
+were filled blocks beside sliders that are a groove with a square on it. The
+canvases each kept their own copy of a grid, a column and a playhead, so they
+could only drift. The audit also found three places where a drawing was wrong:
+the two chords before the current one were set at the same point, the
+keyscape's playhead crossed the key's name at the start of a piece, and a
+contour's interval names stood on the lines they name.
+
+**Decision:**
+
+1. The marks are one implementation in the UI Kit, exported by
+   `@webmusic/ui/stage`: `drawPlotGrid`, `drawPlotColumn`, `drawPlotRungs`,
+   `drawPlotHead`, `drawPlayhead` and `monotoneBetween` take a 2D context and
+   resolved colours and keep nothing; `stylePlayhead` gives a DOM box the same
+   playhead. The kit's signal objects, both Analyze families and both families
+   of views draw through them. They qualify as package members under DEC-097:
+   a developer who draws a canvas of their own in the display frame has a use
+   for them without any editor.
+2. A scale or a grid is sparse dots wherever it stands: a meter's, a
+   graticule, barlines and beats, a circle of pitch classes, a piano roll and
+   a clip's tempo grid. Steps that differ in rank differ in strength.
+3. A level is a ladder of rungs: the peak and loudness meters, each rung in
+   its own zone's colour in the `color` theme. A band, a column of a history or
+   a pitch class is a shade with a line at its value. A signed value is a
+   groove with a square. The VU and the PPM keep the needle of the instruments
+   they are.
+4. A span is a faint block with a line over it, filled while it sounds: a
+   chord on the track, an attack on the rhythm grid, a band of the chroma
+   meter. An attack runs from where it is struck to the end of its division or
+   the next attack, so a triplet is seen against the columns it falls between.
+5. A playhead is a hairline with a 5px square at its top, on a canvas, an SVG
+   and a DOM layer alike. Over a picture of many shades it has a hair of the
+   surface colour each side. A cursor in an editor is a dotted line with a
+   square.
+6. No playhead, name or line lands on another. The chord display names one
+   chord each side; the chord wheel draws its way through the hub, where it
+   crosses no name; the keyscape's playhead runs from the triangle's edge to
+   its foot; a contour names a move only where its name is clear of every line
+   and name, and the move just made always, at its left.
+7. A transport's seek bar and volume, a playlist's seek bar, a desk's faders,
+   the React controls and the parameter dials are the kit's slider and dial as
+   it draws them alone. The seek bar's groove is set in from the ends of its
+   cell by `--wm-transport-seek-padding` (`--wm-playlist-seek-padding`,
+   `--webscore-react-progress-padding`, `--webaudio-react-progress-padding`),
+   .75rem, so its square stands clear of the play button. That is what item 4
+   of DEC-099 asked of a muted handle, so the handle is ink again, and the
+   play button remains the only ink block of a transport at rest.
+8. A spectrogram's colours, notation, tablature and a waveform's body are
+   content, not chrome, and keep their drawing.
+
+**Alternatives considered:** a copy of the marks in each package, which is how
+they came apart; `@webmusic/kernel` as their home, which holds no drawing;
+keeping filled faders for a transport as a role of its own (DEC-179), which
+left two kinds of slider on one page; a muted handle on the slim groove, which
+the inset makes unnecessary.
+
+**Consequences:** additive exports. Changed defaults: the transport, mixer and
+playlist track fall back to `--wm-control-border` → `--wm-border` and not to
+`--wm-surface-muted`, their fill and handle to ink, their handle is 12px, and
+`--wm-mixer-track-border` to `transparent`. An author who wants the filled bar
+sets `--wm-fader-track-thickness` and `--wm-fader-thumb-thickness` to `100%`
+and the seek padding to `0`; the strips no longer set the two, so they inherit
+from a page. The documentation site sets no colour of its own for any of them.
+
+**Owner:** [`plot-marks.ts`](../packages/ui/src/internal/plot-marks.ts) for
+the marks, each family's `render/` for its drawings, the strips under each
+`play/element/internal/`, and [Visual design](design/VISUAL-DESIGN.md).
+
+**Verification:** the UI suite holds the marks; the Audio suite the ladders,
+bands, grooves and the newest point's square; the Score suite that the chords
+beside the current one, the keyscape's playhead and a contour's names land on
+nothing, and that each timeline carries one playhead over a dotted grid; both
+style-contract suites the new tokens and fallbacks. Every component page was
+looked at in a browser after the change, in the light and the dark scheme;
+runner checks K5 to K7, K10 to K16, K26 and group A.
