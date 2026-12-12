@@ -82,13 +82,12 @@ export const audioPlaylistQueueStyle = [
     '--wm-control-background:transparent;--wm-control-border:transparent;--wm-foreground:var(--wapl-queue-muted)}',
   ':where(.wapl-queue__play > [data-on="true"]){--wm-foreground:var(--wapl-queue-active)}',
   ':where(.wapl-queue__seek){flex:1 1 6rem;display:flex;min-inline-size:min(6rem,100%);border-inline-start:var(--wm-line-width, 1px) solid ' + LINE + ';' +
-    '--wm-fader-track:var(--wm-playlist-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c)));' +
-    '--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
+    'padding-inline:var(--wm-playlist-seek-padding,.75rem);' +
+    '--wm-fader-track:var(--wm-playlist-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
+    '--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground,light-dark(#111,#eee))));' +
     '--wm-fader-thumb:var(--wm-playlist-thumb,var(--wm-foreground,light-dark(#111,#eee)));' +
-    '--wm-fader-handle:var(--wm-playlist-handle-size,.9rem);' +
-    '--wm-fader-radius:var(--wm-playlist-thumb-radius,var(--wm-control-radius,0));' +
-    // A playlist's seek bar is a filled track, not the slim groove a slider draws alone (DEC-179).
-    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
+    '--wm-fader-handle:var(--wm-playlist-handle-size,12px);' +
+    '--wm-fader-radius:var(--wm-playlist-thumb-radius,var(--wm-control-radius,0))}',
   // The rows sit on the surface: no face and no frame, the current one inverted ink.
   ':where(.wapl-queue__entries){display:flex;min-inline-size:0;' +
     '--wm-control-background:transparent;--wm-control-border:transparent;' +

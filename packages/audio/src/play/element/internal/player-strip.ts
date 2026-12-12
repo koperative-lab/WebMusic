@@ -80,12 +80,10 @@ export const audioPlayerStripStyle = [
     'padding:var(--wm-audio-player-surface-padding,var(--wm-transport-surface-padding,var(--wm-component-padding,0)));' +
     'border-radius:var(--wm-audio-player-surface-radius,var(--wm-transport-surface-radius,var(--wm-component-radius,var(--wap-radius,var(--wm-control-radius,0)))));' +
     'color:var(--wap-fg,var(--wm-transport-foreground,var(--wm-component-foreground,var(--wm-foreground-muted,light-dark(#444,#ccc)))));' +
-    '--wm-fader-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-    '--wm-fader-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
-    '--wm-fader-thumb:var(--wm-transport-thumb,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    '--wm-fader-radius:var(--wm-transport-radius,var(--wm-control-radius,0));' +
-    // A transport's seek bar and volume are filled tracks, not the slim groove a slider draws alone (DEC-179).
-    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
+    '--wm-fader-track:var(--wap-track,var(--wm-transport-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+    '--wm-fader-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#111,#eee))));' +
+    '--wm-fader-thumb:var(--wm-transport-thumb,var(--wm-foreground,light-dark(#111,#eee)));' +
+    '--wm-fader-radius:var(--wm-transport-radius,var(--wm-control-radius,0))}',
   ':where(.wap-strip *){box-sizing:border-box}',
   ':where(.wap-strip [hidden]){display:none !important}',
   // The play toggle: the strip's ink square, as it was before it was an object.
@@ -95,18 +93,21 @@ export const audioPlayerStripStyle = [
     '--wm-surface-muted:var(--wm-transport-button-background,var(--wm-accent,light-dark(#111,#eee)));' +
     '--wm-foreground:var(--wap-fg,var(--wm-transport-button-foreground,var(--wm-accent-foreground,light-dark(#fff,#111))));' +
     '--wm-control-border:var(--wm-transport-border,var(--wm-border,light-dark(#111,#eee)))}',
+  // The groove stands clear of the ink play button and of the clock, so the square at either end is a mark of its own (DEC-182).
   ':where(.wap-strip__seek){flex:1 1 6rem;display:flex;min-width:min(6rem,100%);' +
     'height:var(--wm-transport-height,var(--wm-control-size,2rem));' +
-    '--wm-fader-handle:var(--wm-transport-handle-size,0.9rem)}',
+    'padding:0 var(--wm-transport-seek-padding,.75rem);' +
+    '--wm-fader-handle:var(--wm-transport-handle-size,12px)}',
   ':where(.wap-strip__time){flex:0 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;column-gap:.3em;min-width:0;max-width:100%;' +
     'padding:0 var(--wm-transport-time-padding,.6rem);white-space:nowrap;' +
     'font:0.72rem/1.2 var(--wm-font-mono,ui-monospace,monospace);font-variant-numeric:tabular-nums}',
   ':where(.wap-strip__volume){flex:none;display:flex;width:var(--wm-transport-volume-width,4.5rem);' +
     'height:var(--wm-transport-height,var(--wm-control-size,2rem));' +
-    '--wm-knob-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-    '--wm-knob-arc:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
-    '--wm-knob-pointer:var(--wm-transport-thumb,var(--wm-foreground-muted,light-dark(#777,#aaa)))}',
-  ':where(.wap-strip__volume[data-shape="knob"]){width:var(--wm-transport-height,var(--wm-control-size,2rem))}',
+    'padding-inline-end:var(--wm-transport-time-padding,.6rem);--wm-fader-handle:var(--wm-transport-handle-size,12px);' +
+    '--wm-knob-track:var(--wap-track,var(--wm-transport-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+    '--wm-knob-arc:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#111,#eee))));' +
+    '--wm-knob-pointer:var(--wm-transport-thumb,var(--wm-foreground,light-dark(#111,#eee)))}',
+  ':where(.wap-strip__volume[data-shape="knob"]){padding:0;width:var(--wm-transport-height,var(--wm-control-size,2rem))}',
 ].join('\n');
 
 const installed = new WeakMap<Node, HTMLStyleElement>();

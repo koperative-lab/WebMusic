@@ -109,13 +109,14 @@ describe('ScorePlayerControls transport coordinates', () => {
 
     expect(slider.getAttribute('aria-valuemax')).toBe('1');
     expect(slider.getAttribute('aria-valuenow')).toBe('0.5');
-    // The seek track's line follows the shared border chain, not the play button's ink.
+    // The seek bar's groove follows the shared border chain, not the play button's ink, and has no outline of its own.
     const seek = controls.querySelector<HTMLElement>('.webscore-react-controls__seek')!;
-    const trackBorder = seek.style.getPropertyValue('--wm-fader-track-border');
-    expect(trackBorder).toContain('--webscore-react-progress-border');
-    expect(trackBorder).toContain('--wm-control-border');
-    expect(trackBorder).toContain('#d8d8d8');
-    expect(trackBorder).not.toContain('#111');
+    const groove = seek.style.getPropertyValue('--wm-fader-track');
+    expect(groove).toContain('--webscore-react-progress-bg');
+    expect(groove).toContain('--wm-control-border');
+    expect(groove).toContain('#d8d8d8');
+    expect(groove).not.toContain('#111');
+    expect(seek.style.getPropertyValue('--wm-fader-track-border')).toBe('var(--webscore-react-progress-border, transparent)');
 
     // The keyboard sets the position through seekFraction, on the transport's own axis.
     fireEvent.keyDown(slider, {key: 'End'});

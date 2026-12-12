@@ -89,13 +89,10 @@ export const playerStripStyle = String.raw`
   background: var(--wm-transport-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111))));
   gap: var(--webscore-play-gap, var(--wm-transport-gap, var(--wm-control-gap, 0)));
   color: var(--webscore-play-time-color, var(--wm-transport-foreground, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#444, #ccc)))));
-  --wm-fader-track: var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
-  --wm-fader-fill: var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))));
-  --wm-fader-thumb: var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa)));
+  --wm-fader-track: var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))));
+  --wm-fader-fill: var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#111, #eee))));
+  --wm-fader-thumb: var(--wm-transport-thumb, var(--wm-foreground, light-dark(#111, #eee)));
   --wm-fader-radius: var(--wm-transport-radius, var(--wm-control-radius, 0));
-  /* A transport's seek bar and volume are filled tracks, not the slim groove a slider draws alone (DEC-179). */
-  --wm-fader-track-thickness: 100%;
-  --wm-fader-thumb-thickness: 100%;
 }
 :where(.webscore-strip *) { box-sizing: border-box; }
 :where(.webscore-strip [hidden]) { display: none !important; }
@@ -115,7 +112,9 @@ export const playerStripStyle = String.raw`
 :where(.webscore-strip__seek) {
   flex: 1 1 6rem; display: flex; min-width: min(6rem, 100%);
   height: var(--webscore-play-progress-height, var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem))));
-  --wm-fader-handle: var(--wm-transport-handle-size, 0.9rem);
+  /* The groove stands clear of the ink play button and of the clock, so the square at either end is a mark of its own (DEC-182). */
+  padding: 0 var(--wm-transport-seek-padding, .75rem);
+  --wm-fader-handle: var(--wm-transport-handle-size, 12px);
 }
 :where(.webscore-strip__time) {
   flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; column-gap: .3em; min-width: 0; max-width: 100%;
@@ -126,12 +125,15 @@ export const playerStripStyle = String.raw`
   flex: none; display: flex;
   width: var(--webscore-play-volume-width, var(--wm-transport-volume-width, 4.5rem));
   height: var(--webscore-play-volume-height, var(--webscore-play-progress-height, var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))));
-  --wm-fader-thumb: var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa))));
-  --wm-knob-track: var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))));
-  --wm-knob-arc: var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))));
-  --wm-knob-pointer: var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa))));
+  padding-inline-end: var(--wm-transport-time-padding, .6rem);
+  --wm-fader-thumb: var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, light-dark(#111, #eee))));
+  --wm-fader-handle: var(--wm-transport-handle-size, 12px);
+  --wm-knob-track: var(--webscore-play-progress-bg, var(--wm-transport-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))));
+  --wm-knob-arc: var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#111, #eee))));
+  --wm-knob-pointer: var(--webscore-play-volume-thumb, var(--wm-transport-thumb, var(--wm-foreground, light-dark(#111, #eee))));
 }
 :where(.webscore-strip__volume[data-shape="knob"]) {
+  padding: 0;
   width: var(--webscore-play-volume-size, var(--webscore-play-progress-height, var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))));
   height: var(--webscore-play-volume-size, var(--webscore-play-progress-height, var(--webscore-play-height, var(--wm-transport-height, var(--wm-control-size, 2rem)))));
 }

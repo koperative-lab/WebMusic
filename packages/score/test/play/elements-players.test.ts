@@ -1530,10 +1530,12 @@ describe('<score-rack-control>', () => {
     // own track; the desk feeds the fader's tokens rather than its properties.
     expect(sheet).toContain('--wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width');
     expect(sheet).toContain('--wm-fader-track:var(--rc-track,var(--wm-mixer-track');
-    expect(sheet).toContain('--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
+    expect(sheet).toContain('--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,transparent))');
     // The level fill is neutral ink, never the accent's grey stand-in.
-    expect(sheet).toContain('--wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa))))');
+    expect(sheet).toContain('--wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground,light-dark(#111,#eee))))');
     expect(sheet).not.toContain('--rc-fill,var(--wm-mixer-fill,var(--wm-accent');
+    // The fader is the kit's slider as it draws it alone: a groove, a line and a square (DEC-182).
+    expect(sheet).not.toMatch(/--wm-fader-(?:track|thumb)-thickness:/);
     expect(sheet).toContain('var(--rc-text,var(--wm-mixer-text,var(--wm-foreground');
     // Compatibility aliases must not replace inherited UIKit theme inputs.
     expect(sheet).not.toContain('--wm-mixer-track:');

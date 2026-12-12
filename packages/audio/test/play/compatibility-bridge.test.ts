@@ -61,7 +61,7 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     expect(sheet(element)).toContain('color:var(--wam-fg,var(--wm-mixer-text');
     expect(sheet(element)).toContain('--wm-fader-fill:var(--wam-accent');
     expect(sheet(element)).toContain(
-      '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))',
+      '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,transparent))',
     );
     expect(sheet(element)).not.toContain('--wm-mixer-text:');
 

@@ -130,9 +130,11 @@ Value objects that set a level draw in the drawn controls' plot language
 | Number box | A small muted triangle at its start, ink while pointed at or focused, saying it is dragged |
 | Preset grid | A stored slot's number in ink with a short line under it; the current one inverted |
 
-A strip whose fader is a filled track — a transport's seek bar, a desk's
-faders — sets `--wm-fader-track-thickness` and `--wm-fader-thumb-thickness`
-to `100%`.
+A transport's seek bar and volume, a playlist's seek bar and a desk's faders
+are this slider (DEC-182). The seek bar's groove is set in from the ends of its
+cell (`--wm-transport-seek-padding`, .75rem), so its ink square stands clear of
+the ink play button. An author who wants a filled track sets
+`--wm-fader-track-thickness` and `--wm-fader-thumb-thickness` to `100%`.
 
 ## Read-outs
 

@@ -316,11 +316,12 @@ control; spacing between components belongs to their composition. The transport
 is a strip of [UI Kit objects](/uikit/values/), as Score's is (DEC-115): a toggle
 that plays and pauses, a slider that seeks once a drag is let go, the clock, and
 the slider or dial `volume-control` asks for (DEC-159).
-The button meets the frame and the seek bar, with no inset and no gap by default,
+The button meets the frame with no inset and no gap by default, the seek bar's groove is
+set in by `--wm-transport-seek-padding` (`.75rem`) so its square stands clear of the button,
 and the element is one control high plus its frame. Its parts are
 `audio-player-strip`, `audio-player-play`, `audio-player-seek`,
 `audio-player-time` (`audio-player-elapsed`, `audio-player-total`) and
-`audio-player-volume`, whose fader is `--wm-transport-volume-width` long, with the
+`audio-player-volume`, `--wm-transport-volume-width` wide, with the
 objects' own parts inside them, such as `toggle-cell` and `fader-fill`; reach
 them with `::part()`. Each reads the `--wm-transport-*` token it read before the
 strip was built from objects, then the shared roles.

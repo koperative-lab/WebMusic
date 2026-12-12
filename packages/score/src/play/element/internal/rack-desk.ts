@@ -88,14 +88,12 @@ export const scoreRackDeskStyle = [
   ':where(.wrc-desk__master){border-inline-end:var(--wm-line-width, 1px) solid ' + LINE + '}',
   ':where(.wrc-desk__fader){display:flex;' +
     '--wm-fader-width:var(--rc-fader-width,var(--wm-mixer-fader-width,2rem));--wm-fader-height:var(--rc-fader-height,var(--wm-mixer-fader-height,96px));' +
-    '--wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-    '--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+    '--wm-fader-track:var(--rc-track,var(--wm-mixer-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+    '--wm-fader-track-border:var(--rc-track-border,var(--wm-mixer-track-border,transparent));' +
     // A level is neutral ink, not an accent colour (Visual design → Palette).
-    '--wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
+    '--wm-fader-fill:var(--rc-fill,var(--wm-mixer-fill,var(--wm-foreground,light-dark(#111,#eee))));' +
     '--wm-fader-thumb:var(--rc-thumb,var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee))));' +
-    '--wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,.7rem));--wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0)));' +
-    // A desk's faders are framed, filled tracks, not the slim groove a slider draws alone (DEC-179).
-    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
+    '--wm-fader-handle:var(--rc-handle,var(--wm-mixer-handle,12px));--wm-fader-radius:var(--rc-radius,var(--wm-mixer-radius,var(--wm-control-radius,0)))}',
   ':where(.wrc-desk__label){max-inline-size:7rem;min-block-size:2.4em;overflow-wrap:anywhere;text-align:center;color:var(--rc-text,var(--wm-mixer-text,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
     'font:500 .625rem/1.2 var(--wm-font-mono,ui-monospace,monospace);text-transform:uppercase;letter-spacing:.08em}',
   ':where(.wrc-desk__master .wrc-desk__label){color:var(--wrc-desk-ink)}',

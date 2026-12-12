@@ -87,13 +87,11 @@ export const audioMixerDeskStyle = [
   ':where(.wam-desk__master){border-inline-end:var(--wm-line-width, 1px) solid ' + LINE + '}',
   ':where(.wam-desk__fader){display:flex;' +
     '--wm-fader-width:var(--wm-mixer-fader-width,2rem);--wm-fader-height:var(--wm-mixer-fader-height,96px);' +
-    '--wm-fader-track:var(--wam-track,var(--wm-mixer-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
-    '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
-    '--wm-fader-fill:var(--wam-accent,var(--wm-mixer-fill,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
+    '--wm-fader-track:var(--wam-track,var(--wm-mixer-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
+    '--wm-fader-track-border:var(--wam-track-border,var(--wm-mixer-track-border,transparent));' +
+    '--wm-fader-fill:var(--wam-accent,var(--wm-mixer-fill,var(--wm-foreground,light-dark(#111,#eee))));' +
     '--wm-fader-thumb:var(--wm-mixer-thumb,var(--wm-foreground,light-dark(#111,#eee)));' +
-    '--wm-fader-handle:var(--wm-mixer-handle,.7rem);--wm-fader-radius:var(--wm-mixer-radius,var(--wm-control-radius,0));' +
-    // A desk's faders are framed, filled tracks, not the slim groove a slider draws alone (DEC-179).
-    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
+    '--wm-fader-handle:var(--wm-mixer-handle,12px);--wm-fader-radius:var(--wm-mixer-radius,var(--wm-control-radius,0))}',
   ':where(.wam-desk__label){max-inline-size:7rem;min-block-size:2.4em;overflow-wrap:anywhere;text-align:center;color:var(--wam-desk-muted);' +
     'font:500 .625rem/1.2 var(--wm-font-mono,ui-monospace,monospace);text-transform:uppercase;letter-spacing:.08em}',
   ':where(.wam-desk__master .wam-desk__label){color:var(--wam-desk-ink)}',
