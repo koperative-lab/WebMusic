@@ -2,13 +2,13 @@
 // notes, melodic from one note to the next in a voice and harmonic between
 // notes that sound together.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
+import type {CanvasStageFrame, PlotLine} from '@webmusic/ui/stage';
 import {Pitch} from '../../core';
 import {NOTE_NAMES, type AnalyzedInterval} from '../core';
 import {upperBound} from '../core/display-timeline';
 import {pcOfName} from './chord-model';
 import {barlines, trackWindow} from './axis';
-import {caption, drawReading, figureAndReading, label, line, MIN_TYPE, polar, ring, square, type Box, type Reading} from './draw';
+import {caption, drawReading, figureAndReading, grid, head, label, line, MIN_TYPE, musical, playhead, polar, ring, shade, square, type Box, type Reading} from './draw';
 import {mix, rgba, toneColor, type RGB} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
@@ -179,8 +179,8 @@ const MELODIC_TRAIL = 2;
 
 /**
  * `clock`: the twelve pitch classes round a dial, C at the top. A melodic
- * move is a chord across the dial with its head at the new note, the last few
- * fading behind it; notes that sound together are joined by plain chords. The
+ * move is a chord across the dial from an outlined square to a filled one at
+ * the new note, the last few fading behind it; notes that sound together are joined by plain chords. The
  * chord's length is the interval's size, so a fifth always spans the same arc.
  */
 function clockDisplay(source: IntervalSource): AnalysisDisplay {
@@ -210,12 +210,14 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
       const radius = outer - labelSize * 1.6;
       ring(context, cx, cy, radius, palette.line);
       const lit = new Set<number>();
+      // A melodic move arrives: its new note is filled, the one it left outlined.
+      const arrived = new Set<number>();
       for (const interval of [...melodic, ...harmonic]) { lit.add(pcOf(interval, 0)); lit.add(pcOf(interval, 1)); }
+      for (const interval of harmonic) { arrived.add(pcOf(interval, 0)); arrived.add(pcOf(interval, 1)); }
+      const newestMove = melodic[melodic.length - 1];
+      if (newestMove) arrived.add(pcOf(newestMove, 1));
       for (let pc = 0; pc < 12; pc += 1) {
-        const [x, y] = polar(cx, cy, radius, pc / 12);
         const [lx, ly] = polar(cx, cy, radius + labelSize * 1.15, pc / 12);
-        square(context, x, y, labelSize * 0.6, lit.has(pc) ? toneColor(pc, palette, palette.active) : palette.background, true);
-        square(context, x, y, labelSize * 0.6, lit.has(pc) ? toneColor(pc, palette, palette.active) : palette.line, false);
         label(context, NOTE_NAMES[pc]!, lx, ly, lit.has(pc) ? palette.foreground : palette.muted, labelSize, palette);
       }
       // Notes together: plain chords.
@@ -224,7 +226,7 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
         const [x2, y2] = polar(cx, cy, radius, pcOf(interval, 1) / 12);
         line(context, x1, y1, x2, y2, toneColor(pcOf(interval, 0), palette, palette.muted), 0.8, 1);
       }
-      // Moves: chords with heads, the newest in full.
+      // Moves: the newest in full, the rest by their age.
       melodic.forEach((interval, index) => {
         const newest = index === melodic.length - 1;
         const age = Math.max(0, state.quarters - interval.endQuarters) / MELODIC_TRAIL;
@@ -232,24 +234,19 @@ function clockDisplay(source: IntervalSource): AnalysisDisplay {
         const color = mix(palette.background, toneColor(pcOf(interval, 1), palette, palette.active), strength);
         const from = polar(cx, cy, radius, pcOf(interval, 0) / 12);
         const to = polar(cx, cy, radius, pcOf(interval, 1) / 12);
-        line(context, from[0], from[1], to[0], to[1], color, 1, newest ? 2.5 : 1.5);
-        arrowHead(context, from, to, color, newest ? labelSize * 0.8 : labelSize * 0.55);
+        line(context, from[0], from[1], to[0], to[1], color, 1, newest ? 1.5 : 1);
       });
+      // The classes over the lines that join them.
+      for (let pc = 0; pc < 12; pc += 1) {
+        const [x, y] = polar(cx, cy, radius, pc / 12);
+        const color = toneColor(pc, palette, palette.active);
+        const size = Math.max(5, labelSize * 0.6);
+        square(context, x, y, size, arrived.has(pc) ? color : palette.background, true);
+        square(context, x, y, size, lit.has(pc) ? color : palette.line, false);
+      }
       drawReading(context, palette, box, intervalReading(current), side);
     },
   };
-}
-
-function arrowHead(context: CanvasRenderingContext2D, from: [number, number], to: [number, number], color: readonly [number, number, number], size: number): void {
-  const angle = Math.atan2(to[1] - from[1], to[0] - from[0]);
-  if (!Number.isFinite(angle) || (from[0] === to[0] && from[1] === to[1])) return;
-  context.fillStyle = rgba(color);
-  context.beginPath();
-  context.moveTo(to[0], to[1]);
-  context.lineTo(to[0] - Math.cos(angle - 0.4) * size, to[1] - Math.sin(angle - 0.4) * size);
-  context.lineTo(to[0] - Math.cos(angle + 0.4) * size, to[1] - Math.sin(angle + 0.4) * size);
-  context.closePath();
-  context.fill();
 }
 
 /** How many quarters the ladder's recent layer weighs: two 4/4 bars. */
@@ -269,9 +266,10 @@ function currentInterval(source: IntervalSource, timeline: IntervalTimeline | un
  * `ladder`: the sizes of interval a piece uses, as rungs from the unison at
  * the foot to the octave at the top, compound intervals folded in. Melodic
  * moves down grow to the left of the rail and moves up to the right; notes
- * that sound together grow right as outlines. A pale bar is the whole piece,
- * the dark bar inside it the last two bars, and the rung of the interval now
- * is lit and named beside the ladder.
+ * that sound together grow right on a hairline with an outlined square. A faint
+ * bar with a line at its end is the whole piece, the line with a square on it
+ * the last two bars, and the rung of the interval now is lit and named beside
+ * the ladder.
  */
 function ladderDisplay(source: IntervalSource): AnalysisDisplay {
   return {
@@ -317,30 +315,36 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
           context.fillRect(0, y, area, rung);
         }
         if (named(size) || lit) label(context, RUNG_NAMES[size]!, labelWidth / 2, y + rung / 2, lit ? palette.foreground : palette.muted, Math.min(Math.max(rung * 0.7, 9), 11), palette, {maxWidth: labelWidth - 2});
-        const bar = (count: number, max: number, direction: 1 | -1, filled: boolean, color: RGB, inset: number) => {
+        const lengthOf = (count: number, max: number) => (count / max) * reach;
+        // The whole piece: a faint bar with a line at its end.
+        const whole = (count: number, direction: 1 | -1) => {
           if (!count) return;
-          const length = (count / max) * reach;
-          const x = direction > 0 ? rail + 1 : rail - length;
-          if (filled) {
-            context.fillStyle = rgba(color);
-            context.fillRect(x, y + inset, length, rung - inset * 2);
-          } else {
-            context.strokeStyle = rgba(color);
-            context.lineWidth = 1;
-            context.strokeRect(Math.round(x) + 0.5, Math.round(y + inset) + 0.5, Math.max(1, Math.round(length) - 1), Math.max(1, Math.round(rung - inset * 2) - 1));
-          }
+          const length = Math.max(1, lengthOf(count, pieceMax));
+          const inset = Math.max(0.5, rung * 0.12);
+          context.fillStyle = shade(palette);
+          context.fillRect(direction > 0 ? rail + 1 : rail - length, y + inset, length, rung - inset * 2);
+          context.fillStyle = rgba(palette.muted);
+          context.fillRect(direction > 0 ? rail + length : rail - length, y + inset, 1, rung - inset * 2);
         };
-        const pale = mix(palette.background, palette.foreground, 0.24);
-        const dark = (lift: boolean) => lift ? toneColor(undefined, palette, palette.active) : mix(palette.background, palette.foreground, 0.72);
+        // The last two bars: a line from the rail with a square on it.
+        const lately = (count: number, direction: 1 | -1, now: boolean, outlined = false) => {
+          if (!count) return;
+          const end = rail + direction * Math.max(3, lengthOf(count, recentMax));
+          const middle = Math.round(y + rung * (outlined ? 0.8 : 0.5));
+          const color: RGB = now ? toneColor(undefined, palette, palette.active) : mix(palette.background, palette.foreground, 0.72);
+          context.fillStyle = rgba(color);
+          context.fillRect(Math.min(rail, end), middle - (outlined ? 0 : 1), Math.abs(end - rail), outlined ? 1 : 2);
+          if (outlined) { square(context, end, middle, 5, palette.background, true); square(context, end, middle, 5, color, false); } else head(context, end, middle, color);
+        };
         if (total && source.kind !== 'harmonic') {
-          bar(total.down[size]!, pieceMax, -1, true, pale, rung * 0.12);
-          bar(total.up[size]!, pieceMax, 1, true, pale, rung * 0.12);
-          bar(recent!.down[size]!, recentMax, -1, true, dark(lit && current!.kind === 'melodic' && current!.semitones < 0), rung * 0.3);
-          bar(recent!.up[size]!, recentMax, 1, true, dark(lit && current!.kind === 'melodic' && current!.semitones >= 0), rung * 0.3);
+          whole(total.down[size]!, -1);
+          whole(total.up[size]!, 1);
+          lately(recent!.down[size]!, -1, lit && current!.kind === 'melodic' && current!.semitones < 0);
+          lately(recent!.up[size]!, 1, lit && current!.kind === 'melodic' && current!.semitones >= 0);
         }
         if (total && source.kind !== 'melodic') {
-          if (source.kind === 'harmonic') bar(total.together[size]!, pieceMax, 1, true, pale, rung * 0.12);
-          bar(recent!.together[size]!, recentMax, 1, source.kind === 'harmonic', source.kind === 'harmonic' ? dark(lit) : palette.foreground, rung * 0.3);
+          if (source.kind === 'harmonic') whole(total.together[size]!, 1);
+          lately(recent!.together[size]!, 1, lit && current!.kind === 'harmonic', source.kind === 'both');
         }
       }
       if (source.kind !== 'harmonic') {
@@ -353,10 +357,28 @@ function ladderDisplay(source: IntervalSource): AnalysisDisplay {
   };
 }
 
+/** Whether a line runs through a box, or within a pixel of it. */
+export function crosses(box: Box, [x1, y1, x2, y2]: PlotLine): boolean {
+  const left = box.x - 1, right = box.x + box.width + 1, top = box.y - 1, bottom = box.y + box.height + 1;
+  // The part of the line inside the box's columns, then whether it meets the box's rows there (Liang–Barsky).
+  let from = 0, to = 1;
+  for (const [start, delta, low, high] of [[x1, x2 - x1, left, right], [y1, y2 - y1, top, bottom]] as const) {
+    if (delta === 0) {
+      if (start < low || start > high) return false;
+      continue;
+    }
+    const a = (low - start) / delta, b = (high - start) / delta;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from <= to;
+}
+
 /**
  * `contour`: each voice's line moving along a timeline, pitch upward, as a
  * melody is sung. Every move is a stroke from one note to the next with its
- * interval written beside it; the move just made is lit, notes that sound
+ * interval written beside it where it crosses no line and no other name; the
+ * move just made is lit and always named, notes that sound
  * together are joined by a vertical with their interval, and the playhead
  * stands a third of the way in. A pointer or the arrow keys move it.
  */
@@ -381,15 +403,16 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
       const timeline = source.timeline(state);
       const {from, to, span} = trackWindow(state.quarters, width);
       const xOf = (quarters: number) => ((quarters - from) / span) * width;
-      // Where labels already stand, so a new one never lands on another.
+      // Where names already stand and the lines of the drawing, so a name lands on neither.
       const taken: Box[] = [];
-      const free = (box: Box) => !taken.some((other) => box.x < other.x + other.width && other.x < box.x + box.width && box.y < other.y + other.height && other.y < box.y + box.height);
+      const drawn: PlotLine[] = [];
+      const free = (box: Box) => box.y >= 0 && box.y + box.height <= height
+        && !taken.some((other) => box.x < other.x + other.width && other.x < box.x + box.width && box.y < other.y + other.height && other.y < box.y + box.height);
+      const clear = (box: Box) => !drawn.some((stroke) => crosses(box, stroke));
       const ruler = Math.max(10, height * 0.1);
-      for (const bar of barlines(state.score, from, to)) {
-        const x = Math.round(xOf(bar.at)) + 0.5;
-        line(context, x, ruler * 0.4, x, height, palette.line);
-        caption(context, String(bar.number), x + 3, ruler * 0.45, palette, 'left', Math.min(10, ruler * 0.8));
-      }
+      const bars = barlines(state.score, from, to);
+      grid(context, bars.map((bar) => [xOf(bar.at), ruler * 0.4, xOf(bar.at), height] as const), palette);
+      for (const bar of bars) caption(context, String(bar.number), xOf(bar.at) + 5, ruler * 0.45, palette, 'left', Math.min(10, ruler * 0.8));
       const notes = timeline?.notesIn(from, to) ?? [];
       if (notes.length) {
         let low = Math.min(...notes.map((note) => note.midi));
@@ -400,36 +423,16 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
         const top = ruler + 4;
         const yOf = (midi: number) => top + (1 - (midi - low) / (high - low)) * (height - top - 4);
         const current = currentInterval(source, timeline, state.quarters);
-        const thick = Math.max(2, (height - top) / (high - low) * 0.5);
+        const thick = Math.max(2, Math.min(4, (height - top) / (high - low) * 0.5));
         // The notes, a short bar each.
         for (const note of notes) {
           const sounding = note.start <= state.quarters && state.quarters < note.end;
           context.fillStyle = rgba(sounding ? toneColor(Pitch.parse(note.pitch).midi % 12, palette, palette.active) : mix(palette.background, palette.foreground, 0.35));
-          context.fillRect(xOf(note.start), yOf(note.midi) - thick / 2, Math.max(2, xOf(note.end) - xOf(note.start) - 1), thick);
-        }
-        // Moves: a stroke from each note to the next, its interval beside it.
-        if (source.kind !== 'harmonic' && timeline) {
-          for (const move of timeline.movesIn(from, to)) {
-            const [a, b] = move.evidence;
-            // From where the first note lets go, so a held note stays its own bar.
-            const x1 = xOf(Math.min(Math.max(a.offsetQuarters, a.onsetQuarters), b.onsetQuarters));
-            const x2 = xOf(b.onsetQuarters);
-            const y1 = yOf(Pitch.parse(a.pitch).midi);
-            const y2 = yOf(Pitch.parse(b.pitch).midi);
-            const lit = move === current;
-            const passed = b.onsetQuarters <= state.quarters;
-            line(context, x1, y1, x2, y2, lit ? palette.active : passed ? palette.foreground : palette.muted, lit ? 1 : 0.7, lit ? 2.5 : 1);
-            if (xOf(b.onsetQuarters) - xOf(a.onsetQuarters) > 18 || lit) {
-              const above = y2 <= y1;
-              const lx = (x1 + x2) / 2;
-              const ly = (y1 + y2) / 2 + (above ? -9 : 9);
-              const box = {x: lx - 12, y: ly - 7, width: 24, height: 14};
-              if (lit || free(box)) {
-                taken.push(box);
-                label(context, move.label, lx, ly, lit ? palette.foreground : palette.muted, lit ? 12 : 9, palette, {weight: lit ? 600 : 400});
-              }
-            }
-          }
+          const x = xOf(note.start);
+          const y = yOf(note.midi);
+          const length = Math.max(2, xOf(note.end) - x - 1);
+          context.fillRect(x, y - thick / 2, length, thick);
+          drawn.push([x, y, x + length, y]);
         }
         // Notes together: a vertical between them, its interval at the foot.
         if (source.kind !== 'melodic' && timeline) {
@@ -437,12 +440,55 @@ function contourDisplay(source: IntervalSource): AnalysisDisplay {
             const x = Math.round(xOf(pair.startQuarters)) + 0.5;
             const [lowNote, highNote] = pair.evidence;
             const lit = pair === current;
-            line(context, x, yOf(Pitch.parse(lowNote.pitch).midi), x, yOf(Pitch.parse(highNote.pitch).midi), lit ? palette.active : palette.muted, 0.8, lit ? 2 : 1);
+            const stroke: PlotLine = [x, yOf(Pitch.parse(lowNote.pitch).midi), x, yOf(Pitch.parse(highNote.pitch).midi)];
+            line(context, ...stroke, lit ? palette.active : palette.muted, 0.8, lit ? 1.5 : 1);
+            drawn.push(stroke);
           }
         }
+        // Moves: a stroke from each note to the next, then their names where there is room for one.
+        if (source.kind !== 'harmonic' && timeline) {
+          const moves = timeline.movesIn(from, to).map((move) => {
+            const [a, b] = move.evidence;
+            // From where the first note lets go, so a held note stays its own bar.
+            const stroke: PlotLine = [xOf(Math.min(Math.max(a.offsetQuarters, a.onsetQuarters), b.onsetQuarters)), yOf(Pitch.parse(a.pitch).midi), xOf(b.onsetQuarters), yOf(Pitch.parse(b.pitch).midi)];
+            return {move, stroke, lit: move === current, passed: b.onsetQuarters <= state.quarters, room: xOf(b.onsetQuarters) - xOf(a.onsetQuarters)};
+          });
+          for (const {stroke, lit, passed} of moves) {
+            line(context, ...stroke, lit ? palette.active : passed ? palette.foreground : palette.muted, lit ? 1 : 0.7, lit ? 1.5 : 1);
+            drawn.push(stroke);
+          }
+          // The move just made first, so it has its place and the rest keep clear of it.
+          for (const {move, stroke: [x1, y1, x2, y2], lit, room} of [...moves].sort((a, b) => Number(b.lit) - Number(a.lit))) {
+            if (room <= 18 && !lit) continue;
+            const size = lit ? 12 : 9;
+            const boxWidth = musical(move.label).length * size * 0.62 + 4;
+            const boxHeight = size + 3;
+            const at = (x: number, y: number): Box => ({x: x - boxWidth / 2, y: y - boxHeight / 2, width: boxWidth, height: boxHeight});
+            const reach = boxHeight / 2 + 3;
+            const middle = (x1 + x2) / 2;
+            const upper = Math.min(y1, y2);
+            const lower = Math.max(y1, y2);
+            // Beside the stroke's middle, then over and under its ends. The move just made is named at its left: the playhead is at its right.
+            const left = at(x1 - boxWidth / 2 - 3, (y1 + y2) / 2);
+            const right = at(x2 + boxWidth / 2 + 3, (y1 + y2) / 2);
+            const places = [...(lit ? [left, right] : [right, left]), at(middle, upper - reach), at(middle, lower + reach),
+              at(x2 + boxWidth / 2, upper - reach), at(x2 + boxWidth / 2, lower + reach)];
+            const place = places.find((box) => free(box) && clear(box));
+            if (!place && !lit) continue;
+            const box = place ?? places.find(free) ?? left;
+            if (!place) {
+              // The move just made is named whatever it stands on: a clearing under its name keeps it read.
+              context.fillStyle = rgba(palette.background);
+              context.fillRect(box.x, box.y, box.width, box.height);
+            }
+            taken.push(box);
+            label(context, move.label, box.x + box.width / 2, box.y + box.height / 2, lit ? palette.foreground : palette.muted, size, palette, {weight: lit ? 600 : 400});
+          }
+          const now = moves.find((item) => item.lit);
+          if (now) head(context, now.stroke[2], now.stroke[3], palette.active);
+        }
       }
-      const px = Math.round(xOf(state.quarters)) + 0.5;
-      line(context, px, 0, px, height, palette.playhead, 1, 1.5);
+      playhead(context, xOf(state.quarters), 0, height, palette);
     },
   };
 }

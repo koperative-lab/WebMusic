@@ -14,7 +14,7 @@ import {ChordTimeline, HeldHistory, setNames, spellPc, type ChordSource} from '.
 import {createChordDisplay, fifthsFrom} from '../../src/analyze/render/chord-displays';
 import {trackWindow} from '../../src/analyze/render/axis';
 import {keyRegion, riemann, tonnetzPc, wheelSeat} from '../../src/analyze/render/chord-circles';
-import {createIntervalDisplay, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/render/interval-displays';
+import {createIntervalDisplay, crosses, IntervalTimeline, RUNG_NAMES, sizeClass} from '../../src/analyze/render/interval-displays';
 import {defaultDisplayPalette as defaultPalette} from '@webmusic/ui/stage';
 import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/render/rhythm-displays';
 import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/render/scale-displays';
@@ -64,6 +64,40 @@ function recorder() {
   });
   const frame = {context: context as unknown as CanvasRenderingContext2D, canvas: document.createElement('canvas'), width: 480, height: 200, pixelRatio: 1, time: 0};
   return {frame, texts};
+}
+
+interface Painted {
+  texts: {text: string; x: number; y: number; width: number; size: number; align: string}[];
+  rects: {x: number; y: number; width: number; height: number; fill: string}[];
+  strokes: {line: [number, number, number, number]; width: number; dash: number[]}[];
+}
+
+/** A context that keeps where each text, rectangle and straight stroke was painted. */
+function surveyor(width = 480, height = 200): {frame: ReturnType<typeof recorder>['frame']; painted: Painted} {
+  const painted: Painted = {texts: [], rects: [], strokes: []};
+  let path: [number, number][] = [];
+  let dash: number[] = [];
+  const style: Record<string | symbol, unknown> = {font: '400 10px mono', textAlign: 'left', fillStyle: '', lineWidth: 1};
+  const sizeNow = () => Number(/(\d+)px/.exec(String(style.font))?.[1] ?? 10);
+  const measure = (text: string) => text.length * sizeNow() * 0.6;
+  const calls: Record<string, (...args: never[]) => unknown> = {
+    measureText: (text: string) => ({width: measure(text)}),
+    fillText: (text: string, x: number, y: number) => {
+      const size = sizeNow(), wide = measure(text), align = String(style.textAlign);
+      painted.texts.push({text: text.replace(/\u266F/g, '#').replace(/\u266D/g, 'b'), x: align === 'center' ? x - wide / 2 : align === 'right' ? x - wide : x, y, width: wide, size, align});
+    },
+    fillRect: (x: number, y: number, wide: number, tall: number) => { painted.rects.push({x, y, width: wide, height: tall, fill: String(style.fillStyle)}); },
+    beginPath: () => { path = []; },
+    moveTo: (x: number, y: number) => { path.push([x, y]); },
+    lineTo: (x: number, y: number) => { path.push([x, y]); },
+    setLineDash: (next: number[]) => { dash = next; },
+    stroke: () => { if (path.length === 2) painted.strokes.push({line: [...path[0]!, ...path[1]!], width: Number(style.lineWidth), dash}); },
+  };
+  const context = new Proxy(style, {
+    get: (target, key) => typeof key === 'string' && key in calls ? calls[key] : key in target ? target[key] : () => {},
+    set: (target, key, value) => { target[key] = value; return true; },
+  });
+  return {frame: {context: context as unknown as CanvasRenderingContext2D, canvas: document.createElement('canvas'), width, height, pixelRatio: 1, time: 0}, painted};
 }
 
 function state(score: Score | undefined, quarters: number, extra: Partial<DisplayState> = {}): DisplayState {
@@ -176,6 +210,17 @@ describe('what each display paints', () => {
     expect(rest.texts).toContain('—');
   });
 
+  it('name: one chord stands either side, and neither lands on another (DEC-182)', () => {
+    const score = cadence();
+    const {frame, painted} = surveyor(600, 200);
+    // C, F, then G7 now: the two before it must not share the left edge.
+    createChordDisplay('name', chordSource(score)).paint(frame, state(score, 2.5));
+    const left = painted.texts.filter((text) => text.x + text.width < 150 && text.y < 150);
+    expect(left.map((text) => text.text)).toEqual(['F']);
+    const right = painted.texts.filter((text) => text.x > 450 && text.y < 150);
+    expect(right.map((text) => text.text)).toEqual(['C']);
+  });
+
   it('track: blocks for the chords in view with their degrees, barlines and a seekable axis', () => {
     const score = cadence();
     const {frame, texts} = recorder();
@@ -271,6 +316,26 @@ describe('what each display paints', () => {
     expect(display.hit!(frame.width, 10, frame, state(score, 6))).toBeCloseTo(8);
   });
 
+  it('keyscape: the playhead stays in the triangle, clear of the readings in its corners (DEC-182)', () => {
+    const score = twoKeys();
+    const timeline = new PitchTimeline(timedPitches(score));
+    for (const quarters of [0, 0.5, 2, 4, 7.5, 8]) {
+      const {frame, painted} = surveyor(600, 240);
+      createScaleDisplay('keyscape', {timeline: () => timeline, reference: () => undefined}).paint(frame, state(score, quarters));
+      const ink = defaultPalette().playhead;
+      const marks = painted.rects.filter((rect) => rect.fill === `rgb(${ink.join(', ')})`);
+      expect(marks).toHaveLength(2);
+      for (const mark of marks) {
+        expect(mark.x).toBeGreaterThanOrEqual(0);
+        expect(mark.x + mark.width).toBeLessThanOrEqual(600);
+        for (const text of painted.texts) {
+          const apart = mark.x >= text.x + text.width || text.x >= mark.x + mark.width || mark.y >= text.y + text.size / 2 || mark.y + mark.height <= text.y - text.size / 2;
+          expect(apart, `${text.text} at ${quarters}`).toBe(true);
+        }
+      }
+    }
+  });
+
   it('clock: the latest melodic move titled with its direction, and the twelve classes round it', () => {
     const score = cadence();
     const {frame, texts} = recorder();
@@ -301,6 +366,49 @@ describe('what each display paints', () => {
     expect(display.seeks).toBe(true);
     expect(display.describe(state(score, 6.2))).toBe('4P, ascending, 5 semitones');
     expect(display.hit!(frame.width / 3, 10, frame, state(score, 6.2))).toBeCloseTo(6.2);
+  });
+
+  it('contour: names the move just made, and no other name lands on a line or a name (DEC-182)', () => {
+    const score = cadence();
+    const timeline = new IntervalTimeline(analyzeIntervals(score, {fromQuarters: 0, toQuarters: 8}).intervals);
+    const {frame, painted} = surveyor(900, 200);
+    createIntervalDisplay('contour', {timeline: () => timeline, kind: 'both'}).paint(frame, state(score, 5));
+    const names = painted.texts.filter((text) => /^\d+[A-Za-z]+$/.test(text.text));
+    expect(names.length).toBeGreaterThan(1);
+    const solid = painted.strokes.filter((stroke) => stroke.dash.length === 0);
+    const boxes = names.map((text) => ({x: text.x, y: text.y - text.size / 2, width: text.width, height: text.size, size: text.size}));
+    // The move just made is set larger and is named whatever it stands on.
+    expect(boxes.filter((box) => box.size === 12)).toHaveLength(1);
+    for (const box of boxes) {
+      if (box.size !== 12) expect(solid.some((stroke) => crosses({x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2}, stroke.line))).toBe(false);
+      for (const other of boxes) {
+        if (other !== box) expect(box.x < other.x + other.width && other.x < box.x + box.width && box.y < other.y + other.height && other.y < box.y + box.height).toBe(false);
+      }
+    }
+    expect(crosses({x: 10, y: 10, width: 10, height: 10}, [0, 0, 30, 30])).toBe(true);
+    expect(crosses({x: 10, y: 10, width: 10, height: 10}, [0, 25, 40, 25])).toBe(false);
+    expect(crosses({x: 10, y: 10, width: 10, height: 10}, [15, 0, 15, 8])).toBe(false);
+    expect(crosses({x: 10, y: 10, width: 10, height: 10}, [0, 15, 5, 15])).toBe(false);
+  });
+
+  it('every timeline carries one playhead: a hairline with a square at its top (DEC-182)', () => {
+    const score = cadence();
+    const intervals = new IntervalTimeline(analyzeIntervals(score, {fromQuarters: 0, toQuarters: 8}).intervals);
+    const rhythm = new RhythmTimeline(inspectScoreRhythm(score, {beatUnit: 'meter', subdivision: 2}));
+    const displays = [
+      createChordDisplay('track', chordSource(score)),
+      createIntervalDisplay('contour', {timeline: () => intervals, kind: 'melodic'}),
+      createRhythmDisplay('grid', {timeline: () => rhythm}),
+    ];
+    const ink = `rgb(${defaultPalette().playhead.join(', ')})`;
+    for (const display of displays) {
+      const {frame, painted} = surveyor();
+      display.paint(frame, state(score, 1.5));
+      const marks = painted.rects.filter((rect) => rect.fill === ink);
+      expect(marks.map((mark) => [mark.width, mark.height]), display.label).toEqual([[1, 200], [5, 5]]);
+      // The grid behind it is dots, never a solid rule from top to bottom.
+      expect(painted.strokes.filter((stroke) => stroke.dash.length === 0 && Math.abs(stroke.line[3] - stroke.line[1]) > 150)).toEqual([]);
+    }
   });
 
   it('necklace: the bar and beat under the playhead and its meter', () => {

@@ -5,7 +5,7 @@ import type {CanvasStageFrame} from '@webmusic/ui/stage';
 import {tonnetzDisplay, wheelDisplay} from './chord-circles';
 import {chordMoment, describeReading, HeldHistory, pcOfName, setNames, type ChordSource} from './chord-model';
 import {barlines, trackWindow} from './axis';
-import {caption, chordSymbol, fade, label, line, MIN_TYPE} from './draw';
+import {caption, chordSymbol, fade, grid, head, label, line, MIN_TYPE, playhead, spanBlock} from './draw';
 import {mix, rgba, toneColor} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
@@ -30,7 +30,7 @@ export function createChordDisplay(type: ChordDisplayType, source: ChordSource):
  * `name`: the chord as a tuner shows a note. Its symbol fills the middle, set
  * as a lead sheet sets it, its degree beneath and its pitches along the foot;
  * the chords either side stand muted at the edges while there is room for
- * them, and a hairline fills as the chord's span passes.
+ * them, and a line with a square at its end grows as the chord's span passes.
  */
 function nameDisplay(source: ChordSource): AnalysisDisplay {
   const history = new HeldHistory();
@@ -67,10 +67,8 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
       if (sub) label(context, sub, cx, subY, palette.foreground, subSize, palette, {maxWidth: room - 8});
       if (side) {
         const sideSize = Math.max(12, Math.min(big * 0.4, 26));
-        moment.previous.slice(-2).forEach((item, index, list) => {
-          const strength = 0.4 + 0.3 * ((index + 1) / list.length);
-          chordSymbol(context, item.chord!.symbol, side / 2, middle, mix(palette.background, palette.muted, strength), sideSize, palette, {maxWidth: side - 12, weight: 500});
-        });
+        const before = moment.previous[moment.previous.length - 1];
+        if (before?.chord) chordSymbol(context, before.chord.symbol, side / 2, middle, mix(palette.background, palette.muted, 0.6), sideSize, palette, {maxWidth: side - 12, weight: 500});
         if (moment.next?.chord) chordSymbol(context, moment.next.chord.symbol, width - side / 2, middle, mix(palette.background, palette.muted, 0.6), sideSize, palette, {maxWidth: side - 12, weight: 500});
       }
       // The span's progress: a hairline across the reading.
@@ -82,7 +80,9 @@ function nameDisplay(source: ChordSource): AnalysisDisplay {
         line(context, ruleFrom, rule, ruleTo, rule, palette.line);
         if (moment.progress !== undefined) {
           context.fillStyle = rgba(palette.foreground);
-          context.fillRect(ruleFrom, rule - 1, (ruleTo - ruleFrom) * moment.progress, 2);
+          const reached = ruleFrom + (ruleTo - ruleFrom) * moment.progress;
+          context.fillRect(ruleFrom, rule - 1, reached - ruleFrom, 2);
+          head(context, reached, rule, palette.foreground);
         } else if (source.live && current) {
           context.fillStyle = rgba(palette.active, 0.25 + 0.75 * fade(state.now, state.soundingAt, 600));
           context.fillRect(ruleFrom, rule - 1, ruleTo - ruleFrom, 2);
@@ -114,8 +114,9 @@ export function fifthsFrom(tonic: number, pc: number): number {
 /**
  * `track`: the chords as blocks along a scrolling timeline, as a lead sheet
  * reads, with barlines and the playhead a third of the way in; a chord held
- * across beats is one block, and the frame shows fewer quarters the narrower
- * it is. Beneath the blocks a line steps with each root's place on the
+ * across beats is one block, faint with a line over it and filled while it
+ * sounds, and the frame shows fewer quarters the narrower it is. Beneath the
+ * blocks a line steps with each root's place on the
  * circle of fifths from the key's tonic (or the first chord's root), so a
  * cadence falls and a move to the dominant rises. A pointer or the arrow
  * keys move the playhead.
@@ -146,13 +147,10 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
       const rootTop = height - rootHeight;
       const key = source.key;
       const tonic = key ? pcOfName(key.tonic) : timeline?.readings.find((item) => item.root !== undefined)?.root;
-      for (const bar of barlines(state.score, from, to)) {
-        const x = Math.round(xOf(bar.at)) + 0.5;
-        line(context, x, 2, x, height, palette.line);
-        caption(context, String(bar.number), x + 4, ruler / 2 + 1, palette, 'left', 9);
-      }
-      const axis = Math.round(rootTop + rootHeight / 2) + 0.5;
-      line(context, 0, axis, width, axis, palette.line, 0.7);
+      const axis = rootTop + rootHeight / 2;
+      const bars = barlines(state.score, from, to);
+      grid(context, [...bars.map((bar) => [xOf(bar.at), 2, xOf(bar.at), height] as const), [0, axis, width, axis]], palette);
+      for (const bar of bars) caption(context, String(bar.number), xOf(bar.at) + 5, ruler / 2 + 1, palette, 'left', 9);
       if (timeline) {
         const first = Math.max(0, timeline.at(from).index);
         let previousY: number | undefined;
@@ -174,15 +172,7 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
           if (x2 - x1 < 1) continue;
           const current = state.quarters >= start && state.quarters < end;
           const chord = reading.chord;
-          const tone = toneColor(reading.root, palette, palette.foreground, palette.theme === 'color' ? 0.9 : 1);
-          if (current) context.fillStyle = rgba(tone);
-          else context.fillStyle = rgba(chord ? (palette.theme === 'color' ? toneColor(reading.root, palette, palette.foreground, 0.22) : palette.raised) : palette.background);
-          context.fillRect(x1, laneTop, x2 - x1, laneHeight);
-          if (!chord && !current) {
-            context.strokeStyle = rgba(palette.line);
-            context.lineWidth = 1;
-            context.strokeRect(Math.round(x1) + 0.5, laneTop + 0.5, Math.max(0, Math.round(x2 - x1) - 1), laneHeight - 1);
-          }
+          spanBlock(context, {x: x1, y: laneTop, width: x2 - x1, height: laneHeight}, palette, {now: current, pc: reading.root, color: chord ? palette.foreground : palette.muted});
           const textColor = current ? palette.background : chord ? palette.foreground : palette.muted;
           const room = x2 - x1 - 8;
           const symbolSize = Math.max(11, Math.min(laneHeight * 0.4, 22));
@@ -196,7 +186,8 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
             const steps = fifthsFrom(tonic, reading.root);
             const y = Math.round(rootTop + rootHeight / 2 - (steps / 6) * (rootHeight / 2 - 2)) + 0.5;
             if (previousY !== undefined) line(context, x1 - 1, previousY, x1 - 1, y, palette.muted, 0.8);
-            line(context, x1 - 1, y, x2 + 1, y, current ? palette.active : palette.foreground, 1, current ? 3 : 1.5);
+            line(context, x1 - 1, y, x2 + 1, y, current ? palette.active : palette.foreground, 1, current ? 2 : 1.5);
+            if (current) head(context, Math.min(x2, Math.max(x1, xOf(state.quarters))), y, palette.active);
             previousY = y;
           }
         }
@@ -204,8 +195,7 @@ function trackDisplay(source: ChordSource): AnalysisDisplay {
         const reading = chordMoment(source, state, new HeldHistory()).current;
         if (reading?.chord) chordSymbol(context, reading.chord.symbol, width / 2, laneTop + laneHeight / 2, palette.foreground, Math.min(laneHeight * 0.5, 28), palette, {maxWidth: width - 16});
       }
-      const px = Math.round(xOf(state.quarters)) + 0.5;
-      line(context, px, 0, px, height, palette.playhead, 1, 1.5);
+      playhead(context, xOf(state.quarters), 0, height, palette);
     },
   };
 }

@@ -6,7 +6,7 @@ import type {CanvasStageFrame} from '@webmusic/ui/stage';
 import {degreeAccidental, NOTE_NAMES, theoryScalePitches, type TheoryScale} from '../core';
 import {keyscape, type KeyscapeCell, type PitchTimeline} from '../core/display-timeline';
 import {pcOfName} from './chord-model';
-import {caption, drawReading, figureAndReading, label, line, polar, ring, square} from './draw';
+import {caption, drawReading, figureAndReading, grid, label, line, playhead, polar, ring, shade, spanBlock, square} from './draw';
 import {mix, pitchClassColor, rgba, toneColor, type AnalysisPalette, type RGB} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
@@ -65,9 +65,9 @@ export function createScaleDisplay(type: ScaleDisplayType, source: ScaleSource):
 
 /**
  * `chroma`: a twelve-band meter of pitch classes, the score's answer to a
- * spectrum. Each band rises with how long its pitch class sounded over the
- * last bar and lights while it sounds; a tick holds its share of the whole
- * piece. Squares under the bands mark the scale, the tonic's doubled.
+ * spectrum. Each band is a faint column with a line at how long its pitch
+ * class sounded over the last bar, filled while it sounds; a hairline holds
+ * its share of the whole piece. Squares under the bands mark the scale, the tonic's doubled.
  */
 function chromaDisplay(source: ScaleSource): AnalysisDisplay {
   let piece: {timeline: PitchTimeline; weights: number[]} | undefined;
@@ -98,24 +98,21 @@ function chromaDisplay(source: ScaleSource): AnalysisDisplay {
       const bottom = height - footer;
       const gap = Math.max(2, width * 0.006);
       const band = (width - gap * 11) / 12;
+      grid(context, [0.25, 0.5, 0.75, 1].map((part) => [0, bottom - (bottom - top) * part, width, bottom - (bottom - top) * part] as const), palette);
       line(context, 0, bottom + 0.5, width, bottom + 0.5, palette.line);
       order(reference).forEach((pc, index) => {
         const x = index * (band + gap);
         const member = reference?.members.find((item) => item.pc === pc);
-        // The band's track, its last bar and, while it sounds, its light.
-        context.fillStyle = rgba(palette.raised);
-        context.fillRect(x, top, band, bottom - top);
+        // The band over the last bar, filled while it sounds.
         const level = recent[pc]! / recentMax;
         if (level > 0) {
-          const strength = sounding.has(pc) ? 1 : 0.45;
-          context.fillStyle = rgba(toneColor(pc, palette, sounding.has(pc) ? palette.active : palette.foreground, strength));
-          const tall = (bottom - top) * level;
-          context.fillRect(x, bottom - tall, band, tall);
+          const tall = Math.max(2, (bottom - top) * level);
+          spanBlock(context, {x, y: bottom - tall, width: band, height: tall}, palette, {now: sounding.has(pc), pc});
         }
         // The piece's share: a hairline held across the band.
         if (timeline) {
           const y = bottom - (bottom - top) * (piece!.weights[pc]! / pieceMax);
-          line(context, x, Math.round(y) + 0.5, x + band, Math.round(y) + 0.5, palette.muted, 0.9);
+          line(context, x, Math.round(y) + 0.5, x + band, Math.round(y) + 0.5, palette.muted);
         }
         const cx = x + band / 2;
         label(context, nameOf(pc, reference), cx, bottom + labelSize * 1.1, sounding.has(pc) ? palette.foreground : palette.muted, labelSize, palette, {maxWidth: band});
@@ -146,7 +143,7 @@ export function spelledDegree(name: string, reference: ScaleReference): string {
 /**
  * `necklace`: the twelve pitch classes as beads round a circle, the tonic at
  * the top, and the scale as the shape its beads make, as a pitch-class clock
- * draws a set. Each bead grows a spoke with how long its class sounded over
+ * draws a set. Each bead grows a line with how long its class sounded over
  * the last bar and lights while it sounds; a note outside the scale lights
  * outside the shape, its degree named beside the circle.
  */
@@ -191,7 +188,7 @@ function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
         context.beginPath();
         points.forEach(([x, y], index) => index ? context.lineTo(x, y) : context.moveTo(x, y));
         context.closePath();
-        context.fillStyle = rgba(palette.raised);
+        context.fillStyle = shade(palette);
         context.fill();
         context.strokeStyle = rgba(palette.muted);
         context.lineWidth = 1;
@@ -200,12 +197,12 @@ function necklaceDisplay(source: ScaleSource): AnalysisDisplay {
       const bead = Math.max(16, Math.min(30, outer * 0.2));
       for (let pc = 0; pc < 12; pc += 1) {
         const member = reference?.members.find((item) => item.pc === pc);
-        // The spoke: how long it sounded over the last bar.
+        // The line outward: how long it sounded over the last bar.
         const level = recent[pc]! / most;
         if (level > 0) {
           const [x1, y1] = polar(cx, cy, radius + bead * 0.6, turn(pc));
           const [x2, y2] = polar(cx, cy, radius + bead * 0.6 + level * (outer - radius - bead * 0.6), turn(pc));
-          line(context, x1, y1, x2, y2, toneColor(pc, palette, palette.foreground, lit.has(pc) ? 1 : 0.45), 1, Math.max(2, bead * 0.35));
+          line(context, x1, y1, x2, y2, lit.has(pc) ? toneColor(pc, palette, palette.active) : toneColor(pc, palette, palette.muted), 1, 2);
         }
         const [x, y] = polar(cx, cy, radius, turn(pc));
         const on = lit.has(pc);
@@ -256,7 +253,9 @@ function cellColor(cell: KeyscapeCell, home: KeyscapeCell, palette: AnalysisPale
  * whole piece at the apex. Each cell is the key its window's notes fit best,
  * an estimate shown as the reading and never taken as the tonic: in `mono`
  * its shade is how far that key is from the whole piece's, in `color` the
- * key's own hue. A click seeks.
+ * key's own hue. The playhead runs from the triangle's edge to its foot,
+ * through the windows that hold it and clear of the readings above. A click
+ * seeks.
  */
 function keyscapeDisplay(source: ScaleSource): AnalysisDisplay {
   const cache = new WeakMap<PitchTimeline, Map<number, KeyscapeCell[][]>>();
@@ -332,9 +331,14 @@ function keyscapeDisplay(source: ScaleSource): AnalysisDisplay {
           context.fillRect(Math.floor((index + level / 2) * cellWidth), Math.floor(y), Math.ceil(cellWidth) + 1, Math.ceil(rowHeight) + 1);
         });
       });
-      // The playhead, through every window that holds it.
-      const px = Math.round((state.quarters / end) * width) + 0.5;
-      line(context, px, top, px, height, palette.playhead, 1, 1.5);
+      // The playhead, through every window that holds it: from the triangle's edge down, with a hair of the surface either side so it reads on a dark cell.
+      const at = Math.max(0, Math.min(1, state.quarters / end));
+      const px = Math.max(2, Math.min(width - 3, Math.round(at * width)));
+      const edge = Math.min(height - 12, height - tall * 2 * Math.min(at, 1 - at));
+      context.fillStyle = rgba(palette.background);
+      context.fillRect(px - 1, edge, 3, height - edge);
+      context.fillRect(px - 3, edge - 1, 7, 7);
+      playhead(context, px, edge, height, palette);
       const {here} = reading(state, rows);
       if (corners) {
         caption(context, 'here', 6, 9, palette, 'left', 9);

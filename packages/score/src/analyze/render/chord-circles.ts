@@ -3,11 +3,11 @@
 // and the Camelot wheel draw it, and the Tonnetz, as TonnetzViz and the
 // Neo-Riemannian literature draw it.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
+import type {CanvasStageFrame, PlotLine} from '@webmusic/ui/stage';
 import type {BasicChordCandidate, Key} from '../core';
 import {chordMoment, describeReading, HeldHistory, pcOfName, setNames, spellPc, type ChordReading, type ChordSource} from './chord-model';
-import {drawReading, figureAndReading, label, line, polar, square, type Reading} from './draw';
-import {mix, rgba, toneColor, type AnalysisPalette, type RGB} from './palette';
+import {drawReading, figureAndReading, grid, head, label, line, polar, shade, square, type Reading} from './draw';
+import {mix, rgba, toneColor, type AnalysisPalette} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
 const MAJOR_LIKE = new Set(['major', 'augmented', 'dominant-seventh', 'major-seventh', 'augmented-major-seventh']);
@@ -96,9 +96,10 @@ function wedge(context: CanvasRenderingContext2D, cx: number, cy: number, inner:
 
 /**
  * `wheel`: the circle of fifths, majors round the outside and their relative
- * minors inside. The key's six triads are a raised region, the chord now is
- * filled, and a line runs back through the last few chords, so a cadence is a
- * step round the rim and a modulation a jump across it.
+ * minors inside. The key's six triads are a faint region and the chord now is
+ * filled. In the hub a line runs back through the last few chords to a square
+ * at the chord now, majors on its rim and minors inside it, so a cadence is a
+ * step round the rim, a modulation a jump across it, and no name is crossed.
  */
 export function wheelDisplay(source: ChordSource): AnalysisDisplay {
   const history = new HeldHistory();
@@ -116,8 +117,8 @@ export function wheelDisplay(source: ChordSource): AnalysisDisplay {
       const cy = figure.y + figure.height / 2;
       const radius = figure.width / 2 - 1;
       const outer = radius;
-      const middle = radius * 0.64;
-      const inner = radius * 0.3;
+      const middle = radius * 0.68;
+      const inner = radius * 0.38;
       const key = source.key;
       const region = new Set(key ? keyRegion(key) : []);
       const seat = moment.current?.chord ? wheelSeat(moment.current.chord) : undefined;
@@ -135,7 +136,7 @@ export function wheelDisplay(source: ChordSource): AnalysisDisplay {
             context.fill();
           }
           context.strokeStyle = rgba(here ? palette.foreground : palette.line);
-          context.lineWidth = here && !seat!.exact ? 2 : 1;
+          context.lineWidth = here && !seat!.exact ? 1.5 : 1;
           context.stroke();
           const [x, y] = polar(cx, cy, (from + to) / 2, position / 12);
           const name = ring === 'major' ? MAJOR_NAMES[position]! : MINOR_NAMES[position]!;
@@ -147,12 +148,13 @@ export function wheelDisplay(source: ChordSource): AnalysisDisplay {
       const seats = [...moment.previous, ...(moment.current ? [moment.current] : [])]
         .map((reading) => reading.chord ? wheelSeat(reading.chord) : undefined)
         .filter((item): item is WheelSeat => item !== undefined);
-      const point = (item: WheelSeat) => polar(cx, cy, item.ring === 'major' ? (middle + outer) / 2 : (inner + middle) / 2, item.position / 12);
+      const point = (item: WheelSeat) => polar(cx, cy, inner * (item.ring === 'major' ? 0.82 : 0.5), item.position / 12);
       for (let index = 1; index < seats.length; index += 1) {
         const [x1, y1] = point(seats[index - 1]!);
         const [x2, y2] = point(seats[index]!);
-        line(context, x1, y1, x2, y2, palette.foreground, 0.25 + 0.6 * (index / seats.length), 1.5);
+        line(context, x1, y1, x2, y2, palette.foreground, 0.2 + 0.8 * (index / (seats.length - 1)) ** 2, 1.5);
       }
+      if (seats.length) head(context, ...point(seats[seats.length - 1]!), palette.foreground);
       drawReading(context, palette, box, chordReading(moment.current, key, palette), side);
     },
   };
@@ -227,36 +229,32 @@ export function tonnetzDisplay(source: ChordSource): AnalysisDisplay {
         near = best.centre;
         placed.push({nodes: best.nodes, centre: best.centre, current: index === chain.length - 1 && reading === moment.current, reading});
       });
-      // Earlier triangles faintly, then the path, then the chord now.
-      placed.forEach((item, index) => {
+      // The lattice, then earlier triangles faintly, the path, and the chord now over it.
+      const edges: PlotLine[] = [];
+      for (let j = -rows; j <= rows; j += 1) {
+        for (let i = -columns - 3; i <= columns + 3; i += 1) {
+          if (!inside(i, j)) continue;
+          for (const [a, b] of [[i + 1, j], [i, j + 1], [i + 1, j - 1]] as const) if (inside(a, b)) edges.push([...at(i, j), ...at(a, b)]);
+        }
+      }
+      grid(context, edges, palette);
+      const fill = (item: (typeof placed)[number], paint: string): void => {
         const points = item.nodes.map(([a, b]) => at(a, b));
         context.beginPath();
         context.moveTo(points[0]![0], points[0]![1]);
         for (const [x, y] of points.slice(1)) context.lineTo(x, y);
         context.closePath();
-        const strength = item.current ? 1 : 0.14 + 0.16 * ((index + 1) / placed.length);
-        context.fillStyle = rgba(mix(palette.background, toneColor(item.reading.root, palette, item.current ? palette.active : palette.foreground), strength));
+        context.fillStyle = paint;
         context.fill();
-      });
+      };
+      for (const item of placed) if (!item.current) fill(item, shade(palette, toneColor(item.reading.root, palette, palette.foreground)));
       for (let index = 1; index < placed.length; index += 1) {
         const [x1, y1] = placed[index - 1]!.centre;
         const [x2, y2] = placed[index]!.centre;
         line(context, x1, y1, x2, y2, palette.muted, 0.4 + 0.5 * (index / placed.length), 1.5);
       }
-      // The lattice: edges, then nodes, the chord's notes lit.
+      for (const item of placed) if (item.current) fill(item, rgba(toneColor(item.reading.root, palette, palette.active)));
       const lit = new Set(moment.current?.pcs ?? []);
-      const lattice: RGB = palette.line;
-      for (let j = -rows; j <= rows; j += 1) {
-        for (let i = -columns - 3; i <= columns + 3; i += 1) {
-          if (!inside(i, j)) continue;
-          const [x, y] = at(i, j);
-          for (const [a, b] of [[i + 1, j], [i, j + 1], [i + 1, j - 1]] as const) {
-            if (!inside(a, b)) continue;
-            const [x2, y2] = at(a, b);
-            line(context, x, y, x2, y2, lattice, 0.8);
-          }
-        }
-      }
       const current = placed.find((item) => item.current);
       const own = new Set(current?.nodes.map(([a, b]) => `${a},${b}`) ?? []);
       for (let j = -rows; j <= rows; j += 1) {
@@ -277,8 +275,8 @@ export function tonnetzDisplay(source: ChordSource): AnalysisDisplay {
 }
 
 function node(context: CanvasRenderingContext2D, palette: AnalysisPalette, x: number, y: number, size: number, pc: number, name: string, mode: 'strong' | 'faint' | 'idle'): void {
-  const fill = mode === 'strong' ? palette.foreground : mode === 'faint' ? mix(palette.background, toneColor(pc, palette, palette.foreground), 0.3) : palette.background;
+  const fill = mode === 'strong' ? palette.foreground : mode === 'faint' ? mix(palette.background, toneColor(pc, palette, palette.foreground), palette.theme === 'color' ? 0.2 : 0.08) : palette.background;
   square(context, x, y, size, fill, true);
-  square(context, x, y, size, mode === 'idle' ? palette.line : palette.foreground, false);
+  square(context, x, y, size, mode === 'idle' ? palette.line : mode === 'faint' ? palette.muted : palette.foreground, false);
   label(context, name, x, y, mode === 'strong' ? palette.background : mode === 'faint' ? palette.foreground : palette.muted, Math.max(9, size * 0.42), palette, {maxWidth: size - 3});
 }

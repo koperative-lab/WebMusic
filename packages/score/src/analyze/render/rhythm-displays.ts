@@ -1,12 +1,12 @@
 // The drawings of `<score-rhythm>` (DEC-113): where the written attacks of a
 // score fall against its beats and their divisions.
 
-import type {CanvasStageFrame} from '@webmusic/ui/stage';
+import type {CanvasStageFrame, PlotLine} from '@webmusic/ui/stage';
 import type {Score} from '../../core';
 import type {RhythmBeat, RhythmInspection, RhythmOnset} from '../core';
 import {upperBound} from '../core/display-timeline';
-import {caption, drawReading, figureAndReading, label, line, polar, ring, square} from './draw';
-import {mix, rgba, type RGB} from './palette';
+import {caption, drawReading, figureAndReading, grid, head, label, line, playhead, polar, ring, shade, spanBlock, square} from './draw';
+import {mix, rgba} from './palette';
 import type {AnalysisDisplay, DisplayState} from './types';
 
 export const RHYTHM_DISPLAY_TYPES = ['necklace', 'grid', 'radar'] as const;
@@ -191,8 +191,8 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
       const shape = (of: RhythmBar, partId: string) => of.onsets.filter((onset) => onset.partId === partId)
         .map((onset) => polar(cx, cy, ringOf(partId), turn(onset.atQuarters, of)));
       for (const partId of parts) {
-        if (previous) polygon(context, shape(previous, partId), mix(palette.background, palette.line, 0.9), undefined);
-        polygon(context, shape(bar, partId), palette.muted, rgba(palette.raised, 0.9));
+        if (previous) polygon(context, shape(previous, partId), palette.line, undefined);
+        polygon(context, shape(bar, partId), palette.muted, shade(palette));
       }
       // Beads: struck filled, to come outlined; offbeat accents squared larger.
       const bead = Math.max(5, outer * 0.06);
@@ -207,8 +207,8 @@ function necklaceDisplay(source: RhythmSource): AnalysisDisplay {
       }
       // The hand.
       const [hx, hy] = polar(cx, cy, radius + 4, (state.quarters - bar.start) / length);
-      line(context, cx, cy, hx, hy, palette.playhead, 1, 1.5);
-      square(context, cx, cy, 4, palette.playhead, true);
+      line(context, cx, cy, hx, hy, palette.playhead);
+      head(context, hx, hy, palette.playhead);
       // Bar and beat beside it, or above it in a narrow frame.
       const meter = bar.beats[0]!.meter;
       drawReading(context, palette, box, {primary: position(bar, state.quarters), caption: `${meter.numerator}/${meter.denominator}`}, side);
@@ -248,10 +248,12 @@ const GRID_LANES = 6;
 /**
  * `grid`: a step sequencer's view of the score, the bar under the playhead
  * and the next one in columns of beats and their divisions, a row for each
- * part and voice. A cell is filled where an attack falls on it and marked
- * where it falls between divisions; accented and syncopated attacks are
- * squared inside. The column under the playhead is raised. A pointer or the
- * arrow keys seek.
+ * part and voice. An attack is a faint cell with a line over it, from where
+ * it is struck to the end of its division or the next attack, so a triplet
+ * stands off the columns it falls between; it is muted until it is struck and
+ * filled as it is, and an accented or syncopated one carries a square. The
+ * column under the playhead is raised. A pointer or the arrow
+ * keys seek.
  */
 function gridDisplay(source: RhythmSource): AnalysisDisplay {
   /** The bar under the playhead, and the next while the frame is wide enough for two. */
@@ -288,7 +290,7 @@ function gridDisplay(source: RhythmSource): AnalysisDisplay {
       const left = laneWidth(width);
       const ruler = Math.max(12, height * 0.12);
       if (!timeline || !timeline.bars.length) {
-        line(context, left, ruler, width, ruler, palette.line);
+        grid(context, [[left, ruler, width, ruler]], palette);
         return;
       }
       const {shown, from, to} = bounds(timeline, state.quarters, width);
@@ -303,20 +305,22 @@ function gridDisplay(source: RhythmSource): AnalysisDisplay {
         context.fillStyle = rgba(palette.raised);
         context.fillRect(xOf(playing.at), ruler, xOf(playing.end) - xOf(playing.at), height - ruler);
       }
-      // Columns: divisions as hairlines, beats darker, barlines and their numbers.
+      // Columns and rows as dots: divisions, the beats darker, barlines in ink, and the lines between the rows.
+      const columns = {bar: [] as PlotLine[], beat: [] as PlotLine[], division: [] as PlotLine[]};
       for (const cell of cells) {
         const beat = cell.bar.beats.find((item) => Math.abs(item.atQuarters - cell.at) < 1e-9);
-        const x = Math.round(xOf(cell.at)) + 0.5;
+        const x = xOf(cell.at);
         const downbeat = Math.abs(cell.bar.start - cell.at) < 1e-9;
-        line(context, x, downbeat ? 0 : ruler, x, height, downbeat ? palette.foreground : beat ? palette.muted : palette.line, downbeat ? 1 : 0.8);
-        if (downbeat) caption(context, String(cell.bar.measure), x + 3, ruler / 2, palette, 'left', Math.min(10, ruler * 0.7));
-        else if (beat) label(context, String(beat.beat), x + 3, ruler / 2, palette.muted, Math.min(9, ruler * 0.6), palette, {align: 'left'});
+        columns[downbeat ? 'bar' : beat ? 'beat' : 'division'].push([x, downbeat ? 0 : ruler, x, height]);
+        if (downbeat) caption(context, String(cell.bar.measure), x + 5, ruler / 2, palette, 'left', Math.min(10, ruler * 0.7));
+        else if (beat) label(context, String(beat.beat), x + 5, ruler / 2, palette.muted, Math.min(9, ruler * 0.6), palette, {align: 'left'});
       }
+      grid(context, [...columns.division, ...lanes.map((_, row) => [0, ruler + row * rowHeight, width, ruler + row * rowHeight] as const)], palette);
+      grid(context, columns.beat, palette, palette.muted);
+      grid(context, columns.bar, palette, palette.foreground);
       // Rows: the lines' names, then their attacks.
       lanes.forEach((lane, row) => {
-        const y = ruler + row * rowHeight;
-        line(context, 0, Math.round(y) + 0.5, width, Math.round(y) + 0.5, palette.line, 0.6);
-        label(context, laneName(lane, state.score, timeline.parts.length), left / 2, y + rowHeight / 2, palette.muted, Math.min(10, rowHeight * 0.5), palette, {maxWidth: left - 4});
+        label(context, laneName(lane, state.score, timeline.parts.length), left / 2, ruler + (row + 0.5) * rowHeight, palette.muted, Math.min(10, rowHeight * 0.5), palette, {maxWidth: left - 4});
       });
       for (const bar of shown) {
         for (const onset of bar.onsets) {
@@ -327,25 +331,20 @@ function gridDisplay(source: RhythmSource): AnalysisDisplay {
           const y = ruler + row * rowHeight;
           const struck = onset.atQuarters <= state.quarters;
           const fresh = struck && state.quarters - onset.atQuarters < 0.25;
-          const color: RGB = fresh ? palette.active : struck ? palette.foreground : mix(palette.background, palette.foreground, 0.45);
           const inset = Math.max(1, Math.min(4, rowHeight * 0.14));
-          const aligned = Math.abs(onset.atQuarters - cell.at) < 1e-6;
-          if (aligned) {
-            context.fillStyle = rgba(color);
-            context.fillRect(xOf(cell.at) + inset, y + inset, Math.max(1, xOf(cell.end) - xOf(cell.at) - inset * 2), rowHeight - inset * 2);
-            if (onset.authoredAccent || onset.syncopationCue) {
-              square(context, (xOf(cell.at) + xOf(cell.end)) / 2, y + rowHeight / 2, Math.min(rowHeight, xOf(cell.end) - xOf(cell.at)) * 0.3, palette.background, true);
-            }
-          } else {
-            // Between divisions: a mark at its exact place.
-            const x = xOf(onset.atQuarters);
-            context.fillStyle = rgba(color);
-            context.fillRect(x - 1.5, y + inset, 3, rowHeight - inset * 2);
+          // From where it is struck to the end of its division, or to the line's next attack when that comes sooner.
+          const next = bar.onsets.find((item) => item.partId === onset.partId && item.voiceId === onset.voiceId && item.atQuarters > onset.atQuarters + 1e-6);
+          const x1 = xOf(onset.atQuarters) + 1.5;
+          const x2 = xOf(Math.min(cell.end, next?.atQuarters ?? cell.end)) - 1.5;
+          const box = {x: x1, y: y + inset, width: Math.max(2, x2 - x1), height: rowHeight - inset * 2};
+          spanBlock(context, box, palette, {now: fresh, color: struck ? palette.foreground : palette.muted});
+          if (onset.authoredAccent || onset.syncopationCue) {
+            const mark = Math.min(5, box.width);
+            square(context, box.x + box.width / 2, y + rowHeight / 2, mark, fresh ? palette.background : struck ? palette.foreground : palette.muted, true);
           }
         }
       }
-      const px = Math.round(xOf(state.quarters)) + 0.5;
-      if (state.quarters >= from && state.quarters <= to) line(context, px, 0, px, height, palette.playhead, 1, 1.5);
+      if (state.quarters >= from && state.quarters <= to) playhead(context, xOf(state.quarters), 0, height, palette);
     },
   };
 }
@@ -401,16 +400,16 @@ function radarDisplay(source: RhythmSource): AnalysisDisplay {
       // Ring names along the diagonal, every other one where they would crowd.
       const spacing = radius / (RADAR_RINGS.length - 0.5);
       RADAR_RINGS.forEach((value, index) => {
-        ring(context, cx, cy, distance(value), palette.line, value === 1 ? 1 : 0.7);
+        // One beat, the pulse itself, darker than the rest.
+        ring(context, cx, cy, distance(value), value === 1 ? palette.muted : palette.line);
         if (spacing >= 14 || index % 2 === 0) {
           const [x, y] = polar(cx, cy, distance(value), 1 / 8);
           label(context, beatsText(value), x + 3, y - 5, palette.muted, 9, palette, {align: 'left'});
         }
       });
-      for (const turn of [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4]) {
-        const [x, y] = polar(cx, cy, radius, turn);
-        line(context, cx, cy, x, y, turn === 0 ? palette.muted : palette.line, turn === 0 ? 1 : 0.6);
-      }
+      const spoke = (turn: number): PlotLine => [cx, cy, ...polar(cx, cy, radius, turn)];
+      grid(context, [1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4].map(spoke), palette);
+      grid(context, [spoke(0)], palette, palette.muted);
       if (!timeline) return;
       const count = timeline.knownBy(state.quarters);
       const bar = timeline.bars[timeline.barIndexAt(state.quarters)];

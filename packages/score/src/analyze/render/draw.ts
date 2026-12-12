@@ -1,7 +1,10 @@
 // Small canvas helpers the Score Analyze displays share. Square marks,
-// hairlines and mono type, as the visual design asks (DEC-059, DEC-113).
+// hairlines and mono type, as the visual design asks (DEC-059, DEC-113), and
+// the UI Kit's plot marks for grids, spans and playheads, as its read-outs
+// draw them (DEC-182).
 
-import {rgba, type AnalysisPalette, type RGB} from './palette';
+import {drawPlayhead, drawPlotColumn, drawPlotGrid, PLOT_HEAD, type PlotLine} from '@webmusic/ui/stage';
+import {rgba, toneColor, type AnalysisPalette, type RGB} from './palette';
 
 export type Context = CanvasRenderingContext2D;
 
@@ -190,13 +193,44 @@ export function square(context: Context, x: number, y: number, size: number, col
   }
 }
 
-/** A circle outline: a ring of the circular displays. */
-export function ring(context: Context, x: number, y: number, radius: number, color: RGB, alpha = 1, width = 1): void {
-  context.strokeStyle = rgba(color, alpha);
-  context.lineWidth = width;
+/** A ring of a circular display's scale: dots, as every grid is drawn. */
+export function ring(context: Context, x: number, y: number, radius: number, color: RGB): void {
+  context.strokeStyle = rgba(color);
+  context.lineWidth = 1;
+  context.setLineDash([1, 4]);
   context.beginPath();
   context.arc(x, y, Math.max(0, radius), 0, Math.PI * 2);
   context.stroke();
+  context.setLineDash([]);
+}
+
+/** A grid's lines, as sparse dots in the palette's line colour. */
+export function grid(context: Context, lines: readonly PlotLine[], palette: AnalysisPalette, color: RGB = palette.line): void {
+  drawPlotGrid(context, lines, rgba(color));
+}
+
+/** The faint shade under a line or inside a shape: 8% of a colour in `mono`, more in `color`, where a hue has to read. */
+export function shade(palette: AnalysisPalette, color: RGB = palette.foreground): string {
+  return rgba(color, palette.theme === 'color' ? 0.2 : 0.08);
+}
+
+/**
+ * A span of time: a faint block with a line over it, or filled when it is the
+ * one now. `pc` gives it its hue in the `color` theme.
+ */
+export function spanBlock(context: Context, box: Box, palette: AnalysisPalette, options: {now?: boolean; pc?: number; color?: RGB} = {}): void {
+  const color = toneColor(options.pc, palette, options.now ? palette.active : options.color ?? palette.foreground);
+  drawPlotColumn(context, {x: box.x, width: box.width, top: box.y, bottom: box.y + box.height}, {line: rgba(color), shade: shade(palette, color), filled: options.now});
+}
+
+/** The playhead of a timeline: a hairline with a square at its top, whole inside the frame. */
+export function playhead(context: Context, x: number, top: number, bottom: number, palette: AnalysisPalette): void {
+  drawPlayhead(context, x, top, bottom, rgba(palette.playhead));
+}
+
+/** The square where something is now, the size every canvas of the packages gives it. */
+export function head(context: Context, x: number, y: number, color: RGB): void {
+  square(context, x, y, PLOT_HEAD, color, true);
 }
 
 /** A point on a circle, angle 0 at the top and growing clockwise, in turns. */
