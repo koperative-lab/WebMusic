@@ -1,6 +1,6 @@
 ---
 title: 'Values'
-description: 'Objects that each show one value — button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix and preset grid — over a structural binding.'
+description: 'Objects that each show one value — button, toggle, number, text, slider, range, dial, message, menu, tabs, list, multislider, matrix and preset grid — over a structural binding.'
 sidebar:
   label: 'Values'
   order: 1
@@ -11,15 +11,16 @@ import UiStyleContracts from '../../../components/UiStyleContracts.astro';
 
 <UiObjectFamily family="values" />
 
-Each of these objects shows one value: a bang, an on/off, a number, a level,
-a span with two ends, a message, a choice — as a menu, tabs or a list of
-rows — a list of values, a grid of cells or a stored slot. All of them come from `@webmusic/ui/controls`. Each mounts
+Each of these objects shows one value: a bang, an on/off, a number, a line
+of text, a level, a span with two ends, a message, a choice — as a menu,
+tabs or a list of rows — a list of values, a grid of cells or a stored slot.
+All of them come from `@webmusic/ui/controls`. Each mounts
 against a structural binding — a `snapshot()`, one command and an optional
 `subscribe` — and imports no domain or Kernel type, so the same object drives
 a Kernel value module (`@webmusic/kernel/message`), an application store or a
-framework state. The canvas above drives all thirteen from one store; the
-menu, the tabs and the list are three views of one choice, so they move
-together.
+framework state. On the canvas above each of the fourteen has a value of its
+own, so working one changes no other; the button and the message box flash
+when pressed and set nothing.
 
 ## Import
 
