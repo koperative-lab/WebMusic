@@ -325,8 +325,8 @@ surface, and `--wm-control-radius` for controls.
 ```css
 score-synth-panel {
   --wm-parameter-size: 3rem;                       /* knob diameter */
-  --wm-parameter-track: light-dark(#dcdcdc, #333); /* knob arc */
-  --wm-parameter-pointer: light-dark(#111, #eee);  /* pointer */
+  --wm-parameter-track: light-dark(#d8d8d8, #333); /* knob ring */
+  --wm-parameter-pointer: light-dark(#111, #eee);  /* handle on the ring */
   /* Optional: invert the envelope, EQ and LFO graphs */
   --synth-graph-bg: light-dark(#111, #eee);
   --synth-graph: light-dark(#fff, #111);
@@ -340,7 +340,7 @@ score-synth-panel {
 Waiting sections expose `synth-status`, `synth-status-indicator` and `synth-status-message` parts and inherit the shared `--wm-status-*` tokens.
 
 The shared envelope exposes the same stable parts as its standalone presenter: `root`, `svg`,
-`grid`, `area`, `curve`, `handle`, `readout`, `inputs` and `input`.
+`grid`, `area`, `curve`, `handle`, `inputs` and `input`.
 
 The dials read `--wm-parameter-size`, `--wm-parameter-track`, `--wm-parameter-fill`,
 `--wm-parameter-pointer`, `--wm-parameter-modulation` and `--wm-parameter-label`, after the legacy

@@ -5,8 +5,8 @@ import {zeroSpecificity} from './internal/style';
 import type {ControlSkin} from './skin';
 
 /**
- * The kit's shared level control: a painted track with a fill and a block
- * handle, running on a `0…1` scale in either orientation.
+ * The kit's shared level control: a groove with the value along it and a
+ * square handle, running on a `0…1` scale in either orientation.
  *
  * It is a primitive, not a presenter — no binding, no subscription, no domain
  * state. The caller places {@link FaderHandle.element}, repaints it from its
@@ -99,17 +99,28 @@ export interface FaderHandle {
   destroy: () => void;
 }
 
-const TRACK = 'var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
 /**
- * No outline by default: a fader is a filled track, the same as the transport's
- * seek bar it sits beside. A caller that wants one asks for it — the mixer's
+ * The groove: a hairline-weight line along the middle of the fader, in the
+ * line colour (DEC-179). The fader's box is the whole control height, so it
+ * is as easy to take as before; only what it draws is slim.
+ */
+const TRACK = 'var(--wm-fader-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))';
+/**
+ * No outline by default. A caller that wants one asks for it — the mixer's
  * strips do, through `--wm-mixer-track-border`.
  */
 const TRACK_BORDER = 'var(--wm-fader-track-border, transparent)';
-const FILL = 'var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777)))';
+const FILL = 'var(--wm-fader-fill, var(--wm-accent, light-dark(#111, #eee)))';
 const THUMB = 'var(--wm-fader-thumb, var(--wm-foreground, light-dark(#111, #eee)))';
-const HANDLE = 'var(--wm-fader-handle, 10px)';
+const HANDLE = 'var(--wm-fader-handle, 12px)';
 const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
+/**
+ * How thick the track and its fill are drawn across the fader, and how far
+ * the handle reaches across it. A strip that draws a filled track — the
+ * transport's seek bar, a mixer's faders — sets both to `100%`.
+ */
+const GROOVE = 'var(--wm-fader-track-thickness, 2px)';
+const CAP = `var(--wm-fader-thumb-thickness, ${HANDLE})`;
 
 /**
  * The fader's box, its paint, and its focus and disabled affordances, at
@@ -118,6 +129,10 @@ const RADIUS = 'var(--wm-fader-radius, var(--wm-control-radius, 0))';
  * that mounts a fader with no presenter stylesheet round it installs this
  * one itself. A horizontal fader sits in a control row, so its default
  * thickness is the row's own height.
+ *
+ * It draws in the plot language of the drawn controls (DEC-179): a slim
+ * groove in the line colour, the value as an ink line along it, and the
+ * handle a filled ink square, since a press anywhere on the fader sets it.
  */
 export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-fader) {
@@ -128,27 +143,38 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
   height: var(--wm-fader-height, 96px);
   border: var(--wm-line-width, 1px) solid ${TRACK_BORDER};
   border-radius: ${RADIUS};
-  background: ${TRACK};
+  background: none;
   overflow: hidden;
   cursor: pointer;
   touch-action: none;
+}
+:where(.wui-fader)::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: ${GROOVE}; transform: translateX(-50%);
+  border-radius: inherit; background: ${TRACK}; pointer-events: none;
 }
 :where(.wui-fader--horizontal) {
   width: var(--wm-fader-length, 4.5rem);
   height: var(--wm-fader-thickness, var(--wm-control-size, 2rem));
 }
-:where(.wui-fader__fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${FILL}; pointer-events: none; }
-:where(.wui-fader--horizontal > .wui-fader__fill) { right: auto; top: 0; }
+:where(.wui-fader--horizontal)::before { top: 50%; bottom: auto; left: 0; right: 0; width: auto; height: ${GROOVE}; transform: translateY(-50%); }
+:where(.wui-fader__fill) { position: absolute; left: 50%; bottom: 0; width: ${GROOVE}; transform: translateX(-50%); background: ${FILL}; pointer-events: none; }
+:where(.wui-fader--horizontal > .wui-fader__fill) { left: 0; top: 50%; bottom: auto; width: auto; height: ${GROOVE}; transform: translateY(-50%); }
 :where(.wui-fader__thumb) {
-  position: absolute; left: 0; right: 0; height: ${HANDLE};
+  position: absolute; left: 50%; width: ${CAP}; height: ${HANDLE}; transform: translateX(-50%);
   border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: ${THUMB}; pointer-events: none;
 }
-:where(.wui-fader--horizontal > .wui-fader__thumb) { right: auto; top: 0; bottom: 0; width: ${HANDLE}; height: auto; }
-/* What modulates the value (DEC-104): a strip along the track's edge over its reach, and a mark across the track where it is now. */
-:where(.wui-fader__modulation) { position: absolute; left: 0; width: var(--wm-fader-modulation-thickness, 3px); background: var(--wm-fader-modulation, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none; }
-:where(.wui-fader--horizontal > .wui-fader__modulation) { left: auto; bottom: 0; width: auto; height: var(--wm-fader-modulation-thickness, 3px); }
-:where(.wui-fader__modulated) { position: absolute; left: 0; right: 0; height: var(--wm-fader-modulated-width, 2px); margin-bottom: calc(var(--wm-fader-modulated-width, 2px) / -2); background: var(--wm-fader-modulated, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none; }
-:where(.wui-fader--horizontal > .wui-fader__modulated) { right: auto; top: 0; bottom: 0; width: var(--wm-fader-modulated-width, 2px); height: auto; margin-bottom: 0; margin-left: calc(var(--wm-fader-modulated-width, 2px) / -2); }
+:where(.wui-fader--horizontal > .wui-fader__thumb) { left: auto; top: 50%; width: ${HANDLE}; height: ${CAP}; transform: translateY(-50%); }
+/* What modulates the value (DEC-104): a strip beside the groove over its reach, and a mark across the track where it is now. */
+:where(.wui-fader__modulation) {
+  position: absolute; left: max(0px, calc(50% - ${GROOVE} / 2 - 2px - var(--wm-fader-modulation-thickness, 3px))); width: var(--wm-fader-modulation-thickness, 3px);
+  background: var(--wm-fader-modulation, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none;
+}
+:where(.wui-fader--horizontal > .wui-fader__modulation) { left: auto; top: min(calc(50% + ${GROOVE} / 2 + 2px), calc(100% - var(--wm-fader-modulation-thickness, 3px))); width: auto; height: var(--wm-fader-modulation-thickness, 3px); }
+:where(.wui-fader__modulated) {
+  position: absolute; left: 50%; width: ${CAP}; height: var(--wm-fader-modulated-width, 2px); margin-bottom: calc(var(--wm-fader-modulated-width, 2px) / -2); transform: translateX(-50%);
+  background: var(--wm-fader-modulated, var(--wm-foreground, light-dark(#111, #eee))); pointer-events: none;
+}
+:where(.wui-fader--horizontal > .wui-fader__modulated) { left: auto; top: 50%; width: var(--wm-fader-modulated-width, 2px); height: ${CAP}; margin-bottom: 0; margin-left: calc(var(--wm-fader-modulated-width, 2px) / -2); transform: translateY(-50%); }
 
 :where(.wui-fader:focus-visible) {
   outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
@@ -161,6 +187,7 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 }
 
 :where(.wui-fader[data-skinned='true']) { border: 0; background: none; border-radius: 0; box-shadow: none; }
+:where(.wui-fader[data-skinned='true'])::before { content: none; }
 :where(.wui-fader[data-skin-size='true']) { width: var(--wm-fader-width, var(--wui-skin-width)); height: var(--wm-fader-height, var(--wui-skin-height)); }
 :where(.wui-fader--horizontal[data-skin-size='true']) { width: var(--wm-fader-length, var(--wui-skin-width)); height: var(--wm-fader-thickness, var(--wui-skin-height)); }
 `);

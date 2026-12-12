@@ -355,5 +355,8 @@ const controlStyles = {
     '--wm-fader-track': 'var(--webaudio-react-progress-bg, light-dark(#f3f3f3, #1c1c1c))',
     '--wm-fader-fill': 'var(--webaudio-react-progress-fill, light-dark(#111, #eee))',
     '--wm-fader-track-border': 'var(--webaudio-react-progress-border, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))',
+    // A seek bar is a filled track, not the slim groove a slider draws alone (DEC-179).
+    '--wm-fader-track-thickness': '100%',
+    '--wm-fader-thumb-thickness': '100%',
   } as React.CSSProperties,
 };

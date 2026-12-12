@@ -248,7 +248,7 @@ export const AUDIO_PLAY_STYLE_CONTRACTS = {
       {name: '--wm-parameter-surface-border', kind: 'border', part: 'audio-panel-root', via: ['--wm-component-border'], fallback: 'var(--wm-line-width, 1px) solid var(--wm-parameter-border,var(--wm-border,light-dark(#d8d8d8, #333)))'},
       {name: '--wm-parameter-surface-padding', kind: 'length', part: 'audio-panel-root', via: ['--wm-component-padding', '--wm-parameter-padding'], fallback: '.6rem'},
       {name: '--wm-parameter-surface-radius', kind: 'length', part: 'audio-panel-root', via: ['--wm-component-radius', '--wm-parameter-radius', '--wm-control-radius'], fallback: '0'},
-      {name: '--wm-parameter-track', kind: 'color', part: 'audio-panel-dial', via: ['--wm-surface-muted'], fallback: 'light-dark(#dcdcdc, #333)'},
+      {name: '--wm-parameter-track', kind: 'color', part: 'audio-panel-dial', via: ['--wm-control-border', '--wm-border'], fallback: 'light-dark(#d8d8d8, #333)'},
     ],
   }),
 } as const satisfies Record<string, StyleContract>;

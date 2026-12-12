@@ -291,6 +291,18 @@ is written inline: a rule for a part restyles it. The objects follow
 line, pressed and selected cells inverted, a 2px ink focus ring inside the
 object and 30% opacity when disabled.
 
+What sets a level draws as the [drawn controls](/uikit/drawn/) do (DEC-179).
+A slider and a range are a slim groove in the line colour through a box one
+row tall, with the value as an ink line along it and a filled ink square at
+the value, or at each end; a slider on its side is as long as its object. A
+dial is a slim ring with the value in ink round it and a short bar across the
+ring at the value. A multislider draws each value as a faint shade with an
+ink line at it, a matrix cell that is on holds an ink square, a stored preset
+slot has a short line under its number, and a number box a small triangle
+that says it is dragged. Where a fader should be a filled track, as a
+transport's seek bar is, set `--wm-fader-track-thickness` and
+`--wm-fader-thumb-thickness` to `100%`.
+
 A part is named `<object>-<role>`: `button-cell`, `menu-choice`,
 `dial-readout`, and `button-root` for a button's own box. Each node also
 carries the short token beside it (`cell`, `choice`, `readout`), and an

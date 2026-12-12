@@ -295,6 +295,20 @@ describe('single-value controls', () => {
     expect(mountMatrix(host(), {snapshot: () => ({columns: 3, rows: 2, cells: []}), setCell: () => {}}).element.style.gridTemplateColumns).toBe('repeat(3, auto)');
   });
 
+  it('a slider on its side is as long as the object, centred in it, and an upright one keeps its own width (DEC-179)', () => {
+    const range = {snapshot: () => ({value: 64, min: 0, max: 127}), setValue: () => {}};
+    const across = mountSlider(host(), range);
+    const upright = mountSlider(host(), range, {orientation: 'vertical'});
+    const style = (element: Element) => getComputedStyle(element);
+    // The object takes the row's width; its fader grows to it, so nothing is left over on either side.
+    expect(style(across.element).justifyContent).toBe('center');
+    expect(style(across.element.querySelector('.wui-fader')!).flexGrow).toBe('1');
+    expect(style(upright.element.querySelector('.wui-fader')!).flexGrow).toBe('0');
+    // Its box is as tall as the row; it draws a groove through it and a square handle on it, as wide as it is tall.
+    const thumb = style(across.element.querySelector('.wui-fader__thumb')!);
+    expect([thumb.width, thumb.height]).toEqual(['var(--wm-fader-handle, 12px)', 'var(--wm-fader-thumb-thickness, var(--wm-fader-handle, 12px))']);
+  });
+
   it('an automatic slider stands upright when it is taller than wide, and keeps the value', () => {
     let observed: (() => void) | undefined;
     const disconnect = vi.fn();

@@ -37,7 +37,7 @@ export const audioParameterDialsStyle = [
   // Every dial is one width, so a value changing length never moves the dials beside it.
   ':where([part~="audio-panel-dial"]){display:flex;justify-content:center;flex:none;width:var(--wm-parameter-item-width,5rem);min-width:0;' +
     '--wm-knob-size:var(--wm-parameter-size,calc(1.5 * var(--wm-control-size, 2rem)));' +
-    '--wm-knob-track:var(--wm-parameter-track,var(--wm-surface-muted,light-dark(#dcdcdc, #333)));' +
+    '--wm-knob-track:var(--wm-parameter-track,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8, #333))));' +
     '--wm-knob-arc:var(--wm-parameter-fill,var(--wm-accent,light-dark(#999, #888)));' +
     '--wm-knob-pointer:var(--wm-parameter-pointer,var(--wm-foreground,light-dark(#111, #eee)));' +
     '--wm-knob-modulation:var(--wm-parameter-modulation,var(--wm-accent,light-dark(#999, #888)));' +

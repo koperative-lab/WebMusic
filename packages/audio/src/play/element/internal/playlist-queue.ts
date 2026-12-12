@@ -86,7 +86,9 @@ export const audioPlaylistQueueStyle = [
     '--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
     '--wm-fader-thumb:var(--wm-playlist-thumb,var(--wm-foreground,light-dark(#111,#eee)));' +
     '--wm-fader-handle:var(--wm-playlist-handle-size,.9rem);' +
-    '--wm-fader-radius:var(--wm-playlist-thumb-radius,var(--wm-control-radius,0))}',
+    '--wm-fader-radius:var(--wm-playlist-thumb-radius,var(--wm-control-radius,0));' +
+    // A playlist's seek bar is a filled track, not the slim groove a slider draws alone (DEC-179).
+    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
   // The rows sit on the surface: no face and no frame, the current one inverted ink.
   ':where(.wapl-queue__entries){display:flex;min-inline-size:0;' +
     '--wm-control-background:transparent;--wm-control-border:transparent;' +

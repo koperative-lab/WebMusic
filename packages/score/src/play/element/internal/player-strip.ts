@@ -93,6 +93,9 @@ export const playerStripStyle = String.raw`
   --wm-fader-fill: var(--webscore-play-progress-fill, var(--wm-transport-fill, var(--wm-accent, light-dark(#999, #777))));
   --wm-fader-thumb: var(--wm-transport-thumb, var(--wm-foreground-muted, light-dark(#777, #aaa)));
   --wm-fader-radius: var(--wm-transport-radius, var(--wm-control-radius, 0));
+  /* A transport's seek bar and volume are filled tracks, not the slim groove a slider draws alone (DEC-179). */
+  --wm-fader-track-thickness: 100%;
+  --wm-fader-thumb-thickness: 100%;
 }
 :where(.webscore-strip *) { box-sizing: border-box; }
 :where(.webscore-strip [hidden]) { display: none !important; }

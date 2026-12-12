@@ -10592,3 +10592,71 @@ double-click and keys, and bands added and taken out by pointer and keys,
 including double-clicks that reach the plot; looked at in a browser on the
 Drawn controls page; runner check K28.
 
+
+## DEC-179 — The value objects draw in the plot language, and a slider fills its width
+
+**Date / status:** 2026-12-11; accepted at the repository owner's request —
+"让Values的组件更有设计感，并且Slider没有居中" (make the Values objects more
+designed; and the slider is not centred). Extends DEC-177 to the value
+objects.
+
+**Problem:** the value objects were drawn as blocks: a slider and a range
+were a light grey bar a row tall with a grey fill and a black block handle,
+a dial a thick grey arc with a hand from its centre, a multislider black bars
+packed on a grey ground, a matrix cell that was on a solid black square of the
+whole cell. Beside the drawn controls (DEC-177), which draw a line over a
+quiet grid with square handles, they read as another kit. And a slider's
+object took its row's width while its fader kept its own 4.5rem, so the
+fader sat at the object's start, not in its middle.
+
+**Decision:**
+
+1. A fader draws a slim groove in the line colour across the middle of its
+   box, which stays a row tall so it is as easy to take; the value is an ink
+   line along the groove, from its start or its origin; the handle is a
+   filled ink square, 12px, as the drawn controls' position is, since a press
+   anywhere on the fader sets it. A range draws the same, its track inset by
+   half a handle so a handle at either end is whole.
+2. A slider on its side is as long as its object: the fader grows to the
+   object's width, and the object centres what it holds.
+3. A dial is a slim ring in the line colour with the value in ink along it,
+   and its pointer a short bar across the ring at the value — its handle on
+   the ring — not a hand from the centre.
+4. A multislider draws each value as a faint shade with an ink line at it; a
+   matrix's cell that is on holds an ink square; a stored preset slot has a
+   short line under its number; a number box has a small triangle at its
+   start, which says it is dragged; a menu's chevron is muted until the menu
+   is pointed at or open.
+5. Two tokens keep a filled track where a strip wants one:
+   `--wm-fader-track-thickness` (2px) and `--wm-fader-thumb-thickness` (the
+   handle's size), set to `100%` by the players' seek bars and volume
+   sliders, the playlist, the mixer and the rack desks and the React
+   players, which look as they did.
+
+**Alternatives considered:** leaving the fader alone and drawing the groove
+only in the Values page's demo, which would make a page's slider and an
+app's differ; changing the transports and desks too, which the owner did not
+ask for and whose filled track is the seek bar's own idiom (DEC-099); an open
+square handle that fills when taken, which the drawn controls use for
+handles that are taken one at a time, not for a value set by a press anywhere.
+
+**Consequences:** the fader's and the knob's defaults change for every
+object drawn with them that does not set its own: the fill and the dial's arc
+fall back through `--wm-accent` to ink, the track and the ring through the
+line colour, the handle is 12px, the ring 3 wide and the pointer 6. The
+parameter dials of `<score-synth-panel>` and `<audio-panel>` keep their
+colours and take the slim ring; their track falls back to the line colour so
+it is still seen. The documentation site no longer sets `--wm-fader-fill` and
+`--wm-knob-arc` to its grey for every object.
+
+**Owner:** [`fader.ts`](../packages/ui/src/fader.ts),
+[`knob.ts`](../packages/ui/src/knob.ts),
+[`controls.ts`](../packages/ui/src/controls.ts), the
+[Values page](../doc/src/content/docs/uikit/values.mdx) and
+[Visual design](design/VISUAL-DESIGN.md#controls).
+
+**Verification:** the UI suite checks the style contracts' new chains and
+tokens, that a slider on its side grows to its object and is centred while an
+upright one keeps its width, and the dial's pointer from inside the ring to
+the rim; looked at in a browser on the Values page, the transport and the
+synth panel; runner check K29.

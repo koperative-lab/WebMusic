@@ -260,7 +260,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: '--wm-parameter-surface-border', kind: 'border', part: 'score-synth-panel-dials', via: [], fallback: '0'},
       {name: '--wm-parameter-surface-padding', kind: 'length', part: 'score-synth-panel-dials', via: [], fallback: '0'},
       {name: '--wm-parameter-surface-radius', kind: 'length', part: 'score-synth-panel-dials', via: [], fallback: '0'},
-      {name: '--wm-parameter-track', kind: 'color', part: 'score-synth-panel-dial', via: ['--wm-surface-muted'], fallback: 'light-dark(#dcdcdc,#333)'},
+      {name: '--wm-parameter-track', kind: 'color', part: 'score-synth-panel-dial', via: ['--wm-control-border', '--wm-border'], fallback: 'light-dark(#d8d8d8,#333)'},
       {name: '--wm-macro-foreground', kind: 'color', part: 'score-synth-panel-macro-target-value', via: ['--wm-foreground'], fallback: 'light-dark(#111,#eee)'},
       {name: '--wm-macro-label', kind: 'color', part: 'score-synth-panel-macro-target-label', via: ['--wm-foreground-muted'], fallback: 'light-dark(#777,#aaa)'},
       {name: '--wm-macro-rack-gap', kind: 'length', part: 'score-synth-panel-macro', via: [], fallback: '.55rem'},

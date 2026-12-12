@@ -42,6 +42,20 @@ say what a host upgrading from `0.4.0` has to know.
   and `--wm-envelope-text` — and `EqOptions.formatFrequency`; the envelope,
   the EQ and the modulation matrix show no figures, which a page that wants
   them draws from the binding.
+- The UI Kit's value objects draw as the drawn controls do (DEC-179).
+  **Changed:** a slider and a range are a slim groove with the value as an
+  ink line and a filled square handle, and a slider on its side is as long as
+  its object, so it is centred in it; a dial is a slim ring with a short bar
+  across it at the value; a multislider draws each value as a shade with an
+  ink line, a matrix cell that is on holds an ink square, a stored preset
+  slot has a short line under its number, a number box a triangle at its
+  start and a menu a muted chevron. The fader's and the knob's defaults
+  change with them: `--wm-fader-fill` and `--wm-knob-arc` fall back to ink,
+  `--wm-fader-track` and `--wm-knob-track` to the line colour,
+  `--wm-fader-handle` is 12px, `--wm-knob-thickness` 3 and
+  `--wm-knob-pointer-width` 6. **Added:** `--wm-fader-track-thickness` and
+  `--wm-fader-thumb-thickness`, which a strip sets to `100%` for a filled
+  track, as the players, the playlist, the mixer and the rack desks do.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard

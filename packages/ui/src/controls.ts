@@ -117,10 +117,19 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   background: ${FACE}; color: ${INK}; font: inherit; font-variant-numeric: tabular-nums; cursor: ns-resize;
 }
 :where(.wui-control__field:focus) { cursor: text; }
-:where(.wui-control--number) { width: 100%; }
+:where(.wui-control--number) { position: relative; width: 100%; }
+/* A number box is dragged: a small triangle at its start says so (DEC-179), muted until it is taken. */
+:where(.wui-control--number)::before {
+  content: ''; position: absolute; left: .5rem; top: 50%; border-style: solid; border-width: 4px 0 4px 5px;
+  border-color: transparent transparent transparent ${MUTED}; transform: translateY(-50%); pointer-events: none; transition: border-color ${EASE};
+}
+:where(.wui-control--number:hover, .wui-control--number:focus-within)::before { border-left-color: ${INK}; }
+:where(.wui-control--number .wui-control__field) { padding-left: 1.25rem; }
 :where(.wui-control--text) { width: 100%; }
 :where(.wui-control--text .wui-control__field) { cursor: text; font-variant-numeric: normal; }
-:where(.wui-control--slider) { align-items: center; width: 100%; min-width: 6rem; }
+:where(.wui-control--slider) { align-items: center; justify-content: center; width: 100%; min-width: 6rem; }
+/* A slider on its side is as long as the object is wide. */
+:where(.wui-control--slider:not([data-orientation="vertical"]) > .wui-fader:not([data-skin-size="true"])) { flex: 1 1 auto; }
 /* An upright slider is as wide as its fader (DEC-117). */
 :where(.wui-control--slider[data-orientation="vertical"]) { justify-content: center; width: auto; min-width: 0; }
 :where(.wui-control--dial) { flex-direction: column; align-items: center; gap: .25rem; }
@@ -130,6 +139,9 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--menu) { width: 100%; }
 :where(.wui-control--menu .wui-control__cell) { flex: 1 1 auto; justify-content: space-between; gap: .5rem; min-width: 0; }
 :where(.wui-control--menu .wui-control__value) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* The chevron is muted, as an idle icon is, and takes the ink while the menu is pointed at or open. */
+:where(.wui-control--menu > .wui-control__cell > span:not(.wui-control__value)) { display: inline-flex; color: ${MUTED}; transition: color ${EASE}; }
+:where(.wui-control--menu > .wui-control__cell:hover > span:not(.wui-control__value), .wui-control--menu > .wui-control__cell[aria-expanded="true"] > span:not(.wui-control__value)) { color: inherit; }
 :where(.wui-control--tabs) { flex-wrap: nowrap; }
 :where(.wui-control--tabs .wui-control__cell + .wui-control__cell) { border-left-width: 0; }
 /* A drag on it sets how far a modulation carries the value (DEC-104): the reach is drawn heavier, and the pointer says a drag. */
@@ -139,16 +151,27 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--slider[data-modulation-edit="true"]) { cursor: ew-resize; }
 :where(.wui-control--dial[data-fill="true"] .wui-knob) { flex: 1 1 0; width: 100%; height: auto; min-height: 0; }
 :where(.wui-control--multislider) {
-  gap: ${HAIR}; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: ${HAIR}; border: ${HAIR} solid ${LINE}; background: ${LINE}; touch-action: none; cursor: crosshair;
+  gap: 2px; width: 100%; min-width: 6rem; height: calc(${SIZE} * 3); padding: 3px; border: ${HAIR} solid ${LINE}; background: ${FACE}; touch-action: none; cursor: crosshair;
 }
-:where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: ${SURFACE}; }
-:where(.wui-control__bar-fill) { position: absolute; left: 0; right: 0; bottom: 0; background: ${INK}; pointer-events: none; }
+/* Each value is drawn as the drawn controls draw one (DEC-179): a shade up to it, and an ink line at it. */
+:where(.wui-control__bar) { position: relative; flex: 1 1 0; min-width: 0; background: none; }
+:where(.wui-control__bar-fill) {
+  position: absolute; left: 0; right: 0; bottom: 0; border-top: 2px solid ${INK}; background: color-mix(in srgb, ${INK} 8%, transparent); pointer-events: none;
+}
 :where(.wui-control__plot) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); background: ${SURFACE}; color: ${INK}; }
 :where(.wui-control__plot polyline) { fill: none; stroke: currentColor; stroke-width: 1.5; }
 :where(.wui-control__canvas) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); }
 :where(.wui-control__plot rect) { fill: currentColor; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
-:where(.wui-control--matrix .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); }
+:where(.wui-control--matrix .wui-control__cell) { position: relative; width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); container-type: size; }
+/* A cell that is on holds an ink square (DEC-179); the grid stays open round it. */
+:where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]) { background: ${FACE}; color: ${INK}; border-color: ${LINE}; box-shadow: ${RAISE}; }
+:where(.wui-control--matrix .wui-control__cell[aria-pressed="true"]:hover:not(:disabled)) { background: ${RAISED}; }
+:where(.wui-control--matrix .wui-control__cell)::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 44cqmin; height: 44cqmin; transform: translate(-50%, -50%) scale(.4);
+  background: currentColor; opacity: 0; pointer-events: none; transition: opacity ${EASE}, transform ${EASE};
+}
+:where(.wui-control--matrix .wui-control__cell[aria-pressed="true"])::after { opacity: 1; transform: translate(-50%, -50%); }
 :where(.wui-control__scrim) { display: block; position: absolute; inset: 0; z-index: 20; background: var(--wm-control-scrim, var(--wm-scrim, rgb(0 0 0 / 45%))); }
 :where(.wui-control__card) {
   position: absolute; display: block; z-index: 21; top: 0; left: 50%; transform: translateX(-50%); width: min(20rem, 100%); max-height: 100%; overflow: auto;
@@ -162,8 +185,12 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__choices .wui-control__cell) { justify-content: flex-start; gap: .5rem; border-width: 0 0 ${HAIR}; }
 :where(.wui-control--menu .wui-control__value[data-glyph]) { display: inline-flex; overflow: visible; }
 :where(.wui-control--preset) { display: inline-grid; grid-template-columns: repeat(8, auto); }
-:where(.wui-control--preset .wui-control__cell) { width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
-:where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; box-shadow: inset 0 -3px 0 ${INK}; }
+:where(.wui-control--preset .wui-control__cell) { position: relative; width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); color: ${MUTED}; font-size: .625rem; }
+/* A stored slot's number takes the ink, with a short line under it (DEC-179); the current one is inverted. */
+:where(.wui-control--preset .wui-control__cell[data-stored="true"]) { color: ${INK}; }
+:where(.wui-control--preset .wui-control__cell[data-stored="true"])::after {
+  content: ''; position: absolute; left: 50%; bottom: 22%; width: 8px; height: 2px; margin-left: -4px; background: currentColor; pointer-events: none;
+}
 :where(.wui-control--preset .wui-control__cell[aria-pressed="true"]) { color: ${ON_INK}; box-shadow: none; }
 :where(.wui-control--nodes) { width: 100%; }
 /* Drawn controls (DEC-177) share one plot language: a hairline frame, a dotted grid that recedes, data in ink,
@@ -237,13 +264,23 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control--curve[data-fill="true"] .wui-control__plot, .wui-control--pad[data-fill="true"] .wui-control__plot, .wui-control--wavetable[data-fill="true"] .wui-control__plot) { min-width: 0; height: 100%; }
 :where(.wui-control--range) { width: 100%; min-width: 6rem; }
 :where(.wui-control__span) {
-  position: relative; width: 100%; height: ${SIZE}; border: ${HAIR} solid var(--wm-fader-track-border, transparent); border-radius: var(--wm-fader-radius, var(--wm-control-radius, 0));
-  background: var(--wm-fader-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))); overflow: hidden; touch-action: none; cursor: ew-resize;
+  position: relative; flex: 1 1 auto; width: auto; min-width: 0; height: ${SIZE}; margin: 0 calc(var(--wm-fader-handle, 12px) / 2);
+  border: ${HAIR} solid var(--wm-fader-track-border, transparent); border-radius: var(--wm-fader-radius, var(--wm-control-radius, 0));
+  background: none; touch-action: none; cursor: ew-resize;
+}
+/* A range draws as a slider does (DEC-179): a groove, the chosen span as an ink line along it, and a square at each end.
+   The track is inset by half a handle, so a handle at either end is whole. */
+:where(.wui-control__span)::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: var(--wm-fader-track-thickness, 2px); transform: translateY(-50%);
+  border-radius: inherit; background: var(--wm-fader-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333)))); pointer-events: none;
 }
 :where(.wui-control__span[aria-disabled="true"]) { opacity: .3; cursor: default; }
-:where(.wui-control__span-fill) { position: absolute; top: 0; bottom: 0; background: var(--wm-fader-fill, var(--wm-accent, light-dark(#999, #777))); pointer-events: none; }
+:where(.wui-control__span-fill) {
+  position: absolute; top: 50%; height: var(--wm-fader-track-thickness, 2px); transform: translateY(-50%);
+  background: var(--wm-fader-fill, var(--wm-accent, light-dark(#111, #eee))); pointer-events: none;
+}
 :where(.wui-control__span-end) {
-  position: absolute; top: 0; bottom: 0; width: var(--wm-fader-handle, 10px); margin-left: calc(var(--wm-fader-handle, 10px) / -2);
+  position: absolute; top: 50%; width: var(--wm-fader-handle, 12px); height: var(--wm-fader-thumb-thickness, var(--wm-fader-handle, 12px)); transform: translate(-50%, -50%);
   border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: var(--wm-fader-thumb, ${INK}); cursor: ew-resize; touch-action: none;
 }
 :where(.wui-control__span-end:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; z-index: 1; }
@@ -1783,7 +1820,8 @@ export interface PresetGridBinding extends Subscribable {
 /**
  * A grid of preset slots. Click recalls a stored slot; Shift-click (or
  * Shift+Enter) stores into any slot; Alt-click (or Delete) clears one. A
- * stored slot shows a filled mark; the current one is inverted.
+ * stored slot's number is in ink with a short line under it; the current one
+ * is inverted.
  */
 export function mountPresetGrid(host: HTMLElement | ShadowRoot, binding: PresetGridBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('preset', host, binding, options, (root, report) => {

@@ -7,8 +7,8 @@ import {zeroSpecificity} from './internal/style';
 import type {ControlSkin} from './skin';
 
 /**
- * The kit's shared rotary control: a painted arc with a pointer, running on a
- * `0…1` scale.
+ * The kit's shared rotary control: a slim ring with the value along it and a
+ * square handle across it, running on a `0…1` scale.
  *
  * The knob to {@link createFader}'s fader, and built the same way: plain
  * nodes whose static declarations are in {@link knobStyle}, at zero
@@ -84,7 +84,7 @@ export interface KnobHandle {
   track: SVGPathElement;
   /** The filled arc. */
   arc: SVGPathElement;
-  /** The line marking the current value. */
+  /** The bar across the ring at the current value: its handle. */
   pointer: SVGLineElement;
   /** The arc over the values the knob's modulation can carry it to (DEC-104); not drawn while nothing modulates it. */
   modulation: SVGPathElement;
@@ -105,11 +105,15 @@ export interface KnobHandle {
   destroy: () => void;
 }
 
-const TRACK = 'var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)))';
-const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#999, #777)))';
+/**
+ * A slim ring in the line colour with the value along it in ink (DEC-179),
+ * as the drawn controls draw a line over their grid.
+ */
+const TRACK = 'var(--wm-knob-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))))';
+const ARC = 'var(--wm-knob-arc, var(--wm-accent, light-dark(#111, #eee)))';
 const POINTER = 'var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)))';
 const SIZE = `var(--wm-knob-size, ${controlHeight('knob')})`;
-const STROKE = 'var(--wm-knob-thickness, 6)';
+const STROKE = 'var(--wm-knob-thickness, 3)';
 
 /**
  * The knob's box, its paint, and its focus and disabled affordances. The
@@ -129,7 +133,7 @@ export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-knob > svg) { display: block; width: 100%; height: 100%; overflow: visible; }
 :where(.wui-knob__track) { fill: none; stroke: ${TRACK}; stroke-width: ${STROKE}; stroke-linecap: butt; }
 :where(.wui-knob__arc) { fill: none; stroke: ${ARC}; stroke-width: ${STROKE}; stroke-linecap: butt; }
-:where(.wui-knob__pointer) { stroke: ${POINTER}; stroke-width: var(--wm-knob-pointer-width, 3); stroke-linecap: butt; }
+:where(.wui-knob__pointer) { stroke: ${POINTER}; stroke-width: var(--wm-knob-pointer-width, 6); stroke-linecap: butt; }
 /* What modulates the value (DEC-104): a thin arc over its reach, along the middle of the track, and a mark where it is now. */
 :where(.wui-knob__modulation) { fill: none; stroke: var(--wm-knob-modulation, var(--wm-foreground, light-dark(#111, #eee))); stroke-width: var(--wm-knob-modulation-thickness, 2); stroke-linecap: butt; }
 :where(.wui-knob__modulated) { stroke: var(--wm-knob-modulated, var(--wm-foreground, light-dark(#111, #eee))); stroke-width: var(--wm-knob-modulated-width, 2); stroke-linecap: butt; }
@@ -156,14 +160,16 @@ const SWEEP = 360 - GAP;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /**
  * The 36×36 user space the dial is drawn in: `C` is its centre and `RIM` its
- * edge. The arc's centreline sits half a stroke inside the rim, so at the
- * default 6-wide stroke the painted edge lands exactly on `RIM` and the dial
- * fills its box with nothing around it. A caller who thickens the stroke past
- * the default trades that flush edge for the extra weight.
+ * edge. The ring's centreline is `R`; the pointer is a short bar across the
+ * ring at the value, from `HEAD` inside it out to the rim, as wide as it is
+ * long at the default width (DEC-179): the square handle a slider has on its
+ * groove, here on a ring. Its outer end lands on `RIM`, so the dial fills its
+ * box with nothing around it.
  */
 const C = 18;
 const RIM = 18;
 const R = RIM - 3;
+const HEAD = R - 3;
 
 /**
  * A point on the dial at `radius` from the centre, in that same user space.
@@ -247,10 +253,10 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
       return;
     }
     arc.setAttribute('d', arcPath(level));
-    // A full radius: dead centre out to the rim, crossing the arc on the way.
-    const tip = polar(level, RIM);
-    pointer.setAttribute('x1', String(C));
-    pointer.setAttribute('y1', String(C));
+    // A bar across the ring at the value, from inside it out to the rim.
+    const from = polar(level, HEAD), tip = polar(level, RIM);
+    pointer.setAttribute('x1', from.x.toFixed(2));
+    pointer.setAttribute('y1', from.y.toFixed(2));
     pointer.setAttribute('x2', tip.x.toFixed(2));
     pointer.setAttribute('y2', tip.y.toFixed(2));
     // Kept in step for callers that would rather paint from CSS than geometry.

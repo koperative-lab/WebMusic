@@ -83,7 +83,9 @@ export const audioPlayerStripStyle = [
     '--wm-fader-track:var(--wap-track,var(--wm-transport-track,var(--wm-surface-muted,light-dark(#f3f3f3,#1c1c1c))));' +
     '--wm-fader-fill:var(--wap-accent,var(--wm-transport-fill,var(--wm-accent,light-dark(#999,#777))));' +
     '--wm-fader-thumb:var(--wm-transport-thumb,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
-    '--wm-fader-radius:var(--wm-transport-radius,var(--wm-control-radius,0))}',
+    '--wm-fader-radius:var(--wm-transport-radius,var(--wm-control-radius,0));' +
+    // A transport's seek bar and volume are filled tracks, not the slim groove a slider draws alone (DEC-179).
+    '--wm-fader-track-thickness:100%;--wm-fader-thumb-thickness:100%}',
   ':where(.wap-strip *){box-sizing:border-box}',
   ':where(.wap-strip [hidden]){display:none !important}',
   // The play toggle: the strip's ink square, as it was before it was an object.

@@ -100,12 +100,14 @@
   --wm-control-border: light-dark(#b0b0b0, #666666);
   --wm-focus: #767676;
 
-  /* Filled value controls keep the original #999 ramp. Primary actions use
+  /* Filled tracks — a transport's seek bar, a mixer's faders, parameter
+     dials, a playlist — keep the original #999 ramp. Primary actions use
      the deeper accent above, so their white glyphs and labels stay legible.
-     These public tokens apply equally to UI Kit, Score and Audio demos. */
+     A slider or a dial on its own draws its value as an ink line along a
+     slim groove (DEC-179), so the site leaves --wm-fader-fill and
+     --wm-knob-arc to the objects. These public tokens apply equally to UI
+     Kit, Score and Audio demos. */
   --wm-transport-fill: light-dark(#999999, #bbbbbb);
-  --wm-fader-fill: var(--wm-transport-fill);
-  --wm-knob-arc: var(--wm-transport-fill);
   --wm-parameter-fill: var(--wm-transport-fill);
   --wm-mixer-fill: var(--wm-transport-fill);
   --wm-mixer-active-text: #111111;

@@ -118,6 +118,22 @@ is ink, not colour.
   sits against the play button, the strip's one ink fill, and must read
   apart from it.
 
+Value objects that set a level draw in the drawn controls' plot language
+(DEC-179):
+
+| Object | Drawing |
+| --- | --- |
+| Slider, range | A 2px groove in the line colour through a box one row tall; the value an ink line along it; a filled 12px ink square at the value, or at each end of a range. On its side a slider is as long as its object |
+| Dial | A slim ring in the line colour, the value in ink along it, and a short bar across the ring at the value — no hand from the centre |
+| Multislider | Each value a faint ink shade with a 2px ink line at it, in a hairline frame |
+| Matrix | A cell that is on holds an ink square; the grid stays open |
+| Number box | A small muted triangle at its start, ink while pointed at or focused, saying it is dragged |
+| Preset grid | A stored slot's number in ink with a short line under it; the current one inverted |
+
+A strip whose fader is a filled track — a transport's seek bar, a desk's
+faders — sets `--wm-fader-track-thickness` and `--wm-fader-thumb-thickness`
+to `100%`.
+
 ## Drawn controls
 
 A control that is set by dragging a picture — a curve, a pad, nodes, a

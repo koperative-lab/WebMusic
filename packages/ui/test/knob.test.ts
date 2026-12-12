@@ -52,20 +52,20 @@ describe('createKnob', () => {
     // The gesture layer claims the pointer; nothing else is written on the control.
     expect(declaredInline(knob.element).sort()).toEqual(['--wui-knob-value', 'touch-action']);
     expect(knobStyle).toContain(
-      ':where(.wui-knob__track) { fill: none; stroke: var(--wm-knob-track, var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)));',
+      ':where(.wui-knob__track) { fill: none; stroke: var(--wm-knob-track, var(--wm-control-border, var(--wm-border, light-dark(#d8d8d8, #333))));',
     );
     expect(knobStyle).toContain(
       ':where(.wui-knob__pointer) { stroke: var(--wm-knob-pointer, var(--wm-foreground, light-dark(#111, #eee)));',
     );
-    // The pointer is a full radius: dead centre (18, 18) out to the rim.
-    expect(knob.pointer.getAttribute('x1')).toBe('18');
-    expect(knob.pointer.getAttribute('y1')).toBe('18');
-    const tip = {
-      x: Number(knob.pointer.getAttribute('x2')),
-      y: Number(knob.pointer.getAttribute('y2')),
-    };
-    // Two decimals: the tip is written with `toFixed(2)`.
+    // The pointer is a short bar across the ring (DEC-179): from inside it, 12 from the centre, out to the rim,
+    // along the radius at the value; it never reaches the centre, so the dial does not read as a hand.
+    const end = (which: 1 | 2) => ({x: Number(knob.pointer.getAttribute(`x${which}`)), y: Number(knob.pointer.getAttribute(`y${which}`))});
+    const [inner, tip] = [end(1), end(2)];
+    // Two decimals: the ends are written with `toFixed(2)`.
+    expect(Math.hypot(inner.x - 18, inner.y - 18)).toBeCloseTo(12, 2);
     expect(Math.hypot(tip.x - 18, tip.y - 18)).toBeCloseTo(18, 2);
+    expect(Math.atan2(inner.x - 18, 18 - inner.y)).toBeCloseTo(Math.atan2(tip.x - 18, 18 - tip.y), 2);
+    expect(knobStyle).toContain('stroke-width: var(--wm-knob-pointer-width, 6);');
     expect(knob.element.style.getPropertyValue('--wui-knob-value')).toBe('25.0%');
 
     knob.destroy();
