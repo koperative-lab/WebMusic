@@ -33,8 +33,14 @@ import {packageDirectories} from './package-policy.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const keep = process.argv.includes('--keep');
 
+// A Kernel or UI entry the package's root leaves out on purpose. Kernel's
+// `/react` imports React, its optional peer, and the root stays importable
+// without it (DEC-173): what only that entry exports is not the root's. A name
+// both export must still be one value, so packaging makes no second copy.
+const ROOT_LEAVES_OUT = ['@webmusic/kernel/react'];
+
 // Dependency order, so the install resolves the way a real consumer's would.
-const PACKAGES = packageDirectories.map((directory) => [
+const PACKAGES =packageDirectories.map((directory) => [
   JSON.parse(readFileSync(path.join(root, directory, 'package.json'), 'utf8')).name,
   directory,
 ]);
@@ -119,6 +125,7 @@ try {
       "import {createRequire} from 'node:module';",
       'const require_ = createRequire(import.meta.url);',
       `const entries = ${JSON.stringify(entries)};`,
+      `const rootLeavesOut = ${JSON.stringify(ROOT_LEAVES_OUT)};`,
       'const failures = [];',
       'for (const entry of entries) {',
       '  try {',
@@ -130,7 +137,9 @@ try {
       // mount; this check prevents packaging from creating independent copies.
       "      if (entry.spec.startsWith('@webmusic/kernel/') || entry.spec.startsWith('@webmusic/ui/')) {",
       "        const root = await import(entry.spec.split('/').slice(0, 2).join('/'));",
+      '        const leftOut = rootLeavesOut.includes(entry.spec);',
       '        for (const [name, value] of Object.entries(namespace)) {',
+      '          if (leftOut && !(name in root)) continue;',
       '          if (root[name] !== value) throw new Error(`root re-export ${name} has a different identity`);',
       '        }',
       '      }',
@@ -138,7 +147,9 @@ try {
       '      const namespace = require_(entry.spec);',
       "      if (entry.spec.startsWith('@webmusic/kernel/') || entry.spec.startsWith('@webmusic/ui/')) {",
       "        const root = require_(entry.spec.split('/').slice(0, 2).join('/'));",
+      '        const leftOut = rootLeavesOut.includes(entry.spec);',
       '        for (const [name, value] of Object.entries(namespace)) {',
+      '          if (leftOut && !(name in root)) continue;',
       '          if (root[name] !== value) throw new Error(`root re-export ${name} has a different identity`);',
       '        }',
       '      }',

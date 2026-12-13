@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 for (const format of ['esm', 'cjs']) {
   const load = (specifier) => format === 'esm' ? import(specifier) : require(specifier);
   const {AudioClip} = await load('@webmusic/audio');
-  const {loadClip, serializeWav} = await load('@webmusic/audio/play');
+  const {loadClip, serializeWav} = await load('@webmusic/audio/io');
   const {createWebMusicProjectPlugins} = await load('@webmusic/bridge');
   const {ModuleAudioEnvironment, ModuleContext} = await load('@webmusic/kernel/module');
   const clip = await loadClip(serializeWav([new Float32Array(48)], 48000));
