@@ -2,9 +2,10 @@
 // and grid lines through tempo and meter changes, and the beats a Session
 // sends, a timer's ticks and a quantized message staying on them.
 import {afterEach, describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message} from '../src/module';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {SessionControl} from '../src/message';
-import {TempoMap, createMusicalTempo} from '../src/transport';
+import {SessionTransport} from '../src/session';
+import {TempoMap, barsBeatsTicksAt, createMusicalTempo} from '../src/transport';
 import {createSequence} from '../src/sequence';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
@@ -34,6 +35,39 @@ describe('a tempo map (DEC-143)', () => {
     expect([map.nextLine(9.2, 'bar'), map.nextLine(3.2, '8n')]).toEqual([12, 3.25]);
     expect(map.toJSON()).toEqual({anchor: 1, changes: [{at: 5, bpm: 60}, {at: 9, beatsPerBar: 3}]});
     expect(() => map.nextLine(1, 'soon')).toThrow(/not a grid/);
+  });
+
+  it('counts whole ticks, so the last of a beat is never a beat\'s worth of ticks', () => {
+    const tempo = createMusicalTempo({bpm: 120});
+    const plain = new TempoMap(tempo);
+    // Half a tick before beat 2 is still tick 479 of beat 1, as the one-tempo count reads it.
+    for (const seconds of [0.49975, 0.4999, 0.5, 1.99999, 2, 7.123]) expect(plain.barsBeatsTicksAt(seconds)).toEqual(barsBeatsTicksAt(seconds, tempo));
+    expect(plain.barsBeatsTicksAt(0.49975)).toEqual({bar: 1, beat: 1, tick: 479});
+    // Through a change and a meter in eighths: 3/8 from 2 s at 60, where a beat is 240 ticks.
+    const map = new TempoMap(tempo, {changes: [{at: 2, bpm: 60, beatsPerBar: 3, beatUnit: 8}]});
+    expect(map.barsBeatsTicksAt(2.4999)).toEqual({bar: 2, beat: 1, tick: 239});
+    expect(map.barsBeatsTicksAt(2.5)).toEqual({bar: 2, beat: 2, tick: 0});
+  });
+});
+
+describe('the Session\'s phase follows its tempo map (DEC-143)', () => {
+  it('reads how far through the beat and the bar the Session is from the downbeat and in the meter in force', async () => {
+    const session = new SessionTransport(() => 0, {driftCheckIntervalMs: 0});
+    // Bar 1 begins at 0.25 s, two beats a bar at 120; from 2.25 s (bar 3) the tempo is 60 and a bar has three beats.
+    const map = new TempoMap(createMusicalTempo({bpm: 120, beatsPerBar: 2}), {anchor: 0.25, changes: [{at: 2.25, bpm: 60, beatsPerBar: 3}]});
+    const control = new SessionControl({session, clock: new ManualMessageClock(0), musicalTime: createMusicalTimeSource(session, () => map.tempo, undefined, () => map)});
+    const at = async (position: number) => { await session.seek(position); const {beat, bar} = control.phase(); return [Math.round(beat * 1000) / 1000, Math.round(bar * 1000) / 1000]; };
+    // On the downbeat both begin; before it neither has.
+    expect(await at(0.25)).toEqual([0, 0]);
+    expect(await at(0.1)).toEqual([0, 0]);
+    // Half a beat into bar 1, then on its second beat.
+    expect(await at(0.5)).toEqual([0.5, 0.25]);
+    expect(await at(0.75)).toEqual([0, 0.5]);
+    // After the change a beat is a second and a bar three of them: 3.75 s is half-way through the second beat of bar 3.
+    expect(await at(2.25)).toEqual([0, 0]);
+    expect(await at(3.75)).toEqual([0.5, 0.5]);
+    control.dispose();
+    session.dispose();
   });
 });
 
@@ -110,5 +144,26 @@ describe('the Session follows a tempo map (DEC-143, APPS-A10)', () => {
     run(origin() + 2.2);
     // Quarters at 0 and 0.5 s at 120, then 1 and 2 s at 60.
     expect(heard).toEqual(['fx at 0@0', 'fx at 480@0.5', 'fx at 960@1', 'fx at 1440@2']);
+  });
+
+  it('holds a note in ticks through the change, and gives a note that begins on it its length', async () => {
+    const {runtime, run} = setup();
+    // 120 up to 1 s, then 60. A note from tick 480 for two quarters is held through the change; one begins on it.
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'held', contexts: [{id: 'root'}],
+      session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 4, beatUnit: 4, changes: [{at: 1, bpm: 60}]}},
+      modules: [{id: 's', contextId: 'root', plugin: {id: 'webmusic.sequencer', version: '1.0.0'}, config: {
+        sequence: createSequence({tracks: [{id: 'notes', kind: 'note', events: [
+          {time: 480, duration: 960, value: {pitch: 60}}, {time: 960, duration: 240, value: {pitch: 64}}, {time: 1440, duration: 240, value: {pitch: 67}},
+        ]}]}),
+      }}]}));
+    const heard: string[] = [];
+    let start: number | undefined;
+    const origin = () => start ??= runtime.session!.clock.timeAt(0);
+    (runtime.getModule('s')!.ports!().find(item => item.id === 'notes') as unknown as {subscribe(listener: (value: NoteEvent) => void): () => void})
+      .subscribe(event => heard.push(`${event.gate} ${event.pitch.midi}@${Math.round((event.time - origin()) * 1000) / 1000}`));
+    await runtime.session!.play();
+    run(origin() + 2.6);
+    // Quarters at 0.5 s at 120, then 1 and 2 s at 60: the held note ends at 2 s, and half a quarter at 60 is half a second.
+    expect(heard).toEqual(['on 60@0.5', 'on 64@1', 'off 64@1.5', 'off 60@2', 'on 67@2', 'off 67@2.5']);
   });
 });

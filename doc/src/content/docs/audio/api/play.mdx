@@ -209,7 +209,9 @@ DEC-077 adds named sample memory. `sharedBuffersFor(context)` returns the
 written since a module made the entry, which an app keeps in its document
 (DEC-146) — and `subscribe(name, listener)`; `claim` and
 `release` are what a `BufferModule` uses to own an entry, which goes with its
-last owner. I/O's `clipFromAudioBuffer(buffer)` copies one into an
+last owner, and `forget(name)` lets go of samples no module declares — a take
+whose document is no longer mounted — leaving a declared buffer to its
+module and returning whether it went. I/O's `clipFromAudioBuffer(buffer)` copies one into an
 `AudioClip` for a waveform view.
 
 Four Headless classes (from `@webmusic/audio/play/headless`, DEC-097) hold,

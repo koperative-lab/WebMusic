@@ -71,6 +71,21 @@ describe('shared buffers', () => {
     expect(store.edited('take')).toBe(true);
   });
 
+  it('forget a take no module declares, and leave a declared buffer to its module (DEC-146)', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext);
+    const owner = {};
+    store.claim('loop', owner, 'key', () => ({duration: 1}) as AudioBuffer);
+    store.set('loop', {duration: 3} as AudioBuffer);
+    store.set('take', {duration: 2} as AudioBuffer);
+    let told = 0;
+    store.subscribe('take', () => { told++; });
+    // A recording into a declared buffer stays while its module does; the take goes, and whoever shows it is told.
+    expect([store.forget('loop'), store.forget('take'), store.forget('none')]).toEqual([false, true, false]);
+    expect([store.names(), store.get('take'), store.edited('take'), told]).toEqual([['loop'], undefined, false, 1]);
+    store.release('loop', owner);
+    expect(store.names()).toEqual([]);
+  });
+
   it('loads a named buffer from its asset and shares it with a player', async () => {
     const {audio, runtime, printed, send} = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'b', contexts: [{id: 'root'}],

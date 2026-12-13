@@ -339,6 +339,28 @@ describe('Audio views', () => {
     expect(visualizer.dispose).toHaveBeenCalledOnce();
   });
 
+  it('says where the player is as it plays, not where it was when the view was drawn', () => {
+    mocks.renderWaveform.mockReturnValue({dispose: vi.fn()});
+    mocks.bindWaveform.mockReturnValue({unsubscribe: vi.fn()});
+    const heard = new Set<() => void>();
+    const player = {duration: 100, seconds: 0, seek: vi.fn((seconds: number) => { player.seconds = seconds; }),
+      on: vi.fn((event: string, listener: () => void) => { if (event === 'timeupdate') heard.add(listener); return () => { heard.delete(listener); }; })} as any;
+    const {container, unmount} = render(<WaveformView clip={clip('wave', 100)} player={player} />);
+    const surface = container.firstElementChild as HTMLDivElement;
+    const told = () => ['aria-valuenow', 'aria-valuemax', 'aria-valuetext'].map((name) => surface.getAttribute(name));
+    expect(told()).toEqual(['0', '100', '0:00 of 1:40']);
+    // The player moves on. The view is not drawn again, and its slider still says where the player is.
+    player.seconds = 90;
+    act(() => { for (const listener of [...heard]) listener(); });
+    expect(told()).toEqual(['90', '100', '1:30 of 1:40']);
+    // A seek from the keyboard is said at once.
+    fireEvent.keyDown(surface, {key: 'Home'});
+    expect(told()).toEqual(['0', '100', '0:00 of 1:40']);
+    expect(mocks.renderWaveform).toHaveBeenCalledOnce();
+    unmount();
+    expect(heard.size).toBe(0);
+  });
+
   it('follows the provided player inside a provider, and none with player={null}', () => {
     mocks.renderWaveform.mockReturnValue({dispose: vi.fn()});
     mocks.bindWaveform.mockReturnValue({unsubscribe: vi.fn()});

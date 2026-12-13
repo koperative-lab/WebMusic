@@ -135,6 +135,37 @@ describe('keys are lanes (DEC-143)', () => {
     keys.dispose();
     expect(notes.slice(-2)).toEqual(['on 48', 'off 48']);
   });
+
+  it('ends a lane when its key comes up, whatever is held with it and wherever the focus went, and when the window loses the keyboard', () => {
+    const target = new EventTarget();
+    const keys = new KeySource({clock: new ManualMessageClock(3), target, keys: ['KeyA', 'KeyS'], base: 48});
+    const notes: string[] = [];
+    keys.notes.subscribe(event => notes.push(`${event.gate} ${event.pitch.midi}`));
+    keys.activate?.();
+    const key = (type: string, init: KeyboardEventInit, field = false) => {
+      const event = new KeyboardEvent(type, init);
+      if (field) Object.defineProperty(event, 'target', {value: document.createElement('input')});
+      target.dispatchEvent(event);
+    };
+    // A shortcut does not press a lane, but a key that comes up with Control held still ends its note.
+    key('keydown', {code: 'KeyA', ctrlKey: true});
+    expect(notes).toEqual([]);
+    key('keydown', {code: 'KeyA'}); key('keyup', {code: 'KeyA', ctrlKey: true});
+    expect(notes).toEqual(['on 48', 'off 48']);
+    // Let go after the focus moved into a field.
+    key('keydown', {code: 'KeyS'}); key('keyup', {code: 'KeyS'}, true);
+    expect(notes.slice(2)).toEqual(['on 49', 'off 49']);
+    // Command coming up ends what is held: its keys send no key-up of their own on macOS.
+    key('keydown', {code: 'KeyA'}); key('keydown', {code: 'KeyS'}); key('keyup', {code: 'MetaLeft', key: 'Meta'});
+    expect(notes.slice(4)).toEqual(['on 48', 'on 49', 'off 48', 'off 49']);
+    // The window loses the keyboard with a key down.
+    key('keydown', {code: 'KeyA'});
+    window.dispatchEvent(new Event('blur'));
+    expect(notes.slice(8)).toEqual(['on 48', 'off 48']);
+    keys.dispose();
+    window.dispatchEvent(new Event('blur'));
+    expect(notes).toHaveLength(10);
+  });
 });
 
 describe('a latency check (DEC-143)', () => {

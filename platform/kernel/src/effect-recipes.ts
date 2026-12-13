@@ -99,7 +99,10 @@ export interface LimiterEffectOptions {
 export interface TremoloEffectOptions {
   /** Hz, default 5. */
   frequency?: number;
-  /** 0…1, default 0.5. */
+  /**
+   * How far the level falls at each trough, 0…1: 0 leaves the signal as it
+   * is, 1 takes it down to silence. Default 0.5, which halves it.
+   */
   depth?: number;
 }
 
@@ -311,7 +314,12 @@ export function limiterEffect(options: LimiterEffectOptions = {}): Effect {
   });
 }
 
-/** A tremolo: the level rises and falls at `frequency`. */
+/**
+ * A tremolo: the level falls and rises at `frequency`, between the signal as
+ * it is and `depth` of the way down to silence. The level never goes below
+ * zero, so the signal is never turned over, and the one `depth` parameter
+ * sets the whole fall: turning it moves nothing else.
+ */
 export function tremoloEffect(options: TremoloEffectOptions = {}): Effect {
   const depth = Math.max(0, Math.min(1, options.depth ?? 0.5));
   return recipe('Tremolo', {
@@ -319,15 +327,26 @@ export function tremoloEffect(options: TremoloEffectOptions = {}): Effect {
     depth: sweep('linear-gain', 0, 1, 0.01, depth),
   }, (context) => {
     const vca = context.createGain();
-    vca.gain.value = 1 - depth;
+    vca.gain.value = 1;
     const oscillator = context.createOscillator();
     oscillator.frequency.value = options.frequency ?? 5;
-    const modulation = context.createGain();
-    modulation.gain.value = depth;
-    const release = ownEdges([[oscillator, modulation], [modulation, vca.gain]]);
+    // The oscillator's swing, -1…1, moved to -1…0: the share of the depth taken off the level at each moment.
+    const fall = context.createWaveShaper();
+    fall.curve = tremoloCurve();
+    const amount = context.createGain();
+    amount.gain.value = depth;
+    const release = ownEdges([[oscillator, fall], [fall, amount], [amount, vca.gain]]);
     oscillator.start();
-    return {input: vca, output: vca, params: {rate: oscillator.frequency, depth: modulation.gain}, dispose: disposer(release, [oscillator])};
+    return {input: vca, output: vca, params: {rate: oscillator.frequency, depth: amount.gain}, dispose: disposer(release, [oscillator])};
   });
+}
+
+/** The line a tremolo's oscillator is read through: -1 at its trough, 0 at its crest, straight between. */
+function tremoloCurve() {
+  const curve = new Float32Array(new ArrayBuffer(2 * Float32Array.BYTES_PER_ELEMENT));
+  curve[0] = -1;
+  curve[1] = 0;
+  return curve;
 }
 
 /** A chorus: a short delay swept by a slow oscillator, mixed over the untouched signal. */

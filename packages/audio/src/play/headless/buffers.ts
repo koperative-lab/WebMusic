@@ -76,6 +76,19 @@ export class SharedBuffers {
     this.#notify(name);
   }
 
+  /**
+   * Let go of samples no module declares (DEC-146): a take that was recorded
+   * or written under `name` and belongs to nothing mounted now. A name a
+   * `BufferModule` still owns is left as it is. Returns whether it went.
+   */
+  forget(name: string): boolean {
+    const entry = this.#entries.get(name);
+    if (!entry || entry.owners.size) return false;
+    this.#entries.delete(name);
+    this.#notify(name);
+    return true;
+  }
+
   subscribe(name: string, listener: () => void): () => void {
     let set = this.#listeners.get(name);
     if (!set) { set = new Set(); this.#listeners.set(name, set); }

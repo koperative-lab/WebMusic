@@ -83,6 +83,7 @@ function ViewSurface({
   ariaLabel: string;
 }): ReactElement {
   const renderRef = React.useRef<HTMLDivElement | null>(null);
+  const surfaceRef = React.useRef<HTMLDivElement | null>(null);
   const drawRef = React.useRef(draw);
   drawRef.current = draw;
 
@@ -117,6 +118,21 @@ function ViewSurface({
   }, [...deps, player, followPlayhead, seekOnClick]);
 
   const seeks = Boolean(player && seekOnClick);
+  // A view that seeks is a slider, and a slider says where it is now. The view is not rendered again as the
+  // player moves, so its position is written on the element at each of the player's time updates.
+  const tellPosition = React.useCallback((): void => {
+    const surface = surfaceRef.current;
+    if (!surface || !player || !seekOnClick) return;
+    const position = positionOf(player);
+    surface.setAttribute('aria-valuemax', String(position.duration));
+    surface.setAttribute('aria-valuenow', String(position.seconds));
+    surface.setAttribute('aria-valuetext', position.text);
+  }, [player, seekOnClick]);
+  React.useEffect(() => {
+    if (!player || !seekOnClick) return;
+    tellPosition();
+    return player.on('timeupdate', tellPosition);
+  }, [player, seekOnClick, tellPosition]);
   const onKeyDown = React.useCallback((event: KeyboardEvent<HTMLDivElement>) => {
     if (!player || !seekOnClick) return;
     const step = Math.max(1, player.duration / 100);
@@ -128,23 +144,34 @@ function ViewSurface({
     if (seconds === undefined) return;
     event.preventDefault();
     player.seek(Math.max(0, Math.min(player.duration, seconds)));
-  }, [player, seekOnClick]);
+    tellPosition();
+  }, [player, seekOnClick, tellPosition]);
+  const position = seeks ? positionOf(player!) : undefined;
 
   return (
     <div
+      ref={surfaceRef}
       className={className}
       style={{...viewSurfaceStyle, ...style}}
       role={seeks ? 'slider' : 'img'}
       tabIndex={seeks ? 0 : undefined}
       aria-label={ariaLabel}
       aria-valuemin={seeks ? 0 : undefined}
-      aria-valuemax={seeks ? player!.duration : undefined}
-      aria-valuenow={seeks ? player!.seconds : undefined}
+      aria-valuemax={position?.duration}
+      aria-valuenow={position?.seconds}
+      aria-valuetext={position?.text}
       onKeyDown={onKeyDown}
     >
       <div ref={renderRef} style={{width: '100%', minWidth: 0}} />
     </div>
   );
+}
+
+/** Where a player is, as a slider says it: seconds within its duration, and the two as clock times. */
+function positionOf(player: ViewPlayerBinding): {seconds: number; duration: number; text: string} {
+  const duration = Number.isFinite(player.duration) ? Math.max(0, player.duration) : 0;
+  const seconds = Number.isFinite(player.seconds) ? Math.max(0, Math.min(duration, player.seconds)) : 0;
+  return {seconds, duration, text: `${formatClock(seconds)} of ${formatClock(duration)}`};
 }
 
 /** A clip's waveform, following and seeking a player. */

@@ -171,7 +171,9 @@ Importing the entry needs no DOM.
 Every binding may add `subscribe(notify)`, returning its unsubscribe function.
 Values without `float` are whole numbers: number boxes, sliders, dials and
 multisliders round what they send. `step` defaults to 1 for whole numbers and
-0.01 for a float number box.
+0.01 for a float number box. A number box sends what is typed into it, on
+Enter or when the field is left; text left as the box wrote it sends nothing,
+so looking at a value never rounds it to the digits shown.
 
 **Options**
 

@@ -137,7 +137,7 @@ export function Tempo() {
 
 ## Customize Individual Components
 
-`WaveformView`, `SpectrogramView` and `PitchView` draw a clip and follow a player. Inside a provider each defaults to the provided clip and player; outside one, pass `clip` (and a `player`, or none). `player={null}` follows none.
+`WaveformView`, `SpectrogramView` and `PitchView` draw a clip and follow a player. Inside a provider each defaults to the provided clip and player; outside one, pass `clip` (and a `player`, or none). `player={null}` follows none. A view that seeks is a `role="slider"` whose `aria-valuenow`, `aria-valuemax` and `aria-valuetext` (`0:12 of 3:40`) follow the player's time updates, without the view being drawn again; one that does not seek is a `role="img"`.
 
 ```tsx
 import type { AudioClip } from '@webmusic/audio';

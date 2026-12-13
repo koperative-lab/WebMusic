@@ -7,7 +7,7 @@ import {
   componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
   migrateBufferViews, projectManifest, isStyleSetting, withComponentSetting, SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins,
   decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource, controlKindOf, controlSize,
-  COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, keepComponentSessionPreloaded,
+  COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, keepComponentSessionPreloaded, componentWamSource,
 } from '../src/component';
 import {
   defineComponentElement, fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement,
@@ -68,6 +68,21 @@ describe('component export', () => {
     const stopped = {...project(), session: {positionSeconds: 212, rate: 1}};
     expect(componentModuleSource(stopped, {tag: 'arabesque-controls'})).toContain('"positionSeconds": 0');
     expect(componentPageSource(stopped, {tag: 'arabesque-controls'})).toContain('"positionSeconds": 0');
+  });
+
+  it('keeps what a project names inside the comment that names it: a line break in an ID or an address runs nothing', () => {
+    // A project file may come from anyone, and a string of it may hold what ends a `//` comment.
+    const hostile = {...project(), id: 'x\nglobalThis.INJECTED = 1; //',
+      assets: [{id: 'midi', uri: 'midi/Arabesque%20No.1.mid\rglobalThis.INJECTED = 2; //', mediaType: 'audio/midi'}],
+      modules: [...project().modules, {id: 'other', contextId: 'root', plugin: {id: 'someone.plugin\u2028globalThis.INJECTED = 3; //', version: '1.0.0'}, config: {}}]};
+    for (const source of [componentModuleSource(hostile, {tag: 'arabesque-controls'}), componentPageSource(hostile, {tag: 'arabesque-controls'}), componentWamSource(hostile)]) {
+      // The script before the project's own JSON is comments and one import: no line of it begins with what the project carried in.
+      const before = source.slice(Math.max(0, source.indexOf('<script')), source.indexOf('const project ='));
+      expect(before.split(/[\n\r\u2028\u2029]/).filter(line => line.trimStart().startsWith('globalThis'))).toEqual([]);
+      expect(before).toContain('//   midi/Arabesque%20No.1.mid\\u000dglobalThis.INJECTED = 2; //');
+      expect(before).toContain('//   someone.plugin\\u2028globalThis.INJECTED = 3; //');
+    }
+    expect(componentWamSource(hostile).split('\n')[0]).toBe('// x\\u000aglobalThis.INJECTED = 1; // — a WebMusic component as a Web Audio Module.');
   });
 });
 

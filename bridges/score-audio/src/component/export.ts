@@ -64,10 +64,23 @@ const json = (project: ModuleProject) => JSON.stringify({...project, session: {.
 /** JSON is valid JavaScript, but not inside a `<script>`: a `</script>` in a string would end it. */
 const scriptSafe = (text: string) => text.replace(/</g, '\\u003c').replace(/[\u2028\u2029]/g, character => character === '\u2028' ? '\\u2028' : '\\u2029');
 
+/**
+ * Text as it may stand in a `//` comment: on one line. A project file may come
+ * from anyone, and its ID, an asset's URI or a plugin's ID may hold a line
+ * break; written as it is, what follows the break would leave the comment and
+ * run as code. Each control character is written as its escape instead.
+ */
+const commentText = (text: string) => [...text].map(character => {
+  const code = character.codePointAt(0)!;
+  // The control characters, and the two separators JavaScript also ends a line at.
+  const breaks = code < 0x20 || code === 0x7f || code === 0x85 || code === 0x2028 || code === 0x2029;
+  return breaks ? `\\u${code.toString(16).padStart(4, '0')}` : character;
+}).join('');
+
 function resourceComment(resources: {assets: readonly string[]; plugins: readonly string[]}): string {
   const lines = [
-    ...(resources.assets.length ? ['// Assets it loads, relative to the page:', ...resources.assets.map(uri => `//   ${uri}`)] : []),
-    ...(resources.plugins.length ? ['// Plugins to supply through `extra` (they stay unresolved until you do):', ...resources.plugins.map(id => `//   ${id}`)] : []),
+    ...(resources.assets.length ? ['// Assets it loads, relative to the page:', ...resources.assets.map(uri => `//   ${commentText(uri)}`)] : []),
+    ...(resources.plugins.length ? ['// Plugins to supply through `extra` (they stay unresolved until you do):', ...resources.plugins.map(id => `//   ${commentText(id)}`)] : []),
   ];
   return lines.length ? `${lines.join('\n')}\n` : '';
 }
@@ -116,7 +129,7 @@ export function componentWamSource(input: unknown, options: ComponentWamExportOp
   const project = parseModuleProject(input);
   const {provided, ...naming} = options;
   const named = Object.fromEntries(Object.entries(naming).filter(([, value]) => value !== undefined));
-  return `// ${options.name ?? project.id} — a WebMusic component as a Web Audio Module.
+  return `// ${commentText(options.name ?? project.id)} — a WebMusic component as a Web Audio Module.
 // Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
 // @webmusic/bridge. A WAM host imports this module's default export.
 ${resourceComment(componentResources(project, provided))}import {createComponentWam} from '@webmusic/bridge/component/element';

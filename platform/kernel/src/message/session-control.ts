@@ -123,11 +123,15 @@ export class SessionControl extends GraphModule {
   position(): number { return this.#session?.position ?? this.musicalTime?.position() ?? 0; }
   /** How far through the current beat and bar the Session is, each from 0 to 1. */
   phase(): {readonly beat: number; readonly bar: number} {
-    const tempo = this.#musicalTempo();
-    const beat = 60 / tempo.bpm * 4 / tempo.beatUnit;
-    const position = Math.max(0, this.position());
-    const inBeat = position / beat;
-    const inBar = inBeat / tempo.beatsPerBar;
+    // Through the tempo map (DEC-143), as the bar and beat events are found: from its downbeat, in the meter in force.
+    const map = this.musicalTime?.map?.() ?? new TempoMap(this.#musicalTempo());
+    const position = this.position();
+    const meter = map.tempoAt(position);
+    const {bar} = map.barsBeatsTicksAt(position);
+    // Quarter notes into the bar under way; before the downbeat, none.
+    const into = Math.max(0, map.quarterAt(position) - map.quarterAt(map.secondsAt({bar, beat: 1, tick: 0})));
+    const inBeat = into * meter.beatUnit / 4;
+    const inBar = inBeat / meter.beatsPerBar;
     return Object.freeze({beat: inBeat - Math.floor(inBeat), bar: inBar - Math.floor(inBar)});
   }
 

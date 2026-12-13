@@ -167,7 +167,8 @@ export interface AppPage extends BoxNode {
    * The page's own style sheet (DEC-155): rules over its nodes — by class,
    * by `[data-node="ID"]` or by element — and keyframes, media and container
    * queries, kept inside the app ({@link pageStyleSheet}). It loads nothing
-   * ({@link pageCssProblem}); one that would is left out.
+   * and reaches nothing outside the app ({@link pageCssProblem}); one that
+   * would is left out.
    */
   readonly css?: string;
 }
@@ -197,10 +198,15 @@ const PROPERTIES = new Set([...LAYOUT_PROPERTIES, ...SIZE_PROPERTIES, ...PLACE_P
 const TOKEN = /^--wm-[a-z0-9-]+$/;
 /** What fetches, imports or runs: never in a value or a style sheet. */
 const FETCHES = /(?:url|image-set|image|cross-fade|element|paint|expression|src)\s*\(|@import|@namespace|javascript:/i;
-/** Nothing that ends the declaration or the rule, and nothing that fetches. */
-const UNSAFE = new RegExp(`[;{}<>]|${FETCHES.source}`, 'i');
+/**
+ * Nothing that ends the declaration or the rule, and nothing that fetches. A
+ * backslash is refused with the rest: an escape spells a function's name
+ * without writing it (`u\72l(`), which the check for one that fetches would
+ * not see.
+ */
+const UNSAFE = new RegExp(`[;{}<>\\\\]|${FETCHES.source}`, 'i');
 
-/** True for a property and value a node may carry: a listed property or a `--wm-` token, with a value that stays put and loads nothing. */
+/** True for a property and value a node may carry: a listed property or a `--wm-` token, with a value that stays put, holds no escape and loads nothing. */
 export function isNodeStyle(name: string, value: unknown): value is string {
   return (PROPERTIES.has(name) || TOKEN.test(name)) && typeof value === 'string' && value.trim() !== '' && value.length <= 256 && !UNSAFE.test(value);
 }
@@ -215,9 +221,34 @@ export function isImageSource(src: unknown): src is string {
 
 /** The longest style sheet a page holds. */
 export const PAGE_CSS_LIMIT = 32_768;
-/** The at-rules a page's style sheet may hold; the first three stand at the top of what is written, the rest inside the app. */
-const HOISTED = ['keyframes', '-webkit-keyframes', 'font-face', 'property'];
-const NESTED = ['media', 'supports', 'container', 'layer', 'scope'];
+/**
+ * The at-rules a page's style sheet may hold; the first three stand at the
+ * top of what is written, the rest inside the app. Keyframes and font faces
+ * cannot be nested, and the names they define are the document's: a page
+ * names its own, since one that a host also uses would replace the host's.
+ */
+const HOISTED = ['keyframes', '-webkit-keyframes', 'font-face'];
+const NESTED = ['media', 'supports', 'container'];
+/** At-rules that are refused because they are the whole document's, each with why. */
+const DOCUMENT_WIDE: Readonly<Record<string, string>> = {
+  property: 'it registers a custom property for the whole document, which changes what every var() of that name falls back to',
+  layer: 'the layers it names, and their order, are the whole document\'s',
+  scope: 'it names its own root, which may be anywhere in the document',
+};
+
+/** The selectors of a list, parted at the commas that stand outside brackets. */
+function selectorsOf(list: string): string[] {
+  const selectors: string[] = [];
+  let depth = 0, from = 0;
+  for (let index = 0; index < list.length; index++) {
+    const character = list[index]!;
+    if (character === '(' || character === '[') depth++;
+    else if (character === ')' || character === ']') depth--;
+    else if (character === ',' && depth === 0) { selectors.push(list.slice(from, index)); from = index + 1; }
+  }
+  selectors.push(list.slice(from));
+  return selectors.map(selector => selector.trim());
+}
 
 /**
  * What is wrong with a page's style sheet (DEC-155), or undefined when it
@@ -225,8 +256,16 @@ const NESTED = ['media', 'supports', 'container', 'layer', 'scope'];
  * `<` and no escape, which could hide what follows them; nothing in it fetches
  * or imports (`url()`, `image-set()`, `src()`, `@import` and the like), so a
  * font is one the device has, by `local()`; its strings and comments end and
- * its braces pair; and its at-rules are among keyframes, font faces,
- * properties, media, supports, container, layer and scope.
+ * its braces pair; its at-rules are among keyframes, font faces, media,
+ * supports and container; and it stays inside the app. The sheet is written
+ * nested in the app's root, so what would let a rule out of it is refused:
+ * the nesting selector `&`, which stands for that root wherever a selector
+ * puts it (`body:has(&)`, `& ~ *`); a selector that begins with `+` or `~`,
+ * which reaches the root's siblings; a declaration outside every rule, which
+ * would be the root's own; and `@property`, `@layer` and `@scope`, which act
+ * on the whole document. The names of its keyframes and font faces are still
+ * the document's, as CSS has them: a page names its own (`flower-rise`, not
+ * `fade`), since one a host also uses would replace the host's.
  */
 export function pageCssProblem(css: unknown): string | undefined {
   if (typeof css !== 'string') return 'A style sheet is text.';
@@ -235,31 +274,56 @@ export function pageCssProblem(css: unknown): string | undefined {
   const fetches = FETCHES.exec(css);
   if (fetches) return `A style sheet loads nothing: ${fetches[0].trim()} is not allowed.`;
   let depth = 0;
+  // The statement under way, since the last `{`, `}` or `;`, with its comments left out and its strings emptied.
+  let statement = '';
   for (let index = 0; index < css.length; index++) {
     const character = css[index]!;
     if (character === '/' && css[index + 1] === '*') {
       const end = css.indexOf('*/', index + 2);
       if (end < 0) return 'A comment in the style sheet does not end.';
       index = end + 1;
+      statement += ' ';
     } else if (character === '"' || character === "'") {
       const end = css.indexOf(character, index + 1);
       if (end < 0 || css.slice(index, end).includes('\n')) return 'A string in the style sheet does not end on its line.';
       index = end;
-    } else if (character === '{') depth++;
-    else if (character === '}' && --depth < 0) return 'A } in the style sheet closes nothing.';
-    else if (character === '@') {
-      const name = /^@([\w-]+)/.exec(css.slice(index))?.[1]?.toLowerCase() ?? '';
-      if (!HOISTED.includes(name) && !NESTED.includes(name)) return `A style sheet cannot hold @${name}.`;
+      statement += '""';
+    } else if (character === '{') {
+      const prelude = statement.trim();
+      // A rule's selectors; an at-rule's own words are checked where its `@` stands.
+      if (!prelude.startsWith('@') && selectorsOf(prelude).some(selector => /^[+~]/.test(selector))) {
+        return 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.';
+      }
+      depth++;
+      statement = '';
+    } else if (character === '}') {
+      if (--depth < 0) return 'A } in the style sheet closes nothing.';
+      statement = '';
+    } else if (character === ';') {
+      const text = statement.trim();
+      if (depth === 0 && text && !text.startsWith('@')) return 'A declaration in the style sheet stands inside a rule: outside every rule it would style the app itself.';
+      statement = '';
+    } else if (character === '&') {
+      return 'A style sheet holds no & nesting selector: it stands for the app itself, and a rule could leave the app through it.';
+    } else {
+      if (character === '@') {
+        const name = /^@([\w-]+)/.exec(css.slice(index))?.[1]?.toLowerCase() ?? '';
+        if (DOCUMENT_WIDE[name]) return `A style sheet cannot hold @${name}: ${DOCUMENT_WIDE[name]}.`;
+        if (!HOISTED.includes(name) && !NESTED.includes(name)) return `A style sheet cannot hold @${name}.`;
+      }
+      statement += character;
     }
   }
-  return depth === 0 ? undefined : 'A { in the style sheet is not closed.';
+  if (depth !== 0) return 'A { in the style sheet is not closed.';
+  // What is left after the last rule is a declaration without its `;`, or half a rule.
+  return statement.trim() ? 'The style sheet ends outside a rule: a declaration stands inside one.' : undefined;
 }
 
 /**
  * A page's style sheet as it is written into the page (DEC-155): its rules
  * nested inside the app's root, so they reach nothing outside it, and its
- * keyframes, font faces and properties, which cannot be nested, before them.
- * Empty for a page with none.
+ * keyframes and font faces, which cannot be nested, before them. Empty for a
+ * page with none.
  */
 export function pageStyleSheet(page: Pick<AppPage, 'css'>, scope = '[data-wm-app]'): string {
   const css = page.css;

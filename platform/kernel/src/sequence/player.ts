@@ -208,7 +208,10 @@ export class SequencePlayer {
     let recent: Mark | undefined;
     if (mark) {
       const when = time.timeAt(mark.position);
-      if (when === undefined || Math.abs(when - mark.when) > 1e-4 || mark.scale !== scale || mark.map !== curved) { recent = mark; this.#break(); }
+      // On a map with changes the tempo in force moves as the Session passes each one, and the events are placed by the
+      // map's quarters: only another map breaks the timeline there, so a note held through a change is held.
+      const retimed = curved ? mark.map !== curved : mark.map !== undefined || mark.scale !== scale;
+      if (when === undefined || Math.abs(when - mark.when) > 1e-4 || retimed) { recent = mark; this.#break(); }
     }
 
     let pass: number, cursor: number, inclusive: boolean, exact: number;

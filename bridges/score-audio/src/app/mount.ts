@@ -209,7 +209,9 @@ export interface AppHandle {
   /**
    * Play the app from a position in real time and give what it played (DEC-146):
    * its whole output — players, arrangements, a microphone as it was heard —
-   * as 16-bit WAV bytes. Rejects while another export is under way.
+   * as 16-bit WAV bytes. The file begins at the frame the app played at that
+   * position: each frame stands where it sounded, however late the browser
+   * hands it over. Rejects while another export is under way.
    */
   exportAudio(options?: AppExportOptions): Promise<ArrayBuffer>;
   destroy(): void;
@@ -385,20 +387,21 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const drawMotion = () => {
     for (const node of moving) {
       const element = elements.get(node.id)!;
-      let translate = [0, 0], scale: number | undefined, rotate: number | undefined;
+      let translate: [number, number] | undefined, scale: number | undefined, rotate: number | undefined;
       for (const motion of node.motion!) {
         const value = motionValue(motion);
         if (value === undefined) continue;
         if (motion.property === 'opacity') element.style.opacity = String(Math.min(1, Math.max(0, value)));
         else if (motion.property === 'scale') scale = value;
         else if (motion.property === 'rotate') rotate = value;
-        else if (motion.property === 'translate-x') translate = [value, translate[1]!];
-        else if (motion.property === 'translate-y') translate = [translate[0]!, value];
+        else if (motion.property === 'translate-x') translate = [value, translate?.[1] ?? 0];
+        else if (motion.property === 'translate-y') translate = [translate?.[0] ?? 0, value];
         else element.style.setProperty(motion.property, String(value));
       }
       if (scale !== undefined) element.style.scale = String(scale);
       if (rotate !== undefined) element.style.rotate = `${rotate}deg`;
-      if (translate[0] || translate[1]) element.style.translate = `${translate[0]}px ${translate[1]}px`;
+      // Written whenever a value moves it, at rest too: a node that comes back to 0 is put back.
+      if (translate) element.style.translate = `${translate[0]}px ${translate[1]}px`;
     }
   };
   const usesSession = (source: AppSource) => 'session' in source;
@@ -411,7 +414,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const fromAddress = () => {
     if (options.address === false || typeof location === 'undefined') return undefined;
     const match = /(?:^#|&)scene=([^&]+)/.exec(location.hash);
-    return match ? decodeURIComponent(match[1]!) : undefined;
+    // An address that does not read names no scene: the page starts on its first.
+    try { return match ? decodeURIComponent(match[1]!) : undefined; } catch { return undefined; }
   };
   let currentScene: string | undefined = scenes.find(scene => scene.name === (options.scene ?? fromAddress()))?.name ?? scenes[0]?.name;
   const showScene = () => {
@@ -473,12 +477,20 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const map = musical?.map?.();
     return nextGridLine(session.scheduling.segments(from, from + grid * 4 + 1), from, map && !map.simple ? (position: number) => map.nextLine(position, at) : grid)?.time;
   };
+  /** What was scheduled and has not run yet: each leaves as it runs, so the page holds only what it would still have to call off. */
+  const waiting = new Set<() => void>();
+  releases.push(() => { for (const cancel of [...waiting]) cancel(); waiting.clear(); });
   /** Do `work` when the audio clock reaches `time`, or now without one. */
   const when = (time: number | undefined, work: () => void) => {
     const context = audioContext();
     if (time === undefined || !context) { work(); return; }
-    const cancel = messageClockFor(context).schedule(time, () => { if (!destroyed) { try { work(); } catch (error) { report(error); } } });
-    releases.push(cancel);
+    const scheduled: {cancel?: () => void; ran: boolean} = {ran: false};
+    scheduled.cancel = messageClockFor(context).schedule(time, () => {
+      scheduled.ran = true;
+      if (scheduled.cancel) waiting.delete(scheduled.cancel);
+      if (!destroyed) { try { work(); } catch (error) { report(error); } }
+    });
+    if (!scheduled.ran) waiting.add(scheduled.cancel);
   };
   const act = (action: AppAction, time?: number): void => {
     try {
@@ -521,22 +533,32 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     element.setAttribute('role', 'button');
     element.tabIndex = 0;
     element.setAttribute('aria-label', nodeLabel(node));
-    const down = (event: PointerEvent) => { if (event.button === 0) press(id, gestureTime(event)); };
-    const up = (event: PointerEvent) => { if (event.button === 0) release(id, gestureTime(event)); };
-    const keyDown = (event: KeyboardEvent) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); press(id, gestureTime(event)); } };
-    const keyUp = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); release(id, gestureTime(event)); } };
+    // The pointers and the key that went down on the node and have not come up: each press has its release.
+    const pointers = new Set<number>();
+    let keyHeld = false;
+    const down = (event: PointerEvent) => { if (event.button === 0) { pointers.add(event.pointerId); press(id, gestureTime(event)); } };
+    const up = (event: PointerEvent) => { if (event.button === 0) { pointers.delete(event.pointerId); release(id, gestureTime(event)); } };
+    // A pointer let go off the node, or taken by the browser for a scroll, releases what it pressed.
+    const away = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(id, gestureTime(event)); };
+    const keyDown = (event: KeyboardEvent) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); keyHeld = true; press(id, gestureTime(event)); } };
+    const keyUp = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); keyHeld = false; release(id, gestureTime(event)); } };
+    // A node that loses the focus with its key down hears no key come up.
+    const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, gestureTime(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
-    element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp);
+    document.addEventListener('pointerup', away); document.addEventListener('pointercancel', away);
+    element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp); element.addEventListener('blur', blur);
     releases.push(() => {
       element.removeEventListener('pointerdown', down); element.removeEventListener('pointerup', up);
-      element.removeEventListener('keydown', keyDown); element.removeEventListener('keyup', keyUp);
+      document.removeEventListener('pointerup', away); document.removeEventListener('pointercancel', away);
+      element.removeEventListener('keydown', keyDown); element.removeEventListener('keyup', keyUp); element.removeEventListener('blur', blur);
       element.removeAttribute('role'); element.removeAttribute('tabindex');
     });
   }
   const keyed = interactions.filter(item => 'key' in item.on);
   if (keyed.length) {
     const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || isEditable(event.target) || (event.target instanceof HTMLElement && event.target.closest('[role="button"]'))) return;
+      // A key held with Command, Control or Alt is the browser's or the system's shortcut, not the page's.
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target) || (event.target instanceof HTMLElement && event.target.closest('[role="button"]'))) return;
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();
@@ -608,6 +630,11 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   return handle;
 }
 
+/** The frames an export's tap is handed at a time. */
+const EXPORT_BLOCK = 4096;
+/** How long an export waits, past its end, for the frames a tap still holds, in seconds. */
+const EXPORT_GRACE = 1;
+
 /** How long an export plays by default: to the end of the longest arrangement in seconds the project holds, or 30 s. */
 function exportLength(project: ModuleProject): number {
   let longest = 0;
@@ -638,6 +665,15 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
   let current!: MountedApp;
   let exporting = false;
   let destroyed = false;
+  // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
+  // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
+  let found = new Map<string, number>();
+  const takeStore = () => { const context = audio.peek(); return context ? sharedBuffersFor(context) : undefined; };
+  const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, store!.revision(item)])); };
+  const forgetTakes = () => {
+    const store = takeStore();
+    for (const item of store?.names() ?? []) if (store!.edited(item) && store!.revision(item) !== found.get(item)) store!.forget(item);
+  };
   const name = () => options.name ?? current.project.id ?? 'app';
   // Without a host's own handling, the page's document actions are the app's (DEC-146).
   const handleDocument = async (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => {
@@ -662,38 +698,85 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       const seconds = Math.max(0.05, choice.seconds ?? exportLength(current.component.runtime.exportProject()));
       const frames = Math.max(1, Math.round(seconds * context.sampleRate));
       const channels = [new Float32Array(frames), new Float32Array(frames)];
-      let start: number | undefined, written = 0;
-      // A tap on the app's output, its blocks placed by the time each was played.
-      const tap = context.createScriptProcessor(4096, 2, 2);
+      const rate = context.sampleRate;
+      let written = 0;
+      // A tap on the app's output. Its blocks follow one another without a gap, but a tap hands each over late, by
+      // how much is the browser's: so the tap also hears a mark that starts at a known time, on a channel of its
+      // own, and where the mark begins in what the tap heard says when each of its frames sounded.
+      const tap = context.createScriptProcessor(EXPORT_BLOCK, 3, 2);
       const silent = context.createGain();
       silent.gain.value = 0;
-      tap.onaudioprocess = event => {
-        if (start === undefined) return;
-        const at = Math.round((event.playbackTime - start) * context.sampleRate);
-        const block = event.inputBuffer;
-        for (let channel = 0; channel < 2; channel++) {
-          const data = block.getChannelData(Math.min(channel, block.numberOfChannels - 1));
-          for (let index = 0; index < block.length; index++) {
-            const frame = at + index;
-            if (frame >= 0 && frame < frames) channels[channel]![frame] = data[index]!;
-          }
+      // As the speakers hear it: an app that plays one channel is heard in both.
+      const stereo = context.createGain();
+      stereo.channelCount = 2;
+      stereo.channelCountMode = 'explicit';
+      stereo.channelInterpretation = 'speakers';
+      const split = context.createChannelSplitter(2);
+      const join = context.createChannelMerger(3);
+      const mark = context.createConstantSource();
+      const markAt = context.currentTime + 0.1;
+      /** Frames the tap has handed over, the frame among them where the mark begins, and the one the export begins at. */
+      let heard = 0, markFrame: number | undefined, origin: number | undefined;
+      let start: number | undefined, firstPlayback: number | undefined;
+      /** Blocks heard before it was known where the export begins among them. */
+      const held: {at: number; left: Float32Array; right: Float32Array}[] = [];
+      const keep = (at: number, left: Float32Array, right: Float32Array) => {
+        const from = at - origin!;
+        for (let index = Math.max(0, -from); index < left.length && from + index < frames; index++) {
+          channels[0]![from + index] = left[index]!;
+          channels[1]![from + index] = right[index]!;
         }
-        written = Math.max(written, Math.min(frames, at + block.length));
+        written = Math.max(written, Math.min(frames, from + left.length));
+      };
+      /** Once the mark was heard and the Session has started, the export's first frame is known: place what was held. */
+      const settle = (): void => {
+        if (origin !== undefined || start === undefined) return;
+        if (markFrame !== undefined) origin = markFrame + Math.round((start - markAt) * rate);
+        // No mark within a second of when it was due: a tap that cannot carry one. Its blocks are then placed by
+        // when it says they play, two blocks after they sounded, as the browsers that say so hand them over.
+        else if (firstPlayback !== undefined && heard > Math.round((markAt - firstPlayback + 1) * rate) + 2 * EXPORT_BLOCK) {
+          origin = Math.round((start - firstPlayback) * rate) + 2 * EXPORT_BLOCK;
+        }
+        if (origin === undefined) return;
+        for (const block of held.splice(0)) keep(block.at, block.left, block.right);
+      };
+      tap.onaudioprocess = event => {
+        const block = event.inputBuffer;
+        firstPlayback ??= event.playbackTime;
+        const left = block.getChannelData(0), right = block.getChannelData(Math.min(1, block.numberOfChannels - 1));
+        if (markFrame === undefined && block.numberOfChannels > 2) {
+          const sign = block.getChannelData(2);
+          for (let index = 0; index < sign.length; index++) if (sign[index]! > 0.5) { markFrame = heard + index; break; }
+        }
+        const at = heard;
+        heard += block.length;
+        settle();
+        if (origin !== undefined) keep(at, left, right);
+        // The tap's buffers are its own to use again: what is held is a copy.
+        else held.push({at, left: left.slice(), right: right.slice()});
       };
       const node = destination();
-      node.connect(tap);
+      node.connect(stereo);
+      stereo.connect(split);
+      split.connect(join, 0, 0);
+      split.connect(join, 1, 1);
+      mark.connect(join, 0, 2);
+      join.connect(tap);
       tap.connect(silent).connect(context.destination);
+      mark.start(markAt);
       try {
         await session.pause();
         await session.seek(from);
         await session.play();
         start = session.clock.timeAt(from);
         if (!Number.isFinite(start)) start = context.currentTime;
+        settle();
         await new Promise<void>(resolve => {
           const check = () => {
             const done = context.currentTime - start!;
             choice.onProgress?.(Math.min(seconds, Math.max(0, done)));
-            if (destroyed || choice.signal?.aborted || done >= seconds + 0.1) resolve();
+            // Done once every frame has been handed over; a tap that stopped handing them over is not waited for.
+            if (destroyed || choice.signal?.aborted || (written >= frames && done >= seconds) || done >= seconds + EXPORT_GRACE) resolve();
             else setTimeout(check, 100);
           };
           check();
@@ -701,7 +784,10 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
         await session.pause();
       } finally {
         tap.onaudioprocess = null;
-        try { node.disconnect(tap); } catch { /* Already apart. */ }
+        try { mark.stop(); } catch { /* Never started. */ }
+        for (const [source, target] of [[node, stereo], [stereo, split], [split, join], [mark, join], [join, tap]] as const) {
+          try { source.disconnect(target); } catch { /* Already apart. */ }
+        }
         tap.disconnect();
         silent.disconnect();
       }
@@ -740,6 +826,10 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       // Read before anything is let go: a document that does not read leaves the app as it was.
       parseAppPage((project as {layout?: {page?: unknown}}).layout?.page ?? {id: 'page', type: 'box', children: []});
       current.destroy();
+      // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
+      // saved with, the document that takes its place.
+      forgetTakes();
+      markTakes();
       current = mountPage(host, project, settings, outer);
       await current.ready;
       if (!document?.takes.length) return;
@@ -761,6 +851,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       if (!lent) audio.dispose();
     },
   };
+  markTakes();
   current = mountPage(host, input, settings, outer);
   return outer;
 }

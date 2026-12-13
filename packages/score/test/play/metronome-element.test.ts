@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type MusicalTimeSource} from '@webmusic/kernel/module';
-import type {MusicalTempo} from '@webmusic/kernel/transport';
+import {TempoMap, createMusicalTempo, type MusicalTempo} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
 import {hiddenDividers, readsItsOwnSetting} from '../../../../test-support/style-contract';
@@ -150,6 +150,39 @@ describe('<score-metronome> in a Session (DEC-108)', () => {
     // The Session's beat 1 falls at position 1, which is 50 ms from now.
     expect(clicks().map((click) => click.time)).toEqual([100.05]);
     expect(clicks()[0]!.frequency).toBe(880);
+  });
+
+  it('counts the beats of a tempo with changes through its map: each beat sounds, is shown and is told in its bar (DEC-143)', () => {
+    // 60 bpm in 4/4, twice as fast from the third bar: a map with a change, whose beats are its own lines.
+    const map = new TempoMap(createMusicalTempo({bpm: 60}), {changes: [{at: 8, bpm: 120}]});
+    const state = {position: 0};
+    const source: MusicalTimeSource = {
+      tempo: () => map.tempoAt(state.position),
+      playing: () => true,
+      position: () => state.position,
+      barsBeatsTicks: () => map.barsBeatsTicksAt(state.position),
+      timeAt: (position) => 100 + position,
+      subscribe: () => () => {},
+      map: () => map,
+    };
+    audio.currentTime = 100;
+    const element = mount(source);
+    const beats: ScoreMetronomeBeatDetail[] = [];
+    element.addEventListener('webscore:beat', (event) => beats.push((event as CustomEvent<ScoreMetronomeBeatDetail>).detail));
+    element.start();
+    const shown: number[] = [];
+    for (let step = 0; step <= 236; step += 1) {
+      state.position = step * 0.025;
+      audio.currentTime = 100 + state.position;
+      ticks.fire();
+      const current = stepsOf(element).findIndex((cell) => cell.hasAttribute('data-current'));
+      if (current !== shown[shown.length - 1]) shown.push(current);
+    }
+    // Five beats and a little more: the four of bar 1 and the first two of bar 2, each told once.
+    expect(beats.map((beat) => [beat.bar, beat.beat])).toEqual([[1, 1], [1, 2], [1, 3], [1, 4], [2, 1], [2, 2]]);
+    expect(shown).toEqual([0, 1, 2, 3, 0, 1]);
+    // The first of each bar is the accent, and no other.
+    expect(clicks().slice(0, 6).map((click) => click.frequency)).toEqual([1760, 880, 880, 880, 1760, 880]);
   });
 
   it('makes a tempo typed or tapped into it the Session\'s', () => {

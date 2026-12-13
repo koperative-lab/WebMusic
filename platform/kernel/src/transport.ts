@@ -673,12 +673,13 @@ export class TempoMap {
   barsBeatsTicksAt(seconds: number): BarsBeatsTicks {
     const quarter = Math.max(0, this.quarterAt(seconds));
     const meter = this.#meterAt(quarter);
-    const into = quarter - meter.quarter;
-    const bars = Math.floor(into / barQuarters(meter) + EPSILON);
-    const inBar = Math.max(0, into - bars * barQuarters(meter));
-    const beat = Math.floor(inBar / beatQuarters(meter) + EPSILON);
-    const tick = Math.max(0, Math.round((inBar - beat * beatQuarters(meter)) * TICKS_PER_QUARTER));
-    return {bar: meter.bar + bars, beat: beat + 1, tick};
+    // Whole ticks first, as `barsBeatsTicksAt` counts them, so a tick is never a whole beat: the bar and the beat carry.
+    const ticks = Math.max(0, Math.floor((quarter - meter.quarter) * TICKS_PER_QUARTER + 1e-6));
+    const barTicks = barQuarters(meter) * TICKS_PER_QUARTER, beatTicks = beatQuarters(meter) * TICKS_PER_QUARTER;
+    const bars = Math.floor(ticks / barTicks);
+    const inBar = ticks - bars * barTicks;
+    const beat = Math.floor(inBar / beatTicks);
+    return {bar: meter.bar + bars, beat: beat + 1, tick: inBar - beat * beatTicks};
   }
 
   /** The Session position of bars, beats and ticks. */

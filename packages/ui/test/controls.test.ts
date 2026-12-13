@@ -73,6 +73,25 @@ describe('single-value controls', () => {
     expect(formatControlNumber(2, true)).toBe('2.0');
   });
 
+  it('number box sends nothing when nothing was typed: a click and a blur, or Enter, leave the value as it is', () => {
+    // The field shows fewer digits than the value has: its own text sent back would round the value, here to zero.
+    const state = store({value: 0.0004, min: 0, max: 1, float: true});
+    const sent: number[] = [];
+    const handle = mountNumber(host(), {snapshot: () => state.get(), setValue: (value: number) => { sent.push(value); state.set({...state.get(), value}); }, subscribe: state.subscribe});
+    const field = handle.element.querySelector('input')!;
+    expect(field.value).toBe('0.0');
+    // A click without a drag starts typing; leaving the field then says nothing new.
+    field.dispatchEvent(new MouseEvent('pointerdown', {button: 0, clientY: 10, bubbles: true}));
+    field.dispatchEvent(new MouseEvent('pointerup', {button: 0, clientY: 10, bubbles: true}));
+    field.dispatchEvent(new FocusEvent('blur'));
+    key(field, 'Enter');
+    expect([sent, state.get().value, field.value]).toEqual([[], 0.0004, '0.0']);
+    // What is typed is sent, as before.
+    field.value = '0.25';
+    key(field, 'Enter');
+    expect(sent).toEqual([0.25]);
+  });
+
   it('slider and dial map their 0…1 control onto the value range and speak the value', () => {
     const state = store({value: 64, min: 0, max: 127});
     const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};

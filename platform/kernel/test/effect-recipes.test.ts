@@ -70,6 +70,30 @@ describe('the effects both families insert (DEC-158)', () => {
     tremolo.dispose!();
   });
 
+  it('takes a tremolo\'s level down by its depth and no further: never under zero, whatever the depth', () => {
+    /** The lowest and highest gain a built tremolo reaches, read off its graph. */
+    const reach = (depth: number | undefined, turnedTo?: number): number[] => {
+      const context = new FakeAudioContext();
+      const nodes = tremoloEffect(depth === undefined ? {} : {depth}).createAudioNodes(context.native);
+      if (turnedTo !== undefined) nodes.params!.depth!.value = turnedTo;
+      const level = (nodes.input as unknown as FakeAudioNode).gain;
+      // What swings the level: the gain whose parameter is `depth`, fed by the oscillator through a curve, or as it is.
+      const amount = context.nodes.find((node) => node.gain === (nodes.params!.depth as unknown))!;
+      expect([...amount.connections]).toEqual([level]);
+      const curve = context.nodes.find((node) => node.curve)?.curve as Float32Array | undefined;
+      const [trough, crest] = curve ? [curve[0]!, curve[curve.length - 1]!] : [-1, 1];
+      nodes.dispose!();
+      return [level.value + amount.gain.value * trough, level.value + amount.gain.value * crest].map((value) => Math.round(value * 1000) / 1000);
+    };
+    expect(reach(undefined)).toEqual([0.5, 1]);
+    expect(reach(0.25)).toEqual([0.75, 1]);
+    // At its deepest the level reaches silence and comes back: it is never turned over.
+    expect(reach(1)).toEqual([0, 1]);
+    // The parameter a panel turns is the whole depth: turned from 0.5 to 1, the level still tops at 1.
+    expect(reach(0.5, 1)).toEqual([0, 1]);
+    expect(reach(0.5, 0)).toEqual([1, 1]);
+  });
+
   it('builds a delay, a filter and a gain with the values given, and a crusher with its curve', () => {
     const context = new FakeAudioContext();
     const delay = delayEffect({delaySeconds: 0.5, feedback: 0.2, wet: 0.4, dry: 0.9}).createAudioNodes(context.native);

@@ -255,6 +255,7 @@ function parsePartNotes(
     const measureNumber = measureDiagnosticNumber(measure, measureIndex + 1);
     const masterMeasure = masterGrid[measureIndex];
     const measureStartQuarters = masterMeasure?.onsetQuarters ?? unmatchedMeasureStart;
+    guitar.measure(measureStartQuarters);
     const measureQuarters = walkMusicXmlMeasure(measure, state, (event) => {
       if (event.kind === 'attributes') {
         for (const node of childList(event.node, 'clef')) {
@@ -684,19 +685,33 @@ function parseDirections(node: OrderedXmlNode, onsetQuarters: Rational, unsuppor
 const PALM_MUTE = /^\s*(p\.?\s*m\.?|palm[\s-]*mut(e|ing))[\s.-]*$/i;
 const LET_RING = /^\s*let[\s-]*ring[\s.-]*$/i;
 type MutableTechnique = {-readonly [Key in keyof GuitarTechnique]: GuitarTechnique[Key]};
+/** A P.M. or let ring line: where it starts and, once it has stopped, where; a note struck at its stop is past it. */
+interface MusicXmlGuitarSpan { readonly kind: 'palmMute' | 'letRing'; readonly staff?: number; readonly from: Rational; to?: Rational }
 
 /**
  * What MusicXML says of how a guitarist plays each note (DEC-130): its
  * `<technical>` marks, slides, vibrato lines, and P.M. or let ring written as
  * words, alone or with a dashed line over the notes they hold for.
+ *
+ * A bar is written one voice after another, so the order of the file is not
+ * the order of time: a P.M. or let ring holds for the notes struck while it
+ * lasts, in whichever voice of its staff and wherever the file writes them.
  */
 class MusicXmlGuitarState {
   /** Wavy lines open in each source voice, by number. */
   private readonly vibrato = new Map<string, Set<number>>();
-  /** P.M. and let ring lines open, by dashes number. */
-  private readonly spans = new Map<number, {kind: 'palmMute' | 'letRing'; staff?: number}>();
+  /** P.M. and let ring lines not yet stopped, by dashes number. */
+  private readonly open = new Map<number, MusicXmlGuitarSpan>();
+  /** Every line a note still to be read may be struck under: from where it starts to where it stops, or still open. */
+  private spans: MusicXmlGuitarSpan[] = [];
   /** P.M. and let ring written without a line: they hold for the notes struck where they stand. */
   private points: {kind: 'palmMute' | 'letRing'; staff?: number; at: Rational}[] = [];
+
+  /** A bar begins at `start`: what ended before it holds for no note still to be read. */
+  measure(start: Rational): void {
+    this.spans = this.spans.filter((span) => span.to === undefined || span.to.gt(start));
+    this.points = this.points.filter((point) => !point.at.lt(start));
+  }
 
   /** Read a direction's P.M. or let ring; true when its dashes belong to one. */
   direction(node: OrderedXmlNode, onset: Rational): boolean {
@@ -717,9 +732,16 @@ class MusicXmlGuitarState {
     }
     let handled = false;
     for (const dash of dashes) {
-      if (dash.type === 'start' && kinds.length) { this.spans.set(dash.number, {kind: kinds[0]!, staff}); handled = true; }
-      else if (dash.type === 'stop' && this.spans.has(dash.number)) { this.spans.delete(dash.number); handled = true; }
-      else if (dash.type === 'continue' && this.spans.has(dash.number)) handled = true;
+      const line = this.open.get(dash.number);
+      if (dash.type === 'start' && kinds.length) {
+        // A line started again under its number ends the one before it.
+        if (line) line.to = onset;
+        const span: MusicXmlGuitarSpan = {kind: kinds[0]!, staff, from: onset};
+        this.open.set(dash.number, span);
+        this.spans.push(span);
+        handled = true;
+      } else if (dash.type === 'stop' && line) { line.to = onset; this.open.delete(dash.number); handled = true; }
+      else if (dash.type === 'continue' && line) handled = true;
     }
     if (kinds.length && !dashes.some((dash) => dash.type === 'start')) for (const kind of kinds) this.points.push({kind, staff, at: onset});
     return handled;
@@ -764,8 +786,10 @@ class MusicXmlGuitarState {
       else if (attrs.type === 'stop') open?.delete(number);
     }
     const holds = (each: {staff?: number}) => each.staff === undefined || staff === undefined || each.staff === staff;
-    for (const span of this.spans.values()) if (holds(span)) technique[span.kind] = true;
-    this.points = this.points.filter((point) => !point.at.lt(onset));
+    // By when the note is struck, not by where the file writes it: from the line's start up to its stop.
+    for (const span of this.spans) {
+      if (holds(span) && !onset.lt(span.from) && (span.to === undefined || onset.lt(span.to))) technique[span.kind] = true;
+    }
     for (const point of this.points) if (point.at.eq(onset) && holds(point)) technique[point.kind] = true;
     return Object.keys(technique).length ? technique : undefined;
   }

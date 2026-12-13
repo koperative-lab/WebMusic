@@ -40,12 +40,13 @@ export function scoreTempoMap(score: Score): TempoMap {
  * at the first downbeat — the first beat when it found none — so the
  * Session's beats fall on the recording's. Beats that drift from a steady
  * tempo by more than `tolerance` (a fraction of a beat) start a change at
- * that beat.
+ * that beat; the beat that crosses the downbeat sets the tempo the map
+ * begins with.
  */
 export function tempoFromBeats(result: {readonly bpm: number; readonly beats: readonly number[]; readonly downbeats?: readonly number[]}, options: {beatsPerBar?: number; tolerance?: number} = {}): TempoMap {
   const beats = [...result.beats].filter(Number.isFinite).sort((a, b) => a - b);
   const anchor = result.downbeats?.[0] ?? beats[0] ?? 0;
-  const tempo = createMusicalTempo({bpm: result.bpm > 0 ? result.bpm : 120, beatsPerBar: options.beatsPerBar ?? 4, beatUnit: 4});
+  let tempo = createMusicalTempo({bpm: result.bpm > 0 ? result.bpm : 120, beatsPerBar: options.beatsPerBar ?? 4, beatUnit: 4});
   const changes: TempoChange[] = [];
   const tolerance = options.tolerance ?? 0.1;
   let bpm = tempo.bpm;
@@ -53,11 +54,14 @@ export function tempoFromBeats(result: {readonly bpm: number; readonly beats: re
     if (beats[index]! <= anchor) continue;
     const local = 60 / (beats[index]! - beats[index - 1]!);
     if (Number.isFinite(local) && Math.abs(local - bpm) / bpm > tolerance && local >= 20 && local <= 300) {
-      changes.push({at: beats[index - 1]!, bpm: Math.round(local * 10) / 10});
+      const rounded = Math.round(local * 10) / 10;
+      // The beat that crosses the downbeat sets the tempo the map begins with: a change cannot stand on the downbeat itself.
+      if (beats[index - 1]! <= anchor) tempo = createMusicalTempo({...tempo, bpm: rounded});
+      else changes.push({at: beats[index - 1]!, bpm: rounded});
       bpm = local;
     }
   }
-  return new TempoMap(tempo, {anchor, changes: changes.filter(change => change.at > anchor)});
+  return new TempoMap(tempo, {anchor, changes});
 }
 
 /**

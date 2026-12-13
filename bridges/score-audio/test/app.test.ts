@@ -3,8 +3,8 @@
 // keys, interactions that act in order, nodes shown while a value holds,
 // scenes, the page's schema read from untrusted data, and an exported page
 // adopted by its own script.
-import {afterEach, describe, expect, it} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
 import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
 import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
@@ -115,6 +115,56 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     history.replaceState(null, '', '#scene=play');
     const second = await mount(app(scenes));
     expect(second.handle.scene).toBe('play');
+    // An address that does not read names none: the page starts on its first scene.
+    history.replaceState(null, '', '#scene=%E0%A4%A');
+    const third = await mount(app(scenes));
+    expect(third.handle.scene).toBe('title');
+  });
+
+  it('gives every press its release, off the node and when the browser takes the pointer or the focus, and leaves a shortcut to the browser', async () => {
+    const pad = {id: 'page', type: 'box', version: 2, children: [{id: 'pad', type: 'box', label: 'Pad', children: [{id: 'pad-text', type: 'text', as: 'p', text: 'Hold'}]}],
+      interactions: [
+        {id: 'down', on: {press: 'pad'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]},
+        {id: 'up', on: {release: 'pad'}, do: [{step: {module: 'score', param: 'score'}, by: -1}]},
+        {id: 'key', on: {key: 'KeyR'}, do: [{set: {module: 'score', param: 'score'}, to: 9}]},
+      ]};
+    const {host, handle} = await mount(app(pad));
+    const node = host.querySelector<HTMLElement>('[data-node="pad"]')!;
+    const held = () => handle.read({value: {module: 'score', param: 'score'}});
+    const pointer = (target: EventTarget, type: string, pointerId: number) => target.dispatchEvent(new PointerEvent(type, {button: 0, pointerId, bubbles: true}));
+    // Let go off the node: the release still runs, once.
+    pointer(node, 'pointerdown', 3);
+    expect(held()).toBe(1);
+    pointer(document.body, 'pointerup', 3);
+    expect(held()).toBe(0);
+    pointer(document.body, 'pointerup', 3);
+    expect(held()).toBe(0);
+    // Let go on the node: once, though the event reaches the document too.
+    pointer(node, 'pointerdown', 3); pointer(node, 'pointerup', 3);
+    expect(held()).toBe(0);
+    // The browser takes the pointer for a scroll.
+    pointer(node, 'pointerdown', 4); pointer(node, 'pointercancel', 4);
+    expect(held()).toBe(0);
+    // Another pointer coming up elsewhere releases nothing.
+    pointer(node, 'pointerdown', 5); pointer(document.body, 'pointerup', 6);
+    expect(held()).toBe(1);
+    pointer(document.body, 'pointerup', 5);
+    // The focus leaves with the key down.
+    node.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    expect(held()).toBe(1);
+    node.dispatchEvent(new FocusEvent('blur'));
+    expect(held()).toBe(0);
+    node.dispatchEvent(new FocusEvent('blur'));
+    expect(held()).toBe(0);
+    // A key held with Command, Control or Alt is the browser's: the page does nothing and cancels nothing.
+    for (const modifier of [{metaKey: true}, {ctrlKey: true}, {altKey: true}]) {
+      const shortcut = new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true, cancelable: true, ...modifier});
+      document.dispatchEvent(shortcut);
+      expect([held(), shortcut.defaultPrevented]).toEqual([0, false]);
+    }
+    const plain = new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true, cancelable: true});
+    document.dispatchEvent(plain);
+    expect([held(), plain.defaultPrevented]).toEqual([9, true]);
   });
 });
 
@@ -143,6 +193,20 @@ describe('scenes, layout and motion (DEC-142, APPS-A6)', () => {
     expect(picture.style.scale).toBe('1.5');
     // The markup an export writes names the asset, and gives it no address of its own.
     expect(appPageMarkup(parseAppPage(layout))).toContain('<img alt="Pulse" data-asset="pic" data-node="pulse"');
+  });
+
+  it('puts a node a value moved back where it was when the value comes back to its start', async () => {
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'slide', type: 'text', as: 'p', text: 'Slide', motion: [{property: 'translate-x', from: {value: {module: 'score', param: 'score'}}, range: [0, 10], to: [0, 100]}]},
+      {id: 'still', type: 'text', as: 'p', text: 'Still', motion: [{property: 'opacity', from: {value: {module: 'score', param: 'score'}}, range: [0, 10], to: [1, 0]}]},
+    ]}));
+    const slide = host.querySelector<HTMLElement>('[data-node="slide"]')!;
+    handle.act({set: {module: 'score', param: 'score'}, to: 5});
+    expect(slide.style.translate).toBe('50px 0px');
+    handle.act({set: {module: 'score', param: 'score'}, to: 0});
+    expect(slide.style.translate).toBe('0px 0px');
+    // A node no value moves is given no translation.
+    expect(host.querySelector<HTMLElement>('[data-node="still"]')!.style.translate).toBe('');
   });
 });
 
@@ -177,6 +241,31 @@ describe('a page laid out and styled as a web page (DEC-155)', () => {
     ] as const) expect(pageCssProblem(bad)).toMatch(problem);
     expect(pageCssProblem(css)).toBeUndefined();
     expect(parseAppPage({id: 'page', type: 'box', css: '.a { background: url(x.png) }', children: []}).css).toBeUndefined();
+    // An escape that spells a function is left out of a node's style as the function is.
+    expect(parseAppPage({id: 'page', type: 'box', style: {background: 'u\\72l(https://x.test/a.png)', color: 'red'}, children: []}).style).toEqual({color: 'red'});
+  });
+
+  it('keeps a style sheet inside the app: no rule of it can name the app itself, its siblings or what holds it', () => {
+    // The sheet is nested in the app's root, and each of these would take a rule out of it.
+    for (const [bad, problem] of [
+      ['& ~ * { display: none }', /&/], ['html:has(&) body > * { display: none }', /&/], ['div:not(&) { display: none }', /&/], ['.a { &:hover { color: red } }', /&/],
+      ['~ * { display: none }', /begin with/], ['.a, + .b { color: red }', /begin with/], ['@media (min-width: 1px) { /* out */ ~ * { color: red } }', /begin with/],
+      ['@scope (html) { body { display: none } }', /@scope/],
+      // What acts on the whole document: a registered property replaces every fallback of that name, a layer takes a place in the host's order.
+      ['@property --wm-foreground { syntax: "*"; inherits: true; initial-value: red; }', /@property/], ['.a { color: red } @property --x { syntax: "*"; inherits: false }', /@property/],
+      ['@layer base, top;', /@layer/], ['@layer base { .a { color: red } }', /@layer/], ['@media (min-width: 1px) { @layer top { .a { color: red } } }', /@layer/],
+      ['position: fixed; inset: 0; z-index: 99999;', /inside a rule/], ['.a { color: red } z-index: 9', /ends outside a rule/],
+    ] as const) {
+      expect(pageCssProblem(bad)).toMatch(problem);
+      expect(pageStyleSheet({css: bad})).toBe('');
+      expect(parseAppPage({id: 'page', type: 'box', css: bad, children: []}).css).toBeUndefined();
+    }
+    // What stays inside is a page's to write: siblings and parents of its own nodes, an ampersand in a string, a list of layers.
+    for (const good of [
+      '.a ~ .b { color: red }', '.a:has(+ .b) > .c { color: red }', '[class~="a"] { color: red }', '[data-node="x"]::after { content: "a & b; ~ c {" }',
+      '.a { color: red };', '> .a { color: red }', '@keyframes flower-rise { from { opacity: 0 } }\n.a { animation: flower-rise 1s }',
+      '@font-face { font-family: Flower Hand; src: local("Chalkboard SE"); }', '@supports (display: grid) { @container (min-width: 20em) { .a { display: grid } } }',
+    ]) expect(pageCssProblem(good)).toBeUndefined();
   });
 
   it('writes classes and its style sheet into the page, and a filled place stretches a component\'s face, its boxes in proportion', async () => {
@@ -242,6 +331,36 @@ describe('time for interaction on a page (DEC-143)', () => {
     const page = parseAppPage({id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'i', on: {key: 'Space'}, do: [{session: 'play', at: 'bar'}, {session: 'stop', at: '1.1.0'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]}]});
     expect(page.interactions![0]!.do).toEqual([{session: 'play', at: 'bar'}, {session: 'stop'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]);
   });
+
+  it('lets go of an action landed on the grid once it has run: taking the app away calls off only what still waits', async () => {
+    const context = new FakeAudioContext() as unknown as BaseAudioContext & {currentTime: number};
+    const clock = messageClockFor(context);
+    const schedule = clock.schedule.bind(clock);
+    // The cancel function of each action the page schedules, and of nothing a module schedules for itself.
+    const cancels: ReturnType<typeof vi.fn>[] = [];
+    let acting = false;
+    const spy = vi.spyOn(clock, 'schedule').mockImplementation((time, callback) => {
+      const cancel = schedule(time, callback);
+      if (!acting) return cancel;
+      const watched = vi.fn(cancel);
+      cancels.push(watched);
+      return watched;
+    });
+    try {
+      const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: []}), {component: {audio: new ModuleAudioEnvironment({context})}});
+      handle.act({session: 'play'});
+      await settled();
+      const onTheBeat = () => { acting = true; try { handle.act({session: 'play', at: 'beat'}); } finally { acting = false; } };
+      for (let count = 0; count < 3; count++) onTheBeat();
+      expect(cancels.length).toBe(3);
+      // The clock passes them: each runs, and the page forgets it.
+      context.currentTime += 4;
+      await new Promise(resolve => setTimeout(resolve, 60));
+      onTheBeat();
+      handle.destroy();
+      expect(cancels.map(cancel => cancel.mock.calls.length)).toEqual([0, 0, 0, 1]);
+    } finally { spy.mockRestore(); }
+  });
 });
 
 describe('a tempo that follows a score (DEC-143, APPS-A10)', () => {
@@ -269,6 +388,10 @@ describe('an analysis becomes a tempo and a chart (DEC-144)', () => {
     expect(steady.nextLine(1.0, 'beat')).toBeCloseTo(1.5);
     const slowing = tempoFromBeats({bpm: 120, beats: [0, 0.5, 1, 1.5, 2.25, 3]});
     expect(slowing.changes).toEqual([{at: 1.5, bpm: 80}]);
+    // Beats that are off the analysis's tempo from the downbeat on: the map begins at their tempo, so its beats are theirs.
+    const off = tempoFromBeats({bpm: 120, beats: [0.3, 0.9, 1.5, 2.1, 2.7], downbeats: [0.9]});
+    expect([off.tempo.bpm, off.anchor, off.changes]).toEqual([100, 0.9, []]);
+    expect(off.nextLine(1.0, 'beat')).toBeCloseTo(1.5);
     const chart = onsetsSequence([0.5, 1, 1.25, 2], {pitch: 60, lanes: 4});
     expect(chart.unit).toBe('seconds');
     expect(chart.tracks[0]!.events.map(event => [event.time, (event.value as {pitch: number}).pitch])).toEqual([[0.5, 60], [1, 61], [1.25, 62], [2, 63]]);

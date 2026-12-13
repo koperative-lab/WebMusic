@@ -96,31 +96,68 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: [{name: 'a b', wav: ''}]})).toThrow(/buffer name/);
   });
 
-  it('exports what the app played, from a position, as WAV bytes of its whole output', async () => {
+  it('leaves the takes of one document out of the next: a new one starts without them, and one opened holds only its own', async () => {
+    // A buffer that was in the context before the app is the host's, not a take of any document mounted here.
+    const context = new FakeAudioContext();
+    const buffer = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
+    const store = sharedBuffersFor(context.native);
+    store.set('host', buffer(0.1));
+    const {handle} = await mount({component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+    store.set('take', buffer(0.25));
+    const first = await handle.document();
+    expect(first.takes.map(item => item.name)).toEqual(['host', 'take']);
+    // Starting anew: the take recorded under the document before is gone, and is not saved with the new one.
+    await handle.load(app());
+    expect([store.names(), (await handle.document()).takes.map(item => item.name)]).toEqual([['host'], ['host']]);
+    // Another document's take, then the first opened again: only its own takes are there.
+    store.set('other', buffer(0.5));
+    await handle.load(first);
+    await settled();
+    expect(store.names()).toEqual(['host', 'take']);
+    expect(store.get('take')!.getChannelData(0)[100]).toBeCloseTo(0.25, 3);
+    expect((await handle.document()).takes.map(item => item.name)).toEqual(['host', 'take']);
+  });
+
+  it('exports what the app played, from a position, as WAV bytes of its whole output, each frame where it sounded', async () => {
     const {handle, context} = await mount();
     let tap: {onaudioprocess: ((event: unknown) => void) | null} | undefined;
-    (context as unknown as {createScriptProcessor: unknown}).createScriptProcessor = vi.fn(() => {
+    const browser = context as unknown as Record<string, unknown>;
+    browser.createScriptProcessor = vi.fn(() => {
       const node = context.createGain() as unknown as {onaudioprocess: ((event: unknown) => void) | null};
       node.onaudioprocess = null;
       tap = node;
       return node;
     });
+    browser.createChannelSplitter = vi.fn(() => context.createGain());
+    browser.createChannelMerger = vi.fn(() => context.createGain());
     const progress: number[] = [];
     const exported = handle.exportAudio({seconds: 0.1, onProgress: seconds => progress.push(seconds)});
     await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
-    const start = handle.component.runtime.session!.clock.timeAt(0);
-    // One block, played from the Session's start: the first 64 frames at half scale.
-    const block = new Float32Array(64).fill(0.5);
-    tap!.onaudioprocess!({playbackTime: start, inputBuffer: {length: 64, numberOfChannels: 1, getChannelData: () => block}});
     await expect(handle.exportAudio()).rejects.toThrow(/already under way/);
+    const rate = 48_000, size = 64;
+    const start = handle.component.runtime.session!.clock.timeAt(0);
+    // The mark the export gave its tap: a source that sounds from a time the export chose.
+    const markAt = context.createConstantSource.mock.results.map(result => result.value.start.mock.calls[0]?.[0] as number | undefined).find(time => time !== undefined)!;
+    expect(markAt).toBeGreaterThan(0);
+    // What a browser's tap hands over: blocks that follow one another from before the mark, each said to play two
+    // blocks after it sounded. The app sounds from the Session's start, a ramp that says which frame each sample is.
+    const heardFrom = Math.round(Math.min(start, markAt) * rate) - 2 * size;
+    const first = Math.round(start * rate), marked = Math.round(markAt * rate);
+    for (let at = heardFrom; at < first + 4800 + size; at += size) {
+      const app = Float32Array.from({length: size}, (_, index) => at + index >= first ? (at + index - first + 1) / 10_000 : 0);
+      const mark = Float32Array.from({length: size}, (_, index) => at + index >= marked ? 1 : 0);
+      tap!.onaudioprocess!({playbackTime: (at + 2 * size) / rate, inputBuffer: {length: size, numberOfChannels: 3, getChannelData: (channel: number) => channel === 2 ? mark : app}});
+    }
     context.currentTime = start + 0.3;
     const wav = parseWav(await exported);
-    expect(wav.sampleRate).toBe(48_000);
+    expect(wav.sampleRate).toBe(rate);
     expect(wav.channelData).toHaveLength(2);
     expect(wav.channelData[0]!.length).toBe(4800);
-    expect(wav.channelData[0]![10]).toBeCloseTo(0.5, 3);
-    expect(wav.channelData[1]![10]).toBeCloseTo(0.5, 3);
-    expect(wav.channelData[0]![100]).toBe(0);
+    // Each frame is where it sounded, whatever the tap said of when it plays: the first of the export is the first the app played.
+    for (const frame of [0, 1, 63, 64, 2000, 4799]) {
+      expect(wav.channelData[0]![frame], `frame ${frame}`).toBeCloseTo((frame + 1) / 10_000, 3);
+      expect(wav.channelData[1]![frame], `frame ${frame}`).toBeCloseTo((frame + 1) / 10_000, 3);
+    }
     expect(handle.component.runtime.session!.snapshot.paused).toBe(true);
     expect(progress.at(-1)).toBe(0.1);
   });

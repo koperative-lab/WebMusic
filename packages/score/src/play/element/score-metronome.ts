@@ -78,7 +78,8 @@ export interface ScoreMetronomeEventMap {
   'webscore:error': CustomEvent<Error>;
 }
 
-interface Scheduled { readonly index: number; readonly time: number; readonly source: OscillatorNode }
+/** One click scheduled ahead: which it is, when it sounds, and the beat of its bar (from 0) and the bar (from 1) it is. */
+interface Scheduled { readonly key: number; readonly time: number; readonly source: OscillatorNode; readonly beat: number; readonly bar: number }
 
 export class ScoreMetronomeElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
@@ -99,7 +100,11 @@ export class ScoreMetronomeElement extends WebMusicElement {
   /** The last beat clicked on a tempo map, as a Session position. */
   #lastLine?: number;
   #scheduled: Scheduled[] = [];
+  /** Counts the clicks scheduled, so each is told from the one before it whatever beat it is. */
+  #clicks = 0;
+  /** The click whose beat is shown, and that beat in its bar, from 0; -1 for none. */
   #shown = -1;
+  #shownBeat = -1;
   #taps: number[] = [];
   #controls: ControlHandle[] = [];
   #steps?: SignalHandle;
@@ -213,7 +218,7 @@ export class ScoreMetronomeElement extends WebMusicElement {
     ];
     // The beats are a picture for the eye; the toggle's name says whether it runs.
     this.#steps = mountSteps(beatsHost, {
-      read: () => ({count: this.beats, current: this.#shown < 0 ? -1 : this.#shown % this.beats, accents: [0]}),
+      read: () => ({count: this.beats, current: this.#shownBeat, accents: [0]}),
     }, {fill: true, animate: false, surface: 'none', label: 'Beat', onError: common.onError});
     beatsHost.setAttribute('aria-hidden', 'true');
     // The strip's own rules come after the objects' shared sheet, so they win where they override an object's token.
@@ -270,7 +275,7 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#next = undefined;
     this.#last = undefined;
     this.#lastLine = undefined;
-    this.#show(-1);
+    this.#show(undefined);
   }
 
   /** Schedule every click that falls inside the lookahead, and show the beat that has sounded. */
@@ -288,11 +293,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
     const sounded = this.#scheduled.filter((entry) => entry.time <= now + 0.005);
     if (sounded.length) {
       const entry = sounded[sounded.length - 1]!;
-      if (entry.index !== this.#shown) {
-        this.#show(entry.index);
-        const beats = this.beats;
+      if (entry.key !== this.#shown) {
+        this.#show(entry);
         this.dispatchEvent(new CustomEvent('webscore:beat', {bubbles: true, composed: true,
-          detail: {beat: (entry.index % beats) + 1, bar: Math.floor(entry.index / beats) + 1, time: entry.time}}));
+          detail: {beat: entry.beat + 1, bar: entry.bar, time: entry.time}}));
       }
       this.#scheduled = this.#scheduled.filter((item) => item.time > now - 0.2);
     }
@@ -300,9 +304,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
 
   #scheduleOwn(now: number): void {
     const length = 60 / this.bpm;
+    const beats = this.beats;
     let next = this.#next ?? {index: 0, time: now + 0.05};
     while (next.time < now + LOOKAHEAD) {
-      this.#click(next.time, next.index);
+      this.#click(next.time, next.index % beats, Math.floor(next.index / beats) + 1);
       next = {index: next.index + 1, time: next.time + length};
     }
     this.#next = next;
@@ -317,8 +322,9 @@ export class ScoreMetronomeElement extends WebMusicElement {
       let line = this.#lastLine !== undefined && this.#lastLine >= position - LOOKAHEAD ? map.nextLine(this.#lastLine, 'beat', false) : map.nextLine(position, 'beat');
       while (line <= position + LOOKAHEAD) {
         const time = musical.timeAt(line);
-        const {beat} = map.barsBeatsTicksAt(line);
-        if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), beat === 1 ? 0 : 1);
+        // The map says which beat of which bar the line is, through every change of meter.
+        const {bar, beat} = map.barsBeatsTicksAt(line);
+        if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), beat - 1, bar);
         this.#lastLine = line;
         line = map.nextLine(line, 'beat', false);
       }
@@ -326,20 +332,21 @@ export class ScoreMetronomeElement extends WebMusicElement {
     }
     const tempo = musical.tempo();
     const length = (60 / tempo.bpm) * (4 / tempo.beatUnit);
+    const beats = tempo.beatsPerBar;
     const position = musical.position();
     let index = this.#last !== undefined ? this.#last + 1 : Math.ceil(position / length - 1e-6);
     while (index * length <= position + LOOKAHEAD) {
       const time = musical.timeAt(index * length);
-      if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), index);
+      if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), index % beats, Math.floor(index / beats) + 1);
       this.#last = index;
       index += 1;
     }
   }
 
-  /** One click: higher on the first beat of a bar. */
-  #click(time: number, index: number): void {
+  /** One click on beat `beat` of its bar, from 0, in bar `bar`, from 1: higher on the first beat of a bar. */
+  #click(time: number, beat: number, bar: number): void {
     const audio = this.#context().audio.prepare();
-    const accent = index % this.beats === 0;
+    const accent = beat === 0;
     const source = audio.createOscillator();
     const envelope = audio.createGain();
     source.frequency.value = accent ? 1760 : 880;
@@ -351,11 +358,13 @@ export class ScoreMetronomeElement extends WebMusicElement {
     source.onended = () => { envelope.disconnect(); };
     source.start(time);
     source.stop(time + 0.06);
-    this.#scheduled.push({index, time, source});
+    this.#scheduled.push({key: this.#clicks += 1, time, source, beat, bar});
   }
 
-  #show(index: number): void {
-    this.#shown = index;
+  /** Show the beat of a click that has sounded, or none. */
+  #show(entry: Scheduled | undefined): void {
+    this.#shown = entry?.key ?? -1;
+    this.#shownBeat = entry?.beat ?? -1;
     this.#steps?.redraw();
   }
 

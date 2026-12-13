@@ -303,7 +303,9 @@ export interface KeySourceOptions extends GraphModuleOptions {
  * The computer keyboard as lanes (DEC-143): each chosen key, pressed, plays
  * a note — pitch `base` plus its lane — and sends `<lane> 1`, and released
  * ends it and sends `<lane> 0`, each with the time it was pressed on the
- * audio clock. A key typed into a field is the field's.
+ * audio clock. A key typed into a field, or pressed with Command, Control
+ * or Alt, is not a lane's; a key that comes up always ends its lane, and
+ * Command coming up or the window losing the keyboard ends every lane.
  */
 export class KeySource extends GraphModule {
   static readonly type = 'webmusic.key';
@@ -345,19 +347,30 @@ export class KeySource extends GraphModule {
   protected override onActivate(): void {
     const target = this.#target ?? (typeof document !== 'undefined' ? document : undefined);
     if (!target) return;
+    const timeOf = (event: Event): number => { try { return inputClockFor(this.audio()).timeOfEvent(event); } catch { return this.clock.now(); } };
+    const releaseAll = (event: Event) => this.guard(() => { const time = timeOf(event); for (const lane of [...this.#held.keys()]) this.press(lane, false, time); });
     const listener = (event: Event) => this.guard(() => {
       const key = event as KeyboardEvent;
+      const down = key.type === 'keydown';
+      // A key let go while Command is held sends no key-up on macOS: Command coming up ends every lane.
+      if (!down && key.key === 'Meta') { releaseAll(event); return; }
       const lane = this.keys.indexOf(key.code);
-      if (lane < 0 || key.repeat || key.metaKey || key.ctrlKey || key.altKey) return;
-      const element = key.target as {localName?: string; isContentEditable?: boolean} | null;
-      if (element && (element.isContentEditable || ['input', 'textarea', 'select'].includes(element.localName ?? ''))) return;
-      let time: number;
-      try { time = inputClockFor(this.audio()).timeOfEvent(key); } catch { time = this.clock.now(); }
-      this.press(lane, key.type === 'keydown', time);
+      if (lane < 0) return;
+      // Only a press is the field's or a shortcut's: a key that comes up ends its note whatever is held with it and
+      // wherever the focus went, so no lane stays down.
+      if (down) {
+        if (key.repeat || key.metaKey || key.ctrlKey || key.altKey) return;
+        const element = key.target as {localName?: string; isContentEditable?: boolean} | null;
+        if (element && (element.isContentEditable || ['input', 'textarea', 'select'].includes(element.localName ?? ''))) return;
+      }
+      this.press(lane, down, timeOf(key));
     });
+    // A window that loses the keyboard hears no key come up: its lanes end there.
+    const view = (target as {defaultView?: EventTarget | null}).defaultView ?? (typeof window !== 'undefined' ? window : undefined);
     target.addEventListener('keydown', listener);
     target.addEventListener('keyup', listener);
-    this.#listening = () => { target.removeEventListener('keydown', listener); target.removeEventListener('keyup', listener); };
+    view?.addEventListener('blur', releaseAll);
+    this.#listening = () => { target.removeEventListener('keydown', listener); target.removeEventListener('keyup', listener); view?.removeEventListener('blur', releaseAll); };
   }
 
   protected override onDispose(): void {

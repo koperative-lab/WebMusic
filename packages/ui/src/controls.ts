@@ -720,6 +720,8 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     field.setAttribute('aria-label', options.label ?? 'Number');
     root.append(field);
     let editing = false;
+    /** The text last written into the field: what it holds until something is typed. */
+    let shown = '';
     let drag: {pointerId: number; startY: number; startValue: number; moved: boolean} | undefined;
     const state = () => binding.snapshot();
     const clampValue = (value: number) => {
@@ -730,8 +732,11 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     const step = () => { const current = state(); return current.step ?? (current.float ? 0.01 : 1); };
     const set = (value: number) => command(report, () => binding.setValue(clampValue(value)));
     const commitText = () => {
-      const parsed = Number(field.value.trim());
-      if (field.value.trim() && Number.isFinite(parsed)) set(parsed);
+      const typed = field.value.trim();
+      const parsed = Number(typed);
+      // Only what was typed is a value. The text the field was given says nothing new, and is shorter than the
+      // value it shows: sent back, it would round the value to the digits shown.
+      if (typed && Number.isFinite(parsed) && field.value !== shown) set(parsed);
       editing = false;
       paint();
     };
@@ -769,7 +774,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       const current = state();
       field.disabled = current.disabled === true;
       const text = formatControlNumber(current.value, current.float);
-      if (!editing) field.value = text;
+      if (!editing) field.value = shown = text;
       field.setAttribute('aria-valuenow', String(current.value));
       field.setAttribute('aria-valuetext', text);
       if (Number.isFinite(current.min)) field.setAttribute('aria-valuemin', String(current.min)); else field.removeAttribute('aria-valuemin');

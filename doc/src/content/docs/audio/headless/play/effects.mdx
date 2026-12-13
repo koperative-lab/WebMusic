@@ -117,7 +117,7 @@ inserts. See [Kernel effect ownership](/kernel/api/effect/).
 | `reverb(options?)` | Effect | ReverbOptions: seconds 1.8, decay 2.2, wet 0.28, dry 0.82; params: wet and dry. |
 | `compressor(options?)` | Effect | CompressorOptions; params: threshold, knee, ratio, attack and release. |
 | `limiter(options?)` | Effect | LimiterOptions: threshold −3 dB, release 0.1 s at 20:1; params: threshold and ratio. |
-| `tremolo(options?)` | Effect | TremoloOptions: frequency 5 Hz, depth 0.5; params: rate and depth. |
+| `tremolo(options?)` | Effect | TremoloOptions: frequency 5 Hz, depth 0.5, the share of the level taken off at each trough (1 reaches silence); params: rate and depth. |
 | `chorus(options?)` | Effect | ChorusOptions: delaySeconds 0.025, depth 0.005 s, frequency 0.8 Hz, wet 0.5; params: rate, depth and wet. |
 | `distortion(options?)` | Effect | DistortionOptions: amount 0.4, drive 1, wet 1, dry 0; params: drive, wet and dry. |
 | `bitcrusher(options?)` | Effect | BitcrusherOptions: bits 6, wet 1, dry 0; params: wet and dry. |

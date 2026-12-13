@@ -62,7 +62,7 @@ chain.setSlot({id: 'declared', recipe: declared.recipe, parameterDescriptors: de
 | `reverbEffect(options?)` | `ReverbEffectOptions`: `seconds` 1.8, `decay` 2.2 (minimum 0.1 each), `wet` 0.28, `dry` 0.82; a stereo noise impulse. | `wet`, `dry` |
 | `compressorEffect(options?)` | `CompressorEffectOptions`: `threshold`, `knee`, `ratio`, `attack`, `release`; unset values keep the node's defaults. | all five |
 | `limiterEffect(options?)` | `LimiterEffectOptions`: `threshold` −3 dB, `release` 0.1 s; 20:1, no knee, 2 ms attack. | `threshold`, `ratio` |
-| `tremoloEffect(options?)` | `TremoloEffectOptions`: `frequency` 5 Hz, `depth` 0.5. | `rate`, `depth` |
+| `tremoloEffect(options?)` | `TremoloEffectOptions`: `frequency` 5 Hz, `depth` 0.5 — how far the level falls at each trough, from 0 (none) to 1 (to silence); the level never goes below zero. | `rate`, `depth` |
 | `chorusEffect(options?)` | `ChorusEffectOptions`: `delaySeconds` 0.025, `depth` 0.005 s, `frequency` 0.8 Hz, `wet` 0.5. | `rate`, `depth`, `wet` |
 | `distortionEffect(options?)` | `DistortionEffectOptions`: `amount` 0.4, `oversample` 2x, `drive` 1, `wet` 1, `dry` 0. | `drive`, `wet`, `dry` |
 | `bitcrusherEffect(options?)` | `BitcrusherEffectOptions`: `bits` 6 (1–16), `wet` 1, `dry` 0. | `wet`, `dry` |

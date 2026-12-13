@@ -59,7 +59,7 @@ a player's.
 | `.followsSession` | read-only property | `true` inside a scope that lends the Session's musical time. |
 | `start()` / `stop()` | methods | Start or stop the clicks; stopping silences a click scheduled ahead. |
 | `tap(atSeconds?)` | method | One tap. Taps more than two seconds apart start a new measurement. |
-| `webscore:beat` | event | `{beat, bar, time}` once a click has sounded; `beat` and `bar` count from 1. |
+| `webscore:beat` | event | `{beat, bar, time}` once a click has sounded; `beat` and `bar` count from 1. On a Session whose tempo or meter changes they are its tempo map's bar and beat (DEC-143), and the beat shown is that one. |
 | `webscore:tempochange` | event | `{bpm}` after a tempo is typed, tapped or set. |
 | `webscore:error` | event | The audio context could not be prepared, or the Session refused a tempo. |
 

@@ -35,6 +35,26 @@ describe('guitar techniques in MusicXML (DEC-130)', () => {
     expect(techniques(scoreFromJSON(score.toJSON()))).toEqual(EXPECTED);
   });
 
+  it('holds a P.M. or let ring for the notes struck while it lasts, in whichever voice the file writes them', () => {
+    // A bar is written one voice after the other: voice 2's first notes are read after voice 1 opened its line.
+    const note = (octave: number, voice: number) => `<note><pitch><step>E</step><octave>${octave}</octave></pitch><duration>1</duration><voice>${voice}</voice><type>quarter</type></note>`;
+    const words = (text: string, dashes?: string) => `<direction><direction-type><words>${text}</words></direction-type>${dashes ? `<direction-type><dashes type="${dashes}" number="1"/></direction-type>` : ''}</direction>`;
+    const back = '<backup><duration>4</duration></backup>';
+    const low = [1, 2, 3, 4].map(() => note(2, 2)).join('');
+    const xml = `<score-partwise version="4.0"><part-list><score-part id="P1"><part-name>Guitar</part-name></score-part></part-list>
+      <part id="P1"><measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+        ${note(3, 1)}${note(3, 1)}${words('P.M.', 'start')}${note(3, 1)}${note(3, 1)}${back}${low}
+      </measure><measure number="2">
+        ${note(3, 1)}<direction><direction-type><dashes type="stop" number="1"/></direction-type></direction>${words('let ring')}${note(3, 1)}${note(3, 1)}${note(3, 1)}${back}${low}
+      </measure></part></score-partwise>`;
+    const marked = (kind: 'palmMute' | 'letRing') => parseMusicXML(xml).parts[0]!.notes.filter((each) => each.guitar?.[kind])
+      .map((each) => `${each.pitch!.midi < 48 ? 'low' : 'high'}@${each.onsetQuarters.toFloat()}`).sort();
+    // The line runs from the third beat of bar 1 to the second of bar 2, over both voices and no note before or after it.
+    expect(marked('palmMute')).toEqual(['high@2', 'high@3', 'high@4', 'low@2', 'low@3', 'low@4']);
+    // Words without a line hold for what is struck where they stand, in either voice.
+    expect(marked('letRing')).toEqual(['high@5', 'low@5']);
+  });
+
   it('refuses a technique a tablature cannot mean', () => {
     const builder = new ScoreBuilder();
     const part = PartId('guitar');
