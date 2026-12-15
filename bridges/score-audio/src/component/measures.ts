@@ -15,8 +15,8 @@
 // Ownership: a measurer borrows its analyser and owns its polling, released
 // by its stop function.
 
-import {createRealtimeAnalyzer, createTransientDetector} from '@webmusic/audio/analyze/headless';
-import {floatAtom, intAtom, message, type Message} from '@webmusic/kernel/module';
+import {createAudioFrameReader, createRealtimeAnalyzer, createTransientDetector, type AudioFrameOptions} from '@webmusic/audio/analyze/headless';
+import {floatAtom, intAtom, message, type Message, type ProjectJsonObject} from '@webmusic/kernel/module';
 
 /** What an analysis outlet sends. */
 export type MeasureKind = 'level' | 'pitch' | 'bands' | 'onset' | 'chord';
@@ -34,10 +34,10 @@ const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 
  * the context's current time. Returns the function that stops it; nothing
  * starts on an analyser that cannot be read (a test's stand-in).
  */
-export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, onError: (error: unknown) => void = () => {}): () => void {
+export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, onError: (error: unknown) => void = () => {}, config: ProjectJsonObject = {}): () => void {
   if (typeof analyser.getFloatTimeDomainData !== 'function' || typeof analyser.getByteFrequencyData !== 'function') return () => {};
   const wants = (kind: MeasureKind) => outlets.has(kind);
-  const live = createRealtimeAnalyzer(analyser, {intervalMs: MEASURE_INTERVAL_MS, pitch: wants('pitch'), includeSpectrum: wants('bands') || wants('onset')});
+  const live = createRealtimeAnalyzer(analyser, {intervalMs: MEASURE_INTERVAL_MS, pitch: wants('pitch'), includeSpectrum: wants('onset'), includeTimeDomain: wants('bands')});
   const transients = wants('onset') ? createTransientDetector() : undefined;
   const last = new Map<MeasureKind, string>();
   const send = (kind: MeasureKind, value: Message) => {
@@ -47,6 +47,14 @@ export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<Meas
     try { outlets.get(kind)!(value); } catch (error) { onError(error); }
   };
   try {
+    // Use the same Hann window, edges, level reference and smoothing as
+    // acquireAudioTimeline. Audio validates the project data on construction.
+    const ranges = config.bandRanges as AudioFrameOptions['ranges'];
+    const makeReader = (fftSize: number) => createAudioFrameReader(analyser.context.sampleRate, {
+      fftSize, ranges, smoothing: config.bandSmoothing as number | undefined,
+    });
+    let size = analyser.fftSize;
+    let reader = wants('bands') ? makeReader(size) : undefined;
     live.start(frame => {
       const time = analyser.context.currentTime;
       if (wants('level')) send('level', message('level', [floatAtom(db(frame.rms)), floatAtom(db(frame.peak))], time));
@@ -55,10 +63,10 @@ export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<Meas
         const midi = 69 + 12 * Math.log2(frame.pitch / 440);
         send('pitch', message('pitch', [floatAtom(round(midi, 2)), floatAtom(round(frame.pitch, 1)), floatAtom(round(frame.clarity ?? 0, 2))], time));
       }
-      if (frame.frequencyData && wants('bands')) {
-        const bins = frame.frequencyData, third = Math.max(1, Math.floor(bins.length / 3));
-        const band = (from: number, to: number) => { let sum = 0; for (let i = from; i < to; i++) sum += bins[i]!; return round(sum / Math.max(1, to - from) / 255, 2); };
-        send('bands', message('bands', [floatAtom(band(0, third)), floatAtom(band(third, third * 2)), floatAtom(band(third * 2, bins.length))], time));
+      if (frame.timeDomainData && reader) {
+        if (frame.timeDomainData.length !== size) reader = makeReader(size = frame.timeDomainData.length);
+        const reading = reader.read([frame.timeDomainData]);
+        send('bands', message('bands', Array.from({length: ranges?.length ?? 3}, (_, i) => floatAtom(round(reading['energy' + i]))), time));
       }
       if (frame.frequencyData && transients) {
         const seen = transients.observe({time: frame.time, rms: frame.rms, frequencyData: frame.frequencyData});

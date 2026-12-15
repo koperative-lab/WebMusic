@@ -63,4 +63,23 @@ describe('an analyzer\'s outlets (DEC-144, APPS-A11)', () => {
     expect(chordMessage(undefined, [])).toMatchObject({selector: 'chord', atoms: [{value: 'none'}]});
     expect(startMeasuring({} as AnalyserNode, new Map([['level', () => {}]]))).toBeTypeOf('function');
   });
+
+  it('reads named frequency ranges from PCM and rejects a malformed range before starting the timer', () => {
+    vi.useFakeTimers();
+    const {analyser} = sine();
+    const received: Message[] = [];
+    const outlets = new Map([['bands' as const, (value: Message) => received.push(value)]]);
+    const stop = startMeasuring(analyser, outlets, undefined, {bandRanges: [[300, 500], [1400, 1800]], bandSmoothing: .5});
+    vi.advanceTimersByTime(200);
+    stop();
+    expect(received).toHaveLength(1);
+    const values = received[0]!.atoms.map(atom => Number(atom.value));
+    expect(values).toHaveLength(2);
+    expect(values[0]).toBeCloseTo(1 - 6.02 / 80, 2);
+    expect(values[1]).toBeLessThan(.1);
+    const failed = vi.fn();
+    startMeasuring(analyser, outlets, failed, {bandRanges: [[300, 100]]})();
+    expect(failed).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

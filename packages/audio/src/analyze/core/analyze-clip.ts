@@ -77,25 +77,34 @@ export async function analyzeMix(
   tasks: ReadonlySet<AudioAnalysisTask>,
   options: AudioAnalysisOptions,
   result: AudioAnalysisResult,
+  signal?: AbortSignal,
 ): Promise<void> {
+  if (signal && tasks.has("drums")) await checkpoint(signal);
   if (tasks.has("drums")) result.drums = detectDrumHits(channels, sampleRate, options.drums);
+  if (signal && tasks.has("downbeats")) await checkpoint(signal);
   if (tasks.has("downbeats")) {
     result.tempo ??= await detectTempo([...channels], sampleRate, options.tempo);
     result.downbeats = detectDownbeats(channels, sampleRate, result.tempo.grid, options.downbeats);
   }
+  if (signal && tasks.has("notes")) await checkpoint(signal);
   if (tasks.has("notes")) {
     result.pitchTrack ??= await trackPitch(channels[0]!, sampleRate, options.pitch);
     result.notes = segmentPitchNotes(result.pitchTrack, options.notes);
   }
   const grid: BeatGrid | undefined = result.downbeats?.grid ?? result.tempo?.grid;
+  if (signal && tasks.has("chords")) await checkpoint(signal);
   if (tasks.has("chords")) {
     result.chords = detectAudioChords(channels, sampleRate, { ...options.chords, ...(grid ? { grid } : {}) });
   }
+  if (signal && tasks.has("sections")) await checkpoint(signal);
   if (tasks.has("sections")) {
     result.sections = detectSections(channels, sampleRate, { ...options.sections, ...(grid ? { grid } : {}) });
   }
+  if (signal && tasks.has("stereo")) await checkpoint(signal);
   if (tasks.has("stereo")) result.stereo = trackStereo(channels, sampleRate, options.stereo);
+  if (signal && tasks.has("bands")) await checkpoint(signal);
   if (tasks.has("bands")) result.bands = computeBandEnvelopes(channels, sampleRate, options.bands);
+  if (signal && tasks.has("parts")) await checkpoint(signal);
   if (tasks.has("parts")) {
     result.parts = await trackParts(channels, sampleRate, {
       ...options.parts,
@@ -105,13 +114,22 @@ export async function analyzeMix(
   }
 }
 
+// A shared request can be abandoned between estimators. A running
+// synchronous estimator is allowed to finish before its output is discarded.
+async function checkpoint(signal: AbortSignal) {
+  if (!signal.aborted) await new Promise(resolve => setTimeout(resolve, 0));
+  if (signal.aborted) throw new Error('Analysis released.');
+}
+
 const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];
 
 /** Compute a complete result without retaining clip or analysis state. */
 export async function analyzeAudioClip(
   clip: AudioClip,
   options: AudioAnalysisOptions = {},
+  signal?: AbortSignal,
 ): Promise<AudioAnalysisResult> {
+  if (signal) await checkpoint(signal);
   const channels = clip.channels();
   if (!channels || channels.length === 0) {
     throw new Error(
@@ -129,10 +147,13 @@ export async function analyzeAudioClip(
     loudness: measureLoudness(channels, sampleRate),
   };
 
+  if (signal && tasks.has("tempo")) await checkpoint(signal);
   if (tasks.has("tempo"))
     result.tempo = await detectTempo(channels, sampleRate, options.tempo);
+  if (signal && tasks.has("key")) await checkpoint(signal);
   if (tasks.has("key"))
     result.key = detectAudioKey(channels, sampleRate, { fftSize, hopSize });
+  if (signal && tasks.has("onsets")) await checkpoint(signal);
   if (tasks.has("onsets")) {
     const onsetChannel = channels.length === 1 ? mono : new Float32Array(mono.length);
     if (channels.length > 1) {
@@ -149,14 +170,17 @@ export async function analyzeAudioClip(
       ...options.onsets,
     });
   }
+  if (signal && tasks.has("pitch")) await checkpoint(signal);
   if (tasks.has("pitch"))
     result.pitchTrack = await trackPitch(mono, sampleRate, options.pitch);
+  if (signal && tasks.has("spectrogram")) await checkpoint(signal);
   if (tasks.has("spectrogram")) {
     result.spectrogram = computeSpectrogram(mono, sampleRate, {
       fftSize,
       hopSize,
     });
   }
+  if (signal && tasks.has("features")) await checkpoint(signal);
   if (tasks.has("features")) {
     result.features = extractFeatures(
       mono,
@@ -165,6 +189,6 @@ export async function analyzeAudioClip(
       options.features,
     );
   }
-  await analyzeMix(channels, sampleRate, tasks, options, result);
+  await analyzeMix(channels, sampleRate, tasks, options, result, signal);
   return result;
 }

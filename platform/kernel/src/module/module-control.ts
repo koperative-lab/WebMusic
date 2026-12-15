@@ -52,6 +52,10 @@ export interface DrawingSurface {
   attach(canvas: unknown, size: {readonly width: number; readonly height: number; readonly ratio?: number}): () => void;
   /** Called once each time the page draws a frame. */
   frame(): void;
+  /** Hold one frame at the given Session position in seconds, or resume with null. Does not seek the player. */
+  freeze?(seconds: number | null): void;
+  /** Completed and skipped frame requests, recent frames per second and the last draw's wall time in milliseconds. */
+  statistics?(): {readonly frames: number; readonly dropped: number; readonly fps: number; readonly drawMs: number};
   /** The canvas is shown at a new size. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio?: number}): void;
 }

@@ -809,6 +809,51 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 
 `ClipSummary` fields: `durationSeconds`, `sampleRate`, `channels`, `length`, optional `title` / `artist`, and optional `integratedLufs`.
 
+## Shared audio readings
+
+Import the three functions here from `@webmusic/audio/analyze/headless`.
+For an immutable, decoded `AudioClip`, acquire one `AudioAnalysisLease` per
+reader. Await its `ready` promise, borrow the result read-only and call
+`release()` in a `finally` block. Release is idempotent. Releasing or aborting
+rejects that reader's pending promise with `AbortError`. Other readers keep
+their result until the last release drops the cache. Failed work can be retried.
+
+- `acquireAudioAnalysis(clip, tasks?, signal?)` returns an `AudioAnalysisResult`
+  through its lease. Choose any of the [sixteen tasks](#an-analysis-as-a-job).
+  Peaks and loudness are always included. Requests on the same clip in one
+  turn share the union of their tasks. Later requests for a subset reuse a
+  held result. The work yields between estimators. An individual estimator
+  can still occupy the calling thread.
+- `acquireAudioTimeline(clip, options?)` shares an `AudioTimeline` for the same
+  clip and settings. The analysis yields between batches of frames. Set
+  `signal` to cancel and `fps` for frames per second (1–120, default 20).
+  Windows are centered on each frame and zero-padded at the edges. Empty or
+  undecoded clips and tables over 128 MiB reject the promise.
+- `createAudioFrameReader(sampleRate, options?)` owns no clock. Call
+  `read(channels)` with one `Float32Array` of exactly `fftSize` samples per
+  channel each time. Call `reset()` to forget smoothing and onset history.
+
+Both readers accept `fftSize` (power of two from 64 to 32768, default 4096),
+`bands` (1–128 logarithmic bands, default 24 from 40 Hz to 16 kHz), `ranges`
+(1–64 pairs of increasing, nonnegative Hz boundaries, default
+`[[25, 180], [180, 2000], [2000, 16000]]`) and `smoothing` (weight of the
+previous normalized band reading, 0 by default, less than 1). Frequencies
+stop at Nyquist. Invalid settings throw a `RangeError`.
+
+| Frame key, numbered from zero | Reading |
+| --- | --- |
+| `rms`, `peak`, `stereo` | Linear RMS and absolute peak across channels and correlation of the first two channels (−1 to 1). |
+| `pitch`, `chroma0` … `chroma11` | Strongest spectral peak in Hz (0 if too weak), and pitch classes from C normalized to the strongest. Use the pitch track for an estimate of the fundamental. |
+| `band0` … `band23`, `energy0` … `energy2` by default | Log bands and custom ranges respectively. Hann-windowed power averaged across channels, relative to a full-scale sine. Levels from −80 to 0 dB map to 0–1 and clamp there. |
+| `db0`, `midi0`, `onset0`, and so on per range | Level in dB (floor −120), nearest MIDI number of the strongest partial (0 when weak) and a visual attack cue, the positive rise of the unsmoothed normalized level times four capped at 1. |
+
+`timeline.at(seconds)` returns the frame at or immediately before the requested
+time, clamped at either end. `timeline.range(start, end)` returns frames from
+start inclusive to end exclusive. Times must be finite seconds. Each row
+includes `seconds`. For a worker, use `timeline.data`, a structured-cloneable
+table of `fps`, `duration` in seconds, `frames` and one `Float32Array` per
+reading in `columns`. Clone the table before modifying or transferring buffers.
+
 ## The session and the realtime analyzer
 
 `createAudioAnalysisSession`, `createRealtimeAnalyzer` and `<audio-meter>`'s
@@ -897,31 +942,42 @@ const peakDbfs = decibelsFromLinear(peak);
 
 ## An analysis as a job
 
-`AnalysisJob` (`webmusic.analyze`, restored by `createAnalysisPlugins`; from
-`@webmusic/audio/analyze/headless`) is an offline analysis with one result
-(DEC-144): a named buffer of the context's shared buffers and a `kind` —
-`tempo`, `onsets`, `notes`, `key` or `loudness` (`ANALYSIS_KINDS`) — in. `run(name?)`, or
-`run`/a bang at its `run` input (`run <name>` another buffer, `kind <kind>`,
-`cancel`), reads the buffer, runs this API on a copy and sends one message from
-`result`: `tempo <bpm> <confidence> <beats>`, `onsets <count>`,
-`notes <count>`, `key <tonic> <mode> <confidence>` or `loudness <lufs> <peak dB>`, or
-`failed <reason>`; `result` keeps the whole `AnalysisResult` and
-`analysisMessage(result, time?)` writes one. The kinds, the result and the
-two functions that write its messages are this API's (DEC-172); only the
-job is Headless. Before that message, `found`
-sends each thing the run found as a message of its own, in time order:
-`beat <seconds>` for each beat of a tempo, `onset <seconds> <strength>` for
-each onset, its strength the height of its rise against the largest, 0 to 1
-(`detectOnsetEvents`; the result keeps them as `strengths` beside `onsets`),
-and `note <seconds> <midi> <strength>` for each note's onset
-([`detectNoteOnsets`](#note-onsets); the result keeps them as `notes`). A
-`notes` run is read a slice of six seconds at a time, the page drawing between
-the slices, and a `cancel` between them stops it.
-`analysisItems(result, time?)` writes them. So a drawing, a script or a
-sequencer can place every onset of a recording on its own time, and the
-result says the list is complete. A run always answers later than it is
-asked, and a new run, `cancel()` or dispose drops a result still on its way,
-and stops a list it interrupts.
+`AnalysisJob` (`webmusic.analyze`, restored by `createAnalysisPlugins` from
+`@webmusic/audio/analyze/headless`) analyzes a copy of a named shared buffer.
+Choose `buffer` and `kind` (default `tempo`) at construction. Call `run(name?)`
+or send `run`, bang or `run <name>` to the `run` input. Send `kind <kind>` to
+change the next run. A new run, `cancel`, `cancel()` or disposal stops pending
+delivery, including any remaining items. Note analysis yields between
+six-second slices. A failed run sends `failed <reason>`.
+
+The API exports `ANALYSIS_KINDS`, `AnalysisResult`, `analysisItems(result, time?)`
+and `analysisMessage(result, time?)`. The job sends the items to `found` in
+time order, then sends one summary to `result`. The job's `result` property
+keeps the full result. Event positions and interval boundaries are in seconds.
+
+| Summary on `result` | Events on `found` before the summary |
+| --- | --- |
+| `tempo <bpm> <confidence> <beats>` | `beat <seconds>` |
+| `onsets <count>` | `onset <seconds> <strength>`, rise relative to the largest (0–1), kept in `strengths` beside `onsets` |
+| `notes <count>` | `note <seconds> <midi> <strength>` from [note onsets](#note-onsets) |
+| `key <tonic> <mode> <confidence>`, `loudness <lufs> <peak dB>` | None. Nonfinite levels in the message read −120. |
+| `drums <count>`, `downbeats <count>` | `drum <seconds> <kind> <strength>` or `downbeat <seconds>` |
+| `chords <count>`, `sections <count>` | `chord <start> <end> <name> <confidence>` or `section <start> <end> <role> <energy>` |
+
+The last four kinds and the seven dense analyses below keep an
+`AudioAnalysisResult` in `result.report`. For dense analyses, send
+`at <seconds>` after completion to read a single frame from `found`.
+The reply begins with the kind and the actual frame time in seconds, followed
+by the values below. The job picks the frame at or before the request, clamping
+at the ends. An empty report has no frame to send.
+
+| Summary on `result` | Values after the timestamp on `found` |
+| --- | --- |
+| `peaks <levels> <channels>` | Minimum and maximum per channel at the finest resolution |
+| `pitch <frames>`, `stereo <frames>` | Frequency in Hz and confidence, or correlation, width and balance |
+| `features <frames> <features>` | Values flattened in `featureNames` order |
+| `spectrogram <frames> <bins>` | Magnitudes in bin order |
+| `bands <frames> <bands>`, `parts <frames> <parts>` | Levels in band order or activity in part order |
 
 ## Analysis in a Worker
 
@@ -999,7 +1055,7 @@ The result shapes are exported as types for typing your own pipelines (re-export
 
 ## API Reference — `@webmusic/audio/analyze`
 
-This table names exports of the capability root. The two stateful factories
+This table names exports of the capability root. The stateful factories
 are values from [`/analyze/headless`](/audio/headless/#analyze), while
 `transcribe` and its result types are exclusive to
 [`/analyze/transcribe`](#audio--score-transcription).
@@ -1044,10 +1100,12 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole`, `BandEnvelopeOptions`, `BandEnvelopes`, `PartOptions`, `PartActivity`, `PartName` | Type | Options and results of the stereo, section, band envelope and part functions. |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | Type | The realtime analyzer handle, options, frame, and source. |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | Type | The incremental session interface and its options. |
+| `AudioAnalysisLease`, `AudioFrameOptions`, `AudioFrameReader`, `AudioTimeline`, `AudioTimelineData`, `AudioTimelineOptions` | Type | [Shared reports, timeline and window readings](#shared-audio-readings). |
 | `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterBandResolution`, `AudioMeterLoudnessMode`, `AudioMeterTrigger` | Type | Meter arithmetic results and option words. |
 | `AudioAnalysisResult`, `AudioAnalysisTask`, `LoudnessResult`, `TempoResult`, `AudioKeyResult`, `PitchTrackResult`, `PitchNote`, `SpectrogramData`, `AudioFeatureFrames`, `ClipSummary`, `AnalysisInput` | Type | Shared analysis input, result and summary shapes. |
 
 The [`@webmusic/audio/analyze/headless`](/audio/headless/#analyze) entry owns
+`acquireAudioAnalysis`, `acquireAudioTimeline`, `createAudioFrameReader`,
 `createAudioAnalysisSession`, `createRealtimeAnalyzer`, `createTransientDetector`
 and the meter's `AudioMeterController` and `AudioMeterDisplay` with their
 helpers.

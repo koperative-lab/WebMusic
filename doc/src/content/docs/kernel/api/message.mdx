@@ -224,33 +224,91 @@ sandbox.terminate();
 
 ### A picture drawn by code
 
-`new Drawing({code?, width?, height?, parameters?, createWorker?, print?})`
+`new Drawing({code?, width?, height?, parameters?, data?, layers?, createWorker?, print?})`
 (`webmusic.canvas`, DEC-146) runs an author's drawing in a Worker on an
-`OffscreenCanvas` a page lends it: the page only shows the canvas. Its code
-defines `draw(ctx, frame)`, called once each time the page draws a frame,
-with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
-audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
-beat) and `bpm` from the Session's musical time, with `width`, `height` and
-`params`. A picture shows what is heard: while the Session plays, the
-position and the bar, beat, phase and tempo at it are those leaving the
-speakers, scheduled the output's latency ago as the context's input clock
-reckons it (the device's measured offset included, at most half a second);
-paused, they are where the Session is. It may define `setup(ctx, size)`, `param(name, value)` and message
-handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
-`anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
-are declared as a script's are and read as `params.<name>`.
+`OffscreenCanvas` supplied by the page. The program defines `draw(ctx, frame)`,
+which receives a 2D context scaled to CSS pixels. The `DrawingFrame` type
+describes the timing fields. They include the audio clock's `time` and
+the Session's `position` in seconds, `playing`, `bar`, `beat`, `phase` (0–1
+through the beat) and `bpm`. The Worker adds `width`, `height`, `params`
+and the data accessors below.
 
-It is shown by the control of kind `canvas`: its `ModuleControl` has a
-`surface` (`DrawingSurface`) whose `attach(canvas, {width, height, ratio})`
-moves the canvas off the page and returns what gives it back, `frame()`
-sends one frame unless the last is still being drawn, and `resize(size)`
-follows the box. A browser without `OffscreenCanvas` is told so in the
-control's `error`, as a failure of the code is; the page keeps running.
-Members: `code`, `setCode(code)`, `error`, `params`, `width`, `height`;
-`exportOptions()` is `{code, width, height, parameters?}`. `DEFAULT_DRAWING`
-is the code a new one starts with, `DRAWING_PRELUDE` the source its Worker
-runs first. A script's Worker may now be handed transferred objects
-(`ScriptWorkerLike.postMessage(data, transfer?)`).
+During playback, the position and musical time account for output latency
+so the picture follows what reaches the speakers. The context's input clock
+includes the measured device offset and the correction is capped at half
+a second. While paused, the drawing uses the Session's current position.
+The program may define `setup(ctx, size)`, `param(name, value)` and message
+handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
+`anything`). Use `outlet(0, …)` to send from `out` and `post(…)` to print.
+Declare `parameters` as for a script and read them as `params.<name>`.
+
+The module exposes `code`, `setCode(code)`, `error`, `params`, `width` and
+`height`. The natural size defaults to 192 × 96 CSS pixels. `DEFAULT_DRAWING`
+is the initial program and `DRAWING_PRELUDE` is the source the Worker runs
+first. `ScriptWorkerLike.postMessage(data, transfer?)` accepts a transfer
+list for resources such as the canvas.
+`exportOptions()` saves `{code, width, height, parameters?, data?, layers?}`.
+Use `data` for small JSON values and `layers` for up to 512 JSON records
+with distinct, nonempty string IDs of at most 128 characters. Invalid
+layer IDs throw a `TypeError`. Inside `draw`, read the frozen values as
+`frame.data` and `frame.layers[id]`. The program decides how to draw each
+layer. Both collections default to `{}` in the Worker.
+
+#### Read a timeline or a resource
+
+`drawing.setTimeline({duration, fps, frames, columns})` sends a structured
+clone to the Worker. Use finite, nonnegative seconds for `duration`, a
+positive finite frame rate for `fps`, and a positive safe integer for
+`frames`. Each named column must be a `Float32Array` with exactly `frames`
+entries. Invalid dimensions or columns throw a `RangeError`. The caller
+keeps its buffers. Pass `undefined` to clear the table.
+
+`frame.timeline` is absent until supplied. It exposes `duration`, `fps`,
+`frames` and `keys`. Queries use finite seconds. For example,
+`frame.timeline?.get('rms', frame.position)` samples the current position
+when the table has an `rms` column.
+
+| Worker query | Result |
+| --- | --- |
+| `frame.timeline.get(name, seconds)` | A linearly interpolated number, clamped at the endpoints, or `undefined` for an unknown column. |
+| `frame.timeline.at(seconds)` | The row at or immediately before the time, clamped to the first or last row. Each frozen row contains `seconds` and all named readings. |
+| `frame.timeline.range(start, end)` | Rows in time order from `start` inclusive to `end` exclusive. |
+
+`drawing.setResource(key, value, kind = 'json')` supplies one named value.
+Keys must have 1–128 characters. Use JSON for `'json'`, a `Uint8Array` or
+`ArrayBuffer` for `'binary'`, an image `Blob` for `'image'`, and font bytes
+in an `ArrayBuffer` for `'font'`. The Worker calls the optional
+`resourceReady(key)` handler after installation. Until then, check for
+`undefined` or the previous value.
+
+`frame.resource(key)` returns frozen JSON, an `ImageBitmap`, a `FontFace`
+registered under the key in the Worker, or a fresh copy of binary data.
+`frame.bytes(key)` returns a fresh `Uint8Array` only for binary data.
+Replacing a resource closes the previous bitmap or unregisters the font.
+Both resources and timeline data are temporary and stay out of `exportOptions()`.
+A project can [declare its sources in Bridge](/bridge/api/#drawing-assets)
+to supply them again on restore.
+
+#### Hold a frame and measure drawing
+
+`moduleControlOf(drawing)?.surface` is the `DrawingSurface` on the
+`canvas` control. `attach(canvas, {width, height, ratio?})` transfers
+the canvas to the Worker and returns a release function. The host calls
+`resize(size)` when the display size changes and `frame()` on each paint.
+A busy Worker skips another frame request. The surface also provides two
+optional methods.
+
+- `freeze(seconds)` requests one picture at a finite, nonnegative Session
+  position. In that frame `time` and `position` equal the supplied seconds
+  and `playing` is false. The Session keeps its transport state and position.
+  `freeze(null)` resumes following it on the next frame request.
+- `statistics()` returns cumulative completed requests in `frames`, requests
+  skipped while busy in `dropped`, recent frames per second in `fps` (updated
+  after at least 500 ms) and the latest Worker draw time in `drawMs`.
+
+Missing `OffscreenCanvas` support and Worker failures appear in the control's
+`error`. Release the attachment when the picture leaves the page. Calling
+`drawing.dispose()` terminates the Worker and releases the parameter handles.
 
 ## Message modules in a project
 
@@ -367,8 +425,8 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `CounterOptions` | type | Options of `Counter`: the first value, the last before it wraps, and the value it sends next. |
 | `CurveOptions` | type | Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. |
 | `DelayOptions` | type | Options of `Delay`: the delay in milliseconds. |
-| `DrawingFrame` | type | What `draw` is given each frame, beside `width` and `height` in CSS pixels and `params`. |
-| `DrawingOptions` | type | Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. |
+| `DrawingFrame` | type | The timing fields passed to the [drawing Worker](#a-picture-drawn-by-code) each frame. |
+| `DrawingOptions` | type | Configure a drawing's code, natural size, parameters, JSON data, layers, Worker factory and print callback. |
 | `ExprOptions` | type | Options of `expr`: the expression it evaluates over its inlets. |
 | `ExprValue` | type | One result of a compiled expression: its value, whether it is a float, and `invalid` when it was not a finite number. |
 | `FunctionBinding` | type | How a function is placed in a graph: its module type, options and ports. |

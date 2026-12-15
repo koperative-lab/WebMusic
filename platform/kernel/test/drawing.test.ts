@@ -37,6 +37,36 @@ const time: MusicalTimeSource = {
 };
 
 describe('a drawing (DEC-146)', () => {
+  it('reads a private copy of time-indexed resources, exposes layer values and freezes without running another clock', async () => {
+    const {calls, canvas} = recorder();
+    const drawing = new Drawing({musicalTime: time, clock: new ManualMessageClock(0), createWorker: drawWorker, data: {version: 1}, layers: [{id: 'a', x: 7}],
+      code: `function draw(ctx, f) {
+        const t = f.timeline;
+        const bytes = f.bytes('palette');
+        ctx.fillRect(f.position, t.get('a', f.position), t.range(0, 1).length, f.layers.a.x);
+        ctx.fillRect(f.data.version, bytes[0], t.at(100).a, t.at(-1).a);
+        bytes[0] = 9;
+      }`});
+    const surface = moduleControlOf(drawing)!.surface!;
+    const release = surface.attach(canvas, {width: 60, height: 100});
+    drawing.setTimeline({duration: 1.5, fps: 2, frames: 3, columns: {a: new Float32Array([0, 4, 8])}});
+    drawing.setResource('palette', new Uint8Array([42]), 'binary');
+    surface.freeze!(0.25);
+    await settle();
+    surface.frame();
+    await settle();
+    expect(calls.filter(c => c.startsWith('fillRect'))).toEqual(['fillRect 0.25,2,2,7', 'fillRect 1,42,8,0']);
+    surface.freeze!(null);
+    surface.frame();
+    surface.frame();
+    await settle();
+    expect(calls.slice(-2)).toEqual(['fillRect 1.25,8,2,7', 'fillRect 1,42,8,0']);
+    expect(surface.statistics!()).toMatchObject({frames: 2, dropped: 1});
+    expect(() => surface.freeze!(-1)).toThrow();
+    expect(() => drawing.setTimeline({duration: 1, fps: 2, frames: 2, columns: {a: new Float32Array(1)}})).toThrow();
+    release();
+    drawing.dispose();
+  });
   it('draws once a frame on the canvas it is lent, with the Session\'s time, and never two frames at once', async () => {
     const {calls, offscreen, canvas} = recorder();
     const failures: unknown[] = [];

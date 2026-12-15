@@ -257,37 +257,42 @@ export function embeddedProcessorPlugin(definition: ProcessorDefinition, worklet
 }
 
 /** Inside a classic `<script>`, `</script` ends the element and `<!--` opens a comment state. */
-const inlineScript = (text: string) => text.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+export const inlineScript = (text: string) => text.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
 function standalone(input: unknown, options: ComponentStandaloneOptions) {
   checkTag(options.tag);
+  const project = parseModuleProject(input);
+  const {runtime, carried, settings, embedded} = carriedResources(project, options);
+  const provided = [...(options.provided ?? []), ...(options.processors ?? []).map(processor => processor.definition.id)];
+  const resources = componentResources(project, provided);
+  const outside = {assets: resources.assets.filter(uri => !(uri in embedded)), plugins: resources.plugins};
+  const extra = settings.length ? `, {${settings.join(', ')}}` : '';
+  return {project, outside, extra, carried, runtime};
+}
+
+/** The two exporters carry the same runtime, assets and processors. */
+export function carriedResources(project: ModuleProject, options: Pick<ComponentStandaloneOptions, 'runtime' | 'assets' | 'processors'>) {
   if (typeof options.runtime !== 'string' || !options.runtime.includes('WebMusicComponent')) {
     throw new TypeError('A complete export needs the text of @webmusic/bridge/component/global as `runtime`.');
   }
-  const project = parseModuleProject(input);
   // The bundle's source map stays with the package: a file that carries the runtime names no file beside it.
   const runtime = options.runtime.replace(/\n?\/\/# sourceMappingURL=\S*\s*$/, '\n');
   // The project keeps its own asset URIs (its schema refuses long ones); the bytes travel beside it.
-  const embedded: Record<string, string> = {};
+  const embedded: Record<string, string> = Object.create(null);
   for (const [uri, data] of Object.entries(options.assets ?? {})) {
     if (typeof data !== 'string' || !data.startsWith('data:')) throw new TypeError(`The embedded asset ${uri} must be a data: URI.`);
     if (project.assets.some(asset => asset.uri === uri)) embedded[uri] = data;
   }
   const processors = options.processors ?? [];
-  const provided = [...(options.provided ?? []), ...processors.map(processor => processor.definition.id)];
-  // What the file still does not hold: assets left as URIs and plugins nobody supplies.
-  const resources = componentResources(project, provided);
-  const outside = {assets: resources.assets.filter(uri => !(uri in embedded)), plugins: resources.plugins};
   const carriesAssets = Object.keys(embedded).length > 0;
   const settings = [
     ...(carriesAssets ? ['embedded: assets'] : []),
     ...(processors.length ? ['extra: processors.map(processor => WebMusicComponent.embeddedProcessorPlugin(processor.definition, processor.worklet))'] : []),
   ];
-  const extra = settings.length ? `, {${settings.join(', ')}}` : '';
   const carried = `${carriesAssets ? `const assets = ${JSON.stringify(embedded)};\n` : ''}${processors.length
     ? `const processors = ${JSON.stringify(processors.map(processor => ({definition: processor.definition, worklet: processor.worklet})))};\n`
     : ''}`;
-  return {project, outside, extra, carried, runtime};
+  return {runtime, carried, settings, embedded};
 }
 
 /**

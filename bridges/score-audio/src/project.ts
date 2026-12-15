@@ -3,9 +3,9 @@ import {Score} from '@webmusic/score';
 import {Effect, MidiAccessSource, ScorePlayerModule, ScoreRackModule, Sound, createMidiPlugins, soundModulePlugin} from '@webmusic/score/play/headless';
 import {AudioClip} from '@webmusic/audio';
 import {AudioClipPlayer, createBufferPlugins, sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {createAnalysisPlugins} from '@webmusic/audio/analyze/headless';
+import {acquireAudioTimeline, createAnalysisPlugins, type AudioTimelineOptions} from '@webmusic/audio/analyze/headless';
 import {InsertChain} from '@webmusic/kernel/effect';
-import {type ScriptBuffers, createMessagePlugins} from '@webmusic/kernel/message';
+import {Drawing, type ScriptBuffers, createMessagePlugins} from '@webmusic/kernel/message';
 import {
   AudioOutputPort, MessageInputPort, NoteInputPort, ParamHandle, ParamSurface, atomsOf, createStructurePlugins, curveFromList, isNumberAtom, normalizeCurve, routeModuleOutput,
   type ConnectionLease, type CurvePoint, type ModuleEnvironment, type ModuleHandle, type ProjectFactoryRequest,
@@ -39,14 +39,32 @@ export interface WebMusicProjectPluginOptions {
 export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptions = {}): readonly ProjectPluginFactory[] {
   // A script reads and writes the context's named buffers (DEC-144), unless the host lends its own.
   const environment = {...options.modules, scriptBuffers: options.modules?.scriptBuffers ?? sharedScriptBuffers};
+  // One decoded clip per declared recording and staged graph. A new restore owns a
+  // new signal, so the old graph can continue playing until replacement succeeds.
+  const graphs = new WeakMap<AbortSignal, Map<string, Promise<unknown>>>();
+  const recording = (request: ProjectFactoryRequest, role: string) => {
+    let cache = graphs.get(request.signal);
+    if (!cache) graphs.set(request.signal, cache = new Map());
+    const asset = request.asset(role);
+    if (!asset) return request.resolveAsset(role);
+    const key = JSON.stringify([asset.id, asset.uri, asset.mediaType]);
+    const found = cache.get(key);
+    if (found) return found;
+    const pending = request.resolveAsset(role);
+    cache.set(key, pending);
+    pending.catch(() => { if (cache.get(key) === pending) cache.delete(key); });
+    return pending;
+  };
   return Object.freeze([
     {id: 'webmusic.score-player', version, create: createScore},
-    {id: 'webmusic.audio-player', version, create: createAudio},
+    {id: 'webmusic.audio-player', version, create: (request: ProjectFactoryRequest) => createAudio({...request, resolveAsset: role => recording(request, role)})},
     {id: 'webmusic.score-rack', version, create: createRack},
     {id: 'webmusic.audio-bus', version, create: (request: ProjectFactoryRequest) => createInsert(request, Effect.gain(number(request.record.config, 'gain', 1)))},
     {id: 'webmusic.effect', version, create: (request: ProjectFactoryRequest) => createInsert(request, effectRecipe(request.record.config))},
     {id: 'webmusic.lfo', version, create: createLfo},
-    ...createMessagePlugins(environment),
+    ...createMessagePlugins(environment).map(factory => factory.id !== Drawing.type ? factory : {
+      ...factory, create: (request: ProjectFactoryRequest) => drawingWithData(factory, request, recording),
+    }),
     ...createStructurePlugins(environment),
     sequencerPlugin(environment),
     ...createMidiPlugins(options.midi ?? new MidiAccessSource()),
@@ -55,6 +73,46 @@ export function createWebMusicProjectPlugins(options: WebMusicProjectPluginOptio
     // An offline analysis of a named buffer, as a job with one result (DEC-144).
     ...createAnalysisPlugins(environment),
   ]);
+}
+
+/** Each drawing has one lease. Only its declared roles reach the drawing's Worker. */
+async function drawingWithData(factory: ProjectPluginFactory, request: ProjectFactoryRequest,
+  recording: (request: ProjectFactoryRequest, role: string) => Promise<unknown>): Promise<ProjectModuleInstance> {
+  const instance = await factory.create(request);
+  const drawing = instance.module as Drawing;
+  let release: (() => void) | undefined;
+  try {
+    if (request.asset('timeline')) {
+      const clip = await recording(request, 'timeline');
+      request.signal.throwIfAborted();
+      if (!(clip instanceof AudioClip)) throw new TypeError('A drawing timeline requires a decoded recording.');
+      const options = request.record.config.timeline as AudioTimelineOptions | undefined;
+      const lease = acquireAudioTimeline(clip, {...options, signal: request.signal});
+      release = lease.release;
+      const timeline = await lease.ready;
+      request.signal.throwIfAborted();
+      drawing.setTimeline(timeline.data);
+    }
+    for (const role of Object.keys(request.record.assets ?? {})) {
+      const match = /^(image|font|binary|json)-([a-zA-Z][a-zA-Z0-9_-]{0,95})$/.exec(role);
+      if (!match) continue;
+      const [, kind, name] = match;
+      const asset = await request.resolveAsset(role);
+      request.signal.throwIfAborted();
+      if (!(asset instanceof Blob || asset instanceof Uint8Array || asset instanceof ArrayBuffer)) throw new TypeError(`Expected bytes for ${role}.`);
+      const blob = asset instanceof Blob ? asset : new Blob([asset instanceof Uint8Array ? new Uint8Array(asset) : asset]);
+      if (blob.size > 32 * 1024 * 1024) throw new RangeError('A drawing resource must be at most 32 MiB.');
+      if (kind === 'image') drawing.setResource(name!, blob, 'image');
+      else if (kind === 'json') drawing.setResource(name!, JSON.parse(await blob.text()));
+      else drawing.setResource(name!, await blob.arrayBuffer(), kind === 'font' ? 'font' : 'binary');
+    }
+    request.signal.throwIfAborted();
+    return {...instance, dispose: () => { release?.(); return instance.dispose(); }};
+  } catch (error) {
+    release?.();
+    instance.dispose();
+    throw error;
+  }
 }
 
 async function createScore(request: ProjectFactoryRequest): Promise<ProjectModuleInstance> {

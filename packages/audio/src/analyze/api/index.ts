@@ -146,3 +146,7 @@ export {
 
 // What an analysis job finds and the messages it sends (DEC-144); `AnalysisJob` is Headless.
 export {ANALYSIS_KINDS, analysisItems, analysisMessage, type AnalysisKind, type AnalysisResult} from "../core";
+
+export type {AudioFrameOptions, AudioTimeline, AudioTimelineData, AudioTimelineOptions} from '../core/timeline';
+export type {AudioAnalysisLease} from '../headless/shared';
+export type {AudioFrameReader} from '../headless/timeline';

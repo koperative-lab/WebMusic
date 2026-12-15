@@ -10,6 +10,9 @@
 // abandons — a result that arrives after is dropped.
 
 import {GraphModule, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {createAudioClipFromOwnedChannels} from '../../core/model/AudioClip';
+import {analysisFrame} from '../core/analysis-messages';
+import {acquireAudioAnalysis} from './shared';
 import {sharedBuffersFor} from '../../play/headless/buffers';
 import {ANALYSIS_KINDS, analysisItems, analysisMessage, detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type AnalysisKind, type AnalysisResult} from '../core';
 
@@ -31,25 +34,24 @@ function mixDown(channels: readonly Float32Array[]): Float32Array {
 /**
  * Analyze a named buffer (DEC-144): `run` (or a bang) analyzes it, `run
  * <name>` another, `kind <kind>` changes what is found, `cancel` abandons a
- * run. Out of `found`, first, each thing it found as a message of its own
- * ({@link analysisItems}): every beat or every onset with its time in the
- * buffer, which a drawing, a script or a sequencer can place. Then out of
- * `result`: one message — `tempo <bpm> <confidence> <beats>`,
- * `onsets <count>`, `notes <count>`, `key <tonic> <mode> <confidence>` or
- * `loudness <lufs> <peak dB>` — or `failed <reason>`.
+ * run. Each event goes to `found` in time order ({@link analysisItems}).
+ * One message from `result` closes the list ({@link analysisMessage}) or
+ * reports `failed <reason>`. For dense reports, `at <seconds>` then sends
+ * the chosen frame to `found`.
  */
 export class AnalysisJob extends GraphModule {
   static readonly type = 'webmusic.analyze';
   readonly inputs = {
-    run: this.input('run', 'run or bang analyzes the buffer; run <name> another; kind <tempo | onsets | notes | key | loudness>; cancel', value => this.#command(value)),
+    run: this.input('run', 'run or bang analyzes the buffer; run <name> another; kind <analysis task>; at <seconds> reads a frame; cancel', value => this.#command(value)),
   };
   readonly outputs = {
-    result: this.output('result', 'tempo, onsets, notes, key or loudness, once a run finishes; failed <reason>'),
-    found: this.output('found', 'each thing found, before the result: beat <seconds>, onset <seconds> <strength> or note <seconds> <midi> <strength>'),
+    result: this.output('result', 'the analysis and its counts, once a run finishes; failed <reason>'),
+    found: this.output('found', 'each event before the result, or one requested frame after it'),
   };
   #kind: AnalysisKind;
   #buffer: string;
   #run = 0;
+  #release?: () => void;
   #result?: AnalysisResult;
 
   constructor(options: AnalysisJobOptions = {}) {
@@ -66,7 +68,8 @@ export class AnalysisJob extends GraphModule {
 
   /** Analyze `name` (the job's buffer by default); resolves to the result, or undefined when abandoned. */
   async run(name = this.#buffer): Promise<AnalysisResult | undefined> {
-    const run = ++this.#run;
+    this.cancel();
+    const run = this.#run;
     const kind = this.#kind;
     const buffer = name ? sharedBuffersFor(this.audio()).get(name) : undefined;
     if (!buffer) { this.#fail(name ? `no buffer ${name}` : 'no buffer named'); return undefined; }
@@ -96,9 +99,19 @@ export class AnalysisJob extends GraphModule {
       } else if (kind === 'key') {
         const found = detectAudioKey(channels, buffer.sampleRate);
         result = {kind, tonic: found.tonic, mode: found.mode, confidence: found.confidence};
-      } else {
+      } else if (kind === 'loudness') {
         const found = measureLoudness(channels, buffer.sampleRate);
         result = {kind, integratedLufs: found.integratedLufs, truePeakDb: found.truePeakDb, rms: found.rms};
+      } else {
+        const clip = createAudioClipFromOwnedChannels({sampleRate: buffer.sampleRate, channelData: channels});
+        const lease = acquireAudioAnalysis(clip, [kind]);
+        this.#release = lease.release;
+        try {
+          result = {kind, report: await lease.ready};
+        } finally {
+          lease.release();
+          if (this.#release === lease.release) this.#release = undefined;
+        }
       }
     } catch (error) {
       if (run === this.#run && !this.disposed) this.#fail(error instanceof Error ? error.message : String(error));
@@ -120,7 +133,7 @@ export class AnalysisJob extends GraphModule {
   }
 
   /** Abandon the run under way. */
-  cancel(): void { this.#run++; }
+  cancel(): void { this.#run++; this.#release?.(); this.#release = undefined; }
 
   #fail(reason: string): void {
     this.outputs.result.send(message('failed', reason.split(/\s+/).filter(Boolean).slice(0, 12).map(word => symbolAtom(word))));
@@ -128,12 +141,20 @@ export class AnalysisJob extends GraphModule {
 
   #command(value: Message): void {
     const word = value.atoms[0]?.type === 'symbol' ? value.atoms[0].value : undefined;
+    if (value.selector === 'at') {
+      const seconds = value.atoms[0]?.value;
+      if (typeof seconds === 'number' && this.#result) {
+        const frame = analysisFrame(this.#result, seconds, this.clock.now());
+        if (frame) this.outputs.found.send(frame);
+      }
+      return;
+    }
     if (value.selector === 'cancel') { this.cancel(); return; }
     if (value.selector === 'kind' && ANALYSIS_KINDS.includes(word as AnalysisKind)) { this.#kind = word as AnalysisKind; this.changed(); return; }
     if (value.selector === 'run' || value.selector === 'bang') void this.run(value.selector === 'run' && word ? word : this.#buffer);
   }
 
-  protected override onDispose(): void { this.#run++; }
+  protected override onDispose(): void { this.cancel(); }
 }
 
 /** The project plugin that restores `AnalysisJob` (`webmusic.analyze`). */

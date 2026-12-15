@@ -10909,3 +10909,41 @@ a reading. Components continue to compute it.
 
 **Verification:** Bridge App tests cover parsing, formatting, conditions,
 motion, shorter messages and the original unindexed defaults.
+
+## DEC-184 — Drawings borrow a recording's analysis
+
+**Date / status:** 2026-12-15, implemented for review.
+
+**Problem:** Repeating a recording's measurements as messages duplicates
+the data, leaves stale values on replacement and makes seeking depend on
+history that may never have played.
+
+**Decision:** Audio computes time-indexed columns once per clip and set of
+options while readers hold them. Jobs can request the analysis tasks of the
+Audio API. A live reader and a recording can use the same filter ranges in Hz.
+Bridge resolves the drawing's declared recording and lends its Worker a
+copy of the columns. Kernel knows only about data, time and declared
+resources. A drawing may expose named regions to an editor, which can also
+hold a frame at a specified Session position. The editor can change the
+track and all its associated drawing roles as one project revision.
+
+DEC-183 event sources can select fields and array members and transform
+numbers. The page maps these readings to styles including hue, blur, size,
+stroke width and inset clipping. A host may supply the browser runtime
+and declared asset bytes for a standalone App page.
+
+**Alternatives considered:** An independent analysis clock per view would
+need separate seeking and looping rules. Computing every task for every
+recording would waste work and delay a first drawing.
+
+**Consequences:** The project retains recipes and asset references. Leases
+end with the reader, including after an aborted restore. A Drawing that
+needs repeatable seeks must derive its picture from the supplied time and
+data. Drawing statistics cover actual Worker acknowledgements.
+
+**Owner:** [App layer](design/APP-LAYER.md), [Audio analysis](../doc/src/content/docs/audio/api/analyze.mdx)
+and [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx).
+
+**Verification:** Audio lease and job tests, Kernel Worker tests, Bridge
+project replacement, App motion and offline source tests, and manual
+checks P9, P12 and P15 in the private runner.

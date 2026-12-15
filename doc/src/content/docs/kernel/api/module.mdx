@@ -1128,7 +1128,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `ControlSignal` | type | A normalized, domain-neutral control output. |
 | `CurvePoint` | type | One point of a curve: its place on the unit square, and how the segment that leaves it is bent. |
 | `DerivedModuleContextOptions` | type | Options of `ModuleContext.derive`: what a child context replaces, inherits or, given `null`, takes away from its parent. |
-| `DrawingSurface` | type | What a page lends a drawing (DEC-146): a canvas, the frames it draws, and the size it is shown at. |
+| `DrawingSurface` | type | Attach a canvas, request a frame or resize the display. The optional [`freeze` and `statistics` methods](/kernel/api/message/#hold-a-frame-and-measure-drawing) hold a reference position and report Worker performance. |
 | `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
 | `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
 | `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |

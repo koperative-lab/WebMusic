@@ -180,14 +180,26 @@ not a note), and
 attack; `chords` sends `chord <name> <midi…>`, or `chord none`, when its chord
 changes. A value follows the first number. Page fields, visibility and motion
 can [select one argument](/bridge/api/app/#read-one-value-from-an-event) of an event.
+
+For `spectrum`, `config.bandRanges` sets 1–64 pairs of increasing nonnegative
+Hz boundaries, default `[[25, 180], [180, 2000], [2000, 16000]]`.
+`config.bandSmoothing` is the previous reading's weight, from 0 (default)
+to less than 1. The `bands` outlet sends one number per range in order.
+It uses the [Audio frame reader](/audio/api/analyze/#shared-audio-readings)
+with the live analyzer's mono window and FFT size. For comparable offline
+readings, pass the same `ranges`, `smoothing` and `fftSize` to
+`acquireAudioTimeline`. Channel mixing, window position and polling cadence
+can affect the values.
+
 `tempoFromBeats(result, {beatsPerBar?, tolerance?})` makes a beat analysis the
 Session's `TempoMap`, bar 1 at its first downbeat, a beat that strays more than
 `tolerance` (0.1 of a beat) starting a change — the beat that crosses the
 downbeat sets the tempo the map begins with; `onsetsSequence(onsets, {pitch?,
 lanes?, duration?})` makes onsets a note track in seconds, round the lanes from
 `pitch`, for a `seq` to play into a judge — a chart from a recording. The standard
-plugins restore Audio's `webmusic.analyze` job, and lend a script the context's
-named buffers.
+plugins restore Audio's [`webmusic.analyze` job](/audio/api/analyze/#an-analysis-as-a-job)
+for all 16 tasks. Its `found` outlet sends events in order or answers
+`at <seconds>` after a dense report completes. Scripts borrow the context's named buffers.
 
 ## What a component shows and where
 
@@ -295,6 +307,16 @@ compressed recording such as an MP3; a mounted component passes the context
 it plays in. Without a context, or when its decoding fails, the optional
 decoders below are tried; WAV is read without either.
 
+For [drawing assets](/bridge/api/#drawing-assets), `createComponentPlugins`
+uses the same factories as `createWebMusicProjectPlugins`. The default
+resolver returns a `Blob` for image and font files, JSON and binary data
+(`.json` and `.bin`). For embedded bytes, set `asset.mediaType` or use a
+`data:` URI with an image or font media type, `application/json` or
+`application/octet-stream`. A failed fetch rejects and the supplied
+`AbortSignal` cancels the request. A custom `resolveAsset` must provide
+the bytes for these roles, even if a style also uses the same picture or
+font. A drawing's `timeline` role uses the usual decoded `AudioClip`.
+
 The bundle is about 2.7 MB before compression. Optional engines stay outside
 it and are imported by name only when their feature is used: the decoders
 (`mpg123-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`,
@@ -342,7 +364,7 @@ Every value `@webmusic/bridge/component` exports, grouped by what it is for, the
 | `projectChannelKinds` | function | The kinds a project's own level declares, by its inlet and outlet modules, for a bench's `kindOf`. |
 | `projectFollowsMidi` · `listenToMidiControls` · `midiControlEvent` | function | The MIDI devices a project's bindings and mappings follow (DEC-100): whether it follows one; hearing every input of a `MidiAccessSource`, and one plugged in later, as `ControlEvent`s until the returned function is called; and the control event a MIDI message is. `mountComponent` uses them unless `midiControls` is `false`. |
 | `projectManifest` · `migrateBufferViews` | function | A graph-authored component's ports — each with the `name`, `description` and `words` its inlet or outlet module declares (DEC-147) — published parameters and assets; an older project's presented buffer moved into a `clip`. |
-| `resolveComponentAsset` | function | Load an asset by URI: MIDI and MusicXML as a Score, audio files as an AudioClip, a script (`.js`, `.mjs`) as its source text and a `.wasm` binary as its bytes — what a `webmusic.processor` module asks for (DEC-100). `createComponentPlugins` includes that module's plugin, so a processor a project carries plays in a mounted component and in an exported one, whose complete form carries the worklet among its `assets`. |
+| `resolveComponentAsset` | function | Load MIDI and MusicXML as a Score, audio as an AudioClip, [drawing resources](/bridge/api/#drawing-assets) as a Blob, scripts (`.js`, `.mjs`) as source text and `.wasm` as an ArrayBuffer. `createComponentPlugins` includes the `webmusic.processor` plugin (DEC-100), so a processor a project carries plays in a mounted component and in an exported one, whose complete form carries the worklet among its `assets`. |
 | `styleAssetKind` · `styleAssetAddress` · `styleAssetUrl` · `styleAssetIds` · `withStyleAssets` · `createStyleAssets` · `STYLE_ASSET_MEDIA_TYPES` | function · constant | The assets a style loads (DEC-101): an entry of the project's `assets`, named by its ID in a rule's `asset(<id>)`, a skin layer's `asset` or a font's `asset`. `styleAssetKind(asset)` is `'image'` (PNG, JPEG, WebP, AVIF, GIF, SVG), `'font'` (WOFF2, WOFF, TTF, OTF) or, for a video decoration alone, `'video'` (MP4; WebM by its media type) by its media type or, with none, its file name, and `undefined` for anything else, which a style never loads. `styleAssetAddress(asset, base?, embedded?)` is where it is read from: the `data:` URI an exported file carries for its URI, when that is of the same kind, else its URI resolved against `base`. `styleAssetUrl(address)` quotes it as a CSS `url()`. `styleAssetIds(value)` lists the IDs a value names and `withStyleAssets(value, to)` replaces each, or is `undefined` when one has nothing. `createStyleAssets({assets, base?, embedded?, resolve?, onChange?, onError?})` resolves them for one component, lazily: `address(id, kind)` answers only for a declared asset of that kind, `declare(assets)` takes another list, and `release()` stops loading and revokes the object URLs it made. With `resolve`, a host's loader, an address arrives later as text, a `Blob` or bytes, and `onChange` is called. |
 | `styleDecorations` · `componentDecorations` · `withComponentDecoration` · `withComponentDecorations` · `decorationPart` · `DECORATION_KINDS` | function · constant | Text and media placed in a presentation (DEC-102): a decoration is a `text`, a `picture` — still or animated — or a `video`, beside the boxes of the modules. It plays nothing, is no module and no control. The project keeps them in `layout.decorations` as `{id, kind, x, y, width, height}` with `text` for a text, or `asset` (a project asset's ID), `fit` (`contain`, `cover` or `fill`) and `alt` for a picture or a video, and optional `rules` of its own. `styleDecorations(value)` is what may be shown: an ID of lowercase letters, digits and hyphens that no other has, a known kind, a place, a size from 1 to 4096 pixels and the text or asset its kind needs, at most 256; anything else is left out. `componentDecorations(project)` reads a project's; `withComponentDecoration(project, id, decoration)` writes one under its ID or removes it for `undefined`, and throws a `TypeError` that says why for one that would not be shown — an ID with an uppercase letter, a size out of range, a text with no text — since a reader leaves such a one out without a word (DEC-103), and `withComponentDecorations` replaces the list. `mountComponent` draws them on the stage after the boxes, a picture from a declared image and a video from a declared video (`styleAssetKind` is `'video'` for MP4 by its file name and WebM by its media type), the video muted, looping and without controls; `decorationPart(kind)` is the part a rule names: `component-text`, `component-picture` or `component-video`. A decoration with `alt` is named by it and one without is hidden from assistive technology. None is drawn where a host places the boxes itself. |
 | `styleFonts` · `componentFonts` · `withComponentFonts` | function | A theme's fonts (DEC-101), kept in the project's `layout.fonts` as `{family, asset, weight?, style?}`. `styleFonts(fonts, assets?)` is what may be loaded: a family of letters, digits, spaces, hyphens and underscores, a weight that is `normal`, `bold`, a number or a range, a style that is `normal`, `italic` or `oblique`, and with `assets` an asset the project declares as a font. `loadStyleFonts(document)` adds faces to the document, where they reach every shadow root: `update(fonts, address)` loads those with an address and takes back the ones no longer named, `release()` takes back all, and a face two components declare leaves with the last. A rule or a token then names the family (`font-family`, `--wm-font-family`). |

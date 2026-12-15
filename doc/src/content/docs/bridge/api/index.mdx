@@ -221,6 +221,44 @@ sample data or install missing code. A saved plugin reference without a matching
 registry entry remains unresolved until an explicit registration and retry.
 See [the complete project example](/bridge/modular-composition/#save-and-edit-a-project).
 
+### Drawing assets
+
+The standard factories extend Kernel's [`Drawing`](/kernel/api/message/#a-picture-drawn-by-code)
+with asset loading. A `webmusic.canvas` record keeps the program, small JSON
+values and layers in `config`. Its `assets` map names project asset IDs by
+role. The project saves the declarations. Restore supplies fresh data to
+the drawing's Worker.
+
+| Role | What the resolver supplies | What the program reads |
+| --- | --- | --- |
+| `timeline` | A decoded `AudioClip` | `frame.timeline` with the recording's time-indexed readings |
+| `image-logo` | Image bytes | `frame.resource('logo')` as an `ImageBitmap` |
+| `font-title` | Font bytes | A `FontFace` registered as `title` in the Worker |
+| `json-palette` | UTF-8 JSON bytes | `frame.resource('palette')` as frozen JSON |
+| `binary-grid` | Raw bytes | `frame.bytes('grid')` as a fresh `Uint8Array` |
+
+The name after `image-`, `font-`, `json-` or `binary-` starts with an ASCII
+letter and contains up to 96 letters, digits, underscores or hyphens.
+Give each resource a distinct name. The four roles accept a `Blob`,
+`Uint8Array` or `ArrayBuffer` of at most 32 MiB each. A wrong type, an
+oversized resource or invalid JSON fails preparation. Image and font
+decoding finishes asynchronously in the Worker. Handle `resourceReady(name)`
+to use the result.
+
+For a drawing that follows a recording, use the player's `source` asset ID
+as the drawing's `timeline` asset ID. Set `config.timeline` to choose `fps`,
+`fftSize`, `bands`, `ranges` or `smoothing`. The [Audio timeline](/audio/api/analyze/#shared-audio-readings)
+defines the defaults and columns, including `rms`, `peak`, `stereo`,
+`pitch`, pitch classes and band readings. Read interpolated values with
+`frame.timeline.get('peak', frame.position)` or [query complete rows](/kernel/api/message/#read-a-timeline-or-a-resource).
+
+In one restore, audio players and drawings share a recording resolved from
+the same asset ID, URI and media type. Drawings with matching analysis
+settings share the computation. Each drawing releases its claim on failure
+or disposal. A later restore resolves the recording afresh. When replacing
+a source, update the corresponding asset IDs together. The Worker copies
+and decoded samples stay out of the exported project.
+
 ## The arrangement
 
 `Arrangement` (from `@webmusic/bridge`, DEC-145) is clip tracks along a

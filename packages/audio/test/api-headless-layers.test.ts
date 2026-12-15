@@ -18,12 +18,14 @@ const FACTORY = /^(create|load|bind|play|get|record|watch|configure)[A-Z]/;
 /**
  * Functions Headless keeps although their names do not say so: the effect
  * recipes and their composition make objects that build audio graphs, the
- * shared buffers of a context are a registry, and Kernel's parameter groups are
+ * shared buffers of a context are a registry, acquiring an analysis or
+ * timeline creates an independently releasable lease on shared work, and Kernel's parameter groups are
  * re-exported for `<audio-panel>` (DEC-160).
  */
 const HEADLESS_FUNCTIONS = new Set([
   'gain', 'filter', 'delay', 'compressor', 'reverb', 'panner', 'limiter', 'tremolo', 'chorus', 'distortion', 'bitcrusher',
   'chainEffects', 'customEffect', 'insertEffect', 'sharedBuffersFor', 'parameterGroupsOf',
+  'acquireAudioAnalysis', 'acquireAudioTimeline',
 ]);
 
 function strayFunctions(entry: Record<string, unknown>): string[] {

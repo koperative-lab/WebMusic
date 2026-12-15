@@ -24,8 +24,19 @@ export type AppSessionReading = 'position' | 'bar' | 'beat' | 'beat-phase' | 'ba
 /** What a field shows, a condition reads or motion follows (DEC-142). */
 export type AppSource =
   | {readonly value: AppValueRef}
-  /** A zero-based index selects one number or symbol from the message's atoms, excluding its selector. */
-  | {readonly event: AppEventRef & {readonly index?: number}}
+  /** A reading can select one atom, then one dictionary field and/or array entry. */
+  | {readonly event: AppEventRef & {
+      readonly index?: number;
+      readonly field?: string;
+      readonly item?: number;
+      /** Normalize this input range to 0–1, then gate, invert and map to output units. */
+      readonly range?: readonly [number, number];
+      readonly threshold?: number;
+      readonly invert?: boolean;
+      readonly to?: readonly [number, number];
+      /** Ramp from the previous displayed value to a new reading over this many milliseconds. */
+      readonly smoothMs?: number;
+    }}
   | {readonly session: AppSessionReading}
   | {readonly scene: true};
 
@@ -51,7 +62,7 @@ export interface AppCondition {
 
 /** A property of a node that follows a source (DEC-142): its position in `range` mapped onto `to`, with a curve. */
 export interface AppMotion {
-  readonly property: 'opacity' | 'scale' | 'rotate' | 'translate-x' | 'translate-y' | `--wm-${string}`;
+  readonly property: typeof MOTION_PROPERTIES[number] | `--wm-${string}`;
   readonly from: AppSource;
   /** The ends of what comes in. Default 0 to 1. */
   readonly range?: readonly [number, number];
@@ -378,7 +389,7 @@ const NAME = (value: unknown, most = 128): value is string => typeof value === '
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const SESSION_READINGS: readonly AppSessionReading[] = ['position', 'bar', 'beat', 'beat-phase', 'bar-phase', 'tempo', 'playing'];
-const MOTION_PROPERTIES = ['opacity', 'scale', 'rotate', 'translate-x', 'translate-y'];
+const MOTION_PROPERTIES = ['opacity', 'scale', 'rotate', 'translate-x', 'translate-y', 'hue', 'background-hue', 'width', 'height', 'blur', 'stroke-width', 'clip-inset'] as const;
 const LIMITS = Object.freeze({nodes: 2000, depth: 24, interactions: 500, actions: 16, fields: 16, motion: 8});
 
 const cleanStyle = (style: unknown): NodeStyle | undefined => {
@@ -397,16 +408,26 @@ function eventRef(value: unknown, at: string): AppEventRef {
   if (!isObject(value) || !NAME(value.module) || !NAME(value.port)) throw new TypeError(`${at} names a module and a port.`);
   return {module: value.module, port: value.port};
 }
+const pair = (item: unknown): readonly [number, number] | undefined => Array.isArray(item) && item.length === 2 && item.every(finite) ? [item[0] as number, item[1] as number] : undefined;
 /** Read a source, or throw with what is wrong. */
 export function readSource(value: unknown, at = 'A source'): AppSource {
   if (!isObject(value)) throw new TypeError(`${at} is an object.`);
   if (value.value !== undefined) return {value: valueRef(value.value, at)};
   if (value.event !== undefined) {
     const event = eventRef(value.event, at);
-    const index = (value.event as Record<string, unknown>).index;
-    if (index === undefined) return {event};
-    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) throw new TypeError(`${at} needs a nonnegative safe integer for the event index.`);
-    return {event: {...event, index}};
+    const input = value.event as Record<string, unknown>;
+    const {index, field, item, threshold, invert, smoothMs} = input;
+    if (index !== undefined && (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)) throw new TypeError(`${at} needs a nonnegative safe integer for the event index.`);
+    if (field !== undefined && !NAME(field)) throw new TypeError(`${at} needs a field name of 1 to 128 characters.`);
+    if (item !== undefined && (typeof item !== 'number' || !Number.isSafeInteger(item) || item < 0)) throw new TypeError(`${at} needs a nonnegative safe integer for an array item.`);
+    if (threshold !== undefined && !finite(threshold)) throw new TypeError(`${at} needs a finite threshold.`);
+    if (invert !== undefined && typeof invert !== 'boolean') throw new TypeError(`${at} needs a boolean for invert.`);
+    if (smoothMs !== undefined && (!finite(smoothMs) || smoothMs < 0 || smoothMs > 60000)) throw new TypeError(`${at} needs smoothMs between 0 and 60000.`);
+    const range = pair(input.range), to = pair(input.to);
+    if (input.range !== undefined && (!range || range[0] === range[1])) throw new TypeError(`${at} needs two distinct numbers for its range.`);
+    if (input.to !== undefined && !to) throw new TypeError(`${at} maps onto two numbers.`);
+    return {event: {...event, ...(index !== undefined && {index}), ...(field !== undefined && {field}), ...(item !== undefined && {item}),
+      ...(range && {range}), ...(threshold !== undefined && {threshold}), ...(invert !== undefined && {invert}), ...(to && {to}), ...(smoothMs !== undefined && {smoothMs})}};
   }
   if (value.session !== undefined) {
     if (!SESSION_READINGS.includes(value.session as AppSessionReading)) throw new TypeError(`${at} reads the Session's ${SESSION_READINGS.join(', ')}.`);
@@ -432,8 +453,7 @@ function readCondition(value: unknown): AppCondition {
 function readMotion(value: unknown): AppMotion {
   if (!isObject(value)) throw new TypeError('A motion is an object.');
   const property = value.property;
-  if (typeof property !== 'string' || !(MOTION_PROPERTIES.includes(property) || TOKEN.test(property))) throw new TypeError(`A motion moves ${MOTION_PROPERTIES.join(', ')} or a --wm- token.`);
-  const pair = (item: unknown): readonly [number, number] | undefined => Array.isArray(item) && item.length === 2 && item.every(finite) ? [item[0] as number, item[1] as number] : undefined;
+  if (typeof property !== 'string' || !(MOTION_PROPERTIES.some(name => name === property) || TOKEN.test(property))) throw new TypeError(`A motion moves ${MOTION_PROPERTIES.join(', ')} or a --wm- token.`);
   const to = pair(value.to);
   if (!to) throw new TypeError('A motion maps onto two numbers.');
   const range = pair(value.range);

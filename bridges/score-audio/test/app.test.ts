@@ -165,6 +165,66 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(() => parseAppPage(field(-1))).toThrow(/Field peak.*index/);
   });
 
+  it('selects dictionary members and array entries, applies a scale, gate and inversion, and releases missing fields', async () => {
+    const outlet = {module: 'session', port: 'beat'};
+    const selected = {event: {...outlet, field: 'bands', item: 1}};
+    const scaled = {event: {...selected.event, range: [-80, 0] as const, invert: true, to: [10, 90] as const}};
+    const gate = {event: {...selected.event, threshold: -30}};
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'label', type: 'text', text: '{v}', as: 'p', fields: [{key: 'v', from: scaled}], shownWhile: {from: gate}},
+      {id: 'visual', type: 'box', children: [], style: {width: '42px'}, motion: [
+        ...['width', 'height', 'blur', 'stroke-width', 'clip-inset', 'hue', 'background-hue'].map(property => ({property, from: scaled, range: [10, 90], to: [0, 40]})),
+      ]},
+    ]}));
+    const send = (bands: number[]) => beatOutlet(handle).send({selector: 'report', atoms: [{type: 'dict', value: {bands}}]});
+    const label = host.querySelector<HTMLElement>('[data-node="label"]')!;
+    const style = host.querySelector<HTMLElement>('[data-node="visual"]')!.style;
+    send([-20, -20]);
+    expect([handle.read(selected), handle.read(scaled), handle.read(gate)]).toEqual([-20, 30, 1]);
+    expect([label.textContent, label.hidden]).toEqual(['30', false]);
+    expect([style.width, style.height, style.filter, style.strokeWidth, style.clipPath]).toEqual(['10px', '10px', 'blur(10px)', '10px', 'inset(10%)']);
+    expect(style.color).not.toBe('');
+    expect(style.backgroundColor).not.toBe('');
+    send([-20, -120]);
+    expect([handle.read(scaled), label.hidden]).toEqual([90, true]);
+    send([]);
+    expect(handle.read(scaled)).toBeUndefined();
+    expect([style.width, style.height, style.filter, style.color, style.clipPath]).toEqual(['42px', '', '', '', '']);
+    beatOutlet(handle).send({selector: 'report', atoms: [{type: 'array', value: ['first', 'last']}]});
+    expect(handle.read({event: {...outlet, item: 1}})).toBe('last');
+    expect(handle.read({event: {...outlet, field: 'length'}})).toBeUndefined();
+  });
+
+  it('smooths by elapsed milliseconds independently of read frequency and starts fresh after an absent value', async () => {
+    const from = {event: {module: 'session', port: 'beat', index: 0, smoothMs: 200}};
+    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'label', type: 'text', text: '{v}', as: 'p', fields: [{key: 'v', from}]},
+    ]}));
+    let now = 0;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const beat = beatOutlet(handle);
+      beat.send(parseMessage('level 0'));
+      now = 10;
+      beat.send(parseMessage('level 1'));
+      now = 110;
+      expect([handle.read(from), handle.read(from)]).toEqual([.5, .5]);
+      beat.send(parseMessage('level 0'));
+      now = 210;
+      expect(handle.read(from)).toBe(.25);
+      beat.send(parseMessage('bang'));
+      expect(handle.read(from)).toBeUndefined();
+      beat.send(parseMessage('level 1'));
+      expect(handle.read(from)).toBe(1);
+    } finally { spy.mockRestore(); }
+  });
+
+  it('rejects malformed event paths and nonfinite transforms', () => {
+    for (const bad of [{field: ''}, {field: 0}, {item: -.5}, {range: [1, 1]}, {to: [1]}, {threshold: Infinity}, {smoothMs: -1}, {invert: 1}]) {
+      expect(() => readSource({event: {module: 'session', port: 'beat', ...bad}})).toThrow();
+    }
+  });
+
   it('changes scene with an action, follows the address, and keeps the Session where it is (APPS-A6)', async () => {
     const scenes = {id: 'page', type: 'box', version: 2, scenes: true, children: [
       {id: 'title-scene', type: 'box', name: 'title', children: [{id: 'start', type: 'text', as: 'p', text: 'Start'}]},

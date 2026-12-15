@@ -130,7 +130,7 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 | Actions | What a `when` does, in order: send a message to a component's inlet; set, step or toggle a value; command the Session; go to a scene. An action may wait for the next beat or bar (P7.2). A `when` may filter by the event's word or compare its first number; it holds no other logic |
 | Shown while | A node is shown while a value is in a state. A hidden node's components keep running: nothing is rebuilt and nothing that sounds stops |
 | Scenes | The page's first-level boxes may be scenes. One is shown at a time, by the app's `scene` value; the address fragment follows it. A scene change keeps the Session where it is |
-| Motion from a value | `opacity`, `scale`, `rotate` and a `--wm-` token of a node may follow a value through a range and a curve, read each animation frame from the Session's clock. `prefers-reduced-motion` turns it off |
+| Motion from a value | Opacity, scale, rotation, translation, text and background hue, width, height, blur, stroke width, inset clipping and numeric `--wm-` tokens may follow a reading through a range and curve. Event readings can select fields or array items, map values, apply a threshold, invert or smooth the transition (DEC-184). `prefers-reduced-motion` turns motion off |
 | Layout | A box lays out as a row, a column, a grid of columns, or a stack whose children are layers. A box may pin to an edge of what scrolls, or be a stage of a fixed proportion scaled to fit. A node's style may have a second set for a narrow page |
 
 ### P6. The page is a public contract: `mountApp`
@@ -247,6 +247,18 @@ A drawing module runs an author's `draw` function in a Worker on an
 for each frame, as `ScriptModule` runs message code. It covers pictures no
 component draws. It comes last because phases 1 to 4 already move the page on
 the beat without code.
+
+Under DEC-184, `assets.timeline` names the recording a drawing reads.
+The saved options are in `config.timeline`. An App editor associates the
+drawing with a track through `config.timeline.track` and updates both asset
+references on replacement. Each frame reads the shared analysis at the
+Session position. A Worker can query earlier rows directly, including after
+a seek or a loop jump. A held reference frame belongs to the authoring
+surface and leaves the Session untouched. A component can declare
+`config.layers` in drawing coordinates and decide how each layer is painted.
+
+Media capture is an editor operation. A standalone App page carries its
+runtime and declared resources and rebuilds the analysis when opened.
 
 ## Additions by package
 

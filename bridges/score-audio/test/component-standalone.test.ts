@@ -139,7 +139,18 @@ describe('embedded resources (DEC-095)', () => {
     expect((score as Score).parts[0]!.notes).toHaveLength(3);
     // Carried without a file name, it is read by its media type.
     expect(await resolveComponentAsset({id: 'midi', uri: 'score'}, signal, undefined, {score: uri})).toBeInstanceOf(Score);
-    await expect(resolveComponentAsset({id: 'x', uri: 'data:application/octet-stream;base64,AQ=='}, signal)).rejects.toThrow(/embedded as application\/octet-stream/);
+    await expect(resolveComponentAsset({id: 'x', uri: 'data:application/x-unknown;base64,AQ=='}, signal)).rejects.toThrow(/embedded as application\/x-unknown/);
+  });
+
+  it('carries binary and JSON drawing resources without decoding their contents as music', async () => {
+    const signal = new AbortController().signal;
+    for (const type of ['application/octet-stream', 'application/json']) {
+      const bytes = new TextEncoder().encode('{"value":1}');
+      const embedded = {resource: componentAssetDataUri('resource', bytes, type)};
+      const result = await resolveComponentAsset({id: 'x', uri: 'resource'}, signal, undefined, embedded);
+      expect(result).toBeInstanceOf(Blob);
+      expect([...new Uint8Array(await (result as Blob).arrayBuffer())]).toEqual([...bytes]);
+    }
   });
 
   it('decodes a compressed recording with the browser\'s decoder, in the context it is given', async () => {
