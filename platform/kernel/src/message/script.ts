@@ -60,8 +60,9 @@ const format = value => {
 const post = (...values) => postMessage({type: 'post', text: values.map(format).join(' ')});
 const outlet = (index, ...values) => postMessage({type: 'outlet', index, values: JSON.parse(JSON.stringify(values))});
 const outletAt = (time, index, ...values) => postMessage({type: 'outlet', index, time: Number(time), values: JSON.parse(JSON.stringify(values))});
-// The values of the parameters the host declares, by name; replaced as a whole when one changes.
-let parameters = Object.freeze({});
+// Keep the name 'parameters' free for an author's optional declaration.
+// An editor evaluating a script without one must see it as absent.
+let hostParameterValues = Object.freeze({});
 const hostCall = (name, args) => new Promise((resolve, reject) => {
   const id = ++nextCall;
   pending.set(id, {resolve, reject});
@@ -86,7 +87,7 @@ self.post = post;
 self.outlet = outlet;
 // Globals, not arguments of the script's function: a script that names its own variable so is not broken.
 self.outletAt = outletAt;
-self.params = parameters;
+self.params = hostParameterValues;
 self.messagetime = 0;
 const fail = (id, error) => postMessage({type: 'result', id, error: {name: error && error.name || 'Error', message: error && error.message || String(error)}});
 self.onmessage = async ({data}) => {
@@ -105,8 +106,8 @@ self.onmessage = async ({data}) => {
     return;
   }
   if (data.type === 'params') {
-    parameters = Object.freeze({...parameters, ...data.values});
-    self.params = parameters;
+    hostParameterValues = Object.freeze({...hostParameterValues, ...data.values});
+    self.params = hostParameterValues;
     if (!program || data.silent) return;
     try {
       self.messagetime = typeof data.time === 'number' ? data.time : 0;

@@ -36,6 +36,21 @@ describe('ScriptSandbox', () => {
     await expect(sandbox.evaluate('1')).rejects.toThrow('stopped');
   });
 
+  it('keeps live values separate from declarations when an editor inspects drawing code', async () => {
+    const sandbox = new ScriptSandbox({createWorker: vmWorker});
+    try {
+      const read = async (code: string) => (await sandbox.evaluate(
+        `(() => {\n${code}\n;return typeof parameters === 'undefined' ? null : parameters;\n})()`,
+      )).value;
+      sandbox.setParameters({size: 10});
+      expect(await read('function draw(ctx, frame) {}')).toBeNull();
+      expect(await read('const parameters = [{name: "size"}];')).toEqual([{name: 'size'}]);
+      expect((await sandbox.evaluate('params.size')).value).toBe(10);
+    } finally {
+      sandbox.terminate();
+    }
+  });
+
   it('turns outlet values into messages', () => {
     expect(formatMessage(scriptMessage([3]))).toBe('3');
     expect(formatMessage(scriptMessage([0.5]))).toBe('0.5');
