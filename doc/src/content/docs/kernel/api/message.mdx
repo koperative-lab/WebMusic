@@ -254,6 +254,25 @@ layer IDs throw a `TypeError`. Inside `draw`, read the frozen values as
 `frame.data` and `frame.layers[id]`. The program decides how to draw each
 layer. Both collections default to `{}` in the Worker.
 
+#### Receive live and scheduled notes
+
+`drawing.notes` is a [`NoteInputPort`](/kernel/api/module/#port-families)
+after the `control` message input. Connect a note output with
+`drawing.notes.connect(output)`. The optional Worker function
+`noteEvent(event)` receives a frozen copy of each `NoteEvent` in delivery
+order. It keeps the original `sourceId`, `occurrenceId`, `pitch.midi`,
+optional `pitch.cents`, normalized `velocity` (0–1), `gate`, `axis`, `time`
+and `epoch`. Notes bypass the message handlers, including `anything`.
+
+An `on` and its `off` can arrive together ahead of playback. Keep the pair
+by source and occurrence, using the producer's time axis. For a player
+using `context`, compare each gate's time with `frame.time` in audio
+context seconds. Ignore stale scheduling epochs. On `cancel`, withdraw
+that occurrence immediately. Releasing the connection cancels the notes
+it still holds. The program owns any history it retains, including pairs
+whose `off` has already arrived. Seeking or freezing a frame does not
+replay past notes. A recording's pitch estimates never create note events.
+
 #### Read a timeline or a resource
 
 `drawing.setTimeline({duration, fps, frames, columns})` sends a structured
@@ -308,7 +327,8 @@ optional methods.
 
 Missing `OffscreenCanvas` support and Worker failures appear in the control's
 `error`. Release the attachment when the picture leaves the page. Calling
-`drawing.dispose()` terminates the Worker and releases the parameter handles.
+`drawing.dispose()` terminates the Worker and releases its ports, note
+connections and parameter handles.
 
 ## Message modules in a project
 

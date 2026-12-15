@@ -10947,3 +10947,29 @@ and [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx).
 **Verification:** Audio lease and job tests, Kernel Worker tests, Bridge
 project replacement, App motion and offline source tests, and manual
 checks P9, P12 and P15 in the private runner.
+
+## DEC-185 — Drawings receive notes from a typed input
+
+**Date / status:** 2026-12-15, implemented for review.
+
+**Problem:** A recording's estimated pitch cannot identify which notes a
+player held, released or cancelled, particularly when pitches overlap.
+
+**Decision:** The drawing of DEC-146 accepts a `notes` input after
+`control`. Its Worker can define `noteEvent(event)` to receive each
+validated Kernel note with its gate, identity, pitch, velocity, time axis,
+time and epoch. The author handles scheduled gates on the producer's axis.
+
+**Alternatives considered:** Converting notes to control messages would
+need a second representation and rules for handling overlapping notes.
+
+**Consequences:** Existing drawings can omit the handler. A connected
+output supplies events, while the recording timeline of DEC-184 still
+provides measurements on seek. The project saves neither event history
+nor device access.
+
+**Owner:** [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx)
+and [module ports](../doc/src/content/docs/kernel/api/module.mdx).
+
+**Verification:** Kernel Worker tests cover overlapping notes, future
+releases, cancellation on disconnect, event validation and disposal.

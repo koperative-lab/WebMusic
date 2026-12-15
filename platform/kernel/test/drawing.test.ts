@@ -4,7 +4,10 @@
 // leaves the module, and a failure is shown, not thrown at the page.
 import vm from 'node:vm';
 import {describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, moduleControlOf, parseMessage, type Message, type MusicalTimeSource} from '../src/module';
+import {
+  ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, moduleControlOf, parseMessage,
+  type Message, type MusicalTimeSource, type NoteEvent,
+} from '../src/module';
 import {Drawing, type DrawingFrame, type ScriptWorkerLike} from '../src/message';
 import {TempoMap, createMusicalTempo} from '../src/transport';
 
@@ -37,6 +40,51 @@ const time: MusicalTimeSource = {
 };
 
 describe('a drawing (DEC-146)', () => {
+  it('delivers scheduled note gates by occurrence and cancels only the disconnected producer', async () => {
+    const events: NoteEvent[] = [];
+    const drawing = new Drawing({createWorker: drawWorker, print: text => events.push(JSON.parse(text)),
+      code: `function noteEvent(e) {
+        if (!Object.isFrozen(e) || !Object.isFrozen(e.pitch)) throw new Error('Mutable event');
+        post(e);
+      }
+      function anything() { throw new Error('Note sent as a message'); }`});
+    expect(drawing.describePorts().map(port => [port.id, port.kind, port.direction])).toEqual([
+      ['control', 'message', 'input'], ['notes', 'note', 'input'], ['out', 'message', 'output'],
+    ]);
+    const keys = new NoteOutputPort(), player = new NoteOutputPort();
+    const cable = drawing.notes.connect(keys);
+    const score = drawing.notes.connect(player);
+    const first: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 62, cents: -4},
+      velocity: 0.85, axis: 'context', time: 2, epoch: 7};
+    const second = {...first, sourceId: 'player', time: 2.25};
+    const off = {...second, gate: 'off' as const, time: 3.5};
+    keys.emit(first);
+    player.emit(second);
+    cable.release();
+    player.emit(off);
+    await settle();
+    expect(events).toEqual([first, second, {...first, gate: 'cancel'}, off]);
+    expect(() => drawing.notes.accept({...first, velocity: 2})).toThrow(RangeError);
+    drawing.dispose();
+    drawing.dispose();
+    expect(score.active).toBe(false);
+    expect(drawing.notes.disposed).toBe(true);
+    keys.dispose();
+    player.dispose();
+  });
+
+  it('keeps note traffic separate from a drawing with only a message handler', async () => {
+    const lines: string[] = [];
+    const drawing = new Drawing({createWorker: drawWorker, print: text => lines.push(text),
+      code: 'function anything(selector) { post(selector); }'});
+    drawing.notes.accept({gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 60},
+      velocity: 1, axis: 'context', time: 0, epoch: 0});
+    drawing.inputs.control.receive(parseMessage('clear'));
+    await settle();
+    expect(lines).toEqual(['clear']);
+    drawing.dispose();
+  });
+
   it('reads a private copy of time-indexed resources, exposes layer values and freezes without running another clock', async () => {
     const {calls, canvas} = recorder();
     const drawing = new Drawing({musicalTime: time, clock: new ManualMessageClock(0), createWorker: drawWorker, data: {version: 1}, layers: [{id: 'a', x: 7}],

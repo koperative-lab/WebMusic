@@ -14,6 +14,7 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../m
 import {ModuleCapabilities} from '../module/capability';
 import {MODULE_CONTROL, type DrawingSurface, type ModuleControl} from '../module/module-control';
 import type {JsonValue, Message} from '../module/message';
+import {NoteInputPort} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
@@ -120,6 +121,8 @@ self.onmessage = ({data}) => {
     } else if (data.type === 'params') {
       self.params = Object.freeze({...self.params, ...data.values});
       if (!data.silent) for (const name of Object.keys(data.values)) call('param', name, data.values[name]);
+    } else if (data.type === 'note') {
+      call('noteEvent', immutable(data.event));
     } else if (data.type === 'message') {
       const named = data.selector === 'int' ? 'msg_int' : data.selector === 'float' ? 'msg_float' : data.selector;
       const direct = program && program.find(named);
@@ -165,7 +168,7 @@ export interface DrawingOptions extends GraphModuleOptions {
   readonly data?: JsonValue;
   /** Regions exposed for editing, available by id on each frame. */
   readonly layers?: readonly {readonly id: string; readonly [key: string]: JsonValue}[];
-  /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)` and message handlers. */
+  /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)`, `noteEvent(event)` and message handlers. */
   readonly code?: string;
   /** Natural size in CSS pixels. Default 192 × 96. */
   readonly width?: number;
@@ -206,11 +209,14 @@ interface Transferable { transferControlToOffscreen?(): unknown }
  * A picture drawn by code (`webmusic.canvas`, DEC-146). Shown by the control
  * of kind `canvas`, which lends it a canvas and asks for a frame each time
  * the page draws one. Messages into `control` reach the code's handlers;
+ * `notes` delivers each typed gate to `noteEvent(event)` as received.
  * `outlet(0, …)` leaves from `out`.
  */
 export class Drawing extends GraphModule {
   static readonly type = 'webmusic.canvas';
   readonly inputs = {control: this.input('control', 'anything: the drawing\'s handlers (bang, msg_int, list, a word, anything)', value => this.#deliver(value))};
+  /** Live or scheduled gates. The author decides when to draw them using their axis and time. */
+  readonly notes = this.#noteInput();
   readonly outputs = {out: this.output('out', 'what the drawing sends with outlet(0, …)')};
   readonly width: number;
   readonly height: number;
@@ -386,13 +392,19 @@ export class Drawing extends GraphModule {
     return Math.max(0, position - Math.min(0.5, lag) * rate);
   }
 
+  #noteInput(): NoteInputPort {
+    const port = new NoteInputPort({accept: event => this.#post({type: 'note', event})});
+    this.addPort(port, {id: port.id, label: 'live or scheduled notes for noteEvent(event)', kind: 'note', direction: 'input'});
+    return port;
+  }
+
   #deliver(value: Message): void {
     this.#post({type: 'message', selector: value.selector, values: value.atoms.map(atom => atom.value)});
   }
 
   #post(data: Record<string, unknown>): void {
     if (this.disposed) return;
-    if (data.type !== 'frame' && data.type !== 'message' && data.type !== 'params') this.#dirty = true;
+    if (data.type !== 'frame' && data.type !== 'message' && data.type !== 'note' && data.type !== 'params') this.#dirty = true;
     try { this.#worker.postMessage(data); } catch (error) { this.#fail(error instanceof Error ? error.message : String(error)); }
   }
 
