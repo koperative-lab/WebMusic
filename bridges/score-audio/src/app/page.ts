@@ -24,7 +24,8 @@ export type AppSessionReading = 'position' | 'bar' | 'beat' | 'beat-phase' | 'ba
 /** What a field shows, a condition reads or motion follows (DEC-142). */
 export type AppSource =
   | {readonly value: AppValueRef}
-  | {readonly event: AppEventRef}
+  /** A zero-based index selects one number or symbol from the message's atoms, excluding its selector. */
+  | {readonly event: AppEventRef & {readonly index?: number}}
   | {readonly session: AppSessionReading}
   | {readonly scene: true};
 
@@ -400,7 +401,13 @@ function eventRef(value: unknown, at: string): AppEventRef {
 export function readSource(value: unknown, at = 'A source'): AppSource {
   if (!isObject(value)) throw new TypeError(`${at} is an object.`);
   if (value.value !== undefined) return {value: valueRef(value.value, at)};
-  if (value.event !== undefined) return {event: eventRef(value.event, at)};
+  if (value.event !== undefined) {
+    const event = eventRef(value.event, at);
+    const index = (value.event as Record<string, unknown>).index;
+    if (index === undefined) return {event};
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0) throw new TypeError(`${at} needs a nonnegative safe integer for the event index.`);
+    return {event: {...event, index}};
+  }
   if (value.session !== undefined) {
     if (!SESSION_READINGS.includes(value.session as AppSessionReading)) throw new TypeError(`${at} reads the Session's ${SESSION_READINGS.join(', ')}.`);
     return {session: value.session as AppSessionReading};

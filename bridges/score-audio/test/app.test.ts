@@ -4,10 +4,10 @@
 // scenes, the page's schema read from untrusted data, and an exported page
 // adopted by its own script.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type ModuleProject} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageOutputPort, type ModuleProject} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
 import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test-support/web-audio';
@@ -17,6 +17,7 @@ const handles: AppHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); history.replaceState(null, '', '#'); });
 const environment = () => new ModuleAudioEnvironment({context: new FakeAudioContext() as unknown as BaseAudioContext});
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+const beatOutlet = (handle: AppHandle) => handle.component.runtime.getModule('session')!.ports!().find(port => port.id === 'beat') as MessageOutputPort;
 
 /** An app with one value of its own, the Session's control, and a page that uses both. */
 function app(page: object): ModuleProject {
@@ -83,7 +84,7 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [],
       interactions: [{id: 'on-two', on: {event: {module: 'session', port: 'beat'}}, when: {compare: {op: '=', value: 2}}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
     const runtime = handle.component.runtime;
-    const beat = runtime.getModule('session')!.ports!().find(port => port.id === 'beat') as unknown as {send(value: unknown): void};
+    const beat = beatOutlet(handle);
     for (const value of [1, 2, 3, 4, 1, 2]) beat.send(parseMessage(String(value)));
     expect(runtime.getModule('score')!.params!.get('score')!.snapshot.baseValue).toBe(2);
     handle.act({session: 'play'});
@@ -92,6 +93,76 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     handle.act({session: 'toggle'});
     await settled();
     expect(runtime.session!.snapshot.paused).toBe(true);
+  });
+
+  it('reads individual event atoms while whole-message text and first-number filters keep their meaning', async () => {
+    const event = {module: 'session', port: 'beat'};
+    const at = (index: number) => ({event: {...event, index}});
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'readout', type: 'text', as: 'p', text: '{all} / {first} / {name} / {peak}', fields: [
+        {key: 'all', from: {event}, format: {as: 'word'}}, {key: 'first', from: {event}},
+        {key: 'name', from: at(0), format: {as: 'word'}}, {key: 'peak', from: at(2), format: {decimals: 1, unit: 'dB'}},
+      ]},
+      {id: 'strong', type: 'text', as: 'p', text: 'Peak', shownWhile: {from: at(2), above: -6}},
+      {id: 'left', type: 'text', as: 'p', text: 'L', shownWhile: {from: at(0), is: 'left'}},
+    ], interactions: [{id: 'quiet', on: {event}, when: {compare: {op: '<', value: -10}}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
+    const beat = beatOutlet(handle);
+    const text = host.querySelector('[data-node="readout"]')!;
+    const strong = host.querySelector<HTMLElement>('[data-node="strong"]')!;
+    const left = host.querySelector<HTMLElement>('[data-node="left"]')!;
+    expect(handle.read(at(2))).toBeUndefined();
+    beat.send(parseMessage('level left -18 -3.5'));
+    expect(text.textContent).toBe('level left -18 -3.5 / -18 / left / -3.5 dB');
+    expect([handle.read(at(0)), handle.read(at(1)), handle.read(at(2)), handle.read({event})]).toEqual(['left', -18, -3.5, -18]);
+    expect([strong.hidden, left.hidden, handle.read({value: {module: 'score', param: 'score'}})]).toEqual([false, false, 1]);
+    beat.send(parseMessage('level right 0'));
+    expect(text.textContent).toBe('level right 0 / 0 / right / —');
+    expect([strong.hidden, left.hidden, handle.read(at(2))]).toEqual([true, true, undefined]);
+    beat.send({selector: 'data', atoms: [{type: 'array', value: [1]}, {type: 'dict', value: {peak: 4}}]});
+    expect([handle.read(at(0)), handle.read(at(1))]).toEqual([undefined, undefined]);
+    expect(() => handle.read(at(-1))).toThrow(/index/);
+  });
+
+  it('releases an indexed motion when the next message has no number there and still maps zero', async () => {
+    const from = {event: {module: 'session', port: 'beat', index: 2}};
+    const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'band', type: 'box', children: [], style: {opacity: '0.3', translate: '2px 3px'}, motion: [
+        {property: 'opacity', from, to: [0.1, 0.9]}, {property: 'translate-x', from, to: [10, 110]},
+        {property: '--wm-high', from, to: [0, 100]}, {property: 'scale', from, to: [1, 2]},
+      ]},
+      {id: 'point', type: 'box', children: [], motion: [
+        {property: 'translate-x', from, to: [0, 10]}, {property: 'translate-y', from: {event: {...from.event, index: 0}}, to: [0, 20]},
+      ]},
+    ]}));
+    const beat = beatOutlet(handle);
+    const style = host.querySelector<HTMLElement>('[data-node="band"]')!.style;
+    const point = host.querySelector<HTMLElement>('[data-node="point"]')!;
+    const values = () => [style.opacity, style.translate, style.getPropertyValue('--wm-high'), style.scale];
+    const original = ['0.3', '2px 3px', '', ''];
+    expect(values()).toEqual(original);
+    beat.send(parseMessage('bands 1 0 0.5'));
+    expect(values()).toEqual(['0.5', '60px 0px', '50', '1.5']);
+    expect(point.style.translate).toBe('5px 20px');
+    beat.send(parseMessage('bands 1 0'));
+    expect(values()).toEqual(original);
+    expect(point.style.translate).toBe('0px 20px');
+    beat.send(parseMessage('bands 1 0 0'));
+    expect(values()).toEqual(['0.1', '10px 0px', '0', '1']);
+    beat.send(parseMessage('bands 1 0 unknown'));
+    expect(values()).toEqual(original);
+  });
+
+  it('keeps zero-based event atom indices and rejects invalid selections in a source or a page', () => {
+    const at = (index: unknown) => ({event: {module: 'level', port: 'level', index}});
+    expect(readSource(at(0))).toEqual(at(0));
+    for (const index of [-1, 1.5, '2', null, false, Infinity, NaN, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(() => readSource(at(index))).toThrow(/index/);
+    }
+    const field = (index: unknown) => ({id: 'page', type: 'box', version: 2, children: [
+      {id: 'peak', type: 'text', as: 'p', text: '{peak}', fields: [{key: 'peak', from: at(index)}]},
+    ]});
+    expect(parseAppPage(field(1))).toMatchObject(field(1));
+    expect(() => parseAppPage(field(-1))).toThrow(/Field peak.*index/);
   });
 
   it('changes scene with an action, follows the address, and keeps the Session where it is (APPS-A6)', async () => {

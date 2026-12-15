@@ -29,7 +29,7 @@ import {componentPorts} from '../component/manifest';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
-  isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, pageStyleSheet, parseAppPage,
+  isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, base64ToBytes, bytesToBase64, downloadFile, parseAppDocument, type AppDocument, type AppDocumentStore} from './document';
@@ -196,8 +196,9 @@ export interface AppHandle {
   /**
    * What a source reads now, as the page's texts, conditions and motions read
    * it: a value (a choice as its word), the last event an outlet the page
-   * watches sent (a number, else a word), the scene, or a Session reading
-   * counted through its tempo map. Undefined for what is not there yet.
+   * watches sent (its selected atom, or by default its first number or word),
+   * the scene, or a Session reading counted through its tempo map. Undefined
+   * for absent values and for atoms that are arrays or dictionaries.
    */
   read(source: AppSource): number | string | undefined;
   /** The project as it stands, with its page. */
@@ -327,6 +328,10 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     }
     if ('event' in source) {
       const message = lastEvents.get(eventKey(source.event.module, source.event.port));
+      if (source.event.index !== undefined) {
+        const atom = message?.atoms[source.event.index];
+        return atom?.type === 'int' || atom?.type === 'float' || atom?.type === 'symbol' ? atom.value : undefined;
+      }
       return numberOf(message) ?? wordOf(message);
     }
     if ('scene' in source) return currentScene;
@@ -358,13 +363,23 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const nodes = pageNodes(page);
   const texts = nodes.filter((node): node is Extract<PageNode, {type: 'text'}> => node.type === 'text' && !!node.fields?.length);
   const conditioned = nodes.filter(node => node.shownWhile);
-  const moving = nodes.filter(node => node.motion?.length);
+  const motionProperty = (motion: AppMotion) => motion.property === 'translate-x' || motion.property === 'translate-y' ? 'translate' : motion.property;
+  const moving = nodes.filter(node => node.motion?.length).map(node => {
+    const element = elements.get(node.id)!;
+    // A shorter message can release a previously driven style, including one on adopted markup.
+    const originals = new Map<string, {value: string; priority: string; active: boolean}>();
+    for (const motion of node.motion!) if ('event' in motion.from && motion.from.event.index !== undefined) {
+      const property = motionProperty(motion);
+      originals.set(property, {value: element.style.getPropertyValue(property), priority: element.style.getPropertyPriority(property), active: false});
+    }
+    return {node, element, originals};
+  });
   const drawTexts = () => {
     for (const node of texts) {
       const element = elements.get(node.id)!;
       let value = node.text;
-      // An event written as a word is the whole message: `hit 2 -12 perfect`, not its first number.
-      for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && field.format?.as === 'word'
+      // Without an index, an event written as a word is the whole message.
+      for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && field.from.event.index === undefined && field.format?.as === 'word'
         ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, timeline()));
       if (element.textContent !== value) element.textContent = value;
     }
@@ -384,13 +399,15 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const curved = position ** (motion.curve ?? 1);
     return motion.to[0] + (motion.to[1] - motion.to[0]) * curved;
   };
+  const driven = new Set<string>();
   const drawMotion = () => {
-    for (const node of moving) {
-      const element = elements.get(node.id)!;
+    for (const {node, element, originals} of moving) {
+      driven.clear();
       let translate: [number, number] | undefined, scale: number | undefined, rotate: number | undefined;
       for (const motion of node.motion!) {
         const value = motionValue(motion);
         if (value === undefined) continue;
+        if (originals.size) driven.add(motionProperty(motion));
         if (motion.property === 'opacity') element.style.opacity = String(Math.min(1, Math.max(0, value)));
         else if (motion.property === 'scale') scale = value;
         else if (motion.property === 'rotate') rotate = value;
@@ -402,6 +419,11 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       if (rotate !== undefined) element.style.rotate = `${rotate}deg`;
       // Written whenever a value moves it, at rest too: a node that comes back to 0 is put back.
       if (translate) element.style.translate = `${translate[0]}px ${translate[1]}px`;
+      for (const [property, original] of originals) {
+        const active = driven.has(property);
+        if (original.active && !active) element.style.setProperty(property, original.value, original.priority);
+        original.active = active;
+      }
     }
   };
   const usesSession = (source: AppSource) => 'session' in source;
@@ -586,7 +608,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       });
       if (stop) wired.push(stop);
     };
-    const sources: AppSource[] = [...texts.flatMap(node => node.fields!.map(field => field.from)), ...conditioned.map(node => node.shownWhile!.from), ...moving.flatMap(node => node.motion!.map(motion => motion.from))];
+    const sources: AppSource[] = [...texts.flatMap(node => node.fields!.map(field => field.from)), ...conditioned.map(node => node.shownWhile!.from), ...moving.flatMap(({node}) => node.motion!.map(motion => motion.from))];
     for (const item of interactions) if ('event' in item.on) watch(item.on.event.module, item.on.event.port);
     for (const source of sources) {
       if ('event' in source) watch(source.event.module, source.event.port);
@@ -805,7 +827,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     press: node => current.press(node),
     release: node => current.release(node),
     act: action => current.act(action),
-    read: source => current.read(source),
+    read: source => current.read('event' in source && source.event.index !== undefined ? readSource(source) : source),
     save: () => current.save(),
     async document() {
       const project = await current.save();

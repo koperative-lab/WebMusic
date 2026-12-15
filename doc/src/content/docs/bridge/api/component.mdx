@@ -178,7 +178,8 @@ within the piano's range, A0 to C8 (a lower period is a chord's or a rumble's,
 not a note), and
 `bands <low> <mid> <high>` (0–1); `transients` sends `onset <strength>` at each
 attack; `chords` sends `chord <name> <midi…>`, or `chord none`, when its chord
-changes. An app picks them as events; a value follows their first number.
+changes. A value follows the first number. Page fields, visibility and motion
+can [select one argument](/bridge/api/app/#read-one-value-from-an-event) of an event.
 `tempoFromBeats(result, {beatsPerBar?, tolerance?})` makes a beat analysis the
 Session's `TempoMap`, bar 1 at its first downbeat, a beat that strays more than
 `tolerance` (0.1 of a beat) starting a change — the beat that crosses the

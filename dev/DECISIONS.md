@@ -10884,3 +10884,28 @@ nothing, and that each timeline carries one playhead over a dotted grid; both
 style-contract suites the new tokens and fallbacks. Every component page was
 looked at in a browser after the change, in the light and the dark scheme;
 runner checks K5 to K7, K10 to K16, K26 and group A.
+
+## DEC-183 — A page can read one argument of an event
+
+**Date / status:** 2026-12-14, implemented for review.
+
+**Problem:** DEC-144 sends several readings in one message. Under DEC-142
+the page could drive motion from the first band but could only display the
+others as part of the entire message.
+
+**Decision:** An event used as an `AppSource` may select a zero-based
+argument by `index`. A selection reads a number or a symbol. An absent
+argument or a compound value clears the reading. A motion with no number
+relinquishes the property. Triggers and filters retain their semantics.
+
+**Alternatives considered:** Giving every measurement its own outlet would
+change existing component interfaces and split one observation across events.
+
+**Consequences:** Existing pages retain their defaults. The page chooses
+a reading. Components continue to compute it.
+
+**Owner:** [App layer](design/APP-LAYER.md) and the
+[Bridge App reference](../doc/src/content/docs/bridge/api/app.mdx).
+
+**Verification:** Bridge App tests cover parsing, formatting, conditions,
+motion, shorter messages and the original unindexed defaults.
