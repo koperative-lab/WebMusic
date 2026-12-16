@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Time for interaction (DEC-143): a gesture's time on the audio clock, a
 // message landed on the Session's grid, a judge's grades, and keys as lanes.
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade} from '../src/message';
 import {InputClock, readInputOffset, writeInputOffset} from '../src/transport';
@@ -73,6 +73,30 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
     expect([judge.params.get('score')!.snapshot.baseValue, judge.params.get('accuracy')!.snapshot.baseValue]).toEqual([0, 1]);
     expect(judge.exportOptions()).toEqual({match: 'lane'});
     judge.dispose();
+  });
+
+  it('keeps a window open until a gesture made at its end, as heard, has reached the page (DEC-189)', async () => {
+    vi.useFakeTimers();
+    try {
+      // The speakers play what the context sent 40 ms before.
+      const context = {currentTime: 0, getOutputTimestamp: () => ({contextTime: context.currentTime - 0.04, performanceTime: performance.now() || 1e-6})} as {currentTime: number; getOutputTimestamp(): {contextTime: number; performanceTime: number}};
+      const judge = new TimingJudge({context: {audio: {prepare: () => context}} as never, match: 'any', windows: {good: 100}});
+      const heard: string[] = [];
+      let now = 0;
+      judge.outputs.result.subscribe?.((value: Message) => heard.push(`${value.selector} ${value.atoms.slice(1).map(atom => atom.value).join(' ')}@${value.time?.toFixed(2)} at ${now.toFixed(2)}`));
+      const note = (time: number): NoteEvent => ({occurrenceId: `${time}`, sourceId: 'test', pitch: {midi: 60}, velocity: 0.8, gate: 'on', axis: 'context', time, epoch: 0});
+      judge.activate?.();
+      judge.expected.accept(note(1));
+      judge.expected.accept(note(2));
+      const until = async (time: number) => { while (now < time - 1e-6) { now += 0.005; context.currentTime = now; await vi.advanceTimersByTimeAsync(5); } };
+      await until(1.15); // what is heard now was sent at 1.11, and a press made at 1.095 is only now handled
+      judge.played.accept(note(1.095));
+      await until(3);
+      expect(heard[0]).toBe('hit 95 good@1.09 at 1.15');
+      expect(heard[1]).toMatch(/^miss @2\.10 at 2\.1[7-9]$/);
+      expect(heard).toHaveLength(2);
+      judge.dispose();
+    } finally { vi.useRealTimers(); }
   });
 });
 

@@ -59,7 +59,7 @@ export interface ControlOptions {
 /**
  * What `mountToggle`, `mountNumber`, `mountSlider`, `mountDial`, `mountText`,
  * `mountMenu`, `mountTabs`, `mountList`, `mountMultislider`, `mountPlot`,
- * `mountCanvas`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`,
+ * `mountCanvas`, `mountDocumentField`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`,
  * `mountPad`, `mountWavetable`, `mountRangeSlider`, `mountModulationMatrix`
  * and `mountMappingOverlay` return: `element`, `update()` and `destroy()`.
  */
@@ -160,6 +160,16 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__plot) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); background: ${SURFACE}; color: ${INK}; }
 :where(.wui-control__plot polyline) { fill: none; stroke: currentColor; stroke-width: 1.5; }
+:where(.wui-control--document) { display: flex; flex-direction: column; gap: 0; min-width: 8rem; border: ${HAIR} solid ${LINE}; background: ${FACE}; }
+:where(.wui-control__document) { flex: 1 1 auto; display: block; box-sizing: border-box; width: 100%; min-height: ${SIZE}; margin: 0; padding: .5rem; border: 0; border-radius: 0; background: transparent; color: ${INK}; font: inherit; line-height: 1.4; resize: none; white-space: pre; overflow: auto; scrollbar-width: none; }
+:where(.wui-control__document)::-webkit-scrollbar { display: none; }
+:where(.wui-control__document)::placeholder { color: ${MUTED}; opacity: 1; }
+:where(.wui-control__document:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
+:where(.wui-control__document-bar) { flex: none; display: flex; border-top: ${HAIR} solid ${LINE}; }
+:where(.wui-control__document-bar[hidden]) { display: none; }
+:where(.wui-control__document-bar .wui-control__cell) { flex: 1 1 0; min-width: 0; padding: 0 .5rem; border-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+:where(.wui-control__document-bar .wui-control__cell + .wui-control__cell) { border-left-width: ${HAIR}; }
+:where(.wui-control__document-bar .wui-control__cell[hidden]) { display: none; }
 :where(.wui-control__canvas) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); }
 :where(.wui-control__plot rect) { fill: currentColor; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
@@ -1681,6 +1691,93 @@ export function mountPlot(host: HTMLElement | ShadowRoot, binding: PlotBinding, 
     return {paint};
   });
 }
+
+// --- document field -----------------------------------------------------------------
+
+/** What a `DocumentFieldBinding`'s `snapshot()` gives to draw: `text`, `hint`, the files it opens (`accept`, none when empty), the file it offers and `disabled`. */
+export interface DocumentFieldState {
+  text: string;
+  hint?: string;
+  accept?: string;
+  offer?: {readonly name: string; readonly text?: string; readonly bytes?: readonly number[]};
+  disabled?: boolean;
+}
+/** The binding `mountDocumentField` takes: `snapshot()`, `setText()` when a person entered a text, and `subscribe()` to hear it change. */
+export interface DocumentFieldBinding extends Subscribable { snapshot(): DocumentFieldState; setText(text: string): void }
+/** Options of `mountDocumentField`: the words on its two buttons, and what saves a file where a link cannot. */
+export interface DocumentFieldOptions extends ControlOptions {
+  readonly openLabel?: string;
+  readonly saveLabel?: string;
+  /** Save the offered file. Defaults to a download by the page. */
+  readonly save?: (file: {readonly name: string; readonly data: Blob}) => void;
+}
+
+/**
+ * A text of several lines a person types, pastes or opens from a file, and a
+ * file they may save (DEC-186). The text is told when the field is left or a
+ * file was read, not at each key. The save button is there while a file is
+ * offered, and nothing is saved unless it is pressed.
+ */
+export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: DocumentFieldBinding, options: DocumentFieldOptions = {}): ControlHandle {
+  return mountControl('document', host, binding, options, (root, report) => {
+    const document = root.ownerDocument;
+    const area = document.createElement('textarea');
+    area.className = 'wui-control__document';
+    area.spellcheck = false;
+    area.setAttribute('aria-label', options.label ?? 'Text');
+    setParts(area, 'document-text');
+    const bar = document.createElement('div');
+    bar.className = 'wui-control__document-bar';
+    setParts(bar, 'document-bar');
+    const button = (part: string) => {
+      const made = document.createElement('button');
+      made.type = 'button';
+      made.className = 'wui-control__cell';
+      setParts(made, `cell document-cell ${part}`);
+      bar.append(made);
+      return made;
+    };
+    const open = button('document-open'), save = button('document-save');
+    open.textContent = options.openLabel ?? 'Open file';
+    const file = document.createElement('input');
+    file.type = 'file';
+    root.append(area, bar);
+    let told = '', destroyed = false;
+    const tell = (text: string) => { if (text === told) return; told = text; command(report, () => binding.setText(text)); };
+    area.addEventListener('change', () => tell(area.value));
+    open.addEventListener('click', () => { file.value = ''; file.click(); });
+    file.addEventListener('change', () => {
+      const chosen = file.files?.[0];
+      if (!chosen) return;
+      command(report, async () => { const text = await chosen.text(); if (destroyed) return; area.value = text; tell(text); });
+    });
+    save.addEventListener('click', () => command(report, () => {
+      const offer = binding.snapshot().offer;
+      if (!offer) return;
+      const data = new Blob([offer.bytes ? Uint8Array.from(offer.bytes) : offer.text ?? ''], {type: offer.bytes ? 'application/octet-stream' : 'text/plain'});
+      if (options.save) { options.save({name: offer.name, data}); return; }
+      const link = document.createElement('a'), address = URL.createObjectURL(data);
+      link.href = address;
+      link.download = offer.name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(address), 10_000);
+    }));
+    const paint = () => {
+      const state = binding.snapshot();
+      root.dataset.disabled = String(state.disabled === true);
+      // What is being typed is the person's until they leave the field.
+      if (state.text !== told) { told = state.text; area.value = state.text; }
+      area.placeholder = state.hint ?? '';
+      area.disabled = open.disabled = save.disabled = state.disabled === true;
+      file.accept = state.accept ?? '';
+      open.hidden = state.accept === '';
+      save.hidden = !state.offer;
+      save.textContent = state.offer ? `${options.saveLabel ?? 'Save'} ${state.offer.name}` : '';
+      bar.hidden = open.hidden && save.hidden;
+    };
+    return {paint, destroy: () => { destroyed = true; }};
+  });
+}
 const PLOT_NS = 'http://www.w3.org/2000/svg';
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -1694,9 +1791,22 @@ export interface CanvasSurface {
   frame(): void;
   /** The canvas was resized. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio: number}): void;
+  /** Optional: what a pointer did on the canvas, while the state says it takes one. */
+  pointer?(event: CanvasPointer, gesture: {readonly timeStamp: number}): void;
 }
-/** What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error` and `disabled`. */
-export interface CanvasState { label?: string; error?: string; disabled?: boolean }
+/** What a pointer did on a canvas: `x` and `y` in CSS pixels from its top left, also where a held press has left it. */
+export interface CanvasPointer {
+  readonly type: 'down' | 'move' | 'up' | 'cancel';
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly pressed: boolean;
+  readonly pressure: number;
+  readonly kind: 'mouse' | 'touch' | 'pen';
+  readonly shift: boolean;
+}
+/** What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error`, `disabled`, and `pointer` where the drawing takes presses. */
+export interface CanvasState { label?: string; error?: string; disabled?: boolean; pointer?: boolean }
 /** The binding `mountCanvas` takes: `snapshot()` and `surface()`, and `subscribe()` to hear it change. */
 export interface CanvasBinding extends Subscribable {
   snapshot(): CanvasState;
@@ -1708,7 +1818,9 @@ export interface CanvasBinding extends Subscribable {
  * A canvas lent to a drawing (DEC-146): it fills the control, is handed to
  * the binding's surface, and asks for a frame each time the page draws one.
  * A surface is given its own canvas element, which it may take off the page
- * once; a new surface is given a new one. It takes no input; a screen reader
+ * once; a new surface is given a new one. Where its state says `pointer`, a
+ * mouse, fingers and a pen on it are handed to the surface, and a touch there
+ * does not scroll the page; otherwise it takes no input. A screen reader
  * hears its label, and a failure as an alert.
  */
 export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBinding, options: ControlOptions = {}): ControlHandle {
@@ -1743,15 +1855,45 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     const Observer = view?.ResizeObserver;
     const observer = Observer ? new Observer(() => { try { lent?.surface.resize(measure()); } catch (error) { options.onError?.(error); } }) : undefined;
     observer?.observe(root);
+    const pressed = new Map<number, CanvasPointer>();
+    const takes = (): boolean => { const state = binding.snapshot(); return state.pointer === true && state.disabled !== true && typeof lent?.surface.pointer === 'function'; };
+    const tell = (type: CanvasPointer['type'], event: PointerEvent): void => {
+      const box = (canvas ?? root).getBoundingClientRect(), size = measure();
+      const holds = type === 'down' || (type === 'move' && pressed.has(event.pointerId));
+      const said: CanvasPointer = {type, id: event.pointerId, pressed: holds,
+        x: box.width > 0 ? (event.clientX - box.left) / box.width * size.width : 0, y: box.height > 0 ? (event.clientY - box.top) / box.height * size.height : 0,
+        pressure: holds ? event.pressure || 0.5 : 0, kind: event.pointerType === 'touch' || event.pointerType === 'pen' ? event.pointerType : 'mouse', shift: event.shiftKey === true};
+      if (holds) pressed.set(event.pointerId, said); else pressed.delete(event.pointerId);
+      try { lent?.surface.pointer?.(said, event); } catch (error) { options.onError?.(error); }
+    };
+    /** A press the canvas can no longer follow ends where it last was. */
+    const letGo = (): void => {
+      const gesture = {timeStamp: view?.performance?.now?.() ?? 0};
+      for (const last of [...pressed.values()]) {
+        pressed.delete(last.id);
+        try { lent?.surface.pointer?.({...last, type: 'cancel', pressed: false, pressure: 0}, gesture); } catch (error) { options.onError?.(error); }
+      }
+    };
+    root.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !takes()) return;
+      try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+      tell('down', event);
+    });
+    root.addEventListener('pointermove', event => { if (takes() && (pressed.has(event.pointerId) || event.pointerType !== 'touch')) tell('move', event); });
+    root.addEventListener('pointerup', event => { if (pressed.has(event.pointerId)) tell('up', event); });
+    root.addEventListener('pointercancel', event => { if (pressed.has(event.pointerId)) tell('cancel', event); });
     const paint = () => {
       const state = binding.snapshot();
+      if (binding.surface() !== lent?.surface || state.pointer !== true || state.disabled === true) letGo();
       lend();
+      root.style.touchAction = takes() ? 'none' : '';
       root.setAttribute('aria-label', state.error ? `${options.label ?? 'Canvas'}: ${state.error}` : state.label ?? options.label ?? 'Canvas');
       if (state.error) root.dataset.error = 'true'; else delete root.dataset.error;
     };
     return {paint, destroy: () => {
       if (frame) view?.cancelAnimationFrame?.(frame);
       observer?.disconnect();
+      letGo();
       lent?.release();
       lent = undefined;
       canvas?.remove();
@@ -2420,6 +2562,8 @@ export interface PadBinding extends Subscribable {
   setValue(x: number, y: number): unknown;
   /** Optional: where the two are now under their modulation; read once a frame while there is a reach to follow. */
   live?(): {x?: number; y?: number} | undefined;
+  /** Optional: the pad is pressed, after the point moved there, or let go — by a pointer, or by Space held on it. */
+  setPressed?(on: boolean): unknown;
 }
 
 const axisRatio = (axis: PadAxisState): boolean => axis.scale === 'logarithmic' && axis.min > 0 && axis.max > axis.min;
@@ -2486,14 +2630,26 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       drag = event.pointerId;
       try { frame.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
       put(event);
+      hold();
     });
+    // Held by a pointer, by Space, or by both: let go when neither holds it.
+    let held = false, key = false;
+    const hold = (): void => {
+      const on = drag !== undefined || key;
+      if (on === held) return;
+      held = on;
+      if (binding.setPressed) command(report, () => binding.setPressed!(on));
+    };
     frame.addEventListener('pointermove', event => { if (drag === event.pointerId) put(event); });
-    const end = (event: PointerEvent) => { if (drag === event.pointerId) { drag = undefined; showTag(); } };
+    const end = (event: PointerEvent) => { if (drag === event.pointerId) { drag = undefined; hold(); showTag(); } };
     frame.addEventListener('pointerup', end);
     frame.addEventListener('pointercancel', end);
+    frame.addEventListener('keyup', event => { if (event.key === ' ' && key) { key = false; hold(); } });
+    frame.addEventListener('blur', () => { key = false; hold(); });
     frame.addEventListener('keydown', event => {
       const state = binding.snapshot();
       if (state.disabled) return;
+      if (event.key === ' ' && binding.setPressed) { event.preventDefault(); key = true; hold(); return; }
       const step = event.shiftKey ? 0.1 : 0.01;
       const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]}[event.key];
       if (!move) return;
@@ -2532,7 +2688,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       showTag();
       follow.start();
     };
-    return {paint, destroy: () => follow.stop()};
+    return {paint, destroy: () => { drag = undefined; key = false; hold(); follow.stop(); }};
   });
 }
 

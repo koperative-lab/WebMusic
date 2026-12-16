@@ -137,6 +137,11 @@ export async function resolveComponentAsset(
   const path = inline ? '' : new URL(url).pathname;
   const type = asset.mediaType ?? (inline ? /^data:([^;,]+)/.exec(url)?.[1] ?? '' : '');
   if (SCORE.test(path) || /midi|musicxml/.test(type)) return loadScoreFromUrl(url);
+  if (/^(?:image\/|font\/|application\/(?:octet-stream|json)$)/.test(type) || /\.(?:woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|bin|json)$/i.test(path)) {
+    const response = await fetch(url, {signal});
+    if (!response.ok) throw new Error(`Could not load resource ${asset.id} (${response.status}).`);
+    return response.blob();
+  }
   if (AUDIO.test(path) || type.startsWith('audio/')) {
     let decoder: BaseAudioContext | undefined;
     try { decoder = typeof context === 'function' ? context() : context; } catch { decoder = undefined; }

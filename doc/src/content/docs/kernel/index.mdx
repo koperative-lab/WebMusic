@@ -57,8 +57,8 @@ describes. Bridge declares Kernel, Score and Audio as required peers.
 | [`@webmusic/audio`](/audio/) | Digital audio — clips, playback, analysis and views | Kernel required; UI optional |
 | [`@webmusic/bridge`](/bridge/) | Score and Audio under one Session, conversions and the component runtime | Kernel, Score and Audio required; UI optional |
 
-The earlier published release included Kernel, UI and Score. Source presence
-does not establish that Audio and Bridge are available in the npm registry.
+The five packages are released together under one shared version. This site
+documents the source tree, which can be ahead of the registry.
 
 ## The admission rule
 
@@ -70,7 +70,7 @@ Code belongs in Kernel only if:
 
 Domain behavior stays with its owning package. The extraction ledger — what
 moved here, from where, and what stayed behind — is the repository's
-`platform/README.md`.
+`dev/design/KERNEL-LEDGER.md`.
 
 ## For third parties
 

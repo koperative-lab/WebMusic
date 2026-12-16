@@ -466,6 +466,11 @@ describe('component manifests (DEC-081)', () => {
     expect(surfaces.slot('r').source.current).toBeUndefined();
     expect(componentManifestOf(ROLL_PLUGIN)!.name).toBe('roll');
     expect(isListener(SCOPE_PLUGIN)).toBe(true);
+    // Publishing measurements must never divert the audio being measured.
+    for (const name of ['meter', 'level', 'spectrum', 'transients']) {
+      expect(isListener(findComponentManifest(name)!.plugin), name).toBe(true);
+    }
+    expect(isListener(findComponentManifest('chords')!.plugin)).toBe(false);
     expect(isListener(KEYS_PLUGIN)).toBe(false);
     expect(isListener(CLIP_PLUGIN)).toBe(false);
   });

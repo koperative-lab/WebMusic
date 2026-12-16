@@ -23,7 +23,7 @@ import {parseModuleProject} from './project-schema';
 import type {
   ProjectSessionState, ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectModuleRecord,
   ProjectLayout, ProjectModuleInstance, ProjectModulationRecord, ProjectPreloadOptions, ProjectRestoreOptions,
-  ProjectRestoreResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
+  ProjectRestoreResult, ProjectUpdateResult, ProjectRuntimeOptions, ProjectRuntimeResources, ProjectRuntimeSnapshot,
   ProjectAutomationRecord, ProjectBindingRecord, ProjectMappingRecord,
 } from './project-types';
 import {isProjectModuleUnavailable} from './project-types';
@@ -75,6 +75,12 @@ function tapped(untap: () => void, connect: () => ConnectionLease): ConnectionLe
   return createConnectionLease(() => { try { lease.release(); } finally { untap(); } });
 }
 
+/** A value as text with its keys in order: two records that say the same are the same text. */
+function stableText(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => item && typeof item === 'object' && !Array.isArray(item)
+    ? Object.fromEntries(Object.entries(item).sort(([first], [second]) => first < second ? -1 : first > second ? 1 : 0)) : item) ?? 'undefined';
+}
+
 function aborted(): Error { const error = new Error('Project restoration was cancelled.'); error.name = 'AbortError'; return error; }
 function assertSignal(signal: AbortSignal): void { if (signal.aborted) throw aborted(); }
 async function abortable<T>(value: T | Promise<T>, signal: AbortSignal, retireLate?: (value: T) => void): Promise<T> {
@@ -121,6 +127,8 @@ export class ModuleProjectRuntime {
   #editObserved = false;
   #preparedEdit?: {graph: Graph; project: ModuleProject};
   #committing = false;
+  /** A module being made is given its saved parameters: what they set is not an edit of the project. */
+  #writingSaved = false;
   readonly #observers = new Set<(event: ProbeEvent) => void>();
   #sequence = 0;
   readonly #signalProbes = new Set<{endpoint: {moduleId: string; port: string}; analyser: AnalyserNode; lease?: ConnectionLease; graph?: Graph}>();
@@ -668,6 +676,91 @@ export class ModuleProjectRuntime {
     } finally { this.#finishEdit(committed); }
   }
 
+  /**
+   * Make an edited project the active one by changing only what the edit
+   * changed (DEC-186): modules whose records differ are made again, those
+   * that are new are added and those that are gone leave, and the cords,
+   * modulations and automation that touch them are connected again. Every
+   * other instance, its state, its voices and the Session stay as they are.
+   * `undefined`, with nothing changed, where the edit reaches further — a
+   * context, a macro, the Session's state, or a module that owns a context:
+   * `restore` the project then. A failure restores what was active, whole,
+   * and rejects.
+   */
+  async update(input: unknown): Promise<ProjectUpdateResult | undefined> {
+    const graph = this.#requireEditable();
+    const next = parseModuleProject(input), now = this.#exportGraph(graph);
+    const same = (first: unknown, second: unknown) => stableText(first) === stableText(second);
+    const session = ({positionSeconds: _at, ...rest}: ProjectSessionState) => rest;
+    if (!same(now.contexts, next.contexts) || !same(now.macros, next.macros) || !same(session(now.session), session(next.session))) return undefined;
+    const before = new Map(now.modules.map(record => [record.id, record])), after = new Map(next.modules.map(record => [record.id, record]));
+    const references = (project: ModuleProject) => new Map(project.assets.map(asset => [asset.id, asset]));
+    const had = references(now), has = references(next);
+    const made = next.modules.filter(record => {
+      const was = before.get(record.id);
+      return !was || !same(was, record) || Object.values(record.assets ?? {}).some(id => !same(had.get(id), has.get(id)));
+    }).map(record => record.id);
+    const removed = now.modules.filter(record => !after.has(record.id)).map(record => record.id);
+    const touched = new Set([...made, ...removed]);
+    if (next.contexts.some(context => context.ownerModuleId !== undefined && touched.has(context.ownerModuleId))) return undefined;
+    if (next.macros.some(macro => macro.targets.some(target => touched.has(target.moduleId)))) return undefined;
+    // A module with no context, or whose kind is not here, is the restore's to say.
+    if (made.some(id => !graph.contexts.has(after.get(id)!.contextId))) return undefined;
+
+    const keptCords = new Set(now.connections.filter(item => !touched.has(item.from.moduleId) && !touched.has(item.to.moduleId)
+      && next.connections.some(other => other.id === item.id && same(other, item))).map(item => item.id));
+    const keptModulations = new Set(now.modulations.filter(item => !touched.has(item.source.moduleId) && !touched.has(item.target.moduleId)
+      && next.modulations.some(other => other.id === item.id && same(other, item))).map(item => item.id));
+    const automated = !same(now.automation, next.automation) || now.automation.some(item => touched.has(item.target.moduleId));
+    const playing = !graph.session.snapshot.paused;
+    const generation = this.#generation;
+    this.#editing = true;
+    let committed: ProjectRuntimeSnapshot | undefined, begun = false, failure: {readonly error: unknown} | undefined;
+    try {
+      const diagnostics = graph.diagnostics.filter(item => item.kind === 'module' ? !touched.has(item.id) : item.kind === 'connection' ? keptCords.has(item.id)
+        : item.kind === 'modulation' ? keptModulations.has(item.id) : item.kind === 'automation' ? !automated : true);
+      begun = true;
+      for (const [id, lease] of [...graph.connectionLeases]) if (!keptCords.has(id)) { graph.connectionLeases.delete(id); this.#retire(lease); }
+      for (const [id, lease] of [...graph.modulationLeases]) if (!keptModulations.has(id)) { graph.modulationLeases.delete(id); this.#retire(lease); }
+      if (automated) { for (const lease of graph.automationLeases.values()) this.#retire(lease); graph.automationLeases.clear(); }
+      for (const id of touched) { this.#discardModule(graph, id); graph.looks.delete(id); }
+      for (const record of next.modules) {
+        if (!touched.has(record.id)) continue;
+        await this.#createModule(graph, record, graph.contexts.get(record.contextId), graph.controller.signal, has, diagnostics);
+        this.#assertEdit(graph, generation);
+      }
+      this.#validateAudioTopology(graph, next);
+      for (const record of next.connections) {
+        if (keptCords.has(record.id)) continue;
+        const lease = await this.#connect(graph, record, diagnostics);
+        if (lease) graph.connectionLeases.set(record.id, lease);
+        this.#assertEdit(graph, generation);
+      }
+      for (const record of next.modulations) {
+        if (keptModulations.has(record.id)) continue;
+        const lease = this.#connectModulation(graph, record, diagnostics);
+        if (lease) graph.modulationLeases.set(record.id, lease);
+      }
+      const prepared = this.#prepareEdit(graph, next, diagnostics);
+      this.#assertEdit(graph, generation);
+      committed = this.#commitEdit(graph, next, diagnostics, prepared);
+      if (automated) this.#attachAutomation(graph);
+      for (const context of graph.contexts.values()) this.#cleanup(() => context.registry.refresh());
+      for (const probe of this.#signalProbes) if (touched.has(probe.endpoint.moduleId)) {
+        this.#retire(probe.lease);
+        probe.lease = undefined;
+        probe.graph = undefined;
+        this.#wireProbe(probe);
+      }
+      for (const id of made) { const instance = graph.instances.get(id); if (instance?.activate) this.#cleanup(() => instance.activate!()); }
+    } catch (error) { failure = {error}; }
+    finally { this.#finishEdit(committed); }
+    if (!failure) return {snapshot: committed!, made, removed};
+    // Part of the graph was already let go: what was active comes back as a whole, unless something newer has replaced it.
+    if (begun && this.#graph === graph && this.#generation === generation && !graph.disposed) await this.restore(now, {play: playing});
+    throw failure.error;
+  }
+
   #prepareEdit(graph: Graph, project: ModuleProject, diagnostics: ProjectDiagnostic[], modulationLeases = graph.modulationLeases): ProjectRuntimeSnapshot {
     // Exporters and port getters are plugin code. Validate their result before
     // publishing the document or retiring a route that cannot be reacquired.
@@ -737,7 +830,7 @@ export class ModuleProjectRuntime {
     const root = project.contexts.find(context => !context.parentId)!;
     const session = new SessionTransport(() => audio.currentTime);
     // Every module may read the Session's musical time (DEC-077); it follows updateTempo, which a module may ask for (DEC-108).
-    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph), (tempo) => this.updateTempo(tempo), () => this.#graphMap(graph));
+    const musical = createMusicalTimeSource(session, () => this.#graphTempo(graph), (tempo) => { if (!this.#writingSaved) this.updateTempo(tempo); }, () => this.#graphMap(graph));
     const context = new ModuleContext({id: root.id, audio: this.#options.audio, session, destination: () => gate,
       // A host may lend the project an outside (DEC-100): its top-level inlets and outlets then reach it.
       // A module may ask for one more modulation (DEC-106), which is then the project's.
@@ -893,7 +986,9 @@ export class ModuleProjectRuntime {
       if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
       // A trigger is not fired by opening a project (DEC-100).
       if (parameter.descriptor.type === 'trigger') continue;
-      parameter.setBaseValue(value);
+      // The tempo is the project's own (DEC-143): a saved dial of it that says another one does not set it back.
+      this.#writingSaved = true;
+      try { parameter.setBaseValue(value); } finally { this.#writingSaved = false; }
       assertSignal(signal);
     }
     for (const parameter of instance.module.params ?? []) {

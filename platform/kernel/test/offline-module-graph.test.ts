@@ -1,5 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
-import {createOfflineModuleEnvironment, renderModuleGraph} from '../src/module';
+import {createOfflineModuleEnvironment, messageClockFor, renderModuleGraph} from '../src/module';
 
 /** A fake OfflineAudioContext whose render runs its suspensions in time order. */
 class FakeOffline {
@@ -44,6 +44,25 @@ describe('offline module environment', () => {
     expect(fake.resumed).toBe(3);
     source.dispose();
     expect(source.running).toBe(false);
+  });
+});
+
+describe('what is done while a render stands still (DEC-186)', () => {
+  const offline = (onStep: (seconds: number) => void | Promise<void>) => createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 1, tickSeconds: 0.25, onStep,
+    create: (channels, length, rate) => new FakeOffline(channels, length, rate) as unknown as OfflineAudioContext});
+
+  it('calls each step with the rendered time and delivers timed messages by it', async () => {
+    const steps: number[] = [], heard: [number, number][] = [];
+    const made = offline(seconds => { steps.push(seconds); if (seconds === 0) messageClockFor(made.context).schedule(0.5, at => { heard.push([at, made.context.currentTime]); }); });
+    await made.render();
+    expect(steps).toEqual([0, 0.25, 0.5, 0.75]);
+    expect(heard).toEqual([[0.5, 0.5]]);
+  });
+
+  it('rejects with what a step threw, after the render has ended', async () => {
+    const seen: number[] = [];
+    await expect(offline(seconds => { seen.push(seconds); if (seconds === 0.25) throw new Error('no such key'); }).render()).rejects.toThrow('no such key');
+    expect(seen).toEqual([0, 0.25]);
   });
 });
 

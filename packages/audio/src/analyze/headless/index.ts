@@ -84,3 +84,7 @@ export {
   type AnalysisWorkerLike,
   type AnalyzeCallOptions,
 } from './worker-client';
+
+export {acquireAudioAnalysis, type AudioAnalysisLease} from './shared';
+export {acquireAudioTimeline, createAudioFrameReader, type AudioFrameReader} from './timeline';
+export type {AudioFrameOptions, AudioTimeline, AudioTimelineData, AudioTimelineOptions} from '../core/timeline';

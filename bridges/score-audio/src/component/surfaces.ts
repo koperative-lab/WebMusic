@@ -641,7 +641,7 @@ export class ComponentSurfaces {
     if (measures.size) {
       const analyser = [...inputs.values()].find((node): node is AnalyserNode => typeof (node as AnalyserNode).getFloatTimeDomainData === 'function');
       const audio = new Map([...measures].filter(([kind]) => kind !== 'chord').map(([kind, out]) => [kind, (value: Message) => out.send(value)] as const));
-      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, error => queueMicrotask(() => { throw error; })));
+      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, error => queueMicrotask(() => { throw error; }), record.config));
       releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value)));
     }
     // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.

@@ -240,7 +240,8 @@ late async settlement cannot reorder state.
 
 A continuous shared-anchor master receives an optional `isCurrent()` callback
 as the third argument of `seekPosition(position, when?, isCurrent?)` and the
-second argument of `loopChanged(loop, isCurrent?)`. Apply queued state changes
+second argument of `loopChanged(loop, isCurrent?)` and `setRate(rate,
+isCurrent?)`. Apply queued state changes
 in order, but publish native scheduling work only while that callback returns
 true: a newer command may already own the invalidation epoch. Other masters
 can continue implementing the shorter signatures.

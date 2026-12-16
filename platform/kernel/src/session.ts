@@ -265,7 +265,7 @@ export class SessionTransport implements ModuleSession {
         // superseded command cannot arm native work in the newer epoch.
         if (isCurrent?.() !== false) this.#scheduling.anchor();
       },
-      setRate: (rate) => { clock.setRate(rate, now()); this.#scheduling.anchor(); },
+      setRate: (rate, isCurrent) => { clock.setRate(rate, now()); if (isCurrent?.() !== false) this.#scheduling.anchor(); },
       reconcile: (time) => this.#reconcile(time),
       dispose: () => { ++this.#generation; clock.pause(now()); this.#scheduling.dispose(); },
     }, now, options);

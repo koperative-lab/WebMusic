@@ -29,6 +29,12 @@ Node timers accept); anything else throws a `RangeError` before a worker is
 made. `createWorker` replaces the inline worker, for custom hosting or a
 test; returning `null` forces the main-thread fallback.
 
+## Long work in slices
+
+`await nextTask()` between slices of long work lets input and painting in,
+and goes on at full speed in a hidden page, where a `setTimeout` of 0 waits a
+second or more. `@webmusic/audio` analyses and renders with it.
+
 ## API Reference
 
 Every value and type `@webmusic/kernel/tick` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
@@ -39,6 +45,7 @@ Every value and type `@webmusic/kernel/tick` exports, from its barrel, with the 
 | --- | --- | --- |
 | `createTickSource` | function | Create a `TickSource`. |
 | `MAX_TIMER_DELAY_MS` | constant | Largest delay accepted by browser/Node integer timer implementations. |
+| `nextTask` | function | Resolve in the page's next task, so that long work done a slice at a time lets input and painting in between slices (DEC-189). |
 
 ### Types
 

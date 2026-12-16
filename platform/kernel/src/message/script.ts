@@ -20,6 +20,7 @@
 // `terminate()`. Pending calls reject then.
 
 import {floatAtom, intAtom, message, symbolAtom, type Atom, type Message} from '../module/message';
+import type {NoteEvent} from '../module/note-port';
 
 /** The part of a Worker a sandbox uses; injectable for tests. */
 export interface ScriptWorkerLike {
@@ -60,8 +61,9 @@ const format = value => {
 const post = (...values) => postMessage({type: 'post', text: values.map(format).join(' ')});
 const outlet = (index, ...values) => postMessage({type: 'outlet', index, values: JSON.parse(JSON.stringify(values))});
 const outletAt = (time, index, ...values) => postMessage({type: 'outlet', index, time: Number(time), values: JSON.parse(JSON.stringify(values))});
-// The values of the parameters the host declares, by name; replaced as a whole when one changes.
-let parameters = Object.freeze({});
+// Keep the name 'parameters' free for an author's optional declaration.
+// An editor evaluating a script without one must see it as absent.
+let hostParameterValues = Object.freeze({});
 const hostCall = (name, args) => new Promise((resolve, reject) => {
   const id = ++nextCall;
   pending.set(id, {resolve, reject});
@@ -86,7 +88,7 @@ self.post = post;
 self.outlet = outlet;
 // Globals, not arguments of the script's function: a script that names its own variable so is not broken.
 self.outletAt = outletAt;
-self.params = parameters;
+self.params = hostParameterValues;
 self.messagetime = 0;
 const fail = (id, error) => postMessage({type: 'result', id, error: {name: error && error.name || 'Error', message: error && error.message || String(error)}});
 self.onmessage = async ({data}) => {
@@ -105,13 +107,22 @@ self.onmessage = async ({data}) => {
     return;
   }
   if (data.type === 'params') {
-    parameters = Object.freeze({...parameters, ...data.values});
-    self.params = parameters;
+    hostParameterValues = Object.freeze({...hostParameterValues, ...data.values});
+    self.params = hostParameterValues;
     if (!program || data.silent) return;
     try {
       self.messagetime = typeof data.time === 'number' ? data.time : 0;
       const changed = program.find('param');
       if (changed) for (const name of Object.keys(data.values)) await changed(name, data.values[name]);
+    } catch (error) { postMessage({type: 'error', error: {name: error && error.name || 'Error', message: error && error.message || String(error)}}); }
+    return;
+  }
+  if (data.type === 'note') {
+    const play = program && program.find('noteEvent');
+    if (!play) return;
+    try {
+      self.messagetime = typeof data.time === 'number' ? data.time : 0;
+      await play(Object.freeze({...data.event, pitch: Object.freeze({...data.event.pitch})}));
     } catch (error) { postMessage({type: 'error', error: {name: error && error.name || 'Error', message: error && error.message || String(error)}}); }
     return;
   }
@@ -130,7 +141,12 @@ self.onmessage = async ({data}) => {
       const direct = program.find(named);
       if (direct) { await direct(...values); return; }
       const anything = program.find('anything');
-      if (anything) await anything(selector, ...values);
+      // One text sent alone arrives as symbol <text>: it is the word it is, as a message typed in a box is.
+      if (selector === 'symbol' && typeof values[0] === 'string') {
+        const own = program.find(values[0]);
+        if (own) { program.enter(inlet, values[0]); await own(); }
+        else if (anything) { program.enter(inlet, values[0]); await anything(values[0]); }
+      } else if (anything) await anything(selector, ...values);
     } else if (data.type === 'eval') {
       const run = /\bawait\b/.test(data.code) ? evaluateAsync(data.code) : (0, eval)(data.code);
       const value = await run;
@@ -191,6 +207,17 @@ export class ScriptSandbox {
     if (this.#terminated) return;
     const time = value.time ?? now;
     this.#worker.postMessage({type: 'message', inlet, selector: value.selector, values: value.atoms.map(atom => atom.value), ...(time === undefined ? {} : {time})});
+  }
+
+  /**
+   * Hand a note's gate to the script's `noteEvent(event)`, when it has one
+   * (DEC-188). `messagetime` is the note's own time where that is on the
+   * audio clock, else `now`.
+   */
+  deliverNote(event: NoteEvent, now?: number): void {
+    if (this.#terminated) return;
+    const time = event.axis === 'audio-context-seconds' ? event.time : now;
+    this.#worker.postMessage({type: 'note', event: {...event, pitch: {...event.pitch}}, ...(time === undefined ? {} : {time})});
   }
 
   /**
@@ -263,11 +290,13 @@ export function scriptAtom(value: unknown): Atom {
   return {type: 'dict', value: (value ?? null) as never} as Atom;
 }
 
-/** Values from `outlet(...)` as a message: one number or symbol, a leading word as selector, else a list; at `time` when one is given. */
+/** Values from `outlet(...)` as a message: one number, one word as the message of that name, any other text as a symbol, a leading word as selector, else a list; at `time` when one is given. */
 export function scriptMessage(values: readonly unknown[], time?: number): Message {
   if (!values.length) return message('bang', [], time);
   const atoms = values.map(scriptAtom);
   const [first, ...rest] = atoms;
+  // One word alone is the message of that name, as it is typed in a box: `play`, not `symbol play`. A text with a space in it is a symbol.
+  if (atoms.length === 1 && first!.type === 'symbol' && /^[^\s,;]+$/.test((first as {value: string}).value) && !/^-?\d/.test((first as {value: string}).value)) return message((first as {value: string}).value, [], time);
   if (atoms.length === 1) return message(first!.type === 'int' ? 'int' : first!.type === 'float' ? 'float' : first!.type === 'symbol' ? 'symbol' : 'list', atoms, time);
   if (first!.type === 'symbol') return message((first as {value: string}).value, rest, time);
   return message('list', atoms, time);

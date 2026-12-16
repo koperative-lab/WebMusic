@@ -1,6 +1,7 @@
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
 import type {ParamHandle} from './parameter';
+import {wakeEvery} from '../wake';
 
 // ============================================================================
 // The `message` port family (DEC-075): discrete values between modules, as in
@@ -393,12 +394,16 @@ export interface AudioMessageClockOptions {
   readonly onError?: (error: unknown) => void;
 }
 
-/** A clock on an AudioContext's `currentTime`, polled on the main thread while events are pending. */
+/**
+ * A clock on an AudioContext's `currentTime`, polled while events are pending.
+ * A worker wakes it where there is one (DEC-187): a browser slows a hidden
+ * page's own timers to as little as one a minute, and the audio goes on.
+ */
 export class AudioMessageClock extends QueueClock {
   readonly context: BaseAudioContext;
   readonly lookahead: number;
   readonly #interval: number;
-  #timer?: ReturnType<typeof setInterval>;
+  #sleep?: () => void;
   #disposed = false;
 
   constructor(context: BaseAudioContext, options: AudioMessageClockOptions = {}) {
@@ -412,25 +417,51 @@ export class AudioMessageClock extends QueueClock {
   now(): number { return this.context.currentTime; }
 
   protected override wake(): void {
-    if (this.#disposed || this.#timer !== undefined) return;
-    this.#timer = setInterval(() => this.#tick(), this.#interval);
+    if (this.#disposed || this.#sleep) return;
+    this.#sleep = wakeEvery(this.#interval, () => this.#tick());
     queueMicrotask(() => this.#tick());
   }
+
+  /** Deliver what is due now. The clock's own timer calls it; a renderer that moves the context itself calls it at each step. */
+  tick(): void { this.#tick(); }
 
   #tick(): void {
     if (this.#disposed) return;
     this.flush(this.now() + this.lookahead);
-    if (!this.pending && this.#timer !== undefined) { clearInterval(this.#timer); this.#timer = undefined; }
+    if (!this.pending && this.#sleep) { this.#sleep(); this.#sleep = undefined; }
   }
 
   dispose(): void {
     this.#disposed = true;
-    if (this.#timer !== undefined) clearInterval(this.#timer);
-    this.#timer = undefined;
+    this.#sleep?.();
+    this.#sleep = undefined;
   }
 }
 
 const sharedClocks = new WeakMap<BaseAudioContext, AudioMessageClock>();
+
+/** The clocks of offline contexts that deliver at the time itself and not before it. */
+const dueClocks = new WeakMap<BaseAudioContext, AudioMessageClock>();
+
+/**
+ * Let an offline render move `context`'s message clocks (DEC-186): the
+ * returned function delivers what is due, and is called at each rendered
+ * step. Without it a timed message waits on the page's timers, which say
+ * nothing of rendered time.
+ */
+export function offlineMessageSteps(context: BaseAudioContext): () => void {
+  const due = new AudioMessageClock(context, {lookahead: 0});
+  dueClocks.set(context, due);
+  return () => { due.tick(); messageClockFor(context).tick(); };
+}
+
+/** The clocks that deliver timed parameter values when they fall due, whatever the page's own timers do. */
+const punctualClocks = new WeakMap<BaseAudioContext, AudioMessageClock>();
+function punctualClockFor(context: BaseAudioContext): AudioMessageClock {
+  let clock = punctualClocks.get(context);
+  if (!clock) { clock = new AudioMessageClock(context, {lookahead: 0}); punctualClocks.set(context, clock); }
+  return clock;
+}
 
 /** The one shared message clock of an AudioContext. */
 export function messageClockFor(context: BaseAudioContext): AudioMessageClock {
@@ -442,11 +473,11 @@ export function messageClockFor(context: BaseAudioContext): AudioMessageClock {
 /**
  * Set a parameter's base value from each message's first number, clamped to
  * its legal range, at the message's time: an untimed message applies at once,
- * a timed one on a main-thread timer when it falls due. Releasing the lease
+ * a timed one when it falls due, also in a hidden page. Releasing the lease
  * stops delivery and drops pending timed values.
  */
 export function connectMessageToParameter(source: MessageOutputPort, handle: ParamHandle, context: BaseAudioContext): ConnectionLease {
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const waiting = new Set<() => void>();
   const {min, max} = handle.descriptor.range;
   const apply = (value: number) => {
     if (handle.snapshot.disposed) return;
@@ -457,12 +488,22 @@ export function connectMessageToParameter(source: MessageOutputPort, handle: Par
     if (number === undefined) return;
     const wait = value.time === undefined ? 0 : value.time - context.currentTime;
     if (wait <= 0.002) { apply(number); return; }
-    const timer = setTimeout(() => { timers.delete(timer); apply(number); }, wait * 1000);
-    timers.add(timer);
+    const rendered = dueClocks.get(context);
+    if (rendered) {
+      const cancel = rendered.schedule(value.time!, () => { waiting.delete(cancel); apply(number); });
+      waiting.add(cancel);
+      return;
+    }
+    // The page's timer is the more exact while the page is shown; the polled clock delivers when that timer is held back.
+    const timer = setTimeout(() => arrive(), wait * 1000);
+    const late = punctualClockFor(context).schedule(value.time!, () => arrive());
+    const drop = () => { clearTimeout(timer); late(); waiting.delete(drop); };
+    const arrive = () => { drop(); apply(number); };
+    waiting.add(drop);
   });
   return createConnectionLease(() => {
     unsubscribe();
-    for (const timer of timers) clearTimeout(timer);
-    timers.clear();
+    for (const cancel of [...waiting]) cancel();
+    waiting.clear();
   });
 }

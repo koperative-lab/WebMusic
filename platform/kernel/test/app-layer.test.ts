@@ -138,14 +138,14 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     return {heard, module};
   }
 
-  it('is a class a program constructs, with typed ports and two parameters (FORM-A2)', async () => {
+  it('is a class a program constructs, with typed ports and three parameters (FORM-A2)', async () => {
     const clock = new ManualMessageClock(0);
     const report = await checkModuleConformance(() => { const module = new SessionControl({id: 's', clock}); return {module, dispose: () => module.dispose()}; }, {expectedId: 's'});
     expect(report.failures).toEqual([]);
     const module = new SessionControl({clock});
     expect(module.describePorts().map(port => `${port.kind}/${port.direction}/${port.id}`)).toEqual([
       'message/input/command', 'message/output/bar', 'message/output/beat', 'message/output/start', 'message/output/stop', 'message/output/end', 'message/output/loop']);
-    expect(module.params.handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])).toEqual([['tempo', 120], ['playing', 0]]);
+    expect(module.params.handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])).toEqual([['tempo', 120], ['playing', 0], ['rate', 1]]);
     expect(module.exportOptions()).toEqual({});
     // Without a Session it takes commands and does nothing.
     module.inputs.command.receive(parseMessage('play'));
@@ -201,6 +201,54 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     expect(errors).toEqual([]);
   });
 
+  it('plays faster and slower by its rate, and keeps the tempo its content is written in', async () => {
+    const {runtime, run, errors} = setup();
+    await runtime.restore(project(120));
+    const {heard, module} = listen(runtime);
+    const rate = module.params.get('rate')!;
+    module.inputs.command.receive(parseMessage('rate 2'));
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    run(start + 1.1);
+    // Four beats of 120 bpm in one second.
+    expect(heard).toEqual(['start@0', 'bar 1@0', 'beat 1@0', 'beat 2@0.25', 'beat 3@0.5', 'beat 4@0.75', 'bar 2@1', 'beat 1@1']);
+    expect(rate.snapshot.baseValue).toBe(2);
+    expect(module.params.get('tempo')!.snapshot.baseValue).toBe(120);
+    expect(runtime.exportProject().session).toMatchObject({rate: 2, tempo: {bpm: 120}});
+    // The parameter commands the Session, from where it is; a rate set elsewhere reaches the parameter.
+    const position = runtime.session!.position;
+    rate.setBaseValue(0.5);
+    await settle();
+    expect(runtime.session!.snapshot.rate).toBe(0.5);
+    expect(runtime.session!.position).toBeCloseTo(position, 6);
+    run(start + 2.1);
+    expect(runtime.session!.position).toBeCloseTo(position + 0.5, 2);
+    await runtime.session!.setRate(1.25);
+    expect(rate.snapshot.baseValue).toBe(1.25);
+    expect(errors).toEqual([]);
+    module.inputs.command.receive(parseMessage('rate 8'));
+    module.inputs.command.receive(parseMessage('rate fast'));
+    await settle();
+    expect(errors).toEqual(['A playback rate is a number from 0.25 to 4; 1 plays as written.', 'rate takes a number of times as written, such as 0.5 or 2.']);
+    expect(runtime.session!.snapshot.rate).toBe(1.25);
+  });
+
+  it('takes its first rate from the project, and a control turned quickly never sees an older rate come back', async () => {
+    const {runtime, errors} = setup();
+    await runtime.restore(project(120, {rate: 1.5}));
+    const rate = runtime.getModule('session')!.params!.get('rate')!;
+    expect(rate.snapshot.baseValue).toBe(1.5);
+    const seen: number[] = [];
+    rate.subscribe(snapshot => seen.push(snapshot.baseValue));
+    seen.length = 0;
+    void runtime.session!.play();
+    for (const value of [1.6, 1.7, 1.8, 1.9, 2]) rate.setBaseValue(value);
+    await settle();
+    expect(seen).toEqual([1.6, 1.7, 1.8, 1.9, 2]);
+    expect(runtime.session!.snapshot.rate).toBe(2);
+    expect(errors).toEqual([]);
+  });
+
   it('sends a beat once though the Session is anchored again after the clock called it early', async () => {
     // A clock that calls every event 50 ms early, as the audio clock's lookahead does.
     const audio = new FakeContext();
@@ -239,6 +287,9 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     module.inputs.command.receive(parseMessage('rewind'));
     module.inputs.command.receive(parseMessage('seek soon'));
     expect(errors).toEqual(['The Session does not take rewind.', 'seek takes seconds, bar beat [tick], or bar.beat.tick.']);
+    // A text sent whole, as a script does with outlet(0, 'seek 0'), is named with how to send it.
+    module.inputs.command.receive({selector: 'symbol', atoms: [{type: 'symbol', value: 'seek 0'}]} as never);
+    expect(errors.at(-1)).toBe('The Session does not take the text “seek 0” as one value: send the word and its values apart, as "seek", "0".');
     module.dispose();
   });
 });

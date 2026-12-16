@@ -1,8 +1,9 @@
 // The Session as a module (DEC-141): what an app or a graph chooses when it
 // wants the transport itself. Commands arrive by message; the beats and bars
 // the Session plays, and its start, stop, end and loop, leave as timed
-// messages; its tempo and whether it plays are parameters, so a control, a
-// binding or an app's choice reaches them as it reaches any value.
+// messages; its tempo, its playback rate and whether it plays are parameters,
+// so a control, a binding or an app's choice reaches them as it reaches any
+// value.
 //
 // Beats follow the Session's own scheduling binding: each is sent with the
 // audio-clock time it sounds, on the content's grid, through loop passes, and
@@ -32,6 +33,9 @@ export interface SessionControlOptions extends GraphModuleOptions {
 
 /** The tempo a `tempo` parameter shows and takes, in quarter notes per minute. */
 export const SESSION_CONTROL_TEMPO = Object.freeze({min: 20, max: 300});
+
+/** The playback rate a `rate` parameter shows and takes, 1 as written: what every player of the packages can follow. */
+export const SESSION_CONTROL_RATE = Object.freeze({min: 0.25, max: 4});
 
 /** How far ahead the module looks for the next beat or loop pass, in seconds of the audio clock. */
 const WINDOW = 2;
@@ -68,13 +72,13 @@ export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DE
 
 /**
  * The Session's transport as a module: commands in, beats, bars and changes
- * out, tempo and playing as parameters. Needs a Session to act; without one
- * it takes commands and does nothing.
+ * out, tempo, rate and playing as parameters. Needs a Session to act; without
+ * one it takes commands and does nothing.
  */
 export class SessionControl extends GraphModule {
   static readonly type = 'webmusic.session-control';
   readonly inputs = {
-    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>; a position is seconds (5.5) or bar.beat.tick (5.1.0)', value => this.#command(value)),
+    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>, rate <times>; a position is seconds (5.5) or bar.beat.tick (5.1.0)', value => this.#command(value)),
   };
   readonly outputs = {
     bar: this.output('bar', 'the bar that begins, on its downbeat'),
@@ -84,11 +88,14 @@ export class SessionControl extends GraphModule {
     end: this.output('end', 'bang when the Session reaches its end'),
     loop: this.output('loop', 'bang when a loop pass begins again'),
   };
-  /** `tempo` (bpm) and `playing` (0 or 1). Turning one changes the Session. */
+  /** `tempo` (bpm), `playing` (0 or 1) and `rate` (1 as written, 0.25 to 4). Turning one changes the Session. */
   readonly params: ParamSurface;
   readonly #session?: ModuleSession;
   readonly #tempo: ParamHandle;
   readonly #playing: ParamHandle;
+  readonly #rate: ParamHandle;
+  /** Rates asked for and not yet settled: until then the Session still says an older one. */
+  #rates = 0;
   readonly #releases: (() => void)[] = [];
   #syncing = false;
   #wasPaused = true;
@@ -111,7 +118,10 @@ export class SessionControl extends GraphModule {
       {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing) this.setTempo(bpm); }});
     this.#playing = new ParamHandle({id: 'playing', label: 'Playing', unit: 'value', type: 'boolean', range: {min: 0, max: 1}, defaultValue: 0},
       {baseValue: this.#session && !this.#session.snapshot.paused ? 1 : 0, apply: on => { if (!this.#syncing) { if (on) this.play(); else this.pause(); } }});
-    this.params = new ParamSurface([this.#tempo, this.#playing]);
+    // Linear, so that a control with a range of its own reads as the rate it sets.
+    this.#rate = new ParamHandle({id: 'rate', label: 'Rate', unit: 'ratio', range: {...SESSION_CONTROL_RATE}, defaultValue: 1, step: 0.01},
+      {baseValue: this.#clampRate(this.rate), apply: rate => { if (!this.#syncing) this.setRate(rate); }});
+    this.params = new ParamSurface([this.#tempo, this.#playing, this.#rate]);
     this.#wasPaused = this.#session?.snapshot.paused ?? true;
   }
 
@@ -119,6 +129,8 @@ export class SessionControl extends GraphModule {
   get playing(): boolean { return this.#session ? !this.#session.snapshot.paused : false; }
   /** The Session's tempo and meter. */
   get tempo(): MusicalTempo { return this.#musicalTempo(); }
+  /** How fast the Session plays its content: 1 as written, 2 twice as fast. */
+  get rate(): number { return this.#session?.snapshot.rate ?? 1; }
   /** The Session's position now, in Session seconds, folded into a loop. */
   position(): number { return this.#session?.position ?? this.musicalTime?.position() ?? 0; }
   /** How far through the current beat and bar the Session is, each from 0 to 1. */
@@ -155,12 +167,30 @@ export class SessionControl extends GraphModule {
     if (!(Number.isFinite(bpm) && bpm > 0)) throw new RangeError('A tempo is a number of beats per minute above 0.');
     this.musicalTime?.setTempo?.({bpm});
   }
+  /**
+   * Set how fast the Session plays, from 0.25 to 4 times as written. Every
+   * player follows it: a score keeps its pitches, and a recording played from
+   * memory is heard higher as it plays faster. The tempo stays what the
+   * content is written in.
+   */
+  setRate(rate: number): void {
+    const {min, max} = SESSION_CONTROL_RATE;
+    if (!(rate >= min && rate <= max)) throw new RangeError(`A playback rate is a number from ${min} to ${max}; 1 plays as written.`);
+    this.#run(async session => {
+      ++this.#rates;
+      try { await session.setRate(rate); } finally {
+        // What the Session says once the last one settled, also when it refused.
+        if (--this.#rates === 0) this.#sync(this.#rate, this.#clampRate(session.snapshot.rate));
+      }
+    });
+  }
 
   exportOptions(): ModuleOptionsJson { return {}; }
 
   protected override onActivate(): void {
     const session = this.#session;
     if (session) {
+      if (this.#rates === 0) this.#sync(this.#rate, this.#clampRate(session.snapshot.rate));
       this.#releases.push(session.subscribe(event => this.guard(() => this.#onSession(event))));
       this.#releases.push(session.scheduling.subscribe(event => {
         if (event.type === 'anchor') this.#schedule({time: this.clock.now(), inclusive: true});
@@ -168,6 +198,8 @@ export class SessionControl extends GraphModule {
       }));
     }
     const musical = this.musicalTime;
+    // A saved dial may say another tempo than the project does: the Session's is the one shown.
+    if (musical) this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
     if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => {
       this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
       this.#schedule(this.#cursor ?? {time: this.clock.now(), inclusive: true});
@@ -180,6 +212,7 @@ export class SessionControl extends GraphModule {
     for (const release of this.#releases.splice(0)) release();
     this.#tempo.dispose();
     this.#playing.dispose();
+    this.#rate.dispose();
   }
 
   #command(value: Message): void {
@@ -213,7 +246,18 @@ export class SessionControl extends GraphModule {
         this.setTempo(bpm);
         return;
       }
-      default: throw new TypeError(`The Session does not take ${value.selector}.`);
+      case 'rate': {
+        const rate = seconds(atoms[0]);
+        if (rate === undefined) throw new TypeError('rate takes a number of times as written, such as 0.5 or 2.');
+        this.setRate(rate);
+        return;
+      }
+      default: {
+        // A text sent whole — `seek 0` as one value — arrives as a symbol: say what was sent and how it is written apart.
+        const [text] = atoms;
+        if (value.selector === 'symbol' && text?.type === 'symbol') throw new TypeError(`The Session does not take the text “${text.value}” as one value: send the word and its values apart, as ${text.value.trim().split(/\s+/).map(word => JSON.stringify(word)).join(', ')}.`);
+        throw new TypeError(`The Session does not take ${value.selector}.`);
+      }
     }
   }
 
@@ -226,6 +270,7 @@ export class SessionControl extends GraphModule {
   #onSession(event: SessionTransportEvent): void {
     const snapshot = event.snapshot;
     this.#sync(this.#playing, snapshot.paused ? 0 : 1);
+    if (this.#rates === 0) this.#sync(this.#rate, this.#clampRate(snapshot.rate));
     if (snapshot.paused === this.#wasPaused) return;
     this.#wasPaused = snapshot.paused;
     // A start that waits for its origin sounds at the origin, not when it was asked for.
@@ -245,6 +290,7 @@ export class SessionControl extends GraphModule {
   }
 
   #musicalTempo(): MusicalTempo { return this.musicalTime?.tempo() ?? DEFAULT_MUSICAL_TEMPO; }
+  #clampRate(rate: number): number { return Math.min(SESSION_CONTROL_RATE.max, Math.max(SESSION_CONTROL_RATE.min, rate)); }
   #clampTempo(bpm: number): number { return Math.min(SESSION_CONTROL_TEMPO.max, Math.max(SESSION_CONTROL_TEMPO.min, bpm)); }
 
   #cancelPending(): void { this.#cancel?.(); this.#cancel = undefined; }

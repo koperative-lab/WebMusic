@@ -1,10 +1,10 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ParamHandle, ParamSurface, ProjectPluginRegistry,
-  formatMessage, parseMessage, parseModuleProject, type Message, type ModuleProject, type ProjectPluginFactory,
+  formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type Message, type ModuleProject, type ProjectPluginFactory,
 } from '../src/module';
 import {
-  Counter, FunctionModule, Metro, NumberValue, Toggle, compileExpr, createMessagePlugins, expr, functionModule, pack, print, random, route,
+  Counter, FunctionModule, Metro, NumberValue, TextField, Toggle, compileExpr, createMessagePlugins, expr, functionModule, pack, print, random, route,
   scale, seededRandom, select, trigger, unpack,
 } from '../src/message';
 import {checkModuleConformance, createStructurePlugins, moduleControlOf} from '../src/module';
@@ -80,7 +80,7 @@ describe('message modules in a project', () => {
     expect(ids).toEqual(['webmusic.select', 'webmusic.route', 'webmusic.trigger', 'webmusic.pack', 'webmusic.unpack', 'webmusic.expr',
       'webmusic.scale', 'webmusic.random', 'webmusic.print', 'webmusic.load-bang', 'webmusic.metro', 'webmusic.delay', 'webmusic.pipe',
       'webmusic.line', 'webmusic.counter', 'webmusic.gate', 'webmusic.switch', 'webmusic.control-source', 'webmusic.control-ramp',
-      'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list', 'webmusic.plot',
+      'webmusic.button', 'webmusic.toggle', 'webmusic.number', 'webmusic.choice', 'webmusic.message-box', 'webmusic.value-list', 'webmusic.plot', 'webmusic.text-field',
       'webmusic.matrix', 'webmusic.span', 'webmusic.curve', 'webmusic.transport-readout', 'webmusic.session-control', 'webmusic.quantize', 'webmusic.judge', 'webmusic.key', 'webmusic.latency', 'webmusic.gamepad', 'webmusic.hid', 'webmusic.osc-in', 'webmusic.osc-out',
       'webmusic.script', 'webmusic.canvas', 'webmusic.note-maker', 'webmusic.nested', 'webmusic.poly', 'webmusic.inlet', 'webmusic.outlet', 'webmusic.voice',
       'webmusic.preset', 'webmusic.nodes', 'webmusic.mc.pack', 'webmusic.mc.unpack', 'webmusic.parameter-control', 'webmusic.parameter-envelope', 'webmusic.parameter-pad', 'webmusic.parameter-wavetable', 'webmusic.modulation-depth', 'webmusic.modulation-edit', 'webmusic.modulation-matrix',
@@ -342,5 +342,22 @@ describe('message classes without a project runtime (FORM-A2)', () => {
       }, {expectedId: 'm'});
       expect(report.failures, plugin.id).toEqual([]);
     }
+  });
+
+  it('takes a text whole, and offers a file only as data with a name (DEC-186)', async () => {
+    const field = new TextField({id: 'data', hint: 'time,value'}), heard: Message[] = [];
+    field.outputs.text.subscribe(value => heard.push(value));
+    field.inputs.text.receive(message('text', [symbolAtom('time,value\n0,1')]));
+    expect(heard.map(value => [value.selector, value.atoms[0]!.value])).toEqual([['text', 'time,value\n0,1']]);
+    field.inputs.text.receive(parseMessage('set quiet now'));
+    expect([field.text, heard.length]).toEqual(['quiet now', 1]);
+    field.inputs.text.receive(parseMessage('offer ../tune.mid 77 84 300'));
+    expect(field.offered).toEqual({name: '..-tune.mid', bytes: [77, 84, 44]});
+    field.inputs.text.receive(message('offer', [symbolAtom('notes.csv'), symbolAtom('a,b')]));
+    expect(field.offered).toEqual({name: 'notes.csv', text: 'a,b'});
+    field.inputs.text.receive(message('offer'));
+    expect(field.offered).toBeUndefined();
+    expect(field.exportOptions()).toMatchObject({text: 'quiet now', hint: 'time,value'});
+    field.dispose();
   });
 });

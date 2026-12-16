@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -914,6 +914,49 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     handle.destroy();
   });
 
+  it('pad says when it is held, by a pointer or by Space, and lets go when it goes away (DEC-188)', () => {
+    const state = store({x: {value: 0.5, min: 0, max: 1}, y: {value: 0.5, min: 0, max: 1}}), said: unknown[] = [];
+    const handle = mountPad(host(), {snapshot: () => state.get(), subscribe: state.subscribe, setValue: (x, y) => said.push([x, y]), setPressed: on => said.push(on)});
+    const frame = handle.element.querySelector<HTMLElement>('[part~="pad-plot"]')!;
+    box(handle.element.querySelector<HTMLElement>('[part~="pad-area"]')!);
+    // The point is where it was pressed before the press is said.
+    pointer(frame, 'pointerdown', 50, 25);
+    pointer(frame, 'pointermove', 100, 50);
+    pointer(frame, 'pointerup', 100, 50);
+    expect(said).toEqual([[0.25, 0.75], true, [0.5, 0.5], false]);
+    said.length = 0;
+    key(frame, ' '); key(frame, ' ');
+    frame.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+    expect(said).toEqual([true, false]);
+    pointer(frame, 'pointerdown', 50, 25);
+    handle.destroy();
+    expect(said.at(-1)).toBe(false);
+  });
+
+  it('canvas hands a pointer to its surface while its state takes one, in its own pixels (DEC-188)', () => {
+    const state = store<{pointer?: boolean}>({}), said: {type: string; x: number; y: number; pressed: boolean}[] = [];
+    const surface = {attach: () => () => {}, frame: () => {}, resize: () => {}, pointer: (event: {type: string; x: number; y: number; pressed: boolean}) => { said.push({type: event.type, x: event.x, y: event.y, pressed: event.pressed}); }};
+    const handle = mountCanvas(host(), {snapshot: () => state.get(), subscribe: state.subscribe, surface: () => surface});
+    const root = handle.element.querySelector<HTMLElement>('[part~="canvas-root"]') ?? handle.element;
+    Object.defineProperties(root, {clientWidth: {value: 100}, clientHeight: {value: 50}});
+    // Shown at twice its size, as a scaled stage shows it.
+    root.querySelector('canvas')!.getBoundingClientRect = () => ({left: 10, top: 10, width: 200, height: 100} as DOMRect);
+    pointer(root, 'pointerdown', 110, 60);
+    expect([said, root.style.touchAction]).toEqual([[], '']);
+    state.set({pointer: true});
+    expect(root.style.touchAction).toBe('none');
+    pointer(root, 'pointermove', 30, 10);
+    pointer(root, 'pointerdown', 110, 60);
+    pointer(root, 'pointermove', 310, 60);
+    pointer(root, 'pointerup', 310, 60);
+    expect(said).toEqual([{type: 'move', x: 10, y: 0, pressed: false}, {type: 'down', x: 50, y: 25, pressed: true}, {type: 'move', x: 150, y: 25, pressed: true}, {type: 'up', x: 150, y: 25, pressed: false}]);
+    // A press still held when the drawing stops taking them is cancelled where it was.
+    pointer(root, 'pointerdown', 110, 60);
+    state.set({});
+    expect(said.at(-1)).toEqual({type: 'cancel', x: 50, y: 25, pressed: false});
+    handle.destroy();
+  });
+
   it('pad draws a trace under its point, the reach of a modulation and where the two are now', () => {
     let now: {x?: number; y?: number} | undefined = {x: 0.75};
     const frames: FrameRequestCallback[] = [];
@@ -1258,3 +1301,32 @@ describe('mountText (DEC-133)', () => {
   });
 });
 
+describe('a document field (DEC-186)', () => {
+  it('tells a text once it is left, and saves only an offered file and only when pressed', () => {
+    const box = document.createElement('div');
+    document.body.append(box);
+    let state: {text: string; accept?: string; offer?: {name: string; bytes?: number[]}} = {text: 'a,b'};
+    let notify = () => {};
+    const told: string[] = [], saved: string[] = [];
+    const handle = mountDocumentField(box, {snapshot: () => state, setText: text => { told.push(text); state = {...state, text}; notify(); }, subscribe: listener => { notify = listener; return () => {}; }},
+      {label: 'Data', save: file => { saved.push(`${file.name} ${file.data.size}`); }});
+    const area = box.querySelector('textarea')!, [open, save] = [...box.querySelectorAll('button')];
+    expect([area.value, area.getAttribute('aria-label'), open!.hidden, save!.hidden]).toEqual(['a,b', 'Data', false, true]);
+    area.value = 'time,value\n0,1';
+    area.dispatchEvent(new Event('input'));
+    expect(told).toEqual([]);
+    // What is being typed is not written over by another change.
+    state = {...state, accept: ''}; notify();
+    expect([area.value, open!.hidden]).toEqual(['time,value\n0,1', true]);
+    area.dispatchEvent(new Event('change'));
+    area.dispatchEvent(new Event('change'));
+    expect(told).toEqual(['time,value\n0,1']);
+    state = {...state, offer: {name: 'tune.mid', bytes: [77, 84, 104, 100]}}; notify();
+    expect([save!.hidden, save!.textContent, saved]).toEqual([false, 'Save tune.mid', []]);
+    save!.click();
+    expect(saved).toEqual(['tune.mid 4']);
+    handle.destroy();
+    expect(box.querySelector('textarea')).toBeNull();
+    box.remove();
+  });
+});

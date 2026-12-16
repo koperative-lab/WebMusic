@@ -3,7 +3,7 @@
 // contract to what these render; a presenter that gains a node gains it here.
 
 import {vi} from 'vitest';
-import {mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard, mountCanvas, mountHistory, mountLevel, mountList, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNumber, mountPad, mountPlot, mountPresetGrid, mountRangeSlider, mountSlider, mountSpectroscope, mountStaff, mountStage, mountStatus, mountStatusOver, mountSteps, mountTabs, mountText, mountTimeline, mountToggle, mountTrace, mountWavetable, mountWheel} from '../src';
+import {mountButton, mountCanvasStage, mountChipStrip, mountCurve, mountDial, mountDocumentField, mountEnvelope, mountEq, mountFlowLane, mountFretboard, mountKeyboard, mountCanvas, mountHistory, mountLevel, mountList, mountMappingOverlay, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNameplate, mountNodes, mountNumber, mountPad, mountPlot, mountPresetGrid, mountRangeSlider, mountSlider, mountSpectroscope, mountStaff, mountStage, mountStatus, mountStatusOver, mountSteps, mountTabs, mountText, mountTimeline, mountToggle, mountTrace, mountWavetable, mountWheel} from '../src';
 import {createFader, faderStyle} from '../src/fader';
 import {createKnob, knobStyle} from '../src/knob';
 import {createLayeredSkin} from '../src/skin';
@@ -123,6 +123,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     }, {numbered: true, followFocus: false}),
   ),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
+  document: () => render((host) => mountDocumentField(host, {snapshot: () => ({text: 'time,value\n0,1', offer: {name: 'tune.mid', bytes: [77, 84]}}), setText() {}})),
   plot: () => render((host) => mountPlot(host, {snapshot: () => ({values: [.2, .8, .5], mode: 'bars', min: 0, max: 1})})),
   canvas: () => render((host) => mountCanvas(host, {snapshot: () => ({label: 'Drawing'}), surface: () => ({attach: () => () => {}, frame: () => {}, resize: () => {}})})),
   matrix: () => render((host) => mountMatrix(host, {snapshot: () => ({columns: 2, rows: 2, cells: [1, 0, 0, 1]}), setCell: noop})),

@@ -7,6 +7,7 @@
 // Method, pure TS); a caller may hand in another one per frame.
 // ============================================================================
 
+import {nextTask} from '@webmusic/kernel/tick';
 import {PitchDetector} from 'pitchy';
 
 /** Per-frame fundamental-frequency track. */
@@ -96,9 +97,4 @@ function readFrame(channels: readonly Float32Array[], start: number, frame: Floa
     const available = Math.max(0, Math.min(frame.length, samples.length - start));
     for (let i = 0; i < available; i++) frame[i]! += samples[start + i]! * weight;
   }
-}
-
-/** Resolve after the current task, letting input and painting run. */
-function nextTask(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
 }

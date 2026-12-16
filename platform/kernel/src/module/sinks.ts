@@ -1,6 +1,7 @@
 import type {TickSource} from '../tick';
 import {AudioInputPort} from './audio-port';
 import {ModuleAudioEnvironment} from './context';
+import {offlineMessageSteps} from './message';
 import {assertModuleId, type ModuleHandle, type ModulePort} from './registry';
 
 /** Shared lifecycle of the sink modules: lazily prepared input, idempotent disposal. */
@@ -187,6 +188,13 @@ export interface OfflineEnvironmentOptions {
    * schedulers in this environment are ticked at each step while rendering.
    */
   tickSeconds?: number;
+  /**
+   * Called before rendering at 0 and at each step while the render stands
+   * still, with the rendered time (DEC-186): what a person would do at that
+   * moment is done here. The render goes on when it settles; one that
+   * rejects stops the render with its error.
+   */
+  onStep?: (seconds: number) => void | Promise<void>;
 }
 
 /** An offline environment for realizing a module graph and rendering it once. */
@@ -278,6 +286,13 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
   } catch { /* A sealed injected context keeps its own state and resume. */ }
   const environment = new ModuleAudioEnvironment({context, createTickSource: () => ticks.create()});
   const frames = length;
+  const messages = offlineMessageSteps(context);
+  const advance = () => { ticks.tick(); messages(); };
+  let failure: {error: unknown} | undefined;
+  const standStill = async (seconds: number) => {
+    if (failure) return;
+    try { await options.onStep?.(seconds); } catch (error) { failure = {error}; }
+  };
   let rendered: Promise<AudioBuffer> | undefined;
   return Object.freeze({
     environment, context,
@@ -293,13 +308,17 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
           if (at <= previous) continue;
           previous = at;
           void context.suspend(at).then(() => {
-            ticks.tick();
-            return nativeResume();
+            advance();
+            if (!options.onStep) return nativeResume();
+            // What a step asks for may itself be timed: the schedulers are ticked again once it is done.
+            return standStill(at).then(() => { advance(); return nativeResume(); });
           }).catch(() => {});
         }
       }
-      ticks.tick();
-      return context.startRendering();
+      advance();
+      if (!options.onStep) return context.startRendering();
+      return standStill(0).then(() => { advance(); return context.startRendering(); })
+        .then(buffer => { if (failure) throw failure.error; return buffer; });
     })()),
   });
 }

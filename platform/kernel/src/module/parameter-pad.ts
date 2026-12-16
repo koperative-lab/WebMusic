@@ -16,7 +16,7 @@
 // the module that owns them are borrowed through the context's registry.
 
 import type {GraphModuleOptions, ModuleOptionsJson} from './graph-module';
-import {floatAtom, message, numberOf, type JsonValue, type Message} from './message';
+import {floatAtom, intMessage, message, numberOf, type JsonValue, type Message} from './message';
 import {ControlModule} from './module-control';
 import {watchParameter, type WatchedAxis, type WatchedParameter} from './parameter-watch';
 
@@ -60,8 +60,12 @@ export class ParameterPad extends ControlModule {
   readonly responses: readonly PadResponse[];
   /** It holds no value: what drives it drives its parameters. */
   override get ofParameter(): boolean { return true; }
-  readonly inputs = {value: this.input('value', 'two numbers set the first and the second parameter; x or y and a number set that one; set, bang', value => this.receive(value))};
-  readonly outputs = {value: this.output('value', 'the two values as a list, on every change')};
+  readonly inputs = {value: this.input('value', 'two numbers set the first and the second parameter; x or y and a number set that one; press 1 or 0; set, bang', value => this.receive(value))};
+  readonly outputs = {
+    value: this.output('value', 'the two values as a list, on every change'),
+    press: this.output('press', '1 when the pad is pressed, 0 when it is let go'),
+  };
+  #pressed = false;
   readonly #x: WatchedParameter;
   readonly #y: WatchedParameter;
   readonly #type?: WatchedParameter;
@@ -120,6 +124,15 @@ export class ParameterPad extends ControlModule {
     return written;
   }
 
+  /** Whether a person holds the pad now (DEC-188). It is not saved. */
+  get pressed(): boolean { return this.#pressed; }
+  /** Say that the pad is pressed or let go; the same twice is sent once. */
+  setPressed(on: boolean, time?: number): void {
+    if (this.disposed || on === this.#pressed) return;
+    this.#pressed = on;
+    this.outputs.press.send(intMessage(on ? 1 : 0, time));
+  }
+
   /** The response the pad shows now: the one `type` chooses, else the one it was given; undefined for a plain pad. */
   get shown(): PadResponse | undefined {
     const chosen = this.#type?.handle;
@@ -163,10 +176,12 @@ export class ParameterPad extends ControlModule {
   /**
    * Two numbers are the first and the second parameter, each in its own
    * unit; one sets the first. `x` or `y` with a number sets that one. `set`
-   * before either writes without sending. A bang sends the pair as it is.
+   * before either writes without sending. `press 1` and `press 0` say that the
+   * pad is held and let go. A bang sends the pair as it is.
    */
   protected receive(input: Message): void {
     if (input.selector === 'bang') { this.#send(input.time); return; }
+    if (input.selector === 'press') { this.setPressed(numberOf({...input, selector: 'list'}) !== 0, input.time); return; }
     const silent = input.selector === 'set';
     const atoms = input.atoms;
     const named = input.selector === 'x' || input.selector === 'y' ? input.selector

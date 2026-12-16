@@ -8,6 +8,53 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- A running graph can be edited, read and rendered without a page to watch it
+  (DEC-186). **Added:** `ModuleProjectRuntime.update(project)` makes again only
+  the modules an edit changed and keeps every other module's state, its voices
+  and the Session; `onStep` of `createOfflineModuleEnvironment` and
+  `renderModuleGraph` is called while the render stands still, and timed
+  messages are delivered in rendered time; a `webmusic.canvas` drawing's
+  surface has `read()`, which says what is written on it and whether its
+  picture changed, also on a hidden page. `TextField` (`webmusic.text-field`)
+  and the UI Kit's `mountDocumentField` take a text a person types, pastes or
+  opens from a file, and offer a file to save. Each box `mountComponent` draws
+  names its object in `data-wmc-module`.
+- Drawings, pads and scripts take a person's hand and notes (DEC-188).
+  **Added:** a `webmusic.canvas` drawing's `pointer(event)` is called for a
+  mouse, a finger or a pen on it; `ParameterPad` has a `press` output, 1 while
+  it is held by a pointer or by Space; a `webmusic.script` takes a note cord at
+  `notes` and hears it in `noteEvent(event)`.
+- A window is as long late as it is early, and long work keeps its pace in a
+  hidden page (DEC-189). **Added:** `nextTask` in `@webmusic/kernel/tick`;
+  a drawing's `read({image: true})` hands over its picture, also on a hidden page.
+  **Fixed:** `TimingJudge` called a miss some 50 ms before its widest window
+  ended, and earlier still for a listener whose output is late, so a late note
+  inside the window was an `extra`; a recording's timeline, notes and pitch,
+  a processed range and a rendered sequence took many times as long while the
+  page was hidden.
+- Drawings share a recording's analysis and take notes (DEC-183 to DEC-185).
+  **Added:** `acquireAudioTimeline`, `acquireAudioAnalysis` and
+  `createAudioFrameReader` in `@webmusic/audio/analyze/headless`; a drawing's
+  `frame.timeline`, resources, layers and `noteEvent(event)`; an event source
+  of an App page may select one argument by `index`.
+- Message clocks keep time in a hidden page (DEC-187). **Fixed:** a metro, a
+  sequence, a note maker and a timed message to a parameter stopped while a
+  browser held back a hidden page's timers; a worker wakes their clock now,
+  where the page may make one. Opening or editing a project whose
+  `webmusic.session-control` was saved at another tempo than the project's
+  failed; the project's tempo stands and the dial shows it.
+- All five packages live in `packages/`. **Changed:** Kernel's source moved
+  from `platform/kernel` to `platform/kernel` and Bridge's from
+  `bridges/score-audio` to `bridges/score-audio`; package names, entries and
+  contents are unchanged, and each manifest's `repository.directory` names
+  the new folder. The agent context's source snapshot names the same
+  folders, so a copy of the `webmusic` skill from before the move does not
+  read a context built after it: update the skill with the context.
+- Built packages name no directory of the machine that built them.
+  **Fixed:** the CommonJS source maps of `@webmusic/kernel`, `@webmusic/ui`,
+  `@webmusic/score` and `@webmusic/audio` named each code-split chunk by the
+  build machine's absolute path. A build now names every source relative to
+  its map, and packing refuses output that names the builder's directories.
 - The Agent Toolkit targets the published `0.4.0` of all five packages.
   **Changed:** the agent context's release baseline is `0.4.0` (Score,
   Audio, Bridge, UI Kit and Kernel); a documentation build's manifest is a
@@ -93,6 +140,28 @@ say what a host upgrading from `0.4.0` has to know.
   `@webmusic/ui/stage` — `drawPlotGrid`, `drawPlotColumn`, `drawPlotRungs`,
   `drawPlotHead`, `drawPlayhead`, `stylePlayhead`, `monotoneBetween` — and
   `--wm-transport-seek-padding` and `--wm-playlist-seek-padding`.
+
+- A piano roll turns its page with its player. **Fixed:** `<score-grid>`
+  following a player (and `mountScoreGrid` given `updatePlayback`) kept the
+  bars it opened on while the playing position ran out of sight. It now puts
+  the position back in view, a little in from the left, when it leaves what is
+  seen or jumps with a seek; a reader who scrolled elsewhere is left there
+  until the next seek, and nothing moves under a drag.
+- The Session says what to send when a script sends a command as one text.
+  `outlet(0, 'seek 0')` reached a `SessionControl` as a symbol and was refused
+  with "The Session does not take symbol"; the refusal now names the text and
+  how it is sent apart, as `outlet(0, 'seek', 0)`.
+- One word a script sends alone is the message of that name. **Fixed:**
+  `outlet(0, 'play')` from a `ScriptModule` sent `symbol play`, which a
+  `SessionControl` and other modules that take words refused; `scriptMessage`
+  now makes it the message `play`, as a message box does. A text with a space
+  in it is still a symbol.
+- A text sent alone reaches a script or a drawing as itself. **Fixed:** a
+  `ScriptModule` or `DrawingCanvas` given one text that is no single word —
+  `outlet(0, 'G major')` from another script — was handed it as
+  `anything('symbol', 'G major')`; it now calls the function of that name, or
+  `anything('G major')`, as it does for a word typed in a message box. A
+  script that defines `symbol` still receives it there.
 
 - Bars, loops and chords an app reads agree with the music (DEC-141, DEC-143,
   DEC-144). **Fixed:** a Session that loops goes on from where it is heard
@@ -240,8 +309,13 @@ say what a host upgrading from `0.4.0` has to know.
   name; `componentPorts` and `projectManifest` return them; and
   `SessionControl` (`webmusic.session-control`), the Session as a module:
   commands by message, its bars, beats, start, stop, end and loop as timed
-  messages, each sent once for its time, and `tempo` and `playing` as
-  parameters, with `sessionPosition` and `SESSION_CONTROL_TEMPO`.
+  messages, each sent once for its time, and `tempo`, `playing` and `rate` as
+  parameters, with `sessionPosition`, `SESSION_CONTROL_TEMPO` and
+  `SESSION_CONTROL_RATE`. `rate` (also `rate <times>` by message and
+  `setRate`) is how fast the Session plays, 0.25 to 4 times as written, where
+  `tempo` is the grid its content is counted on. **Fixed:** a Session keeps a
+  rate that waits behind a start or a seek when a seek, a loop, a play or a
+  pause follows it; it was dropped, and the music played on at the old rate.
 - Audio Analyze reads which parts of a mix are sounding (DEC-154).
   **Added:** `trackParts` and `PART_NAMES` (kick, snare, hat, bass, sustained
   and melodic, each from 0 to 1 per frame over a whole recording), and the

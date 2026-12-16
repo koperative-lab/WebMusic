@@ -1202,3 +1202,55 @@ describe('adding and removing one module (DEC-094)', () => {
     probe.release();
   });
 });
+
+describe('updating a project in place (DEC-186)', () => {
+  const extra = {id: 'extra', contextId: 'root', plugin: {id: 'gain', version: '1'}, config: {}, params: {gain: 0.25}};
+  it('makes again only the module that changed, with its cords, and keeps every other and the Session', async () => {
+    const {runtime, create, created} = fixture();
+    await runtime.restore(document());
+    await runtime.session!.play();
+    const session = runtime.session, voice = runtime.getModule('voice'), output = runtime.getModule('output');
+    const now = runtime.exportProject();
+    const result = await runtime.update({...now, modules: now.modules.map(record => record.id === 'output' ? {...record, config: {...record.config, marked: 1}} : record)});
+    expect([result!.made, result!.removed]).toEqual([['output'], []]);
+    expect(create).toHaveBeenCalledTimes(3);
+    expect(created[1].dispose).toHaveBeenCalledOnce();
+    expect(runtime.getModule('voice')).toBe(voice);
+    expect(runtime.getModule('output')).not.toBe(output);
+    expect(runtime.session).toBe(session);
+    expect(session!.snapshot.paused).toBe(false);
+    // Its cord reaches the new one, and no longer the old.
+    expect(created[0].node.edges.has(created[2].node)).toBe(true);
+    expect(created[0].node.edges.has(created[1].node)).toBe(false);
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    // The graph is an ordinary one afterwards.
+    runtime.disconnect(runtime.exportProject().connections[0]!.id);
+    expect(created[0].node.edges.has(created[2].node)).toBe(false);
+  });
+
+  it('adds and removes modules in one step, and changes nothing for a project that reads the same', async () => {
+    const {runtime, create} = fixture();
+    await runtime.restore(document());
+    const voice = runtime.getModule('voice'), now = runtime.exportProject();
+    expect(await runtime.update(now)).toMatchObject({made: [], removed: []});
+    expect(create).toHaveBeenCalledTimes(2);
+    const result = await runtime.update({...now, modules: [...now.modules.filter(record => record.id !== 'output'), extra], connections: [],
+      modulations: [], automation: [], layout: {modules: []}});
+    expect([result!.made, result!.removed]).toEqual([['extra'], ['output']]);
+    expect(runtime.getModule('voice')).toBe(voice);
+    expect(runtime.exportProject().modules.map(record => record.id)).toEqual(['voice', 'extra']);
+  });
+
+  it('leaves an edit that reaches the Session to a restore, and brings the whole graph back when a module fails', async () => {
+    const {runtime, created} = fixture();
+    await runtime.restore(document());
+    const now = runtime.exportProject();
+    expect(await runtime.update({...now, session: {...now.session, rate: 0.5}})).toBeUndefined();
+    expect(created).toHaveLength(2);
+    await expect(runtime.update({...now, modules: now.modules.map(record => record.id === 'voice' ? {...record, params: {missing: 1}} : record)})).rejects.toThrow(/Unknown saved parameter/);
+    expect(runtime.exportProject()).toEqual(now);
+    expect(runtime.getModule('voice')).toBeDefined();
+    runtime.getModule('voice')!.params!.get('gain')!.setBaseValue(0.5);
+    expect(runtime.exportProject().modules[0]!.params).toMatchObject({gain: 0.5});
+  });
+});

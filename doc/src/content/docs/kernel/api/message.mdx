@@ -127,6 +127,7 @@ silently; a bang sends what is held.
 | `MessageBox` | `webmusic.message-box`: `text`, with `$1`…`$9` and commas between messages | `trigger` (bang sends, any message fills `$n`) → `message` | `text`, `send(values?, time?)`; `{text}` |
 | `ValueList` | `webmusic.value-list`: `count` (8), `min` (0), `max` (1), `float` (true), `values` | `values` → `values` | `values`, `set(values, …)`; `{values, min, max, float}` |
 | `Plot` | `webmusic.plot`: `mode` (`line`, `bars` or `map`), `min`, `max`, `values` | `values` (a list sets, a number adds, `mode …`, `clear`) | A list of numbers drawn (DEC-144), at most `PLOT_MOST` (4096), the oldest leaving first; `values`, `mode`, `set(values)`, `add(value)`; `{values, mode, min, max}`, the ends from the values when none is given. It sends nothing |
+| `TextField` | `webmusic.text-field`: `text`, `hint`, `accept` | `text` (`text …` sets and sends, `set …` sets, a bang sends, `offer name data` offers a file, `clear`) → `text` | A text a person types, pastes or opens from a file, and a file they may save (DEC-186). It sends `text` with the whole text as one symbol. A file's data is a text or a list of bytes, and it is saved only when the person presses it. At most `TEXT_FIELD_MOST` characters are kept. |
 | `Curve` | `webmusic.curve`: `points`, each `[x, y]` or `[x, y, bend]` on the unit square (a rise to the top at the middle and a fall back) | `curve` (a list of `x y bend` for each point sets it; `set` stores silently; a bang sends; `point i x y [bend]`, `bend i amount`, `add x y [bend]`, `remove i`) → `curve`, the points as that list | A curve that is drawn (DEC-105): `points`, `valueAt(x)`, `set(points, …)`; `{points, most}`. The curve itself — `CurvePoint`, `normalizeCurve`, `curveValueAt`, `curveBend`, `sampleCurve`, `curveToList`, `curveFromList`, `DEFAULT_CURVE` and `MAX_CURVE_POINTS` (64) — is in `/module`: points in order of `x` with the first at 0 and the last at 1, two at one place a step, and a `bend` from −1 to 1 for the segment that leaves a point |
 | `Matrix` | `webmusic.matrix`: `columns` (4), `rows` (4), `cells` | `cell` (`column row value`, `clear`, bang) → `cell` | `cells`, `set(column, row, on, …)`, `clear()`; `{columns, rows, cells}` |
 
@@ -138,10 +139,10 @@ silently; a bang sends what is held.
 | `ControlRamp` | `webmusic.control-ramp`: `value` (0) | `target` (a target, or target and ms pairs; `stop`) → `done`, control output `output` | `ramp(pairs, time?)`, `stop(time?)`, `value`, `control`. Needs a context |
 | `TransportReadout` | `webmusic.transport-readout` | `trigger` → `position` (`bar beat tick`), `tempo`, `seconds`, `playing` | `report(time?)`; silent without a Session's musical time |
 | `Quantizer` | `webmusic.quantize`; `grid` (`beat` by default, `bar` or a note value such as `8n`), `session` | `message` (anything), `grid` (a new grid) → `message`, timed | Passes a message on at the Session's next grid line, with that time (DEC-143); while the Session does not play it passes at once. `landing(time?)` says when one would land; `gridSeconds(grid, tempo?)` and `nextGridLine(segments, time, grid)` are the same steps on their own |
-| `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until the widest window has passed, then is a miss; a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1). A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
+| `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until a gesture made at the end of the widest window, as heard, would have reached the page, then is a miss with the time that window ended (DEC-189); a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1). A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
 | `KeySource` | `webmusic.key`; `keys` (codes, `KeyD KeyF KeyJ KeyK` by default), `base` (60), `target` (the document by default) | → note output `notes`, `lane` (`<lane> 1` and `<lane> 0`), timed | The computer keyboard as lanes (DEC-143): each key plays a note `base` + its lane with the time it went down on the audio clock; a key typed into a field, or pressed with Command, Control or Alt, is not a lane's. A key that comes up always ends its lane, whatever is held with it and wherever the focus went; Command coming up and the window losing the keyboard end every lane, so none stays down. `press(lane, down, time?)` does it from code |
 | `LatencyCheck` | `webmusic.latency`; `clicks` (8), `interval` (0.5 s) | `command` (`start`, `keep`, `reset`), `tap` → `offset` (`offset <ms>`) | A latency check (DEC-143): `start()` plays clicks; each tap is set against the nearest one; after four, the middle of their errors plus the offset in use is sent and kept as the `offset` parameter; `keep()` makes it the device's offset |
-| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid and through loop passes, from the Session's scheduling binding; a pause, seek or tempo change takes back what was scheduled. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each pass. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`) and `playing` (boolean): setting one commands the Session, and each follows it. `play()`, `pause()`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end)` or `loop(null)`, `setTempo(bpm)`, `playing`, `tempo`, `position()` and `phase()` — how far through the beat and the bar, each 0–1, counted through the Session's tempo map from its downbeat as the bar and beat events are. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
+| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid and through loop passes, from the Session's scheduling binding; a pause, seek or tempo change takes back what was scheduled. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each pass. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`), `playing` (boolean) and `rate` (0.25–4, `SESSION_CONTROL_RATE`; 1 plays as written): setting one commands the Session, and each follows it. `tempo` is the grid the content is counted on and leaves a score or a recording as fast as it is; `rate` is how fast the Session plays it — its beats come as much sooner, a score keeps its pitches and a recording played from memory sounds higher as it plays faster. `play()`, `pause()`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end)` or `loop(null)`, `setTempo(bpm)`, `setRate(times)`, `playing`, `tempo`, `rate`, `position()` and `phase()` — how far through the beat and the bar, each 0–1, counted through the Session's tempo map from its downbeat as the bar and beat events are. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
 | `GamepadSource` | `webmusic.gamepad`: `index` (0) | `trigger` (bang reports all) → `events`: `button i value`, `axis i value` | Polls every 16 ms while active; `report(all?)` |
 | `HidSource` | `webmusic.hid` | `control` (`open`, `close`) → `reports` (`report id bytes…`), `device` | `open()` asks the browser for a device, from a user gesture; `close()` |
 | `OscSource` | `webmusic.osc-in`: `url`, a `ws://` or `wss://` bridge | → `messages` (`/address args…`), `status` | Connects in `activate()` and reconnects every 2 s; a page cannot open UDP, so the application runs the bridge |
@@ -198,6 +199,11 @@ const echo = new ScriptModule({context, parameters: [{name: 'delay', unit: 's', 
 echo.params?.get('delay')?.setBaseValue(0.5);
 ```
 
+A note cord enters a script at `notes` (DEC-188). Each gate calls the
+script's `noteEvent(event)` with a frozen `NoteEvent`, as a drawing's does:
+`event.gate`, `event.pitch.midi`, `event.velocity`, `event.occurrenceId`.
+`messagetime` is the note's time where that is on the audio clock.
+
 `ScriptSandbox` runs user code in a Worker made from a Blob URL. Options:
 `api` (host functions the script calls as `<namespace>.<name>(…)`, answered with
 promises), `namespace` (`host`), `onPost`, `onOutlet`, `onError` and
@@ -224,33 +230,135 @@ sandbox.terminate();
 
 ### A picture drawn by code
 
-`new Drawing({code?, width?, height?, parameters?, createWorker?, print?})`
+`new Drawing({code?, width?, height?, parameters?, data?, layers?, createWorker?, print?})`
 (`webmusic.canvas`, DEC-146) runs an author's drawing in a Worker on an
-`OffscreenCanvas` a page lends it: the page only shows the canvas. Its code
-defines `draw(ctx, frame)`, called once each time the page draws a frame,
-with a 2D context scaled to CSS pixels and a `DrawingFrame`: `time` (the
-audio clock), `position`, `playing`, `bar`, `beat`, `phase` (0–1 through the
-beat) and `bpm` from the Session's musical time, with `width`, `height` and
-`params`. A picture shows what is heard: while the Session plays, the
-position and the bar, beat, phase and tempo at it are those leaving the
-speakers, scheduled the output's latency ago as the context's input clock
-reckons it (the device's measured offset included, at most half a second);
-paused, they are where the Session is. It may define `setup(ctx, size)`, `param(name, value)` and message
-handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
-`anything`); `outlet(0, …)` leaves `out` and `post(…)` prints. `parameters`
-are declared as a script's are and read as `params.<name>`.
+`OffscreenCanvas` supplied by the page. The program defines `draw(ctx, frame)`,
+which receives a 2D context scaled to CSS pixels. The `DrawingFrame` type
+describes the timing fields. They include the audio clock's `time` and
+the Session's `position` in seconds, `playing`, `bar`, `beat`, `phase` (0–1
+through the beat) and `bpm`. The Worker adds `width`, `height`, `params`
+and the data accessors below.
 
-It is shown by the control of kind `canvas`: its `ModuleControl` has a
-`surface` (`DrawingSurface`) whose `attach(canvas, {width, height, ratio})`
-moves the canvas off the page and returns what gives it back, `frame()`
-sends one frame unless the last is still being drawn, and `resize(size)`
-follows the box. A browser without `OffscreenCanvas` is told so in the
-control's `error`, as a failure of the code is; the page keeps running.
-Members: `code`, `setCode(code)`, `error`, `params`, `width`, `height`;
-`exportOptions()` is `{code, width, height, parameters?}`. `DEFAULT_DRAWING`
-is the code a new one starts with, `DRAWING_PRELUDE` the source its Worker
-runs first. A script's Worker may now be handed transferred objects
-(`ScriptWorkerLike.postMessage(data, transfer?)`).
+During playback, the position and musical time account for output latency
+so the picture follows what reaches the speakers. The context's input clock
+includes the measured device offset and the correction is capped at half
+a second. While paused, the drawing uses the Session's current position.
+The program may define `setup(ctx, size)`, `param(name, value)` and message
+handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
+`anything`). Use `outlet(0, …)` to send from `out` and `post(…)` to print.
+Declare `parameters` as for a script and read them as `params.<name>`.
+
+The module exposes `code`, `setCode(code)`, `error`, `params`, `width` and
+`height`. The natural size defaults to 192 × 96 CSS pixels. `DEFAULT_DRAWING`
+is the initial program and `DRAWING_PRELUDE` is the source the Worker runs
+first. `ScriptWorkerLike.postMessage(data, transfer?)` accepts a transfer
+list for resources such as the canvas.
+`exportOptions()` saves `{code, width, height, parameters?, data?, layers?}`.
+Use `data` for small JSON values and `layers` for up to 512 JSON records
+with distinct, nonempty string IDs of at most 128 characters. Invalid
+layer IDs throw a `TypeError`. Inside `draw`, read the frozen values as
+`frame.data` and `frame.layers[id]`. The program decides how to draw each
+layer. Both collections default to `{}` in the Worker.
+
+#### Receive live and scheduled notes
+
+`drawing.notes` is a [`NoteInputPort`](/kernel/api/module/#port-families)
+after the `control` message input. Connect a note output with
+`drawing.notes.connect(output)`. The optional Worker function
+`noteEvent(event)` receives a frozen copy of each `NoteEvent` in delivery
+order. It keeps the original `sourceId`, `occurrenceId`, `pitch.midi`,
+optional `pitch.cents`, normalized `velocity` (0–1), `gate`, `axis`, `time`
+and `epoch`. Notes bypass the message handlers, including `anything`.
+
+An `on` and its `off` can arrive together ahead of playback. Keep the pair
+by source and occurrence, using the producer's time axis. For a player
+using `context`, compare each gate's time with `frame.time` in audio
+context seconds. Ignore stale scheduling epochs. On `cancel`, withdraw
+that occurrence immediately. Releasing the connection cancels the notes
+it still holds. The program owns any history it retains, including pairs
+whose `off` has already arrived. Seeking or freezing a frame does not
+replay past notes. A recording's pitch estimates never create note events.
+
+#### Take a mouse, a finger or a pen
+
+Define `pointer(event)` and the canvas takes presses: `type` is `down`,
+`move`, `up` or `cancel`, `id` is the same from a press to its end, `x` and
+`y` are CSS pixels from the top left as `draw` counts them, and `pressed`,
+`pressure` (0–1), `kind` (`mouse`, `touch` or `pen`), `shift` and `time`, the
+gesture's on the audio clock, say the rest. A mouse or a pen also sends
+`move` while it is not held. A press dragged off the canvas goes on, so its
+place may lie outside. A drawing without the function takes nothing, and a
+touch on it scrolls the page.
+
+```js
+let held = 0;
+function pointer(event) {
+  if (event.type === 'down') held = event.id;
+  if (event.id !== held) return;
+  outlet(0, 'gate', event.pressed ? 1 : 0);
+  if (event.pressed) outlet(0, 'place', event.x, event.y);
+}
+```
+
+The page hands it over through `DrawingSurface.pointer(event, gesture?)`, and
+the control's snapshot says `pointer: true` while the code takes one (DEC-188).
+
+#### Read a timeline or a resource
+
+`drawing.setTimeline({duration, fps, frames, columns})` sends a structured
+clone to the Worker. Use finite, nonnegative seconds for `duration`, a
+positive finite frame rate for `fps`, and a positive safe integer for
+`frames`. Each named column must be a `Float32Array` with exactly `frames`
+entries. Invalid dimensions or columns throw a `RangeError`. The caller
+keeps its buffers. Pass `undefined` to clear the table.
+
+`frame.timeline` is absent until supplied. It exposes `duration`, `fps`,
+`frames` and `keys`. Queries use finite seconds. For example,
+`frame.timeline?.get('rms', frame.position)` samples the current position
+when the table has an `rms` column.
+
+| Worker query | Result |
+| --- | --- |
+| `frame.timeline.get(name, seconds)` | A linearly interpolated number, clamped at the endpoints, or `undefined` for an unknown column. |
+| `frame.timeline.at(seconds)` | The row at or immediately before the time, clamped to the first or last row. Each frozen row contains `seconds` and all named readings. |
+| `frame.timeline.range(start, end)` | Rows in time order from `start` inclusive to `end` exclusive. |
+
+`drawing.setResource(key, value, kind = 'json')` supplies one named value.
+Keys must have 1–128 characters. Use JSON for `'json'`, a `Uint8Array` or
+`ArrayBuffer` for `'binary'`, an image `Blob` for `'image'`, and font bytes
+in an `ArrayBuffer` for `'font'`. The Worker calls the optional
+`resourceReady(key)` handler after installation. Until then, check for
+`undefined` or the previous value.
+
+`frame.resource(key)` returns frozen JSON, an `ImageBitmap`, a `FontFace`
+registered under the key in the Worker, or a fresh copy of binary data.
+`frame.bytes(key)` returns a fresh `Uint8Array` only for binary data.
+Replacing a resource closes the previous bitmap or unregisters the font.
+Both resources and timeline data are temporary and stay out of `exportOptions()`.
+A project can [declare its sources in Bridge](/bridge/api/#drawing-assets)
+to supply them again on restore.
+
+#### Hold a frame and measure drawing
+
+`moduleControlOf(drawing)?.surface` is the `DrawingSurface` on the
+`canvas` control. `attach(canvas, {width, height, ratio?})` transfers
+the canvas to the Worker and returns a release function. The host calls
+`resize(size)` when the display size changes and `frame()` on each paint.
+A busy Worker skips another frame request. The surface also provides two
+optional methods.
+
+- `freeze(seconds)` requests one picture at a finite, nonnegative Session
+  position. In that frame `time` and `position` equal the supplied seconds
+  and `playing` is false. The Session keeps its transport state and position.
+  `freeze(null)` resumes following it on the next frame request.
+- `statistics()` returns cumulative completed requests in `frames`, requests
+  skipped while busy in `dropped`, recent frames per second in `fps` (updated
+  after at least 500 ms) and the latest Worker draw time in `drawMs`.
+
+Missing `OffscreenCanvas` support and Worker failures appear in the control's
+`error`. Release the attachment when the picture leaves the page. Calling
+`drawing.dispose()` terminates the Worker and releases its ports, note
+connections and parameter handles.
 
 ## Message modules in a project
 
@@ -329,7 +437,9 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `pack` | function | A list of `values`, each made the type of its slot; a slot with no value keeps its own. |
 | `Pipe` | class | Sends every value it receives a time later, each on its own. |
 | `Plot` | class | A list of numbers drawn (DEC-144): a level over time, an analysis's bands, a table a script made. |
+| `TextField` | class | A text a person types, pastes or opens from a file, and a file they may save (DEC-186): data into a graph and out of it. |
 | `PLOT_MOST` | constant | The most values a plot keeps. |
+| `TEXT_FIELD_MOST` | constant | The most characters a text field keeps. |
 | `print` | function | Write a message as text, as `name: text`, and return that line. |
 | `Quantizer` | class | Pass a message on at the Session's next grid line, with that time (DEC-143): a press becomes a start on the next bar. |
 | `random` | function | A random integer from 0 to `range` − 1, drawn from `next`. |
@@ -343,8 +453,9 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `ScriptSandbox` | class | One user script on its own thread. |
 | `seededRandom` | function | A repeatable generator of uniform numbers in [0, 1) from a seed (mulberry32). |
 | `select` | function | The index of the first of `matches` that equals `value`, or -1. |
+| `SESSION_CONTROL_RATE` | constant | The playback rate a `rate` parameter shows and takes, 1 as written: what every player of the packages can follow. |
 | `SESSION_CONTROL_TEMPO` | constant | The tempo a `tempo` parameter shows and takes, in quarter notes per minute. |
-| `SessionControl` | class | The Session's transport as a module: commands in, beats, bars and changes out, tempo and playing as parameters. |
+| `SessionControl` | class | The Session's transport as a module: commands in, beats, bars and changes out, tempo, rate and playing as parameters. |
 | `sessionPosition` | function | A Session position from message atoms: one number is seconds; two or three whole numbers are bar, beat and tick; a word is `bar.beat[.tick]` or a time value such as `0.5s` or `250ms`. |
 | `SpanValue` | class | Two numbers that are the ends of a part of a range (DEC-109) — the keys or the velocities something answers to — shown as a slider with two handles. |
 | `Switch` | class | Passes the messages of the one input that is open. |
@@ -367,8 +478,8 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `CounterOptions` | type | Options of `Counter`: the first value, the last before it wraps, and the value it sends next. |
 | `CurveOptions` | type | Options of `Curve`: the points it starts with on the unit square, each `[x, y]` or `[x, y, bend]`. |
 | `DelayOptions` | type | Options of `Delay`: the delay in milliseconds. |
-| `DrawingFrame` | type | What `draw` is given each frame, beside `width` and `height` in CSS pixels and `params`. |
-| `DrawingOptions` | type | Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. |
+| `DrawingFrame` | type | The timing fields passed to the [drawing Worker](#a-picture-drawn-by-code) each frame. |
+| `DrawingOptions` | type | Configure a drawing's code, natural size, parameters, JSON data, layers, Worker factory and print callback. |
 | `ExprOptions` | type | Options of `expr`: the expression it evaluates over its inlets. |
 | `ExprValue` | type | One result of a compiled expression: its value, whether it is a float, and `invalid` when it was not a finite number. |
 | `FunctionBinding` | type | How a function is placed in a graph: its module type, options and ports. |
@@ -389,6 +500,8 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `NumberValueOptions` | type | Options of `NumberValue`: the control that shows it, its range and step, and whether it holds floats. |
 | `OscOptions` | type | Options of `OscSource` and `OscSink`: the WebSocket address of the OSC bridge. |
 | `PlotOptions` | type | Options of `Plot`: how it draws, the ends of what it draws, and the values it starts with. |
+| `TextFieldOptions` | type | Options of `TextField`: the text it starts with, what it says while it is empty, and the files it opens. |
+| `OfferedFile` | type | A file a text field offers: its name and what is in it. |
 | `PrintOptions` | type | Options of `print`: the name each printed line starts with. |
 | `QuantizerOptions` | type | Options of `Quantizer`: the grid it waits for and the Session it reads. |
 | `RandomOptions` | type | Options of `random`: the range of its results, and a seed that makes the series repeat. |

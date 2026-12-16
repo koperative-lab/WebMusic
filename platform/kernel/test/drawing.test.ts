@@ -4,7 +4,10 @@
 // leaves the module, and a failure is shown, not thrown at the page.
 import vm from 'node:vm';
 import {describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, moduleControlOf, parseMessage, type Message, type MusicalTimeSource} from '../src/module';
+import {
+  ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, formatMessage, moduleControlOf, parseMessage,
+  type DrawingPointer, type Message, type MusicalTimeSource, type NoteEvent,
+} from '../src/module';
 import {Drawing, type DrawingFrame, type ScriptWorkerLike} from '../src/message';
 import {TempoMap, createMusicalTempo} from '../src/transport';
 
@@ -37,6 +40,105 @@ const time: MusicalTimeSource = {
 };
 
 describe('a drawing (DEC-146)', () => {
+  it('hands a pointer to the code only where the code takes one, with the time of the gesture (DEC-188)', async () => {
+    const said: unknown[] = [];
+    const clock = new ManualMessageClock(4);
+    const drawing = new Drawing({createWorker: drawWorker, clock, print: text => said.push(JSON.parse(text)), code: 'function draw() {}'});
+    const control = moduleControlOf(drawing)!;
+    const down: DrawingPointer = {type: 'down', id: 1, x: 12, y: 30, pressed: true, pressure: 0.5, kind: 'mouse', shift: false};
+    await settle();
+    expect((control.snapshot() as {pointer?: boolean}).pointer).toBeUndefined();
+    control.surface!.pointer!(down);
+    let changes = 0;
+    control.subscribe(() => { changes += 1; });
+    drawing.setCode('function pointer(event) { if (!Object.isFrozen(event)) throw new Error("Mutable event"); post(event); outlet(0, event.type, event.x); }');
+    const sent: string[] = [];
+    drawing.outputs.out.subscribe(value => sent.push(formatMessage(value)));
+    await settle();
+    expect((control.snapshot() as {pointer?: boolean}).pointer).toBe(true);
+    expect(changes).toBeGreaterThan(0);
+    control.surface!.pointer!(down);
+    await settle();
+    expect(said).toEqual([{...down, time: 4}]);
+    expect(sent).toEqual(['down 12']);
+    drawing.dispose();
+  });
+
+  it('delivers scheduled note gates by occurrence and cancels only the disconnected producer', async () => {
+    const events: NoteEvent[] = [];
+    const drawing = new Drawing({createWorker: drawWorker, print: text => events.push(JSON.parse(text)),
+      code: `function noteEvent(e) {
+        if (!Object.isFrozen(e) || !Object.isFrozen(e.pitch)) throw new Error('Mutable event');
+        post(e);
+      }
+      function anything() { throw new Error('Note sent as a message'); }`});
+    expect(drawing.describePorts().map(port => [port.id, port.kind, port.direction])).toEqual([
+      ['control', 'message', 'input'], ['notes', 'note', 'input'], ['out', 'message', 'output'],
+    ]);
+    const keys = new NoteOutputPort(), player = new NoteOutputPort();
+    const cable = drawing.notes.connect(keys);
+    const score = drawing.notes.connect(player);
+    const first: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 62, cents: -4},
+      velocity: 0.85, axis: 'context', time: 2, epoch: 7};
+    const second = {...first, sourceId: 'player', time: 2.25};
+    const off = {...second, gate: 'off' as const, time: 3.5};
+    keys.emit(first);
+    player.emit(second);
+    cable.release();
+    player.emit(off);
+    await settle();
+    expect(events).toEqual([first, second, {...first, gate: 'cancel'}, off]);
+    expect(() => drawing.notes.accept({...first, velocity: 2})).toThrow(RangeError);
+    drawing.dispose();
+    drawing.dispose();
+    expect(score.active).toBe(false);
+    expect(drawing.notes.disposed).toBe(true);
+    keys.dispose();
+    player.dispose();
+  });
+
+  it('keeps note traffic separate from a drawing with only a message handler', async () => {
+    const lines: string[] = [];
+    const drawing = new Drawing({createWorker: drawWorker, print: text => lines.push(text),
+      code: 'function anything(selector) { post(selector); }'});
+    drawing.notes.accept({gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 60},
+      velocity: 1, axis: 'context', time: 0, epoch: 0});
+    drawing.inputs.control.receive(parseMessage('clear'));
+    await settle();
+    expect(lines).toEqual(['clear']);
+    drawing.dispose();
+  });
+
+  it('reads a private copy of time-indexed resources, exposes layer values and freezes without running another clock', async () => {
+    const {calls, canvas} = recorder();
+    const drawing = new Drawing({musicalTime: time, clock: new ManualMessageClock(0), createWorker: drawWorker, data: {version: 1}, layers: [{id: 'a', x: 7}],
+      code: `function draw(ctx, f) {
+        const t = f.timeline;
+        const bytes = f.bytes('palette');
+        ctx.fillRect(f.position, t.get('a', f.position), t.range(0, 1).length, f.layers.a.x);
+        ctx.fillRect(f.data.version, bytes[0], t.at(100).a, t.at(-1).a);
+        bytes[0] = 9;
+      }`});
+    const surface = moduleControlOf(drawing)!.surface!;
+    const release = surface.attach(canvas, {width: 60, height: 100});
+    drawing.setTimeline({duration: 1.5, fps: 2, frames: 3, columns: {a: new Float32Array([0, 4, 8])}});
+    drawing.setResource('palette', new Uint8Array([42]), 'binary');
+    surface.freeze!(0.25);
+    await settle();
+    surface.frame();
+    await settle();
+    expect(calls.filter(c => c.startsWith('fillRect'))).toEqual(['fillRect 0.25,2,2,7', 'fillRect 1,42,8,0']);
+    surface.freeze!(null);
+    surface.frame();
+    surface.frame();
+    await settle();
+    expect(calls.slice(-2)).toEqual(['fillRect 1.25,8,2,7', 'fillRect 1,42,8,0']);
+    expect(surface.statistics!()).toMatchObject({frames: 2, dropped: 1});
+    expect(() => surface.freeze!(-1)).toThrow();
+    expect(() => drawing.setTimeline({duration: 1, fps: 2, frames: 2, columns: {a: new Float32Array(1)}})).toThrow();
+    release();
+    drawing.dispose();
+  });
   it('draws once a frame on the canvas it is lent, with the Session\'s time, and never two frames at once', async () => {
     const {calls, offscreen, canvas} = recorder();
     const failures: unknown[] = [];
@@ -121,5 +223,40 @@ describe('a drawing (DEC-146)', () => {
     expect(control.snapshot()).toEqual({width: 192, height: 96});
     module.dispose();
     expect(created[0]!.terminated).toBe(true);
+  });
+
+  it('says what is written on it now: cleared words go, words written over are the newer (DEC-186)', async () => {
+    const plain = {fillText() {}, fillRect() {}, clearRect() {}, setTransform() {}, globalAlpha: 1};
+    const module = new Drawing({id: 'words', width: 100, height: 50, musicalTime: time, clock: new ManualMessageClock(0), createWorker: drawWorker, print: () => {},
+      code: 'let score = 0; function msg_int(n) { score = n; } function draw(ctx, frame) { if (score < 2) ctx.clearRect(0, 0, 100, 50); ctx.fillText("Score " + score, 10, 20); if (score === 0) ctx.fillText("Late", 60, 20); }'});
+    const surface = moduleControlOf(module)!.surface!;
+    expect(await surface.read!()).toBeUndefined();
+    surface.attach({transferControlToOffscreen: () => ({width: 0, height: 0, getContext: () => plain})}, {width: 100, height: 50});
+    const shown = async () => { surface.frame(); await settle(); return surface.read!(); };
+    expect(await shown()).toEqual({texts: [{text: 'Score 0', x: 10, y: 20}, {text: 'Late', x: 60, y: 20}], frames: 1});
+    moduleControlOf(module)!.interact!(parseMessage('1'));
+    expect((await shown())!.texts.map(item => item.text)).toEqual(['Score 1']);
+    moduleControlOf(module)!.interact!(parseMessage('2'));
+    expect((await shown())!.texts.map(item => item.text)).toEqual(['Score 2']);
+    const left = surface.read!();
+    module.dispose();
+    expect(await left).toBeUndefined();
+  });
+
+  it('hands over its picture where a hidden page has none of it, when asked (DEC-189)', async () => {
+    const posted: Record<string, unknown>[] = [];
+    const worker = {onmessage: null as ((event: {data: unknown}) => void) | null, onerror: null, terminate() {}, postMessage: (data: unknown) => { posted.push(data as Record<string, unknown>); }};
+    const module = new Drawing({id: 'picture', musicalTime: time, clock: new ManualMessageClock(0), createWorker: () => worker as never, print: () => {}});
+    const surface = moduleControlOf(module)!.surface!;
+    surface.attach({transferControlToOffscreen: () => ({})}, {width: 100, height: 50});
+    const plain = surface.read!(), pictured = surface.read!({image: true});
+    const asked = posted.filter(data => data.type === 'read');
+    expect(asked).toEqual([{type: 'read', id: 1}, {type: 'read', id: 2, image: true}]);
+    const image = {width: 100, height: 50};
+    worker.onmessage!({data: {type: 'read', id: 1, reading: {texts: [], frames: 1}}});
+    worker.onmessage!({data: {type: 'read', id: 2, reading: {texts: [], frames: 1, image}}});
+    expect(await plain).toEqual({texts: [], frames: 1});
+    expect((await pictured)!.image).toBe(image);
+    module.dispose();
   });
 });

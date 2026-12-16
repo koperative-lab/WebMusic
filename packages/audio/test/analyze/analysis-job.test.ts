@@ -4,7 +4,8 @@
 import {describe, expect, it} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage, type Message} from '@webmusic/kernel/module';
 import {AnalysisJob} from '../../src/analyze/headless/job';
-import {analysisItems, analysisMessage} from '../../src/analyze/core/analysis-messages';
+import {ANALYSIS_KINDS, analysisItems, analysisMessage} from '../../src/analyze/core/analysis-messages';
+import {beatFixture} from './beat-fixture';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
 /** A buffer of clicks: a short burst every half second at 8 kHz. */
@@ -26,6 +27,45 @@ function job(kind: 'onsets' | 'notes' | 'loudness' | 'tempo', buffer = 'take') {
 }
 
 describe('an analysis job (DEC-144, APPS-A11)', () => {
+  it('holds every additional Session report and reads a frame on demand without sending the full matrix', async () => {
+    const {context, module, heard} = job('onsets');
+    const {left, right, sampleRate} = beatFixture({sampleRate: 22050});
+    const length = 6 * sampleRate;
+    sharedBuffersFor(context).set('take', {numberOfChannels: 2, length, sampleRate, duration: length / sampleRate,
+      getChannelData: (i: number) => (i === 0 ? left : right).subarray(0, length)} as unknown as AudioBuffer);
+    const found: Message[] = [];
+    module.outputs.found.subscribe(value => found.push(value));
+    expect(new Set(ANALYSIS_KINDS).size).toBe(16);
+    for (const kind of ['peaks', 'pitch', 'spectrogram', 'features', 'drums', 'downbeats', 'chords', 'sections', 'stereo', 'bands', 'parts']) {
+      found.length = 0;
+      module.inputs.run.receive(parseMessage('kind ' + kind));
+      const result = await module.run();
+      expect(result?.kind).toBe(kind);
+      expect(result && 'report' in result && result.report[kind === 'pitch' ? 'pitchTrack' : kind as keyof typeof result.report]).toBeTruthy();
+      expect(heard.at(-1)?.selector).toBe(kind);
+      if (['drums', 'downbeats', 'chords', 'sections'].includes(kind)) {
+        expect(found.length).toBe(heard.at(-1)?.atoms[0]!.value);
+      } else {
+        expect(found).toHaveLength(0);
+        module.inputs.run.receive(parseMessage('at 0.55'));
+        expect(found).toHaveLength(1);
+        expect(found[0]!.selector).toBe(kind);
+        expect(found[0]!.atoms[0]!.value).toBeCloseTo(.55, 0);
+        if (kind === 'stereo') expect(found[0]?.atoms.length).toBe(4);
+      }
+    }
+    module.dispose();
+  });
+
+  it('reports a silent recording without sending nonfinite message atoms', async () => {
+    const {context, module, heard} = job('loudness');
+    const silence = new Float32Array(8000);
+    sharedBuffersFor(context).set('take', {numberOfChannels: 1, length: 8000, sampleRate: 8000, duration: 1, getChannelData: () => silence} as unknown as AudioBuffer);
+    await module.run();
+    expect(heard[0]?.atoms.map(atom => atom.value)).toEqual([-120, -120]);
+    module.dispose();
+  });
+
   it('analyzes a named buffer once and sends one message, keeping the whole result', async () => {
     const {context, module, heard} = job('onsets');
     clicks(context, 'take');

@@ -510,3 +510,79 @@ export class Plot extends ControlModule {
     if (numbers.length) this.set(numbers);
   }
 }
+
+// --- text field ---------------------------------------------------------------------
+
+/** Options of `TextField`: the text it starts with, what it says while it is empty, and the files it opens. */
+export interface TextFieldOptions extends GraphModuleOptions {
+  readonly text?: string;
+  /** Said in it while it is empty. */
+  readonly hint?: string;
+  /** The files it opens, as an input's `accept` names them: `.csv,text/plain`. Any text file by default; empty for none. */
+  readonly accept?: string;
+}
+
+/** The most characters a text field keeps, and the most of them a project saves. */
+export const TEXT_FIELD_MOST = 2_000_000;
+const TEXT_FIELD_SAVED = 60_000;
+
+/** A file a text field offers: its name and what is in it. */
+export interface OfferedFile { readonly name: string; readonly text?: string; readonly bytes?: readonly number[] }
+
+/**
+ * A text a person types, pastes or opens from a file, and a file they may
+ * save (DEC-186): data into a graph and out of it. What is entered leaves as
+ * `text <the text>`, and again on a bang; `text …` sets and sends, `set …`
+ * sets. `offer <name> <text>` or `offer <name> <byte> <byte> …` offers a file,
+ * which is saved only when the person presses it; `offer` alone takes it back.
+ */
+export class TextField extends ControlModule {
+  static readonly type = 'webmusic.text-field';
+  readonly kind = 'document';
+  readonly inputs = {text: this.input('text', 'text sets and sends, set sets, bang sends, offer name data offers a file, clear', value => this.receive(value))};
+  readonly outputs = {text: this.output('text', 'text and the whole text, as one symbol')};
+  readonly hint: string;
+  readonly accept: string;
+  #text: string;
+  #offer?: OfferedFile;
+
+  constructor(options: TextFieldOptions = {}) {
+    super(TextField.type, options);
+    this.#text = typeof options.text === 'string' ? options.text.slice(0, TEXT_FIELD_MOST) : '';
+    this.hint = typeof options.hint === 'string' ? options.hint : '';
+    this.accept = typeof options.accept === 'string' ? options.accept : 'text/*,.csv,.tsv,.json,.txt';
+  }
+
+  get text(): string { return this.#text; }
+  /** The file offered now, for what shows the field to save. */
+  get offered(): OfferedFile | undefined { return this.#offer; }
+  /** Hold `text` and, unless `quiet`, send it. */
+  enter(text: string, quiet = false, time?: number): void {
+    this.#text = text.slice(0, TEXT_FIELD_MOST);
+    this.changed();
+    if (!quiet) this.send(time);
+  }
+  send(time?: number): void { this.outputs.text.send(message('text', [symbolAtom(this.#text)], time)); }
+  snapshot(): JsonValue {
+    return {text: this.#text, hint: this.hint, accept: this.accept, ...(this.#offer ? {offer: {name: this.#offer.name, ...(this.#offer.text !== undefined ? {text: this.#offer.text} : {bytes: [...this.#offer.bytes ?? []]})}} : {})};
+  }
+  exportOptions(): ModuleOptionsJson {
+    return {...(this.#text && this.#text.length <= TEXT_FIELD_SAVED ? {text: this.#text} : {}), ...(this.hint ? {hint: this.hint} : {}), accept: this.accept};
+  }
+  protected receive(value: Message): void {
+    const words = (atoms: readonly Atom[]) => atoms.map(atom => String(atom.value)).join(' ');
+    if (value.selector === 'bang') { this.send(value.time); return; }
+    if (value.selector === 'clear') { this.enter('', true); return; }
+    if (value.selector === 'set') { this.enter(words(value.atoms), true); return; }
+    if (value.selector === 'offer') {
+      const [name, ...rest] = value.atoms;
+      const bytes = rest.length > 0 && rest.every(atom => atom.type === 'int' || atom.type === 'float') ? rest.map(atom => (atom.value as number) & 255) : undefined;
+      // A name is a name and no path: what saves it chooses the folder.
+      const file = name === undefined ? '' : [...String(name.value)].map(letter => letter < ' ' || '\\/:*?"<>|'.includes(letter) ? '-' : letter).join('').slice(0, 120);
+      this.#offer = file && rest.length ? Object.freeze({name: file, ...(bytes ? {bytes} : {text: words(rest)})}) : undefined;
+      this.changed();
+      return;
+    }
+    if (value.selector === 'text' || value.selector === 'symbol' || value.selector === 'list') this.enter(words(value.atoms), false, value.time);
+  }
+}

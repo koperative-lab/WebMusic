@@ -102,6 +102,53 @@ declare const project: {layout: object};
 mountApp(document.querySelector<HTMLElement>('#app')!, {...project, layout: {...project.layout, page}});
 ```
 
+## Read one value from an event
+
+Fields, visibility conditions and motion can choose an argument of the last
+message on an outlet. For a spectrum sending `bands <low> <mid> <high>`,
+`{event: {module: 'spectrum', port: 'bands', index: 1}}` reads the middle
+band when the module ID is `spectrum`. The first argument has index zero.
+The selector (`bands`) takes no slot.
+
+An event can select an argument (`index`), then an own dictionary key
+(`field`, 1–128 characters), then an array member (`item`). Both indices are
+zero-based nonnegative safe integers. For example,
+`{event: {module: 'analysis', port: 'frame', field: 'chroma', item: 9}}`
+reads item 9 of the first argument's `chroma` array. Omit `field` for an
+array argument. A key or item defaults the argument index to 0.
+
+The selected number or string keeps its type. Booleans read as 1 or 0.
+Before a message arrives, for missing values or for a selection that still
+contains an array or dictionary, `AppHandle.read` returns `undefined`. A
+field shows a dash, the condition is false and motion restores the authored
+style unless another motion drives the property.
+
+For numbers, each of these optional properties inside `event` applies in order.
+
+| Property | Effect |
+| --- | --- |
+| `range: [-60, 0]` | Normalize between distinct endpoints, clamping to 0–1. |
+| `threshold: 0.5` | At or above the threshold read 1, otherwise 0. |
+| `invert: true` | Subtract the reading from 1. |
+| `to: [0, 100]` | Map the clamped 0–1 value onto the output endpoints. |
+| `smoothMs: 180` | For a source declared on the page, show the first value immediately, then ramp from the current reading on each change. Elapsed display time in milliseconds (0–60000) is independent of Session seeks. |
+
+With no selections, the reading is the first number or, if absent, the
+word. Without selections or transformations, a field formatted as `word`
+shows the entire message. Interaction filters still compare the message's
+word or first number.
+
+## Move and style a node
+
+Each `AppMotion` maps a numeric `from` source through its own `range` and
+`to` after the source's transformations. The output sets `opacity`, `scale`,
+`rotate` in degrees, `translate-x` or `translate-y` in pixels, or a numeric
+`--wm-` property. Use `hue` for text or `background-hue` for the background
+(degrees, HSL saturation 75% and lightness 50%). `width`, `height` and
+`stroke-width` use nonnegative pixels. Stroke width affects content that
+uses a stroke. `blur` sets a 0–256 px filter radius and `clip-inset` clips
+all four edges equally by 0–50%. Motion stops under `prefers-reduced-motion`.
+
 ## An app keeps a document
 
 What the user of an app makes is its document (DEC-146): `app.document()`
@@ -152,13 +199,13 @@ export is under way.
 | `scoreTempoMap` | function | A tempo that follows a score (DEC-143): `scoreTempoMap(score)` is its first tempo and meter and each change at the score time it is reached, as a `TempoMap` an app keeps in `session.tempo` so its beats land on the music's. |
 | `AppGrid` | type | Where a page's `send` or `session` action lands (DEC-143): `at: 'beat'`, `'bar'` or a note value such as `'8n'` — the Session's next grid line; while the Session does not play it is done at once. What a press, a release or a key sends carries the gesture's time on the audio clock. |
 | `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name), `interactions` and `css`, its own style sheet (DEC-155). Any node may carry `class`, `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`; a component node may `fit: 'fill'`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`. |
-| `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | What a field shows, a condition reads or motion follows: a parameter (`{value: {module, param}}`), the last of an event (`{event: {module, port}}`), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. Bars, beats, their phases and the tempo are read through the Session's tempo map, as its bar shows them. |
+| `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | A parameter (`{value: {module, param}}`), the [latest event](#read-one-value-from-an-event) (`{event: {module, port}}` with optional selection and numeric transformations), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. Bars, beats, their phases and the tempo use the Session's tempo map. |
 | `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
 | `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set`, `step` or `toggle` a value (held in its range), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. Every press has its release: a pointer let go off the node or taken by the browser, and a node that loses the focus with its key down, release it. A key held with Command, Control or Alt is the browser's shortcut: the page does nothing and cancels nothing. |
-| `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number; a hidden node's components keep running. Motion maps a source's `range` onto `to` for `opacity`, `scale`, `rotate`, `translate-x`, `translate-y` or a `--wm-` token, each frame, and stops under `prefers-reduced-motion`. |
+| `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number. A hidden node's components keep running. [Motion](#move-and-style-a-node) maps the source's `range` onto `to` each frame. |
 | `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run a page. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's own save, open, new and export-audio), `store` and `name` (see [An app keeps a document](#an-app-keeps-a-document)) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `read(source)`, `save()`, `document()`, `load()`, `exportAudio()` and `destroy()`. `read` gives what an `AppSource` reads now, as the page's texts, conditions and motions read it: a value (a choice as its word), the last event of an outlet the page watches, the scene, or a Session reading counted through its tempo map; undefined for what is not there yet. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands and left in place on `destroy()`. |
 | `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |
-| `appPageSource` · `AppPageOptions` | function · type | An app as one HTML page: its markup, then one module script that mounts it from `moduleUrl` (the published `/app` by default), keeping its document as a file (`fileDocumentStore`). |
+| `appPageSource` · `AppPageOptions` | function · type | Write an HTML page with its markup and a script that mounts it from `moduleUrl` (the published `/app` by default), keeping documents with `fileDocumentStore`. To open the file without a package server, supply `standalone` with trusted `runtime` text from `@webmusic/bridge/component/global`, an `assets` map of project URIs to data URIs and any embedded `processors`. This overrides `moduleUrl` and `assetBase` and throws for a missing project asset. An asset already given as a data URI needs no entry. Optional engines and direct image URLs can still require a network connection. |
 | `formatAppValue` · `passesFilter` | functions | Write a value as a field does — `formatAppValue(value, format?, tempo?)`, where a `position` counts bars at a tempo or through a `TempoMap` — and test a message against a filter. |
 | `isNodeStyle` · `isImageSource` · `nodeLabel` · `pageNodes` · `pageScenes` · `LAYOUT_PROPERTIES` · `SIZE_PROPERTIES` · `PLACE_PROPERTIES` · `FACE_PROPERTIES` · `TEXT_PROPERTIES` · `IMAGE_PROPERTIES` · `TEXT_LEVELS` · `BOX_LAYOUTS` | functions · constants | What a node may carry, what a node is called, every node and the scenes of a page. |
 | `pageCssProblem` · `pageStyleSheet` · `PAGE_CSS_LIMIT` | functions · constant | What is wrong with a page's style sheet, or nothing; the sheet as it is written into the page, kept inside the app; its longest length (DEC-155). See [A page laid out and styled as a web page](#a-page-laid-out-and-styled-as-a-web-page). |

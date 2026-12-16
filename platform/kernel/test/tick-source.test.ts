@@ -1,5 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createTickSource, type TickWorkerLike} from '../src/tick';
+import {createTickSource, nextTask, type TickWorkerLike} from '../src/tick';
 
 function fakeWorker() {
   const messages: unknown[] = [];
@@ -231,5 +231,25 @@ describe('createTickSource (main-thread fallback)', () => {
 
     expect(source.workerBacked).toBe(true);
     source.dispose();
+  });
+});
+
+describe('a slice of long work at a time (DEC-189)', () => {
+  it('goes on in the next task without a timer, which a hidden page would hold back', async () => {
+    vi.useFakeTimers();
+    try {
+      const order: string[] = [];
+      const done = nextTask().then(() => order.push('task'));
+      await Promise.resolve();
+      order.push('now');
+      await done; // no timer is advanced
+      expect(order).toEqual(['now', 'task']);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('uses a timer where there is no MessageChannel', async () => {
+    vi.stubGlobal('MessageChannel', undefined);
+    try { await expect(nextTask()).resolves.toBeUndefined(); } finally { vi.unstubAllGlobals(); }
   });
 });

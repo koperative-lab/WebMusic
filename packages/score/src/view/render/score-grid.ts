@@ -971,6 +971,25 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     return parts.join(' ');
   }
   /** Playhead, sounding notes and status over the current drawing; writes only what changed. */
+  /** Where the playing position last was, and whether it was within what is seen. */
+  let followed: {seconds: number; inSight: boolean; left: number} | undefined;
+  /**
+   * Turn the page with the player: when the playing position goes out of what is seen, the view is put where it is,
+   * a little in from the left. Only while the reader was with it — a position that was in sight a moment ago, on a page nobody has moved since — or
+   * when it jumps, as a seek does: someone who scrolled away to read another bar is left there. Never under a drag.
+   */
+  function follow(seconds: number | null): void {
+    if (seconds === null) { followed = undefined; return; }
+    const shown = viewport.clientWidth;
+    if (!shown || shown <= KEY_WIDTH * 2 || gesture) return;
+    const x = quarterX(committed().timeMap.secondsToQuarters(seconds).toFloat());
+    const inSight = () => x >= viewport.scrollLeft + KEY_WIDTH && x <= viewport.scrollLeft + shown - 8;
+    const jumped = followed !== undefined && Math.abs(seconds - followed.seconds) > 1;
+    // The reader was with it if it was in sight and the page has not been moved since.
+    const reading = followed === undefined || (followed.inSight && viewport.scrollLeft === followed.left);
+    if (!inSight() && (reading || jumped)) viewport.scrollLeft = Math.max(0, x - KEY_WIDTH - (shown - KEY_WIDTH) * 0.1);
+    followed = {seconds, inSight: inSight(), left: viewport.scrollLeft};
+  }
   function paintPlayback(): void {
     const seconds = playback?.seconds ?? null;
     let active: ReadonlySet<string>;
@@ -1343,6 +1362,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     updatePlayback(value) {
       playback = value;
       if (disposed) return;
+      follow(value?.seconds ?? null);
       // Playback-only frames reuse the drawing; content, interaction or viewport changes redraw it.
       const {left, right} = frame();
       if (drawn && drawn.key === (editing ? editing.state : staticScore) && drawn.revision === staticRevision &&

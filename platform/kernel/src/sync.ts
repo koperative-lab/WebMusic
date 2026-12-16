@@ -61,7 +61,8 @@ export interface SyncMasterTransport {
    * true. A later command may already own the invalidation epoch.
    */
   seekPosition(position: number, when?: number, isCurrent?: () => boolean): void | Promise<void>;
-  setRate?(rate: number): void;
+  /** Play at `rate`. A continuous shared-anchor master also receives `isCurrent`, as {@link seekPosition} does. */
+  setRate?(rate: number, isCurrent?: () => boolean): void;
   /** Current position on the master's axis. */
   readonly position: number;
   /** Read-only transport clock (master position axis). REQUIRED. */
@@ -252,6 +253,8 @@ export class TransportGroup {
   #revision = 0;
   /** Last submitted command, excluding background reconciliation revisions. */
   #lastCommandRevision = 0;
+  /** Revision of the latest rate command: an earlier one still queued gives way to it. */
+  #rateRevision = 0;
   readonly #pendingCommands = new Set<number>();
   readonly #observers = new Set<(event: TransportEvent) => void>();
   #lastSnapshot?: TransportSnapshot;
@@ -630,11 +633,16 @@ export class TransportGroup {
   }
 
   #setRate(rate: number, strict: boolean, revision: number, queued = false): Promise<void> | void {
+    // A shared-anchor master keeps a queued rate through a later seek, loop,
+    // play or pause, as it keeps a queued position: only a later rate replaces it.
+    if (!queued) this.#rateRevision = revision;
+    const replaced = () => this.#disposed
+      || revision !== (this.#master.continuousLoop ? this.#rateRevision : this.#revision);
     if (strict && !queued) {
       this.#pendingTransitions += 1;
       return this.#enqueueCommand(async () => {
         try {
-          if (revision !== this.#revision || this.#disposed) return;
+          if (replaced()) return;
           await this.#setRate(rate, strict, revision, true);
         } finally {
           this.#pendingTransitions -= 1;
@@ -648,19 +656,19 @@ export class TransportGroup {
     const generation = this.#generation;
     this.#resetDriftConvergence();
     try {
-      this.#master.setRate?.(rate);
+      this.#master.setRate?.(rate, ...(this.#master.continuousLoop ? [() => !this.#disposed && revision === this.#revision] : []));
     } catch (error) {
       if (strict) throw error;
       this.#reportOperationError('master rate match', error);
     }
-    if (revision !== this.#revision || this.#disposed) return;
+    if (replaced()) return;
     if (strict && this.clock.rate !== rate) throw new Error('Master transport did not accept the requested rate.');
     for (const record of [...this.#followers]) {
-      if (revision !== this.#revision || this.#disposed) return;
+      if (replaced()) return;
       if (!this.#followers.includes(record)) continue;
       this.#applyFollowerRate(record, rate, strict);
     }
-    if (revision !== this.#revision || this.#disposed) return;
+    if (replaced()) return;
     if (!this.clock.paused) {
       return queued
         ? this.#joinFollowers(generation, this.#followers, strict)

@@ -70,6 +70,22 @@ describe('musical time in modules', () => {
     expect(() => musical.setTempo!({bpm: 0})).toThrow();
     expect(musical.tempo().bpm).toBe(90);
   });
+
+  it('opens a project whose session dial was saved at another tempo, and keeps the project\'s (DEC-187)', async () => {
+    const {runtime} = setup();
+    const project = (bpm: number, params?: Record<string, number>) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'm', contexts: [{id: 'root'}],
+      session: {positionSeconds: 0, rate: 1, tempo: {bpm, beatsPerBar: 4, beatUnit: 4}}, modules: [{id: 's', contextId: 'root', plugin: {id: 'webmusic.session-control', version: '1.0.0'}, config: {}, ...(params ? {params} : {})}, object('t', 'transport')]});
+    const dial = () => runtime.getModule('s')!.params!.get('tempo')!;
+    await runtime.restore(project(120));
+    // What an editor does that changes only the tempo: the dial's saved value is still the old one.
+    await runtime.restore(project(96, {tempo: 120}));
+    expect([runtime.exportProject().session.tempo!.bpm, dial().snapshot.baseValue]).toEqual([96, 96]);
+    // Making the module again in place leaves the tempo too, and the dial still turns it.
+    await runtime.update(parseModuleProject({...project(96, {tempo: 140}), session: runtime.exportProject().session}));
+    expect([runtime.exportProject().session.tempo!.bpm, dial().snapshot.baseValue]).toEqual([96, 96]);
+    dial().setBaseValue(80);
+    expect(runtime.exportProject().session.tempo!.bpm).toBe(80);
+  });
 });
 
 describe('note maker', () => {

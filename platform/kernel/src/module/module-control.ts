@@ -46,14 +46,65 @@ export interface ModuleControl {
   readonly surface?: DrawingSurface;
 }
 
+/**
+ * What a pointer does on a drawing (DEC-188): a mouse, a finger or a pen. `x`
+ * and `y` are CSS pixels from the drawing's top left, as `draw` counts them;
+ * a press that is dragged off the canvas goes on, so they may lie outside it.
+ */
+export interface DrawingPointer {
+  /** `down` and `up` of a press, `move` while it is held or, for a mouse or a pen, over the canvas, `cancel` when the browser takes the press away. */
+  readonly type: 'down' | 'move' | 'up' | 'cancel';
+  /** The same for one press from its `down` to its `up`; fingers held together differ. */
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  /** Whether this pointer is held down now. */
+  readonly pressed: boolean;
+  /** 0 to 1; 0.5 for a pressed mouse. */
+  readonly pressure: number;
+  readonly kind: 'mouse' | 'touch' | 'pen';
+  readonly shift: boolean;
+}
+
 /** What a page lends a drawing (DEC-146): a canvas, the frames it draws, and the size it is shown at. */
 export interface DrawingSurface {
   /** Take `canvas` (an `HTMLCanvasElement` the drawing may move off the page), shown at `size`; returns what gives it back. */
   attach(canvas: unknown, size: {readonly width: number; readonly height: number; readonly ratio?: number}): () => void;
   /** Called once each time the page draws a frame. */
   frame(): void;
+  /** Hold one frame at the given Session position in seconds, or resume with null. Does not seek the player. */
+  freeze?(seconds: number | null): void;
+  /** Completed and skipped frame requests, recent frames per second and the last draw's wall time in milliseconds. */
+  statistics?(): {readonly frames: number; readonly dropped: number; readonly fps: number; readonly drawMs: number};
   /** The canvas is shown at a new size. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio?: number}): void;
+  /**
+   * Hand it what a pointer did (DEC-188), with the gesture that did it: the
+   * code's `pointer(event)` is called with the gesture's `time` on the audio
+   * clock. A drawing whose code has no such function says so in its control's
+   * snapshot, by having no `pointer: true` there, and is given nothing.
+   */
+  pointer?(event: DrawingPointer, gesture?: {readonly timeStamp: number}): void;
+  /**
+   * Read what it shows now (DEC-186), whether or not the page is shown;
+   * undefined while it has no canvas. With `image` the reading holds its
+   * picture too, which a hidden page's own canvas element does not (DEC-189).
+   */
+  read?(options?: {readonly image?: boolean}): Promise<DrawingReading | undefined>;
+}
+
+/** What a drawing shows now, read where it is drawn (DEC-186). */
+export interface DrawingReading {
+  /** The words on it: each text it wrote since it was last cleared, and where, in CSS pixels. */
+  readonly texts: readonly {readonly text: string; readonly x: number; readonly y: number}[];
+  /** How many frames it has drawn. */
+  readonly frames: number;
+  /** A number that is the same while the picture is; absent where the browser does not let it be read. */
+  readonly picture?: number;
+  /** How much of it holds ink, 0 to 1. */
+  readonly ink?: number;
+  /** The picture itself, where it was asked for and the browser can make it; the reader closes it. */
+  readonly image?: ImageBitmap;
 }
 
 /** The capability key under which a module offers its control. */

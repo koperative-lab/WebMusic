@@ -2,7 +2,7 @@
 // module beside them, drawn as a point on a surface and as a wave.
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  CONTROL_VALUE, MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, PAD_RESPONSES, ParamHandle, ParamSurface, ParameterPad, ParameterWavetable, checkModuleConformance, controlValueParameter,
+  CONTROL_VALUE, MODULE_CONTROL, ModuleAudioEnvironment, ModuleContext, PAD_RESPONSES, ParamHandle, ParamSurface, ParameterPad, ParameterWavetable, checkModuleConformance, controlValueParameter, formatMessage,
   parseMessage, wavetableAt, type Message, type ModuleHandle,
 } from '../src/module';
 import {FakeContext} from './processor-fakes';
@@ -50,6 +50,15 @@ describe('ParameterPad (DEC-105)', () => {
     // It holds no value of its own, so nothing is mapped onto it: its parameters are the targets.
     expect(controlValueParameter(control)).toBeUndefined();
     void CONTROL_VALUE;
+  });
+
+  it('says when it is pressed and let go, once each, and saves nothing of it (DEC-188)', () => {
+    const {context} = scope();
+    const control = pad(context), sent: string[] = [], pairs = lists(control.outputs.value);
+    control.outputs.press.subscribe(value => sent.push(formatMessage(value)));
+    for (const text of ['press 1', 'press 1', '500 0.4', 'press 0', 'press 0']) control.inputs.value.receive(parseMessage(text));
+    expect([sent, control.pressed, pairs.length]).toEqual([['1', '0'], false, 1]);
+    expect(control.exportOptions()).toEqual({module: 'synth', x: 'cutoff', y: 'reso'});
   });
 
   it('writes both as one, sends the pair once, and shows a write made anywhere else', () => {

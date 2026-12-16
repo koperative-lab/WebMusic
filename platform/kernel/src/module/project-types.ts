@@ -447,6 +447,12 @@ export interface ProjectRestoreResult {
   readonly status: 'committed' | 'cancelled';
   readonly snapshot: ProjectRuntimeSnapshot;
 }
+/** What an update changed (DEC-186): the modules made or made again, and those that left. */
+export interface ProjectUpdateResult {
+  readonly snapshot: ProjectRuntimeSnapshot;
+  readonly made: readonly string[];
+  readonly removed: readonly string[];
+}
 /** Borrowed current resources; disposal stays with ModuleProjectRuntime. */
 export interface ProjectRuntimeResources {
   readonly context: ModuleContext;

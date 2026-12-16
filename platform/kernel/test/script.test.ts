@@ -1,7 +1,7 @@
 import vm from 'node:vm';
 import {afterEach, describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message} from '../src/module';
-import {ScriptSandbox, scriptMessage, type ScriptWorkerLike} from '../src/message';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {ScriptModule, ScriptSandbox, scriptMessage, type ScriptWorkerLike} from '../src/message';
 import {moduleRecord} from '../../../test-support/module-text';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
@@ -34,6 +34,39 @@ describe('ScriptSandbox', () => {
     expect((await sandbox.evaluate('[typeof fetch, typeof WebSocket, typeof importScripts]')).value).toEqual(['undefined', 'undefined', 'undefined']);
     sandbox.terminate();
     await expect(sandbox.evaluate('1')).rejects.toThrow('stopped');
+  });
+
+  it('keeps live values separate from declarations when an editor inspects drawing code', async () => {
+    const sandbox = new ScriptSandbox({createWorker: vmWorker});
+    try {
+      const read = async (code: string) => (await sandbox.evaluate(
+        `(() => {\n${code}\n;return typeof parameters === 'undefined' ? null : parameters;\n})()`,
+      )).value;
+      sandbox.setParameters({size: 10});
+      expect(await read('function draw(ctx, frame) {}')).toBeNull();
+      expect(await read('const parameters = [{name: "size"}];')).toEqual([{name: 'size'}]);
+      expect((await sandbox.evaluate('params.size')).value).toBe(10);
+    } finally {
+      sandbox.terminate();
+    }
+  });
+
+  it('gives a script the notes of a cord, and no message of them (DEC-188)', async () => {
+    const heard: unknown[] = [];
+    const script = new ScriptModule({createWorker: vmWorker, print: text => heard.push(JSON.parse(text)),
+      code: 'function noteEvent(event) { post([event.gate, event.pitch.midi, event.velocity, messagetime]); } function anything() { post(["message"]); }'});
+    expect(script.describePorts().map(port => [port.id, port.kind, port.direction])).toEqual([['in0', 'message', 'input'], ['notes', 'note', 'input'], ['out0', 'message', 'output']]);
+    const keys = new NoteOutputPort(), cord = script.notes.connect(keys);
+    const on: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 62}, velocity: 0.8, axis: 'audio-context-seconds', time: 2, epoch: 0};
+    keys.emit(on);
+    cord.release();
+    await settle();
+    expect(heard).toEqual([['on', 62, 0.8, 2], ['cancel', 62, 0.8, 2]]);
+    script.dispose();
+    // A script without the function takes the cord and does nothing with it.
+    const deaf = new ScriptModule({createWorker: vmWorker, code: 'function bang() {}'});
+    expect(() => deaf.notes.accept(on)).not.toThrow();
+    deaf.dispose();
   });
 
   it('turns outlet values into messages', () => {
@@ -78,8 +111,13 @@ describe('script module', () => {
     inlet(0).receive(parseMessage('5'));
     inlet(1).receive(parseMessage('bang'));
     inlet(0).receive(parseMessage('color red 3'));
+    // A text another script sent alone, with a space in it: it is that text, not the word symbol before it.
+    inlet(0).receive(scriptMessage(['G major (V)']));
+    // One word a script sends alone is the message of that name, as it is typed in a box.
+    expect(scriptMessage(['play'])).toMatchObject({selector: 'play', atoms: []});
+    expect(scriptMessage(['G major (V)'])).toMatchObject({selector: 'symbol'}); expect(scriptMessage([3])).toMatchObject({selector: 'int'});
     await settle(); await settle();
-    expect(printed).toEqual(['sum: 2', 'sum: 7', 'other: reset 1', 'js: color color 2']);
+    expect(printed).toEqual(['sum: 2', 'sum: 7', 'other: reset 1', 'js: color color 2', 'js: G major (V) G major (V) 0']);
     expect(runtime.exportProject().modules[0]!.config).toEqual({inputs: 2, outputs: 2, code});
     expect(failures).toEqual([]);
   });

@@ -4,7 +4,7 @@
 // Plain data and arithmetic with no page, so an editor, a build script or a
 // server lays a component out as `mountComponent` draws it.
 
-import {Button, Choice, Curve, Drawing, Matrix, MessageBox, NumberValue, Plot, SpanValue, Toggle, ValueList} from '@webmusic/kernel/message';
+import {Button, Choice, Curve, Drawing, Matrix, MessageBox, NumberValue, Plot, SpanValue, TextField, Toggle, ValueList} from '@webmusic/kernel/message';
 import {
   ModulationDepth, ModulationEdit, ModulationMatrix, NestedComponent, NodesModule, ParameterControl, ParameterEnvelope, ParameterPad, ParameterWavetable, PolyComponent, PresetModule,
   parseModuleProject,
@@ -14,7 +14,7 @@ import {componentManifestOf} from './manifest';
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'list', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
-  'curve', 'pad', 'wavetable', 'modmatrix', 'range', 'plot', 'canvas']);
+  'curve', 'pad', 'wavetable', 'modmatrix', 'range', 'plot', 'canvas', 'document']);
 
 type Config = Readonly<Record<string, unknown>>;
 /** The controls that can show a parameter: a number's three, and a switch, a menu, tabs and a button for the parameters that are not plain numbers. */
@@ -48,6 +48,8 @@ const KIND_OF_TYPE: Readonly<Record<string, string | ((config: Config) => string
   // A list of numbers drawn (DEC-144), and a picture drawn by code on a canvas it is lent (DEC-146).
   [Plot.type]: 'plot',
   [Drawing.type]: 'canvas',
+  // A text a person enters or opens, and a file they may save (DEC-186).
+  [TextField.type]: 'document',
 });
 
 /** Which control shows a module record, from its type and options; undefined for a module that shows none. */
@@ -85,6 +87,7 @@ export function controlSize(kind: string, config: Config = {}, skin?: {readonly 
     case 'list': return {width: within(wide(Math.max(0, ...items.map((item) => item.length))), 96, 320), height: within(items.length, 1, 8) * CELL};
     case 'multislider': return {width: 128, height: 96};
     case 'plot': return {width: 192, height: 96};
+    case 'document': return {width: 256, height: 128};
     // A drawing is the size its author gave it.
     case 'canvas': return {width: Math.max(16, Math.min(4096, finite(config.width, 192))), height: Math.max(16, Math.min(4096, finite(config.height, 96)))};
     case 'matrix': return {width: count(config.columns, 4, 32) * CELL, height: count(config.rows, 4, 32) * CELL};

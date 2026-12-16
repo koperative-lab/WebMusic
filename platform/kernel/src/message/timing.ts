@@ -18,11 +18,14 @@ import type {SessionScheduleSegment} from '../session-scheduling';
 import {DEFAULT_MUSICAL_TEMPO, timeValueSeconds, type MusicalTempo} from '../transport';
 import {inputClockFor, writeInputOffset} from '../input-clock';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
-import {floatAtom, intAtom, message, symbolAtom, type Message} from '../module/message';
+import {AudioMessageClock, floatAtom, intAtom, message, messageClockFor, symbolAtom, type Message, type MessageClock} from '../module/message';
 import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 
 const EPSILON = 1e-9;
+
+/** How long after a gesture a page may hear of it, in seconds: a judge waits this much past a window before it calls a miss. */
+const HANDLING = 0.03;
 
 /** The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. */
 export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO): number {
@@ -190,6 +193,7 @@ export class TimingJudge extends GraphModule {
   readonly #combo: ParamHandle;
   readonly #accuracy: ParamHandle;
   readonly #session?: ModuleSession;
+  readonly #lent?: MessageClock;
   readonly #pending: Pending[] = [];
   #stopSession?: () => void;
   #judged = 0;
@@ -213,6 +217,7 @@ export class TimingJudge extends GraphModule {
     this.#accuracy = new ParamHandle({id: 'accuracy', label: 'Accuracy', unit: 'value', range: {min: 0, max: 1}, defaultValue: 1}, {baseValue: 1});
     this.params = new ParamSurface([this.#score, this.#combo, this.#accuracy]);
     this.#session = options.session ?? this.context?.session;
+    this.#lent = options.clock;
   }
 
   exportOptions(): ModuleOptionsJson {
@@ -250,16 +255,39 @@ export class TimingJudge extends GraphModule {
 
   #expect(event: NoteEvent): void {
     if (event.gate !== 'on') return;
-    const item = {time: event.time, lane: this.#lane(event), cancel: () => {}};
-    // Not played by the end of the widest window: a miss, sent then.
-    item.cancel = this.clock.schedule(event.time + this.windows.good, at => {
+    const item: Pending = {time: event.time, lane: this.#lane(event), cancel: () => {}};
+    const end = event.time + this.windows.good;
+    const miss = (at: number) => {
       const index = this.#pending.indexOf(item);
       if (index < 0) return;
       this.#pending.splice(index, 1);
       this.#count(undefined);
       this.outputs.result.send(message('miss', [intAtom(item.lane)], at));
-    });
+    };
+    // Not played by the end of the widest window: a miss, with that time. The clock says so ahead of it,
+    // and what is heard then was sent to the speakers before it: the rest of the window is waited out.
+    const close = (at: number) => {
+      const left = this.#left(end);
+      if (left <= 0.001) { miss(at); return; }
+      item.cancel = this.clock.schedule(this.clock.now() + (this.#audioClock()?.lookahead ?? 0) + left, () => close(at));
+    };
+    item.cancel = this.clock.schedule(end, close);
     this.#pending.push(item);
+  }
+
+  /** The audio clock it keeps time by, which delivers early; none on another clock a host lends, which is taken to be exact. */
+  #audioClock(): AudioMessageClock | undefined {
+    const clock = this.#lent ?? messageClockFor(this.audio());
+    return clock instanceof AudioMessageClock ? clock : undefined;
+  }
+
+  /** Seconds until a gesture made at `end`, as heard, has reached the page. */
+  #left(end: number): number {
+    const context = this.#audioClock()?.context;
+    if (!context) return 0;
+    // An offline render has no speakers and nobody playing to them.
+    if (typeof (context as {getOutputTimestamp?: unknown}).getOutputTimestamp !== 'function') return end - context.currentTime;
+    return end + HANDLING - Math.min(context.currentTime, inputClockFor(context).now());
   }
 
   #play(event: NoteEvent): void {

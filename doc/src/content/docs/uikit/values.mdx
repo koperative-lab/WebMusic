@@ -164,7 +164,8 @@ Importing the entry needs no DOM.
 | `mountList` | `ListState`: `items` — each a string or a `ListItem` `{label, detail?, mark?}` with `mark` `'loading'` or `'error'` — `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
-| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
+| `mountDocumentField` | `DocumentFieldState`: `text`, `hint?`, `accept?`, `offer?`, `disabled?` | `setText(text)` when the field is left or a file was read (parts `document-root`, `document-text`, `document-bar`, `document-cell`, `document-open`, `document-save`; DEC-186) |
+| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`, `pointer?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`, optional `pointer(event, gesture)`, called while the state says `pointer`; DEC-188) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
 
@@ -340,6 +341,7 @@ Every value and type of `@webmusic/ui/controls` that the value objects use, and 
 | `mountMultislider` | function | A row of bars, one per value: draw across them with the pointer, or step through them with the keyboard. |
 | `mountNumber` | function | A number box: drag vertically or use the arrow keys to change it, or type a value and press Enter. |
 | `mountPlot` | function | A list of numbers drawn (DEC-144): a line through them, a bar for each, or a strip of cells, darker for more. |
+| `mountDocumentField` | function | A text of several lines a person types, pastes or opens from a file, and a file they may save (DEC-186). |
 | `mountPresetGrid` | function | A grid of preset slots. |
 | `mountRangeSlider` | function | A slider with two handles (DEC-109): a part of a range, such as the keys or the velocities something answers to. |
 | `mountSlider` | function | A fader over a value range, horizontal by default. |
@@ -359,13 +361,14 @@ Every value and type of `@webmusic/ui/controls` that the value objects use, and 
 | `ButtonOptions` | type | Options of `mountButton` and `mountMessage`: those of `ControlOptions`, and `flashMs`, `glyph` and `text`. |
 | `ButtonState` | type | What a `ButtonBinding`'s `snapshot()` gives to draw: `active` and `disabled`. |
 | `CanvasBinding` | type | The binding `mountCanvas` takes: `snapshot()` and `surface()`, and `subscribe()` to hear it change. |
-| `CanvasState` | type | What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error` and `disabled`. |
+| `CanvasPointer` | type | What a pointer did on a canvas (DEC-188): `type`, `id`, `x`, `y`, `pressed`, `pressure`, `kind` and `shift`. |
+| `CanvasState` | type | What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error`, `disabled`, and `pointer` where the drawing takes presses. |
 | `CanvasSurface` | type | What a canvas is lent to (DEC-146): it draws there off the page, and is asked for a frame each time the page draws one. |
 | `ChoiceBinding` | type | The binding `mountMenu` and `mountTabs` take: `snapshot()` and `select()`, and `subscribe()` to hear it change. |
 | `ChoiceState` | type | What a `ChoiceBinding`'s `snapshot()` gives to draw: `items`, `index` and `disabled`. |
 | `ControlGesture` | type | The gesture a press came from: its time on the page's clock (DEC-143). |
 | `ControlGlyph` | type | The glyphs a button or a toggle can draw (DEC-116): the kit's bang and cross, and the transport and action marks of its icon set. |
-| `ControlHandle` | type | What `mountToggle`, `mountNumber`, `mountSlider`, `mountDial`, `mountText`, `mountMenu`, `mountTabs`, `mountList`, `mountMultislider`, `mountPlot`, `mountCanvas`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`, `mountPad`, `mountWavetable`, `mountRangeSlider`, `mountModulationMatrix` and `mountMappingOverlay` return: `element`, `update()` and `destroy()`. |
+| `ControlHandle` | type | What `mountToggle`, `mountNumber`, `mountSlider`, `mountDial`, `mountText`, `mountMenu`, `mountTabs`, `mountList`, `mountMultislider`, `mountPlot`, `mountCanvas`, `mountDocumentField`, `mountMatrix`, `mountPresetGrid`, `mountNodes`, `mountCurve`, `mountPad`, `mountWavetable`, `mountRangeSlider`, `mountModulationMatrix` and `mountMappingOverlay` return: `element`, `update()` and `destroy()`. |
 | `ControlOptions` | type | Options every control accepts. |
 | `DialOptions` | type | A dial's options: those of any control, and the name it may show under itself. |
 | `ListBinding` | type | The binding `mountList` takes: `snapshot()` and `select()`, and `subscribe()` to hear it change. |
@@ -386,6 +389,9 @@ Every value and type of `@webmusic/ui/controls` that the value objects use, and 
 | `NumberState` | type | What a `NumberBinding`'s `snapshot()` gives to draw: `value`, `min`, `max`, `step`, `float` and `disabled`. |
 | `PlotBinding` | type | The binding `mountPlot` takes `snapshot()`, and `subscribe()` to hear it change. |
 | `PlotState` | type | What a `PlotBinding`'s `snapshot()` gives to draw: `values`, `mode`, `min`, `max` and `disabled`. |
+| `DocumentFieldState` | type | What a `DocumentFieldBinding`'s `snapshot()` gives to draw: `text`, `hint`, the files it opens, the file it offers and `disabled`. |
+| `DocumentFieldBinding` | type | The binding `mountDocumentField` takes: `snapshot()`, `setText()` when a person entered a text, and `subscribe()` to hear it change. |
+| `DocumentFieldOptions` | type | Options of `mountDocumentField`: the words on its two buttons, and what saves a file where a link cannot. |
 | `PresetGridBinding` | type | The binding `mountPresetGrid` takes: `snapshot()`, `recall()`, `store()` and `clear()`, and `subscribe()` to hear it change. |
 | `PresetGridState` | type | What a `PresetGridBinding`'s `snapshot()` gives to draw: `count`, `stored`, `current` and `disabled`. |
 | `RangeBinding` | type | The binding `mountSlider` and `mountDial` take: `snapshot()`, `setValue()`, `setDepth()` and `live()`, and `subscribe()` to hear it change. |

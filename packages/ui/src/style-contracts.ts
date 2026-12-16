@@ -227,6 +227,19 @@ const CONTROLS: readonly StyleContract[] = [
     tokens: [token('--wm-control-height', 'length', 'canvas-root', ['--wm-control-size'], '2rem')],
   }),
   contract({
+    name: 'document',
+    parts: [
+      part('document-root', 'box', 'The control: the frame round the text and its buttons'),
+      part('document-text', 'box', 'The text', ['focus', 'disabled']),
+      part('document-bar', 'box', 'The row of buttons under the text'),
+      part('document-cell', 'box', 'A button under the text', ['hover', 'focus', 'disabled']),
+      part('document-open', 'box', 'Opens a file', ['hover', 'focus', 'disabled']),
+      part('document-save', 'box', 'Saves the file that is offered', ['hover', 'focus', 'disabled']),
+    ],
+    states: [HOVER, FOCUS, DISABLED],
+    tokens: [height('document-cell')],
+  }),
+  contract({
     name: 'matrix',
     parts: [
       part('matrix-root', 'box', 'The control'),

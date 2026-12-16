@@ -511,4 +511,22 @@ describe('score grid playback', () => {
     expect(host.querySelector('[data-playhead]')).toBeNull(); expect(handle.element.dataset.playbackState).toBe('unbound');
     handle.dispose(); expect(host.childElementCount).toBe(0);
   });
+
+  it('turns its page with the player, and leaves a reader who scrolled away where they are', () => {
+    const host = document.createElement('div'); document.body.append(host);
+    const score = fixture();
+    const handle = mountScoreGrid(host, {score}, {pixelsPerQuarter: 400});
+    const viewport = host.querySelector<HTMLElement>('[part~="viewport"]')!;
+    Object.defineProperty(viewport, 'clientWidth', {value: 448, configurable: true});
+    const at = (quarters: number, extra = 0) => score.timeMap.quartersToSeconds(new Rational(Math.round(quarters * 4), 4)) + extra;
+    // 400 px of roll are seen beside the keys: one quarter note.
+    handle.updatePlayback({seconds: at(0.5)}); expect(viewport.scrollLeft).toBe(0);
+    handle.updatePlayback({seconds: at(1.25)}); expect(viewport.scrollLeft).toBe(1.25 * 400 - 40);
+    // Scrolled back by hand to read the opening: the player goes on, and the page stays.
+    viewport.scrollLeft = 0;
+    handle.updatePlayback({seconds: at(1.5)}); expect(viewport.scrollLeft).toBe(0);
+    // A seek is a jump, and is gone to.
+    handle.updatePlayback({seconds: at(3) + 2}); expect(viewport.scrollLeft).toBeGreaterThan(0);
+    handle.dispose();
+  });
 });

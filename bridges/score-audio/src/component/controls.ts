@@ -9,11 +9,11 @@
 // (`./layout`, which also says which control a module shows).
 
 import {
-  PAD_RESPONSES, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage,
+  PAD_RESPONSES, bang, floatAtom, floatMessage, intAtom, intMessage, message, parseMessage, symbolAtom,
   type Message, type ModuleControl, type PadResponse,
 } from '@webmusic/kernel/module';
 import {
-  mountButton, mountCanvas, mountCurve, mountDial, mountList, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountPlot, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
+  mountButton, mountCanvas, mountCurve, mountDial, mountDocumentField, mountList, mountMatrix, mountMenu, mountMessage, mountModulationMatrix, mountMultislider, mountNodes, mountPlot, mountNumber, mountPad, mountPresetGrid, mountRangeSlider, mountSlider,
   mountTabs, mountToggle, mountWavetable,
   type ButtonHandle, type ControlHandle, type PadAxisState,
 } from '@webmusic/ui/controls';
@@ -161,11 +161,19 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
         return {values: Array.isArray(state.values) ? state.values.map(item => number(item)) : [], mode, min: number(state.min), max: number(state.max, 1), disabled: disabled()};
       }, subscribe}, common);
       break;
+    case 'document':
+      // A text a person enters or opens, and a file they may save (DEC-186).
+      handle = mountDocumentField(host, {snapshot: () => {
+        const state = snapshot(), offer = state.offer as {name?: unknown; text?: unknown; bytes?: unknown} | undefined;
+        return {text: String(state.text ?? ''), hint: String(state.hint ?? ''), accept: String(state.accept ?? ''), disabled: disabled(),
+          ...(offer && typeof offer.name === 'string' ? {offer: {name: offer.name, ...(Array.isArray(offer.bytes) ? {bytes: offer.bytes.map(item => number(item))} : {text: String(offer.text ?? '')})}} : {})};
+      }, setText: text => send(message('text', [symbolAtom(text)])), subscribe}, common);
+      break;
     case 'canvas':
       // A picture drawn by code (DEC-146): the canvas is lent to the module's surface, which draws it off the page.
       handle = mountCanvas(host, {snapshot: () => {
-        const error = snapshot().error;
-        return {label: options.label, ...(typeof error === 'string' ? {error} : {}), disabled: disabled()};
+        const {error, pointer} = snapshot();
+        return {label: options.label, ...(typeof error === 'string' ? {error} : {}), ...(pointer === true ? {pointer} : {}), disabled: disabled()};
       }, surface: () => iface?.surface, subscribe}, common);
       break;
     case 'multislider':
@@ -265,6 +273,7 @@ export function mountModuleControl(host: HTMLElement, kind: string, options: {ca
           return {x, y, disabled: disabled(), ...(drawn ? {trace: drawn} : {})};
         },
         setValue: (x, y) => send(message('list', [floatAtom(x), floatAtom(y)])),
+        setPressed: on => send(message('press', [intAtom(on ? 1 : 0)])),
         subscribe,
         live: () => {
           const now = iface?.live?.() as {x?: unknown; y?: unknown} | undefined;

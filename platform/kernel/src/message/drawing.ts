@@ -12,8 +12,9 @@
 
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {ModuleCapabilities} from '../module/capability';
-import {MODULE_CONTROL, type DrawingSurface, type ModuleControl} from '../module/module-control';
+import {MODULE_CONTROL, type DrawingPointer, type DrawingReading, type DrawingSurface, type ModuleControl} from '../module/module-control';
 import type {JsonValue, Message} from '../module/message';
+import {NoteInputPort} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
@@ -33,15 +34,128 @@ const outlet = (index, ...values) => postMessage({type: 'outlet', index, values:
 self.post = post;
 self.outlet = outlet;
 self.params = Object.freeze({});
+const immutable = value => {
+  if (value && typeof value === 'object') {
+    for (const child of Object.values(value)) immutable(child);
+    Object.freeze(value);
+  }
+  return value;
+};
+const table = ({duration, fps, frames, columns}) => {
+  const keys = Object.keys(columns);
+  const row = i => {
+    const result = {seconds: i / fps};
+    for (const key of keys) result[key] = columns[key][i];
+    return Object.freeze(result);
+  };
+  const pos = t => {
+    if (!Number.isFinite(t)) throw new RangeError('A time is a finite number of seconds.');
+    return Math.max(0, Math.min(frames, t * fps));
+  };
+  return Object.freeze({duration, fps, frames, keys: Object.freeze(keys),
+    at: t => row(Math.min(frames - 1, Math.floor(pos(t) + 1e-9))),
+    get: (name, t) => {
+      if (!Object.hasOwn(columns, name)) return undefined;
+      const data = columns[name], p = Math.min(frames - 1, pos(t)), i = Math.floor(p);
+      return data[i] + (data[Math.min(frames - 1, i + 1)] - data[i]) * (p - i);
+    },
+    range: (a, b) => {
+      const first = Math.ceil(pos(a) - 1e-9), last = pos(b) - 1e-9, out = [];
+      for (let i = first; i < last; i++) out.push(row(i));
+      return out;
+    },
+  });
+};
+let timeline, layers = Object.freeze({}), fields = Object.freeze({});
+const resources = new Map(), versions = new Map();
+const bytes = key => {
+  const value = resources.get(key);
+  return value instanceof Uint8Array ? value.slice() : undefined;
+};
+const resource = key => bytes(key) ?? resources.get(key);
+const now = () => typeof performance === 'undefined' ? Date.now() : performance.now();
+const provide = async ({key, kind, value}) => {
+  const rev = (versions.get(key) || 0) + 1;
+  versions.set(key, rev);
+  let next;
+  if (kind === 'image') next = await createImageBitmap(value);
+  else if (kind === 'font') next = await new FontFace(key, value).load();
+  else if (kind === 'binary') next = new Uint8Array(value);
+  else next = immutable(value);
+  if (versions.get(key) !== rev) { if (kind === 'image') next.close(); return; }
+  const previous = resources.get(key);
+  if (typeof ImageBitmap !== 'undefined' && previous instanceof ImageBitmap) previous.close();
+  if (typeof FontFace !== 'undefined' && previous instanceof FontFace) self.fonts.delete(previous);
+  if (kind === 'font') self.fonts.add(next);
+  resources.set(key, next);
+  call('resourceReady', key);
+  if (kind === 'image' || kind === 'font') postMessage({type: 'refresh'});
+};
 let program, canvas, context, ratio = 1, width = 0, height = 0;
 const fail = error => postMessage({type: 'error', error: {name: error && error.name || 'Error', message: error && error.message || String(error)}});
+// What the author writes on the canvas is kept beside it, so that it can be read (DEC-186): a word at each place,
+// until the place is cleared.
+let texts = new Map(), frames = 0;
+const watched = new WeakSet();
+const watch = context => {
+  if (!context || watched.has(context)) return;
+  watched.add(context);
+  const place = (x, y) => {
+    const at = typeof context.getTransform === 'function' ? context.getTransform() : undefined;
+    return at && Number.isFinite(at.a) ? [(at.a * x + at.c * y + at.e) / ratio, (at.b * x + at.d * y + at.f) / ratio] : [x, y];
+  };
+  const around = (name, after) => {
+    const own = context[name];
+    if (typeof own !== 'function') return;
+    Object.defineProperty(context, name, {configurable: true, writable: true, value(...args) {
+      const result = own.apply(context, args);
+      try { after(...args); } catch {}
+      return result;
+    }});
+  };
+  const wrote = (text, x, y) => {
+    const [left, top] = place(Number(x) || 0, Number(y) || 0), key = Math.round(left) + ',' + Math.round(top);
+    texts.delete(key);
+    if (String(text).trim()) texts.set(key, {text: String(text).slice(0, 200), x: Math.round(left * 10) / 10, y: Math.round(top * 10) / 10});
+    if (texts.size > 400) texts.delete(texts.keys().next().value);
+  };
+  const cleared = (x, y, w, h) => {
+    const [a, b] = place(x, y), [c, d] = place(x + w, y + h);
+    for (const [key, item] of texts) if (item.x >= Math.min(a, c) - 1 && item.x <= Math.max(a, c) + 1 && item.y >= Math.min(b, d) - 1 && item.y <= Math.max(b, d) + 1) texts.delete(key);
+  };
+  around('fillText', wrote); around('strokeText', wrote); around('clearRect', cleared); around('reset', () => texts.clear());
+  // A filled ground covers what was written; a faint one, as a trail is drawn with, does not.
+  around('fillRect', (x, y, w, h) => { if (!(context.globalAlpha < 0.5)) cleared(x, y, w, h); });
+};
+const reading = () => {
+  const found = {texts: [...texts.values()], frames};
+  try {
+    const small = new OffscreenCanvas(64, 64), pen = small.getContext('2d', {willReadFrequently: true});
+    pen.drawImage(canvas, 0, 0, 64, 64);
+    const data = pen.getImageData(0, 0, 64, 64).data;
+    let sum = 0, ink = 0;
+    for (let index = 0; index < data.length; index += 1) sum = (sum * 31 + data[index]) | 0;
+    for (let index = 3; index < data.length; index += 4) if (data[index] > 8) ink += 1;
+    found.picture = sum; found.ink = Math.round(ink / 4096 * 1000) / 1000;
+  } catch {}
+  return found;
+};
 const call = (name, ...args) => { const found = program && program.find(name); if (found) return found(...args); };
 self.onmessage = ({data}) => {
   try {
-    if (data.type === 'canvas') {
+    if (data.type === 'timeline') {
+      timeline = data.value ? table(data.value) : undefined;
+    } else if (data.type === 'resource') {
+      provide(data).catch(fail);
+    } else if (data.type === 'fields') {
+      fields = immutable(data.fields);
+      layers = immutable(Object.fromEntries(data.layers.map(layer => [layer.id, layer])));
+    } else if (data.type === 'canvas') {
       canvas = data.canvas; context = canvas.getContext('2d');
+      texts = new Map(); frames = 0;
       ratio = data.ratio || 1; width = data.width; height = data.height;
       canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio));
+      watch(context);
       if (program) call('setup', context, {width, height});
     } else if (data.type === 'release') {
       canvas = undefined; context = undefined;
@@ -52,20 +166,35 @@ self.onmessage = ({data}) => {
       program = new Function('outlet', 'post', data.code +
         '\n;return {find(name) { return /^[A-Za-z_$][\\w$]*$/.test(name) ? eval("typeof " + name + " === \\"function\\" ? " + name + " : undefined") : undefined; }};')(outlet, post);
       if (context) call('setup', context, {width, height});
-      postMessage({type: 'loaded'});
+      postMessage({type: 'loaded', pointer: !!program.find('pointer')});
     } else if (data.type === 'params') {
       self.params = Object.freeze({...self.params, ...data.values});
       if (!data.silent) for (const name of Object.keys(data.values)) call('param', name, data.values[name]);
+    } else if (data.type === 'note') {
+      call('noteEvent', immutable(data.event));
+    } else if (data.type === 'pointer') {
+      call('pointer', immutable(data.event));
     } else if (data.type === 'message') {
       const named = data.selector === 'int' ? 'msg_int' : data.selector === 'float' ? 'msg_float' : data.selector;
       const direct = program && program.find(named);
-      if (direct) direct(...data.values); else call('anything', data.selector, ...data.values);
+      if (direct) direct(...data.values);
+      // One text sent alone arrives as symbol <text>: it is the word it is, as a message typed in a box is.
+      else if (data.selector === 'symbol' && typeof data.values[0] === 'string') {
+        const own = program && program.find(data.values[0]);
+        if (own) own(); else call('anything', data.values[0]);
+      } else call('anything', data.selector, ...data.values);
+    } else if (data.type === 'read') {
+      const found = canvas ? reading() : null, said = image => postMessage({type: 'read', id: data.id, reading: image ? {...found, image} : found}, image ? [image] : []);
+      if (found && data.image && typeof createImageBitmap === 'function') createImageBitmap(canvas).then(said, () => said());
+      else said();
     } else if (data.type === 'frame') {
+      const start = now();
       if (context && program) {
         context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        call('draw', context, {...data.frame, width, height, params: self.params});
+        frames += 1;
+        call('draw', context, {...data.frame, width, height, params: self.params, layers, data: fields, timeline, resource, bytes});
       }
-      postMessage({type: 'drawn'});
+      postMessage({type: 'drawn', drawMs: Math.max(0, now() - start)});
     }
   } catch (error) {
     fail(error);
@@ -96,7 +225,11 @@ export interface DrawingFrame {
 
 /** Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. */
 export interface DrawingOptions extends GraphModuleOptions {
-  /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)` and message handlers. */
+  /** Small declarative values. Large tables and binary assets are lent separately. */
+  readonly data?: JsonValue;
+  /** Regions exposed for editing, available by id on each frame. */
+  readonly layers?: readonly {readonly id: string; readonly [key: string]: JsonValue}[];
+  /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)`, `noteEvent(event)`, `pointer(event)` and message handlers. */
   readonly code?: string;
   /** Natural size in CSS pixels. Default 192 × 96. */
   readonly width?: number;
@@ -137,11 +270,14 @@ interface Transferable { transferControlToOffscreen?(): unknown }
  * A picture drawn by code (`webmusic.canvas`, DEC-146). Shown by the control
  * of kind `canvas`, which lends it a canvas and asks for a frame each time
  * the page draws one. Messages into `control` reach the code's handlers;
+ * `notes` delivers each typed gate to `noteEvent(event)` as received.
  * `outlet(0, …)` leaves from `out`.
  */
 export class Drawing extends GraphModule {
   static readonly type = 'webmusic.canvas';
   readonly inputs = {control: this.input('control', 'anything: the drawing\'s handlers (bang, msg_int, list, a word, anything)', value => this.#deliver(value))};
+  /** Live or scheduled gates. The author decides when to draw them using their axis and time. */
+  readonly notes = this.#noteInput();
   readonly outputs = {out: this.output('out', 'what the drawing sends with outlet(0, …)')};
   readonly width: number;
   readonly height: number;
@@ -154,12 +290,29 @@ export class Drawing extends GraphModule {
   readonly #capabilities: ModuleCapabilities;
   #code: string;
   #error?: string;
+  /** Whether the code has a `pointer` function: only then does the page hand it what is pressed. */
+  #pointer = false;
   #attached = false;
   #drawing = false;
+  readonly #reads = new Map<number, (reading: DrawingReading | undefined) => void>();
+  #read = 0;
+  #hold: number | null = null;
+  #dirty = true;
+  #frames = 0;
+  #dropped = 0;
+  #start = 0;
+  #sample = 0;
+  #fps = 0;
+  #drawMs = 0;
+  readonly #fields: ModuleOptionsJson;
 
   constructor(options: DrawingOptions = {}) {
     super(Drawing.type, options);
     this.#code = typeof options.code === 'string' ? options.code : DEFAULT_DRAWING;
+    const layers = options.layers ?? [];
+    if (!Array.isArray(layers) || layers.length > 512 || layers.some(layer => !layer || typeof layer.id !== 'string' || !layer.id || layer.id.length > 128) ||
+      new Set(layers.map(layer => layer.id)).size !== layers.length) throw new TypeError('A drawing needs at most 512 layers with unique IDs.');
+    this.#fields = {...(options.data !== undefined ? {data: options.data} : {}), ...(options.layers ? {layers} : {})} as ModuleOptionsJson;
     this.width = size(options.width, 192);
     this.height = size(options.height, 96);
     this.#print = options.print ?? (text => console.log(text));
@@ -171,14 +324,26 @@ export class Drawing extends GraphModule {
     this.#worker = (options.createWorker ?? defaultWorker)(DRAWING_PRELUDE);
     this.#worker.onmessage = event => this.#receive(event.data as Record<string, unknown>);
     this.#worker.onerror = event => this.#fail(event.message ?? 'Drawing error');
+    this.#post({type: 'fields', fields: options.data ?? {}, layers});
     this.#post({type: 'params', values: Object.fromEntries(this.#handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])), silent: true});
     this.#post({type: 'load', code: this.#code});
     const control: ModuleControl & {readonly surface: DrawingSurface} = {
       kind: 'canvas',
-      snapshot: () => ({width: this.width, height: this.height, ...(this.#error ? {error: this.#error} : {})}) as JsonValue,
+      snapshot: () => ({width: this.width, height: this.height, ...(this.#pointer ? {pointer: true} : {}), ...(this.#error ? {error: this.#error} : {})}) as JsonValue,
       subscribe: listener => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; },
       interact: value => this.#deliver(value),
-      surface: {attach: (canvas, shown) => this.#attach(canvas, shown), frame: () => this.#frame(), resize: shown => this.#post({type: 'resize', ...shown})},
+      surface: {
+        attach: (canvas, shown) => this.#attach(canvas, shown), frame: () => this.#frame(), resize: shown => this.#post({type: 'resize', ...shown}),
+        freeze: seconds => {
+          if (seconds !== null && (!Number.isFinite(seconds) || seconds < 0)) throw new RangeError('A reference frame needs a nonnegative position in seconds.');
+          this.#hold = seconds;
+          this.#dirty = true;
+          if (seconds !== null) this.#frame();
+        },
+        read: options => this.read(options),
+        pointer: (event, gesture) => this.#point(event, gesture),
+        statistics: () => ({frames: this.#frames, dropped: this.#dropped, fps: this.#fps, drawMs: this.#drawMs}),
+      },
     };
     this.#capabilities = new ModuleCapabilities().with(MODULE_CONTROL, control);
   }
@@ -191,6 +356,26 @@ export class Drawing extends GraphModule {
   /** The last error the code threw, until it draws again without one. */
   get error(): string | undefined { return this.#error; }
 
+  /** What the canvas shows now (DEC-186): its words, whether its picture changed and, with `image`, that picture. Undefined while it has no canvas. */
+  read(options: {readonly image?: boolean} = {}): Promise<DrawingReading | undefined> {
+    if (!this.#attached || this.disposed) return Promise.resolve(undefined);
+    return new Promise(resolve => { const id = ++this.#read; this.#reads.set(id, resolve); this.#post({type: 'read', id, ...(options.image ? {image: true} : {})}); });
+  }
+
+  /** Lend a column table to the Worker by structured clone. It stays out of project JSON. */
+  setTimeline(value: {readonly duration: number; readonly frames: number; readonly fps: number; readonly columns: Readonly<Record<string, Float32Array>>} | undefined): void {
+    if (value && (!Number.isFinite(value.duration) || value.duration < 0 || !Number.isFinite(value.fps) || value.fps <= 0 ||
+      !Number.isSafeInteger(value.frames) || value.frames < 1 || Object.values(value.columns).some(column =>
+        !(column instanceof Float32Array) || column.length !== value.frames))) throw new RangeError('Invalid drawing timeline or column length.');
+    this.#post({type: 'timeline', value});
+  }
+
+  /** Provide a declared resource. The Worker owns its copy and gives the author a fresh copy of binary data on each read. */
+  setResource(key: string, value: JsonValue | Uint8Array | ArrayBuffer | Blob, kind: 'json' | 'binary' | 'image' | 'font' = 'json'): void {
+    if (!key || key.length > 128) throw new TypeError('A resource needs a name of 1 to 128 characters.');
+    this.#post({type: 'resource', key, value, kind});
+  }
+
   /** Replace the code; the next frame draws with it. */
   setCode(code: string): void {
     this.#code = code;
@@ -200,7 +385,7 @@ export class Drawing extends GraphModule {
   }
 
   exportOptions(): ModuleOptionsJson {
-    return {code: this.#code, width: this.width, height: this.height,
+    return {...this.#fields, code: this.#code, width: this.width, height: this.height,
       ...(this.#handles.length ? {parameters: this.#handles.map(handle => publishedParameterSpec(handle.descriptor)) as unknown as ProjectJson} : {})};
   }
 
@@ -209,6 +394,8 @@ export class Drawing extends GraphModule {
     this.#worker.onmessage = null;
     this.#worker.onerror = null;
     this.#worker.terminate();
+    for (const resolve of this.#reads.values()) resolve(undefined);
+    this.#reads.clear();
     for (const handle of this.#handles) handle.dispose();
     this.#listeners.clear();
   }
@@ -222,6 +409,9 @@ export class Drawing extends GraphModule {
     }
     const offscreen = target.transferControlToOffscreen();
     this.#attached = true;
+    this.#dirty = true;
+    this.#start = Date.now();
+    this.#sample = this.#frames;
     this.#worker.postMessage({type: 'canvas', canvas: offscreen, ...shown}, [offscreen]);
     let released = false;
     return () => {
@@ -235,17 +425,19 @@ export class Drawing extends GraphModule {
 
   /** One frame of the Session's time, unless the last one is still being drawn. */
   #frame(): void {
-    if (!this.#attached || this.#drawing || this.disposed) return;
+    if (!this.#attached || this.disposed || (this.#hold !== null && !this.#dirty)) return;
+    if (this.#drawing) { this.#dropped++; return; }
+    this.#dirty = false;
     const musical = this.musicalTime;
-    const playing = musical?.playing() ?? false;
-    const position = this.#heard(musical, playing);
+    const playing = this.#hold === null && (musical?.playing() ?? false);
+    const position = this.#hold ?? this.#heard(musical, playing);
     const map = musical?.map?.();
     const tempo = map ? map.tempoAt(position) : musical?.tempo();
     const bbt = map ? map.barsBeatsTicksAt(position) : musical?.barsBeatsTicks();
     // The ticks of one beat: 480 a quarter note, so fewer for a shorter beat.
     const ppq = 480 * 4 / (tempo?.beatUnit ?? 4);
     const frame: DrawingFrame = {
-      time: this.clock.now(),
+      time: this.#hold ?? this.clock.now(),
       position,
       playing,
       bar: bbt?.bar ?? 1,
@@ -275,19 +467,59 @@ export class Drawing extends GraphModule {
     return Math.max(0, position - Math.min(0.5, lag) * rate);
   }
 
+  #noteInput(): NoteInputPort {
+    const port = new NoteInputPort({accept: event => this.#post({type: 'note', event})});
+    this.addPort(port, {id: port.id, label: 'live or scheduled notes for noteEvent(event)', kind: 'note', direction: 'input'});
+    return port;
+  }
+
+  /** What a pointer did, with the time of its gesture as heard, or now where no audio clock can place it. */
+  #point(event: DrawingPointer, gesture?: {readonly timeStamp: number}): void {
+    if (!this.#pointer) return;
+    let time = 0;
+    try { time = gesture ? inputClockFor(this.audio()).timeOfEvent(gesture) : this.clock.now(); }
+    catch { try { time = this.clock.now(); } catch { /* A drawing without a clock reads 0. */ } }
+    this.#post({type: 'pointer', event: {...event, time}});
+  }
+
   #deliver(value: Message): void {
     this.#post({type: 'message', selector: value.selector, values: value.atoms.map(atom => atom.value)});
   }
 
   #post(data: Record<string, unknown>): void {
     if (this.disposed) return;
+    if (data.type !== 'frame' && data.type !== 'message' && data.type !== 'note' && data.type !== 'pointer' && data.type !== 'params') this.#dirty = true;
     try { this.#worker.postMessage(data); } catch (error) { this.#fail(error instanceof Error ? error.message : String(error)); }
   }
 
   #receive(data: Record<string, unknown>): void {
     if (this.disposed || !data || typeof data !== 'object') return;
-    if (data.type === 'drawn') { this.#drawing = false; return; }
-    if (data.type === 'loaded') { if (this.#error) { this.#error = undefined; this.#changed(); } return; }
+    if (data.type === 'refresh') { this.#dirty = true; return; }
+    if (data.type === 'drawn') {
+      this.#drawing = false;
+      this.#frames++;
+      this.#drawMs = typeof data.drawMs === 'number' ? data.drawMs : 0;
+      const now = Date.now();
+      if (now - this.#start >= 500) {
+        this.#fps = (this.#frames - this.#sample) * 1000 / (now - this.#start);
+        this.#sample = this.#frames;
+        this.#start = now;
+      }
+      return;
+    }
+    if (data.type === 'loaded') {
+      const pointer = data.pointer === true, changed = pointer !== this.#pointer || this.#error !== undefined;
+      this.#pointer = pointer;
+      this.#error = undefined;
+      if (changed) this.#changed();
+      return;
+    }
+    if (data.type === 'read') {
+      const id = Number(data.id), resolve = this.#reads.get(id);
+      this.#reads.delete(id);
+      resolve?.((data.reading ?? undefined) as DrawingReading | undefined);
+      return;
+    }
     if (data.type === 'post') { this.#print(String(data.text)); return; }
     if (data.type === 'outlet') {
       if (Number(data.index) === 0) this.outputs.out.send(scriptMessage(Array.isArray(data.values) ? data.values : [], this.clock.now()));

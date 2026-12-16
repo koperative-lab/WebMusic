@@ -10884,3 +10884,254 @@ nothing, and that each timeline carries one playhead over a dotted grid; both
 style-contract suites the new tokens and fallbacks. Every component page was
 looked at in a browser after the change, in the light and the dark scheme;
 runner checks K5 to K7, K10 to K16, K26 and group A.
+
+## DEC-183 — A page can read one argument of an event
+
+**Date / status:** 2026-12-14, implemented for review.
+
+**Problem:** DEC-144 sends several readings in one message. Under DEC-142
+the page could drive motion from the first band but could only display the
+others as part of the entire message.
+
+**Decision:** An event used as an `AppSource` may select a zero-based
+argument by `index`. A selection reads a number or a symbol. An absent
+argument or a compound value clears the reading. A motion with no number
+relinquishes the property. Triggers and filters retain their semantics.
+
+**Alternatives considered:** Giving every measurement its own outlet would
+change existing component interfaces and split one observation across events.
+
+**Consequences:** Existing pages retain their defaults. The page chooses
+a reading. Components continue to compute it.
+
+**Owner:** [App layer](design/APP-LAYER.md) and the
+[Bridge App reference](../doc/src/content/docs/bridge/api/app.mdx).
+
+**Verification:** Bridge App tests cover parsing, formatting, conditions,
+motion, shorter messages and the original unindexed defaults.
+
+## DEC-184 — Drawings borrow a recording's analysis
+
+**Date / status:** 2026-12-15, implemented for review.
+
+**Problem:** Repeating a recording's measurements as messages duplicates
+the data, leaves stale values on replacement and makes seeking depend on
+history that may never have played.
+
+**Decision:** Audio computes time-indexed columns once per clip and set of
+options while readers hold them. Jobs can request the analysis tasks of the
+Audio API. A live reader and a recording can use the same filter ranges in Hz.
+Bridge resolves the drawing's declared recording and lends its Worker a
+copy of the columns. Kernel knows only about data, time and declared
+resources. A drawing may expose named regions to an editor, which can also
+hold a frame at a specified Session position. The editor can change the
+track and all its associated drawing roles as one project revision.
+
+DEC-183 event sources can select fields and array members and transform
+numbers. The page maps these readings to styles including hue, blur, size,
+stroke width and inset clipping. A host may supply the browser runtime
+and declared asset bytes for a standalone App page.
+
+**Alternatives considered:** An independent analysis clock per view would
+need separate seeking and looping rules. Computing every task for every
+recording would waste work and delay a first drawing.
+
+**Consequences:** The project retains recipes and asset references. Leases
+end with the reader, including after an aborted restore. A Drawing that
+needs repeatable seeks must derive its picture from the supplied time and
+data. Drawing statistics cover actual Worker acknowledgements.
+
+**Owner:** [App layer](design/APP-LAYER.md), [Audio analysis](../doc/src/content/docs/audio/api/analyze.mdx)
+and [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx).
+
+**Verification:** Audio lease and job tests, Kernel Worker tests, Bridge
+project replacement, App motion and offline source tests, and manual
+checks P9, P12 and P15 in the private runner.
+
+## DEC-185 — Drawings receive notes from a typed input
+
+**Date / status:** 2026-12-15, implemented for review.
+
+**Problem:** A recording's estimated pitch cannot identify which notes a
+player held, released or cancelled, particularly when pitches overlap.
+
+**Decision:** The drawing of DEC-146 accepts a `notes` input after
+`control`. Its Worker can define `noteEvent(event)` to receive each
+validated Kernel note with its gate, identity, pitch, velocity, time axis,
+time and epoch. The author handles scheduled gates on the producer's axis.
+
+**Alternatives considered:** Converting notes to control messages would
+need a second representation and rules for handling overlapping notes.
+
+**Consequences:** Existing drawings can omit the handler. A connected
+output supplies events, while the recording timeline of DEC-184 still
+provides measurements on seek. The project saves neither event history
+nor device access.
+
+**Owner:** [Kernel messages](../doc/src/content/docs/kernel/api/message.mdx)
+and [module ports](../doc/src/content/docs/kernel/api/module.mdx).
+
+**Verification:** Kernel Worker tests cover overlapping notes, future
+releases, cancellation on disconnect, event validation and disposal.
+
+## DEC-186 — A running graph is edited in place, a drawing is read where it is drawn, and an offline render can be played
+
+**Recorded:** 2026-12-15
+
+**Context:** Studio's assistant and its Batch Test work on a component without
+eyes, ears or hands. Changing one processor's source rebuilt the whole graph,
+so steps set in another module and keys held were lost; what a drawing wrote
+could not be read, and nothing of it could be told on a hidden page; and an
+offline render took no events while it ran and left timed messages to the
+page's timers.
+
+**Decision:**
+
+1. `ModuleProjectRuntime.update(project)` makes again only the modules whose
+   records or assets differ, adds the new, lets go of the gone, and connects
+   what touches them. Every other instance and the Session stay. It resolves
+   with `undefined`, having changed nothing, where the edit reaches a context,
+   a macro, the Session's state or a module that owns a context: `restore` is
+   for those. A failure restores what was active, whole, and rejects.
+2. `DrawingSurface.read()` answers from the drawing's own thread: the texts
+   written since each place was last cleared, the frames drawn, and a number
+   that changes with the picture. The author's code is not asked for anything.
+3. An offline environment has `onStep`, called at 0 and at each step while the
+   render stands still. Its message clocks are moved by the render, so a timed
+   message is delivered in rendered time.
+4. `TextField` takes a text a person types, pastes or opens from a file and
+   sends it whole; it offers a file a graph made, as a text or bytes, which is
+   saved only when the person presses it. The kit draws it with
+   `mountDocumentField`.
+
+**Alternatives considered:** a diff in Studio over `addModule` and
+`removeModule`, which commits a graph without the module between the two and
+drops its bindings; asking an author to describe a drawing in a second
+function, which the drawings already made do not have.
+
+**Consequences:** additive. `read` is optional in `DrawingSurface`, so a
+surface made elsewhere stays valid.
+
+**Owner:** [`project-runtime.ts`](../platform/kernel/src/module/project-runtime.ts),
+[`drawing.ts`](../platform/kernel/src/message/drawing.ts),
+[`sinks.ts`](../platform/kernel/src/module/sinks.ts).
+
+**Verification:** Kernel's `module-project`, `drawing` and
+`offline-module-graph` suites.
+
+## DEC-187 — A worker wakes the message clocks, and a project's tempo stands over a saved dial
+
+**Recorded:** 2026-12-15
+
+**Context:** `AudioMessageClock` was polled by an interval of the page. A
+browser slows a hidden page's timers to as little as one a minute while its
+audio goes on, so a metro, a sequence or a note maker fell silent behind
+another tab. Separately, a Session object saves its tempo as a parameter. An
+edit of the project's tempo rebuilt that object with the old value, which it
+wrote to the Session while the project was being restored, and the edit was
+refused.
+
+**Decision:**
+
+1. Message clocks are woken by the worker tick of `tick.ts`. Every clock of one
+   cadence shares one worker, which rests while nothing waits. Where no worker
+   can be made, each clock has the page's interval as before.
+2. A timed message to a parameter keeps the page's timer, which is the more
+   exact while the page is shown, and is delivered by a clock that falls due at
+   the same time where that timer is held back. The first of the two delivers.
+3. While a module is given its saved parameters, what it asks of the Session's
+   tempo is not an edit. The project's `session.tempo` stands, and the Session
+   object's dial shows it once the module is active.
+
+**Alternatives considered:** a worker per clock, which an AudioContext that is
+only dropped would leave running; leaving the Session object's tempo out of
+the saved parameters, which a project saved before would still hold.
+
+**Consequences:** no public name is added. A page whose policy forbids `blob:`
+workers keeps the former behaviour.
+
+**Owner:** [`wake.ts`](../platform/kernel/src/wake.ts),
+[`message.ts`](../platform/kernel/src/module/message.ts),
+[`project-runtime.ts`](../platform/kernel/src/module/project-runtime.ts).
+
+**Verification:** Kernel's `wake` and `structure-modules` suites.
+
+## DEC-188 — A drawing takes a pointer, a pad says it is held, and a script takes notes
+
+**Recorded:** 2026-12-15
+
+**Context:** A component could draw its own instrument but not play it: a
+canvas took no pointer, a pad reported where it was and not whether it was
+held, and a note cord could not enter a script. A sound made only while a
+hand is down could not be built from what a graph has.
+
+**Decision:**
+
+1. A drawing whose code has `pointer(event)` is handed what a mouse, a finger
+   or a pen does on its canvas, in the CSS pixels `draw` uses and with the
+   gesture's time on the audio clock (DEC-143). Its control's snapshot says
+   `pointer: true`; the presenter listens, and keeps a touch from scrolling,
+   only then.
+2. `ParameterPad` has a second output, `press`: 1 after the point has moved to
+   where it was pressed, 0 when it is let go. Space held on the pad is a press
+   too. It is not saved.
+3. `ScriptModule` has a note input, `notes`, after its message inputs. A gate
+   calls `noteEvent(event)`, the function of DEC-185, and no message handler.
+
+**Alternatives considered:** pointer messages into the drawing's `control`
+input, which any sender could write and which every drawing's `anything` would
+have received; a gate as a third value of a pad's list, which would change
+what existing cords carry; notes turned into messages, for the reasons DEC-185
+gives.
+
+**Consequences:** additive. `DrawingSurface.pointer` and
+`PadBinding.setPressed` are optional.
+
+**Owner:** [`drawing.ts`](../platform/kernel/src/message/drawing.ts),
+[`script-module.ts`](../platform/kernel/src/message/script-module.ts),
+[`parameter-pad.ts`](../platform/kernel/src/module/parameter-pad.ts) and
+[`controls.ts`](../packages/ui/src/controls.ts).
+
+**Verification:** Kernel's `drawing`, `script` and `parameter-pad` suites and
+the UI Kit's `controls` suite.
+
+## DEC-189 — A judge waits until its window is over as heard, and long work yields without a timer
+
+**Recorded:** 2026-12-15
+
+**Context:** A message clock delivers 50 ms ahead, so that what it starts is
+in time. A judge used it to end a window, and so ended it 50 ms early; a
+gesture is also placed against what was heard (DEC-143), which left the
+context some time before, and is handled some time after it was made. With
+`good` at 100 ms a note 70 ms late was a miss and one 100 ms early a hit.
+Separately, analysis gave way to the page with a `setTimeout` of 0, which a
+browser holds back to a second or more in a hidden page (DEC-187): a timeline
+of 2 s took 46 s.
+
+**Decision:**
+
+1. `TimingJudge` calls a miss when a gesture made at the end of the widest
+   window, by the input clock, has had 30 ms to reach the page. The miss
+   keeps the time the window ended. In an offline render it is called at that
+   time, and on a clock a host lends that is no audio clock, when it says so.
+2. `nextTask()` of `@webmusic/kernel/tick` resolves on a message, which is not
+   held back. Audio's timeline, notes, pitch, clip analysis, range processing
+   and sequence rendering yield with it.
+3. `DrawingSurface.read({image: true})` adds the drawing's picture to what it
+   reads (DEC-186). A hidden page's canvas element stays blank, since the
+   browser presents nothing there, and a picture of the page taken then would
+   show an empty drawing.
+
+**Alternatives considered:** a judge widening its window by the lookahead,
+which is right for no output latency; a worker for the analysis, which would
+copy every recording to it and be refused by some pages' policies.
+
+**Consequences:** a miss is heard of some 80 ms and an output latency later
+than before. `nextTask` and the picture of a reading are additive.
+
+**Owner:** [`timing.ts`](../platform/kernel/src/message/timing.ts),
+[`tick.ts`](../platform/kernel/src/tick.ts) and
+[`drawing.ts`](../platform/kernel/src/message/drawing.ts).
+
+**Verification:** Kernel's `timing`, `tick-source` and `drawing` suites and Audio's
+analysis suites.

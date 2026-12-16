@@ -119,6 +119,31 @@ describe('shared Session scheduling authority', () => {
     } finally { prepared(); w.session.dispose(); }
   });
 
+  it.each(['seek', 'loop', 'pause'] as const)('keeps a rate that waited its turn behind a play when a %s follows it', async command => {
+    const w = world();
+    let prepared!: () => void;
+    const preparation = new Promise<void>(resolve => { prepared = resolve; });
+    // One participant on the scheduling binding and one the group commands itself.
+    w.session.register(w.transport(), {axis: 'local', durationSeconds: 20, prepare: () => preparation,
+      attachScheduling: () => createConnectionLease(() => {})});
+    const leaf = w.transport();
+    w.session.register(leaf, {axis: 'local', durationSeconds: 20});
+    const anchors: number[] = [];
+    w.session.scheduling.subscribe(event => {
+      if (event.type === 'anchor' && !event.snapshot.paused) anchors.push(event.snapshot.rate);
+    });
+    try {
+      const commands = [w.session.play(), w.session.setRate(3), w.session.setRate(2),
+        command === 'seek' ? w.session.seek(3) : command === 'loop' ? w.session.setLoop({startSeconds: 0, endSeconds: 10}) : w.session.pause()];
+      prepared();
+      await Promise.all(commands);
+      expect(w.session.snapshot).toMatchObject({rate: 2, paused: command === 'pause'});
+      expect(leaf.setRate).toHaveBeenLastCalledWith(2);
+      // Only the last command arms work, and at the rate that was asked for.
+      expect(anchors).toEqual(command === 'pause' ? [] : [2]);
+    } finally { prepared(); w.session.dispose(); }
+  });
+
   it('applies a queued loop without publishing the obsolete origin before a newer seek', async () => {
     const w = world();
     let prepared!: () => void;

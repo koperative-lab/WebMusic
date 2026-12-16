@@ -425,6 +425,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     const box = `${scope}-${boxCount += 1}`;
     cell.dataset.wmc = scope;
     cell.dataset.wmcBox = box;
+    // Which object it is, for a host or a test that looks for one (DEC-186).
+    cell.dataset.wmcModule = record.id;
     cell.setAttribute('part', kind === 'nested' ? 'component-box component-nested' : 'component-box');
     // What the cell holds decides how it is laid out: an Element is a block, a control fills its cell.
     cell.dataset.kind = kind;

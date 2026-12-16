@@ -79,7 +79,8 @@ describe('the drawn control kinds (DEC-105)', () => {
     expect(host.querySelector('[part~="pad-reach"]')!.getAttribute('visibility')).toBe('visible');
     box(host.querySelector('[part~="pad-area"]')!);
     pointer(frame, 'pointerdown', 200 * 2 / 3, 25);
-    expect(pad.sent).toHaveLength(1);
+    // The point first, then that it is held (DEC-188).
+    expect(pad.sent.map(item => item.selector)).toEqual(['list', 'press']);
     const [x, y] = numbers(pad.sent[0]!);
     expect([pad.sent[0]!.selector, Math.round(x!), y]).toEqual(['list', 2000, 0.75]);
     // A pad with no response draws no line.

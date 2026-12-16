@@ -683,7 +683,8 @@ export function componentPublishedParameters(record: {readonly plugin: {readonly
 /** True when a component only listens: its audio cords are sends, never a replaced route. */
 export function isListener(plugin: string): boolean {
   const manifest = componentManifestOf(plugin);
-  return !!manifest && manifest.ports.length > 0 && manifest.ports.every(port => port.bind === 'analyser');
+  return !!manifest && manifest.ports.some(port => port.bind === 'analyser') &&
+    manifest.ports.every(port => port.bind === 'analyser' || port.bind === 'measure');
 }
 
 /** A parameter's value from a config, or its fallback when absent or out of kind. */

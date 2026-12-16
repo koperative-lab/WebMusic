@@ -1,3 +1,4 @@
+import {nextTask} from '@webmusic/kernel/tick';
 import {createAudioSequence, readAudioSequenceRange, retainAudioSequence,
   type AudioAssetReader, type AudioSequence} from '../../core/sequence';
 import {AudioEditError} from '../../core/editing';
@@ -85,7 +86,7 @@ async function render(sequence: AudioSequence, assets: AudioAssetReader,
       const end = Math.min(input.length, offset + input.chunkFrames);
       readAudioSequenceRange(sequence, assets, input.start + offset, channels.map((channel) => channel.subarray(offset, end)));
       // A task boundary permits browser input and AbortSignal delivery between bounded reads.
-      if (end < input.length) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      if (end < input.length) await nextTask();
     }
     aborted(signal);
     return Object.freeze({sampleRate: sequence.sampleRate, channelLayout: sequence.channelLayout, channelData: Object.freeze(channels)});

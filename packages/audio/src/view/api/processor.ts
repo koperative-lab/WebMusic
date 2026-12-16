@@ -1,3 +1,4 @@
+import {nextTask} from '@webmusic/kernel/tick';
 import {createAudioClipFromOwnedChannels} from '../../core/model/AudioClip';
 import {AudioEditError, type AudioRangeProcessor} from '../../core/editing';
 
@@ -42,7 +43,7 @@ export function createAudioRangeProcessor(kind: AudioRangeProcessorKind): AudioR
             check();
             const end = Math.min(length, offset + 65_536);
             for (let index = offset; index < end; index++) sum += channels[channel][index];
-            if (end < length) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            if (end < length) await nextTask();
           }
           means[channel] = length ? sum / length : 0;
           if (!Number.isFinite(means[channel])) throw new AudioEditError('processing-failed', 'DC removal requires finite input samples');
@@ -55,7 +56,7 @@ export function createAudioRangeProcessor(kind: AudioRangeProcessorKind): AudioR
           for (const channel of channels) for (let index = offset; index < end; index++) peak = Math.max(peak, Math.abs(channel[index]));
           // NaN and Infinity propagate through Math.max and leave no meaningful scale.
           if (!Number.isFinite(peak)) throw new AudioEditError('processing-failed', 'Normalize requires finite input samples');
-          if (end < length) await new Promise<void>(resolve => setTimeout(resolve, 0));
+          if (end < length) await nextTask();
         }
       }
       const scale = peak > 0 ? target / peak : 1;
@@ -69,7 +70,7 @@ export function createAudioRangeProcessor(kind: AudioRangeProcessorKind): AudioR
               : kind === 'remove-dc' ? channels[channel][index] - means[channel]
                 : channels[channel][index] * scale;
         }
-        if (end < length) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (end < length) await nextTask();
       }
       check();
       return createAudioClipFromOwnedChannels({sampleRate: input.sampleRate, channelData: output});

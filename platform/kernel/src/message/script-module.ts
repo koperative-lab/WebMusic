@@ -5,6 +5,9 @@
 // script sends with `outlet(index, …values)` and writes with `post(…)`.
 // Outputs arrive asynchronously and untimed.
 //
+// A note cord enters at `notes` (DEC-188): each gate calls the script's
+// `noteEvent(event)` with the event a note port carries, as a drawing's does.
+//
 // A script declares parameters in its options (DEC-100): the module holds a
 // handle for each as its `params`, so they are turned, cabled, bound and
 // saved like any module's, and the script reads them as `params.<name>` and
@@ -19,6 +22,7 @@
 
 import type {Message, MessageInputPort, MessageOutputPort} from '../module/message';
 import {GraphModule, numberedPort, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
+import {NoteInputPort} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
@@ -69,6 +73,8 @@ export class ScriptModule extends GraphModule {
   readonly inputs: Readonly<Record<string, MessageInputPort>>;
   /** `out0`, `out1`…. */
   readonly outputs: Readonly<Record<string, MessageOutputPort>>;
+  /** Notes for the script's `noteEvent(event)`. */
+  readonly notes: NoteInputPort;
   readonly code: string;
   readonly #counts: {inputs: number; outputs: number};
   readonly #handles: readonly ParamHandle[];
@@ -85,6 +91,8 @@ export class ScriptModule extends GraphModule {
     if (this.#handles.length) this.#surface = new ParamSurface(this.#handles);
     const inputs = Array.from({length: this.#counts.inputs}, (_, index) =>
       this.input(numberedPort('in', index), `messages to the script, inlet ${index}`, value => this.deliver(index, value)));
+    this.notes = new NoteInputPort({accept: event => this.#sandbox?.deliverNote(event, this.#now())});
+    this.addPort(this.notes, {id: this.notes.id, label: 'notes for noteEvent(event)', kind: 'note', direction: 'input'});
     const outputs = Array.from({length: this.#counts.outputs}, (_, index) => this.output(numberedPort('out', index), `outlet ${index}`));
     this.inputs = Object.freeze(Object.fromEntries(inputs.map(port => [port.id, port])));
     this.outputs = Object.freeze(Object.fromEntries(outputs.map(port => [port.id, port])));

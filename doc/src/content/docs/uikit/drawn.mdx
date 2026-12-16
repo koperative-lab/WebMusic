@@ -90,7 +90,7 @@ Every mount takes `(host, binding, options?)` with the options of the
 | Mount | Snapshot | Command |
 | --- | --- | --- |
 | `mountCurve` | `CurveState`: `points` (`x`, `y` on the unit square and `bend?` from −1 to 1, in order of `x`, the first at 0 and the last at 1), `most?` (64), `disabled?` | `setPoints(points)`: every edit is the whole curve; optional `phase()`, where something that plays the curve as a cycle is now |
-| `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now |
+| `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now; optional `setPressed(on)`, held by a pointer or by Space, after the point moved there (DEC-188) |
 | `mountNodes` | `NodesState`: `nodes` (`x`, `y`, `radius` on the unit square), `cursor`, `weights?`, `disabled?` | `setCursor(x, y)`, optional `moveNode(index, x, y)` |
 | `mountWavetable` | `WavetableState`: `frames` (each one cycle as samples from −1 to 1), `value`, `min`, `max`, `modulation?`, `disabled?` | optional `setValue(value)`; optional `live()`, the position now |
 
@@ -514,7 +514,7 @@ Every value and type the drawn controls use: their own from `@webmusic/ui/contro
 | `NodesBinding` | type | The binding `mountNodes` takes: `snapshot()`, `setCursor()` and `moveNode()`, and `subscribe()` to hear it change. |
 | `NodesState` | type | What a `NodesBinding`'s `snapshot()` gives to draw: `nodes`, `cursor`, `weights` and `disabled`. |
 | `PadAxisState` | type | One direction of a pad: a value in a range, which may turn by ratio, and how far something else can carry it. |
-| `PadBinding` | type | The binding `mountPad` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. |
+| `PadBinding` | type | The binding `mountPad` takes: `snapshot()`, `setValue()`, `live()` and `setPressed()`, and `subscribe()` to hear it change. |
 | `PadState` | type | What a `PadBinding`'s `snapshot()` gives to draw: `x`, `y`, `trace` and `disabled`. |
 | `WavetableBinding` | type | The binding `mountWavetable` takes: `snapshot()`, `setValue()` and `live()`, and `subscribe()` to hear it change. |
 | `WavetableState` | type | What a `WavetableBinding`'s `snapshot()` gives to draw: `frames`, `value`, `min`, `max`, `modulation` and `disabled`. |

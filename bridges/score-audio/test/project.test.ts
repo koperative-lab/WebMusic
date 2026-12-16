@@ -29,6 +29,37 @@ function setup(observe?: (instance: ProjectModuleInstance) => void) {
 }
 
 describe('standard WebMusic project factories', () => {
+  it('decodes one source once for two drawings and a player, recomputes after replacement and exports only the binding', async () => {
+    const environment = new ModuleAudioEnvironment({context: new Context().native});
+    const tables: {columns: {peak: Float32Array}}[] = [];
+    const resolveAsset = vi.fn(({id}: {id: string}) => createAudioClip({sampleRate: 48000,
+      channelData: [new Float32Array(4800).fill(id === 'first' ? 0.25 : 0.75)]}));
+    const plugins = new ProjectPluginRegistry();
+    for (const factory of createWebMusicProjectPlugins({modules: {createScriptWorker: () => ({
+      onmessage: null, onerror: null, terminate() {}, postMessage(message: unknown) {
+        const data = message as {type: string; value: typeof tables[number]};
+        if (data.type === 'timeline') tables.push(data.value);
+      },
+    })}})) plugins.register(factory);
+    const runtime = new ModuleProjectRuntime({audio: environment, plugins, resolveAsset});
+    cleanups.push(() => runtime.dispose());
+    const project = (asset: string) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'desk',
+      contexts: [{id: 'root'}], assets: [{id: asset, uri: asset + '.wav'}], modules: [
+        {id: 'track', contextId: 'root', plugin: {id: 'webmusic.audio-player', version: '1.0.0'}, config: {}, assets: {source: asset}},
+        ...['left', 'right'].map(id => ({id, contextId: 'root', plugin: {id: 'webmusic.canvas', version: '1.0.0'},
+          config: {timeline: {track: 'track', fps: 20}}, assets: {timeline: asset}})),
+      ]});
+    await runtime.restore(project('first'));
+    expect(tables).toHaveLength(2);
+    expect(tables[0]).toBe(tables[1]);
+    expect(tables[0]!.columns.peak[0]).toBeCloseTo(0.25);
+    expect(resolveAsset).toHaveBeenCalledTimes(1);
+    await runtime.restore(project('second'));
+    expect(tables[2]!.columns.peak[0]).toBeCloseTo(0.75);
+    expect(resolveAsset).toHaveBeenCalledTimes(2);
+    expect(runtime.exportProject().modules[1]).toMatchObject({assets: {timeline: 'second'}, config: {timeline: {track: 'track'}}});
+    expect(JSON.stringify(runtime.exportProject())).not.toContain('columns');
+  });
   it('restores every one of Kernel\'s effect types as an effect module, each with its live parameters (DEC-158)', async () => {
     const {runtime} = setup();
     const options: Record<string, Record<string, number>> = {gain: {gain: 0.5}, panner: {pan: -0.5}, limiter: {threshold: -6}, tremolo: {frequency: 3},
