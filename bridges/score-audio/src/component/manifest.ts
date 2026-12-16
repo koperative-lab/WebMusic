@@ -356,9 +356,12 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     ports: [notesOut],
     parameters: [
       {name: 'low', label: 'low', kind: 'number', fallback: 48, min: 0, max: 127, attribute: 'start'},
-      {name: 'high', label: 'high', kind: 'number', fallback: 72, min: 0, max: 127, attribute: 'end'},
+      {name: 'high', label: 'high', kind: 'number', fallback: 71, min: 0, max: 127, attribute: 'end'},
     ],
-    params: [velocityParam(100)],
+    params: [
+      velocityParam(100),
+      {name: 'octaves', label: 'Octaves', unit: 'octaves', min: 0, max: 7, value: 2, step: 1, type: 'integer', attribute: 'octaves'},
+    ],
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],
@@ -649,7 +652,8 @@ export function componentParameterDescriptor(parameter: ComponentPublishedParame
  * The value a published parameter of a new box starts with, before any saved
  * value: for a marked attribute, the box argument that writes the attribute,
  * or the number a setting saved for it before it was marked (`0.4.0` wrote
- * `volume` as a setting); otherwise the manifest's. Moved into the legal range.
+ * `volume` as a setting); otherwise the manifest's. The piano derives its
+ * octave count from both endpoints. Moved into the legal range.
  */
 export function publishedParameterStart(manifest: Pick<ComponentManifest, 'parameters'>, parameter: ComponentPublishedParameter, config: Readonly<Record<string, unknown>>): number {
   const {range, defaultValue} = componentParameterDescriptor(parameter);
@@ -660,6 +664,15 @@ export function publishedParameterStart(manifest: Pick<ComponentManifest, 'param
     const saved = settings !== null && typeof settings === 'object' && !Array.isArray(settings) ? (settings as Record<string, unknown>)[parameter.attribute] : undefined;
     if (argument) value = parameterValue(argument, config) as number;
     else if (typeof saved === 'string' && saved.trim() !== '' && Number.isFinite(Number(saved))) value = Number(saved);
+    else if (parameter.attribute === 'octaves') {
+      const start = manifest.parameters.find(item => item.attribute === 'start');
+      const end = manifest.parameters.find(item => item.attribute === 'end');
+      if (start && end) {
+        // Both keys count. Zero keeps a custom range intact, including older 48–72 keyboards.
+        const count = (Number(parameterValue(end, config)) - Number(parameterValue(start, config)) + 1) / 12;
+        value = Number.isInteger(count) && count >= 1 && count <= range.max ? count : 0;
+      }
+    }
   }
   return Math.min(range.max, Math.max(range.min, value));
 }

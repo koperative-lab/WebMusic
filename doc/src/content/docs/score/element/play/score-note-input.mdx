@@ -26,7 +26,7 @@ recording, take playback and MIDI / MusicXML export.
   import { defineNoteInputElement } from '@webmusic/score/play/element';
   defineNoteInputElement();
 </script>
-<score-note-input layout="piano" start="48" end="71"></score-note-input>
+<score-note-input layout="piano" start="48" octaves="2"></score-note-input>
 ```
 
 ## Ports and composition
@@ -124,6 +124,7 @@ el.onNote = (midi, velocity, on) => {
 | `keyboard` | attribute | Boolean — adds QWERTY musical typing on any layout (`piano`, `grid`, `chords`). |
 | `start` / `end` | attribute | MIDI range (piano without `keyboard`: `48`–`71`; with `keyboard`, the visible keys span the QWERTY row from `start` and shift with Z / X). Grid uses `map` / `.pads` only — `start` applies only with `keyboard` (octave anchor, default `48`). |
 | `map` | attribute / property | Compact grid map for `layout="grid"` — comma-separated `ref=midi` pairs such as `a1=35,z2=42` (`q` / `a` / `z` row, column `1`–`10`). Unmapped cells stay idle. Ignored when `.pads` is set. |
+| `octaves` | attribute | Piano only. A whole number from 1 to 7 shows 12 keys per octave from `start`, up to MIDI 127. For example, `start="48" octaves="2"` gives C3 through B4. Zero, an omitted value or an invalid value uses `end`. Musical typing keeps its own range. Changing the range releases held notes. |
 | `velocity` | attribute | Velocity for triggered notes, 1–127 (default `100`; grid `110`). |
 | `row-interval` | attribute | Used by the exported `gridCellMidi` helper for custom isomorphic UIs (not the built-in `grid` layout). |
 | `target` | attribute | Explicit module selector in the current Document or ShadowRoot. Missing/ambiguous matches remain unresolved. |

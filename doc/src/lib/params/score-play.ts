@@ -251,7 +251,17 @@ export const SCORE_PLAY_PARAMS: ElementParamCatalog = {
         kind: 'number',
         step: 1,
         fallback: '71 on piano, 72 elsewhere',
-        note: 'Highest MIDI note of the piano range. Ignored when keyboard is set — the QWERTY span fixes the top — and by the grid and chords layouts.',
+        note: 'Highest MIDI note in a custom piano range. An octave count or musical typing sets the top independently.',
+      },
+      {
+        name: 'octaves',
+        when: {attribute: 'layout', values: ['piano'], fallback: 'piano'},
+        kind: 'number',
+        min: 0,
+        max: 7,
+        step: 1,
+        fallback: '0',
+        note: 'Show 12 keys per octave from start, up to MIDI 127. Zero uses end. Musical typing keeps its own range.',
       },
       {
         name: 'velocity',

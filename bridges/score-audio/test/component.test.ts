@@ -510,6 +510,8 @@ describe('component manifests (DEC-081)', () => {
   });
 
   it('reads box arguments by the manifest\'s parameters', () => {
+    expect(configOfArguments(findComponentManifest('keys')!, [])).toEqual({config: {low: 48, high: 71}});
+    expect(componentUsage(findComponentManifest('keys')!)).toBe('keys [low=48] [high=71]');
     expect(configOfArguments(findComponentManifest('keys')!, ['36', '84'])).toEqual({config: {low: 36, high: 84}});
     expect(configOfArguments(findComponentManifest('keys')!, ['36', '200'])).toEqual({config: {low: 36, high: 127}, error: 'keys high must be within 0–127.'});
     expect(configOfArguments(findComponentManifest('scope')!, [])).toEqual({config: {timebaseMs: 10}});

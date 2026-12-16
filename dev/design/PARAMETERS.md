@@ -443,7 +443,7 @@ list of `ComponentPublishedParameter`: a `PublishedParameterSpec`, an optional
 
 | Binding | The value goes to | Published now |
 |---|---|---|
-| `attribute` | An attribute of the Element the manifest marks as live. The host writes the value there, and a number the Element's own tools write there becomes the parameter's, moved into its range | `scope` `timebaseMs`, `triggerLevel`; `level` `thresholdDbfs`; `keys` `velocity`; `player` and `track` `volume`, `pan`; `mixer` `masterVolume` |
+| `attribute` | An attribute of the Element the manifest marks as live. The host writes the value there, and a number the Element's own tools write there becomes the parameter's, moved into its range | `scope` `timebaseMs`, `triggerLevel`; `level` `thresholdDbfs`; `keys` `velocity`, `octaves`; `player` and `track` `volume`, `pan`; `mixer` `masterVolume` |
 | `parameter` | A parameter of the `ParamSurface` the Element's `module` already holds, by its ID, for as long as it is there. It takes the box's value when it appears and on every change; a write the Element makes is taken back | `rack` `masterVolume`, the `master-volume` of the Element's Rack |
 
 The manifest names every parameter, and the box's module — not the Element —
@@ -458,6 +458,7 @@ adds to it later stays the Element's, reached through a `panel`.
 | Only what the manifest names is a parameter (owner's decision, DEC-100) | A component's other attributes are settings: text, switches and layout its author sets once ([DEC-085](../DECISIONS.md#dec-085--a-component-in-a-graph-is-set-by-its-elements-own-attributes-and-tokens)) |
 | A marked attribute is not a setting | One value, the parameter's; `settableAttributes` leaves it out |
 | It starts from the box argument that writes the same attribute, or from the setting a project saved for it before it was marked | `scope 20` still means 20 ms, and a `0.4.0` project that set a track's `volume` sounds the same |
+| The piano's `octaves` starts at `(high - low + 1) / 12` when that is an integer from 1 to 7, otherwise 0 | `keys` spans MIDI 48–71 by default (two octaves). Zero uses the explicit endpoints, preserving ranges such as 48–72. Positive values count octaves from `low`, capped at MIDI 127 |
 | A saved parameter value wins over that start | The value was turned after the box was written; an editor that retypes a box with other arguments drops the saved values, as for any module |
 | None takes modulation | A message sets an attribute; a signal reaches an Element's sound through its own inserts |
 

@@ -43,8 +43,9 @@ const names = (name: string) => componentPublishedParameters({plugin: {id: findC
 describe('what an official component publishes (DEC-100, PARAM-A9)', () => {
   it('lists the parameters its manifest names, and nothing else', () => {
     expect(names('scope')).toEqual(['timebaseMs', 'triggerLevel']);
-    // A keyboard's range is its box's text; only its velocity is turned while it runs.
-    expect(names('keys')).toEqual(['velocity']);
+    expect(names('keys')).toEqual(['velocity', 'octaves']);
+    expect(names('pads')).toEqual(['velocity']);
+    expect(names('chordpad')).toEqual(['velocity']);
     expect(names('player')).toEqual(['volume', 'pan']);
     expect(names('track')).toEqual(['volume', 'pan']);
     expect(names('rack')).toEqual(['masterVolume']);
@@ -92,12 +93,26 @@ describe('what an official component publishes (DEC-100, PARAM-A9)', () => {
     const keys = findComponentManifest('keys')!, track = findComponentManifest('track')!, scope = findComponentManifest('scope')!;
     for (const manifest of [keys, track, scope]) defineManifestElement(manifest);
     expect(settableAttributes(keys)).not.toContain('velocity');
+    expect(settableAttributes(keys)).not.toContain('octaves');
     expect(settableAttributes(keys)).toEqual(expect.arrayContaining(['keyboard']));
     for (const name of ['volume', 'pan']) expect(settableAttributes(track)).not.toContain(name);
     // An attribute the manifest does not mark stays a setting.
     expect(settableAttributes(track)).toEqual(expect.arrayContaining(['controls', 'preserves-pitch']));
     expect(settableAttributes(scope)).not.toContain('trigger-level');
     expect(settableAttributes(scope)).toContain('trigger-edge');
+  });
+
+  it('starts the piano at the number of whole octaves its inclusive MIDI range covers, or zero for a custom range', () => {
+    const keys = findComponentManifest('keys')!;
+    const octaves = keys.params!.find(p => p.name === 'octaves')!;
+    expect(octaves).toMatchObject({type: 'integer', min: 0, max: 7, step: 1, value: 2});
+    expect(publishedParameterStart(keys, octaves, {})).toBe(2);
+    expect(publishedParameterStart(keys, octaves, {low: 55, high: 66})).toBe(1);
+    expect(publishedParameterStart(keys, octaves, {low: 36, high: 71})).toBe(3);
+    expect(publishedParameterStart(keys, octaves, {low: 24, high: 107})).toBe(7);
+    expect(publishedParameterStart(keys, octaves, {low: 24, high: 119})).toBe(0);
+    expect(publishedParameterStart(keys, octaves, {low: 48, high: 72})).toBe(0);
+    expect(publishedParameterStart(keys, octaves, {low: 21, high: 108})).toBe(0);
   });
 
   it('starts a parameter from the box argument or the setting that wrote its attribute before', () => {
@@ -114,6 +129,26 @@ describe('what an official component publishes (DEC-100, PARAM-A9)', () => {
 });
 
 describe('a marked attribute in a mounted component (DEC-100)', () => {
+  it('changes the octave count live, remembers it, and can return to the explicit piano range', async () => {
+    const keyCount = (piano: Element) => piano.shadowRoot!.querySelectorAll('[part~="keyboard-key"]').length;
+    const first = await mount([placed('keys', {low: 48, high: 72}, {velocity: 82})]);
+    const piano = first.host.querySelector('score-note-input')!;
+    expect(['start', 'end', 'octaves', 'velocity'].map(name => piano.getAttribute(name))).toEqual(['48', '72', '0', '82']);
+    expect(keyCount(piano)).toBe(25);
+    const count = first.handle.runtime.getModule('keys')!.params!.get('octaves')!;
+    count.setBaseValue(3);
+    expect(keyCount(piano)).toBe(36);
+    const saved = await first.handle.save();
+    expect(saved.modules[0]!.config).toMatchObject({low: 48, high: 72});
+    expect(saved.modules[0]!.params).toMatchObject({velocity: 82, octaves: 3});
+    const again = await mount(saved.modules as unknown as Record<string, unknown>[]);
+    const restored = again.host.querySelector('score-note-input')!;
+    expect(keyCount(restored)).toBe(36);
+    again.handle.runtime.getModule('keys')!.params!.get('octaves')!.setBaseValue(0);
+    expect(keyCount(restored)).toBe(25);
+    expect([...first.errors, ...again.errors]).toEqual([]);
+  });
+
   it('holds the parameters on the box\'s module and writes each value to the Element', async () => {
     const {host, handle, errors} = await mount([placed('scope', {timebaseMs: 20}), placed('keys', {low: 48, high: 72, attributes: {velocity: '80'}})]);
     expect(errors).toEqual([]);
