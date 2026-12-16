@@ -50,6 +50,30 @@ async function mount(project: ModuleProject, options: Parameters<typeof mountApp
 }
 
 describe('an app page, live (DEC-142, APPS-A4)', () => {
+  it('accepts a component face press, keeps inner controls independent and releases once', async () => {
+    const {host, handle} = await mount(app({...page, children: [
+      {type: 'component', module: 'score', id: 'plus', label: 'Play'},
+    ], interactions: [...page.interactions, {id: 'up', on: {release: 'plus'}, do: [{step: {module: 'score', param: 'score'}, by: 2}]}]}));
+    const face = host.querySelector<HTMLElement>('[data-node="plus"]')!;
+    const value = () => handle.read({value: {module: 'score', param: 'score'}});
+    const button = document.createElement('button');
+    const canvas = document.createElement('canvas');
+    face.append(button, canvas);
+    const tap = (target: HTMLElement) => {
+      for (const type of ['pointerdown', 'pointerup']) target.dispatchEvent(new PointerEvent(type, {button: 0, pointerId: 7, bubbles: true}));
+    };
+    expect([face.getAttribute('role'), face.tabIndex]).toEqual(['button', 0]);
+    tap(button);
+    expect(value()).toBe(0);
+    tap(canvas);
+    expect(value()).toBe(3);
+    face.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, cancelable: true}));
+    face.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true}));
+    expect(value()).toBe(6);
+    face.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true}));
+    expect(value()).toBe(1);
+  });
+
   it('shows a value in text, takes a press and a key, does each action in order, and hides a node while a value does not hold', async () => {
     const {host, handle} = await mount(app(page));
     const title = host.querySelector('[data-node="title"]')!;

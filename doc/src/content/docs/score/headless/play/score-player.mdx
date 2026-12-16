@@ -104,6 +104,51 @@ The Session participant reports `ScorePlayer.sessionTiming`: `shared-anchor`
 when the synth schedules and cancels attacks on the audio clock (the default
 oscillator does), otherwise `callback`.
 
+### Live pitch and MPE
+
+Import `PitchVoices` and `MpeZone` from `@webmusic/score/play/headless`.
+Both accept updates as they happen on a single caller-owned seconds axis.
+Neither installs handlers, runs a clock or owns an oscillator. Read the
+instantaneous frequency to drive each voice, keeping oscillator phase
+between reads. For random access to a written sequence, use
+[compileRatioSequence](/score/api/play/#tuning-and-polyphonic-glissandi).
+
+`new PitchVoices({voices})` allocates a positive whole number of slots.
+Each slot from zero to `voices - 1` has two ramps.
+
+| Method | Effect |
+| --- | --- |
+| `setHz(voice, hz, seconds, glideSeconds = 0, curve = 'smooth')` | Start immediately or redirect a sounding voice from its present pitch to another positive frequency. |
+| `bend(voice, cents, seconds, glideSeconds = 0, curve = 'smooth')` | Move an independent signed offset, even during a glissando. Zero restores the unbent pitch. Both methods accept `'linear'` for a constant slope in cents. |
+| `hzAt(seconds, voice)` | Return the instantaneous frequency including bend, or zero when inactive. Each update replaces the previous ramp on that axis. |
+| `release(voice)`, `reset()` | Clear one slot or all slots and their bends. Invalid indices, non-finite values and negative durations throw `RangeError`. |
+
+`new MpeZone(options?)` reads a fixed zone, with one current note per
+member. Channels start at zero. The `zone` defaults to `'lower'` with
+`master` 0. The `'upper'` zone has `master` 15. The adjacent `members`
+count defaults to 15 and must be 1–15. The `bendRange` and
+`masterBendRange` are positive semitone ranges up to 96, defaulting to
+48 and 2. The wheel displacement is the signed 14-bit value divided by
+8192. `glideSeconds` smooths ongoing bends and defaults to zero.
+Pass a `tuning` and `baseMidi` to move the scale or change the key at its
+root. Defaults are twelve equal divisions, A4 at 440 Hz and MIDI key 69.
+
+Call `receive(bytes, seconds)` once per complete MIDI message. It returns
+false for malformed or unsupported messages, stale note-offs and channels
+outside the zone. Note-on replaces that channel's note. Note-off or a
+zero-velocity note-on releases it. A member's wheel works before and
+during a note. The manager's wheel bends all members. The receiver
+accepts channel pressure, matching key pressure, CC74, whole-semitone
+bend sensitivity via RPN 0, manager sustain and CC120, CC121 and CC123.
+
+`voice(channel)` returns a live `MpeVoice` view with `channel`, `active`,
+`sustained`, `occurrence`, `midi`, `bendCents` and normalized `velocity`,
+`releaseVelocity`, `pressure` and `timbre`. `hzAt(seconds, channel)` returns
+the current member frequency including both bends, or zero for a silent
+channel. A channel outside the zone throws `RangeError`. Call `reset()`
+when disconnecting a device or replacing the input to silence every member
+and restore the configured ranges.
+
 ### Note sources and sinks
 
 `new MidiNoteSource(input, {id?, channel?})` turns a Web MIDI input's note-on and

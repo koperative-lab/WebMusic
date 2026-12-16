@@ -41,7 +41,7 @@ are complete. Those require source review. Browser renderers belong to
 
 `@webmusic/audio/play/headless` is everything that makes or captures sound
 without drawing any of it: the transports, the two engines beneath them, the
-recorder and the effect builders.
+recorder, sample voices and effect builders.
 
 No DOM, no styles. Import from `@webmusic/audio/play/headless`; the elements
 that wrap these objects are under
@@ -57,6 +57,7 @@ that produce a clip in the first place are on
 | `AudioMixer` · `createAudioMixer` | class · factory | [AudioMixer](/audio/headless/play/audio-mixer/) |
 | `AudioRecorder` · `createAudioRecorder` | class · factory | [AudioRecorder](/audio/headless/play/audio-recorder/) |
 | `BufferEngine` · `MediaEngine` | classes | [Engines](/audio/headless/play/engines/) |
+| `AdditiveVoice` · `StringVoice` | classes | [Sample voices](/audio/headless/play/engines/#sample-voices) |
 | `SharedBuffers` · `sharedBuffersFor` · `clipOfBuffer` · `BufferModule` · `BufferPlayer` · `BufferRecorder` · `MicrophoneInput` · `createBufferPlugins` | class · lookup · helper · classes · project plugins | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
 | `playBufferRegion` | function | [Buffer regions](/audio/api/play/#buffer-regions): a region of a recording at a clock time, for an arrangement |
 | `parameterGroupsOf` · `watchParameterGroups` | functions | [Parameter groups](/audio/api/play/#parameter-groups): the parameters of a module and of each of its inserts, as `<audio-panel>` shows them |
@@ -72,6 +73,7 @@ that produce a clip in the first place are on
 | `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | [AudioMixer](/audio/headless/play/audio-mixer/) |
 | `AudioRecorderOptions`, `AudioRecorderEvents` | [AudioRecorder](/audio/headless/play/audio-recorder/) |
 | `PlaybackEngine`, `BufferEngineOptions`, `MediaEngineOptions`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | [Engines and metering](/audio/headless/play/engines/) |
+| `AdditiveVoiceOptions`, `StringVoiceOptions` | [Sample voices](/audio/headless/play/engines/#sample-voices) |
 | `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | [Effect](/audio/headless/play/effects/) |
 
 The source barrel is `packages/audio/src/play/headless/index.ts`. Stateful

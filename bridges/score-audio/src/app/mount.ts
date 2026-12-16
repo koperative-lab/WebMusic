@@ -600,19 +600,30 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   for (const id of pressable) {
     const element = elements.get(id);
     const node = nodes.find(item => item.id === id);
-    if (!element || !node || node.type === 'component') continue;
+    if (!element || !node) continue;
     element.setAttribute('role', 'button');
     element.tabIndex = 0;
     element.setAttribute('aria-label', nodeLabel(node));
     // The pointers and the key that went down on the node and have not come up: each press has its release.
     const pointers = new Set<number>();
     let keyHeld = false;
-    const down = (event: PointerEvent) => { if (event.button === 0) { pointers.add(event.pointerId); press(id, gestureTime(event)); } };
-    const up = (event: PointerEvent) => { if (event.button === 0) { pointers.delete(event.pointerId); release(id, gestureTime(event)); } };
+    // Leave a component's own controls (including ones in a shadow tree) in charge.
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || event.defaultPrevented) return;
+      for (const target of event.composedPath()) {
+        if (target === element) break;
+        if (!(target instanceof Element)) continue;
+        if (isEditable(target) || target.matches('button, a[href]') ||
+          ['button', 'slider', 'switch', 'checkbox', 'combobox', 'spinbutton', 'textbox'].includes(target.getAttribute('role') ?? '')) return;
+      }
+      pointers.add(event.pointerId);
+      press(id, gestureTime(event));
+    };
+    const up = (event: PointerEvent) => { if (event.button === 0 && pointers.delete(event.pointerId)) release(id, gestureTime(event)); };
     // A pointer let go off the node, or taken by the browser for a scroll, releases what it pressed.
     const away = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(id, gestureTime(event)); };
-    const keyDown = (event: KeyboardEvent) => { if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) { event.preventDefault(); keyHeld = true; press(id, gestureTime(event)); } };
-    const keyUp = (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); keyHeld = false; release(id, gestureTime(event)); } };
+    const keyDown = (event: KeyboardEvent) => { if (event.composedPath()[0] === element && (event.key === 'Enter' || event.key === ' ') && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); keyHeld = true; press(id, gestureTime(event)); } };
+    const keyUp = (event: KeyboardEvent) => { if (keyHeld && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); keyHeld = false; release(id, gestureTime(event)); } };
     // A node that loses the focus with its key down hears no key come up.
     const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, gestureTime(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
@@ -629,7 +640,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   if (keyed.length) {
     const onKey = (event: KeyboardEvent) => {
       // A key held with Command, Control or Alt is the browser's or the system's shortcut, not the page's.
-      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target) || (event.target instanceof HTMLElement && event.target.closest('[role="button"]'))) return;
+      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
+      if ((event.key === ' ' || event.key === 'Enter') && event.target instanceof Element && event.target.closest('button, [role="button"]')) return;
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();

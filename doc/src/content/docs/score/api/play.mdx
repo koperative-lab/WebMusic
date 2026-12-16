@@ -331,6 +331,32 @@ timings, and derived timing beyond the supported measure range throw
 options and produce one empty measure. The conversion owns no recording device,
 player or clock.
 
+## Tuning and polyphonic glissandi
+
+The functions below belong to `@webmusic/score/play`. They run without a
+device or clock. A renderer and a synthesizer can sample the same score at
+different rates, even across a seek.
+
+| Export | Contract |
+| --- | --- |
+| `pitchRatio(value)`, `PitchRatio` | A positive multiplier as a number, a positive integer string or fraction, a numerator/denominator pair, or a Score `Rational`. Fraction terms must be positive safe integers. The result is a number. |
+| `hzToCents(hz, baseHz?)`, `centsToHz(cents, baseHz?)` | Convert between Hz and signed cents relative to a reference of 440 Hz by default. Frequencies must be finite and positive. |
+| `createTuning(options)`, `TuningOptions`, `PitchTuning` | Set `baseHz` at degree zero. Supply `steps` as a positive whole count for equal divisions or an ascending array of frequency ratios starting at unison and below the `period` ratio. The period defaults to 2. The resulting tuning exposes `baseHz`, `period`, `divisions` and `hzAt(degree, bendCents = 0)` for positive, zero and negative integer degrees. |
+| `compileRatioSequence(options)`, `RatioSequenceOptions`, `RatioSequence`, `GlideCurve` | Supply `baseHz`, `chords` as rows of ratios, one entry per voice, and `transitions` as the start seconds of the glides between rows. Each row keeps the same voice order. `glideSeconds` may be one duration or an array matching the transitions. Zero, the default, switches instantly. The `curve` moves in cents with either smooth easing (`'smooth'`, default) or a constant slope (`'linear'`). |
+
+Compile once before processing audio. The result exposes `voices`, `length`
+(chord count) and `baseHz`. `stepAt(seconds)` returns a zero-based row index
+plus eased progress to the next row and holds the endpoints outside the piece.
+Read one step across voices with `ratioAtStep(step, voice)` or
+`hzAtStep(step, voice, bendCents = 0)`. For a single voice, use
+`hzAt(seconds, voice, bendCents = 0)`. Reads keep no mutable cursor and
+allocate no buffers. Voice indices start at zero.
+
+Malformed ratio spellings throw `TypeError`. Invalid ranges, missing voices,
+non-increasing or negative transition times and overlapping glides throw
+`RangeError`. For live note changes, see
+[PitchVoices and MPE](/score/headless/play/score-player/#live-pitch-and-mpe).
+
 ## Note-input mappings
 
 `qwertyMidi(code, baseC)` returns the mapped MIDI number or `null` for an

@@ -32,6 +32,11 @@ export {
   type EqResponsePoint,
 } from '../core';
 export {MIDI_CLOCK_PPQ, midiBytes, sendSysex, type MidiOutputLike} from '../core';
+export {
+  pitchRatio, centsToHz, hzToCents, createTuning, compileRatioSequence,
+  type PitchRatio, type TuningOptions, type PitchTuning, type GlideCurve,
+  type RatioSequenceOptions, type RatioSequence,
+} from '../core/tuning';
 export {chooseZone, playbackRateFor} from '../core';
 export {
   recordedNotesToScore,

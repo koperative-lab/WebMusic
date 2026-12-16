@@ -10,6 +10,7 @@
 // its parameter handles; the canvas is lent by whoever shows it, until the
 // release `attach` returned is called.
 
+import {createFigureGeometry} from './figures';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {ModuleCapabilities} from '../module/capability';
 import {MODULE_CONTROL, type DrawingSurface, type ModuleControl} from '../module/module-control';
@@ -31,6 +32,7 @@ for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'impo
 const format = value => { if (typeof value === 'string') return value; try { return JSON.stringify(value); } catch { return String(value); } };
 const post = (...values) => postMessage({type: 'post', text: values.map(format).join(' ')});
 const outlet = (index, ...values) => postMessage({type: 'outlet', index, values: JSON.parse(JSON.stringify(values))});
+self.figures = (${createFigureGeometry.toString()})();
 self.post = post;
 self.outlet = outlet;
 self.params = Object.freeze({});

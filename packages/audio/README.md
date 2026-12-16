@@ -92,14 +92,14 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/io/worker-protocol` | The decode-worker wire types, engine-free. |
 | `@webmusic/audio/io/worker` | The self-registering decode Worker runtime. |
 | `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
-| `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects and playback engines — code-only. |
+| `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects, playback engines and sample synthesis with `AdditiveVoice` and `StringVoice`. |
 | `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
 | `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
 | `@webmusic/audio/view/headless` | `createAudioView`, the view models, the timeline, `createLiveAudioView` and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
 | `@webmusic/audio/view/render` | Imperative browser visualizers. |
 | `@webmusic/audio/view/element` | `<audio-view>`, `<audio-live>` and `<audio-clip>`. |
-| `@webmusic/audio/analyze` | One-shot MIR analysis: key, tempo, pitch, loudness, onsets, spectrogram, summaries; the estimates that read a mix: drum hits, downbeats, notes, chroma and chords, the stereo field, sections; and the meter's arithmetic. |
+| `@webmusic/audio/analyze` | One-shot MIR analysis of key, tempo, pitch, loudness, onsets, spectrogram, summaries, drum hits, downbeats, notes, chroma and chords, the stereo field and sections. Includes meter arithmetic and pitch, glide and harmonic checks with `verifyPitchCurve`. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions, live trackers and the analysis worker client; `AudioMeterController` and the `AudioMeterDisplay` reductions behind the eight meter displays. |
 | `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |

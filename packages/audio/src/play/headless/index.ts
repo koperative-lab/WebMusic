@@ -114,3 +114,4 @@ export {
 } from './buffers';
 export {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from './parameter-groups';
 export {playBufferRegion, type BufferRegionPlay} from './regions';
+export {AdditiveVoice, StringVoice, type AdditiveVoiceOptions, type StringVoiceOptions} from './voices';

@@ -330,6 +330,24 @@ Missing `OffscreenCanvas` support and Worker failures appear in the control's
 `drawing.dispose()` terminates the Worker and releases its ports, note
 connections and parameter handles.
 
+### Drawing geometry
+
+A drawing can call `figures` in its Worker. In ordinary JavaScript, import
+`createFigureGeometry` from `@webmusic/kernel/message` and call it once
+for the same frozen helpers. Coordinates have no units. The caller owns
+the canvas, scales, time source and arrays.
+
+| Method | Result |
+| --- | --- |
+| `plot(segments, point, emit)` | Calls `point(u)` from 0 through 1, inclusive. Returns no data. Each finite pair reaches `emit(x, y, move)`. The first point and any point after a gap start a path. Give 1–65536 integer segments. |
+| `lissajous(u, x, y, phaseX?, phaseY?)` | Sine pair in −1…1. Frequencies are cycles per unit, phases radians, default 0. |
+| `standing(x, weights)` | Displacement at 0…1 for signed mode weights in order from the fundamental. Both endpoints are fixed. |
+| `plate(x, y, n, m, phase?)` | Signed rectangular mode difference. Zero marks a nodal line. |
+| `relax(point, n, m, phase?, scale?, amount?)` | Moves a mutable unit-square pair towards a nodal line. Height divided by width defaults to 1 and must be positive. Step amount defaults to 0.5. |
+| `lattice(n, d, axes?)` | Projects the factor exponents of positive safe integers n/d. Each axis holds a base and its horizontal and vertical offsets. Defaults project 3, 5, 7, 11 and 13, ignoring powers of 2. |
+
+Invalid segment counts, lattice inputs and plate scale throw `RangeError`.
+
 ## Message modules in a project
 
 `createMessagePlugins(environment?)` returns the restore registration of every
@@ -375,6 +393,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `ControlRamp` | class | A control signal that ramps through targets, then sends a bang. |
 | `ControlSource` | class | A control signal that jumps to each number it receives, on that message's sample. |
 | `Counter` | class | Counts up by one for each bang and reports when it wraps. |
+| `createFigureGeometry` | function | The numeric curve, standing wave, plate and factor projection helpers available to drawings. |
 | `createMessagePlugins` | function | Project plugins for every message module: the functions, timers and counters, values with a control, control sources, the script module and the device, network and Session sources. |
 | `Curve` | class | A curve of up to 64 points. |
 | `DEFAULT_DRAWING` | constant | The code a new `Drawing` starts with: a disc that shrinks over each beat of the Session. |
