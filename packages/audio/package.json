@@ -270,8 +270,7 @@
     "prepack": "node ../../scripts/package-artifacts.mjs"
   },
   "dependencies": {
-    "meyda": "^5.6.3",
-    "pitchy": "^4.1.0"
+    "meyda": "^5.6.3"
   },
   "peerDependencies": {
     "@magenta/music": ">=1",

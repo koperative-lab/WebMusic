@@ -11,7 +11,7 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. Kernel supplies the FFT and windows for native tempo analysis and the FFT for spectrograms. The other default engines include `pitchy` for pitch and `meyda` for frame features. Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
+The root model and this capability ship in that one package. Kernel provides the FFT and windows for native tempo and pitch analysis and the FFT for spectrograms. Frame features use `meyda`. Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
 
 ```txt
 essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
@@ -52,7 +52,7 @@ positions without a dedicated Analyze Element, convert a Headless session's
 
 ---
 
-Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
+Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `detectPitch`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
 
 ```ts
 import {loadClipFromUrl} from '@webmusic/audio/play';
@@ -246,25 +246,57 @@ calling thread. Use [a Worker](#analysis-in-a-worker) for long recordings.
 
 ## Pitch
 
-`trackPitch` does per-frame monophonic fundamental-frequency tracking over a single channel, returning a Promise. The default engine is `pitchy` (McLeod Pitch Method, pure TS); `'pitchfinder'` and `'aubio'` are optional peers with graceful fallback. Frames below the clarity threshold report a frequency of `0`.
+Use `detectPitch` to measure a single frame synchronously. Its `PitchDetection`
+result gives the fundamental `frequency` in Hz and a `clarity` score from 0 to 1.
+Use `trackPitch` to follow one voice or instrument across a channel. Both
+expect monophonic audio. A chord can yield an ambiguous common period.
 
 ```ts
-import {trackPitch} from '@webmusic/audio/analyze';
+import {detectPitch, trackPitch} from '@webmusic/audio/analyze';
 
-const {times, frequencies, confidences} = await trackPitch(mono, clip.sampleRate, {
-  clarityThreshold: 0.6,
-});
-// frequencies[f] is 0 for unvoiced / sub-threshold frames.
+const options = {minFrequency: 60, maxFrequency: 1500, clarityThreshold: 0.6};
+const {frequency, clarity} = detectPitch(mono.subarray(0, 2048), clip.sampleRate, options);
+const {times, frequencies, confidences} = await trackPitch(mono, clip.sampleRate, options);
 ```
+
+The native TypeScript detector removes DC and uses Kernel FFT autocorrelation
+to compare overlapping samples at each lag. It interpolates the peaks of the
+normalized square difference function. Tracking reuses the same buffers
+between frames and uses the previous accepted pitch to resolve ambiguous
+periods. Silence and rejected frames clear that history. Individual
+`detectPitch` calls are independent.
+
+Both functions accept `PitchDetectionOptions`. A frame with no reliable
+pitch, a frequency outside the requested range or a score below the threshold
+returns **0 Hz**. The measured clarity is retained. It measures periodicity,
+so even a high score can accompany an octave error.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `engine` | `'pitchy'` | One of `PitchEngine`: `'pitchy'`, `'pitchfinder'`, `'aubio'`. |
-| `frameSize` | `2048` | Analysis window length in samples. |
-| `hopSize` | `frameSize / 4` | Samples between frames. |
-| `clarityThreshold` | `0.6` | Discard detections below this clarity (`0..1`). |
+| `minFrequency`, `maxFrequency` | No extra limits | Inclusive bounds in Hz, applied after choosing the period. Supply either or both. Values must be positive, finite and ordered. |
+| `clarityThreshold` | `0.6` | Minimum accepted clarity, from 0 to 1. Lower values can retain fast slides and vibrato at the cost of more false detections in noise. |
 
-The [`PitchTrackResult`](#shared-result-types) carries `times`, `frequencies`, and `confidences`, all `Float32Array`s of one value per frame.
+`trackPitch` returns a Promise of [`PitchTrackResult`](#shared-result-types).
+Its three `Float32Array` fields contain nominal frame centres in seconds,
+frequencies in Hz and clarity scores. Its `PitchOptions` extend the options above.
+
+| Additional option | Default | Description |
+| --- | --- | --- |
+| `engine` | `'native'` | The legacy `'pitchy'` selector runs the native detector. The optional `'pitchfinder'` and `'aubio'` engines warn and fall back to native analysis if loading or setup fails. |
+| `frameSize` | `2048` | Integer samples per frame, from 2 to 32768. |
+| `hopSize` | `max(1, floor(frameSize / 4))` | Positive safe integer samples between frame starts. |
+
+Allow at least two cycles in a native frame. At 48 kHz, use 4096 samples
+to include a 30 Hz bass fundamental. A shorter frame follows rapid changes
+more closely. Tracking uses complete windows, with one nominal frame for
+input shorter than a window. Native detection uses only the available samples
+and reports zero for fewer than eight samples, silence or non-finite PCM.
+
+Pass a `Float32Array` and a positive finite sample rate in Hz. Invalid PCM
+types raise `TypeError`. Invalid numeric settings or a single frame longer
+than 32768 samples raise `RangeError`. The async API rejects on these errors.
+Use the [analysis Worker](#analysis-in-a-worker) for long clips and the
+[realtime analyzer](/audio/headless/analyze/realtime-analyzer/) for live input.
 
 ## Frame features
 
@@ -399,7 +431,9 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `computeChromagram(channels, sampleRate, opts?)` | Key | The 12-bin pitch-class chromagram (`Float64Array`). |
 | `keyFromChroma(chroma)` | Key | Rank the 24 key profiles against a chroma histogram. |
 | `detectTempo(input, sampleRate, opts?)` | Tempo | [Native tempo, beat and bar estimates](#tempo) in a `BeatGrid`, with optional engines. |
-| `trackPitch(channel, sampleRate, opts?)` | Pitch | Async per-frame monophonic f0 track (default `pitchy`). |
+| `detectPitch(frame, sampleRate, opts?)` | Pitch | Synchronous [single-frame estimate](#pitch) of fundamental frequency and clarity. |
+| `trackPitch(channel, sampleRate, opts?)` | Pitch | Async monophonic pitch track with frame times and clarity scores. |
+| `PitchDetection`, `PitchDetectionOptions` | Type | Single-frame result and shared frequency limits and clarity threshold. |
 | `extractFeatures(channel, sampleRate, names?, opts?)` | Features | Per-frame Meyda features (scalar + vector). |
 | `DEFAULT_FEATURES` | Features | The default Meyda feature set. |
 | `summarizeClip(clip)` | Summary | Duration, sample rate, channels, tags, and integrated LUFS. |

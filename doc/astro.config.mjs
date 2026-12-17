@@ -191,7 +191,6 @@ export default defineConfig({
         'fflate',
         '@tonaljs/abc-notation',
         'spessasynth_core',
-        'fft.js',
         'meyda',
       ],
     },

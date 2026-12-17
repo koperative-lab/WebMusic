@@ -133,7 +133,7 @@ fields into public API.
 | `peaks` | option | algorithm default | ComputePeaksOptions, including baseSamplesPerPeak. |
 | `tempo` | option | algorithm default | [TempoOptions](/audio/api/analyze/#tempo) for initial analysis and each whole-signal recomputation after edits. |
 | `onsets` | option | algorithm default | OnsetOptions for full analysis; incremental onset recomputation uses its own window configuration. |
-| `pitch` | option | algorithm default | PitchOptions passed to tracking. |
+| `pitch` | option | algorithm default | [PitchOptions](/audio/api/analyze/#pitch) applied to the first channel on initial analysis and each recomputation after edits. |
 | `features` | option | algorithm default | ExtractFeaturesOptions plus optional names; forwarded to feature extraction. |
 
 **Commands and state**

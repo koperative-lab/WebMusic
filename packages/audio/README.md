@@ -113,6 +113,18 @@ A zero-confidence grid supplies fallback timing only. The
 [tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
 covers search limits, grouping and offline execution.
 
+## Native pitch detection
+
+Use `detectPitch(frame, sampleRate)` from `@webmusic/audio/analyze` for a
+synchronous frequency in Hz and a clarity score. For a monophonic channel,
+`await trackPitch(channel, sampleRate)` follows the fundamental over time.
+Both use Kernel FFT autocorrelation. Zero Hz means the estimate was rejected
+or the frame was unvoiced. The legacy `'pitchy'` engine name selects native
+tracking. The [pitch reference](../../doc/src/content/docs/audio/api/analyze.mdx#pitch)
+covers window sizes, frequency bounds, clarity and optional engines.
+For live input, pass `pitch: true` and optional `pitchOptions` to
+`createRealtimeAnalyzer` from `@webmusic/audio/analyze/headless`.
+
 ## Offline time stretching
 
 `timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`

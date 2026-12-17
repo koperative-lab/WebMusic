@@ -26,6 +26,7 @@ export {
 } from "../core";
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from "../core";
 export {detectTempo, type TempoEngine, type TempoOptions} from "../core";
+export {detectPitch, type PitchDetection, type PitchDetectionOptions} from "../core";
 export {trackPitch, type PitchEngine, type PitchOptions} from "../core";
 export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from "../core";
 export {summarizeClip, type ClipSummary} from "../core";

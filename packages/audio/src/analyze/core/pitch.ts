@@ -1,26 +1,18 @@
-// ============================================================================
-// trackPitch — per-frame monophonic fundamental-frequency tracking.
-//
-// Default engine: `pitchy` (McLeod Pitch Method, pure TS). The signal is cut
-// into overlapping windows; each window yields one (frequency, clarity) pair.
-// Optional engines ('pitchfinder' / 'aubio') dynamically import their peer,
-// guarded so the build/typecheck pass without them (graceful fallback to the
-// default engine on a missing peer).
-// ============================================================================
-
-import {PitchDetector} from 'pitchy';
+import {
+  acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
+} from './fundamental';
 import type {PitchTrackResult} from './types';
 
-export type PitchEngine = 'pitchy' | 'pitchfinder' | 'aubio';
+/** The former 'pitchy' selector remains a source-compatible alias for native. */
+export type PitchEngine = 'native' | 'pitchy' | 'pitchfinder' | 'aubio';
 
-export interface PitchOptions {
+export interface PitchOptions extends PitchDetectionOptions {
+  /** Native Kernel FFT analysis by default. */
   engine?: PitchEngine;
-  /** Analysis window length in samples (power of two). Default 2048. */
+  /** Analysis window length in samples, from 2 to 32768. Default 2048. */
   frameSize?: number;
-  /** Samples between successive frames. Default `frameSize / 4`. */
+  /** Samples between successive frames. Default floor(frameSize / 4), at least 1. */
   hopSize?: number;
-  /** Discard detections below this clarity (0..1). Default 0.6. */
-  clarityThreshold?: number;
 }
 
 /**
@@ -37,50 +29,36 @@ export async function trackPitch(
   sampleRate: number,
   options: PitchOptions = {},
 ): Promise<PitchTrackResult> {
-  const engine = options.engine ?? 'pitchy';
-  const frameSize = Math.max(2, Math.floor(options.frameSize ?? 2048));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? frameSize / 4));
-  const clarityThreshold = options.clarityThreshold ?? 0.6;
-
-  const frameCount =
-    channel.length >= frameSize ? 1 + Math.floor((channel.length - frameSize) / hopSize) : 1;
+  validatePitchInput(channel, sampleRate);
+  const {engine = 'native', frameSize = 2048, hopSize = Math.max(1, Math.floor(frameSize / 4))} = options;
+  validatePitchOptions(frameSize, options);
+  if (!Number.isSafeInteger(hopSize) || hopSize < 1) {
+    throw new RangeError('Pitch hopSize must be a positive integer.');
+  }
+  const perFrame = engine === 'pitchfinder' || engine === 'aubio'
+    ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
+  const tracker = perFrame ? null : new FundamentalTracker(frameSize, options);
+  const frame = perFrame ? new Float32Array(frameSize) : null;
+  const frameCount = Math.max(1, 1 + Math.floor((channel.length - frameSize) / hopSize));
   const times = new Float32Array(frameCount);
   const frequencies = new Float32Array(frameCount);
   const confidences = new Float32Array(frameCount);
 
-  // Optional engines fall back to pitchy if their peer is not installed.
-  let perFrame: ((frame: Float32Array) => [number, number]) | null = null;
-  if (engine !== 'pitchy') {
-    perFrame = await tryAdvancedEngine(engine, sampleRate, frameSize);
-  }
-
-  const detector = perFrame ? null : PitchDetector.forFloat32Array(frameSize);
-  const frame = new Float32Array(frameSize);
-
   for (let f = 0; f < frameCount; f++) {
     const start = f * hopSize;
-    for (let i = 0; i < frameSize; i++) {
-      const idx = start + i;
-      frame[i] = idx < channel.length ? channel[idx] : 0;
-    }
     times[f] = (start + frameSize / 2) / sampleRate;
-
-    let pitch = 0;
-    let clarity = 0;
-    if (perFrame) {
-      [pitch, clarity] = perFrame(frame);
-    } else if (detector) {
-      [pitch, clarity] = detector.findPitch(frame, sampleRate);
-    }
-    if (clarity >= clarityThreshold && pitch > 0) {
-      frequencies[f] = pitch;
+    if (tracker) {
+      const {frequency, clarity} = tracker.detect(channel, sampleRate, start);
+      frequencies[f] = frequency;
       confidences[f] = clarity;
-    } else {
-      frequencies[f] = 0;
+    } else if (perFrame && frame) {
+      for (let i = 0; i < frameSize; i++) frame[i] = channel[start + i] ?? 0;
+      const [hz, confidence] = perFrame(frame);
+      const clarity = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+      frequencies[f] = acceptedPitch(hz, clarity, options);
       confidences[f] = clarity;
     }
   }
-
   return {times, frequencies, confidences};
 }
 
@@ -114,7 +92,7 @@ async function tryAdvancedEngine(
       };
     }
   } catch (error) {
-    console.warn(`[WebAudio] pitch engine "${engine}" unavailable, falling back to pitchy`, error);
+    console.warn(`[WebAudio] pitch engine "${engine}" unavailable, falling back to native pitch detection`, error);
   }
   return null;
 }

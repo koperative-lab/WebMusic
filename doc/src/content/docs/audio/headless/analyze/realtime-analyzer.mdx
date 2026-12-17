@@ -52,8 +52,10 @@ conditional, and a UI has to handle their absence rather than treat it as an
 error:
 
 - `pitch` and `clarity` need `pitch: true`. They are measured from the first
-  frame with the package's own `pitchy` dependency; a frame without them comes
-  from an analyzer made without the option, not from a silent signal.
+  frame by the [native detector](/audio/api/analyze/#pitch). The analyser's
+  `fftSize` sets the frame length in samples. Set it large enough for at least
+  two cycles of the lowest expected frequency. Stopping or changing the frame
+  length or sample rate clears pitch history.
 - `frequencyData` is present only with `includeSpectrum: true`, since copying
   the byte spectrum every interval is a real cost when nothing draws it.
 - `timeDomainData` is present only with `includeTimeDomain: true`. It is a fresh
@@ -128,7 +130,8 @@ fields into public API.
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `intervalMs` | option | `50` | Floored and lower-bounded at 1 ms for normal finite input. |
-| `pitch` | option | `false` | Attach `pitch` and `clarity` to every frame, measured with the package's pitchy dependency. |
+| `pitch` | option | `false` | Attach native `pitch` and `clarity` to every frame. |
+| `pitchOptions` | option | detector defaults | [PitchDetectionOptions](/audio/api/analyze/#pitch) with optional frequency bounds in Hz and `clarityThreshold` (default 0.6). With pitch enabled, invalid settings throw `RangeError` on start. |
 | `includeSpectrum` | option | `false` | Copy the raw byte frequency array into each frame. |
 | `includeTimeDomain` | option | `false` | Copy the float time-domain sample window into each frame. |
 | `fftSize` | option | unchanged | When supplied, assigns the borrowed analyser. No owned-analyser creation path exists. |
@@ -149,8 +152,8 @@ fields into public API.
 | `rms` | number | RMS of float time-domain samples; no explicit output clamp. |
 | `peak` | number | Maximum absolute float sample; no explicit output clamp. |
 | `centroid` | number | Byte-spectrum-weighted centroid in Hz; 0 for no spectral energy. |
-| `pitch` | optional number | Fundamental Hz, with `pitch: true`. |
-| `clarity` | optional number | Pitch detector confidence paired with pitch. |
+| `pitch` | optional number | Fundamental in Hz, zero for silence or a rejected estimate. |
+| `clarity` | optional number | Periodicity from 0 to 1, retained even when the frequency is rejected. |
 | `frequencyData` | optional Uint8Array | Owned copy of the byte spectrum when includeSpectrum is true. |
 | `timeDomainData` | optional Float32Array | Owned copy of the float sample window when includeTimeDomain is true. |
 
