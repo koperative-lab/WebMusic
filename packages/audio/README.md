@@ -132,6 +132,15 @@ It follows individual BeatGrid markers, accepts tempo changes during playback
 and provides a device-latency estimate for the playback cursor. Buffer
 playback still resamples when its rate changes.
 
+## Independent pitch shifting
+
+[`pitchShift(channels, sampleRate, {semitones: 7})`](../../doc/src/content/docs/audio/api/play.mdx#offline-pitch-shifting)
+from `@webmusic/audio/play` returns new PCM channels a fifth higher with the
+original frame count. For a decoded clip with `engine: 'stretch'`, pass
+`pitchSemitones` or call `player.setPitchSemitones(7)` during playback.
+The setting accepts fractional semitones from −24 to +24, defaults to zero
+and leaves tempo and loop timing intact. Formants move with the pitch.
+
 ## Optional engines stay optional
 
 Everything heavy is an optional peer, reached only when you use the feature:

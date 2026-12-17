@@ -113,3 +113,4 @@ export {renderAudioSequence, exportAudioSequenceWav, type AudioSequenceRenderOpt
 
 export {timeStretch, type TimeStretchOptions} from './time-stretch';
 export type {TimeStretchAlgorithm, TimeStretchPoint} from '../core/time-stretch';
+export {pitchShift, type PitchShiftOptions} from './pitch-shift';

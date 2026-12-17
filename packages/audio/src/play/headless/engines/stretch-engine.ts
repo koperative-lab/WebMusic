@@ -1,5 +1,6 @@
 import {prepareProcessor, processorName, ProcessorUnavailableError} from '@webmusic/kernel/processor';
 import type {AudioClip} from '../../../core';
+import {pitchRatio} from '../../core/pitch-resample';
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
 import {stretchSource} from '../../core/stretch-source';
 import {stretchDefinition, type StretchControl} from '../../core/stretch-worklet';
@@ -30,6 +31,12 @@ export function stretchRate(rate: number): number {
   return Math.min(4, Math.max(.25, rate));
 }
 
+export function stretchPitch(engine: string | undefined, semitones: number): number {
+  pitchRatio(semitones);
+  if (semitones !== 0 && engine !== 'stretch') throw new Error('Pitch shifting requires the stretch engine.');
+  return semitones;
+}
+
 export function tempoRate(clip: AudioClip | undefined, bpm: number): number {
   if (!clip?.beatGrid) throw new Error('Tempo sync requires a decoded clip with a BeatGrid.');
   const rate = bpm / clip.beatGrid.bpm;
@@ -43,6 +50,7 @@ export class StretchEngine implements PlaybackEngine {
   readonly timing: StretchClock;
   private anchor: StretchAnchor;
   private preservesPitch: boolean;
+  private pitchSemitones: number;
   private node?: AudioWorkletNode;
   private preparing?: Promise<void>;
   private releaseWait?: (error?: Error) => void;
@@ -52,10 +60,11 @@ export class StretchEngine implements PlaybackEngine {
   private ended?: () => void;
   private error?: (error: unknown) => void;
 
-  constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions) {
+  constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions & {pitchSemitones?: number}) {
     if (!clip.hasSamples || !clip.length) throw new TypeError('Stretch playback requires nonempty decoded PCM.');
     if (clip.numberOfChannels > 32) throw new RangeError('Stretch playback supports up to 32 channels.');
     this.preservesPitch = options.preservesPitch ?? true;
+    this.pitchSemitones = options.pitchSemitones ?? 0;
     this.anchor = {time: context.currentTime, position: 0, playing: false,
       rate: stretchRate(options.rate ?? 1), loop: loopFor(options.loop, clip.duration)};
     this.timing = new StretchClock(context, clip.duration, clip.beatGrid);
@@ -129,7 +138,12 @@ export class StretchEngine implements PlaybackEngine {
     const anchor = {...this.anchor, position: this.clock.positionAt(now), time, ...changes};
     this.timing.commit(anchor);
     this.anchor = anchor;
-    const control: StretchControl = {anchor, reset, revision: ++this.revision, preservesPitch: this.preservesPitch};
+    this.send(reset);
+  }
+
+  private send(reset: boolean) {
+    const control: StretchControl = {anchor: this.anchor, reset, revision: ++this.revision,
+      preservesPitch: this.preservesPitch, pitchSemitones: this.pitchSemitones};
     this.node?.port.postMessage(control);
   }
 
@@ -160,6 +174,11 @@ export class StretchEngine implements PlaybackEngine {
   }
 
   setRate(rate: number) { this.commit({rate: stretchRate(rate)}, false); }
+  setPitchSemitones(value: number) {
+    if (this.pitchSemitones === value) return;
+    this.pitchSemitones = value;
+    this.send(false);
+  }
   setPreservesPitch(value: boolean) {
     this.preservesPitch = value;
     this.commit({});

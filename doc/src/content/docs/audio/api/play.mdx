@@ -247,6 +247,40 @@ export function slowDown(clip: AudioClip) {
   and `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises
   a `RangeError`.
 
+## Offline pitch shifting
+
+`pitchShift(channels, sampleRate, options)` returns new planar
+`Float32Array` channels with exactly the input frame count. Play the result
+at the original sample rate in Hz to keep the original duration. The input
+is unchanged. The function runs synchronously without an audio context.
+
+```ts
+import type {AudioClip} from '@webmusic/audio';
+import {pitchShift} from '@webmusic/audio/play';
+
+export function transpose(clip: AudioClip, semitones: number) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before shifting its pitch.');
+  return pitchShift(channels, clip.sampleRate, {semitones});
+}
+```
+
+- `PitchShiftOptions.semitones` is required. Positive values raise pitch,
+  negative values lower it and zero gives an exact copy. Fractional values
+  are supported. Values outside −24 to +24 or nonfinite values throw a
+  `RangeError`. A single frame is copied at any valid setting.
+- The hybrid renderer stretches the audio by `2 ** (semitones / 12)`
+  before a windowed sinc filter resamples it to the original length.
+  The channels share the same timing and filter phases. `phaseLocking`
+  defaults to `true`. Formants move with the pitch. Large shifts can
+  change vocal timbre and soften attacks.
+- The [time stretch input checks and limits](#offline-time-stretching)
+  apply to the source and intermediate render separately. Budget up to
+  four times the source frame count for the intermediate at +24, in
+  addition to the original and result. Run long renders in a worker.
+  For changes during playback, use
+  [`setPitchSemitones`](/audio/headless/play/audio-clip-player/#live-time-stretching).
+
 ## Render an edited sequence
 
 `renderAudioSequence` and `exportAudioSequenceWav` turn an editable document's
@@ -352,6 +386,8 @@ client and protocol also have dedicated subpaths in the
 | `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode / encode (8/16/24/32-bit, float). |
 | `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
 | `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
+| `pitchShift` | Offline DSP | [Transpose PCM at its original length](#offline-pitch-shifting). |
+| `PitchShiftOptions` | Type | Semitones, phase locking and allocation limits. |
 | `clipToWav`, `clipToBlob`, `renderClipWithEffect` | Export | Clip → WAV bytes / Blob; offline-render through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `createDecoderWorker` | Worker | Decode off the main thread (with in-process fallback). |

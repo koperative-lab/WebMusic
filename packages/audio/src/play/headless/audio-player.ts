@@ -9,7 +9,7 @@ import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
 import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
-import {STRETCH_TIMING_CAPABILITIES, stretchRate, tempoRate} from './engines/stretch-engine';
+import {STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate} from './engines/stretch-engine';
 import {normalizeLoopOption} from './engines/buffer-engine';
 
 /** Borrowed group playback. Releasing a connection never stops or disposes it. */
@@ -128,7 +128,7 @@ export class AudioPlayer {
   private storedPreservesPitch: boolean;
 
   constructor(clip?: AudioClip, options: AudioPlayerOptions = {}) {
-    this.options = {...options};
+    this.options = {...options, pitchSemitones: stretchPitch(options.engine, options.pitchSemitones ?? 0)};
     for (const key of ['volume', 'pan', 'rate', 'loop', 'preservesPitch']) {
       if (Object.prototype.hasOwnProperty.call(options, key)) this.configured.add(key);
     }
@@ -482,6 +482,16 @@ export class AudioPlayer {
     // A borrowed group plays in the scope's context, whose clock the Session reads.
     if (this.borrowed?.adoptAudioContext && scope) this.borrowed.adoptAudioContext(scope.audio.prepare() as AudioContext);
     await (this.borrowed ?? this.ensureEngine())?.preload?.();
+  }
+  get pitchSemitones(): number { return this.options.pitchSemitones ?? 0; }
+  setPitchSemitones(semitones: number): void {
+    if (this.disposed) return;
+    if (this.borrowed || this.documentTarget || this.appliedDocument) {
+      throw new Error('Pitch shifting requires an owned stretch source.');
+    }
+    const value = stretchPitch(this.options.engine, semitones);
+    this.engine?.setPitchSemitones(value);
+    this.options.pitchSemitones = value;
   }
   /** Follow each decoded beat interval at the requested BPM. */
   setTempo(bpm: number): void {

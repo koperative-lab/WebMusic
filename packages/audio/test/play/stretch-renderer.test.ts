@@ -28,7 +28,148 @@ function pitch(samples: Float32Array, rate: number, from: number, to: number) {
   return rate * (crossings.length - 1) / (crossings[crossings.length - 1] - crossings[0]);
 }
 
+function largestStep(samples: Float32Array) {
+  return samples.subarray(1).reduce((max, x, i) => Math.max(max, Math.abs(x - samples[i])), 0);
+}
+
 describe('live stretch renderer', () => {
+  it('fits the shifted grain to a short clip without falling silent before its end', () => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(1234).fill(.25));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, pitchSemitones: 24, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(channel => new Float32Array(channel.length));
+    render(renderer, output, 0, output[0].length, [128]);
+    expect(output[0].every(x => x === .25)).toBe(true);
+  });
+
+  it('places transposed attacks on the transport clock and isolates adjacent packed residuals', () => {
+    const sr = 24000;
+    const pcm = source(sr, new Float32Array(sr));
+    pcm.hits = new Uint32Array([3000, 18000]);
+    const pair = new Float32Array(2 * pcm.width).fill(.5, 0, pcm.width).fill(-.5, pcm.width);
+    pcm.attacks = [pair, pair.map(x => -x)];
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1.5, playing: true, loop: null};
+    renderer.update({anchor, pitchSemitones: 12, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr / anchor.rate));
+    render(renderer, output, 0, output[0].length, [37, 128]);
+    for (const [index, hit] of pcm.hits.entries()) {
+      const start = hit / anchor.rate, end = start + pcm.width / 2;
+      expect(output[0][start - 1]).toBe(0);
+      expect(output[0].subarray(start, end).every(x => x === (index ? -.5 : .5))).toBe(true);
+      expect(output[0][end]).toBe(0);
+    }
+  });
+
+  it.each([[-24, .75, 44100], [-7.5, 1, 48000], [7, 1.25, 44100], [24, 1.5, 48000]])(
+    'shifts %f semitones at %f× from %i Hz while keeping the transport end and stereo phase',
+    (pitchSemitones, rate, inputRate) => {
+      const sr = 48000;
+      const pcm = source(inputRate, Float32Array.from({length: 2 * inputRate}, (_, i) =>
+        Math.sin(2 * Math.PI * 220 * i / inputRate)));
+      const renderer = new StretchRenderer(pcm, sr);
+      const anchor = {time: 0, position: 0, rate, playing: true, loop: null};
+      renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
+      const end = Math.ceil(2 * sr / rate);
+      const output = pcm.samples.map(() => new Float32Array(end));
+      render(renderer, output, 0, end, [17, 128, 512]);
+      expect(renderer.render([new Float32Array(1), new Float32Array(1)], end)).toBe(1);
+      const [left, right] = output;
+      expect(left.every((x, i) => Number.isFinite(x) && x === -right[i])).toBe(true);
+      const expected = 220 * 2 ** (pitchSemitones / 12);
+      expect(Math.abs(pitch(left, sr, .15, 1.1) - expected)).toBeLessThan(.4);
+    },
+  );
+
+  it('rejects frequencies above the shifted Nyquist limit without silencing the other channel', () => {
+    const sr = 24000;
+    const sine = (hz: number) => Float32Array.from({length: sr}, (_, i) => Math.sin(2 * Math.PI * hz * i / sr));
+    const pcm = source(sr, sine(400));
+    pcm.samples[1] = sine(8000);
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, pitchSemitones: 12, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr));
+    render(renderer, output, 0, sr, [128]);
+    // Without anti-aliasing the shifted 16 kHz tone folds back to 8 kHz.
+    const [left, right] = output.map(channel => channel.subarray(sr / 4, 3 * sr / 4));
+    expect(left.some(x => x > .5)).toBe(true);
+    expect(Math.sqrt(right.reduce((sum, x) => sum + x * x, 0) / right.length)).toBeLessThan(.01);
+  });
+
+  it('retunes a held note between grain boundaries without restarting its waveform', () => {
+    const sr = 48000;
+    const pcm = source(sr, Float32Array.from({length: 2 * sr}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr)));
+    const renderer = new StretchRenderer(pcm, sr);
+    const output = pcm.samples.map(() => new Float32Array(sr * 2));
+    const changes = [[0, 0], [20039, 12], [40717, -12], [62903, 3.5]];
+    for (const [index, [first, pitchSemitones]] of changes.entries()) {
+      const end = changes[index + 1]?.[0] ?? sr * 2;
+      const anchor = {time: first / sr, position: first / sr, rate: 1, playing: true, loop: null};
+      renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: index + 1, reset: !index});
+      render(renderer, output, first, end, [128]);
+      const measured = pitch(output[0], sr, first / sr + .08, end / sr - .08);
+      expect(Math.abs(measured - 220 * 2 ** (pitchSemitones / 12))).toBeLessThan(.4);
+    }
+    // The steepest slope of this unit sine at 440 Hz is 0.058 per frame.
+    expect(largestStep(output[0])).toBeLessThan(.1);
+  });
+
+  it('avoids a jump when an upward-shifted grain reaches a nonzero clip edge before the end', () => {
+    const sr = 48000;
+    // The source ends at a peak, so dropping a grain early is audible.
+    const pcm = source(sr, Float32Array.from({length: 2 * sr}, (_, i) => Math.sin(2 * Math.PI * 221.125 * i / sr)));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, pitchSemitones: 24, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr * 2));
+    render(renderer, output, 0, sr * 2, [128]);
+    // The transposed sine itself moves by at most 0.116 per frame.
+    const tail = output[0].subarray(-sr * .05);
+    expect(tail.some(x => x > .5)).toBe(true);
+    expect(largestStep(tail)).toBeLessThan(.18);
+  });
+
+  it('keeps a clean loop seam continuous after a fractional downward shift', () => {
+    const sr = 48000;
+    // The half-second loop contains exactly 110 cycles before shifting.
+    const pcm = source(sr, Float32Array.from({length: sr / 2}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr)));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: {start: 0, end: .5}};
+    renderer.update({anchor, pitchSemitones: -3.5, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr));
+    render(renderer, output, 0, sr, [128]);
+    const [left] = output;
+    expect(Math.abs(pitch(left, sr, .55, .95) - 220 * 2 ** (-3.5 / 12))).toBeLessThan(.4);
+    expect(largestStep(left)).toBeLessThan(.06);
+  });
+
+  it('repeats a transposed irregular BeatGrid on the original loop schedule', () => {
+    const sr = 24000, loop = {start: .125, end: .75};
+    const data = new Float32Array(sr).fill(-1);
+    for (let i = loop.start * sr; i < loop.end * sr; i++) {
+      data[i] = .5 * Math.cos(2 * Math.PI * 224 * (i / sr - loop.start));
+    }
+    const pcm = source(sr, data);
+    pcm.grid = {bpm: 120, beats: [loop.start, .5, loop.end]};
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: loop.start, rate: 1.25, playing: true, loop};
+    renderer.update({anchor, pitchSemitones: 12, preservesPitch: true, revision: 1, reset: true});
+    const pass = .8 * sr;
+    const output = pcm.samples.map(() => new Float32Array(3 * pass));
+    render(renderer, output, 0, 3 * pass, [129, 31, 128]);
+    const [left] = output;
+    expect(left.every(x => Math.abs(x) < .51)).toBe(true);
+    for (const start of [0, pass, 2 * pass]) {
+      const segment = left.subarray(start, start + pass);
+      expect(segment[0]).toBeCloseTo(.5, 2);
+      expect(Math.abs(pitch(segment, sr, .08, .32) - 448)).toBeLessThan(.4);
+      expect(Math.abs(pitch(segment, sr, .48, .72) - 448)).toBeLessThan(.4);
+    }
+  });
+
   it('keeps the preceding frames when a rate message arrives ahead of its anchor', () => {
     const sr = 24000;
     const pcm = source(sr, Float32Array.from({length: sr}, (_, i) => i / sr));

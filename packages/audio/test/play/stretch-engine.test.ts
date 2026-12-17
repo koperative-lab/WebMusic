@@ -12,6 +12,22 @@ function source() {
   return createAudioClip({channelData: [data], sampleRate: sr, beatGrid: grid});
 }
 
+function tone(beatGrid?: BeatGrid) {
+  const data = Float32Array.from({length: 2 * sr}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr));
+  return createAudioClip({channelData: [data], sampleRate: sr, beatGrid});
+}
+
+// Count rising crossings over 200 ms. Both endpoints are well clear of
+// any scheduled onset or transition. Allow one partial cycle at the edges.
+function expectTone(samples: Float32Array, frequency: number) {
+  const first = samples.length - .25 * sr;
+  let cycles = 0;
+  for (let i = first; i < first + .2 * sr; i++) {
+    if (samples[i - 1] < 0 && samples[i] >= 0) cycles++;
+  }
+  expect(Math.abs(cycles - frequency * .2)).toBeLessThanOrEqual(1);
+}
+
 // Load the same self-contained module the browser receives. Exercise both
 // ends of the message port, transferred PCM, and absolute worklet frames.
 function context() {
@@ -23,7 +39,7 @@ function context() {
   const scope = {
     sampleRate: sr, currentFrame: 0,
     registerProcessor: (name: string, ctor: new () => Processor) => {
-      expect(name).toBe('webmusic.audio.stretch@1');
+      expect(name).toBe('webmusic.audio.stretch@2');
       registered = ctor;
     },
     AudioWorkletProcessor: class {port = nodes[nodes.length - 1].remote;},
@@ -68,6 +84,93 @@ function context() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('decoded worklet playback', () => {
+  it('tunes a scheduled clip and retunes it on one node without moving the beat or end times', async () => {
+    const {ctx, nodes} = context();
+    const clip = tone(new BeatGrid({bpm: 120, beats: [0, .375, 1, 1.375, 2]}));
+    const player = new AudioPlayer(clip, {audioContext: ctx, engine: 'stretch', pitchSemitones: 12});
+    try {
+      player.setTempo(150);
+      await player.play(.1);
+      expect(player.pitchSemitones).toBe(12);
+      const first = nodes[0].render(0, .5 * sr);
+      expect(first.subarray(0, .1 * sr).every(x => x === 0)).toBe(true);
+      expectTone(first, 440);
+      expect(player.seconds).toBeCloseTo(.375);
+      const audible = player.audibleSeconds;
+      player.setPitchSemitones(-12);
+      expect(player.pitchSemitones).toBe(-12);
+      expect(player.audibleSeconds).toBeCloseTo(audible);
+      expect(player.tempoClock?.timeAtBeat(2)).toBeCloseTo(.9);
+      expectTone(nodes[0].render(.5 * sr, .4 * sr), 110);
+      expect(player.seconds).toBeCloseTo(1);
+      nodes[0].render(.9 * sr, .8 * sr);
+      expect(player.playing).toBe(true);
+      nodes[0].render(1.7 * sr, 1);
+      expect(player.playing).toBe(false);
+      expect(player.seconds).toBe(2);
+      expect(nodes).toHaveLength(1);
+    } finally { player.dispose(); }
+  });
+
+  it('temporarily bypasses transposition for direct resampling and restores the stored shift', async () => {
+    const {ctx, nodes} = context();
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch', rate: 1.5});
+    try {
+      expect(player.pitchSemitones).toBe(0);
+      player.setPitchSemitones(12);
+      await player.play();
+      expectTone(nodes[0].render(0, .4 * sr), 440);
+      player.setPreservesPitch(false);
+      expect(player.pitchSemitones).toBe(12);
+      expectTone(nodes[0].render(.4 * sr, .4 * sr), 330);
+      player.setPreservesPitch(true);
+      expectTone(nodes[0].render(.8 * sr, .4 * sr), 440);
+      expect(player.seconds).toBeCloseTo(1.8);
+      expect(nodes).toHaveLength(1);
+    } finally { player.dispose(); }
+  });
+
+  it('retains pitch for the next owned clip and leaves a borrowed transport alone', async () => {
+    const {ctx, nodes} = context();
+    const options = {audioContext: ctx, engine: 'stretch' as const};
+    const player = new AudioPlayer(tone(), options);
+    const borrowed = new AudioClipPlayer(tone(), {...options, pitchSemitones: -12});
+    try {
+      await player.preload();
+      player.setPitchSemitones(12);
+      player.setTransport(borrowed);
+      expect(() => player.setPitchSemitones(7)).toThrow(/owned/i);
+      expect(borrowed.pitchSemitones).toBe(-12);
+      player.setClip(tone());
+      expect(player.pitchSemitones).toBe(12);
+      await player.play();
+      expect(nodes).toHaveLength(2);
+      expectTone(nodes[1].render(0, .4 * sr), 440);
+    } finally { player.dispose(); borrowed.dispose(); }
+  });
+
+  it('validates transposition before allocating resources and keeps the last valid setting', () => {
+    const {ctx, nodes} = context();
+    const clip = source();
+    for (const Player of [AudioClipPlayer, AudioPlayer]) {
+      const options = {audioContext: ctx, engine: 'stretch' as const};
+      expect(() => new Player(clip, {...options, pitchSemitones: 25})).toThrow(RangeError);
+      expect(() => new Player(clip, {engine: 'buffer', pitchSemitones: 1})).toThrow(/stretch/i);
+      const plain = new Player(clip, {audioContext: ctx});
+      const tuned = new Player(clip, options);
+      try {
+        expect(() => plain.setPitchSemitones(1)).toThrow(/stretch/i);
+        expect(plain.pitchSemitones).toBe(0);
+        tuned.setPitchSemitones(-3.5);
+        for (const value of [NaN, Infinity, -24.01, 24.01]) {
+          expect(() => tuned.setPitchSemitones(value)).toThrow(RangeError);
+          expect(tuned.pitchSemitones).toBe(-3.5);
+        }
+        expect(nodes).toHaveLength(0);
+      } finally { plain.dispose(); tuned.dispose(); }
+    }
+  });
+
   it('aligns an irregular BeatGrid, keeps a scheduled start and changes tempo on one live node', async () => {
     const {ctx, nodes, load} = context();
     const clip = source();

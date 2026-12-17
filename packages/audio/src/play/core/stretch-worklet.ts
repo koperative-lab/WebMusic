@@ -1,8 +1,9 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, type BeatGridData} from '../../core/time/BeatGrid';
+import {pitchRatio, PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '1'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '2'};
 
 export interface StretchSource {
   sampleRate: number;
@@ -18,6 +19,7 @@ export interface StretchControl {
   revision: number;
   reset: boolean;
   preservesPitch: boolean;
+  pitchSemitones?: number;
 }
 
 type Command = StretchSource | StretchControl | 'dispose';
@@ -27,6 +29,12 @@ type Command = StretchSource | StretchControl | 'dispose';
 export class StretchRenderer {
   private readonly grid?: BeatGrid;
   private readonly step: number;
+  private readonly sampler = new PitchSampler();
+  private increment: number;
+  private targetStep: number;
+  private filterMix = 0;
+  private ramp = 0;
+  private advance = 0;
   private readonly hop: number;
   private readonly window: Float32Array;
   private readonly length: number;
@@ -43,8 +51,9 @@ export class StretchRenderer {
   constructor(private readonly source: StretchSource, private readonly rate: number) {
     this.grid = source.grid && new BeatGrid(source.grid);
     this.length = this.end = source.samples[0].length;
-    this.step = source.sampleRate / rate;
-    this.hop = Math.max(16, Math.min(2048, Math.round(rate * .016)));
+    this.increment = this.targetStep = this.step = source.sampleRate / rate;
+    // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
+    this.hop = Math.max(16, Math.min(2048, Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
     this.window = hannWindow(2 * this.hop);
   }
 
@@ -61,6 +70,15 @@ export class StretchRenderer {
   private apply(control: StretchControl) {
     this.pending = undefined;
     if (control.reset || control.preservesPitch !== this.control?.preservesPitch) this.lastPassOffset = -1;
+    const target = this.step * (control.preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1);
+    if (this.lastPassOffset < 0) {
+      this.increment = target;
+      this.filterMix = target === this.step ? 0 : 1;
+      this.ramp = 0;
+    } else if (target !== this.targetStep) {
+      this.ramp = Math.max(1, Math.round(this.rate * .004));
+    }
+    this.targetStep = target;
     this.control = control;
     this.end = control.anchor.loop ? Math.max(1, Math.min(this.length, Math.round(control.anchor.loop.end * this.source.sampleRate))) : this.length;
   }
@@ -83,13 +101,13 @@ export class StretchRenderer {
     return energy ? 2 * dot / energy : 0;
   }
 
-  private match(reference: number, target: number, lower: number): number {
+  private match(reference: number, target: number, lower: number, upper: number): number {
     const ref = Math.round(reference);
     if (Math.abs(reference - target) < .0001) return reference;
     const span = Math.max(1, Math.round(this.hop * this.step));
     if (ref < 0 || ref >= this.end || target + span > this.end) return target;
     const centre = Math.round(target);
-    const lo = Math.max(lower, centre - span), hi = Math.min(this.end - span, centre + span);
+    const lo = Math.max(lower, centre - span), hi = Math.min(upper, this.end - span, centre + span);
     let best = centre, score = this.score(ref, centre);
     const step = Math.max(1, Math.floor(span / 96));
     for (let p = lo; p <= hi; p += step) {
@@ -115,6 +133,7 @@ export class StretchRenderer {
   }
 
   private restart(position: number) {
+    this.advance = 0;
     this.index = 0;
     this.incoming = this.outgoing = position;
     const {hits, width} = this.source;
@@ -128,14 +147,24 @@ export class StretchRenderer {
     this.attack = lo ? position - hits[lo - 1] : width;
   }
 
+  // Crossfade the anti-alias filter as well as ramping the read speed.
+  // Crossing unison mid-slide must not switch filters for one frame.
+  private read(data: Float32Array, p: number, start: number, end: number, loopStart = -1) {
+    if (!this.filterMix) return sample(data, p, end, loopStart);
+    const filtered = this.sampler.read(data, p, this.increment, start, end, loopStart);
+    if (this.filterMix === 1) return filtered;
+    const raw = sample(data, p, end, loopStart);
+    return raw + this.filterMix * (filtered - raw);
+  }
+
   // Return the ending revision exactly once. Blocks have no assumed size.
   render(output: Float32Array[], frame: number): number | undefined {
     let control = this.control;
     if (!control?.anchor.playing || !output.length) return;
     let {anchor} = control;
-    const {preservesPitch} = control;
     const {samples, sampleRate, hits, width, attacks} = this.source;
     const loopStart = anchor.loop ? Math.min(this.end - 1, Math.round(anchor.loop.start * sampleRate)) : -1;
+    const loopBeat = anchor.loop && this.grid ? this.grid.secondsToBeat(anchor.loop.end) : 0;
     for (let i = 0; i < output[0].length; i++) {
       const t = (frame + i) / this.rate;
       if (this.pending && t >= this.pending.anchor.time) {
@@ -144,6 +173,7 @@ export class StretchRenderer {
         anchor = control.anchor;
       }
       if (t < anchor.time) continue;
+      const {preservesPitch} = control;
       const unwrapped = stretchPosition(anchor, t, this.grid);
       const p = wrapStretchPosition(unwrapped, anchor.loop) * sampleRate;
       if (!anchor.loop && p >= this.length - 1e-7) {
@@ -157,11 +187,20 @@ export class StretchRenderer {
       if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + 1e-6) this.restart(p);
       this.lastPassOffset = Math.max(0, passOffset);
       if (this.index === this.hop) {
-        this.outgoing = this.incoming + this.hop * this.step;
+        // Integrate both reads through a retune. Only the grain centre
+        // follows the transport, independent of the local waveform speed.
+        this.outgoing = this.incoming + this.advance;
+        this.advance = 0;
         const lower = loopStart > 0 && p >= loopStart ? loopStart : 0;
         const future = stretchPosition(anchor, t + this.hop / this.rate, this.grid);
-        const target = Math.max(lower, p + (future - unwrapped) * sampleRate - this.hop * this.step);
-        this.incoming = preservesPitch ? this.match(this.outgoing, target, lower) : p;
+        const centre = p + (future - unwrapped) * sampleRate;
+        // An upward shift can consume several source frames per output
+        // frame. Reserve both halves of the final grain before matching.
+        const upper = !anchor.loop && this.targetStep > this.step
+          ? Math.max(0, Math.floor(this.end - 2 * this.hop * this.targetStep))
+          : this.end;
+        const target = Math.min(upper, Math.max(lower, centre - this.hop * this.targetStep));
+        this.incoming = preservesPitch ? this.match(this.outgoing, target, lower, upper) : p;
         this.index = 0;
       }
       while (this.nextHit < hits.length && hits[this.nextHit] <= p + 1e-6) {
@@ -172,20 +211,44 @@ export class StretchRenderer {
       // A fractional loop boundary still selects whole PCM frames. Read
       // across the seam inside the loop, including interpolation's neighbour.
       const lower = anchor.loop && p >= anchor.loop.start * sampleRate - 1e-6 ? loopStart : 0;
-      const a = Math.max(lower, preservesPitch ? this.outgoing + this.index * this.step : p);
-      const b = Math.max(lower, preservesPitch ? this.incoming + this.index * this.step : p);
+      const a = Math.max(lower, preservesPitch ? this.outgoing + this.advance : p);
+      const b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
       const offset = preservesPitch ? this.attack : p - hits[this.nextHit - 1];
+      // A transposed loop can contain a fractional number of periods.
+      // Blend into a read aligned with the seam, leaving the restart and
+      // attack times on the original beat grid.
+      let seamMix = 0, seam = 0;
+      if (this.filterMix && anchor.loop && lower === loopStart) {
+        const remaining = this.grid
+          ? (loopBeat - this.grid.secondsToBeat(p / sampleRate)) * this.grid.secondsPerBeat()
+          : anchor.loop.end - p / sampleRate;
+        const frames = Math.max(0, remaining * this.rate / anchor.rate);
+        const span = this.end - loopStart;
+        const fade = Math.min(this.rate * .004, span / (2 * this.increment));
+        if (frames < fade) {
+          seam = this.end - frames * this.increment;
+          seamMix = this.filterMix * (1 - frames / fade);
+        }
+      }
       for (let c = 0; c < output.length; c++) {
-        const x = sample(samples[c], a, this.end, loopStart);
-        const y = sample(samples[c], b, this.end, loopStart);
+        const x = this.read(samples[c], a, lower, this.end, loopStart);
+        const y = this.read(samples[c], b, lower, this.end, loopStart);
         let value = x + gain * (y - x);
+        if (seamMix) value += seamMix * (this.read(samples[c], seam, lower, this.end, loopStart) - value);
         if (this.nextHit && offset >= 0 && offset < width) {
           const start = (this.nextHit - 1) * width;
-          value += sample(attacks[c], start + offset, start + width);
+          value += this.read(attacks[c], start + offset, start, start + width);
         }
         output[c][i] = value;
       }
-      this.attack += this.step;
+      this.attack += this.increment;
+      this.advance += this.increment;
+      if (this.ramp) {
+        const mix = this.targetStep === this.step ? 0 : 1;
+        this.filterMix += (mix - this.filterMix) / this.ramp;
+        this.increment += (this.targetStep - this.increment) / this.ramp;
+        if (--this.ramp === 0) this.increment = this.targetStep;
+      }
       this.index++;
     }
   }

@@ -16,7 +16,7 @@ import {
   BufferEngine, normalizeLoopOption, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES,
   type PlaybackEngine, type PlaybackTimingCapabilities, type PlaybackSchedulingMode,
 } from './engines/buffer-engine';
-import {StretchEngine, STRETCH_TIMING_CAPABILITIES, stretchRate, tempoRate} from './engines/stretch-engine';
+import {StretchEngine, STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate} from './engines/stretch-engine';
 import {MediaEngine, type MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {ScratchEngine} from './engines/scratch-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
@@ -40,6 +40,8 @@ export interface AudioClipPlayerOptions {
   mediaAdapterFactory?: MediaPlaybackAdapterFactory;
   /** Enabled by default for stretch. Ignored by buffer playback. */
   preservesPitch?: boolean;
+  /** Independent transpose for stretch playback, in fractional semitones from -24 to 24. */
+  pitchSemitones?: number;
   loop?: boolean | {start: number; end: number};
   /** Cursor/timeupdate poll interval (ms). Default 50. */
   cursorIntervalMs?: number;
@@ -137,7 +139,7 @@ export class AudioClipPlayer {
 
   constructor(clip: AudioClip, options: AudioClipPlayerOptions = {}) {
     this.clip = clip;
-    this.options = {...options};
+    this.options = {...options, pitchSemitones: stretchPitch(options.engine, options.pitchSemitones ?? 0)};
     this.volume = options.volume ?? 1;
     this.pan = options.pan ?? 0;
     this.rate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
@@ -324,6 +326,15 @@ export class AudioClipPlayer {
 
   scrub(deltaSeconds: number): void {
     this.seek(this.seconds + deltaSeconds);
+  }
+
+  get pitchSemitones(): number { return this.options.pitchSemitones ?? 0; }
+
+  setPitchSemitones(semitones: number): void {
+    if (this.disposed) return;
+    const value = stretchPitch(this.options.engine, semitones);
+    if (this.engine instanceof StretchEngine) this.engine.setPitchSemitones(value);
+    this.options.pitchSemitones = value;
   }
 
   /** Set the live beat tempo of a decoded stretch source. */
@@ -782,7 +793,7 @@ export class AudioClipPlayer {
       if (kind === 'media') {
         engine = new MediaEngine(context, this.clip, {...options, adapterFactory: this.options.mediaAdapterFactory});
       } else if (kind === 'stretch') {
-        engine = new StretchEngine(context, this.clip, options);
+        engine = new StretchEngine(context, this.clip, {...options, pitchSemitones: this.pitchSemitones});
       } else engine = new BufferEngine(context, this.clip, options);
 
       // source(engine.output) → gain → panner → [effect] → analyser → destination
