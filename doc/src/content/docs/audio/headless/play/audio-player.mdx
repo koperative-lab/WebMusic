@@ -256,7 +256,7 @@ throws. Sequence scratch sessions are unavailable.
 | `audioContext` | Lazily creates or returns the borrowed AudioContext for shared decoding/owned playback. Throws after disposal. A borrowed group may own a different context; sharing must be configured explicitly. |
 | `audibleSeconds` / `latencySeconds` | Estimated clip position at device output and output delay in seconds for an owned stretch source. Other sources return `seconds` and 0. |
 | `clock` | Selected engine's optional read-only transport clock; the facade owns no clock. |
-| `tempoGrid` | Kernel `TempoGrid` of the playing content on the clock's seconds axis: the applied document's `beatGrid`, else the selected clip's `BeatGrid` (its tempo, anchored at its first downbeat or beat); `undefined` without one. |
+| `tempoGrid` | Kernel `TempoGrid` on the clock's seconds axis. Uses the applied document's `beatGrid` or the selected clip's tempo and first downbeat or beat. Clips use the [same bar-length inference as the stretch clock](/audio/headless/play/audio-clip-player/#live-time-stretching), with four beats per bar as the fallback. Returns `undefined` without a grid. |
 | `tempoClock` | Kernel [`TempoClock`](/kernel/api/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A prepared stretch clip uses its own beat clock following individual marker intervals. Other sources construct a new clock view per read. |
 | `analyser` | Stable owned clip-output analyser or a borrowed backend's optional analyser. Empty input does not create a graph. |
 

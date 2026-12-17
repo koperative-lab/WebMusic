@@ -68,12 +68,49 @@ interface TrackedBeat {
   accent: number;
 }
 
+// Interpolate up to three missing beats, with some headroom for local drift.
+const MAX_STEPS = 4;
+const SEARCH_SPAN = MAX_STEPS * 1.2;
+
+// Ask for four comparable intervals on both sides of an abrupt change.
+// A single missed hit or syncopation stays in the dynamic program below.
+function steadyPeriod(pulses: Pulse[], start: number, minBpm: number, maxBpm: number) {
+  if (start < 0 || start + 4 >= pulses.length) return 0;
+  const period = (pulses[start + 4].time - pulses[start].time) / 4;
+  if (period < 60 / maxBpm || period > 60 / minBpm) return 0;
+  for (let i = start; i < start + 4; i++) {
+    if (Math.abs((pulses[i + 1].time - pulses[i].time) / period - 1) > .08) return 0;
+  }
+  return period;
+}
+
+// A long rest cannot be linked by the tracker's four-step search. A
+// sustained change in pulse can also leave the entire track on a shared
+// subharmonic. In either case reacquire the tempo on each side independently.
+function sectionEnds(pulses: Pulse[], period: number, minBpm: number, maxBpm: number) {
+  const ends: number[] = [];
+  let local = period;
+  for (let i = 1; i < pulses.length; i++) {
+    const gap = pulses[i].time - pulses[i - 1].time;
+    const before = steadyPeriod(pulses, i - 4, minBpm, maxBpm);
+    const after = steadyPeriod(pulses, i, minBpm, maxBpm);
+    // A long interval that itself belongs to a steady run is a slow beat.
+    const long = gap > SEARCH_SPAN * period || Math.round(gap / local) > MAX_STEPS;
+    const rest = long && !before && !steadyPeriod(pulses, i - 1, minBpm, maxBpm);
+    const change = before && after && Math.max(before, after) > 1.3 * Math.min(before, after);
+    if (rest || change) ends.push(i);
+    local = before || period;
+  }
+  ends.push(pulses.length);
+  return ends;
+}
+
 /**
  * Dynamic programming over observed attacks. The global pulse guards
  * against octave changes while the last local interval allows drift.
  * Backtracking restores only missed beats between supported anchors.
  */
-function track(pulses: Pulse[], period: number): TrackedBeat[] {
+function track(pulses: Pulse[], period: number) {
   const count = pulses.length;
   const scores = new Float64Array(count), local = new Float64Array(count);
   const previous = new Int32Array(count).fill(-1), spans = new Uint8Array(count);
@@ -87,9 +124,9 @@ function track(pulses: Pulse[], period: number): TrackedBeat[] {
     local[i] = period;
     for (let j = i - 1; j >= 0; j--) {
       const gap = pulse.time - pulses[j].time;
-      if (gap > 4.8 * period) break;
+      if (gap > SEARCH_SPAN * period) break;
       const steps = Math.round(gap / local[j]);
-      if (steps < 1 || steps > 4) continue;
+      if (steps < 1 || steps > MAX_STEPS) continue;
       const interval = gap / steps;
       const drift = interval / period - 1, jump = interval / local[j] - 1;
       if (Math.abs(drift) > .26 || Math.abs(jump) > .23) continue;
@@ -105,20 +142,25 @@ function track(pulses: Pulse[], period: number): TrackedBeat[] {
   }
 
   const beats: TrackedBeat[] = [];
+  let captured = 0;
   for (let i = best; i >= 0; i = previous[i]) {
     const p = pulses[i];
+    captured += weight(p) ** 2;
     beats.push({time: p.time, accent: p.strength * (1 + .8 * p.bass)});
     for (let s = 1; s < spans[i]; s++) {
       const gap = p.time - pulses[previous[i]].time;
       beats.push({time: p.time - gap * s / spans[i], accent: 0});
     }
   }
-  return beats.reverse();
+  // Count strong attacks outside the winning path against its confidence.
+  // Quieter subdivisions contribute less than an equally strong missed beat.
+  const total = pulses.reduce((sum, p) => sum + weight(p) ** 2, 0);
+  return {path: beats.reverse(), coverage: Math.sqrt(captured / total)};
 }
 
 // Compare recurring accent phases. A pickup may put the first bar start
 // anywhere in the cycle. A single loud transient cannot establish a metre.
-function barStarts(beats: TrackedBeat[], beatsPerBar?: number): number[] | undefined {
+function barPhase(beats: TrackedBeat[], beatsPerBar?: number) {
   let best = .16;
   let stride = 0, offset = 0;
   for (const metre of beatsPerBar ? [beatsPerBar] : [3, 4, 2]) {
@@ -151,9 +193,21 @@ function barStarts(beats: TrackedBeat[], beatsPerBar?: number): number[] | undef
       offset = phase;
     }
   }
-  if (!stride) return;
+  return stride ? {stride, offset} : undefined;
+}
+
+// BeatGrid represents one bar phase. Do not carry a bar pattern into an
+// independently tracked section unless its accents agree.
+function barStarts(paths: TrackedBeat[][], channels: readonly Float32Array[], rate: number, beatsPerBar?: number) {
   const downbeats: number[] = [];
-  for (let i = offset; i < beats.length; i += stride) downbeats.push(beats[i].time);
+  let stride = 0, next = 0;
+  for (const path of paths) {
+    const phase = barPhase(path, beatsPerBar) ?? barPhase(bassChanges(path, channels, rate), beatsPerBar);
+    if (!phase || (stride && (phase.stride !== stride || phase.offset !== next))) return;
+    stride = phase.stride;
+    for (next = phase.offset; next < path.length; next += stride) downbeats.push(path[next].time);
+    next -= path.length;
+  }
   return downbeats;
 }
 
@@ -194,6 +248,20 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
+function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}) {
+  const {path, coverage} = track(pulses, pulse.period);
+  const observed = path.filter(p => p.accent > 0).length;
+  if (observed < 3) return;
+  const duration = path[path.length - 1].time - path[0].time;
+  const intervals = path.length - 1, mean = duration / intervals;
+  let error = 0;
+  for (let i = 1; i < path.length; i++) error += Math.abs((path[i].time - path[i - 1].time) / mean - 1);
+  const regularity = Math.max(0, 1 - 3 * error / intervals);
+  const evidence = observed / path.length * Math.min(1, (observed - 2) / 6);
+  const confidence = regularity * evidence * pulse.clarity * coverage;
+  if (confidence) return {path, duration, intervals, confidence};
+}
+
 export function trackBeats(
   channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
 ): TempoResult | undefined {
@@ -201,19 +269,32 @@ export function trackBeats(
   if (pulses.length < 3) return;
   const pulse = dominantPeriod(pulses, minBpm, maxBpm);
   if (!pulse) return;
-  const path = track(pulses, pulse.period);
-  const beats = path.map(p => p.time);
-  const observed = path.filter(p => p.accent > 0).length;
-  if (observed < 3) return;
-  const mean = (beats[beats.length - 1] - beats[0]) / (beats.length - 1);
-  let error = 0;
-  for (let i = 1; i < beats.length; i++) error += Math.abs((beats[i] - beats[i - 1]) / mean - 1);
-  const regularity = Math.max(0, 1 - 3 * error / (beats.length - 1));
-  const evidence = observed / beats.length * Math.min(1, (observed - 2) / 6);
-  const confidence = regularity * evidence * pulse.clarity;
-  if (!confidence) return;
+  const ends = sectionEnds(pulses, pulse.period, minBpm, maxBpm);
+  const sections = [];
+  let duration = 0, intervals = 0, evidence = 0;
+  for (let i = 0; i < ends.length; i++) {
+    const part = ends.length === 1 ? pulses : pulses.slice(ends[i - 1] ?? 0, ends[i]);
+    if (part.length < 3) continue;
+    const candidate = ends.length === 1 ? pulse : dominantPeriod(part, minBpm, maxBpm);
+    if (!candidate) continue;
+    const section = trackSection(part, candidate);
+    if (!section) continue;
+    sections.push(section);
+    duration += section.duration;
+    intervals += section.intervals;
+    evidence += section.confidence * section.duration;
+  }
+  if (!intervals) return;
+  // Count only supported intervals towards tempo. Rests and disagreement
+  // between sections lower confidence in a single tempo for the whole clip.
+  const mean = duration / intervals;
+  const deviation = sections.reduce((sum, s) => sum + Math.abs(s.duration - s.intervals * mean), 0);
+  const span = pulses[pulses.length - 1].time - pulses[0].time;
+  const confidence = Math.min(1, evidence / (span + 3 * deviation));
   const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / mean));
-  const downbeats = barStarts(path, beatsPerBar) ?? barStarts(bassChanges(path, channels, rate), beatsPerBar);
+  const paths = sections.map(s => s.path);
+  const beats = paths.flatMap(path => path.map(p => p.time));
+  const downbeats = barStarts(paths, channels, rate, beatsPerBar);
   const grid = new BeatGrid({bpm, beats, downbeats});
   return {bpm, confidence, grid};
 }

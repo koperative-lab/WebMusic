@@ -45,27 +45,58 @@ function receive(response: AnalyzeWorkerResponse | null) {
   const {message, transfer} = prepareResponseForPost(response);
   const posted = structuredClone(message, {transfer});
   if (posted.type !== 'analyzed') throw new Error(posted.message);
-  return posted.result.features!;
+  return posted.result;
 }
 
 describe('native features in analysis sessions and workers', () => {
+  it('updates the required waveform peaks after a features-only worker edit', async () => {
+    const samples = new Float32Array(4096);
+    samples[0] = 1;
+    const clip = createAudioClip({sampleRate, channelData: [samples]}), clipId = clip.id;
+    const state = createAnalysisWorkerState(createAudioAnalysisSession);
+    await handleAnalyzeRequest(state, {type: 'register', clipId, clip: clip.toJSON(), channels: clip.channels()!});
+    const first = receive(await handleAnalyzeRequest(state, {type: 'analyze', id: 1, clipId, tasks: ['features']}));
+    const edited = receive(await handleAnalyzeRequest(state, {
+      type: 'update', id: 2, clipId, edits: [{op: 'reverse'}],
+    }));
+    expect(first.peaks.levels[0].data.indexOf(127)).toBe(1);
+    expect(edited.peaks.levels[0].data.indexOf(127)).toBe(31);
+    await handleAnalyzeRequest(state, {type: 'release', clipId});
+  });
+
+  it('matches fresh analysis with a custom peak pyramid after local edits and trims', async () => {
+    const clip = (samples: Float32Array) => createAudioClip({sampleRate, channelData: [samples]});
+    const options = {
+      tasks: ['features'] as const, features: {names: ['rms', 'loudness'], bufferSize: 128},
+      peaks: {baseSamplesPerPeak: 32, minPeaksPerLevel: 4},
+    };
+    const session = createAudioAnalysisSession(clip(new Float32Array(1024)), options);
+    await session.analyze();
+    const samples = new Float32Array(1024);
+    samples[105] = 1;
+    for (const edited of [clip(samples), clip(samples.slice(50))]) {
+      const fresh = await createAudioAnalysisSession(edited, options).analyze();
+      expect(await session.update(edited)).toEqual(fresh);
+    }
+  });
+
   it('keeps frame data in the session cache independent from posted scalar and vector arrays', async () => {
     const clip = stereoClip(), clipId = clip.id;
     const state = createAnalysisWorkerState(createAudioAnalysisSession);
     await handleAnalyzeRequest(state, {type: 'register', clipId, clip: clip.toJSON(), channels: clip.channels()!});
     const first = receive(await handleAnalyzeRequest(state, {
       type: 'analyze', id: 1, clipId, tasks: ['features'], options: {features, hopSize: 64},
-    }));
+    })).features!;
     verify(first, false);
     first.times.fill(0);
     (first.features.rms as Float32Array).fill(0);
     (first.features.amplitudeSpectrum as Float32Array[])[0].fill(0);
     const cached = receive(await handleAnalyzeRequest(state, {type: 'update', id: 2, clipId, edits: []}));
-    verify(cached, false);
+    verify(cached.features!, false);
     const edited = receive(await handleAnalyzeRequest(state, {
       type: 'update', id: 3, clipId, edits: [{op: 'reverse'}],
     }));
-    verify(edited, true);
+    verify(edited.features!, true);
     await handleAnalyzeRequest(state, {type: 'release', clipId});
   });
 

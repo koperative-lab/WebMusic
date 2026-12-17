@@ -143,19 +143,21 @@ describe('independent formant control', () => {
 
   it('bypasses formant processing in direct resampling mode', () => {
     const input = vowel(sr / 4);
-    const renderer = new StretchRenderer({
+    const source = {
       sampleRate: sr, samples: [input], hits: new Uint32Array(0), attacks: [new Float32Array(0)], width: 320,
-    }, sr);
+    };
+    const renderer = new StretchRenderer(source, sr);
     const anchor = {time: 0, position: 0, rate: 1.5, playing: true, loop: null};
     renderer.update({anchor, preservesPitch: false, pitchSemitones: 7, preservesFormants: true,
       formantSemitones: -4, reset: true, revision: 1});
     const output = new Float32Array(input.length / anchor.rate);
     renderer.render([output], 0);
-    expect(output.every((x, i) => {
-      const frame = Math.floor(i * anchor.rate);
-      const expected = i % 2 ? (input[frame] + input[frame + 1]) / 2 : input[frame];
-      return Math.abs(x - expected) < 1e-6;
-    })).toBe(true);
+    const dry = new StretchRenderer(source, sr);
+    dry.update({anchor, preservesPitch: false, reset: true, revision: 1});
+    const reference = new Float32Array(output.length);
+    dry.render([reference], 0);
+    expect(output.some(x => Math.abs(x) > .01)).toBe(true);
+    expect(output).toEqual(reference);
   });
 
   it('starts a live formant change from the dry signal without a dropout', () => {

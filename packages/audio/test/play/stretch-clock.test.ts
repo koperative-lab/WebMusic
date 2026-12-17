@@ -15,6 +15,25 @@ function fixture(beatGrid?: BeatGrid) {
 }
 
 describe('live stretch timing', () => {
+  it.each([2, 3, 5, 7, 12])('counts bars of %i beats across loop boundaries', (meter) => {
+    const beats = Array.from({length: 2 * meter + 1}, (_, i) => i / 4);
+    const {clock} = fixture(new BeatGrid({beats, bpm: 240, downbeats: [0, meter / 4, meter / 2]}));
+    clock.commit({...start, loop: {start: 0, end: meter / 4}});
+    for (let bar = 1; bar <= 4; bar++) {
+      const t = start.time + bar * meter / 4;
+      expect(clock.tempoClock!.positionAt(t - .25)).toMatchObject({bar: bar - 1, beatInBar: meter - 1});
+      expect(clock.tempoClock!.positionAt(t)).toMatchObject({bar, beatInBar: 0});
+    }
+  });
+
+  it('keeps the four-beat default when no constant supported meter can be inferred', () => {
+    const beats = Array.from({length: 70}, (_, i) => i);
+    for (const downbeats of [undefined, [], [1], [0, 3, 7], [0, 65]]) {
+      const {clock} = fixture(new BeatGrid({beats, bpm: 60, downbeats}));
+      expect(clock.tempoClock!.grid.beatsPerBar).toBe(4);
+    }
+  });
+
   it('holds the scheduled position, freezes on pause and clamps only the displayed position', () => {
     const {audio, clock} = fixture();
     const reader = clock.reader;

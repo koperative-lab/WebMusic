@@ -219,18 +219,27 @@ export async function withDetectedBeats(clip: AudioClip) {
 The native engine measures rising spectral energy independently in each
 channel with Kernel FFTs and Hann windows. It scores repeated onset intervals,
 then follows local changes in beat spacing using dynamic programming. A short
-gap can contain up to three interpolated beats. The returned `bpm` describes
-the overall pulse. Use `grid.beats` for individual timings in clip seconds
-and `grid.secondsToBeat(seconds)` to locate a position between markers.
+gap can contain up to three interpolated beats. After a long rest or a
+sustained abrupt tempo change the detector can reacquire the local pulse.
+It combines supported intervals across sections to estimate the overall
+`bpm`, excluding the gaps between separately tracked sections.
+
+Use `grid.beats` for individual timings in clip seconds. A long rest between
+sections has no inserted markers. `grid.secondsToBeat(seconds)` interpolates
+across it as one interval, so syncing every interval to a target tempo will
+compress that rest to one target beat.
 
 `grid.downbeats` contains estimated bar starts drawn from those exact beat
 times. The detector compares recurring accents and can also detect changes
 in the bass spectrum. The first beat may be a pickup. The property is
-absent when the bar phase is unclear. A fixed grouping cannot describe
+absent when the bar phase is unclear or sections disagree on the grouping
+or phase. A fixed grouping cannot describe
 changes of metre within a recording.
 
 `confidence` is a 0–1 pulse estimate based on periodic contrast, timing
-regularity and the proportion of observed beats. It does not measure bar
+regularity and the proportion of observed beats. Missed strong attacks,
+untracked time between sections and conflicting local tempos reduce it.
+It does not measure bar
 accuracy. On silence or insufficient pulse evidence, the result has zero
 confidence and a synthetic 120 BPM grid without bar markers. Check confidence
 before displaying detected beats or using the grid for
@@ -353,7 +362,7 @@ to express it in Hz. A silent frame gives zero for undefined ratios.
 | `spectralRolloff` | 99% cumulative magnitude cutoff in Hz. For compatibility the last magnitude bin maps to Nyquist for this descriptor. |
 | `spectralSlope` | Least-squares slope of magnitude against frequency, per Hz. |
 | `spectralFlux` | Sum of positive bin magnitude changes since the previous frame, zero in the first frame. |
-| `loudness` | Sum of 24 Bark-band magnitudes raised individually to 0.23. Use [loudness analysis](#loudness) for LUFS. |
+| `loudness` | Sum of 24 Bark-band magnitudes raised individually to 0.23. The bands cover every amplitude bin from DC through the last bin below Nyquist. Use [loudness analysis](#loudness) for LUFS. |
 | `perceptualSpread`, `perceptualSharpness` | Squared fraction of relative loudness outside the strongest band and a brightness measure weighted towards higher Bark bands. |
 
 ### Vector features

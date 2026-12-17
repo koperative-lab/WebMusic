@@ -83,6 +83,67 @@ describe('detectTempo', () => {
     expect(grid.secondsToBeat(midway)).toBeCloseTo(12.5, 1);
   });
 
+  it.each([1.8, 3])('recovers the pulse after a %fs rest without adding beats in the silence', async gap => {
+    const sr = 16000;
+    const times = Array.from({length: 32}, (_, i) => i * .5 + (i >= 16 ? gap : 0));
+    const accents = times.map((_, i) => i % 4 ? .35 : 1);
+    const {grid, bpm, confidence} = await detectTempo(clicks(times, sr, accents), sr);
+    expectMarkers(grid.beats, times);
+    expectMarkers(grid.downbeats ?? [], times.filter((_, i) => i % 4 === 0));
+    expect(bpm).toBeCloseTo(120);
+    expect(grid.secondsToBeat(8 + gap)).toBeCloseTo(16);
+    expect(grid.beatToSeconds(16.5)).toBeCloseTo(8.25 + gap);
+    expect(confidence).toBeGreaterThan(0);
+    expect(confidence).toBeLessThan(.9);
+  });
+
+  it('reacquires the local pulse across a sustained tempo change instead of tracking a shared subharmonic', async () => {
+    const sr = 16000;
+    const times = Array.from({length: 50}, (_, i) => i < 20 ? i * .5 : 10 + (i - 20) / 3);
+    const {grid, bpm, confidence} = await detectTempo(clicks(times, sr), sr);
+    expectMarkers(grid.beats, times);
+    expect(bpm).toBeGreaterThan(120);
+    expect(bpm).toBeLessThan(180);
+    expect(confidence).toBeGreaterThan(0);
+    expect(confidence).toBeLessThan(.9);
+  });
+
+  it('uses local timing to identify a rest between sections that share a slower pulse', async () => {
+    const sr = 16000;
+    const times = Array.from({length: 40}, (_, i) => i < 20 ? i * .5 : 13 + (i - 20) / 3);
+    const {grid, bpm} = await detectTempo(clicks(times, sr, times.map((_, i) => i % 4 ? .35 : 1)), sr);
+    expectMarkers(grid.beats, times);
+    expectMarkers(grid.downbeats ?? [], times.filter((_, i) => i % 4 === 0));
+    expect(bpm).toBeCloseTo(144, 1);
+  });
+
+  it('keeps a slow passage when its steady spacing exceeds the initial fast search span', async () => {
+    const sr = 16000;
+    const times = Array.from({length: 52}, (_, i) => i < 40 ? i * .25 : 10 + (i - 40) * 60 / 45);
+    const {grid} = await detectTempo(clicks(times, sr), sr);
+    expectMarkers(grid.beats, times);
+  });
+
+  it('reduces confidence when a constrained tempo omits strong onsets', async () => {
+    const sr = 16000;
+    const {confidence, bpm} = await detectTempo(clickTrain(120, 12, sr), sr, {minBpm: 55, maxBpm: 65});
+    expect(bpm).toBeCloseTo(60);
+    expect(confidence).toBeGreaterThan(0);
+    expect(confidence).toBeLessThan(.8);
+  });
+
+  it('discards isolated hits around sections and avoids imposing conflicting bar phases', async () => {
+    const sr = 16000;
+    const beats = Array.from({length: 31}, (_, i) => 4 + i * .5 + (i >= 15 ? 3.21 : 0));
+    const accents = beats.map((_, i) => (i >= 15 ? i - 15 : i) % 4 ? .35 : 1);
+    const {grid, bpm, confidence} = await detectTempo(clicks([0, ...beats, 26], sr, [1, ...accents, 1]), sr);
+    expectMarkers(grid.beats, beats);
+    expect(grid.downbeats).toBeUndefined();
+    expect(bpm).toBeCloseTo(120);
+    expect(confidence).toBeGreaterThan(0);
+    expect(confidence).toBeLessThan(.7);
+  });
+
   it('returns the fallback grid without claiming evidence for beats or bar starts on silence', async () => {
     const sr = 22050;
     const {bpm, grid, confidence} = await detectTempo(silence(2, sr), sr);

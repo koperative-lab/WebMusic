@@ -66,7 +66,7 @@ function context() {
   const scope = {
     sampleRate: sr, currentFrame: 0,
     registerProcessor: (name: string, ctor: new () => Processor) => {
-      expect(name).toBe('webmusic.audio.stretch@3');
+      expect(name).toBe('webmusic.audio.stretch@4');
       registered = ctor;
     },
     AudioWorkletProcessor: class {port = nodes[nodes.length - 1].remote;},
@@ -297,6 +297,24 @@ describe('decoded worklet playback', () => {
         expect(nodes).toHaveLength(0);
       } finally { plain.dispose(); tuned.dispose(); }
     }
+  });
+
+  it('keeps triple meter on the clip and the stretch clock through a pickup and tempo change', async () => {
+    const {ctx} = context();
+    const beats = [.05, .24, .47, .79, 1.02, 1.26, 1.5, 1.77];
+    const grid = new BeatGrid({bpm: 240, beats, downbeats: [.24, 1.02, 1.77]});
+    const player = new AudioPlayer(tone(grid), {audioContext: ctx, engine: 'stretch'});
+    try {
+      expect(player.tempoGrid).toEqual({bpm: 240, anchor: .24, beatsPerBar: 3});
+      player.seek(.24);
+      player.setTempo(180);
+      await player.play(.1);
+      const clock = player.tempoClock!;
+      expect(clock.positionAt(.1)).toMatchObject({bar: 0, beatInBar: 0});
+      expect(clock.positionAt(1.1)).toMatchObject({bar: 1, beatInBar: 0});
+      expect(player.clock!.positionAt(1.1)).toBeCloseTo(1.02);
+      expect(clock.positionAt(2.1)).toMatchObject({bar: 2, beatInBar: 0});
+    } finally { player.dispose(); }
   });
 
   it('aligns an irregular BeatGrid, keeps a scheduled start and changes tempo on one live node', async () => {

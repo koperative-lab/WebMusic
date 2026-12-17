@@ -33,6 +33,93 @@ function largestStep(samples: Float32Array) {
 }
 
 describe('live stretch renderer', () => {
+  it.each([3, 6])('finds a shared lag when the active signal moves between %i channels', count => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(sr));
+    while (pcm.samples.length < count) pcm.samples.push(new Float32Array(sr));
+    // The front pair is silent at first. After the handoff the old reference
+    // goes silent, and the new pair must stay exactly opposite in phase.
+    for (let i = 0; i < sr; i++) {
+      const sample = .5 * Math.sin(2 * Math.PI * 110 * i / sr);
+      if (i < sr / 2) pcm.samples[count - 1][i] = sample;
+      else {
+        pcm.samples[0][i] = sample;
+        pcm.samples[1][i] = -sample;
+      }
+    }
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1.2, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr / anchor.rate));
+    render(renderer, output, 0, output[0].length, [128, 127]);
+    expect(Math.abs(pitch(output[count - 1], sr, .06, .36) - 110)).toBeLessThan(.2);
+    expect(Math.abs(pitch(output[0], sr, .50, .77) - 110)).toBeLessThan(.2);
+    expect(output[0].every((x, i) => x === -output[1][i])).toBe(true);
+  });
+
+  it('matches a periodic signal even when the nominal comparison stride is one period', () => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(sr));
+    // A 16-frame period places every 16th input sample exactly at zero.
+    const tone = Float32Array.from({length: sr}, (_, i) => Math.sin(2 * Math.PI * (i % 16) / 16));
+    pcm.samples.push(tone);
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1.2, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr / 2));
+    render(renderer, output, 0, sr / 2, [128]);
+    const error = output[2].reduce((sum, x, i) => sum + (x - tone[i]) ** 2, 0);
+    expect(Math.sqrt(error / output[2].length)).toBeLessThan(.03);
+  });
+
+  it.each([
+    {preservesPitch: true, rate: 1, sr: 24000, expected: 1000},
+    {preservesPitch: false, rate: 2, sr: 48000, expected: 2000},
+  ])('rejects aliases at zero shift with an output rate of $sr Hz and speed $rate×',
+    ({preservesPitch, rate, sr, expected}) => {
+      const sine = (hz: number) => Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * hz * i / 48000));
+      const pcm = source(48000, sine(1000));
+      pcm.samples[1] = sine(16000);
+      const renderer = new StretchRenderer(pcm, sr);
+      const anchor = {time: 0, position: 0, rate, playing: true, loop: null};
+      renderer.update({anchor, preservesPitch, revision: 1, reset: true});
+      const output = pcm.samples.map(() => new Float32Array(sr / rate));
+      render(renderer, output, 0, output[0].length, [128]);
+      expect(Math.abs(pitch(output[0], sr, .05, .4) - expected)).toBeLessThan(.1);
+      expect(output[0].some(x => x > .9)).toBe(true);
+      // Both paths consume two input frames per output frame. A 16 kHz
+      // input would fold back into the output without a low-pass filter.
+      expect(output[1].subarray(100, -100).every(x => Math.abs(x) < .01)).toBe(true);
+    });
+
+  it('keeps the downsampling filter engaged while gliding through unison', () => {
+    const sr = 24000;
+    const pcm = source(48000, Float32Array.from({length: 48000}, (_, i) => Math.sin(2 * Math.PI * i / 3)));
+    const renderer = new StretchRenderer(pcm, sr);
+    const output = pcm.samples.map(() => new Float32Array(sr));
+    for (const [index, pitchSemitones] of [-1, 0, 1, -1].entries()) {
+      const anchor = {time: index / 4, position: index / 4, rate: 1, playing: true, loop: null};
+      renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: index + 1, reset: !index});
+      render(renderer, output, sr * index / 4, sr * (index + 1) / 4, [31, 128]);
+    }
+    expect(output[0].subarray(100, -1000).every(x => Math.abs(x) < .01)).toBe(true);
+  });
+
+  it('uses each local BeatGrid slope for direct resampling', () => {
+    const sr = 48000;
+    const pcm = source(sr, Float32Array.from({length: 1.5 * sr}, (_, i) => Math.sin(2 * Math.PI * i / 3)));
+    pcm.grid = {bpm: 120, beats: [0, 1, 1.5]};
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: false, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr));
+    render(renderer, output, 0, sr, [127, 128]);
+    // 16 kHz is above the effective Nyquist frequency in the first beat
+    // (2×), then well within the passband in the second beat (1×).
+    expect(output[0].subarray(100, sr / 2 - 1).every(x => Math.abs(x) < .01)).toBe(true);
+    expect(output[0].subarray(sr / 2).some(x => x > .8)).toBe(true);
+  });
+
   it('fits the shifted grain to a short clip without falling silent before its end', () => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(1234).fill(.25));

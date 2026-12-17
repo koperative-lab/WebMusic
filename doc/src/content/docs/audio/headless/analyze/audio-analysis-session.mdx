@@ -87,7 +87,7 @@ following or seeking is needed.
 | --- | --- |
 | Sample-identical input | Reuses the cached result. Sample comparison itself can scan the channels. |
 | Changed sample rate or channel count | Runs full analysis: cached time/frequency axes and peaks layout cannot be reused. |
-| `peaks` | Reuses unchanged base blocks for suitable length-preserving edits; rebuilds other levels or the pyramid as needed. |
+| `peaks` | Every result includes current peaks, even when only `features` was requested. Length-preserving edits can reuse unchanged base blocks. Rebuilds preserve the configured peak size and minimum peaks per level. |
 | `onsets` | Reuses unaffected ranges and recomputes around the edit window. |
 | `spectrogram`, `pitch`, `features` | Recomputed in full when requested. |
 | `loudness`, `tempo`, `key` | Whole-signal recomputation; current result always includes loudness. |

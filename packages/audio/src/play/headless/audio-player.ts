@@ -4,7 +4,8 @@ import {AudioSequenceEngine} from './sequence-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 import {InsertChain, type Effect} from '@webmusic/kernel/effect';
 import {AudioOutputPort, createConnectionLease, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
-import {TempoClock, createTempoGrid, type TempoGrid, type TransportClockReader} from '@webmusic/kernel/transport';
+import {TempoClock, type TempoGrid, type TransportClockReader} from '@webmusic/kernel/transport';
+import {clipTempoGrid} from '../core/clip-tempo-grid';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
@@ -260,12 +261,13 @@ export class AudioPlayer {
   /**
    * Constant-tempo grid of the playing content on the clock's seconds axis:
    * the applied document's beat grid, else the selected clip's `beatGrid`
-   * (its tempo, anchored at its first downbeat or beat). Undefined without one.
+   * (its tempo, first downbeat or beat, and consistent bar length when
+   * available). Undefined without one.
    */
   get tempoGrid(): TempoGrid | undefined {
     if (this.appliedDocument) return audioSequenceTempoGrid(this.appliedDocument.content);
     const grid = this.borrowed ? undefined : this.clip?.beatGrid;
-    return grid ? createTempoGrid({bpm: grid.bpm, anchor: grid.downbeats?.[0] ?? grid.beats[0]}) : undefined;
+    return grid ? clipTempoGrid(grid) : undefined;
   }
   /** The player clock read in beats of {@link tempoGrid}; undefined without a clock or grid. */
   get tempoClock(): TempoClock | undefined {

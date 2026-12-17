@@ -184,6 +184,22 @@ describe('native spectral features', () => {
 });
 
 describe('native perceptual features', () => {
+  it('includes the last magnitude bin in the highest Bark band, excluding Nyquist', () => {
+    // The first window cancels DC. The second has equal DC and top-bin
+    // magnitudes, so exactly half its loudness lies outside the strongest band.
+    const samples = Float32Array.of(0, 1, -1, 0, 0, 1, 0, 0);
+    const result = extractFeatures(samples, 16000, [
+      'amplitudeSpectrum', 'loudness', 'perceptualSpread', 'perceptualSharpness',
+    ], {bufferSize: 4});
+    const {loudness, perceptualSpread, perceptualSharpness} = result.features;
+    expect(vector(result, 'amplitudeSpectrum')).toEqual(Float32Array.of(0, .75 * Math.SQRT2));
+    expect(loudness[0]).toBeCloseTo((.75 * Math.SQRT2) ** .23, 6);
+    expect(perceptualSpread[0]).toBe(0);
+    expect(perceptualSharpness[0]).toBeCloseTo(.11 * 24 * .066 * Math.exp(.171 * 24), 5);
+    expect(loudness[1]).toBeCloseTo(2 * .75 ** .23, 6);
+    expect(perceptualSpread[1]).toBeCloseTo(.25, 6);
+  });
+
   it('retains the reference log-mel bands and cepstrum on a seeded broadband frame', () => {
     const samples = whiteNoise(512 / 44100, 44100, .25);
     const result = extractFeatures(samples, 44100, [
@@ -200,8 +216,9 @@ describe('native perceptual features', () => {
     expect(mfcc[0]).toBeCloseTo(159.034, 3);
     expect(mfcc[1]).toBeCloseTo(-41.85081, 3);
     expect(mfcc[12]).toBeCloseTo(-3.87577, 3);
-    expect(result.features.loudness[0]).toBeCloseTo(39.69378, 3);
-    expect(result.features.perceptualSpread[0]).toBeCloseTo(.84285, 4);
+    // Direct DFT reference with all 256 magnitude bins grouped by Bark band.
+    expect(result.features.loudness[0]).toBeCloseTo(39.70019, 3);
+    expect(result.features.perceptualSpread[0]).toBeCloseTo(.84258, 4);
     const bass = extractFeatures(sine(120, 512 / 44100, 44100), 44100, ['perceptualSharpness']);
     expect(result.features.perceptualSharpness[0]).toBeGreaterThan(bass.features.perceptualSharpness[0] as number);
   });

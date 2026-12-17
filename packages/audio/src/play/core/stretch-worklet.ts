@@ -4,7 +4,7 @@ import {FormantFilter, formantRatio} from './formants';
 import {pitchRatio, PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '3'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '4'};
 
 export interface StretchSource {
   sampleRate: number;
@@ -33,6 +33,8 @@ export class StretchRenderer {
   private readonly grid?: BeatGrid;
   private readonly step: number;
   private readonly sampler = new PitchSampler();
+  private readonly matchChannels: Float32Array[];
+  private readonly matchOffsets: Uint32Array;
   private readonly formants: FormantFilter;
   private increment: number;
   private targetStep: number;
@@ -54,12 +56,19 @@ export class StretchRenderer {
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
     this.grid = source.grid && new BeatGrid(source.grid);
+    this.matchChannels = source.samples.slice(0, 2);
     this.formants = new FormantFilter(source.samples, source.sampleRate, rate);
     this.length = this.end = source.samples[0].length;
     this.increment = this.targetStep = this.step = source.sampleRate / rate;
     // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
     this.hop = Math.max(16, Math.min(2048, Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
     this.window = hannWindow(2 * this.hop);
+    // Stagger the comparison points within their strides. Uniform
+    // decimation can miss an entire tone when its period divides the stride.
+    const span = Math.ceil(this.hop * this.step);
+    const stride = Math.max(1, Math.floor(span / 48));
+    this.matchOffsets = Uint32Array.from({length: Math.ceil(span / stride)},
+      (_, i) => Math.min(span - 1, i * stride + i % stride));
   }
 
   update(control: StretchControl) {
@@ -83,7 +92,7 @@ export class StretchRenderer {
     const target = this.step * pitch;
     if (this.lastPassOffset < 0) {
       this.increment = target;
-      this.filterMix = target === this.step ? 0 : 1;
+      this.filterMix = this.step === 1 && target === 1 ? 0 : 1;
       this.ramp = 0;
     } else if (target !== this.targetStep) {
       this.ramp = Math.max(1, Math.round(this.rate * .004));
@@ -93,17 +102,50 @@ export class StretchRenderer {
     this.end = control.anchor.loop ? Math.max(1, Math.min(this.length, Math.round(control.anchor.loop.end * this.source.sampleRate))) : this.length;
   }
 
-  // Shared WSOLA lag. Bound the work at a grain boundary, even at high
-  // sample rates. Compare the first stereo pair, applying its lag to all.
+  // Rank channels once per overlap by local AC energy. A silent front
+  // pair or a DC offset must not steer the shared WSOLA lag. Keep the
+  // expensive candidate search bounded to two channels for any layout.
+  private selectMatchChannels(reference: number) {
+    const channels = this.source.samples;
+    if (channels.length <= 2) return;
+    let first = 0, second = 0;
+    let high = 0, low = 0;
+    for (let c = 0; c < channels.length; c++) {
+      const data = channels[c];
+      let sum = 0, squares = 0, count = 0;
+      for (let i = 0; i < this.matchOffsets.length; i++) {
+        const at = reference + this.matchOffsets[i];
+        if (at >= this.end) break;
+        const x = data[at];
+        sum += x;
+        squares += x * x;
+        count++;
+      }
+      const energy = count * squares - sum * sum;
+      if (energy > high) {
+        second = first;
+        low = high;
+        first = c;
+        high = energy;
+      } else if (energy > low) {
+        second = c;
+        low = energy;
+      }
+    }
+    this.matchChannels[0] = channels[first];
+    this.matchChannels[1] = channels[low ? second : first];
+  }
+
   private score(reference: number, candidate: number): number {
     let dot = 0, energy = 0;
-    const channels = this.source.samples;
-    const stride = Math.max(1, Math.floor(this.hop * this.step / 48));
-    const count = Math.min(this.end - Math.max(reference, candidate), this.hop * this.step);
-    for (let c = 0; c < Math.min(2, channels.length); c++) {
+    const channels = this.matchChannels;
+    const count = this.end - Math.max(reference, candidate);
+    for (let c = 0; c < channels.length; c++) {
       const data = channels[c];
-      for (let i = 0; i < count; i += stride) {
-        const a = data[reference + i], b = data[candidate + i];
+      for (let i = 0; i < this.matchOffsets.length; i++) {
+        const at = this.matchOffsets[i];
+        if (at >= count) break;
+        const a = data[reference + at], b = data[candidate + at];
         dot += a * b;
         energy += a * a + b * b;
       }
@@ -116,6 +158,7 @@ export class StretchRenderer {
     if (Math.abs(reference - target) < .0001) return reference;
     const span = Math.max(1, Math.round(this.hop * this.step));
     if (ref < 0 || ref >= this.end || target + span > this.end) return target;
+    this.selectMatchChannels(ref);
     const centre = Math.round(target);
     const lo = Math.max(lower, centre - span), hi = Math.min(upper, this.end - span, centre + span);
     let best = centre, score = this.score(ref, centre);
@@ -224,11 +267,20 @@ export class StretchRenderer {
       const a = Math.max(lower, preservesPitch ? this.outgoing + this.advance : p);
       const b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
       const offset = preservesPitch ? this.attack : p - hits[this.nextHit - 1];
+      // Direct reads follow the transport itself, including its local
+      // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
+      // like a huge backwards read. The pitch control is dormant here.
+      if (!preservesPitch) {
+        this.increment = this.grid
+          ? (stretchPosition(anchor, t + 1 / this.rate, this.grid) - unwrapped) * sampleRate
+          : this.step * anchor.rate;
+        this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
+      }
       // A transposed loop can contain a fractional number of periods.
       // Blend into a read aligned with the seam, leaving the restart and
       // attack times on the original beat grid.
       let seamMix = 0, seam = 0;
-      if (this.filterMix && anchor.loop && lower === loopStart) {
+      if (preservesPitch && this.filterMix && anchor.loop && lower === loopStart) {
         const remaining = this.grid
           ? (loopBeat - this.grid.secondsToBeat(p / sampleRate)) * this.grid.secondsPerBeat()
           : anchor.loop.end - p / sampleRate;
@@ -242,7 +294,7 @@ export class StretchRenderer {
       }
       for (let c = 0; c < output.length; c++) {
         const x = this.read(samples[c], a, lower, this.end, loopStart);
-        const y = this.read(samples[c], b, lower, this.end, loopStart);
+        const y = a === b ? x : this.read(samples[c], b, lower, this.end, loopStart);
         let value = x + gain * (y - x);
         if (seamMix) value += seamMix * (this.read(samples[c], seam, lower, this.end, loopStart) - value);
         if (this.nextHit && offset >= 0 && offset < width) {
@@ -255,7 +307,7 @@ export class StretchRenderer {
       this.attack += this.increment;
       this.advance += this.increment;
       if (this.ramp) {
-        const mix = this.targetStep === this.step ? 0 : 1;
+        const mix = this.step === 1 && this.targetStep === 1 ? 0 : 1;
         this.filterMix += (mix - this.filterMix) / this.ramp;
         this.increment += (this.targetStep - this.increment) / this.ramp;
         if (--this.ramp === 0) this.increment = this.targetStep;

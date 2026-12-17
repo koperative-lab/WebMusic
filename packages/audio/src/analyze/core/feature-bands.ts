@@ -81,11 +81,15 @@ function bark(hz: number): number {
 /** Relative loudness and two descriptors of its distribution over 24 Bark bands. */
 export function createBarkFeatures(size: number, sampleRate: number) {
   const bands = new Float64Array(24);
-  const upper = size / 2 - 1;
-  const width = bark(upper * sampleRate / size) / bands.length;
-  // The final bin marks the exclusive upper band boundary.
-  const indices = Uint8Array.from({length: upper}, (_, i) =>
-    Math.max(0, Math.ceil(bark(i * sampleRate / size) / width) - 1));
+  // Magnitudes already exclude Nyquist. Keep the highest retained bin in
+  // the last band. DC belongs to band zero even for a two-sample FFT.
+  const bins = size / 2;
+  const width = bark((bins - 1) * sampleRate / size) / bands.length;
+  const indices = new Uint8Array(bins);
+  for (let i = 1; i < bins; i++) {
+    const band = Math.ceil(bark(i * sampleRate / size) / width) - 1;
+    indices[i] = Math.min(bands.length - 1, Math.max(0, band));
+  }
   const sharpness = Float64Array.from(bands, (_, i) => {
     const z = i + 1;
     return z * (z <= 15 ? 1 : .066 * Math.exp(.171 * z));

@@ -61,9 +61,11 @@ the sound. The media adapter handles its own pitch preservation.
 ## Live time stretching
 
 Choose `engine: 'stretch'` for an independent decoded source that can change
-speed during playback. Its AudioWorklet matches overlapping grains across
-channels and plays separated attacks at their original onset times. Pitch
-and rate changes update the running processor without replacing its node.
+speed during playback. Its AudioWorklet matches overlapping grains and plays
+separated attacks at their original onset times. For more than two channels,
+the processor compares the two most active channels in each overlap and
+applies one timing correction to every channel. Pitch and rate changes
+update the running processor without replacing its node.
 
 ```ts
 import type {AudioClip} from '@webmusic/audio';
@@ -94,7 +96,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   speed within each grain while the transport controls its placement.
   Scheduled starts, speed, beats, loop points and end time stay fixed.
   Use `setPreservesPitch(false)` for direct resampling with pitch tied to
-  speed. The stored pitch and formant settings resume with
+  speed. The anti-alias filter follows the source frames read per output
+  frame, including sample-rate conversion at zero pitch shift and local
+  tempo changes during direct resampling. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
 - Call `setPreservesFormants(true)` to keep vocal resonances near their
@@ -119,7 +123,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   nominal multiplier, so even a rate of 1 evens out irregular beat intervals.
   Seeks, range loops and `seconds` stay in original clip seconds. The Kernel
   `tempoClock` counts from the first downbeat or first beat and continues
-  across loop passes. For a shared start, preload all players, then pass the
+  across loop passes. Two or more downbeats spaced a constant 1–64 beat
+  markers apart set the number of beats per bar. The marker count works
+  even when the beat durations vary. Missing, inconsistent or unsupported
+  spacing uses the Kernel default of four beats per bar. For a shared start,
+  preload all players, then pass the
   same future AudioContext time to each independent player.
 - Use `audibleSeconds` for the playback cursor and `seconds` for render time.
   The former looks up the transport state at the device output timestamp,

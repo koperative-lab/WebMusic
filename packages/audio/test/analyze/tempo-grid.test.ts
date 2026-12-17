@@ -41,6 +41,9 @@ describe('tempo analysis to playback', () => {
     const pattern = [.4, .4, .4, 1, .4];
     const {grid} = await detectTempo(accented(pattern, 25), rate, {beatsPerBar: 5});
     expect(grid.downbeats).toEqual(grid.beats.filter((_, i) => i % 5 === 3));
+    const clock = new StretchClock({currentTime: 0} as AudioContext, 12.5, BeatGrid.fromJSON(grid.toJSON()));
+    clock.commit({time: 0, position: grid.downbeats![0], rate: 1, playing: true, loop: null});
+    expect(clock.tempoClock!.positionAt(2.5)).toMatchObject({bar: 1, beatInBar: 0});
     expect((await detectTempo(clickTrain(100, 12, rate), rate, {beatsPerBar: 5})).grid.downbeats).toBeUndefined();
   });
 

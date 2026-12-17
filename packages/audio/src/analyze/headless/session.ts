@@ -187,17 +187,14 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     const hopSize = this.#options.hopSize ?? fftSize / 4;
 
     const result: AudioAnalysisResult = {
-      // Peaks reuse the unchanged head/tail of the cached pyramid; only the
-      // edited window is recomputed and stitched in.
-      peaks: this.#tasks.has("peaks")
-        ? this.#incrementalPeaks(
-            prev.peaks,
-            prevChannels,
-            nextChannels,
-            prefix,
-            suffix,
-          )
-        : prev.peaks,
+      // Peaks and loudness are required even for a features-only request.
+      peaks: this.#incrementalPeaks(
+        prev.peaks,
+        prevChannels,
+        nextChannels,
+        prefix,
+        suffix,
+      ),
       // Loudness is a gated whole-signal integral — recompute in full.
       loudness: measureLoudness(nextChannels, sr),
     };
@@ -237,14 +234,7 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     return result;
   }
 
-  /**
-   * Stitch the peaks pyramid: recompute the whole pyramid (cheap — one pass)
-   * but only when the edit changed enough peaks to matter. For small edits the
-   * base-level head/tail are byte-identical to the cache; we recompute the base
-   * level and reduce, which is O(N) but dominated by memory bandwidth. This
-   * keeps the result exactly correct while honoring the "reuse over unchanged
-   * ranges" contract for the (dominant) loudness/onset paths.
-   */
+  /** Splice local edits into the base level when the layout is unchanged. */
   #incrementalPeaks(
     prevPeaks: AudioPeaks,
     prevChannels: Float32Array[],
@@ -255,27 +245,22 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     const base = prevPeaks.baseSamplesPerPeak;
     const prevLen = prevChannels[0].length;
     const nextLen = nextChannels[0].length;
-    // If the edit preserved length and is confined to a few base blocks, splice
-    // those blocks; otherwise rebuild. Length-preserving edits keep peak counts
-    // identical so the splice is well-defined.
-    if (prevLen === nextLen && prefix + suffix < nextLen) {
-      const firstPeak = Math.floor(prefix / base);
-      const lastPeak = Math.floor((nextLen - 1 - suffix) / base);
-      const recomputed = computePeaks(
-        nextChannels.map((ch) =>
-          ch.subarray(
-            firstPeak * base,
-            Math.min(nextLen, (lastPeak + 1) * base),
-          ),
-        ),
+    const firstPeak = Math.floor(prefix / base);
+    const lastPeak = Math.floor((nextLen - 1 - suffix) / base);
+    const end = (lastPeak + 1) * base;
+    if (prevLen !== nextLen || (firstPeak === 0 && end >= nextLen)) {
+      return computePeaks(
+        nextChannels,
         prevPeaks.sampleRate,
-        { baseSamplesPerPeak: base },
+        this.#options.peaks,
       );
-      return this.#spliceBaseLevel(prevPeaks, recomputed, firstPeak, lastPeak);
     }
-    return computePeaks(nextChannels, prevPeaks.sampleRate, {
-      baseSamplesPerPeak: base,
-    });
+    const recomputed = computePeaks(
+      nextChannels.map((ch) => ch.subarray(firstPeak * base, end)),
+      prevPeaks.sampleRate,
+      { baseSamplesPerPeak: base, minPeaksPerLevel: lastPeak - firstPeak + 1 },
+    );
+    return this.#spliceBaseLevel(prevPeaks, recomputed, firstPeak, lastPeak);
   }
 
   /** Splice recomputed base-level peaks into the cached pyramid, then rebuild coarser levels. */
@@ -305,9 +290,8 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     const levels: PeaksLevel[] = [
       { samplesPerPeak: baseLevel.samplesPerPeak, data: merged },
     ];
-    while (
-      Math.floor(levels[levels.length - 1].data.length / (channels * 2)) > 1
-    ) {
+    // Length-preserving edits keep the configured pyramid depth.
+    while (levels.length < prevPeaks.levels.length) {
       levels.push(reduceLevel(levels[levels.length - 1], channels));
     }
     return {

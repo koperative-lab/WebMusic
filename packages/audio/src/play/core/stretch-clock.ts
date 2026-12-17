@@ -1,5 +1,6 @@
-import {createTempoGrid, TempoClock, TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
+import {TempoClock, TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import type {BeatGrid} from '../../core/time/BeatGrid';
+import {clipTempoGrid} from './clip-tempo-grid';
 
 export type StretchLoop = {readonly start: number; readonly end: number} | null;
 
@@ -83,8 +84,8 @@ export class StretchClock {
     const {nominal} = this;
     if (grid) {
       nominal.seekTo(this.axis(0, null), 0);
-      const downbeat = grid.downbeats?.[0] ?? grid.beats[0];
-      this.tempoClock = new TempoClock(nominal, createTempoGrid({bpm: grid.bpm, anchor: this.axis(downbeat, null)}));
+      const tempo = clipTempoGrid(grid);
+      this.tempoClock = new TempoClock(nominal, {...tempo, anchor: this.axis(tempo.anchor, null)});
     }
     const origin = () => this.anchor.position;
     this.reader = Object.freeze({
