@@ -122,8 +122,10 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 - `setRate(ratio)` also works without a grid. With a grid it sets the same
   nominal multiplier, so even a rate of 1 evens out irregular beat intervals.
   Seeks, range loops and `seconds` stay in original clip seconds. The Kernel
-  `tempoClock` counts from the first downbeat or first beat and continues
-  across loop passes. Two or more downbeats spaced a constant 1–64 beat
+  `tempoClock` counts from the first downbeat or first beat. Pausing and
+  resuming retains completed loop passes even when a loop covers only part
+  of a bar. Seeking sets the count from the new clip position.
+  Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported
   spacing uses the Kernel default of four beats per bar. For a shared start,

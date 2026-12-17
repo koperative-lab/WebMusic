@@ -317,6 +317,27 @@ describe('decoded worklet playback', () => {
     } finally { player.dispose(); }
   });
 
+  it('holds the accumulated beat across pause and resume when a loop is shorter than a bar', async () => {
+    const {ctx, nodes} = context();
+    const grid = new BeatGrid({bpm: 120, beats: [0, .5, 1, 1.5, 2], downbeats: [0, 1.5]});
+    const player = new AudioClipPlayer(tone(grid), {audioContext: ctx, engine: 'stretch', loop: {start: 0, end: 1}});
+    try {
+      await player.play();
+      nodes[0].render(0, 2.5 * sr);
+      const clock = player.tempoClock!;
+      expect(clock.positionAt(ctx.currentTime)).toMatchObject({bar: 1, beatInBar: 2});
+      player.pause();
+      expect(player.seconds).toBeCloseTo(.5);
+      expect(clock.beatAt(ctx.currentTime)).toBeCloseTo(5);
+      player.setTempo(90);
+      await player.play(3);
+      expect(clock.positionAt(3 + 2 / 3)).toMatchObject({bar: 2, beatInBar: 0});
+      expect(nodes[0].render(3 * sr, sr / 2).some(v => Math.abs(v) > .1)).toBe(true);
+      player.seek(.5);
+      expect(clock.beatAt(ctx.currentTime)).toBeCloseTo(1);
+    } finally { player.dispose(); }
+  });
+
   it('aligns an irregular BeatGrid, keeps a scheduled start and changes tempo on one live node', async () => {
     const {ctx, nodes, load} = context();
     const clip = source();

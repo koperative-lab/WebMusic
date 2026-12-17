@@ -176,13 +176,17 @@ export class StretchEngine implements PlaybackEngine {
     if (!this.node || this.preparing) await this.prepare();
     if (generation !== this.generation || this.disposed || !this.node) return;
     const now = this.context.currentTime;
-    const position = offset ?? (this.currentTime >= this.duration ? 0 : this.currentTime);
+    const position = offset ?? (this.currentTime >= this.duration ? 0 : this.anchor.position);
     this.commit({time: Math.max(now, when ?? now), position, playing: true});
   }
 
   pause() {
     this.generation++;
-    if (this.playing) this.commit({playing: false, position: this.currentTime});
+    if (!this.playing) return;
+    // Keep completed passes on the clock. Only the displayed clip position
+    // wraps, since a loop need not contain a whole number of bars.
+    if (this.anchor.loop) this.commit({playing: false});
+    else this.commit({playing: false, position: this.currentTime});
   }
 
   stop() {
