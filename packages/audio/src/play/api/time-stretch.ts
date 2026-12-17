@@ -4,9 +4,9 @@ import {assertDecodedDimensions, type AudioResourceLimits} from './resource-limi
 export interface TimeStretchOptions extends Pick<AudioResourceLimits, 'maxDecodedFrames' | 'maxDecodedBytes' | 'maxChannels'> {
   /** Constant speed or step changes indexed by source frame, from frame zero. */
   readonly rate: number | readonly TimeStretchPoint[];
-  /** Waveform-similarity overlap-add by default. */
+  /** Defaults to WSOLA. Hybrid preserves detected attacks at native speed. */
   readonly algorithm?: TimeStretchAlgorithm;
-  /** Lock neighbouring bins to spectral peaks in the phase vocoder. Default true. */
+  /** Lock neighbouring bins to spectral peaks in phase-vocoder and hybrid modes. Default true. */
   readonly phaseLocking?: boolean;
 }
 
@@ -20,7 +20,7 @@ export function timeStretch(
 ): Float32Array[] {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive');
   const algorithm = options.algorithm ?? 'wsola';
-  if (algorithm !== 'ola' && algorithm !== 'wsola' && algorithm !== 'phase-vocoder') {
+  if (algorithm !== 'ola' && algorithm !== 'wsola' && algorithm !== 'phase-vocoder' && algorithm !== 'hybrid') {
     throw new RangeError('Unknown time stretch algorithm');
   }
   if (options.phaseLocking !== undefined && typeof options.phaseLocking !== 'boolean') {

@@ -54,6 +54,9 @@ function limitEdge(
 export function renderPhaseVocoder(
   input: readonly Float32Array[], output: Float32Array[], sampleRate: number,
   sourceAt: (outputFrame: number) => number, phaseLocking: boolean,
+  // Hybrid mode separates the attack after folding the source index, so
+  // even reflected samples cannot leak a second attack into the spectrum.
+  read?: (channel: number, frame: number) => number,
 ): void {
   const length = input[0].length;
   const frames = output[0].length;
@@ -93,7 +96,7 @@ export function renderPhaseVocoder(
           const folded = period ? p % period : 0;
           p = Math.min(folded, period - folded);
         }
-        real[i] = samples[p] * window[i];
+        real[i] = (read ? read(c, p) : samples[p]) * window[i];
       }
       imag.fill(0);
       fft.forward(real, imag);

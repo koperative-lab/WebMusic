@@ -111,9 +111,12 @@ renders a shorter copy at the original sample rate. The default WSOLA
 matches overlapping waveforms across all channels to preserve pitch. Pass
 `algorithm: 'ola'` for simple overlap-add or `algorithm: 'phase-vocoder'`
 for sustained notes and chords. The phase vocoder uses Kernel's FFT,
-inverse FFT and Hann window. It locks nearby bins to the same spectral
-peak by default. Set `phaseLocking: false` to compare independent bins.
-All three algorithms run synchronously in TypeScript and accept a rate
+inverse FFT and Hann window. For percussion mixed with sustained notes,
+choose `algorithm: 'hybrid'`. It separates short attacks, stretches the
+remaining audio with the phase vocoder and restores the attacks at native
+speed on the new timeline. Both spectral modes lock nearby bins to the
+same peak by default. Set `phaseLocking: false` to compare independent bins.
+All four algorithms run synchronously in TypeScript and accept a rate
 map in source frames. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
 Live buffer playback still resamples when its rate changes.
 

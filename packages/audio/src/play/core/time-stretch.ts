@@ -1,4 +1,6 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
+import {renderHybrid} from './hybrid-stretch';
+import {align} from './waveform-match';
 import {renderPhaseVocoder} from './phase-vocoder';
 
 export interface TimeStretchPoint {
@@ -8,7 +10,7 @@ export interface TimeStretchPoint {
   readonly rate: number;
 }
 
-export type TimeStretchAlgorithm = 'ola' | 'wsola' | 'phase-vocoder';
+export type TimeStretchAlgorithm = 'ola' | 'wsola' | 'phase-vocoder' | 'hybrid';
 
 interface Segment extends TimeStretchPoint {
   /** Fractional output position. Only the total output length is rounded. */
@@ -41,57 +43,6 @@ export function stretchMap(length: number, rate: number | readonly TimeStretchPo
   return {segments, frames: Math.round(last.output + (length - last.frame) / last.rate)};
 }
 
-// Compare the continuation of the last grain with a candidate. Sum across
-// channels before normalizing so even opposite-polarity stereo keeps one lag.
-// A symmetric energy denominator also penalizes mismatched levels.
-function similarity(channels: readonly Float32Array[], a: number, b: number, hop: number, stride: number) {
-  let dot = 0, energy = 0;
-  for (const data of channels) {
-    for (let i = 0; i < hop; i += stride) {
-      const x = data[a + i], y = data[b + i];
-      dot += x * y;
-      energy += x * x + y * y;
-    }
-  }
-  return energy > 0 ? 2 * dot / energy : 0;
-}
-
-// WSOLA: find a matching wave shape near the desired source position.
-// Search coarsely, then refine at single-sample resolution. A small cost
-// for moving away from the clock prevents wandering on periodic material.
-function align(channels: readonly Float32Array[], reference: number, target: number, hop: number) {
-  // Search a full 40 ms span so a low bass note can match one full cycle.
-  const radius = hop;
-  const lo = Math.max(0, target - radius);
-  const hi = Math.min(channels[0].length - hop * 2, target + radius);
-  const step = Math.max(1, Math.floor(radius / 240));
-  const stride = Math.max(1, Math.floor(hop / 160));
-  let best = target;
-  let score = similarity(channels, reference, target, hop, stride);
-  if (score === 1) return target;
-  for (let p = lo; p <= hi; p += step) {
-    const distance = (p - target) / radius;
-    const value = similarity(channels, reference, p, hop, stride) - .005 * distance * distance;
-    if (value > score) {
-      best = p;
-      score = value;
-    }
-  }
-  const start = Math.max(lo, best - step + 1);
-  const end = Math.min(hi, best + step - 1);
-  score = similarity(channels, reference, target, hop, 1);
-  best = target;
-  for (let p = start; p <= end; p++) {
-    const distance = (p - target) / radius;
-    const value = similarity(channels, reference, p, hop, 1) - .005 * distance * distance;
-    if (value > score) {
-      best = p;
-      score = value;
-    }
-  }
-  return best;
-}
-
 /** All renderers visit successive window centres on the same output clock. */
 export function renderStretch(
   channels: readonly Float32Array[], sampleRate: number, algorithm: TimeStretchAlgorithm,
@@ -107,6 +58,18 @@ export function renderStretch(
   const length = channels[0].length;
   const output = channels.map(() => new Float32Array(frames));
   if (frames === 0) return output;
+  if (algorithm === 'hybrid') {
+    // Attacks arrive in input order. Keep this inverse cursor independent
+    // of the vocoder's output clock and round only the final destination.
+    let sourceIndex = 0;
+    function outputAt(frame: number) {
+      while (sourceIndex + 1 < segments.length && segments[sourceIndex + 1].frame <= frame) sourceIndex++;
+      const segment = segments[sourceIndex];
+      return Math.min(frames - 1, Math.round(segment.output + (frame - segment.frame) / segment.rate));
+    }
+    renderHybrid(channels, output, sampleRate, sourceAt, outputAt, phaseLocking);
+    return output;
+  }
   if (algorithm === 'phase-vocoder') {
     renderPhaseVocoder(channels, output, sampleRate, sourceAt, phaseLocking);
     return output;
