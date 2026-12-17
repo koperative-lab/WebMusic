@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/audio/analyze'
-description: Audio analysis — peaks, loudness, spectrogram, onsets, key, tempo, pitch and Meyda features, plus an incremental session, a Web Worker, and audio→score transcription.
+description: Audio analysis — peaks, loudness, spectrogram, onsets, key, tempo, pitch and frame features, plus an incremental session, a Web Worker, and audio→score transcription.
 ---
 
 `@webmusic/audio/analyze` is the **analysis** capability of the `@webmusic/audio` package. It reads decoded samples (the `Float32Array` channels of an `AudioClip` from [`@webmusic/audio`](/audio/api/)) and returns plain data — a multi-resolution peaks pyramid, loudness, an STFT spectrogram, onsets, musical key, tempo, a pitch track, and frame-level timbral features — and it adds an incremental analysis **session**, a **Web Worker** client, and an optional audio→score **transcriber**.
@@ -11,7 +11,7 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. Kernel provides the FFT and windows for native tempo and pitch analysis and the FFT for spectrograms. Frame features use `meyda`. Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
+The root model and this capability ship in the same package. Kernel supplies the FFT and windows for spectrograms, tempo, pitch and frame features. These analyses run in TypeScript with no additional engine to install. The following alternatives and transcription engines are optional peers.
 
 ```txt
 essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
@@ -300,24 +300,81 @@ Use the [analysis Worker](#analysis-in-a-worker) for long clips and the
 
 ## Frame features
 
-`extractFeatures` computes offline frame-level audio features via Meyda over a single channel. Framing and hopping are done here (Meyda has no offline streaming); scalar features (e.g. `rms`, `spectralCentroid`) collect into one `Float32Array` per feature, while vector features (e.g. `mfcc`, `chroma`) collect into an array of per-frame `Float32Array`s. `DEFAULT_FEATURES` is a compact timbral fingerprint.
+`extractFeatures` reads one `Float32Array` channel synchronously. To follow
+changes in timbre, request just the measurements you need. Time-domain
+features alone skip the FFT. All spectral features share one Kernel transform
+per frame. Filter banks and spectral history are local to each call.
 
 ```ts
-import {extractFeatures, DEFAULT_FEATURES} from '@webmusic/audio/analyze';
+import {extractFeatures, type AudioFeatureName} from '@webmusic/audio/analyze';
 
-const f = extractFeatures(mono, clip.sampleRate, ['rms', 'mfcc'], {bufferSize: 512});
-f.features.rms;   // Float32Array — one value per frame
-f.features.mfcc;  // Float32Array[] — one MFCC vector per frame
-
-DEFAULT_FEATURES; // ['rms', 'spectralCentroid', 'spectralRolloff', 'spectralFlatness', 'zcr', 'mfcc']
+const names: AudioFeatureName[] = ['rms', 'spectralCentroid', 'mfcc', 'chroma'];
+const {times, features} = extractFeatures(mono, clip.sampleRate, names, {
+  bufferSize: 1024,
+  hopSize: 512,
+});
+const firstTime = times[0];         // nominal frame centre in seconds
+const firstRms = features.rms[0];   // scalar
+const firstMfcc = features.mfcc[0]; // 13 coefficients
 ```
 
-| Option | Default | Description |
-| --- | --- | --- |
-| `bufferSize` | `512` | Analysis window length in samples (power of two). |
-| `hopSize` | `bufferSize` | Samples between frames (default: no overlap). |
+The [`AudioFeatureFrames`](#shared-result-types) result includes `times`,
+`featureNames` in first-request order with duplicates removed, and `features`.
+Omit the names or pass an empty array to use `DEFAULT_FEATURES` —
+`rms`, `spectralCentroid`, `spectralRolloff`, `spectralFlatness`, `zcr`
+and `mfcc`. Pass `AUDIO_FEATURE_NAMES` to compute all 22 measurements.
+Each name belongs to the `AudioFeatureName` union.
 
-The [`AudioFeatureFrames`](#shared-result-types) carries `times`, the resolved `featureNames`, and the `features` record.
+| ExtractFeaturesOptions | Default | Description |
+| --- | --- | --- |
+| `bufferSize` | `512` | Window length N in samples, a power of two from 2 to 65536. |
+| `hopSize` | `bufferSize` | Positive safe integer samples between frame starts. Half the window size gives 50% overlap. |
+
+Analysis uses complete windows. A shorter or empty input produces one
+zero-padded frame. Each sample is multiplied by a symmetric Hann window,
+including for time-domain measurements. Non-finite samples count as zero.
+The input stays unchanged. Invalid channel types raise `TypeError`. An
+unknown feature, invalid window or hop, or a nonpositive or non-finite
+sample rate in Hz raises `RangeError`.
+
+### Scalar features
+
+Each scalar has one `Float32Array` with a value per frame. Spectral shape
+uses magnitude weights. Multiply a bin position by `sampleRate / bufferSize`
+to express it in Hz. A silent frame gives zero for undefined ratios.
+
+| Name | Measurement |
+| --- | --- |
+| `energy`, `rms` | Sum of squared windowed samples and square root of their mean square. |
+| `zcr` | Sign changes per frame, counting zero as nonnegative. |
+| `spectralCentroid`, `spectralSpread` | Mean and standard deviation of bin positions in bins. |
+| `spectralSkewness`, `spectralKurtosis` | Standardized third and fourth central moments. Kurtosis includes the Gaussian baseline of 3. |
+| `spectralCrest`, `spectralFlatness` | Peak divided by RMS magnitude and geometric divided by arithmetic mean magnitude. |
+| `spectralRolloff` | 99% cumulative magnitude cutoff in Hz. For compatibility the last magnitude bin maps to Nyquist for this descriptor. |
+| `spectralSlope` | Least-squares slope of magnitude against frequency, per Hz. |
+| `spectralFlux` | Sum of positive bin magnitude changes since the previous frame, zero in the first frame. |
+| `loudness` | Sum of 24 Bark-band magnitudes raised individually to 0.23. Use [loudness analysis](#loudness) for LUFS. |
+| `perceptualSpread`, `perceptualSharpness` | Squared fraction of relative loudness outside the strongest band and a brightness measure weighted towards higher Bark bands. |
+
+### Vector features
+
+Each vector has a `Float32Array[]` with an independent row per frame.
+Full spectra can be large. For long clips, select only the required names
+and consider [analysis in a Worker](#analysis-in-a-worker).
+
+| Name | Row length | Measurement |
+| --- | --- | --- |
+| `buffer` | N | Windowed time-domain samples. |
+| `amplitudeSpectrum`, `powerSpectrum` | N / 2 | Unscaled forward FFT magnitude and its square, from DC up to but excluding Nyquist. |
+| `complexSpectrum` | 2 × N | All N bins interleaved as real, imaginary pairs, including Nyquist and the negative frequencies. |
+| `melBands` | 26 | Natural log of one plus each triangular mel filter's weighted power. |
+| `mfcc` | 13 | First coefficients of the unnormalized DCT-II of `melBands`, including coefficient zero. |
+| `chroma` | 12 | Magnitude by pitch class, C through B with A4 at 440 Hz, normalized to a peak of one for nonzero frames. |
+
+The native implementation returns spectrum vectors where the previous
+adapter yielded scalar zeros. Flux now uses the preceding spectrum.
+Kurtosis, slope and perceptual sharpness use the definitions above, so
+recompute stored thresholds for those features when migrating.
 
 ## Clip summary
 
@@ -434,8 +491,9 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `detectPitch(frame, sampleRate, opts?)` | Pitch | Synchronous [single-frame estimate](#pitch) of fundamental frequency and clarity. |
 | `trackPitch(channel, sampleRate, opts?)` | Pitch | Async monophonic pitch track with frame times and clarity scores. |
 | `PitchDetection`, `PitchDetectionOptions` | Type | Single-frame result and shared frequency limits and clarity threshold. |
-| `extractFeatures(channel, sampleRate, names?, opts?)` | Features | Per-frame Meyda features (scalar + vector). |
-| `DEFAULT_FEATURES` | Features | The default Meyda feature set. |
+| `extractFeatures(channel, sampleRate, names?, opts?)` | Features | [Frame-level scalar and vector features](#frame-features) of a single channel. |
+| `DEFAULT_FEATURES`, `AUDIO_FEATURE_NAMES` | Features | Default selection and all supported feature names. |
+| `AudioFeatureName` | Type | Union of supported feature names. |
 | `summarizeClip(clip)` | Summary | Duration, sample rate, channels, tags, and integrated LUFS. |
 | `createAnalysisWorker(workerOrFactory?)` | Worker | Off-main-thread analysis behind `analyze` / `update` promises, with an in-process fallback. |
 | `configureAnalysisWorkerScriptUrl(scriptUrl?)`, `resolveAnalysisWorkerUrl(moduleUrl?, classicScriptUrl?)` | Worker | Resolve or configure the shipped worker URL for classic-script hosting; see [Analysis in a Worker](#analysis-in-a-worker). |

@@ -19,7 +19,7 @@ export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from 
 export {detectTempo, type TempoEngine, type TempoOptions} from './tempo';
 export {detectPitch, type PitchDetection, type PitchDetectionOptions} from './fundamental';
 export {trackPitch, type PitchEngine, type PitchOptions} from './pitch';
-export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from './features';
+export {extractFeatures, DEFAULT_FEATURES, AUDIO_FEATURE_NAMES, type AudioFeatureName, type ExtractFeaturesOptions} from './features';
 export {summarizeClip, type ClipSummary} from './summary';
 export type {
   AudioAnalysisResult,

@@ -269,9 +269,6 @@
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"
   },
-  "dependencies": {
-    "meyda": "^5.6.3"
-  },
   "peerDependencies": {
     "@magenta/music": ">=1",
     "@spotify/basic-pitch": ">=1",

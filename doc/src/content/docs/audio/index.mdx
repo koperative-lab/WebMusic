@@ -18,7 +18,7 @@ integration entries such as React build on the same contracts.
 | Capability | What it covers | Forms |
 | --- | --- | --- |
 | **play** | Get sound in and out: decoding and loading, buffer and media playback, mixing, microphone recording, effects, clip and edited-sequence WAV export. | [Components](/audio/element/#play) · [Headless](/audio/headless/#play) · [API](/audio/api/play/) |
-| **analyze** | Derive facts from a signal: peaks, loudness, tempo and beats, key, onsets, pitch, chromagram, spectrogram, Meyda features, transcription. | [Components](/audio/element/#analyze) · [Headless](/audio/headless/#analyze) · [API](/audio/api/analyze/) |
+| **analyze** | Derive facts from a signal: peaks, loudness, tempo and beats, key, onsets, pitch, chromagram, spectrogram, frame features, transcription. | [Components](/audio/element/#analyze) · [Headless](/audio/headless/#analyze) · [API](/audio/api/analyze/) |
 | **view** | Project a signal onto a surface: waveforms, spectrograms, regions and live scrolling views; edit a contiguous asset sequence with transactions/history, selection/drafts and explicit range processing; build custom overviews from the Headless data helpers. | [Components](/audio/element/#view) · [Headless](/audio/headless/#view) · [API](/audio/api/view/) |
 | **react** | The same capabilities as React components and hooks. | [API](/audio/api/react/) |
 
@@ -55,7 +55,7 @@ npm install @webmusic/audio @webmusic/kernel @webmusic/ui
 `@webmusic/kernel` is required. The heavy, format-specific engines are **optional peer dependencies** — installed only when you opt in, and selected by entry or feature. UI composition entries import the presenter peer statically: `@webmusic/ui` for the `/element` forms, and `react` for `/react`.
 
 - The [`@webmusic/audio/play`](/audio/api/play/) capability uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, `ogg-opus-decoder`, and `mediabunny` for AAC/containers) and `music-metadata` for tags. WAV and [offline time stretching](/audio/api/play/#offline-time-stretching) require no optional engine.
-- The [`@webmusic/audio/analyze`](/audio/api/analyze/) capability uses Kernel for spectrograms, [beat tracking](/audio/api/analyze/#tempo) and [pitch detection](/audio/api/analyze/#pitch). It uses `meyda` for frame features and supports optional MIR and transcription peers (`essentia.js`, `aubiojs`, `pitchfinder`, `realtime-bpm-analyzer`, `webfft`, plus `@spotify/basic-pitch`, `@magenta/music`, `@tensorflow/tfjs` behind the `./transcribe` entry).
+- The [`@webmusic/audio/analyze`](/audio/api/analyze/) capability uses Kernel for spectrograms, [beat tracking](/audio/api/analyze/#tempo), [pitch detection](/audio/api/analyze/#pitch) and [frame features](/audio/api/analyze/#frame-features). It supports optional MIR and transcription peers (`essentia.js`, `aubiojs`, `pitchfinder`, `realtime-bpm-analyzer`, `webfft`, plus `@spotify/basic-pitch`, `@magenta/music`, `@tensorflow/tfjs` behind the `./transcribe` entry).
 
 The package imports each optional engine by its name only when the feature runs, so a bundler includes the ones you installed. Vite leaves out the rest by itself, from the package's `peerDependenciesMeta`, and the feature then reports the missing engine or falls back. With another bundler, mark the optional peers you have not installed as external; `@webmusic/audio/package.json` lists them.
 

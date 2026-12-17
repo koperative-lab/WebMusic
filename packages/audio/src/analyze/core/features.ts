@@ -1,59 +1,148 @@
-// ============================================================================
-// extractFeatures — offline frame-level audio features via Meyda.
-//
-// Meyda's `extract(featureNames, signal)` runs on one fixed-size buffer at a
-// time. We do the framing/hopping here (Meyda has no built-in offline
-// streaming) and collect the per-frame results into typed arrays. Scalar
-// features (e.g. `rms`, `spectralCentroid`) become one `Float32Array` of length
-// `frames`; vector features (e.g. `mfcc`, `chroma`) become an array of
-// per-frame `Float32Array`s.
-//
-// Meyda is configured by mutating fields on its default export (its documented,
-// if dated, API): `bufferSize`, `sampleRate`. We restore them after each call
-// so concurrent callers don't clobber each other within a single sync run.
-// ============================================================================
-
-import Meyda from 'meyda';
+import {createFFT} from '@webmusic/kernel/processor-worklet';
+import {createBarkFeatures, createChroma, createMelFeatures} from './feature-bands';
+import {analysisWindow} from './spectrogram';
 import type {AudioFeatureFrames} from './types';
 
-/** Default feature set: a compact, broadly useful timbral fingerprint. */
-export const DEFAULT_FEATURES: readonly string[] = [
-  'rms',
-  'spectralCentroid',
-  'spectralRolloff',
-  'spectralFlatness',
-  'zcr',
-  'mfcc',
+const spectralShape = [
+  'spectralCentroid', 'spectralSpread', 'spectralSkewness', 'spectralKurtosis',
+  'spectralFlatness', 'spectralCrest', 'spectralRolloff', 'spectralSlope',
+] as const;
+const vectors = [
+  'buffer', 'amplitudeSpectrum', 'powerSpectrum', 'complexSpectrum', 'melBands', 'mfcc', 'chroma',
+] as const;
+
+/** Identifiers supported by the single-channel frame extractor. */
+export const AUDIO_FEATURE_NAMES = Object.freeze([
+  'rms', 'energy', 'zcr', ...spectralShape, 'spectralFlux',
+  'loudness', 'perceptualSpread', 'perceptualSharpness', ...vectors,
+] as const);
+export type AudioFeatureName = typeof AUDIO_FEATURE_NAMES[number];
+
+/** Default feature set: a compact timbral fingerprint. */
+export const DEFAULT_FEATURES: readonly AudioFeatureName[] = [
+  'rms', 'spectralCentroid', 'spectralRolloff', 'spectralFlatness', 'zcr', 'mfcc',
 ];
 
 export interface ExtractFeaturesOptions {
-  /** Analysis window length in samples (power of two). Default 512. */
+  /** Power of two from 2 to 65536 samples. Default 512. */
   bufferSize?: number;
-  /** Samples between successive frames. Default `bufferSize` (no overlap). */
+  /** Positive integer samples between successive frames. Default bufferSize. */
   hopSize?: number;
 }
 
-/** Meyda feature values are either a scalar, a vector, or a structured object. */
-type MeydaValue = number | number[] | {total?: number} | null | undefined;
+function measureShape(
+  magnitude: Float32Array, sampleRate: number, frame: number, out: Record<string, Float32Array>,
+) {
+  const n = magnitude.length;
+  let sum = 0, moment = 0, power = 0, logSum = 0, peak = 0;
+  for (let k = 0; k < n; k++) {
+    const value = magnitude[k];
+    sum += value;
+    moment += k * value;
+    if (out.spectralFlatness) logSum += Math.log(value); // A zero bin makes the geometric mean zero.
+    if (out.spectralCrest) {
+      power += value * value;
+      peak = Math.max(peak, value);
+    }
+  }
+  if (sum === 0) return;
+  const centre = moment / sum;
+  if (out.spectralCentroid) out.spectralCentroid[frame] = centre;
+  if (out.spectralFlatness) out.spectralFlatness[frame] = Math.exp(logSum / n) * n / sum;
+  if (out.spectralCrest) out.spectralCrest[frame] = peak / Math.sqrt(power / n);
+  if (out.spectralRolloff && n > 1) {
+    // Preserve the historical rolloff scale, with the last bin at Nyquist.
+    let k = n - 1, tail = 0;
+    while (k > 0 && tail + magnitude[k] < .01 * sum) tail += magnitude[k--];
+    out.spectralRolloff[frame] = k * (sampleRate / 2) / (n - 1);
+  }
+  if (out.spectralSlope && n > 1) {
+    // Least-squares regression of magnitude on frequency. The sum of
+    // squared distances of consecutive bins from their mean is n(n²-1)/12.
+    const covariance = moment - sum * (n - 1) / 2;
+    out.spectralSlope[frame] = 24 * covariance / ((n * n - 1) * sampleRate);
+  }
+  if (!out.spectralSpread && !out.spectralSkewness && !out.spectralKurtosis) return;
 
-/** Coerce one Meyda feature value to a scalar (for non-vector features). */
-function toScalar(value: MeydaValue): number {
-  if (typeof value === 'number') return value;
-  if (Array.isArray(value)) return value[0] ?? 0;
-  if (value && typeof value === 'object' && typeof value.total === 'number') return value.total;
-  return 0;
+  // Central moments avoid cancellation for narrow peaks far from DC.
+  let second = 0, third = 0, fourth = 0;
+  for (let k = 0; k < n; k++) {
+    const d = k - centre;
+    const weighted = magnitude[k] * d * d;
+    second += weighted;
+    third += weighted * d;
+    fourth += weighted * d * d;
+  }
+  const spread = Math.sqrt(second / sum);
+  if (out.spectralSpread) out.spectralSpread[frame] = spread;
+  if (spread === 0) return;
+  if (out.spectralSkewness) out.spectralSkewness[frame] = third / second / spread;
+  if (out.spectralKurtosis) out.spectralKurtosis[frame] = fourth / second / (spread * spread);
 }
 
 /**
- * Extract per-frame Meyda features from one channel of decoded audio.
+ * One FFT per frame shared by the requested spectral features. The frame
+ * is scratch space and may be overwritten once time-domain work is done.
+ */
+function createSpectralAnalysis(
+  size: number, sampleRate: number,
+  scalar: Record<string, Float32Array>, vector: Record<string, Float32Array[]>,
+) {
+  const shape = spectralShape.some(name => scalar[name]);
+  const bark = scalar.loudness || scalar.perceptualSpread || scalar.perceptualSharpness
+    ? createBarkFeatures(size, sampleRate) : undefined;
+  const mel = vector.mfcc || vector.melBands ? createMelFeatures(size, sampleRate, !!vector.mfcc) : undefined;
+  const chroma = vector.chroma ? createChroma(size, sampleRate) : undefined;
+  const needMagnitude = Boolean(shape || bark || mel || chroma || vector.amplitudeSpectrum ||
+    vector.powerSpectrum || scalar.spectralFlux);
+  if (!needMagnitude && !vector.complexSpectrum) return;
+
+  const fft = createFFT(size);
+  const imag = new Float32Array(size);
+  const magnitude = needMagnitude ? new Float32Array(size / 2) : undefined;
+  const power = mel || vector.powerSpectrum ? new Float32Array(size / 2) : undefined;
+  const previous = scalar.spectralFlux ? new Float32Array(size / 2) : undefined;
+  return (real: Float32Array, f: number) => {
+    imag.fill(0);
+    fft.forward(real, imag);
+    if (vector.complexSpectrum) {
+      const row = new Float32Array(2 * size);
+      for (let k = 0; k < size; k++) {
+        row[2 * k] = real[k];
+        row[2 * k + 1] = imag[k];
+      }
+      vector.complexSpectrum.push(row);
+    }
+    if (!magnitude) return;
+    let flux = 0;
+    for (let k = 0; k < magnitude.length; k++) {
+      const squared = real[k] ** 2 + imag[k] ** 2;
+      magnitude[k] = Math.sqrt(squared);
+      if (power) power[k] = squared;
+      if (previous) flux += Math.max(0, magnitude[k] - previous[k]);
+    }
+    if (previous) {
+      if (f) scalar.spectralFlux[f] = flux;
+      previous.set(magnitude);
+    }
+    if (shape) measureShape(magnitude, sampleRate, f, scalar);
+    if (bark) bark(magnitude, f, scalar);
+    if (chroma) vector.chroma.push(chroma(magnitude));
+    if (mel && power) mel(power, vector);
+    if (vector.amplitudeSpectrum) vector.amplitudeSpectrum.push(magnitude.slice());
+    if (vector.powerSpectrum && power) vector.powerSpectrum.push(power.slice());
+  };
+}
+
+/**
+ * Extract single-channel features from symmetric Hann windows. Scalar
+ * results have one value per frame. Vector rows belong to the caller.
  *
  * ```ts
  * const f = extractFeatures(clip.channelData(0)!, clip.sampleRate, ['rms', 'mfcc']);
  * f.features.rms;     // Float32Array, one value per frame
  * f.features.mfcc;    // Float32Array[], one MFCC vector per frame
  * ```
- *
- * Pure (no DOM / audio globals) so it runs in a worker or Node.
  */
 export function extractFeatures(
   channel: Float32Array,
@@ -61,59 +150,46 @@ export function extractFeatures(
   featureNames: readonly string[] = DEFAULT_FEATURES,
   options: ExtractFeaturesOptions = {},
 ): AudioFeatureFrames {
-  const bufferSize = Math.max(2, Math.floor(options.bufferSize ?? 512));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? bufferSize));
-  const names = featureNames.length > 0 ? [...featureNames] : [...DEFAULT_FEATURES];
-
-  const frameCount =
-    channel.length >= bufferSize ? 1 + Math.floor((channel.length - bufferSize) / hopSize) : 1;
-
-  const times = new Float32Array(frameCount);
-  // Each feature accumulates either into a scalar Float32Array or a vector list.
+  if (!(channel instanceof Float32Array)) throw new TypeError('Frame features require Float32Array PCM.');
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be positive and finite.');
+  const {bufferSize: size = 512, hopSize = size} = options;
+  if (!Number.isInteger(size) || size < 2 || size > 65536 || (size & (size - 1)) !== 0) {
+    throw new RangeError('Feature bufferSize must be a power of two from 2 to 65536.');
+  }
+  if (!Number.isSafeInteger(hopSize) || hopSize < 1) throw new RangeError('Feature hopSize must be a positive integer.');
+  const names = [...new Set(featureNames.length ? featureNames : DEFAULT_FEATURES)];
+  const supported: readonly string[] = AUDIO_FEATURE_NAMES;
+  const vectorNames: readonly string[] = vectors;
+  const frameCount = Math.max(1, 1 + Math.floor((channel.length - size) / hopSize));
   const scalar: Record<string, Float32Array> = {};
   const vector: Record<string, Float32Array[]> = {};
-  const isVector: Record<string, boolean | undefined> = {};
-
-  // Meyda is configured through fields on its default export. Save + restore so
-  // we don't permanently mutate global Meyda state.
-  const meyda = Meyda as unknown as {bufferSize: number; sampleRate: number};
-  const prevBuffer = meyda.bufferSize;
-  const prevRate = meyda.sampleRate;
-  meyda.bufferSize = bufferSize;
-  meyda.sampleRate = sampleRate;
-
-  const frame = new Float32Array(bufferSize);
-  try {
-    for (let f = 0; f < frameCount; f++) {
-      const start = f * hopSize;
-      for (let i = 0; i < bufferSize; i++) {
-        const idx = start + i;
-        frame[i] = idx < channel.length ? channel[idx] : 0;
-      }
-      times[f] = (start + bufferSize / 2) / sampleRate;
-
-      const extracted = (Meyda.extract(names as never, frame) ?? {}) as Record<string, MeydaValue>;
-      for (const name of names) {
-        const value = extracted[name];
-        const valueIsVector = Array.isArray(value) && name !== 'spectralCentroid';
-        if (isVector[name] === undefined) isVector[name] = valueIsVector;
-        if (isVector[name]) {
-          (vector[name] ??= []).push(Float32Array.from((value as number[]) ?? []));
-        } else {
-          (scalar[name] ??= new Float32Array(frameCount))[f] = toScalar(value);
-        }
-      }
-    }
-  } finally {
-    meyda.bufferSize = prevBuffer;
-    meyda.sampleRate = prevRate;
-  }
-
-  const features: Record<string, Float32Array | Float32Array[]> = {};
+  const features: AudioFeatureFrames['features'] = {};
   for (const name of names) {
-    if (isVector[name]) features[name] = vector[name] ?? [];
-    else features[name] = scalar[name] ?? new Float32Array(frameCount);
+    if (!supported.includes(name)) throw new RangeError('Unknown audio feature: ' + name);
+    if (vectorNames.includes(name)) features[name] = vector[name] = [];
+    else features[name] = scalar[name] = new Float32Array(frameCount);
   }
 
+  const analyzeSpectrum = createSpectralAnalysis(size, sampleRate, scalar, vector);
+  const needEnergy = Boolean(scalar.rms || scalar.energy);
+  const window = analysisWindow(size);
+  const frame = new Float32Array(size);
+  const times = new Float32Array(frameCount);
+  for (let f = 0; f < frameCount; f++) {
+    const start = f * hopSize;
+    times[f] = (start + size / 2) / sampleRate;
+    let energy = 0, crossings = 0;
+    for (let i = 0; i < size; i++) {
+      const sample = channel[start + i];
+      frame[i] = Number.isFinite(sample) ? sample * window[i] : 0;
+      if (needEnergy) energy += frame[i] ** 2;
+      if (scalar.zcr && i && (frame[i] < 0) !== (frame[i - 1] < 0)) crossings++;
+    }
+    if (scalar.energy) scalar.energy[f] = energy;
+    if (scalar.rms) scalar.rms[f] = Math.sqrt(energy / size);
+    if (scalar.zcr) scalar.zcr[f] = crossings;
+    if (vector.buffer) vector.buffer.push(frame.slice());
+    analyzeSpectrum?.(frame, f);
+  }
   return {times, featureNames: names, features};
 }

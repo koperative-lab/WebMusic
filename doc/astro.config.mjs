@@ -191,7 +191,6 @@ export default defineConfig({
         'fflate',
         '@tonaljs/abc-notation',
         'spessasynth_core',
-        'meyda',
       ],
     },
     // Score and Audio workers use code splitting.

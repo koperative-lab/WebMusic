@@ -2,16 +2,10 @@
 // AudioAnalysisSession — the incremental analysis driver (digital-audio
 // counterpart to WebScore's AnalysisSession).
 //
-// WebScore keys incremental caches on Part object identity; the audio side has
-// no parts, so the equivalent is *sample-range identity*. When a clip is edited
-// through a ClipEditSession the underlying Float32Arrays are shared (subarray
-// views) over the unchanged regions, so we cache per-task results and, on
-// `update`, diff the new clip's samples against the cached ones. The longest
-// common prefix and suffix of unchanged samples bound an "edited window"; tasks
-// whose results are sample-local (peaks, onsets, frame features) are recomputed
-// only over that window ± an FFT radius and stitched back into the cached
-// result. Whole-signal tasks (loudness, tempo, key) that depend on global
-// statistics are recomputed in full.
+// Identical PCM at the same sample rate reuses the cached result. The longest
+// common prefix and suffix bound the changed samples for peaks and onsets.
+// Pitch, spectrogram and feature frames are recomputed in full so their
+// time axes and any history across frame boundaries stay consistent.
 //
 // Pure (no DOM / audio globals), so the same session runs in a worker or Node.
 // ============================================================================
@@ -38,9 +32,8 @@ export interface AudioAnalysisSession {
   /** Run every requested task and return a full result (memoized). */
   analyze(): Promise<AudioAnalysisResult>;
   /**
-   * Re-analyze after an edit. Sample-local tasks reuse cached frames over the
-   * unchanged head/tail of the clip and recompute only the edited window;
-   * whole-signal tasks are recomputed in full.
+   * Re-analyze after an edit. Peaks and onsets can reuse unchanged ranges.
+   * Other requested tasks recompute over the full clip when the samples change.
    */
   update(editedClip: AudioClip): Promise<AudioAnalysisResult>;
   /** The clip the session is currently analyzing. */
@@ -177,12 +170,8 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
   // -- incremental computation ----------------------------------------------
 
   /**
-   * Recompute only what the edit touched. Peaks, onsets and frame features are
-   * sample-local: we recompute over the edited window (± an FFT radius) and
-   * keep the cached frames over the unchanged head/tail. Loudness/tempo/key are
-   * global statistics, so they are recomputed in full. Spectrogram/pitch tracks
-   * are recomputed in full (their per-frame arrays are recomputed cheaply and
-   * the global re-stitch is not worth the bookkeeping vs. correctness).
+   * Splice peaks and onsets where possible. Rebuild whole-signal statistics
+   * and each requested frame sequence using its original analysis settings.
    */
   async #incremental(
     clip: AudioClip,

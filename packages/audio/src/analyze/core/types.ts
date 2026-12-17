@@ -69,11 +69,11 @@ export interface SpectrogramData {
   binsPerFrame: number;
 }
 
-/** Meyda frame features (see {@link extractFeatures}). */
+/** Single-channel frame features (see {@link extractFeatures}). */
 export interface AudioFeatureFrames {
   /** Frame center times in seconds. */
   times: Float32Array;
-  /** The feature names extracted (Meyda feature identifiers). */
+  /** Resolved feature names in request order. */
   featureNames: string[];
   /**
    * Per-feature data. Scalar features map to a `Float32Array` of length

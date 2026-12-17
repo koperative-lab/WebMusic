@@ -125,6 +125,18 @@ covers window sizes, frequency bounds, clarity and optional engines.
 For live input, pass `pitch: true` and optional `pitchOptions` to
 `createRealtimeAnalyzer` from `@webmusic/audio/analyze/headless`.
 
+## Native frame features
+
+`extractFeatures(channel, sampleRate, names?, options?)` from
+`@webmusic/audio/analyze` returns frame centres in seconds, scalar tracks
+and per-frame vectors. The default selection measures RMS, spectral centroid,
+rolloff, flatness, zero crossings and MFCCs. Use `AUDIO_FEATURE_NAMES` for
+all 22 descriptors, including mel bands, chroma and the complex spectrum.
+The native TypeScript implementation shares a Kernel FFT across the requested
+spectral features and skips it for time-domain measurements alone.
+See the [frame feature reference](../../doc/src/content/docs/audio/api/analyze.mdx#frame-features)
+for windowing, units, vector layouts and migration details.
+
 ## Offline time stretching
 
 `timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`

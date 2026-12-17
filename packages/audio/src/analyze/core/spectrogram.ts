@@ -7,7 +7,7 @@
 // linear bins to `mel` mel bands (Slaney-style, HTK mel scale).
 // ============================================================================
 
-import {createFFT} from '@webmusic/kernel/processor-worklet';
+import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import type {SpectrogramData} from './types';
 
 /**
@@ -89,15 +89,12 @@ export interface SpectrogramOptions {
   backend?: FFTBackend;
 }
 
-/** Analysis uses a symmetric Hann with two zero endpoints. Kernel's overlap-add window is periodic. */
-function hannWindow(n: number): Float32Array {
-  const w = new Float32Array(n);
-  if (n === 1) {
-    w[0] = 1;
-    return w;
-  }
-  for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1));
-  return w;
+/** Close Kernel's periodic Hann with the second zero endpoint for analysis. */
+export function analysisWindow(size: number): Float32Array {
+  if (size === 1) return Float32Array.of(1);
+  const window = new Float32Array(size);
+  window.set(hannWindow(size - 1));
+  return window;
 }
 
 /** Hz → mel (HTK formula). */
@@ -108,6 +105,12 @@ function hzToMel(hz: number): number {
 /** mel → Hz (HTK formula). */
 function melToHz(mel: number): number {
   return 700 * (Math.pow(10, mel / 2595) - 1);
+}
+
+/** Shared HTK mel spacing. Each pair of neighbouring triangles shares an edge. */
+export function melEdges(bands: number, sampleRate: number): Float32Array {
+  const top = hzToMel(sampleRate / 2);
+  return Float32Array.from({length: bands + 2}, (_, i) => melToHz((i / (bands + 1)) * top));
 }
 
 /**
@@ -121,10 +124,7 @@ function melFilterbank(
   sampleRate: number,
 ): {filters: Float32Array[]; centers: Float32Array} {
   const nyquist = sampleRate / 2;
-  const melMax = hzToMel(nyquist);
-  // melBands + 2 edge points equally spaced in mel.
-  const points = new Float32Array(melBands + 2);
-  for (let i = 0; i < points.length; i++) points[i] = melToHz((i / (melBands + 1)) * melMax);
+  const points = melEdges(melBands, sampleRate);
   const binHz = nyquist / (binsPerFrame - 1);
   const filters: Float32Array[] = [];
   const centers = new Float32Array(melBands);
@@ -167,7 +167,7 @@ export function computeSpectrogram(
   if (backend.size !== fftSize) {
     throw new Error(`FFT backend size ${backend.size} does not match fftSize ${fftSize}`);
   }
-  const window = hannWindow(fftSize);
+  const window = analysisWindow(fftSize);
   const linearBins = fftSize / 2 + 1;
 
   // Number of frames: slide a full window with `hopSize` steps. At least one
