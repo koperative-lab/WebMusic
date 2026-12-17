@@ -1,6 +1,6 @@
 ---
 title: 'createRealtimeAnalyzer'
-description: 'Sample a borrowed AnalyserNode for level, spectrum or time-domain frames, and derive approximate live transient cues.'
+description: 'Sample analyser frames, find transient cues and track beats in PCM or a microphone stream.'
 sidebar:
   order: 2
 ---
@@ -136,7 +136,12 @@ Read `tracker.snapshot` at any time. `push` and `flush` return the latest
 input sample, measured from the reset offset. The initial status is
 `'listening'`. Lock needs at least four supported attacks. Confirmation also
 needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
-can change as the rhythm becomes clearer.
+can change as the rhythm becomes clearer. Both input paths weigh low-band
+attacks and compare groups of two, three and four notes. When several
+groupings are plausible the tracker can wait for six supported beats.
+It favours a consistent phase over following every note in an arpeggio.
+Equally accented subdivisions remain ambiguous. Tune the search limits when
+you know the tempo range.
 
 While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
 ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
@@ -164,6 +169,65 @@ Invalid channel types throw `TypeError`. Rejected blocks leave the clock and
 analysis state unchanged. Release the tracker by dropping its reference.
 The contract lives in `packages/audio/src/analyze/headless/tempo-tracker.ts`.
 For a complete recording see [offline tempo detection](/audio/api/analyze/#tempo).
+
+## Microphone tempo
+
+`createMicrophoneTempoTracker(options?)` connects a microphone or an existing
+audio `MediaStream` to the same beat tracker. Call `start()` from a user
+gesture in a secure context. Importing the entry or constructing the tracker
+does not request access. Call `stop()` when leaving the page or changing input.
+
+```ts
+import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+
+const microphone = createMicrophoneTempoTracker({
+  onUpdate(frame) {
+    if (frame.status === 'tracking') {
+      console.log(frame.bpm, frame.confidence, frame.nextBeat);
+    }
+  },
+  onError(error) { console.error(error); },
+});
+
+export async function startListening() {
+  try { await microphone.start(); }
+  catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+  }
+}
+
+export function stopListening() {
+  microphone.stop();
+}
+```
+
+The embedded AudioWorklet measures spectral changes per channel using
+Kernel's FFT and Hann window. It processes up to two channels, outputs
+silence and sends attack measurements and sample counts to the main thread.
+It neither records nor forwards raw microphone samples. The browser must
+support AudioWorklet and allow loading the processor from a Blob URL.
+
+| `MicrophoneTempoTrackerOptions` | Behaviour |
+| --- | --- |
+| `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
+| `stream` | Optional borrowed `MediaStream` with live audio. Providing one skips the device request. Its tracks remain caller-owned. |
+| `constraints` | Audio-only `MediaTrackConstraints` for the device request. By default the tracker asks to disable echo cancellation, noise suppression and automatic gain control. |
+| `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
+| `onUpdate(snapshot)` | Receives `TempoTrackerSnapshot` on detected attacks and about 30 times a second during quiet passages. The first connected input starts at zero. Changing channel count restarts analysis at zero. |
+| `onError(error)` | Receives runtime failures after cleanup, including device loss, a closed context, a failed processor or a thrown update callback. |
+
+`MicrophoneTempoTracker.state` moves from `'idle'` through `'starting'` to
+`'running'`. Read `snapshot` while running. Its `seconds` and `nextBeat`
+refer to rendered input time. Permission wait, hardware latency and message
+delivery delay are outside that clock. Use the player's own clock for playback.
+
+Concurrent `start()` calls share one promise. Permission denial, invalid options,
+unavailable input and worklet setup failures reject it and return to idle.
+`stop()` is repeatable. It clears the snapshot, disconnects the tap and releases
+owned resources. It rejects pending startup with `AbortError` and releases
+any device granted later. The browser controls how long its prompt remains
+open. A new start begins with empty history. The contract lives in
+`packages/audio/src/analyze/headless/microphone-tempo.ts`.
 
 ## Time, ownership and contract source
 

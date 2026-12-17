@@ -1,4 +1,4 @@
-import {stretchWorkletDefines} from './scripts/stretch-worklet.mjs';
+import {workletDefines} from './scripts/worklets.mjs';
 
-// Source tests exercise the same standalone worklet as packaged players.
-export default {define: stretchWorkletDefines()};
+// Source tests exercise the same standalone worklets as packaged audio.
+export default {define: workletDefines()};

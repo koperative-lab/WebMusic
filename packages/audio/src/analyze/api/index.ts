@@ -53,6 +53,10 @@ export type {
   TempoTrackerSnapshot,
 } from "../headless/tempo-tracker";
 export type {
+  MicrophoneTempoTracker,
+  MicrophoneTempoTrackerOptions,
+} from "../headless/microphone-tempo";
+export type {
   RealtimeAnalyzer,
   RealtimeAnalyzerOptions,
   RealtimeFrame,

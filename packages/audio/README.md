@@ -119,6 +119,12 @@ The [streaming tracker](../../doc/src/content/docs/audio/headless/analyze/realti
 reports local BPM, confidence, phase, the next predicted beat and a rolling
 BeatGrid. Reset it after seeking or dropping samples.
 
+Use [`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#microphone-tempo)
+from the same entry for live input. Start from a user gesture and call
+`stop()` on teardown. A silent AudioWorklet measures attacks. Only timing
+and attack measurements reach the main thread. Both streaming paths compare
+bass accents and subdivisions before locking to the pulse.
+
 ## Native pitch detection
 
 Use `detectPitch(frame, sampleRate)` from `@webmusic/audio/analyze` for a

@@ -258,6 +258,10 @@ For consecutive PCM blocks, use
 from `@webmusic/audio/analyze/headless`. It updates a rolling BeatGrid and
 predicts the next beat on the input sample clock. Both entries export the types
 `TempoTracker`, `TempoTrackerOptions` and `TempoTrackerSnapshot`.
+For microphone or MediaStream input, use
+[`createMicrophoneTempoTracker`](/audio/headless/analyze/realtime-analyzer/#microphone-tempo)
+from the same Headless entry. Both entries also export `MicrophoneTempoTracker`
+and `MicrophoneTempoTrackerOptions`.
 
 ## Pitch
 
@@ -405,7 +409,7 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 
 ## The session and the realtime analyzer
 
-`createAudioAnalysisSession`, `createTempoTracker` and `createRealtimeAnalyzer` live on
+`createAudioAnalysisSession`, the tempo trackers and `createRealtimeAnalyzer` live on
 `@webmusic/audio/analyze/headless` and are documented under
 [Headless › Analyze](/audio/headless/#analyze). Everything on this page is
 one-shot: hand it a clip, get the numbers.

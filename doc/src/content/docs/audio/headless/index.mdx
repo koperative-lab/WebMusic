@@ -96,9 +96,8 @@ contracts; there is no fixed browser context-count promise.
 ## Analyze
 
 `@webmusic/audio/analyze/headless` is the **stateful** half of audio analysis.
-The capability root measures a clip once and returns the numbers; these two
-objects keep something between calls — a cache of frames that survives an
-edit, a poll loop over a live signal, or state across successive attack observations.
+These engines retain analysis between calls, including cached clip frames,
+live signal observations and the history of incoming beats.
 
 No DOM, no styles, no drawing: analysis produces facts, and
 [audio/view](#view) projects signals. Import from
@@ -108,6 +107,7 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | --- | --- | --- |
 | `createAudioAnalysisSession` | session | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `createRealtimeAnalyzer` | analyzer | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `createMicrophoneTempoTracker` | tracker | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
 | `createTempoTracker` | tracker | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `createTransientDetector` | detector | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 
@@ -117,6 +117,7 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | --- | --- |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions` | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
 | `TempoTracker`, `TempoTrackerOptions`, `TempoTrackerSnapshot` | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `TransientDetector`, `TransientInput`, `TransientObservation` | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 
@@ -125,7 +126,8 @@ option/result types referenced by a session are owned by the [Analyze API](/audi
 The session owns cached results without a clock or event emitter; the realtime
 analyzer owns an interval and has callback delivery plus `stop()`. The transient
 detector retains preceding FFT/RMS evidence and provides `reset()`, but owns no
-timer or graph. None exposes a generic dispose method.
+timer or graph. The PCM tempo tracker accepts consecutive blocks. The
+microphone tracker owns its AudioWorklet tap until `stop()` or input failure.
 
 The session analyses a **decoded clip** you already hold, and re-analyses it
 with task-dependent reuse after an edit. The realtime analyzer never sees a clip: it borrows an

@@ -9,7 +9,7 @@ function weight(p: Pulse) {
 
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
 // so the work per attack stays bounded even for a long recording.
-export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, priorPeriod?: number) {
+export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, live?: {period: number}) {
   const bin = .005;
   const shortest = 60 / maxBpm, longest = 60 / minBpm;
   const limit = longest * 4.1;
@@ -41,14 +41,20 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     const p = Math.min(longest, shortest + i * bin);
     // Look several beats ahead to include syncopations. Penalise a
     // strong interleaved pulse to break half- and third-tempo ties.
-    const evidence = support(p) + .65 * support(2 * p) + .45 * support(3 * p) + .3 * support(4 * p)
-      - .28 * support(p / 2) - .12 * support(p / 3);
+    const fundamental = support(p), half = support(p / 2), third = support(p / 3);
+    const evidence = fundamental + .65 * support(2 * p) + .45 * support(3 * p) + .3 * support(4 * p)
+      - .28 * half - .12 * third;
     // Tightly spaced subdivisions may support several groupings equally.
     // Give a small preference to the centre of the musical tempo range.
     // Only an established streaming clock supplies a prior. Closely
     // competing subdivisions should not exchange places at every attack.
-    const continuity = priorPeriod ? 1 + .25 * Math.max(0, 1 - Math.abs(p / priorPeriod - 1) / .15) : 1;
-    const score = evidence * continuity * (1 - .1 * Math.min(1.5, Math.log2(.5 / p) ** 2));
+    const continuity = live?.period ? 1 + .25 * Math.max(0, 1 - Math.abs(p / live.period - 1) / .15) : 1;
+    // Short observations favour the shortest lag. When equally loud attacks
+    // subdivide a beat, compare binary and ternary groups with a stronger
+    // tempo prior. Leave an unsubdivided fast pulse alone.
+    const subdivision = live && fundamental ? Math.min(1, Math.max(half, third) / fundamental) : 0;
+    const centre = Math.log2(.5 / p) ** 2;
+    const score = evidence * continuity * (1 - .1 * Math.min(1.5, centre)) / (1 + 1.7 * subdivision * centre);
     if (score > best) {
       best = score;
       period = p;

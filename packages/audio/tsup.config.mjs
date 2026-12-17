@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {defineConfig} from 'tsup';
-import {stretchWorkletDefines} from './scripts/stretch-worklet.mjs';
+import {workletDefines} from './scripts/worklets.mjs';
 
 const manifest = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 /**
@@ -48,8 +48,8 @@ export const moduleEntries = [
   'src/react/index.tsx',
 ];
 
-function embedStretchWorklet(options) {
-  options.define = {...options.define, ...stretchWorkletDefines()};
+function embedWorklets(options) {
+  options.define = {...options.define, ...workletDefines()};
 }
 
 const iife = (capability, globalName) => ({
@@ -63,7 +63,7 @@ const iife = (capability, globalName) => ({
   define: {'import.meta.url': 'undefined'},
   // tsup applies `external` to module formats only; a browser bundle takes it through esbuild.
   esbuildOptions(options) {
-    embedStretchWorklet(options);
+    embedWorklets(options);
     options.external = [...(options.external ?? []), ...optionalEngines];
   },
 });
@@ -77,7 +77,7 @@ export default defineConfig([
   {
     entry: moduleEntries,
     format: ['esm'],
-    esbuildOptions: embedStretchWorklet,
+    esbuildOptions: embedWorklets,
     tsconfig: 'tsconfig.build.json',
     dts: true,
     sourcemap: true,
@@ -90,7 +90,7 @@ export default defineConfig([
   {
     entry: moduleEntries,
     format: ['cjs'],
-    esbuildOptions: embedStretchWorklet,
+    esbuildOptions: embedWorklets,
     tsconfig: 'tsconfig.build.json',
     splitting: true,
     dts: true,

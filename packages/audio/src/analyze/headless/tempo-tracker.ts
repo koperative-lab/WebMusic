@@ -43,8 +43,8 @@ export interface TempoTracker {
   reset(startSeconds?: number): void;
 }
 
-/** A bounded, synchronous PCM tracker. No timer, browser context or audio node is owned. */
-export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
+/** Shared settings for direct PCM and the microphone's worklet reports. */
+export function beatFollowerFactory(options: TempoTrackerOptions) {
   const {sampleRate, minBpm = 40, maxBpm = 240, beatsPerBar, historySize = 128} = options;
   if (!Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 384000) {
     throw new RangeError('Tempo tracker sample rate must be between 1000 and 384000 Hz.');
@@ -54,7 +54,14 @@ export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
     throw new RangeError('Tempo tracker historySize must be an integer from 8 to 4096.');
   }
 
-  let follower = new StreamingBeats(minBpm, maxBpm, historySize, beatsPerBar);
+  return () => new StreamingBeats(minBpm, maxBpm, historySize, beatsPerBar);
+}
+
+/** A bounded, synchronous PCM tracker. No timer, browser context or audio node is owned. */
+export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
+  const {sampleRate} = options;
+  const createFollower = beatFollowerFactory(options);
+  let follower = createFollower();
   let onsets: StreamingTempoOnsets | undefined;
   let channelCount = 0, frames = 0, origin = 0;
   let ended = false;
@@ -105,7 +112,7 @@ export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
       frames = channelCount = 0;
       ended = false;
       onsets = undefined;
-      follower = new StreamingBeats(minBpm, maxBpm, historySize, beatsPerBar);
+      follower = createFollower();
       snapshot = read();
     },
   };

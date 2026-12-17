@@ -7,6 +7,7 @@
 //   createAudioAnalysisSession — incremental analysis over an evolving clip;
 //                            `update` recomputes only what a sample edit touched.
 //   createTempoTracker — sample-clock tempo and beat tracking over consecutive PCM blocks.
+//   createMicrophoneTempoTracker — explicit microphone or MediaStream input via AudioWorklet.
 //
 // No DOM — pair with your own UI, or the styled Components at
 // `@webmusic/audio/analyze/element`. The one-shot analyzers live at the
@@ -33,6 +34,12 @@ export {
   type TempoTrackerOptions,
   type TempoTrackerSnapshot,
 } from './tempo-tracker';
+
+export {
+  createMicrophoneTempoTracker,
+  type MicrophoneTempoTracker,
+  type MicrophoneTempoTrackerOptions,
+} from './microphone-tempo';
 
 export {
   createTransientDetector,
