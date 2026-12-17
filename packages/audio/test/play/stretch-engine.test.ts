@@ -2,6 +2,7 @@ import {runInNewContext} from 'node:vm';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {BeatGrid, createAudioClip} from '../../src/core';
 import {AudioClipPlayer, AudioPlayer} from '../../src/play/headless';
+import {createAudioClipEditor} from '../../src/view/headless';
 
 const sr = 24000;
 
@@ -15,6 +16,32 @@ function source() {
 function tone(beatGrid?: BeatGrid) {
   const data = Float32Array.from({length: 2 * sr}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr));
   return createAudioClip({channelData: [data], sampleRate: sr, beatGrid});
+}
+
+// A 100 Hz harmonic series with one broad resonance at 1 kHz.
+function vowel() {
+  const cycle = Float32Array.from({length: sr / 100}, (_, i) => {
+    let value = 0;
+    for (let n = 1; n <= 50; n++) {
+      const level = .015 + .065 * Math.exp(-.5 * ((n - 10) / 1.8) ** 2);
+      value += level * Math.sin(2 * Math.PI * 100 * n * i / sr);
+    }
+    return value;
+  });
+  const data = Float32Array.from({length: 2 * sr}, (_, i) => cycle[i % cycle.length]);
+  return createAudioClip({channelData: [data], sampleRate: sr});
+}
+
+// Compare harmonics after the parameter transition, independently of
+// the processor's own analysis and without assuming a fixed phase.
+function amplitude(samples: Float32Array, hz: number) {
+  let real = 0, imag = 0;
+  for (let i = samples.length - sr / 5; i < samples.length; i++) {
+    const angle = 2 * Math.PI * hz * i / sr;
+    real += samples[i] * Math.cos(angle);
+    imag += samples[i] * Math.sin(angle);
+  }
+  return 10 * Math.hypot(real, imag) / sr;
 }
 
 // Count rising crossings over 200 ms. Both endpoints are well clear of
@@ -39,7 +66,7 @@ function context() {
   const scope = {
     sampleRate: sr, currentFrame: 0,
     registerProcessor: (name: string, ctor: new () => Processor) => {
-      expect(name).toBe('webmusic.audio.stretch@2');
+      expect(name).toBe('webmusic.audio.stretch@3');
       registered = ctor;
     },
     AudioWorkletProcessor: class {port = nodes[nodes.length - 1].remote;},
@@ -84,6 +111,107 @@ function context() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('decoded worklet playback', () => {
+  it('changes the resonance during a scheduled octave shift without changing its node, pitch or duration', async () => {
+    const {ctx, nodes} = context();
+    const player = new AudioPlayer(vowel(), {
+      audioContext: ctx, engine: 'stretch', pitchSemitones: 12, preservesFormants: true,
+    });
+    try {
+      await player.play(.1);
+      const first = nodes[0].render(0, .5 * sr);
+      expect(first.subarray(0, .1 * sr).every(x => x === 0)).toBe(true);
+      expect(amplitude(first, 1000)).toBeGreaterThan(amplitude(first, 2000));
+      const audible = player.audibleSeconds;
+      player.setFormantSemitones(12);
+      expect(player.audibleSeconds).toBe(audible);
+      const raised = nodes[0].render(.5 * sr, .3 * sr);
+      expect(amplitude(raised, 2000)).toBeGreaterThan(amplitude(raised, 1000));
+      player.setFormantSemitones(0);
+      player.setPreservesFormants(false);
+      const shifted = nodes[0].render(.8 * sr, .3 * sr);
+      expect(amplitude(shifted, 2000)).toBeGreaterThan(amplitude(shifted, 1000));
+      player.setFormantSemitones(-12);
+      const lowered = nodes[0].render(1.1 * sr, .3 * sr);
+      expect(amplitude(lowered, 1000)).toBeGreaterThan(amplitude(lowered, 2000));
+      for (const passage of [first, raised, shifted, lowered]) {
+        expect(amplitude(passage, 200)).toBeGreaterThan(.001);
+        expect(amplitude(passage, 100)).toBeLessThan(amplitude(passage, 200) * .2);
+      }
+      player.setPreservesPitch(false);
+      const direct = nodes[0].render(1.4 * sr, .3 * sr);
+      expect(amplitude(direct, 1000)).toBeCloseTo(.08, 3);
+      expect(amplitude(direct, 100)).toBeCloseTo(.015, 3);
+      player.setPreservesPitch(true);
+      const restored = nodes[0].render(1.7 * sr, .4 * sr);
+      expect(amplitude(restored, 1000)).toBeGreaterThan(amplitude(restored, 2000));
+      expect(player.playing).toBe(true);
+      nodes[0].render(2.1 * sr, 1);
+      expect(player.playing).toBe(false);
+      expect(player.seconds).toBe(2);
+      expect(nodes).toHaveLength(1);
+    } finally { player.dispose(); }
+  });
+
+  it('keeps formant settings across clip changes without imposing them on a borrowed source or document', async () => {
+    const {ctx, nodes} = context();
+    const options = {audioContext: ctx, engine: 'stretch' as const};
+    const player = new AudioPlayer(undefined, options);
+    const borrowed = new AudioClipPlayer(tone(), options);
+    const editor = createAudioClipEditor(source());
+    try {
+      player.setPreservesFormants(true);
+      player.setFormantSemitones(12);
+      player.setTransport(borrowed);
+      expect(() => player.setPreservesFormants(false)).toThrow(/owned/i);
+      expect(() => player.setFormantSemitones(3)).toThrow(/owned/i);
+      expect(borrowed.preservesFormants).toBe(false);
+      expect(borrowed.formantSemitones).toBe(0);
+      player.setTransport(undefined);
+      player.setDocumentSource(editor);
+      expect(() => player.setPreservesFormants(false)).toThrow(/owned/i);
+      expect(() => player.setFormantSemitones(3)).toThrow(/owned/i);
+      player.setDocumentSource(undefined);
+      player.setClip(vowel());
+      expect(player.preservesFormants).toBe(true);
+      expect(player.formantSemitones).toBe(12);
+      await player.play();
+      const raised = nodes[0].render(0, .4 * sr);
+      expect(amplitude(raised, 2000)).toBeGreaterThan(amplitude(raised, 1000));
+      expect(amplitude(raised, 100)).toBeGreaterThan(.001);
+    } finally { player.dispose(); borrowed.dispose(); editor.dispose(); }
+  });
+
+  it('validates formant controls before allocation, retains valid changes and ignores calls after disposal', () => {
+    const {ctx, nodes} = context();
+    const clip = source();
+    for (const Player of [AudioClipPlayer, AudioPlayer]) {
+      const options = {audioContext: ctx, engine: 'stretch' as const};
+      expect(() => new Player(clip, {...options, formantSemitones: 13})).toThrow(RangeError);
+      expect(() => new Player(clip, {...options, preservesFormants: 1 as unknown as boolean})).toThrow(TypeError);
+      expect(() => new Player(clip, {engine: 'buffer', preservesFormants: true})).toThrow(/stretch/i);
+      expect(() => new Player(clip, {engine: 'media', formantSemitones: 1})).toThrow(/stretch/i);
+      const plain = new Player(clip, {audioContext: ctx});
+      const tuned = new Player(clip, options);
+      try {
+        expect(() => plain.setPreservesFormants(true)).toThrow(/stretch/i);
+        expect(() => plain.setFormantSemitones(1)).toThrow(/stretch/i);
+        expect(tuned.preservesFormants).toBe(false);
+        expect(tuned.formantSemitones).toBe(0);
+        tuned.setPreservesFormants(true);
+        tuned.setFormantSemitones(-3.5);
+        expect(() => tuned.setPreservesFormants('true' as unknown as boolean)).toThrow(TypeError);
+        for (const value of [NaN, Infinity, -12.01, 12.01]) {
+          expect(() => tuned.setFormantSemitones(value)).toThrow(RangeError);
+        }
+        expect(nodes).toHaveLength(0);
+      } finally { plain.dispose(); tuned.dispose(); }
+      tuned.setPreservesFormants(false);
+      tuned.setFormantSemitones(1);
+      expect(tuned.preservesFormants).toBe(true);
+      expect(tuned.formantSemitones).toBe(-3.5);
+    }
+  });
+
   it('tunes a scheduled clip and retunes it on one node without moving the beat or end times', async () => {
     const {ctx, nodes} = context();
     const clip = tone(new BeatGrid({bpm: 120, beats: [0, .375, 1, 1.375, 2]}));

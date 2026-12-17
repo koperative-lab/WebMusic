@@ -1,9 +1,10 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, type BeatGridData} from '../../core/time/BeatGrid';
+import {FormantFilter, formantRatio} from './formants';
 import {pitchRatio, PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '2'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '3'};
 
 export interface StretchSource {
   sampleRate: number;
@@ -20,6 +21,8 @@ export interface StretchControl {
   reset: boolean;
   preservesPitch: boolean;
   pitchSemitones?: number;
+  preservesFormants?: boolean;
+  formantSemitones?: number;
 }
 
 type Command = StretchSource | StretchControl | 'dispose';
@@ -30,6 +33,7 @@ export class StretchRenderer {
   private readonly grid?: BeatGrid;
   private readonly step: number;
   private readonly sampler = new PitchSampler();
+  private readonly formants: FormantFilter;
   private increment: number;
   private targetStep: number;
   private filterMix = 0;
@@ -50,6 +54,7 @@ export class StretchRenderer {
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
     this.grid = source.grid && new BeatGrid(source.grid);
+    this.formants = new FormantFilter(source.samples, source.sampleRate, rate);
     this.length = this.end = source.samples[0].length;
     this.increment = this.targetStep = this.step = source.sampleRate / rate;
     // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
@@ -70,7 +75,12 @@ export class StretchRenderer {
   private apply(control: StretchControl) {
     this.pending = undefined;
     if (control.reset || control.preservesPitch !== this.control?.preservesPitch) this.lastPassOffset = -1;
-    const target = this.step * (control.preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1);
+    const pitch = control.preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1;
+    const envelope = control.preservesPitch
+      ? (control.preservesFormants ? 1 : pitch) * formantRatio(control.formantSemitones ?? 0)
+      : 1;
+    this.formants.configure(pitch, envelope, this.lastPassOffset < 0);
+    const target = this.step * pitch;
     if (this.lastPassOffset < 0) {
       this.increment = target;
       this.filterMix = target === this.step ? 0 : 1;
@@ -241,6 +251,7 @@ export class StretchRenderer {
         }
         output[c][i] = value;
       }
+      this.formants.process(output, i, p, lower, this.end, loopStart, anchor.rate);
       this.attack += this.increment;
       this.advance += this.increment;
       if (this.ramp) {

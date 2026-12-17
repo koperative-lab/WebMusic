@@ -266,20 +266,63 @@ export function transpose(clip: AudioClip, semitones: number) {
 ```
 
 - `PitchShiftOptions.semitones` is required. Positive values raise pitch,
-  negative values lower it and zero gives an exact copy. Fractional values
-  are supported. Values outside −24 to +24 or nonfinite values throw a
+  negative values lower it and zero keeps the original pitch. Zero pitch
+  and formant offsets give an exact copy. Fractional values are supported.
+  Values outside −24 to +24 or nonfinite values throw a
   `RangeError`. A single frame is copied at any valid setting.
 - The hybrid renderer stretches the audio by `2 ** (semitones / 12)`
   before a windowed sinc filter resamples it to the original length.
   The channels share the same timing and filter phases. `phaseLocking`
-  defaults to `true`. Formants move with the pitch. Large shifts can
-  change vocal timbre and soften attacks.
+  defaults to `true`. Formants follow the pitch by default.
 - The [time stretch input checks and limits](#offline-time-stretching)
   apply to the source and intermediate render separately. Budget up to
   four times the source frame count for the intermediate at +24, in
   addition to the original and result. Run long renders in a worker.
   For changes during playback, use
   [`setPitchSemitones`](/audio/headless/play/audio-clip-player/#live-time-stretching).
+
+### Formant preservation and adjustment
+
+Formants are resonances that help distinguish vowel sounds. Set
+`preservesFormants: true` to keep their frequencies close to those in the
+recording while changing pitch. Use `formantSemitones` to move the envelope
+independently. You can change just the timbre with `semitones: 0`.
+
+```ts
+import type {AudioClip} from '@webmusic/audio';
+import {pitchShift} from '@webmusic/audio/play';
+
+export function transposeVoice(clip: AudioClip, semitones: number, formantSemitones = 0) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before adjusting its formants.');
+  return pitchShift(channels, clip.sampleRate, {
+    semitones, preservesFormants: true, formantSemitones,
+  });
+}
+```
+
+| `preservesFormants` | `semitones` | `formantSemitones` | Target envelope relative to the recording |
+| --- | --- | --- | --- |
+| `false` (default) | +5 | 0 (default) | +5 semitones |
+| `true` | +5 | 0 | Original |
+| `true` | +5 | −2 | −2 semitones |
+| `false` | +5 | −2 | +3 semitones |
+
+A non-boolean preservation flag throws a `TypeError`. The offset accepts
+finite fractional semitones from −12 to +12 and otherwise throws a
+`RangeError`. Positive offsets raise the resonances. Neither option changes
+duration or the spacing of the pitched harmonics.
+
+The processor estimates a shared envelope from peaks in Hann-windowed
+channel spectra. Kernel FFTs smooth the log gain in the cepstrum and
+construct a minimum-phase filter. The filter changes gradually and uses
+linked gain reduction across channels to control peaks. When the requested
+envelope already follows the shifted audio exactly, the filter is bypassed.
+
+Results are approximate. Start with an isolated voice and moderate shifts.
+Sparse harmonics, noisy consonants and large shifts can change the perceived
+vowel. A filter can only reshape the frequencies present in the audio.
+Mixed voices and instruments share one correction.
 
 ## Render an edited sequence
 
@@ -387,7 +430,7 @@ client and protocol also have dedicated subpaths in the
 | `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
 | `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
 | `pitchShift` | Offline DSP | [Transpose PCM at its original length](#offline-pitch-shifting). |
-| `PitchShiftOptions` | Type | Semitones, phase locking and allocation limits. |
+| `PitchShiftOptions` | Type | Pitch, formant preservation and offset, phase locking and allocation limits. |
 | `clipToWav`, `clipToBlob`, `renderClipWithEffect` | Export | Clip → WAV bytes / Blob; offline-render through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `createDecoderWorker` | Worker | Decode off the main thread (with in-process fallback). |

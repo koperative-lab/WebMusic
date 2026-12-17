@@ -93,10 +93,23 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 - Live pitch changes ramp over about 4 ms. The processor varies the read
   speed within each grain while the transport controls its placement.
   Scheduled starts, speed, beats, loop points and end time stay fixed.
-  Formants follow the pitch. Use `setPreservesPitch(false)` for direct
-  resampling with pitch tied to speed. The configured shift resumes with
+  Use `setPreservesPitch(false)` for direct resampling with pitch tied to
+  speed. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
+- Call `setPreservesFormants(true)` to keep vocal resonances near their
+  original frequencies. The default is `false`, so they follow the pitch.
+  `setFormantSemitones(value)` shifts resonances relative to that choice,
+  even at zero pitch shift. For example, with preservation enabled,
+  `setPitchSemitones(5)` and `setFormantSemitones(-2)` raise pitch by five
+  semitones and lower resonances by two relative to the recording.
+- Enabling protection or setting a nonzero offset requires `engine: 'stretch'`.
+  A non-boolean flag throws a `TypeError`. Nonfinite offsets and offsets
+  outside −12 to +12 throw a `RangeError`. Changes use the existing node,
+  keep the transport running and crossfade filters at roughly 12 ms intervals.
+  The worklet reads ahead in the decoded clip and adds no scheduling delay.
+  The extra filter work grows with the channel count. See
+  [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
 - Supply a decoded clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
   between markers takes one target beat, even if its recorded duration varies.
   The multiplier is target BPM divided by grid BPM. A missing grid, a different
@@ -279,6 +292,8 @@ when admitting an output to a mixer or adding a side tap.
 | `mediaAdapterFactory` | option | none | Required host adapter when the media engine needs one. |
 | `preservesPitch` | option | engine default | Defaults to true on stretch. Media uses its adapter. Buffer ignores the flag. |
 | `pitchSemitones` | option | 0 | Stretch transposition in semitones, from −24 to +24. |
+| `preservesFormants` | option | `false` | Anchor resonances to the recorded voice on stretch playback. |
+| `formantSemitones` | option | 0 | Offset the selected envelope by −12 to +12 semitones, including fractional values. |
 | `loop` | option | `false` | Boolean or finite `{start, end}` in clip seconds; ranges require a positive playable span. |
 | `cursorIntervalMs` | option | `50` | Polling cadence in milliseconds; not audio scheduling precision. |
 | `volume` | option | `1` | Initial gain. |
@@ -298,6 +313,8 @@ when admitting an output to a mixer or adding a side tap.
 | `beginScratch()` | AudioScratchSession or undefined | Begin the optional decoded-PCM gesture session described [above](#scratch-sessions); unsupported clips leave playback untouched. |
 | `setTempo(bpm)` | void | Follow the supplied BeatGrid on the stretch engine. |
 | `setPitchSemitones(value)` | void | Change pitch independently of speed on the stretch engine. |
+| `setPreservesFormants(flag)` | void | Switch between the original and pitched envelope as the reference. |
+| `setFormantSemitones(value)` | void | Move the envelope independently of pitch and speed. |
 | `setRate(rate)` | void | Clamps to 0.25–4; pass finite numbers. |
 | `setVolume(volume)` | void | Clamps below at zero; pass finite gain. |
 | `setPan(pan)` | void | Clamps to −1…1; pass a finite value. |
@@ -316,6 +333,7 @@ when admitting an output to a mixer or adding a side tap.
 | `latencySeconds` | number | Estimated output delay for stretch, otherwise 0. |
 | `tempoClock` | TempoClock or undefined | Beat clock for a prepared stretch graph with a BeatGrid. |
 | `pitchSemitones` | number | Configured shift, including while direct resampling is active. |
+| `preservesFormants` / `formantSemitones` | boolean / number | Configured protection and offset, retained during direct resampling. |
 | `seconds` | number | Engine clip position; 0 before an engine exists. |
 | `duration` | number | Engine duration or input clip duration, in seconds. |
 | `progress` | number | seconds / duration, or 0 for zero duration. |

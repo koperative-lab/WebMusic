@@ -1,5 +1,6 @@
 import {prepareProcessor, processorName, ProcessorUnavailableError} from '@webmusic/kernel/processor';
 import type {AudioClip} from '../../../core';
+import {formantRatio, validatePreservesFormants} from '../../core/formants';
 import {pitchRatio} from '../../core/pitch-resample';
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
 import {stretchSource} from '../../core/stretch-source';
@@ -37,6 +38,22 @@ export function stretchPitch(engine: string | undefined, semitones: number): num
   return semitones;
 }
 
+export function validateStretchFormants(engine: string | undefined, preservesFormants: boolean, semitones: number): void {
+  validatePreservesFormants(preservesFormants);
+  formantRatio(semitones);
+  if ((preservesFormants || semitones !== 0) && engine !== 'stretch') {
+    throw new Error('Formant control requires the stretch engine.');
+  }
+}
+
+type TuningOptions = Pick<StretchControl, 'pitchSemitones' | 'preservesFormants' | 'formantSemitones'>;
+
+export function validateStretchTuning(options: TuningOptions & {engine?: string}): void {
+  const {engine, pitchSemitones = 0, preservesFormants = false, formantSemitones = 0} = options;
+  stretchPitch(engine, pitchSemitones);
+  validateStretchFormants(engine, preservesFormants, formantSemitones);
+}
+
 export function tempoRate(clip: AudioClip | undefined, bpm: number): number {
   if (!clip?.beatGrid) throw new Error('Tempo sync requires a decoded clip with a BeatGrid.');
   const rate = bpm / clip.beatGrid.bpm;
@@ -51,6 +68,8 @@ export class StretchEngine implements PlaybackEngine {
   private anchor: StretchAnchor;
   private preservesPitch: boolean;
   private pitchSemitones: number;
+  private preservesFormants: boolean;
+  private formantSemitones: number;
   private node?: AudioWorkletNode;
   private preparing?: Promise<void>;
   private releaseWait?: (error?: Error) => void;
@@ -60,11 +79,13 @@ export class StretchEngine implements PlaybackEngine {
   private ended?: () => void;
   private error?: (error: unknown) => void;
 
-  constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions & {pitchSemitones?: number}) {
+  constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions & TuningOptions) {
     if (!clip.hasSamples || !clip.length) throw new TypeError('Stretch playback requires nonempty decoded PCM.');
     if (clip.numberOfChannels > 32) throw new RangeError('Stretch playback supports up to 32 channels.');
     this.preservesPitch = options.preservesPitch ?? true;
     this.pitchSemitones = options.pitchSemitones ?? 0;
+    this.preservesFormants = options.preservesFormants ?? false;
+    this.formantSemitones = options.formantSemitones ?? 0;
     this.anchor = {time: context.currentTime, position: 0, playing: false,
       rate: stretchRate(options.rate ?? 1), loop: loopFor(options.loop, clip.duration)};
     this.timing = new StretchClock(context, clip.duration, clip.beatGrid);
@@ -143,7 +164,8 @@ export class StretchEngine implements PlaybackEngine {
 
   private send(reset: boolean) {
     const control: StretchControl = {anchor: this.anchor, reset, revision: ++this.revision,
-      preservesPitch: this.preservesPitch, pitchSemitones: this.pitchSemitones};
+      preservesPitch: this.preservesPitch, pitchSemitones: this.pitchSemitones,
+      preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones};
     this.node?.port.postMessage(control);
   }
 
@@ -177,6 +199,12 @@ export class StretchEngine implements PlaybackEngine {
   setPitchSemitones(value: number) {
     if (this.pitchSemitones === value) return;
     this.pitchSemitones = value;
+    this.send(false);
+  }
+  setFormants(preservesFormants: boolean, semitones: number) {
+    if (this.preservesFormants === preservesFormants && this.formantSemitones === semitones) return;
+    this.preservesFormants = preservesFormants;
+    this.formantSemitones = semitones;
     this.send(false);
   }
   setPreservesPitch(value: boolean) {

@@ -139,7 +139,14 @@ from `@webmusic/audio/play` returns new PCM channels a fifth higher with the
 original frame count. For a decoded clip with `engine: 'stretch'`, pass
 `pitchSemitones` or call `player.setPitchSemitones(7)` during playback.
 The setting accepts fractional semitones from −24 to +24, defaults to zero
-and leaves tempo and loop timing intact. Formants move with the pitch.
+and leaves tempo and loop timing intact. Formants move with the pitch by default.
+
+For an isolated voice, set `preservesFormants: true` on either path to
+keep the vocal resonances near their original frequencies. Adjust
+`formantSemitones` independently from −12 to +12. During playback use
+`player.setPreservesFormants(true)` and `player.setFormantSemitones(-2)`
+to lower the envelope by two semitones relative to the recording. See
+[formant processing and limits](../../doc/src/content/docs/audio/api/play.mdx#formant-preservation-and-adjustment).
 
 ## Optional engines stay optional
 
