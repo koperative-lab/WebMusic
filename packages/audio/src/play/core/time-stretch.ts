@@ -1,4 +1,5 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
+import {renderPhaseVocoder} from './phase-vocoder';
 
 export interface TimeStretchPoint {
   /** First source frame played at this rate, starting at zero. */
@@ -7,7 +8,7 @@ export interface TimeStretchPoint {
   readonly rate: number;
 }
 
-export type TimeStretchAlgorithm = 'ola' | 'wsola';
+export type TimeStretchAlgorithm = 'ola' | 'wsola' | 'phase-vocoder';
 
 interface Segment extends TimeStretchPoint {
   /** Fractional output position. Only the total output length is rounded. */
@@ -91,18 +92,28 @@ function align(channels: readonly Float32Array[], reference: number, target: num
   return best;
 }
 
-/**
- * OLA and WSOLA share the same clock and two-grain synthesis. The outgoing
- * window is the complement of the incoming Hann half. Read each grain at
- * native pitch, advancing its start according to the map, never the last lag.
- */
+/** All renderers visit successive window centres on the same output clock. */
 export function renderStretch(
   channels: readonly Float32Array[], sampleRate: number, algorithm: TimeStretchAlgorithm,
-  segments: readonly Segment[], frames: number,
+  segments: readonly Segment[], frames: number, phaseLocking: boolean,
 ): Float32Array[] {
   if (segments.every(segment => segment.rate === 1)) return channels.map(channel => channel.slice());
+  let index = 0;
+  function sourceAt(centre: number): number {
+    while (index + 1 < segments.length && segments[index + 1].output <= centre) index++;
+    const segment = segments[index];
+    return segment.frame + (centre - segment.output) * segment.rate;
+  }
   const length = channels[0].length;
   const output = channels.map(() => new Float32Array(frames));
+  if (frames === 0) return output;
+  if (algorithm === 'phase-vocoder') {
+    renderPhaseVocoder(channels, output, sampleRate, sourceAt, phaseLocking);
+    return output;
+  }
+
+  // OLA and WSOLA read two grains at native pitch. The outgoing window
+  // complements the incoming Hann half. Matching lags never move the clock.
   // Leave a complete overlap at each edge and pin the first and last samples.
   const hop = Math.min(Math.max(1, Math.round(sampleRate * .02)), 4096, Math.floor(Math.min(length, frames) / 3));
   if (!hop) {
@@ -114,13 +125,10 @@ export function renderStretch(
 
   const window = hannWindow(2 * hop);
   for (let c = 0; c < channels.length; c++) output[c].set(channels[c].subarray(0, hop));
-  let previous = 0, index = 0;
+  let previous = 0;
   for (let out = hop; out < frames; out += hop) {
     // Mapping the full-weight centre keeps attacks near the clock position.
-    const centre = out + hop;
-    while (index + 1 < segments.length && segments[index + 1].output <= centre) index++;
-    const segment = segments[index];
-    const source = segment.frame + (centre - segment.output) * segment.rate;
+    const source = sourceAt(out + hop);
     const target = Math.max(0, Math.min(length - 2 * hop, Math.round(source) - hop));
     const last = frames - out <= 2 * hop;
     const reference = previous + hop;

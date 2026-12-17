@@ -4,8 +4,10 @@ import {assertDecodedDimensions, type AudioResourceLimits} from './resource-limi
 export interface TimeStretchOptions extends Pick<AudioResourceLimits, 'maxDecodedFrames' | 'maxDecodedBytes' | 'maxChannels'> {
   /** Constant speed or step changes indexed by source frame, from frame zero. */
   readonly rate: number | readonly TimeStretchPoint[];
-  /** Waveform-similarity overlap-add by default. Plain OLA skips alignment. */
+  /** Waveform-similarity overlap-add by default. */
   readonly algorithm?: TimeStretchAlgorithm;
+  /** Lock neighbouring bins to spectral peaks in the phase vocoder. Default true. */
+  readonly phaseLocking?: boolean;
 }
 
 /**
@@ -18,7 +20,12 @@ export function timeStretch(
 ): Float32Array[] {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive');
   const algorithm = options.algorithm ?? 'wsola';
-  if (algorithm !== 'ola' && algorithm !== 'wsola') throw new RangeError('Unknown time stretch algorithm');
+  if (algorithm !== 'ola' && algorithm !== 'wsola' && algorithm !== 'phase-vocoder') {
+    throw new RangeError('Unknown time stretch algorithm');
+  }
+  if (options.phaseLocking !== undefined && typeof options.phaseLocking !== 'boolean') {
+    throw new TypeError('phaseLocking must be a boolean');
+  }
   const length = channels[0]?.length ?? 0;
   assertDecodedDimensions(channels.length, length, options);
   for (const channel of channels) {
@@ -28,5 +35,5 @@ export function timeStretch(
   }
   const {segments, frames} = stretchMap(length, options.rate);
   assertDecodedDimensions(channels.length, frames, options);
-  return renderStretch(channels, sampleRate, algorithm, segments, frames);
+  return renderStretch(channels, sampleRate, algorithm, segments, frames, options.phaseLocking ?? true);
 }

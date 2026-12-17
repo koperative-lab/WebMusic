@@ -182,6 +182,22 @@ const wetBytes = clipToWav(wet);
 arrays and leaves the input untouched. The transform is synchronous. Run long
 renders in a worker. Live player speed controls keep their existing behavior.
 
+```ts
+import {createAudioClip, type AudioClip} from '@webmusic/audio';
+import {timeStretch} from '@webmusic/audio/play';
+
+export function slowDown(clip: AudioClip) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before stretching it.');
+  const channelData = timeStretch(channels, clip.sampleRate, {
+    algorithm: 'phase-vocoder',
+    rate: 0.75,
+    phaseLocking: true,
+  });
+  return createAudioClip({sampleRate: clip.sampleRate, channelData});
+}
+```
+
 - `rate` counts source frames per output frame. At `1.5` a six-second clip
   plays in four seconds. At `1` every sample is copied exactly.
 - For changes within a render, pass an array of `{frame, rate}` points.
@@ -191,9 +207,24 @@ renders in a worker. Live player speed controls keep their existing behavior.
   rounded once at the end. Empty channels yield empty channels.
 - `algorithm` defaults to `'wsola'`. It aligns similar waveforms with one
   shared offset for all channels. `'ola'` crossfades grains without alignment.
-  At normal sample rates the window spans 40 ms and the hop spans 20 ms.
-  Both shorten for small clips. Timing inside a window is approximate.
-  Sharp attacks can repeat or soften, especially at extreme speeds.
+  Both use a 40 ms window and a 20 ms hop at normal sample rates, shortened
+  for small clips.
+- Choose `'phase-vocoder'` for sustained notes and chords. Each output
+  window centre maps back to an input frame through the rate map. The
+  phase advance uses the actual distance between successive input frames,
+  including across rate changes. All channels share each frequency bin's
+  rotation to preserve their relative phase.
+- `phaseLocking` defaults to `true` for the phase vocoder. Bins around each
+  spectral peak receive the peak's rotation, keeping their original phase
+  differences. Set it to `false` to advance each bin independently.
+  This option has no effect on OLA or WSOLA. A non-boolean value raises
+  a `TypeError`.
+- The phase vocoder rounds the shorter of 160 ms and the clip length to
+  the nearest power of two in frames, bounded to 32–16384. The output hop
+  is one eighth of that window. The longer window helps separate low chord
+  tones but can spread sharp attacks. Window overlap is normalized at
+  both edges. A short ramp of up to 4 ms limits louder boundary samples.
+  Timing within a window is approximate for all three algorithms.
 - Use finite positive rates and sample rates. Invalid rates, maps and algorithm
   names raise a `RangeError`. Missing, unequal or invalid channels raise a
   `TypeError`. Both input and output are checked before output allocation
@@ -305,7 +336,7 @@ client and protocol also have dedicated subpaths in the
 | `decodeAudio`, `decodeAudioChunked` | Decode | Bytes → float channels (WAV pure-JS → native → WASM); chunked variant. |
 | `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode / encode (8/16/24/32-bit, float). |
 | `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
-| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, overlap method and allocation limits. |
+| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
 | `clipToWav`, `clipToBlob`, `renderClipWithEffect` | Export | Clip → WAV bytes / Blob; offline-render through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `createDecoderWorker` | Worker | Decode off the main thread (with in-process fallback). |

@@ -109,9 +109,12 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 `timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`
 renders a shorter copy at the original sample rate. The default WSOLA
 matches overlapping waveforms across all channels to preserve pitch. Pass
-`algorithm: 'ola'` for simple overlap-add. A rate map can change speed at
-specified input frames. Both run synchronously in TypeScript using Kernel
-windows with no extra engine. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
+`algorithm: 'ola'` for simple overlap-add or `algorithm: 'phase-vocoder'`
+for sustained notes and chords. The phase vocoder uses Kernel's FFT,
+inverse FFT and Hann window. It locks nearby bins to the same spectral
+peak by default. Set `phaseLocking: false` to compare independent bins.
+All three algorithms run synchronously in TypeScript and accept a rate
+map in source frames. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
 Live buffer playback still resamples when its rate changes.
 
 ## Optional engines stay optional
