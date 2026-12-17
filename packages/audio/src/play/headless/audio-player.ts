@@ -9,6 +9,7 @@ import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
 import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
+import {STRETCH_TIMING_CAPABILITIES, stretchRate, tempoRate} from './engines/stretch-engine';
 import {normalizeLoopOption} from './engines/buffer-engine';
 
 /** Borrowed group playback. Releasing a connection never stops or disposes it. */
@@ -135,9 +136,9 @@ export class AudioPlayer {
     this.announcedClip = clip;
     this.storedVolume = options.volume ?? 1;
     this.storedPan = options.pan ?? 0;
-    this.storedRate = options.rate ?? 1;
+    this.storedRate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
     this.storedLoop = normalizeLoopOption(options.loop ?? false);
-    this.storedPreservesPitch = options.preservesPitch ?? false;
+    this.storedPreservesPitch = options.preservesPitch ?? (options.engine === 'stretch');
     const readInserts = () => this.inserts;
     this.module = {
       id: `audio-player-${++audioPlayerModuleSequence}`,
@@ -264,6 +265,7 @@ export class AudioPlayer {
   }
   /** The player clock read in beats of {@link tempoGrid}; undefined without a clock or grid. */
   get tempoClock(): TempoClock | undefined {
+    if (this.engine?.tempoClock) return this.engine.tempoClock;
     const clock = this.clock, grid = this.tempoGrid;
     return clock && grid ? new TempoClock(clock, grid) : undefined;
   }
@@ -284,6 +286,7 @@ export class AudioPlayer {
     if (this.engine) return this.engine.timingCapabilities;
     if (!this.selectedClip) return EXTERNAL_TIMING_CAPABILITIES;
     const kind = this.options.engine ?? 'auto';
+    if (kind === 'stretch') return STRETCH_TIMING_CAPABILITIES;
     return kind === 'media' || kind === 'auto' && this.selectedClip.sourceUrl && (!this.selectedClip.hasSamples || this.selectedClip.duration > 600)
       ? MEDIA_TIMING_CAPABILITIES : BUFFER_TIMING_CAPABILITIES;
   }
@@ -480,6 +483,15 @@ export class AudioPlayer {
     if (this.borrowed?.adoptAudioContext && scope) this.borrowed.adoptAudioContext(scope.audio.prepare() as AudioContext);
     await (this.borrowed ?? this.ensureEngine())?.preload?.();
   }
+  /** Follow each decoded beat interval at the requested BPM. */
+  setTempo(bpm: number): void {
+    if (this.disposed) return;
+    if (this.borrowed || this.options.engine !== 'stretch') throw new Error('Tempo sync requires an owned stretch source.');
+    this.setRate(tempoRate(this.selectedClip, bpm));
+  }
+  get latencySeconds(): number { return this.engine?.latencySeconds ?? 0; }
+  get audibleSeconds(): number { return this.engine?.audibleSeconds ?? this.seconds; }
+
   setRate(rate: number): void {
     if (this.disposed) return;
     const accepted = finite(rate, 0.25, 4);

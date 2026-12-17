@@ -1,0 +1,190 @@
+import {prepareProcessor, processorName, ProcessorUnavailableError} from '@webmusic/kernel/processor';
+import type {AudioClip} from '../../../core';
+import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
+import {stretchSource} from '../../core/stretch-source';
+import {stretchDefinition, type StretchControl} from '../../core/stretch-worklet';
+import {normalizeLoopOption, type PlaybackEngine, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
+
+declare const __WM_STRETCH_WORKLET__: string;
+
+export const STRETCH_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
+  engine: 'stretch', sharedSessionClock: false, futureStart: true, nativeLoop: false,
+});
+
+async function register(context: BaseAudioContext) {
+  if (!context.audioWorklet?.addModule || typeof AudioWorkletNode === 'undefined') throw new ProcessorUnavailableError();
+  const url = URL.createObjectURL(new Blob([__WM_STRETCH_WORKLET__], {type: 'text/javascript'}));
+  try { await context.audioWorklet.addModule(url); }
+  finally { URL.revokeObjectURL(url); }
+}
+
+function loopFor(loop: BufferEngineOptions['loop'], duration: number): StretchLoop {
+  const normalized = normalizeLoopOption(loop ?? false, duration);
+  if (!normalized) return null;
+  if (normalized === true) return {start: 0, end: duration};
+  return {start: normalized.start, end: Math.min(duration, normalized.end)};
+}
+
+export function stretchRate(rate: number): number {
+  if (!Number.isFinite(rate)) throw new RangeError('Playback rate must be finite.');
+  return Math.min(4, Math.max(.25, rate));
+}
+
+export function tempoRate(clip: AudioClip | undefined, bpm: number): number {
+  if (!clip?.beatGrid) throw new Error('Tempo sync requires a decoded clip with a BeatGrid.');
+  const rate = bpm / clip.beatGrid.bpm;
+  if (stretchRate(rate) !== rate) throw new RangeError('Target tempo must be within 0.25–4 times the grid BPM.');
+  return rate;
+}
+
+/** A decoded, independent source. The clip player owns its output chain. */
+export class StretchEngine implements PlaybackEngine {
+  readonly output: GainNode;
+  readonly timing: StretchClock;
+  private anchor: StretchAnchor;
+  private preservesPitch: boolean;
+  private node?: AudioWorkletNode;
+  private preparing?: Promise<void>;
+  private releaseWait?: (error?: Error) => void;
+  private generation = 0;
+  private revision = 0;
+  private disposed = false;
+  private ended?: () => void;
+  private error?: (error: unknown) => void;
+
+  constructor(private readonly context: BaseAudioContext, private readonly clip: AudioClip, options: BufferEngineOptions) {
+    if (!clip.hasSamples || !clip.length) throw new TypeError('Stretch playback requires nonempty decoded PCM.');
+    if (clip.numberOfChannels > 32) throw new RangeError('Stretch playback supports up to 32 channels.');
+    this.preservesPitch = options.preservesPitch ?? true;
+    this.anchor = {time: context.currentTime, position: 0, playing: false,
+      rate: stretchRate(options.rate ?? 1), loop: loopFor(options.loop, clip.duration)};
+    this.timing = new StretchClock(context, clip.duration, clip.beatGrid);
+    this.timing.commit(this.anchor);
+    this.output = context.createGain();
+  }
+
+  get duration() { return this.clip.duration; }
+  get currentTime() { return this.timing.currentTime; }
+  get clock() { return this.timing.reader; }
+  get playing() { return this.anchor.playing; }
+  onEnded(callback: () => void) { this.ended = callback; }
+  onError(callback: (error: unknown) => void) { this.error = callback; }
+
+  prepare(): Promise<void> {
+    if (this.preparing) return this.preparing;
+    if (this.disposed || this.node) return Promise.resolve();
+    return this.preparing ??= this.install().finally(() => { this.preparing = undefined; });
+  }
+
+  private async install() {
+    await prepareProcessor(this.context, stretchDefinition, {register});
+    if (this.disposed) return;
+    const source = stretchSource(this.clip);
+    const node = new AudioWorkletNode(this.context, processorName(stretchDefinition), {
+      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [source.samples.length],
+    });
+    this.node = node;
+    node.port.onmessage = ({data}) => {
+      if (node !== this.node) return;
+      if (data === 'ready') return this.releaseWait?.();
+      if (data !== this.revision || !this.playing) return;
+      this.commit({playing: false, position: this.duration});
+      this.ended?.();
+    };
+    node.onprocessorerror = () => {
+      if (node !== this.node) return;
+      const error = new Error('The time stretch worklet stopped processing.');
+      if (this.releaseWait) return this.releaseWait(error);
+      this.release();
+      this.pause();
+      this.error?.(error);
+    };
+    try {
+      node.connect(this.output);
+      const transfer = [source.hits.buffer, ...source.samples.map(c => c.buffer), ...source.attacks.map(c => c.buffer)];
+      // A suspended context can be preloaded before a gesture, when its
+      // rendering thread may not run. In that case rely on port ordering.
+      if (this.context.state !== 'running') return node.port.postMessage(source, transfer);
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => this.releaseWait?.(new Error('Time stretch worklet did not become ready.')), 5000);
+        this.releaseWait = error => {
+          clearTimeout(timer);
+          this.releaseWait = undefined;
+          if (error) reject(error);
+          else resolve();
+        };
+        node.port.postMessage(source, transfer);
+      });
+    } catch (error) {
+      this.release();
+      throw error;
+    }
+  }
+
+  // Always send a complete anchor. Message latency cannot accumulate as
+  // transport drift and no earlier end notification can stop a newer play.
+  private commit(changes: Partial<StretchAnchor>, reset = true) {
+    const now = this.context.currentTime;
+    const time = this.playing && changes.playing !== false ? Math.max(now, this.anchor.time) : now;
+    const anchor = {...this.anchor, position: this.clock.positionAt(now), time, ...changes};
+    this.timing.commit(anchor);
+    this.anchor = anchor;
+    const control: StretchControl = {anchor, reset, revision: ++this.revision, preservesPitch: this.preservesPitch};
+    this.node?.port.postMessage(control);
+  }
+
+  async play(offset?: number, when?: number) {
+    if (this.disposed || this.playing) return;
+    if (when !== undefined && !Number.isFinite(when)) throw new RangeError('Start time must be finite.');
+    const generation = ++this.generation;
+    if (!this.node || this.preparing) await this.prepare();
+    if (generation !== this.generation || this.disposed || !this.node) return;
+    const now = this.context.currentTime;
+    const position = offset ?? (this.currentTime >= this.duration ? 0 : this.currentTime);
+    this.commit({time: Math.max(now, when ?? now), position, playing: true});
+  }
+
+  pause() {
+    this.generation++;
+    if (this.playing) this.commit({playing: false, position: this.currentTime});
+  }
+
+  stop() {
+    this.generation++;
+    this.commit({playing: false, position: 0});
+  }
+
+  seek(seconds: number) {
+    if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite.');
+    this.commit({position: Math.min(this.duration, wrapStretchPosition(Math.max(0, seconds), this.anchor.loop))});
+  }
+
+  setRate(rate: number) { this.commit({rate: stretchRate(rate)}, false); }
+  setPreservesPitch(value: boolean) {
+    this.preservesPitch = value;
+    this.commit({});
+  }
+  setLoop(value: boolean | {start: number; end: number}) {
+    const loop = loopFor(value, this.duration);
+    this.commit({loop, position: wrapStretchPosition(this.currentTime, loop)});
+  }
+
+  private release() {
+    this.releaseWait?.();
+    const node = this.node;
+    if (!node) return;
+    this.node = undefined;
+    node.onprocessorerror = node.port.onmessage = null;
+    try { node.port.postMessage('dispose'); }
+    finally { node.port.close(); node.disconnect(); }
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.generation++;
+    this.ended = this.error = undefined;
+    try { this.release(); }
+    finally { this.output.disconnect(); }
+  }
+}

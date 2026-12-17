@@ -17,7 +17,7 @@ export type PlaybackSchedulingMode = 'independent' | 'session-native' | 'session
 
 /** Declared engine guarantees, independent of UI or device output latency. */
 export interface PlaybackTimingCapabilities {
-  readonly engine: 'buffer' | 'media' | 'external';
+  readonly engine: 'buffer' | 'media' | 'stretch' | 'external';
   readonly sharedSessionClock: boolean;
   readonly futureStart: boolean;
   readonly nativeLoop: boolean;

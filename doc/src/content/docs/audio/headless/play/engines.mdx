@@ -8,7 +8,9 @@ import HlBufferEngineDemo from '../../../../../components/headless/HlBufferEngin
 
 <HlBufferEngineDemo />
 
-Audio Play uses two low-level engines for decoded-buffer and streaming playback.
+Audio Play exports two low-level engines for decoded-buffer and streaming playback.
+The [real-time stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching)
+is selected through the player options and has no separate constructor export.
 Monitoring is owned separately by [AudioMeterController](/audio/headless/view/audio-meter/)
 in View.
 

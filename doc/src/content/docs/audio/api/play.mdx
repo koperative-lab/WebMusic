@@ -1,6 +1,6 @@
 ---
 title: '@webmusic/audio/play'
-description: Audio playback and I/O — decode and load (WAV/MP3/FLAC/Ogg/Opus/AAC…), the dual-engine AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain, offline WAV export, and an off-main-thread decode worker.
+description: Audio playback and I/O — decode and load (WAV/MP3/FLAC/Ogg/Opus/AAC…), AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain, offline WAV export, and an off-main-thread decode worker.
 ---
 
 `@webmusic/audio/play` is the **decode + load + playback** capability for Audio. Its root turns audio bytes, Blobs, Files, URLs, and `AudioBuffer`s into immutable `AudioClip`s and handles export/worker calls; `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls.
@@ -180,7 +180,9 @@ const wetBytes = clipToWav(wet);
 `timeStretch(channels, sampleRate, options)` renders decoded, equal-length
 `Float32Array` channels at the original sample rate in Hz. It returns new
 arrays and leaves the input untouched. The transform is synchronous. Run long
-renders in a worker. Live player speed controls keep their existing behavior.
+renders in a worker. For continuous rate changes, BeatGrid sync and an
+output-compensated cursor, use the player's
+[live stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching).
 
 ```ts
 import {createAudioClip, type AudioClip} from '@webmusic/audio';

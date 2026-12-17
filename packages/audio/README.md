@@ -118,7 +118,10 @@ speed on the new timeline. Both spectral modes lock nearby bins to the
 same peak by default. Set `phaseLocking: false` to compare independent bins.
 All four algorithms run synchronously in TypeScript and accept a rate
 map in source frames. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
-Live buffer playback still resamples when its rate changes.
+For live pitch-preserving playback choose [the stretch engine](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching).
+It follows individual BeatGrid markers, accepts tempo changes during playback
+and provides a device-latency estimate for the playback cursor. Buffer
+playback still resamples when its rate changes.
 
 ## Optional engines stay optional
 
@@ -331,10 +334,10 @@ Two invariants are worth knowing because they are load-bearing:
   is what makes `play(when)` sample-accurate and makes a rate change during
   the pre-roll alter only the post-start slope.
 
-### Two engines behind one contract
+### Playback engines
 
 `PlaybackEngine` is the seam that lets one player serve both a 2-second sample
-and a 3-hour stream:
+and a 3-hour stream. Automatic selection uses these two engines.
 
 | | `BufferEngine` | `MediaEngine` |
 |---|---|---|
@@ -345,8 +348,11 @@ and a 3-hour stream:
 | Exposes a `clock` | Yes | No — a buffered media clock cannot sync |
 
 `AudioClipPlayer` picks between them (`engine: 'auto'` → decoded and ≤10 min
-takes the buffer engine, otherwise the media engine) and owns the graph tail
-that is identical either way:
+takes the buffer engine, otherwise it prefers media when a URL is available).
+An explicit `engine: 'stretch'` adds a third option for decoded audio. Its
+AudioWorklet accepts absolute future starts, supports software loops and
+exposes an independent clock. Only the buffer engine can attach native Session
+scheduling. All three engines share the same graph tail.
 
 ```
 engine.output ─▶ gain ─▶ panner ─▶ [effect] ─▶ analyser ─▶ destination
@@ -545,7 +551,7 @@ The design buys its properties with real costs. The honest list:
 |---|---|
 | What is a clip? | `src/core/model/AudioClip.ts` |
 | How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` |
-| How do two engines look alike? | the `PlaybackEngine` interface, same file |
+| Where is the engine contract? | the `PlaybackEngine` interface, same file |
 | How does the player wire its graph? | `src/play/headless/player.ts` |
 | How is a component composed? | `src/view/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |

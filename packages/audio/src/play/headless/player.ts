@@ -16,6 +16,7 @@ import {
   BufferEngine, normalizeLoopOption, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES,
   type PlaybackEngine, type PlaybackTimingCapabilities, type PlaybackSchedulingMode,
 } from './engines/buffer-engine';
+import {StretchEngine, STRETCH_TIMING_CAPABILITIES, stretchRate, tempoRate} from './engines/stretch-engine';
 import {MediaEngine, type MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {ScratchEngine} from './engines/scratch-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
@@ -25,7 +26,7 @@ import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 
 export type {PlaybackTimingCapabilities, PlaybackSchedulingMode} from './engines/buffer-engine';
 
-export type PlayerEngineKind = 'auto' | 'buffer' | 'media';
+export type PlayerEngineKind = 'auto' | 'buffer' | 'media' | 'stretch';
 
 export interface AudioClipPlayerOptions {
   audioContext?: AudioContext;
@@ -33,10 +34,11 @@ export interface AudioClipPlayerOptions {
   moduleContext?: ModuleContext;
   destination?: AudioNode;
   effect?: Effect;
-  /** auto: decoded & ≤10min → buffer, else media. */
+  /** Auto prefers short decoded buffers or streaming URLs. Stretch is opt-in. */
   engine?: PlayerEngineKind;
   /** Host bridge used by the streaming media engine. */
   mediaAdapterFactory?: MediaPlaybackAdapterFactory;
+  /** Enabled by default for stretch. Ignored by buffer playback. */
   preservesPitch?: boolean;
   loop?: boolean | {start: number; end: number};
   /** Cursor/timeupdate poll interval (ms). Default 50. */
@@ -138,7 +140,7 @@ export class AudioClipPlayer {
     this.options = {...options};
     this.volume = options.volume ?? 1;
     this.pan = options.pan ?? 0;
-    this.rate = options.rate ?? 1;
+    this.rate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
     this.loop = normalizeLoopOption(options.loop ?? false);
     this.preservesPitch = options.preservesPitch;
   }
@@ -167,7 +169,7 @@ export class AudioClipPlayer {
 
   /**
    * Start playback. `when` is an absolute `AudioContext.currentTime` at which
-   * sound should begin (sample-accurate on the buffer engine; the media
+   * sound should begin (scheduled on buffer and stretch; the media
    * engine waits it out on a timer, then starts the element). Omitted or
    * already past starts now.
    */
@@ -324,11 +326,26 @@ export class AudioClipPlayer {
     this.seek(this.seconds + deltaSeconds);
   }
 
+  /** Set the live beat tempo of a decoded stretch source. */
+  setTempo(bpm: number): void {
+    if (this.disposed) return;
+    if (this.options.engine !== 'stretch') throw new Error('Tempo sync requires the stretch engine.');
+    this.setRate(tempoRate(this.clip, bpm));
+  }
+
+  /** Estimated delay from the rendering clock to the output device. */
+  get latencySeconds(): number { return this.engine instanceof StretchEngine ? this.engine.timing.latencySeconds : 0; }
+  /** Source position estimated at the speakers, independent of scheduling. */
+  get audibleSeconds(): number {
+    return this.engine instanceof StretchEngine && !this.scratch ? this.engine.timing.audibleSeconds : this.seconds;
+  }
+  get tempoClock() { return this.engine instanceof StretchEngine ? this.engine.timing.tempoClock : undefined; }
+
   setRate(rate: number): void {
     if (this.disposed) return;
     this.assertLocalAuthority();
     this.observationRevision++;
-    this.rate = Math.max(0.25, Math.min(4, rate));
+    this.rate = this.options.engine === 'stretch' ? stretchRate(rate) : Math.max(0.25, Math.min(4, rate));
     this.engine?.setRate(this.rate);
     this.finishCoastForConfiguration();
   }
@@ -364,7 +381,7 @@ export class AudioClipPlayer {
   }
 
   /**
-   * Change pitch preservation. The media engine applies it live.
+   * Change pitch preservation on the media and stretch engines.
    * The buffer engine ignores it and resamples on speed changes. The
    * offline timeStretch transform runs separately from these engines.
    */
@@ -377,7 +394,7 @@ export class AudioClipPlayer {
 
   /**
    * Warm everything the first `play()` would otherwise build: the context, the
-   * graph, and — through the engine's own `prepare` — the decoded buffer or
+   * graph, and through the engine's own `prepare`, the decoded buffer, worklet or
    * the media element. Building the graph alone left the whole-buffer copy to
    * land at start, which is exactly the hitch a queue's prefetch exists to
    * avoid.
@@ -385,8 +402,8 @@ export class AudioClipPlayer {
   async preload(): Promise<void> {
     if (this.disposed) return;
     this.ensureGraph();
-    // Await only a genuinely asynchronous warm-up. Both built-in engines
-    // prepare synchronously, and an unconditional `await` would add a
+    // Await only a genuinely asynchronous warm-up. Buffer and media
+    // prepare synchronously. An unconditional `await` would add a
     // microtask to every aligned start (the mixer schedules its shared `when`
     // right after preloading every member).
     const warming = this.engine?.prepare?.();
@@ -395,6 +412,7 @@ export class AudioClipPlayer {
 
   /** Native buffer timing is explicit; media transport remains approximate. */
   get timingCapabilities(): PlaybackTimingCapabilities {
+    if (this.chooseEngineKind() === 'stretch') return STRETCH_TIMING_CAPABILITIES;
     return this.chooseEngineKind() === 'buffer' ? BUFFER_TIMING_CAPABILITIES : MEDIA_TIMING_CAPABILITIES;
   }
 
@@ -416,6 +434,7 @@ export class AudioClipPlayer {
   /** Borrow a prepared Session scheduling view without obtaining write authority. */
   attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
     if (this.followsSession) throw new Error('AudioClipPlayer already follows a Session.');
+    if (this.chooseEngineKind() === 'stretch') throw new Error('Stretch playback uses independent AudioContext scheduling.');
     if (!this.timingCapabilities.sharedSessionClock) throw new Error('The media engine does not support shared Session scheduling; use approximate transport coordination.');
     this.cancelScratch();
     this.ensureGraph();
@@ -533,12 +552,12 @@ export class AudioClipPlayer {
 
   /**
    * Read-only view of the active engine's transport clock, when it owns one
-   * (the buffer engine does; the media engine has none). Lets sync bridges
+   * (buffer and stretch). Lets sync bridges
    * and views anchor against the clip's position axis without being able to
    * re-anchor it — the audio-side mirror of ScorePlayer's `clock`.
    * `undefined` until the engine exists (built on first play) and on
    * clock-less engines. NOTE: under loop the clock reads the UNWRAPPED
-   * position; only `seconds` applies the loop-window modulo.
+   * position. Displayed seconds fold into the loop window.
    */
   get clock(): TransportClockReader | undefined {
     return this.engine?.clock;
@@ -724,7 +743,7 @@ export class AudioClipPlayer {
 
   private chooseEngineKind(): Exclude<PlayerEngineKind, 'auto'> {
     const requested = this.options.engine ?? 'auto';
-    if (requested === 'buffer') return 'buffer';
+    if (requested === 'stretch' || requested === 'buffer') return requested;
     if (requested === 'media') return 'media';
     // auto: decoded short clips → buffer; streaming or very long → media.
     if (this.clip.hasSamples && this.clip.duration <= AUTO_BUFFER_MAX_SECONDS) return 'buffer';
@@ -759,19 +778,12 @@ export class AudioClipPlayer {
       analyser.smoothingTimeConstant = 0.8;
 
       const kind = this.chooseEngineKind();
-      engine =
-        kind === 'media'
-          ? new MediaEngine(context, this.clip, {
-              loop: this.loop,
-              rate: this.rate,
-              preservesPitch: this.preservesPitch,
-              adapterFactory: this.options.mediaAdapterFactory,
-            })
-          : new BufferEngine(context, this.clip, {
-            loop: this.loop,
-            rate: this.rate,
-            preservesPitch: this.preservesPitch,
-          });
+      const options = {loop: this.loop, rate: this.rate, preservesPitch: this.preservesPitch};
+      if (kind === 'media') {
+        engine = new MediaEngine(context, this.clip, {...options, adapterFactory: this.options.mediaAdapterFactory});
+      } else if (kind === 'stretch') {
+        engine = new StretchEngine(context, this.clip, options);
+      } else engine = new BufferEngine(context, this.clip, options);
 
       // source(engine.output) → gain → panner → [effect] → analyser → destination
       engine.output.connect(gain);

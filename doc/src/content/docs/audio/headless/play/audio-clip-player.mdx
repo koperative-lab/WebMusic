@@ -1,6 +1,6 @@
 ---
 title: 'AudioClipPlayer'
-description: 'Single-clip transport over a buffer or a media element, with regions, a beat grid, looping and a metering tap.'
+description: 'Single-clip transport over a buffer, a real-time stretch worklet or a media element, with regions, a beat grid, looping and a metering tap.'
 sidebar:
   order: 2
 ---
@@ -46,28 +46,76 @@ default route stays the `destination` option or the context's speakers until a
 Rack, mixer or [`routeModuleOutput`](/kernel/api/#module--webmusickernelmodule) takes it over. It joins a Session
 only through an adapter: Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/)
 registers it on `clip-seconds`, reporting `shared-anchor` for the buffer engine
-and `media-follower` for the media engine. The
+and `media-follower` for the stretch and media engines. The
 [`AudioPlayer`](/audio/headless/play/audio-player/#ports-and-composition) facade
 supplies a `ModuleHandle` around one.
 
-## Two engines, one contract
+## Engine selection
 
 `engine: 'auto'` selects BufferEngine for decoded clips up to ten minutes.
 Otherwise it selects MediaEngine when a source URL is available, and falls back to
-BufferEngine without one. Force an engine with `engine: 'buffer'` or `'media'`.
-Only the buffer path honors absolute future starts; media playback delegates
-buffering and memory policy to its host adapter rather than promising flat memory.
+BufferEngine without one. Select `'buffer'` for native Session scheduling or
+`'media'` for streaming through a host adapter. Buffer rate changes transpose
+the sound. The media adapter handles its own pitch preservation.
 
-`preservesPitch` is a media-engine property. The buffer engine changes pitch
-whenever it changes speed, because that is what varying a buffer's playback
-rate does; the option is a documented no-op there rather than a silent one.
+## Live time stretching
+
+Choose `engine: 'stretch'` for an independent decoded source that can change
+speed during playback. Its AudioWorklet matches overlapping grains across
+channels and plays separated attacks at their original speed. Changing the
+rate updates the running processor without replacing its node. To hear direct
+resampling on the same timeline, call `setPreservesPitch(false)`.
+
+```ts
+import type {AudioClip} from '@webmusic/audio';
+import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, bpm: number) {
+  const player = new AudioClipPlayer(clip, {audioContext, engine: 'stretch'});
+  try {
+    player.setTempo(bpm);
+    await player.preload();
+    await player.play(audioContext.currentTime + 0.05);
+    return player; // The caller owns subsequent tempo changes and disposal.
+  } catch (error) {
+    player.dispose();
+    throw error;
+  }
+}
+```
+
+- Supply a decoded clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
+  between markers takes one target beat, even if its recorded duration varies.
+  The multiplier is target BPM divided by grid BPM. A missing grid, a different
+  engine or a multiplier outside 0.25–4 throws. This path uses the supplied
+  markers and does no automatic beat detection.
+- `setRate(ratio)` also works without a grid. With a grid it sets the same
+  nominal multiplier, so even a rate of 1 evens out irregular beat intervals.
+  Seeks, range loops and `seconds` stay in original clip seconds. The Kernel
+  `tempoClock` counts from the first downbeat or first beat and continues
+  across loop passes. For a shared start, preload all players, then pass the
+  same future AudioContext time to each independent player.
+- Use `audibleSeconds` for the playback cursor and `seconds` for render time.
+  The former looks up the transport state at the device output timestamp,
+  including earlier rates and seeks still in the output queue. When unavailable,
+  the estimate uses `baseLatency` plus `outputLatency`, with missing values
+  counted as zero. `latencySeconds` reports this difference in context seconds.
+  The processor reads ahead in decoded samples. It adds no scheduling offset.
+  Insert effects and external device delays beyond browser reporting are excluded.
+- Use a secure context with AudioWorklet and permission to load a Blob module.
+  `preload()` registers once per context. Each player scans a private PCM copy
+  for attacks on the host thread and transfers that copy and attack data to
+  its processor. Budget this time and memory before playback. Empty,
+  streaming-only or over-32-channel sources and unavailable processors fail
+  preparation. A late start runs as soon as ready. Dispose the player to
+  release its node and port. A borrowed context stays open.
 
 ## Ownership and the tap
 
 `analyser` exposes an `AnalyserNode` in the player's own graph. Meters and
 realtime analyzers **borrow** it: a borrower must not disconnect or
 reconfigure it, since every other reader of the same tap would see the change.
-`clock` is present only once the buffer engine has built its transport clock,
+The buffer and stretch engines expose `clock` after graph creation,
 which can happen during `play()`, `preload()` or access to `analyser`. The bridge
 reads it live rather than snapshotting it. Reading `analyser` materializes the graph
 and throws after disposal; it is not a resource-free inspection.
@@ -78,7 +126,7 @@ and throws after disposal; it is not a resource-free inspection.
 PCM. It captures the current playing/paused state and suspends ordinary playback.
 It returns `undefined` without changing playback for a disposed player, a zero-duration clip or unavailable decoded samples. Callers must check that result; a legacy structural player may not
 provide the method at all. A nonempty decoded clip supports this independently
-of its normal buffer/media engine selection; media still needs its existing
+of its normal engine selection; media still needs its existing
 `mediaAdapterFactory`.
 
 An `AudioScratchSession` (type exported from `/play/headless` and `/play`) exposes:
@@ -213,10 +261,10 @@ when admitting an output to a mixer or adding a side tap.
 | --- | --- | --- | --- |
 | `audioContext` | option | created lazily | Borrowed if supplied; never closed by player disposal. |
 | `destination` | option | context destination | Must belong to the selected context. |
-| `engine` | option | `'auto'` | PlayerEngineKind: auto, buffer or media; selection described above. |
+| `engine` | option | `'auto'` | See [engine selection](#engine-selection) and [live time stretching](#live-time-stretching). |
 | `effect` | option | none | Lazy Effect recipe inserted in the player graph. |
 | `mediaAdapterFactory` | option | none | Required host adapter when the media engine needs one. |
-| `preservesPitch` | option | engine default | Media behavior; BufferEngine does not preserve pitch on rate changes. |
+| `preservesPitch` | option | engine default | Defaults to true on stretch. Media uses its adapter. Buffer ignores the flag. |
 | `loop` | option | `false` | Boolean or finite `{start, end}` in clip seconds; ranges require a positive playable span. |
 | `cursorIntervalMs` | option | `50` | Polling cadence in milliseconds; not audio scheduling precision. |
 | `volume` | option | `1` | Initial gain. |
@@ -227,18 +275,19 @@ when admitting an output to a mixer or adding a side tap.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `play(when?)` | `Promise<void>` | Starts/resumes; when is absolute AudioContext seconds for BufferEngine. Resolution means start preparation completed, not clip completion. |
+| `play(when?)` | `Promise<void>` | Starts/resumes; when is absolute AudioContext seconds for buffer and stretch. Resolution means start preparation completed, not clip completion. |
 | `pause()` | void | Holds position and invalidates a pending start. |
 | `stop()` | void | Stops and returns to the start. |
-| `seek(seconds)` | void | Clip-second position; clamped/wrapped by the selected engine. Buffer pre-roll retains its scheduled start. |
+| `seek(seconds)` | void | Clip-second position; clamped/wrapped by the selected engine. Buffer and stretch pre-roll retain its scheduled start. |
 | `seekFraction(fraction)` | void | Clamps the fraction to 0–1 and seeks within duration. |
 | `scrub(deltaSeconds)` | void | Seeks relative to current clip seconds; does not start audible scratching. |
 | `beginScratch()` | AudioScratchSession or undefined | Begin the optional decoded-PCM gesture session described [above](#scratch-sessions); unsupported clips leave playback untouched. |
+| `setTempo(bpm)` | void | Follow the supplied BeatGrid on the stretch engine. |
 | `setRate(rate)` | void | Clamps to 0.25–4; pass finite numbers. |
 | `setVolume(volume)` | void | Clamps below at zero; pass finite gain. |
 | `setPan(pan)` | void | Clamps to −1…1; pass a finite value. |
 | `setLoop(loop)` | void | Validates/stores before readiness and updates an existing engine; rejected ranges leave the accepted option intact. |
-| `setPreservesPitch(flag)` | void | Stores before readiness; changes the media engine when active. |
+| `setPreservesPitch(flag)` | void | Stores before readiness; changes the stretch or media engine when active. |
 | `preload()` | `Promise<void>` | Builds/prepares the graph without starting sound or bypassing later resume/readiness requirements. |
 | `activateScheduling()` | `Promise<void>` | Resumes the selected context for Session admission; does not start playback or mutate any transport clock. Register as the participant's activation callback. |
 | `attachScheduling(binding)` | ConnectionLease | Borrow a prepared Session scheduling binding. Buffer engine only; rejects a second active attachment. Release cancels this player's queued sources without changing the Session. |
@@ -248,12 +297,15 @@ when admitting an output to a mixer or adding a side tap.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `clip` | readonly AudioClip | Immutable constructor input; resource-free to read, remains available after disposal. |
+| `audibleSeconds` | number | Estimated clip position at output for stretch playback. Otherwise follows `seconds`. |
+| `latencySeconds` | number | Estimated output delay for stretch, otherwise 0. |
+| `tempoClock` | TempoClock or undefined | Beat clock for a prepared stretch graph with a BeatGrid. |
 | `seconds` | number | Engine clip position; 0 before an engine exists. |
 | `duration` | number | Engine duration or input clip duration, in seconds. |
 | `progress` | number | seconds / duration, or 0 for zero duration. |
 | `playing` | boolean | Ordinary engine running state; false before readiness and while a scratch session suspends it. |
 | `scratching` | readonly boolean | Whether an exclusive scratch session currently owns audible playback, including readiness and release inertia. |
-| `clock` | TransportClockReader or undefined | Buffer engine only, after graph creation; unwrapped under native looping. |
+| `clock` | TransportClockReader or undefined | Buffer and stretch after graph creation. Reads unwrapped source seconds while looping. |
 | `timingCapabilities` | PlaybackTimingCapabilities | Resource-free declaration for the selected backend: engine kind and shared-clock, future-start and native-loop support. |
 | `schedulingMode` | PlaybackSchedulingMode | Current independent, native Session, lookahead Session or approximate media mode, as described above. |
 | `followsSession` | boolean | Whether this player currently owns an active scheduling attachment. |
@@ -280,9 +332,9 @@ when admitting an output to a mixer or adding a side tap.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `dispose()` | void | Idempotent; invalidates pending work, stops timers, releases graph/listeners, and closes only its own context. Release failures may throw after cleanup attempts. |
-| `PlayerEngineKind` | type | `'auto'`, `'buffer'` or `'media'`. |
+| `PlayerEngineKind` | type | `'auto'`, `'buffer'`, `'stretch'` or `'media'`. |
 | `PlaybackSchedulingMode` | type | `'independent'`, `'session-native'`, `'session-lookahead'` or `'approximate-media'`. Exported from `/play/headless` and `/play`. |
-| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees; media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
+| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch declares future start only. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
 | `PlayerTimeUpdate` | type | Numeric seconds, duration and progress fields. |
 | `AudioClipPlayerEvents` | type | Payload map listed above. |
 | `PlayerLike` | type | Shared structural control contract; optional capabilities must be checked before use. |

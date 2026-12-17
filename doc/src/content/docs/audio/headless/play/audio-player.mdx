@@ -239,6 +239,7 @@ throws. Sequence scratch sessions are unavailable.
 | `preload()` | Prepare the selected backend without starting sound, when supported. |
 | `activateScheduling()` | Promise; resume the owned clip context or delegate the borrowed backend's explicit activation capability. Does not start a private clock. Unsupported backends throw. |
 | `attachScheduling(binding)` | Return a ConnectionLease for shared Session scheduling. Delegate to the owned clip or an explicitly supporting borrowed backend; unsupported backends throw. |
+| `setTempo(bpm)` | Set the BPM of an owned clip with a BeatGrid and [the stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching). Throws for other sources or a ratio outside 0.25–4. |
 | `setVolume(value)` / `setRate(value)` / `setPan(value)` | Set clip controls; rate clamps to 0.25–4, pan to −1–1, volume is nonnegative. Nonfinite input throws. A selected borrowed backend must expose the requested setter or the command throws without committing a new retained setting. |
 | `setLoop(loop)` / `setPreservesPitch(value)` | Clip/sequence configuration. `setLoop` applies to the owned clip engine or document sequence and is never forwarded to a borrowed queue or mix: with one selected it throws without changing the configured loop, and attaching one does not replay it. Queue loop belongs to the queue's list policy; do not infer group loop/pan/pitch support. |
 | `beginScratch()` / `scratching` | Borrow the selected backend's optional scratch session. See [scratch sessions](/audio/headless/play/audio-clip-player/#scratch-sessions). |
@@ -250,9 +251,10 @@ throws. Sequence scratch sessions are unavailable.
 | `schedulingMode` | PlaybackSchedulingMode for the selected backend; see the clip scheduling reference. |
 | `followsSession` | Whether the selected owned clip or explicitly declaring borrowed backend currently follows a Session scheduling binding. |
 | `audioContext` | Lazily creates or returns the borrowed AudioContext for shared decoding/owned playback. Throws after disposal. A borrowed group may own a different context; sharing must be configured explicitly. |
+| `audibleSeconds` / `latencySeconds` | Estimated clip position at device output and output delay in seconds for an owned stretch source. Other sources return `seconds` and 0. |
 | `clock` | Selected engine's optional read-only transport clock; the facade owns no clock. |
 | `tempoGrid` | Kernel `TempoGrid` of the playing content on the clock's seconds axis: the applied document's `beatGrid`, else the selected clip's `BeatGrid` (its tempo, anchored at its first downbeat or beat); `undefined` without one. |
-| `tempoClock` | Kernel [`TempoClock`](/kernel/api/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A new object per read; it never re-anchors the clock. |
+| `tempoClock` | Kernel [`TempoClock`](/kernel/api/#tempo-grids-and-the-tempo-clock) pairing `clock` with `tempoGrid`, for beats, bars and the next beat's reference time; `undefined` without either. A prepared stretch clip uses its own beat clock following individual marker intervals. Other sources construct a new clock view per read. |
 | `analyser` | Stable owned clip-output analyser or a borrowed backend's optional analyser. Empty input does not create a graph. |
 
 ### Events and lifecycle

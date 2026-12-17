@@ -14,9 +14,8 @@
 //                   the transport is this element's whole job.
 //   loop            `loop` (whole clip) or `loop="a,b"` (A–B seconds). Applied
 //                   live, so changing it keeps the playhead.
-//   preserves-pitch live on the media engine; a documented no-op on the buffer
-//                   engine, whose playbackRate transposes by construction —
-//                   this package ships no time-stretcher.
+//   preserves-pitch live on the media and stretch engines. Buffer playback
+//                   transposes when its playbackRate changes.
 //   pan             -1..1, applied live.
 //   preload         warm the first-play path on mount; on by default, and
 //                   `preload="none"` opts out, as on <audio>.
