@@ -52,6 +52,20 @@ function expectSingleDetectionPass(onsets: readonly number[]): void {
 }
 
 describe('incremental analysis session', () => {
+  it('keeps the requested pulse range when an edit triggers a fresh detection', async () => {
+    // Read this 120 BPM click train in half time, including after a gain change.
+    const source = clicksAt(6 * SR, Array.from({length: 12}, (_, i) => i * SR / 2));
+    const session = createAudioAnalysisSession(clipFrom(source), {
+      tasks: ['tempo'], tempo: {minBpm: 58, maxBpm: 62},
+    });
+    const original = await session.analyze();
+    const updated = await session.update(clipFrom(source.map(x => x / 2)));
+    for (const result of [original, updated]) {
+      expect(result.tempo?.bpm).toBeCloseTo(60, 1);
+      expect(result.tempo?.grid.beats).toHaveLength(6);
+    }
+  });
+
   it('splices one coherent onset list across an edit', async () => {
     const source = sourceClicks();
     const session = createAudioAnalysisSession(clipFrom(source), {tasks: ['onsets']});

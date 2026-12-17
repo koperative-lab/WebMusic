@@ -271,7 +271,6 @@
   },
   "dependencies": {
     "meyda": "^5.6.3",
-    "music-tempo": "^1.0.3",
     "pitchy": "^4.1.0"
   },
   "peerDependencies": {

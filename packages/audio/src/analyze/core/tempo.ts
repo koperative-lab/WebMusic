@@ -1,21 +1,19 @@
-// ============================================================================
-// detectTempo — BPM + BeatGrid estimation.
-//
-// Default engine: `music-tempo` (offline; returns BPM and beat times), wrapped
-// into a core `BeatGrid`. Advanced engines ('essentia' / 'aubio' / 'realtime')
-// dynamically import their optional peer dependency, guarded so the build and
-// typecheck pass without them installed (they fall back to the default engine
-// with a console warning if the peer is missing).
-// ============================================================================
-
 import {BeatGrid} from '../../core';
-import MusicTempo from 'music-tempo';
+import {trackBeats} from './beat-tracking';
 import type {TempoResult} from './types';
 
-export type TempoEngine = 'music-tempo' | 'essentia' | 'aubio' | 'realtime';
+/** The former 'music-tempo' selector remains a source-compatible alias for native. */
+export type TempoEngine = 'native' | 'music-tempo' | 'essentia' | 'aubio' | 'realtime';
 
 export interface TempoOptions {
+  /** Offline TypeScript analysis by default. */
   engine?: TempoEngine;
+  /** Lower and upper pulse search limits in BPM. Defaults to 40 and 240. */
+  minBpm?: number;
+  maxBpm?: number;
+  /** Constrain bar length to 2–12 beats. Otherwise compare 2, 3 and 4. */
+  beatsPerBar?: number;
+  /** Reserved. The positional sampleRate is authoritative. */
   sampleRate?: number;
 }
 
@@ -64,38 +62,36 @@ function gridFromBeats(bpm: number, beats: number[], durationSeconds: number): T
 }
 
 /**
- * Estimate tempo + beat grid of audio.
- *
- * ```ts
- * const {bpm, confidence, grid} = detectTempo(clip.channels()!, clip.sampleRate);
- * ```
+ * Analyse one decoded recording. Markers use clip seconds, with optional
+ * bar starts drawn from those exact markers. A zero-confidence grid is a
+ * timing fallback and must not be treated as a detected pulse.
  */
 export async function detectTempo(
   input: TempoInput,
   sampleRate: number,
   options: TempoOptions = {},
 ): Promise<TempoResult> {
-  const engine = options.engine ?? 'music-tempo';
-  const mono = monoMix(input);
-  const durationSeconds = mono.length / sampleRate;
+  const channels = Array.isArray(input) ? input : [input];
+  const {engine = 'native', minBpm = 40, maxBpm = 240, beatsPerBar} = options;
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be positive and finite.');
+  if (!channels.length || channels.some(c => c.length !== channels[0].length)) {
+    throw new RangeError('Tempo analysis requires one or more equal-length channels.');
+  }
+  if (!(minBpm >= 30 && maxBpm <= 300 && minBpm <= maxBpm)) {
+    throw new RangeError('Tempo limits must satisfy 30 <= minBpm <= maxBpm <= 300.');
+  }
+  if (beatsPerBar !== undefined && (!Number.isInteger(beatsPerBar) || beatsPerBar < 2 || beatsPerBar > 12)) {
+    throw new RangeError('beatsPerBar must be an integer from 2 to 12.');
+  }
 
-  if (engine !== 'music-tempo') {
-    const advanced = await tryAdvancedEngine(engine, mono, sampleRate, durationSeconds);
+  const duration = channels[0].length / sampleRate;
+  if (engine === 'essentia' || engine === 'aubio') {
+    const advanced = await tryAdvancedEngine(engine, monoMix(input), sampleRate, duration);
     if (advanced) return advanced;
-    // Peer missing → fall through to the default engine.
   }
 
-  // music-tempo wants a plain array of mono float samples. It throws on signals
-  // with no detectable onsets (e.g. pure silence: "Fail to find peaks"); in that
-  // case fall back to a synthetic 120-BPM grid so the API never rejects.
-  try {
-    const mt = new MusicTempo(mono as unknown as ArrayLike<number>);
-    const bpm = Number.isFinite(mt.tempo) ? mt.tempo : 120;
-    const beats = Array.isArray(mt.beats) ? mt.beats : [];
-    return gridFromBeats(bpm, beats, durationSeconds);
-  } catch {
-    return {bpm: 120, confidence: 0, grid: BeatGrid.fromTempo(120, durationSeconds)};
-  }
+  const result = trackBeats(channels, sampleRate, minBpm, maxBpm, beatsPerBar);
+  return result ?? {bpm: 120, confidence: 0, grid: BeatGrid.fromTempo(120, duration)};
 }
 
 /**
@@ -137,14 +133,8 @@ async function tryAdvancedEngine(
       const bpm: number = tempo.getBpm ? tempo.getBpm() : 120;
       return gridFromBeats(bpm, beats, durationSeconds);
     }
-    if (engine === 'realtime') {
-      // realtime-bpm-analyzer is an AudioWorklet-based online analyzer; there
-      // is no offline buffer API, so we cannot run it headless here. Signal a
-      // graceful fallback to the offline default engine.
-      return null;
-    }
   } catch (error) {
-    console.warn(`[WebAudio] tempo engine "${engine}" unavailable, falling back to music-tempo`, error);
+    console.warn(`[WebAudio] tempo engine "${engine}" unavailable, falling back to native tempo analysis`, error);
   }
   return null;
 }

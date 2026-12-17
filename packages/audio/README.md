@@ -104,6 +104,15 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
 | `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
 
+## Tempo and beat tracking
+
+`detectTempo(channels, sampleRate)` from `@webmusic/audio/analyze` uses Kernel
+FFTs to estimate BPM, variable beat times and optional bar starts. On decoded
+clips, check for positive confidence before applying `clip.withBeatGrid(grid)`.
+A zero-confidence grid supplies fallback timing only. The
+[tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
+covers search limits, grouping and offline execution.
+
 ## Offline time stretching
 
 `timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`
@@ -479,7 +488,7 @@ one.
 Everything heavy — WASM decoders, ML transcription, analysis engines — is an
 optional peer reached through a **guarded dynamic import** of its literal
 name, written ``await import('pkg' as string)``. The `as string` only spares
-TypeScript the peer's types (they come from `analyze/shims.d.ts`); the built
+TypeScript from resolving the optional peer's types. The built
 files keep `import('pkg')`, so a consumer's bundler includes an engine that is
 installed. One that is not installed is the bundler's to leave out: Vite does
 so from this package's `peerDependenciesMeta` with no configuration, and the

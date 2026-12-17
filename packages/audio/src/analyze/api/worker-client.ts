@@ -7,7 +7,7 @@
 // analysis behind the same Promise API.
 // ============================================================================
 
-import type { AudioClip, ClipEditDescriptor } from "../../core";
+import { BeatGrid, type AudioClip, type ClipEditDescriptor } from "../../core";
 import {
   analyzeAudioClip,
   type AudioAnalysisOptions,
@@ -144,6 +144,15 @@ function defaultWorkerFactory(): AnalysisWorkerLike {
   );
 }
 
+// Structured cloning retains marker data but loses BeatGrid's prototype.
+// Reconstruct the immutable mapping before exposing either response to clients.
+function restoreTempoGrid(result: AudioAnalysisResult): AudioAnalysisResult {
+  const { tempo } = result;
+  if (!tempo || tempo.grid instanceof BeatGrid) return result;
+  const grid = BeatGrid.fromJSON(tempo.grid);
+  return { ...result, tempo: { ...tempo, grid } };
+}
+
 class WorkerBackedClient implements AnalysisWorkerClient {
   readonly #worker: AnalysisWorkerLike;
   readonly #ownsWorker: boolean;
@@ -239,7 +248,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     } catch (error) {
       this.#tracker.reject(id, error);
     }
-    return promise;
+    return promise.then(restoreTempoGrid);
   }
 
   update(
@@ -267,7 +276,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     } catch (error) {
       this.#tracker.reject(id, error);
     }
-    return promise;
+    return promise.then(restoreTempoGrid);
   }
 
   release(clip: AudioClip): void {

@@ -214,7 +214,7 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
     };
 
     if (this.#tasks.has("tempo"))
-      result.tempo = await detectTempo(nextChannels, sr);
+      result.tempo = await detectTempo(nextChannels, sr, this.#options.tempo);
     if (this.#tasks.has("key"))
       result.key = detectAudioKey(nextChannels, sr, { fftSize, hopSize });
 

@@ -11,7 +11,7 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. Kernel supplies the spectrogram FFT. The remaining default engines include `music-tempo` (tempo), `pitchy` (pitch), and `meyda` (frame features). Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
+The root model and this capability ship in that one package. Kernel supplies the FFT and windows for native tempo analysis and the FFT for spectrograms. The other default engines include `pitchy` for pitch and `meyda` for frame features. Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
 
 ```txt
 essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
@@ -192,21 +192,57 @@ The [`AudioKeyResult`](#shared-result-types) carries `tonic`, `mode`, a `confide
 
 ## Tempo
 
-`detectTempo` estimates BPM and a beat grid, returning a Promise. The default engine is `music-tempo` (offline); on silence or a signal with no detectable onsets it falls back to a synthetic 120-BPM grid so the call never rejects. The advanced engines dynamically import their optional peer and fall back to the default on a missing peer.
+`detectTempo(input, sampleRate, options?)` returns a Promise of a
+[`TempoResult`](#shared-result-types). Pass a mono `Float32Array` or one or
+more equal-length channel arrays, with the recording's sample rate in Hz.
+The default TypeScript algorithm reads the samples without changing them.
 
 ```ts
+import type {AudioClip} from '@webmusic/audio';
 import {detectTempo} from '@webmusic/audio/analyze';
 
-const {bpm, confidence, grid} = await detectTempo(channels, clip.sampleRate);
-// grid is a @webmusic/audio BeatGrid → anchors looping / quantization.
+export async function withDetectedBeats(clip: AudioClip) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before analysing its tempo.');
+  const {confidence, grid} = await detectTempo(channels, clip.sampleRate);
+  return confidence > 0 ? clip.withBeatGrid(grid) : clip;
+}
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `engine` | `'music-tempo'` | One of `TempoEngine`: `'music-tempo'`, `'essentia'`, `'aubio'`, `'realtime'`. |
-| `sampleRate` | — | Reserved option on `TempoOptions`. |
+| `engine` | `'native'` | Offline TypeScript. The legacy `'music-tempo'` selector runs the same code. Optional adapters are described below. |
+| `minBpm`, `maxBpm` | `40`, `240` | Inclusive native pulse search range. Use a narrower range to resolve half or double tempo. Limits must be ordered and within 30–300 BPM. |
+| `beatsPerBar` | automatic | Compare groups of 2, 3 and 4 beats. Supply an integer from 2 to 12 to constrain native detection to one group length. The bar phase still needs recurring evidence. |
+| `sampleRate` | reserved | The positional sample rate determines all times. |
 
-`detectTempo` accepts either a channel array or a single mono `Float32Array`. The `'realtime'` engine (`realtime-bpm-analyzer`) is an AudioWorklet-based online analyzer with no offline buffer API, so it gracefully falls back to the offline default. The [`TempoResult`](#shared-result-types) carries `bpm`, a `confidence` in `[0, 1]` derived from beat-interval regularity, and the `grid`.
+The native engine measures rising spectral energy independently in each
+channel with Kernel FFTs and Hann windows. It scores repeated onset intervals,
+then follows local changes in beat spacing using dynamic programming. A short
+gap can contain up to three interpolated beats. The returned `bpm` describes
+the overall pulse. Use `grid.beats` for individual timings in clip seconds
+and `grid.secondsToBeat(seconds)` to locate a position between markers.
+
+`grid.downbeats` contains estimated bar starts drawn from those exact beat
+times. The detector compares recurring accents and can also detect changes
+in the bass spectrum. The first beat may be a pickup. The property is
+absent when the bar phase is unclear. A fixed grouping cannot describe
+changes of metre within a recording.
+
+`confidence` is a 0–1 pulse estimate based on periodic contrast, timing
+regularity and the proportion of observed beats. It does not measure bar
+accuracy. On silence or insufficient pulse evidence, the result has zero
+confidence and a synthetic 120 BPM grid without bar markers. Check confidence
+before displaying detected beats or using the grid for
+[live tempo sync](/audio/headless/play/audio-clip-player/#live-time-stretching).
+Invalid channel layouts, nonpositive or nonfinite sample rates and invalid
+option ranges reject with `RangeError`.
+
+The optional `'essentia'` and `'aubio'` engines use their own mono timing and
+confidence paths. If the peer is unavailable or fails, the native engine runs
+on the original channels. The `'realtime'` selector also uses native analysis
+because the online adapter has no offline buffer API. Analysis runs on the
+calling thread. Use [a Worker](#analysis-in-a-worker) for long recordings.
 
 ## Pitch
 
@@ -292,6 +328,10 @@ client.dispose();                          // terminate the worker; in-flight re
 - **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.
 
+When the task list includes `'tempo'`, both `analyze` and `update` return
+a usable `tempo.grid`. The client restores the immutable `BeatGrid` and
+its conversion methods after the Worker copies the marker data.
+
 The wire protocol is exported for advanced use: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary. `createRequestTracker()` is the pure id-correlation helper the client uses to match responses to pending promises.
 
 ## Audio → Score transcription
@@ -358,7 +398,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `detectAudioKey(channels, sampleRate, opts?)` | Key | Krumhansl–Schmuckler key, mode, confidence, and candidates. |
 | `computeChromagram(channels, sampleRate, opts?)` | Key | The 12-bin pitch-class chromagram (`Float64Array`). |
 | `keyFromChroma(chroma)` | Key | Rank the 24 key profiles against a chroma histogram. |
-| `detectTempo(input, sampleRate, opts?)` | Tempo | Async BPM + `BeatGrid` (default `music-tempo`; optional engines). |
+| `detectTempo(input, sampleRate, opts?)` | Tempo | [Native tempo, beat and bar estimates](#tempo) in a `BeatGrid`, with optional engines. |
 | `trackPitch(channel, sampleRate, opts?)` | Pitch | Async per-frame monophonic f0 track (default `pitchy`). |
 | `extractFeatures(channel, sampleRate, names?, opts?)` | Features | Per-frame Meyda features (scalar + vector). |
 | `DEFAULT_FEATURES` | Features | The default Meyda feature set. |

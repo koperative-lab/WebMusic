@@ -1,0 +1,219 @@
+import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
+import {BeatGrid} from '../../core';
+import type {TempoResult} from './types';
+import {tempoOnsets, type Pulse} from './tempo-onsets';
+
+function weight(p: Pulse) {
+  return Math.min(1, p.strength * (.85 + .3 * p.bass));
+}
+
+// Sparse autocorrelation of the onset sequence. Limit the maximum lag
+// so the work per attack stays bounded even for a long recording.
+function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number) {
+  const bin = .005;
+  const shortest = 60 / maxBpm, longest = 60 / minBpm;
+  const limit = longest * 4.1;
+  const lags = new Float64Array(Math.ceil(limit / bin) + 1);
+  for (let i = 0; i < pulses.length; i++) {
+    const a = pulses[i];
+    for (let j = i + 1; j < pulses.length; j++) {
+      const b = pulses[j], gap = b.time - a.time;
+      if (gap > limit) break;
+      lags[Math.round(gap / bin)] += weight(a) * weight(b);
+    }
+  }
+
+  function support(seconds: number) {
+    const centre = seconds / bin;
+    // A wide tolerance collects unrelated notes in dense subdivisions.
+    // Cap the window so longer lags don't win just by counting more bins.
+    const radius = Math.min(.045, .033 + .004 * seconds) / bin;
+    let sum = 0;
+    for (let k = Math.ceil(centre - radius); k <= Math.min(lags.length - 1, centre + radius); k++) {
+      sum += lags[k] * (1 - ((centre - k) / radius) ** 2);
+    }
+    return sum;
+  }
+
+  let best = 0, period = 0;
+  const steps = Math.ceil((longest - shortest) / bin);
+  for (let i = 0; i <= steps; i++) {
+    const p = Math.min(longest, shortest + i * bin);
+    // Look several beats ahead to include syncopations. Penalise a
+    // strong interleaved pulse to break half- and third-tempo ties.
+    const evidence = support(p) + .65 * support(2 * p) + .45 * support(3 * p) + .3 * support(4 * p)
+      - .28 * support(p / 2) - .12 * support(p / 3);
+    // Tightly spaced subdivisions may support several groupings equally.
+    // Give a small preference to the centre of the musical tempo range.
+    const score = evidence * (1 - .1 * Math.min(1.5, Math.log2(.5 / p) ** 2));
+    if (score > best) {
+      best = score;
+      period = p;
+    }
+  }
+  if (!period) return;
+  // Compare the winning lag to its neighbourhood. A dense, unstructured
+  // series can yield a regular path simply because there are many choices.
+  let aligned = 0, nearby = 0;
+  const delta = Math.min(.08, period / 4);
+  for (let n = 1; n <= 4; n++) {
+    aligned += support(n * period) / n;
+    nearby += (support(n * period - delta) + support(n * period + delta)) / (2 * n);
+  }
+  return {period, clarity: Math.max(0, 1 - nearby / aligned)};
+}
+
+interface TrackedBeat {
+  time: number;
+  accent: number;
+}
+
+/**
+ * Dynamic programming over observed attacks. The global pulse guards
+ * against octave changes while the last local interval allows drift.
+ * Backtracking restores only missed beats between supported anchors.
+ */
+function track(pulses: Pulse[], period: number): TrackedBeat[] {
+  const count = pulses.length;
+  const scores = new Float64Array(count), local = new Float64Array(count);
+  const previous = new Int32Array(count).fill(-1), spans = new Uint8Array(count);
+  let best = 0;
+  for (let i = 0; i < count; i++) {
+    const pulse = pulses[i];
+    const reward = .2 + .8 * weight(pulse);
+    // Let a strong entrance break a tie between equally regular phases
+    // of a subdivided pulse, without anchoring the path to the first hit.
+    scores[i] = reward + (i === 0 ? .5 * weight(pulse) ** 2 : 0);
+    local[i] = period;
+    for (let j = i - 1; j >= 0; j--) {
+      const gap = pulse.time - pulses[j].time;
+      if (gap > 4.8 * period) break;
+      const steps = Math.round(gap / local[j]);
+      if (steps < 1 || steps > 4) continue;
+      const interval = gap / steps;
+      const drift = interval / period - 1, jump = interval / local[j] - 1;
+      if (Math.abs(drift) > .26 || Math.abs(jump) > .23) continue;
+      const score = scores[j] + reward - 8 * drift ** 2 - 12 * jump ** 2 - .35 * (steps - 1);
+      if (score > scores[i]) {
+        scores[i] = score;
+        previous[i] = j;
+        spans[i] = steps;
+        local[i] = .5 * (local[j] + interval);
+      }
+    }
+    if (scores[i] > scores[best]) best = i;
+  }
+
+  const beats: TrackedBeat[] = [];
+  for (let i = best; i >= 0; i = previous[i]) {
+    const p = pulses[i];
+    beats.push({time: p.time, accent: p.strength * (1 + .8 * p.bass)});
+    for (let s = 1; s < spans[i]; s++) {
+      const gap = p.time - pulses[previous[i]].time;
+      beats.push({time: p.time - gap * s / spans[i], accent: 0});
+    }
+  }
+  return beats.reverse();
+}
+
+// Compare recurring accent phases. A pickup may put the first bar start
+// anywhere in the cycle. A single loud transient cannot establish a metre.
+function barStarts(beats: TrackedBeat[], beatsPerBar?: number): number[] | undefined {
+  let best = .16;
+  let stride = 0, offset = 0;
+  for (const metre of beatsPerBar ? [beatsPerBar] : [3, 4, 2]) {
+    // A four-beat bar can also have a weaker accent on beat three.
+    // Accept a two-beat cycle only if the longer grouping lacks support.
+    if (metre === 2 && stride) continue;
+    if (beats.length < 2 * metre) continue;
+    const totals = new Float64Array(metre), counts = new Uint32Array(metre);
+    for (let i = 0; i < beats.length; i++) {
+      if (!beats[i].accent) continue;
+      totals[i % metre] += beats[i].accent;
+      counts[i % metre]++;
+    }
+    const means = totals.map((value, i) => value / Math.max(1, counts[i]));
+    const phase = means.indexOf(Math.max(...means));
+    if (counts[phase] < 2) continue;
+    let runnerUp = 0;
+    for (let i = 0; i < metre; i++) if (i !== phase) runnerUp = Math.max(runnerUp, means[i]);
+    if (!runnerUp) continue;
+    let repeats = 0;
+    for (let i = phase; i < beats.length; i += metre) {
+      if (beats[i].accent > 1.1 * runnerUp) repeats++;
+    }
+    if (repeats < 2 || repeats * 3 < 2 * counts[phase]) continue;
+    const contrast = 1 - runnerUp / means[phase];
+    const score = contrast * repeats / counts[phase];
+    if (score > best) {
+      best = score;
+      stride = metre;
+      offset = phase;
+    }
+  }
+  if (!stride) return;
+  const downbeats: number[] = [];
+  for (let i = offset; i < beats.length; i += stride) downbeats.push(beats[i].time);
+  return downbeats;
+}
+
+// When the attacks alone do not distinguish bar starts, look for a
+// recurring change of bass note across a beat. A longer transform gives
+// enough resolution to separate neighbouring notes in the low register.
+function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], rate: number): TrackedBeat[] {
+  const size = 2 ** Math.max(6, Math.min(14, Math.round(Math.log2(rate * .09))));
+  const fft = createFFT(size), window = hannWindow(size);
+  const real = new Float32Array(size), imag = new Float32Array(size);
+  const bins = Math.min(size / 2, Math.ceil(280 * size / rate));
+  const before = new Float64Array(bins), after = new Float64Array(bins);
+  function profile(start: number, output: Float64Array) {
+    output.fill(0);
+    for (const data of channels) {
+      for (let j = 0; j < size; j++) real[j] = data[start + j] * window[j];
+      imag.fill(0);
+      fft.forward(real, imag);
+      for (let k = 1; k < bins; k++) output[k] += Math.sqrt(real[k] ** 2 + imag[k] ** 2);
+    }
+  }
+
+  return beats.map(({time, accent}) => {
+    const frame = Math.round(time * rate), start = frame - Math.round(.15 * rate);
+    if (!accent || start < 0 || frame + size > channels[0].length) return {time, accent: 0};
+    profile(start, before);
+    profile(frame, after);
+    let left = 0, right = 0, dot = 0;
+    for (let k = 1; k < bins; k++) {
+      left += before[k] ** 2;
+      right += after[k] ** 2;
+      dot += before[k] * after[k];
+    }
+    // Cosine distance ignores level changes. Exclude silence and give
+    // stable notes a small floor so numerical noise cannot imply a bar.
+    const change = left && right ? Math.max(.05, 1 - dot / Math.sqrt(left * right)) : 0;
+    return {time, accent: change};
+  });
+}
+
+export function trackBeats(
+  channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
+): TempoResult | undefined {
+  const pulses = tempoOnsets(channels, rate);
+  if (pulses.length < 3) return;
+  const pulse = dominantPeriod(pulses, minBpm, maxBpm);
+  if (!pulse) return;
+  const path = track(pulses, pulse.period);
+  const beats = path.map(p => p.time);
+  const observed = path.filter(p => p.accent > 0).length;
+  if (observed < 3) return;
+  const mean = (beats[beats.length - 1] - beats[0]) / (beats.length - 1);
+  let error = 0;
+  for (let i = 1; i < beats.length; i++) error += Math.abs((beats[i] - beats[i - 1]) / mean - 1);
+  const regularity = Math.max(0, 1 - 3 * error / (beats.length - 1));
+  const evidence = observed / beats.length * Math.min(1, (observed - 2) / 6);
+  const confidence = regularity * evidence * pulse.clarity;
+  if (!confidence) return;
+  const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / mean));
+  const downbeats = barStarts(path, beatsPerBar) ?? barStarts(bassChanges(path, channels, rate), beatsPerBar);
+  const grid = new BeatGrid({bpm, beats, downbeats});
+  return {bpm, confidence, grid};
+}

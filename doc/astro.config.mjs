@@ -193,7 +193,6 @@ export default defineConfig({
         'spessasynth_core',
         'fft.js',
         'meyda',
-        'music-tempo',
       ],
     },
     // Score and Audio workers use code splitting.
