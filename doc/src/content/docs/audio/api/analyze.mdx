@@ -11,7 +11,7 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. The default engines are bundled and dependency-light: `fft.js` (spectrogram FFT), `music-tempo` (tempo), `pitchy` (pitch), and `meyda` (frame features). Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
+The root model and this capability ship in that one package. Kernel supplies the spectrogram FFT. The remaining default engines include `music-tempo` (tempo), `pitchy` (pitch), and `meyda` (frame features). Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
 
 ```txt
 essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
@@ -99,7 +99,7 @@ const {rms, truePeakDb, integratedLufs, momentary} = measureLoudness(channels, c
 
 ## Spectrogram
 
-`computeSpectrogram` runs a self-built STFT (framing → Hann window → hop → magnitude) over a pluggable `FFTBackend` for one channel. The default backend is `fft.js` (radix-4 real FFT); `webfft` can be slotted in behind the same interface. An optional triangular mel filterbank reduces the linear bins to `mel` mel bands.
+`computeSpectrogram` runs a self-built STFT (framing → Hann window → hop → magnitude) over a pluggable `FFTBackend` for one channel. The default backend uses Kernel’s radix-2 FFT. You can provide another backend behind the same interface. An optional triangular mel filterbank reduces the linear bins to `mel` mel bands.
 
 ```ts
 import {computeSpectrogram} from '@webmusic/audio/analyze';
@@ -111,17 +111,17 @@ const value = spec.magnitudes[f * spec.binsPerFrame + b];
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `fftSize` | `2048` | FFT window size (power of two recommended). |
+| `fftSize` | `2048` | The default backend requires a power of two of at least 2. It splits windows above 65536 samples into smaller Kernel transforms. |
 | `hopSize` | `fftSize / 4` | Samples between successive frames. |
 | `maxFrames` | — | At most this many frames: a longer signal gets a larger hop, never a smaller one than `hopSize`, so a long recording costs no more than a short one. |
 | `mel` | — | When set, project the linear bins onto this many mel bands. |
-| `backend` | `fft.js` | Override the `FFTBackend` (its `size` must equal `fftSize`). |
+| `backend` | Kernel FFT | Override the `FFTBackend` (its `size` must equal `fftSize`). |
 
 The result is a [`SpectrogramData`](#shared-result-types): `times`, `frequencies`, the flat row-major `magnitudes`, and `binsPerFrame`. It is exactly the structural shape `renderSpectrogramVisualizer` in `@webmusic/audio/view` consumes.
 
 ### Custom FFT backend
 
-`FFTBackend` is a one-method interface (`forward(frame)` returns the magnitude spectrum of length `size / 2 + 1`). `createFftJsBackend(size)` builds the default; pass your own to swap in `webfft` or a WASM kernel.
+`FFTBackend` is a one-method interface (`forward(frame)` returns the magnitude spectrum of length `size / 2 + 1`). `createFftJsBackend(size)` retains its original name for compatibility and uses Kernel internally. It reuses the returned array across calls. Copy magnitudes you need to retain.
 
 ```ts
 import {computeSpectrogram, createFftJsBackend, type FFTBackend} from '@webmusic/audio/analyze';
@@ -352,7 +352,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `computePeaks(channels, sampleRate, opts?)` | Peaks | Build a multi-resolution min/max peaks pyramid for waveform rendering. |
 | `measureLoudness(channels, sampleRate)` | Loudness | RMS, true-peak (dBFS), integrated LUFS, and the momentary curve. |
 | `computeSpectrogram(channel, sampleRate, opts?)` | Spectrogram | STFT magnitude spectrogram (optionally mel-projected). |
-| `createFftJsBackend(size)` | Spectrogram | The default `fft.js` `FFTBackend`; swap for `webfft` or your own. |
+| `createFftJsBackend(size)` | Spectrogram | Construct the default Kernel-backed `FFTBackend`. |
 | `detectOnsets(channel, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds. |
 | `histogramOnsetIntervals(onsets, opts?)` | Onsets | Static spacing distribution, with 50 ms bins and a 2 s overflow by default. |
 | `detectAudioKey(channels, sampleRate, opts?)` | Key | Krumhansl–Schmuckler key, mode, confidence, and candidates. |

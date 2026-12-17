@@ -11,7 +11,7 @@ This page covers the **programmatic API**. For the drop-in custom elements (`<au
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. The pure-JS WAV path, native `decodeAudioData`, the player, mixer, recorder, effects, and export work with **no extra dependencies**. The WASM codec peers (`mpg123-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, `ogg-opus-decoder`), the tag reader (`music-metadata`), and time-stretch peers (`signalsmith-stretch`, `@soundtouchjs/audio-worklet`) are all **optional** — dynamically imported only when used (see [Optional peer dependencies](#optional-peer-dependencies)).
+The root model and this capability ship in that one package. The pure-JS WAV path, native `decodeAudioData`, the player, mixer, recorder, effects, and export work with **no extra dependencies**. The WASM codec peers (`mpg123-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, `ogg-opus-decoder`) and the tag reader (`music-metadata`) are **optional** — dynamically imported only when used (see [Optional peer dependencies](#optional-peer-dependencies)).
 
 The root re-exports the worker client, so `createDecoderWorker` is importable
 either way; the dedicated `/worker-client` and `/worker-protocol` entries
@@ -175,6 +175,32 @@ const wetBytes = clipToWav(wet);
 
 `ClipToWavOptions` is `{ bitDepth?: 16 | 24 | 32; float?: boolean }`.
 
+## Offline time stretching
+
+`timeStretch(channels, sampleRate, options)` renders decoded, equal-length
+`Float32Array` channels at the original sample rate in Hz. It returns new
+arrays and leaves the input untouched. The transform is synchronous. Run long
+renders in a worker. Live player speed controls keep their existing behavior.
+
+- `rate` counts source frames per output frame. At `1.5` a six-second clip
+  plays in four seconds. At `1` every sample is copied exactly.
+- For changes within a render, pass an array of `{frame, rate}` points.
+  Start at frame zero and use strictly increasing integer **input** frames
+  inside the clip. Each rate holds until the next point. The output frame
+  count is the sum of segment lengths divided by their respective rates,
+  rounded once at the end. Empty channels yield empty channels.
+- `algorithm` defaults to `'wsola'`. It aligns similar waveforms with one
+  shared offset for all channels. `'ola'` crossfades grains without alignment.
+  At normal sample rates the window spans 40 ms and the hop spans 20 ms.
+  Both shorten for small clips. Timing inside a window is approximate.
+  Sharp attacks can repeat or soften, especially at extreme speeds.
+- Use finite positive rates and sample rates. Invalid rates, maps and algorithm
+  names raise a `RangeError`. Missing, unequal or invalid channels raise a
+  `TypeError`. Both input and output are checked before output allocation
+  against `maxChannels` (32), `maxDecodedFrames` (30,000,000 per channel)
+  and `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises
+  a `RangeError`.
+
 ## Render an edited sequence
 
 `renderAudioSequence` and `exportAudioSequenceWav` turn an editable document's
@@ -260,7 +286,6 @@ Several capabilities load an **optional peer** via dynamic `import` only when fi
 | Ogg Vorbis decode (no context) | `@wasm-audio-decoders/ogg-vorbis` | same |
 | Opus decode (no context) | `ogg-opus-decoder` | same |
 | Tag reading | `music-metadata` | `loadClip` with `metadata: true` |
-| Time-stretch | `signalsmith-stretch`, `@soundtouchjs/audio-worklet`, `mediabunny` | high-quality rate/pitch (where wired) |
 
 When a required decoder peer is absent, compressed decoding throws an error naming the package to `npm install` or suggests using native `decodeAudioData` with an `AudioContext`. Tag reading is best effort: if `music-metadata` is absent, `loadClip({metadata: true})` still loads the clip without those tags.
 
@@ -279,6 +304,8 @@ client and protocol also have dedicated subpaths in the
 | `detectAudioFormat`, `formatFromExtension` | Loader | Sniff format from magic bytes / file extension. |
 | `decodeAudio`, `decodeAudioChunked` | Decode | Bytes → float channels (WAV pure-JS → native → WASM); chunked variant. |
 | `parseWav`, `serializeWav` | WAV | Dependency-free RIFF/WAVE decode / encode (8/16/24/32-bit, float). |
+| `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
+| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, overlap method and allocation limits. |
 | `clipToWav`, `clipToBlob`, `renderClipWithEffect` | Export | Clip → WAV bytes / Blob; offline-render through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `createDecoderWorker` | Worker | Decode off the main thread (with in-process fallback). |

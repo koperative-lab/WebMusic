@@ -364,9 +364,9 @@ export class AudioClipPlayer {
   }
 
   /**
-   * Change pitch preservation. Live on the media engine; a documented no-op on
-   * the buffer engine, whose `playbackRate` transposes by construction — it
-   * has no time-stretcher, and this package ships none.
+   * Change pitch preservation. The media engine applies it live.
+   * The buffer engine ignores it and resamples on speed changes. The
+   * offline timeStretch transform runs separately from these engines.
    */
   setPreservesPitch(preservesPitch: boolean): void {
     if (this.disposed) return;

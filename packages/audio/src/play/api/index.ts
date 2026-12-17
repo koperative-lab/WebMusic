@@ -110,3 +110,6 @@ export {formatTime, parseLoopAttr} from '../core/format';
 
 export {renderAudioSequence, exportAudioSequenceWav, type AudioSequenceRenderOptions,
   type AudioSequenceWavOptions, type RenderedAudioSequence} from './render-sequence';
+
+export {timeStretch, type TimeStretchOptions} from './time-stretch';
+export type {TimeStretchAlgorithm, TimeStretchPoint} from '../core/time-stretch';

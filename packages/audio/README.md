@@ -104,12 +104,21 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
 | `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
 
+## Offline time stretching
+
+`timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`
+renders a shorter copy at the original sample rate. The default WSOLA
+matches overlapping waveforms across all channels to preserve pitch. Pass
+`algorithm: 'ola'` for simple overlap-add. A rate map can change speed at
+specified input frames. Both run synchronously in TypeScript using Kernel
+windows with no extra engine. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
+Live buffer playback still resamples when its rate changes.
+
 ## Optional engines stay optional
 
 Everything heavy is an optional peer, reached only when you use the feature:
 WASM decoders (`mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/*`),
-metadata (`music-metadata`, `mediabunny`), time-stretch
-(`signalsmith-stretch`, `@soundtouchjs/audio-worklet`), and analysis engines
+metadata (`music-metadata`, `mediabunny`), and analysis engines
 (`essentia.js`, `@tensorflow/tfjs`, `@spotify/basic-pitch`, `aubiojs`,
 `pitchfinder`, `realtime-bpm-analyzer`, `webfft`, `@magenta/music`). Install
 none of them and WAV decoding, playback, views and the pure-JS analyzers

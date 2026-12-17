@@ -1,7 +1,6 @@
 // ============================================================================
 // Ambient module declarations for direct dependencies that ship no TypeScript
-// types. `fft.js` ships a (loose) `.d.ts`; `music-tempo` ships none, so we
-// declare a minimal surface for the bits we use. Optional peer deps are NOT
+// types. Only the `music-tempo` surface used here is declared. Optional peer deps are NOT
 // declared here — they are reached only through `await import('pkg')` inside
 // try/catch, typed locally as `any`, so the build never needs their types.
 // ============================================================================

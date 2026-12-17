@@ -1,0 +1,32 @@
+import {renderStretch, stretchMap, type TimeStretchAlgorithm, type TimeStretchPoint} from '../core/time-stretch';
+import {assertDecodedDimensions, type AudioResourceLimits} from './resource-limits';
+
+export interface TimeStretchOptions extends Pick<AudioResourceLimits, 'maxDecodedFrames' | 'maxDecodedBytes' | 'maxChannels'> {
+  /** Constant speed or step changes indexed by source frame, from frame zero. */
+  readonly rate: number | readonly TimeStretchPoint[];
+  /** Waveform-similarity overlap-add by default. Plain OLA skips alignment. */
+  readonly algorithm?: TimeStretchAlgorithm;
+}
+
+/**
+ * Render planar PCM at a new tempo without changing the sample rate.
+ * Synchronous and offline. Channels share a timing map and alignment offsets.
+ * The caller owns the returned arrays. No input buffer is modified or retained.
+ */
+export function timeStretch(
+  channels: readonly Float32Array[], sampleRate: number, options: TimeStretchOptions,
+): Float32Array[] {
+  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive');
+  const algorithm = options.algorithm ?? 'wsola';
+  if (algorithm !== 'ola' && algorithm !== 'wsola') throw new RangeError('Unknown time stretch algorithm');
+  const length = channels[0]?.length ?? 0;
+  assertDecodedDimensions(channels.length, length, options);
+  for (const channel of channels) {
+    if (!(channel instanceof Float32Array) || channel.length !== length) {
+      throw new TypeError('Expected equal-length Float32Array channels');
+    }
+  }
+  const {segments, frames} = stretchMap(length, options.rate);
+  assertDecodedDimensions(channels.length, frames, options);
+  return renderStretch(channels, sampleRate, algorithm, segments, frames);
+}

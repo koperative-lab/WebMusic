@@ -1,15 +1,13 @@
 // ============================================================================
 // computeSpectrogram — a self-built STFT pipeline (framing → Hann window →
-// hop → magnitude) over an `FFTBackend`. The FFT *kernel* is `fft.js` by
-// default (radix-4, fast, MIT); `webfft` can be slotted in as an optional
-// high-performance backend behind the same interface. Framing, windowing,
-// hopping and magnitude extraction are all done here.
+// hop → magnitude) over an `FFTBackend`. Kernel supplies the default FFT.
+// Framing, windowing, hopping and magnitude extraction are all done here.
 //
 // Optional mel projection: a self-built triangular mel filterbank reduces the
 // linear bins to `mel` mel bands (Slaney-style, HTK mel scale).
 // ============================================================================
 
-import FFT from 'fft.js';
+import {createFFT} from '@webmusic/kernel/processor-worklet';
 import type {SpectrogramData} from './types';
 
 /**
@@ -24,35 +22,58 @@ export interface FFTBackend {
   forward(frame: Float32Array): Float32Array;
 }
 
-/** Default backend built on `fft.js` (radix-4 real FFT). */
+/** Kernel's radix-2 FFT, retaining the original public factory name. */
 export function createFftJsBackend(size: number): FFTBackend {
-  const fft = new FFT(size);
-  const out = fft.createComplexArray();
-  const input = new Array<number>(size);
+  if (!Number.isSafeInteger(size) || size < 2 || !Number.isInteger(Math.log2(size))) {
+    throw new RangeError('FFT size must be a power of two');
+  }
+  const fft = createFFT(Math.min(size, 65536));
+  const real = new Float32Array(size);
+  const imag = new Float32Array(size);
   const bins = size / 2 + 1;
   const mags = new Float32Array(bins);
+
+  // Preserve large offline windows. Split even and odd inputs only until
+  // each transform fits Kernel's worklet limit, then combine in place.
+  function transform(frame: Float32Array, re: Float32Array, im: Float32Array, start: number, stride: number) {
+    if (re.length === fft.size) {
+      if (stride === 1) {
+        re.set(frame.length > size ? frame.subarray(0, size) : frame);
+        if (frame.length < size) re.fill(0, frame.length);
+      } else {
+        for (let i = 0; i < re.length; i++) re[i] = frame[start + i * stride] ?? 0;
+      }
+      im.fill(0);
+      fft.forward(re, im);
+      return;
+    }
+    const half = re.length / 2;
+    transform(frame, re.subarray(0, half), im.subarray(0, half), start, 2 * stride);
+    transform(frame, re.subarray(half), im.subarray(half), start + stride, 2 * stride);
+    for (let k = 0; k < half; k++) {
+      const angle = -Math.PI * k / half;
+      const cos = Math.cos(angle), sin = Math.sin(angle);
+      const r = cos * re[k + half] - sin * im[k + half];
+      const j = sin * re[k + half] + cos * im[k + half];
+      re[k + half] = re[k] - r;
+      im[k + half] = im[k] - j;
+      re[k] += r;
+      im[k] += j;
+    }
+  }
+
   return {
     size,
     forward(frame: Float32Array): Float32Array {
-      for (let i = 0; i < size; i++) input[i] = frame[i] ?? 0;
-      fft.realTransform(out, input);
-      // realTransform fills the left half; out is interleaved [re, im, ...].
-      // DC (bin 0) has zero imaginary part; Nyquist is at index size.
-      mags[0] = Math.abs(out[0]);
-      for (let b = 1; b < bins - 1; b++) {
-        const re = out[2 * b];
-        const im = out[2 * b + 1];
-        mags[b] = Math.hypot(re, im);
-      }
-      // Nyquist bin (size/2): fft.js stores its real part at out[size].
-      mags[bins - 1] = Math.abs(out[size] ?? out[2 * (bins - 1)] ?? 0);
+      transform(frame, real, imag, 0, 1);
+      for (let b = 0; b < bins; b++) mags[b] = Math.hypot(real[b], imag[b]);
       return mags;
     },
   };
 }
 
 export interface SpectrogramOptions {
-  /** FFT window size (power of two recommended). Default 2048. */
+  /** FFT window size. The default backend accepts powers of two from 2. Default 2048. */
   fftSize?: number;
   /** Samples between successive frames. Default `fftSize / 4`. */
   hopSize?: number;
@@ -64,11 +85,11 @@ export interface SpectrogramOptions {
   maxFrames?: number;
   /** When set, project linear bins onto this many mel bands. */
   mel?: number;
-  /** Override the FFT backend (default: `fft.js`). */
+  /** Override the default Kernel FFT backend. */
   backend?: FFTBackend;
 }
 
-/** Precompute a Hann window of length n. */
+/** Analysis uses a symmetric Hann with two zero endpoints. Kernel's overlap-add window is periodic. */
 function hannWindow(n: number): Float32Array {
   const w = new Float32Array(n);
   if (n === 1) {
