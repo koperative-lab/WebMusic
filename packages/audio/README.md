@@ -113,6 +113,12 @@ A zero-confidence grid supplies fallback timing only. The
 [tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
 covers search limits, grouping and offline execution.
 
+For a continuous PCM stream, use `createTempoTracker({sampleRate})` from
+`@webmusic/audio/analyze/headless`. Push consecutive blocks once each.
+The [streaming tracker](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo)
+reports local BPM, confidence, phase, the next predicted beat and a rolling
+BeatGrid. Reset it after seeking or dropping samples.
+
 ## Native pitch detection
 
 Use `detectPitch(frame, sampleRate)` from `@webmusic/audio/analyze` for a
@@ -178,7 +184,7 @@ Everything heavy is an optional peer, reached only when you use the feature:
 WASM decoders (`mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/*`),
 metadata (`music-metadata`, `mediabunny`), and analysis engines
 (`essentia.js`, `@tensorflow/tfjs`, `@spotify/basic-pitch`, `aubiojs`,
-`pitchfinder`, `realtime-bpm-analyzer`, `webfft`, `@magenta/music`). Install
+`pitchfinder`, `webfft`, `@magenta/music`). Install
 none of them and WAV decoding, playback, views and the pure-JS analyzers
 still work.
 

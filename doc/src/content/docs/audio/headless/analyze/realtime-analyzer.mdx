@@ -104,6 +104,67 @@ or RMS and an empty FFT frame. Its output is a **polled attack cue**, not a
 beat/BPM estimate, clip-relative timestamp or sample-accurate onset. The
 borrowed analyser's smoothing and the poll interval can blur or miss attacks.
 
+## Streaming tempo
+
+`createTempoTracker(options)` follows tempo and bar accents as PCM arrives.
+Pass each sample once, in order. Polling an analyser can duplicate or skip
+samples. Use consecutive decoder blocks or forward blocks from a capture
+processor to the main thread or a Worker. The tracker runs synchronously on
+the calling thread and owns no timer, audio node, worker or transport.
+
+```ts
+import {createTempoTracker} from '@webmusic/audio/analyze/headless';
+
+export async function* followTempo(sampleRate: number, blocks: AsyncIterable<Float32Array>) {
+  const tracker = createTempoTracker({sampleRate});
+  for await (const block of blocks) {
+    yield tracker.push(block);
+  }
+  yield tracker.flush();
+}
+```
+
+| `TempoTrackerOptions` | Default | Meaning |
+| --- | --- | --- |
+| `sampleRate` | required | Input clock in Hz, 1000–384000. |
+| `minBpm`, `maxBpm` | `40`, `240` | Ordered, inclusive limits within 30–300 BPM. A narrower range can resolve half or double tempo. |
+| `beatsPerBar` | automatic | Compare 2, 3 and 4 beats or constrain detection to an integer from 2 to 12. Bar starts still need recurring accents. |
+| `historySize` | `128` | Maximum number of beat markers per snapshot, an integer from 8 to 4096. |
+
+Read `tracker.snapshot` at any time. `push` and `flush` return the latest
+`TempoTrackerSnapshot`. Its `seconds` is the time immediately after the last
+input sample, measured from the reset offset. The initial status is
+`'listening'`. Lock needs at least four supported attacks. Confirmation also
+needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
+can change as the rhythm becomes clearer.
+
+While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
+ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
+but excluding 1. `nextBeat` predicts the next pulse in input seconds.
+`grid.beats` contains past markers only. Short gaps can be filled between
+observed attacks. The tracker revises recent markers as tempo changes and
+reports `beatsPerBar` and `grid.downbeats` when bar phase is supported.
+Grid indices roll as history fills. Use marker times to compare snapshots.
+Previously returned grids stay unchanged.
+
+Confidence decays during missed beats. After three unsupported periods the
+status becomes `'lost'`. While listening or lost, BPM and confidence are zero
+and the grid, bar length, phase and prediction are absent. After a long rest,
+new evidence starts a fresh grid on the same time axis. Playback and scheduling
+remain under the caller's control.
+
+| `TempoTracker` | Input and lifecycle |
+| --- | --- |
+| `push(input)` | Supply mono `Float32Array` or an array of equal-length planar channels. Keep the channel count fixed. Empty blocks leave the clock unchanged. Buffers can be reused immediately. |
+| `flush()` | Finish a partial analysis window without advancing time. Repeated calls return the final snapshot. Further pushes throw until reset. |
+| `reset(startSeconds = 0)` | Clear history, channel layout and pending samples. Use after seeking or dropping samples. The next block starts at the given nonnegative, sample-addressable time. Create a new tracker for a different sample rate. |
+
+Invalid options, offsets, layouts or nonfinite samples throw `RangeError`.
+Invalid channel types throw `TypeError`. Rejected blocks leave the clock and
+analysis state unchanged. Release the tracker by dropping its reference.
+The contract lives in `packages/audio/src/analyze/headless/tempo-tracker.ts`.
+For a complete recording see [offline tempo detection](/audio/api/analyze/#tempo).
+
 ## Time, ownership and contract source
 
 This analyzer observes live signal windows. Its interval timestamp is observation

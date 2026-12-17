@@ -285,7 +285,6 @@
     "ogg-opus-decoder": ">=1",
     "pitchfinder": ">=2",
     "react": ">=18",
-    "realtime-bpm-analyzer": ">=5",
     "webfft": ">=1"
   },
   "peerDependenciesMeta": {
@@ -329,9 +328,6 @@
       "optional": true
     },
     "react": {
-      "optional": true
-    },
-    "realtime-bpm-analyzer": {
       "optional": true
     },
     "webfft": {

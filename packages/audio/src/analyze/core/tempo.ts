@@ -17,6 +17,16 @@ export interface TempoOptions {
   sampleRate?: number;
 }
 
+/** Shared search limits for native offline and streaming analysis. */
+export function validateTempoLimits(minBpm: number, maxBpm: number, beatsPerBar?: number) {
+  if (!Number.isFinite(minBpm) || !Number.isFinite(maxBpm) || minBpm < 30 || maxBpm > 300 || minBpm > maxBpm) {
+    throw new RangeError('Tempo limits must satisfy 30 <= minBpm <= maxBpm <= 300.');
+  }
+  if (beatsPerBar !== undefined && (!Number.isInteger(beatsPerBar) || beatsPerBar < 2 || beatsPerBar > 12)) {
+    throw new RangeError('beatsPerBar must be an integer from 2 to 12.');
+  }
+}
+
 /** Accept a multi-channel clip, an array of channels, or one channel. */
 type TempoInput = Float32Array | Float32Array[];
 
@@ -77,12 +87,7 @@ export async function detectTempo(
   if (!channels.length || channels.some(c => c.length !== channels[0].length)) {
     throw new RangeError('Tempo analysis requires one or more equal-length channels.');
   }
-  if (!(minBpm >= 30 && maxBpm <= 300 && minBpm <= maxBpm)) {
-    throw new RangeError('Tempo limits must satisfy 30 <= minBpm <= maxBpm <= 300.');
-  }
-  if (beatsPerBar !== undefined && (!Number.isInteger(beatsPerBar) || beatsPerBar < 2 || beatsPerBar > 12)) {
-    throw new RangeError('beatsPerBar must be an integer from 2 to 12.');
-  }
+  validateTempoLimits(minBpm, maxBpm, beatsPerBar);
 
   const duration = channels[0].length / sampleRate;
   if (engine === 'essentia' || engine === 'aubio') {

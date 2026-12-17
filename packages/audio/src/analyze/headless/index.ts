@@ -6,6 +6,7 @@
 //                            ring buffers, and a pitch detector).
 //   createAudioAnalysisSession — incremental analysis over an evolving clip;
 //                            `update` recomputes only what a sample edit touched.
+//   createTempoTracker — sample-clock tempo and beat tracking over consecutive PCM blocks.
 //
 // No DOM — pair with your own UI, or the styled Components at
 // `@webmusic/audio/analyze/element`. The one-shot analyzers live at the
@@ -25,6 +26,13 @@ export {
   type AudioAnalysisSession,
   type AudioAnalysisSessionOptions,
 } from './session';
+
+export {
+  createTempoTracker,
+  type TempoTracker,
+  type TempoTrackerOptions,
+  type TempoTrackerSnapshot,
+} from './tempo-tracker';
 
 export {
   createTransientDetector,

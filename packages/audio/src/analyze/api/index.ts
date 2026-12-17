@@ -48,6 +48,11 @@ export type {
   AudioAnalysisSessionOptions,
 } from "../headless/session";
 export type {
+  TempoTracker,
+  TempoTrackerOptions,
+  TempoTrackerSnapshot,
+} from "../headless/tempo-tracker";
+export type {
   RealtimeAnalyzer,
   RealtimeAnalyzerOptions,
   RealtimeFrame,

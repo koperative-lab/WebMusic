@@ -9,7 +9,7 @@ function weight(p: Pulse) {
 
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
 // so the work per attack stays bounded even for a long recording.
-function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number) {
+export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, priorPeriod?: number) {
   const bin = .005;
   const shortest = 60 / maxBpm, longest = 60 / minBpm;
   const limit = longest * 4.1;
@@ -45,7 +45,10 @@ function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number) {
       - .28 * support(p / 2) - .12 * support(p / 3);
     // Tightly spaced subdivisions may support several groupings equally.
     // Give a small preference to the centre of the musical tempo range.
-    const score = evidence * (1 - .1 * Math.min(1.5, Math.log2(.5 / p) ** 2));
+    // Only an established streaming clock supplies a prior. Closely
+    // competing subdivisions should not exchange places at every attack.
+    const continuity = priorPeriod ? 1 + .25 * Math.max(0, 1 - Math.abs(p / priorPeriod - 1) / .15) : 1;
+    const score = evidence * continuity * (1 - .1 * Math.min(1.5, Math.log2(.5 / p) ** 2));
     if (score > best) {
       best = score;
       period = p;
@@ -63,7 +66,7 @@ function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number) {
   return {period, clarity: Math.max(0, 1 - nearby / aligned)};
 }
 
-interface TrackedBeat {
+export interface TrackedBeat {
   time: number;
   accent: number;
 }
@@ -74,7 +77,7 @@ const SEARCH_SPAN = MAX_STEPS * 1.2;
 
 // Ask for four comparable intervals on both sides of an abrupt change.
 // A single missed hit or syncopation stays in the dynamic program below.
-function steadyPeriod(pulses: Pulse[], start: number, minBpm: number, maxBpm: number) {
+export function steadyPeriod(pulses: Pulse[], start: number, minBpm: number, maxBpm: number) {
   if (start < 0 || start + 4 >= pulses.length) return 0;
   const period = (pulses[start + 4].time - pulses[start].time) / 4;
   if (period < 60 / maxBpm || period > 60 / minBpm) return 0;
@@ -160,7 +163,7 @@ function track(pulses: Pulse[], period: number) {
 
 // Compare recurring accent phases. A pickup may put the first bar start
 // anywhere in the cycle. A single loud transient cannot establish a metre.
-function barPhase(beats: TrackedBeat[], beatsPerBar?: number) {
+export function barPhase(beats: TrackedBeat[], beatsPerBar?: number) {
   let best = .16;
   let stride = 0, offset = 0;
   for (const metre of beatsPerBar ? [beatsPerBar] : [3, 4, 2]) {
@@ -248,7 +251,7 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
-function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}) {
+export function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}) {
   const {path, coverage} = track(pulses, pulse.period);
   const observed = path.filter(p => p.accent > 0).length;
   if (observed < 3) return;

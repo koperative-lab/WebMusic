@@ -108,6 +108,7 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | --- | --- | --- |
 | `createAudioAnalysisSession` | session | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `createRealtimeAnalyzer` | analyzer | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `createTempoTracker` | tracker | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `createTransientDetector` | detector | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 
 **Type ownership**
@@ -116,6 +117,7 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | --- | --- |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `TempoTracker`, `TempoTrackerOptions`, `TempoTrackerSnapshot` | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `TransientDetector`, `TransientInput`, `TransientObservation` | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 
 The source barrel is `packages/audio/src/analyze/headless/index.ts`. Algorithm

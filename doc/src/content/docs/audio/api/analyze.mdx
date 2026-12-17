@@ -14,7 +14,7 @@ The APIs are headless and have no DOM dependency, so they run in Node, workers, 
 The root model and this capability ship in the same package. Kernel supplies the FFT and windows for spectrograms, tempo, pitch and frame features. These analyses run in TypeScript with no additional engine to install. The following alternatives and transcription engines are optional peers.
 
 ```txt
-essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
+essentia.js / aubiojs                          advanced tempo engines
 pitchfinder / aubiojs                            advanced pitch engines
 webfft                                           high-performance FFT backend
 @spotify/basic-pitch + @tensorflow/tfjs          default transcription engine
@@ -249,9 +249,15 @@ option ranges reject with `RangeError`.
 
 The optional `'essentia'` and `'aubio'` engines use their own mono timing and
 confidence paths. If the peer is unavailable or fails, the native engine runs
-on the original channels. The `'realtime'` selector also uses native analysis
-because the online adapter has no offline buffer API. Analysis runs on the
-calling thread. Use [a Worker](#analysis-in-a-worker) for long recordings.
+on the original channels. The legacy `'realtime'` selector retains whole-buffer
+native analysis. Analysis runs on the calling thread. Use
+[a Worker](#analysis-in-a-worker) for long recordings.
+
+For consecutive PCM blocks, use
+[`createTempoTracker`](/audio/headless/analyze/realtime-analyzer/#streaming-tempo)
+from `@webmusic/audio/analyze/headless`. It updates a rolling BeatGrid and
+predicts the next beat on the input sample clock. Both entries export the types
+`TempoTracker`, `TempoTrackerOptions` and `TempoTrackerSnapshot`.
 
 ## Pitch
 
@@ -399,7 +405,7 @@ const {durationSeconds, sampleRate, channels, integratedLufs} = summarizeClip(cl
 
 ## The session and the realtime analyzer
 
-`createAudioAnalysisSession` and `createRealtimeAnalyzer` live on
+`createAudioAnalysisSession`, `createTempoTracker` and `createRealtimeAnalyzer` live on
 `@webmusic/audio/analyze/headless` and are documented under
 [Headless › Analyze](/audio/headless/#analyze). Everything on this page is
 one-shot: hand it a clip, get the numbers.
