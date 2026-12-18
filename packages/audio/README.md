@@ -225,6 +225,12 @@ using a private Blob Worker when available. Reusing one immutable `AudioClip`
 shares the scan and its compact markers across players. Each processor owns
 a separate PCM copy. Disposing the last waiter cancels unfinished analysis.
 
+Formant processing shares read-only Kernel FFT plans and window tables across
+tracks in one worklet module. Each track owns its filter state. Stereo pairs
+use one complex analysis per window, and the worklet prepares the next
+measurement between filter updates. Check the intended mix on the target
+device, especially with high sample rates or many simultaneous pitch shifts.
+
 ## Architecture
 
 The following notes explain Audio-specific contracts and implementation

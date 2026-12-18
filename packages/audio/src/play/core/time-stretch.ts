@@ -1,5 +1,6 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {renderHybrid} from './hybrid-stretch';
+import type {stretchAttacks} from './stretch-attacks';
 import {align} from './waveform-match';
 import {renderPhaseVocoder} from './phase-vocoder';
 
@@ -47,6 +48,7 @@ export function stretchMap(length: number, rate: number | readonly TimeStretchPo
 export function renderStretch(
   channels: readonly Float32Array[], sampleRate: number, algorithm: TimeStretchAlgorithm,
   segments: readonly Segment[], frames: number, phaseLocking: boolean,
+  attacks?: ReturnType<typeof stretchAttacks>,
 ): Float32Array[] {
   if (segments.every(segment => segment.rate === 1)) return channels.map(channel => channel.slice());
   let index = 0;
@@ -67,7 +69,7 @@ export function renderStretch(
       const segment = segments[sourceIndex];
       return Math.min(frames - 1, Math.round(segment.output + (frame - segment.frame) / segment.rate));
     }
-    renderHybrid(channels, output, sampleRate, sourceAt, outputAt, phaseLocking);
+    renderHybrid(channels, output, sampleRate, sourceAt, outputAt, phaseLocking, attacks);
     return output;
   }
   if (algorithm === 'phase-vocoder') {

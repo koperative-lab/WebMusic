@@ -35,12 +35,16 @@ function locate(samples: Float32Array, from: number, until: number, before: numb
   return until;
 }
 
+export function attackWidth(sampleRate: number) {
+  return Math.max(8, Math.min(4096, Math.round(sampleRate * .02)));
+}
+
 /**
  * Offline attack anchors in source frames. Keep one previous spectrum per
  * channel so a louder channel cannot mask a quieter one. A shared anchor
  * retains the delays between related channels, including opposite polarity.
  */
-export function stretchAttacks(input: readonly Float32Array[], sampleRate: number, spacing: number) {
+export function stretchAttacks(input: readonly Float32Array[], sampleRate: number, spacing = attackWidth(sampleRate)) {
   const length = input[0].length;
   const size = 2 ** Math.max(5, Math.min(11, Math.round(Math.log2(sampleRate * .016))));
   const half = size / 2, hop = size / 4;
@@ -48,7 +52,7 @@ export function stretchAttacks(input: readonly Float32Array[], sampleRate: numbe
   // Give the broadband edge of a quiet hit some weight beside loud bass.
   const weights = Float64Array.from({length: half + 1}, (_, k) => Math.min(1, .04 + k * sampleRate / (size * 3000)));
   const real = new Float32Array(size), imag = new Float32Array(size);
-  const history = input.map(() => ({spectrum: new Float64Array(half + 1), average: 0, rising: false}));
+  const history = input.map(() => ({spectrum: new Float64Array(half + 1), average: 0, rising: false, nonzero: 0}));
   let current = new Float64Array(half + 1);
   const attacks: {frame: number; channels: number[]}[] = [];
   let next = 0;
@@ -56,6 +60,17 @@ export function stretchAttacks(input: readonly Float32Array[], sampleRate: numbe
     let candidate = false;
     for (let c = 0; c < input.length; c++) {
       const samples = input[c], state = history[c], previous = state.spectrum;
+      // Locate the next occupied frame once per silent run. A silent
+      // window has exactly zero flux and clears the previous spectrum.
+      let first = Math.max(state.nonzero, centre - half);
+      while (first < length && samples[first] === 0) first++;
+      state.nonzero = first;
+      if (first === length || first >= centre + half) {
+        previous.fill(0);
+        state.average *= .9;
+        state.rising = false;
+        continue;
+      }
       for (let i = 0; i < size; i++) {
         const p = centre + i - half;
         real[i] = p < 0 || p >= length ? 0 : samples[p] * window[i];
@@ -90,7 +105,9 @@ export function stretchAttacks(input: readonly Float32Array[], sampleRate: numbe
         const frame = locate(input[c], from, until, before, spacing, sampleRate);
         // Include a quieter stereo partner with a simultaneous spectral
         // rise, but leave unrelated steady channels in the vocoder.
-        if (frame < until || history[c].rising) channels.push(c);
+        // At the opening, every nonempty spectrum rises against zero.
+        // Only the time-domain check can distinguish a hit from a held note.
+        if (frame < until || (from > 0 && history[c].rising)) channels.push(c);
         onset = Math.min(onset, frame);
       }
       if (onset < until) {

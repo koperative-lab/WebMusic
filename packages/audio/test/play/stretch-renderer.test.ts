@@ -35,6 +35,20 @@ function largestStep(samples: Float32Array) {
 }
 
 describe('live stretch renderer', () => {
+  it('retains high partials when overlapping grains at fractional positions without transposition', () => {
+    const sr = 48000;
+    const input = Float32Array.from({length: sr}, (_, i) => .5 * Math.sin(2 * Math.PI * 15222 * i / sr));
+    const renderer = new StretchRenderer(source(sr, input), sr);
+    const anchor = {time: 0, position: 0, rate: .9732, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, revision: 1, reset: true});
+    const output = [new Float32Array(sr), new Float32Array(sr)];
+    render(renderer, output, 0, sr, [73, 128]);
+    const energy = (x: Float32Array) => x.subarray(sr / 5).reduce((sum, sample) => sum + sample * sample, 0);
+    const db = 10 * Math.log10(energy(output[0]) / energy(input));
+    expect(Math.abs(db)).toBeLessThan(.5);
+    expect(output[0].every((value, i) => value === -output[1][i])).toBe(true);
+  });
+
   it.each([3, 6])('finds a shared lag when the active signal moves between %i channels', count => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(sr));

@@ -18,6 +18,14 @@ export interface TimeStretchOptions extends Pick<AudioResourceLimits, 'maxDecode
 export function timeStretch(
   channels: readonly Float32Array[], sampleRate: number, options: TimeStretchOptions,
 ): Float32Array[] {
+  const {algorithm, segments, frames} = planTimeStretch(channels, sampleRate, options);
+  return renderStretch(channels, sampleRate, algorithm, segments, frames, options.phaseLocking ?? true);
+}
+
+/** Validate before allocating intermediate PCM or analysing a pitched render. */
+export function planTimeStretch(
+  channels: readonly Float32Array[], sampleRate: number, options: TimeStretchOptions,
+): ReturnType<typeof stretchMap> & {algorithm: TimeStretchAlgorithm} {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive');
   const algorithm = options.algorithm ?? 'wsola';
   if (algorithm !== 'ola' && algorithm !== 'wsola' && algorithm !== 'phase-vocoder' && algorithm !== 'hybrid') {
@@ -35,5 +43,5 @@ export function timeStretch(
   }
   const {segments, frames} = stretchMap(length, options.rate);
   assertDecodedDimensions(channels.length, frames, options);
-  return renderStretch(channels, sampleRate, algorithm, segments, frames, options.phaseLocking ?? true);
+  return {algorithm, segments, frames};
 }

@@ -4,10 +4,39 @@ function fftSize(samples: number) {
   return 2 ** Math.min(12, Math.max(8, Math.round(Math.log2(samples))));
 }
 
+// Only five power-of-two sizes are possible. Kernel FFT plans have no
+// scratch state, so tracks can share them and their read-only windows.
+const plans = new Map<number, FFT>();
+const windows = new Map<number, Float32Array>();
+function plan(size: number) {
+  let fft = plans.get(size);
+  if (!fft) {
+    fft = createFFT(size);
+    plans.set(size, fft);
+  }
+  return fft;
+}
+
 function interpolate(values: Float32Array, bin: number) {
   const index = Math.floor(bin);
   if (index >= values.length - 1) return values[values.length - 1];
   return values[index] + (bin - index) * (values[index + 1] - values[index]);
+}
+
+// Bypass the first 2 ms, then fade the attack into the filter over 3 ms.
+// Offline resampling also has taps just before the detected onset.
+export function onsetWeight(seconds: number) {
+  const dry = Math.min(1, Math.max(0, (.005 - Math.abs(seconds)) / .003));
+  return dry * dry * (3 - 2 * dry);
+}
+
+export function restoreOnset(output: Float32Array[], frame: number, onset: Float32Array) {
+  let peak = 0;
+  for (let c = 0; c < output.length; c++) {
+    output[c][frame] += onset[c];
+    peak = Math.max(peak, Math.abs(output[c][frame]));
+  }
+  if (peak > 1) for (let c = 0; c < output.length; c++) output[c][frame] /= peak;
 }
 
 /** Estimate one log-amplitude envelope from the channel powers. A waveform
@@ -24,8 +53,13 @@ class Envelope {
 
   constructor(sampleRate: number) {
     const size = fftSize(.043 * sampleRate);
-    this.fft = createFFT(size);
-    this.window = hannWindow(size);
+    this.fft = plan(size);
+    let window = windows.get(size);
+    if (!window) {
+      window = hannWindow(size);
+      windows.set(size, window);
+    }
+    this.window = window;
     this.real = new Float32Array(size);
     this.imag = new Float32Array(size);
     this.log = new Float32Array(size / 2 + 1);
@@ -35,21 +69,33 @@ class Envelope {
 
   measure(source: readonly Float32Array[], position: number, start: number, end: number, loopStart: number): boolean {
     const {real, imag, window, power, log} = this;
-    const first = Math.round(position) - real.length / 2;
+    const first = position - real.length / 2;
     power.fill(0);
-    for (let c = 0; c < source.length; c++) {
-      const data = source[c];
+    // Pack two real channels in one complex transform. Averaging the
+    // mirrored bin powers cancels the cross terms even in anti-phase.
+    for (let c = 0; c < source.length; c += 2) {
+      const left = source[c], right = source[c + 1];
+      let audible = false;
       for (let i = 0; i < real.length; i++) {
         let j = first + i;
         if (loopStart >= 0 && (j >= end || (j < start && start === loopStart))) {
           const span = end - loopStart;
           j = loopStart + ((j - loopStart) % span + span) % span;
         }
-        real[i] = j < start || j >= end ? 0 : data[j] * window[i];
+        if (j < start || j >= end) real[i] = imag[i] = 0;
+        else {
+          real[i] = left[j] * window[i];
+          imag[i] = right ? right[j] * window[i] : 0;
+          audible ||= real[i] !== 0 || imag[i] !== 0;
+        }
       }
-      imag.fill(0);
+      if (!audible) continue;
       this.fft.forward(real, imag);
-      for (let i = 0; i < power.length; i++) power[i] += real[i] ** 2 + imag[i] ** 2;
+      power[0] += real[0] ** 2 + imag[0] ** 2;
+      for (let i = 1; i < power.length; i++) {
+        const mirror = real.length - i;
+        power[i] += .5 * (real[i] ** 2 + imag[i] ** 2 + real[mirror] ** 2 + imag[mirror] ** 2);
+      }
     }
     let max = 0;
     for (let i = 1; i < power.length; i++) max = Math.max(max, power[i]);
@@ -88,6 +134,14 @@ export class FormantFilter {
   private readonly next: Float32Array;
   private readonly history: Float32Array[];
   private readonly hop: number;
+  private readonly preview: number;
+  private measured = NaN;
+  private measuredStart = 0;
+  private measuredEnd = 0;
+  private measuredLoopStart = -1;
+  private voiced = false;
+  private identity = true;
+  private filtering = false;
   private readonly smoothing: number;
   private inputPower = 0;
   private outputPower = 0;
@@ -101,10 +155,10 @@ export class FormantFilter {
   private returning = false;
   private fresh = true;
 
-  constructor(private readonly source: readonly Float32Array[], private readonly sourceRate: number, private readonly rate: number) {
+  constructor(private readonly source: readonly Float32Array[], sourceRate: number, private readonly rate: number) {
     this.envelope = new Envelope(sourceRate);
     const size = fftSize(rate * .021);
-    this.fft = createFFT(size);
+    this.fft = plan(size);
     this.real = new Float32Array(size);
     this.imag = new Float32Array(size);
     // Smooth the log spectrum on a roughly 55 Hz scale. Retain only the
@@ -117,7 +171,17 @@ export class FormantFilter {
     this.next[0] = 1;
     this.history = source.map(() => new Float32Array(2 * taps));
     this.hop = Math.max(1, Math.round(rate * .012));
+    this.preview = Math.floor(this.hop / 2);
     this.smoothing = 1 - Math.exp(-1 / this.hop);
+  }
+
+  get active() { return !this.bypass; }
+
+  /** Output frames to the window centre. The renderer maps this time
+   * through its own transport, including any change of BeatGrid slope. */
+  get lookaheadFrames() {
+    if (this.bypass || this.pitch === this.target) return 0;
+    return this.countdown === 0 || this.countdown === this.preview ? this.hop + this.countdown : 0;
   }
 
   configure(pitch: number, target: number, reset: boolean) {
@@ -127,6 +191,8 @@ export class FormantFilter {
       this.headroom = 1;
       this.inputPower = this.outputPower = 0;
       this.countdown = 0;
+      this.measured = NaN;
+      this.identity = true;
       for (let c = 0; c < this.history.length; c++) this.history[c].fill(0);
     }
     if (reset) {
@@ -169,10 +235,15 @@ export class FormantFilter {
       after += envelope.power[k] * Math.exp(2 * interpolate(real, bin));
     }
     const trim = after > 0 ? Math.min(2, Math.sqrt(before / after)) : 1;
-    for (let k = 0; k < real.length; k++) {
+    // The cepstrum is real, so the second half is conjugate symmetric.
+    for (let k = 0; k <= half; k++) {
       const gain = Math.exp(real[k]) * trim;
       real[k] = gain * Math.cos(imag[k]);
       imag[k] = gain * Math.sin(imag[k]);
+      if (k > 0 && k < half) {
+        real[real.length - k] = real[k];
+        imag[real.length - k] = -imag[k];
+      }
     }
     fft.inverse(real, imag);
     const taps = this.next.length;
@@ -182,21 +253,38 @@ export class FormantFilter {
     }
   }
 
+  // Spread analysis and filter design over separate audio quanta. Predict
+  // from decoded PCM and reuse the measurement only on an exact hit. A
+  // reset invalidates both the window and the previous loop bounds.
+  private measure(centre: number, start: number, end: number, loopStart: number) {
+    const probe = Math.round(loopStart < 0 ? Math.min(centre, end - 1) : centre);
+    if (probe !== this.measured || start !== this.measuredStart || end !== this.measuredEnd || loopStart !== this.measuredLoopStart) {
+      this.measured = probe;
+      this.measuredStart = start;
+      this.measuredEnd = end;
+      this.measuredLoopStart = loopStart;
+      this.voiced = this.envelope.measure(this.source, probe, start, end, loopStart);
+    }
+    return this.voiced;
+  }
+
   /** Process a pitched output frame in place. The filter update rate stays
    * bounded even if a host sends a new offset every quantum. */
-  process(output: Float32Array[], frame: number, position: number, start: number, end: number, loopStart = -1, speed = 1) {
+  process(output: Float32Array[], frame: number, centre: number, start: number, end: number, loopStart = -1) {
     if (this.bypass) {
       this.fresh = false;
       return;
     }
+    if (this.countdown === this.preview && this.pitch !== this.target) {
+      this.measure(centre, start, end, loopStart);
+    }
     if (this.countdown === 0) {
       this.current.set(this.next);
       this.returning = this.pitch === this.target;
-      // The new filter becomes fully active at the next hop. Centre the
-      // analysis there, using decoded lookahead instead of a signal delay.
-      const centre = position + this.hop * this.sourceRate * speed / this.rate;
-      const probe = loopStart < 0 ? Math.min(centre, end - 1) : centre;
-      if (!this.returning && this.envelope.measure(this.source, probe, start, end, loopStart)) {
+      const identity = this.returning || !this.measure(centre, start, end, loopStart);
+      this.filtering = !this.identity || !identity;
+      this.identity = identity;
+      if (!identity) {
         this.design();
       } else {
         this.next.fill(0);
@@ -211,12 +299,17 @@ export class FormantFilter {
     if (!this.countdown && this.returning && this.pitch === this.target) this.bypass = true;
     if (--this.cursor < 0) this.cursor = this.next.length - 1;
     let dry = 0, wet = 0, peak = 0;
+    const {history, cursor, next} = this;
     for (let c = 0; c < output.length; c++) {
-      const input = output[c][frame], value = this.sample(c, input);
+      const input = output[c][frame];
+      history[c][cursor] = history[c][cursor + next.length] = input;
       dry += input * input;
+    }
+    if (this.filtering) this.filter(output, frame);
+    for (let c = 0; c < output.length; c++) {
+      const value = output[c][frame];
       wet += value * value;
-      output[c][frame] = value;
-      peak = Math.max(peak, Math.abs(output[c][frame]));
+      peak = Math.max(peak, Math.abs(value));
     }
     // Short attacks and changing vowels can differ substantially from the
     // analysis window. Only reduce excess energy. Catch overshoots at once
@@ -232,15 +325,29 @@ export class FormantFilter {
     for (let c = 0; c < output.length; c++) output[c][frame] *= linked;
   }
 
-  private sample(channel: number, input: number): number {
-    const ring = this.history[channel], cursor = this.cursor;
-    ring[cursor] = ring[cursor + this.next.length] = input;
-    let old = 0, next = 0;
-    for (let i = 0; i < this.next.length; i++) {
-      const x = ring[cursor + i];
-      old += this.current[i] * x;
-      next += this.next[i] * x;
+  // Interpolating the taps is equivalent to crossfading two FIR outputs.
+  // Both channels can use the same coefficient and history index.
+  private filter(output: Float32Array[], frame: number) {
+    const {history, current, next, blend, cursor} = this;
+    let c = 0;
+    for (; c + 1 < output.length; c += 2) {
+      const left = history[c], right = history[c + 1];
+      let l = 0, r = 0;
+      for (let i = 0; i < next.length; i++) {
+        const tap = current[i] + blend * (next[i] - current[i]);
+        l += tap * left[cursor + i];
+        r += tap * right[cursor + i];
+      }
+      output[c][frame] = l;
+      output[c + 1][frame] = r;
     }
-    return old + this.blend * (next - old);
+    if (c < output.length) {
+      const ring = history[c];
+      let value = 0;
+      for (let i = 0; i < next.length; i++) {
+        value += (current[i] + blend * (next[i] - current[i])) * ring[cursor + i];
+      }
+      output[c][frame] = value;
+    }
   }
 }

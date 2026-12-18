@@ -105,8 +105,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
-  A short crossfade aligns stretched loops at the wrap. Neither adjustment
-  extends the scheduled duration. Large downsampling ratios require more
+  At native pitch and sample rate, fractional grain offsets use a full-band
+  sinc interpolator wherever the complete window fits. This preserves high
+  partials when stretching a sustained sound. A short crossfade aligns
+  stretched loops at the wrap. The scheduled duration stays the same.
+  Large downsampling ratios require more
   filter taps, so test the intended rate and track count on the target device.
 - Call `setPreservesFormants(true)` to keep vocal resonances near their
   original frequencies. The default is `false`, so they follow the pitch.
@@ -119,7 +122,13 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   outside −12 to +12 throw a `RangeError`. Changes use the existing node,
   keep the transport running and crossfade filters at roughly 12 ms intervals.
   The worklet reads ahead in the decoded clip and adds no scheduling delay.
-  The extra filter work grows with the channel count. See
+  It analyses the next window halfway through the previous filter update
+  and checks the source position again before using that analysis. A seek
+  clears the old filter history. Stereo channels share a spectral analysis
+  and filter coefficients. Each track keeps its own signal history.
+  The first 2 ms of each separated attack bypass the formant filter in
+  source time. The residual fades back into the filter over the next 3 ms.
+  The extra filter work grows with the track and channel counts. See
   [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
 - For independent playback, supply a clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
   between markers takes one target beat, even if its recorded duration varies.
@@ -133,9 +142,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   resuming retains completed loop passes even when a loop covers only part
   of a bar. Seeking sets the count from the new clip position.
   Attack playback and resampling respect the loop boundaries and seek point.
-  When the processor detects digital silence before an isolated attack, it
-  suppresses early reads into the following note during high pitch shifts.
-  This guard does not detect rests with background noise.
+  Before an isolated attack, high upward shifts can read into the next note
+  early. The processor protects digital rests and very low noise floors,
+  playing back the background at the transport position. The noise must
+  fall below both −80 dBFS and roughly 66 dB below the attack peak.
+  A predictable sustained part continues underneath the attack.
   Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported

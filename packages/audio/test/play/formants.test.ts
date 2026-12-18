@@ -60,6 +60,26 @@ function expectVowel(pcm: Float32Array, sampleRate: number, pitch: number, forma
 }
 
 describe('independent formant control', () => {
+  it('keeps a drum onset out of the vowel filter and its ringing tail', () => {
+    const width = Math.round(.02 * sr), hit = sr / 2;
+    const impulse = new Float32Array(width);
+    impulse[0] = .7;
+    const renderer = new StretchRenderer({
+      sampleRate: sr, samples: [vowel(), new Float32Array(sr)], width,
+      hits: Uint32Array.of(hit), attacks: [new Float32Array(width), impulse],
+    }, sr);
+    const anchor = {time: 0, position: 0, rate: 1.25, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, pitchSemitones: -7, preservesFormants: true, reset: true, revision: 1});
+    const output = [new Float32Array(sr / 2), new Float32Array(sr / 2)];
+    renderer.render(output, 0);
+    const transient = output[1], at = hit / anchor.rate;
+    expect(transient[at]).toBeCloseTo(.7, 4);
+    // The pitch sampler itself has a short window. No vocal resonance
+    // should keep ringing on a channel with only a percussive residual.
+    expect(transient.subarray(at + 32).every(x => Math.abs(x) < 1e-6)).toBe(true);
+    expectVowel(output[0].subarray(sr * .15, sr * .35), sr, -7, 0);
+  });
+
   it('controls peaks across both channels on a full-scale changing vowel', () => {
     const input = vowel();
     const peak = input.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
@@ -69,6 +89,15 @@ describe('independent formant control', () => {
     });
     expect(left.every((x, i) => Math.abs(x) <= 1 && Math.abs(right[i] + .5 * x) < 1e-5)).toBe(true);
     expect(left.some(x => Math.abs(x) > .3)).toBe(true);
+  });
+
+  it.each([-7, 0, 5])('preserves isolated offline percussion beside a filtered voice at %i semitones', semitones => {
+    const drum = new Float32Array(sr);
+    drum[sr / 2] = .65;
+    const [, dry] = pitchShift([vowel(), drum], sr, {semitones});
+    const [, wet] = pitchShift([vowel(), drum], sr, {semitones, preservesFormants: true, formantSemitones: 3});
+    const difference = wet.reduce((sum, x, i) => sum + (x - dry[i]) ** 2, 0);
+    expect(Math.sqrt(difference)).toBeLessThan(.01);
   });
 
   it('clears filter history on a seek and isolates the new loop from adjacent material', () => {

@@ -67,7 +67,7 @@ function context() {
   const scope = {
     sampleRate: sr, currentFrame: 0,
     registerProcessor: (name: string, ctor: new () => Processor) => {
-      expect(name).toBe('webmusic.audio.stretch@7');
+      expect(name).toBe('webmusic.audio.stretch@8');
       registered = ctor;
     },
     AudioWorkletProcessor: class {port = nodes[nodes.length - 1].remote;},

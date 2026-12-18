@@ -1,7 +1,9 @@
 import {resamplePitch} from '../core/pitch-resample';
 import {formantRatio, pitchRatio, validatePreservesFormants} from '../core/stretch-config';
-import {FormantFilter} from '../core/formants';
-import {timeStretch, type TimeStretchOptions} from './time-stretch';
+import {FormantFilter, onsetWeight, restoreOnset} from '../core/formants';
+import {stretchAttacks} from '../core/stretch-attacks';
+import {renderStretch} from '../core/time-stretch';
+import {planTimeStretch, type TimeStretchOptions} from './time-stretch';
 
 export interface PitchShiftOptions extends Omit<TimeStretchOptions, 'rate' | 'algorithm'> {
   /** Equal-tempered semitones, including fractional values from -24 to 24. */
@@ -29,14 +31,33 @@ export function pitchShift(
   const copy = frames < 2 || ratio === 1;
   // Compensate for the resampling speed before changing pitch. The hybrid
   // renderer places attacks on the stretched timeline across all channels.
-  const stretched = timeStretch(channels, sampleRate, {
+  const plan = planTimeStretch(channels, sampleRate, {
     ...options, algorithm: 'hybrid', rate: copy ? 1 : 1 / ratio,
   });
+  // The final PCM is back on the source timeline. Use one onset scan for
+  // both the hybrid render and the per-channel formant guard.
+  const hits = frames > 1 && ratio !== target ? stretchAttacks(channels, sampleRate) : undefined;
+  const stretched = renderStretch(channels, sampleRate, plan.algorithm, plan.segments, plan.frames, options.phaseLocking ?? true, hits);
   const output = copy ? stretched : resamplePitch(stretched, frames, ratio);
-  if (frames > 1 && ratio !== target) {
+  if (hits) {
     const filter = new FormantFilter(channels, sampleRate, sampleRate);
     filter.configure(ratio, target, true);
-    for (let i = 0; i < frames; i++) filter.process(output, i, i, 0, frames);
+    const onset = new Float32Array(output.length);
+    let index = 0;
+    for (let i = 0; i < frames; i++) {
+      while (index < hits.length && i - hits[index].frame >= .005 * sampleRate) index++;
+      const hit = hits[index];
+      const dry = hit ? onsetWeight((i - hit.frame) / sampleRate) : 0;
+      if (dry) {
+        onset.fill(0);
+        for (const c of hit.channels) {
+          onset[c] = dry * output[c][i];
+          output[c][i] *= 1 - dry;
+        }
+      }
+      filter.process(output, i, i + filter.lookaheadFrames, 0, frames);
+      if (dry) restoreOnset(output, i, onset);
+    }
   }
   return output;
 }

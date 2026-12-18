@@ -1,6 +1,6 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, type BeatGridData} from '../../core/time/BeatGrid';
-import {FormantFilter} from './formants';
+import {FormantFilter, onsetWeight, restoreOnset} from './formants';
 import {PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 import {formantRatio, pitchRatio, stretchDefinition} from './stretch-config';
@@ -11,7 +11,7 @@ export interface StretchSource {
   samples: Float32Array[];
   hits: Uint32Array;
   attacks: Float32Array[];
-  /** Preceding digital silence per hit and channel, in source frames. */
+  /** Preceding silence or low noise floor per hit and channel, in source frames. */
   quietFrames?: Uint32Array;
   width: number;
 }
@@ -37,6 +37,7 @@ export class StretchRenderer {
   private readonly matchChannels: Float32Array[];
   private readonly matchOffsets: Uint32Array;
   private readonly formants: FormantFilter;
+  private readonly onset: Float32Array;
   private increment: number;
   private targetStep: number;
   private filterMix = 0;
@@ -60,6 +61,7 @@ export class StretchRenderer {
     this.grid = source.grid && new BeatGrid(source.grid);
     this.matchChannels = source.samples.slice(0, 2);
     this.formants = new FormantFilter(source.samples, source.sampleRate, rate);
+    this.onset = new Float32Array(source.samples.length);
     this.length = this.end = source.samples[0].length;
     this.increment = this.targetStep = this.step = source.sampleRate / rate;
     // Pitch and speed each top out at 4×. Only irregular grid intervals
@@ -211,7 +213,14 @@ export class StretchRenderer {
   // Crossfade the anti-alias filter as well as ramping the read speed.
   // Crossing unison mid-slide must not switch filters for one frame.
   private read(data: Float32Array, p: number, start: number, end: number, loopStart = -1) {
-    if (!this.filterMix) return sample(data, p, end, loopStart);
+    if (!this.filterMix) {
+      // Preserve exact integer reads. Near a cut there is no complete
+      // sinc window, so retain the boundary-safe interpolation.
+      if (p >= start + 10 && p < end - 10 && Math.abs(p - Math.round(p)) > 1e-6) {
+        return this.sampler.fractional(data, p, start, end);
+      }
+      return sample(data, p, end, loopStart);
+    }
     const filtered = this.sampler.read(data, p, this.increment, start, end, loopStart);
     if (this.filterMix === 1) return filtered;
     const raw = sample(data, p, end, loopStart);
@@ -308,6 +317,8 @@ export class StretchRenderer {
       const hit = this.nextHit ? hits[this.nextHit - 1] : 0;
       const offset = preservesPitch ? this.attack : Math.max(0, p - hit);
       const active = this.nextHit && offset < width && Math.round(hit + offset) >= lower && hit + offset < this.end;
+      // Keep the isolated onset out of the resonant filter's history.
+      const protect = active && this.formants.active ? onsetWeight(offset / sampleRate) : 0;
       // Direct reads follow the transport itself, including its local
       // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
       // like a huge backwards read. The pitch control is dormant here.
@@ -346,8 +357,22 @@ export class StretchRenderer {
           const slot = this.nextHit * samples.length + c;
           const fade = width / 20;
           if (this.nextHit < hits.length && hits[this.nextHit] < this.end && quietFrames[slot]) {
-            const rest = hits[this.nextHit] - quietFrames[slot];
-            if (p >= rest) value *= rest ? Math.max(0, 1 - (p - rest) / fade) : 0;
+            const next = hits[this.nextHit], rest = next - quietFrames[slot];
+            if (p >= rest) {
+              // Preserve low background noise on the transport clock. Bound
+              // even the anti-alias taps to the quiet part before the hit.
+              let bed = 0;
+              if (lower < next) {
+                const step = grid
+                  ? (stretchPosition(anchor, t + 1 / this.rate, grid) - unwrapped) * sampleRate
+                  : this.step * anchor.rate;
+                bed = step <= 1 + 1e-6
+                  ? sample(samples[c], Math.max(lower, p), next)
+                  : this.sampler.read(samples[c], p, step, Math.max(lower, rest), next);
+                if (Math.abs(bed) < 1e-12) bed = 0;
+              }
+              value = rest && p < rest + fade ? value + (bed - value) * ((p - rest) / fade) : bed;
+            }
           }
           // The first half of an isolated residual already contains the
           // entire onset. Reintroduce the bed just before its release.
@@ -359,11 +384,22 @@ export class StretchRenderer {
           const packed = (this.nextHit - 1) * width;
           const from = packed + Math.max(0, lower - hit);
           const until = packed + Math.min(width, this.end - hit);
-          value += this.read(attacks[c], Math.max(from, packed + offset), from, until);
+          const residual = this.read(attacks[c], Math.max(from, packed + offset), from, until);
+          if (protect) this.onset[c] = residual * protect;
+          value += residual * (1 - protect);
         }
         output[c][i] = value;
       }
-      this.formants.process(output, i, p, lower, this.end, loopStart, anchor.rate);
+      const lookahead = this.formants.lookaheadFrames;
+      let centre = p;
+      if (lookahead) {
+        const future = stretchPosition(anchor, (frame + i + lookahead) / this.rate, grid);
+        centre = loopStart < 0
+          ? p + (future - unwrapped) * sampleRate
+          : wrapStretchPosition(future, anchor.loop) * sampleRate;
+      }
+      this.formants.process(output, i, centre, lower, this.end, loopStart);
+      if (protect) restoreOnset(output, i, this.onset);
       this.attack += this.increment;
       this.advance += this.increment;
       if (this.ramp) {

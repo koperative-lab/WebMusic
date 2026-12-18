@@ -1,6 +1,6 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {renderPhaseVocoder} from './phase-vocoder';
-import {stretchAttacks} from './stretch-attacks';
+import {attackWidth, stretchAttacks} from './stretch-attacks';
 import {predictionLag} from './waveform-match';
 
 // A long synthesis window can smear a ringing tail backwards into a rest.
@@ -21,10 +21,10 @@ function silenceBefore(input: readonly Float32Array[], hit: number, limit: numbe
 export function renderHybrid(
   input: readonly Float32Array[], output: Float32Array[], sampleRate: number,
   sourceAt: (frame: number) => number, outputAt: (frame: number) => number, phaseLocking: boolean,
+  hits = stretchAttacks(input, sampleRate),
 ) {
-  const width = Math.max(8, Math.min(4096, Math.round(sampleRate * .020)));
+  const width = attackWidth(sampleRate);
   const lead = Math.round(width * .1), release = Math.round(width * .4);
-  const hits = stretchAttacks(input, sampleRate, width);
   if (!hits.length) return renderPhaseVocoder(input, output, sampleRate, sourceAt, phaseLocking);
 
   const rise = hannWindow(lead * 2), fall = hannWindow(release * 2);

@@ -116,13 +116,22 @@ export class PitchSampler {
   }
 
   read(data: Float32Array, position: number, step: number, start: number, end: number, loopStart = -1): number {
+    return this.interpolate(data, position, Math.min(1, .84 / step), start, end, loopStart);
+  }
+
+  // A fractional WSOLA lag offsets a whole grain without changing its
+  // sample rate. Keep the entire passband when no decimation is involved.
+  fractional(data: Float32Array, position: number, start: number, end: number): number {
+    return this.interpolate(data, position, 1, start, end, -1);
+  }
+
+  private interpolate(data: Float32Array, position: number, cutoff: number, start: number, end: number, loopStart: number): number {
     const span = end - loopStart;
     if (position >= end) {
       if (loopStart < 0) return 0;
       position = loopStart + (position - end) % span;
     }
     const centre = Math.floor(position), phase = position - centre;
-    const cutoff = Math.min(1, .84 / step);
     if (phase !== this.current.phase || cutoff !== this.current.cutoff) {
       const old = this.current;
       this.current = this.previous;

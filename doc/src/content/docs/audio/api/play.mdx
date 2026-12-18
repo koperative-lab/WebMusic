@@ -314,10 +314,18 @@ finite fractional semitones from −12 to +12 and otherwise throws a
 duration or the spacing of the pitched harmonics.
 
 The processor estimates a shared envelope from peaks in Hann-windowed
-channel spectra. Kernel FFTs smooth the log gain in the cepstrum and
+channel spectra. Each pair of channels uses one complex Kernel FFT.
+Combining spectral power preserves voices with opposite polarity.
+Kernel FFTs smooth the log gain in the cepstrum and
 construct a minimum-phase filter. The filter changes gradually and uses
 linked gain reduction across channels to control peaks. When the requested
 envelope already follows the shifted audio exactly, the filter is bypassed.
+
+Offline pitch shifting reuses the hybrid renderer's attack markers. Around
+each detected onset, the affected channels briefly bypass the formant filter
+to keep a sharp attack from exciting a ringing tail. This includes the
+resampling taps just before the onset. Other channels keep their correction.
+The combined output shares one peak limit across channels.
 
 Results are approximate. Start with an isolated voice and moderate shifts.
 Sparse harmonics, noisy consonants and large shifts can change the perceived
