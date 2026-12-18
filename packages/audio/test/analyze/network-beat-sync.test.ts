@@ -326,3 +326,136 @@ describe('network beat synchronization', () => {
     sync.dispose(); leader.dispose();
   });
 });
+
+describe('automatic network clock handover', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(0); });
+  afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+  function trio() {
+    const relay = createNetworkBeatRelay({room, election: true});
+    function join(deviceId: string, priority: number, origin: number, phase: number, canLead = true) {
+      const source = clock(origin);
+      const audio = context(source);
+      const playback = new TransportClock();
+      playback.start(0, 4);
+      const events: {time: number; frame: MicrophoneTempoTrackerSnapshot; held: boolean}[] = [];
+      const leaders: (string | undefined)[] = [];
+      let wire!: Wire;
+      const sync = createNetworkBeatSync({
+        role: 'auto', room, deviceId, context: audio, canLead, priority, outputLatencySeconds: .03,
+        playbackClock: playback,
+        endpoint() {
+          const server = new Wire();
+          wire = new Wire();
+          wire.peer = server;
+          server.peer = wire;
+          relay.attach(deviceId, server);
+          return wire;
+        },
+        onLeaderChange(id) { leaders.push(id); },
+        onUpdate(frame) { events.push({time: audio.currentTime, frame, held: sync.stats.holdover}); },
+      });
+      sync.start();
+      const publish = () => {
+        const now = audio.currentTime;
+        const ahead = .5 - ((now - origin - phase + .5) % .5);
+        return sync.publish(pulse(now, ahead < .08 ? ahead + .5 : ahead));
+      };
+      const timer = canLead ? setInterval(publish, 100) : undefined;
+      function dispose() { clearInterval(timer); sync.dispose(); }
+      return {sync, events, leaders, source, wire: () => wire, publish, dispose};
+    }
+    const audience = join('audience', 100, 10, 0, false);
+    const backup = join('backup', 10, 400, .08);
+    const main = join('main', 20, 100, 0);
+    const stop = () => { audience.dispose(); main.dispose(); backup.dispose(); relay.dispose(); };
+    return {relay, main, backup, audience, stop};
+  }
+
+  it('keeps local deadlines through a leader loss, converges gradually and ignores a returning former leader', async () => {
+    const {relay, main, backup, audience, stop} = trio();
+    await tick(2100);
+    expect(relay.leaderId).toBe('main');
+    expect(main.sync.isLeader).toBe(true);
+    expect(backup.sync.isLeader).toBe(false);
+    expect(audience.sync.stats.leaderId).toBe('main');
+    expect(audience.events.at(-1)?.frame.timing?.nextBeatTime).toBeCloseTo(12.5);
+    expect(audience.publish()).toBe(false);
+    const past = audience.wire().peer.sent.slice();
+    const cut = audience.events.length;
+    main.wire().close();
+    await tick(300);
+    expect(backup.sync.isLeader).toBe(true);
+    expect(audience.sync.stats.holdover).toBe(true);
+    expect(audience.sync.stats.term).toBe(2);
+    expect(audience.events.at(-1)?.frame.timing?.nextBeatTime).toBeCloseTo(12.5);
+    await tick(1200);
+    const renewed = audience.events.slice(cut).find(event => !event.held)!;
+    expect(renewed.frame.timing!.nextBeatTime! * 2).toBeCloseTo(Math.round(renewed.frame.timing!.nextBeatTime! * 2), 4);
+    const count = audience.events.length;
+    for (const packet of past) audience.wire().receive(packet);
+    expect(audience.events).toHaveLength(count);
+    await tick(3200);
+    expect(main.sync.stats.reconnects).toBe(1);
+    expect(relay.leaderId).toBe('backup');
+    expect(main.sync.isLeader).toBe(false);
+    expect(main.sync.state).toBe('ready');
+    expect(audience.leaders).toEqual(['main', 'backup']);
+    const frames = audience.events.slice(cut);
+    expect(frames.some(e => e.held)).toBe(true);
+    expect(frames.every(e => e.frame.status === 'tracking')).toBe(true);
+    for (const {time, frame} of frames) {
+      const t = frame.timing!;
+      expect(t.scheduleTime!).toBeGreaterThan(time);
+      expect(t.nextBeatPosition).toBeCloseTo(t.scheduleTime! + 4, 6);
+    }
+    const last = frames.at(-1)!;
+    expect(last.held).toBe(false);
+    expect(last.frame.timing!.nextBeatTime! % .5).toBeCloseTo(.08, 4);
+    stop();
+    await tick(3000);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('expires a silent leader lease and stops predicting after all eligible sources disappear', async () => {
+    const {relay, main, backup, audience, stop} = trio();
+    await tick(2000);
+    main.wire().drop = true;
+    await tick(1750);
+    expect(relay.leaderId).toBe('backup');
+    expect(audience.sync.stats.holdover).toBe(true);
+    await tick(1600);
+    expect(audience.sync.state).toBe('ready');
+    expect(audience.events.some(e => e.frame.status === 'lost')).toBe(false);
+    main.dispose();
+    backup.dispose();
+    await tick(5000);
+    expect(relay.leaderId).toBeUndefined();
+    expect(audience.sync.stats.holdover).toBe(false);
+    expect(audience.events.at(-1)?.frame.status).toBe('lost');
+    expect(audience.events.at(-1)?.frame.timing).toBeUndefined();
+    expect(audience.events.filter(e => e.frame.status === 'lost')).toHaveLength(1);
+    expect(audience.sync.stats.reconnects).toBe(0);
+    stop();
+  });
+
+  it('gives up leadership on suspension and invalidates the local output on a sink change', async () => {
+    const {main, audience, backup, stop} = trio();
+    await tick(2300);
+    main.source.state = 'suspended';
+    main.source.dispatchEvent(new Event('statechange'));
+    await tick(100);
+    expect(backup.sync.isLeader).toBe(true);
+    expect(main.sync.isLeader).toBe(false);
+    audience.source.dispatchEvent(new Event('sinkchange'));
+    expect(audience.sync.stats.holdover).toBe(false);
+    expect(audience.events.at(-1)?.frame.timing).toBeUndefined();
+    main.source.state = 'running';
+    main.source.dispatchEvent(new Event('statechange'));
+    await tick(2200);
+    expect(main.sync.stats.leaderId).toBe('backup');
+    expect(audience.sync.state).toBe('ready');
+    expect(audience.events.at(-1)?.frame.timing?.scheduleTime).toBeDefined();
+    stop();
+  });
+});

@@ -155,7 +155,10 @@ into the microphone. For a player on another context, pass its
 [device clock projection](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
 to `syncToBeat` so the player receives deadlines in its own context seconds.
 A [network follower](/audio/headless/analyze/realtime-analyzer/#network-beat-synchronization)
-already supplies projected updates, including loss of timing during reconnects.
+already supplies projected updates. With
+[automatic leader election](/audio/headless/analyze/realtime-analyzer/#automatic-leader-election),
+keep the same `syncToBeat` callback during handovers. The link supplies local
+forecasts for up to four seconds while it acquires the next reference.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';

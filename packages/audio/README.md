@@ -140,6 +140,11 @@ to project the same beats onto each output clock. For remote devices,
 exchanges clock readings and beat data over WebSockets, adapts scheduling
 lead to network jitter and measures fresh offsets after reconnection.
 Use `createNetworkBeatRelay` with server sockets accepted by your host.
+For [automatic leader election](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#automatic-leader-election),
+configure one relay with `election: true` and all devices with `role: 'auto'`.
+Keep each candidate's local tracker running and set `canLead: false` for
+listeners. During a change of reference the local transport can continue
+predicting beats for up to four seconds while the new clocks synchronize.
 
 ## Native pitch detection
 

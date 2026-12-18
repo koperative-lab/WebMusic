@@ -199,6 +199,92 @@ describe('device clock synchronization', () => {
     sync.dispose();
   });
 
+  it('rejects isolated RTT spikes but keeps a locked clock through a persistent network path change', () => {
+    const out = device(10);
+    const sync = createDeviceClockSync();
+    sync.connect('peer', {context: out.context});
+    let index = 0;
+    function probe(forward: number, reverse: number) {
+      const elapsed = index++ * .6;
+      const reference = 100 + elapsed;
+      const at = (after: number) => 10 + (elapsed + after) * 1.00015;
+      out.audio.currentTime = at(forward + reverse + forward);
+      const accepted = sync.observe('peer', {referenceSent: reference, referenceReceived: reference + forward + reverse,
+        deviceReceived: at(forward), deviceSent: at(forward)});
+      if (elapsed > 30) {
+        const target = sync.project('peer', pulse(reference, reference + .5))!;
+        expect(target.timing?.scheduleTime).toBeCloseTo(at(.5), 4);
+        expect(sync.estimate('peer')!.driftPpm).toBeCloseTo(150, 0);
+      }
+      return accepted;
+    }
+    for (let i = 0; i < 60; i++) probe(.015, .015);
+    expect(probe(.1, .015)).toBe(false);
+    expect(probe(.015, .015)).toBe(true);
+    for (const [forward, reverse] of [[.105, .015], [.065, .015], [.015, .015], [.05, .05], [.015, .015]]) {
+      for (let i = 0; i < 60; i++) {
+        const accepted = probe(forward, reverse);
+        if (i >= 2) expect(accepted).toBe(true);
+      }
+    }
+    sync.dispose();
+  });
+
+  it('reanchors a real remote clock jump even when round-trip time also increases', () => {
+    const sync = createDeviceClockSync(), out = device(30);
+    sync.connect('peer', {context: out.context});
+    const probe = (t: number, step: number, delay: number) => {
+      out.audio.currentTime = 30 + t + step + 3 * delay;
+      return sync.observe('peer', {
+        referenceSent: 100 + t, referenceReceived: 100 + t + 2 * delay,
+        deviceReceived: 30 + t + step + delay, deviceSent: 30 + t + step + delay,
+      });
+    };
+    for (let t = 0; t < 15; t++) probe(t, 0, .015);
+    for (let t = 15; t < 22; t++) probe(t, .12, .04);
+    expect(sync.estimate('peer')?.offsetSeconds).toBeCloseTo(-69.88, 6);
+    expect(sync.project('peer', pulse(114))).toBeUndefined();
+    expect(sync.project('peer', pulse(121))?.timing?.scheduleTime).toBeCloseTo(51.37, 6);
+    sync.dispose();
+  });
+
+  it('keeps phase and rate stable through two hours of unequal jitter, clock drift, and short packet bursts', () => {
+    const sync = createDeviceClockSync(), out = device(50);
+    sync.connect('peer', {context: out.context});
+    let seed = 1234;
+    const jitter = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296 - .5) * .01;
+    const at = (elapsed: number) => 50 + elapsed + Math.min(elapsed, 3600) * .00016 - Math.max(0, elapsed - 3600) * .00007;
+    const rates: number[] = [], errors: number[] = [];
+    let previous = 0, worstStep = 0, maxGap = 0, lastAccepted = 0;
+    for (let i = 0; i <= 12000; i++) {
+      const elapsed = i * .6;
+      const reference = 350000 + elapsed;
+      const forward = .02 + jitter() + (i % 173 >= 171 ? .075 : 0), reverse = .02 + jitter();
+      out.audio.currentTime = at(elapsed + forward + reverse + .02);
+      if (sync.observe('peer', {referenceSent: reference, referenceReceived: reference + forward + reverse,
+        deviceReceived: at(elapsed + forward), deviceSent: at(elapsed + forward)})) {
+        maxGap = Math.max(maxGap, elapsed - lastAccepted);
+        lastAccepted = elapsed;
+      }
+      const projected = sync.project('peer', pulse(reference, reference + .5))!;
+      const error = projected.timing!.scheduleTime! - at(elapsed + .5);
+      if (elapsed >= 60) {
+        errors.push(Math.abs(error));
+        rates.push(Math.abs(sync.estimate('peer')!.driftPpm - (elapsed < 3600 ? 160 : -70)));
+        worstStep = Math.max(worstStep, Math.abs(error - previous));
+      }
+      previous = error;
+    }
+    const p95 = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(.95 * values.length)];
+    expect(p95(rates)).toBeLessThan(60);
+    expect(p95(errors)).toBeLessThan(.002);
+    expect(Math.max(...errors)).toBeLessThan(.006);
+    expect(worstStep).toBeLessThan(.0015);
+    expect(maxGap).toBeLessThan(2);
+    expect(sync.estimate('peer')!.samples).toBeLessThanOrEqual(49);
+    sync.dispose();
+  });
+
   it('invalidates stale anchors and detaches listeners without changing borrowed resources', () => {
     const ref = device(100), out = device(20);
     const remove = vi.spyOn(out.audio, 'removeEventListener');

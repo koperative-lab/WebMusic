@@ -46,7 +46,7 @@ export type {TempoTiming, TempoTimingOptions} from './tempo-timing';
 export type {MicrophoneLatencyCalibration} from './tempo-latency';
 export type {CalibrationPersistenceOptions, CalibrationStorage} from './calibration-store';
 export type {BeatConnectionTarget, BeatSocket} from './beat-connection';
-export {createNetworkBeatRelay, type NetworkBeatRelay} from './beat-protocol';
+export {createNetworkBeatRelay, type NetworkBeatRelay, type NetworkBeatRelayOptions} from './beat-protocol';
 export {
   createNetworkBeatSync,
   type NetworkBeatSync,

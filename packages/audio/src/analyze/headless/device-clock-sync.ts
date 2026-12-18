@@ -51,6 +51,9 @@ interface Pair {reference: number; offset: number; delay: number}
 class DeviceFit {
   readonly clock = new TransportClock();
   private readonly pairs: Pair[] = [];
+  private readonly pendingPath: Pair[] = [];
+  private pathDelay = Infinity;
+  private pathBias = 0;
   estimate?: DeviceClockEstimate;
   private suspect?: Pair;
   private stamp?: {time: number; delay: number};
@@ -85,12 +88,45 @@ class DeviceFit {
     return this.stamp.delay;
   }
 
+  // Confirm a change in network path before treating it as clock evidence.
+  // A shorter path only needs confirmation if undoing an earlier correction.
+  private remoteTime(reference: number, device: number, delay: number) {
+    const {pendingPath, estimate} = this;
+    if (estimate && reference - estimate.referenceTime < .5) return;
+    const difference = delay - this.pathDelay;
+    if (difference > .02 || (difference < -.02 && this.pathBias !== 0)) {
+      const recent = pendingPath[pendingPath.length - 1];
+      if (recent && reference - recent.reference < .5) return;
+      if (recent && (reference - recent.reference > 2 || (recent.delay - this.pathDelay) * difference < 0)) {
+        pendingPath.length = 0;
+      }
+      pendingPath.push({reference, delay, offset: device - this.clock.positionAt(reference)});
+      if (pendingPath.length < 3) return;
+      // A one-way queue adds up to half the extra RTT to the midpoint.
+      // Absorb only a plausible step relative to a settled clock. Larger
+      // discontinuities still go through the ordinary offset jump check.
+      const next = median(pendingPath.map(p => p.delay));
+      const bias = median(pendingPath.map(p => p.offset));
+      if (this.pairs.length >= 5 && Math.abs(bias - this.pathBias) <= Math.abs(next - this.pathDelay) / 2 + .004) {
+        this.pathBias = Math.abs(bias) < .0001 ? 0 : bias;
+      }
+      this.pathDelay = next;
+    }
+    pendingPath.length = 0;
+    this.pathDelay = Math.min(this.pathDelay, delay);
+    return device - this.pathBias;
+  }
+
   accept(reference: number, device: number, delay: number, local: boolean) {
     const {clock, pairs, estimate} = this;
+    if (!local) {
+      const corrected = this.remoteTime(reference, device, delay);
+      if (corrected === undefined) return false;
+      device = corrected;
+    }
     const offset = device - reference;
     if (estimate) {
       const elapsed = reference - estimate.referenceTime;
-      if (!local && (elapsed <= 0 || delay > Math.min(...pairs.map(p => p.delay)) + .02)) return false;
       // A single scheduling stall must not move the clock. If the new
       // offset persists, start another segment and discard its old slope.
       if (elapsed < 0 || Math.abs(device - clock.positionAt(reference)) > .035) {
@@ -127,7 +163,20 @@ class DeviceFit {
     }
     let skew = slopes.length ? median(slopes) : 0;
     if (Math.abs(skew) > .002) skew = 0;
-    const offsetSeconds = median(pairs.map(p => p.offset + (reference - p.reference) * skew));
+    let offsetSeconds = median(pairs.map(p => p.offset + (reference - p.reference) * skew));
+    if (!local && estimate && slopes.length) {
+      // Separate phase from frequency. Network noise should change the
+      // oscillator estimate much more slowly than it can adjust the phase.
+      const noise = median(pairs.map(p => Math.abs(p.offset + (reference - p.reference) * skew - offsetSeconds)));
+      const elapsed = reference - estimate.referenceTime;
+      const previous = clock.rate - 1;
+      skew = previous + (skew - previous) * elapsed / (elapsed + Math.min(20, noise * 20000));
+      const predicted = clock.positionAt(reference) - reference;
+      const target = median(pairs.slice(-17).map(p => p.offset + (reference - p.reference) * skew));
+      const adjustment = (target - predicted) * elapsed / (elapsed + Math.min(2, noise * 1000));
+      const limit = elapsed * .002;
+      offsetSeconds = predicted + Math.max(-limit, Math.min(limit, adjustment));
+    }
     const deviceTime = reference + offsetSeconds;
     clock.setRate(1 + skew, reference);
     clock.start(reference, deviceTime);
