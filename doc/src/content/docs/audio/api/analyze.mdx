@@ -263,10 +263,15 @@ For microphone or MediaStream input, use
 from the same Headless entry. Its [timing projection](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
 compensates for capture and output latency and maps rolling beats onto a
 borrowed playback clock. Optional [latency calibration](/audio/headless/analyze/realtime-analyzer/#latency-calibration)
-measures the round trip. The tracker follows observed delay changes during
-playback. Both entries export `MicrophoneTempoTracker`,
-`MicrophoneTempoTrackerOptions`, `MicrophoneTempoTrackerSnapshot`,
-`MicrophoneLatencyCalibration`, `TempoTiming` and `TempoTimingOptions`.
+measures the round trip. The tracker can remeasure after device changes
+and save results per audio route. Use
+[`createDeviceClockSync`](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
+from the Headless entry to project beats onto multiple output clocks.
+Both entries export `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`,
+`MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`,
+`TempoTimingOptions`, `CalibrationSource`, `CalibrationStorage`,
+`CalibrationPersistenceOptions`, `DeviceClockSync`, `DeviceClockOptions`,
+`DeviceClockExchange` and `DeviceClockEstimate`.
 
 ## Pitch
 

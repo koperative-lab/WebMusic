@@ -53,11 +53,13 @@ export function validateTiming(options: TempoTimingOptions, context?: AudioConte
 // Preserve exact downbeat membership through non-linear, unwrapped clocks.
 // A clock exposes only its current anchor. Extrapolating it backwards across
 // a seek, pause or rate change would put old input on the new timeline.
-function mapGrid(source: BeatGrid, bpm: number, project: (beat: number) => number, clock?: TransportClockReader) {
+export function mapGrid(source: BeatGrid, bpm: number, project: (beat: number) => number,
+                        clock?: TransportClockReader, from = -Infinity) {
   const start = clock?.state.originTime ?? -Infinity;
   const beats: number[] = [], downbeats: number[] = [];
   const bars = source.downbeats && new Set(source.downbeats);
   for (const beat of source.beats) {
+    if (beat < from) continue;
     const time = project(beat);
     if (time < start) continue;
     const position = clock ? clock.positionAt(time) : time;

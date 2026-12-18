@@ -181,7 +181,7 @@ For a complete recording see [offline tempo detection](/audio/api/analyze/#tempo
 `createMicrophoneTempoTracker(options?)` connects a microphone or an existing
 audio `MediaStream` to the same beat tracker. Call `start()` from a user
 gesture in a secure context. Importing the entry or constructing the tracker
-does not request access. Call `stop()` when leaving the page or changing input.
+does not request access. Call `stop()` on teardown.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
@@ -210,7 +210,7 @@ export function stopListening() {
 The embedded AudioWorklet measures spectral changes per channel using
 Kernel's FFT and Hann window. It processes up to two channels and sends
 attack measurements, sample counts and calibration results to the main thread.
-Only [explicit calibration](#latency-calibration) emits sound. Microphone
+Only [calibration probes](#latency-calibration) emit sound. Microphone
 samples stay in the processor and are never monitored. The browser must
 support AudioWorklet and allow loading the processor from a Blob URL.
 
@@ -219,6 +219,10 @@ support AudioWorklet and allow loading the processor from a Blob URL.
 | `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
 | `stream` | Optional borrowed `MediaStream` with live audio. Providing one skips the device request. Its tracks remain caller-owned. |
 | `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
+| `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch. Starting the tracker never emits a probe. |
+| `persistCalibration` | Omit to disable storage. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
+| `onCalibration(result, source)` | Receives each accepted calibration. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
+| `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
 | `constraints` | Audio-only `MediaTrackConstraints` for the device request. By default the tracker asks to disable echo cancellation, noise suppression and automatic gain control. |
 | `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
 | `onUpdate(snapshot)` | Receives `MicrophoneTempoTrackerSnapshot` on attacks, about 30 times a second during quiet passages and when suspension, a sink change or calibration withdraws timing. A channel change or a discontinuity in the worklet frame clock restarts analysis at zero. |
@@ -277,9 +281,57 @@ loop cannot independently identify both one-way delays. If both sides are
 fixed, calibration rejects before emitting sound. Other failures include a
 fixed side longer than the measured path, sample rates below 8 kHz,
 inconsistent returns, changed input during the sweeps and an eight-second
-timeout. A failed repeat keeps the last good result. Suspension cancels a
-pending probe. A reported output `sinkchange` or `stop()` cancels the probe
-and clears calibration. Recalibrate after changing the physical path.
+timeout. A failed repeat keeps the last good result on that route.
+`calibrationSource` reports its origin. Suspension cancels an active probe.
+`stop()` clears the active result and releases device listeners and timers.
+
+### Changing audio devices
+
+While running, `await tracker.switchInput(stream)` borrows a new stream.
+`await tracker.switchInput({deviceId: {exact: id}})` requests an audio input
+that the tracker will release. Prepare the switch from a user gesture. The
+previous input keeps running until the replacement connects. A failed
+request leaves it in place. A newer request or `stop()` cancels a pending
+switch with `AbortError`. Success releases only owned tracks, resets input
+time and starts a fresh BeatGrid. Restarting uses the original options.
+
+The tracker watches `sinkchange`, compares device settings on `devicechange`
+and checks track settings during analysis. A route change cancels pending
+probes, withdraws old timing and drops the previous delay estimate. A matching
+saved measurement can apply immediately. If `autoRecalibrate` is enabled, the
+tracker measures the new path after 350 ms of settling and replaces that
+estimate on success. An automatic measurement waits for a running context
+and can retry once after a gap in the input. Tell listeners about the sweeps
+before enabling this option. A manual request during the settling interval
+takes its place.
+
+The host selects the output and controls device permissions. Browsers may
+hide hardware changes behind a default device. An ended track stops capture.
+Use a fresh input after device loss and measure again if the acoustic path
+changes without a browser event.
+
+### Saving a calibration
+
+`persistCalibration: true` uses the origin's `localStorage`. An object accepts
+these `CalibrationPersistenceOptions`.
+
+| Option | Behaviour |
+| --- | --- |
+| `storage` | Borrow a synchronous `CalibrationStorage` with string `getItem`, `setItem` and `removeItem` methods. A missing value is `null`. |
+| `maxAgeSeconds` | Positive finite lifetime from the time of measurement. Defaults to 30 days. Loading a result leaves its expiry unchanged. |
+| `key` | Nonempty, stable application key. Required for unidentified devices or custom outputs. Use a different key for each distinct path. |
+| `virtualInput` | Set to `true` with a key and a custom loop output to ignore a regenerated virtual input ID. Keep it off for physical microphones. |
+
+The route includes the input and output identities, sample rates, channel
+count, capture processing and fixed delays. A versioned record holds a
+non-cryptographic route hash, a save time and numeric calibration data.
+It contains no raw device IDs, labels or audio samples. Storage can be
+unavailable, blocked or full. Invalid, expired or mismatched entries are
+ignored and tracking continues. Restoration uses the current context time
+and re-estimates the one-way split from the measured round trip. It emits
+no probe. Call `tracker.clearCalibration()` while running to cancel pending
+probes, reset the active estimate and remove that route's saved entry if
+storage permits.
 
 ### Microphone timing
 
@@ -325,6 +377,77 @@ the first new marker. Suspension withdraws timing until another report.
 Use a fresh snapshot after transport changes. Reading a clock leaves the
 player untouched. To adjust playback, opt into
 [live beat following](/audio/headless/play/audio-clip-player/#following-live-beats).
+
+### Device clock synchronization
+
+Use `createDeviceClockSync(reference)` from `@webmusic/audio/analyze/headless`
+to share one input timeline across independently running audio contexts.
+Start each output player on its own context. This example assumes the player
+is already following a stretch clip with a BeatGrid. The reference serves as
+a capture clock and each output supplies its own delay.
+
+```ts
+import {createDeviceClockSync, createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export async function followAcrossDevices(input: AudioContext, output: AudioContext, player: AudioClipPlayer) {
+  const sync = createDeviceClockSync(input);
+  const tracker = createMicrophoneTempoTracker({
+    context: input,
+    outputLatencySeconds: 0,
+    onUpdate(frame) {
+      const projected = sync.project('stage', frame);
+      if (projected) player.syncToBeat(projected);
+    },
+  });
+  try {
+    sync.connect('stage', {context: output, playbackClock: () => player.clock});
+    await tracker.start();
+  } catch (error) {
+    sync.dispose();
+    throw error;
+  }
+  return () => { tracker.stop(); sync.dispose(); };
+}
+```
+
+`DeviceClockSync.connect(id, options)` registers a unique nonempty ID.
+`DeviceClockOptions` takes a borrowed `context` and the same optional
+`playbackClock`, `outputLatencySeconds` and `lookaheadSeconds` as microphone
+timing. The default lead is 20 ms. The default output delay uses the
+reference's estimate on the same context and the device's timestamp or
+reported output delay elsewhere. Call `project(id, frame)` for each output
+on every report. It preserves input-relative fields, translates the audible
+beat and grid, then subtracts the output delay once. Check for missing
+timing and expired deadlines before scheduling.
+
+For clocks on separate hosts, call `createDeviceClockSync()` on each receiver
+and connect its local output. The application exchanges timestamps and
+delivers the reference snapshots. Pass each completed `DeviceClockExchange`
+to `observe(id, exchange)`. Use audio context seconds at all four events.
+
+| Timestamp | Clock and event |
+| --- | --- |
+| `referenceSent` | The reference sends a request. |
+| `deviceReceived` | The receiving device gets it. |
+| `deviceSent` | The device sends its reply. |
+| `referenceReceived` | The reference gets the reply. |
+
+`observe` returns false for a local reference, unknown or inactive device,
+invalid order, stale samples, excessive jitter or a round trip above 250 ms
+after subtracting reply processing. Send exchanges about once a second.
+Unequal network delays can bias the offset. The library opens no connection
+and transfers no audio. Reconnect after a remote context restarts.
+
+`estimate(id)` returns a frozen `DeviceClockEstimate` with paired
+`referenceTime` and `deviceTime`, `offsetSeconds` (device minus reference),
+`driftPpm` (positive for a faster device) and `samples`. The fit retains up
+to 49 pairs and needs at least five spanning eight seconds to use drift.
+It ignores slopes beyond 2,000 ppm. A local context state or sink change
+resets the fit. Samples expire after ten seconds without updates. Both
+`estimate` and `project` can return `undefined` while synchronization is
+unavailable. `disconnect(id)` drops one device. `dispose()` releases all
+listeners and prevents new connections. The caller owns contexts and players.
 
 ## Time, ownership and contract source
 

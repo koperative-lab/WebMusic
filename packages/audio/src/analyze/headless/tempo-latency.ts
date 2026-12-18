@@ -1,5 +1,5 @@
 import {outputTime, reportedOutputLatency} from '../../core/time/output-latency';
-import type {TempoCalibrationReport} from '../core/tempo-worklet';
+import type {TempoCalibrationResult} from '../core/tempo-calibration';
 import type {TempoTimingOptions} from './tempo-timing';
 
 /** The measured path includes acoustic propagation. Its one-way split is estimated. */
@@ -130,7 +130,7 @@ export class TempoLatency {
     this.output.anchor(this.sampledAt, this.outputDelay(this.sampledAt));
   }
 
-  apply(report: Exclude<TempoCalibrationReport, {error: string}>) {
+  apply(report: TempoCalibrationResult) {
     const {roundTripSeconds: total, confidence, measurements} = report;
     const {inputLatencySeconds: input, outputLatencySeconds: output} = this.options;
     if (!(total >= 0 && total <= .5 && confidence > 0 && confidence <= 1 &&

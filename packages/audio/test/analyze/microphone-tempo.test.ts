@@ -11,7 +11,7 @@ vi.mock('../../src/analyze/headless/tempo-node', () => ({createTempoNode: create
 function microphone() {
   const track = Object.assign(new EventTarget(), {
     kind: 'audio', readyState: 'live', stop: vi.fn(),
-    getSettings: vi.fn<() => {latency?: number}>(() => ({})),
+    getSettings: vi.fn<() => MediaTrackSettings & {latency?: number}>(() => ({})),
   });
   const getTracks = () => [track];
   const stream = {getTracks, getAudioTracks: getTracks, active: true} as unknown as MediaStream;
@@ -30,10 +30,12 @@ function processor() {
 function setup() {
   const input = microphone();
   const getUserMedia = vi.fn(async () => input.stream);
-  vi.stubGlobal('navigator', {mediaDevices: {getUserMedia}});
+  const devices = Object.assign(new EventTarget(), {getUserMedia, enumerateDevices: vi.fn(async (): Promise<MediaDeviceInfo[]> => [])});
+  vi.stubGlobal('navigator', {mediaDevices: devices});
   const contexts: Context[] = [];
   class Context extends EventTarget {
     sampleRate = 48000;
+    sinkId = 'speaker-a';
     currentTime = 0;
     baseLatency = 0;
     outputLatency = 0;
@@ -56,7 +58,7 @@ function setup() {
     nodes.push(node);
     return node as unknown as AudioWorkletNode;
   });
-  return {...input, getUserMedia, contexts, Context, nodes};
+  return {...input, devices, getUserMedia, contexts, Context, nodes};
 }
 
 // A 120 BPM run from input seconds 0 through 5.75. Last attack at 5.5.
@@ -645,5 +647,282 @@ describe('device clock drift', () => {
       }
     }
     tracker.stop();
+  });
+});
+
+describe('device routes and automatic calibration', () => {
+  function measured(node: ReturnType<typeof processor>, delay: number, id = 1) {
+    node.port.onmessage!(new MessageEvent('message', {data: {
+      type: 'calibration', id, roundTripSeconds: delay, confidence: .91, measurements: 5,
+    }}));
+  }
+  function memory() {
+    const values = new Map<string, string>();
+    return {values, getItem: (k: string) => values.get(k) ?? null,
+      setItem(k: string, v: string) { values.set(k, v); }, removeItem(k: string) { values.delete(k); }};
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('restores the same device pair with a new clock origin, keeps other outputs separate and forgets on request', async () => {
+    const {nodes, track, stream, Context} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a', sampleRate: 44100});
+    const storage = memory(), onCalibration = vi.fn();
+    const open = async (sinkId = 'speaker-a', origin = 42) => {
+      const ctx = new Context();
+      ctx.sinkId = sinkId;
+      ctx.currentTime = origin;
+      ctx.outputLatency = .025;
+      const tracker = createMicrophoneTempoTracker({
+        context: ctx as unknown as AudioContext, stream, persistCalibration: {storage}, onCalibration,
+      });
+      await tracker.start();
+      return tracker;
+    };
+    const first = await open();
+    expect(first.calibration).toBeUndefined();
+    const calibration = first.calibrate();
+    measured(nodes[0], .11);
+    expect(onCalibration).toHaveBeenCalledWith(await calibration, 'manual');
+    expect(storage.values.size).toBeGreaterThan(0);
+    first.stop();
+    const other = await open('speaker-b');
+    expect(other.calibration).toBeUndefined();
+    other.stop();
+    const reused = await open('speaker-a', 3);
+    expect(reused.calibration).toMatchObject({roundTripSeconds: .11, contextTime: 3});
+    expect(reused.calibrationSource).toBe('restored');
+    expect(onCalibration).toHaveBeenLastCalledWith(reused.calibration, 'restored');
+    expect(nodes[2].port.postMessage).not.toHaveBeenCalled();
+    nodes[2].port.onmessage!(beats());
+    expect(reused.snapshot!.timing!.scheduleTime).toBeCloseTo(5.89);
+    reused.clearCalibration();
+    expect(reused.calibration).toBeUndefined();
+    expect(reused.calibrationSource).toBeUndefined();
+    reused.stop();
+    const empty = await open();
+    expect(empty.calibration).toBeUndefined();
+    empty.stop();
+  });
+
+  it('restores a keyed digital loop even when each borrowed stream receives a fresh virtual ID', async () => {
+    const {nodes, track, stream, Context} = setup();
+    const context = new Context() as unknown as AudioContext;
+    const storage = memory();
+    const options = {
+      context, stream, calibrationOutput: {context} as unknown as AudioNode, outputLatencySeconds: 0,
+      persistCalibration: {storage, key: 'loop-80ms', virtualInput: true},
+    };
+    track.getSettings.mockReturnValue({deviceId: 'virtual-1', channelCount: 2});
+    const first = createMicrophoneTempoTracker(options);
+    await first.start();
+    const result = first.calibrate();
+    measured(nodes[0], .1);
+    await result;
+    first.stop();
+    track.getSettings.mockReturnValue({deviceId: 'virtual-2', channelCount: 2});
+    const second = createMicrophoneTempoTracker(options);
+    await second.start();
+    expect(second.calibration?.roundTripSeconds).toBe(.1);
+    second.stop();
+  });
+
+  it('coalesces a sink change and an unchanged device list, even for an opaque route', async () => {
+    vi.useFakeTimers();
+    const {nodes, devices, contexts} = setup();
+    const storage = memory();
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true, persistCalibration: {storage, key: 'opaque'}});
+    await tracker.start();
+    const result = tracker.calibrate();
+    measured(nodes[0], .1);
+    await result;
+    contexts[0].dispatchEvent(new Event('sinkchange'));
+    devices.dispatchEvent(new Event('devicechange'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(storage.values.size).toBe(0);
+    expect(tracker.calibrating).toBe(true);
+    contexts[0].state = 'suspended';
+    contexts[0].dispatchEvent(new Event('statechange'));
+    expect(tracker.calibrating).toBe(false);
+    await contexts[0].resume();
+    contexts[0].dispatchEvent(new Event('statechange'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(tracker.calibrating).toBe(true);
+    measured(nodes[0], .16, 3);
+    expect(tracker.calibrationSource).toBe('automatic');
+    tracker.stop();
+  });
+
+  it('cancels delayed route work on clear and discards a measurement after an input identity change', async () => {
+    vi.useFakeTimers();
+    const {nodes, track, contexts} = setup();
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true});
+    await tracker.start();
+    const result = tracker.calibrate();
+    track.getSettings.mockReturnValue({deviceId: 'new-mic'});
+    measured(nodes[0], .12);
+    await expect(result).rejects.toMatchObject({name: 'AbortError'});
+    expect(tracker.calibration).toBeUndefined();
+    contexts[0].sinkId = 'new-output';
+    contexts[0].dispatchEvent(new Event('sinkchange'));
+    tracker.clearCalibration();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tracker.calibrating).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    tracker.stop();
+  });
+
+  it('debounces route changes, cancels stale probes, resumes once and stops timers on teardown', async () => {
+    vi.useFakeTimers();
+    const {nodes, contexts, devices} = setup();
+    const onCalibration = vi.fn(), onCalibrationError = vi.fn();
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true, onCalibration, onCalibrationError});
+    await tracker.start();
+    const context = contexts[0];
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(nodes[0].port.postMessage).not.toHaveBeenCalled();
+    const pending = tracker.calibrate();
+    context.sinkId = 'speaker-b';
+    context.dispatchEvent(new Event('sinkchange'));
+    await expect(pending).rejects.toMatchObject({name: 'AbortError'});
+    measured(nodes[0], .15);
+    expect(tracker.calibration).toBeUndefined();
+    context.sinkId = 'speaker-c';
+    context.dispatchEvent(new Event('sinkchange'));
+    devices.dispatchEvent(new Event('devicechange'));
+    context.state = 'suspended';
+    context.dispatchEvent(new Event('statechange'));
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(tracker.calibrating).toBe(false);
+    await context.resume();
+    context.dispatchEvent(new Event('statechange'));
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(tracker.calibrating).toBe(true);
+    expect(nodes[0].port.postMessage.mock.calls.filter(([m]) => m.type === 'calibrate')).toHaveLength(2);
+    measured(nodes[0], .125, 2);
+    expect(tracker.calibrationSource).toBe('automatic');
+    expect(onCalibration).toHaveBeenCalledExactlyOnceWith(tracker.calibration, 'automatic');
+    expect(onCalibrationError).not.toHaveBeenCalled();
+    context.dispatchEvent(new Event('sinkchange'));
+    tracker.stop();
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('retries a discontinuous automatic probe only once, without repeating manual requests', async () => {
+    vi.useFakeTimers();
+    const {nodes, contexts} = setup();
+    const onCalibrationError = vi.fn();
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true, onCalibrationError});
+    await tracker.start();
+    const interrupt = (id: number) => nodes[0].port.onmessage!(new MessageEvent('message', {data: {
+      type: 'calibration', id, interrupted: true, error: 'Broken stream',
+    }}));
+    contexts[0].dispatchEvent(new Event('sinkchange'));
+    await vi.advanceTimersByTimeAsync(400);
+    interrupt(1);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(onCalibrationError).not.toHaveBeenCalled();
+    expect(tracker.calibrating).toBe(true);
+    interrupt(2);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onCalibrationError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    expect(tracker.calibrating).toBe(false);
+    const manual = tracker.calibrate();
+    interrupt(3);
+    await expect(manual).rejects.toThrow('Broken stream');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tracker.calibrating).toBe(false);
+    tracker.stop();
+  });
+
+  it('filters unrelated hotplug, resolves default outputs and recovers nonfatally from a missed return', async () => {
+    vi.useFakeTimers();
+    const {Context, nodes, devices, track} = setup();
+    const ctx = new Context();
+    ctx.sinkId = '';
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const device = (groupId: string) => ({kind: 'audiooutput', deviceId: 'default', groupId}) as MediaDeviceInfo;
+    devices.enumerateDevices.mockResolvedValue([device('speakers')]);
+    const onCalibrationError = vi.fn();
+    const tracker = createMicrophoneTempoTracker({
+      context: ctx as unknown as AudioContext, autoRecalibrate: true, onCalibrationError,
+    });
+    await tracker.start();
+    devices.dispatchEvent(new Event('devicechange'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(nodes[0].port.postMessage).not.toHaveBeenCalled();
+    devices.enumerateDevices.mockResolvedValue([device('headset')]);
+    devices.dispatchEvent(new Event('devicechange'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tracker.calibrating).toBe(true);
+    nodes[0].port.onmessage!(new MessageEvent('message', {data: {type: 'calibration', id: 1, error: 'No return'}}));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onCalibrationError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    expect(tracker.state).toBe('running');
+    expect(tracker.calibrating).toBe(false);
+    tracker.stop();
+  });
+
+  it('replaces the input atomically, rejects a failed switch and never stops borrowed tracks', async () => {
+    const {nodes, track, getUserMedia} = setup();
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true});
+    await tracker.start();
+    nodes[0].port.onmessage!(beats());
+    const old = tracker.snapshot!, send = nodes[0].port.onmessage!;
+    getUserMedia.mockRejectedValueOnce(new Error('switch denied'));
+    await expect(tracker.switchInput({deviceId: {exact: 'new'}})).rejects.toThrow(/denied/);
+    expect(tracker.snapshot).toBe(old);
+    expect(track.stop).not.toHaveBeenCalled();
+    vi.useFakeTimers();
+    const next = microphone();
+    await tracker.switchInput(next.stream);
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(nodes[0].disconnect).toHaveBeenCalledOnce();
+    expect(tracker.snapshot?.status).toBe('listening');
+    send(beats());
+    expect(tracker.snapshot?.status).toBe('listening');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tracker.calibrating).toBe(true);
+    measured(nodes.at(-1)!, .16);
+    expect(tracker.calibration?.roundTripSeconds).toBe(.16);
+    tracker.stop();
+    expect(next.track.stop).not.toHaveBeenCalled();
+  });
+
+  it('bounds a stalled device lookup and stops without waiting for a late device list', async () => {
+    vi.useFakeTimers();
+    const {devices, contexts, track, nodes} = setup();
+    let release!: (devices: MediaDeviceInfo[]) => void;
+    devices.enumerateDevices.mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    const tracker = createMicrophoneTempoTracker({autoRecalibrate: true});
+    const starting = tracker.start();
+    await vi.advanceTimersByTimeAsync(1100);
+    await starting;
+    expect(tracker.state).toBe('running');
+    contexts[0].dispatchEvent(new Event('sinkchange'));
+    tracker.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    release([]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(nodes[0].port.postMessage).toHaveBeenCalledExactlyOnceWith({type: 'close'});
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it('releases a late owned grant after supersession', async () => {
+    const {getUserMedia, stream} = setup();
+    const tracker = createMicrophoneTempoTracker({stream, autoRecalibrate: true});
+    await tracker.start();
+    let grant!: (stream: MediaStream) => void;
+    const late = microphone(), chosen = microphone();
+    getUserMedia.mockReturnValueOnce(new Promise(resolve => { grant = resolve; }));
+    const switching = tracker.switchInput({});
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
+    await tracker.switchInput(chosen.stream);
+    grant(late.stream);
+    await expect(switching).rejects.toMatchObject({name: 'AbortError'});
+    await vi.waitFor(() => expect(late.track.stop).toHaveBeenCalledOnce());
+    tracker.stop();
+    expect(chosen.track.stop).not.toHaveBeenCalled();
+    expect(tracker.state).toBe('idle');
   });
 });

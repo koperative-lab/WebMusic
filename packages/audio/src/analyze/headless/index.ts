@@ -37,12 +37,21 @@ export {
 
 export {
   createMicrophoneTempoTracker,
+  type CalibrationSource,
   type MicrophoneTempoTracker,
   type MicrophoneTempoTrackerOptions,
   type MicrophoneTempoTrackerSnapshot,
 } from './microphone-tempo';
 export type {TempoTiming, TempoTimingOptions} from './tempo-timing';
 export type {MicrophoneLatencyCalibration} from './tempo-latency';
+export type {CalibrationPersistenceOptions, CalibrationStorage} from './calibration-store';
+export {
+  createDeviceClockSync,
+  type DeviceClockSync,
+  type DeviceClockOptions,
+  type DeviceClockEstimate,
+  type DeviceClockExchange,
+} from './device-clock-sync';
 
 export {
   createTransientDetector,

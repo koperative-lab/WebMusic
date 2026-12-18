@@ -2,12 +2,12 @@ import {StreamingTempoOnsets, type Pulse} from './tempo-onsets';
 import {createTempoCalibration, type TempoCalibrationResult} from './tempo-calibration';
 
 export const tempoDefinition = {
-  id: 'webmusic.audio.tempo', version: '3',
+  id: 'webmusic.audio.tempo', version: '4',
   audioInputs: [{id: 'input', channels: 2}],
   audioOutputs: [{id: 'probe', channels: 1}],
 };
 
-export type TempoCalibrationReport = {type: 'calibration'; id: number} & (TempoCalibrationResult | {error: string});
+export type TempoCalibrationReport = {type: 'calibration'; id: number} & (TempoCalibrationResult | {error: string; interrupted?: boolean});
 
 export interface TempoWorkletReport {
   /** Absolute AudioContext frame of the first sample in this contiguous run. */
@@ -70,7 +70,7 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       };
     }
 
-    private reply(id: number, result: TempoCalibrationResult | {error: string}) {
+    private reply(id: number, result: TempoCalibrationResult | {error: string; interrupted?: boolean}) {
       this.port.postMessage({type: 'calibration', id, ...result} satisfies TempoCalibrationReport);
     }
 
@@ -87,7 +87,7 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
         const changed = probe.layout !== layout || probe.next !== scope.currentFrame;
         if (probe.started && changed) {
           this.calibration = undefined;
-          this.reply(probe.id, {error: 'Input changed or disconnected during calibration.'});
+          this.reply(probe.id, {interrupted: true, error: 'Input changed or disconnected during calibration.'});
         } else {
           if (changed) probe.stable = 0;
           probe.layout = layout;

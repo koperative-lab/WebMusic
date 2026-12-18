@@ -1,0 +1,134 @@
+import {createTempoNode} from './tempo-node';
+import type {CalibrationRoute} from './calibration-store';
+import type {MicrophoneTempoTrackerOptions} from './microphone-tempo';
+
+export type TempoInputRequest = MediaStream | MediaTrackConstraints;
+export interface TempoInput {
+  node: AudioWorkletNode;
+  track: MediaStreamTrack;
+  tracks: MediaStreamTrack[];
+  signal: AbortSignal;
+  defaults: DeviceDefaults;
+}
+
+interface DeviceDefaults {input?: string; output?: string}
+
+function alias(id: string) {
+  return !id || id === 'default' || id === 'communications';
+}
+
+// Browsers can expose a default alias followed by the actual device in
+// the same group. Never use a device label or the index as a persistent ID.
+export async function readDefaults(signal: AbortSignal): Promise<DeviceDefaults> {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  try {
+    // A hidden document may not be allowed to finish enumeration. An
+    // optional device hint must never leave a granted stream waiting forever.
+    if (signal.aborted) return {};
+    const listing = globalThis.navigator?.mediaDevices?.enumerateDevices?.();
+    if (!listing) return {};
+    const devices = await Promise.race([listing, new Promise<MediaDeviceInfo[]>(resolve => {
+      cancel = () => { clearTimeout(timeout); resolve([]); };
+      timeout = setTimeout(cancel, 1000);
+      signal.addEventListener('abort', cancel, {once: true});
+    })]);
+    const first = (kind: MediaDeviceKind) => {
+      const device = devices.find(d => d.kind === kind);
+      if (!device) return;
+      if (!alias(device.deviceId)) return device.deviceId;
+      if (!device.groupId) return;
+      return devices.find(d => d.kind === kind && d.groupId === device.groupId && !alias(d.deviceId))?.deviceId
+        ?? 'group:' + device.groupId;
+    };
+    return {input: first('audioinput'), output: first('audiooutput')};
+  } catch { return {}; }
+  finally {
+    clearTimeout(timeout);
+    if (cancel) signal.removeEventListener('abort', cancel);
+  }
+}
+
+export function inputRoute(context: AudioContext, input: TempoInput, options: MicrophoneTempoTrackerOptions): CalibrationRoute {
+  let settings: MediaTrackSettings = {};
+  try { settings = input.track.getSettings?.() ?? {}; } catch { /* device settings unavailable */ }
+  const sink = (context as AudioContext & {sinkId?: unknown}).sinkId;
+  const output = typeof sink === 'string' ? sink : '';
+  const defaults = input.defaults;
+  const id = settings.deviceId ?? '';
+  return {
+    inputId: id === 'default' ? (defaults.input ?? id) : id,
+    outputId: options.calibrationOutput ? '' :
+      (!output || output === 'default') ? (defaults.output ?? output) : output,
+    customOutput: !!options.calibrationOutput || typeof sink === 'object',
+    sampleRate: context.sampleRate, inputSampleRate: settings.sampleRate,
+    channelCount: settings.channelCount, echoCancellation: settings.echoCancellation,
+    noiseSuppression: settings.noiseSuppression, autoGainControl: settings.autoGainControl,
+    inputLatencySeconds: options.inputLatencySeconds, outputLatencySeconds: options.outputLatencySeconds,
+  };
+}
+
+function releaseNode(node: AudioWorkletNode) {
+  node.port.onmessage = null;
+  node.onprocessorerror = null;
+  try { node.port.postMessage({type: 'close'}); }
+  finally { node.port.close(); node.disconnect(); }
+}
+
+/** Prepare a replacement in isolation. Discarding an attempt also retires late grants. */
+export function prepareTempoInput(context: AudioContext, request: TempoInputRequest,
+                                  options: MicrophoneTempoTrackerOptions, resumed: Promise<void>) {
+  const controller = new AbortController();
+  const releases = [() => controller.abort()];
+  let disposed = false;
+  let cancel!: (error: unknown) => void;
+  const cancelled = new Promise<never>((_, reject) => { cancel = reject; });
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    cancel(new DOMException('Tempo input superseded.', 'AbortError'));
+    for (const release of releases.reverse()) {
+      try { release(); } catch { /* independent resources still need releasing */ }
+    }
+    releases.length = 0;
+  };
+  async function prepare(): Promise<TempoInput> {
+    const ready = createTempoNode(context).then(node => {
+      if (disposed) releaseNode(node);
+      else {
+        releases.push(() => releaseNode(node));
+        node.onprocessorerror = () => cancel(new Error('Tempo analysis worklet failed.'));
+      }
+      return node;
+    });
+    const [node] = await Promise.all([ready, resumed]);
+    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+    if (context.state !== 'running') throw new Error('Tempo tracking context did not start.');
+    const borrowed = 'getAudioTracks' in request;
+    if (!borrowed && !globalThis.navigator?.mediaDevices?.getUserMedia) {
+      throw new Error('Microphone input requires getUserMedia in a secure context.');
+    }
+    const stream = borrowed ? request : await navigator.mediaDevices.getUserMedia({audio: request});
+    if (!borrowed) {
+      for (const track of stream.getTracks()) {
+        if (disposed) track.stop();
+        else releases.push(() => track.stop());
+      }
+    }
+    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+    const {signal} = controller;
+    const defaults = options.autoRecalibrate || options.persistCalibration ? await readDefaults(signal) : {};
+    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+    const tracks = stream.getAudioTracks();
+    if (!tracks.length || tracks.some(track => track.readyState === 'ended')) {
+      throw new Error('Tempo tracking requires a live audio track.');
+    }
+    const source = context.createMediaStreamSource(stream);
+    releases.push(() => source.disconnect());
+    source.connect(node);
+    node.connect(options.calibrationOutput ?? context.destination);
+    return {node, tracks, track: tracks[0], defaults, signal};
+  }
+  const ready = Promise.race([prepare(), cancelled]);
+  return {ready, dispose};
+}

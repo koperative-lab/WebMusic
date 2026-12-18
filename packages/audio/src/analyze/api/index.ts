@@ -56,7 +56,10 @@ export type {
   MicrophoneTempoTracker,
   MicrophoneTempoTrackerOptions,
   MicrophoneTempoTrackerSnapshot,
+  CalibrationSource,
 } from "../headless/microphone-tempo";
+export type {CalibrationPersistenceOptions, CalibrationStorage} from "../headless/calibration-store";
+export type {DeviceClockSync, DeviceClockOptions, DeviceClockEstimate, DeviceClockExchange} from "../headless/device-clock-sync";
 export type {TempoTiming, TempoTimingOptions} from "../headless/tempo-timing";
 export type {MicrophoneLatencyCalibration} from "../headless/tempo-latency";
 export type {

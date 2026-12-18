@@ -151,7 +151,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 Start with a playing stretch clip that has a BeatGrid. From a user gesture,
 start the [microphone tracker](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
 on the player's own context. Use headphones to avoid feeding playback back
-into the microphone.
+into the microphone. For a player on another context, pass its
+[device clock projection](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
+to `syncToBeat` so the player receives deadlines in its own context seconds.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
