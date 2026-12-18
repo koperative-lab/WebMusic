@@ -154,6 +154,8 @@ on the player's own context. Use headphones to avoid feeding playback back
 into the microphone. For a player on another context, pass its
 [device clock projection](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
 to `syncToBeat` so the player receives deadlines in its own context seconds.
+A [network follower](/audio/headless/analyze/realtime-analyzer/#network-beat-synchronization)
+already supplies projected updates, including loss of timing during reconnects.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';

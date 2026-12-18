@@ -135,8 +135,11 @@ a playing stretch clip, share its context, supply `playbackClock: () => player.c
 and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
 from `onUpdate`. For several contexts use
 [`createDeviceClockSync`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#device-clock-synchronization)
-to project the same beats onto each output clock. Remote hosts supply
-their own timestamp exchanges and transport.
+to project the same beats onto each output clock. For remote devices,
+[`createNetworkBeatSync`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#network-beat-synchronization)
+exchanges clock readings and beat data over WebSockets, adapts scheduling
+lead to network jitter and measures fresh offsets after reconnection.
+Use `createNetworkBeatRelay` with server sockets accepted by your host.
 
 ## Native pitch detection
 

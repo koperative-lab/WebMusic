@@ -436,8 +436,9 @@ to `observe(id, exchange)`. Use audio context seconds at all four events.
 `observe` returns false for a local reference, unknown or inactive device,
 invalid order, stale samples, excessive jitter or a round trip above 250 ms
 after subtracting reply processing. Send exchanges about once a second.
-Unequal network delays can bias the offset. The library opens no connection
-and transfers no audio. Reconnect after a remote context restarts.
+Unequal network delays can bias the offset. This clock mapper opens no
+connection. Reconnect after a remote context restarts. For managed exchanges,
+delivery and reconnection use [network beat synchronization](#network-beat-synchronization).
 
 `estimate(id)` returns a frozen `DeviceClockEstimate` with paired
 `referenceTime` and `deviceTime`, `offsetSeconds` (device minus reference),
@@ -448,6 +449,128 @@ resets the fit. Samples expire after ten seconds without updates. Both
 `estimate` and `project` can return `undefined` while synchronization is
 unavailable. `disconnect(id)` drops one device. `dispose()` releases all
 listeners and prevents new connections. The caller owns contexts and players.
+
+### Network beat synchronization
+
+Use `createNetworkBeatSync(options)` from `@webmusic/audio/analyze/headless`
+to send one live beat timeline to several devices. The leader publishes
+[tracker snapshots](#microphone-tempo). Each follower measures its own clock
+offset and projects beats onto its own output and player. The wire carries
+tempo, confidence, timing and up to 32 recent markers per grid with downbeats.
+Microphone samples, device names and local playback positions stay on the
+device. Players and audio content are local to each follower.
+
+Connect each device to a WebSocket endpoint on a server you control. Use the
+same room and distinct device IDs. Start capture from a user gesture. On a
+follower, first start a stretch player with a BeatGrid on its own running
+context. Pass each projected snapshot to
+[`syncToBeat`](/audio/headless/play/audio-clip-player/#following-live-beats).
+
+```ts
+import {createMicrophoneTempoTracker, createNetworkBeatSync} from '@webmusic/audio/analyze/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export async function sendBeats(endpoint: string, context: AudioContext) {
+  const link = createNetworkBeatSync({
+    role: 'leader', room: 'rehearsal', deviceId: 'stage', context, endpoint,
+  });
+  const input = createMicrophoneTempoTracker({
+    context, outputLatencySeconds: 0,
+    onUpdate(frame) { link.publish(frame); },
+    onError(error) { link.dispose(); console.error(error); },
+  });
+  try {
+    await input.start();
+    link.start();
+  } catch (error) {
+    input.stop();
+    link.dispose();
+    throw error;
+  }
+  return () => { input.stop(); link.dispose(); };
+}
+
+export function receiveBeats(endpoint: string, id: string, context: AudioContext, player: AudioClipPlayer) {
+  const link = createNetworkBeatSync({
+    role: 'follower', room: 'rehearsal', leaderId: 'stage', deviceId: id,
+    context, endpoint, playbackClock: () => player.clock,
+    onUpdate(frame) { player.syncToBeat(frame); },
+    onError(error) { console.error(error); },
+  });
+  link.start();
+  return () => link.dispose();
+}
+```
+
+| `NetworkBeatOptions` | Contract |
+| --- | --- |
+| `role`, `room`, `deviceId` | One `'leader'` per room and any number of `'follower'` devices. Identifiers are nonempty, trimmed strings up to 96 characters. |
+| `leaderId`, `onUpdate(frame)` | Required for followers. A follower listens only to that leader. Updates keep input time and replace `timing` with the receiver's clock projection. |
+| `endpoint` | `BeatConnectionTarget` accepts an absolute `ws://` or `wss://` URL without credentials or fragments, or a synchronous factory returning a fresh owned `BeatSocket` on each attempt. |
+| `context` | Borrowed audio clock. The caller starts it. Suspension or an output switch invalidates the fit. Closing it disposes the link. |
+| `playbackClock`, `outputLatencySeconds`, `lookaheadSeconds` | Follower settings from [device clocks](#device-clock-synchronization). The minimum scheduling lead defaults to 20 ms. |
+| `onStateChange(state)`, `onError(error)` | Optional state and error notifications. Connection failures retry automatically. Invalid configuration throws at construction. |
+
+`NetworkBeatSync.start()` opens the connection once. `state` starts at `'idle'`.
+After `'connecting'`, a leader with a running clock becomes `'ready'`. A
+follower stays `'syncing'` until two fresh clock exchanges are accepted.
+`'ready'` describes clock availability. Check `frame.status` separately for
+musical lock. `publish(frame)` returns true when the leader sends a snapshot.
+It skips disconnected or congested links and limits unchanged states to
+one frame per 50 ms. No audio or beat backlog accumulates on reconnect.
+
+The leader probes every 600 ms. Each exchange uses four audio-clock
+timestamps and a fresh reply identifier. The [clock fit](#device-clock-synchronization)
+rejects large delay spikes and round trips above 250 ms. `stats` returns
+`NetworkBeatStats` with `reconnects` and `lookaheadSeconds`. A follower also
+reports its `estimate`, smoothed `roundTripSeconds` and `jitterSeconds` from
+variation in packet spacing. It reserves half the round trip plus twice the
+jitter, capped at 150 ms above the configured lead. This changes the choice
+of future beat without shifting grid phase. If a deadline is too close, the
+receiver can advance up to two pulses within the three-interval prediction
+window. It omits unsafe deadlines. Persistent path asymmetry can bias the fit.
+
+Invalid, duplicate, reordered or expired frames are ignored. A second
+without a fresh frame after delivery withdraws timing with a `'lost'` update.
+Disconnecting immediately withdraws timing and clears the fit. After three
+seconds without accepted exchanges a follower reopens its connection. The
+leader checks for missing probe echoes when supported by the relay. During
+`'reconnecting'` retry delays grow from 250 ms to 8 seconds. Opening times
+out after five seconds. After reconnecting the follower waits for fresh
+measurements and ignores packets from the previous connection.
+`dispose()` permanently moves to `'disposed'`, cancels timers, detaches
+listeners and closes the owned socket. It leaves contexts, trackers and
+players under caller control.
+
+#### Hosting a beat relay
+
+On the server, use one `createNetworkBeatRelay({room, leaderId})` per room.
+The host accepts and authenticates connections and assigns the authorized
+device IDs. Pass only open sockets to `NetworkBeatRelay.attach`. A
+`BeatSocket` has numeric `readyState`, optional `bufferedAmount`, `send(text)`,
+`close()` and WebSocket-style event listeners for open, message, close and
+error. Messages are text frames up to 16 KiB.
+
+```ts
+import {createNetworkBeatRelay, type BeatSocket} from '@webmusic/audio/analyze/headless';
+
+const relay = createNetworkBeatRelay({room: 'rehearsal', leaderId: 'stage'});
+
+export function attachAcceptedDevice(deviceId: string, socket: BeatSocket) {
+  return relay.attach(deviceId, socket);
+}
+
+export function closeRoom() {
+  relay.dispose();
+}
+```
+
+The relay routes leader frames to followers, echoes probes to the leader
+and directs each reply to its recipient. A replacement connection for an
+ID detaches the old binding. Call the returned function to detach one
+connection or `dispose()` to detach them all. The host closes server sockets,
+owns the WebSocket upgrade and controls room access. No hosted service
+is provisioned by the package.
 
 ## Time, ownership and contract source
 
