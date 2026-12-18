@@ -1737,15 +1737,17 @@ declare const sampleRate: number; // an AudioWorkletGlobalScope global
 
 ### Spectral frames
 
-`createSpectralFrame({size, hop = size / 4})` does overlap-add spectral
-processing for one channel (DEC-077). `process(input, output, onFrame)` takes
-blocks of any length; every `hop` samples a Hann-windowed frame is transformed
-and handed to `onFrame(real, imag)` to change in place, then inverted, windowed
-again and added to the output, scaled so an unchanged frame passes unchanged.
-The output lags the input by `latency` (= `size`) samples; `reset()` clears it.
-`hop` must divide `size` and be at most half of it. `createFFT(size)` (a power
-of two; `forward` and `inverse` in place, `inverse` scaled by 1/N) and
-`hannWindow(size)` are the parts it uses. Everything is allocated on creation.
+`createSpectralFrame({size, hop})` does overlap-add spectral processing for one
+channel (DEC-077). `hop` defaults to a quarter window with a minimum of one
+sample. It must divide `size` and be at most half of it.
+`process(input, output, onFrame)` takes blocks of any length. Every `hop`
+samples it transforms a Hann-windowed frame and calls `onFrame(real, imag)`
+for in-place edits. After the inverse transform it applies a synthesis window
+normalized at every offset within the hop. An unmodified signal retains its
+gain even at 50% overlap. Output latency is `size` samples. `reset()` clears
+the buffers. The driver prepares its buffers, `hannWindow(size)` and
+`createFFT(size)` on creation. FFT sizes are powers of two from 2 to 65536.
+Both transforms run in place and the inverse scales by 1/N.
 
 ```ts
 import {createSpectralFrame, defineProcessor} from '@webmusic/kernel/processor-worklet';

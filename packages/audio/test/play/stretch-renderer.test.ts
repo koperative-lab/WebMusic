@@ -120,6 +120,47 @@ describe('live stretch renderer', () => {
     expect(output[0].subarray(sr / 2).some(x => x > .8)).toBe(true);
   });
 
+  it.each([[.75, 0], [1.2, 0], [.25, -6], [1, -12]])(
+    'keeps the last overlap inside the clip at %f× and %f semitones',
+    (rate, pitchSemitones) => {
+      const sr = 24000;
+      // The last sample is near a peak. Losing either half of the overlap
+      // before the transport stops produces a click, even at zero shift.
+      const pcm = source(sr, Float32Array.from({length: sr}, (_, i) => Math.cos(2 * Math.PI * 221 * i / sr)));
+      pcm.samples[1].fill(.25);
+      const renderer = new StretchRenderer(pcm, sr);
+      const anchor = {time: 0, position: 0, rate, playing: true, loop: null};
+      renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
+      const output = pcm.samples.map(() => new Float32Array(sr / rate));
+      render(renderer, output, 0, output[0].length, [128, 37]);
+      expect(largestStep(output[0].subarray(-sr * .08))).toBeLessThan(.08);
+      expect(output[1].every(x => x === .25)).toBe(true);
+    },
+  );
+
+  it('plays the original samples through a partial final grain at native speed', () => {
+    const sr = 24000;
+    const pcm = source(sr, Float32Array.from({length: 4013}, (_, i) => i / sr));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(channel => new Float32Array(channel.length));
+    render(renderer, output, 0, output[0].length, [128]);
+    expect(output[0]).toEqual(pcm.samples[0]);
+  });
+
+  it('keeps the first grain audible after seeking less than one hop from the end', () => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(sr).fill(.25));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 1 - 200 / sr, rate: .5, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(400));
+    render(renderer, output, 0, 400, [128]);
+    expect(output[0].every(x => x === .25)).toBe(true);
+    expect(renderer.render([new Float32Array(1), new Float32Array(1)], 400)).toBe(1);
+  });
+
   it('fits the shifted grain to a short clip without falling silent before its end', () => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(1234).fill(.25));
@@ -186,6 +227,28 @@ describe('live stretch renderer', () => {
     expect(Math.sqrt(right.reduce((sum, x) => sum + x * x, 0) / right.length)).toBeLessThan(.01);
   });
 
+  it.each([[96000, 24000], [192000, 8000]])(
+    'rejects aliases when transposing two octaves from %i Hz to %i Hz',
+    (inputRate, outputRate) => {
+      const tone = (hz: number) => Float32Array.from({length: inputRate / 4}, (_, i) =>
+        Math.sin(2 * Math.PI * hz * i / inputRate));
+      // After transposition these reach 45% and 115% of output Nyquist.
+      const pcm = source(inputRate, tone(.45 * outputRate / 8));
+      pcm.samples[1] = tone(1.15 * outputRate / 8);
+      const renderer = new StretchRenderer(pcm, outputRate);
+      const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
+      renderer.update({anchor, pitchSemitones: 24, preservesPitch: true, revision: 1, reset: true});
+      const output = pcm.samples.map(() => new Float32Array(outputRate / 4));
+      render(renderer, output, 0, output[0].length, [128]);
+      const [pass, stop] = output.map(channel => {
+        const mid = channel.subarray(outputRate / 20, -outputRate / 20);
+        return Math.sqrt(mid.reduce((sum, x) => sum + x * x, 0) / mid.length);
+      });
+      expect(stop).toBeLessThan(.005);
+      expect(pass).toBeGreaterThan(.6);
+    },
+  );
+
   it('retunes a held note between grain boundaries without restarting its waveform', () => {
     const sr = 48000;
     const pcm = source(sr, Float32Array.from({length: 2 * sr}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr)));
@@ -219,17 +282,18 @@ describe('live stretch renderer', () => {
     expect(largestStep(tail)).toBeLessThan(.18);
   });
 
-  it('keeps a clean loop seam continuous after a fractional downward shift', () => {
+  it.each([[1, -3.5], [.75, 0], [1.5, 0]])(
+    'keeps a clean loop continuous at %f× and %f semitones', (rate, pitchSemitones) => {
     const sr = 48000;
     // The half-second loop contains exactly 110 cycles before shifting.
     const pcm = source(sr, Float32Array.from({length: sr / 2}, (_, i) => Math.sin(2 * Math.PI * 220 * i / sr)));
     const renderer = new StretchRenderer(pcm, sr);
-    const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: {start: 0, end: .5}};
-    renderer.update({anchor, pitchSemitones: -3.5, preservesPitch: true, revision: 1, reset: true});
-    const output = pcm.samples.map(() => new Float32Array(sr));
-    render(renderer, output, 0, sr, [128]);
+    const anchor = {time: 0, position: 0, rate, playing: true, loop: {start: 0, end: .5}};
+    renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(sr / rate));
+    render(renderer, output, 0, output[0].length, [128]);
     const [left] = output;
-    expect(Math.abs(pitch(left, sr, .55, .95) - 220 * 2 ** (-3.5 / 12))).toBeLessThan(.4);
+    expect(Math.abs(pitch(left, sr, .55 / rate, .95 / rate) - 220 * 2 ** (pitchSemitones / 12))).toBeLessThan(.4);
     expect(largestStep(left)).toBeLessThan(.06);
   });
 

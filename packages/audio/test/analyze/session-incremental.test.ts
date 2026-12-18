@@ -52,6 +52,42 @@ function expectSingleDetectionPass(onsets: readonly number[]): void {
 }
 
 describe('incremental analysis session', () => {
+  it('retains attacks added only to the right channel and the original analysis hop', async () => {
+    const left = new Float32Array(SR);
+    const edited = createAudioClip({sampleRate: SR, channelData: [left, clicksAt(SR, [12345])]});
+    const options = {tasks: ['onsets'] as const, onsets: {fftSize: 1024, hopSize: 191}};
+    const session = createAudioAnalysisSession(createAudioClip({sampleRate: SR, channelData: [left, left]}), options);
+    expect((await session.analyze()).onsets).toEqual([]);
+    const updated = await session.update(edited);
+    expect(updated.onsets).toHaveLength(1);
+    expect(updated.onsets).toEqual((await createAudioAnalysisSession(edited, options).analyze()).onsets);
+  });
+
+  it('reapplies the global transient threshold when a louder attack changes outside the local window', async () => {
+    const soft = clicksAt(SR, [35000]).map(sample => sample * .01);
+    const loud = clicksAt(SR, [7000]);
+    const session = createAudioAnalysisSession(clipFrom(soft), {tasks: ['onsets']});
+    const original = (await session.analyze()).onsets!;
+    expect(original).toHaveLength(1);
+    const changed = await session.update(clipFrom(loud.map((sample, i) => sample + soft[i])));
+    expect(changed.onsets).toHaveLength(1);
+    expect(changed.onsets![0]).toBeCloseTo(7000 / SR, 1);
+    expect((await session.update(clipFrom(soft))).onsets).toEqual(original);
+  });
+
+  it.each([512, 191, -191])('matches fresh analysis after shifting a suffix by %i samples', async delta => {
+    const source = clicksAt(SR, [3500, 19000, 35000]);
+    const edit = new Float32Array(source.length + delta);
+    edit.set(source.subarray(0, 8000));
+    edit.set(source.subarray(8000), 8000 + delta);
+    const options = {tasks: ['onsets'] as const};
+    const session = createAudioAnalysisSession(clipFrom(source), options);
+    await session.analyze();
+    const expected = await createAudioAnalysisSession(clipFrom(edit), options).analyze();
+    expect(expected.onsets).toHaveLength(3);
+    expect((await session.update(clipFrom(edit))).onsets).toEqual(expected.onsets);
+  });
+
   it('keeps the requested pulse range when an edit triggers a fresh detection', async () => {
     // Read this 120 BPM click train in half time, including after a gain change.
     const source = clicksAt(6 * SR, Array.from({length: 12}, (_, i) => i * SR / 2));

@@ -88,7 +88,7 @@ following or seeking is needed.
 | Sample-identical input | Reuses the cached result. Sample comparison itself can scan the channels. |
 | Changed sample rate or channel count | Runs full analysis: cached time/frequency axes and peaks layout cannot be reused. |
 | `peaks` | Every result includes current peaks, even when only `features` was requested. Length-preserving edits can reuse unchanged base blocks. Rebuilds preserve the configured peak size and minimum peaks per level. |
-| `onsets` | Reuses unaffected ranges and recomputes around the edit window. |
+| `onsets` | Reuses measurements where both adjacent windows still align with unchanged samples. Recomputes thresholds and minimum spacing across the whole clip. |
 | `spectrogram`, `pitch`, `features` | Recomputed in full when requested. |
 | `loudness`, `tempo`, `key` | Whole-signal recomputation; current result always includes loudness. |
 | No cache / unavailable samples | Falls back to full analysis. |
@@ -132,7 +132,7 @@ fields into public API.
 | `hopSize` | option | `fftSize / 4` | STFT hop in samples. |
 | `peaks` | option | algorithm default | ComputePeaksOptions, including baseSamplesPerPeak. |
 | `tempo` | option | algorithm default | [TempoOptions](/audio/api/analyze/#tempo) for initial analysis and each whole-signal recomputation after edits. |
-| `onsets` | option | algorithm default | OnsetOptions for full analysis; incremental onset recomputation uses its own window configuration. |
+| `onsets` | option | algorithm default | [OnsetOptions](/audio/api/analyze/#onsets) override the session window and hop. Initial analysis and edits use the same settings and mono mix of all channels. |
 | `pitch` | option | algorithm default | [PitchOptions](/audio/api/analyze/#pitch) applied to the first channel on initial analysis and each recomputation after edits. |
 | `features` | option | algorithm default | [ExtractFeaturesOptions](/audio/api/analyze/#frame-features) plus optional `names`. Full analysis and edits use the first channel and restart spectral flux at zero. |
 

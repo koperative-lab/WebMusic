@@ -87,11 +87,21 @@ describe('spectral kit', () => {
     expect(hannWindow(4)).toEqual(Float32Array.from([0, 0.5, 1, 0.5]));
   });
 
-  it('overlap-adds an untouched spectrum back into the input, delayed by its latency', () => {
-    const frame = createSpectralFrame({size: 64, hop: 16});
+  it('uses a one-sample hop for the smallest FFT', () => {
+    const frame = createSpectralFrame({size: 2});
+    const out = new Float32Array(4);
+    frame.process(Float32Array.of(.25, -.5, 0, 0), out, () => {});
+    expect([...out]).toEqual([0, 0, .25, -.5]);
+  });
+
+  it.each([8, 16, 32])('reconstructs an untouched spectrum from the first sample at hop %i', hop => {
+    const frame = createSpectralFrame({size: 64, hop});
     const input = Float32Array.from({length: 1024}, (_, n) => Math.sin(n * 0.37) + 0.3 * Math.sin(n * 1.9));
     const output = new Float32Array(1024);
     for (let start = 0; start < 1024; start += 50) frame.process(input.subarray(start, start + 50), output.subarray(start, start + 50), () => {});
-    for (let n = 3 * 64; n < 1024; n++) expect(output[n]).toBeCloseTo(input[n - frame.latency]!, 3);
+    for (let n = 0; n < output.length; n++) expect(output[n]).toBeCloseTo(input[n - frame.latency] ?? 0, 5);
+    frame.reset();
+    frame.process(new Float32Array(1024), output, () => {});
+    expect(output.every(sample => sample === 0)).toBe(true);
   });
 });

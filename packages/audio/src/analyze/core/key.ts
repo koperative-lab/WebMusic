@@ -11,7 +11,7 @@
 // no cross-dependency on the symbolic analyzer.
 // ============================================================================
 
-import {computeSpectrogram} from './spectrogram';
+import {spectrumReader} from './spectrogram';
 import type {AudioKeyResult} from './types';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -56,14 +56,13 @@ export function computeChromagram(
   const minFreq = options.minFreq ?? 55;
   const maxFreq = Math.min(options.maxFreq ?? 5000, sampleRate / 2);
 
-  const mono = monoMix(channels);
-  const spec = computeSpectrogram(mono, sampleRate, {fftSize, hopSize});
-  const {magnitudes, frequencies, binsPerFrame, times} = spec;
+  const read = spectrumReader(channels, fftSize);
+  const binsPerFrame = fftSize / 2 + 1;
 
   // Precompute pitch class per bin (or -1 if out of [minFreq, maxFreq]).
   const binPitchClass = new Int8Array(binsPerFrame);
   for (let b = 0; b < binsPerFrame; b++) {
-    const f = frequencies[b];
+    const f = Math.fround(b * sampleRate / fftSize);
     if (f < minFreq || f > maxFreq || f <= 0) {
       binPitchClass[b] = -1;
     } else {
@@ -76,11 +75,12 @@ export function computeChromagram(
   }
 
   const chroma = new Float64Array(12);
-  for (let frame = 0; frame < times.length; frame++) {
-    const base = frame * binsPerFrame;
+  const last = Math.max(0, channels[0].length - fftSize);
+  for (let start = 0; start <= last; start += hopSize) {
+    const magnitudes = read(start);
     for (let b = 0; b < binsPerFrame; b++) {
       const pc = binPitchClass[b];
-      if (pc >= 0) chroma[pc] += magnitudes[base + b];
+      if (pc >= 0) chroma[pc] += magnitudes[b];
     }
   }
   return chroma;
@@ -109,19 +109,6 @@ export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKe
     confidence: best.score <= 0 ? 0 : Math.max(0, Math.min(1, spread)),
     scores,
   };
-}
-
-function monoMix(channels: Float32Array[]): Float32Array {
-  if (channels.length === 1) return channels[0];
-  const length = channels[0].length;
-  const out = new Float32Array(length);
-  for (let c = 0; c < channels.length; c++) {
-    const ch = channels[c];
-    for (let i = 0; i < length; i++) out[i] += ch[i];
-  }
-  const inv = 1 / channels.length;
-  for (let i = 0; i < length; i++) out[i] *= inv;
-  return out;
 }
 
 function rotate(values: number[], tonic: number): number[] {

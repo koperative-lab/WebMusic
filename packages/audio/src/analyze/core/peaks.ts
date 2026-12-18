@@ -75,7 +75,7 @@ function buildBaseLevel(channels: Float32Array[], samplesPerPeak: number): Peaks
  * quantized Int8 data keeps coarse levels exactly consistent with the finer
  * level they summarize (no re-quantization drift).
  */
-function reduceLevel(level: PeaksLevel, numChannels: number): PeaksLevel {
+export function reduceLevel(level: PeaksLevel, numChannels: number): PeaksLevel {
   const inPeaks = Math.floor(level.data.length / (numChannels * 2));
   const outPeaks = Math.ceil(inPeaks / 2);
   const data = new Int8Array(outPeaks * numChannels * 2);

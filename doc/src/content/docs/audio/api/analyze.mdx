@@ -82,7 +82,15 @@ The returned [`AudioPeaks`](/audio/api/) carries `sampleRate`, `channels`, `base
 
 ## Loudness
 
-`measureLoudness` returns RMS, a peak dBFS field named `truePeakDb`, and integrated loudness in LUFS. The current `truePeakDb` implementation uses the largest decoded sample, without oversampling, so it does **not** establish inter-sample true peak. Integrated loudness follows ITU-R BS.1770 / EBU R128: per-channel K-weighting (a two-stage IIR re-derived for the clip's sample rate), then mean-square gating over 400 ms blocks (100 ms hop) with an absolute gate at −70 LUFS and a relative gate 10 LU below the ungated mean.
+`measureLoudness` takes equal-length decoded channels and a finite, positive
+sample rate in Hz. Unequal lengths or an invalid rate throw a `RangeError`.
+It applies two K-weighting filters per channel in bounded blocks, preserving
+filter state between blocks. Integrated loudness uses 400 ms windows at
+100 ms intervals. The relative gate lies 10 LU below the mean power of the
+windows above −70 LUFS. Both gates apply to the final average.
+Use mono or stereo for predictable channel weighting. For wider inputs
+the first three channels have weight 1 and the rest 1.41, with no layout
+metadata or automatic LFE exclusion.
 
 ```ts
 import {measureLoudness} from '@webmusic/audio/analyze';
@@ -95,7 +103,7 @@ const {rms, truePeakDb, integratedLufs, momentary} = measureLoudness(channels, c
 | `rms` | Linear root-mean-square amplitude over the whole clip, in `[0, 1]`. |
 | `truePeakDb` | Largest decoded sample in dBFS (`0` dB = full scale; `-Infinity` for digital silence). The field name does not imply inter-sample true-peak measurement. |
 | `integratedLufs` | Integrated loudness in LUFS (`-Infinity` for digital silence). |
-| `momentary` | `Float32Array` momentary-loudness curve, one gated 400 ms value per 100 ms hop. |
+| `momentary` | `Float32Array` of ungated 400 ms readings at 100 ms intervals. Short clips use one reading over the available samples. |
 
 ## Spectrogram
 
@@ -264,23 +272,11 @@ from the same Headless entry. Its [timing projection](/audio/headless/analyze/re
 compensates for capture and output latency and maps rolling beats onto a
 borrowed playback clock. Optional [latency calibration](/audio/headless/analyze/realtime-analyzer/#latency-calibration)
 measures the round trip. The tracker can remeasure after device changes
-and save results per audio route. Use
-[`createDeviceClockSync`](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
-from the Headless entry to project beats onto multiple output clocks.
+and save results per audio route.
 Both entries export `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`,
 `MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`,
-`TempoTimingOptions`, `CalibrationSource`, `CalibrationStorage`,
-`CalibrationPersistenceOptions`, `DeviceClockSync`, `DeviceClockOptions`,
-`DeviceClockExchange` and `DeviceClockEstimate`.
-
-For multiple devices over WebSockets use the Headless entry's
-[`createNetworkBeatSync`](/audio/headless/analyze/realtime-analyzer/#network-beat-synchronization)
-and [`createNetworkBeatRelay`](/audio/headless/analyze/realtime-analyzer/#hosting-a-beat-relay).
-Both entries export `NetworkBeatSync`, `NetworkBeatOptions`, `NetworkBeatState`,
-`NetworkBeatStats`, `NetworkBeatRelay`, `NetworkBeatRelayOptions`,
-`BeatConnectionTarget`, `BeatSocket` and `BeatConsensusOptions`. Use
-[quorum clock election](/audio/headless/analyze/realtime-analyzer/#quorum-clock-election)
-to require a majority of relays before a device can publish beats.
+`TempoTimingOptions`, `CalibrationSource`, `CalibrationStorage` and
+`CalibrationPersistenceOptions`.
 
 ## Pitch
 
@@ -517,7 +513,7 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | API | Kind | Use it for |
 | --- | --- | --- |
 | `computePeaks(channels, sampleRate, opts?)` | Peaks | Build a multi-resolution min/max peaks pyramid for waveform rendering. |
-| `measureLoudness(channels, sampleRate)` | Loudness | RMS, true-peak (dBFS), integrated LUFS, and the momentary curve. |
+| `measureLoudness(channels, sampleRate)` | Loudness | RMS, sample peak (dBFS), integrated LUFS and the momentary curve. |
 | `computeSpectrogram(channel, sampleRate, opts?)` | Spectrogram | STFT magnitude spectrogram (optionally mel-projected). |
 | `createFftJsBackend(size)` | Spectrogram | Construct the default Kernel-backed `FFTBackend`. |
 | `detectOnsets(channel, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds. |

@@ -1,16 +1,15 @@
 // ============================================================================
 // detectOnsets — spectral-flux onset detection with an adaptive threshold.
 //
-//   1. STFT (reuses computeSpectrogram).
+//   1. STFT (shared with computeSpectrogram).
 //   2. Spectral flux: per frame, sum of positive bin-to-bin magnitude
 //      increases (half-wave rectified), giving an onset-detection function.
 //   3. Adaptive threshold: a local mean over a sliding window plus a delta;
 //      peaks of the flux above the threshold and locally maximal are onsets.
 //
-// ~80 lines, no dependencies beyond the shared STFT.
 // ============================================================================
 
-import {computeSpectrogram} from './spectrogram';
+import {spectrumReader} from './spectrogram';
 
 export interface OnsetOptions {
   fftSize?: number;
@@ -89,35 +88,76 @@ export function detectOnsets(
   sampleRate: number,
   options: OnsetOptions = {},
 ): number[] {
+  return pickOnsets(measureOnsets([channel], options), sampleRate, options);
+}
+
+export interface OnsetFrames {
+  fftSize: number;
+  hopSize: number;
+  length: number;
+  flux: Float32Array;
+  levels: Float64Array;
+}
+
+/** Each flux value depends on two adjacent windows. Keep their summaries
+ * across edits only where both still land on the same sample grid. */
+export function measureOnsets(
+  channels: Float32Array[],
+  options: OnsetOptions,
+  reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
+): OnsetFrames {
   const fftSize = Math.max(2, Math.floor(options.fftSize ?? 1024));
   const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 2));
+  const length = channels[0].length;
+  const frames = Math.max(1, 1 + Math.floor((length - fftSize) / hopSize));
+  const flux = new Float32Array(frames);
+  const levels = new Float64Array(frames);
+  let first = 1, end = frames;
+  if (reuse && reuse.previous.fftSize === fftSize && reuse.previous.hopSize === hopSize) {
+    const {previous, prefix, suffix} = reuse;
+    first = Math.max(1, 1 + Math.floor((prefix - fftSize) / hopSize));
+    flux.set(previous.flux.subarray(0, first));
+    levels.set(previous.levels.subarray(0, first));
+    const shift = (length - previous.length) / hopSize;
+    if (Number.isInteger(shift) && suffix >= fftSize + hopSize) {
+      end = 1 + Math.ceil((length - suffix) / hopSize);
+      flux.set(previous.flux.subarray(end - shift), end);
+      levels.set(previous.levels.subarray(end - shift), end);
+    }
+  }
+
+  const read = spectrumReader(channels, fftSize);
+  if (first < end) {
+    const previous = read((first - 1) * hopSize).slice();
+    for (let f = first; f < end; f++) {
+      const spectrum = read(f * hopSize);
+      let sum = 0, level = 0;
+      for (let b = 0; b < spectrum.length; b++) {
+        level += spectrum[b];
+        sum += Math.max(0, spectrum[b] - previous[b]);
+      }
+      previous.set(spectrum);
+      flux[f] = sum;
+      levels[f] = level;
+    }
+  }
+  return {fftSize, hopSize, length, flux, levels};
+}
+
+/** Whole-clip floors and minimum spacing can affect peaks outside the edit. */
+export function pickOnsets(
+  {fftSize, hopSize, flux, levels}: OnsetFrames, sampleRate: number, options: OnsetOptions,
+): number[] {
   const windowFrames = Math.max(1, Math.floor(options.windowFrames ?? 6));
   const thresholdFactor = options.thresholdFactor ?? 1.5;
   const minInterval = options.minIntervalSeconds ?? 0.03;
 
-  const spec = computeSpectrogram(channel, sampleRate, {fftSize, hopSize});
-  const {times, magnitudes, binsPerFrame} = spec;
-  const frames = times.length;
-  if (frames < 2) return [];
-
-  // --- Spectral flux (half-wave rectified) + per-frame spectral magnitude ---
-  const flux = new Float32Array(frames);
+  const frames = flux.length;
   let fluxMax = 0;
   let totalMagnitude = 0;
   for (let f = 1; f < frames; f++) {
-    let sum = 0;
-    let frameMag = 0;
-    const cur = f * binsPerFrame;
-    const prev = (f - 1) * binsPerFrame;
-    for (let b = 0; b < binsPerFrame; b++) {
-      const m = magnitudes[cur + b];
-      frameMag += m;
-      const diff = m - magnitudes[prev + b];
-      if (diff > 0) sum += diff;
-    }
-    flux[f] = sum;
-    totalMagnitude += frameMag;
-    if (sum > fluxMax) fluxMax = sum;
+    totalMagnitude += levels[f];
+    if (flux[f] > fluxMax) fluxMax = flux[f];
   }
   if (fluxMax <= 0) return [];
 
@@ -150,9 +190,10 @@ export function detectOnsets(
       flux[f] > threshold &&
       flux[f] >= flux[f - 1] &&
       (f + 1 >= frames || flux[f] >= flux[f + 1]);
-    if (isPeak && times[f] - lastOnsetTime >= minInterval) {
-      onsets.push(times[f]);
-      lastOnsetTime = times[f];
+    const time = Math.fround((f * hopSize + fftSize / 2) / sampleRate);
+    if (isPeak && time - lastOnsetTime >= minInterval) {
+      onsets.push(time);
+      lastOnsetTime = time;
     }
   }
   return onsets;

@@ -133,29 +133,7 @@ snapshot's `timing` maps beats onto the AudioContext clock, compensates for
 capture and output delay and skips late deadlines. To follow the input with
 a playing stretch clip, share its context, supply `playbackClock: () => player.clock`
 and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
-from `onUpdate`. For several contexts use
-[`createDeviceClockSync`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#device-clock-synchronization)
-to project the same beats onto each output clock. For remote devices,
-[`createNetworkBeatSync`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#network-beat-synchronization)
-exchanges clock readings and beat data over WebSockets, adapts scheduling
-lead to network jitter and measures fresh offsets after reconnection.
-Use `createNetworkBeatRelay` with server sockets accepted by your host.
-For [automatic leader election](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#automatic-leader-election),
-configure one relay with `election: true` and all devices with `role: 'auto'`.
-Keep each candidate's local tracker running and set `canLead: false` for
-listeners. During a change of reference the local transport can continue
-predicting beats for up to four seconds while the new clocks synchronize.
-For [relay redundancy](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#redundant-beat-relays),
-pass the same ordered `endpoint: [primary, standby]` list to each device.
-Each path measures clock offset and jitter independently. A ready standby
-can take over while the primary reconnects. After a partition the preferred
-relay resumes once its clock and report stream are stable. Call `publish`
-for every local report, including while the device leads only a standby room.
-For [one clock across a partition](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#quorum-clock-election),
-set `consensus: {id, voters, store}` on each election relay. Connect each
-pair with `attachRelay` and give automatic devices `consensus: voters` in
-endpoint order. The host supplies authenticated sockets and durable term
-storage per voter. Without a majority, publication stops as leases expire.
+from `onUpdate`.
 
 ## Native pitch detection
 

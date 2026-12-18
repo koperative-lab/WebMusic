@@ -78,9 +78,50 @@ export function resamplePitch(input: readonly Float32Array[], frames: number, ra
 
 let sharedWindow: Float32Array | undefined;
 
-/** Shorter bounded kernel for the audio thread. Allocate only at preparation. */
+// A 192 kHz source at +24 semitones into an 8 kHz context consumes 96
+// source frames per output frame. Truncating the window at a fixed 48
+// frames would leave less than one sinc lobe and leak audible aliases.
+const maxStep = 96;
+
+class TapSet {
+  readonly weights: Float32Array;
+  phase = -1;
+  cutoff = 0;
+  first = 0;
+  count = 0;
+  norm = 0;
+
+  constructor(radius: number) {
+    this.weights = new Float32Array(2 * radius);
+  }
+
+  prepare(table: Float32Array, phase: number, cutoff: number) {
+    this.phase = phase;
+    this.cutoff = cutoff;
+    const radius = Math.min(this.weights.length / 2, 10 / cutoff);
+    this.first = Math.floor(phase - radius) + 1;
+    this.count = Math.ceil(phase + radius) - this.first;
+    let sum = 0;
+    for (let j = 0; j < this.count; j++) {
+      this.weights[j] = tap(table, Math.abs(this.first + j - phase) * cutoff * resolution);
+      sum += this.weights[j];
+    }
+    this.norm = sum;
+  }
+}
+
+/** Cache both overlapping grains' filter phases across channels and
+ * integer-rate reads. Allocate only at preparation on the audio thread. */
 export class PitchSampler {
   private readonly table = sharedWindow ??= kernel(10);
+  private current: TapSet;
+  private previous: TapSet;
+
+  constructor(peakStep = maxStep) {
+    const radius = Math.ceil(10 / Math.min(1, .84 / Math.min(maxStep, peakStep)));
+    this.current = new TapSet(radius);
+    this.previous = new TapSet(radius);
+  }
 
   read(data: Float32Array, position: number, step: number, start: number, end: number, loopStart = -1): number {
     const span = end - loopStart;
@@ -88,14 +129,23 @@ export class PitchSampler {
       if (loopStart < 0) return 0;
       position = loopStart + (position - end) % span;
     }
-    // A larger source step lowers the Nyquist limit in the input. Bound
-    // work even for unusual combinations of source and context rates.
+    const centre = Math.floor(position), phase = position - centre;
     const cutoff = Math.min(1, .84 / step);
-    const radius = Math.min(48, 10 / cutoff);
-    const first = Math.floor(position - radius) + 1, last = Math.ceil(position + radius);
-    let value = 0, norm = 0;
-    for (let j = first; j < last; j++) {
-      let index = j;
+    if (phase !== this.current.phase || cutoff !== this.current.cutoff) {
+      const old = this.current;
+      this.current = this.previous;
+      this.previous = old;
+      if (phase !== this.current.phase || cutoff !== this.current.cutoff) this.current.prepare(this.table, phase, cutoff);
+    }
+    const {count, weights, norm} = this.current;
+    const first = centre + this.current.first;
+    let value = 0;
+    if (first >= start && first + count <= end) {
+      for (let j = 0; j < count; j++) value += data[first + j] * weights[j];
+      return value / norm;
+    }
+    for (let j = 0; j < count; j++) {
+      let index = first + j;
       if (index < start || index >= end) {
         if (loopStart >= 0 && (index >= end || start === loopStart)) {
           index = loopStart + ((index - loopStart) % span + span) % span;
@@ -103,9 +153,7 @@ export class PitchSampler {
           index = Math.min(end - 1, Math.max(start, index));
         }
       }
-      const weight = tap(this.table, Math.abs(j - position) * cutoff * resolution);
-      value += data[index] * weight;
-      norm += weight;
+      value += data[index] * weights[j];
     }
     return value / norm;
   }

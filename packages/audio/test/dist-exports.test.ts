@@ -14,6 +14,14 @@ const load = (name: string, extension: string) => extension === 'js'
   : Promise.resolve(requireBuilt(fileURLToPath(new URL(`../dist/${name}.cjs`, import.meta.url))));
 
 describe.skipIf(!hasDist)('@webmusic/audio built dist', () => {
+  it.each(['js', 'cjs'])('Analyze Headless exposes only local music analysis factories (%s)', async (extension) => {
+    const entry = await load('analyze/headless/index', extension);
+    expect(Object.keys(entry).sort()).toEqual([
+      'createAudioAnalysisSession', 'createMicrophoneTempoTracker', 'createRealtimeAnalyzer',
+      'createTempoTracker', 'createTransientDetector',
+    ]);
+  });
+
   it.each(['js', 'cjs'])('View editing and Play export entries share Core classes and keep failure codes (%s)', async (extension) => {
     const root = await load('index', extension);
     const view = await load('view/index', extension);

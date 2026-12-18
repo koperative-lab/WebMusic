@@ -4,7 +4,7 @@ import {FormantFilter, formantRatio} from './formants';
 import {pitchRatio, PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '4'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '5'};
 
 export interface StretchSource {
   sampleRate: number;
@@ -32,7 +32,7 @@ type Command = StretchSource | StretchControl | 'dispose';
 export class StretchRenderer {
   private readonly grid?: BeatGrid;
   private readonly step: number;
-  private readonly sampler = new PitchSampler();
+  private readonly sampler: PitchSampler;
   private readonly matchChannels: Float32Array[];
   private readonly matchOffsets: Uint32Array;
   private readonly formants: FormantFilter;
@@ -60,6 +60,9 @@ export class StretchRenderer {
     this.formants = new FormantFilter(source.samples, source.sampleRate, rate);
     this.length = this.end = source.samples[0].length;
     this.increment = this.targetStep = this.step = source.sampleRate / rate;
+    // Pitch and speed each top out at 4×. Only irregular grid intervals
+    // can drive direct reads faster and need the full filter capacity.
+    this.sampler = new PitchSampler(this.grid ? undefined : 4 * this.step);
     // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
     this.hop = Math.max(16, Math.min(2048, Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
     this.window = hannWindow(2 * this.hop);
@@ -155,7 +158,10 @@ export class StretchRenderer {
 
   private match(reference: number, target: number, lower: number, upper: number): number {
     const ref = Math.round(reference);
+    // A straight read can use a partial last grain unchanged. Otherwise
+    // both halves of the matched grain must fit before the end of the clip.
     if (Math.abs(reference - target) < .0001) return reference;
+    target = Math.min(upper, target);
     const span = Math.max(1, Math.round(this.hop * this.step));
     if (ref < 0 || ref >= this.end || target + span > this.end) return target;
     this.selectMatchChannels(ref);
@@ -247,12 +253,8 @@ export class StretchRenderer {
         const lower = loopStart > 0 && p >= loopStart ? loopStart : 0;
         const future = stretchPosition(anchor, t + this.hop / this.rate, this.grid);
         const centre = p + (future - unwrapped) * sampleRate;
-        // An upward shift can consume several source frames per output
-        // frame. Reserve both halves of the final grain before matching.
-        const upper = !anchor.loop && this.targetStep > this.step
-          ? Math.max(0, Math.floor(this.end - 2 * this.hop * this.targetStep))
-          : this.end;
-        const target = Math.min(upper, Math.max(lower, centre - this.hop * this.targetStep));
+        const upper = anchor.loop ? this.end : Math.max(0, Math.floor(this.end - 2 * this.hop * this.targetStep));
+        const target = Math.max(lower, centre - this.hop * this.targetStep);
         this.incoming = preservesPitch ? this.match(this.outgoing, target, lower, upper) : p;
         this.index = 0;
       }
@@ -264,8 +266,14 @@ export class StretchRenderer {
       // A fractional loop boundary still selects whole PCM frames. Read
       // across the seam inside the loop, including interpolation's neighbour.
       const lower = anchor.loop && p >= anchor.loop.start * sampleRate - 1e-6 ? loopStart : 0;
-      const a = Math.max(lower, preservesPitch ? this.outgoing + this.advance : p);
-      const b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
+      let a = Math.max(lower, preservesPitch ? this.outgoing + this.advance : p);
+      let b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
+      // On a seek the very first grain has no earlier match. Reflect a
+      // short tail at the clip boundary rather than cutting it to silence.
+      if (preservesPitch && !anchor.loop) {
+        a = reflectTail(a, this.end - 1);
+        b = reflectTail(b, this.end - 1);
+      }
       const offset = preservesPitch ? this.attack : p - hits[this.nextHit - 1];
       // Direct reads follow the transport itself, including its local
       // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
@@ -276,11 +284,12 @@ export class StretchRenderer {
           : this.step * anchor.rate;
         this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
       }
-      // A transposed loop can contain a fractional number of periods.
+      // A stretched loop can contain a fractional number of periods,
+      // including a tempo-only change at the original sample rate.
       // Blend into a read aligned with the seam, leaving the restart and
       // attack times on the original beat grid.
       let seamMix = 0, seam = 0;
-      if (preservesPitch && this.filterMix && anchor.loop && lower === loopStart) {
+      if (preservesPitch && anchor.loop && lower === loopStart) {
         const remaining = this.grid
           ? (loopBeat - this.grid.secondsToBeat(p / sampleRate)) * this.grid.secondsPerBeat()
           : anchor.loop.end - p / sampleRate;
@@ -289,7 +298,7 @@ export class StretchRenderer {
         const fade = Math.min(this.rate * .004, span / (2 * this.increment));
         if (frames < fade) {
           seam = this.end - frames * this.increment;
-          seamMix = this.filterMix * (1 - frames / fade);
+          seamMix = 1 - frames / fade;
         }
       }
       for (let c = 0; c < output.length; c++) {
@@ -315,6 +324,11 @@ export class StretchRenderer {
       this.index++;
     }
   }
+}
+
+function reflectTail(position: number, last: number) {
+  if (position <= last) return position;
+  return last ? last - Math.abs(last - position % (2 * last)) : 0;
 }
 
 function sample(data: Float32Array, p: number, end: number, loopStart = -1): number {

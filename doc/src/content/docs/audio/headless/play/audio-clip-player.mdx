@@ -101,6 +101,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   tempo changes during direct resampling. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
+- Matched grains reserve space for the overlap at the end of the clip.
+  A seek into a shorter tail reflects the missing samples within the grain.
+  A short crossfade aligns stretched loops at the wrap. Neither adjustment
+  extends the scheduled duration. Large downsampling ratios require more
+  filter taps, so test the intended rate and track count on the target device.
 - Call `setPreservesFormants(true)` to keep vocal resonances near their
   original frequencies. The default is `false`, so they follow the pitch.
   `setFormantSemitones(value)` shifts resonances relative to that choice,
@@ -151,17 +156,7 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 Start with a playing stretch clip that has a BeatGrid. From a user gesture,
 start the [microphone tracker](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
 on the player's own context. Use headphones to avoid feeding playback back
-into the microphone. For a player on another context, pass its
-[device clock projection](/audio/headless/analyze/realtime-analyzer/#device-clock-synchronization)
-to `syncToBeat` so the player receives deadlines in its own context seconds.
-A [network follower](/audio/headless/analyze/realtime-analyzer/#network-beat-synchronization)
-already supplies projected updates. With
-[automatic leader election](/audio/headless/analyze/realtime-analyzer/#automatic-leader-election),
-keep the same `syncToBeat` callback during handovers. The link supplies local
-forecasts for up to four seconds while it acquires the next reference.
-With [redundant relays](/audio/headless/analyze/realtime-analyzer/#redundant-beat-relays)
-use a single link per player. The link selects one timing source across relay
-switches and reprojects deadlines on the current player clock.
+into the microphone.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';

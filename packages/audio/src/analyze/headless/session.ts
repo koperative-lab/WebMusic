@@ -11,17 +11,10 @@
 // ============================================================================
 
 import type { AudioClip, AudioPeaks, PeaksLevel } from "../../core";
-import { computePeaks } from "../core/peaks";
-import { measureLoudness } from "../core/loudness";
-import { detectTempo } from "../core/tempo";
-import { detectAudioKey } from "../core/key";
-import { detectOnsets } from "../core/onsets";
-import { trackPitch } from "../core/pitch";
-import { computeSpectrogram } from "../core/spectrogram";
-import { extractFeatures } from "../core/features";
-import type { AudioAnalysisResult, AudioAnalysisTask } from "../core/types";
+import { computePeaks, reduceLevel } from "../core/peaks";
+import type { AudioAnalysisResult } from "../core/types";
 import {
-  analyzeAudioClip,
+  analyzeChannels,
   type AudioAnalysisOptions,
 } from "../core/analyze-clip";
 
@@ -39,8 +32,6 @@ export interface AudioAnalysisSession {
   /** The clip the session is currently analyzing. */
   readonly clip: AudioClip;
 }
-
-const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];
 
 /** Longest common prefix/suffix of two channel sets, in samples. */
 function diffRange(
@@ -80,14 +71,12 @@ function diffRange(
 class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
   #clip: AudioClip;
   readonly #options: AudioAnalysisSessionOptions;
-  readonly #tasks: ReadonlySet<AudioAnalysisTask>;
-  #cache: AudioAnalysisResult | null = null;
+  #cache?: Awaited<ReturnType<typeof analyzeChannels>>;
   #operationTail: Promise<void> = Promise.resolve();
 
   constructor(clip: AudioClip, options: AudioAnalysisSessionOptions) {
     this.#clip = clip;
     this.#options = options;
-    this.#tasks = new Set(options.tasks ?? DEFAULT_TASKS);
   }
 
   get clip(): AudioClip {
@@ -96,11 +85,8 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
 
   analyze(): Promise<AudioAnalysisResult> {
     return this.#serialize(async () => {
-      if (this.#cache) return this.#cache;
-      const clip = this.#clip;
-      const result = await this.#computeAll(clip);
-      this.#cache = result;
-      return result;
+      this.#cache ??= await analyzeChannels(this.#clip.channels(), this.#clip.sampleRate, this.#options);
+      return this.#cache.result;
     });
   }
 
@@ -112,42 +98,25 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
       // `channels()` copies defensively, so a retained copy doubled resident
       // PCM per registered clip (an hour of 44.1 kHz stereo is ~1.2 GB); this
       // copy lives only for the diff.
-      const prevChannels = prev ? this.#clip.channels() : null;
       const nextChannels = editedClip.channels();
-
-      if (
-        !prev ||
-        !prevChannels ||
-        !nextChannels ||
-        prevChannels.length !== nextChannels.length ||
-        this.#clip.sampleRate !== editedClip.sampleRate
-      ) {
-        // Sample rate defines every time/frequency axis. A channel-count change
-        // also invalidates the cached peaks layout and loudness weighting.
-        const result = await this.#computeAll(editedClip);
-        this.#clip = editedClip;
-        this.#cache = result;
-        return result;
+      const sampleRate = editedClip.sampleRate;
+      const prevChannels = prev && sampleRate === this.#clip.sampleRate ? this.#clip.channels() : null;
+      let peaks: AudioPeaks | undefined;
+      let reuse;
+      if (prev && prevChannels && nextChannels && prevChannels.length === nextChannels.length) {
+        const { prefix, suffix, changed } = diffRange(prevChannels, nextChannels);
+        if (!changed) {
+          this.#clip = editedClip;
+          return prev.result;
+        }
+        peaks = this.#incrementalPeaks(prev.result.peaks, prevChannels, nextChannels, prefix, suffix);
+        if (prev.onsetFrames) reuse = {previous: prev.onsetFrames, prefix, suffix};
       }
 
-      const { prefix, suffix, changed } = diffRange(prevChannels, nextChannels);
-      if (!changed) {
-        // Sample-identical (e.g. only metadata/regions changed): reuse everything.
-        this.#clip = editedClip;
-        return prev;
-      }
-
-      const result = await this.#incremental(
-        editedClip,
-        prev,
-        prevChannels,
-        nextChannels,
-        prefix,
-        suffix,
-      );
+      const next = await analyzeChannels(nextChannels, sampleRate, this.#options, peaks, reuse);
       this.#clip = editedClip;
-      this.#cache = result;
-      return result;
+      this.#cache = next;
+      return next.result;
     });
   }
 
@@ -158,79 +127,6 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
       () => undefined,
       () => undefined,
     );
-    return result;
-  }
-
-  // -- full computation ------------------------------------------------------
-
-  async #computeAll(clip: AudioClip): Promise<AudioAnalysisResult> {
-    return analyzeAudioClip(clip, this.#options);
-  }
-
-  // -- incremental computation ----------------------------------------------
-
-  /**
-   * Splice peaks and onsets where possible. Rebuild whole-signal statistics
-   * and each requested frame sequence using its original analysis settings.
-   */
-  async #incremental(
-    clip: AudioClip,
-    prev: AudioAnalysisResult,
-    prevChannels: Float32Array[],
-    nextChannels: Float32Array[],
-    prefix: number,
-    suffix: number,
-  ): Promise<AudioAnalysisResult> {
-    const sr = clip.sampleRate;
-    const mono = nextChannels[0];
-    const fftSize = this.#options.fftSize ?? 2048;
-    const hopSize = this.#options.hopSize ?? fftSize / 4;
-
-    const result: AudioAnalysisResult = {
-      // Peaks and loudness are required even for a features-only request.
-      peaks: this.#incrementalPeaks(
-        prev.peaks,
-        prevChannels,
-        nextChannels,
-        prefix,
-        suffix,
-      ),
-      // Loudness is a gated whole-signal integral — recompute in full.
-      loudness: measureLoudness(nextChannels, sr),
-    };
-
-    if (this.#tasks.has("tempo"))
-      result.tempo = await detectTempo(nextChannels, sr, this.#options.tempo);
-    if (this.#tasks.has("key"))
-      result.key = detectAudioKey(nextChannels, sr, { fftSize, hopSize });
-
-    if (this.#tasks.has("onsets")) {
-      // Onsets are time-local: keep onsets before the edited window, recompute
-      // inside it, and shift the tail onsets by the length delta.
-      result.onsets = this.#incrementalOnsets(
-        prev.onsets ?? [],
-        nextChannels,
-        prevChannels,
-        prefix,
-        suffix,
-        fftSize,
-        hopSize,
-        sr,
-      );
-    }
-
-    if (this.#tasks.has("pitch"))
-      result.pitchTrack = await trackPitch(mono, sr, this.#options.pitch);
-    if (this.#tasks.has("spectrogram"))
-      result.spectrogram = computeSpectrogram(mono, sr, { fftSize, hopSize });
-    if (this.#tasks.has("features")) {
-      result.features = extractFeatures(
-        mono,
-        sr,
-        this.#options.features?.names,
-        this.#options.features,
-      );
-    }
     return result;
   }
 
@@ -301,85 +197,6 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
       levels,
     };
   }
-
-  /** Onsets: keep head onsets, recompute in the edited window, shift tail by the length delta. */
-  #incrementalOnsets(
-    prevOnsets: number[],
-    nextChannels: Float32Array[],
-    prevChannels: Float32Array[],
-    prefix: number,
-    suffix: number,
-    fftSize: number,
-    hopSize: number,
-    sampleRate: number,
-  ): number[] {
-    const sr = nextChannels[0] ? sampleRate : 44100;
-    const prevLen = prevChannels[0].length;
-    const nextLen = nextChannels[0].length;
-    const delta = (nextLen - prevLen) / sr;
-
-    const headTime = (prefix - fftSize) / sr;
-    const tailStartPrev = (prevLen - suffix) / sr;
-
-    const head = prevOnsets.filter((t) => t < Math.max(0, headTime));
-    const tail = prevOnsets
-      .filter((t) => t >= tailStartPrev)
-      .map((t) => t + delta);
-
-    // Recompute onsets inside an edited window padded by an FFT radius.
-    const winStart = Math.max(0, prefix - fftSize);
-    const winEnd = Math.min(nextLen, nextLen - suffix + fftSize);
-    if (winEnd > winStart) {
-      const slice = nextChannels[0].subarray(winStart, winEnd);
-      const offset = winStart / sr;
-      // The window is padded PAST the unchanged suffix boundary so detection
-      // has full FFT context at the edge, but the tail already owns everything
-      // from that boundary on. Cut the recomputed onsets there — exactly as
-      // the head is cut at `winStart` — so each onset has one owner. Without
-      // the cut, every onset in the padding band was emitted twice (at
-      // slightly different detected times, so nothing downstream could
-      // deduplicate them) and the duplicates accumulated across updates.
-      const tailStartNext = (nextLen - suffix) / sr;
-      const inner = detectOnsets(slice, sr, {
-        fftSize,
-        hopSize,
-        ...this.#options.onsets,
-      })
-        .map((t) => t + offset)
-        .filter((t) => t < tailStartNext);
-      return [...head, ...inner, ...tail].sort((a, b) => a - b);
-    }
-    return [...head, ...tail].sort((a, b) => a - b);
-  }
-}
-
-/**
- * Reduce a peaks level 2:1 (mirrors peaks.ts; duplicated here to keep that
- * file's internals private while still letting the session rebuild a pyramid
- * after a base-level splice).
- */
-function reduceLevel(level: PeaksLevel, channels: number): PeaksLevel {
-  const inPeaks = Math.floor(level.data.length / (channels * 2));
-  const outPeaks = Math.ceil(inPeaks / 2);
-  const data = new Int8Array(outPeaks * channels * 2);
-  for (let p = 0; p < outPeaks; p++) {
-    const a = p * 2;
-    const b = a + 1;
-    for (let c = 0; c < channels; c++) {
-      const baseA = (a * channels + c) * 2;
-      let min = level.data[baseA];
-      let max = level.data[baseA + 1];
-      if (b < inPeaks) {
-        const baseB = (b * channels + c) * 2;
-        if (level.data[baseB] < min) min = level.data[baseB];
-        if (level.data[baseB + 1] > max) max = level.data[baseB + 1];
-      }
-      const out = (p * channels + c) * 2;
-      data[out] = min;
-      data[out + 1] = max;
-    }
-  }
-  return { samplesPerPeak: level.samplesPerPeak * 2, data };
 }
 
 /**

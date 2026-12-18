@@ -99,6 +99,25 @@ describe('computeSpectrogram', () => {
     for (const m of spec.magnitudes) total += m;
     expect(total).toBeCloseTo(0, 4);
   });
+
+  it('projects fractional mel triangles without losing single-bin and empty bands', () => {
+    const sampleRate = 16000, fftSize = 64, mel = 48;
+    const input = Float32Array.from({length: 135}, (_, i) => Math.sin(i * 3.1) + .5 * Math.cos(i));
+    const linear = computeSpectrogram(input, sampleRate, {fftSize});
+    const projected = computeSpectrogram(input, sampleRate, {fftSize, mel});
+    const points = [0, ...projected.frequencies, sampleRate / 2];
+    for (let frame = 0; frame < linear.times.length; frame++) {
+      for (let m = 0; m < mel; m++) {
+        const [a, b, c] = points.slice(m, m + 3);
+        let sum = 0;
+        for (const [k, hz] of linear.frequencies.entries()) {
+          const weight = Math.max(0, Math.min((hz - a) / (b - a), (c - hz) / (c - b)));
+          sum += linear.magnitudes[frame * linear.binsPerFrame + k] * weight;
+        }
+        expect(projected.magnitudes[frame * mel + m]).toBeCloseTo(sum, 5);
+      }
+    }
+  });
   it('bounds the frame count with maxFrames by widening the hop, never narrowing it', () => {
     const sr = 16000;
     const channel = silence(10, sr);

@@ -1,8 +1,33 @@
 import {describe, expect, it} from 'vitest';
 import {measureLoudness} from '../../src/analyze/core/loudness';
+import {applyBiquad, kWeightingFilters} from '../../src/core';
 import {sine, silence, whiteNoise} from './signals';
 
 describe('measureLoudness', () => {
+  it('rejects unequal channel lengths and invalid sample rates before filtering', () => {
+    const channel = new Float32Array(48000);
+    expect(() => measureLoudness([channel, channel.subarray(1)], 48000)).toThrow(RangeError);
+    for (const rate of [0, -1, NaN, Infinity]) expect(() => measureLoudness([channel], rate)).toThrow(RangeError);
+  });
+
+  it.each([22053, 44100, 48000])('matches direct overlapping K-weighted windows at %i Hz', rate => {
+    const signal = sine(997, 1.9, rate, .125);
+    signal.fill(0, Math.floor(rate / 2), rate);
+    const [a, b] = kWeightingFilters(rate);
+    const filtered = applyBiquad(applyBiquad(signal, a), b);
+    const result = measureLoudness([signal, signal], rate);
+    const block = Math.round(rate * .4), hop = Math.round(rate * .1);
+    const expected: number[] = [];
+    for (let start = 0; start + block <= signal.length; start += hop) {
+      let power = 0;
+      for (let i = start; i < start + block; i++) power += filtered[i] ** 2;
+      expected.push(-.691 + 10 * Math.log10(2 * power / block));
+    }
+    expect(result.momentary).toEqual(Float32Array.from(expected));
+    const mono = measureLoudness([signal], rate);
+    expect(result.integratedLufs - mono.integratedLufs).toBeCloseTo(10 * Math.log10(2), 6);
+  });
+
   it('measures a full-scale sine near 0 dBFS peak with the expected RMS', () => {
     const sr = 48000;
     const channel = sine(1000, 2, sr, 1.0);

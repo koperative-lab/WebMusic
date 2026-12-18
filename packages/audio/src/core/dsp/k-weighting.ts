@@ -58,22 +58,34 @@ export function kWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   return [stage1, stage2];
 }
 
+/** Process successive blocks in place or into a reusable scratch buffer.
+ * Keep direct-form I feedback at full precision across block boundaries. */
+export function createBiquadFilter(q: Biquad) {
+  let lastX = 0, priorX = 0, lastY = 0, priorY = 0;
+  return (input: Float32Array, start: number, count: number, out: Float32Array) => {
+    let x1 = lastX, x2 = priorX, y1 = lastY, y2 = priorY;
+    const {b0, b1, b2, a1, a2} = q;
+    for (let i = 0; i < count; i++) {
+      const x0 = input[start + i]!;
+      const y0 = b0 * x0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      out[i] = y0;
+      x2 = x1;
+      x1 = x0;
+      y2 = y1;
+      y1 = y0;
+    }
+    lastX = x1;
+    priorX = x2;
+    lastY = y1;
+    priorY = y2;
+  };
+}
+
 /** Apply a biquad (Direct Form I) to a signal, returning a new array. */
 export function applyBiquad(input: Float32Array, q: Biquad): Float32Array {
   const out = new Float32Array(input.length);
-  let x1 = 0;
-  let x2 = 0;
-  let y1 = 0;
-  let y2 = 0;
-  for (let i = 0; i < input.length; i++) {
-    const x0 = input[i]!;
-    const y0 = q.b0 * x0 + q.b1 * x1 + q.b2 * x2 - q.a1 * y1 - q.a2 * y2;
-    out[i] = y0;
-    x2 = x1;
-    x1 = x0;
-    y2 = y1;
-    y1 = y0;
-  }
+  const filter = createBiquadFilter(q);
+  filter(input, 0, input.length, out);
   return out;
 }
 
