@@ -14,6 +14,7 @@ export function stretchSource(clip: AudioClip): StretchSource {
   const width = Math.max(8, Math.min(4096, Math.round(sampleRate * .02)));
   const grains = stretchAttacks(samples, sampleRate, width);
   const hits = new Uint32Array(grains.length);
+  let quietFrames: Uint32Array | undefined;
   const attacks = samples.map(() => new Float32Array(width * grains.length));
   const fall = hannWindow(width);
   const half = Math.floor(width / 2);
@@ -25,6 +26,16 @@ export function stretchSource(clip: AudioClip): StretchSource {
     const count = Math.min(width, clip.length - frame);
     for (const c of channels) {
       const data = samples[c];
+      // Measure digital rests on the original signal. Stop at the previous
+      // grain so each frame is visited at most once and a removed attack
+      // cannot be mistaken for silence. Allow only numerical residue at
+      // zero crossings (below -240 dBFS), not quiet backing voices.
+      let first = frame;
+      while (first > clean && Math.abs(data[first - 1]) < 1e-12) first--;
+      if (!lag && frame - first >= width / 10) {
+        quietFrames ??= new Uint32Array(grains.length * samples.length);
+        quietFrames[i * samples.length + c] = frame - first;
+      }
       for (let j = 0; j < count; j++) {
         const prediction = lag ? data[frame + j - lag] : 0;
         const residual = (data[frame + j] - prediction) * (j < half ? 1 : fall[j]);
@@ -33,5 +44,5 @@ export function stretchSource(clip: AudioClip): StretchSource {
       }
     }
   }
-  return {sampleRate, samples, hits, attacks, width, grid: clip.beatGrid?.toJSON()};
+  return {sampleRate, samples, hits, attacks, quietFrames, width, grid: clip.beatGrid?.toJSON()};
 }

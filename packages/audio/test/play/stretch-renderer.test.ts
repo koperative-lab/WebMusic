@@ -1,4 +1,6 @@
 import {describe, expect, it} from 'vitest';
+import {createAudioClip} from '../../src/core';
+import {stretchSource} from '../../src/play/core/stretch-source';
 import {StretchRenderer, type StretchSource} from '../../src/play/core/stretch-worklet';
 
 function source(rate: number, left: Float32Array): StretchSource {
@@ -161,6 +163,17 @@ describe('live stretch renderer', () => {
     expect(renderer.render([new Float32Array(1), new Float32Array(1)], 400)).toBe(1);
   });
 
+  it('reflects only the playable tail after a seek with a shifted grain', () => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(sr).fill(-1).fill(.25, sr - 200));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 1 - 200 / sr, rate: .5, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch: true, pitchSemitones: 24, revision: 1, reset: true});
+    const output = pcm.samples.map(() => new Float32Array(400));
+    render(renderer, output, 0, 400, [127, 31]);
+    expect(output[0].every(x => x === .25)).toBe(true);
+  });
+
   it('fits the shifted grain to a short clip without falling silent before its end', () => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(1234).fill(.25));
@@ -170,6 +183,71 @@ describe('live stretch renderer', () => {
     const output = pcm.samples.map(channel => new Float32Array(channel.length));
     render(renderer, output, 0, output[0].length, [128]);
     expect(output[0].every(x => x === .25)).toBe(true);
+  });
+
+  it('does not play a second hit beyond the loop end when the residual outpaces the transport', () => {
+    const sr = 48000;
+    const input = new Float32Array(sr);
+    input[4800] = .6;
+    input[5088] = .9;
+    const renderer = new StretchRenderer(stretchSource(createAudioClip({sampleRate: sr, channelData: [input]})), sr);
+    const anchor = {time: 0, position: 0, rate: .5, loop: {start: .05, end: .104}, playing: true};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
+    const out = new Float32Array(16000);
+    render(renderer, [out], 0, out.length, [128, 31]);
+    for (const hit of [9600, 14784]) {
+      expect(out[hit]).toBeCloseTo(.6);
+      expect(out[hit + 288]).toBe(0);
+    }
+  });
+
+  it.each([true, false])('keeps residual filter taps inside loop and seek boundaries (preservesPitch %s)', preservesPitch => {
+    const sr = 48000;
+    const pcm = source(sr, new Float32Array(sr));
+    pcm.hits = new Uint32Array([4799]);
+    const residual = new Float32Array(pcm.width);
+    residual[0] = residual[193] = .9;
+    pcm.attacks = [residual, residual];
+    for (const loop of [{start: .1, end: .104}, null]) {
+      const renderer = new StretchRenderer(pcm, sr);
+      const anchor = {time: 0, position: .1, rate: 2, loop, playing: true};
+      renderer.update({anchor, revision: 1, reset: true, pitchSemitones: 12, preservesPitch});
+      const out = new Float32Array(loop ? 240 : 32);
+      render(renderer, [out, out.slice()], 0, out.length, [37, 128]);
+      expect(out.every(x => x === 0)).toBe(true);
+    }
+  });
+
+  it.each([true, false])('keeps a residual at a fractional loop start (preservesPitch %s)', preservesPitch => {
+    const sr = 44100, loop = {start: .125, end: .25};
+    const pcm = source(sr, new Float32Array(sr));
+    const first = Math.round(loop.start * sr);
+    pcm.hits = new Uint32Array([first - 10]);
+    const residual = new Float32Array(pcm.width).fill(-1).fill(.25, 10);
+    pcm.attacks = [residual, residual];
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: loop.start, rate: 1, loop, playing: true};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch});
+    const out = new Float32Array(64);
+    render(renderer, [out, out.slice()], 0, out.length, [64]);
+    expect(out.every(x => x === .25)).toBe(true);
+  });
+
+  it.each([5, 24])('protects a delayed attack at +%i semitones without gating a sustained channel', pitchSemitones => {
+    const sr = 48000;
+    const held = Float32Array.from({length: sr}, (_, i) => .25 * Math.sin(2 * Math.PI * 220 * i / sr));
+    const delayed = Float32Array.from({length: sr}, (_, i) => i < sr / 2 ? 0 : .5 * Math.sin(2 * Math.PI * 440 * i / sr));
+    const pcm = stretchSource(createAudioClip({sampleRate: sr, channelData: [held, delayed]}));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 0, rate: .5, loop: null, playing: true};
+    renderer.update({anchor, revision: 1, reset: true, pitchSemitones, preservesPitch: true});
+    const out = pcm.samples.map(() => new Float32Array(sr + 2400));
+    render(renderer, out, 0, out[0].length, [37, 128]);
+    expect(out[0].subarray(sr - 1200, sr).some(x => x > .1)).toBe(true);
+    expect(out[1].subarray(0, sr).every(x => x === 0)).toBe(true);
+    const attack = out[1].subarray(sr, sr + Math.floor(360 / 2 ** (pitchSemitones / 12)));
+    expect(attack.some(x => x > .4)).toBe(true);
+    expect(attack.every(x => Math.abs(x) < .51)).toBe(true);
   });
 
   it('places transposed attacks on the transport clock and isolates adjacent packed residuals', () => {

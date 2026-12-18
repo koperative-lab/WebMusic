@@ -699,7 +699,8 @@ export class AudioPlayer {
       this.releases.push(engine.on(event, (detail) => {
         if (!current()) return;
         // A callback can replace the source; every subsequent callback checks identity.
-        this.emitter.emit(event, detail);
+        if (event === 'error' && !engine.playing && this.lastPlaying) this.publishState();
+        if (current()) this.emitter.emit(event, detail);
         if (current() && event === 'end') this.publishState();
       }));
     }

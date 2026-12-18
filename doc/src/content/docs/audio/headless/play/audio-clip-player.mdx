@@ -130,6 +130,10 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   `tempoClock` counts from the first downbeat or first beat. Pausing and
   resuming retains completed loop passes even when a loop covers only part
   of a bar. Seeking sets the count from the new clip position.
+  Attack playback and resampling respect the loop boundaries and seek point.
+  When the processor detects digital silence before an isolated attack, it
+  suppresses early reads into the following note during high pitch shifts.
+  This guard does not detect rests with background noise.
   Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported
@@ -138,9 +142,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   same future AudioContext time to each independent player.
 - Use `audibleSeconds` for the playback cursor and `seconds` for render time.
   The former looks up the transport state at the device output timestamp,
-  including earlier rates and seeks still in the output queue. When unavailable,
-  the estimate uses `baseLatency` plus `outputLatency`, with missing values
-  counted as zero. `latencySeconds` reports this difference in context seconds.
+  including earlier rates and seeks still in the output queue. Repeated or
+  regressing timestamps retain the last usable delay for this output.
+  Missing timestamps and detected output changes without a new timestamp
+  use `baseLatency` plus `outputLatency`, with missing values counted as zero.
+  `latencySeconds` reports the estimated delay in context seconds.
   The processor reads ahead in decoded samples. It adds no scheduling offset.
   Insert effects and external device delays beyond browser reporting are excluded.
 - Use a secure context with AudioWorklet and permission to load a Blob module.
@@ -150,6 +156,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   streaming-only or over-32-channel sources and unavailable processors fail
   preparation. A late start runs as soon as ready. Dispose the player to
   release its node and port. A borrowed context stays open.
+- A running processor failure pauses the clock, stops cursor polling, releases
+  the failed node and emits `error`. Call `play()` to retry from the retained
+  position on a fresh node. Closing the audio context releases the playback
+  graph and rejects pending or later starts. Use a new player with an open
+  context in that case. Suspending a context keeps its graph intact.
 
 ### Following live beats
 
@@ -415,7 +426,7 @@ when admitting an output to a mixer or adding a side tap.
 | `end` | AudioClip | Natural end of the input clip. |
 | `regionenter` | Region | Entered a clip annotation. |
 | `regionleave` | Region | Left a clip annotation. |
-| `beat` | object | `{index, seconds}` from BeatGrid crossings. |
+| `beat` | object | `{index, seconds}` from BeatGrid crossings observed at cursor polling intervals. Independent buffer and stretch loops distinguish repeated passes through the same beat. Use the audio clock for scheduling. |
 | `load` | object | `{duration}` when graph setup completes. |
 | `error` | Error | Playback failure; await operations to handle their Promise failures too. |
 

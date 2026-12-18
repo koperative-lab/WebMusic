@@ -1,4 +1,4 @@
-import {outputTime, reportedOutputLatency} from '../../core/time/output-latency';
+import {deviceLatency} from '../../core/time/output-latency';
 import type {TempoCalibrationResult} from '../core/tempo-calibration';
 import type {TempoTimingOptions} from './tempo-timing';
 
@@ -96,7 +96,6 @@ export class TempoLatency {
   readonly input = new DelayTrend();
   readonly output = new DelayTrend();
   private sampledAt = -Infinity;
-  private lastStamp?: {at: number; delay: number};
   calibration?: MicrophoneLatencyCalibration;
 
   constructor(private readonly context: AudioContext, private readonly track: MediaStreamTrack,
@@ -104,15 +103,7 @@ export class TempoLatency {
 
   private inputDelay() { return this.options.inputLatencySeconds ?? captureDelay(this.track); }
   private outputDelay(time: number) {
-    if (this.options.outputLatencySeconds !== undefined) return this.options.outputLatencySeconds;
-    const at = outputTime(this.context, time);
-    // Reusing one frozen stamp on successive reports would add every
-    // elapsed second to the delay and eventually suppress every forecast.
-    if (at === undefined) return reportedOutputLatency(this.context);
-    if (this.lastStamp && at <= this.lastStamp.at) return this.lastStamp.delay;
-    const delay = time - at;
-    this.lastStamp = {at, delay};
-    return delay;
+    return this.options.outputLatencySeconds ?? deviceLatency(this.context, time);
   }
 
   update(time: number) {
@@ -124,7 +115,6 @@ export class TempoLatency {
 
   reset() {
     this.calibration = undefined;
-    this.lastStamp = undefined;
     this.sampledAt = this.context.currentTime;
     this.input.anchor(this.sampledAt, this.inputDelay());
     this.output.anchor(this.sampledAt, this.outputDelay(this.sampledAt));

@@ -147,6 +147,7 @@ export class AudioClipPlayer {
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private readonly activeRegions = new Set<string>();
   private lastBeatIndex = -1;
+  private lastBeatPass = 0;
   private disposed = false;
   private schedulingLease?: ConnectionLease;
   private schedulingBinding?: SessionSchedulingBinding;
@@ -211,6 +212,7 @@ export class AudioClipPlayer {
     try {
       const context = this.ensureContext();
       if (context.state === 'suspended') await context.resume();
+      this.checkContext();
       if (!this.isCurrentGeneration(generation)) return;
       this.ensureGraph();
       // Graph readiness invokes user load listeners synchronously. Their stop,
@@ -228,8 +230,9 @@ export class AudioClipPlayer {
         gain.linearRampToValueAtTime(1, now + 0.005);
       }
       await engine?.play(undefined, when);
+      this.checkContext();
       if (!this.isCurrentGeneration(generation) || this.engine !== engine) return;
-      this.startCursor();
+      if (engine?.playing) this.startCursor();
     } catch (error) {
       const normalized = error instanceof Error ? error : new Error(String(error));
       if (this.isCurrentGeneration(generation)) {
@@ -480,6 +483,7 @@ export class AudioClipPlayer {
    */
   async preload(): Promise<void> {
     if (this.disposed) return;
+    this.checkContext();
     this.ensureGraph();
     // Await only a genuinely asynchronous warm-up. Buffer and media
     // prepare synchronously. An unconditional `await` would add a
@@ -487,6 +491,7 @@ export class AudioClipPlayer {
     // right after preloading every member).
     const warming = this.engine?.prepare?.();
     if (warming) await warming;
+    this.checkContext();
   }
 
   /** Native buffer timing is explicit; media transport remains approximate. */
@@ -505,8 +510,8 @@ export class AudioClipPlayer {
   async activateScheduling(): Promise<void> {
     if (this.disposed) throw new Error('AudioClipPlayer has been disposed');
     const context = this.ensureContext();
-    if (context.state === 'closed') throw new Error('AudioContext is closed');
     if (context.state === 'suspended') await context.resume();
+    this.checkContext();
     if (this.disposed) throw new Error('AudioClipPlayer activation was cancelled');
   }
 
@@ -565,12 +570,26 @@ export class AudioClipPlayer {
       this.lifecycleGeneration++;
       this.observationRevision++;
     }
-    // Deliberately run cleanup on repeated calls as well. Public methods guard
-    // against resurrection, and idempotent cleanup makes the terminal state
-    // robust even if a custom engine/effect completes unusually late.
+    const context = this.context;
+    context?.removeEventListener?.('statechange', this.onContextChange);
+    let firstError = this.releaseGraph();
+    this.emitter.removeAllListeners();
+    // Close a context only if we created it.
+    if (context && context.state !== 'closed' && !this.options.audioContext && !this.options.moduleContext) {
+      try {
+        void context.close().catch(() => {});
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+    this.context = null;
+    if (firstError !== undefined) throw firstError;
+  }
+
+  private releaseGraph(): unknown {
     let firstError: unknown;
     try { this.schedulingLease?.release(); } catch (error) { firstError = error; }
-    this.cancelScratch();
+    try { this.cancelScratch(); } catch (error) { firstError ??= error; }
     this.stopCursor();
     try {
       this.inserts?.dispose();
@@ -592,17 +611,7 @@ export class AudioClipPlayer {
     this.gainNode = null;
     this.pannerNode = null;
     this.analyserNode = null;
-    this.emitter.removeAllListeners();
-    // Close a context only if we created it.
-    if (this.context && !this.options.audioContext && !this.options.moduleContext) {
-      try {
-        void this.context.close().catch(() => {});
-      } catch (error) {
-        firstError ??= error;
-      }
-    }
-    this.context = null;
-    if (firstError !== undefined) throw firstError;
+    return firstError;
   }
 
   // --- getters ---
@@ -807,17 +816,32 @@ export class AudioClipPlayer {
 
   private ensureContext(): AudioContext {
     if (this.disposed) throw new Error('AudioClipPlayer has been disposed');
-    if (this.context) return this.context;
-    if (this.options.audioContext) {
-      this.context = this.options.audioContext;
-      return this.context;
+    if (!this.context) {
+      this.context = this.options.audioContext ??
+        (this.options.moduleContext?.audio.prepare() as AudioContext | undefined) ??
+        createWebAudioContext('AudioContext is not available in this environment');
+      this.context.addEventListener?.('statechange', this.onContextChange);
     }
-    if (this.options.moduleContext) {
-      this.context = this.options.moduleContext.audio.prepare() as AudioContext;
-      return this.context;
-    }
-    this.context = createWebAudioContext('AudioContext is not available in this environment');
+    this.checkContext();
     return this.context;
+  }
+
+  // A closed context cannot resume. Release our nodes even when its owner
+  // closes it mid-preparation, without closing or replacing a borrowed context.
+  private readonly onContextChange = () => {
+    if (this.disposed || this.context?.state !== 'closed') return;
+    this.context.removeEventListener?.('statechange', this.onContextChange);
+    if (!this.engine && !this.scratch) return;
+    this.lifecycleGeneration++;
+    this.observationRevision++;
+    this.releaseGraph();
+    this.emitter.emitSafely('error', new Error('AudioContext is closed'), () => {});
+  };
+
+  private checkContext(): void {
+    if (this.context?.state !== 'closed') return;
+    this.onContextChange();
+    throw new Error('AudioContext is closed');
   }
 
   private chooseEngineKind(): Exclude<PlayerEngineKind, 'auto'> {
@@ -887,6 +911,12 @@ export class AudioClipPlayer {
       });
       engine.onError?.(error => {
         if (this.disposed || this.engine !== installedEngine) return;
+        if (!installedEngine.playing) {
+          this.lifecycleGeneration++;
+          this.observationRevision++;
+          this.stopCursor();
+          this.resetScratchHandoff();
+        }
         this.emitter.emitSafely('error', error instanceof Error ? error : new Error(String(error)), () => {});
       });
 
@@ -989,8 +1019,18 @@ export class AudioClipPlayer {
     const grid = this.clip.beatGrid;
     if (!grid) return;
     const index = Math.floor(grid.secondsToBeat(seconds));
-    if (index !== this.lastBeatIndex && index >= 0) {
+    // A single-beat loop has the same local index on every pass. The
+    // independent decoded clock retains completed passes, even on grid warps.
+    let pass = 0;
+    if (this.loop && this.clock && this.context && !this.followsSession) {
+      const start = this.loop === true ? 0 : this.loop.start;
+      const end = this.loop === true ? this.duration : Math.min(this.loop.end, this.duration);
+      if (end > start) pass = Math.round((this.clock.positionAt(this.context.currentTime) - seconds) / (end - start));
+      if (pass > 0 && grid.beatToSeconds(index) < start) return;
+    }
+    if ((index !== this.lastBeatIndex || pass !== this.lastBeatPass) && index >= 0) {
       this.lastBeatIndex = index;
+      this.lastBeatPass = pass;
       this.emitter.emit('beat', {index, seconds: grid.beatToSeconds(index)});
     }
   }

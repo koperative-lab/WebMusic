@@ -273,7 +273,9 @@ changes even while playback is paused; no polling or extra clock is required.
 read current state again after reentrant callbacks. Source observation does not
 start playback. `load` carries `{duration}`; `end` carries the clip or undefined
 for a backend without one. `regionenter`, `regionleave` and `beat` forward clip
-annotations. `error` carries an Error from the selected backend.
+annotations. `error` carries an Error from the selected backend. When an owned
+clip's processor fails during playback, the player publishes the stopped
+state before forwarding the failure. See [live playback recovery](/audio/headless/play/audio-clip-player/#live-time-stretching).
 
 `dispose()` is terminal and idempotent. It releases subscriptions, observation,
 owned clip/sequence engines, output, asset leases and only an internally created context. A supplied context

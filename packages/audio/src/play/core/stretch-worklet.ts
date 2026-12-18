@@ -4,7 +4,7 @@ import {FormantFilter, formantRatio} from './formants';
 import {pitchRatio, PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '5'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '6'};
 
 export interface StretchSource {
   sampleRate: number;
@@ -12,6 +12,8 @@ export interface StretchSource {
   samples: Float32Array[];
   hits: Uint32Array;
   attacks: Float32Array[];
+  /** Preceding digital silence per hit and channel, in source frames. */
+  quietFrames?: Uint32Array;
   width: number;
 }
 
@@ -52,6 +54,7 @@ export class StretchRenderer {
   private lastPassOffset = -1;
   private nextHit = 0;
   private attack = 0;
+  private start = 0;
   private end: number;
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
@@ -221,7 +224,7 @@ export class StretchRenderer {
     let control = this.control;
     if (!control?.anchor.playing || !output.length) return;
     let {anchor} = control;
-    const {samples, sampleRate, hits, width, attacks} = this.source;
+    const {samples, sampleRate, hits, width, attacks, quietFrames} = this.source;
     const loopStart = anchor.loop ? Math.min(this.end - 1, Math.round(anchor.loop.start * sampleRate)) : -1;
     const loopBeat = anchor.loop && this.grid ? this.grid.secondsToBeat(anchor.loop.end) : 0;
     for (let i = 0; i < output[0].length; i++) {
@@ -243,17 +246,23 @@ export class StretchRenderer {
       // A late slowdown can put the target slightly behind the preceding
       // sample. Only a real loop crossing or explicit reset starts a grain.
       const passOffset = unwrapped * sampleRate - p;
-      if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + 1e-6) this.restart(p);
+      if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + 1e-6) {
+        // A seek may land partway into an attack. Do not borrow samples
+        // before it for the first pass. Subsequent passes use the whole loop.
+        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + 1e-6)) : loopStart;
+        this.restart(p);
+      }
       this.lastPassOffset = Math.max(0, passOffset);
+      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - 1e-6;
+      const lower = inLoop ? Math.max(this.start, loopStart) : this.start;
       if (this.index === this.hop) {
         // Integrate both reads through a retune. Only the grain centre
         // follows the transport, independent of the local waveform speed.
         this.outgoing = this.incoming + this.advance;
         this.advance = 0;
-        const lower = loopStart > 0 && p >= loopStart ? loopStart : 0;
         const future = stretchPosition(anchor, t + this.hop / this.rate, this.grid);
         const centre = p + (future - unwrapped) * sampleRate;
-        const upper = anchor.loop ? this.end : Math.max(0, Math.floor(this.end - 2 * this.hop * this.targetStep));
+        const upper = anchor.loop ? this.end : Math.max(lower, Math.floor(this.end - 2 * this.hop * this.targetStep));
         const target = Math.max(lower, centre - this.hop * this.targetStep);
         this.incoming = preservesPitch ? this.match(this.outgoing, target, lower, upper) : p;
         this.index = 0;
@@ -265,16 +274,20 @@ export class StretchRenderer {
       const gain = this.window[this.index];
       // A fractional loop boundary still selects whole PCM frames. Read
       // across the seam inside the loop, including interpolation's neighbour.
-      const lower = anchor.loop && p >= anchor.loop.start * sampleRate - 1e-6 ? loopStart : 0;
       let a = Math.max(lower, preservesPitch ? this.outgoing + this.advance : p);
       let b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
       // On a seek the very first grain has no earlier match. Reflect a
       // short tail at the clip boundary rather than cutting it to silence.
       if (preservesPitch && !anchor.loop) {
-        a = reflectTail(a, this.end - 1);
-        b = reflectTail(b, this.end - 1);
+        a = reflectTail(a, lower, this.end - 1);
+        b = reflectTail(b, lower, this.end - 1);
       }
-      const offset = preservesPitch ? this.attack : p - hits[this.nextHit - 1];
+      // Residuals advance at pitch speed and may cross the end of a loop
+      // well before the transport. Bound both the read and its filter taps
+      // to the intersection of the packed grain and the playable range.
+      const hit = this.nextHit ? hits[this.nextHit - 1] : 0;
+      const offset = preservesPitch ? this.attack : Math.max(0, p - hit);
+      const active = this.nextHit && offset < width && Math.round(hit + offset) >= lower && hit + offset < this.end;
       // Direct reads follow the transport itself, including its local
       // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
       // like a huge backwards read. The pitch control is dormant here.
@@ -289,7 +302,7 @@ export class StretchRenderer {
       // Blend into a read aligned with the seam, leaving the restart and
       // attack times on the original beat grid.
       let seamMix = 0, seam = 0;
-      if (preservesPitch && anchor.loop && lower === loopStart) {
+      if (preservesPitch && anchor.loop && inLoop) {
         const remaining = this.grid
           ? (loopBeat - this.grid.secondsToBeat(p / sampleRate)) * this.grid.secondsPerBeat()
           : anchor.loop.end - p / sampleRate;
@@ -306,9 +319,27 @@ export class StretchRenderer {
         const y = a === b ? x : this.read(samples[c], b, lower, this.end, loopStart);
         let value = x + gain * (y - x);
         if (seamMix) value += seamMix * (this.read(samples[c], seam, lower, this.end, loopStart) - value);
-        if (this.nextHit && offset >= 0 && offset < width) {
-          const start = (this.nextHit - 1) * width;
-          value += this.read(attacks[c], start + offset, start, start + width);
+        // An upward shift can read past a future attack into the sustained
+        // note. Keep the preceding rest on the transport clock. A short
+        // fade at either edge avoids switching an active grain abruptly.
+        if (preservesPitch && quietFrames) {
+          const slot = this.nextHit * samples.length + c;
+          const fade = width / 20;
+          if (this.nextHit < hits.length && hits[this.nextHit] < this.end && quietFrames[slot]) {
+            const rest = hits[this.nextHit] - quietFrames[slot];
+            if (p >= rest) value *= rest ? Math.max(0, 1 - (p - rest) / fade) : 0;
+          }
+          // The first half of an isolated residual already contains the
+          // entire onset. Reintroduce the bed just before its release.
+          if (active && offset < width / 2 && quietFrames[slot - samples.length]) {
+            value *= Math.max(0, 1 - (width / 2 - offset) / fade);
+          }
+        }
+        if (active) {
+          const packed = (this.nextHit - 1) * width;
+          const from = packed + Math.max(0, lower - hit);
+          const until = packed + Math.min(width, this.end - hit);
+          value += this.read(attacks[c], Math.max(from, packed + offset), from, until);
         }
         output[c][i] = value;
       }
@@ -326,9 +357,10 @@ export class StretchRenderer {
   }
 }
 
-function reflectTail(position: number, last: number) {
+function reflectTail(position: number, start: number, last: number) {
   if (position <= last) return position;
-  return last ? last - Math.abs(last - position % (2 * last)) : 0;
+  const span = last - start;
+  return span ? last - Math.abs(span - (position - start) % (2 * span)) : last;
 }
 
 function sample(data: Float32Array, p: number, end: number, loopStart = -1): number {

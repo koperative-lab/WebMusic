@@ -76,7 +76,10 @@ const peaks = computePeaks(channels, clip.sampleRate, {baseSamplesPerPeak: 256})
 | Option | Default | Description |
 | --- | --- | --- |
 | `baseSamplesPerPeak` | `256` | Source samples summarized by one min/max pair at the finest level. Smaller = finer detail and larger output. |
-| `minPeaksPerLevel` | `1` | Stop coarsening once a level has fewer than this many peaks. |
+| `minPeaksPerLevel` | `1` | Stop coarsening once a level has at most this many peaks. |
+
+Both counts round down with a minimum of one. Non-finite values and values
+outside the safe integer range throw a `RangeError` before allocation.
 
 The returned [`AudioPeaks`](/audio/api/) carries `sampleRate`, `channels`, `baseSamplesPerPeak`, and the `levels` array.
 

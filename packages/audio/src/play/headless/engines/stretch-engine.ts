@@ -72,6 +72,7 @@ export class StretchEngine implements PlaybackEngine {
   private formantSemitones: number;
   private node?: AudioWorkletNode;
   private preparing?: Promise<void>;
+  private cancelPrepare?: () => void;
   private releaseWait?: (error?: Error) => void;
   private generation = 0;
   private revision = 0;
@@ -103,12 +104,18 @@ export class StretchEngine implements PlaybackEngine {
   prepare(): Promise<void> {
     if (this.preparing) return this.preparing;
     if (this.disposed || this.node) return Promise.resolve();
-    return this.preparing ??= this.install().finally(() => { this.preparing = undefined; });
+    // Registration is shared with other players. Disposal releases only this
+    // caller's wait, even if the browser never settles addModule on close.
+    const cancelled = new Promise<void>(resolve => { this.cancelPrepare = resolve; });
+    return this.preparing = Promise.race([this.install(), cancelled]).finally(() => {
+      this.cancelPrepare = this.preparing = undefined;
+    });
   }
 
   private async install() {
     await prepareProcessor(this.context, stretchDefinition, {register});
     if (this.disposed) return;
+    if (this.context.state === 'closed') throw new Error('AudioContext is closed');
     const source = stretchSource(this.clip);
     const node = new AudioWorkletNode(this.context, processorName(stretchDefinition), {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [source.samples.length],
@@ -125,13 +132,12 @@ export class StretchEngine implements PlaybackEngine {
       if (node !== this.node) return;
       const error = new Error('The time stretch worklet stopped processing.');
       if (this.releaseWait) return this.releaseWait(error);
-      this.release();
-      this.pause();
-      this.error?.(error);
+      this.fail(error);
     };
     try {
       node.connect(this.output);
       const transfer = [source.hits.buffer, ...source.samples.map(c => c.buffer), ...source.attacks.map(c => c.buffer)];
+      if (source.quietFrames) transfer.push(source.quietFrames.buffer);
       // A suspended context can be preloaded before a gesture, when its
       // rendering thread may not run. In that case rely on port ordering.
       if (this.context.state !== 'running') return node.port.postMessage(source, transfer);
@@ -166,7 +172,18 @@ export class StretchEngine implements PlaybackEngine {
     const control: StretchControl = {anchor: this.anchor, reset, revision: ++this.revision,
       preservesPitch: this.preservesPitch, pitchSemitones: this.pitchSemitones,
       preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones};
-    this.node?.port.postMessage(control);
+    try {
+      this.node?.port.postMessage(control);
+    } catch (error) {
+      this.fail(error);
+      throw error;
+    }
+  }
+
+  private fail(error: unknown) {
+    this.release();
+    this.pause();
+    this.error?.(error);
   }
 
   async play(offset?: number, when?: number) {
@@ -226,16 +243,23 @@ export class StretchEngine implements PlaybackEngine {
     if (!node) return;
     this.node = undefined;
     node.onprocessorerror = node.port.onmessage = null;
-    try { node.port.postMessage('dispose'); }
-    finally { node.port.close(); node.disconnect(); }
+    // A failed processor can also have a broken message port. Always drop
+    // both connections without replacing the original playback failure.
+    try { node.port.postMessage('dispose'); } catch { /* port unavailable */ }
+    try { node.port.close(); } catch { /* already closed */ }
+    try { node.disconnect(); } catch { /* already disconnected */ }
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.generation++;
+    this.cancelPrepare?.();
     this.ended = this.error = undefined;
-    try { this.release(); }
-    finally { this.output.disconnect(); }
+    try {
+      this.release();
+      // Freeze readers already borrowed by timing followers. Detach the
+      // port first so pausing never posts to a failed processor.
+      this.pause();
+    } finally { this.output.disconnect(); }
   }
 }
