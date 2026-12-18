@@ -111,6 +111,97 @@ function context() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('decoded worklet playback', () => {
+  it('holds a two-hour lock through timing noise, clock skew and dropped updates', async () => {
+    // Drive the actual clocks and control port without rendering hours of PCM.
+    // The input's uncorrected period and the playback clock differ by 180 ppm.
+    const ratio = 1.00018;
+    const period = .5 / ratio;
+    const origin = 250000;
+    const count = 14400;
+    for (const Player of [AudioClipPlayer, AudioPlayer]) {
+      const {ctx, audio, nodes} = context();
+      audio.currentTime = origin;
+      const player = new Player(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+      try {
+        await player.play();
+        player.seek(.25);
+        let changes = 0, largestError = 0, largestRateError = 0;
+        for (let i = 1; i <= count; i++) {
+          if (i % 31 === 0) continue;
+          const exact = origin + i * period;
+          const when = exact + .008 * Math.sin(i * 2.7);
+          audio.currentTime = exact - .24 + .07 * Math.sin(i * .73);
+          const timing = {
+            bpm: 120 * ratio + .24 * Math.sin(i * 1.9), contextTime: audio.currentTime,
+            scheduleTime: when, nextBeatPosition: player.clock!.positionAt(when),
+          };
+          if (player.syncToBeat({bpm: 120, confidence: .8, timing})) changes++;
+          if (i < 30) continue;
+          largestError = Math.max(largestError, Math.abs(player.tempoClock!.beatAt(exact) - i) * period);
+          largestRateError = Math.max(largestRateError, Math.abs(player.clock!.rate - ratio));
+        }
+        expect(largestError).toBeLessThan(.008);
+        expect(largestRateError).toBeLessThan(.002);
+        expect(changes).toBeLessThan(count / 8);
+        expect(nodes).toHaveLength(1);
+      } finally { player.dispose(); }
+    }
+  });
+
+  it('keeps one phase direction near a half-beat tie and follows a sustained change of tempo', async () => {
+    const {ctx, audio} = context();
+    const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+    try {
+      await player.play();
+      let exact = 0;
+      for (let i = 1; i <= 96; i++) {
+        const bpm = 120 + Math.min(36, Math.max(0, i - 32));
+        exact += 60 / bpm;
+        const when = exact + (i <= 10 ? (i % 2 ? -.03 : .03) : 0);
+        audio.currentTime = exact - .25;
+        player.syncToBeat({bpm, confidence: .9, timing: {
+          contextTime: audio.currentTime, scheduleTime: when, nextBeatPosition: player.clock!.positionAt(when),
+        }});
+        if (i <= 6) expect(player.playbackRate).toBeLessThan(1);
+        if (i >= 28) expect(Math.abs(player.tempoClock!.beatAt(exact) - (i - 1))).toBeLessThan(.08);
+      }
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(156, 0);
+    } finally { player.dispose(); }
+  });
+
+  it('uses compensated tempo and discards the previous lock after a seek or missing pulses', async () => {
+    const {ctx, audio} = context();
+    const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+    const cue = (scheduleTime: number, bpm: number) => ({
+      bpm: 100, confidence: .9,
+      timing: {bpm, contextTime: audio.currentTime, scheduleTime, nextBeatPosition: player.clock!.positionAt(scheduleTime)},
+    });
+    try {
+      await player.play();
+      player.seek(.25);
+      expect(player.syncToBeat(cue(.4, 150))).toBe(true);
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(150, 6);
+      // The seek and new cue can occur during the same render quantum.
+      player.seek(.55);
+      expect(player.syncToBeat(cue(.4, 150))).toBe(false);
+      player.seek(.25);
+      expect(player.syncToBeat(cue(.5, 120))).toBe(true);
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(120, 6);
+      audio.currentTime = 10;
+      expect(player.syncToBeat(cue(10.625, 96))).toBe(true);
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(96, 6);
+      expect(player.syncToBeat({bpm: 0, confidence: 0})).toBe(false);
+      const corrected = 96 * 1.00018;
+      expect(player.syncToBeat(cue(10 + 60 / corrected, corrected))).toBe(true);
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(corrected, 6);
+      for (let i = 2; i <= 40; i++) {
+        const when = 10 + i * 60 / corrected;
+        audio.currentTime = when - .2;
+        expect(player.syncToBeat(cue(when, corrected))).toBe(false);
+      }
+    } finally { player.dispose(); }
+  });
+
   it('converges on predicted beats without seeking, including irregular loop intervals', async () => {
     for (const Player of [AudioClipPlayer, AudioPlayer]) {
       const {ctx, audio, nodes} = context();

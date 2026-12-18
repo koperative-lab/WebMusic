@@ -58,6 +58,7 @@ export type {
   MicrophoneTempoTrackerSnapshot,
 } from "../headless/microphone-tempo";
 export type {TempoTiming, TempoTimingOptions} from "../headless/tempo-timing";
+export type {MicrophoneLatencyCalibration} from "../headless/tempo-latency";
 export type {
   RealtimeAnalyzer,
   RealtimeAnalyzerOptions,

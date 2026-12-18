@@ -170,10 +170,17 @@ export async function followInput(context: AudioContext, player: AudioClipPlayer
 
 `syncToBeat(target)` accepts a `BeatSyncTarget` with BPM, confidence and the
 current timing projection (`contextTime`, `scheduleTime`, `nextBeatPosition`).
-Pass the whole snapshot. The player aims for the nearest beat on its Kernel
-tempo clock, including across loops. It spreads phase error over four beats
-and limits the correction to 5% either side of the target rate within 0.25–4.
-It keeps the current node, pitch settings and playback position.
+Pass the whole snapshot. The player prefers the optional clock-compensated
+`timing.bpm` and falls back to the outer `bpm`. It follows the nearest beat
+on its Kernel tempo clock across loops. Each accepted deadline updates a
+running phase and period estimate. The player can bridge two missed updates
+and keeps its beat choice near a half-beat tie. A long gap, loss of lock,
+seek or abrupt tempo change starts a fresh estimate.
+
+The player spreads phase error over four beats and suppresses small speed
+changes. While locked it aims to limit each rate adjustment to 2% per beat.
+Staying within 5% of the target rate and the 0.25–4 playback range takes
+priority. The current node, pitch settings and playback position are preserved.
 
 The method returns `true` only when it changes the rate. It skips confidence
 below 0.2, duplicate, expired or mismatched projections, out-of-range tempos

@@ -1,10 +1,13 @@
 import {StreamingTempoOnsets, type Pulse} from './tempo-onsets';
+import {createTempoCalibration, type TempoCalibrationResult} from './tempo-calibration';
 
 export const tempoDefinition = {
-  id: 'webmusic.audio.tempo', version: '2',
+  id: 'webmusic.audio.tempo', version: '3',
   audioInputs: [{id: 'input', channels: 2}],
-  audioOutputs: [{id: 'silence', channels: 1}],
+  audioOutputs: [{id: 'probe', channels: 1}],
 };
+
+export type TempoCalibrationReport = {type: 'calibration'; id: number} & (TempoCalibrationResult | {error: string});
 
 export interface TempoWorkletReport {
   /** Absolute AudioContext frame of the first sample in this contiguous run. */
@@ -33,16 +36,42 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
     private layout = 0;
     private elapsed = 0;
     private closed = false;
+    private calibration?: {
+      id: number; render: ReturnType<typeof createTempoCalibration>; layout: number;
+      next: number; stable: number; started: boolean;
+    };
 
     constructor() {
       super();
       this.port.onmessage = ({data}) => {
+        if (this.closed) return;
         if (data?.type === 'close') {
           this.closed = true;
           this.onsets = undefined;
+          this.calibration = undefined;
           this.port.close();
+        } else if (data?.type === 'calibrate' && Number.isSafeInteger(data.id)) {
+          if (this.calibration || scope.sampleRate < 8000) {
+            this.reply(data.id, {error: this.calibration ? 'Calibration already running.' : 'Calibration requires at least 8 kHz.'});
+            return;
+          }
+          // Discard the pending onset window. Probe audio must never be
+          // classified as a beat or enter the next run's input timeline.
+          this.onsets = undefined;
+          this.layout = 0;
+          this.report.reset = true;
+          this.calibration = {
+            id: data.id, render: createTempoCalibration(scope.sampleRate), layout: 0,
+            next: 0, stable: 0, started: false,
+          };
+        } else if (data?.type === 'cancelCalibration' && this.calibration?.id === data.id) {
+          this.calibration = undefined;
         }
       };
+    }
+
+    private reply(id: number, result: TempoCalibrationResult | {error: string}) {
+      this.port.postMessage({type: 'calibration', id, ...result} satisfies TempoCalibrationReport);
     }
 
     process(inputs: Float32Array[][], outputs: Float32Array[][]) {
@@ -50,6 +79,33 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       output.fill(0);
       if (this.closed) return false;
       const input = inputs[0];
+      const probe = this.calibration;
+      if (probe) {
+        const layout = Math.min(2, input.length);
+        // A newly connected MediaStream can negotiate its channel count
+        // over several quanta. Require 120 ms of continuous input first.
+        const changed = probe.layout !== layout || probe.next !== scope.currentFrame;
+        if (probe.started && changed) {
+          this.calibration = undefined;
+          this.reply(probe.id, {error: 'Input changed or disconnected during calibration.'});
+        } else {
+          if (changed) probe.stable = 0;
+          probe.layout = layout;
+          probe.next = scope.currentFrame + output.length;
+          if (!layout) return true;
+          if (probe.stable < scope.sampleRate * .12) {
+            probe.stable += output.length;
+            return true;
+          }
+          probe.started = true;
+          const result = probe.render(input, output);
+          if (result) {
+            this.calibration = undefined;
+            this.reply(probe.id, result);
+          }
+        }
+        return true;
+      }
       // Ignore any quanta before the microphone is granted and connected.
       // A later temporary disconnection is silence on the same clock.
       const layout = Math.min(2, input.length) || this.layout;
@@ -59,7 +115,7 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       // FFT lookahead or message delivery. A gap invalidates pending attacks.
       const start = scope.currentFrame;
       if (!this.onsets || this.layout !== layout || start !== report.originFrame + report.frames) {
-        report.reset = this.layout !== 0;
+        report.reset = report.reset || this.layout !== 0;
         this.layout = layout;
         this.onsets = new StreamingTempoOnsets(scope.sampleRate, layout, this.emit);
         report.originFrame = start;

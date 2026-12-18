@@ -42,6 +42,7 @@ export {
   type MicrophoneTempoTrackerSnapshot,
 } from './microphone-tempo';
 export type {TempoTiming, TempoTimingOptions} from './tempo-timing';
+export type {MicrophoneLatencyCalibration} from './tempo-latency';
 
 export {
   createTransientDetector,

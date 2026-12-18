@@ -1,6 +1,7 @@
 import {runInNewContext} from 'node:vm';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createTempoNode, type TempoWorkletReport} from '../../src/analyze/headless/tempo-node';
+import type {TempoCalibrationReport} from '../../src/analyze/core/tempo-worklet';
 import {createMicrophoneTempoTracker} from '../../src/analyze/headless';
 
 const sampleRate = 48000;
@@ -10,10 +11,12 @@ const sampleRate = 48000;
 function harness(initialFrame = 0) {
   let currentFrame = initialFrame;
   const reports: TempoWorkletReport[] = [];
+  const calibrations: TempoCalibrationReport[] = [];
   const port = {
-    postMessage(data: TempoWorkletReport) {
+    postMessage(data: TempoWorkletReport | TempoCalibrationReport) {
       const copy = structuredClone(data);
-      reports.push(copy);
+      if ('type' in copy) calibrations.push(copy);
+      else reports.push(copy);
       main.onmessage?.({data: copy});
     },
     onmessage: null as null | ((event: {data: unknown}) => void),
@@ -21,7 +24,7 @@ function harness(initialFrame = 0) {
   };
   const main = {
     postMessage: (data: unknown) => port.onmessage?.({data}),
-    onmessage: null as null | ((event: {data: TempoWorkletReport}) => void),
+    onmessage: null as null | ((event: {data: TempoWorkletReport | TempoCalibrationReport}) => void),
     close: vi.fn(),
   };
   type Processor = {process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean};
@@ -34,7 +37,7 @@ function harness(initialFrame = 0) {
       get currentFrame() { return currentFrame; },
       AudioWorkletProcessor: class {port = port;},
       registerProcessor(name: string, constructor: new () => Processor) {
-        expect(name).toBe('webmusic.audio.tempo@2');
+        expect(name).toBe('webmusic.audio.tempo@3');
         registered = constructor;
       },
     });
@@ -51,7 +54,7 @@ function harness(initialFrame = 0) {
     disconnect = vi.fn();
     constructor(audio: AudioContext, name: string, options: AudioWorkletNodeOptions) {
       expect(audio).toBe(context);
-      expect(name).toBe('webmusic.audio.tempo@2');
+      expect(name).toBe('webmusic.audio.tempo@3');
       expect(options).toMatchObject({
         channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
@@ -59,17 +62,18 @@ function harness(initialFrame = 0) {
       processor = new registered();
     }
   });
-  function render(input: Float32Array[], size = 128, at = currentFrame) {
+  function render(input: Float32Array[], size = 128, at = currentFrame, probe?: Float32Array) {
     currentFrame = at;
     // The harness delivers reports synchronously at the end of this quantum.
     audio.currentTime = (at + size) / sampleRate;
     const output = new Float32Array(size).fill(1);
     const active = processor.process([input], [[output]]);
     currentFrame += size;
-    if (output.some(x => x !== 0)) throw new Error('Microphone audio reached the destination.');
+    if (probe) probe.set(output);
+    else if (output.some(x => x !== 0)) throw new Error('Microphone audio reached the destination.');
     return active;
   }
-  return {context, addModule, port, reports, render};
+  return {context, addModule, port, reports, calibrations, render};
 }
 
 afterEach(() => {
@@ -78,6 +82,102 @@ afterEach(() => {
 });
 
 describe('streaming tempo worklet', () => {
+  it('waits for connected input, measures the return and resumes at a fresh sample origin', async () => {
+    const start = 2 ** 32;
+    const {context, reports, calibrations, render} = harness(start);
+    const track = Object.assign(new EventTarget(), {readyState: 'live'});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream, outputLatencySeconds: .025});
+    await tracker.start();
+    const ready = tracker.calibrate();
+    expect(tracker.calibrating).toBe(true);
+    render([]);
+    const size = 128, delay = 4117;
+    const block = new Float32Array(size), probe = new Float32Array(size);
+    const speaker = new Float32Array(sampleRate * 4);
+    let frame = 0, sweeps = 0, previous = -Infinity, peak = 0;
+    for (; frame < speaker.length && !calibrations.length; frame += size) {
+      for (let i = 0; i < size; i++) block[i] = -.05 * (speaker[frame + i - delay] ?? 0);
+      render([block, block.map(x => -x)], size, undefined, probe);
+      speaker.set(probe, frame);
+      for (let i = 0; i < size; i++) {
+        if (probe[i] === 0) continue;
+        peak = Math.max(peak, Math.abs(probe[i]));
+        if (frame + i - previous > sampleRate * .1) sweeps++;
+        previous = frame + i;
+      }
+    }
+    expect(sweeps).toBe(5);
+    expect(peak).toBeLessThanOrEqual(.04);
+    expect(calibrations).toHaveLength(1);
+    const [result] = calibrations;
+    expect(Object.keys(result).sort()).toEqual(['confidence', 'id', 'measurements', 'roundTripSeconds', 'type']);
+    if ('error' in result) throw new Error(result.error);
+    expect(result).toMatchObject({type: 'calibration', id: 1, measurements: 5});
+    expect(result.confidence).toBeGreaterThan(.9);
+    expect(result.roundTripSeconds).toBeCloseTo(delay / sampleRate, 4);
+    const measured = await ready;
+    expect(tracker.calibrating).toBe(false);
+    expect(tracker.calibration).toBe(measured);
+    expect(measured.inputLatencySeconds).toBeCloseTo(delay / sampleRate - .025, 4);
+    expect(reports).toHaveLength(0);
+    render([block]);
+    expect(reports).toEqual([{reset: true, frames: size, originFrame: start + size + frame, pulses: []}]);
+    expect(tracker.snapshot!.timing!.inputLatencySeconds).toBeCloseTo(measured.inputLatencySeconds, 8);
+    tracker.stop();
+  });
+
+  it('cancels only the requested probe, drops pending onsets and silences the output on close', async () => {
+    const {context, port, reports, calibrations, render} = harness();
+    await createTempoNode(context);
+    const input = new Float32Array(128), output = new Float32Array(128);
+    input[0] = 1;
+    render([input]);
+    input.fill(0);
+    port.onmessage!({data: {type: 'calibrate', id: 1}});
+    port.onmessage!({data: {type: 'cancelCalibration', id: 2}});
+    for (let i = 0; i < 45; i++) render([input]);
+    render([input], 128, undefined, output);
+    expect(output.some(x => x !== 0)).toBe(true);
+    port.onmessage!({data: {type: 'cancelCalibration', id: 1}});
+    for (let i = 0; i < 60; i++) render([input]);
+    expect(reports[0]).toEqual({reset: true, originFrame: 256 + 5760, frames: 128, pulses: []});
+    expect(reports.flatMap(r => r.pulses)).toEqual([]);
+    port.onmessage!({data: {type: 'calibrate', id: 3}});
+    render([input], 128, undefined, output);
+    port.onmessage!({data: {type: 'close'}});
+    expect(render([input])).toBe(false);
+    expect(calibrations).toHaveLength(0);
+  });
+
+  it('waits out a transient mono connection before sending the first stereo loop probe', async () => {
+    const {context, port, calibrations, render} = harness();
+    await createTempoNode(context);
+    const block = new Float32Array(128);
+    port.onmessage!({data: {type: 'calibrate', id: 1}});
+    render([block]);
+    render([]);
+    render([block]);
+    for (let i = 0; i < 45; i++) render([block, block]);
+    const probe = new Float32Array(128);
+    render([block, block], 128, undefined, probe);
+    expect(probe.some(v => v !== 0)).toBe(true);
+    expect(calibrations).toHaveLength(0);
+  });
+
+  it.each(['gap', 'layout', 'disconnect'])('abandons a probe on %s and resets beat analysis', async mode => {
+    const {context, port, reports, calibrations, render} = harness();
+    await createTempoNode(context);
+    const block = new Float32Array(64);
+    port.onmessage!({data: {type: 'calibrate', id: 2}});
+    for (let i = 0; i < 90; i++) render([block], 64);
+    render([block], 64, undefined, new Float32Array(64));
+    render(mode === 'disconnect' ? [] : mode === 'layout' ? [block, block] : [block], 64, mode === 'gap' ? 96 : undefined);
+    expect(calibrations).toEqual([{type: 'calibration', id: 2, error: expect.any(String)}]);
+    render([block], 64);
+    expect(reports[0]).toMatchObject({reset: true, frames: 64, pulses: []});
+  });
+
   it('passes only sparse attack measurements and timing, preserving antiphase stereo', async () => {
     const {context, reports, render} = harness();
     const track = Object.assign(new EventTarget(), {readyState: 'live'});

@@ -10,6 +10,7 @@
 // ============================================================================
 
 import {EventEmitter, type AudioClip, type Region} from '../../core';
+import {followBeat, type BeatLock} from '../core/beat-follow';
 import type {Effect} from '../core/effect';
 import {InsertChain} from '@webmusic/kernel/effect';
 import {
@@ -37,6 +38,8 @@ export interface BeatSyncTarget {
   readonly confidence: number;
   readonly timing?: {
     readonly contextTime: number;
+    /** Clock-compensated tempo. Defaults to the raw input BPM. */
+    readonly bpm?: number;
     readonly scheduleTime?: number;
     readonly nextBeatPosition?: number;
   };
@@ -126,7 +129,7 @@ export class AudioClipPlayer {
 
   private context: AudioContext | null = null;
   private engine: PlaybackEngine | null = null;
-  private lastSync?: {time: number; anchor: number};
+  private lastSync?: {lock: BeatLock; anchor: number; revision: number};
   private gainNode: GainNode | null = null;
   private pannerNode: StereoPannerNode | null = null;
   private analyserNode: AnalyserNode | null = null;
@@ -383,7 +386,9 @@ export class AudioClipPlayer {
 
   /** Follow one confident prediction without seeking or taking Session authority. */
   syncToBeat(target: BeatSyncTarget): boolean {
-    const {bpm, confidence, timing} = target;
+    const {confidence, timing} = target;
+    const bpm = timing?.bpm ?? target.bpm;
+    if (bpm === 0 && confidence === 0) this.lastSync = undefined;
     const clock = this.clock, tempo = this.tempoClock, context = this.context;
     if (this.disposed || this.followsSession || this.scratching || !this.playing ||
         !clock || clock.paused || !tempo || context?.state !== 'running' ||
@@ -396,16 +401,14 @@ export class AudioClipPlayer {
         nextBeatPosition === undefined || !Number.isFinite(nextBeatPosition) || now < anchor) return false;
     // A seek or a new rate invalidates the projection even inside one quantum.
     if (Math.abs(clock.positionAt(when) - nextBeatPosition) > 1e-6) return false;
-    if (this.lastSync?.anchor === anchor && when - this.lastSync.time < 30 / bpm) return false;
-
-    // On the tempo clock the beat axis is continuous through irregular
-    // markers and loops. Spread phase error over four beats, capped at 5%.
-    const beat = tempo.beatAt(now) + (when - now) * bpm / 60;
-    const correction = Math.max(-.05, Math.min(.05, (Math.round(beat) - beat) / 4));
-    const rate = stretchRate(ratio * (1 + correction));
-    const changed = Math.abs(rate - clock.rate) >= .0001;
+    const previous = this.lastSync;
+    const lock = previous?.anchor === anchor && previous.revision === this.observationRevision ? previous.lock : undefined;
+    const next = followBeat(tempo, now, when, bpm, lock);
+    if (!next) return false;
+    const rate = stretchRate(next.rate);
+    const changed = rate !== clock.rate;
     if (changed) this.setRate(rate);
-    this.lastSync = {time: when, anchor: clock.state.originTime};
+    this.lastSync = {lock: next.lock, anchor: clock.state.originTime, revision: this.observationRevision};
     return changed;
   }
 

@@ -1,6 +1,6 @@
 import type {TransportClockReader} from '@webmusic/kernel/transport';
 import {BeatGrid} from '../../core/time/BeatGrid';
-import {deviceLatency} from '../../core/time/output-latency';
+import type {TempoLatency} from './tempo-latency';
 import type {StreamingBeats} from '../core/streaming-beats';
 import type {TempoWorkletReport} from '../core/tempo-worklet';
 import type {TempoTrackerSnapshot} from './tempo-tracker';
@@ -23,6 +23,10 @@ export interface TempoTiming {
   readonly capturedAt: number;
   readonly inputLatencySeconds: number;
   readonly outputLatencySeconds: number;
+  /** Signed rate of change of the observed input and output delays, in parts per million. */
+  readonly driftPpm: number;
+  /** Local BPM on the compensated scheduling clock. Zero without a lock. */
+  readonly bpm: number;
   /** Time between the end of the worklet block and its receipt. */
   readonly reportAgeSeconds: number;
   /** Observed beats in compensated AudioContext seconds. */
@@ -46,24 +50,15 @@ export function validateTiming(options: TempoTimingOptions, context?: AudioConte
   if (options.playbackClock && !context) throw new Error('A playback clock requires its shared AudioContext.');
 }
 
-function captureDelay(track: MediaStreamTrack) {
-  try {
-    const settings = track.getSettings?.() as (MediaTrackSettings & {latency?: number}) | undefined;
-    const seconds = settings?.latency;
-    if (seconds !== undefined && Number.isFinite(seconds) && seconds >= 0) return seconds;
-  } catch { /* Some devices cannot report capture latency. */ }
-  return 0;
-}
-
 // Preserve exact downbeat membership through non-linear, unwrapped clocks.
 // A clock exposes only its current anchor. Extrapolating it backwards across
 // a seek, pause or rate change would put old input on the new timeline.
-function mapGrid(source: BeatGrid, offset: number, clock?: TransportClockReader) {
+function mapGrid(source: BeatGrid, bpm: number, project: (beat: number) => number, clock?: TransportClockReader) {
   const start = clock?.state.originTime ?? -Infinity;
   const beats: number[] = [], downbeats: number[] = [];
   const bars = source.downbeats && new Set(source.downbeats);
   for (const beat of source.beats) {
-    const time = beat + offset;
+    const time = project(beat);
     if (time < start) continue;
     const position = clock ? clock.positionAt(time) : time;
     if (beats.length && position <= beats[beats.length - 1]) continue;
@@ -71,40 +66,65 @@ function mapGrid(source: BeatGrid, offset: number, clock?: TransportClockReader)
     if (bars?.has(beat)) downbeats.push(position);
   }
   if (beats.length) return new BeatGrid({
-    bpm: source.bpm / (clock?.rate ?? 1), beats, downbeats: downbeats.length ? downbeats : undefined,
+    bpm: bpm / (clock?.rate ?? 1), beats, downbeats: downbeats.length ? downbeats : undefined,
   });
 }
 
 /** The worklet frame clock is the only source of capture timestamps. */
-export function createTempoTiming(context: AudioContext, track: MediaStreamTrack, options: TempoTimingOptions) {
-  const {inputLatencySeconds = captureDelay(track), lookaheadSeconds = .02, playbackClock} = options;
+export function createTempoTiming(context: AudioContext, latency: TempoLatency, options: TempoTimingOptions) {
+  const {lookaheadSeconds = .02, playbackClock} = options;
   let lastSource: BeatGrid | undefined, contextGrid: BeatGrid | undefined;
   let lastOrigin = 0;
+  // Retain only the active grid's dates. New delay estimates must not move
+  // previously captured beats, especially at the far end of a long history.
+  let markers = new Map<number, {captured: number; scheduled: number}>();
   return (report: TempoWorkletReport, state: TempoTrackerSnapshot, follower: StreamingBeats): TempoTiming => {
     const origin = report.originFrame / context.sampleRate;
     const end = origin + state.seconds;
     const contextTime = Math.max(end, context.currentTime);
-    const outputLatencySeconds = options.outputLatencySeconds ?? deviceLatency(context, contextTime);
+    latency.update(contextTime);
+    const {input, output} = latency;
+    const inputLatencySeconds = input.at(end);
+    const outputLatencySeconds = output.at(contextTime);
     const capturedAt = end - inputLatencySeconds;
-    const offset = origin - inputLatencySeconds;
-    const base = {contextTime, capturedAt, inputLatencySeconds, outputLatencySeconds, reportAgeSeconds: contextTime - end};
-    if (!state.grid) return Object.freeze(base);
-    if (lastSource !== state.grid || lastOrigin !== origin) {
-      contextGrid = mapGrid(state.grid, offset);
-      lastSource = state.grid;
+    const drift = input.slope + output.slope;
+    const bpm = state.bpm / (1 - drift);
+    const base = {contextTime, capturedAt, inputLatencySeconds, outputLatencySeconds,
+      reportAgeSeconds: contextTime - end, driftPpm: drift * 1e6, bpm};
+    if (report.reset || lastOrigin !== origin || !state.grid) {
+      markers.clear();
+      lastSource = contextGrid = undefined;
       lastOrigin = origin;
     }
-    // Advance the fitted pulse past the delivery queue and both device
-    // delays. The detected attacks are already dated at the leading edge.
-    const after = contextTime + lookaheadSeconds + outputLatencySeconds - offset;
-    const prediction = context.state === 'running' ? follower.predictAfter(after) : undefined;
-    if (prediction === undefined) return Object.freeze({...base, contextGrid});
-    const nextBeatTime = offset + prediction;
-    const scheduleTime = nextBeatTime - outputLatencySeconds;
-    const live = {...base, contextGrid, nextBeatTime, scheduleTime};
-    const clock = typeof playbackClock === 'function' ? playbackClock() : playbackClock;
-    if (!clock || clock.paused || contextTime < clock.state.originTime) return Object.freeze(live);
-    const playbackGrid = mapGrid(state.grid, offset - outputLatencySeconds, clock);
-    return Object.freeze({...live, playbackGrid, nextBeatPosition: clock.positionAt(scheduleTime)});
+    if (!state.grid) return Object.freeze(base);
+    if (lastSource !== state.grid) {
+      const current = new Map<number, {captured: number; scheduled: number}>();
+      for (const beat of state.grid.beats) {
+        const raw = beat + origin;
+        const captured = raw - input.at(raw);
+        current.set(beat, markers.get(beat) ?? {captured, scheduled: captured - output.at(raw)});
+      }
+      markers = current;
+      contextGrid = mapGrid(state.grid, state.bpm / (1 - input.slope), beat => markers.get(beat)!.captured);
+      lastSource = state.grid;
+    }
+    // Find the first forecast that clears the lead after both device
+    // delays. Querying cannot consume a pulse or feed it back as evidence.
+    const deadline = contextTime + lookaheadSeconds;
+    let prediction = context.state === 'running' ? follower.predictAfter(deadline - origin) : undefined;
+    while (prediction !== undefined) {
+      const raw = origin + prediction;
+      const nextBeatTime = raw - input.at(raw);
+      const scheduleTime = nextBeatTime - output.at(raw);
+      if (scheduleTime > deadline) {
+        const live = {...base, contextGrid, nextBeatTime, scheduleTime};
+        const clock = typeof playbackClock === 'function' ? playbackClock() : playbackClock;
+        if (!clock || clock.paused || contextTime < clock.state.originTime) return Object.freeze(live);
+        const playbackGrid = mapGrid(state.grid, bpm, beat => markers.get(beat)!.scheduled, clock);
+        return Object.freeze({...live, playbackGrid, nextBeatPosition: clock.positionAt(scheduleTime)});
+      }
+      prediction = follower.predictAfter(prediction);
+    }
+    return Object.freeze({...base, contextGrid});
   };
 }

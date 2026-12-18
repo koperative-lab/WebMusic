@@ -121,8 +121,11 @@ BeatGrid. Reset it after seeking or dropping samples.
 
 Use [`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#microphone-tempo)
 from the same entry for live input. Start from a user gesture and call
-`stop()` on teardown. A silent AudioWorklet measures attacks. Only timing
-and attack measurements reach the main thread. Both streaming paths compare
+`stop()` on teardown. The AudioWorklet measures attacks without monitoring
+the microphone. An explicit [`calibrate()`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#latency-calibration)
+plays five short probes and applies the measured round trip for the current
+run. The one-way delays are estimates. Automatic sides track observable
+drift during playback. Both streaming paths compare
 bass accents and subdivisions before locking to the pulse. The microphone
 snapshot's `timing` maps beats onto the AudioContext clock, compensates for
 capture and output delay and skips late deadlines. To follow the input with
