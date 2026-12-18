@@ -24,7 +24,7 @@ import {
 import {MediaEngine, type MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {ScratchEngine} from './engines/scratch-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
-import type {TransportClockReader} from '@webmusic/kernel/transport';
+import {loopIterationAt, type TransportClockReader} from '@webmusic/kernel/transport';
 import {AudioOutputPort, createConnectionLease, type ConnectionLease, type ModuleContext} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 
@@ -421,7 +421,7 @@ export class AudioClipPlayer {
   get audibleSeconds(): number {
     return this.engine instanceof StretchEngine && !this.scratch ? this.engine.timing.audibleSeconds : this.seconds;
   }
-  get tempoClock() { return this.engine instanceof StretchEngine ? this.engine.timing.tempoClock : undefined; }
+  get tempoClock() { return this.engine instanceof StretchEngine ? this.engine.tempoClock : undefined; }
 
   setRate(rate: number): void {
     if (this.disposed) return;
@@ -518,18 +518,19 @@ export class AudioClipPlayer {
   /** Borrow a prepared Session scheduling view without obtaining write authority. */
   attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
     if (this.followsSession) throw new Error('AudioClipPlayer already follows a Session.');
-    if (this.chooseEngineKind() === 'stretch') throw new Error('Stretch playback uses independent AudioContext scheduling.');
     if (!this.timingCapabilities.sharedSessionClock) throw new Error('The media engine does not support shared Session scheduling; use approximate transport coordination.');
     this.cancelScratch();
     this.ensureGraph();
     const engineLease = this.engine!.attachScheduling!(binding);
+    this.lifecycleGeneration++;
     let unsubscribe: (() => void) | undefined;
     const lease = createConnectionLease(() => {
       let failure: unknown;
       if (this.schedulingLease === lease) {
-        // The detached buffer engine retains the mapped rate. Keep readback
-        // and later scratch restoration on that same accepted local rate.
-        try { this.rate = binding.clock.rate; } catch (error) { failure = error; }
+        // Match the rate retained by the detached engine for local playback.
+        try {
+          this.rate = this.engine instanceof StretchEngine ? stretchRate(binding.clock.rate) : binding.clock.rate;
+        } catch (error) { failure = error; }
         this.schedulingLease = undefined;
         this.schedulingBinding = undefined;
         this.lifecycleGeneration++;
@@ -542,12 +543,14 @@ export class AudioClipPlayer {
     });
     this.schedulingLease = lease;
     this.schedulingBinding = binding;
+    this.lastBeatIndex = -1;
     try {
       const stop = binding.subscribe(event => {
         if (!lease.active || this.disposed) return;
         if (event.type === 'dispose') { lease.release(); return; }
         ++this.observationRevision;
-        if (event.type === 'anchor' && !event.snapshot.paused && event.snapshot.phase === 'ready') this.startCursor();
+        if (event.type === 'anchor' && (event.cause === 'stop' || event.cause === 'seek')) this.lastBeatIndex = -1;
+        if (event.type === 'anchor' && this.playing && event.snapshot.phase === 'ready') this.startCursor();
         else this.stopCursor();
         this.emitTimeupdate();
       });
@@ -1018,16 +1021,26 @@ export class AudioClipPlayer {
   private emitBeats(seconds: number): void {
     const grid = this.clip.beatGrid;
     if (!grid) return;
-    const index = Math.floor(grid.secondsToBeat(seconds));
-    // A single-beat loop has the same local index on every pass. The
-    // independent decoded clock retains completed passes, even on grid warps.
-    let pass = 0;
-    if (this.loop && this.clock && this.context && !this.followsSession) {
-      const start = this.loop === true ? 0 : this.loop.start;
+    // A single-beat loop has the same local index on every pass. Read the
+    // Session pass and local position at one instant, even after a slow UI tick.
+    let pass = 0, start = 0;
+    if (this.schedulingBinding && this.context) {
+      const binding = this.schedulingBinding;
+      const {holding, originTime, loop, referenceTime} = binding.snapshot;
+      if (holding && referenceTime < originTime) return;
+      seconds = binding.positionAt(referenceTime);
+      if (seconds < 0 || seconds >= this.duration) return;
+      if (loop) {
+        start = loop.startSeconds;
+        pass = loopIterationAt(binding.clock.positionAt(referenceTime), start, loop.endSeconds);
+      }
+    } else if (this.loop && this.clock && this.context) {
+      start = this.loop === true ? 0 : this.loop.start;
       const end = this.loop === true ? this.duration : Math.min(this.loop.end, this.duration);
-      if (end > start) pass = Math.round((this.clock.positionAt(this.context.currentTime) - seconds) / (end - start));
-      if (pass > 0 && grid.beatToSeconds(index) < start) return;
+      pass = loopIterationAt(this.clock.positionAt(this.context.currentTime), start, end);
     }
+    const index = Math.floor(grid.secondsToBeat(seconds));
+    if (pass > 0 && grid.beatToSeconds(index) < start) return;
     if ((index !== this.lastBeatIndex || pass !== this.lastBeatPass) && index >= 0) {
       this.lastBeatIndex = index;
       this.lastBeatPass = pass;

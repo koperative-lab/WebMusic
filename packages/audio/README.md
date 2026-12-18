@@ -349,11 +349,12 @@ and transport contracts only work if every package in the graph shares exactly
 one instance, so the build externalizes it and the consumer's copy wins. The
 admission rule for putting anything in there is deliberately strict: two
 drifting copies must already exist, or it must be a contract both families
-implement. Audio reaches it in exactly eight places:
+implement. Key Audio integrations include the following entries.
 
 | Kernel entry | Used by | For |
 |---|---|---|
-| `/transport` | `buffer-engine.ts`, `timeline-mapping.ts` (and `player.ts`, type-only) | `TransportClock` affine anchor math; `TimelineMapping` |
+| `/transport` | `buffer-engine.ts`, `stretch-clock.ts`, `timeline-mapping.ts` | `TransportClock` affine anchor math, `TempoClock` and `TimelineMapping` |
+| `/session` | clip players, buffer and stretch engines | Read-only mapped anchors, scheduling invalidation and attachment lifetime |
 | `/tick` | `media-engine.ts` | Throttle-resistant loop watching |
 | `/player` | `player.ts`, `playerlike-contract.ts` | The `PlayerLike` control contract and its capability tiers |
 | `/effect` | `play/core/effect.ts` | `Effect` / `EffectNodes` over `BaseAudioContext` |
@@ -389,17 +390,14 @@ time explicitly, so nothing samples a clock behind the caller's back, and
 every anchor mutator rejects non-finite input rather than silently poisoning
 every later read.
 
-`BufferEngine` owns one and exposes it read-only as a `TransportClockReader`.
-That reader gives a coordinator the engine's reference mapping. The kernel's
-`SessionTransport` — the one timeline every participant joins, including a
-score and a clip composed by `@webmusic/bridge` — anchors a participant by
-*reading* the exact affine map the engine plays by and handing the result to a
-sample-accurate `source.start(when)`, rather than sampling `player.seconds` and
-chasing the difference. Each engine still owns its own transport clock; a common context
-and scheduled start alone do not prove audible synchronization. This package
-neither knows nor cares which Session it joins; it only has to expose an honest
-clock and report its real timing mode (`shared-anchor` for the buffer engine,
-`media-follower` for the media-element engine).
+Independent buffer and stretch players expose a `TransportClockReader`.
+When attached to a Kernel `SessionTransport`, both use the Session's
+read-only clock mapped into clip seconds. They report `shared-anchor`.
+The buffer engine schedules sources with `source.start(when)`, and the
+stretch worklet computes position from the same anchor at each audio frame.
+The Session invalidates old work before a seek, rate change or new loop.
+The media engine follows commands and reports `media-follower`.
+Shared scheduling does not compensate device or effect latency.
 
 Two invariants are worth knowing because they are load-bearing:
 
@@ -430,9 +428,12 @@ and a 3-hour stream. Automatic selection uses these two engines.
 `AudioClipPlayer` picks between them (`engine: 'auto'` → decoded and ≤10 min
 takes the buffer engine, otherwise it prefers media when a URL is available).
 An explicit `engine: 'stretch'` adds a third option for decoded audio. Its
-AudioWorklet accepts absolute future starts, supports software loops and
-exposes an independent clock. Only the buffer engine can attach native Session
-scheduling. All three engines share the same graph tail.
+AudioWorklet accepts absolute future starts and handles loops in software.
+Await `preload()` before attaching
+[Session scheduling](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
+Under a Session the mapped rate must be 0.25–4. The player follows clip
+seconds without retiming individual BeatGrid intervals. All three engines
+share the same graph tail.
 
 ```
 engine.output ─▶ gain ─▶ panner ─▶ [effect] ─▶ analyser ─▶ destination
@@ -611,8 +612,8 @@ The design buys its properties with real costs. The honest list:
 - **`engine: 'auto'` guesses.** Decoded and ≤10 minutes takes the buffer
   engine; anything else streams. The threshold is a heuristic about memory,
   not a statement about your clip — pass `engine` explicitly when you know
-  better, and note that only the buffer engine can join a sync
-  sample-accurately.
+  better. Choose `'stretch'` explicitly to preserve pitch while following
+  Session rate changes.
 - **The media engine has no clock.** Range loops are polled, and the wrap is
   bounded by the tick interval rather than being sample-accurate. That is a
   property of `HTMLMediaElement`'s buffered clock, not something the engine
@@ -630,8 +631,8 @@ The design buys its properties with real costs. The honest list:
 | Question | Start at |
 |---|---|
 | What is a clip? | `src/core/model/AudioClip.ts` |
-| How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` |
-| Where is the engine contract? | the `PlaybackEngine` interface, same file |
+| How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` and `src/play/headless/engines/stretch-engine.ts` |
+| Where is the engine contract? | the `PlaybackEngine` interface in `buffer-engine.ts` |
 | How does the player wire its graph? | `src/play/headless/player.ts` |
 | How is a component composed? | `src/view/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |

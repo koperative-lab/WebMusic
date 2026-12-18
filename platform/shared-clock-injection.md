@@ -24,7 +24,8 @@ public members.
 Source entry points are [session.ts](kernel/src/session.ts),
 [session-scheduling.ts](kernel/src/session-scheduling.ts),
 [Score scheduler](../packages/score/src/play/headless/score-player-scheduler.ts)
-and [Audio buffer engine](../packages/audio/src/play/headless/engines/buffer-engine.ts).
+and Audio's [buffer](../packages/audio/src/play/headless/engines/buffer-engine.ts)
+and [stretch](../packages/audio/src/play/headless/engines/stretch-engine.ts) engines.
 Bridge owns domain-aware assembly; neutral shared time stays in Kernel.
 
 ## Reference time and position axes
@@ -97,6 +98,14 @@ the mapped loop fits the clip, and segmented scheduling for other supported
 windows. Invalidating an anchor stops obsolete scheduled sources/voices before
 re-entry. Backend release behavior and retained effects remain separate from
 this time mapping.
+
+The decoded stretch player finishes asynchronous preparation before attachment.
+Its AudioWorklet reads the mapped Session anchor at absolute audio frames and
+folds the mapped loop in software, including silence outside the clip. It keeps
+pitch and formant controls local. An independent player can retime individual
+BeatGrid intervals. Under Session scheduling the affine clip axis determines
+playback, and the beat clock reads a constant grid on that axis. See
+[stretch timing and limits](../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
 
 Legacy `TransportGroup` looping still uses watcher reconciliation. A mixed
 Session keeps its continuous native anchor while legacy participants reconcile

@@ -1326,6 +1326,13 @@ position without accumulating drift. An armed-start hold covers pre-roll
 to consumers. Both families' schedulers anchor on it, and the
 [bridge](/bridge/) reads the two clocks for skew-free synchronization.
 
+`loopIterationAt(position, start, end)` counts completed passes on an
+unwrapped axis. Supply all three values in the same units. The intro and
+first pass return zero, and the frame at `end` belongs to pass one.
+Session scheduling and stretch playback use the same rounding tolerance
+near integer boundaries. A nonpositive loop span or nonfinite quotient
+returns zero.
+
 `TimelineMapping` (`positionToSeconds`/`secondsToPosition`) is the structural
 contract for musical-position-to-seconds mappings; score's `TimeMap` and
 audio's `BeatGrid` both satisfy it.

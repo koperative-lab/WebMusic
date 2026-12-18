@@ -1,11 +1,15 @@
+import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
+import type {SessionSchedulingBinding, SessionSchedulingEvent, SessionSchedulingSnapshot} from '@webmusic/kernel/session';
+import {TempoClock} from '@webmusic/kernel/transport';
+import {clipTempoGrid} from '../../core/clip-tempo-grid';
 import type {AudioClip} from '../../../core';
 import {formantRatio, pitchRatio, validatePreservesFormants} from '../../core/stretch-config';
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
 import type {StretchControl} from '../../core/stretch-worklet';
-import {normalizeLoopOption, type PlaybackEngine, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
+import {normalizeLoopOption, type PlaybackEngine, type PlaybackSchedulingMode, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
 
 export const STRETCH_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
-  engine: 'stretch', sharedSessionClock: false, futureStart: true, nativeLoop: false,
+  engine: 'stretch', sharedSessionClock: true, futureStart: true, nativeLoop: false,
 });
 
 function loopFor(loop: BufferEngineOptions['loop'], duration: number): StretchLoop {
@@ -18,6 +22,15 @@ function loopFor(loop: BufferEngineOptions['loop'], duration: number): StretchLo
 export function stretchRate(rate: number): number {
   if (!Number.isFinite(rate)) throw new RangeError('Playback rate must be finite.');
   return Math.min(4, Math.max(.25, rate));
+}
+
+function validateMapping({phase, rate, originPosition, loop}: SessionSchedulingSnapshot) {
+  if (phase === 'disposed') throw new Error('Scheduling binding is disposed.');
+  if (stretchRate(rate) !== rate) throw new RangeError('The mapped Session rate must be within 0.25–4 for stretch playback.');
+  if (!Number.isFinite(originPosition) || loop && !(Number.isFinite(loop.startSeconds) &&
+      Number.isFinite(loop.endSeconds) && loop.endSeconds > loop.startSeconds)) {
+    throw new RangeError('Invalid mapped stretch position or loop.');
+  }
 }
 
 export function stretchPitch(engine: string | undefined, semitones: number): number {
@@ -49,11 +62,12 @@ export function tempoRate(clip: AudioClip | undefined, bpm: number): number {
   return rate;
 }
 
-/** A decoded, independent source. The clip player owns its output chain. */
+/** A decoded source on a local or borrowed scheduling anchor. The clip player owns its output chain. */
 export class StretchEngine implements PlaybackEngine {
   readonly output: GainNode;
   readonly timing: StretchClock;
   private anchor: StretchAnchor;
+  private scheduling?: {binding: SessionSchedulingBinding; lease: ConnectionLease; tempo?: TempoClock};
   private preservesPitch: boolean;
   private pitchSemitones: number;
   private preservesFormants: boolean;
@@ -83,11 +97,74 @@ export class StretchEngine implements PlaybackEngine {
   }
 
   get duration() { return this.clip.duration; }
-  get currentTime() { return this.timing.currentTime; }
-  get clock() { return this.timing.reader; }
+  get currentTime() {
+    if (!this.scheduling) return this.timing.currentTime;
+    return Math.max(0, Math.min(this.duration, this.scheduling.binding.positionAt(this.context.currentTime)));
+  }
+  get clock() { return this.scheduling?.binding.clock ?? this.timing.reader; }
+  get tempoClock() { return this.scheduling?.tempo ?? this.timing.tempoClock; }
+  get schedulingMode(): PlaybackSchedulingMode { return this.scheduling ? 'session-native' : 'independent'; }
   get playing() { return this.anchor.playing; }
   onEnded(callback: () => void) { this.ended = callback; }
   onError(callback: (error: unknown) => void) { this.error = callback; }
+
+  // Session subscriptions deliver synchronously, including when joining a
+  // running group. Never start an asynchronous scan inside an anchor callback.
+  attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
+    if (this.disposed || this.scheduling) throw new Error('Stretch engine is unavailable for Session attachment.');
+    if (!this.node || this.preparing) throw new Error('Await preload() before attaching stretch playback to a Session.');
+    this.checkContext();
+    validateMapping(binding.snapshot);
+    const tempo = this.clip.beatGrid && new TempoClock(binding.clock, clipTempoGrid(this.clip.beatGrid));
+    this.pause();
+    const local = this.anchor;
+    let unsubscribe: (() => void) | undefined;
+    const lease = createConnectionLease(() => {
+      if (this.scheduling?.lease !== lease) return;
+      let position = this.timing.currentTime, rate = local.rate;
+      let failure: unknown;
+      try {
+        position = this.currentTime;
+        rate = stretchRate(binding.clock.rate);
+      } catch (error) { failure = error; }
+      this.scheduling = undefined;
+      try { unsubscribe?.(); } catch (error) { failure ??= error; }
+      this.commit({session: false, playing: false, loop: local.loop, position, rate});
+      if (failure) throw failure;
+    });
+    this.scheduling = {binding, lease, tempo};
+    try {
+      const stop = binding.subscribe(event => {
+        if (!lease.active || event.snapshot.epoch !== binding.epoch) return;
+        if (event.type === 'dispose') lease.release();
+        else this.follow(binding, event);
+      });
+      if (lease.active) unsubscribe = stop;
+      else stop();
+    } catch (error) {
+      lease.release();
+      throw error;
+    }
+    return lease;
+  }
+
+  private follow(binding: SessionSchedulingBinding, {snapshot, type, cause}: SessionSchedulingEvent) {
+    const {originTime, originPosition, rate, loop, referenceTime} = snapshot;
+    const ready = type === 'anchor' && snapshot.phase === 'ready';
+    const playing = ready && !snapshot.paused;
+    if (ready && (playing || cause === 'rate')) validateMapping(snapshot);
+    if (playing && !this.node) throw new Error('Stretch processor unavailable. Retry Session preparation before playback.');
+    // Keep the authority's original reference time, even on late delivery.
+    // Its position and loop already include the participant offset and scale.
+    const anchor: StretchAnchor = {
+      session: true, playing, rate, time: ready ? originTime : referenceTime,
+      position: ready ? originPosition : binding.clock.positionAt(referenceTime),
+      loop: loop && {start: loop.startSeconds, end: loop.endSeconds},
+    };
+    this.timing.commit(anchor);
+    this.anchor = anchor;
+    this.send(cause !== 'rate');
+  }
 
   prepare(): Promise<void> {
     if (this.preparing) return this.preparing;
@@ -229,7 +306,8 @@ export class StretchEngine implements PlaybackEngine {
   }
   setPreservesPitch(value: boolean) {
     this.preservesPitch = value;
-    this.commit({});
+    if (this.scheduling) this.send(true);
+    else this.commit({});
   }
   setLoop(value: boolean | {start: number; end: number}) {
     const loop = loopFor(value, this.duration);
@@ -255,10 +333,12 @@ export class StretchEngine implements PlaybackEngine {
     this.cancelPrepare?.();
     this.ended = this.error = undefined;
     try {
+      this.scheduling?.lease.release();
+    } finally {
       this.release();
       // Freeze readers already borrowed by timing followers. Detach the
       // port first so pausing never posts to a failed processor.
-      this.pause();
-    } finally { this.output.disconnect(); }
+      try { this.pause(); } finally { this.output.disconnect(); }
+    }
   }
 }

@@ -1,4 +1,4 @@
-import {TempoClock, TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
+import {loopIterationAt, TempoClock, TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import type {BeatGrid} from '../../core/time/BeatGrid';
 import {deviceLatency} from '../../core/time/output-latency';
 import {clipTempoGrid} from './clip-tempo-grid';
@@ -12,26 +12,20 @@ export interface StretchAnchor {
   readonly rate: number;
   readonly playing: boolean;
   readonly loop: StretchLoop;
-}
-
-// Subtracting large absolute context times loses precision on short loops.
-// Snap a tiny fraction of a cycle so the boundary sample starts the next pass.
-function passes(value: number, start: number, end: number) {
-  if (value < start || end <= start) return 0;
-  const cycles = (value - start) / (end - start);
-  return Math.floor(cycles + Math.max(1e-10, 8 * Number.EPSILON * cycles));
+  /** Session positions already map to source seconds, even on an irregular grid. */
+  readonly session?: boolean;
 }
 
 export function wrapStretchPosition(position: number, loop: StretchLoop): number {
   if (!loop || position < loop.start) return position;
-  return Math.max(loop.start, position - passes(position, loop.start, loop.end) * (loop.end - loop.start));
+  return Math.max(loop.start, position - loopIterationAt(position, loop.start, loop.end) * (loop.end - loop.start));
 }
 
 // Count completed loops in beats as well as seconds. An irregular grid's
 // interval *after* the loop end need not match the one at its start.
 function beatAt(position: number, grid: BeatGrid, loop: StretchLoop): number {
   if (!loop) return grid.secondsToBeat(position);
-  const count = passes(position, loop.start, loop.end);
+  const count = loopIterationAt(position, loop.start, loop.end);
   if (!count) return grid.secondsToBeat(position);
   const span = grid.secondsToBeat(loop.end) - grid.secondsToBeat(loop.start);
   const local = Math.max(loop.start, position - count * (loop.end - loop.start));
@@ -42,12 +36,12 @@ function beatAt(position: number, grid: BeatGrid, loop: StretchLoop): number {
 export function stretchPosition(anchor: StretchAnchor, time: number, grid?: BeatGrid): number {
   if (!anchor.playing || time <= anchor.time) return anchor.position;
   const elapsed = (time - anchor.time) * anchor.rate;
-  if (!grid) return anchor.position + elapsed;
+  if (!grid || anchor.session) return anchor.position + elapsed;
   const loop = anchor.loop;
   const beat = beatAt(anchor.position, grid, loop) + elapsed / grid.secondsPerBeat();
   if (!loop) return grid.beatToSeconds(beat);
   const start = grid.secondsToBeat(loop.start), end = grid.secondsToBeat(loop.end);
-  const count = passes(beat, start, end);
+  const count = loopIterationAt(beat, start, end);
   const local = count ? Math.max(start, beat - count * (end - start)) : beat;
   return grid.beatToSeconds(local) + count * (loop.end - loop.start);
 }
@@ -87,7 +81,9 @@ export class StretchClock {
   }
 
   commit(anchor: StretchAnchor): void {
-    const now = this.context.currentTime;
+    // The local clock stays parked while the Session is the writer. Only
+    // the output-delay history needs a copy of its successive anchors.
+    if (anchor.session) return this.record(anchor);
     const position = this.axis(anchor.position, anchor.loop);
     this.nominal.setRate(anchor.rate, anchor.time);
     if (anchor.playing) this.nominal.startAt(anchor.time, position);
@@ -96,11 +92,16 @@ export class StretchClock {
       this.nominal.seekTo(position, anchor.time);
     }
     this.anchor = {...anchor, loop: anchor.loop && {...anchor.loop}};
+    this.record(this.anchor);
+  }
+
+  private record(anchor: StretchAnchor) {
+    const now = this.context.currentTime;
     // Several changes can land in the same render quantum. Retain only the
     // last one at that instant, plus enough history to cover queued output.
     const history = this.history;
     if (history[history.length - 1].at === now) history.pop();
-    history.push({at: now, anchor: this.anchor});
+    history.push({at: now, anchor});
     const cutoff = now - Math.max(1, deviceLatency(this.context, now));
     while (history.length > 2048 || history.length > 1 && history[1].at <= cutoff) history.shift();
   }

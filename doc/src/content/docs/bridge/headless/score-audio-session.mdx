@@ -44,7 +44,11 @@ or run together. Derive mappings between musical and audio time with
 
 `registerAudioParticipant(session, player, options)` is the adapter the
 composition and the project plugins use to register any Headless Audio engine on
-the shared `clip-seconds` axis.
+the shared `clip-seconds` axis. To add a pitch-preserving track to an existing
+Session, construct an `AudioClipPlayer` with `engine: 'stretch'` and the same
+AudioContext. Pass `prepare: () => player.preload()` to the adapter so the
+processor is ready before attachment. The adapter borrows the player. Release
+the returned lease before disposing the player you created.
 
 ## Ownership
 
@@ -79,10 +83,11 @@ until the Session prepares or plays.
 
 **`registerAudioParticipant(session, player, {prepare, offsetSeconds?, positionScale?})`**
 returns the `SessionParticipantLease`. `player` is any `AudioParticipantPlayer`
-(`AudioPlayer` or `AudioClipPlayer`). Native buffer playback activates and
-attaches the shared scheduling anchor; other engines — an `AudioPlayer` over an
-editor document, a media stream or a borrowed queue — follow Session commands
-and are never asked to activate, as under `<audio-player>`.
+(`AudioPlayer` or `AudioClipPlayer`). Buffer and stretch playback use the
+[shared scheduling anchor](/audio/headless/play/audio-clip-player/#shared-session-scheduling).
+Stretch playback requires a mapped rate of 0.25–4. The Session coordinates
+editor documents, media streams and borrowed queues through transport commands
+without asking them to activate, as under `<audio-player>`.
 
 </details>
 
@@ -90,6 +95,6 @@ and are never asked to activate, as under `<audio-player>`.
 
 - [Modular composition](/bridge/modular-composition/) — compose Score and Audio leaves under one source-free Session, mix them once, and share realized effect controls and analysis taps.
 - [ScorePlayer](/score/headless/play/score-player/) — play a Score with an autonomous clock or a borrowed Session scheduling anchor, with explicit backend timing capabilities.
-- [AudioClipPlayer](/audio/headless/play/audio-clip-player/) — single-clip transport over a buffer or a media element, with regions, a beat grid, looping and a metering tap.
+- [AudioClipPlayer](/audio/headless/play/audio-clip-player/) — single-clip transport over a buffer, a stretch worklet or a media element, with regions, a beat grid, looping and a metering tap.
 - [Bridge conversions](/bridge/api/) — bridge exports for timeline conversion, offline rendering, transport adapters, transcription assembly and modular project factories.
 - [Kernel contracts](/kernel/api/) — kernel entries for lifecycle, module capabilities, routing, parameters, effects and Session coordination.

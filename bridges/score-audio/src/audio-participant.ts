@@ -9,16 +9,16 @@ export type AudioParticipantPlayer = Pick<AudioClipPlayer,
 export interface AudioParticipantOptions {
   offsetSeconds?: number;
   positionScale?: number;
-  /** Prepare and route the player's output before the Session anchors a start. */
+  /** Await player.preload() and route the output before scheduling attaches. */
   prepare: () => void | Promise<void>;
 }
 
 /**
  * Register a Headless Audio engine with a Session on the `clip-seconds` axis —
  * the same axis `<audio-player>` uses, so Score and Audio mappings agree
- * (DEC-068). Native buffer playback attaches and activates the shared
- * scheduling anchor; other engines (document sequences, media streams,
- * borrowed queues) are commanded by the Session without activation.
+ * (DEC-068). Buffer and stretch playback borrow the shared scheduling
+ * anchor. The Session coordinates document sequences, media streams and
+ * borrowed queues through transport commands without activation.
  */
 export function registerAudioParticipant(
   session: ModuleSession,
@@ -34,9 +34,8 @@ export function registerAudioParticipant(
     axis: 'clip-seconds', identity: player, durationSeconds: () => player.duration, endPolicy: 'position',
     offsetSeconds: options.offsetSeconds, positionScale: options.positionScale,
     prepare: options.prepare,
-    // Only native buffer playback can follow the Session's scheduling anchor;
-    // document sequences, media and external transports follow by command,
-    // as they do under `<audio-player>`.
+    // Use the same timing declaration as <audio-player> for owned and
+    // borrowed engines. Stretch preparation completes before attachment.
     ...(player.timingCapabilities.sharedSessionClock && {
       activate: () => player.activateScheduling(),
       attachScheduling: (binding) => player.attachScheduling(binding),

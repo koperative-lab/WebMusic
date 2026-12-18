@@ -214,6 +214,20 @@ export type TransportClockReader = Pick<
 >;
 
 /**
+ * Completed passes on an unwrapped timeline. The intro and first pass
+ * share iteration zero. Snap near-integer quotients so subtracting large
+ * reference timestamps cannot strand a boundary frame on the prior pass.
+ */
+export function loopIterationAt(position: number, start: number, end: number): number {
+  if (position < start || end <= start) return 0;
+  const cycles = (position - start) / (end - start);
+  if (!Number.isFinite(cycles)) return 0;
+  const whole = Math.floor(cycles);
+  const tolerance = Math.max(1e-10, 8 * Number.EPSILON * cycles);
+  return whole + 1 - cycles <= tolerance ? whole + 1 : whole;
+}
+
+/**
  * Monotonic non-decreasing map between a musical position axis (quarters,
  * beats — the consumer defines the unit) and media seconds. Implementations
  * should be total over all reals (extrapolate past the ends); they MAY clamp

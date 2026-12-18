@@ -45,8 +45,8 @@ AudioContext from that scope's audio environment and never closes it, while its
 default route stays the `destination` option or the context's speakers until a
 Rack, mixer or [`routeModuleOutput`](/kernel/api/#module--webmusickernelmodule) takes it over. It joins a Session
 only through an adapter: Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/)
-registers it on `clip-seconds`, reporting `shared-anchor` for the buffer engine
-and `media-follower` for the stretch and media engines. The
+registers it on `clip-seconds`, reporting `shared-anchor` for buffer and stretch
+playback and `media-follower` for the media engine. The
 [`AudioPlayer`](/audio/headless/play/audio-player/#ports-and-composition) facade
 supplies a `ModuleHandle` around one.
 
@@ -54,14 +54,16 @@ supplies a `ModuleHandle` around one.
 
 `engine: 'auto'` selects BufferEngine for decoded clips up to ten minutes.
 Otherwise it selects MediaEngine when a source URL is available, and falls back to
-BufferEngine without one. Select `'buffer'` for native Session scheduling or
-`'media'` for streaming through a host adapter. Buffer rate changes transpose
-the sound. The media adapter handles its own pitch preservation.
+BufferEngine without one. Both `'buffer'` and `'stretch'` support
+[shared Session scheduling](#shared-session-scheduling). Buffer rate changes
+transpose the sound. Choose `'stretch'` to change speed and pitch independently
+or `'media'` for streaming through a host adapter. The media adapter handles
+its own pitch preservation.
 
 ## Live time stretching
 
-Choose `engine: 'stretch'` for an independent decoded source that can change
-speed during playback. Its AudioWorklet matches overlapping grains and plays
+Choose `engine: 'stretch'` for a decoded source that can change speed during
+playback. Its AudioWorklet matches overlapping grains and plays
 separated attacks at their original onset times. For more than two channels,
 the processor compares the two most active channels in each overlap and
 applies one timing correction to every channel. Pitch and rate changes
@@ -119,12 +121,12 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   The worklet reads ahead in the decoded clip and adds no scheduling delay.
   The extra filter work grows with the channel count. See
   [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
-- Supply a decoded clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
+- For independent playback, supply a clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
   between markers takes one target beat, even if its recorded duration varies.
   The multiplier is target BPM divided by grid BPM. A missing grid, a different
   engine or a multiplier outside 0.25–4 throws. This path uses the supplied
   markers and does no automatic beat detection.
-- `setRate(ratio)` also works without a grid. With a grid it sets the same
+- On an independent player, `setRate(ratio)` also works without a grid. With a grid it sets the same
   nominal multiplier, so even a rate of 1 evens out irregular beat intervals.
   Seeks, range loops and `seconds` stay in original clip seconds. The Kernel
   `tempoClock` counts from the first downbeat or first beat. Pausing and
@@ -137,9 +139,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported
-  spacing uses the Kernel default of four beats per bar. For a shared start,
-  preload all players, then pass the
-  same future AudioContext time to each independent player.
+  spacing uses the Kernel default of four beats per bar. For a shared start
+  and coordinated changes during playback, use a
+  [Session](#shared-session-scheduling).
 - Use `audibleSeconds` for the playback cursor and `seconds` for render time.
   The former looks up the transport state at the device output timestamp,
   including earlier rates and seeks still in the output queue. Repeated or
@@ -173,9 +175,12 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
 - Dispose a player to release its node and port. Disposing the last
   waiting player also cancels a queued scan or terminates its Worker.
   A borrowed context stays open.
-- A running processor failure pauses the clock, stops cursor polling, releases
-  the failed node and emits `error`. Call `play()` to retry from the retained
-  position on a fresh node. Closing the audio context releases the playback
+- A running processor failure stops cursor polling, releases the failed node
+  and emits `error`. An independent player pauses its clock. Call `play()` to
+  retry from the retained position on a fresh node. An attached player keeps
+  its Session subscription and leaves the shared clock running. Retry through
+  the Session so all players use its next anchor.
+  Closing the audio context releases the playback
   graph and rejects pending or later starts. Use a new player with an open
   context in that case. Suspending a context keeps its graph intact.
 
@@ -235,7 +240,7 @@ and throws after disposal; it is not a resource-free inspection.
 
 `beginScratch()` optionally borrows a scratch session over the player's decoded
 PCM. It captures the current playing/paused state and suspends ordinary playback.
-It returns `undefined` without changing playback for a disposed player, a zero-duration clip or unavailable decoded samples. Callers must check that result; a legacy structural player may not
+It returns `undefined` without changing playback for a Session-controlled or disposed player, a zero-duration clip or unavailable decoded samples. Callers must check that result; a legacy structural player may not
 provide the method at all. A nonempty decoded clip supports this independently
 of its normal engine selection; media still needs its existing
 `mediaAdapterFactory`.
@@ -308,36 +313,55 @@ fields into public API.
 
 ## Shared Session scheduling
 
-Buffer playback can borrow a read-only
+Buffer and stretch playback can borrow a read-only
 [Session scheduling binding](/kernel/api/#session--webmusickernelsession).
 Register `prepare: () => player.preload()`,
 `activate: () => player.activateScheduling()` and
 `attachScheduling: binding => player.attachScheduling(binding)` on the Session
 participant. Preparation constructs decoded resources without resuming a suspended
-context. Activation resumes that context before the Session chooses its future
-origin. All participants must use that same AudioContext time reference; affine
-participant offsets and scales map Session seconds to clip seconds.
+context. A stretch player must finish `preload()` before the synchronous
+attachment so the processor already has its input. Activation resumes the
+context before the Session chooses its future origin. All participants must
+use the same AudioContext time reference.
+
+The Session maps `clipSeconds = offsetSeconds + sessionSeconds × positionScale`.
+The effective stretch rate, `sessionRate × positionScale`, must stay within
+0.25–4. An unsupported mapping throws a `RangeError` before attachment.
+If a later Session rate change exceeds this range, the command rejects
+and playback pauses. Set a supported rate on the Session before resuming.
+A negative offset delays entry.
+When a Session loop extends beyond the clip, the worklet renders silence
+outside the playable interval and rejoins on the next pass.
+
+The stretch worklet follows this mapping even on a clip with irregular
+`BeatGrid` markers. It scales all recorded intervals by the same factor.
+With a grid, `tempoClock` reads a constant tempo on the unwrapped clip axis using the
+grid BPM, first downbeat (or first beat) and inferred meter. The clip's
+recorded markers still locate its `beat` events.
 
 While attached, `clock` reads the mapped, unwrapped Session clock. `seconds` folds
-the Session loop and clamps to the playable clip; it can remain at an endpoint
-during scheduled silence. Direct play, pause, stop, seek, rate and loop commands
-throw because the Session owns those changes. `beginScratch()` returns undefined.
-Use Session commands; gain, pan and effects remain local controls.
+the Session loop and clamps to the playable clip. It can remain at an endpoint
+during scheduled silence. Direct play, pause, stop, seek, rate, tempo and loop
+commands throw because the Session owns those changes. `beginScratch()` returns
+`undefined` and `syncToBeat()` returns `false`. Gain, pan, effects and stretch
+pitch and formant settings remain local controls.
 
-`schedulingMode` distinguishes the actual backend:
+The `schedulingMode` property identifies the active backend.
 
 | Mode | Timing behavior |
 | --- | --- |
 | `independent` | Ordinary player-owned transport. |
-| `session-native` | Buffer sources start at the shared absolute origin. A mapped loop wholly inside the clip uses one continuous native looping source, including non-unit rates. |
-| `session-lookahead` | Negative mapped positions or loops extending outside the clip use bounded sources and silence for the non-playable span. A 25 ms worker-backed tick fills a 200 ms scheduling horizon; already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. |
+| `session-native` | The stretch worklet schedules from absolute audio frames and folds loops in software. Buffer sources start at the shared absolute origin and can loop natively when the mapped loop fits the clip. |
+| `session-lookahead` | The buffer engine uses bounded sources for negative mapped positions or loops extending outside the clip. A 25 ms worker-backed tick fills a 200 ms scheduling horizon. Already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. |
 | `approximate-media` | HTML media playback has no native future-start primitive or shared sample clock. Use the Session's legacy transport participant coordination; `attachScheduling` rejects this backend. |
 
-Seek, pause, rate and loop changes invalidate queued sources before the Session
+Seek, pause, rate and loop changes invalidate queued work before the Session
 commits a new anchor. A frozen AudioContext clock does not advance scheduling.
-Releasing the returned lease cancels only this player's sources and subscriptions;
-the borrowed Session remains unchanged and the player retains a paused local
-position and its effective mapped rate for subsequent independent playback.
+Releasing the returned lease cancels only this player's sources and subscriptions.
+The Session continues unchanged. The player keeps its paused local position
+and effective mapped rate within the engine's supported range.
+The stretch player resumes using its own loop setting and BeatGrid mapping
+when you next start it independently.
 Disposal also releases that lease and never closes a borrowed context.
 Already sounding insert tails follow the effect's own decay; source cancellation
 does not forcibly erase a reverb or delay buffer. Timing describes graph scheduling,
@@ -396,7 +420,7 @@ when admitting an output to a mixer or adding a side tap.
 | `seekFraction(fraction)` | void | Clamps the fraction to 0–1 and seeks within duration. |
 | `scrub(deltaSeconds)` | void | Seeks relative to current clip seconds; does not start audible scratching. |
 | `beginScratch()` | AudioScratchSession or undefined | Begin the optional decoded-PCM gesture session described [above](#scratch-sessions); unsupported clips leave playback untouched. |
-| `setTempo(bpm)` | void | Follow the supplied BeatGrid on the stretch engine. |
+| `setTempo(bpm)` | void | Follow the supplied BeatGrid on an independent stretch engine. Throws while attached to a Session. |
 | `syncToBeat(target)` | boolean | Apply [one live beat prediction](#following-live-beats) and report whether the playback rate changed. |
 | `setPitchSemitones(value)` | void | Change pitch independently of speed on the stretch engine. |
 | `setPreservesFormants(flag)` | void | Switch between the original and pitched envelope as the reference. |
@@ -408,7 +432,7 @@ when admitting an output to a mixer or adding a side tap.
 | `setPreservesPitch(flag)` | void | Stores before readiness; changes the stretch or media engine when active. |
 | `preload()` | `Promise<void>` | Builds/prepares the graph without starting sound or bypassing later resume/readiness requirements. |
 | `activateScheduling()` | `Promise<void>` | Resumes the selected context for Session admission; does not start playback or mutate any transport clock. Register as the participant's activation callback. |
-| `attachScheduling(binding)` | ConnectionLease | Borrow a prepared Session scheduling binding. Buffer engine only; rejects a second active attachment. Release cancels this player's queued sources without changing the Session. |
+| `attachScheduling(binding)` | ConnectionLease | Borrow a Session scheduling binding for buffer or prepared stretch playback. Rejects a second active attachment. Release cancels this player's work without changing the Session. |
 
 **State**
 
@@ -417,7 +441,7 @@ when admitting an output to a mixer or adding a side tap.
 | `clip` | readonly AudioClip | Immutable constructor input; resource-free to read, remains available after disposal. |
 | `audibleSeconds` | number | Estimated clip position at output for stretch playback. Otherwise follows `seconds`. |
 | `latencySeconds` | number | Estimated output delay for stretch, otherwise 0. |
-| `tempoClock` | TempoClock or undefined | Beat clock for a prepared stretch graph with a BeatGrid. |
+| `tempoClock` | TempoClock or undefined | Beat clock for a prepared stretch graph with a BeatGrid. Follows individual markers independently and a constant grid [under Session scheduling](#shared-session-scheduling). |
 | `pitchSemitones` | number | Configured shift, including while direct resampling is active. |
 | `preservesFormants` / `formantSemitones` | boolean / number | Configured protection and offset, retained during direct resampling. |
 | `seconds` | number | Engine clip position; 0 before an engine exists. |
@@ -443,7 +467,7 @@ when admitting an output to a mixer or adding a side tap.
 | `end` | AudioClip | Natural end of the input clip. |
 | `regionenter` | Region | Entered a clip annotation. |
 | `regionleave` | Region | Left a clip annotation. |
-| `beat` | object | `{index, seconds}` from BeatGrid crossings observed at cursor polling intervals. Independent buffer and stretch loops distinguish repeated passes through the same beat. Use the audio clock for scheduling. |
+| `beat` | object | `{index, seconds}` from BeatGrid crossings observed at cursor polling intervals. Buffer and stretch loops distinguish repeated passes through the same beat. Session playback skips beats during pre-roll and outside the clip. Use the audio clock for scheduling. |
 | `load` | object | `{duration}` when graph setup completes. |
 | `error` | Error | Playback failure; await operations to handle their Promise failures too. |
 
@@ -454,7 +478,7 @@ when admitting an output to a mixer or adding a side tap.
 | `dispose()` | void | Idempotent; invalidates pending work, stops timers, releases graph/listeners, and closes only its own context. Release failures may throw after cleanup attempts. |
 | `PlayerEngineKind` | type | `'auto'`, `'buffer'`, `'stretch'` or `'media'`. |
 | `PlaybackSchedulingMode` | type | `'independent'`, `'session-native'`, `'session-lookahead'` or `'approximate-media'`. Exported from `/play/headless` and `/play`. |
-| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch declares future start only. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
+| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch declares shared clock and future start, with `nativeLoop: false` for its software loops. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
 | `PlayerTimeUpdate` | type | Numeric seconds, duration and progress fields. |
 | `AudioClipPlayerEvents` | type | Payload map listed above. |
 | `PlayerLike` | type | Shared structural control contract; optional capabilities must be checked before use. |

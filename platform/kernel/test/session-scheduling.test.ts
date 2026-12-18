@@ -180,6 +180,28 @@ describe('shared Session scheduling authority', () => {
     w.session.dispose();
   });
 
+  it('reads the new pass at a decimal loop boundary on a long-running reference clock', async () => {
+    const {session, time, transport} = world();
+    const follower = transport();
+    follower.position = .2;
+    session.register(follower, {axis: 'seconds', durationSeconds: 1});
+    try {
+      await session.setLoop({startSeconds: .2, endSeconds: .3});
+      await session.seek(.2);
+      await session.play(128);
+      for (const pass of [1, 3, 72001]) {
+        const at = 128 + pass / 10;
+        time(at);
+        const [segment] = session.scheduling.segments(at, at + .01);
+        expect(segment.iteration).toBe(pass);
+        expect(segment.positionStart).toBeCloseTo(.2, 9);
+        expect(session.position).toBeCloseTo(segment.positionStart, 9);
+        expect(session.checkDrift()).toBeCloseTo(0, 9);
+        expect(session.scheduling.positionAt(at - 1 / 96000)).toBeCloseTo(.3 - 1 / 96000, 9);
+      }
+    } finally { session.dispose(); }
+  });
+
   it('keeps the continuous owner anchor across many loops and freezes with reference time', async () => {
     const w = world();
     await w.session.setLoop({startSeconds: 0, endSeconds: 1});

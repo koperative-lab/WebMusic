@@ -79,7 +79,7 @@ export class StretchRenderer {
   update(control: StretchControl) {
     // A command may precede the quantum it describes. Keep rendering
     // the existing overlap up to that frame, even across block boundaries.
-    if (!control.reset && this.control?.anchor.playing && control.anchor.time > this.control.anchor.time) {
+    if (!control.reset && control.anchor.playing && this.control?.anchor.playing && control.anchor.time > this.control.anchor.time) {
       this.pending = control;
       return;
     }
@@ -221,23 +221,44 @@ export class StretchRenderer {
   // Return the ending revision exactly once. Blocks have no assumed size.
   render(output: Float32Array[], frame: number): number | undefined {
     let control = this.control;
-    if (!control?.anchor.playing || !output.length) return;
+    if (!control?.anchor.playing || !output.length) {
+      // Adjacent rate invalidation and re-arm messages can keep their
+      // overlap. A real gap between them must start a new grain.
+      this.lastPassOffset = -1;
+      return;
+    }
     let {anchor} = control;
     const {samples, sampleRate, hits, width, attacks, quietFrames} = this.source;
-    const loopStart = anchor.loop ? Math.min(this.end - 1, Math.round(anchor.loop.start * sampleRate)) : -1;
-    const loopBeat = anchor.loop && this.grid ? this.grid.secondsToBeat(anchor.loop.end) : 0;
+    // Fold on the complete mapped interval. Only a loop entirely inside
+    // the clip may read across its seam. Other passes have silent margins.
+    const grid = anchor.session ? undefined : this.grid;
+    const loopStart = anchor.loop && anchor.loop.start >= 0 && anchor.loop.end <= this.length / sampleRate
+      ? Math.min(this.end - 1, Math.round(anchor.loop.start * sampleRate)) : -1;
+    const loopBeat = anchor.loop && grid ? grid.secondsToBeat(anchor.loop.end) : 0;
+    // Allow for rounding a future start (e.g. 0.1 + 0.2) and subtracting
+    // large context timestamps. Keep the tolerance far below a sample.
+    const timeEpsilon = Math.max(1e-7, 4 * Number.EPSILON * frame) / this.rate;
+    const frameEpsilon = Math.max(1e-7, timeEpsilon * sampleRate * anchor.rate);
     for (let i = 0; i < output[0].length; i++) {
       const t = (frame + i) / this.rate;
-      if (this.pending && t >= this.pending.anchor.time) {
+      if (this.pending && t + timeEpsilon >= this.pending.anchor.time) {
         control = this.pending;
         this.apply(control);
         anchor = control.anchor;
       }
-      if (t < anchor.time) continue;
+      if (t + timeEpsilon < anchor.time) continue;
       const {preservesPitch} = control;
-      const unwrapped = stretchPosition(anchor, t, this.grid);
-      const p = wrapStretchPosition(unwrapped, anchor.loop) * sampleRate;
-      if (!anchor.loop && p >= this.length - 1e-7) {
+      const unwrapped = stretchPosition(anchor, t, grid);
+      const position = wrapStretchPosition(unwrapped, anchor.loop) * sampleRate;
+      const p = Math.abs(position) < frameEpsilon ? 0 : position;
+      if (p < 0 || (anchor.loop && (anchor.loop.end <= 0 || p >= this.length - frameEpsilon))) {
+        if (this.lastPassOffset >= 0) {
+          this.lastPassOffset = -1;
+          this.apply(control);
+        }
+        continue;
+      }
+      if (p >= this.length - frameEpsilon) {
         if (this.pending) continue;
         this.control = undefined;
         return control.revision;
@@ -248,7 +269,7 @@ export class StretchRenderer {
       if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + 1e-6) {
         // A seek may land partway into an attack. Do not borrow samples
         // before it for the first pass. Subsequent passes use the whole loop.
-        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + 1e-6)) : loopStart;
+        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + 1e-6)) : Math.max(0, loopStart);
         this.restart(p);
       }
       this.lastPassOffset = Math.max(0, passOffset);
@@ -259,7 +280,7 @@ export class StretchRenderer {
         // follows the transport, independent of the local waveform speed.
         this.outgoing = this.incoming + this.advance;
         this.advance = 0;
-        const future = stretchPosition(anchor, t + this.hop / this.rate, this.grid);
+        const future = stretchPosition(anchor, t + this.hop / this.rate, grid);
         const centre = p + (future - unwrapped) * sampleRate;
         const upper = anchor.loop ? this.end : Math.max(lower, Math.floor(this.end - 2 * this.hop * this.targetStep));
         const target = Math.max(lower, centre - this.hop * this.targetStep);
@@ -277,7 +298,7 @@ export class StretchRenderer {
       let b = Math.max(lower, preservesPitch ? this.incoming + this.advance : p);
       // On a seek the very first grain has no earlier match. Reflect a
       // short tail at the clip boundary rather than cutting it to silence.
-      if (preservesPitch && !anchor.loop) {
+      if (preservesPitch && loopStart < 0) {
         a = reflectTail(a, lower, this.end - 1);
         b = reflectTail(b, lower, this.end - 1);
       }
@@ -291,8 +312,8 @@ export class StretchRenderer {
       // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
       // like a huge backwards read. The pitch control is dormant here.
       if (!preservesPitch) {
-        this.increment = this.grid
-          ? (stretchPosition(anchor, t + 1 / this.rate, this.grid) - unwrapped) * sampleRate
+        this.increment = grid
+          ? (stretchPosition(anchor, t + 1 / this.rate, grid) - unwrapped) * sampleRate
           : this.step * anchor.rate;
         this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
       }
@@ -301,9 +322,9 @@ export class StretchRenderer {
       // Blend into a read aligned with the seam, leaving the restart and
       // attack times on the original beat grid.
       let seamMix = 0, seam = 0;
-      if (preservesPitch && anchor.loop && inLoop) {
-        const remaining = this.grid
-          ? (loopBeat - this.grid.secondsToBeat(p / sampleRate)) * this.grid.secondsPerBeat()
+      if (preservesPitch && anchor.loop && loopStart >= 0 && inLoop) {
+        const remaining = grid
+          ? (loopBeat - grid.secondsToBeat(p / sampleRate)) * grid.secondsPerBeat()
           : anchor.loop.end - p / sampleRate;
         const frames = Math.max(0, remaining * this.rate / anchor.rate);
         const span = this.end - loopStart;

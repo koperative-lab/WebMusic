@@ -1,5 +1,15 @@
 import {describe, expect, it} from 'vitest';
-import {TransportClock} from '../src/transport';
+import {loopIterationAt, TransportClock} from '../src/transport';
+
+it('counts completed passes on a mapped axis, preserving the intro and the last frame', () => {
+  expect(loopIterationAt(-1, -.25, .25)).toBe(0);
+  expect(loopIterationAt(.25 - 1 / 96000, -.25, .25)).toBe(0);
+  expect(loopIterationAt(.25, -.25, .25)).toBe(1);
+  expect(loopIterationAt(.3 - Number.EPSILON, .2, .3)).toBe(1);
+  expect(loopIterationAt(48000.25, -.25, .25)).toBe(96001);
+  expect(loopIterationAt(1, 1, 1)).toBe(0);
+  expect(loopIterationAt(NaN, 0, 1)).toBe(0);
+});
 
 describe('TransportClock', () => {
   it('advances linearly from the anchor at rate 1 and rate 2', () => {

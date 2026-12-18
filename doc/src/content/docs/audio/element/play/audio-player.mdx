@@ -58,8 +58,9 @@ The outermost player owns a `SessionTransport`; nested players borrow the
 nearest Session, through layout wrappers and mixer scopes, unless
 `session="local"` starts an independent boundary. A player with a clip or an
 editor document registers its engine once as a participant on the
-`clip-seconds` axis; a borrowed `.player` joins the same way. The decoded-buffer engine reports `shared-anchor`
-timing; the stretch and media engines and document sequences report
+`clip-seconds` axis. A borrowed `.player` joins the same way. Buffer and
+[stretch playback](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
+report `shared-anchor` timing. Media playback and document sequences report
 `media-follower`. A source-free outer player conducts its nested members. A player
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
@@ -225,7 +226,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `format` | attribute | Force the decode format (e.g. `wav` / `mp3`) when the extension is missing or wrong. |
 | `controls` | attribute | Module mode uses `auto`, `show` and `hide` as above. Legacy mode is shown by default; `controls="false"` (also `0`/`no`/`off`) hides the transport, leaving a headless element. Toggling it never remounts the transport, so the playhead survives. |
 | `loop` | attribute | `loop` (whole clip) or `loop="a,b"` (an A–B region in seconds). Applied **live** — changing it keeps the playhead instead of rebuilding the player. |
-| `engine` | attribute | `auto` (default) / `buffer` (decoded) / `stretch` ([decoded worklet](/audio/headless/play/audio-clip-player/#live-time-stretching), approximate Session coordination) / `media` (streamed `<audio>`). |
+| `engine` | attribute | `auto` (default) / `buffer` (decoded) / `stretch` ([decoded worklet](/audio/headless/play/audio-clip-player/#live-time-stretching) with shared Session timing and software loops) / `media` (streamed `<audio>`). |
 | `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on media and stretch, enabled by default on stretch. Buffer playback ignores it. |
 | `volume` | attribute | Master volume (linear, `0`–`4`, default `1`); applies live. |
 | `rate` | attribute | Playback rate (`0.25`–`4`, default `1`); applies live. |
@@ -242,7 +243,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.transport` | readonly property | Currently borrowed AudioPlayerTransport, if any. |
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
 | `.load(input)` | method | Load a non-URL `ArrayBuffer` / `Blob` imperatively. |
-| `.play(when?)` | method | Start playback. `when` is an absolute `AudioContext.currentTime`, sample-accurate on the buffer engine; the streaming engine waits it out on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
+| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
 | `.pause()` / `.stop()` | method | Transport. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |

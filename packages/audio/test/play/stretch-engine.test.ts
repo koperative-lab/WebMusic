@@ -1,4 +1,5 @@
 import {runInNewContext} from 'node:vm';
+import {SessionTransport} from '@webmusic/kernel/session';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {BeatGrid, createAudioClip} from '../../src/core';
 import {AudioClipPlayer, AudioPlayer} from '../../src/play/headless';
@@ -66,7 +67,7 @@ function context() {
   const scope = {
     sampleRate: sr, currentFrame: 0,
     registerProcessor: (name: string, ctor: new () => Processor) => {
-      expect(name).toBe('webmusic.audio.stretch@6');
+      expect(name).toBe('webmusic.audio.stretch@7');
       registered = ctor;
     },
     AudioWorkletProcessor: class {port = nodes[nodes.length - 1].remote;},
@@ -80,6 +81,7 @@ function context() {
     }, close: vi.fn(),
       onmessage: null as null | ((event: {data: unknown}) => void)};
     processor: Processor;
+    onprocessorerror: (() => void) | null = null;
     connect = vi.fn();
     disconnect = vi.fn();
     constructor() {
@@ -589,5 +591,248 @@ describe('decoded worklet playback', () => {
       await expect(player.play()).rejects.toThrow(/AudioWorklet/);
       expect(player.playing).toBe(false);
     } finally { player.dispose(); }
+  });
+});
+
+function join(session: SessionTransport, player: AudioClipPlayer | AudioPlayer, offsetSeconds = 0, positionScale = 1) {
+  return session.register({
+    play: () => player.play(), pause: () => player.pause(), stop: () => player.stop(),
+    seek: seconds => player.seek(seconds), setRate: rate => player.setRate(rate),
+    get position() { return player.seconds; }, get running() { return player.playing; },
+  }, {
+    axis: 'clip-seconds', identity: player, durationSeconds: player.duration, endPolicy: 'position',
+    prepare: () => player.preload(), activate: () => player.activateScheduling(),
+    attachScheduling: binding => player.attachScheduling(binding), offsetSeconds, positionScale,
+  });
+}
+
+describe('stretch on a shared Kernel Session', () => {
+  it('renders the shared clip-second axis without a second BeatGrid warp and returns to independent playback', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioPlayer(source(), {audioContext: ctx, engine: 'stretch'});
+    const member = join(session, player, .125, 2);
+    try {
+      expect(player.timingCapabilities).toMatchObject({sharedSessionClock: true, nativeLoop: false});
+      await session.preload();
+      expect(player.followsSession).toBe(true);
+      expect(player.schedulingMode).toBe('session-native');
+      expect(player.playing).toBe(false);
+      await session.play(.25);
+      expect(player.clock!.state).toEqual({...session.clock.state, originPosition: .125, rate: 2});
+      expect(player.tempoClock!.timeAtBeat(0)).toBeCloseTo(.3125, 8);
+      expect(() => player.seek(1)).toThrow(/Session owns/);
+      expect(() => player.setTempo(90)).toThrow(/Session owns/);
+      expect(() => player.setLoop(true)).toThrow(/Session owns/);
+      expect(player.beginScratch()).toBeUndefined();
+      const first = nodes[0].render(0, sr / 2);
+      expect(first.indexOf(.75)).toBe(.3125 * sr);
+      expect(first.lastIndexOf(.75)).toBe(.4625 * sr);
+      expect(player.seconds).toBeCloseTo(.625, 9);
+      await session.setRate(.75);
+      expect(player.rate).toBe(1.5);
+      expect(player.audibleSeconds).toBeCloseTo(.565, 9);
+      player.setPitchSemitones(3);
+      player.setPreservesFormants(true);
+      player.setPreservesPitch(false);
+      audio.currentTime = .75;
+      expect(player.seconds).toBeCloseTo(1, 9);
+      expect(player.audibleSeconds).toBeCloseTo(.955, 9);
+      await session.pause();
+      member.release();
+      await member.settled;
+      expect(player.followsSession).toBe(false);
+      expect(player.rate).toBe(1.5);
+      expect(player.seconds).toBeCloseTo(1, 9);
+      expect(player.schedulingMode).toBe('independent');
+      player.seek(.25);
+      player.setTempo(120);
+      await player.play();
+      audio.currentTime += .5;
+      expect(player.seconds).toBeCloseTo(.55, 9);
+      expect(nodes).toHaveLength(1);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('emits silence outside the clip on every mapped pass, including negative offsets', async () => {
+    const {ctx, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    const end = vi.fn();
+    player.on('end', end);
+    join(session, player, -.25, 1.5);
+    try {
+      await session.setLoop({startSeconds: 0, endSeconds: 2});
+      await session.setRate(1.25);
+      await session.play();
+      const output = nodes[0].render(0, 3.5 * sr);
+      for (const pass of [0, 1]) {
+        const start = (.125 + 1.6 * pass) * sr;
+        const from = start + 3200, until = start + 28800;
+        expect(output.subarray(start, from).every(v => !v)).toBe(true);
+        expect(output.subarray(from, until).every(Number.isFinite)).toBe(true);
+        expectTone(output.subarray(from, until), 220);
+        expect(output.subarray(until, start + 38400).every(v => v === 0)).toBe(true);
+      }
+      expect(player.playing).toBe(true);
+      expect(end).not.toHaveBeenCalled();
+      expect(player.clock!.positionAt(3.5)).toBeCloseTo(6.078125, 8);
+      expect(player.seconds).toBeCloseTo(.078125, 8);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('cancels an armed start synchronously and ignores an obsolete end after a seek', async () => {
+    const {ctx, nodes, audio} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch'});
+    try {
+      expect(() => player.attachScheduling(session.scheduling)).toThrow(/preload/i);
+      join(session, player);
+      await session.play(.5);
+      const sent = vi.spyOn(nodes[0].port, 'postMessage');
+      await session.setRate(2);
+      const obsolete = (sent.mock.calls.at(-1)![0] as {revision: number}).revision;
+      expect(player.clock!.state.originTime).toBe(.5);
+      sent.mockClear();
+      const seek = session.seek(1.25);
+      // The Session can deliver the replacement before seek() returns.
+      expect(sent.mock.calls[0][0]).toMatchObject({anchor: {playing: false}});
+      expect(nodes[0].render(0, sr / 8).every(v => v === 0)).toBe(true);
+      await seek;
+      nodes[0].port.onmessage!({data: obsolete});
+      expect(player.playing).toBe(true);
+      const when = session.clock.state.originTime;
+      expect(nodes[0].render(sr / 8, sr / 2).indexOf(.75)).toBe(Math.round((when - .125) * sr));
+      expect(player.playing).toBe(false);
+      await session.stop();
+      expect(player.seconds).toBe(0);
+      expect(audio.currentTime).toBe(.625);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('catches up on a late join and follows a live speed change on the original time axis', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime);
+    const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch'});
+    try {
+      await session.play(.25);
+      audio.currentTime = .625;
+      const member = join(session, player);
+      await member.ready;
+      expect(player.seconds).toBe(.375);
+      expect(nodes[0].render(sr * .625, sr / 4).indexOf(.75)).toBe(.175 * sr);
+      await session.setRate(2);
+      expect(player.seconds).toBe(.625);
+      expect(nodes[0].render(sr * .875, sr / 2).indexOf(.75)).toBe(.3125 * sr);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it.each([
+    {when: .1, offset: -.1, frame: 3600},
+    {when: .1 + .2, offset: 0, frame: 7200},
+  ])('keeps frame zero at a decimal entry boundary ($when, $offset)', async ({when, offset, frame}) => {
+    const {ctx, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .1});
+    const data = new Float32Array(sr);
+    data[0] = .75;
+    const player = new AudioClipPlayer(createAudioClip({sampleRate: sr, channelData: [data]}), {audioContext: ctx, engine: 'stretch'});
+    join(session, player, offset, 2);
+    try {
+      await session.play(when);
+      const block = nodes[0].render(0, .5 * sr);
+      expect(block.indexOf(.75)).toBe(frame);
+      expect(block.lastIndexOf(.75)).toBe(frame);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('rejects unsupported joins without interrupting existing audio or adopting a bad rate', async () => {
+    const {ctx, audio} = context();
+    const session = new SessionTransport(() => ctx.currentTime);
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch', rate: .75});
+    try {
+      await player.play();
+      await session.setRate(5);
+      await session.play();
+      audio.currentTime = .25;
+      expect(() => player.attachScheduling(session.scheduling)).toThrow(/mapped Session rate/);
+      expect(player.followsSession).toBe(false);
+      expect(player.playing).toBe(true);
+      expect(player.clock!.rate).toBe(.75);
+      expect(player.seconds).toBeCloseTo(.1875, 9);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('rejects an out-of-range mapped speed and re-arms the same processor at a valid rate', async () => {
+    const {ctx, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime);
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    join(session, player, 0, 2);
+    try {
+      await session.play();
+      await expect(session.setRate(2.5)).rejects.toThrow(/mapped Session rate/);
+      expect(player.playing).toBe(false);
+      expect(nodes[0].render(0, 256).every(v => v === 0)).toBe(true);
+      await session.setRate(.5);
+      await session.play();
+      expect(player.playbackRate).toBe(1);
+      expect(nodes).toHaveLength(1);
+      expectTone(nodes[0].render(sr / 4, sr / 2), 220);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('recovers a failed processor under the same lease and releases a running track without stopping its Session', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    const error = vi.fn();
+    player.on('error', error);
+    const member = join(session, player);
+    try {
+      await session.play();
+      audio.currentTime = .625;
+      const stale = nodes[0].onprocessorerror!;
+      stale();
+      expect(player.playing).toBe(false);
+      expect(player.followsSession).toBe(true);
+      expect(error).toHaveBeenCalledOnce();
+      expect(nodes[0].disconnect).toHaveBeenCalledOnce();
+      await session.pause();
+      await session.play();
+      expect(nodes).toHaveLength(2);
+      expect(player.playing).toBe(true);
+      stale();
+      expect(error).toHaveBeenCalledOnce();
+      expectTone(nodes[1].render(.75 * sr, .5 * sr), 220);
+      const before = session.clock.state;
+      member.release();
+      await member.settled;
+      expect(player.playing).toBe(false);
+      expect(player.followsSession).toBe(false);
+      expect(session.clock.state).toEqual(before);
+      expect(nodes[1].render(1.25 * sr, 256).every(v => v === 0)).toBe(true);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('observes a single-beat loop once per pass and suppresses ticks during pre-roll', async () => {
+    vi.useFakeTimers();
+    const {ctx, audio} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125, driftCheckIntervalMs: 0});
+    const player = new AudioClipPlayer(tone(BeatGrid.fromTempo(120, 2)), {audioContext: ctx, engine: 'stretch'});
+    const beats: number[] = [];
+    player.on('beat', event => beats.push(event.index));
+    join(session, player);
+    try {
+      await session.setLoop({startSeconds: 0, endSeconds: .5});
+      await session.play();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(beats).toEqual([]);
+      for (const time of [.125, .625, 1.125, 7200.125]) {
+        audio.currentTime = time;
+        await vi.advanceTimersByTimeAsync(100);
+        expect(player.seconds).toBeCloseTo(0, 9);
+        expect(player.clock!.positionAt(time)).toBe(time - .125);
+      }
+      expect(beats).toEqual([0, 0, 0, 0]);
+    } finally { session.dispose(); player.dispose(); vi.useRealTimers(); }
   });
 });

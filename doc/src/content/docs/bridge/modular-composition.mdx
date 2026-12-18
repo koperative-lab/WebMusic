@@ -137,7 +137,10 @@ Commands return the existing committed/superseded outcome or reject on failure.
 Native Score and Audio participants consume the Session's read-only scheduling
 anchor. An invalidation epoch cancels old work before a new anchor is armed;
 future loop segments let lookahead schedulers prepare the next pass. Native
-buffer loops stay on the audio clock. Media/external participants retain
+buffer loops stay on the audio clock. The
+[stretch worklet](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
+reads the same anchor and handles loop boundaries in audio frames.
+Media/external participants retain
 approximate coordination, and lookahead work can underrun after a long scheduling
 stall. Shared timing does not compensate output-device or plugin latency.
 
