@@ -1,5 +1,6 @@
-import {fitsBeatMessage, type BeatSocket} from './beat-connection';
+import {fitsBeatMessage, validId, type BeatSocket} from './beat-connection';
 import {createBeatElection, electionVersion, type ElectionJoin} from './beat-election';
+import type {BeatConsensusOptions} from './beat-quorum';
 
 export const version = 'webmusic.beat.1';
 
@@ -21,10 +22,6 @@ export type BeatPayload = {seq: number; time: number} & (
 );
 export type BeatPacket = Envelope & BeatPayload;
 
-export function validId(id: unknown): id is string {
-  return typeof id === 'string' && id.length > 0 && id.length <= 96 && id.trim() === id;
-}
-
 /** Validate just the envelope here. Only the recipient reconstructs musical data. */
 function readEnvelope(text: unknown, room: string): BeatPacket | ElectionJoin | undefined {
   if (!fitsBeatMessage(text)) return;
@@ -33,10 +30,12 @@ function readEnvelope(text: unknown, room: string): BeatPacket | ElectionJoin | 
   if (!packet || packet.room !== room || !validId(packet.from) || !validId(packet.epoch) ||
       !Number.isSafeInteger(packet.seq) || packet.seq <= 0) return;
   if (packet.v === electionVersion) {
-    const {kind, from, epoch, seq, priority, eligible, echo} = packet;
+    const {kind, from, epoch, seq, priority, eligible, echo, consensus} = packet;
     if (kind !== 'join' || typeof eligible !== 'boolean' || !Number.isInteger(priority) ||
         priority < -32768 || priority > 32767 || !Number.isSafeInteger(echo) || echo < 0) return;
-    return {v: electionVersion, room, kind, from, epoch, seq, priority, eligible, echo};
+    if (consensus !== undefined && (!consensus || !validId(consensus.instance) ||
+        !validId(consensus.voter) || typeof consensus.roster !== 'string')) return;
+    return {v: electionVersion, room, kind, from, epoch, seq, priority, eligible, echo, consensus};
   }
   if (packet.v !== version || !Number.isFinite(packet.time) || packet.time < 0 || packet.time > 2 ** 32 ||
       (packet.term !== undefined && (!Number.isSafeInteger(packet.term) || packet.term <= 0))) return;
@@ -54,8 +53,8 @@ export function readPacket(text: unknown, room: string): BeatPacket | undefined 
 }
 
 export type NetworkBeatRelayOptions = {room: string} & (
-  | {leaderId: string; election?: never}
-  | {election: true; leaderId?: never}
+  | {leaderId: string; election?: never; consensus?: never}
+  | {election: true; leaderId?: never; consensus?: BeatConsensusOptions}
 );
 
 export interface NetworkBeatRelay {
@@ -64,18 +63,21 @@ export interface NetworkBeatRelay {
   readonly term: number;
   /** Borrow an accepted socket. A newer connection for the same ID replaces the old binding. */
   attach(deviceId: string, socket: BeatSocket): () => void;
+  /** Borrow an authenticated full-duplex socket to another configured voter. */
+  attachRelay(peerId: string, socket: BeatSocket): () => void;
   /** Release all bindings. The host still owns the sockets. */
   dispose(): void;
 }
 
 /** One room per relay. The host authenticates devices before assigning IDs.
  * Beats and probes fan out. Each timing reply travels to its recipient only. */
-export function createNetworkBeatRelay({room, leaderId: fixed, election}: NetworkBeatRelayOptions): NetworkBeatRelay {
+export function createNetworkBeatRelay({room, leaderId: fixed, election, consensus}: NetworkBeatRelayOptions): NetworkBeatRelay {
+  if (consensus !== undefined && (election !== true || !consensus)) throw new TypeError('Consensus requires an election room.');
   if (!validId(room) || (election === true ? fixed !== undefined : election !== undefined || !validId(fixed))) {
     throw new TypeError('A beat room needs one fixed leader or automatic election.');
   }
   const peers = new Map<string, {socket: BeatSocket; detach(): void}>();
-  const vote = election && createBeatElection(room, send, id => peers.get(id)?.detach());
+  const vote = election && createBeatElection(room, send, id => peers.get(id)?.detach(), consensus);
   let disposed = false;
   function send(id: string, text: string, term?: number) {
     if (term !== undefined && !vote?.permits(id, term)) return;
@@ -87,6 +89,10 @@ export function createNetworkBeatRelay({room, leaderId: fixed, election}: Networ
   return {
     get leaderId() { return disposed ? undefined : fixed ?? vote?.leaderId; },
     get term() { return vote?.term ?? 0; },
+    attachRelay(id, socket) {
+      if (disposed || !vote?.attachRelay) throw new Error('An active consensus relay is required.');
+      return vote.attachRelay(id, socket);
+    },
     attach(id, socket) {
       if (disposed || !validId(id) || socket.readyState !== 1) throw new Error('Expected an open beat relay and socket with a valid ID.');
       peers.get(id)?.detach();

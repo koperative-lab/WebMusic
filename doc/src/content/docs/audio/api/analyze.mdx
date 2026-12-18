@@ -278,7 +278,9 @@ For multiple devices over WebSockets use the Headless entry's
 and [`createNetworkBeatRelay`](/audio/headless/analyze/realtime-analyzer/#hosting-a-beat-relay).
 Both entries export `NetworkBeatSync`, `NetworkBeatOptions`, `NetworkBeatState`,
 `NetworkBeatStats`, `NetworkBeatRelay`, `NetworkBeatRelayOptions`,
-`BeatConnectionTarget` and `BeatSocket`.
+`BeatConnectionTarget`, `BeatSocket` and `BeatConsensusOptions`. Use
+[quorum clock election](/audio/headless/analyze/realtime-analyzer/#quorum-clock-election)
+to require a majority of relays before a device can publish beats.
 
 ## Pitch
 

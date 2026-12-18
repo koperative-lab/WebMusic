@@ -1,5 +1,6 @@
-import {createBeatConnection, type BeatConnectionTarget} from './beat-connection';
-import {readPacket, validId, version, type BeatPayload} from './beat-protocol';
+import {createBeatConnection, incarnation, validId, type BeatConnectionTarget} from './beat-connection';
+import {readPacket, version, type BeatPayload} from './beat-protocol';
+import {rosterKey, type VoterBinding} from './beat-quorum';
 import {createDeviceClockSync, type DeviceClockEstimate, type DeviceClockOptions} from './device-clock-sync';
 import {createBeatMembership} from './beat-membership';
 import {createBeatContinuity} from './beat-continuity';
@@ -24,6 +25,8 @@ export type NetworkBeatOptions = DeviceClockOptions & {
   | {role: 'follower'; leaderId: string; onUpdate(frame: MicrophoneTempoTrackerSnapshot): void}
   | {
     role: 'auto';
+    /** Fixed voter IDs in endpoint order. Every participating server must require consensus. */
+    consensus?: readonly string[];
     /** Higher integer priorities win vacancies. The incumbent keeps its lease. */
     priority?: number;
     /** Set false for a listener without a live reference source. */
@@ -68,26 +71,28 @@ interface Probe {
   nonce: string;
 }
 
-// An incarnation distinguishes fresh clock axes even if the device ID
-// survives a page reload. Authentication belongs to the connection host.
-function incarnation() {
-  return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
-}
-
 export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatSync {
   const {endpoint} = options;
+  const voters = 'consensus' in options ? options.consensus : undefined;
+  if (voters !== undefined && (options.role !== 'auto' || !Array.isArray(voters) ||
+      !Array.isArray(endpoint) || voters.length !== endpoint.length)) {
+    throw new TypeError('Consensus needs an automatic endpoint per voter.');
+  }
+  const roster = voters && rosterKey(voters);
   if (typeof endpoint === 'string' || typeof endpoint === 'function') return createPath(options, endpoint);
   if (!Array.isArray(endpoint) || !endpoint.length ||
       new Set(endpoint.map(target => typeof target === 'string' ? new URL(target).href : target)).size !== endpoint.length) {
     throw new TypeError('Expected a nonempty list of distinct beat relay targets.');
   }
   if (endpoint.length === 1) return createPath(options, endpoint[0]);
-  return createRelayGroup(options, [...endpoint], incarnation(), (target, events) => createPath(options, target, events));
+  const instance = incarnation();
+  return createRelayGroup(options, [...endpoint], instance, (target, events, index) =>
+    createPath(options, target, events, voters && roster ? {instance, roster, voter: voters[index]} : undefined));
 }
 
 /** A relay path owns its election and four-timestamp exchanges. Only the
  * outermost link may produce playback updates or continue a lost pulse. */
-function createPath(options: NetworkBeatOptions, endpoint: BeatConnectionTarget, events?: PathEvents): BeatPath {
+function createPath(options: NetworkBeatOptions, endpoint: BeatConnectionTarget, events?: PathEvents, binding?: VoterBinding): BeatPath {
   const {context, room, deviceId, onStateChange, onError} = options;
   const auto = options.role === 'auto' ? options : undefined;
   let leader = options.role === 'leader';
@@ -120,7 +125,7 @@ function createPath(options: NetworkBeatOptions, endpoint: BeatConnectionTarget,
   const continuity = auto && !events ? createBeatContinuity(options, update, report) : undefined;
   const membership = auto && createBeatMembership(room, deviceId, priority,
     () => auto.canLead !== false && context.state === 'running',
-    text => connection.send(text), () => connection.reconnect(), adopt);
+    text => connection.send(text), () => connection.reconnect(), adopt, binding);
 
   function report(error: unknown) {
     if (!disposed) onError?.(error instanceof Error ? error : new Error(String(error)));
@@ -334,6 +339,7 @@ function createPath(options: NetworkBeatOptions, endpoint: BeatConnectionTarget,
   }
 
   return {
+    get authorized() { return !binding || !!membership?.valid(); },
     get isLeader() { return !disposed && leader && state === 'ready' && (!membership || membership.valid()); },
     get state() { return state; },
     get stats() {

@@ -5,6 +5,7 @@ import type {MicrophoneTempoTrackerSnapshot as Frame} from './microphone-tempo';
 import type {NetworkBeatOptions, NetworkBeatState, NetworkBeatSync} from './network-beat-sync';
 
 export interface BeatPath extends NetworkBeatSync {
+  readonly authorized: boolean;
   publish(frame: Frame, report?: BeatReport): boolean;
 }
 
@@ -38,7 +39,7 @@ function reset(path: Path) {
 
 export function createRelayGroup(
   options: NetworkBeatOptions, targets: BeatConnectionTarget[], stream: string,
-  connect: (target: BeatConnectionTarget, events: PathEvents) => BeatPath,
+  connect: (target: BeatConnectionTarget, events: PathEvents, index: number) => BeatPath,
 ): NetworkBeatSync {
   const {context} = options;
   let state: NetworkBeatState = 'idle';
@@ -70,7 +71,7 @@ export function createRelayGroup(
           const periodMs = frame.bpm > 0 ? 60000 / Math.max(30, frame.bpm) : 0;
           path.freshUntil = now + Math.max(reportTimeout, periodMs + 250);
           select();
-          if (disposed || active !== index || !continuity) return;
+          if (disposed || active !== index || !continuity || !path.link.authorized) return;
           if (report) {
             // A late copy on a slower route can pass its own socket's
             // sequence check after failover. Fence on the original report.
@@ -83,7 +84,7 @@ export function createRelayGroup(
           try { continuity.accept(frame, lead); }
           catch (error) { fail(error); }
         },
-      }),
+      }, index),
     };
     return path;
   });
@@ -99,7 +100,7 @@ export function createRelayGroup(
   function select() {
     if (disposed) return;
     const now = performance.now();
-    const available = (path: Path) => path.link.state === 'ready' && now - path.confirmed < exchangeTimeout;
+    const available = (path: Path) => path.link.authorized && path.link.state === 'ready' && now - path.confirmed < exchangeTimeout;
     const receiving = (path: Path) => now < path.freshUntil;
     let best: number | undefined;
     for (const [i, path] of paths.entries()) {
@@ -177,10 +178,10 @@ export function createRelayGroup(
     get isLeader() { return active !== undefined && paths[active].link.isLeader; },
     get state() { return state; },
     get stats() {
-      const selected = active === undefined ? undefined : paths[active].link.stats;
+      const selected = active === undefined || !paths[active].link.authorized ? undefined : paths[active].link.stats;
       const reconnects = paths.reduce((n, path) => n + path.link.stats.reconnects, 0);
       return Object.freeze({term: 0, lookaheadSeconds: options.lookaheadSeconds ?? .02, ...selected,
-        reconnects, holdover: !!continuity?.holding, relayIndex: active, relaySwitches: switches});
+        reconnects, holdover: !!continuity?.holding, relayIndex: selected && active, relaySwitches: switches});
     },
     start() {
       if (state !== 'idle') return;

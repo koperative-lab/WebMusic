@@ -61,6 +61,7 @@ export type {
 export type {CalibrationPersistenceOptions, CalibrationStorage} from "../headless/calibration-store";
 export type {BeatConnectionTarget, BeatSocket} from "../headless/beat-connection";
 export type {NetworkBeatRelay, NetworkBeatRelayOptions} from "../headless/beat-protocol";
+export type {BeatConsensusOptions} from "../headless/beat-quorum";
 export type {NetworkBeatSync, NetworkBeatOptions, NetworkBeatState, NetworkBeatStats} from "../headless/network-beat-sync";
 export type {DeviceClockSync, DeviceClockOptions, DeviceClockEstimate, DeviceClockExchange} from "../headless/device-clock-sync";
 export type {TempoTiming, TempoTimingOptions} from "../headless/tempo-timing";

@@ -514,6 +514,7 @@ export function receiveBeats(endpoint: string, id: string, context: AudioContext
 | `canLead`, `priority` | Automatic mode only. Eligibility defaults to `true`. Higher signed integers from −32768 to 32767 win vacancies. The default is 0. |
 | `onLeaderChange(leaderId, term)` | Optional in automatic mode. Reports a changed leader ID or `undefined` on vacancy or disconnect. |
 | `endpoint` | One `BeatConnectionTarget` or a [priority list of relays](#redundant-beat-relays). Each target is an absolute `ws://` or `wss://` URL without credentials or fragments, or a synchronous factory returning a fresh owned `BeatSocket` on each attempt. |
+| `consensus` | Optional for `'auto'` only. Supply the [voter IDs](#quorum-clock-election) in endpoint order to require majority approval for one clock across all relays. |
 | `onRelayChange(index)` | Optional. Reports the selected zero-based index, or `undefined` when no path is ready. A change of relay can leave `state` and the leader ID unchanged. |
 | `context` | Borrowed audio clock. The caller starts it. Suspension or an output switch invalidates the fit. Closing it disposes the link. |
 | `playbackClock`, `outputLatencySeconds`, `lookaheadSeconds` | Local playback settings from [device clocks](#device-clock-synchronization). The minimum scheduling lead defaults to 20 ms. |
@@ -661,10 +662,11 @@ can repeat an earlier observation while waiting for fresh input.
   for 1.5 seconds. Both fixed followers and automatic devices share one
   four-second local prediction window across all paths. The next safe
   reference blends in over four beats. Standbys never replay queued beats.
-- **Partition.** Each relay elects independently in automatic mode. Separated
+- **Partition.** By default each relay elects independently in automatic mode. Separated
   groups can temporarily follow different leaders. Their terms are local to
   each relay. Devices converge by ordered preference once the same paths
-  are healthy again. There is no global consensus during a split. A fixed
+  are healthy again. For a single authority during a split, enable
+  [quorum clock election](#quorum-clock-election). A fixed
   leader needs access to a common relay with its followers.
 
 `stats.relayIndex` is `undefined` until a path is ready. `stats.relaySwitches`
@@ -673,6 +675,89 @@ and reconnection to the same index. `stats.reconnects` sums reconnections
 across all paths. Clock estimates, `leaderId`, `term` and `isLeader` describe
 the selected path. `onError` may report a failed standby while the link is
 still `'ready'`. A single ready endpoint has index 0 and zero switches.
+
+#### Quorum clock election
+
+Use this mode when at most one device may publish in a room across a
+network split. Give every relay the same fixed set of 2–31 distinct voter
+IDs. A strict majority must agree. Three voters can tolerate one outage.
+Two voters must both participate. Each device needs one endpoint per voter
+and the corresponding ID at the same index. Use `election: true` on all
+servers and `role: 'auto'` on all devices.
+
+```ts
+import {createNetworkBeatRelay, createNetworkBeatSync, type BeatConsensusOptions,
+  type BeatConnectionTarget, type BeatSocket, type MicrophoneTempoTrackerSnapshot}
+  from '@webmusic/audio/analyze/headless';
+
+const voters = ['east', 'north', 'west'] as const;
+
+export function openRelay(id: string, store: BeatConsensusOptions['store']) {
+  const relay = createNetworkBeatRelay({
+    room: 'rehearsal', election: true, consensus: {id, voters, store},
+  });
+  return {
+    peer: (peerId: string, socket: BeatSocket) => relay.attachRelay(peerId, socket),
+    device: (deviceId: string, socket: BeatSocket) => relay.attach(deviceId, socket),
+    dispose: () => relay.dispose(),
+  };
+}
+
+export function joinClock(deviceId: string, context: AudioContext,
+                          endpoint: readonly BeatConnectionTarget[],
+                          onUpdate: (frame: MicrophoneTempoTrackerSnapshot) => void,
+                          canLead = false) {
+  const link = createNetworkBeatSync({
+    room: 'rehearsal', role: 'auto', deviceId, context, endpoint,
+    consensus: voters, canLead, onUpdate,
+  });
+  link.start();
+  return link;
+}
+```
+
+Set `canLead` on devices with a live source and keep passing local input to
+`link.publish`. Use `onUpdate` for playback and call `link.dispose()` on exit.
+The host authenticates both ends of one direct, bidirectional connection
+per pair of voters and calls `attachRelay` on both ends. Keep device sockets
+separate. The host owns reconnection and closing. The returned detach function
+releases that binding. Replacing the peer or disposing the relay releases its
+listeners and pending polls. Unknown peers, self connections, closed sockets
+and calls outside consensus mode throw.
+
+**Durable terms.** Each `BeatConsensusOptions.id` needs one exclusive store
+per room and voter set. `load()` returns the greatest term promised, a
+nonnegative safe integer, with zero reserved for first use. `save(term)` must
+persist it synchronously before returning and throw on failure. Never roll
+back this value. Invalid initial state throws. A failed write or readback
+disables this voter and calls its optional `onError(error)`. Repair the store
+before creating another relay. After restart with a stored term the voter
+waits 2.2 seconds for earlier votes to expire.
+
+**Authority.** Voters poll each other every 150 ms. They reject replies
+aged 600 ms or more and use observations for at most 650 ms. Eligible
+candidates need majority visibility and support. Priority and device ID
+break ties as in single-relay elections. A voter locks one term, device ID
+and client instance for 1.8 seconds. Only an overlapping majority of
+matching grants can authorize or renew a clock. Each relay caps its proof
+at one second and 80% of the remaining vote time. Devices renew every
+200 ms and use at most 80% of the relay's remaining time. Both deadlines
+start from the local request time so delayed replies consume that budget.
+
+Without fresh proof, `relay.leaderId` becomes `undefined`. Relays stop
+forwarding beats and `publish` returns false on devices without an authorized
+path. `relay.term` retains the last observed election term and can skip
+values after split votes. A receiver can still predict locally for up to
+four seconds. Predictions never confer leadership. After recovery a new
+term requires fresh clock measurements before following resumes.
+
+**Operating limits.** Use trusted participants, one live process per voter
+ID and clocks with bounded rate error (for example, within 5% of real
+elapsed time). Clock offsets may differ. Do not freeze both elapsed-time
+sources, duplicate a voter or run independent elections for the same room.
+Stop the room and let outstanding leases expire before changing membership.
+Loss of a reachable majority, excessive delays or peer messages exceeding
+16 KiB can leave the room without a clock.
 
 #### Hosting a beat relay
 

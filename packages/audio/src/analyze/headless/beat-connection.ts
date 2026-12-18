@@ -14,6 +14,15 @@ export interface BeatSocket {
 /** Absolute ws:// or wss:// URL, or a factory for an owned WebSocket-compatible endpoint. */
 export type BeatConnectionTarget = string | (() => BeatSocket);
 
+export function validId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= 96 && id.trim() === id;
+}
+
+// Nonces distinguish clock axes and socket lifetimes. The host authenticates peers.
+export function incarnation() {
+  return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+}
+
 interface Handlers {
   open(): void;
   message(text: string): void;

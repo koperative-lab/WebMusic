@@ -151,6 +151,11 @@ Each path measures clock offset and jitter independently. A ready standby
 can take over while the primary reconnects. After a partition the preferred
 relay resumes once its clock and report stream are stable. Call `publish`
 for every local report, including while the device leads only a standby room.
+For [one clock across a partition](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#quorum-clock-election),
+set `consensus: {id, voters, store}` on each election relay. Connect each
+pair with `attachRelay` and give automatic devices `consensus: voters` in
+endpoint order. The host supplies authenticated sockets and durable term
+storage per voter. Without a majority, publication stops as leases expire.
 
 ## Native pitch detection
 
