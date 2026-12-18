@@ -9,7 +9,7 @@ import {clipTempoGrid} from '../core/clip-tempo-grid';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
-import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
+import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate} from './player';
 import {
   STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate,
   validateStretchFormants, validateStretchTuning,
@@ -523,6 +523,13 @@ export class AudioPlayer {
     if (this.disposed) return;
     if (this.borrowed || this.options.engine !== 'stretch') throw new Error('Tempo sync requires an owned stretch source.');
     this.setRate(tempoRate(this.selectedClip, bpm));
+  }
+  /** Only a locally controlled decoded stretch source may follow input beats. */
+  syncToBeat(target: BeatSyncTarget): boolean {
+    if (this.disposed || this.borrowed || this.followsSession || !this.engine?.syncToBeat(target)) return false;
+    this.storedRate = this.engine.playbackRate;
+    this.configured.add('rate');
+    return true;
   }
   get latencySeconds(): number { return this.engine?.latencySeconds ?? 0; }
   get audibleSeconds(): number { return this.engine?.audibleSeconds ?? this.seconds; }

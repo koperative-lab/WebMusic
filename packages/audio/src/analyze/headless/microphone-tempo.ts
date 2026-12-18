@@ -1,8 +1,14 @@
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 import {createTempoNode, type TempoWorkletReport} from './tempo-node';
 import {beatFollowerFactory, type TempoTrackerOptions, type TempoTrackerSnapshot} from './tempo-tracker';
+import {createTempoTiming, validateTiming, type TempoTiming, type TempoTimingOptions} from './tempo-timing';
 
-export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions, 'sampleRate'> {
+export interface MicrophoneTempoTrackerSnapshot extends TempoTrackerSnapshot {
+  /** Available after a connected worklet report. Withdrawn on suspension. */
+  readonly timing?: TempoTiming;
+}
+
+export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions, 'sampleRate'>, TempoTimingOptions {
   /** Borrow a context. Otherwise start() opens one and stop() closes it. */
   context?: AudioContext;
   /** Borrow an existing audio stream instead of requesting a microphone. */
@@ -10,14 +16,14 @@ export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions,
   /** Audio-only capture preferences, ignored for borrowed streams. */
   constraints?: MediaTrackConstraints;
   /** Input sample time starts at zero. The analysis output is silent. */
-  onUpdate?: (snapshot: TempoTrackerSnapshot) => void;
+  onUpdate?: (snapshot: MicrophoneTempoTrackerSnapshot) => void;
   /** Runtime failures after start resolves. Startup failures reject start(). */
   onError?: (error: Error) => void;
 }
 
 export interface MicrophoneTempoTracker {
   readonly state: 'idle' | 'starting' | 'running';
-  readonly snapshot: TempoTrackerSnapshot | undefined;
+  readonly snapshot: MicrophoneTempoTrackerSnapshot | undefined;
   /** Call in a user gesture. Concurrent starts share one request. */
   start(): Promise<void>;
   /** Cancel pending startup, detach listeners and release owned resources. */
@@ -45,7 +51,7 @@ function releaseNode(node: AudioWorkletNode) {
 export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOptions = {}): MicrophoneTempoTracker {
   const {context: borrowed, stream, constraints, onUpdate, onError, ...settings} = options;
   let active: Capture | undefined;
-  let snapshot: TempoTrackerSnapshot | undefined;
+  let snapshot: MicrophoneTempoTrackerSnapshot | undefined;
 
   function finish(run: Capture, error: unknown, stopped = false) {
     if (run !== active) return;
@@ -61,6 +67,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
   }
 
   async function connect(run: Capture) {
+    validateTiming(settings, borrowed);
     const devices = stream ? undefined : globalThis.navigator?.mediaDevices;
     if (!stream && !devices?.getUserMedia) throw new Error('Microphone input requires getUserMedia in a secure context.');
     const context = borrowed ?? createWebAudioContext('Microphone tempo tracking requires Web Audio.');
@@ -70,6 +77,12 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     if (context.state === 'closed') throw new Error('Cannot start with a closed AudioContext.');
     const checkContext = () => {
       if (context.state === 'closed') finish(run, new Error('Tempo tracking context closed.'));
+      // A suspended worklet may never send a final block to retire its deadline.
+      else if (run === active && context.state !== 'running' && snapshot?.timing) {
+        snapshot = Object.freeze({...snapshot, timing: undefined});
+        try { onUpdate?.(snapshot); }
+        catch (error) { finish(run, error); }
+      }
     };
     context.addEventListener('statechange', checkContext);
     run.cleanups.push(() => context.removeEventListener('statechange', checkContext));
@@ -110,6 +123,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     }
     const source = context.createMediaStreamSource(input);
     run.cleanups.push(() => source.disconnect());
+    const project = createTempoTiming(context, tracks[0], settings);
     node.port.onmessage = ({data}: MessageEvent<TempoWorkletReport>) => {
       if (active !== run) return;
       // Calling MediaStreamTrack.stop() directly need not fire "ended".
@@ -117,7 +131,10 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       try {
         if (data.reset) follower = createFollower();
         for (const pulse of data.pulses) follower.accept(pulse);
-        snapshot = Object.freeze(follower.read(data.frames / context.sampleRate));
+        const state = follower.read(data.frames / context.sampleRate);
+        const timing = project(data, state, follower);
+        if (active !== run) return;
+        snapshot = Object.freeze({...state, timing});
         onUpdate?.(snapshot);
       } catch (error) { finish(run, error); }
     };

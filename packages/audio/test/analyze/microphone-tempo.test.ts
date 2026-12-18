@@ -1,11 +1,18 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {TransportClock} from '@webmusic/kernel/transport';
 import {createMicrophoneTempoTracker} from '../../src/analyze/headless';
+import type {TempoWorkletReport} from '../../src/analyze/headless/tempo-node';
+import {BeatGrid} from '../../src/core/time/BeatGrid';
+import {StretchClock} from '../../src/play/core/stretch-clock';
 
 const createNode = vi.hoisted(() => vi.fn<() => Promise<AudioWorkletNode>>());
 vi.mock('../../src/analyze/headless/tempo-node', () => ({createTempoNode: createNode}));
 
 function microphone() {
-  const track = Object.assign(new EventTarget(), {kind: 'audio', readyState: 'live', stop: vi.fn()});
+  const track = Object.assign(new EventTarget(), {
+    kind: 'audio', readyState: 'live', stop: vi.fn(),
+    getSettings: vi.fn<() => {latency?: number}>(() => ({})),
+  });
   const getTracks = () => [track];
   const stream = {getTracks, getAudioTracks: getTracks, active: true} as unknown as MediaStream;
   return {stream, track};
@@ -27,6 +34,10 @@ function setup() {
   const contexts: Context[] = [];
   class Context extends EventTarget {
     sampleRate = 48000;
+    currentTime = 0;
+    baseLatency = 0;
+    outputLatency = 0;
+    getOutputTimestamp = vi.fn(() => ({contextTime: 0, performanceTime: 0}));
     state = 'suspended';
     resume = vi.fn(async () => { this.state = 'running'; });
     close = vi.fn(async () => { this.state = 'closed'; });
@@ -46,6 +57,13 @@ function setup() {
     return node as unknown as AudioWorkletNode;
   });
   return {...input, getUserMedia, contexts, Context, nodes};
+}
+
+// A 120 BPM run from input seconds 0 through 5.75. Last attack at 5.5.
+function beats(originSeconds = 0) {
+  const pulses = Array.from({length: 12}, (_, i) => ({time: i * .5, strength: 1, bass: .5}));
+  const data: TempoWorkletReport = {originFrame: originSeconds * 48000, frames: 276000, pulses};
+  return new MessageEvent('message', {data});
 }
 
 afterEach(() => {
@@ -92,15 +110,16 @@ describe('microphone tempo tracking', () => {
     });
     await tracker.start();
     const send = nodes[0].port.onmessage!;
-    const pulses = Array.from({length: 12}, (_, i) => ({time: i * .5, strength: 1, bass: .5}));
-    const message = new MessageEvent('message', {data: {frames: 276000, pulses}});
+    const message = beats();
     send(message);
     expect(tracker.snapshot).toMatchObject({seconds: 5.75, status: 'tracking', bpm: 120, nextBeat: 6});
     expect(tracker.snapshot!.grid!.beats).toHaveLength(8);
     expect(onUpdate).toHaveBeenLastCalledWith(tracker.snapshot);
-    send(new MessageEvent('message', {data: {frames: 12000, pulses: [], reset: true}}));
+    send(new MessageEvent('message', {data: {originFrame: 276000, frames: 12000, pulses: [], reset: true}}));
     expect(tracker.snapshot).toMatchObject({seconds: .25, status: 'listening'});
     expect(tracker.snapshot!.grid).toBeUndefined();
+    expect(tracker.snapshot!.timing).toMatchObject({capturedAt: 6, reportAgeSeconds: 0});
+    expect(tracker.snapshot!.timing!.contextGrid).toBeUndefined();
     tracker.stop();
     await tracker.start();
     const current = tracker.snapshot;
@@ -176,7 +195,7 @@ describe('microphone tempo tracking', () => {
     const tracker = createMicrophoneTempoTracker({stream, onError});
     await tracker.start();
     track.readyState = 'ended';
-    nodes[0].port.onmessage!(new MessageEvent('message', {data: {frames: 4096, pulses: []}}));
+    nodes[0].port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: 4096, pulses: []}}));
     expect(tracker.state).toBe('idle');
     expect(onError).toHaveBeenCalledOnce();
     expect(track.stop).not.toHaveBeenCalled();
@@ -193,7 +212,7 @@ describe('microphone tempo tracking', () => {
       },
     });
     await tracker.start();
-    nodes[0].port.onmessage!(new MessageEvent('message', {data: {frames: 4096, pulses: []}}));
+    nodes[0].port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: 4096, pulses: []}}));
     await restart;
     expect(tracker.state).toBe('running');
     expect(contexts[1].close).not.toHaveBeenCalled();
@@ -212,5 +231,172 @@ describe('microphone tempo tracking', () => {
     expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
     expect(contexts[0].close).toHaveBeenCalledOnce();
     expect(track.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe('microphone beat timing', () => {
+  it('maps input samples to the render clock and skips an unsafe beat on delayed delivery', async () => {
+    const {nodes, track, contexts} = setup();
+    track.getSettings.mockReturnValue({latency: .125});
+    const onUpdate = vi.fn();
+    const tracker = createMicrophoneTempoTracker({onUpdate});
+    await tracker.start();
+    const context = contexts[0];
+    context.currentTime = 15.8125;
+    context.baseLatency = context.outputLatency = .01;
+    context.getOutputTimestamp.mockReturnValue({contextTime: 15.75, performanceTime: 12000});
+    nodes[0].port.onmessage!(beats(10));
+    const frame = tracker.snapshot!;
+    expect(onUpdate).toHaveBeenLastCalledWith(frame);
+    expect(frame).toMatchObject({seconds: 5.75, nextBeat: 6});
+    expect(frame.grid!.beats[0]).toBe(0);
+    // The next physical beat at 15.875 needs rendering at 15.8125,
+    // already too late. The subsequent beat still has a full period.
+    expect(frame.timing).toMatchObject({
+      contextTime: 15.8125, capturedAt: 15.625, reportAgeSeconds: .0625,
+      inputLatencySeconds: .125, outputLatencySeconds: .0625,
+      nextBeatTime: 16.375, scheduleTime: 16.3125,
+    });
+    expect(frame.timing!.contextGrid!.beats).toEqual(frame.grid!.beats.map(t => t + 9.875));
+    tracker.stop();
+  });
+
+  it('honours calibrated delays and maps the safe beat into borrowed playback seconds', async () => {
+    const {Context, track, nodes} = setup();
+    const context = new Context();
+    const clock = new TransportClock();
+    clock.start(7, 3);
+    clock.setRate(2, 7);
+    track.getSettings.mockReturnValue({latency: .5});
+    context.outputLatency = .5;
+    const tracker = createMicrophoneTempoTracker({
+      context: context as unknown as AudioContext, playbackClock: () => clock,
+      inputLatencySeconds: .0625, outputLatencySeconds: .125, lookaheadSeconds: .1,
+    });
+    await tracker.start();
+    context.currentTime = 15.75;
+    nodes[0].port.onmessage!(beats(10));
+    const timing = tracker.snapshot!.timing!;
+    // 15.8125 is in the future but inside the configured 100 ms lead.
+    expect(timing).toMatchObject({
+      inputLatencySeconds: .0625, outputLatencySeconds: .125, reportAgeSeconds: 0,
+      capturedAt: 15.6875, nextBeatTime: 16.4375, scheduleTime: 16.3125,
+      nextBeatPosition: clock.positionAt(16.3125),
+    });
+    expect(timing.playbackGrid!.beats).toEqual(timing.contextGrid!.beats.map(t => clock.positionAt(t - .125)));
+    clock.pause(context.currentTime);
+    nodes[0].port.onmessage!(new MessageEvent('message', {data: {originFrame: 480000, frames: 277200, pulses: []}}));
+    expect(tracker.snapshot!.timing!.playbackGrid).toBeUndefined();
+    expect(tracker.snapshot!.timing!.nextBeatPosition).toBeUndefined();
+    expect(timing.playbackGrid!.beats).toHaveLength(12);
+    tracker.stop();
+  });
+
+  it('projects irregular loops and only uses beats since the latest playback anchor', async () => {
+    const {Context, nodes} = setup();
+    const context = new Context();
+    const shared = context as unknown as AudioContext;
+    const clock = new StretchClock(shared, 5, new BeatGrid({bpm: 120, beats: [0, .25, 1, 1.5, 2]}));
+    const loop = {start: 0, end: 2};
+    clock.commit({time: 10, position: 0, playing: true, rate: 1, loop});
+    const tracker = createMicrophoneTempoTracker({context: shared, playbackClock: clock.reader, beatsPerBar: 4});
+    await tracker.start();
+    const send = nodes[0].port.onmessage!;
+    const message = beats(10);
+    for (const pulse of message.data.pulses) if (pulse.time % 2) pulse.strength = .45;
+    context.currentTime = 15.75;
+    send(message);
+    const timing = tracker.snapshot!.timing!;
+    expect(timing.playbackGrid!.beats).toEqual([0, .25, 1, 1.5, 2, 2.25, 3, 3.5, 4, 4.25, 5, 5.5]);
+    expect(timing.playbackGrid!.downbeats).toEqual([0, 2, 4]);
+    expect(timing.nextBeatPosition).toBe(6);
+    clock.commit({time: 16, position: 0, playing: true, rate: 2, loop});
+    send(new MessageEvent('message', {data: {originFrame: 480000, frames: 280800, pulses: []}}));
+    expect(tracker.snapshot!.timing!.nextBeatPosition).toBeUndefined();
+    context.currentTime = 16.25;
+    send(new MessageEvent('message', {data: {
+      originFrame: 480000, frames: 300000, pulses: [{time: 6, strength: 1, bass: .5}],
+    }}));
+    expect(tracker.snapshot!.timing!.playbackGrid).toMatchObject({beats: [0], downbeats: [0], bpm: 60});
+    expect(tracker.snapshot!.timing!.nextBeatPosition).toBe(1);
+    expect(tracker.snapshot!.timing!.contextGrid!.beats).toHaveLength(13);
+    tracker.stop();
+  });
+
+  it('withdraws a live prediction on suspension even if the processor stops reporting', async () => {
+    const {contexts, nodes} = setup();
+    const onUpdate = vi.fn();
+    const tracker = createMicrophoneTempoTracker({onUpdate});
+    await tracker.start();
+    const context = contexts[0];
+    context.currentTime = 5.75;
+    const send = nodes[0].port.onmessage!;
+    send(beats());
+    expect(tracker.snapshot!.timing!.scheduleTime).toBe(6);
+    context.state = 'suspended';
+    context.dispatchEvent(new Event('statechange'));
+    expect(tracker.snapshot!.timing?.scheduleTime).toBeUndefined();
+    expect(onUpdate).toHaveBeenLastCalledWith(tracker.snapshot);
+    await context.resume();
+    context.dispatchEvent(new Event('statechange'));
+    expect(tracker.snapshot!.timing?.scheduleTime).toBeUndefined();
+    send(new MessageEvent('message', {data: {originFrame: 0, frames: 280800, pulses: []}}));
+    expect(tracker.snapshot!.timing!.scheduleTime).toBe(6);
+    tracker.stop();
+  });
+
+  it('uses zero for invalid input latency and device fallback for an empty output stamp', async () => {
+    const {track, nodes, contexts} = setup();
+    track.getSettings.mockReturnValue({latency: NaN});
+    const tracker = createMicrophoneTempoTracker();
+    await tracker.start();
+    contexts[0].baseLatency = .03125;
+    contexts[0].outputLatency = .0625;
+    // A coarse context clock cannot put the report before its render end.
+    contexts[0].currentTime = 5.74;
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot!.timing).toMatchObject({
+      contextTime: 5.75, capturedAt: 5.75, reportAgeSeconds: 0, inputLatencySeconds: 0,
+      outputLatencySeconds: .09375, nextBeatTime: 6, scheduleTime: 5.90625,
+    });
+    tracker.stop();
+  });
+
+  it('accepts explicit zero calibration for a routed stream with no hardware delay', async () => {
+    const {nodes, contexts, stream, track} = setup();
+    track.getSettings.mockReturnValue({latency: .1});
+    const tracker = createMicrophoneTempoTracker({
+      stream, inputLatencySeconds: 0, outputLatencySeconds: 0, lookaheadSeconds: 0,
+    });
+    await tracker.start();
+    contexts[0].outputLatency = .07;
+    contexts[0].currentTime = 5.99;
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot!.timing).toMatchObject({
+      inputLatencySeconds: 0, outputLatencySeconds: 0, nextBeatTime: 6, scheduleTime: 6,
+    });
+    tracker.stop();
+  });
+
+  it.each(['suspended', 'stalled'])('withholds scheduling for %s delivery', async mode => {
+    const {contexts, nodes} = setup();
+    const tracker = createMicrophoneTempoTracker();
+    await tracker.start();
+    const context = contexts[0];
+    context.currentTime = mode === 'stalled' ? 9 : 5.75;
+    if (mode === 'suspended') context.state = 'suspended';
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot!.timing!.scheduleTime).toBeUndefined();
+    expect(tracker.snapshot!.timing!.nextBeatPosition).toBeUndefined();
+    tracker.stop();
+  });
+
+  it.each([
+    {inputLatencySeconds: -.01}, {outputLatencySeconds: NaN},
+    {lookaheadSeconds: Infinity}, {playbackClock: new TransportClock()},
+  ])('rejects invalid timing before opening capture: %o', async options => {
+    const {getUserMedia} = setup();
+    await expect(async () => createMicrophoneTempoTracker(options).start()).rejects.toThrow();
+    expect(getUserMedia).not.toHaveBeenCalled();
   });
 });

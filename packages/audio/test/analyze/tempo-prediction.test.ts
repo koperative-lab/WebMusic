@@ -1,0 +1,98 @@
+import {describe, expect, it} from 'vitest';
+import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
+import {createTempoTracker} from '../../src/analyze/headless';
+import {clickTrain, silence} from './signals';
+
+// Feed only the part of each recording available shortly after an attack.
+// The next attack is still in the future when the prediction is read.
+function forecast(times: number[]) {
+  const sampleRate = 16000;
+  const data = silence(times.at(-1)! + .2, sampleRate);
+  const click = clickTrain(120, .005, sampleRate);
+  for (const time of times) data.set(click, Math.round(time * sampleRate));
+  const tracker = createTempoTracker({sampleRate});
+  let offset = 0;
+  return times.map(time => {
+    const end = Math.round((time + .13) * sampleRate);
+    const state = tracker.push(data.subarray(offset, end));
+    offset = end;
+    return state;
+  });
+}
+
+describe('causal pulse prediction', () => {
+  it('rejects onset jitter without quantizing the observed BeatGrid', () => {
+    const times = Array.from({length: 32}, (_, i) => .1 + i * .5 + .018 * Math.sin(i * 2.4));
+    const snapshots = forecast(times);
+    const errors = snapshots.map((s, i) => Math.abs(s.nextBeat! - (.1 + (i + 1) * .5))).slice(8);
+    expect(Math.max(...errors)).toBeLessThan(.014);
+    const grid = snapshots.at(-1)!.grid!;
+    expect(grid.beats).toHaveLength(times.length);
+    grid.beats.forEach((time, i) => expect(time).toBeCloseTo(times[i], 3));
+  });
+
+  it('keeps one displaced accent from dragging the next prediction off beat', () => {
+    const times = Array.from({length: 20}, (_, i) => .1 + i * .5 + (i === 12 ? .06 : 0));
+    const snapshots = forecast(times);
+    for (let i = 12; i < times.length; i++) {
+      const {phase, nextBeat} = snapshots[i];
+      expect(Math.abs(nextBeat! - (.1 + (i + 1) * .5))).toBeLessThan(.012);
+      expect(phase).toBeGreaterThanOrEqual(0);
+      expect(phase).toBeLessThan(1);
+    }
+  });
+
+  it.each([[100, 148], [148, 100]])('anticipates a sustained ramp from %i to %i BPM', (start, end) => {
+    const times = [.1];
+    for (let i = 0; i < 24; i++) times.push(times[i] + 60 / (start + (end - start) * i / 23));
+    const snapshots = forecast(times);
+    const errors = snapshots.slice(8, -1).map((s, i) => Math.abs(s.nextBeat! - times[i + 9]));
+    expect(Math.max(...errors)).toBeLessThan(.008);
+  });
+
+  it('projects a ramp through a missing attack and stops at the third forecast', () => {
+    const follower = new StreamingBeats(40, 240, 8);
+    // Each interval is 8 ms shorter than the preceding one.
+    const at = (i: number) => .6 * i - .004 * i * (i - 1);
+    expect(follower.predictAfter(0)).toBeUndefined();
+    for (let i = 0; i <= 16; i++) {
+      if (i !== 13) follower.accept({time: at(i), bass: .5, strength: 1});
+    }
+    const frame = follower.read(at(16) + .1);
+    expect(frame.nextBeat).toBeCloseTo(at(17), 6);
+    const second = follower.predictAfter(frame.nextBeat!)!;
+    const third = follower.predictAfter(second)!;
+    expect(second).toBeCloseTo(at(18), 6);
+    expect(third).toBeCloseTo(at(19), 6);
+    expect(follower.read((second + third) / 2).phase).toBeCloseTo(.5);
+    expect(follower.predictAfter(third)).toBeUndefined();
+    expect(follower.read(third).status).toBe('lost');
+    // Scheduling queries cannot consume a forecast or push it into history.
+    expect(follower.read(frame.seconds)).toEqual(frame);
+    expect(frame.grid!.beats.at(-1)).toBeCloseTo(at(16), 6);
+  });
+
+  it('does not extrapolate a previous tempo through a new steady section', () => {
+    const times = Array.from({length: 26}, (_, i) => i < 12 ? .5 * i : 6 + (i - 12) * .54);
+    const snapshots = forecast(times);
+    for (let i = 16; i < snapshots.length; i++) {
+      expect(snapshots[i].nextBeat).toBeCloseTo(times[i] + .54, 4);
+    }
+  });
+
+  it('skips an overdue forecast once and suppresses predictions across a long gap', () => {
+    const sampleRate = 16000;
+    const tracker = createTempoTracker({sampleRate});
+    const before = tracker.push(clickTrain(120, 4.9, sampleRate));
+    expect(before.nextBeat).toBeCloseTo(5, 3);
+    const after = tracker.push(silence(.1, sampleRate));
+    expect(after.nextBeat).toBeCloseTo(5.5, 3);
+    expect(after.grid).toBe(before.grid);
+    const resumed = tracker.push(clickTrain(120, .2, sampleRate));
+    expect(resumed.nextBeat).toBeCloseTo(5.5, 3);
+    const lost = tracker.push(silence(2, sampleRate));
+    expect(lost.status).toBe('lost');
+    expect(lost.nextBeat).toBeUndefined();
+    expect(lost.phase).toBeUndefined();
+  });
+});

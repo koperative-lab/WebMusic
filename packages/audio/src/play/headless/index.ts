@@ -23,6 +23,7 @@ export {
   AudioClipPlayer,
   createAudioClipPlayer,
   type AudioClipPlayerOptions,
+  type BeatSyncTarget,
   type AudioScratchSession,
   type AudioClipPlayerEvents,
   type PlayerTimeUpdate,

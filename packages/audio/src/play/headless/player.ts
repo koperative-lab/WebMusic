@@ -31,6 +31,17 @@ export type {PlaybackTimingCapabilities, PlaybackSchedulingMode} from './engines
 
 export type PlayerEngineKind = 'auto' | 'buffer' | 'media' | 'stretch';
 
+/** Structural input from a beat estimate projected onto this player's clock. */
+export interface BeatSyncTarget {
+  readonly bpm: number;
+  readonly confidence: number;
+  readonly timing?: {
+    readonly contextTime: number;
+    readonly scheduleTime?: number;
+    readonly nextBeatPosition?: number;
+  };
+}
+
 export interface AudioClipPlayerOptions {
   audioContext?: AudioContext;
   /** Borrow a lazy audio environment; discovery itself allocates no graph. */
@@ -115,6 +126,7 @@ export class AudioClipPlayer {
 
   private context: AudioContext | null = null;
   private engine: PlaybackEngine | null = null;
+  private lastSync?: {time: number; anchor: number};
   private gainNode: GainNode | null = null;
   private pannerNode: StereoPannerNode | null = null;
   private analyserNode: AnalyserNode | null = null;
@@ -367,6 +379,34 @@ export class AudioClipPlayer {
     if (this.disposed) return;
     if (this.options.engine !== 'stretch') throw new Error('Tempo sync requires the stretch engine.');
     this.setRate(tempoRate(this.clip, bpm));
+  }
+
+  /** Follow one confident prediction without seeking or taking Session authority. */
+  syncToBeat(target: BeatSyncTarget): boolean {
+    const {bpm, confidence, timing} = target;
+    const clock = this.clock, tempo = this.tempoClock, context = this.context;
+    if (this.disposed || this.followsSession || this.scratching || !this.playing ||
+        !clock || clock.paused || !tempo || context?.state !== 'running' ||
+        !timing || !(confidence >= .2 && confidence <= 1)) return false;
+    const {scheduleTime: when, nextBeatPosition, contextTime} = timing;
+    const now = context.currentTime, anchor = clock.state.originTime;
+    const ratio = bpm / tempo.grid.bpm;
+    if (!(ratio >= .25 && ratio <= 4) || !Number.isFinite(contextTime) || contextTime < anchor ||
+        when === undefined || !Number.isFinite(when) || when <= Math.max(contextTime, now) ||
+        nextBeatPosition === undefined || !Number.isFinite(nextBeatPosition) || now < anchor) return false;
+    // A seek or a new rate invalidates the projection even inside one quantum.
+    if (Math.abs(clock.positionAt(when) - nextBeatPosition) > 1e-6) return false;
+    if (this.lastSync?.anchor === anchor && when - this.lastSync.time < 30 / bpm) return false;
+
+    // On the tempo clock the beat axis is continuous through irregular
+    // markers and loops. Spread phase error over four beats, capped at 5%.
+    const beat = tempo.beatAt(now) + (when - now) * bpm / 60;
+    const correction = Math.max(-.05, Math.min(.05, (Math.round(beat) - beat) / 4));
+    const rate = stretchRate(ratio * (1 + correction));
+    const changed = Math.abs(rate - clock.rate) >= .0001;
+    if (changed) this.setRate(rate);
+    this.lastSync = {time: when, anchor: clock.state.originTime};
+    return changed;
   }
 
   /** Estimated delay from the rendering clock to the output device. */

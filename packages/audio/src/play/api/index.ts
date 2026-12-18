@@ -47,6 +47,7 @@ export type {
 } from '../headless/audio-player';
 export type {
   AudioClipPlayerOptions,
+  BeatSyncTarget,
   AudioScratchSession,
   AudioClipPlayerEvents,
   PlayerTimeUpdate,

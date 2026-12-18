@@ -260,8 +260,11 @@ predicts the next beat on the input sample clock. Both entries export the types
 `TempoTracker`, `TempoTrackerOptions` and `TempoTrackerSnapshot`.
 For microphone or MediaStream input, use
 [`createMicrophoneTempoTracker`](/audio/headless/analyze/realtime-analyzer/#microphone-tempo)
-from the same Headless entry. Both entries also export `MicrophoneTempoTracker`
-and `MicrophoneTempoTrackerOptions`.
+from the same Headless entry. Its [timing projection](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
+compensates for capture and output latency and maps rolling beats onto a
+borrowed playback clock. Both entries export `MicrophoneTempoTracker`,
+`MicrophoneTempoTrackerOptions`, `MicrophoneTempoTrackerSnapshot`,
+`TempoTiming` and `TempoTimingOptions`.
 
 ## Pitch
 

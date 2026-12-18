@@ -27,7 +27,7 @@ export interface TempoTrackerSnapshot {
   readonly grid?: BeatGrid;
   /** Only reported when the accent pattern supports a bar phase. */
   readonly beatsPerBar?: number;
-  /** Fraction of the current beat in [0, 1), measured from the last marker. */
+  /** Fraction of the fitted pulse in [0, 1). */
   readonly phase?: number;
   /** Predicted next beat in input seconds. Predictions are excluded from the grid. */
   readonly nextBeat?: number;

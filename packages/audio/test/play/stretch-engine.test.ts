@@ -111,6 +111,46 @@ function context() {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('decoded worklet playback', () => {
+  it('converges on predicted beats without seeking, including irregular loop intervals', async () => {
+    for (const Player of [AudioClipPlayer, AudioPlayer]) {
+      const {ctx, audio, nodes} = context();
+      const player = new Player(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+      const cue = (scheduleTime: number) => ({
+        bpm: 125, confidence: .9,
+        timing: {contextTime: audio.currentTime, scheduleTime, nextBeatPosition: player.clock!.positionAt(scheduleTime)},
+      });
+      try {
+        await player.play(.1);
+        expect(player.syncToBeat(cue(.48))).toBe(false);
+        const errors: number[] = [];
+        for (let i = 1; i <= 16; i++) {
+          const when = i * .48;
+          audio.currentTime = when - .25;
+          const before = player.seconds;
+          const event = cue(when);
+          expect(player.syncToBeat({...event, confidence: .01})).toBe(false);
+          const changed = player.syncToBeat(event);
+          if (i === 1) expect(changed).toBe(true);
+          expect(player.tempoClock!.effectiveBpm).toBeGreaterThanOrEqual(125 * .95);
+          expect(player.tempoClock!.effectiveBpm).toBeLessThanOrEqual(125 * 1.05);
+          expect(player.seconds).toBeCloseTo(before, 9);
+          expect(player.syncToBeat(cue(when + .003))).toBe(false);
+          const beat = player.tempoClock!.beatAt(when);
+          errors.push(Math.abs(beat - Math.round(beat)));
+        }
+        expect(errors[0]).toBeGreaterThan(.1);
+        expect(errors.at(-1)).toBeLessThan(.015);
+        expect(nodes).toHaveLength(1);
+        const stale = cue(9);
+        player.seek(.6);
+        expect(player.syncToBeat(stale)).toBe(false);
+        expect(player.syncToBeat(cue(1))).toBe(false);
+        player.pause();
+        expect(player.syncToBeat(cue(9))).toBe(false);
+      } finally { player.dispose(); }
+    }
+  });
+
   it('changes the resonance during a scheduled octave shift without changing its node, pitch or duration', async () => {
     const {ctx, nodes} = context();
     const player = new AudioPlayer(vowel(), {

@@ -123,7 +123,12 @@ Use [`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/a
 from the same entry for live input. Start from a user gesture and call
 `stop()` on teardown. A silent AudioWorklet measures attacks. Only timing
 and attack measurements reach the main thread. Both streaming paths compare
-bass accents and subdivisions before locking to the pulse.
+bass accents and subdivisions before locking to the pulse. The microphone
+snapshot's `timing` maps beats onto the AudioContext clock, compensates for
+capture and output delay and skips late deadlines. To follow the input with
+a playing stretch clip, share its context, supply `playbackClock: () => player.clock`
+and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
+from `onUpdate`.
 
 ## Native pitch detection
 

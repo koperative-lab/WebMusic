@@ -1,5 +1,6 @@
 import {TempoClock, TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import type {BeatGrid} from '../../core/time/BeatGrid';
+import {deviceLatency} from '../../core/time/output-latency';
 import {clipTempoGrid} from './clip-tempo-grid';
 
 export type StretchLoop = {readonly start: number; readonly end: number} | null;
@@ -49,23 +50,6 @@ export function stretchPosition(anchor: StretchAnchor, time: number, grid?: Beat
   const count = passes(beat, start, end);
   const local = count ? Math.max(start, beat - count * (end - start)) : beat;
   return grid.beatToSeconds(local) + count * (loop.end - loop.start);
-}
-
-function latency(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : 0;
-}
-
-function deviceLatency(context: BaseAudioContext, now: number): number {
-  const device = context as AudioContext;
-  try {
-    const stamp = device.getOutputTimestamp?.();
-    const at = stamp?.contextTime;
-    // Before the first render some devices return an all-zero timestamp.
-    if (at !== undefined && at >= 0 && at <= now && (at > 0 || (stamp.performanceTime ?? 0) > 0)) return now - at;
-  } catch {
-    // The estimate is also useful while the output device is changing.
-  }
-  return latency(device.baseLatency) + latency(device.outputLatency);
 }
 
 /**

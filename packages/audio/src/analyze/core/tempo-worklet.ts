@@ -1,13 +1,15 @@
 import {StreamingTempoOnsets, type Pulse} from './tempo-onsets';
 
 export const tempoDefinition = {
-  id: 'webmusic.audio.tempo', version: '1',
+  id: 'webmusic.audio.tempo', version: '2',
   audioInputs: [{id: 'input', channels: 2}],
   audioOutputs: [{id: 'silence', channels: 1}],
 };
 
 export interface TempoWorkletReport {
-  /** Frames and pulse times share the origin of the current channel layout. */
+  /** Absolute AudioContext frame of the first sample in this contiguous run. */
+  originFrame: number;
+  /** Frame count and pulse times in seconds are both relative to originFrame. */
   frames: number;
   pulses: Pulse[];
   reset?: boolean;
@@ -17,13 +19,14 @@ interface TempoScope {
   AudioWorkletProcessor: new () => {port: MessagePort};
   registerProcessor(name: string, implementation: unknown): void;
   readonly sampleRate: number;
+  readonly currentFrame: number;
 }
 
 // Run the shared FFT front end on consecutive render quanta. Only sparse
 // measurements cross the port. Tempo hypotheses stay off the audio thread.
 export function registerTempoWorklet(scope = globalThis as unknown as TempoScope) {
   class Processor extends scope.AudioWorkletProcessor {
-    private readonly report: TempoWorkletReport = {frames: 0, pulses: []};
+    private readonly report: TempoWorkletReport = {originFrame: 0, frames: 0, pulses: []};
     private readonly emit = (pulse: Pulse) => { this.report.pulses.push(pulse); };
     private readonly channels: Float32Array[] = [];
     private onsets?: StreamingTempoOnsets;
@@ -52,10 +55,14 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       const layout = Math.min(2, input.length) || this.layout;
       if (!layout) return true;
       const {report, channels} = this;
-      if (!this.onsets || this.layout !== layout) {
+      // Anchor the first rendered sample, independent of permission wait,
+      // FFT lookahead or message delivery. A gap invalidates pending attacks.
+      const start = scope.currentFrame;
+      if (!this.onsets || this.layout !== layout || start !== report.originFrame + report.frames) {
         report.reset = this.layout !== 0;
         this.layout = layout;
         this.onsets = new StreamingTempoOnsets(scope.sampleRate, layout, this.emit);
+        report.originFrame = start;
         report.frames = this.elapsed = 0;
       }
       if (layout === input.length) this.onsets.push(input);

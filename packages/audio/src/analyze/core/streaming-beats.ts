@@ -10,6 +10,64 @@ function emphasis(p: Pulse) {
   return p.strength * (.25 + p.bass ** 2);
 }
 
+function median(values: number[]) {
+  values.sort((a, b) => a - b);
+  const mid = values.length >> 1;
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+// A bounded fit over observed attacks only. Beat indices include missed
+// pulses so a two-beat gap still measures two intervals. Keep the detector's
+// period separate so forecasting cannot feed back into beat selection.
+function predictPulse(beats: TrackedBeat[], from: number, period: number, quality: number) {
+  const last = beats.length - 1, time = beats[last].time;
+  const fallback = {anchor: time, period, change: 0};
+  const points: {index: number; offset: number}[] = [];
+  const first = Math.max(0, last - 8);
+  for (let i = first; i <= last; i++) {
+    if (!beats[i].accent || beats[i].time < from) continue;
+    points.push({index: i - last, offset: beats[i].time - time});
+  }
+  const count = points.length;
+  if (count < 4) return fallback;
+  const slopeOf = (i: number, j: number) => (points[j].offset - points[i].offset) / (points[j].index - points[i].index);
+  // A ramp can settle onto a fixed pulse. Two nearly identical intervals
+  // let us follow that new tempo before the ramp has aged out of the fit.
+  const recent = slopeOf(count - 3, count - 1);
+  if (quality >= .5 && Math.abs(recent - slopeOf(count - 2, count - 1)) < .001 * period &&
+      Math.abs(recent / period - 1) < .15) return {anchor: time, period: recent, change: 0};
+
+  // Intervals changing by a constant step trace a parabola in beat/time space.
+  // Demand agreement across the window before extrapolating a ramp.
+  let change = 0;
+  if (quality >= .5 && count >= 6) {
+    const mid = count >> 1;
+    const span = -points[0].index;
+    const trend = 2 * (slopeOf(mid, count - 1) - slopeOf(0, mid)) / span;
+    const average = slopeOf(0, count - 1);
+    if (Math.abs(trend) < .05 * period && points.every(({index, offset}) =>
+      Math.abs(offset - index * (average + .5 * (index + span) * trend)) < .03 * span ** 2 * Math.abs(trend))) {
+      change = trend;
+    }
+  }
+
+  // Remove the cumulative ramp so the slope is the *next* interval.
+  // The Theil-Sen slope and trimmed phase resist one displaced accent.
+  const slopes: number[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    point.offset -= .5 * change * point.index * (point.index - 1);
+    for (let j = 0; j < i; j++) slopes.push(slopeOf(j, i));
+  }
+  const slope = median(slopes);
+  const offsets = points.map(p => p.offset - p.index * slope).sort((a, b) => a - b);
+  const shift = offsets.slice(1, -1).reduce((a, b) => a + b, 0) / (offsets.length - 2);
+  // During a low-confidence refit a competing arpeggio can change the
+  // marker spacing. Prefer the detector's wider evidence in that case.
+  if (Math.abs(shift) > .15 * period || Math.abs(slope / period - 1) > (quality < .5 ? .025 : .18)) return fallback;
+  return {anchor: time + shift, period: slope, change};
+}
+
 /**
  * A sample-clock follower. Only attacks drive the estimator. Reading it more
  * often (or supplying smaller audio blocks) cannot change a future decision.
@@ -19,8 +77,9 @@ export class StreamingBeats {
   private readonly beats: TrackedBeat[] = [];
   private period = 0;
   private quality = 0;
+  private forecastStart = 0;
   private lockedOnce = false;
-  private cached?: {grid: BeatGrid; beatsPerBar?: number};
+  private cached?: {grid: BeatGrid; beatsPerBar?: number; forecast: number[]};
 
   constructor(
     private readonly minBpm: number,
@@ -113,6 +172,7 @@ export class StreamingBeats {
     while (this.beats.length && this.beats[this.beats.length - 1].time >= recent[0].time) this.beats.pop();
     for (const p of recent) this.append(StreamingBeats.marker(p));
     this.pulses.splice(0, this.pulses.length - recent.length);
+    this.forecastStart = recent[0].time;
     this.period = this.constrain(period);
     this.quality = .6;
     return true;
@@ -190,21 +250,33 @@ export class StreamingBeats {
     const beats = this.beats.slice(-this.historySize).map(p => p.time);
     const downbeats = bar && beats.filter((_, i) =>
       (i + evidence.length - beats.length - bar.offset) % bar.stride === 0);
-    const grid = new BeatGrid({bpm: 60 / this.period, beats, downbeats});
-    this.cached = {grid, beatsPerBar: bar?.stride};
+    const pulse = predictPulse(this.beats, this.forecastStart, this.period, this.quality);
+    const period = this.constrain(pulse.period);
+    const grid = new BeatGrid({bpm: 60 / period, beats, downbeats});
+    const forecast = [pulse.anchor];
+    for (let i = 0; i < 3; i++) forecast.push(forecast[i] + this.constrain(period + i * pulse.change));
+    this.cached = {grid, beatsPerBar: bar?.stride, forecast};
     return this.cached;
   }
 
+  /** First future pulse strictly past a scheduling cutoff, within the loss horizon. */
+  predictAfter(seconds: number) {
+    if (!this.beats.length) return;
+    const {forecast} = this.grid();
+    for (let i = 1; i < forecast.length; i++) if (forecast[i] > seconds) return forecast[i];
+  }
+
   read(seconds: number) {
-    const last = this.beats[this.beats.length - 1];
-    const distance = last ? (seconds - last.time) / this.period : Infinity;
-    if (distance >= 3) {
+    const nextBeat = this.predictAfter(seconds);
+    if (nextBeat === undefined) {
       return {seconds, status: this.lockedOnce ? 'lost' as const : 'listening' as const, bpm: 0, confidence: 0};
     }
-    const {grid, beatsPerBar} = this.grid();
-    const phase = Math.max(0, distance - Math.floor(distance + 1e-9));
+    const {grid, beatsPerBar, forecast} = this.grid();
+    const index = forecast.indexOf(nextBeat) - 1;
+    const phase = Math.max(0, (seconds - forecast[index]) / (nextBeat - forecast[index]));
+    const distance = index + phase;
     const confidence = this.quality * Math.min(1, (3 - distance) / 1.75);
     return {seconds, status: 'tracking' as const, bpm: grid.bpm, confidence, grid, beatsPerBar,
-      phase, nextBeat: seconds + (1 - phase) * this.period};
+      phase, nextBeat};
   }
 }

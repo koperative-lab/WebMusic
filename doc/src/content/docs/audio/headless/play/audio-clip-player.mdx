@@ -146,6 +146,41 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   preparation. A late start runs as soon as ready. Dispose the player to
   release its node and port. A borrowed context stays open.
 
+### Following live beats
+
+Start with a playing stretch clip that has a BeatGrid. From a user gesture,
+start the [microphone tracker](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
+on the player's own context. Use headphones to avoid feeding playback back
+into the microphone.
+
+```ts
+import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export async function followInput(context: AudioContext, player: AudioClipPlayer) {
+  const tracker = createMicrophoneTempoTracker({
+    context,
+    playbackClock: () => player.clock,
+    onUpdate(frame) { player.syncToBeat(frame); },
+  });
+  await tracker.start();
+  return () => tracker.stop();
+}
+```
+
+`syncToBeat(target)` accepts a `BeatSyncTarget` with BPM, confidence and the
+current timing projection (`contextTime`, `scheduleTime`, `nextBeatPosition`).
+Pass the whole snapshot. The player aims for the nearest beat on its Kernel
+tempo clock, including across loops. It spreads phase error over four beats
+and limits the correction to 5% either side of the target rate within 0.25–4.
+It keeps the current node, pitch settings and playback position.
+
+The method returns `true` only when it changes the rate. It skips confidence
+below 0.2, duplicate, expired or mismatched projections, out-of-range tempos
+and inactive, scratching or externally scheduled players. The same applies
+without a stretch engine and grid. Call the returned cleanup to stop input.
+The player keeps its last rate until changed. Dispose it separately.
+
 ## Ownership and the tap
 
 `analyser` exposes an `AnalyserNode` in the player's own graph. Meters and
@@ -322,6 +357,7 @@ when admitting an output to a mixer or adding a side tap.
 | `scrub(deltaSeconds)` | void | Seeks relative to current clip seconds; does not start audible scratching. |
 | `beginScratch()` | AudioScratchSession or undefined | Begin the optional decoded-PCM gesture session described [above](#scratch-sessions); unsupported clips leave playback untouched. |
 | `setTempo(bpm)` | void | Follow the supplied BeatGrid on the stretch engine. |
+| `syncToBeat(target)` | boolean | Apply [one live beat prediction](#following-live-beats) and report whether the playback rate changed. |
 | `setPitchSemitones(value)` | void | Change pitch independently of speed on the stretch engine. |
 | `setPreservesFormants(flag)` | void | Switch between the original and pitched envelope as the reference. |
 | `setFormantSemitones(value)` | void | Move the envelope independently of pitch and speed. |
