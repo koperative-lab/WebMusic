@@ -165,6 +165,54 @@ describe('microphone tempo tracking', () => {
     tracker.stop();
   });
 
+  it('releases a late grant if capture was suspended during the permission prompt', async () => {
+    const {track, contexts, nodes, getUserMedia} = setup();
+    let grant!: (stream: MediaStream) => void;
+    const late = microphone();
+    getUserMedia.mockReturnValueOnce(new Promise(resolve => { grant = resolve; }));
+    const tracker = createMicrophoneTempoTracker();
+    const pending = tracker.start();
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
+    contexts[0].state = 'suspended';
+    contexts[0].dispatchEvent(new Event('statechange'));
+    grant(late.stream);
+    await expect(pending).rejects.toThrow(/context/i);
+    expect(tracker.state).toBe('idle');
+    expect(late.track.stop).toHaveBeenCalledOnce();
+    expect(contexts[0].createMediaStreamSource).not.toHaveBeenCalled();
+    expect(contexts[0].close).toHaveBeenCalledOnce();
+    expect(nodes[0].port.close).toHaveBeenCalledOnce();
+    await tracker.start();
+    tracker.stop();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it('retains the old input if the context suspends during replacement enumeration', async () => {
+    const {stream, track, contexts, nodes, devices, getUserMedia} = setup();
+    const tracker = createMicrophoneTempoTracker({stream, persistCalibration: true});
+    await tracker.start();
+    const next = microphone();
+    let devicesReady!: (devices: MediaDeviceInfo[]) => void;
+    devices.enumerateDevices.mockReturnValueOnce(new Promise(resolve => { devicesReady = resolve; }));
+    getUserMedia.mockResolvedValueOnce(next.stream);
+    const switching = tracker.switchInput({});
+    await vi.waitFor(() => expect(devices.enumerateDevices).toHaveBeenCalledTimes(2));
+    contexts[0].state = 'suspended';
+    contexts[0].dispatchEvent(new Event('statechange'));
+    devicesReady([]);
+    await expect(switching).rejects.toThrow(/context/i);
+    expect(tracker.state).toBe('running');
+    expect(next.track.stop).toHaveBeenCalledOnce();
+    expect(nodes[1].disconnect).toHaveBeenCalledOnce();
+    expect(nodes[0].disconnect).not.toHaveBeenCalled();
+    await contexts[0].resume();
+    contexts[0].dispatchEvent(new Event('statechange'));
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot?.bpm).toBe(120);
+    tracker.stop();
+    expect(track.stop).not.toHaveBeenCalled();
+  });
+
   it('avoids asking for permission if worklet preparation fails', async () => {
     const {getUserMedia, contexts} = setup();
     createNode.mockRejectedValueOnce(new Error('worklet blocked'));
@@ -347,6 +395,145 @@ describe('microphone beat timing', () => {
     tracker.stop();
   });
 
+  it.each(['owned', 'device', 'stream', 'loop'])('handles a long render pause on %s input', async kind => {
+    vi.useFakeTimers();
+    const {stream, track, nodes, Context} = setup();
+    const ctx = new Context();
+    const context = ctx as unknown as AudioContext;
+    if (kind === 'device' || kind === 'loop') track.getSettings.mockReturnValue({deviceId: 'identified'});
+    const tracker = createMicrophoneTempoTracker({
+      context, stream: kind === 'owned' ? undefined : stream,
+      calibrationOutput: kind === 'loop' ? {context} as unknown as AudioNode : undefined,
+    });
+    try {
+      await tracker.start();
+      const send = nodes[0].port.onmessage!;
+      ctx.currentTime = 5.75;
+      send(beats());
+      ctx.state = 'suspended';
+      ctx.dispatchEvent(new Event('statechange'));
+      vi.advanceTimersByTime(30000);
+      ctx.dispatchEvent(new Event('statechange'));
+      await ctx.resume();
+      ctx.dispatchEvent(new Event('statechange'));
+      ctx.currentTime = 5.8;
+      send(new MessageEvent('message', {data: {originFrame: 0, frames: 278400, pulses: []}}));
+      if (kind === 'owned' || kind === 'device') {
+        expect(tracker.snapshot).toMatchObject({status: 'listening', bpm: 0, confidence: 0, seconds: 5.8});
+        expect(tracker.snapshot!.timing?.scheduleTime).toBeUndefined();
+        expect(tracker.snapshot!.grid).toBeUndefined();
+      } else {
+        expect(tracker.snapshot!.timing?.scheduleTime).toBe(6);
+        expect(tracker.snapshot!.grid?.beats.at(-1)).toBe(5.5);
+      }
+    } finally { tracker.stop(); vi.useRealTimers(); }
+  });
+
+  it('discards queued reports and stale attacks but reacquires on the same frame clock', async () => {
+    vi.useFakeTimers();
+    const {contexts, nodes} = setup();
+    const onUpdate = vi.fn();
+    const tracker = createMicrophoneTempoTracker({onUpdate});
+    try {
+      await tracker.start();
+      const ctx = contexts[0], send = nodes[0].port.onmessage!;
+      ctx.currentTime = 15.75;
+      send(beats(10));
+      ctx.state = 'suspended';
+      ctx.dispatchEvent(new Event('statechange'));
+      const withdrawn = tracker.snapshot;
+      send(beats(10));
+      expect(tracker.snapshot).toBe(withdrawn);
+      // The last confirmed beat was at 15.5. The third forecast expires at 17.
+      vi.advanceTimersByTime(1251);
+      await ctx.resume();
+      ctx.dispatchEvent(new Event('statechange'));
+      expect(tracker.snapshot).toMatchObject({status: 'listening', bpm: 0});
+      expect(onUpdate).toHaveBeenLastCalledWith(tracker.snapshot);
+      const fresh = tracker.snapshot;
+      send(beats(10));
+      expect(tracker.snapshot).toBe(fresh);
+      const pulses = Array.from({length: 12}, (_, i) => ({time: 6 + i * .625, strength: 1, bass: .5}));
+      send(new MessageEvent('message', {data: {
+        originFrame: 480000, frames: 13 * 48000, pulses: [...beats(10).data.pulses, ...pulses],
+      }}));
+      expect(tracker.snapshot).toMatchObject({seconds: 13, status: 'tracking', bpm: 96});
+      expect(tracker.snapshot!.grid!.beats[0]).toBe(6);
+      expect(tracker.snapshot!.timing!.contextGrid!.beats[0]).toBe(16);
+    } finally { tracker.stop(); vi.useRealTimers(); }
+  });
+
+  it('does not rearm a queued report before the running event or drop fresh input', async () => {
+    vi.useFakeTimers();
+    const {contexts, nodes} = setup();
+    const tracker = createMicrophoneTempoTracker();
+    try {
+      await tracker.start();
+      const ctx = contexts[0], send = nodes[0].port.onmessage!;
+      ctx.currentTime = 5.75;
+      send(beats());
+      ctx.state = 'suspended';
+      ctx.dispatchEvent(new Event('statechange'));
+      vi.advanceTimersByTime(50);
+      await ctx.resume();
+      send(beats());
+      expect(tracker.snapshot!.timing).toBeUndefined();
+      ctx.currentTime = 5.8;
+      send(new MessageEvent('message', {data: {originFrame: 0, frames: 278400, pulses: []}}));
+      ctx.dispatchEvent(new Event('statechange'));
+      expect(tracker.snapshot!.timing?.scheduleTime).toBe(6);
+      ctx.state = 'suspended';
+      ctx.dispatchEvent(new Event('statechange'));
+      vi.advanceTimersByTime(5000);
+      await ctx.resume();
+      ctx.currentTime = 5.85;
+      send(new MessageEvent('message', {data: {originFrame: 0, frames: 280800, pulses: []}}));
+      expect(tracker.snapshot).toMatchObject({status: 'listening', seconds: 5.85});
+    } finally { tracker.stop(); vi.useRealTimers(); }
+  });
+
+  it.each(['devicechange', 'settings'])('forgets the prior microphone after a changed input ID via %s', async trigger => {
+    const {contexts, track, devices, nodes} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const tracker = createMicrophoneTempoTracker();
+    await tracker.start();
+    const ctx = contexts[0], send = nodes[0].port.onmessage!;
+    ctx.currentTime = 5.75;
+    send(beats());
+    // Switching only the speakers must not lose the input pulse.
+    ctx.sinkId = 'speaker-b';
+    ctx.dispatchEvent(new Event('sinkchange'));
+    expect(tracker.snapshot!.bpm).toBe(120);
+    track.getSettings.mockReturnValue({deviceId: 'input-b'});
+    if (trigger === 'devicechange') devices.dispatchEvent(new Event('devicechange'));
+    ctx.currentTime = 6.3;
+    send(new MessageEvent('message', {data: {originFrame: 0, frames: 302400, pulses: []}}));
+    expect(tracker.snapshot).toMatchObject({status: 'listening', bpm: 0});
+    expect(tracker.snapshot!.timing?.scheduleTime).toBeUndefined();
+    tracker.stop();
+  });
+
+  it('withdraws a changed default input and allows a listener to stop during reacquisition', async () => {
+    const {contexts, track, devices, nodes} = setup();
+    const input = (id: string) => ({kind: 'audioinput', deviceId: id}) as MediaDeviceInfo;
+    track.getSettings.mockReturnValue({deviceId: 'default'});
+    devices.enumerateDevices.mockResolvedValue([input('a')]);
+    const tracker = createMicrophoneTempoTracker({
+      autoRecalibrate: true,
+      onUpdate(snapshot) { if (snapshot.status === 'listening') tracker.stop(); },
+    });
+    await tracker.start();
+    contexts[0].currentTime = 5.75;
+    const send = nodes[0].port.onmessage!;
+    send(beats());
+    devices.enumerateDevices.mockResolvedValue([input('b')]);
+    devices.dispatchEvent(new Event('devicechange'));
+    await vi.waitFor(() => expect(tracker.state).toBe('idle'));
+    send(beats());
+    expect(tracker.snapshot).toBeUndefined();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
   it('uses zero for invalid input latency and device fallback for an empty output stamp', async () => {
     const {track, nodes, contexts} = setup();
     track.getSettings.mockReturnValue({latency: NaN});
@@ -388,8 +575,11 @@ describe('microphone beat timing', () => {
     context.currentTime = mode === 'stalled' ? 9 : 5.75;
     if (mode === 'suspended') context.state = 'suspended';
     nodes[0].port.onmessage!(beats());
-    expect(tracker.snapshot!.timing!.scheduleTime).toBeUndefined();
-    expect(tracker.snapshot!.timing!.nextBeatPosition).toBeUndefined();
+    if (mode === 'suspended') expect(tracker.snapshot!.timing).toBeUndefined();
+    else {
+      expect(tracker.snapshot!.timing!.scheduleTime).toBeUndefined();
+      expect(tracker.snapshot!.timing!.nextBeatPosition).toBeUndefined();
+    }
     tracker.stop();
   });
 

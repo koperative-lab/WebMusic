@@ -133,7 +133,10 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   and filter coefficients. Each track keeps its own signal history.
   The first 2 ms of each separated attack bypass the formant filter in
   source time. The residual fades back into the filter over the next 3 ms.
-  The extra filter work grows with the track and channel counts. See
+  The extra filter work grows with the track and channel counts. Higher
+  sample rates also leave less time for each render block. For dense mixes,
+  render fixed pitch and formant changes offline and reserve live processing
+  for tracks that need to change during playback. See
   [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
 - For independent playback, supply a clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
   between markers takes one target beat, even if its recorded duration varies.

@@ -300,10 +300,22 @@ previous input keeps running until the replacement connects. A failed
 request leaves it in place. A newer request or `stop()` cancels a pending
 switch with `AbortError`. Success releases only owned tracks, resets input
 time and starts a fresh BeatGrid. Restarting uses the original options.
+If the context is suspended while the browser is granting access or listing
+devices, setup rejects and releases any newly acquired tracks. Resume the
+context and retry the operation from a user gesture.
+
+Suspension withdraws scheduling deadlines. On resume, microphone tracking
+discards its old pulse if the pause exhausted the three-beat forecast. Before
+lock, the limit is three periods at `minBpm`. Elapsed wall time only tests
+for an interruption. Beat timestamps still come from audio frames. A borrowed
+stream without a device ID or with a dedicated calibration return is treated
+as a digital source that pauses with the context.
 
 The tracker watches `sinkchange`, compares device settings on `devicechange`
 and checks track settings during analysis. A route change cancels pending
-probes, withdraws old timing and drops the previous delay estimate. A matching
+probes, withdraws old timing and drops the previous delay estimate. A changed
+input device ID also clears earlier beat evidence, keeping the input frame
+axis intact. An output-only switch preserves the pulse. A matching
 saved measurement can apply immediately. If `autoRecalibrate` is enabled, the
 tracker measures the new path after 350 ms of settling and replaces that
 estimate on success. An automatic measurement waits for a running context

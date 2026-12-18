@@ -210,7 +210,8 @@ export function slowDown(clip: AudioClip) {
 - `algorithm` defaults to `'wsola'`. It aligns similar waveforms with one
   shared offset for all channels. `'ola'` crossfades grains without alignment.
   Both use a 40 ms window and a 20 ms hop at normal sample rates, shortened
-  for small clips.
+  for small clips. Unaligned OLA overlaps can introduce strong sidebands
+  on sustained notes. Try WSOLA or hybrid for more stable perceived pitch.
 - Choose `'phase-vocoder'` for sustained notes and chords. Each output
   window centre maps back to an input frame through the rate map. The
   phase advance uses the actual distance between successive input frames,
@@ -247,6 +248,17 @@ export function slowDown(clip: AudioClip) {
   against `maxChannels` (32), `maxDecodedFrames` (30,000,000 per channel)
   and `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises
   a `RangeError`.
+
+### Output headroom
+
+Both `timeStretch` and `pitchShift` return floating-point samples. Overlapping
+grains or resampling can raise peaks above full scale even when the source
+stays below it. Measure the **rendered** channels with
+[`measureLoudness`](/audio/api/analyze/#loudness) before monitoring or
+exporting integer PCM. If the estimated `truePeakDb` exceeds your target
+in dBTP, reduce all channels by the same gain to preserve their balance.
+Integer WAV export clamps samples outside ±1. A 32-bit float WAV retains
+those values for further processing.
 
 ## Offline pitch shifting
 

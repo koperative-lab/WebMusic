@@ -285,14 +285,18 @@ export class StretchRenderer {
       // A late slowdown can put the target slightly behind the preceding
       // sample. Only a real loop crossing or explicit reset starts a grain.
       const passOffset = unwrapped * sampleRate - p;
-      if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + 1e-6) {
+      // The same pass can differ by a few ulps after converting unwrapped
+      // seconds to source frames. Allow for both clocks' precision, including
+      // when a new anchor retains a large number of completed passes.
+      const tolerance = Math.max(1e-6, frameEpsilon, 8 * Number.EPSILON * passOffset);
+      if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + tolerance) {
         // A seek may land partway into an attack. Do not borrow samples
         // before it for the first pass. Subsequent passes use the whole loop.
-        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + 1e-6)) : Math.max(0, loopStart);
+        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + tolerance)) : Math.max(0, loopStart);
         this.restart(p);
       }
       this.lastPassOffset = Math.max(0, passOffset);
-      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - 1e-6;
+      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - tolerance;
       const lower = inLoop ? Math.max(this.start, loopStart) : this.start;
       if (this.index === this.hop) {
         // Integrate both reads through a retune. Only the grain centre
@@ -306,13 +310,13 @@ export class StretchRenderer {
         this.incoming = preservesPitch ? this.match(this.outgoing, target, lower, upper) : p;
         this.index = 0;
       }
-      let through = p + 1e-6;
+      let through = p + tolerance;
       if (preservesPitch && p + 1 >= this.finalFrame && this.nextHit < hits.length && hits[this.nextHit] < this.end) {
         // Let the clock's own loop rounding decide if this is the final
         // playable sample. Only project ahead for a pending terminal hit.
         const next = stretchPosition(anchor, (frame + i + 1) / this.rate, grid);
         const local = wrapStretchPosition(next, anchor.loop) * sampleRate;
-        if (local >= this.length - frameEpsilon || next * sampleRate - local > passOffset + 1e-6) {
+        if (local >= this.length - frameEpsilon || next * sampleRate - local > passOffset + tolerance) {
           through = this.end - 1;
         }
       }

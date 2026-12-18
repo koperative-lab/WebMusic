@@ -5,6 +5,7 @@ import type {MicrophoneTempoTrackerOptions} from './microphone-tempo';
 export type TempoInputRequest = MediaStream | MediaTrackConstraints;
 export interface TempoInput {
   node: AudioWorkletNode;
+  borrowed: boolean;
   track: MediaStreamTrack;
   tracks: MediaStreamTrack[];
   signal: AbortSignal;
@@ -93,6 +94,10 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     releases.length = 0;
   };
   async function prepare(): Promise<TempoInput> {
+    const checkRunning = () => {
+      if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+      if (context.state !== 'running') throw new Error('Tempo tracking context is not running.');
+    };
     const ready = createTempoNode(context).then(node => {
       if (disposed) releaseNode(node);
       else {
@@ -102,8 +107,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
       return node;
     });
     const [node] = await Promise.all([ready, resumed]);
-    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
-    if (context.state !== 'running') throw new Error('Tempo tracking context did not start.');
+    checkRunning();
     const borrowed = 'getAudioTracks' in request;
     if (!borrowed && !globalThis.navigator?.mediaDevices?.getUserMedia) {
       throw new Error('Microphone input requires getUserMedia in a secure context.');
@@ -115,10 +119,12 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
         else releases.push(() => track.stop());
       }
     }
-    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+    // The permission prompt and device listing can each outlive the
+    // running context. Retire a late grant before replacing the old graph.
+    checkRunning();
     const {signal} = controller;
     const defaults = options.autoRecalibrate || options.persistCalibration ? await readDefaults(signal) : {};
-    if (disposed) throw new DOMException('Tempo input cancelled.', 'AbortError');
+    checkRunning();
     const tracks = stream.getAudioTracks();
     if (!tracks.length || tracks.some(track => track.readyState === 'ended')) {
       throw new Error('Tempo tracking requires a live audio track.');
@@ -127,7 +133,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     releases.push(() => source.disconnect());
     source.connect(node);
     node.connect(options.calibrationOutput ?? context.destination);
-    return {node, tracks, track: tracks[0], defaults, signal};
+    return {node, borrowed, tracks, track: tracks[0], defaults, signal};
   }
   const ready = Promise.race([prepare(), cancelled]);
   return {ready, dispose};

@@ -24,6 +24,7 @@ export class RouteCalibration {
   private invalidated = false;
   private clearedAt = -1;
   private identity = '';
+  private inputId?: string;
   private pollAt = 0;
   private waiting = false;
   private retryOnGap = false;
@@ -32,12 +33,19 @@ export class RouteCalibration {
 
   constructor(private readonly context: AudioContext, private readonly input: TempoInput,
               private readonly options: MicrophoneTempoTrackerOptions,
-              private readonly withdraw: (restart: boolean) => void,
+              private readonly withdraw: (reason: 'timing' | 'restart' | 'interruption') => void,
               private readonly fail: (error: unknown) => void) {
     this.latency = new TempoLatency(context, input.track, options);
   }
 
   get calibrating() { return !!this.pending; }
+  get acceptsReports() { return !this.invalidated && !this.pending && !this.disposed; }
+
+  // A borrowed digital return may receive a synthetic device ID. The
+  // render clock pauses both ends of that loop together.
+  get liveInput() {
+    return !this.input.borrowed || (!!this.inputId && !this.options.calibrationOutput);
+  }
 
   private cancel() {
     this.waiting = false;
@@ -56,7 +64,7 @@ export class RouteCalibration {
     this.source = undefined;
     this.latency.reset();
     if (!this.invalidated) this.store?.clear();
-    this.withdraw(false);
+    this.withdraw('timing');
   }
 
   private notify(value: MicrophoneLatencyCalibration, source: CalibrationSource) {
@@ -71,7 +79,11 @@ export class RouteCalibration {
     const route = inputRoute(this.context, this.input, this.options);
     const previous = this.identity;
     this.identity = JSON.stringify(route);
+    const changedInput = this.inputId !== undefined && this.inputId !== route.inputId;
+    this.inputId = route.inputId;
     this.store = createCalibrationStore(this.options.persistCalibration, route);
+    if (changedInput) this.withdraw('interruption');
+    if (this.disposed || this.invalidated) return;
     // A sinkchange with an unchanged opaque ID can denote different
     // hardware. Never restore the measurement that this event just retired.
     if (cleared || previous === this.identity) this.store?.clear();
@@ -91,7 +103,7 @@ export class RouteCalibration {
     this.cancel();
     this.source = this.store = undefined;
     this.latency.reset();
-    this.withdraw(false);
+    this.withdraw('timing');
   }
 
   async refresh(sinkChanged = false) {
@@ -185,7 +197,7 @@ export class RouteCalibration {
     };
     try {
       node.port.postMessage({type: 'calibrate', id});
-      this.withdraw(true);
+      this.withdraw('restart');
     } catch (error) { this.pending?.reject(error); }
     return ready;
   }

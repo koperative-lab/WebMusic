@@ -215,6 +215,39 @@ describe('live stretch renderer', () => {
     }
   });
 
+  it('keeps the pitch of an uninterrupted grain at large loop counts', () => {
+    const sr = 96000, outputRate = 48000;
+    const input = Float32Array.from({length: sr * 1.5}, (_, i) => Math.sin(2 * Math.PI * 440 * i / sr));
+    const renderer = new StretchRenderer(source(sr, input), outputRate);
+    const anchor = {time: .1, position: .25, rate: 4, playing: true, session: true, loop: {start: .25, end: 1.15}};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
+    // Start exactly 384000 passes later. The 120 ms observation is
+    // entirely within one pass, even at 4x transport speed.
+    const first = 24 * 3600 * outputRate + outputRate / 10;
+    const output = new Float32Array(outputRate * .12);
+    for (let i = 0; i < output.length; i += 128) renderer.render([output.subarray(i, i + 128)], first + i);
+    expect(Math.abs(pitch(output, outputRate, .01, .11) - 440)).toBeLessThan(1);
+  });
+
+  it.each([true, false])('keeps an exact attack on its output frame after 24 hours (session %s)', session => {
+    const sr = 96000;
+    const pcm = source(sr, new Float32Array(2 * sr));
+    pcm.grid = {bpm: 150, beats: [.25, .55, 1.05]};
+    // Both paths have advanced by 400 ms of nominal time.
+    // Only the independent clock translates that to 300 ms of PCM.
+    pcm.hits = Uint32Array.of(sr * (session ? .65 : .55));
+    pcm.attacks = [Float32Array.of(.75), Float32Array.of(0)];
+    pcm.width = 1;
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: .1, position: .25, rate: 4, playing: true, session, loop: {start: .25, end: 1.05}};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
+    const output = new Float32Array(128);
+    renderer.render([output], 24 * 3600 * sr + sr / 5 - 64);
+    const expected = new Float32Array(output.length);
+    expected[64] = .75;
+    expect(output).toEqual(expected);
+  });
+
   it('uses the transport loop tolerance for a hit just before a fractional restart', () => {
     const sr = 48000;
     const input = new Float32Array(sr);
