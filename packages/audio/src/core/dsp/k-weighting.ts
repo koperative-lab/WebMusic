@@ -35,34 +35,31 @@ function supportsKWeighting(sampleRate: number) {
 export function kWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   // --- Stage 1: high-shelf "head"/pre filter ---
   if (!supportsKWeighting(sampleRate)) {
-    throw new RangeError('K-weighting requires a finite sample rate above twice the shelf frequency (3363.95 Hz).');
+    throw new RangeError('Invalid K-weighting rate.');
   }
-  const f0 = shelfFrequency;
-  const G = 3.999843853973347; // dB
-  const Q = 0.7071752369554196;
-  const K = Math.tan((Math.PI * f0) / sampleRate);
-  const Vh = Math.pow(10, G / 20);
-  const Vb = Math.pow(Vh, 0.4996667741545416);
-  const a0 = 1 + K / Q + K * K;
+  const K = Math.tan((Math.PI * shelfFrequency) / sampleRate);
+  const damping = K / 0.7071752369554196;
+  const Vh = 10 ** (3.999843853973347 / 20);
+  const Vb = Vh ** 0.4996667741545416;
+  const a0 = 1 + damping + K * K;
   const stage1: Biquad = {
-    b0: (Vh + (Vb * K) / Q + K * K) / a0,
+    b0: (Vh + Vb * damping + K * K) / a0,
     b1: (2 * (K * K - Vh)) / a0,
-    b2: (Vh - (Vb * K) / Q + K * K) / a0,
+    b2: (Vh - Vb * damping + K * K) / a0,
     a1: (2 * (K * K - 1)) / a0,
-    a2: (1 - K / Q + K * K) / a0,
+    a2: (1 - damping + K * K) / a0,
   };
 
   // --- Stage 2: high-pass (RLB) ---
-  const f0b = 38.13547087602444;
-  const Qb = 0.5003270373238773;
-  const Kb = Math.tan((Math.PI * f0b) / sampleRate);
-  const a0b = 1 + Kb / Qb + Kb * Kb;
+  const Kb = Math.tan((Math.PI * 38.13547087602444) / sampleRate);
+  const dampingB = Kb / 0.5003270373238773;
+  const a0b = 1 + dampingB + Kb * Kb;
   const stage2: Biquad = {
     b0: 1,
     b1: -2,
     b2: 1,
     a1: (2 * (Kb * Kb - 1)) / a0b,
-    a2: (1 - Kb / Qb + Kb * Kb) / a0b,
+    a2: (1 - dampingB + Kb * Kb) / a0b,
   };
 
   return [stage1, stage2];

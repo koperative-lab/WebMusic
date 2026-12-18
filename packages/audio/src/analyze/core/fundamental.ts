@@ -4,7 +4,7 @@ import {validateSampleRate} from './analysis-input';
 // Symmetric half-sample interpolation of the autocorrelation. A narrow
 // periodic peak may land halfway between samples while a later multiple
 // lands exactly on a sample. Comparing only integer peaks favours octaves.
-const halfTaps = (() => {
+const halfTaps = /* @__PURE__ */ (() => {
   const radius = 12, window = hannWindow(4 * radius);
   const weights = Float64Array.from({length: radius}, (_, i) =>
     (i % 2 ? -1 : 1) * window[2 * radius + 2 * i + 1] / (i + .5));

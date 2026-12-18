@@ -1,5 +1,3 @@
-import {hannWindow} from '@webmusic/kernel/processor-worklet';
-
 // Four samples per input interval, including the original sample. Windowed
 // sinc phases at 1/4 and 3/4 are mirror images. The half phase is symmetric.
 const radius = 16;
@@ -8,14 +6,13 @@ const half = new Float64Array(radius);
 let gainBound = 0;
 
 function preparePhases() {
-  const window = hannWindow(8 * radius);
   for (const phase of [1, 2]) {
     const taps = phase === 1 ? quarter : half;
     let sum = 0, absolute = 0;
     for (let k = 0; k < taps.length; k++) {
-      const offset = 4 * (radius - k - 1) + phase;
-      const x = Math.PI * offset / 4;
-      const weight = Math.sin(x) / x * window[4 * radius + offset];
+      // Evaluate the centred Hann directly at each fractional sinc tap.
+      const x = Math.PI * (radius - k - 1 + phase / 4);
+      const weight = Math.sin(x) / x * (.5 + .5 * Math.cos(x / radius));
       taps[k] = weight;
       sum += weight;
       absolute += Math.abs(weight);

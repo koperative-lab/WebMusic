@@ -125,7 +125,9 @@ describe('intersample peaks and channel layouts', () => {
       const weights = Array<number>(n).fill(1);
       expect(measureLoudness(channels, 48000, {channelWeights: weights}).integratedLufs).toBe(mono.integratedLufs);
     }
-    for (const channels of [[z, z, s, z], [z, z, z, z, s], [z, z, z, z, z, s]]) {
+    const rear = measureLoudness([z, z, z, z, s, z, z, z], 48000);
+    expect(rear.integratedLufs).toBe(mono.integratedLufs);
+    for (const channels of [[z, z, s, z], [z, z, z, z, s], [z, z, z, z, z, s], [z, z, z, z, z, z, z, s]]) {
       const surround = measureLoudness(channels, 48000);
       expect(surround.integratedLufs - mono.integratedLufs).toBeCloseTo(10 * Math.log10(1.41), 6);
     }
@@ -134,9 +136,10 @@ describe('intersample peaks and channel layouts', () => {
   it('rejects unsupported K-weighting rates, malformed weights and non-finite PCM', () => {
     const pcm = new Float32Array(4);
     for (const rate of [2000, 3000, 3363]) expect(() => measureLoudness([pcm], rate)).toThrow(RangeError);
-    for (const channelWeights of [[], [1, 2], [NaN], [Infinity], [-1]]) {
+    for (const channelWeights of [[], [1, 2], [NaN], [Infinity], [-1], new Array<number>(1)]) {
       expect(() => measureLoudness([pcm], 44100, {channelWeights})).toThrow(RangeError);
     }
+    expect(() => measureLoudness([Float32Array.of(1)], 44100, {channelWeights: [Number.MAX_VALUE]})).toThrow(RangeError);
     for (const invalid of [NaN, Infinity, -Infinity]) {
       expect(() => measureLoudness([Float32Array.of(0, invalid)], 44100)).toThrow(RangeError);
     }

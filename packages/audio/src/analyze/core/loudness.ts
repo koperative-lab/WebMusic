@@ -1,10 +1,9 @@
 import {createBiquadFilter, kWeightingFilters} from '../../core/dsp/k-weighting';
-import {channelLength} from './analysis-input';
 import {truePeak} from './true-peak';
 import type {LoudnessResult} from './types';
 
 function lufs(power: number) {
-  return power > 0 ? -.691 + 10 * Math.log10(power) : -Infinity;
+  return -.691 + 10 * Math.log10(power);
 }
 
 function gatedMean(powers: Float64Array, threshold: number) {
@@ -34,7 +33,7 @@ function channelWeight(count: number, c: number) {
 /** Measure one decoded clip. Filter and gate on the PCM timeline. Only the
  * peak detector interpolates, so it cannot change RMS or integrated LUFS. */
 export function measureLoudness(
-  channels: Float32Array[], sampleRate: number, options: LoudnessOptions = {},
+  channels: Float32Array[], sampleRate: number, options?: LoudnessOptions,
 ): LoudnessResult {
   const {squares, peak, powers, integratedLufs} = measurePower(channels, sampleRate, options);
   return {
@@ -46,23 +45,27 @@ export function measureLoudness(
   };
 }
 
+function check(valid: boolean) {
+  if (!valid) throw new RangeError('Invalid loudness input.');
+}
+
 /** Internal summary path skips the peak interpolation and momentary curve. */
 export function measurePower(channels: Float32Array[], sampleRate: number, {channelWeights}: LoudnessOptions = {}) {
   const [shelf, highPass] = kWeightingFilters(sampleRate);
-  const length = channels.length ? channelLength(channels) : 0;
-  if (channelWeights !== undefined && (channelWeights.length !== channels.length ||
-    Array.from(channelWeights).some(w => !Number.isFinite(w) || w < 0))) {
-    throw new RangeError('Expected one finite nonnegative loudness weight per channel.');
+  check(Array.isArray(channels));
+  const length = channels[0]?.length ?? 0;
+  if (channelWeights !== undefined) {
+    check(channelWeights?.length === channels.length);
+    for (const weight of channelWeights) check(Number.isFinite(weight) && weight >= 0);
   }
-  if (!length) return {squares: 0, peak: 0, powers: new Float64Array(0), integratedLufs: -Infinity};
-  const block = Math.min(length, Math.max(1, Math.round(.4 * sampleRate)));
-  const hop = Math.max(1, Math.round(.1 * sampleRate));
-  const powers = new Float64Array(1 + Math.floor((length - block) / hop));
+  for (const channel of channels) check(channel instanceof Float32Array && channel.length === length);
+  const block = Math.min(length, Math.round(.4 * sampleRate));
+  const hop = Math.round(.1 * sampleRate);
+  const powers = new Float64Array(length ? 1 + Math.floor((length - block) / hop) : 0);
   const scratch = new Float32Array(Math.min(8192, length, hop));
   let squares = 0, peak = 0;
   for (let c = 0; c < channels.length; c++) {
     const channel = channels[c];
-    const pre = createBiquadFilter(shelf), rlb = createBiquadFilter(highPass);
     const weight = channelWeights?.[c] ?? channelWeight(channels.length, c);
     if (!weight) {
       for (let i = 0; i < length; i++) {
@@ -72,6 +75,7 @@ export function measurePower(channels: Float32Array[], sampleRate: number, {chan
       }
       continue;
     }
+    const pre = createBiquadFilter(shelf), rlb = createBiquadFilter(highPass);
     // Accumulate the energy between consecutive block edges once. No
     // filtered PCM copies, no rolling subtraction after a loud passage.
     // Block and hop lengths round independently at odd sample rates.
@@ -94,9 +98,9 @@ export function measurePower(channels: Float32Array[], sampleRate: number, {chan
       if (stop === start) next++;
     }
   }
-  if (!Number.isFinite(peak)) throw new RangeError('Loudness requires finite PCM.');
+  check(Number.isFinite(peak));
   for (let i = 0; i < powers.length; i++) {
-    if (!Number.isFinite(powers[i])) throw new RangeError('Loudness filter overflow.');
+    check(Number.isFinite(powers[i]));
     powers[i] /= block;
   }
   // The relative gate is 10 LU below the mean power above −70 LUFS.
