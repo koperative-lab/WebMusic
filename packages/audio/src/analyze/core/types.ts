@@ -18,9 +18,11 @@ export type AudioAnalysisTask =
 
 /** RMS / peak / LUFS loudness measures (see {@link measureLoudness}). */
 export interface LoudnessResult {
-  /** Linear root-mean-square amplitude over the whole clip, in [0, 1]. */
+  /** Linear root-mean-square amplitude over all decoded channels. */
   rms: number;
-  /** Compatibility field: maximum absolute sample in dBFS, not oversampled inter-sample true peak. */
+  /** Largest absolute decoded sample in dBFS across all channels. */
+  samplePeakDb: number;
+  /** Fourfold oversampled peak estimate in dBTP, including sample peaks. */
   truePeakDb: number;
   /** Integrated loudness in LUFS (ITU-R BS.1770 K-weighting + gating). */
   integratedLufs: number;

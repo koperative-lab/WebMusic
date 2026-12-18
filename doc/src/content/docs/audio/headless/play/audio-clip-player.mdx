@@ -60,6 +60,11 @@ transpose the sound. Choose `'stretch'` to change speed and pitch independently
 or `'media'` for streaming through a host adapter. The media adapter handles
 its own pitch preservation.
 
+With decoded buffer or stretch playback, the default `pan: 0` passes
+three or more channels directly to the insert chain. Nonzero pan selects
+the stereo panner and returning to zero restores the original channel
+layout. Inserts, output routing and hardware can still downmix the signal.
+
 ## Live time stretching
 
 Choose `engine: 'stretch'` for a decoded source that can change speed during
@@ -142,6 +147,8 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   resuming retains completed loop passes even when a loop covers only part
   of a bar. Seeking sets the count from the new clip position.
   Attack playback and resampling respect the loop boundaries and seek point.
+  When a fast pitch-preserving pass would skip a separated attack at the
+  cut, it plays on the last available output frame before the end or wrap.
   Before an isolated attack, high upward shifts can read into the next note
   early. The processor protects digital rests and very low noise floors,
   playing back the background at the transport position. The noise must

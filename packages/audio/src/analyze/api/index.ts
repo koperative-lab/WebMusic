@@ -10,7 +10,7 @@
 // become public semver surface by accident. This list mirrors the curated
 // barrel in ../core/index.ts; extending it is an API decision.
 export {computePeaks, type ComputePeaksOptions} from "../core";
-export {measureLoudness} from "../core";
+export {measureLoudness, type LoudnessOptions} from "../core";
 export {
   computeSpectrogram,
   createFftJsBackend,

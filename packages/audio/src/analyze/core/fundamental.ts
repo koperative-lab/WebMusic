@@ -1,4 +1,5 @@
 import {createFFT, hannWindow, type FFT} from '@webmusic/kernel/processor-worklet';
+import {validateSampleRate} from './analysis-input';
 
 // Symmetric half-sample interpolation of the autocorrelation. A narrow
 // periodic peak may land halfway between samples while a later multiple
@@ -18,6 +19,14 @@ function midpoint(curve: Float32Array, k: number): number {
     value += halfTaps[i] * (curve[Math.abs(k - i)] + curve[k + 1 + i]);
   }
   return value;
+}
+
+// Two silent ends can correlate perfectly after DC removal. A long-lag
+// comparison must include some variation at each end of the frame.
+function edgeSpan(frame: Float32Array, from: number, step: number, half: number, threshold: number) {
+  let i = 1;
+  while (i < half && Math.abs(frame[from + i * step] - frame[from]) < threshold) i++;
+  return i + 1;
 }
 
 // On a broad, noisy peak, the highest individual sample can be several
@@ -76,7 +85,7 @@ export function validatePitchOptions(frameSize: number, options: PitchDetectionO
 
 export function validatePitchInput(frame: Float32Array, sampleRate: number) {
   if (!(frame instanceof Float32Array)) throw new TypeError('Pitch analysis requires Float32Array PCM.');
-  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive.');
+  validateSampleRate(sampleRate);
 }
 
 export function acceptedPitch(frequency: number, clarity: number, options: PitchDetectionOptions): number {
@@ -110,6 +119,18 @@ export class FundamentalTracker {
 
   private finish(frequency: number, clarity: number): PitchDetection {
     this.result.clarity = Math.max(0, Math.min(1, clarity));
+    // Minor peak interpolation errors otherwise reject a steady tone
+    // exactly on an inclusive bound. Limit correction to a quarter cent
+    // on nearly perfectly periodic frames.
+    if (clarity >= .999 && frequency > 0) {
+      const {minFrequency, maxFrequency} = this.options;
+      const margin = 2 ** (.25 / 1200);
+      if (minFrequency !== undefined && frequency < minFrequency && frequency * margin >= minFrequency) {
+        frequency = minFrequency;
+      } else if (maxFrequency !== undefined && frequency > maxFrequency && frequency <= maxFrequency * margin) {
+        frequency = maxFrequency;
+      }
+    }
     this.previous = this.result.frequency = acceptedPitch(frequency, this.result.clarity, this.options);
     return this.result;
   }
@@ -120,16 +141,22 @@ export class FundamentalTracker {
     if (length < 8) return this.finish(0, 0);
     const highFraction = this.autocorrelate(frame, start, length);
     if (highFraction === null) return this.finish(0, 0);
-    // Compare only the overlapping samples at each lag. Restrict the
-    // search to at least two cycles to avoid near-empty edge matches.
-    const last = Math.floor(length / 2);
-    const extent = Math.min(last + 64, length - 1);
     const {energy, real} = this;
+    // A low string can have a stronger second harmonic and just under
+    // two cycles in a frame. Keep at least 1/8 frame and 64 overlapping
+    // samples when extending the search past half the window.
+    const half = Math.floor(length / 2);
+    const threshold = .025 * Math.sqrt(energy[length] / length);
+    const overlap = Math.max(64, Math.ceil(length / 8),
+      edgeSpan(frame, start, 1, half, threshold),
+      edgeSpan(frame, start + length - 1, -1, half, threshold));
+    const last = Math.max(half, length - overlap);
+    const extent = Math.min(last + 64, length - 1);
     for (let lag = 0; lag <= extent; lag++) {
       const sum = energy[length - lag] + (energy[length] - energy[lag]);
       real[lag] = sum > 0 ? 2 * real[lag] / sum : 0;
     }
-    return this.findPeriod(last, extent, highFraction, sampleRate);
+    return this.findPeriod(half, last, extent, highFraction, sampleRate);
   }
 
   // Leave the autocorrelation in real and return the fraction of energy
@@ -167,7 +194,7 @@ export class FundamentalTracker {
     return high / power;
   }
 
-  private findPeriod(last: number, extent: number, highFraction: number, sampleRate: number): PitchDetection {
+  private findPeriod(half: number, last: number, extent: number, highFraction: number, sampleRate: number): PitchDetection {
     const {real, imag, energy} = this;
     // Skip the zero-lag lobe. A periodic waveform also matches at 2T, 3T,
     // etc. Estimate all peaks before applying frequency bounds so an
@@ -205,6 +232,9 @@ export class FundamentalTracker {
         strength = centre + .25 * (right - left) * delta;
       }
       strength = Math.min(1, strength);
+      // The shrinking overlap at long lags needs a more convincing
+      // match. Raise the floor from .8 at half to .98 at 7/8 frame.
+      if (k > half && strength < .8 + .24 * (k - half) / half) continue;
       // The inverse transform's imaginary part and the prefix energies
       // are no longer needed. Store the candidates there in lag order.
       imag[count] = lag + step * delta;

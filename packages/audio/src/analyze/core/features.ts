@@ -1,5 +1,6 @@
 import {createFFT} from '@webmusic/kernel/processor-worklet';
 import {createBarkFeatures, createChroma, createMelFeatures} from './feature-bands';
+import {frameCountOption, validateSampleRate} from './analysis-input';
 import {analysisWindow} from './spectrogram';
 import type {AudioFeatureFrames} from './types';
 
@@ -151,12 +152,12 @@ export function extractFeatures(
   options: ExtractFeaturesOptions = {},
 ): AudioFeatureFrames {
   if (!(channel instanceof Float32Array)) throw new TypeError('Frame features require Float32Array PCM.');
-  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be positive and finite.');
+  validateSampleRate(sampleRate);
   const {bufferSize: size = 512, hopSize = size} = options;
   if (!Number.isInteger(size) || size < 2 || size > 65536 || (size & (size - 1)) !== 0) {
     throw new RangeError('Feature bufferSize must be a power of two from 2 to 65536.');
   }
-  if (!Number.isSafeInteger(hopSize) || hopSize < 1) throw new RangeError('Feature hopSize must be a positive integer.');
+  frameCountOption(hopSize, 'Feature hopSize');
   const names = [...new Set(featureNames.length ? featureNames : DEFAULT_FEATURES)];
   const supported: readonly string[] = AUDIO_FEATURE_NAMES;
   const vectorNames: readonly string[] = vectors;

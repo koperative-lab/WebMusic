@@ -3,7 +3,7 @@
 // is deliberately name-for-name identical to WebScore's ScorePlayer (play/pause/
 // stop/seek/setRate/on…), so both packages expose the same implicit `PlayerLike`
 // interface — the basis for cross-project mixing (§10.3). The audio graph mirrors
-// ScorePlayer's:  source → gain → panner → effect → analyser → destination.
+// ScorePlayer's:  source → gain → [panner] → effect → analyser → destination.
 //
 // The AudioContext is created lazily (first play) and resumed inside play(), so
 // constructing a player is SSR-safe: it touches no audio globals.
@@ -67,6 +67,7 @@ export interface AudioClipPlayerOptions {
   /** Cursor/timeupdate poll interval (ms). Default 50. */
   cursorIntervalMs?: number;
   volume?: number;
+  /** Stereo position. Zero leaves decoded buffer and stretch clips wider than stereo intact. */
   pan?: number;
   rate?: number;
 }
@@ -437,9 +438,33 @@ export class AudioClipPlayer {
     if (this.gainNode) this.gainNode.gain.value = this.volume;
   }
 
+  // Even at zero, a StereoPannerNode downmixes before downstream inserts
+  // and output ports. Leave the discrete channels available to those owners.
+  private panSource(gain: GainNode, panner: StereoPannerNode, pan: number) {
+    return pan === 0 && this.clip.numberOfChannels > 2 && this.chooseEngineKind() !== 'media' ? gain : panner;
+  }
+
   setPan(pan: number): void {
-    this.pan = Math.max(-1, Math.min(1, pan));
-    if (this.pannerNode) this.pannerNode.pan.value = this.pan;
+    const next = Math.max(-1, Math.min(1, pan));
+    const {gainNode, pannerNode, inserts} = this;
+    if (gainNode && pannerNode && inserts) {
+      const from = this.panSource(gainNode, pannerNode, this.pan);
+      const to = this.panSource(gainNode, pannerNode, next);
+      if (from === to) pannerNode.pan.value = next;
+      else {
+        // Keep the old path until its replacement has connected successfully.
+        to.connect(inserts.input);
+        try {
+          pannerNode.pan.value = next;
+          from.disconnect(inserts.input);
+        } catch (error) {
+          to.disconnect(inserts.input);
+          pannerNode.pan.value = this.pan;
+          throw error;
+        }
+      }
+    }
+    this.pan = next;
   }
 
   /**
@@ -878,7 +903,6 @@ export class AudioClipPlayer {
       gain = context.createGain();
       gain.gain.value = this.volume;
       panner = context.createStereoPanner();
-      panner.pan.value = this.pan;
       analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.8;
@@ -892,7 +916,7 @@ export class AudioClipPlayer {
           preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones});
       } else engine = new BufferEngine(context, this.clip, options);
 
-      // source(engine.output) → gain → panner → [effect] → analyser → destination
+      // source(engine.output) → gain → [panner] → [effect] → analyser → destination
       engine.output.connect(gain);
       gain.connect(panner);
       inserts = new InsertChain(context);
@@ -900,7 +924,8 @@ export class AudioClipPlayer {
       // The public factory may dispose this owner. Keep its candidate isolated
       // until ownership is checked, then let the failure path release it once.
       assertCurrent();
-      panner.connect(inserts.input);
+      panner.pan.value = this.pan;
+      this.panSource(gain, panner, this.pan).connect(inserts.input);
       inserts.output.connect(analyser);
       port = new AudioOutputPort(analyser, {defaultDestination: this.options.destination ?? context.destination});
 

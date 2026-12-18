@@ -137,12 +137,23 @@ a playing stretch clip, share its context, supply `playbackClock: () => player.c
 and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
 from `onUpdate`.
 
+## Decoded levels and multichannel analysis
+
+[`measureLoudness`](../../doc/src/content/docs/audio/api/analyze.mdx#loudness)
+reports sample peaks in `samplePeakDb` (dBFS) and a fourfold oversampled
+estimate in `truePeakDb` (dBTP). For 5.1 and 7.1 it omits channel four
+from LUFS. Pass `channelWeights` for other speaker orders. Key and onset
+analysis combine power across channels by default so opposite polarities
+remain audible to the detector. Set `channelMode: 'mix'` for mono summation.
+
 ## Native pitch detection
 
 Use `detectPitch(frame, sampleRate)` from `@webmusic/audio/analyze` for a
 synchronous frequency in Hz and a clarity score. For a monophonic channel,
 `await trackPitch(channel, sampleRate)` follows the fundamental over time.
-Both use Kernel FFT autocorrelation. Zero Hz means the estimate was rejected
+Both use Kernel FFT autocorrelation. For bass, set `minFrequency` in Hz
+and omit `frameSize` to let native tracking size the window for the sample
+rate and the longest requested period. Zero Hz means the estimate was rejected
 or the frame was unvoiced. The legacy `'pitchy'` engine name selects native
 tracking. The [pitch reference](../../doc/src/content/docs/audio/api/analyze.mdx#pitch)
 covers window sizes, frequency bounds, clarity and optional engines.

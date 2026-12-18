@@ -69,3 +69,76 @@ describe('measureLoudness', () => {
     expect(integratedLufs).toBeLessThan(0);
   });
 });
+
+describe('intersample peaks and channel layouts', () => {
+  it.each([44100, 48000, 96000, 192000])('finds peaks above full scale on a quarter-rate tone at %i Hz', rate => {
+    const pcm = Float32Array.from({length: 2048}, (_, i) =>
+      1.2 * Math.sin(Math.PI / 2 * (i + .5)) * Math.min(1, i / 128, (2047 - i) / 128));
+    const {samplePeakDb, truePeakDb} = measureLoudness([pcm], rate);
+    expect(samplePeakDb).toBeCloseTo(20 * Math.log10(1.2 / Math.SQRT2), 5);
+    expect(truePeakDb).toBeCloseTo(20 * Math.log10(1.2), 1);
+  });
+
+  it('resolves quarter-sample and three-quarter-sample peaks beyond the first channel', () => {
+    for (const offset of [.25, .75]) {
+      const tone = Float32Array.from({length: 4096}, (_, i) =>
+        .7 * Math.cos(Math.PI / 2 * (i - offset)) * Math.min(1, i / 256, (4095 - i) / 256));
+      const levels = measureLoudness([new Float32Array(tone.length), tone], 48000);
+      expect(levels.truePeakDb - levels.samplePeakDb).toBeGreaterThan(.6);
+      expect(levels.truePeakDb).toBeCloseTo(20 * Math.log10(.7), 1);
+    }
+  });
+
+  it('checks boundary intervals and excludes samples outside a typed array view', () => {
+    const pair = Float32Array.of(20, .9, .9, 20).subarray(1, 3);
+    const reading = measureLoudness([pair], 48000);
+    expect(reading.truePeakDb).toBeGreaterThan(1);
+    expect(reading.truePeakDb).toBeLessThan(1.3);
+    for (const index of [0, 63, 127, 4799, 8191, 9998]) {
+      const pcm = new Float32Array(10000);
+      pcm.set(pair, index);
+      expect(measureLoudness([pcm], 48000).truePeakDb).toBeCloseTo(reading.truePeakDb, 6);
+    }
+    const single = measureLoudness([Float32Array.of(-1)], 48000);
+    expect(single.truePeakDb).toBe(0);
+    expect(single.samplePeakDb).toBe(0);
+    for (const channels of [[], [new Float32Array(0)]]) {
+      expect(measureLoudness(channels, 48000)).toEqual({
+        rms: 0, samplePeakDb: -Infinity, truePeakDb: -Infinity, integratedLufs: -Infinity,
+        momentary: new Float32Array(0),
+      });
+    }
+  });
+
+  it('keeps LFE energy in both peaks and RMS, excluding it only from 5.1 and 7.1 loudness', () => {
+    const s = sine(80, .5, 48000, .8), z = new Float32Array(s.length);
+    const mono = measureLoudness([s], 48000);
+    for (const n of [6, 8]) {
+      const channels = Array<Float32Array>(n).fill(z);
+      channels[3] = s;
+      const lfe = measureLoudness(channels, 48000);
+      expect(lfe.integratedLufs).toBe(-Infinity);
+      expect(lfe.momentary?.every(v => v === -Infinity)).toBe(true);
+      expect(lfe.samplePeakDb).toBe(mono.samplePeakDb);
+      expect(lfe.truePeakDb).toBe(mono.truePeakDb);
+      expect(lfe.rms).toBeCloseTo(mono.rms / Math.sqrt(n), 6);
+      const weights = Array<number>(n).fill(1);
+      expect(measureLoudness(channels, 48000, {channelWeights: weights}).integratedLufs).toBe(mono.integratedLufs);
+    }
+    for (const channels of [[z, z, s, z], [z, z, z, z, s], [z, z, z, z, z, s]]) {
+      const surround = measureLoudness(channels, 48000);
+      expect(surround.integratedLufs - mono.integratedLufs).toBeCloseTo(10 * Math.log10(1.41), 6);
+    }
+  });
+
+  it('rejects unsupported K-weighting rates, malformed weights and non-finite PCM', () => {
+    const pcm = new Float32Array(4);
+    for (const rate of [2000, 3000, 3363]) expect(() => measureLoudness([pcm], rate)).toThrow(RangeError);
+    for (const channelWeights of [[], [1, 2], [NaN], [Infinity], [-1]]) {
+      expect(() => measureLoudness([pcm], 44100, {channelWeights})).toThrow(RangeError);
+    }
+    for (const invalid of [NaN, Infinity, -Infinity]) {
+      expect(() => measureLoudness([Float32Array.of(0, invalid)], 44100)).toThrow(RangeError);
+    }
+  });
+});

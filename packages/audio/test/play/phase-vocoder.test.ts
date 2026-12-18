@@ -93,6 +93,18 @@ describe('phase vocoder', () => {
     }
   });
 
+  it('keeps independent fades silent beside a channel held through the cut', () => {
+    const faded = tone(220).map((x, i) => .33 * x * Math.min(1, i / 480, (sr - 1 - i) / 480));
+    const held = new Float32Array(sr).fill(.25);
+    for (const rate of [.75, 2]) {
+      const [left, right, bed] = timeStretch([faded, faded.map(x => -x), held], sr, {algorithm, rate});
+      expect(Math.abs(left[0])).toBeLessThan(.00001);
+      expect(Math.abs(left[left.length - 1])).toBeLessThan(.00001);
+      expect(right.every((x, i) => x === -left[i])).toBe(true);
+      expect(bed.every(x => Math.abs(x - .25) < .00001)).toBe(true);
+    }
+  });
+
   it('handles tiny clips, zero frames, silence and successive windows at the same source sample', () => {
     for (const n of [0, 1, 2, 11, 4095]) {
       const [out] = timeStretch([new Float32Array(n)], 8000, {algorithm, rate: 1.6});

@@ -215,6 +215,45 @@ describe('live stretch renderer', () => {
     }
   });
 
+  it('uses the transport loop tolerance for a hit just before a fractional restart', () => {
+    const sr = 48000;
+    const input = new Float32Array(sr);
+    input[sr - 1] = .75;
+    const pcm = stretchSource(createAudioClip({sampleRate: sr, channelData: [input]}));
+    const renderer = new StretchRenderer(pcm, sr);
+    const anchor = {time: 0, position: 1 - (8 + 1e-6) / sr, rate: 2, loop: {start: 0, end: 1}, playing: true};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
+    const output = new Float32Array(6);
+    renderer.render([output], 0);
+    expect(output).toEqual(Float32Array.of(0, 0, 0, .75, 0, 0));
+  });
+
+  it.each(['linear', 'loop', 'grid', 'session'])('keeps a final-frame attack when a fast pass steps over it (%s)', mode => {
+    const looping = mode === 'loop';
+    const sr = 48000, end = sr / 4;
+    const quiet = new Float32Array(looping ? sr : end);
+    const hit = quiet.slice();
+    hit[end - 1] = .6;
+    if (looping) hit[end + 1] = .9;
+    const pcm = stretchSource(createAudioClip({sampleRate: sr, channelData: [quiet, quiet, hit]}));
+    // A local beat takes twice its nominal duration. A Session that
+    // already maps its positions to source seconds must ignore this warp.
+    if (mode === 'grid' || mode === 'session') pcm.grid = {beats: [0, .25], bpm: 480};
+    const renderer = new StretchRenderer(pcm, sr);
+    const loop = looping ? {start: .125, end: end / sr} : null;
+    const anchor = {time: 0, position: 0, rate: mode === 'grid' ? 1 : 2, loop, playing: true, session: mode === 'session'};
+    renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
+    const length = looping ? end : end / 2;
+    const output = pcm.samples.map(() => new Float32Array(length));
+    render(renderer, output, 0, length, [37, 128]);
+    const expected = new Float32Array(length);
+    expected[end / 2 - 1] = .6;
+    if (looping) expected[3 * end / 4 - 1] = expected[end - 1] = .6;
+    expect(output[2][end / 2 - 1]).toBe(hit[end - 1]);
+    expect(output[2].every((x, i) => x === expected[i])).toBe(true);
+    expect(output[0].every(x => x === 0)).toBe(true);
+  });
+
   it.each([true, false])('keeps residual filter taps inside loop and seek boundaries (preservesPitch %s)', preservesPitch => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(sr));

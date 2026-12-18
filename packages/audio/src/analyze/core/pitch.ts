@@ -1,3 +1,4 @@
+import {frameCountOption} from './analysis-input';
 import {
   acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
 } from './fundamental';
@@ -9,10 +10,20 @@ export type PitchEngine = 'native' | 'pitchy' | 'pitchfinder' | 'aubio';
 export interface PitchOptions extends PitchDetectionOptions {
   /** Native Kernel FFT analysis by default. */
   engine?: PitchEngine;
-  /** Analysis window length in samples, from 2 to 32768. Default 2048. */
+  /** Analysis window length, 2–32768 samples. The native default grows from
+   * 2048 above 48 kHz or to cover two periods of a requested minFrequency. */
   frameSize?: number;
   /** Samples between successive frames. Default floor(frameSize / 4), at least 1. */
   hopSize?: number;
+}
+
+function nativeFrameSize(sampleRate: number, minFrequency?: number) {
+  // Keep at least the duration of a 48 kHz frame at higher rates. Rounding
+  // up uses the full window available at the same Kernel FFT cost.
+  const needed = Math.max(2048 * (sampleRate / 48000), minFrequency ? 2 * (sampleRate / minFrequency) : 0);
+  let size = 2048;
+  while (size < 32768 && size < needed) size *= 2;
+  return size;
 }
 
 /**
@@ -30,13 +41,15 @@ export async function trackPitch(
   options: PitchOptions = {},
 ): Promise<PitchTrackResult> {
   validatePitchInput(channel, sampleRate);
-  const {engine = 'native', frameSize = 2048, hopSize = Math.max(1, Math.floor(frameSize / 4))} = options;
+  const {engine = 'native'} = options;
+  const external = engine === 'pitchfinder' || engine === 'aubio';
+  const {
+    frameSize = external ? 2048 : nativeFrameSize(sampleRate, options.minFrequency),
+    hopSize = Math.max(1, Math.floor(frameSize / 4)),
+  } = options;
   validatePitchOptions(frameSize, options);
-  if (!Number.isSafeInteger(hopSize) || hopSize < 1) {
-    throw new RangeError('Pitch hopSize must be a positive integer.');
-  }
-  const perFrame = engine === 'pitchfinder' || engine === 'aubio'
-    ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
+  frameCountOption(hopSize, 'Pitch hopSize');
+  const perFrame = external ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
   const tracker = perFrame ? null : new FundamentalTracker(frameSize, options);
   const frame = perFrame ? new Float32Array(frameSize) : null;
   const frameCount = Math.max(1, 1 + Math.floor((channel.length - frameSize) / hopSize));

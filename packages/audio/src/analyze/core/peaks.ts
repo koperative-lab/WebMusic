@@ -11,6 +11,7 @@
 // `round(sample * 128)` clamped. No external dependencies (~100 lines).
 // ============================================================================
 
+import {channelLength, validateSampleRate} from './analysis-input';
 import type {AudioPeaks, PeaksLevel} from '../../core';
 
 export interface ComputePeaksOptions {
@@ -123,9 +124,8 @@ export function computePeaks(
   sampleRate: number,
   options: ComputePeaksOptions = {},
 ): AudioPeaks {
-  if (channels.length === 0) {
-    throw new Error('computePeaks requires at least one channel');
-  }
+  validateSampleRate(sampleRate);
+  channelLength(channels);
   const baseSamplesPerPeak = peakSize(options.baseSamplesPerPeak ?? 256, 'baseSamplesPerPeak');
   const minPeaksPerLevel = peakSize(options.minPeaksPerLevel ?? 1, 'minPeaksPerLevel');
   const numChannels = channels.length;

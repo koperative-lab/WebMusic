@@ -8,6 +8,7 @@
 // ============================================================================
 
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
+import {channelLength, frameCountOption, validateSampleRate} from './analysis-input';
 import type {SpectrogramData} from './types';
 
 /**
@@ -76,7 +77,7 @@ export function createFftJsBackend(size: number): FFTBackend {
 export interface SpectrogramOptions {
   /** FFT window size. The default backend accepts powers of two from 2. Default 2048. */
   fftSize?: number;
-  /** Samples between successive frames. Default `fftSize / 4`. */
+  /** Samples between successive frames. Default floor(fftSize / 4), at least one. */
   hopSize?: number;
   /**
    * At most this many frames (DEC-094): a longer signal is analysed with a
@@ -84,7 +85,7 @@ export interface SpectrogramOptions {
    * drawn coarser, not slower. The hop never shrinks below `hopSize`.
    */
   maxFrames?: number;
-  /** When set, project linear bins onto this many mel bands. */
+  /** Project onto 1–65536 mel bands. Omit or set to zero for linear bins. */
   mel?: number;
   /** Override the default Kernel FFT backend. */
   backend?: FFTBackend;
@@ -92,22 +93,77 @@ export interface SpectrogramOptions {
 
 /** Close Kernel's periodic Hann with the second zero endpoint for analysis. */
 export function analysisWindow(size: number): Float32Array {
-  if (size === 1) return Float32Array.of(1);
+  // A symmetric two-point Hann is [0, 0]. Preserve both samples instead.
+  if (size <= 2) return new Float32Array(size).fill(1);
   const window = new Float32Array(size);
   window.set(hannWindow(size - 1));
   return window;
 }
 
+/** Sum the energies of a pair of real channels in one complex transform.
+ * For Z = FFT(left + i right), the average power of bins k and -k is
+ * |L[k]|² + |R[k]|². This also holds at DC and Nyquist. */
+function pairedSpectrum(channels: Float32Array[], size: number) {
+  const fft = createFFT(size), window = analysisWindow(size);
+  const re = new Float32Array(size), im = new Float32Array(size);
+  const power = new Float64Array(size / 2 + 1), result = new Float32Array(power.length);
+  return (start: number) => {
+    power.fill(0);
+    const count = Math.min(size, channels[0].length - start);
+    for (let c = 0; c < channels.length; c += 2) {
+      const left = channels[c], right = channels[c + 1];
+      for (let i = 0; i < count; i++) {
+        re[i] = left[start + i] * window[i];
+        im[i] = right ? right[start + i] * window[i] : 0;
+      }
+      if (count < size) {
+        re.fill(0, count);
+        im.fill(0, count);
+      }
+      fft.forward(re, im);
+      for (let k = 0; k < power.length; k++) {
+        const mirror = (size - k) & (size - 1);
+        power[k] += re[k] ** 2 + im[k] ** 2 + re[mirror] ** 2 + im[mirror] ** 2;
+      }
+    }
+    for (let k = 0; k < power.length; k++) result[k] = Math.sqrt(power[k] / (2 * channels.length));
+    return result;
+  };
+}
+
 /** Read one window on the original sample axis. The next read reuses the
  * spectrum. Reductions such as chroma and flux never need a full STFT. */
-export function spectrumReader(channels: Float32Array[], size: number, backend = createFftJsBackend(size)) {
-  if (backend.size !== size) throw new Error(`FFT backend size ${backend.size} does not match fftSize ${size}`);
+export function spectrumReader(
+  channels: Float32Array[], size: number,
+  {backend, channelMode = 'energy'}: {backend?: FFTBackend; channelMode?: 'energy' | 'mix'} = {},
+) {
+  const length = channelLength(channels);
+  if (channelMode !== 'energy' && channelMode !== 'mix') throw new RangeError('Unknown spectral channel mode.');
+  const separate = channelMode === 'energy' && channels.length > 1;
+  if (separate && !backend && size <= 65536) return pairedSpectrum(channels, size);
+  const fft = backend ?? createFftJsBackend(size);
+  if (fft.size !== size) throw new Error(`FFT backend size ${fft.size} does not match fftSize ${size}`);
   const window = analysisWindow(size);
   const frame = new Float32Array(size);
-  const first = channels[0];
+  const power = separate ? new Float64Array(size / 2 + 1) : null;
+  const combined = power && new Float32Array(power.length);
   return (start: number) => {
-    const count = Math.min(size, first.length - start);
+    const count = Math.min(size, length - start);
+    if (count < size) frame.fill(0, count);
+    if (power && combined) {
+      // Oversized offline windows are split by the backend. It owns its
+      // reusable output, so accumulate each channel before the next FFT.
+      power.fill(0);
+      for (const data of channels) {
+        for (let i = 0; i < count; i++) frame[i] = data[start + i] * window[i];
+        const spectrum = fft.forward(frame);
+        for (let k = 0; k < power.length; k++) power[k] += spectrum[k] ** 2;
+      }
+      for (let k = 0; k < power.length; k++) combined[k] = Math.sqrt(power[k] / channels.length);
+      return combined;
+    }
     if (channels.length === 1) {
+      const first = channels[0];
       for (let i = 0; i < count; i++) frame[i] = first[start + i] * window[i];
     } else {
       for (let i = 0; i < count; i++) {
@@ -116,8 +172,7 @@ export function spectrumReader(channels: Float32Array[], size: number, backend =
         frame[i] = Math.fround(sum / channels.length) * window[i];
       }
     }
-    if (count < size) frame.fill(0, count);
-    return backend.forward(frame);
+    return fft.forward(frame);
   };
 }
 
@@ -180,20 +235,24 @@ export function computeSpectrogram(
   sampleRate: number,
   options: SpectrogramOptions = {},
 ): SpectrogramData {
-  const fftSize = Math.max(2, Math.floor(options.fftSize ?? 2048));
+  validateSampleRate(sampleRate);
+  const fftSize = frameCountOption(options.fftSize ?? 2048, 'fftSize', 2);
+  if (fftSize % 2) throw new RangeError('Spectrogram fftSize must be even.');
   const length = channel.length;
-  const maxFrames = options.maxFrames === undefined ? Infinity : Math.max(1, Math.floor(options.maxFrames));
+  const maxFrames = options.maxFrames === undefined ? Infinity : frameCountOption(options.maxFrames, 'maxFrames');
   const span = Math.max(0, length - fftSize);
   const bounded = Number.isFinite(maxFrames) && span > 0 ? (maxFrames > 1 ? Math.ceil(span / (maxFrames - 1)) : span + 1) : 1;
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 4), bounded);
-  const read = spectrumReader([channel], fftSize, options.backend);
+  const hop = options.hopSize ?? Math.max(1, Math.floor(fftSize / 4));
+  const hopSize = Math.max(frameCountOption(hop, 'hopSize'), bounded);
+  const mel = frameCountOption(options.mel ?? 0, 'mel', 0);
+  if (mel > 65536) throw new RangeError('Expected at most 65536 mel bands.');
+  const read = spectrumReader([channel], fftSize, options);
   const linearBins = fftSize / 2 + 1;
 
   // Number of frames: slide a full window with `hopSize` steps. At least one
   // frame even for short signals (zero-padded).
   const frameCount = length >= fftSize ? 1 + Math.floor((length - fftSize) / hopSize) : 1;
 
-  const mel = options.mel && options.mel > 0 ? Math.floor(options.mel) : 0;
   const binsPerFrame = mel > 0 ? mel : linearBins;
 
   const melBank = mel > 0 ? melFilterbank(mel, linearBins, sampleRate) : null;
@@ -205,6 +264,8 @@ export function computeSpectrogram(
     const start = f * hopSize;
     times[f] = (start + fftSize / 2) / sampleRate;
     const spectrum = read(start);
+    if (!Number.isFinite(spectrum[0])) throw new RangeError('Non-finite spectrum.');
+    if (spectrum.length < linearBins) throw new RangeError('FFT backend returned too few magnitude bins.');
     if (melBank) {
       for (let m = 0; m < mel; m++) {
         const {start: first, row} = melBank.filters[m];

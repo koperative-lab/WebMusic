@@ -170,6 +170,7 @@ describe('analysis document ownership', () => {
     expect(root.ownerDocument).toBe(foreign);
     renderChordTimeline([{chord: 'C', startQuarters: 0, endQuarters: 4}], root);
     renderAudioAnalysisCard('loudness', {loudness: {integratedLufs: -14, truePeakDb: -1, rms: 0.1}}, root);
+    expect(root.textContent).toContain('-1.0 dBTP');
     for (const node of root.querySelectorAll('*')) {
       expect(node.ownerDocument).toBe(foreign);
     }

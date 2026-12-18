@@ -1,7 +1,7 @@
 // Internal reusable analysis algorithms. This directory is deliberately not a
 // public package subpath yet; `../api` selects the stable public surface.
 export {computePeaks, type ComputePeaksOptions} from './peaks';
-export {measureLoudness} from './loudness';
+export {measureLoudness, type LoudnessOptions} from './loudness';
 export {
   computeSpectrogram,
   createFftJsBackend,

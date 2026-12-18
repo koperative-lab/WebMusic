@@ -6,6 +6,13 @@ function cents(actual: number, expected: number) {
   return Math.abs(1200 * Math.log2(actual / expected));
 }
 
+function bass(sr: number, hz: number, length: number) {
+  return Float32Array.from({length}, (_, i) => {
+    const phase = 2 * Math.PI * hz * i / sr;
+    return .2 * Math.sin(phase) + .5 * Math.sin(2 * phase) + .1 * Math.sin(3 * phase);
+  });
+}
+
 describe('single-frame pitch detection', () => {
   it.each([
     [48000, 4096, 55],
@@ -57,6 +64,27 @@ describe('single-frame pitch detection', () => {
     expect(cents(detectPitch(input, sr).frequency, hz)).toBeLessThan(10);
   });
 
+  it.each([[44100, 41.2], [48000, 27.5], [48000, 41.2], [96000, 55]])(
+    'recovers a %i Hz recording of a %f Hz bass with a stronger second harmonic in under two periods',
+    async (sr, hz) => {
+      const size = 2048, input = bass(sr, hz, size * 5);
+      const options = {frameSize: size, minFrequency: hz - 1};
+      const {times, frequencies} = await trackPitch(input, sr, options);
+      expect(times).toHaveLength(17);
+      for (const f of frequencies) expect(cents(f, hz)).toBeLessThan(5);
+      const frame = input.subarray(0, size);
+      expect(cents(detectPitch(frame, sr).frequency, hz)).toBeLessThan(5);
+      expect(detectPitch(frame, sr, {minFrequency: 1.5 * hz}).frequency).toBe(0);
+    },
+  );
+
+  it('does not turn a short central sound with silent edges into a long bass period', () => {
+    const frame = new Float32Array(2048);
+    frame.set(whiteNoise(128 / 48000, 48000).map(value => value + .15), 960);
+    expect(detectPitch(frame, 48000).frequency).toBe(0);
+    expect(detectPitch(sine(20, 2048 / 48000, 48000), 48000).frequency).toBe(0);
+  });
+
   it('isolates a quiet AC component under a large DC bias', () => {
     const input = sine(221.5, .08, 24000, .002).map(x => x + .65);
     const {frequency, clarity} = detectPitch(input, 24000);
@@ -96,6 +124,15 @@ describe('single-frame pitch detection', () => {
     expect(track.frequencies.every(f => f === 0)).toBe(true);
   });
 
+  it('keeps an inclusive limit despite sub-cent interpolation error and excludes nearby pitches', async () => {
+    const sr = 48000, hz = 55, bounds = {minFrequency: hz, maxFrequency: hz};
+    const tone = (cents: number) => sine(hz * 2 ** (cents / 1200), 2048 / sr, sr);
+    expect(detectPitch(tone(0), sr, bounds).frequency).toBe(hz);
+    for (const offset of [-.5, .5]) expect(detectPitch(tone(offset), sr, bounds).frequency).toBe(0);
+    const result = await trackPitch(sine(hz, .2, sr), sr, bounds);
+    expect(result.frequencies.every(f => f === hz)).toBe(true);
+  });
+
   it('keeps the measured clarity when a stricter threshold suppresses the frequency', async () => {
     const sr = 24000;
     const noise = whiteNoise(2048 / sr, sr, .2);
@@ -113,6 +150,28 @@ describe('single-frame pitch detection', () => {
 });
 
 describe('offline fundamental tracking', () => {
+  it.each([[48000, 2048], [96000, 4096], [192000, 8192]])(
+    'uses %i Hz audio with a default %i-sample window for a low E',
+    async (sr, size) => {
+      const input = bass(sr, 41.2, 2 * size);
+      const {times, frequencies} = await trackPitch(input, sr);
+      expect(times).toHaveLength(5);
+      expect(times[0]).toBeCloseTo(size / (2 * sr), 7);
+      for (const f of frequencies) expect(cents(f, 41.2)).toBeLessThan(5);
+    },
+  );
+
+  it('covers two cycles at a requested low frequency and caps automatic windows at the Kernel limit', async () => {
+    const sr = 96000, input = bass(sr, 20, 32768);
+    const result = await trackPitch(input, sr, {minFrequency: 19, hopSize: 1024});
+    expect(result.times).toHaveLength(17);
+    expect(result.times[0]).toBeCloseTo(8192 / sr, 7);
+    for (const f of result.frequencies) expect(cents(f, 20)).toBeLessThan(5);
+    const capped = await trackPitch(input, sr, {minFrequency: 1});
+    expect(capped.times).toEqual(Float32Array.of(16384 / sr));
+    expect(cents(capped.frequencies[0], 20)).toBeLessThan(5);
+  });
+
   it('tracks a low string in a long window without mistaking its DC bias for a period', async () => {
     const sr = 96000, frameSize = 32768, hz = 41.2;
     const input = sine(hz, .5, sr, .08).map(x => x + .5);

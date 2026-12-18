@@ -64,6 +64,51 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe('AudioClipPlayer multichannel output', () => {
+  it.each(['buffer', 'stretch'] as const)('keeps the centred %s route wide and restores it after a stereo pan', engine => {
+    const {context} = fakeContext();
+    const clip = createAudioClip({sampleRate: 48000, channelData: Array.from({length: 6}, () => new Float32Array(64))});
+    const player = new AudioClipPlayer(clip, {audioContext: context, engine});
+    const inserts = player.insertChain;
+    const port = player.outputPort;
+    const gain = vi.mocked(context.createGain).mock.results[0]!.value as GainNode;
+    const panner = vi.mocked(context.createStereoPanner).mock.results[0]!.value as StereoPannerNode;
+    expect(gain.connect).toHaveBeenCalledWith(inserts.input);
+    expect(panner.connect).not.toHaveBeenCalled();
+
+    player.setPan(.5);
+    expect(panner.pan.value).toBe(.5);
+    expect(gain.disconnect).toHaveBeenCalledWith(inserts.input);
+    expect(panner.connect).toHaveBeenCalledWith(inserts.input);
+    player.setPan(-.5);
+    expect(panner.connect).toHaveBeenCalledOnce();
+    player.setPan(0);
+    expect(panner.disconnect).toHaveBeenCalledWith(inserts.input);
+    expect(gain.connect).toHaveBeenLastCalledWith(inserts.input);
+    expect(player.insertChain).toBe(inserts);
+    expect(player.outputPort).toBe(port);
+    player.dispose();
+  });
+
+  it('keeps the stereo path when a multichannel route change fails, then accepts a retry', () => {
+    const {context} = fakeContext();
+    const clip = createAudioClip({sampleRate: 48000, channelData: Array.from({length: 3}, () => new Float32Array(64))});
+    const player = new AudioClipPlayer(clip, {audioContext: context, pan: .25});
+    const {input} = player.insertChain;
+    const gain = vi.mocked(context.createGain).mock.results[0]!.value as GainNode;
+    const panner = vi.mocked(context.createStereoPanner).mock.results[0]!.value as StereoPannerNode;
+    expect(panner.connect).toHaveBeenCalledWith(input);
+    vi.mocked(panner.disconnect).mockImplementationOnce(() => { throw new Error('host refused disconnect'); });
+    expect(() => player.setPan(0)).toThrow('host refused disconnect');
+    expect(gain.disconnect).toHaveBeenCalledWith(input);
+    expect(panner.pan.value).toBe(.25);
+    player.setPan(0);
+    expect(panner.disconnect).toHaveBeenCalledTimes(2);
+    expect(gain.connect).toHaveBeenLastCalledWith(input);
+    player.dispose();
+  });
+});
+
 describe('AudioClipPlayer terminal disposal', () => {
   it.each([false, true])('abandons a graph disposed by its effect factory, even if cleanup throws=%s', async (cleanupThrows) => {
     const {context} = fakeContext();

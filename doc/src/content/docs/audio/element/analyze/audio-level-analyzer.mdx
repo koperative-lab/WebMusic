@@ -12,9 +12,9 @@ import AudioAnalyzeFeaturePlayground from '../../../../../components/elements/Au
 `<audio-level-analyzer>` is a live dynamics tool beside an
 [`<audio-player>`](/audio/element/play/audio-player/). Its recent-sample display,
 peak hold and adjustable threshold help inspect the signal while it sounds.
-For offline loudness estimates over a decoded clip, use
-[`measureLoudness`](/audio/api/analyze/#loudness). Neither this tool nor the
-current API establishes inter-sample true peak.
+This display reports sample peaks. For an oversampled true-peak estimate
+and gated loudness over a decoded clip, use
+[`measureLoudness`](/audio/api/analyze/#loudness).
 
 ## Import
 

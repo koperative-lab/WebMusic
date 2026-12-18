@@ -46,6 +46,24 @@ describe('createRealtimeAnalyzer pitch', () => {
     expect(frames[0]).not.toHaveProperty('clarity');
   });
 
+  it('finds a low E under a louder octave without resizing the borrowed window', () => {
+    vi.useFakeTimers();
+    const node = sine(41.2);
+    node.getFloatTimeDomainData = data => {
+      for (let i = 0; i < data.length; i++) {
+        const phase = 2 * Math.PI * 41.2 * i / SAMPLE_RATE;
+        data[i] = .2 * Math.sin(phase) + .5 * Math.sin(2 * phase);
+      }
+    };
+    const runner = createRealtimeAnalyzer(node, {pitch: true, pitchOptions: {minFrequency: 40}});
+    const frames: RealtimeFrame[] = [];
+    runner.start(frame => frames.push(frame));
+    vi.advanceTimersByTime(50);
+    runner.stop();
+    expect(node.fftSize).toBe(2048);
+    expect(frames[0].pitch).toBeCloseTo(41.2, 1);
+  });
+
   it('follows a window the source resizes', () => {
     vi.useFakeTimers();
     const node = sine(220);

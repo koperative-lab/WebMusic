@@ -27,22 +27,22 @@ export function lockToPeaks(power: Float64Array, rotation: Float64Array): void {
 }
 
 // Rotating a window can push sound into a fade to silence. If a boundary
-// grew louder, ramp back from its original level over at most 4 ms. Use
-// the same gain for all channels and leave already quiet boundaries alone.
+// grew louder, ramp back from its original level over at most 4 ms.
+// Match each channel's own boundary so a held channel cannot mask a
+// faded one. Proportional pairs receive the same relative correction.
 function limitEdge(
   input: readonly Float32Array[], output: Float32Array[], count: number, end: boolean,
 ) {
   const first = end ? output[0].length - 1 : 0;
-  let original = 0, rendered = 0;
   for (let c = 0; c < input.length; c++) {
-    original = Math.max(original, Math.abs(input[c][end ? input[c].length - 1 : 0]));
-    rendered = Math.max(rendered, Math.abs(output[c][first]));
-  }
-  if (rendered <= original) return;
-  const reduction = 1 - original / rendered;
-  for (let i = 0; i < count; i++) {
-    const gain = 1 - reduction * .5 * (1 + Math.cos(Math.PI * i / count));
-    for (const channel of output) channel[end ? first - i : i] *= gain;
+    const original = Math.abs(input[c][end ? input[c].length - 1 : 0]);
+    const rendered = Math.abs(output[c][first]);
+    if (rendered <= original) continue;
+    const reduction = 1 - original / rendered;
+    for (let i = 0; i < count; i++) {
+      const gain = 1 - reduction * .5 * (1 + Math.cos(Math.PI * i / count));
+      output[c][end ? first - i : i] *= gain;
+    }
   }
 }
 

@@ -56,6 +56,7 @@ export class StretchRenderer {
   private attack = 0;
   private start = 0;
   private end: number;
+  private finalFrame = Infinity;
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
     this.grid = source.grid && new BeatGrid(source.grid);
@@ -106,7 +107,16 @@ export class StretchRenderer {
     }
     this.targetStep = target;
     this.control = control;
-    this.end = control.anchor.loop ? Math.max(1, Math.min(this.length, Math.round(control.anchor.loop.end * this.source.sampleRate))) : this.length;
+    const {anchor} = control;
+    const {sampleRate} = this.source;
+    this.end = anchor.loop ? Math.max(1, Math.min(this.length, Math.round(anchor.loop.end * sampleRate))) : this.length;
+    // An attack in the final partial step has no following output frame.
+    // Compute its last playable position once on the transport's own axis.
+    const until = Math.min(this.length / sampleRate, anchor.loop?.end ?? Infinity);
+    const delta = anchor.rate / this.rate;
+    this.finalFrame = (this.grid && !anchor.session
+      ? this.grid.beatToSeconds(this.grid.secondsToBeat(until) - delta / this.grid.secondsPerBeat())
+      : until - delta) * sampleRate;
   }
 
   // Rank channels once per overlap by local AC energy. A silent front
@@ -296,7 +306,17 @@ export class StretchRenderer {
         this.incoming = preservesPitch ? this.match(this.outgoing, target, lower, upper) : p;
         this.index = 0;
       }
-      while (this.nextHit < hits.length && hits[this.nextHit] <= p + 1e-6) {
+      let through = p + 1e-6;
+      if (preservesPitch && p + 1 >= this.finalFrame && this.nextHit < hits.length && hits[this.nextHit] < this.end) {
+        // Let the clock's own loop rounding decide if this is the final
+        // playable sample. Only project ahead for a pending terminal hit.
+        const next = stretchPosition(anchor, (frame + i + 1) / this.rate, grid);
+        const local = wrapStretchPosition(next, anchor.loop) * sampleRate;
+        if (local >= this.length - frameEpsilon || next * sampleRate - local > passOffset + 1e-6) {
+          through = this.end - 1;
+        }
+      }
+      while (this.nextHit < hits.length && hits[this.nextHit] <= through) {
         this.nextHit++;
         this.attack = 0;
       }

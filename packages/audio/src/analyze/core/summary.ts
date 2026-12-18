@@ -6,7 +6,7 @@
 // ============================================================================
 
 import type {AudioClip} from '../../core';
-import {measureLoudness} from './loudness';
+import {measurePower} from './loudness';
 
 export interface ClipSummary {
   /** Length in seconds. */
@@ -48,7 +48,7 @@ export function summarizeClip(clip: AudioClip): ClipSummary {
 
   const channels = clip.channels();
   if (channels && channels.length > 0 && channels[0].length > 0) {
-    summary.integratedLufs = measureLoudness(channels, clip.sampleRate).integratedLufs;
+    summary.integratedLufs = measurePower(channels, clip.sampleRate).integratedLufs;
   }
 
   return summary;

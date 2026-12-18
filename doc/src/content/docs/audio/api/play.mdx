@@ -238,7 +238,8 @@ export function slowDown(clip: AudioClip) {
   the nearest power of two in frames, bounded to 32–16384. The output hop
   is one eighth of that window. The longer window helps separate low chord
   tones but can spread sharp attacks. Window overlap is normalized at
-  both edges. A short ramp of up to 4 ms limits louder boundary samples.
+  both edges. A ramp of up to 4 ms limits each channel against its own
+  boundary sample so a sustained part in another channel can continue.
   Timing within a window is approximate for all four algorithms.
 - Use finite positive rates and sample rates. Invalid rates, maps and algorithm
   names raise a `RangeError`. Missing, unequal or invalid channels raise a

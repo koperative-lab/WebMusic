@@ -64,6 +64,27 @@ describe("handleAnalyzeRequest (pure)", () => {
     }
   });
 
+  it("transfers both peaks and applies the requested speaker and spectral modes", async () => {
+    const state = createAnalysisWorkerState(createAudioAnalysisSession);
+    const s = clickTrain(120, 2, 22050);
+    const clip = createAudioClip({sampleRate: 22050, channelData: [s, s.map(x => -x)]});
+    await handleAnalyzeRequest(state, {type: "register", clipId: clip.id, clip: clip.toJSON(), channels: clip.channels()!});
+    for (const channelMode of ["energy", "mix"] as const) {
+      const response = await handleAnalyzeRequest(state, {
+        id: 1, type: "analyze", clipId: clip.id, tasks: ["onsets", "key"],
+        options: {loudness: {channelWeights: [0, 0]}, onsets: {channelMode}, key: {channelMode}},
+      });
+      if (response?.type !== "analyzed") throw new Error("Worker analysis failed");
+      const {message, transfer} = prepareResponseForPost(response);
+      const {result} = structuredClone(message, {transfer}) as typeof response;
+      expect(result.loudness.integratedLufs).toBe(-Infinity);
+      expect(result.loudness.samplePeakDb).toBe(0);
+      expect(result.loudness.truePeakDb).toBeGreaterThan(0);
+      expect(Boolean(result.onsets?.length)).toBe(channelMode === "energy");
+      expect(Boolean(result.key?.scores?.length)).toBe(channelMode === "energy");
+    }
+  });
+
   it("returns an error response for an unregistered clip", async () => {
     const state = createAnalysisWorkerState();
     const res = (await handleAnalyzeRequest(state, {

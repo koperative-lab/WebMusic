@@ -9,9 +9,12 @@
 //
 // ============================================================================
 
+import {frameCountOption, validateSampleRate} from './analysis-input';
 import {spectrumReader} from './spectrogram';
 
 export interface OnsetOptions {
+  /** Combine per-bin powers (default) or mix samples before the FFT. */
+  channelMode?: 'energy' | 'mix';
   fftSize?: number;
   hopSize?: number;
   /** Sliding-window radius (frames) for the adaptive threshold. Default 6. */
@@ -76,7 +79,7 @@ export function histogramOnsetIntervals(
 }
 
 /**
- * Detect note/percussion onsets in a single channel, returned as ascending
+ * Detect note/percussion onsets across one or more channels, returned as ascending
  * times in seconds.
  *
  * ```ts
@@ -84,11 +87,13 @@ export function histogramOnsetIntervals(
  * ```
  */
 export function detectOnsets(
-  channel: Float32Array,
+  channel: Float32Array | Float32Array[],
   sampleRate: number,
   options: OnsetOptions = {},
 ): number[] {
-  return pickOnsets(measureOnsets([channel], options), sampleRate, options);
+  validateSampleRate(sampleRate);
+  const channels = Array.isArray(channel) ? channel : [channel];
+  return pickOnsets(measureOnsets(channels, options), sampleRate, options);
 }
 
 export interface OnsetFrames {
@@ -106,8 +111,9 @@ export function measureOnsets(
   options: OnsetOptions,
   reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
 ): OnsetFrames {
-  const fftSize = Math.max(2, Math.floor(options.fftSize ?? 1024));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 2));
+  const fftSize = frameCountOption(options.fftSize ?? 1024, 'fftSize', 2);
+  const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
+  const read = spectrumReader(channels, fftSize, options);
   const length = channels[0].length;
   const frames = Math.max(1, 1 + Math.floor((length - fftSize) / hopSize));
   const flux = new Float32Array(frames);
@@ -126,7 +132,6 @@ export function measureOnsets(
     }
   }
 
-  const read = spectrumReader(channels, fftSize);
   if (first < end) {
     const previous = read((first - 1) * hopSize).slice();
     for (let f = first; f < end; f++) {
@@ -148,14 +153,18 @@ export function measureOnsets(
 export function pickOnsets(
   {fftSize, hopSize, flux, levels}: OnsetFrames, sampleRate: number, options: OnsetOptions,
 ): number[] {
-  const windowFrames = Math.max(1, Math.floor(options.windowFrames ?? 6));
+  const windowFrames = frameCountOption(options.windowFrames ?? 6, 'windowFrames');
   const thresholdFactor = options.thresholdFactor ?? 1.5;
   const minInterval = options.minIntervalSeconds ?? 0.03;
 
+  for (const setting of [thresholdFactor, minInterval, options.delta ?? 0]) {
+    if (!Number.isFinite(setting) || setting < 0) throw new RangeError('Expected finite nonnegative onset settings.');
+  }
   const frames = flux.length;
   let fluxMax = 0;
   let totalMagnitude = 0;
   for (let f = 1; f < frames; f++) {
+    if (!Number.isFinite(flux[f])) throw new RangeError('Non-finite spectral flux.');
     totalMagnitude += levels[f];
     if (flux[f] > fluxMax) fluxMax = flux[f];
   }
@@ -174,16 +183,14 @@ export function pickOnsets(
   // --- Adaptive threshold + peak picking ---
   const onsets: number[] = [];
   let lastOnsetTime = -Infinity;
+  // Each flux value enters and leaves once even for a clip-wide radius.
+  let left = 0, right = 0, sum = 0;
   for (let f = 1; f < frames; f++) {
-    let mean = 0;
-    let count = 0;
     const lo = Math.max(0, f - windowFrames);
     const hi = Math.min(frames - 1, f + windowFrames);
-    for (let j = lo; j <= hi; j++) {
-      mean += flux[j];
-      count++;
-    }
-    mean = count > 0 ? mean / count : 0;
+    while (right <= hi) sum += flux[right++];
+    while (left < lo) sum -= flux[left++];
+    const mean = sum / (right - left);
     const threshold = Math.max(mean * thresholdFactor + delta, energyFloor);
 
     const isPeak =

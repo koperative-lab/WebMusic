@@ -19,6 +19,13 @@ export interface Biquad {
   a2: number;
 }
 
+const shelfFrequency = 1681.974450955533;
+
+/** The prewarped shelf requires a cutoff strictly below Nyquist. */
+function supportsKWeighting(sampleRate: number) {
+  return Number.isFinite(sampleRate) && sampleRate > 2 * shelfFrequency;
+}
+
 /**
  * BS.1770 stage-1 "pre-filter" (high-frequency shelving boost, ~+4 dB) and
  * stage-2 high-pass (RLB), re-derived for an arbitrary sample rate from the
@@ -27,7 +34,10 @@ export interface Biquad {
  */
 export function kWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   // --- Stage 1: high-shelf "head"/pre filter ---
-  const f0 = 1681.974450955533;
+  if (!supportsKWeighting(sampleRate)) {
+    throw new RangeError('K-weighting requires a finite sample rate above twice the shelf frequency (3363.95 Hz).');
+  }
+  const f0 = shelfFrequency;
   const G = 3.999843853973347; // dB
   const Q = 0.7071752369554196;
   const K = Math.tan((Math.PI * f0) / sampleRate);
@@ -118,7 +128,7 @@ export function biquadPowerResponse(q: Biquad, omega: number): number {
 export function kWeightingBinWeights(binCount: number, sampleRate: number): Float32Array {
   const bins = Math.max(0, Math.floor(binCount));
   const weights = new Float32Array(bins);
-  if (bins === 0 || !Number.isFinite(sampleRate) || sampleRate <= 0) return weights;
+  if (bins === 0 || !supportsKWeighting(sampleRate)) return weights;
   const [shelf, highPass] = kWeightingFilters(sampleRate);
   for (let k = 0; k < bins; k += 1) {
     const omega = (Math.PI * k) / bins;
