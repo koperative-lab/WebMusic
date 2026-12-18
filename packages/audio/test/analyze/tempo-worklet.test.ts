@@ -82,6 +82,39 @@ afterEach(() => {
 });
 
 describe('streaming tempo worklet', () => {
+  it('withdraws the subdivided pulse in silence and reacquires on the original input clock', async () => {
+    const {context, render} = harness(10 * sampleRate);
+    const track = Object.assign(new EventTarget(), {readyState: 'live'});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream});
+    await tracker.start();
+    try {
+      const input = new Float32Array(14 * sampleRate);
+      for (let i = 0; i < 24; i++) input[i * sampleRate / 4] = i % 2 ? .45 : 1;
+      for (let i = 0; i < 10; i++) input[Math.round((8 + .6 * i) * sampleRate)] = 1;
+      let cursor = 0;
+      function runUntil(seconds: number) {
+        for (; cursor < seconds * sampleRate; cursor += 128) render([input.subarray(cursor, cursor + 128)]);
+        return tracker.snapshot!;
+      }
+      const first = runUntil(5.75);
+      expect(first.bpm).toBeCloseTo(120);
+      expect(first.nextBeat).toBeCloseTo(6);
+      expect(first.timing!.contextGrid!.beats.at(-1)).toBeCloseTo(15.5);
+      const quiet = runUntil(7.75);
+      expect(quiet.status).toBe('lost');
+      expect(quiet.nextBeat).toBeUndefined();
+      expect(quiet.timing?.scheduleTime).toBeUndefined();
+      const resumed = runUntil(13.75);
+      expect(resumed.bpm).toBeCloseTo(100);
+      expect(resumed.grid!.beats[0]).toBeCloseTo(8);
+      expect(resumed.timing!.contextGrid!.beats[0]).toBeCloseTo(18);
+      expect(first.grid!.beats).toHaveLength(12);
+    } finally {
+      tracker.stop();
+    }
+  });
+
   it('waits for connected input, measures the return and resumes at a fresh sample origin', async () => {
     const start = 2 ** 32;
     const {context, reports, calibrations, render} = harness(start);

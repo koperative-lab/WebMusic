@@ -83,16 +83,22 @@ describe('detectTempo', () => {
     expect(grid.secondsToBeat(midway)).toBeCloseTo(12.5, 1);
   });
 
-  it.each([1.8, 3])('recovers the pulse after a %fs rest without adding beats in the silence', async gap => {
+  it.each([[1.8, 4], [3, 6]])('retains both recorded sections across a %fs rest', async (gap, missing) => {
     const sr = 16000;
     const times = Array.from({length: 32}, (_, i) => i * .5 + (i >= 16 ? gap : 0));
     const accents = times.map((_, i) => i % 4 ? .35 : 1);
     const {grid, bpm, confidence} = await detectTempo(clicks(times, sr, accents), sr);
-    expectMarkers(grid.beats, times);
-    expectMarkers(grid.downbeats ?? [], times.filter((_, i) => i % 4 === 0));
+    expectMarkers(grid.beats.slice(0, 16), times.slice(0, 16));
+    expectMarkers(grid.beats.slice(16 + missing), times.slice(16));
+    const fill = Array.from({length: missing}, (_, i) => 7.5 + (i + 1) * (.5 + gap) / (missing + 1));
+    expectMarkers(grid.beats.slice(16, 16 + missing), fill);
+    // Each recorded section starts on a bar. A six-beat rest shifts
+    // the second section out of phase with the first.
+    if (missing === 4) expect(grid.downbeats).toEqual(grid.beats.filter((_, i) => i % 4 === 0));
+    else expect(grid.downbeats).toBeUndefined();
     expect(bpm).toBeCloseTo(120);
-    expect(grid.secondsToBeat(8 + gap)).toBeCloseTo(16);
-    expect(grid.beatToSeconds(16.5)).toBeCloseTo(8.25 + gap);
+    expect(grid.secondsToBeat(8 + gap)).toBeCloseTo(16 + missing);
+    expect(grid.beatToSeconds(16.5 + missing)).toBeCloseTo(8.25 + gap);
     expect(confidence).toBeGreaterThan(0);
     expect(confidence).toBeLessThan(.9);
   });
@@ -108,12 +114,26 @@ describe('detectTempo', () => {
     expect(confidence).toBeLessThan(.9);
   });
 
+  it('keeps the outgoing pulse when a rest ends in ambiguous cross-rhythms', async () => {
+    const sr = 16000;
+    const intro = Array.from({length: 16}, (_, i) => i / 2);
+    // The incoming triplets are accented in pairs. Both 120 and 180
+    // are supported, but only 120 continues the previous pulse.
+    const triplets = Array.from({length: 24}, (_, i) => 12 + i / 6);
+    const times = [...intro, ...triplets];
+    const pcm = clicks(times, sr, times.map((_, i) => i >= 16 && i % 2 ? .6 : 1));
+    const {grid, bpm} = await detectTempo(pcm, sr);
+    expect(bpm).toBeCloseTo(120, 0);
+    expect(grid.secondsToBeat(12)).toBeCloseTo(24, 2);
+    expect(grid.beats.at(-1)).toBeCloseTo(15.5, 2);
+  });
+
   it('uses local timing to identify a rest between sections that share a slower pulse', async () => {
     const sr = 16000;
     const times = Array.from({length: 40}, (_, i) => i < 20 ? i * .5 : 13 + (i - 20) / 3);
     const {grid, bpm} = await detectTempo(clicks(times, sr, times.map((_, i) => i % 4 ? .35 : 1)), sr);
-    expectMarkers(grid.beats, times);
-    expectMarkers(grid.downbeats ?? [], times.filter((_, i) => i % 4 === 0));
+    expectMarkers(grid.beats, [...times.slice(0, 20), 10, 10.5, 11, 11.5, 12, 12.5, ...times.slice(20)]);
+    expect(grid.downbeats).toBeUndefined();
     expect(bpm).toBeCloseTo(144, 1);
   });
 
@@ -137,7 +157,9 @@ describe('detectTempo', () => {
     const beats = Array.from({length: 31}, (_, i) => 4 + i * .5 + (i >= 15 ? 3.21 : 0));
     const accents = beats.map((_, i) => (i >= 15 ? i - 15 : i) % 4 ? .35 : 1);
     const {grid, bpm, confidence} = await detectTempo(clicks([0, ...beats, 26], sr, [1, ...accents, 1]), sr);
-    expectMarkers(grid.beats, beats);
+    expectMarkers(grid.beats.slice(0, 15), beats.slice(0, 15));
+    expectMarkers(grid.beats.slice(21), beats.slice(15));
+    expect(grid.secondsToBeat(beats[15])).toBeCloseTo(21);
     expect(grid.downbeats).toBeUndefined();
     expect(bpm).toBeCloseTo(120);
     expect(confidence).toBeGreaterThan(0);

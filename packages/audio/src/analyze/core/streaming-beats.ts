@@ -1,5 +1,8 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
-import {barPhase, dominantPeriod, steadyPeriod, trackSection, type TrackedBeat} from './beat-tracking';
+import {
+  alternatingAccents, barPhase, dominantPeriod, MAX_SUBDIVISION_SECONDS, PERIOD_TOLERANCE,
+  steadyPeriod, trackSection, type TrackedBeat,
+} from './beat-tracking';
 import type {Pulse} from './tempo-onsets';
 
 const SOFT_RATIO = .32;
@@ -92,6 +95,12 @@ export class StreamingBeats {
     return Math.max(60 / this.maxBpm, Math.min(60 / this.minBpm, period));
   }
 
+  private losePulse() {
+    this.period = this.quality = this.forecastStart = 0;
+    this.beats.length = this.pulses.length = 0;
+    this.cached = undefined;
+  }
+
   private append(beat: TrackedBeat) {
     this.beats.push(beat);
     // Keep enough evidence for bar phase even with a short public history.
@@ -110,9 +119,9 @@ export class StreamingBeats {
     const normalized = this.pulses.map(p => ({...p, strength: Math.min(3, emphasis(p) / level)}));
     const previous = this.beats[this.beats.length - 1];
     const established = previous && previous.time - this.pulses[0].time > 4;
-    const candidate = dominantPeriod(normalized, this.minBpm, this.maxBpm, {period: established ? this.period : 0});
+    const candidate = dominantPeriod(normalized, this.minBpm, this.maxBpm, {period: established ? this.period : 0, live: true});
     if (!candidate) return false;
-    const section = trackSection(normalized, candidate);
+    const section = trackSection(normalized, candidate, this.minBpm, this.maxBpm);
     if (!section || section.confidence < .12) return false;
     const observed = section.path.filter(p => p.accent > 0).length;
     if (observed < 4) return false;
@@ -161,17 +170,16 @@ export class StreamingBeats {
   // Reconsider a short tail after four consistent intervals at a new
   // tempo. This removes provisional holes or extra beats from the old
   // pulse without re-analysing the recording or mutating published grids.
-  private retime(period: number) {
-    const recent = this.pulses.slice(-5);
+  private retime(period: number, recent = this.pulses.slice(-5)) {
     if (Math.abs(2 * period / this.period - 1) < .12) {
       // A recurring quiet offbeat should not double the tempo.
       const even = (emphasis(recent[0]) + emphasis(recent[2]) + emphasis(recent[4])) / 3;
       const odd = (emphasis(recent[1]) + emphasis(recent[3])) / 2;
-      if (Math.min(even, odd) < .55 * Math.max(even, odd)) return false;
+      if (Math.min(even, odd) < .6 * Math.max(even, odd)) return false;
     }
     while (this.beats.length && this.beats[this.beats.length - 1].time >= recent[0].time) this.beats.pop();
     for (const p of recent) this.append(StreamingBeats.marker(p));
-    this.pulses.splice(0, this.pulses.length - recent.length);
+    this.pulses.splice(0, this.pulses.length, ...recent);
     this.forecastStart = recent[0].time;
     this.period = this.constrain(period);
     this.quality = .6;
@@ -202,14 +210,37 @@ export class StreamingBeats {
     }
   }
 
+  // A previously unaccented pulse can become a subdivision without a
+  // change in onset rate. Also re-evaluate a clock running past a search
+  // limit, but only after eight consecutive intervals on the same side.
+  private reconsiderPulse(measured: number, outside: boolean) {
+    const start = this.pulses.length - 9;
+    if (start < 0 || Math.abs(measured / this.period - 1) >= .23) return false;
+    if (outside) {
+      const fast = measured < 60 / this.maxBpm;
+      for (let i = start + 1; i < this.pulses.length; i++) {
+        const gap = this.pulses[i].time - this.pulses[i - 1].time;
+        if (Math.abs(gap / measured - 1) >= .08 ||
+            (fast ? gap >= 60 / this.maxBpm - PERIOD_TOLERANCE : gap <= 60 / this.minBpm + PERIOD_TOLERANCE)) return false;
+      }
+      if (2 * measured > 60 / this.minBpm) {
+        this.losePulse();
+        return true;
+      }
+    } else {
+      if (measured > MAX_SUBDIVISION_SECONDS || 2 * measured > 60 / this.minBpm ||
+          !alternatingAccents(this.pulses, measured, emphasis, start)) return false;
+    }
+    const accents: Pulse[] = [];
+    for (let i = start; i < this.pulses.length; i += 2) accents.push(this.pulses[i]);
+    return this.retime(2 * measured, accents);
+  }
+
   accept(pulse: Pulse) {
     const prior = this.pulses[this.pulses.length - 1];
     const last = this.beats[this.beats.length - 1];
     if (prior && pulse.time - prior.time > 3 * (this.period || 60 / this.minBpm)) {
-      this.period = this.quality = 0;
-      this.beats.length = 0;
-      this.cached = undefined;
-      this.pulses.length = 0;
+      this.losePulse();
     }
     this.groupSubdivisions(pulse);
     this.pulses.push(pulse);
@@ -221,8 +252,10 @@ export class StreamingBeats {
       return;
     }
 
-    const recent = steadyPeriod(this.pulses, this.pulses.length - 5, this.minBpm, this.maxBpm);
+    const measured = steadyPeriod(this.pulses, this.pulses.length - 5);
+    const recent = Math.abs(this.constrain(measured) - measured) <= PERIOD_TOLERANCE ? measured : 0;
     if (recent && Math.abs(recent / this.period - 1) > .2 && this.retime(recent)) return;
+    if (measured && (!recent || emphasis(pulse) > emphasis(prior)) && this.reconsiderPulse(measured, !recent)) return;
 
     const gap = pulse.time - last.time;
     const first = this.pulses[Math.max(0, this.pulses.length - 9)];

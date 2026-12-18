@@ -35,7 +35,7 @@ function attackFrame(channels: readonly Float32Array[], centre: number, radius: 
  * the FFT preserves attacks even if the channels have opposite polarity.
  * The offline and streaming paths share the same frame geometry and flux.
  */
-function createTempoFlux(rate: number, channelCount: number, streaming = false) {
+function createTempoFlux(rate: number, channelCount: number) {
   const size = 2 ** Math.max(5, Math.min(13, Math.round(Math.log2(rate * .024))));
   const hop = size / 4, half = size / 2;
   const fft = createFFT(size), window = hannWindow(size);
@@ -71,7 +71,7 @@ function createTempoFlux(rate: number, channelCount: number, streaming = false) 
       }
       // A sub-bass tone can drift in and out of the first positive bin as
       // its phase changes. Require stronger evidence for that bin alone.
-      const threshold = streaming && firstBin >= .99 * rise ? .2 : .0025;
+      const threshold = firstBin >= .99 * rise ? .2 : .0025;
       // Zero padding while flushing can spread a held note across bins.
       // Require a real increase in energy in those terminal windows.
       if (rise > power * threshold && (!draining || power > lastPower[c])) {
@@ -158,7 +158,7 @@ export class StreamingTempoOnsets {
   private ended = false;
 
   constructor(private readonly rate: number, channelCount: number, private readonly emit: (pulse: Pulse) => void) {
-    this.analysis = createTempoFlux(rate, channelCount, true);
+    this.analysis = createTempoFlux(rate, channelCount);
     const {hop} = this.analysis;
     this.span = Math.max(1, Math.round(.003 * rate));
     // Fewer independent bins in a small FFT give noisier flux estimates.

@@ -1,5 +1,5 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
-import {BeatGrid} from '../../core';
+import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
 import {tempoOnsets, type Pulse} from './tempo-onsets';
 
@@ -7,9 +7,35 @@ function weight(p: Pulse) {
   return Math.min(1, p.strength * (.85 + .3 * p.bass));
 }
 
+// Allow half a millisecond for sample rounding at the search boundaries.
+export const PERIOD_TOLERANCE = .0005;
+// Below 160 attacks/minute, alternating accents can just as easily
+// describe metre. Do not halve a normal walking tempo on contrast alone.
+export const MAX_SUBDIVISION_SECONDS = 60 / 160;
+
+// A short lag can describe every eighth note. Compare the two possible
+// pickup phases before treating those attacks as beats.
+// Test unclipped levels: the autocorrelation caps loud attacks at unity.
+export function alternatingAccents(pulses: Pulse[], period: number, level: (p: Pulse) => number, start = 0) {
+  if (period > MAX_SUBDIVISION_SECONDS || pulses.length - start < 4) return false;
+  let direction = 1, balance = 0;
+  for (let i = start + 1; i < pulses.length; i++) {
+    const a = pulses[i - 1], b = pulses[i];
+    const span = (b.time - a.time) / period;
+    // An omitted offbeat leaves the next accent on the same phase.
+    if (Math.round(span) % 2) direction *= -1;
+    if (Math.abs(span - 1) > .15) continue;
+    const left = level(a), right = level(b);
+    if (Math.min(left, right) < .6 * Math.max(left, right)) {
+      balance += direction * Math.sign(left - right);
+    }
+  }
+  return Math.abs(balance) >= .75 * (pulses.length - start - 1);
+}
+
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
 // so the work per attack stays bounded even for a long recording.
-export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, live?: {period: number}) {
+export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: {period: number; live?: boolean}) {
   const bin = .005;
   const shortest = 60 / maxBpm, longest = 60 / minBpm;
   const limit = longest * 4.1;
@@ -46,13 +72,13 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
       - .28 * half - .12 * third;
     // Tightly spaced subdivisions may support several groupings equally.
     // Give a small preference to the centre of the musical tempo range.
-    // Only an established streaming clock supplies a prior. Closely
-    // competing subdivisions should not exchange places at every attack.
-    const continuity = live?.period ? 1 + .25 * Math.max(0, 1 - Math.abs(p / live.period - 1) / .15) : 1;
+    // A prior from an established clock or the section before a rest
+    // breaks close ties without overriding a clear tempo change.
+    const continuity = prior?.period ? 1 + .25 * Math.max(0, 1 - Math.abs(p / prior.period - 1) / .15) : 1;
     // Short observations favour the shortest lag. When equally loud attacks
     // subdivide a beat, compare binary and ternary groups with a stronger
     // tempo prior. Leave an unsubdivided fast pulse alone.
-    const subdivision = live && fundamental ? Math.min(1, Math.max(half, third) / fundamental) : 0;
+    const subdivision = prior?.live && fundamental ? Math.min(1, Math.max(half, third) / fundamental) : 0;
     const centre = Math.log2(.5 / p) ** 2;
     const score = evidence * continuity * (1 - .1 * Math.min(1.5, centre)) / (1 + 1.7 * subdivision * centre);
     if (score > best) {
@@ -61,6 +87,17 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     }
   }
   if (!period) return;
+  // A peak just beyond the search range still contributes to the edge
+  // histogram bin. Re-evaluate its actual spacing before locking a path.
+  const spacing = (pulses[pulses.length - 1].time - pulses[0].time) / (pulses.length - 1);
+  const beyondEdge = spacing < shortest - PERIOD_TOLERANCE && spacing > .8 * shortest && pulses.every((p, i) =>
+    !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .15);
+  if (beyondEdge) {
+    if (2 * spacing > longest + PERIOD_TOLERANCE) return;
+    period = 2 * spacing;
+  } else if (2 * period <= longest && alternatingAccents(pulses, period, p => p.strength)) {
+    period *= 2;
+  }
   // Compare the winning lag to its neighbourhood. A dense, unstructured
   // series can yield a regular path simply because there are many choices.
   let aligned = 0, nearby = 0;
@@ -69,7 +106,7 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     aligned += support(n * period) / n;
     nearby += (support(n * period - delta) + support(n * period + delta)) / (2 * n);
   }
-  return {period, clarity: Math.max(0, 1 - nearby / aligned)};
+  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned)};
 }
 
 export interface TrackedBeat {
@@ -83,10 +120,10 @@ const SEARCH_SPAN = MAX_STEPS * 1.2;
 
 // Ask for four comparable intervals on both sides of an abrupt change.
 // A single missed hit or syncopation stays in the dynamic program below.
-export function steadyPeriod(pulses: Pulse[], start: number, minBpm: number, maxBpm: number) {
+export function steadyPeriod(pulses: Pulse[], start: number, minBpm = 0, maxBpm = Infinity) {
   if (start < 0 || start + 4 >= pulses.length) return 0;
   const period = (pulses[start + 4].time - pulses[start].time) / 4;
-  if (period < 60 / maxBpm || period > 60 / minBpm) return 0;
+  if (period < 60 / maxBpm - PERIOD_TOLERANCE || period > 60 / minBpm + PERIOD_TOLERANCE) return 0;
   for (let i = start; i < start + 4; i++) {
     if (Math.abs((pulses[i + 1].time - pulses[i].time) / period - 1) > .08) return 0;
   }
@@ -205,19 +242,47 @@ export function barPhase(beats: TrackedBeat[], beatsPerBar?: number) {
   return stride ? {stride, offset} : undefined;
 }
 
-// BeatGrid represents one bar phase. Do not carry a bar pattern into an
-// independently tracked section unless its accents agree.
-function barStarts(paths: TrackedBeat[][], channels: readonly Float32Array[], rate: number, beatsPerBar?: number) {
-  const downbeats: number[] = [];
-  let stride = 0, next = 0;
-  for (const path of paths) {
-    const phase = barPhase(path, beatsPerBar) ?? barPhase(bassChanges(path, channels, rate), beatsPerBar);
-    if (!phase || (stride && (phase.stride !== stride || phase.offset !== next))) return;
-    stride = phase.stride;
-    for (next = phase.offset; next < path.length; next += stride) downbeats.push(path[next].time);
-    next -= path.length;
+function outgoingPeriod(path: TrackedBeat[]) {
+  const end = path.length - 1, size = Math.min(4, end);
+  return (path[end].time - path[end - size].time) / size;
+}
+
+// Preserve elapsed musical time between independently tracked sections.
+// Keep the outgoing tempo through a rest. Average the two edges when
+// they agree to reduce sensitivity to a displaced attack at either end.
+function bridgeRest(beats: number[], before: TrackedBeat[], after: TrackedBeat[]) {
+  const start = before[before.length - 1].time;
+  const gap = after[0].time - start;
+  const outgoing = outgoingPeriod(before), right = Math.min(4, after.length - 1);
+  const incoming = (after[right].time - after[0].time) / right;
+  // A single slower beat at a tempo change is not a rest.
+  if (gap < 1.5 * Math.max(outgoing, incoming)) return;
+  const period = Math.abs(incoming / outgoing - 1) < .08 ? (outgoing + incoming) / 2 : outgoing;
+  const count = Math.round(gap / period);
+  if (!Number.isSafeInteger(count) || beats.length + count > MAX_GENERATED_BEATS) {
+    throw new RangeError(`BeatGrid cannot exceed ${MAX_GENERATED_BEATS} generated beats`);
   }
-  return downbeats;
+  for (let i = 1; i < count; i++) beats.push(start + gap * (i / count));
+}
+
+function playbackMarkers(paths: TrackedBeat[][], channels: readonly Float32Array[], rate: number, beatsPerBar?: number) {
+  const beats: number[] = [];
+  let stride = 0, offset = 0, aligned = true;
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i];
+    if (i) bridgeRest(beats, paths[i - 1], path);
+    // Estimate metre from observed evidence only. A bar may cross silence
+    // only if every section agrees on its phase on the completed timeline.
+    if (aligned) {
+      const phase = barPhase(path, beatsPerBar) ?? barPhase(bassChanges(path, channels, rate), beatsPerBar);
+      if (!phase) aligned = false;
+      else if (!i) ({stride, offset} = phase);
+      else aligned = phase.stride === stride && (beats.length + phase.offset) % stride === offset;
+    }
+    for (const beat of path) beats.push(beat.time);
+  }
+  const downbeats = aligned ? beats.filter((_, i) => i % stride === offset) : undefined;
+  return {beats, downbeats};
 }
 
 // When the attacks alone do not distinguish bar starts, look for a
@@ -257,12 +322,15 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
-export function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}) {
+export function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}, minBpm: number, maxBpm: number) {
   const {path, coverage} = track(pulses, pulse.period);
   const observed = path.filter(p => p.accent > 0).length;
   if (observed < 3) return;
   const duration = path[path.length - 1].time - path[0].time;
   const intervals = path.length - 1, mean = duration / intervals;
+  // Clipping an out-of-range path would leave the grid running at a
+  // different speed from the clock. Local intervals may still fluctuate.
+  if (mean < 60 / maxBpm - PERIOD_TOLERANCE || mean > 60 / minBpm + PERIOD_TOLERANCE) return;
   let error = 0;
   for (let i = 1; i < path.length; i++) error += Math.abs((path[i].time - path[i - 1].time) / mean - 1);
   const regularity = Math.max(0, 1 - 3 * error / intervals);
@@ -284,9 +352,12 @@ export function trackBeats(
   for (let i = 0; i < ends.length; i++) {
     const part = ends.length === 1 ? pulses : pulses.slice(ends[i - 1] ?? 0, ends[i]);
     if (part.length < 3) continue;
-    const candidate = ends.length === 1 ? pulse : dominantPeriod(part, minBpm, maxBpm);
+    const previous = sections[sections.length - 1]?.path;
+    const period = previous && outgoingPeriod(previous);
+    const prior = previous && part[0].time - previous[previous.length - 1].time > 3 * period ? {period} : undefined;
+    const candidate = ends.length === 1 ? pulse : dominantPeriod(part, minBpm, maxBpm, prior);
     if (!candidate) continue;
-    const section = trackSection(part, candidate);
+    const section = trackSection(part, candidate, minBpm, maxBpm);
     if (!section) continue;
     sections.push(section);
     duration += section.duration;
@@ -302,8 +373,6 @@ export function trackBeats(
   const confidence = Math.min(1, evidence / (span + 3 * deviation));
   const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / mean));
   const paths = sections.map(s => s.path);
-  const beats = paths.flatMap(path => path.map(p => p.time));
-  const downbeats = barStarts(paths, channels, rate, beatsPerBar);
-  const grid = new BeatGrid({bpm, beats, downbeats});
+  const grid = new BeatGrid({bpm, ...playbackMarkers(paths, channels, rate, beatsPerBar)});
   return {bpm, confidence, grid};
 }

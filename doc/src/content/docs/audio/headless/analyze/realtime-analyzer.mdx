@@ -140,8 +140,11 @@ can change as the rhythm becomes clearer. Both input paths weigh low-band
 attacks and compare groups of two, three and four notes. When several
 groupings are plausible the tracker can wait for six supported beats.
 It favours a consistent phase over following every note in an arpeggio.
-Equally accented subdivisions remain ambiguous. Tune the search limits when
-you know the tempo range.
+Recurring strong and weak attacks can identify a subdivision at startup
+or after the tracker has locked to a faster pulse. Equally accented
+subdivisions remain ambiguous. Tune the search limits when you know the
+tempo range. A sustained pulse outside the range can cause the tracker
+to regroup attacks or lose lock if no supported grouping fits.
 
 While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
 ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
@@ -161,7 +164,10 @@ the detector's period. Predictions never enter the history as observations.
 Confidence decays during missed beats. After three unsupported periods the
 status becomes `'lost'`. While listening or lost, BPM and confidence are zero
 and the grid, bar length, phase and prediction are absent. After a long rest,
-new evidence starts a fresh grid on the same time axis. Playback and scheduling
+new evidence starts a fresh grid on the same time axis. The live tracker
+does not backfill that silence. For a completed recording,
+[`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of
+a rest to estimate elapsed beats for playback. Playback and scheduling
 remain under the caller's control.
 
 | `TempoTracker` | Input and lifecycle |

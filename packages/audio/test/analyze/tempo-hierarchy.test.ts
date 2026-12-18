@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {detectTempo} from '../../src/analyze/api';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
 
@@ -39,6 +40,93 @@ function follow(pcm: Float32Array) {
 }
 
 describe('streaming pulse hierarchy', () => {
+  it.each([
+    [96, 16000, .45, 0], [110, 16000, .35, 1], [119, 44100, .45, 1],
+    [120, 48000, .45, 0], [121, 16000, .45, 0], [128, 48000, .45, 0], [135, 16000, .45, 1],
+  ])('agrees with the offline grid from the first lock at %i BPM and %i Hz', async (bpm, rate, weak, pickup) => {
+    const period = 60 / bpm;
+    const pcm = silence(20 * period, rate);
+    for (let i = 0; i < 40; i++) {
+      const start = Math.round((.025 + i * period / 2) * rate);
+      const amplitude = (i + pickup) % 2 ? weak : 1;
+      for (let j = 0; j < rate * .01; j++) {
+        pcm[start + j] = amplitude * Math.sin(2000 * Math.PI * j / rate) * Math.exp(-j / (.002 * rate));
+      }
+    }
+    const tracker = createTempoTracker({sampleRate: rate, historySize: 8});
+    let locks = 0;
+    for (let i = 0; i < pcm.length; i += 512) {
+      const state = tracker.push(pcm.subarray(i, i + 512));
+      if (!state.grid) continue;
+      if (!locks++) expect(state.seconds).toBeLessThan(7 * period);
+      expect(state.bpm).toBeCloseTo(bpm, 0);
+      const last = state.grid.beats.at(-1)!;
+      expect(last - state.grid.beats.at(-2)!).toBeCloseTo(period, 3);
+      // While an onset awaits confirmation the next forecast can be two
+      // periods from the last confirmed marker.
+      expect(state.nextBeat! - state.seconds).toBeCloseTo((1 - state.phase!) * period, 3);
+    }
+    expect(locks).toBeGreaterThan(0);
+    const {grid} = await detectTempo(pcm, rate);
+    expect(grid.bpm).toBeCloseTo(bpm, 0);
+    expect(grid.beats).toHaveLength(20);
+    grid.beats.forEach((time, i) => expect(time).toBeCloseTo(.025 + (i + pickup / 2) * period, 3));
+    expect(tracker.flush().grid!.beats).toEqual(grid.beats.slice(-8));
+  });
+
+  it.each([[250, 240], [128, 120]])('regroups a steady %i pulse above a %i BPM limit', async (input, maxBpm) => {
+    const pcm = clickTrain(input, 9, sampleRate);
+    const live = createTempoTracker({sampleRate, maxBpm}).push(pcm);
+    for (const state of [live, await detectTempo(pcm, sampleRate, {maxBpm})]) {
+      expect(state.bpm).toBeCloseTo(input / 2, 0);
+      const beats = state.grid!.beats;
+      expect(beats.at(-1)! - beats.at(-2)!).toBeCloseTo(60 / state.bpm, 3);
+    }
+  });
+
+  it('changes layers when steady fast attacks acquire and then lose alternating accents', () => {
+    const tracker = createTempoTracker({sampleRate, historySize: 8});
+    const fast = clickTrain(240, 6, sampleRate);
+    const alternating = fast.map((x, i) => Math.floor(i * 4 / sampleRate) % 2 ? x * .45 : x);
+    const first = tracker.push(fast);
+    expect(first.bpm).toBeCloseTo(240);
+    const slow = tracker.push(alternating);
+    expect(slow.bpm).toBeCloseTo(120);
+    expect(slow.grid!.beats).toEqual([8, 8.5, 9, 9.5, 10, 10.5, 11, 11.5]);
+    expect(tracker.push(fast).bpm).toBeCloseTo(240);
+    expect(first.grid!.beats.at(-1)).toBeCloseTo(5.75);
+  });
+
+  it('keeps the strong phase when a weak pickup is followed by a missing subdivision', () => {
+    const bpm = 116;
+    const period = 60 / bpm;
+    const data = silence(8, sampleRate);
+    const hit = clickTrain(bpm, .005, sampleRate);
+    for (let i = 0; i < 30; i++) {
+      if (i === 4) continue;
+      data.set(hit.map(x => i % 2 ? x : x * .35), Math.round((.025 + i * period / 2) * sampleRate));
+    }
+    const locks = follow(data);
+    expect(locks.length).toBeGreaterThan(0);
+    expect(Math.max(...locks.map(s => Math.abs(s.bpm - bpm)))).toBeLessThan(1);
+    expect(locks.at(-1)!.grid!.beats).toHaveLength(15);
+  });
+
+  it('reselects the beat layer when a running stream exceeds the search range', () => {
+    const tracker = createTempoTracker({sampleRate});
+    expect(tracker.push(clickTrain(240, 6, sampleRate)).bpm).toBeCloseTo(240);
+    const frame = tracker.push(clickTrain(250, 6, sampleRate));
+    expect(frame.bpm).toBeCloseTo(125);
+    expect(frame.grid!.beats.at(-1)! - frame.grid!.beats.at(-2)!).toBeCloseTo(.48, 3);
+  });
+
+  it('does not clamp an unsupported steady beat to the nearest search limit', async () => {
+    const pcm = clickTrain(112, 8, sampleRate);
+    const limits = {minBpm: 115, maxBpm: 125};
+    expect((await detectTempo(pcm, sampleRate, limits)).confidence).toBe(0);
+    expect(createTempoTracker({sampleRate, ...limits}).push(pcm).confidence).toBe(0);
+  });
+
   it.each([
     [120, 3, .30, 0],
     [96, 2, .20, 0],

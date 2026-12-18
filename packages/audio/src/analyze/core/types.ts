@@ -33,7 +33,7 @@ export interface TempoResult {
   bpm: number;
   /** 0..1 — how confident the estimate is. */
   confidence: number;
-  /** Detected beat grid (anchors the clip for sync / looping). */
+  /** Playback grid in clip seconds. Native analysis estimates elapsed beats across rests. */
   grid: BeatGrid;
 }
 

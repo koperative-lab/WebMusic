@@ -1,6 +1,6 @@
 import {invariant} from '../utils/invariants';
 
-const MAX_GENERATED_BEATS = 1_000_000;
+export const MAX_GENERATED_BEATS = 1_000_000;
 
 export interface BeatGridData {
   bpm: number;

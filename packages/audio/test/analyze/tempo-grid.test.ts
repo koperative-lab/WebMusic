@@ -15,6 +15,40 @@ function accented(pattern: number[], count: number, spacing = .5) {
 }
 
 describe('tempo analysis to playback', () => {
+  it.each([[4, 8], [3, 7], [5, 13]])('keeps elapsed beats and bar phase over rests in %i', async (meter, missed) => {
+    const count = 12 * meter;
+    const start = 5 * meter;
+    const pattern = Array.from({length: meter}, (_, i) => i ? .35 : 1);
+    const pcm = accented(pattern, count);
+    pcm.fill(0, start * rate / 2, (start + missed) * rate / 2);
+    const {grid, bpm, confidence} = await detectTempo(pcm, rate, {beatsPerBar: meter});
+    expect(bpm).toBeCloseTo(120);
+    expect(confidence).toBeGreaterThan(0);
+    expect(confidence).toBeLessThan(.9);
+    expect(grid.beats).toHaveLength(count);
+    grid.beats.forEach((time, i) => expect(time).toBeCloseTo(.035 + i / 2, 4));
+    expect(grid.downbeats).toEqual(grid.beats.filter((_, i) => i % meter === 0));
+    const copy = BeatGrid.fromJSON(grid.toJSON());
+    const clock = new StretchClock({currentTime: 0} as AudioContext, count / 2, copy);
+    clock.commit({time: 0, position: .035, rate: 90 / bpm, playing: true, loop: null});
+    for (const beat of [start, start + missed / 2, start + missed, count - 1]) {
+      const seconds = .035 + beat / 2;
+      expect(copy.secondsToBeat(seconds)).toBeCloseTo(beat, 4);
+      expect(clock.reader.positionAt(beat * 60 / 90)).toBeCloseTo(seconds, 4);
+      expect(clock.reader.timeAt(seconds)).toBeCloseTo(beat * 60 / 90, 4);
+    }
+    expect(clock.tempoClock!.positionAt(8 * meter * 60 / 90 + .001)).toMatchObject({bar: 8});
+  });
+
+  it('preserves the position after eight silent beats on the original sample clock', async () => {
+    const pcm = clickTrain(120, 20, 48000);
+    pcm.fill(0, 8 * 48000, 12 * 48000);
+    const {grid} = await detectTempo(pcm, 48000);
+    expect(grid.secondsToBeat(12)).toBeCloseTo(24, 3);
+    expect(grid.beatToSeconds(16)).toBeCloseTo(8, 3);
+    expect(grid.downbeats).toBeUndefined();
+  });
+
   it('distinguishes bar starts from secondary accents and passes exact markers to the stretch clock', async () => {
     const pcm = accented([.3, 1, .3, .6], 24);
     const {grid, bpm} = await detectTempo(pcm, rate, {engine: 'native'});

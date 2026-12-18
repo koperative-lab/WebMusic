@@ -109,7 +109,9 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 `detectTempo(channels, sampleRate)` from `@webmusic/audio/analyze` uses Kernel
 FFTs to estimate BPM, variable beat times and optional bar starts. On decoded
 clips, check for positive confidence before applying `clip.withBeatGrid(grid)`.
-A zero-confidence grid supplies fallback timing only. The
+A zero-confidence grid supplies fallback timing only. The native grid
+interpolates elapsed beats between tracked sections so a rest keeps its
+place during tempo sync. These markers carry no new onset evidence. The
 [tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
 covers search limits, grouping and offline execution.
 

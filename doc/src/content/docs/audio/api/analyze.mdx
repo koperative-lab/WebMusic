@@ -228,23 +228,36 @@ export async function withDetectedBeats(clip: AudioClip) {
 | `sampleRate` | reserved | The positional sample rate determines all times. |
 
 The native engine measures rising spectral energy independently in each
-channel with Kernel FFTs and Hann windows. It scores repeated onset intervals,
-then follows local changes in beat spacing using dynamic programming. A short
-gap can contain up to three interpolated beats. After a long rest or a
-sustained abrupt tempo change the detector can reacquire the local pulse.
-It combines supported intervals across sections to estimate the overall
-`bpm`, excluding the gaps between separately tracked sections.
+channel with Kernel FFTs and Hann windows. A rise confined to the lowest
+positive bin needs stronger evidence to distinguish a bass attack from a
+held tone. The detector compares repeated onset intervals and alternating
+accents, then follows local changes in spacing with dynamic programming.
+Quiet offbeats can support a slower pulse even when the first note is weak.
+Use the search limits to resolve ambiguous rhythmic groupings.
 
-Use `grid.beats` for individual timings in clip seconds. A long rest between
-sections has no inserted markers. `grid.secondsToBeat(seconds)` interpolates
-across it as one interval, so syncing every interval to a target tempo will
-compress that rest to one target beat.
+`grid.beats` gives playback positions in clip seconds. These include
+interpolated markers between observed attacks. The tracker can bridge up to
+three missed beats locally. After a longer rest it measures the next section
+independently, favouring the preceding tempo when candidates are close.
+Only supported intervals contribute to the overall `bpm`.
+
+Between tracked sections the grid estimates how many beats elapsed from
+the local spacing on either side. If the tempos differ substantially it
+uses the outgoing tempo. It rounds the interval count to the nearest whole
+number and spaces the markers evenly between the two recorded endpoints.
+For example, at 120 BPM, eight missing beats between 7.5 and 12 seconds
+occupy their full four seconds. With beat zero at time zero,
+`grid.secondsToBeat(12)` returns 24. The exact count during a free pause
+or an unobserved tempo change remains an estimate. No leading or trailing
+beats are added to a detected section without a second anchor.
 
 `grid.downbeats` contains estimated bar starts drawn from those exact beat
 times. The detector compares recurring accents and can also detect changes
 in the bass spectrum. The first beat may be a pickup. The property is
 absent when the bar phase is unclear or sections disagree on the grouping
-or phase. A fixed grouping cannot describe
+or phase after accounting for elapsed beats. Inferred markers carry a
+consistent bar pattern through a rest without adding accent evidence.
+A fixed grouping cannot describe
 changes of metre within a recording.
 
 `confidence` is a 0–1 pulse estimate based on periodic contrast, timing
