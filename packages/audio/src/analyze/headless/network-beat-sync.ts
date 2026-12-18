@@ -3,6 +3,7 @@ import {readPacket, validId, version, type BeatPayload} from './beat-protocol';
 import {createDeviceClockSync, type DeviceClockEstimate, type DeviceClockOptions} from './device-clock-sync';
 import {createBeatMembership} from './beat-membership';
 import {createBeatContinuity} from './beat-continuity';
+import {createRelayGroup, type BeatPath, type PathEvents} from './beat-relay-group';
 import {encodeBeatFrame} from './network-frame';
 import {createNetworkPlayout} from './network-playout';
 import type {MicrophoneTempoTrackerSnapshot} from './microphone-tempo';
@@ -11,10 +12,12 @@ import {validateTiming} from './tempo-timing';
 export type NetworkBeatState = 'idle' | 'connecting' | 'syncing' | 'ready' | 'reconnecting' | 'disposed';
 
 export type NetworkBeatOptions = DeviceClockOptions & {
-  endpoint: BeatConnectionTarget;
+  /** Use the same ordered list of independent relays on every device. */
+  endpoint: BeatConnectionTarget | readonly BeatConnectionTarget[];
   room: string;
   deviceId: string;
   onStateChange?: (state: NetworkBeatState) => void;
+  onRelayChange?: (index: number | undefined) => void;
   onError?: (error: Error) => void;
 } & (
   | {role: 'leader'}
@@ -31,6 +34,9 @@ export type NetworkBeatOptions = DeviceClockOptions & {
 );
 
 export interface NetworkBeatStats {
+  /** Zero-based preferred order. Undefined without an active path. */
+  readonly relayIndex?: number;
+  readonly relaySwitches: number;
   readonly leaderId?: string;
   /** The relay's current election term. Zero for fixed rooms. */
   readonly term: number;
@@ -68,10 +74,21 @@ function incarnation() {
   return globalThis.crypto?.randomUUID?.() ?? Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 }
 
-/** The leader broadcasts a probe, followers echo its number, and the leader
- * acknowledges each echo. The follower alone combines the four timestamps. */
 export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatSync {
-  const {context, room, deviceId, endpoint, onStateChange, onError} = options;
+  const {endpoint} = options;
+  if (typeof endpoint === 'string' || typeof endpoint === 'function') return createPath(options, endpoint);
+  if (!Array.isArray(endpoint) || !endpoint.length ||
+      new Set(endpoint.map(target => typeof target === 'string' ? new URL(target).href : target)).size !== endpoint.length) {
+    throw new TypeError('Expected a nonempty list of distinct beat relay targets.');
+  }
+  if (endpoint.length === 1) return createPath(options, endpoint[0]);
+  return createRelayGroup(options, [...endpoint], incarnation(), (target, events) => createPath(options, target, events));
+}
+
+/** A relay path owns its election and four-timestamp exchanges. Only the
+ * outermost link may produce playback updates or continue a lost pulse. */
+function createPath(options: NetworkBeatOptions, endpoint: BeatConnectionTarget, events?: PathEvents): BeatPath {
+  const {context, room, deviceId, onStateChange, onError} = options;
   const auto = options.role === 'auto' ? options : undefined;
   let leader = options.role === 'leader';
   let leaderId = options.role === 'follower' ? options.leaderId : leader ? deviceId : undefined;
@@ -100,7 +117,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
   let expiry: ReturnType<typeof setTimeout> | undefined;
   let echoes = false;
   const probes = new Map<string, Probe>();
-  const continuity = auto && createBeatContinuity(options, update, report);
+  const continuity = auto && !events ? createBeatContinuity(options, update, report) : undefined;
   const membership = auto && createBeatMembership(room, deviceId, priority,
     () => auto.canLead !== false && context.state === 'running',
     text => connection.send(text), () => connection.reconnect(), adopt);
@@ -111,9 +128,15 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
 
   function change(next: NetworkBeatState) {
     if (state === next || (disposed && next !== 'disposed')) return;
+    const wasReady = state === 'ready';
     state = next;
+    if (events) return events.change();
     try { onStateChange?.(next); }
     catch (error) { report(error); }
+    if (!disposed && state === next && wasReady !== (next === 'ready')) {
+      try { options.onRelayChange?.(wasReady ? undefined : 0); }
+      catch (error) { report(error); }
+    }
   }
 
   function update(frame: MicrophoneTempoTrackerSnapshot) {
@@ -130,6 +153,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
   }
 
   function clearFit() {
+    events?.reset();
     local?.dispose();
     local = undefined;
     playout?.dispose();
@@ -149,7 +173,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
   function pulse() {
     if (!open || disposed || !leaderId || context.state !== 'running') return;
     const now = context.currentTime;
-    if ((!leader || echoes) && now - lastExchange >= 3) {
+    if ((!leader || echoes || events) && now - lastExchange >= 3) {
       // No valid return even though the endpoint still looks open.
       connection.reconnect();
     } else if (leader) {
@@ -167,7 +191,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
     term = revision;
     continuity?.bridge();
     restart();
-    if (!disposed && changed && leaderId === id && term === revision) {
+    if (!events && !disposed && changed && leaderId === id && term === revision) {
       try { auto?.onLeaderChange?.(id, revision); }
       catch (error) { report(error); }
     }
@@ -193,7 +217,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
       local = createDeviceClockSync(context);
       local.connect(deviceId, options);
     }
-    change(leader && context.state === 'running' ? 'ready' : 'syncing');
+    change(!events && leader && context.state === 'running' ? 'ready' : 'syncing');
     pulse();
   }
 
@@ -205,9 +229,12 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
     if (context.state !== 'running' || !leaderId ||
         (membership ? packet.term !== term || !membership.valid() : packet.term !== undefined)) return;
     if (packet.from === deviceId) {
-      if (leader && packet.kind === 'ping' && packet.seq === ping && packet.epoch === epoch) {
+      if (leader && packet.kind === 'ping' && packet.seq === ping && packet.epoch === epoch &&
+          (!events || now - pingTime <= .25)) {
         echoes = true;
         lastExchange = now;
+        events?.confirmed();
+        change('ready');
       }
       return;
     }
@@ -232,7 +259,9 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
       const probe = probes.get(key);
       if (!probe || packet.to !== deviceId || packet.targetEpoch !== probe.nonce || now - probe.deviceReceived > .5) return;
       probes.delete(key);
-      const fresh = remote !== packet.epoch;
+      // A partial partition can leave membership and beat packets flowing
+      // after all clock evidence has expired, even on the same socket.
+      const fresh = remote !== packet.epoch || events?.expired();
       const next = fresh ? createNetworkPlayout(options) : playout!;
       if (!next.observe({...probe, referenceReceived: packet.time})) {
         if (fresh) next.dispose();
@@ -246,6 +275,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
         playout = next;
       }
       beat = Math.max(beat, packet.seq);
+      events?.confirmed();
       change((next.stats.estimate?.samples ?? 0) >= 2 ? 'ready' : 'syncing');
     } else if (packet.kind === 'beat' && state === 'ready' && packet.epoch === remote && packet.seq > beat) {
       const current = playout;
@@ -254,6 +284,7 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
       catch (error) { return report(error); }
       if (!frame || current !== playout || disposed) return;
       beat = packet.seq;
+      if (events) return events.receive(frame, current?.stats.lookaheadSeconds, packet.report);
       if (continuity) {
         try { continuity.accept(frame, current?.stats.lookaheadSeconds); }
         catch (error) { report(error); }
@@ -303,10 +334,11 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
   }
 
   return {
-    get isLeader() { return leader && state === 'ready' && (!membership || membership.valid()); },
+    get isLeader() { return !disposed && leader && state === 'ready' && (!membership || membership.valid()); },
     get state() { return state; },
     get stats() {
-      return Object.freeze({reconnects: Math.max(0, connections - 1), leaderId, term, holdover: !!continuity?.holding,
+      return Object.freeze({relayIndex: state === 'ready' ? 0 : undefined, relaySwitches: 0,
+        reconnects: Math.max(0, connections - 1), leaderId, term, holdover: !!continuity?.holding,
         lookaheadSeconds: options.lookaheadSeconds ?? .02, ...playout?.stats});
     },
     start() {
@@ -318,20 +350,23 @@ export function createNetworkBeatSync(options: NetworkBeatOptions): NetworkBeatS
       change('connecting');
       if (!disposed) connection.start();
     },
-    publish(frame) {
-      if (!leader || state !== 'ready' || context.state !== 'running') return false;
+    publish(frame, label) {
+      if (!leader || state !== 'ready' || context.state !== 'running' || events?.expired()) return false;
       const time = context.currentTime;
       // Coalesce dense attack reports but always deliver a lock change or withdrawal.
       const status = frame.timing ? frame.status : 'withdrawn';
       if (status === previousStatus && time - lastPublish < .05) return false;
-      const sent = send({kind: 'beat', seq: ++seq, time, frame: encodeBeatFrame(frame)});
+      const sent = send({kind: 'beat', seq: ++seq, time, frame: encodeBeatFrame(frame), report: label});
       if (sent) {
         lastPublish = time;
         previousStatus = status;
-        if (local && continuity) {
+        if (local) {
           try {
             const own = frame.timing ? local.project(deviceId, frame) : frame;
-            if (own && !disposed && leader) continuity.accept(own);
+            if (own && !disposed && leader) {
+              if (events) events.receive(own, undefined, label);
+              else continuity?.accept(own);
+            }
           } catch (error) { report(error); }
         }
       }

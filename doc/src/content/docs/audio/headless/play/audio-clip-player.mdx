@@ -159,6 +159,9 @@ already supplies projected updates. With
 [automatic leader election](/audio/headless/analyze/realtime-analyzer/#automatic-leader-election),
 keep the same `syncToBeat` callback during handovers. The link supplies local
 forecasts for up to four seconds while it acquires the next reference.
+With [redundant relays](/audio/headless/analyze/realtime-analyzer/#redundant-beat-relays)
+use a single link per player. The link selects one timing source across relay
+switches and reprojects deadlines on the current player clock.
 
 ```ts
 import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';

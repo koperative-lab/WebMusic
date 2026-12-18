@@ -12,10 +12,12 @@ interface Envelope {
 }
 
 type Address = {to: string; targetEpoch: string};
+/** One source report can travel through several independent relay epochs. */
+export interface BeatReport {stream: string; seq: number}
 export type BeatPayload = {seq: number; time: number} & (
   | {kind: 'ping'}
   | ({kind: 'pong' | 'ack'} & Address)
-  | {kind: 'beat'; frame: unknown}
+  | {kind: 'beat'; frame: unknown; report?: BeatReport}
 );
 export type BeatPacket = Envelope & BeatPayload;
 
@@ -38,6 +40,10 @@ function readEnvelope(text: unknown, room: string): BeatPacket | ElectionJoin | 
   }
   if (packet.v !== version || !Number.isFinite(packet.time) || packet.time < 0 || packet.time > 2 ** 32 ||
       (packet.term !== undefined && (!Number.isSafeInteger(packet.term) || packet.term <= 0))) return;
+  if (packet.kind === 'beat' && packet.report !== undefined) {
+    const report = packet.report;
+    if (!report || !validId(report.stream) || !Number.isSafeInteger(report.seq) || report.seq < 1) return;
+  }
   if (packet.kind === 'beat' || packet.kind === 'ping') return packet;
   if ((packet.kind === 'pong' || packet.kind === 'ack') && validId(packet.to) && validId(packet.targetEpoch)) return packet;
 }

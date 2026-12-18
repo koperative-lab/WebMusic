@@ -513,12 +513,13 @@ export function receiveBeats(endpoint: string, id: string, context: AudioContext
 | `onUpdate(frame)` | Required for followers and automatic devices, including the elected leader. Updates keep input time and project `timing` onto the receiver's clock. |
 | `canLead`, `priority` | Automatic mode only. Eligibility defaults to `true`. Higher signed integers from −32768 to 32767 win vacancies. The default is 0. |
 | `onLeaderChange(leaderId, term)` | Optional in automatic mode. Reports a changed leader ID or `undefined` on vacancy or disconnect. |
-| `endpoint` | `BeatConnectionTarget` accepts an absolute `ws://` or `wss://` URL without credentials or fragments, or a synchronous factory returning a fresh owned `BeatSocket` on each attempt. |
+| `endpoint` | One `BeatConnectionTarget` or a [priority list of relays](#redundant-beat-relays). Each target is an absolute `ws://` or `wss://` URL without credentials or fragments, or a synchronous factory returning a fresh owned `BeatSocket` on each attempt. |
+| `onRelayChange(index)` | Optional. Reports the selected zero-based index, or `undefined` when no path is ready. A change of relay can leave `state` and the leader ID unchanged. |
 | `context` | Borrowed audio clock. The caller starts it. Suspension or an output switch invalidates the fit. Closing it disposes the link. |
 | `playbackClock`, `outputLatencySeconds`, `lookaheadSeconds` | Local playback settings from [device clocks](#device-clock-synchronization). The minimum scheduling lead defaults to 20 ms. |
 | `onStateChange(state)`, `onError(error)` | Optional state and error notifications. Connection failures retry automatically. Invalid configuration throws at construction. |
 
-`NetworkBeatSync.start()` opens the connection once. `state` starts at `'idle'`.
+`NetworkBeatSync.start()` opens each configured connection once. `state` starts at `'idle'`.
 After `'connecting'`, a leader with a running clock becomes `'ready'`. A
 follower stays `'syncing'` until two fresh clock exchanges are accepted.
 `'ready'` describes clock availability. Check `frame.status` separately for
@@ -537,7 +538,7 @@ of future beat without shifting grid phase. If a deadline is too close, the
 receiver can advance up to two pulses within the three-interval prediction
 window. It omits unsafe deadlines. Persistent path asymmetry can bias the fit.
 
-Invalid, duplicate, reordered or expired frames are ignored. In a fixed room,
+Invalid, duplicate, reordered or expired frames are ignored. With one fixed relay,
 a second without a fresh frame or a disconnect withdraws timing with a
 `'lost'` update. All modes discard the clock fit on disconnect. After three
 seconds without accepted exchanges a follower reopens its connection. The
@@ -546,7 +547,7 @@ leader checks for missing probe echoes when supported by the relay. During
 out after five seconds. After reconnecting the follower waits for fresh
 measurements and ignores packets from the previous connection.
 `dispose()` permanently moves to `'disposed'`, cancels timers, detaches
-listeners and closes the owned socket. It leaves contexts, trackers and
+listeners and closes all owned sockets. It leaves contexts, trackers and
 players under caller control.
 
 #### Automatic leader election
@@ -604,9 +605,74 @@ each device through role changes. Stop the tracker separately when leaving.
   prediction window expires, the link sends `'lost'` and awaits fresh timing.
   Changing the local audio route or suspending the context clears predictions.
 
-Run one authoritative relay per room. A relay outage, a long partition or
-the absence of another live source can outlast local prediction. Reconnect
-all devices to the same relay to establish a new common reference.
+With a single relay, an outage can outlast local prediction. For redundancy
+configure independent relays and connect each device to all of them.
+
+#### Redundant beat relays
+
+Host the same room on two or more independent [relay servers](#hosting-a-beat-relay).
+Give every device the same ordered `endpoint` list, room policy and device
+identity across servers. Use a unique device ID per participant. Each server
+authenticates its own accepted sockets. The first target has highest priority.
+The link copies the list at construction. An empty list, duplicate normalized
+URLs or repeated factory references throw. One target keeps single-relay behavior.
+
+```ts
+import {createNetworkBeatSync, type BeatConnectionTarget,
+  type MicrophoneTempoTrackerSnapshot} from '@webmusic/audio/analyze/headless';
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export function joinRedundantRoom(primary: BeatConnectionTarget, standby: BeatConnectionTarget,
+                                  deviceId: string, context: AudioContext, player: AudioClipPlayer,
+                                  canLead = false) {
+  const link = createNetworkBeatSync({
+    endpoint: [primary, standby], room: 'rehearsal', role: 'auto', deviceId, context, canLead,
+    playbackClock: () => player.clock,
+    onRelayChange(index) { console.log('Active relay', index); },
+    onUpdate(frame) { player.syncToBeat(frame); },
+    onError(error) { console.warn(error); },
+  });
+  link.start();
+  return {
+    onLocalInput(frame: MicrophoneTempoTrackerSnapshot) { link.publish(frame); },
+    stats() { return link.stats; },
+    dispose() { link.dispose(); },
+  };
+}
+```
+
+Set `canLead` to `true` on candidates and pass each local tracker's reports to
+`onLocalInput` even while `link.isLeader` is false. A candidate may lead a
+standby room while following another device on the selected relay. One call to
+`publish` sends the same numbered report to every room it leads and returns
+true if any send succeeds. Only the selected path supplies playback updates.
+The receiver drops overlapping copies on a switch. Only local predictions
+can repeat an earlier observation while waiting for fresh input.
+
+- **Selection.** Each path keeps its own membership, probe exchanges, clock
+  fit, latency, jitter and retry timer. Fixed leaders also require probe
+  echoes in this mode. A socket close can select a ready standby immediately.
+  Clock evidence expires after 1.5 seconds. If probes still arrive while
+  reports stop, a path carrying reports can take over after one second
+  or one beat plus 250 ms, whichever is longer.
+- **Recovery.** A follower requires two fresh exchanges after a clock outage,
+  even on an open socket. A healthy standby yields to a preferred path once
+  clock readiness and, during capture, incoming reports have been stable
+  for 1.5 seconds. Both fixed followers and automatic devices share one
+  four-second local prediction window across all paths. The next safe
+  reference blends in over four beats. Standbys never replay queued beats.
+- **Partition.** Each relay elects independently in automatic mode. Separated
+  groups can temporarily follow different leaders. Their terms are local to
+  each relay. Devices converge by ordered preference once the same paths
+  are healthy again. There is no global consensus during a split. A fixed
+  leader needs access to a common relay with its followers.
+
+`stats.relayIndex` is `undefined` until a path is ready. `stats.relaySwitches`
+counts changes between distinct selected indices, excluding the first choice
+and reconnection to the same index. `stats.reconnects` sums reconnections
+across all paths. Clock estimates, `leaderId`, `term` and `isLeader` describe
+the selected path. `onError` may report a failed standby while the link is
+still `'ready'`. A single ready endpoint has index 0 and zero switches.
 
 #### Hosting a beat relay
 

@@ -145,6 +145,12 @@ configure one relay with `election: true` and all devices with `role: 'auto'`.
 Keep each candidate's local tracker running and set `canLead: false` for
 listeners. During a change of reference the local transport can continue
 predicting beats for up to four seconds while the new clocks synchronize.
+For [relay redundancy](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#redundant-beat-relays),
+pass the same ordered `endpoint: [primary, standby]` list to each device.
+Each path measures clock offset and jitter independently. A ready standby
+can take over while the primary reconnects. After a partition the preferred
+relay resumes once its clock and report stream are stable. Call `publish`
+for every local report, including while the device leads only a standby room.
 
 ## Native pitch detection
 
