@@ -22,6 +22,7 @@ export function workletDefines() {
       write: false,
     }).outputFiles[0].text);
     sources = {
+      __WM_STRETCH_WORKER__: bundle("import {installStretchWorker} from './src/play/core/stretch-plan'; installStretchWorker();"),
       __WM_STRETCH_WORKLET__: bundle("import {registerStretchWorklet} from './src/play/core/stretch-worklet'; registerStretchWorklet();"),
       __WM_TEMPO_WORKLET__: bundle("import {registerTempoWorklet} from './src/analyze/core/tempo-worklet'; registerTempoWorklet();"),
     };

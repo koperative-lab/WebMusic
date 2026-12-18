@@ -533,6 +533,7 @@ describe('decoded worklet playback', () => {
     load.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
     const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch'});
     const playing = player.play();
+    await vi.waitFor(() => expect(load).toHaveBeenCalledOnce());
     player.dispose();
     finish();
     await playing;

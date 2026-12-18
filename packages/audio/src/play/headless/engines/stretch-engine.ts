@@ -1,24 +1,12 @@
-import {prepareProcessor, processorName, ProcessorUnavailableError} from '@webmusic/kernel/processor';
 import type {AudioClip} from '../../../core';
-import {formantRatio, validatePreservesFormants} from '../../core/formants';
-import {pitchRatio} from '../../core/pitch-resample';
+import {formantRatio, pitchRatio, validatePreservesFormants} from '../../core/stretch-config';
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
-import {stretchSource} from '../../core/stretch-source';
-import {stretchDefinition, type StretchControl} from '../../core/stretch-worklet';
+import type {StretchControl} from '../../core/stretch-worklet';
 import {normalizeLoopOption, type PlaybackEngine, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
-
-declare const __WM_STRETCH_WORKLET__: string;
 
 export const STRETCH_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
   engine: 'stretch', sharedSessionClock: false, futureStart: true, nativeLoop: false,
 });
-
-async function register(context: BaseAudioContext) {
-  if (!context.audioWorklet?.addModule || typeof AudioWorkletNode === 'undefined') throw new ProcessorUnavailableError();
-  const url = URL.createObjectURL(new Blob([__WM_STRETCH_WORKLET__], {type: 'text/javascript'}));
-  try { await context.audioWorklet.addModule(url); }
-  finally { URL.revokeObjectURL(url); }
-}
 
 function loopFor(loop: BufferEngineOptions['loop'], duration: number): StretchLoop {
   const normalized = normalizeLoopOption(loop ?? false, duration);
@@ -106,18 +94,29 @@ export class StretchEngine implements PlaybackEngine {
     if (this.disposed || this.node) return Promise.resolve();
     // Registration is shared with other players. Disposal releases only this
     // caller's wait, even if the browser never settles addModule on close.
-    const cancelled = new Promise<void>(resolve => { this.cancelPrepare = resolve; });
-    return this.preparing = Promise.race([this.install(), cancelled]).finally(() => {
+    const controller = new AbortController();
+    const cancelled = new Promise<void>(resolve => {
+      this.cancelPrepare = () => { controller.abort(); resolve(); };
+    });
+    return this.preparing = Promise.race([this.install(controller.signal), cancelled]).finally(() => {
       this.cancelPrepare = this.preparing = undefined;
     });
   }
 
-  private async install() {
-    await prepareProcessor(this.context, stretchDefinition, {register});
-    if (this.disposed) return;
+  private checkContext() {
     if (this.context.state === 'closed') throw new Error('AudioContext is closed');
-    const source = stretchSource(this.clip);
-    const node = new AudioWorkletNode(this.context, processorName(stretchDefinition), {
+  }
+
+  private async install(signal: AbortSignal) {
+    const preparation = await import('./stretch-preparation');
+    if (signal.aborted) return;
+    await preparation.prepareStretchProcessor(this.context);
+    if (signal.aborted) return;
+    this.checkContext();
+    const source = await preparation.prepareStretchSource(this.clip, signal);
+    if (signal.aborted || !source) return;
+    this.checkContext();
+    const node = new AudioWorkletNode(this.context, preparation.stretchProcessorName, {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [source.samples.length],
     });
     this.node = node;

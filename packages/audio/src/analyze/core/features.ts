@@ -12,10 +12,10 @@ const vectors = [
 ] as const;
 
 /** Identifiers supported by the single-channel frame extractor. */
-export const AUDIO_FEATURE_NAMES = Object.freeze([
+export const AUDIO_FEATURE_NAMES = /* @__PURE__ */ (() => Object.freeze([
   'rms', 'energy', 'zcr', ...spectralShape, 'spectralFlux',
   'loudness', 'perceptualSpread', 'perceptualSharpness', ...vectors,
-] as const);
+] as const))();
 export type AudioFeatureName = typeof AUDIO_FEATURE_NAMES[number];
 
 /** Default feature set: a compact timbral fingerprint. */

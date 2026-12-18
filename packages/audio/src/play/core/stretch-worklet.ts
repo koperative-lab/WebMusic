@@ -1,10 +1,9 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, type BeatGridData} from '../../core/time/BeatGrid';
-import {FormantFilter, formantRatio} from './formants';
-import {pitchRatio, PitchSampler} from './pitch-resample';
+import {FormantFilter} from './formants';
+import {PitchSampler} from './pitch-resample';
 import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
-
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '6'};
+import {formantRatio, pitchRatio, stretchDefinition} from './stretch-config';
 
 export interface StretchSource {
   sampleRate: number;

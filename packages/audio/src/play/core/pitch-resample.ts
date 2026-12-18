@@ -1,13 +1,5 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 
-/** Pitch is measured in equal-tempered semitones, independent of transport rate. */
-export function pitchRatio(semitones: number): number {
-  if (!Number.isFinite(semitones) || Math.abs(semitones) > 24) {
-    throw new RangeError('Pitch must be finite and within -24 to 24 semitones.');
-  }
-  return 2 ** (semitones / 12);
-}
-
 // One side of a symmetric, Hann-windowed sinc. A table avoids trigonometry
 // when a sliding pitch changes the spacing of the filter taps every frame.
 const resolution = 512;

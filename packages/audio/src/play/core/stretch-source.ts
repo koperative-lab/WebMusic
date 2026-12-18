@@ -1,41 +1,23 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import type {AudioClip} from '../../core';
-import {predictionLag} from './hybrid-stretch';
-import {stretchAttacks} from './stretch-attacks';
+import {stretchPlan, type StretchPlan} from './stretch-plan';
 import type {StretchSource} from './stretch-worklet';
 
-// Only preparation scans the input. The worklet receives one owned PCM copy
-// and packed residuals, disjoint in source time. No buffers retained by
-// the clip are transferred. The output rate does not enter this analysis.
-export function stretchSource(clip: AudioClip): StretchSource {
-  const samples = clip.channels();
+// The worklet owns all its buffers. Only the first consumer can take the
+// returned Worker PCM. Later consumers apply the same plan to a fresh copy.
+export function stretchSource(clip: AudioClip, samples = clip.channels(), plan?: StretchPlan): StretchSource {
   if (!samples) throw new TypeError('Stretch playback requires decoded PCM.');
   const {sampleRate} = clip;
-  const width = Math.max(8, Math.min(4096, Math.round(sampleRate * .02)));
-  const grains = stretchAttacks(samples, sampleRate, width);
-  const hits = new Uint32Array(grains.length);
-  let quietFrames: Uint32Array | undefined;
-  const attacks = samples.map(() => new Float32Array(width * grains.length));
+  const {hits, width, masks, lags, quietFrames} = plan ?? stretchPlan(samples, sampleRate);
+  const attacks = samples.map(() => new Float32Array(width * hits.length));
   const fall = hannWindow(width);
   const half = Math.floor(width / 2);
-  for (let i = 0; i < grains.length; i++) {
-    const {frame, channels} = grains[i];
-    hits[i] = frame;
-    const clean = i ? hits[i - 1] + width : 0;
-    const lag = predictionLag(channels.map(c => samples[c]), frame, width, clean);
+  for (let i = 0; i < hits.length; i++) {
+    const frame = hits[i], lag = lags[i];
     const count = Math.min(width, clip.length - frame);
-    for (const c of channels) {
+    for (let c = 0; c < samples.length; c++) {
+      if (!(masks[i] & (1 << c))) continue;
       const data = samples[c];
-      // Measure digital rests on the original signal. Stop at the previous
-      // grain so each frame is visited at most once and a removed attack
-      // cannot be mistaken for silence. Allow only numerical residue at
-      // zero crossings (below -240 dBFS), not quiet backing voices.
-      let first = frame;
-      while (first > clean && Math.abs(data[first - 1]) < 1e-12) first--;
-      if (!lag && frame - first >= width / 10) {
-        quietFrames ??= new Uint32Array(grains.length * samples.length);
-        quietFrames[i * samples.length + c] = frame - first;
-      }
       for (let j = 0; j < count; j++) {
         const prediction = lag ? data[frame + j - lag] : 0;
         const residual = (data[frame + j] - prediction) * (j < half ? 1 : fall[j]);
@@ -44,5 +26,5 @@ export function stretchSource(clip: AudioClip): StretchSource {
       }
     }
   }
-  return {sampleRate, samples, hits, attacks, quietFrames, width, grid: clip.beatGrid?.toJSON()};
+  return {sampleRate, samples, hits: hits.slice(), attacks, quietFrames: quietFrames?.slice(), width, grid: clip.beatGrid?.toJSON()};
 }

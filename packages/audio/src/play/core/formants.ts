@@ -1,17 +1,5 @@
 import {createFFT, hannWindow, type FFT} from '@webmusic/kernel/processor-worklet';
 
-export function formantRatio(semitones: number): number {
-  if (!Number.isFinite(semitones) || Math.abs(semitones) > 12) {
-    throw new RangeError('Formant offset must be finite and within -12 to 12 semitones.');
-  }
-  return 2 ** (semitones / 12);
-}
-
-export function validatePreservesFormants(value: boolean): boolean {
-  if (typeof value !== 'boolean') throw new TypeError('preservesFormants must be a boolean.');
-  return value;
-}
-
 function fftSize(samples: number) {
   return 2 ** Math.min(12, Math.max(8, Math.round(Math.log2(samples))));
 }

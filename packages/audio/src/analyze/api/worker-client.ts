@@ -366,8 +366,9 @@ class InProcessClient implements AnalysisWorkerClient {
       throw new Error(
         `Clip "${clip.id}" was never analyzed; call analyze() first`,
       );
-    // Apply edits in-process to derive the edited clip.
-    const { createClipEditSession } = await import("../../core");
+    // Import just the editor. Importing the Core namespace here also pulls
+    // the clip model into bundles that consume only numeric DSP helpers.
+    const { createClipEditSession } = await import("../../core/model/ClipEditSession");
     const editSession = createClipEditSession(entry.clip);
     for (const edit of edits) applyEditDescriptor(editSession, edit);
     const edited = editSession.apply();

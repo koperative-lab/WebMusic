@@ -202,7 +202,7 @@ Everything heavy is an optional peer, reached only when you use the feature:
 WASM decoders (`mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/*`),
 metadata (`music-metadata`, `mediabunny`), and analysis engines
 (`essentia.js`, `@tensorflow/tfjs`, `@spotify/basic-pitch`, `aubiojs`,
-`pitchfinder`, `webfft`, `@magenta/music`). Install
+`pitchfinder`, `@magenta/music`). Install
 none of them and WAV decoding, playback, views and the pure-JS analyzers
 still work.
 
@@ -217,6 +217,13 @@ workers with a statically analyzable `new URL(...)`. Confirm that the consumer's
 bundler emits the worker asset at the expected URL. Pass your own `Worker` or a
 factory to control spawning; classic `<script>` consumers get the worker URL
 from the `/auto` entry automatically.
+
+For decoded [stretch playback](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching),
+`preload()` or the first `play()` loads the processor and analysis code in
+split builds. At 96,000 samples across channels, attack analysis starts
+using a private Blob Worker when available. Reusing one immutable `AudioClip`
+shares the scan and its compact markers across players. Each processor owns
+a separate PCM copy. Disposing the last waiter cancels unfinished analysis.
 
 ## Architecture
 

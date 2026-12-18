@@ -120,7 +120,7 @@ describe('stretch transport recovery', () => {
     player.on('error', errors);
     try {
       const promise = player.play();
-      await vi.advanceTimersByTimeAsync(0);
+      await vi.waitFor(() => expect(nodes).toHaveLength(1));
       const oldMessage = nodes[0].port.onmessage!;
       close();
       oldMessage({data: 'ready'});
@@ -139,6 +139,7 @@ describe('stretch transport recovery', () => {
     const player = new AudioClipPlayer(clip, options);
     try {
       const warming = player.preload();
+      await vi.waitFor(() => expect(context.audioWorklet.addModule).toHaveBeenCalledOnce());
       close();
       const rejected = vi.fn();
       void warming.catch(rejected);

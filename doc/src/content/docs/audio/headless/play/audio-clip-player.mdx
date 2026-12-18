@@ -150,12 +150,29 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   The processor reads ahead in decoded samples. It adds no scheduling offset.
   Insert effects and external device delays beyond browser reporting are excluded.
 - Use a secure context with AudioWorklet and permission to load a Blob module.
-  `preload()` registers once per context. Each player scans a private PCM copy
-  for attacks on the host thread and transfers that copy and attack data to
-  its processor. Budget this time and memory before playback. Empty,
-  streaming-only or over-32-channel sources and unavailable processors fail
-  preparation. A late start runs as soon as ready. Dispose the player to
-  release its node and port. A borrowed context stays open.
+  Call `preload()` to prepare silently before scheduling. The first stretch
+  preload or play loads the processor and analysis code on demand in split
+  module builds. Single-file bundles include that code up front.
+  Registration runs once per context. Empty, streaming-only or over-32-channel
+  sources and unavailable processors fail preparation. A late start runs
+  as soon as ready.
+- At 96,000 samples across channels (one second of stereo at 48 kHz) or
+  more, a dedicated Blob Worker scans attacks, prediction lags and digital
+  rests. Allow Blob workers in the page's worker policy to use this path.
+  Smaller inputs and environments without Worker support or permission
+  to load the script use the same scan on the main thread. A module runs
+  at most two scans concurrently. Queueing happens before the PCM copy.
+  A Worker computation error or a 120-second timeout rejects preparation.
+  Retry with `preload()` or `play()`.
+- Reuse the same immutable `AudioClip` instance across players to share
+  a pending scan and its result. The in-memory cache holds only sparse
+  markers for the lifetime of the clip. A new clip gets a separate scan,
+  even with the same ID. Each player still needs its own PCM copy and
+  attack buffers. The host separates the marked attacks and transfers
+  those buffers to the processor.
+- Dispose a player to release its node and port. Disposing the last
+  waiting player also cancels a queued scan or terminates its Worker.
+  A borrowed context stays open.
 - A running processor failure pauses the clock, stops cursor polling, releases
   the failed node and emits `error`. Call `play()` to retry from the retained
   position on a fresh node. Closing the audio context releases the playback

@@ -1,5 +1,6 @@
-import {pitchRatio, resamplePitch} from '../core/pitch-resample';
-import {FormantFilter, formantRatio, validatePreservesFormants} from '../core/formants';
+import {resamplePitch} from '../core/pitch-resample';
+import {formantRatio, pitchRatio, validatePreservesFormants} from '../core/stretch-config';
+import {FormantFilter} from '../core/formants';
 import {timeStretch, type TimeStretchOptions} from './time-stretch';
 
 export interface PitchShiftOptions extends Omit<TimeStretchOptions, 'rate' | 'algorithm'> {

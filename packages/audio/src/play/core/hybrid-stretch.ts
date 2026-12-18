@@ -1,17 +1,7 @@
 import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {renderPhaseVocoder} from './phase-vocoder';
 import {stretchAttacks} from './stretch-attacks';
-import {align, similarity} from './waveform-match';
-
-// Match the waveform immediately before the attack against a clean earlier
-// interval. If periodic, continue that sound underneath the hit. Only the
-// difference travels with the attack, leaving e.g. a held bass note intact.
-export function predictionLag(input: readonly Float32Array[], start: number, width: number, cleanFrom: number) {
-  const reference = start - width;
-  if (reference - 3 * width < cleanFrom) return 0;
-  const match = align(input, reference, reference - 2 * width, width);
-  return similarity(input, reference, match, width, 1) >= .9 ? reference - match : 0;
-}
+import {predictionLag} from './waveform-match';
 
 // A long synthesis window can smear a ringing tail backwards into a rest.
 // Only gate digital silence shared by every channel. Never gate a quiet bed.
