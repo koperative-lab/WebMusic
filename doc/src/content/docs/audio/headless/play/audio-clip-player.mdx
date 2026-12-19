@@ -156,7 +156,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   early. The processor protects digital rests and very low noise floors,
   playing back the background at the transport position. The noise must
   fall below both −80 dBFS and roughly 66 dB below the attack peak.
-  A predictable sustained part continues underneath the attack.
+  A predictable sustained part continues underneath the attack. If the
+  preceding sound has no clear period, preparation can use up to 20 ms of
+  that sound in reverse to keep a gap from opening before the attack.
+  This requires a full preceding window clear of other detected attacks
+  and skips channels with a detected rest.
   Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported

@@ -15,11 +15,16 @@ export function stretchSource(clip: AudioClip, samples = clip.channels(), plan?:
   for (let i = 0; i < hits.length; i++) {
     const frame = hits[i], lag = lags[i];
     const count = Math.min(width, clip.length - frame);
+    const clean = i ? hits[i - 1] + width : 0;
     for (let c = 0; c < samples.length; c++) {
       if (!(masks[i] & (1 << c))) continue;
       const data = samples[c];
+      // At slow speeds both overlap reads can cross the attack before its
+      // residual is due. When a chord has no reliable period, reflect its
+      // preceding tail under the attack. Never reflect a rest or another hit.
+      const reflect = !lag && frame - clean >= width && !quietFrames?.[i * samples.length + c];
       for (let j = 0; j < count; j++) {
-        const prediction = lag ? data[frame + j - lag] : 0;
+        const prediction = lag ? data[frame + j - lag] : reflect ? data[frame - 1 - j] : 0;
         const residual = (data[frame + j] - prediction) * (j < half ? 1 : fall[j]);
         attacks[c][i * width + j] = residual;
         data[frame + j] -= residual;
