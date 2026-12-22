@@ -552,6 +552,44 @@ describe('time for interaction on a page (DEC-143)', () => {
     expect(page.interactions![0]!.do).toEqual([{session: 'play', at: 'bar'}, {session: 'stop'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]);
   });
 
+  it('delivers a timed message in the lookahead and waits for the bar line to pause', async () => {
+    const context = new FakeAudioContext() as unknown as BaseAudioContext & {currentTime: number};
+    const clock = messageClockFor(context);
+    const project = app({id: 'page', type: 'box', version: 2, children: []});
+    const timed = parseModuleProject({...project, modules: [...project.modules,
+      {id: 'count', contextId: 'root', plugin: {id: 'webmusic.counter', version: '1.0.0'}, config: {}},
+    ]});
+    const {handle} = await mount(timed, {component: {audio: new ModuleAudioEnvironment({context})}});
+    const {runtime} = handle.component;
+    const session = runtime.session!;
+    const outlet = runtime.getModule('count')!.ports!().find(port => port.id === 'count') as MessageOutputPort;
+    const received: Message[] = [];
+    const off = outlet.subscribe(value => received.push(value));
+    handle.act({session: 'play', at: 'bar'});
+    await settled();
+    expect(session.snapshot.paused).toBe(false);
+    context.currentTime = .15;
+    handle.act({send: {module: 'count', port: 'trigger', text: 'bang'}, at: 'bar'});
+    handle.act({session: 'pause', at: 'bar'});
+    // Start-up can place the first downbeat ahead of the play request.
+    const bar = context.currentTime + (2 - session.position);
+    context.currentTime = bar - 1.5 * clock.lookahead;
+    clock.tick();
+    expect(received).toHaveLength(0);
+    context.currentTime = bar - .5 * clock.lookahead;
+    clock.tick();
+    await settled();
+    expect(received).toHaveLength(1);
+    expect(received[0]!.time).toBeCloseTo(bar, 6);
+    expect(session.snapshot.paused).toBe(false);
+    context.currentTime = bar + .000001;
+    clock.tick();
+    await settled();
+    expect(session.snapshot.paused).toBe(true);
+    expect(session.position).toBeCloseTo(2, 4);
+    off();
+  });
+
   it('lets go of an action landed on the grid once it has run: taking the app away calls off only what still waits', async () => {
     const context = new FakeAudioContext() as unknown as BaseAudioContext & {currentTime: number};
     const clock = messageClockFor(context);

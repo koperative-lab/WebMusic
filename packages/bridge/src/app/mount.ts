@@ -557,12 +557,16 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   /** What was scheduled and has not run yet: each leaves as it runs, so the page holds only what it would still have to call off. */
   const waiting = new Set<() => void>();
   releases.push(() => { for (const cancel of [...waiting]) cancel(); waiting.clear(); });
-  /** Do `work` when the audio clock reaches `time`, or now without one. */
-  const when = (time: number | undefined, work: () => void) => {
+  // The message clock delivers a lookahead before the timestamp. A port
+  // gets that timestamp and can schedule sound. Pause, stop and toggle
+  // take effect on delivery, so keep them queued until the grid line.
+  const when = (time: number | undefined, kind: 'send' | 'session', work: () => void) => {
     const context = audioContext();
     if (time === undefined || !context) { work(); return; }
     const scheduled: {cancel?: () => void; ran: boolean} = {ran: false};
-    scheduled.cancel = messageClockFor(context).schedule(time, () => {
+    const clock = messageClockFor(context);
+    const due = kind === 'session' ? time + clock.lookahead : time;
+    scheduled.cancel = clock.schedule(due, () => {
       scheduled.ran = true;
       if (scheduled.cancel) waiting.delete(scheduled.cancel);
       if (!destroyed) { try { work(); } catch (error) { report(error); } }
@@ -577,7 +581,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
         const parsed = parseMessage(action.send.text);
         // What a gesture sends carries the gesture's time; one landed on the grid, the grid line's.
         const at = landing(action.at, time);
-        if (at !== undefined) when(at - 0.05, () => port.receive!({...parsed, time: at}));
+        if (at !== undefined) when(at, 'send', () => port.receive!({...parsed, time: at}));
         else port.receive(time !== undefined ? {...parsed, time} : parsed);
       } else if ('set' in action) {
         const handle = param(action.set.module, action.set.param);
@@ -591,7 +595,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
           const {min, max} = handle.descriptor.displayRange ?? handle.descriptor.range;
           handle.setBaseValue(handle.snapshot.baseValue > min ? min : max);
         }
-      } else if ('session' in action) when(landing(action.at, time), () => sessionCommand(action.session));
+      } else if ('session' in action) when(landing(action.at, time), 'session', () => sessionCommand(action.session));
       else if ('scene' in action) setScene(action.scene);
       else if ('document' in action) void Promise.resolve(options.document?.(action.document, outer)).catch(report);
     } catch (error) { report(error); }
