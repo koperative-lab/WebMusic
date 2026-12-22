@@ -63,6 +63,100 @@ beforeAll(() => { defineAudioPlayerElement(); defineAudioMixerElement(); defineA
 afterEach(() => { document.body.replaceChildren(); loads.length = 0; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('modular Audio composition', () => {
+  it('routes a decoded mix assigned after mount through a single master, including a replacement', async () => {
+    const context = new GraphContext();
+    const desk = mixer();
+    desk.audioContext = context.audio;
+    document.body.append(desk);
+    const play = () => desk.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click();
+    desk.members = [{id: 'left', clip: clip()}, {id: 'right', clip: clip(), volume: .6}];
+    play();
+    await vi.waitFor(() => expect(desk.mixer!.playing).toBe(true));
+    const master = desk.mixer!.outputPort.node as unknown as GraphNode;
+    expect(paths(master, context.destination)).toBe(1);
+    for (const id of ['left', 'right']) {
+      const source = desk.mixer!.channelOutput(id)!.node as unknown as GraphNode;
+      expect(paths(source, context.destination)).toBe(1);
+    }
+    desk.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Stop"]')!.click();
+    await vi.waitFor(() => expect(desk.mixer!.playing).toBe(false));
+    const bus = context.createGain();
+    desk.destination = bus as unknown as AudioNode;
+    desk.members = [{id: 'new', clip: clip()}];
+    play();
+    await vi.waitFor(() => expect(desk.mixer!.playing).toBe(true));
+    const next = desk.mixer!.outputPort.node as unknown as GraphNode;
+    expect(paths(master, context.destination)).toBe(0);
+    expect(paths(next, bus)).toBe(1);
+    expect(paths(next, context.destination)).toBe(0);
+    desk.remove();
+    expect(paths(next, bus)).toBe(0);
+    expect(context.close).not.toHaveBeenCalled();
+  });
+
+  it('joins the parent Session when the first declared member is added on a mounted desk', async () => {
+    const context = new GraphContext();
+    const session = new SessionTransport(() => context.currentTime);
+    const scope = new ModuleContext({id: 'outer', audio: new ModuleAudioEnvironment({context: context.audio}), session});
+    const host = document.createElement('section');
+    const release = provideModuleContext(host, () => scope);
+    const desk = mixer();
+    host.append(desk);
+    document.body.append(host);
+    desk.add({id: 'first', clip: clip()});
+    await session.play();
+    expect(desk.mixer!.playing).toBe(true);
+    const source = desk.mixer!.channelOutput('first')!.node as unknown as GraphNode;
+    expect(paths(source, context.destination)).toBe(1);
+    await session.stop();
+    desk.remove('first');
+    expect(paths(source, context.destination)).toBe(0);
+    desk.add({id: 'again', clip: clip()});
+    await session.play();
+    expect(desk.mixer!.playing).toBe(true);
+    host.remove();
+    release();
+    session.dispose();
+  });
+
+  it('uses a context supplied after mount for the whole declared mix', async () => {
+    const context = new GraphContext();
+    const desk = mixer();
+    document.body.append(desk);
+    desk.audioContext = context.audio;
+    desk.members = [{id: 'part', clip: clip()}];
+    await desk.sessionTransport!.play();
+    const master = desk.mixer!.outputPort.node as unknown as GraphNode;
+    expect(paths(master, context.destination)).toBe(1);
+    desk.remove();
+    expect(paths(master, context.destination)).toBe(0);
+    expect(context.close).not.toHaveBeenCalled();
+  });
+
+  it('lets a standalone desk control a borrowed mixer without adopting its transport', async () => {
+    const context = new GraphContext();
+    const borrowed = new AudioMixer({audioContext: context.audio});
+    borrowed.add({id: 'part', clip: clip()});
+    const desk = mixer();
+    desk.mixer = borrowed;
+    document.body.append(desk);
+    const press = (name: string) => desk.shadowRoot!.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!.click();
+    press('Play');
+    await vi.waitFor(() => expect(borrowed.playing).toBe(true));
+    press('Pause');
+    await vi.waitFor(() => expect(borrowed.playing).toBe(false));
+    desk.seek(.5);
+    expect(borrowed.seconds).toBeCloseTo(.5);
+    press('Stop');
+    expect(borrowed.seconds).toBe(0);
+    press('Play');
+    await vi.waitFor(() => expect(borrowed.playing).toBe(true));
+    desk.remove();
+    expect(borrowed.playing).toBe(true);
+    borrowed.dispose();
+    expect(context.close).not.toHaveBeenCalled();
+  });
+
   it('loads late-upgraded legacy src markup once and owns its single context', async () => {
     const contexts: GraphContext[] = [];
     vi.stubGlobal('AudioContext', class extends GraphContext {

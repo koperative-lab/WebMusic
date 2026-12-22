@@ -214,6 +214,12 @@ export class AudioMixerElement extends WebMusicElement {
   set audioContext(context: AudioContext | undefined) {
     if (context === this.contextRef) return;
     this.contextRef = context;
+    // The root Session and every channel must borrow the same environment,
+    // even when the host supplies its context after connecting the desk.
+    if (this.isConnected && this.ownsMixer && this.moduleEnvironment) {
+      this.remount();
+      return;
+    }
     this.rebuildOwnedMixer();
   }
   get audioContext(): AudioContext | undefined {
@@ -240,12 +246,18 @@ export class AudioMixerElement extends WebMusicElement {
 
   // --- engine passthroughs ---
 
+  // Multiple desks may present the same borrowed mixer. Its transport is
+  // not a participant of an otherwise empty local Session.
+  private get directTransport(): boolean {
+    return !this.ownsMixer && !!this.ownedSession && !this.ownedSession.participantCount;
+  }
+
   /** Seek every member to the same position; the mixer re-aligns them. */
   seek(seconds: number): void {
     // A paused declared mix shows the new position at once; the Session
     // commit applies it to every participant.
     if (this.mixParticipant?.active && this._mixer && !this._mixer.playing) this._mixer.seek(seconds);
-    if (this.modular && this.moduleContext?.session) void this.moduleContext.session.seek(seconds).catch((error: unknown) => this.onMixerError(error));
+    if (this.modular && !this.directTransport && this.moduleContext?.session) void this.moduleContext.session.seek(seconds).catch((error: unknown) => this.onMixerError(error));
     else if (this.owner) this.owner.seek(seconds);
     else if (!this.connection.requested) this._mixer?.seek(seconds);
     this.notifyUI();
@@ -258,6 +270,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (this.ownsMixer || !this._mixer) this.rememberSpec(spec);
     if (this._mixer) {
       this.addMember(this._mixer, spec);
+      if (!this.mixParticipant?.active) this.registerMixParticipant();
       this.notifyUI();
       return;
     }
@@ -279,7 +292,10 @@ export class AudioMixerElement extends WebMusicElement {
       return;
     }
     this._mixer?.remove(id);
-    if (this.memberSpecs) this.memberSpecs = this.memberSpecs.filter((spec) => spec.id !== id);
+    if (this.memberSpecs) {
+      this.memberSpecs = this.memberSpecs.filter((spec) => spec.id !== id);
+      if (!this.memberSpecs.length) this.registerMixParticipant();
+    }
     this.notifyUI();
   }
 
@@ -312,9 +328,20 @@ export class AudioMixerElement extends WebMusicElement {
       // An outermost desk commands the Session it owns; a nested desk has no
       // transport of its own.
       ...(this.ownedSession ? {
-        play: async () => { await this.ownedSession?.play(); this.notifyUI(); },
-        pause: () => { void this.ownedSession?.pause().catch((error: unknown) => this.onMixerError(error)); this.notifyUI(); },
-        stop: () => { void this.ownedSession?.stop().catch((error: unknown) => this.onMixerError(error)); this.notifyUI(); },
+        play: async () => {
+          await (this.directTransport ? mixer : this.ownedSession)?.play();
+          this.notifyUI();
+        },
+        pause: () => {
+          if (this.directTransport) mixer?.pause();
+          else void this.ownedSession?.pause().catch((error: unknown) => this.onMixerError(error));
+          this.notifyUI();
+        },
+        stop: () => {
+          if (this.directTransport) mixer?.stop();
+          else void this.ownedSession?.stop().catch((error: unknown) => this.onMixerError(error));
+          this.notifyUI();
+        },
       } : !this.modular && !this.connection.requested ? {
         play: async () => { await mixer?.play(); this.notifyUI(); },
         pause: () => { mixer?.pause(); this.notifyUI(); },
@@ -495,11 +522,18 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.modular || !mixer || !session || !this.ownsMixer || !this.memberSpecs?.length) return;
     try {
       this.mixParticipant = session.register({
-        play: () => mixer.play(), pause: () => mixer.pause(), stop: () => mixer.stop(),
+        play: () => this.playMix(mixer), pause: () => mixer.pause(), stop: () => mixer.stop(),
         seek: (seconds) => mixer.seek(seconds),
         get position() { return mixer.seconds; }, get running() { return mixer.playing; },
       }, {axis: 'mix-seconds', identity: mixer, durationSeconds: () => mixer.duration, endPolicy: 'position', timing: 'media-follower'});
     } catch (error) { this.onMixerError(error); }
+  }
+
+  // A desk with declared members may have no child module or tap to
+  // prepare its master. Admit the bus before starting any member.
+  private async playMix(mixer: AudioMixer): Promise<void> {
+    if (this.modular && this.ownsMixer && this._mixer === mixer) this.prepareModuleMixer();
+    if (this._mixer === mixer) await mixer.play();
   }
 
   private attachPlayer(player: AudioPlayer | undefined): void {
@@ -642,7 +676,7 @@ export class AudioMixerElement extends WebMusicElement {
   private startAutoplay(): void {
     const mixer = this._mixer;
     if (!mixer || (!this.owner && this.connection.requested)) return;
-    void (this.owner ? this.owner.play() : mixer.play()).then(
+    void (this.owner ? this.owner.play() : this.playMix(mixer)).then(
       () => this.notifyUI(),
       (error: unknown) => this.onMixerError(error),
     );
