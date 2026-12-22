@@ -90,6 +90,52 @@ Disposal is terminal for both engines: it releases their sources/adapters and
 output connections, and later transport/preparation calls cannot recreate them.
 The borrowed AudioContext remains open.
 
+## Sample voices
+
+Import `AdditiveVoice` and `StringVoice` from `@webmusic/audio/play/headless`
+for per-sample synthesis in a processor or an offline loop. Construct one
+instance per independent voice or channel before rendering. The host supplies
+the sample clock, routes the output and sets the mix gain. A voice owns only
+numeric state and needs no teardown. It exposes no ports or transport.
+
+Both voices take a positive finite `sampleRate` in frames per second.
+`sample(hz)` returns one linear sample and advances phase at that frequency.
+Pass a new fundamental on every frame to follow a bend. Partial frequencies
+at or above Nyquist drop out. The output can exceed full scale.
+Read `displacement(position)` or fill a reusable buffer with
+`sampleShape(out)` after rendering. These read the same modal amplitudes that
+produced the sample without advancing time. The string runs from 0 to 1,
+with both ends fixed at zero. A shape includes both ends.
+
+### Additive synthesis
+
+`new AdditiveVoice(options)` copies `harmonics`, the signed sine gains
+from the fundamental upward (default `[1]`, 1–256 entries). The optional
+`phase` starts at zero cycles. Each overtone uses the corresponding integer
+multiple of that phase. The output sums all partials. The shape weights
+partial number *n* by the sine of *n* times π times the position.
+
+### Plucked string
+
+`new StringVoice(options)` starts silent. `pluck(position, amplitude)`
+replaces any previous motion with the sine series of a triangular
+displacement. A finite mode count rounds its tip. The pickup reads the
+vibration at one point. Modes evolve independently, including while
+suppressed above Nyquist.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `modes` | 24 | Integer number of modes from 1 to 256. |
+| `pickup` | 0.35 | Position strictly between 0 and 1. |
+| `decaySeconds` | 3 | Positive time for the fundamental amplitude to fall by 60 dB. |
+| `damping` | 0.02 | Nonnegative. Mode *n* decays at `1 + damping × (n² − 1)` times that rate. |
+| `stiffness` | 0 | Coefficient *B* from 0 to 1. Mode *n* oscillates at `hz × n × √((1 + B × n²) / (1 + B))`. |
+
+Invalid numeric options, phase, pluck or read positions and frequencies
+raise `RangeError`. Keep the fundamental strictly between zero and half the
+sample rate. Use the host gain or skip rendering to gate sound. Verify
+isolated output with [pitch and harmonic checks](/audio/api/analyze/#pitch-and-harmonic-checks).
+
 ## Time, ownership and contract source
 
 Engine position is audio media time. Only a buffer reader maps it against the
@@ -102,6 +148,20 @@ fields into public API.
 
 <details class="component-section">
 <summary>API</summary>
+
+**Sample voices**
+
+| Member | Kind | Description |
+| --- | --- | --- |
+| `new AdditiveVoice(options)`, `new StringVoice(options)` | constructors | [Voice options and units](#sample-voices). |
+| `sampleRate` | number | Supplied frames per second. |
+| `sample(hz)` | number | Render one unclipped sample and advance. |
+| `displacement(position)` | number | Read the standing wave at a point from 0 to 1. |
+| `sampleShape(out)` | void | Fill a supplied `Float32Array` of at least two values. A shorter array raises `RangeError`. |
+| `AdditiveVoice.phase` | number | Phase of the next sample in cycles from 0 up to 1, excluding 1. |
+| `AdditiveVoice.reset(phase?)` | void | Wrap a finite phase in cycles, default 0, and clear displacement. |
+| `StringVoice.pluck(position?, amplitude?)` | void | Release at a position strictly between 0 and 1 (default 0.2) with finite signed amplitude (default 1). |
+| `StringVoice.reset()` | void | Silence and clear all modes. |
 
 **Engine construction and options**
 

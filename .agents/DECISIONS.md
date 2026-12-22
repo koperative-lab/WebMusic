@@ -11237,3 +11237,34 @@ which is a valid epoch and would let stale notes sound.
 
 **Verification:** Score's `score-session-scheduling`, Kernel's `timing` and
 Bridge's `component-wam` suites.
+
+## DEC-193 — Continuous pitch, sample voices and numerical drawings share explicit units
+
+**Decision.** A Score pitch program evaluates a frequency in hertz from
+ratios, seconds and per-voice bends in cents. Stateful voice and MPE
+readings belong to Score Headless. An Audio voice consumes hertz, owns
+its phase or vibrating modes, and lends their displacement for drawing.
+The Session supplies time. PCM verification compares a measured channel
+to explicit targets. Kernel drawing helpers expose only numeric geometry.
+A component face opts into page presses with an interaction by node ID.
+
+**Reason.** Retuning a held voice must preserve its identity and phase.
+A frequency works across tuning systems and synthesis methods. Nested
+controls keep their own gestures when the face is pressable.
+
+**Alternatives considered.** Repeated note gates restart an instrument.
+Rounding ratios to semitones discards the intervals being compared.
+
+**Consequences.** Existing note events keep their established shape.
+A host can choose how a voice responds to a bend. The host supplies MIDI
+messages, resolves polyphony and chooses the measurement tolerances.
+The spectral test cannot isolate two partials in the same analysis bin.
+
+**Owners.** [Score playback](../doc/src/content/docs/score/api/play.mdx),
+[Audio analysis](../doc/src/content/docs/audio/api/analyze.mdx),
+[Kernel messages](../doc/src/content/docs/kernel/api/message.mdx)
+and [App gestures](../doc/src/content/docs/bridge/api/app.mdx).
+
+**Verification.** The owning workspaces test pitch programs, MPE channel
+isolation, voice continuity, pitch verification, Worker geometry and
+component gestures. Physical and audible acceptance uses P17.

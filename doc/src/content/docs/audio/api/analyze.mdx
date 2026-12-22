@@ -49,6 +49,7 @@ no signal processing of its own:
 | When does one band rise, and how hard? | [`detectOnsetEvents`](#onsets) with `minFreq` / `maxFreq` | `{seconds, strength}` per onset |
 | Which beat is "one", and where in the bar is this moment? | [`detectDownbeats`](#downbeats-and-bars) | A `BeatGrid` with downbeats; `positionAt` reads bar and beat |
 | What does the bass play? | [`trackPitch`](#pitch) with a register, then [`segmentPitchNotes`](#notes) | Notes with pitch, start and end |
+| Does a render follow the expected tuning, glide and partial levels? | [`verifyPitchCurve`](#pitch-and-harmonic-checks) | Per-time pitch and harmonic errors |
 | Which notes sound now, and which chord is it? | [`computeChromaFrames`](#chroma-over-time), [`chordFromChroma`](#chords), [`detectAudioChords`](#chords) | Twelve classes per frame; chord segments |
 | How wide is it, and where does each register sit? | [`measureStereo`, `trackStereo`, `measureStereoBands`](#stereo-field) | Correlation, width, balance |
 | How loud is each frequency band, frame by frame? | [`computeBandEnvelopes`](#band-envelopes) | One level in decibels per band and frame |
@@ -635,6 +636,42 @@ implied: the partials of a chord repeat at the period of a note far below
 them, and a period tracker reports that note. A `minFreq` that is not
 positive, or a `maxFreq` at or below it, rejects with `RangeError`.
 
+### Pitch and harmonic checks
+
+`verifyPitchCurve(channel, sampleRate, points, options?)` synchronously
+compares one `Float32Array` channel to a nonempty list of `PitchTarget`
+values. Each target has a `time` in seconds and a positive `hz` below
+Nyquist. Place targets throughout a glide to check the path. Repeat a
+time for several pitches in a chord. Supply optional `harmonics` as
+nonnegative amplitude ratios starting with 1 for the fundamental.
+
+| `PitchVerificationOptions` | Default | Meaning |
+| --- | --- | --- |
+| `windowSeconds` | 0.16 | Centered Hann window, 8–262144 samples after rounding. |
+| `toleranceCents` | 10 | Largest absolute deviation from the requested frequency. |
+| `harmonicTolerance` | 0.08 | Largest absolute error per amplitude ratio. |
+| `minAmplitude` | 0.001 | Minimum sinusoidal peak in linear PCM units. |
+
+The `PitchVerification` has `pass` and an ordered array of `checks`.
+Each `PitchCheck` repeats `time` and `hz` and gives `measuredHz`, signed
+`cents` (positive means sharp), peak `amplitude`, `ratios`, `pass` and
+an optional `reason`. All targets must pass. A `window` failure means
+the requested time is outside the channel or fewer than eight samples
+or three periods remain after clipping at the edges. A `missing` failure
+means no peak met the detection threshold. In both cases `measuredHz`
+and `cents` are null, amplitude is zero and the ratio list is empty.
+`pitch` indicates excess pitch error. `harmonics` indicates an excessive
+ratio error or a measured partial reaching Nyquist.
+
+The analysis interpolates the closest spectral peak in cents and measures
+the requested partials at multiples of that peak. It rejects peaks below
+4% of the largest magnitude or six times the sampled median magnitude.
+Rapid glides can smear peaks and nearby voices can merge. The same spectral
+peak can satisfy several targets. Check timbre on isolated voices when
+overtones overlap. Invalid numeric settings, a nonpositive sample rate,
+negative times or tolerances, nonfinite samples in analyzed windows, empty
+targets and requested partials reaching Nyquist raise `RangeError`.
+
 ### Notes
 
 `segmentPitchNotes` turns a pitch track into notes: runs of voiced frames that
@@ -1085,6 +1122,8 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `detectTempo(input, sampleRate, opts?)` | Tempo | Async BPM + `BeatGrid` (default `music-tempo`; optional engines). |
 | `detectDownbeats(input, sampleRate, grid, opts?)` | Bars | Which beats of a grid start the bar; returns the grid with downbeats. |
 | `trackPitch(channel, sampleRate, opts?)` | Pitch | Async per-frame monophonic f0 track (default `pitchy`), optionally of one register. |
+| `verifyPitchCurve(channel, sampleRate, points, options?)` | Pitch | [Verify tuning, glides and partial ratios](#pitch-and-harmonic-checks) on one PCM channel. |
+| `PitchTarget`, `PitchVerificationOptions`, `PitchCheck`, `PitchVerification` | Types | Timed frequency targets, tolerances, per-point readings and combined verdict. |
 | `segmentPitchNotes(track, opts?)` | Pitch | The notes of a pitch track. |
 | `measureStereo(left, right)` | Stereo | Correlation, width and balance of two windows. |
 | `trackStereo(channels, sampleRate, opts?)` | Stereo | The stereo field over time. |

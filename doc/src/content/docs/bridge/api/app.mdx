@@ -102,6 +102,15 @@ declare const project: {layout: object};
 mountApp(document.querySelector<HTMLElement>('#app')!, {...project, layout: {...project.layout, page}});
 ```
 
+### Press a component
+
+A page interaction can target a component node by ID just as it can target
+a box or text. An explicit press or release gives the face a focusable
+button role. Set a meaningful node label. A pointer, Space or Enter activates
+the face. Nested buttons, links, sliders and fields retain their own gestures.
+Releasing outside the node, cancellation and losing keyboard focus end a
+held gesture once. Other app shortcuts still work from the focused face.
+
 ## Read one value from an event
 
 Fields, visibility conditions and motion can choose an argument of the last

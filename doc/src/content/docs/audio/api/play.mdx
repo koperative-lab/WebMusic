@@ -19,7 +19,8 @@ The root model and this capability ship in that one package. The player, mixer, 
 engines and the effect builders live on `@webmusic/audio/play/headless` and
 are documented one page each under
 [Headless › Play](/audio/headless/#play). This page documents the stateless
-half — decoding, loading, WAV bytes and the offline export.
+half, including offline export. [Sample voices](/audio/headless/play/engines/#sample-voices)
+on the same Headless entry let a processor render one sample at a time.
 
 ## Editable document playback
 
@@ -146,6 +147,7 @@ decoding, WAV and the decode worker are [`@webmusic/audio/io`](/audio/api/io/)'s
 | `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit` | Types | Mixer option / event / member shapes. |
 | `AudioRecorderOptions`, `AudioRecorderEvents` | Types | Recorder option / event shapes. |
 | `BufferEngineOptions`, `MediaEngineOptions` | Types | Buffer and media engine options. |
+| `AdditiveVoiceOptions`, `StringVoiceOptions` | Types | Configure [harmonics or string modes](/audio/headless/play/engines/#sample-voices) on the Headless entry. |
 | `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | Types | Effect contract and built-in option shapes. |
 | `AudioSequenceRenderOptions`, `AudioSequenceWavOptions`, `RenderedAudioSequence` | Types | [Sequence render/export options and result](#render-an-edited-sequence). |
 
