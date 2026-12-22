@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {denseBassPattern} from '../../src/analyze/core/pulse-pattern';
 import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
@@ -48,6 +49,74 @@ describe('causal pulse prediction', () => {
     expect(follower.read(12.3 * period).status).toBe(repeated ? 'tracking' : 'lost');
     expect(follower.read(13.25 * period).status).toBe('lost');
     expect(follower.predictAfter(13.25 * period)).toBeUndefined();
+  });
+
+  it('requires a distinct lower voice and respects explicit limits among dense peaks', () => {
+    const notes = Array.from({length: 31}, (_, i) => ({
+      time: i / 12, strength: i % 6 ? .25 : 1, bass: i % 6 ? .025 : .3, broadband: false,
+    }));
+    expect(denseBassPattern(notes, 0, Infinity)?.period).toBeCloseTo(.5, 5);
+    expect(denseBassPattern(notes, .6, Infinity)).toBeUndefined();
+    expect(denseBassPattern(notes, 0, .4)).toBeUndefined();
+    for (const change of [{broadband: true}, {strength: 1}, {bass: .17}]) {
+      const answers = notes.map((p, i) => i % 6 === 3 ? {...p, ...change} : p);
+      expect(denseBassPattern(answers, 0, Infinity)).toBeUndefined();
+    }
+  });
+
+  it.each([[35, 35 / 1.22], [95, 75], [170, 124], [244, 207], [284, 224], [337, 245]])(
+    'follows a softer first beat when slowing from %i to %s BPM without slipping to half time',
+    (from, to) => {
+      const tracker = new StreamingBeats(0, Infinity, 32);
+      const beat = 60 / from, start = 16 * beat, period = 60 / to;
+      for (let i = 0; i <= 16; i++) {
+        tracker.accept({time: i * beat, strength: i === 16 ? 2 : 1, bass: .025});
+      }
+      for (let i = 1; i <= 16; i++) {
+        const time = start + i * period;
+        tracker.accept({time, strength: i === 1 ? .35 : 1, bass: .025});
+        if (i < 4) continue;
+        const state = tracker.read(time + .035 * period);
+        expect(state.bpm).toBeCloseTo(to, 3);
+        expect(state.nextBeat).toBeCloseTo(time + period, 4);
+      }
+    },
+  );
+
+  it('recovers a slower phrase even when the old clock filled a gap between the first three notes', () => {
+    const tracker = new StreamingBeats(0, Infinity, 48);
+    const beat = 60 / 170, period = beat * 1.42;
+    for (let i = 0; i <= 16; i++) tracker.accept({time: i * beat, strength: i === 16 ? 2 : 1, bass: .025});
+    for (let i = 1; i <= 20; i++) {
+      const time = 16 * beat + (i + .025 * Math.sin(4.21 * i)) * period;
+      tracker.accept({time, strength: i === 1 ? .24 : 1, bass: .025});
+      if (i < 4) continue;
+      const state = tracker.read(time + .035 * period);
+      expect(Math.abs(state.bpm * period / 60 - 1)).toBeLessThan(.02);
+      expect(state.nextBeat).toBeGreaterThan(time);
+    }
+  });
+
+  it.each([64, 78, 210])('hears the common %i BPM pulse through overlapping pairs, threes and weak peaks', bpm => {
+    const period = 60 / bpm;
+    // Vary the separation of the lower register. A strong separation
+    // gives a direct pulse. With less contrast, compare the two lag peaks.
+    for (const bass of [.08, .13, .24, .33, .68]) {
+      const tracker = new StreamingBeats(0, Infinity, 48);
+      const notes = [
+        [0, 1, bass], [.04, .05, .02], [.11, .07, .02], [.3, .05, .02],
+        [1 / 3, .31, .03], [.5, .7, .015], [.55, .05, .02], [2 / 3, .31, .03], [.88, .04, .02],
+      ];
+      for (let i = 0; i < 22; i++) {
+        for (const [phase, strength, low] of notes) {
+          const time = (i + phase + .02 * Math.sin(i * 4.21)) * period;
+          tracker.accept({time, strength, bass: low});
+          if (phase || i < (bass >= .2 ? 8 : 12)) continue;
+          const state = tracker.read(time + .005);
+          expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.1);
+        }
+      }
+    }
   });
 
   it('finds three fresh accents after an isolated attack and a syncopated pickup', () => {

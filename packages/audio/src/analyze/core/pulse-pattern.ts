@@ -52,6 +52,24 @@ export function crossRhythmPattern(notes: Pulse[]): PulsePattern | undefined {
   }
 }
 
+// A lower attack may recur under both pairs and triplets, with several
+// much quieter peaks in between. Require four complete intervals, clear
+// register separation and comparable accents on the entire lower line.
+// A broadband backbeat or a louder answering note gets its own vote.
+export function denseBassPattern(notes: Pulse[], shortest: number, longest: number): PulsePattern | undefined {
+  if (notes.length < 21 || notes.some(p => p.broadband)) return;
+  const line = notes.filter(p => p.bass >= .2);
+  if (line.length < 5 || notes.length - 1 < 5 * (line.length - 1)) return;
+  const period = spacing(line);
+  if (period < shortest || period > longest || !regular(line, period)) return;
+  if (line[0].time - notes[0].time > 1.15 * period ||
+      notes[notes.length - 1].time - line[line.length - 1].time > 1.15 * period) return;
+  const floor = Math.min(...line.map(p => p.bass));
+  const {low, high} = levels(line);
+  if (low < .4 * high || notes.some(p => p.bass < .2 && (p.bass > .25 * floor || level(p) >= high))) return;
+  return {period, line};
+}
+
 // When the upper part changes subdivision, count intervals in the
 // lower voice alone. Look for distinct registers even if both parts
 // are high: one needs a repeatable low-band rise while the other

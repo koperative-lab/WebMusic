@@ -1,7 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
-import {accentPattern, bassPulsePattern, crossRhythmPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
+import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
 import {normalizePulseLevels, tempoOnsets, type Pulse} from './tempo-onsets';
 
@@ -182,7 +182,7 @@ export function observedPattern(pulses: Pulse[], shortest: number, longest: numb
       crossing.period >= shortest - PERIOD_TOLERANCE && crossing.period <= longest + PERIOD_TOLERANCE) {
     return {...crossing, anchor: 'crossing'};
   }
-  const lower = bassPulsePattern(pulses, previous);
+  const lower = denseBassPattern(pulses, shortest, longest) ?? bassPulsePattern(pulses, previous);
   if (lower && lower.period >= shortest - PERIOD_TOLERANCE && lower.period <= longest + PERIOD_TOLERANCE) {
     return {...lower, anchor: 'bass'};
   }

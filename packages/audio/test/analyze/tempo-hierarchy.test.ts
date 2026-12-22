@@ -262,6 +262,7 @@ describe('tempo from the attacks without search limits', () => {
   // are still in the tracker when the next section omits a beat or adds
   // a secondary accent. Vary both level and timing independently.
   it.each([
+    [215, 430, 'pairs', .012], [215, 430, 'pairs', .034],
     [215, 430, 'missing', .034], [73, 146, 'missing', .034], [108, 54, 'secondary', .034],
     [249, 124.5, 'secondary', .034], [272, 136, 'anticipation', .034],
     // A very steady first section and its half-speed continuation

@@ -188,7 +188,11 @@ these attacks to check a possible half-time or double-time reading.
 It also compares pairs and triplets. Two quiet notes after a loud pitched
 entrance can reveal the rest of the line. Once tracking, the tracker
 keeps intervening beats supported by strong attacks even when the
-accents recur in pairs.
+accents recur in pairs. In a dense passage it also checks the unfiltered
+attacks for a lower voice that repeats underneath the faster notes.
+If a softer first beat obscures a slowdown, the tracker can use four
+consistent intervals from the new phrase to recover. It stops predicting
+at the usual loss horizon while waiting for those attacks.
 A competing pulse must recur and fit a path through recent attacks to
 replace an established grid. This can revise the most recent markers.
 Equally accented subdivisions remain ambiguous.

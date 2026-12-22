@@ -3,6 +3,7 @@ import {
   alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, observedPattern, openingPeriod, PERIOD_TOLERANCE,
   steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
+import {denseBassPattern} from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
 
 const SOFT_RATIO = .32;
@@ -218,7 +219,11 @@ export class StreamingBeats {
     const evidence = accents ?? this.pulses;
     const level = Math.sqrt(this.pulses.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / this.pulses.length);
     const normalized = evidence.map(p => ({...p, strength: Math.min(3, p.strength / level)}));
-    const established = previous && previous.time - this.pulses[0].time > 4;
+    // Recovery starts a short observation window on an existing grid.
+    // Keep the new pulse through subdivisions instead of voting on an
+    // opening half-time interpretation a second time.
+    const established = previous && (previous.time - this.pulses[0].time > 4 ||
+      this.beats[0].time < this.forecastStart && this.unfiltered[0]?.time === this.forecastStart);
     // A dense opening can already contain six supported beats before
     // the time threshold. Keep that grouping in the next comparison.
     const dense = this.beats.length >= 6 && this.pulses.length >= 2.5 * this.beats.length;
@@ -351,10 +356,43 @@ export class StreamingBeats {
     while (this.beats.length && this.beats[this.beats.length - 1].time >= recent[0].time) this.beats.pop();
     for (const p of recent) this.append(StreamingBeats.marker(p));
     this.pulses.splice(0, this.pulses.length, ...recent);
+    // Preserve subdivisions across a change of beat layer. Discard old
+    // accents when consecutive attacks themselves show a slowdown.
+    const offset = this.unfiltered.length - recent.length;
+    if (this.slowdown(period) && recent.every((p, i) => p === this.unfiltered[offset + i])) {
+      this.attacks.splice(0, this.attacks.length, ...recent);
+    }
     this.forecastStart = recent[0].time;
     this.period = this.constrain(period);
     this.quality = .6;
     return true;
+  }
+
+  // Compare relative spacing only. Leave possible 3:2 and 2:1 changes to
+  // the subdivision checks, which can use longer observation windows.
+  private slowdown(period: number) {
+    return period > 1.1 * this.period && period < 1.45 * this.period;
+  }
+
+  // A quiet first beat after a slowdown may have missed the level filter.
+  // After two missed beats, compare the last four intervals before
+  // letting the whole phrase vote again. A run of three from the last
+  // marker can wait for one more attack, without predicting past a gap.
+  private recoverSlowdown(last: TrackedBeat, gap: number) {
+    if (this.beats.length < 6 || this.unfiltered.length < 4) return false;
+    // A filled beat may have extended the previous grid. Otherwise
+    // give the ordinary follower all three predicted beats.
+    if (gap <= 3 * this.period && this.beats[this.beats.length - 2].accent) return false;
+    const recent = this.unfiltered.slice(-5);
+    const period = steadyPeriod(recent, 0, this.minBpm, this.maxBpm);
+    if (this.slowdown(period) && this.retime(period, recent)) {
+      this.openingLag = this.votes = 0;
+      this.unfiltered.splice(0, this.unfiltered.length, ...recent);
+      return true;
+    }
+    const spacing = gap / 3, run = recent.slice(-4);
+    return run[0].time === last.time && this.slowdown(spacing) &&
+      run.every((p, i) => !i || Math.abs((p.time - run[i - 1].time) / spacing - 1) < .08);
   }
 
   // Keep the last attacks before grouping. Once a half-time lock has
@@ -471,8 +509,14 @@ export class StreamingBeats {
     const opening = this.openingCount < 192;
     if (!opening) this.votes = 0;
     this.unfiltered.push(pulse);
-    const keep = opening ? 128 : 24;
+    const keep = opening ? 128 : 48;
     if (this.unfiltered.length > keep) this.unfiltered.splice(0, this.unfiltered.length - keep);
+    // A 24-attack window can hold fewer than four intervals when two
+    // voices play subdivisions. Only a new low attack can close the run.
+    if (pulse.bass >= .2) {
+      const line = denseBassPattern(this.unfiltered, 60 / this.maxBpm, 60 / this.minBpm);
+      if (line) return line;
+    }
     const notes = this.unfiltered.length > 24 ? this.unfiltered.slice(-24) : this.unfiltered;
     // A faint low-band rise after a rest can also come from the upper
     // notes. Compare that cue against the last reliable beat until the
@@ -533,19 +577,23 @@ export class StreamingBeats {
       // per proposed beat can include multiple peaks from each note.
       // In that case keep comparing both paths.
       const pairs = Math.abs(ratio / 2 - 1) < .16 && spacing < .62 * period;
-      if (pairs && this.beats.length >= 5 && this.quality > .25 &&
-          n * period < 5 * (pulse.time - this.unfiltered[0].time)) return;
+      const crowded = n * period > 5 * (pulse.time - this.unfiltered[0].time);
+      if (pairs && this.beats.length >= 5 && this.quality > .25 && !crowded) return;
       // One missed accent can expose a run of quiet triplets. Keep a
       // well-supported grid through the gap. Strong attacks can still
       // trigger an immediate tempo change in follow().
       if (ratio < .42 && this.beats.length >= 12 && this.quality > .55) return;
       // The stronger line can already be tracking the pulse while
       // clusters of weaker neighbours favour a bar-level repetition.
-      if (clustered && Math.abs(ratio / 2 - 1) < .17 && Math.abs(spacing / this.period - 1) < .16) return;
+      // Repeated agreement across five windows can outweigh that
+      // ambiguity when even the filtered attacks fill both subdivisions.
+      const persistent = pairs && crowded && clustered && this.votes >= 5 &&
+        this.pulses.length >= 1.75 * this.beats.length;
+      if (!persistent && clustered && Math.abs(ratio / 2 - 1) < .17 && Math.abs(spacing / this.period - 1) < .16) return;
       if (pulse.time - this.beats[this.beats.length - 1].time < 1.45 * this.period) {
         if (ratio > .82 && ratio < 1.2 && this.quality > .25) return;
         const subdivided = !clustered && this.votes >= 3 && ratio >= .42 && ratio <= .58;
-        if (!subdivided && this.pulses.length >= 2 * this.beats.length) {
+        if (!persistent && !subdivided && this.pulses.length >= 2 * this.beats.length) {
           if (this.beats.length >= 6 && this.quality > .28 && ratio < .55) return;
           if (this.beats.length >= 12 && this.quality > .46) return;
         }
@@ -663,6 +711,7 @@ export class StreamingBeats {
     if (!supported && measured && (!recent || emphasis(pulse) > emphasis(prior)) && this.reconsiderPulse(measured, !recent)) return;
 
     const gap = pulse.time - last.time;
+    if (gap > 2 * this.period && this.recoverSlowdown(last, gap)) return;
     const first = this.pulses[Math.max(0, this.pulses.length - 9)];
     const density = Math.min(8, this.pulses.length - 1) * this.period / (pulse.time - first.time);
     const dense = !recent && density > 1.6;
