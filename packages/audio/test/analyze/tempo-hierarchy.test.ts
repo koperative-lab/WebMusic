@@ -262,8 +262,8 @@ describe('tempo from the attacks without search limits', () => {
   // are still in the tracker when the next section omits a beat or adds
   // a secondary accent. Vary both level and timing independently.
   it.each([
-    [215, 430, 'missing'], [73, 146, 'missing'], [108, 54, 'secondary'],
-    [249, 124.5, 'secondary'], [272, 136, 'anticipation'],
+    [215, 430, 'missing', .034], [73, 146, 'missing', .034], [108, 54, 'secondary', .034],
+    [249, 124.5, 'secondary', .034], [272, 136, 'anticipation', .034],
     // A very steady first section and its half-speed continuation
     // also support a false lag of three of the original beats.
     [174, 348, 'pulse', .012], [174, 348, 'pairs', .012], [174, 348, 'secondary', .012],
