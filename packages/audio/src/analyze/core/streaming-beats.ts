@@ -3,10 +3,15 @@ import {
   alternatingAccents, barPhase, dominantPeriod, emphasis, finerOpening, isBackbeat, observedPattern, openingPeriod,
   PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
-import {denseBassPattern} from './pulse-pattern';
+import {denseBassPattern, pairedOpening, slowingTriplets, tripletChange, type PulsePattern} from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
 
 const SOFT_RATIO = .32;
+
+interface StreamPattern extends PulsePattern {
+  regroup?: boolean;
+  forecast?: number;
+}
 
 function median(values: number[]) {
   values.sort((a, b) => a - b);
@@ -86,6 +91,14 @@ function predictPulse(beats: TrackedBeat[], from: number, period: number, qualit
   }
   const slope = median(slopes);
   const shift = median(points.map(p => p.offset - p.index * slope));
+  // A quiet anticipation can pull the instantaneous interval short.
+  // Keep the fitted clock if all preceding measured attacks agree with
+  // it and the newest one is much softer. Leave the observations alone.
+  if (quality < .5 && count >= 6 && shift > 0 && shift < .22 * slope && slope > period && slope < 1.15 * period &&
+      beats[last].accent < .5 * median(beats.slice(first, last).map(b => b.accent).filter(Boolean)) &&
+      points.slice(0, -1).every(p => Math.abs(p.offset - p.index * slope - shift) < .1 * slope)) {
+    return {anchor: time + shift, period: slope, change: 0};
+  }
   // During a low-confidence refit a competing arpeggio can change the
   // marker spacing. Prefer the detector's wider evidence in that case.
   if (Math.abs(shift) > .15 * period || Math.abs(slope / period - 1) > (quality < .5 ? .025 : .18)) return fallback;
@@ -112,8 +125,9 @@ export class StreamingBeats {
   private groupUntil = 0;
   private quality = 0;
   private forecastStart = 0;
+  private forecastPeriod = 0;
   private lockedOnce = false;
-  private cached?: {grid: BeatGrid; beatsPerBar?: number; forecast: number[]};
+  private cached?: {grid: BeatGrid; later: BeatGrid; beatsPerBar?: number; forecast: number[]};
 
   constructor(
     private readonly minBpm: number,
@@ -127,6 +141,7 @@ export class StreamingBeats {
   }
 
   private losePulse() {
+    this.forecastPeriod = 0;
     this.votes = this.openingLag = 0;
     this.period = this.quality = this.forecastStart = this.groupUntil = 0;
     this.unfiltered.length = this.attacks.length = this.beats.length = this.pulses.length = 0;
@@ -187,6 +202,7 @@ export class StreamingBeats {
   }
 
   private append(beat: TrackedBeat) {
+    this.forecastPeriod = 0;
     this.beats.push(beat);
     // Keep enough evidence for bar phase even with a short public history.
     if (this.beats.length > Math.max(this.historySize, 48)) this.beats.shift();
@@ -514,7 +530,7 @@ export class StreamingBeats {
   // when the level filter below would reject them. Before a lock, look
   // for a recurring line across several complete groups. Once settled,
   // let the short unfiltered history confirm the pulse only.
-  private registerPattern(pulse: Pulse) {
+  private registerPattern(pulse: Pulse): StreamPattern | undefined {
     const opening = this.openingCount < 192;
     if (!opening) this.votes = 0;
     this.unfiltered.push(pulse);
@@ -526,6 +542,10 @@ export class StreamingBeats {
       const line = denseBassPattern(this.unfiltered, 60 / this.maxBpm, 60 / this.minBpm);
       if (line) return line;
     }
+    const change = tripletChange(this.unfiltered, this.period);
+    if (change && this.constrain(change.period) === change.period) return {...change, regroup: true};
+    const slowing = slowingTriplets(this.unfiltered, this.period);
+    if (slowing && this.constrain(slowing.period) === slowing.period) return {...slowing, regroup: true};
     const notes = this.unfiltered.length > 24 ? this.unfiltered.slice(-24) : this.unfiltered;
     // A faint low-band rise after a rest can also come from the upper
     // notes. Compare that cue against the last reliable beat until the
@@ -627,6 +647,11 @@ export class StreamingBeats {
     // weaker than the running clock, require two more comparisons.
     if (this.period && clustered && spacing >= .62 * period && this.beats.length >= 8 && this.votes < 4 &&
         Math.abs(period / (2 * this.period) - 1) < .16 && this.quality > 1.25 * section.confidence) return;
+    // A weaker three-note path can cross a well-supported pair of
+    // subdivisions. Require persistent evidence to change that grouping.
+    if (this.period && this.beats.length >= 6 && this.votes < 4 && this.quality > section.confidence &&
+        Math.abs(period / (1.5 * this.period) - 1) < .1 && Math.abs(2 * spacing / this.period - 1) < .16 &&
+        pairedOpening(this.unfiltered, this.period)) return;
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
     if (pulse.time - path[path.length - 1].time > 1.55 * period) return;
     const measured = section.duration / section.intervals;
@@ -685,12 +710,12 @@ export class StreamingBeats {
       if (!register && pulse.strength < threshold * this.pulses[i].strength) return;
     }
     const recentAccents = this.recentPattern(pulse);
-    const pattern = register ?? recentAccents;
+    const pattern: StreamPattern | undefined = register ?? recentAccents;
     this.groupSubdivisions(pulse);
     this.pulses.push(pulse);
     const supported = pattern && Math.abs(pattern.period / this.period - 1) < .1;
     if (pattern && pattern.line[pattern.line.length - 1] === pulse &&
-        (!this.period || Math.abs(pattern.period / this.period - 1) > .23)) {
+        (!this.period || pattern.regroup || Math.abs(pattern.period / this.period - 1) > .23)) {
       const {period, line} = pattern;
       // Replace only the disputed tail. Rebuild markers from attacks on
       // that phase and start a fresh forecast at the change of tempo.
@@ -700,9 +725,19 @@ export class StreamingBeats {
       this.period = this.constrain(period);
       this.quality = .65;
       this.forecastStart = start;
+      if (pattern.forecast !== undefined) {
+        this.forecastStart = line[line.length - 2].time;
+        this.forecastPeriod = pattern.forecast;
+      }
       this.lockedOnce = true;
       this.beforeRest = this.groupUntil = 0;
       this.pulses.splice(0, this.pulses.length, ...line);
+      if (pattern.regroup) {
+        // A vote for the preceding subdivision must not immediately
+        // restore it on the very attack that resolves the new grouping.
+        this.votes = this.openingLag = 0;
+        this.unfiltered.splice(0, this.unfiltered.indexOf(line[0]));
+      }
       const origin = this.attacks.indexOf(line[0]);
       if (origin > 0) this.attacks.splice(0, origin);
       return;
@@ -790,12 +825,21 @@ export class StreamingBeats {
     const beats = this.beats.slice(-this.historySize).map(p => p.time);
     const downbeats = bar && beats.filter((_, i) =>
       (i + evidence.length - beats.length - bar.offset) % bar.stride === 0);
-    const pulse = predictPulse(this.beats, this.forecastStart, this.period, this.quality);
+    const pulse = predictPulse(this.beats, this.forecastStart, this.forecastPeriod || this.period, this.quality);
     const period = this.constrain(pulse.period);
     const grid = new BeatGrid({bpm: 60 / period, beats, downbeats});
     const forecast = [pulse.anchor];
-    for (let i = 0; i < 3; i++) forecast.push(forecast[i] + this.constrain(period + i * pulse.change));
-    this.cached = {grid, beatsPerBar: bar?.stride, forecast};
+    // Project a triplet slowdown through one missed attack. Hold that
+    // second interval for the last prediction. Neither extends the grid.
+    const later = this.forecastPeriod ? this.constrain(period * period / this.period) : 0;
+    for (let i = 0; i < 3; i++) {
+      const interval = i && later ? later : this.constrain(period + i * pulse.change);
+      forecast.push(forecast[i] + interval);
+    }
+    this.cached = {
+      grid, beatsPerBar: bar?.stride, forecast,
+      later: later && later !== period ? new BeatGrid({bpm: 60 / later, beats, downbeats}) : grid,
+    };
     return this.cached;
   }
 
@@ -811,8 +855,9 @@ export class StreamingBeats {
     if (nextBeat === undefined) {
       return {seconds, status: this.lockedOnce ? 'lost' as const : 'listening' as const, bpm: 0, confidence: 0};
     }
-    const {grid, beatsPerBar, forecast} = this.grid();
+    const {grid: immediate, later, beatsPerBar, forecast} = this.grid();
     const index = forecast.indexOf(nextBeat) - 1;
+    const grid = index ? later : immediate;
     const phase = Math.max(0, (seconds - forecast[index]) / (nextBeat - forecast[index]));
     const distance = index + phase;
     const confidence = this.quality * Math.min(1, (3 - distance) / 1.75);

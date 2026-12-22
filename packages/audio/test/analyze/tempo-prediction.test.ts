@@ -22,6 +22,62 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it.each([32, 52, 90, 120, 220, 310])('follows slowing triplets through a missed attack at %i BPM', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 48);
+    const period = 60 / bpm;
+    for (let i = 0; i < 12; i++) tracker.accept({time: i * period, bass: .5, strength: 1});
+    let time = 12 * period;
+    for (const stretch of [1, 1.035, 1.086]) {
+      for (const strength of [1.12, .62, .81]) {
+        tracker.accept({time, bass: .035, strength});
+        time += stretch * period / 3;
+      }
+    }
+    tracker.accept({time, bass: .015, strength: 1.1});
+    time += 1.2 * period;
+    tracker.accept({time, bass: .015, strength: 1.15});
+    const first = tracker.read(time + .01);
+    expect(first.bpm / bpm).toBeGreaterThan(.72);
+    expect(first.bpm / bpm).toBeLessThan(.86);
+    const firstBeat = first.nextBeat!;
+    const later = tracker.read(firstBeat + .01);
+    expect(later.bpm).toBeLessThan(first.bpm);
+    expect(later.grid!.beats).toEqual(first.grid!.beats);
+    expect(later.nextBeat! - firstBeat).toBeCloseTo(60 / later.bpm, 6);
+    expect(tracker.read(later.nextBeat!).bpm).toBe(later.bpm);
+    expect(tracker.read(time + .01).grid).toBe(first.grid);
+    const before = time;
+    time += 2 * 1.32 * period;
+    tracker.accept({time, bass: .015, strength: 1.1});
+    const second = tracker.read(time + .01);
+    expect(second.bpm).toBeLessThan(first.bpm);
+    expect(second.grid!.beats.slice(-3)).toEqual([before, (before + time) / 2, time]);
+    expect(second.nextBeat).toBeGreaterThan(time + 1.32 * period);
+    expect(tracker.read(time + 5 * period).status).toBe('lost');
+  });
+
+  it.each([24, 76, 132, 250, 348])('distinguishes triplet accents from groups of four at %i BPM', bpm => {
+    const beat = 60 / bpm;
+    const onset = 14 * beat;
+    for (const accents of [true, false]) {
+      const tracker = new StreamingBeats(0, Infinity, 32);
+      for (let i = 0; i < 14; i++) tracker.accept({time: i * beat, bass: .6, strength: 1});
+      // Both performances play the same notes. In one of them a lower
+      // voice marks the boundaries of two complete groups of three.
+      for (let i = 0; i <= 18; i++) {
+        const low = accents && (i === 12 || i === 18);
+        const jitter = i % 3 ? .005 * Math.sin(i) : 0;
+        tracker.accept({
+          time: onset + beat * (i / 4 + jitter), bass: low ? .34 : .01,
+          strength: low ? 1.6 : i % 3 ? .69 + .16 * Math.cos(i) : 1,
+        });
+      }
+      const state = tracker.read(onset + 4.5 * beat + .01);
+      expect(state.bpm / bpm).toBeCloseTo(accents ? 4 / 3 : 1, 1);
+      expect(state.nextBeat).toBeGreaterThan(state.seconds);
+    }
+  });
+
   it('keeps the consensus phase when two attacks anticipate a slow beat', () => {
     const follower = new StreamingBeats(0, Infinity, 32);
     const period = 2.7;

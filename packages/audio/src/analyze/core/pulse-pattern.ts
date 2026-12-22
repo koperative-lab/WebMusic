@@ -52,6 +52,76 @@ export function crossRhythmPattern(notes: Pulse[]): PulsePattern | undefined {
   }
 }
 
+// Half-beat intervals should account for most of the opening before
+// using them to distinguish paired notes from groups of three. Check
+// individual gaps so a few long gaps cannot move the average.
+export function pairedOpening(notes: Pulse[], period: number) {
+  if (notes.length < 13) return false;
+  let pairs = 0;
+  for (let i = 1; i <= 12; i++) {
+    if (Math.abs(2 * (notes[i].time - notes[i - 1].time) / period - 1) < .16) pairs++;
+  }
+  return pairs >= 8;
+}
+
+// An even run of notes can keep a four-subdivision clock alive after
+// the performer switches to three. Two lower attacks must bracket six
+// subdivisions. Confirm the proposed beat against four earlier intervals
+// before replacing the old phase. Allow one extra peak within the run.
+export function tripletChange(notes: Pulse[], previous: number): PulsePattern | undefined {
+  if (!previous || notes.length < 12) return;
+  const last = notes[notes.length - 1];
+  if (last.bass < .12) return;
+  for (const width of [7, 8]) {
+    const run = notes.slice(-width);
+    const period = (last.time - run[0].time) / 2;
+    if (run[0].bass < .1 || Math.abs(4 * period / (3 * previous) - 1) >= .1 ||
+        run.some(p => p.broadband) || run.slice(1, -1).some(p => p.bass >= .7 * last.bass)) continue;
+    const inner: Pulse[] = [];
+    for (let i = 1; i < 6; i++) {
+      const note = run.find(p => Math.abs(3 * (last.time - p.time) / period - i) < .17);
+      if (!note) break;
+      inner.push(note);
+    }
+    if (inner.length < 5) continue;
+    const line = [run[0], inner[2], last];
+    for (let i = 3; i <= 6; i++) {
+      const note = notes.find(p => !p.broadband && Math.abs((last.time - p.time) / period - i) < .12);
+      if (!note) break;
+      line.unshift(note);
+    }
+    if (line.length === 7) return {period, line};
+  }
+}
+
+// A slowing line of triplets can end with one attack per beat. Require
+// three complete groups and a longer gap. A later attack can confirm
+// one missing beat. Its two neighbours set the measured interval. Only
+// the forecast carries the most recent proportional change forward.
+export function slowingTriplets(notes: Pulse[], previous: number) {
+  for (const steps of [1, 2]) {
+    const start = notes.length - 10 - steps;
+    if (start < 0) continue;
+    const third = notes[start + 9].time - notes[start + 6].time;
+    const single = notes[start + 10].time - notes[start + 9].time;
+    if (single < 1.07 * third || single > 1.2 * third) continue;
+    const tail = notes.slice(start);
+    if (tail.some(p => p.broadband)) continue;
+    const line = [tail[0], tail[3], tail[6], tail[9], tail[10]];
+    if (steps === 2) line.push(tail[11]);
+    const gaps = line.slice(1).map((p, i) => (p.time - line[i].time) / (i === 4 ? 2 : 1));
+    const period = gaps[gaps.length - 1];
+    // A much longer running beat means these could all be subdivisions.
+    const prior = steps === 2 ? single : gaps[0];
+    if (previous && Math.abs(prior / previous - 1) > .2) continue;
+    if (third < 1.04 * (gaps[0] + gaps[1]) / 2 || (steps === 2 && period < 1.04 * single) ||
+        gaps.some((v, i) => i && (v < .94 * gaps[i - 1] || v > 1.2 * gaps[i - 1]))) continue;
+    if (tail.slice(1, 10).some((p, i) => Math.abs(3 * (p.time - tail[i].time) / gaps[Math.floor(i / 3)] - 1) > .16)) continue;
+    const stretch = period / gaps[gaps.length - 2];
+    return {period, line, forecast: period * stretch};
+  }
+}
+
 // A lower attack may recur under both pairs and triplets, with several
 // much quieter peaks in between. Require four complete intervals, clear
 // register separation and comparable accents on the entire lower line.

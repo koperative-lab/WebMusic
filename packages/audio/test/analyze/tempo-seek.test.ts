@@ -77,11 +77,11 @@ describe('the recorded pulse at different playback rates', () => {
   // starts on a fresh input clock. The score never enters the detector.
   it.each([
     [.41, 23, 124], [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
-    [.5, 25, 123], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
+    [.48, 36, 117], [.5, 25, 123], [.5, 36, 117], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
     [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
     [.55, 169, 121], [.6, 169, 121], [.68, 168, 121], [.68, 169, 121], [.7, 181, 120],
     [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
-    [1.375, 73, 113], [1.8, 79, 117],
+    [1.375, 22, 124], [1.375, 73, 113], [1.414, 22, 124], [1.5, 22, 124], [1.8, 79, 117],
     [2, 23, 124], [2, 104, 115], [2, 113, 117], [2, 179, 120], [2, 181, 120],
     [2.5, 16, 124], [2.5, 17, 124], [2.5, 155, 122], [2.5, 157, 122],
     [2.75, 61, 127], [3, 61, 127],
@@ -119,6 +119,60 @@ describe('the recorded pulse at different playback rates', () => {
     expect(close / frames).toBeGreaterThan(minimum);
   });
 
+  it.each([
+    3551512, 3575123, 3599426, 3645974, 3669352, 3693516, 3717158, 3740638, 3787509,
+  ])('follows the faster triplet pulse after sample %i', sample => {
+    const tracker = createTempoTracker({sampleRate});
+    tracker.reset(sample / sampleRate);
+    let measured = 0, close = 0;
+    for (let i = sample; i < sample + 16 * sampleRate && i < 98 * sampleRate; i += 1024) {
+      const frame = tracker.push(channelData.map(c => c.subarray(i, i + 1024)));
+      // The preceding section is at 112 BPM. Two groups of three
+      // resolve the new pulse on the low attack near 95.27 s.
+      if (frame.seconds < 95.5) continue;
+      measured++;
+      if (frame.grid && Math.abs(frame.bpm / 142 - 1) < .1) close++;
+    }
+    expect(measured).toBeGreaterThan(40);
+    expect(close / measured).toBeGreaterThan(.8);
+  });
+
+  it('keeps the established pulse through a quiet anticipation after a seek', () => {
+    const sample = 5747116;
+    const tracker = createTempoTracker({sampleRate});
+    tracker.reset(sample / sampleRate);
+    let before = 0, after = 0;
+    for (let i = sample; i < 137.27 * sampleRate; i += 1024) {
+      const frame = tracker.push(channelData.map(c => c.subarray(i, i + 1024)));
+      if (frame.seconds < 137.1) before = frame.bpm;
+      else after = frame.bpm;
+    }
+    expect(before).toBeGreaterThan(110);
+    expect(Math.abs(after / before - 1)).toBeLessThan(.04);
+  });
+
+  it.each([
+    8887904, 8915250, 8938848, 8961433, 8983246,
+    9006205, 9027019, 9049202, 9071630, 9093435,
+  ])('follows the final ritardando after a seek to sample %i', sample => {
+    const tracker = createTempoTracker({sampleRate});
+    tracker.reset(sample / sampleRate);
+    let first = 0, last = 0, outside = 0;
+    for (let i = sample; i < 211.25 * sampleRate; i += 1024) {
+      const frame = tracker.push(channelData.map(c => c.subarray(i, i + 1024)));
+      if (frame.seconds < 209.5) continue;
+      const early = frame.seconds < 210.568;
+      if (early) first++;
+      else last++;
+      expect(frame.status).toBe('tracking');
+      if (Math.abs(frame.bpm / (early ? 88 : 72) - 1) >= .15) outside += 1024 / sampleRate;
+      expect(frame.nextBeat).toBeGreaterThan(frame.seconds);
+    }
+    expect(outside).toBeLessThan(.15);
+    expect(first).toBeGreaterThan(35);
+    expect(last).toBeGreaterThan(15);
+  });
+
   // Freeze the exact sample positions from a playback ruler. Rounding
   // to whole seconds can include an earlier chord or drop a pickup.
   it.each([
@@ -126,7 +180,8 @@ describe('the recorded pulse at different playback rates', () => {
     [2487908, 125], [2510757, 130], [3060106, 116], [3139221, 112],
     [3249194, 112], [3480825, 112], [4619871, 114], [4841418, 112],
     [5266527, 122], [5337773, 123], [5453505, 118], [5601280, 117],
-    [6056203, 120], [6080559, 120], [6935531, 122], [7201353, 122], [7244026, 120],
+    [6056203, 120], [6080559, 120], [6475519, 120], [6935531, 122],
+    [7156015, 122], [7201353, 122], [7244026, 120], [7438554, 121],
   ])('separates pairs and triplets after a seek to sample %i', (sample, pulse) => {
     const tracker = createTempoTracker({sampleRate});
     tracker.reset(sample / sampleRate);

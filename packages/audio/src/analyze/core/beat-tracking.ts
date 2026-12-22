@@ -1,7 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
-import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
+import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, pairedOpening, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
 import {normalizePulseLevels, tempoOnsets, type Pulse} from './tempo-onsets';
 
@@ -292,9 +292,14 @@ export function finerOpening(pulses: Pulse[], period: number) {
   const profile = attackProfile(line, line.map(emphasis));
   if (profile.upper >= .2 || profile.crowded >= .46) return;
   const other = dominantPeriod(line, 0, Infinity);
-  if (!other || other.anchors || other.clarity < .65 ||
-      ![2, 3].some(n => Math.abs(n * other.period / period - 1) < .1) ||
-      Math.abs(profile.spacing / other.period - 1) > .16) return;
+  if (!other || other.anchors || other.clarity < .65) return;
+  // The same beat may span two opening notes and then three shorter
+  // ones. Both groups must support that lag before trying the 3:2 path.
+  const last = line.length - 1;
+  const regroup = Math.abs(1.5 * other.period / period - 1) < .09 && other.clarity >= .82 &&
+    pairedOpening(line, other.period) && Math.abs((line[last].time - line[last - 3].time) / other.period - 1) < .12;
+  if (!regroup && (![2, 3].some(n => Math.abs(n * other.period / period - 1) < .1) ||
+      Math.abs(profile.spacing / other.period - 1) > .16)) return;
   // There must still be subdivisions on the faster path. A lone
   // run of even notes does not resolve the ambiguity by itself.
   const faster = trackSection(line, other, 0, Infinity);

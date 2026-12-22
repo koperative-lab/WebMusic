@@ -185,7 +185,10 @@ attacks. An isolated offbeat cannot.
 At startup and after `reset()`, the tracker also keeps up to 128 unfiltered
 attacks during the first 192 arrivals. It compares overlapping windows of
 these attacks to check a possible half-time or double-time reading.
-It also compares pairs and triplets. Two quiet notes after a loud pitched
+The same pulse can span two opening notes and then three shorter ones.
+The tracker compares both sets of intervals and the confidence of the two
+beat paths. A weaker grouping needs repeated support before it can take
+over. Two quiet notes after a loud pitched
 entrance can reveal the rest of the line. A cut into a chord can leave a
 noisy edge. If the first fit fails, the tracker can try the last eight
 intervals without that edge. Before locking on a short run of accents it
@@ -196,6 +199,16 @@ Once tracking, the tracker
 keeps intervening beats supported by strong attacks even when the
 accents recur in pairs. In a dense passage it also checks the unfiltered
 attacks for a lower voice that repeats underneath the faster notes.
+When two low attacks bracket six subdivisions, the tracker also checks
+for four earlier beat intervals on the proposed triplet grid. If the new
+grouping fits, it drops the earlier votes for four subdivisions and
+restarts the forecast from the supporting attacks.
+
+When three groups of triplets slow into single attacks, the tracker
+can project the widening intervals through one missing attack. It uses
+the same interval for the displayed tempo and the next beat, holds the
+second interval for the last prediction and stops after three predictions.
+Predictions alone never add markers to the grid.
 If a softer first beat obscures a slowdown, the tracker can use four
 consistent intervals from the new phrase to recover. It stops predicting
 at the usual loss horizon while waiting for those attacks.
