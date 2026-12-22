@@ -111,7 +111,7 @@ export class AudioPlayer {
   private borrowed?: AudioPlayerTransport;
   /** The owner's preparation of the next source, until a clip or a transport is committed. */
   private preparation?: {readonly loading: boolean; readonly error?: Error};
-  private scheduling?: ConnectionLease;
+  private scheduling?: ConnectionLease & {readonly ready: boolean};
   private context?: AudioContext;
   private output?: AnalyserNode;
   private inserts?: InsertChain;
@@ -334,15 +334,30 @@ export class AudioPlayer {
       attachment.release();
       throw new Error('AudioPlayer scheduling attachment was cancelled');
     }
+    const publishTransition = () => {
+      if (!this.disposed && generation === this.generation && this.playing !== this.lastPlaying) this.publishState();
+    };
     const cleanup = createConnectionLease(() => {
-      if (this.scheduling === lease) this.scheduling = undefined;
+      const current = this.scheduling === lease;
+      if (current) this.scheduling = undefined;
       attachment.release();
+      if (current) publishTransition();
     });
-    const lease: ConnectionLease = Object.freeze({
+    const lease = Object.freeze({
       get active() { return cleanup.active && attachment.active; },
+      get ready() { return attachment.active && binding.snapshot.phase === 'ready'; },
       release: () => cleanup.release(),
     });
     this.scheduling = lease;
+    // The binding delivers its first snapshot synchronously, before the
+    // lease exists. A late join can already be playing at this point.
+    try {
+      if (lease.ready) publishTransition();
+      if (this.disposed || generation !== this.generation) throw new Error('AudioPlayer scheduling attachment was cancelled');
+    } catch (error) {
+      lease.release();
+      throw error;
+    }
     return lease;
   }
   /**
@@ -735,6 +750,13 @@ export class AudioPlayer {
     for (const event of events) {
       this.releases.push(engine.on(event, (detail) => {
         if (!current()) return;
+        // A Session drives the clip directly, bypassing this facade's
+        // play/pause methods. Only a committed anchor changes playback:
+        // invalidation also stops the source briefly during a seek.
+        if (event === 'timeupdate' && engine.playing !== this.lastPlaying && this.scheduling?.ready) {
+          this.publishState();
+          return;
+        }
         // A callback can replace the source; every subsequent callback checks identity.
         if (event === 'error' && !engine.playing && this.lastPlaying) this.publishState();
         if (current()) this.emitter.emit(event, detail);

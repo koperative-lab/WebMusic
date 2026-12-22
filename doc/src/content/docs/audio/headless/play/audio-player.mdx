@@ -287,12 +287,15 @@ throws. Sequence scratch sessions are unavailable.
 
 `on`, `once` and `off` use `AudioPlayerEvents`; `on`/`once` return an unsubscribe.
 `sourcechange` carries the discriminated `.source` snapshot, including same-transport document revisions.
-`documentstatechange` carries `.documentBinding`; `statechange` carries `{playing}`, and
-`timeupdate` carries `{seconds, duration, progress}`. Notifications are synchronous;
+`documentstatechange` carries `.documentBinding`. `statechange` carries `{playing}`,
+including when a Session starts or pauses the clip or the player joins an
+already playing Session. A seek or rate change that keeps the Session
+playing does not publish a pause while rescheduling the clip.
+`timeupdate` carries `{seconds, duration, progress}`. Notifications are synchronous.
 `loadstatechange` carries `{loading, error}` when the borrowed input's readiness
 or the owner's preparation changes, including detachment and disposal. Backend subscriptions supply these
-changes even while playback is paused; no polling or extra clock is required.
-read current state again after reentrant callbacks. Source observation does not
+changes even while playback is paused. Read current state again after
+reentrant callbacks. Source observation does not
 start playback. `load` carries `{duration}`; `end` carries the clip or undefined
 for a backend without one. `regionenter`, `regionleave` and `beat` forward clip
 annotations. `error` carries an Error from the selected backend. When an owned

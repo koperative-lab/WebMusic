@@ -49,6 +49,26 @@ afterEach(() => {
 });
 
 describe('Audio shared Session scheduling', () => {
+  it('publishes an already playing anchor and the release of its clip attachment', async () => {
+    const f = fixture();
+    const facade = new AudioPlayer(f.clip, {audioContext: f.context});
+    cleanups.push(() => facade.dispose());
+    await facade.preload();
+    await f.session.play();
+    const states: boolean[] = [];
+    facade.on('statechange', state => states.push(state.playing));
+    const lease = facade.attachScheduling(f.session.scheduling);
+    expect(facade.playing).toBe(true);
+    expect(states).toEqual([true]);
+    await f.session.seek(2);
+    await f.session.setRate(1.25);
+    expect(states).toEqual([true]);
+    lease.release();
+    lease.release();
+    expect(facade.playing).toBe(false);
+    expect(states).toEqual([true, false]);
+  });
+
   it('prepares without resuming, activates before choosing the origin, and never runs legacy follower commands', async () => {
     const f = fixture();
     f.suspend();

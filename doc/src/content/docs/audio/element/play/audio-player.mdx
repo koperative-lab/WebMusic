@@ -272,7 +272,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `loading` | boolean attribute / writable property | External flag defaults to false; setting the property reflects `"true"` / `"false"`. Getter combines that flag, this Element's current URL/input request and the active backend's loading. Clearing the flag never cancels pending work. |
 | `loadError` | readonly property | `Error \| undefined`; current Element load failure, or the active backend's input failure. Owned failures clear on new load/source selection; backend failures follow that owner. |
 | `webaudio:loadstatechange` | event | `{loading, error}` whenever source loading or its failure changes, including cancellation. Read `.loading` / `.loadError` to initialize a late follower. Does not describe normal pause or playback buffering. |
-| `webaudio:statechange` | event | `{playing}` from the selected backend. |
+| `webaudio:statechange` | event | `{playing}` from the selected backend, including Session playback changes. Seeking or changing rate during Session playback does not emit a temporary pause. |
 | `webaudio:loaded` | event | `detail = { duration }` once the selected backend is prepared. Source replacement is a separate `webaudio:sourcechange` notification. |
 | `webaudio:end` | event | `detail` is the finished `AudioClip`, or undefined for a group with no single clip. |
 | `webaudio:regionenter` / `webaudio:regionleave` | event | `detail` is the `Region` the playhead crossed. |

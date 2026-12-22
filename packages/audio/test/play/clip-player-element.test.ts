@@ -425,6 +425,25 @@ describe('<audio-player>', () => {
     expect(dispose).toHaveBeenCalledOnce();
   });
 
+  it('reports each playback transition once when its Session drives the clip', async () => {
+    const element = mount();
+    element.clip = clip(8);
+    const states: boolean[] = [];
+    element.addEventListener('webaudio:statechange', event => {
+      const {playing} = (event as CustomEvent<{playing: boolean}>).detail;
+      expect(element.playing).toBe(playing);
+      states.push(playing);
+    });
+    await element.play();
+    element.seek(2);
+    expect(states).toEqual([true]);
+    element.pause();
+    element.pause();
+    await element.play();
+    element.stop();
+    expect(states).toEqual([true, false, true, false]);
+  });
+
   it('reports a rejected live loop edit without replacing the accepted loop', async () => {
     const element = mount();
     element.clip = clip(8);
