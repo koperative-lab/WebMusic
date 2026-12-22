@@ -1,7 +1,7 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
 import {
   alternatingAccents, barPhase, dominantPeriod, emphasis, finerOpening, isBackbeat, observedPattern, openingPeriod,
-  PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
+  hasBassRun, localPulseLevels, PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
 import {denseBassPattern, pairedOpening, pairedReturn, slowingTriplets, tripletChange, type PulsePattern} from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
@@ -309,6 +309,14 @@ export class StreamingBeats {
       // Allow one early regrouping on a matching attack. Once established
       // the clock keeps the stricter continuity and retiming rules.
       const ratio = period / this.period;
+      // One missing pulse can expose a weaker path through alternate beats.
+      // Three preceding beats of comparable strength still support the
+      // current spacing, even if the opening has lasted only a few seconds.
+      if (!candidate.anchors && this.beats.length >= 8 && Math.abs(steps - 2) < .25 && Math.abs(ratio - 2) < .25 &&
+          section.confidence * 1.25 < this.quality) {
+        const accents = this.beats.slice(-3).map(b => b.accent);
+        if (Math.min(...accents) > .8 * Math.max(...accents)) return false;
+      }
       const regroup = !established && Math.abs(ratio - 2) < .16
         && Math.abs(steps - 1) < .15 && section.confidence >= .27;
       // With enough attacks for a triplet line, the binary reading can
@@ -652,11 +660,7 @@ export class StreamingBeats {
     // Refit the beat path from real attacks, with local gain matching.
     // Never extend a past phrase over silence or clear a supported grid on
     // the strength of a histogram peak alone.
-    const line = this.unfiltered.map((p, i, notes) => {
-      const local = notes.slice(Math.max(0, i - 4), i + 5);
-      const rms = Math.sqrt(local.reduce((s, x) => s + x.strength ** 2, 0) / local.length);
-      return {...p, strength: rms ? Math.min(3, p.strength / rms) : 0};
-    });
+    const line = localPulseLevels(this.unfiltered);
     const section = trackSection(line, candidate, this.minBpm, this.maxBpm);
     if (!section || section.confidence < .2 || section.path.filter(b => b.accent).length < 5) return;
     // A missing note can stretch the strong-note spacing to two beats
@@ -669,6 +673,11 @@ export class StreamingBeats {
     if (this.period && this.beats.length >= 6 && this.votes < 4 && this.quality > section.confidence &&
         Math.abs(period / (1.5 * this.period) - 1) < .1 && Math.abs(2 * spacing / this.period - 1) < .16 &&
         pairedOpening(this.unfiltered, this.period)) return;
+    // Keep the current pulse if a weaker, slower path would drop
+    // recurring low attacks on the same stretch of music.
+    if (this.period && !clustered && this.beats.length >= 6 && this.quality > section.confidence &&
+        period > 1.68 * this.period && spacing < .62 * period &&
+        hasBassRun(this.beats, line, this.period, section.path[0].time)) return;
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
     if (pulse.time - path[path.length - 1].time > 1.55 * period) return;
     const measured = section.duration / section.intervals;

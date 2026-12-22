@@ -210,6 +210,34 @@ interface PulseEstimate {
   compareThirds?: boolean;
 }
 
+// Compare nearby attacks at the same local level. A loud entrance
+// should not erase a quieter line later in the phrase.
+export function localPulseLevels(pulses: Pulse[]): Pulse[] {
+  return pulses.map((p, i) => {
+    const local = pulses.slice(Math.max(0, i - 4), i + 5);
+    const rms = Math.sqrt(local.reduce((s, x) => s + x.strength ** 2, 0) / local.length);
+    return {...p, strength: rms ? Math.min(3, p.strength / rms) : 0};
+  });
+}
+
+// A repeated pair or group of three can score well at the slower rate.
+// Five low attacks in six beat slots support the intervening beats even
+// with one omission. An inferred grid position cannot vote for itself.
+export function hasBassRun(beats: TrackedBeat[], line: Pulse[], period: number, from: number) {
+  const recent: boolean[] = [];
+  let count = 0;
+  for (const beat of beats) {
+    if (beat.time < from - .15 * period) continue;
+    const hit = beat.accent > 0 && line.some(p => p.bass >= .08 && !p.broadband && p.strength >= .8 &&
+      Math.abs(p.time - beat.time) < .06 * period);
+    if (hit) count++;
+    recent.push(hit);
+    if (recent.length > 6 && recent.shift()) count--;
+    if (count >= 5) return true;
+  }
+  return false;
+}
+
 // A short pitched recording can begin on a subdivision, or suggest the
 // duration of a whole group. Test the competing grids against the same
 // attacks. Keep lag clarity out of this comparison: the candidates share
@@ -241,15 +269,22 @@ function checkBeatLevel(pulses: Pulse[], candidate: PulseEstimate, profile: Atta
   // If most attacks overlap, only challenge a weak reading in the
   // treble. A clear common period already explains the interleaved notes.
   const uncertainTreble = crowded > .75 && upper < .04 && clarity < .5;
-  if (relative <= 1.65 || period <= 4 * short || clustered || upper >= .2 ||
+  const treble = relative > 1.65 && upper < .2;
+  if ((!treble && upper < .08) || period <= 4 * short || clustered ||
       (crowded >= .46 && broadband <= .01 * n && !uncertainTreble)) return candidate;
   const primary = fit(period);
   const halves = fit(period / 2), thirds = fit(period / 3);
   const merit = (section: typeof halves) => section ? section.confidence * Math.sqrt(section.duration) : 0;
   const divisions = merit(halves) >= merit(thirds) ? 2 : 3;
   const finer = divisions === 2 ? halves : thirds;
-  if (finer && relative / divisions > .61 && finer.duration > .7 * span &&
-      finer.confidence > Math.max(.49, 1.1 * (primary?.confidence ?? 0))) {
+  if (!finer) return candidate;
+  const bass = primary && primary.path.length >= 8 && finer.duration >= .95 * primary.duration &&
+    finer.confidence > Math.max(.49, 1.25 * primary.confidence) &&
+    finer.path.filter(p => p.accent > 0).length >= 1.5 * primary.path.length &&
+    hasBassRun(finer.path, localPulseLevels(pulses), period / divisions, primary.path[0].time);
+  const sustained = treble && relative / divisions > .61 && finer.duration > .7 * span &&
+    finer.confidence > Math.max(.49, 1.1 * (primary?.confidence ?? 0));
+  if (bass || sustained) {
     return {period: period / divisions, clarity: Math.max(clarity, finer.confidence)};
   }
   return candidate;

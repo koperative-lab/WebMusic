@@ -217,6 +217,11 @@ accents two beats apart. Half beats between or just before them can confirm
 the change even if one subdivision is missing. A strong intervening
 attack away from the half beats contradicts that reading.
 
+Five low attacks within six beat positions can sustain the current
+pulse through a missing attack. The tracker also compares the last
+three beat strengths before accepting a weaker half-time estimate.
+Beats inferred from timing alone do not count as low attacks.
+
 If a softer first beat obscures a slowdown, the tracker can use four
 consistent intervals from the new phrase to recover. It stops predicting
 at the usual loss horizon while waiting for those attacks.

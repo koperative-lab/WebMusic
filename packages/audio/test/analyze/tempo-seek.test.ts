@@ -73,9 +73,16 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
 });
 
 describe('the recorded pulse at different playback rates', () => {
+  // A seek just before the repeating bass line, at the same sample as
+  // the live regression. Rounding to a whole second masks the octave slip.
+  const bassLine = 5330334 / sampleRate;
   // Approximate mean quarter-note rates from the score. Each excerpt
   // starts on a fresh input clock. The score never enters the detector.
   it.each([
+    [.4, 8, 117], [.45, 8, 117], [.55, 6, 117],
+    [.875, 117, 120], [.9, 117, 120], [.9, 121, 122], [1.5, 121, 122],
+    [.734, bassLine, 122], [.891, bassLine, 122], [1.054, bassLine, 122],
+    [1.19, bassLine, 122], [1.5, bassLine, 122], [2, bassLine, 122],
     [.41, 23, 124], [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
     [.48, 36, 117], [.5, 25, 123], [.5, 36, 117], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
     [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
@@ -88,7 +95,7 @@ describe('the recorded pulse at different playback rates', () => {
     [2.5, 16, 124], [2.5, 17, 124], [2.5, 155, 122], [2.5, 157, 122],
     [2.75, 61, 127], [3, 61, 127],
     [3, 7, 117], [3, 23, 124], [3, 104, 115], [3, 113, 117], [3, 179, 120],
-  ])('recovers the pulse at %f speed after a cold seek to %i seconds', async (speed, start, reference) => {
+  ])('recovers the pulse at %f speed after a cold seek to %f seconds', async (speed, start, reference) => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const audio = excerpt(start);
     const result = await detectTempo(audio, rate);
