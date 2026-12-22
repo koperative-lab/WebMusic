@@ -632,6 +632,10 @@ than an attack across several registers.
 
 With no tempo hint, the detector compares repeated intervals, alternating
 accents and low notes under groups of two, three or four upper notes.
+If the notes between beats keep dropping out while the main attacks
+continue, the detector treats those intervening notes as subdivisions.
+For equally spaced attacks of similar strength it preserves the observed
+pulse when possible.
 It follows changes in spacing with dynamic programming. A steady bass
 line can establish the phase even when the upper notes are louder.
 Equally accented subdivisions can still support more than one reading.

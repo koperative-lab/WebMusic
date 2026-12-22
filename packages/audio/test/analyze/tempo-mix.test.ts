@@ -89,12 +89,37 @@ it.each([
   }
 });
 
+it.each([
+  [52, 44100, .183], [62, 44100, .183], [172, 44100, .183], [203, 96000, .391],
+])('finds the pulse of a mix at %i BPM, %i Hz, starting at %f s', (bpm, sampleRate, firstDownbeat) => {
+  const {left, right, beatSeconds} = beatFixture({sampleRate, bpm, firstDownbeat});
+  const tracker = createTempoTracker({sampleRate, minBpm: 30, maxBpm: 300});
+  const end = Math.floor((firstDownbeat + 16 * beatSeconds) * sampleRate);
+  for (let i = 0; i < end; i += 4096) {
+    const state = tracker.push([left.subarray(i, i + 4096), right.subarray(i, i + 4096)]);
+    if (state.seconds > firstDownbeat + 8 * beatSeconds) expect(state.status).toBe('tracking');
+    if (state.grid) expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.1);
+  }
+});
+
 it('keeps a short run of subdivisions separate from a sustained doubling', () => {
   const sampleRate = 16000;
   const tracker = createTempoTracker({sampleRate});
   tracker.push(clickTrain(120, 6, sampleRate));
   expect(tracker.push(clickTrain(240, 1.25, sampleRate)).bpm).toBeCloseTo(120, 0);
   expect(tracker.push(clickTrain(240, 2.75, sampleRate)).bpm).toBeCloseTo(240, 0);
+});
+
+it.each([34, 52, 169, 203, 258, 292])('allows an independent steady pulse at %i BPM across the full search', async bpm => {
+  const sampleRate = 16000;
+  const limits = {minBpm: 30, maxBpm: 300};
+  const samples = clickTrain(bpm, 18, sampleRate);
+  const offline = await detectTempo(samples, sampleRate, limits);
+  const live = createTempoTracker({sampleRate, ...limits}).push(samples);
+  for (const estimate of [offline, live]) {
+    expect(estimate.confidence).toBeGreaterThan(0);
+    expect(Math.abs(estimate.bpm - bpm)).toBeLessThan(1);
+  }
 });
 
 it.each([[120, 240], [240, 48]])('allows a new pulse after a rest from %i to %i BPM', (from, to) => {

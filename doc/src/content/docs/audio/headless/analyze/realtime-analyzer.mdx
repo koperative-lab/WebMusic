@@ -159,11 +159,15 @@ needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimate
 can change as the rhythm becomes clearer. Both input paths weigh low-band
 attacks and compare groups of two, three and four notes. When several
 groupings are plausible the tracker can wait for six supported beats.
-It favours a consistent phase over following every note in an arpeggio.
+After a seek it can revise the initial grouping as a repeated accent
+pattern emerges, including triplet runs. Supply the new input position
+to `reset(seconds)` to clear earlier timing evidence.
 Recurring strong and weak attacks can identify a subdivision at startup
 or after the tracker has locked to a faster pulse. A short run of faster
 notes can be an ornament. Before switching to a faster clock on those
-intervals, the tracker compares two runs of four intervals. Equally accented
+intervals, the tracker compares two runs of four intervals. When strong
+and weak notes differ substantially it checks sixteen intervals before
+accepting a doubling. Equally accented
 subdivisions remain ambiguous. A sustained pulse outside the range can cause the tracker
 to regroup attacks or lose lock if no supported grouping fits.
 

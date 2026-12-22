@@ -39,6 +39,55 @@ export function alternatingAccents(pulses: Pulse[], period: number, level: (p: P
   return Math.abs(balance) >= .75 * (pulses.length - start - 1);
 }
 
+// A passage can alternate between even subdivisions, triplets and single
+// notes. The shortest lag may win even though the same slower pulse runs
+// through all three. Look for recurring pairs with a missing midpoint.
+// Require both count and accent support: many quiet peaks between genuine
+// fast beats must not turn a fast line into a slow one.
+function interruptedSubdivision(pulses: Pulse[], period: number) {
+  if (period > MAX_SUBDIVISION_SECONDS) return false;
+  let singles = 0, missing = 0, irregular = 0;
+  let pairs = 0, open = 0, weight = 0, openWeight = 0;
+  for (let i = 1; i < pulses.length; i++) {
+    const last = pulses[i];
+    const gap = (last.time - pulses[i - 1].time) / period;
+    if (Math.abs(gap - 1) < .16) singles++;
+    else if (gap > 1.6) missing += Math.min(2, Math.round(gap) - 1);
+    else if (gap > .45) irregular++;
+    for (let j = i - 1; j >= 0; j--) {
+      const first = pulses[j];
+      const span = (last.time - first.time) / period;
+      if (span > 2.16) break;
+      if (Math.abs(span - 2) >= .16) continue;
+      const strength = emphasis(first) * emphasis(last);
+      pairs++;
+      weight += strength;
+      let middle = false;
+      for (let k = j + 1; k < i; k++) {
+        if (Math.abs((pulses[k].time - first.time) / period - 1) < .16) { middle = true; break; }
+      }
+      if (!middle) { open++; openWeight += strength; }
+    }
+  }
+  return pairs >= 2 && pairs >= singles / 2 && (missing >= 2 || irregular >= 2)
+    && open >= .1 * pairs && openWeight >= .05 * weight;
+}
+
+// Every multiple of a metronomic pulse is also an autocorrelation peak.
+// If spacing and level both stay uniform, there is no evidence to skip
+// attacks just because a multiple lies nearer the middle of the search.
+function uniformAttacks(pulses: Pulse[], spacing: number) {
+  let minimum = Infinity, maximum = 0;
+  for (let i = 0; i < pulses.length; i++) {
+    const strength = emphasis(pulses[i]);
+    minimum = Math.min(minimum, strength);
+    maximum = Math.max(maximum, strength);
+    if (minimum < .65 * maximum) return false;
+    if (i && Math.abs((pulses[i].time - pulses[i - 1].time) / spacing - 1) > .04) return false;
+  }
+  return true;
+}
+
 // A repeated bass entry under evenly spaced upper notes can mark the
 // beat even when those notes are louder. Require the same subdivision
 // and a distinct register in every group. A lone bass hit is not metre.
@@ -129,12 +178,16 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
   const bass = bassLayer(pulses, shortest, longest);
   if (bass) {
     period = (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1);
+  } else if (period > 1.5 * spacing && spacing >= shortest - PERIOD_TOLERANCE &&
+      spacing <= longest + PERIOD_TOLERANCE && uniformAttacks(pulses, spacing)) {
+    period = spacing;
   } else if (beyondEdge && period < 2.5 * spacing) {
     // A longer winning lag can already describe groups of three or four
     // well-accented attacks. Do not force those into pairs.
     if (2 * spacing > longest + PERIOD_TOLERANCE) return;
     period = 2 * spacing;
-  } else if (2 * period <= longest && alternatingAccents(pulses, period, p => p.strength)) {
+  } else if (2 * period <= longest && (alternatingAccents(pulses, period, p => p.strength)
+      || (!prior?.period && interruptedSubdivision(pulses, period)))) {
     period *= 2;
   }
   // Compare the winning lag to its neighbourhood. A dense, unstructured
