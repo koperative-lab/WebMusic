@@ -63,15 +63,26 @@ describe('causal pulse prediction', () => {
     expect(state.grid!.beats).toEqual([16, 17, 18]);
   });
 
-  it.each([[146, 292], [203, 203], [414, 207]])(
-    'keeps the returning pulse from %i to %i BPM after a quiet pickup',
-    (from, to) => {
+  it.each([
+    [146, 292, 'pickup', .047], [203, 203, 'pickup', .047], [414, 207, 'pickup', .047],
+    [146, 438, 'pickup', 0], [203, 406, 'pickup', .047], [414, 331.2, 'pickup', .015],
+    [146, 438, 'noise', .047], [305, 305, 'noise', 0], [414, 331.2, 'noise', .047],
+  ] as const)(
+    'keeps the returning pulse from %i to %s BPM after %s with %s jitter',
+    (from, to, lead, jitter) => {
       const tracker = new StreamingBeats(0, Infinity, 32);
       const outgoing = 60 / from, period = 60 / to;
       for (let i = 0; i < 16; i++) tracker.accept({time: i * outgoing, strength: 1, bass: .6});
-      tracker.accept({time: 21.5 * outgoing, strength: .43, bass: .5});
+      if (lead === 'pickup') {
+        tracker.accept({time: 21.5 * outgoing, strength: .43, bass: .5});
+      } else {
+        for (let i = 0; i < 4; i++) tracker.accept({time: (20 + i * .038) * outgoing, strength: .04, bass: .5});
+        for (const offset of [.092, .046]) {
+          tracker.accept({time: 25 * outgoing - offset * period, strength: .045, bass: .1});
+        }
+      }
       for (let i = 0; i < 24; i++) {
-        const time = 25 * outgoing + (i + .047 * Math.sin(9.33 * i)) * period;
+        const time = 25 * outgoing + (i + jitter * Math.sin(9.33 * i)) * period;
         tracker.accept({time, strength: 1, bass: .8});
         if (i < 8) continue;
         const state = tracker.read(time + .04 * period);

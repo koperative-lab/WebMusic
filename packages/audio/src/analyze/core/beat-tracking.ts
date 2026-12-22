@@ -110,7 +110,7 @@ function interruptedSubdivision(pulses: Pulse[], period: number, live = false) {
 // Every multiple of a metronomic pulse is also an autocorrelation peak.
 // If spacing and level both stay uniform, there is no evidence to skip
 // attacks just because a multiple lies nearer the middle of the search.
-function evenlyPlayedBeats(pulses: Pulse[], spacing: number) {
+function evenlyPlayedBeats(pulses: Pulse[], spacing: number, tolerance = .04) {
   let minimum = Infinity, maximum = 0;
   // Alternating pitched and noisy attacks can disagree by more than
   // one analysis hop. Require the same alternation throughout the run.
@@ -121,7 +121,7 @@ function evenlyPlayedBeats(pulses: Pulse[], spacing: number) {
     minimum = Math.min(minimum, strength);
     maximum = Math.max(maximum, strength);
     if (i < pulses.length - pulses.length % 4) accents[i % 4] += strength;
-    if (i && Math.abs((pulses[i].time - pulses[i - 1].time) / spacing - 1) > (backbeat ? .25 : .04)) return false;
+    if (i && Math.abs((pulses[i].time - pulses[i - 1].time) / spacing - 1) > (backbeat ? .25 : tolerance)) return false;
   }
   if (backbeat || minimum >= .65 * maximum) return true;
   // A strong downbeat and a lighter secondary accent in each group of
@@ -264,6 +264,12 @@ function tripletCorrection(pulses: Pulse[], current: number) {
   // with the live follower instead of regrouping its earlier attacks.
   const first = pulses.slice(0, 9);
   if (evenlyPlayedBeats(first, (first[8].time - first[0].time) / 8)) return;
+
+  // A stray attack before a new pulse can ruin the opening intervals.
+  // Allow for push and pull over the last eight beats before treating
+  // an evenly played return as subdivisions of a slower pulse.
+  const last = pulses.slice(-9);
+  if (evenlyPlayedBeats(last, (last[8].time - last[0].time) / 8, .12)) return;
   const line = pulses.map(p => ({...p}));
   normalizePulseLevels(line);
   const local = attackProfile(line, line.map(emphasis));
