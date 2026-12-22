@@ -46,6 +46,25 @@ describe('causal pulse prediction', () => {
     expect(state.grid!.beats).toEqual([16, 17, 18]);
   });
 
+  it('keeps a recovered pulse through a missing attack and follows sustained half time', () => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const step = .25;
+    const play = (beat: number, strong = false) => {
+      tracker.accept({time: beat * step, strength: strong ? 3 : 1, bass: strong ? .9 : .1});
+    };
+    for (let i = 0; i < 10; i++) play(i);
+    // After a rest, the two holes put four softer notes on a plausible
+    // half-time line. Both strong downbeats fall outside that line.
+    for (const beat of [16, 17, 19, 20, 21, 23]) play(beat, beat % 4 === 0);
+    const sparse = tracker.read(23 * step + .04);
+    expect(sparse.bpm).toBeCloseTo(240, 0);
+    expect(sparse.nextBeat).toBeCloseTo(24 * step, 3);
+    for (let i = 25; i <= 43; i += 2) play(i);
+    const slower = tracker.read(43 * step + .04);
+    expect(slower.bpm).toBeCloseTo(120, 0);
+    expect(slower.nextBeat).toBeCloseTo(45 * step, 3);
+  });
+
   it('rejects onset jitter without quantizing the observed BeatGrid', () => {
     const times = Array.from({length: 32}, (_, i) => .1 + i * .5 + .018 * Math.sin(i * 2.4));
     const snapshots = forecast(times);

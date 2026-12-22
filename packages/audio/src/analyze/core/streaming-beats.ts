@@ -199,7 +199,13 @@ export class StreamingBeats {
     // candidate lies closer to the previously observed pulse.
     if (this.beforeRest && Math.abs(Math.log2(candidate.period / this.beforeRest)) > .5) return false;
     const section = trackSection(normalized, candidate, this.minBpm, this.maxBpm);
-    if (!section || (!previous && section.confidence < .25)) return false;
+    if (!section) return false;
+    const period = this.constrain(section.duration / section.intervals);
+    const changed = previous && Math.abs(period / this.period - 1) > .2;
+    // A single missing beat can leave a weak half-time path through
+    // syncopations. Require the same support for a new tempo as for a
+    // first lock. A matching update can still carry a quiet beat.
+    if ((!previous || changed) && section.confidence < .25) return false;
     const observed = section.path.filter(p => p.accent > 0).length;
     if (observed < 4) return false;
     // A sharp entrance can leave many small ripples over a sustained
@@ -227,14 +233,12 @@ export class StreamingBeats {
     const finalBeat = section.path[section.path.length - 1];
     const end = finalBeat.time;
     if (this.pulses[this.pulses.length - 1].time - end > candidate.period) return false;
-    const period = this.constrain(section.duration / section.intervals);
     // A weak anticipation at the end of a busy passage can pull a new
     // clock off phase even when the average interval looks convincing.
     const tail = end - section.path[section.path.length - 2].time;
     if (!previous && section.confidence < .5 && Math.abs(tail / candidate.period - 1) > .12) return false;
     if (previous) {
       const steps = (end - previous.time) / this.period;
-      const changed = Math.abs(period / this.period - 1) > .2;
       // An opening run of even notes may turn out to be subdivisions.
       // Allow one early regrouping on a matching attack. Once established
       // the clock keeps the stricter continuity and retiming rules.
