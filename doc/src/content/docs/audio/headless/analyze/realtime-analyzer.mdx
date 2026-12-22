@@ -147,23 +147,24 @@ export async function* followTempo(sampleRate: number, blocks: AsyncIterable<Flo
 | `TempoTrackerOptions` | Default | Meaning |
 | --- | --- | --- |
 | `sampleRate` | required | Input clock in Hz, 1000–384000. |
-| `minBpm`, `maxBpm` | `40`, `240` | Ordered, inclusive limits within 30–300 BPM. A narrower range can resolve half or double tempo. |
+| `minBpm`, `maxBpm` | `40`, `240` | Optional inclusive limits, ordered and within 30–300 BPM. Omit both when the tempo is unknown. |
 | `beatsPerBar` | automatic | Compare 2, 3 and 4 beats or constrain detection to an integer from 2 to 12. Bar starts still need recurring accents. |
 | `historySize` | `128` | Maximum number of beat markers per snapshot, an integer from 8 to 4096. |
 
 Read `tracker.snapshot` at any time. `push` and `flush` return the latest
 `TempoTrackerSnapshot`. Its `seconds` is the time immediately after the last
 input sample, measured from the reset offset. The initial status is
-`'listening'`. Lock needs at least four supported attacks. Confirmation also
+`'listening'`. Initial lock needs at least four supported attacks. Confirmation also
 needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
 can change as the rhythm becomes clearer. Both input paths weigh low-band
 attacks and compare groups of two, three and four notes. When several
 groupings are plausible the tracker can wait for six supported beats.
 It favours a consistent phase over following every note in an arpeggio.
 Recurring strong and weak attacks can identify a subdivision at startup
-or after the tracker has locked to a faster pulse. Equally accented
-subdivisions remain ambiguous. Tune the search limits when you know the
-tempo range. A sustained pulse outside the range can cause the tracker
+or after the tracker has locked to a faster pulse. A short run of faster
+notes can be an ornament. Before switching to a faster clock on those
+intervals, the tracker compares two runs of four intervals. Equally accented
+subdivisions remain ambiguous. A sustained pulse outside the range can cause the tracker
 to regroup attacks or lose lock if no supported grouping fits.
 
 While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
@@ -184,8 +185,10 @@ the detector's period. Predictions never enter the history as observations.
 Confidence decays during missed beats. After three unsupported periods the
 status becomes `'lost'`. While listening or lost, BPM and confidence are zero
 and the grid, bar length, phase and prediction are absent. After a long rest,
-new evidence starts a fresh grid on the same time axis. The live tracker
-does not backfill that silence. For a completed recording,
+new evidence starts a fresh grid on the same time axis. Three fresh attacks
+can confirm the previous pulse when it was well supported. A competing
+grouping can require eight new intervals. The live tracker leaves the
+silence empty. For a completed recording,
 [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of
 a rest to estimate elapsed beats for playback. Playback and scheduling
 remain under the caller's control.

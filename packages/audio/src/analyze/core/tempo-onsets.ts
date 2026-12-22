@@ -31,7 +31,7 @@ function attackFrame(channels: readonly Float32Array[], centre: number, radius: 
 }
 
 /**
- * One spectrum of history per channel. Combining positive changes after
+ * One decaying peak spectrum per channel. Combining positive changes after
  * the FFT preserves attacks even if the channels have opposite polarity.
  * The offline and streaming paths share the same frame geometry and flux.
  */
@@ -42,8 +42,17 @@ function createTempoFlux(rate: number, channelCount: number) {
   const real = new Float32Array(size), imag = new Float32Array(size);
   const last = Array.from({length: channelCount}, () => new Float32Array(half + 2));
   const lastPower = new Float64Array(channelCount);
+  const background = new Float64Array(channelCount), spread = new Float64Array(channelCount);
+  const smooth = Math.exp(-hop / (.04 * rate));
+  const noiseContrast = 1.5 + 6 / Math.sqrt(half);
   let spectrum = new Float32Array(half + 2);
   const bassBin = Math.round(180 * size / rate);
+  // A sustained bass note can beat against the analysis window. A cymbal
+  // spreads a single onset over hundreds of bins. Retain both, but give
+  // a simultaneous mid-band articulation a chance to outweigh either.
+  const gain = Float32Array.from({length: half + 1}, (_, k) =>
+    k <= bassBin ? .5 : Math.min(1, 2000 * size / (k * rate)));
+  const release = Math.exp(-hop / (.135 * rate));
   function measure(
     channels: readonly Float32Array[], centre: number, flux: Float32Array, low: Float32Array,
     f: number, draining = false,
@@ -58,27 +67,41 @@ function createTempoFlux(rate: number, channelCount: number) {
       }
       imag.fill(0);
       fft.forward(real, imag);
-      let rise = 0, bottom = 0, power = 0, firstBin = 0;
+      let rise = 0, bottom = 0, power = 0, firstBin = 0, energy = 0, sum = 0;
       for (let k = 1; k <= half; k++) {
-        const mag = Math.sqrt(real[k] ** 2 + imag[k] ** 2);
-        spectrum[k] = mag;
-        // Reject small frequency shifts within a sustained note.
+        const squared = real[k] ** 2 + imag[k] ** 2;
+        const magnitude = Math.sqrt(squared);
+        energy += squared;
+        sum += magnitude;
+        const mag = gain[k] * magnitude;
+        // Do not count the recovery from a brief spectral dip as another
+        // attack. The envelope and its adjacent bins also tolerate vibrato.
+        spectrum[k] = Math.max(mag, previous[k] * release);
         const delta = Math.max(0, mag - Math.max(previous[k - 1], previous[k], previous[k + 1]));
         rise += delta * delta;
         if (k === 1) firstBin = rise;
         if (k <= bassBin) bottom += delta * delta;
         power += mag * mag;
       }
-      // A sub-bass tone can drift in and out of the first positive bin as
-      // its phase changes. Require stronger evidence for that bin alone.
-      const threshold = firstBin >= .99 * rise ? .2 : .0025;
+      // Low frequencies can drift in and out of the first few bins as
+      // their phases change. Demand more contrast for a bass-only rise.
+      const threshold = firstBin >= .99 * rise ? .2 : .012 + .06 * (bottom / rise) ** 2;
+      // A diffuse background keeps opening individual bins at random.
+      // Compare squared mean magnitude with mean power before weighting.
+      // When many bins are active, require the attack to lift the level
+      // of the whole signal. Small FFTs need more margin for fluctuation.
+      const noise = spread[c] > .6 * background[c] && energy < noiseContrast * background[c];
+      background[c] = smooth * background[c] + (1 - smooth) * energy;
+      spread[c] = smooth * spread[c] + (1 - smooth) * sum ** 2 / half;
       // Zero padding while flushing can spread a held note across bins.
       // Require a real increase in energy in those terminal windows.
-      if (rise > power * threshold && (!draining || power > lastPower[c])) {
+      if (!noise && rise > power * threshold && (!draining || power > lastPower[c])) {
         total += rise;
         bass += bottom;
       }
       lastPower[c] = power;
+      // A new entrance after silence has no competing sustain.
+      if (!power) spectrum.fill(0);
       last[c] = spectrum;
       spectrum = previous;
     }

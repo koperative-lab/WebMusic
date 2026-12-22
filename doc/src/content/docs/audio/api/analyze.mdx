@@ -620,17 +620,21 @@ export async function withDetectedBeats(clip: AudioClip) {
 | Option | Default | Description |
 | --- | --- | --- |
 | `engine` | `'native'` | Offline TypeScript. The legacy `'music-tempo'` selector runs the same code. Optional adapters are described below. |
-| `minBpm`, `maxBpm` | `40`, `240` | Inclusive native pulse search range. Use a narrower range to resolve half or double tempo. Limits must be ordered and within 30–300 BPM. |
+| `minBpm`, `maxBpm` | `40`, `240` | Optional inclusive search limits, ordered and within 30–300 BPM. Omit both when the tempo is unknown. |
 | `beatsPerBar` | automatic | Compare groups of 2, 3 and 4 beats. Supply an integer from 2 to 12 to constrain native detection to one group length. The bar phase still needs recurring evidence. |
 | `sampleRate` | reserved | The positional sample rate determines all times. |
 
 The native engine measures rising spectral energy independently in each
-channel with Kernel FFTs and Hann windows. A rise confined to the lowest
-positive bin needs stronger evidence to distinguish a bass attack from a
-held tone. The detector compares repeated onset intervals and alternating
-accents, then follows local changes in spacing with dynamic programming.
-Quiet offbeats can support a slower pulse even when the first note is weak.
-Use the search limits to resolve ambiguous rhythmic groupings.
+channel with Kernel FFTs and Hann windows. A decaying peak in each bin
+reduces repeated detections within a sustained note. A noisy background
+requires a rise in overall energy. A bass-only attack needs more contrast
+than an attack across several registers.
+
+With no tempo hint, the detector compares repeated intervals, alternating
+accents and low notes under groups of two, three or four upper notes.
+It follows changes in spacing with dynamic programming. A steady bass
+line can establish the phase even when the upper notes are louder.
+Equally accented subdivisions can still support more than one reading.
 
 `grid.beats` gives playback positions in clip seconds. These include
 interpolated markers between observed attacks. The tracker can bridge up to

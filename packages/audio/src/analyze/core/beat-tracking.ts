@@ -3,8 +3,14 @@ import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
 import {tempoOnsets, type Pulse} from './tempo-onsets';
 
+// A pitched bass attack is useful evidence, but a broadband snare may
+// carry the other half of the beat. Use the same balance on both paths.
+export function emphasis(p: Pulse) {
+  return p.strength * (.85 + .3 * p.bass);
+}
+
 function weight(p: Pulse) {
-  return Math.min(1, p.strength * (.85 + .3 * p.bass));
+  return Math.min(1, emphasis(p));
 }
 
 // Allow half a millisecond for sample rounding at the search boundaries.
@@ -31,6 +37,33 @@ export function alternatingAccents(pulses: Pulse[], period: number, level: (p: P
     }
   }
   return Math.abs(balance) >= .75 * (pulses.length - start - 1);
+}
+
+// A repeated bass entry under evenly spaced upper notes can mark the
+// beat even when those notes are louder. Require the same subdivision
+// and a distinct register in every group. A lone bass hit is not metre.
+function bassLayer(pulses: Pulse[], shortest: number, longest: number) {
+  if (pulses.length < 8) return;
+  let first = -1, previous = -1, divisions = 0, intervals = 0;
+  for (let i = 0; i < pulses.length; i++) {
+    if (pulses[i].bass < .1) continue;
+    if (pulses[i].bass < .55) return;
+    if (previous < 0) first = i;
+    else {
+      divisions ||= i - previous;
+      if (divisions < 2 || divisions > 4 || i - previous !== divisions) return;
+      const gap = pulses[i].time - pulses[previous].time;
+      if (gap < shortest - PERIOD_TOLERANCE || gap > longest + PERIOD_TOLERANCE) return;
+      for (let j = 1; j < divisions; j++) {
+        const phase = (pulses[previous + j].time - pulses[previous].time) / gap;
+        if (Math.abs(phase * divisions - j) > .15) return;
+      }
+      intervals++;
+    }
+    previous = i;
+  }
+  if (intervals < 3 || first >= divisions || pulses.length - previous > divisions) return;
+  return pulses.filter(p => p.bass >= .55);
 }
 
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
@@ -93,7 +126,12 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
   const spacing = (pulses[pulses.length - 1].time - pulses[0].time) / (pulses.length - 1);
   const beyondEdge = spacing < shortest - PERIOD_TOLERANCE && spacing > .8 * shortest && pulses.every((p, i) =>
     !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .15);
-  if (beyondEdge) {
+  const bass = bassLayer(pulses, shortest, longest);
+  if (bass) {
+    period = (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1);
+  } else if (beyondEdge && period < 2.5 * spacing) {
+    // A longer winning lag can already describe groups of three or four
+    // well-accented attacks. Do not force those into pairs.
     if (2 * spacing > longest + PERIOD_TOLERANCE) return;
     period = 2 * spacing;
   } else if (2 * period <= longest && alternatingAccents(pulses, period, p => p.strength)) {
@@ -107,7 +145,7 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     aligned += support(n * period) / n;
     nearby += (support(n * period - delta) + support(n * period + delta)) / (2 * n);
   }
-  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned)};
+  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned), bass};
 }
 
 export interface TrackedBeat {
@@ -323,8 +361,10 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
-export function trackSection(pulses: Pulse[], pulse: {period: number; clarity: number}, minBpm: number, maxBpm: number) {
-  const {path, coverage} = track(pulses, pulse.period);
+export function trackSection(pulses: Pulse[], pulse: NonNullable<ReturnType<typeof dominantPeriod>>, minBpm: number, maxBpm: number) {
+  // Keep the phase of a distinct low voice even when the upper notes
+  // have a stronger attack at an equally regular offset.
+  const {path, coverage} = track(pulse.bass ?? pulses, pulse.period);
   const observed = path.filter(p => p.accent > 0).length;
   if (observed < 3) return;
   const duration = path[path.length - 1].time - path[0].time;
@@ -337,7 +377,9 @@ export function trackSection(pulses: Pulse[], pulse: {period: number; clarity: n
   const regularity = Math.max(0, 1 - 3 * error / intervals);
   const evidence = observed / path.length * Math.min(1, (observed - 2) / 6);
   const confidence = regularity * evidence * pulse.clarity * coverage;
-  if (confidence) return {path, duration, intervals, confidence};
+  // Random peaks can always supply a plausible short path in dense noise.
+  // Apply the same minimum evidence as the streaming bootstrap.
+  if (confidence >= .12) return {path, duration, intervals, confidence};
 }
 
 export function trackBeats(

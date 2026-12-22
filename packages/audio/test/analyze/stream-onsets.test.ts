@@ -70,7 +70,7 @@ describe('streaming tempo onsets', () => {
     const sustained = stream([sine(220, 4, rate)], rate, [128]);
     expect(sustained).toHaveLength(1);
     expect(sustained[0].time).toBeCloseTo(0, 2);
-    for (const sr of [1000, 2000, rate]) {
+    for (const sr of [1000, 2000, rate, 44100, 48000, 96000]) {
       expect(stream([whiteNoise(4, sr)], sr, [128]).length).toBeLessThan(3);
       expect(stream([clickTrain(120, 4, sr)], sr, [128])).toHaveLength(8);
     }

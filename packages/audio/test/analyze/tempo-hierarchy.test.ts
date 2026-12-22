@@ -134,9 +134,14 @@ describe('streaming pulse hierarchy', () => {
     [72, 3, .5, 0],
     [88, 4, .3, 0],
     [105, 2, .5, 0],
-  ])('locks to the %i BPM bass pulse under %i notes per beat', (bpm, divisions, level, pickup) => {
+  ])('locks to the %i BPM bass pulse under %i notes per beat', async (bpm, divisions, level, pickup) => {
     const period = 60 / bpm;
-    const locks = follow(arpeggio(bpm, divisions, level, pickup));
+    const pcm = arpeggio(bpm, divisions, level, pickup);
+    const offline = await detectTempo(pcm, sampleRate);
+    expect(Math.abs(offline.bpm - bpm)).toBeLessThan(1);
+    expect(offline.grid.beats).toHaveLength(16);
+    offline.grid.beats.forEach((time, i) => expect(Math.abs(time - (i + pickup) * period)).toBeLessThan(.03));
+    const locks = follow(pcm);
     // Inspect every published estimate. A correct final BPM can hide an
     // initial double-time lock or repeated switches between 120 and 180.
     expect(locks.length).toBeGreaterThan(0);

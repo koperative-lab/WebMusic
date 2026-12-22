@@ -37,7 +37,7 @@ function harness(initialFrame = 0) {
       get currentFrame() { return currentFrame; },
       AudioWorkletProcessor: class {port = port;},
       registerProcessor(name: string, constructor: new () => Processor) {
-        expect(name).toBe('webmusic.audio.tempo@4');
+        expect(name).toBe('webmusic.audio.tempo@5');
         registered = constructor;
       },
     });
@@ -54,7 +54,7 @@ function harness(initialFrame = 0) {
     disconnect = vi.fn();
     constructor(audio: AudioContext, name: string, options: AudioWorkletNodeOptions) {
       expect(audio).toBe(context);
-      expect(name).toBe('webmusic.audio.tempo@4');
+      expect(name).toBe('webmusic.audio.tempo@5');
       expect(options).toMatchObject({
         channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
