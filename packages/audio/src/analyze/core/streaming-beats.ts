@@ -443,6 +443,21 @@ export class StreamingBeats {
     return period > 1.1 * this.period && period < 1.45 * this.period;
   }
 
+  // After a forecast expires, weak peaks between beats can hide
+  // four regular intervals. Use a line that ends at the latest attack
+  // and reject it if another voice of comparable strength intervenes.
+  private slowerAccents() {
+    const tail = this.unfiltered.slice(-16);
+    const peak = Math.max(...tail.map(emphasis));
+    const line = tail.filter(p => emphasis(p) >= .5 * peak).slice(-5);
+    if (line.length < 5 || line[4] !== tail[tail.length - 1]) return;
+    const period = steadyPeriod(line, 0, this.minBpm, this.maxBpm);
+    if (!this.slowdown(period)) return;
+    const floor = SOFT_RATIO * Math.min(...line.map(emphasis));
+    if (tail.some(p => p.time > line[0].time && !line.includes(p) && emphasis(p) >= floor)) return;
+    return {line, period};
+  }
+
   // A quiet first beat after a slowdown may have missed the level filter.
   // After two missed beats, compare the last four intervals before
   // letting the whole phrase vote again. A run of three from the last
@@ -454,9 +469,11 @@ export class StreamingBeats {
     if (gap <= 3 * this.period && this.beats[this.beats.length - 2].accent) return false;
     const recent = this.unfiltered.slice(-5);
     const period = steadyPeriod(recent, 0, this.minBpm, this.maxBpm);
-    if (this.slowdown(period) && this.retime(period, recent)) {
+    const strong = !period && gap > 3 * this.period ? this.slowerAccents() : undefined;
+    const line = strong?.line ?? recent, step = strong?.period ?? period;
+    if (this.slowdown(step) && this.retime(step, line)) {
       this.openingLag = this.votes = 0;
-      this.unfiltered.splice(0, this.unfiltered.length, ...recent);
+      this.unfiltered.splice(0, this.unfiltered.length, ...line);
       return true;
     }
     const spacing = gap / 3, run = recent.slice(-4);

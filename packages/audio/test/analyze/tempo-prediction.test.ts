@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {denseBassPattern, pairedReturn} from '../../src/analyze/core/pulse-pattern';
+import {denseBassPattern, pairedReturn, tripletChange} from '../../src/analyze/core/pulse-pattern';
 import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
@@ -125,6 +125,29 @@ describe('causal pulse prediction', () => {
     }
   });
 
+  it.each([24, 76, 132, 250, 348])('checks a displaced subdivision against the whole triplet run at %i BPM', bpm => {
+    const step = 60 / bpm / 4;
+    function follow(first: number, second = 0, bass = true, extra = false) {
+      const notes = Array.from({length: 19}, (_, i) => ({
+        time: step * (i + (i === 14 ? first : i === 16 ? second : 0)),
+        bass: bass && (i === 12 || i === 18) ? .32 : .01,
+        strength: 1,
+      }));
+      if (extra) notes.splice(15, 0, {time: 14.5 * step, bass: .01, strength: .2});
+      return tripletChange(notes, 4 * step);
+    }
+    for (const shift of [-.2, .2]) {
+      const change = follow(shift);
+      expect(change?.period).toBeCloseTo(3 * step);
+      expect(change?.line.map(p => p.time)).toEqual([0, 3, 6, 9, 12, 15, 18].map(i => i * step));
+      expect(follow(shift, -shift)).toBeUndefined();
+      expect(follow(shift, 0, true, true)).toBeUndefined();
+      expect(follow(0, 0, true, true)?.period).toBeCloseTo(3 * step);
+      expect(follow(shift, 0, false)).toBeUndefined();
+      expect(follow(shift * 1.5)).toBeUndefined();
+    }
+  });
+
   it('keeps the consensus phase when two attacks anticipate a slow beat', () => {
     const follower = new StreamingBeats(0, Infinity, 32);
     const period = 2.7;
@@ -185,6 +208,22 @@ describe('causal pulse prediction', () => {
       }
     },
   );
+
+  it.each([26, 72, 139, 207, 340])('recovers a slower pulse through faint offbeats after %i BPM', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 48);
+    const beat = 60 / bpm, period = 1.3 * beat, start = 28 * beat;
+    for (let i = 0; i <= 28; i++) tracker.accept({time: i * beat, strength: 1, bass: .025});
+    for (let i = 1; i <= 12; i++) {
+      const offbeat = start + (i - 1 + .22) * period;
+      tracker.accept({time: offbeat, strength: .1 + .05 * Math.sin(3 * i + .22), bass: .025});
+      const time = start + (i + .012 * Math.sin(1.85 * i)) * period;
+      tracker.accept({time, strength: .9 + .1 * Math.cos(i), bass: .025});
+      if (i < 6) continue;
+      const state = tracker.read(time + .02 * beat);
+      expect(Math.abs(state.bpm * period / 60 - 1)).toBeLessThan(.1);
+      expect(state.nextBeat).toBeGreaterThan(time);
+    }
+  });
 
   it('recovers a slower phrase even when the old clock filled a gap between the first three notes', () => {
     const tracker = new StreamingBeats(0, Infinity, 48);

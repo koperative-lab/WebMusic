@@ -142,7 +142,7 @@ describe('the recorded pulse at different playback rates', () => {
     for (let i = 0; i < 8; i++) expect(Math.abs(grid.beats[i] * scale - i / 2)).toBeLessThan(.05);
   });
 
-  it.each([.875, .9, .925])('keeps the quarter through a change of subdivision at %f speed', speed => {
+  it.each([.875, .9, .925, 1])('keeps the quarter through a change of subdivision at %f speed', speed => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const audio = excerpt(81);
     const tracker = createTempoTracker({sampleRate: rate});
@@ -161,9 +161,48 @@ describe('the recorded pulse at different playback rates', () => {
         after++;
         expect(state.bpm / (142 * scale)).toBeGreaterThan(.64);
       }
+      // Once the lower accents have closed two triplets, the last
+      // second should follow the faster pulse without losing the grid.
+      if (position >= 96) {
+        expect(state.status).toBe('tracking');
+        expect(Math.abs(state.bpm / (142 * scale) - 1)).toBeLessThan(.1);
+      }
     }
     expect(close / frames).toBeGreaterThan(.85);
     expect(after).toBeGreaterThan(25);
+  });
+
+  it.each([.875, .9, .925, 1])('returns to the slower pulse through weak extra attacks at %f speed', speed => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    tracker.reset(81 / scale);
+    // Retain the fast phrase in the history. Restarting at the return
+    // would leave the slow pulse uncontested. Use the player block size.
+    const audio = channelData.map(channel => channel.subarray(81 * sampleRate, 123 * sampleRate));
+    let frames = 0;
+    for (let i = 0; i < audio[0].length; i += 1024) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 1024)));
+      if (state.seconds * scale < 111) continue;
+      expect(state.status).toBe('tracking');
+      expect(Math.abs(state.bpm / (112 * scale) - 1)).toBeLessThan(.1);
+      expect(state.nextBeat).toBeGreaterThan(state.seconds);
+      frames++;
+    }
+    expect(frames).toBeGreaterThan(500);
+  });
+
+  it.each([[.52, 17], [.58, 166]])('keeps the beat at %f speed with extra attacks after %i seconds', (speed, start) => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    const audio = excerpt(start);
+    tracker.reset(start / scale);
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if (state.seconds * scale < start + 4) continue;
+      // The score moves between 117 and 134 BPM in these two passages.
+      expect(state.status).toBe('tracking');
+      expect(Math.abs(state.bpm / (125 * scale) - 1)).toBeLessThan(.2);
+    }
   });
 
   it.each([.48, .5, .52])('drops the doubled opening before the slowdown at %f speed', speed => {

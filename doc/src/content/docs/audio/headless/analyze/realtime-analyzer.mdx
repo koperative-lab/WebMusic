@@ -205,9 +205,16 @@ keeps intervening beats supported by strong attacks even when the
 accents recur in pairs. In a dense passage it also checks the unfiltered
 attacks for a lower voice that repeats underneath the faster notes.
 When two low attacks bracket six subdivisions, the tracker also checks
-for four earlier beat intervals on the proposed triplet grid. If the new
-grouping fits, it drops the earlier votes for four subdivisions and
-restarts the forecast from the supporting attacks.
+for four earlier beat intervals on the proposed triplet grid. One inner
+note can arrive early or late if the other notes agree and there is no
+extra attack in the group. If the new grouping fits, the tracker drops
+the earlier votes for four subdivisions and restarts the forecast from
+the supporting attacks.
+
+After the forecast expires, the tracker can recover a slower pulse from
+five strong attacks even if weaker peaks fall between them. The five
+must include the latest attack and mark four regular intervals. Another
+attack of comparable strength between them rules out this recovery.
 
 When three groups of triplets slow into single attacks, the tracker
 can project the widening intervals through one missing attack. It uses

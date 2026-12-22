@@ -77,13 +77,21 @@ export function tripletChange(notes: Pulse[], previous: number): PulsePattern | 
     const period = (last.time - run[0].time) / 2;
     if (run[0].bass < .1 || Math.abs(4 * period / (3 * previous) - 1) >= .1 ||
         run.some(p => p.broadband) || run.slice(1, -1).some(p => p.bass >= .7 * last.bass)) continue;
+    // A player can anticipate or delay one inner note. Only allow
+    // that when every attack belongs to the group. With an extra
+    // peak, keep the tighter tolerance on all five subdivisions.
     const inner: Pulse[] = [];
+    let displaced = 0, total = 0;
     for (let i = 1; i < 6; i++) {
-      const note = run.find(p => Math.abs(3 * (last.time - p.time) / period - i) < .17);
+      const error = (p: Pulse) => Math.abs(3 * (last.time - p.time) / period - i);
+      const note = run.find(p => error(p) < (width === 7 ? .25 : .17));
       if (!note) break;
+      const offset = error(note);
+      if (offset >= .17) displaced++;
+      total += offset;
       inner.push(note);
     }
-    if (inner.length < 5) continue;
+    if (inner.length < 5 || displaced > 1 || (displaced && total >= .5)) continue;
     const line = [run[0], inner[2], last];
     for (let i = 3; i <= 6; i++) {
       const note = notes.find(p => !p.broadband && Math.abs((last.time - p.time) / period - i) < .12);
