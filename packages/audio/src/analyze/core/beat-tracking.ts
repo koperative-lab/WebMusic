@@ -1,7 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
-import {accentPattern, type PulsePattern} from './pulse-pattern';
+import {accentPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {tempoOnsets, type Pulse} from './tempo-onsets';
 
 // A pitched bass attack is useful evidence, but a broadband snare may
@@ -178,28 +178,65 @@ export function observedPattern(pulses: Pulse[], shortest: number, longest: numb
   if (pattern && pattern.period >= shortest - PERIOD_TOLERANCE && pattern.period <= longest + PERIOD_TOLERANCE) return pattern;
 }
 
+interface PulseHistory {
+  period: number;
+  live?: boolean;
+  initial?: boolean;
+  settled?: boolean;
+}
+
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
 // so the work per attack stays bounded even for a long recording.
-export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: {period: number; live?: boolean}) {
+export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory) {
   if (pulses.length < 3) return;
+  const candidate = lagCandidate(pulses, minBpm, maxBpm, prior);
+  // A short excerpt can consist entirely of subdivisions. Compare an
+  // independent reading only when enough attacks rise above the local
+  // background. Never replace a directly articulated pattern this way.
+  if (candidate?.compareThirds && pulses.filter(p => p.strength >= .5).length * 2 >= pulses.length) {
+    return lagCandidate(pulses, minBpm, maxBpm, undefined, true) ?? candidate;
+  }
+  return candidate;
+}
+
+function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory, compare = false) {
   // A tempo needs two intervals. Include groups of up to four attacks,
   // keeping an isolated rest from setting the size of the histogram.
   const gaps = pulses.slice(1).map((p, i) => p.time - pulses[i].time).sort((a, b) => a - b);
   const span = pulses[pulses.length - 1].time - pulses[0].time;
-  const longest = Math.min(60 / minBpm, span, 5 * gaps[Math.floor(.9 * (gaps.length - 1))]);
+  // In longer performances many quiet peaks can lie between the notes.
+  // Use the wider tail only when it still represents several intervals.
+  const longRun = pulses.length >= 128 || compare;
+  const upper = gaps[Math.floor((longRun ? .95 : .9) * (gaps.length - 1))];
+  const longest = Math.min(60 / minBpm, span, 5 * upper);
   const bin = Math.max(.005, longest / 1024);
   const shortest = Math.max(60 / maxBpm, bin, Math.floor(gaps[0] / bin) * bin);
   if (shortest > longest + PERIOD_TOLERANCE) return;
+  const broadband = pulses.filter(p => p.broadband).length;
+  const tonal = broadband < .1 * pulses.length;
+  const mixed = !tonal && broadband < .9 * pulses.length;
+  // In a pitched line the same beat can carry pairs and triplets. Look
+  // for a common period over a long passage or an established history.
+  // On a cold start require the grouping to recur in the attacks first.
+  const ternary = tonal && prior?.live ? ternaryPeriod(pulses, gaps) : undefined;
+  const layered = tonal && (prior?.live
+    ? Boolean((prior.initial && ternary) || prior.settled || pulses.length >= 36)
+    : longRun);
+  const reference = prior?.period || ternary || .5;
+  const tolerance = Math.max(.015, Math.min(.043, .14 * gaps[Math.floor(.85 * gaps.length)]));
+  // Reject weak fluctuations by giving the louder notes more influence.
+  // Offline levels use the local mean, live levels use the window RMS.
+  const ceiling = layered && !prior?.live ? 1.5 : 1;
   const limit = longest * 4.1;
   const lags = new Float64Array(Math.ceil(limit / bin) + 1);
-  let broadband = 0;
   for (let i = 0; i < pulses.length; i++) {
     const a = pulses[i];
-    if (a.broadband) broadband++;
+    const left = Math.min(ceiling, emphasis(a));
     for (let j = i + 1; j < pulses.length; j++) {
       const b = pulses[j], gap = b.time - a.time;
       if (gap > limit) break;
-      lags[Math.round(gap / bin)] += weight(a) * weight(b);
+      const pair = left * Math.min(ceiling, emphasis(b));
+      lags[Math.round(gap / bin)] += layered ? pair ** 1.5 : pair;
     }
   }
 
@@ -207,7 +244,7 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     const centre = seconds / bin;
     // A wide tolerance collects unrelated notes in dense subdivisions.
     // Cap the window so longer lags don't win just by counting more bins.
-    const radius = Math.min(.045, .033 + .004 * seconds) / bin;
+    const radius = (layered ? tolerance : Math.min(.045, .033 + .004 * seconds)) / bin;
     let sum = 0;
     for (let k = Math.max(0, Math.ceil(centre - radius)); k <= Math.min(lags.length - 1, centre + radius); k++) {
       sum += lags[k] * (1 - ((centre - k) / radius) ** 2);
@@ -215,29 +252,32 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     return sum;
   }
 
-  // A mixture of noisy hits and pitched attacks gives independent evidence
-  // for the pulse. Keep purely tonal runs and uniform clicks separate.
-  const mixed = broadband >= .1 * pulses.length && broadband < .9 * pulses.length;
   let best = 0, period = 0;
   const steps = Math.ceil((longest - shortest) / bin);
   for (let i = 0; i <= steps; i++) {
     const p = Math.min(longest, shortest + i * bin);
-    // Look several beats ahead to include syncopations. Penalise a
-    // strong interleaved pulse to break half- and third-tempo ties.
     const fundamental = support(p), half = support(p / 2), third = support(p / 3);
-    const evidence = fundamental + .65 * support(2 * p) + .45 * support(3 * p) + .3 * support(4 * p)
-      - (mixed && p / 2 >= shortest - PERIOD_TOLERANCE ? .45 : .28) * half
-      - (mixed && p / 3 >= shortest - PERIOD_TOLERANCE ? .2 : .12) * third;
+    const regular = fundamental + .65 * support(2 * p) + .45 * support(3 * p) + .3 * support(4 * p);
+    // A shared pulse can explain both halves and thirds. A candidate
+    // twice as long would also need frequent fourths or sixths. Without
+    // that structure a strong interleaved line favours the faster beat.
+    const evidence = layered
+      ? regular + .15 * half + .5 * third + .35 * support(2 * p / 3)
+        - .7 * support(p / 4) - .35 * support(p / 6)
+      : regular - (mixed && p / 2 >= shortest - PERIOD_TOLERANCE ? .45 : .28) * half
+        - (mixed && p / 3 >= shortest - PERIOD_TOLERANCE ? .2 : .12) * third;
     // A prior from an established clock or the section before a rest
     // breaks close ties without overriding a clear tempo change.
     const continuity = prior?.period ? 1 + .25 * Math.max(0, 1 - Math.abs(p / prior.period - 1) / .15) : 1;
-    // With no change of timbre, the same rapid line may be heard in
-    // groups of two or three. Prefer a moderate pulse for that ambiguity.
-    // The direct spacing and accent checks below take precedence.
+    // A whole tonal passage supplies its own evidence. On shorter runs
+    // use a soft tie-breaker. Bound its influence on a live layered line
+    // so that a supported tempo change can still replace the old clock.
     const subdivision = fundamental ? Math.min(1, Math.max(half, third) / fundamental) : 0;
     const bias = prior?.live ? 1.7 : .2;
-    const centre = mixed ? 0 : Math.log2(.5 / p) ** 2;
-    const score = evidence * continuity / (1 + (1.3 + bias * subdivision) * centre);
+    const centre = layered ? reference : .5;
+    const penalty = mixed || (layered && !prior?.live)
+      ? 0 : (1.3 + bias * subdivision) * Math.log2(centre / p) ** 2;
+    const score = evidence * continuity / (1 + (layered ? Math.min(1.5, penalty) : penalty));
     if (score > best) {
       best = score;
       period = p;
@@ -266,7 +306,7 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     if (2 * spacing > longest + PERIOD_TOLERANCE) return;
     period = 2 * spacing;
   } else if (2 * period <= longest && (alternatingAccents(pulses, period, p => p.strength)
-      || ((!mixed || prior?.live) && !prior?.period && interruptedSubdivision(pulses, period, prior?.live)))) {
+      || ((!mixed || prior?.live) && !prior?.period && interruptedSubdivision(pulses, period, prior?.live || layered)))) {
     period *= 2;
   }
   // Compare the winning lag to its neighbourhood. A dense, unstructured
@@ -277,7 +317,14 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
     aligned += support(n * period) / n;
     nearby += (support(n * period - delta) + support(n * period + delta)) / (2 * n);
   }
-  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned), bass};
+  if (compare) {
+    // Both inner positions must recur. If the shorter lags dominate by
+    // themselves the proposed pulse is probably just a multiple of them.
+    const beat = support(period), early = support(period / 3), late = support(2 * period / 3);
+    if (Math.min(early, late) <= .3 * beat || early + late >= 2.5 * beat) return;
+  }
+  const compareThirds = tonal && !longRun && !prior?.live && !pattern && pulses.length >= 12;
+  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned), bass, layered: layered && !pattern, compareThirds};
 }
 
 export interface TrackedBeat {
@@ -547,6 +594,13 @@ export function trackBeats(
     const candidate = ends.length === 1 ? pulse : dominantPeriod(part, minBpm, maxBpm, prior);
     if (!candidate) continue;
     let section = trackSection(part, candidate, minBpm, maxBpm);
+    // Short sections can miss one of the subdivisions that revealed the
+    // global beat. Compare both paths on the same local attacks.
+    if (pulse.layered && ends.length > 1 && (!section || Math.abs(candidate.period / pulse.period - 1) > .1)) {
+      const shared = trackSection(part, pulse, minBpm, maxBpm);
+      if (shared && (!section || shared.confidence > section.confidence) &&
+          shared.path.filter(p => p.accent > 0).length >= 6) section = shared;
+    }
     if (!section) continue;
     // A section isolated by a rest can favour the bar over its beats.
     // Keep the whole recording's pulse only if the attacks also support

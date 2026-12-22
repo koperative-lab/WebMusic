@@ -171,7 +171,11 @@ half-time estimate even after it has skipped alternate notes. A recurring
 accent pattern can establish a new pulse directly. For ambiguous runs of
 faster notes the tracker compares two groups of four intervals. If their
 levels differ substantially it can wait for sixteen intervals before
-accepting a doubling. Equally accented subdivisions remain ambiguous.
+accepting a doubling. A longer history of up to 64 attacks lets it compare
+pairs and triplets over the same beat. Repeated long and short gaps can
+support a triplet with one missing note. A sudden run more than twice as
+fast can require twelve regular intervals to distinguish it from triplets.
+Equally accented subdivisions remain ambiguous.
 The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
 with no preset BPM range. Explicit limits can cause it to regroup attacks
 or lose lock when no grouping fits.
@@ -199,10 +203,12 @@ new evidence starts a fresh grid on the same time axis. Three fresh attacks
 can confirm the previous pulse when it was well supported, even if an
 isolated attack preceded the returning pattern. Two pairs of beats with
 accents at the outer ends can support a missing beat between them.
-A weak half-time match
-across a missing attack cannot replace a recovered pulse. A competing
-grouping can require eight new intervals. The live tracker leaves the
-silence empty. For a completed recording,
+A weak half-time match across a missing attack cannot replace a recovered
+pulse. Seven comparable attacks can establish a new pulse after a quiet
+pickup. A competing grouping can require eight new intervals. After a
+well-supported passage, the previous tempo can guide a comparison for up
+to 40 beat periods. This hint produces no predictions or markers in the
+silence. A reset also discards the hint. For a completed recording,
 [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of
 a rest to estimate elapsed beats for playback. Playback and scheduling
 remain under the caller's control.

@@ -46,6 +46,24 @@ describe('causal pulse prediction', () => {
     expect(state.grid!.beats).toEqual([16, 17, 18]);
   });
 
+  it.each([[146, 292], [203, 203], [414, 207]])(
+    'keeps the returning pulse from %i to %i BPM after a quiet pickup',
+    (from, to) => {
+      const tracker = new StreamingBeats(0, Infinity, 32);
+      const outgoing = 60 / from, period = 60 / to;
+      for (let i = 0; i < 16; i++) tracker.accept({time: i * outgoing, strength: 1, bass: .6});
+      tracker.accept({time: 21.5 * outgoing, strength: .43, bass: .5});
+      for (let i = 0; i < 24; i++) {
+        const time = 25 * outgoing + (i + .047 * Math.sin(9.33 * i)) * period;
+        tracker.accept({time, strength: 1, bass: .8});
+        if (i < 8) continue;
+        const state = tracker.read(time + .04 * period);
+        expect(state.status).toBe('tracking');
+        expect(Math.abs(state.bpm / to - 1)).toBeLessThan(.1);
+      }
+    },
+  );
+
   it('uses the two pairs around a missed beat when returning from a break', () => {
     const tracker = new StreamingBeats(0, Infinity, 32);
     const hit = (time: number) => tracker.accept({time, bass: .7, strength: time % 4 ? 1 : 3});

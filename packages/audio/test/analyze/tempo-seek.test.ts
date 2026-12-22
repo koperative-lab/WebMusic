@@ -70,3 +70,54 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
     expect(grid.beats.length).toBeLessThan(40);
   });
 });
+
+describe('the recorded pulse at different playback rates', () => {
+  // Read the same frames on a different clock. Both pitch and speed
+  // change, without introducing another resampler or a tempo hint.
+  it.each([[.4, 4], [.5, 8], [.75, 16], [1.5, 16], [2, 12], [2.875, 32]])(
+    'recognises the opening triplets at %f speed from only %i seconds of the source',
+    async (speed, length) => {
+      const rate = Math.round(sampleRate * speed);
+      const clip = channelData.map(c => c.subarray(0, length * sampleRate));
+      const {bpm, confidence, grid} = await detectTempo(clip, rate);
+      expect(confidence).toBeGreaterThan(0);
+      expect(Math.abs(bpm * sampleRate / rate - 120)).toBeLessThan(12);
+      expect(grid.beats.length).toBeGreaterThan(length * 1.5);
+      expect(grid.beats.length).toBeLessThan(length * 2.5);
+    },
+  );
+
+  it.each([.4, .5, .75, 1.5, 2, 3])('keeps the beat level at %f times the original speed', async speed => {
+    const rate = Math.round(sampleRate * speed);
+    const scale = rate / sampleRate;
+    const result = await detectTempo(channelData, rate);
+    expect(result.confidence).toBeGreaterThan(0);
+    expect(Math.abs(result.bpm / scale - 120)).toBeLessThan(5);
+    // A correct mean can hide an incomplete grid or a long octave jump.
+    expect(Math.abs(result.grid.beats.length - 423)).toBeLessThan(20);
+    expect(result.grid.beats[0] * scale).toBeLessThan(1);
+    expect(result.grid.beats.at(-1)! * scale).toBeGreaterThan(205);
+
+    const tracker = createTempoTracker({sampleRate: rate});
+    const passages = [[4, 52], [52, 98], [145, 202]].map(([from, to]) => ({from, to, good: 0, frames: 0}));
+    let run = 0, longest = 0;
+    for (let i = 0; i < channelData[0].length; i += 4096) {
+      const frame = tracker.push(channelData.map(channel => channel.subarray(i, i + 4096)));
+      const at = frame.seconds * scale;
+      if (at < 4 || at > 211) continue;
+      const tempo = frame.bpm / scale;
+      if (tempo && (tempo < 75 || tempo > 190)) run += 4096 / sampleRate;
+      else run = 0;
+      longest = Math.max(longest, run);
+      // Include lost frames in the denominator. Check the reprise
+      // separately so a good opening cannot mask an incorrect return.
+      for (const passage of passages) {
+        if (at < passage.from || at >= passage.to) continue;
+        passage.frames++;
+        if (Math.abs(tempo - 120) < 20) passage.good++;
+      }
+    }
+    expect(longest).toBeLessThan(2);
+    for (const {good, frames} of passages) expect(good / frames).toBeGreaterThan(.85);
+  }, 60_000);
+});

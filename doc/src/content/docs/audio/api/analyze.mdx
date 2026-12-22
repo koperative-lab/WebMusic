@@ -645,9 +645,15 @@ attacks on both alternating positions can support the intervening beats
 even with an anticipation or an occasional missing note. Alternating
 pitched and noisy attacks of comparable strength can both be beats. With
 uniformly spaced, equally strong attacks it favours the observed pulse.
-For ambiguous runs in one timbre, a soft preference near 120 BPM and
-continuity with the preceding section help choose a grouping. Equal
-subdivisions can still support more than one musical reading.
+In a pitched passage with both pairs and triplets, the detector compares
+how often attacks recur at halves and thirds of the same beat. It also
+checks for fourths and sixths before accepting a slower pulse. In a long
+pitched passage that comparison uses the recording's timing without a
+preferred BPM. A short excerpt needs repeated support for both inner
+positions of a triplet to use the same comparison. For ambiguous runs in
+one timbre the detector can otherwise use a soft preference near 120 BPM
+and continuity with the preceding section. Equal subdivisions can still
+support more than one musical reading.
 
 Dynamic programming follows changes in spacing. A steady bass line can
 establish the phase even when the upper notes are louder. A low-frequency

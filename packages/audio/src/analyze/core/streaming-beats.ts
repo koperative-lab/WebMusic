@@ -101,6 +101,8 @@ export class StreamingBeats {
   private readonly beats: TrackedBeat[] = [];
   private period = 0;
   private beforeRest = 0;
+  private guide = 0;
+  private guideUntil = 0;
   private groupUntil = 0;
   private quality = 0;
   private forecastStart = 0;
@@ -209,8 +211,12 @@ export class StreamingBeats {
     const level = Math.sqrt(this.pulses.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / this.pulses.length);
     const normalized = evidence.map(p => ({...p, strength: Math.min(3, p.strength / level)}));
     const established = previous && previous.time - this.pulses[0].time > 4;
+    // A dense opening can already contain six supported beats before
+    // the time threshold. Keep that grouping in the next comparison.
+    const dense = this.beats.length >= 6 && this.pulses.length >= 2.5 * this.beats.length;
     const candidate = dominantPeriod(normalized, this.minBpm, this.maxBpm, {
-      period: established ? this.period : this.beforeRest, live: true,
+      period: established || dense ? this.period : this.beforeRest || this.guide,
+      live: true, initial: !previous, settled: Boolean(this.guide || dense),
     });
     if (!candidate) return false;
     if (!established && !candidate.bass && candidate.period * 2 <= 60 / this.minBpm &&
@@ -309,8 +315,13 @@ export class StreamingBeats {
     if (period < .8 * this.period) {
       const earlier = steadyPeriod(this.pulses, this.pulses.length - 9);
       if (!earlier || Math.abs(earlier / period - 1) > .08) return false;
-      if (period < .4 * this.period) {
-        const levels = this.pulses.slice(-9).map(emphasis);
+      if (period < .45 * this.period) {
+        // Eight triplet intervals still cover fewer than three beats.
+        // Require four full groups before replacing the slower clock.
+        const run = this.pulses.slice(-13);
+        if (run.length < 13 || run.some((p, i) =>
+          i && Math.abs((p.time - run[i - 1].time) / period - 1) > .1)) return false;
+        const levels = run.map(emphasis);
         if (Math.min(...levels) < .65 * Math.max(...levels)) return false;
       }
     }
@@ -346,6 +357,21 @@ export class StreamingBeats {
     if (notes.length < 5) return;
     const pattern = (line: Pulse[]) => observedPattern(line, 60 / this.maxBpm, 60 / this.minBpm);
     const full = pattern(notes);
+    // A quiet pickup or a cluster in a rest can precede a clean new
+    // pulse. Once seven comparable attacks agree, drop only that weak
+    // prefix so it cannot cause a second regrouping on the next beat.
+    if (!full && this.lockedOnce && notes.length > 7) {
+      const start = notes.length - 7;
+      const tail = notes.slice(start);
+      const floor = Math.min(...tail.map(emphasis));
+      if (notes.slice(0, start).every(p => emphasis(p) < .6 * floor)) {
+        const returning = pattern(tail);
+        if (returning?.line.length === tail.length) {
+          notes.splice(0, start);
+          return returning;
+        }
+      }
+    }
     if (full || notes.length < 13) return full;
 
     // After a clean pulse changes abruptly, test the run following that
@@ -433,6 +459,14 @@ export class StreamingBeats {
     // Before lock a played beat can straddle a search boundary. Retain
     // its neighbours and let the fitted mean decide whether it is valid.
     const horizon = this.period ? 3 * this.period : Math.max(3 * this.beforeRest, 1.05 * 60 / this.minBpm);
+    // Remember a pulse supported by a substantial history. This only
+    // biases the lag search after a break. It cannot publish a prediction
+    // or bypass the evidence required to start a new grid.
+    if (this.period && this.beats.length >= 16 && this.pulses.length >= 32) {
+      this.guide = this.period;
+      this.guideUntil = last.time + 40 * this.period;
+    }
+    if (pulse.time > this.guideUntil) this.guide = 0;
     if (prior && pulse.time - prior.time > horizon) {
       if (this.period) this.beforeRest = this.beats.length >= 8 && this.quality >= .4 ? this.period : 0;
       this.losePulse();

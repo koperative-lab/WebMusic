@@ -128,6 +128,9 @@ function fourBeatLine(notes: Pulse[], peak: number): PulsePattern | undefined {
   // With only one bar between accents, require a pickup, three
   // supporting offbeats and no unmatched attacks.
   if (strong.length === 2 && (line.length !== notes.length || first !== -1 || weak.length < 3)) return;
+  // A whole extra bar before the first or after the last accent is
+  // evidence against that metre. A partial bar can be a pickup or tail.
+  if (first < -3 || previous > 4 * (strong.length - 1) + 3) return;
   if (line.length < 5 || 3 * line.length < 2 * notes.length || previous - first + 1 > 1.4 * line.length ||
       weak.length < .25 * line.length || mean(weak) < .2 * peak) return;
   return {period, line};
@@ -147,4 +150,91 @@ export function accentPattern(notes: Pulse[], backbeat: boolean): PulsePattern |
   const {low, high} = levels(notes);
   if (notes.length >= 7 && uniform && low > .68 * high) return {period, line: notes};
   return fourBeatLine(notes, high);
+}
+
+// Only the short live onset history enters this search. A low note can
+// produce several nearby peaks. If those clusters recur, keep the largest
+// peak in each for the spacing test, leaving the original attacks intact.
+function distinctAttacks(notes: Pulse[], gaps: number[]) {
+  const spacing = gaps[Math.floor(.65 * gaps.length)];
+  if (gaps[2] >= .5 * spacing) return notes;
+  const distinct: Pulse[] = [];
+  for (const note of notes) {
+    const previous = distinct[distinct.length - 1];
+    if (!previous || note.time - previous.time > .6 * spacing) distinct.push(note);
+    else if (note.strength > previous.strength) distinct[distinct.length - 1] = note;
+  }
+  return distinct;
+}
+
+// A missing inner note leaves gaps of one and two subdivisions. Test
+// whether their sum actually recurs. A histogram with two peaks alone
+// could come from a tempo change or an isolated group of missed beats.
+function unequalPairs(notes: Pulse[], gaps: number[]) {
+  if (gaps.length < 12) return;
+  // Estimate the unit from both groups. A missed attack can shift the
+  // lower quartile toward the upper one in a short window.
+  const short = (gaps[gaps.length >> 2] + gaps[Math.floor(.75 * gaps.length)] / 2) / 2;
+  let one = 0, two = 0, total = 0;
+  for (const gap of gaps) {
+    if (Math.abs(gap / short - 1) < .17) { one++; total += gap; }
+    else if (Math.abs(gap / short / 2 - 1) < .17) { two++; total += gap / 2; }
+  }
+  if (one < .2 * gaps.length || two < .4 * gaps.length || one + two < .75 * gaps.length) return;
+  const period = 3 * total / (one + two);
+  let sum = 0, matches = 0;
+  for (let i = 1; i < notes.length; i++) {
+    for (let j = i - 1; j >= 0; j--) {
+      const lag = notes[i].time - notes[j].time;
+      if (lag > 1.055 * period) break;
+      if (Math.abs(lag / period - 1) < .055) { sum += lag; matches++; break; }
+    }
+  }
+  if (matches >= .55 * (notes.length - 2)) return sum / matches;
+}
+
+/** A possible ternary pulse still has to win the lag search and support a path. */
+export function ternaryPeriod(pulses: Pulse[], sortedGaps: number[]) {
+  if (pulses.length < 6) return;
+  const notes = distinctAttacks(pulses, sortedGaps);
+  if (notes.length < 6) return;
+  const gaps = notes === pulses ? sortedGaps :
+    notes.slice(1).map((p, i) => p.time - notes[i].time).sort((a, b) => a - b);
+  const paired = unequalPairs(notes, gaps);
+  if (paired) return paired;
+  const typical = gaps[gaps.length >> 1];
+  const regular = 3 * gaps.filter(g => Math.abs(g / typical - 1) < .16).length >= 2 * gaps.length;
+  if (2 * notes.filter(p => p.bass < .55).length <= notes.length) return;
+
+  // The duration of a group should be steadier than its individual
+  // notes. Count each starting attack only once, allowing a missing note.
+  const groups: number[] = [];
+  for (let i = 0; i < notes.length - 1; i++) {
+    for (let j = i + 1; j < notes.length; j++) {
+      const lag = notes[j].time - notes[i].time;
+      if (lag > 3 * typical * 1.15) break;
+      if (Math.abs(lag / (3 * typical) - 1) < .15) { groups.push(lag); break; }
+    }
+  }
+  if (groups.length < 3) return;
+  const period = groups.sort((a, b) => a - b)[groups.length >> 1];
+  const matches = groups.filter(t => Math.abs(t / period - 1) < .03).length;
+  if (regular && matches >= 3 && 3 * matches >= 2 * (notes.length - 3)) return period;
+
+  // If some notes are missing, check all three phases against the same
+  // clock. A few isolated onsets or one much weaker phase do not suffice.
+  if (groups.length >= notes.length - 3 || matches < 5 || 2 * matches < groups.length) return;
+  const counts = [0, 0, 0], totals = [0, 0, 0];
+  let aligned = 0;
+  for (const p of notes) {
+    const position = 3 * (p.time - notes[0].time) / period;
+    const slot = Math.round(position);
+    if (Math.abs(position - slot) > .23) continue;
+    counts[slot % 3]++;
+    totals[slot % 3] += p.strength;
+    aligned++;
+  }
+  if (aligned < .82 * notes.length || Math.min(...counts) < .2 * notes.length) return;
+  const means = totals.map((sum, i) => sum / counts[i]);
+  if (Math.min(...means) >= .75 * Math.max(...means)) return period;
 }
