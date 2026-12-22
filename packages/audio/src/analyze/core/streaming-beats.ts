@@ -777,7 +777,9 @@ export class StreamingBeats {
     this.accentLag = period;
     if (!previous || Math.abs(period / previous - 1) >= .08) return;
     const intervals = span / period;
-    if (intervals < 5 || mass < .75 * intervals) return;
+    // Require roughly one full-strength onset per interval. Otherwise
+    // a handful of weak neighbours can double a well-supported clock.
+    if (intervals < 5 || mass < .95 * intervals) return;
     if (!this.period) {
       // If the filtered attacks cannot even cover one per interval,
       // wait for another accent rather than locking to weak ripples.
