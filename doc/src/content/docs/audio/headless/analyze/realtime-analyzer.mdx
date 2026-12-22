@@ -222,6 +222,12 @@ pulse through a missing attack. The tracker also compares the last
 three beat strengths before accepting a weaker half-time estimate.
 Beats inferred from timing alone do not count as low attacks.
 
+When only local subdivisions suggest doubling the tempo, the tracker
+checks whether the stronger of two alternating lines still matches
+the recent steady beats. For slower estimates in dense passages it
+compares both grids on the same attacks. A continuous line of strong
+beats can survive a louder accent on every second or third beat.
+
 If a softer first beat obscures a slowdown, the tracker can use four
 consistent intervals from the new phrase to recover. It stops predicting
 at the usual loss horizon while waiting for those attacks.

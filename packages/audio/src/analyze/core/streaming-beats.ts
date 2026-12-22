@@ -19,6 +19,35 @@ function median(values: number[]) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
+// A local refit may place a beat at every subdivision without an
+// independent lag peak. Compare the energy on the two phases only if
+// the existing grid has stayed steady across the last eight positions.
+function pairedPhase(beats: TrackedBeat[], period: number, path: TrackedBeat[], step: number) {
+  const recent = beats.slice(-8);
+  if (recent.some((b, i) => i && Math.abs((b.time - recent[i - 1].time) / period - 1) > .15)) return false;
+  const energy = [0, 0], matches = [0, 0];
+  for (let i = Math.max(0, path.length - 16); i < path.length; i++) {
+    const {time, accent} = path[i];
+    if (!accent) continue;
+    energy[i % 2] += accent ** 2;
+    if (recent.some(b => b.accent && Math.abs(b.time - time) < .2 * step)) matches[i % 2]++;
+  }
+  const strong = energy[0] > energy[1] ? 0 : 1;
+  return matches[strong] >= 6 && energy[strong] > 1.8 * energy[1 - strong];
+}
+
+// If the strongest attacks fall two or three beats apart, compare
+// the paths on the same locally normalized attacks. A dense set of
+// weak notes alone cannot support the faster grid.
+function supportsCurrent(line: Pulse[], period: number, candidate: NonNullable<ReturnType<typeof trackSection>>,
+  clarity: number, minBpm: number, maxBpm: number) {
+  const current = trackSection(line, {period, clarity}, minBpm, maxBpm);
+  return current && current.duration > .95 * candidate.duration &&
+    current.confidence > Math.max(.55 * clarity, 1.25 * candidate.confidence) &&
+    median(current.path.map(p => p.accent)) > 1.25 &&
+    current.path.filter(p => p.accent > 0).length >= 1.5 * candidate.path.length;
+}
+
 // The first few notes of a played run can be too even to reveal its
 // grouping. Once we have four pairs, compare the energy on both phases.
 // Only regroup a single, uneven line: competing voices can put multiple
@@ -678,6 +707,13 @@ export class StreamingBeats {
     if (this.period && !clustered && this.beats.length >= 6 && this.quality > section.confidence &&
         period > 1.68 * this.period && spacing < .62 * period &&
         hasBassRun(this.beats, line, this.period, section.path[0].time)) return;
+    if (this.period && this.beats.length >= 8 && this.quality > .32) {
+      if (clustered && period > 1.65 * this.period && this.quality >= section.confidence &&
+          (spacing > 1.5 * this.period || Math.abs(steadyPeriod(this.pulses, this.pulses.length - 5) / this.period - 1) < .1) &&
+          supportsCurrent(line, this.period, section, candidate.clarity, this.minBpm, this.maxBpm)) return;
+      if ('fromGrid' in candidate && Math.abs(2 * period / this.period - 1) < .12 &&
+          pairedPhase(this.beats, this.period, section.path, period)) return;
+    }
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
     if (pulse.time - path[path.length - 1].time > 1.55 * period) return;
     const measured = section.duration / section.intervals;

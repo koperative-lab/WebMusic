@@ -373,7 +373,7 @@ export function openingPeriod(pulses: Pulse[], current: number) {
     if (current) {
       // The current clock supplies no independent lag evidence here.
       const finer = checkBeatLevel(line, {period: current, clarity: 0}, local);
-      if (finer.period < .75 * current) return {...finer, spacing, attack, clustered: false, rapid: 0};
+      if (finer.period < .75 * current) return {...finer, spacing, attack, fromGrid: true, clustered: false, rapid: 0};
     } else if (dense) {
       const first = dominantPeriod(line, 0, Infinity);
       if (first && first.clarity > .45 && Math.abs(first.period / spacing - 1) < .28) {

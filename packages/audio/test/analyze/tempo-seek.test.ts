@@ -81,6 +81,10 @@ describe('the recorded pulse at different playback rates', () => {
   it.each([
     [.4, 8, 117], [.45, 8, 117], [.55, 6, 117],
     [.875, 117, 120], [.9, 117, 120], [.9, 121, 122], [1.5, 121, 122],
+    // Off-grid entrances where a strong path through every other note
+    // used to replace a steady pulse, or paired notes doubled it.
+    [1, 7173865 / sampleRate, 122], [1, 5345909 / sampleRate, 123],
+    [1.16, 5241704 / sampleRate, 121],
     [.734, bassLine, 122], [.891, bassLine, 122], [1.054, bassLine, 122],
     [1.19, bassLine, 122], [1.5, bassLine, 122], [2, bassLine, 122],
     [.41, 23, 124], [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
