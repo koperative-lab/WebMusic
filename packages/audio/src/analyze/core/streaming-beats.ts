@@ -665,6 +665,22 @@ export class StreamingBeats {
     return strong && strong.clarity > .9 && Math.abs(strong.period / this.period - 1) < .08;
   }
 
+  // Missing an attack on the weaker beat can leave a perfect half-time
+  // path. Refit the existing pulse on the same onsets. If the longer
+  // gaps still look like subdivisions, require a clear confidence lead.
+  private keepsInterveningBeats(line: Pulse[], section: NonNullable<ReturnType<typeof trackSection>>,
+    candidate: NonNullable<ReturnType<typeof openingPeriod>>) {
+    const {period, spacing, clarity, clustered} = candidate;
+    if (clustered || this.quality < .5 || Math.abs(period / (2 * this.period) - 1) >= .1 ||
+        spacing <= .55 * this.period || spacing >= 1.25 * this.period) return false;
+    const current = trackSection(line, {period: this.period, clarity}, this.minBpm, this.maxBpm);
+    const margin = spacing < .75 * this.period ? 1.25 : .95;
+    if (!current || current.duration < .95 * section.duration ||
+        current.confidence < Math.max(.4, margin * section.confidence)) return false;
+    const played = current.path.filter(beat => beat.accent).length;
+    return played < current.path.length && played >= .75 * current.path.length;
+  }
+
   // A run of eighth notes can outvote the pulse shared with triplets.
   // Keep the old grid only if the last eight positions are still steady.
   private subdividesPulse(line: Pulse[], path: TrackedBeat[], candidate: NonNullable<ReturnType<typeof openingPeriod>>) {
@@ -779,6 +795,7 @@ export class StreamingBeats {
       if (clustered && period > 1.65 * this.period && this.quality >= section.confidence &&
           (spacing > 1.5 * this.period || Math.abs(steadyPeriod(this.pulses, this.pulses.length - 5) / this.period - 1) < .1) &&
           supportsCurrent(line, this.period, section, candidate.clarity, this.minBpm, this.maxBpm)) return;
+      if (observed === section.path.length && this.keepsInterveningBeats(line, section, candidate)) return;
       if (this.subdividesPulse(line, section.path, candidate)) return;
     }
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;

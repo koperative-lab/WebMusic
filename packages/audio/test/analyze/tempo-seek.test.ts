@@ -225,6 +225,36 @@ describe('the recorded pulse at different playback rates', () => {
     }
   });
 
+  it.each([
+    [.82, 74, 112], [.82, 76, 112], [.875, 76, 112], [.875, 78, 112],
+    [.9, 76, 112], [.925, 50, 124], [.925, 76, 112], [.925, 77, 112],
+  ])('retains the intervening beats after a missed attack at %f speed from %i s', (speed, start, reference) => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const audio = excerpt(start);
+    for (const size of [1024, 4096]) {
+      const tracker = createTempoTracker({sampleRate: rate});
+      tracker.reset(start / scale);
+      let frames = 0, near = 0, wrong = 0, worst = 0;
+      for (let i = 0; i < audio[0].length; i += size) {
+        const state = tracker.push(audio.map(c => c.subarray(i, i + size)));
+        if (state.seconds * scale < start + 4) continue;
+        frames++;
+        if (state.status !== 'tracking') {
+          wrong = 0;
+          continue;
+        }
+        expect(state.nextBeat).toBeGreaterThan(state.seconds);
+        const ratio = state.bpm / (reference * scale);
+        if (Math.abs(ratio - 1) < .15) near++;
+        wrong = ratio < .64 || ratio > 1.65 ? wrong + 1 : 0;
+        worst = Math.max(worst, wrong);
+      }
+      // Lost estimates count against coverage even if no wrong tempo is reported.
+      expect(near / frames).toBeGreaterThan(.75);
+      expect(worst * size / sampleRate).toBeLessThan(2);
+    }
+  });
+
   it.each([[.52, 17], [.58, 166]])('keeps the beat at %f speed with extra attacks after %i seconds', (speed, start) => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const tracker = createTempoTracker({sampleRate: rate});

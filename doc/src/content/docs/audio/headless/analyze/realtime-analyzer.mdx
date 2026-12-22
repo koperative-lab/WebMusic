@@ -204,6 +204,11 @@ Once tracking, the tracker
 keeps intervening beats supported by strong attacks even when the
 accents recur in pairs. In a dense passage it also checks the unfiltered
 attacks for a lower voice that repeats underneath the faster notes.
+A missed attack can make every other beat look more regular. Before
+halving the tempo, the tracker can fit the current pulse to the same
+attacks. It can keep that pulse if at least three quarters of the beat
+positions have attacks and the fit has comparable duration and confidence.
+Closely spaced notes require a higher confidence than the slower pulse.
 Before switching to a pulse twice as fast, the tracker checks the last
 eight beat positions. If at least seven have actual attacks and the
 intervals remain steady, a complete triplet between two of those attacks
