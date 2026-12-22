@@ -218,7 +218,9 @@ or a server lays a component out as `mountComponent` draws it, with no page.
 `controlSize(kind, config?, skin?)` its natural size in CSS pixels, the size
 of its box until the author resizes it. A dial whose box names a `caption`
 (`controlCaption(config)`, trimmed text of at most 64 characters) is taller
-by the line the caption takes. `componentContents(project, shell?)` is what
+by the line the caption takes. A parameter list reserves four rows for the
+choices it borrows at runtime. An authored list fits up to eight rows.
+`componentContents(project, shell?)` is what
 one level of a component shows (DEC-089), each item with its record, its
 place and its `kind`: `control`, `component` or `nested`.
 

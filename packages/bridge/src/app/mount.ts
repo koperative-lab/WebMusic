@@ -405,9 +405,10 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const conditioned = nodes.filter(node => node.shownWhile);
   const moving = nodes.filter(node => node.motion?.length).map(node => {
     const element = elements.get(node.id)!;
-    // A shorter message can release a previously driven style, including one on adopted markup.
+    // Restore authored styles on adopted markup too, when an event loses
+    // an argument or the user turns on reduced motion.
     const originals = new Map<string, {value: string; priority: string; active: boolean}>();
-    for (const motion of node.motion!) if ('event' in motion.from) {
+    for (const motion of node.motion!) {
       const property = motionProperty(motion);
       originals.set(property, {value: element.style.getPropertyValue(property), priority: element.style.getPropertyPriority(property), active: false});
     }
@@ -439,11 +440,11 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     return motion.to[0] + (motion.to[1] - motion.to[0]) * curved;
   };
   const driven = new Set<string>();
-  const drawMotion = () => {
+  const drawMotion = (enabled: boolean) => {
     for (const {node, element, originals} of moving) {
       driven.clear();
       let translate: [number, number] | undefined, scale: number | undefined, rotate: number | undefined;
-      for (const motion of node.motion!) {
+      for (const motion of enabled ? node.motion! : []) {
         const value = motionValue(motion);
         if (value === undefined || !Number.isFinite(value)) continue;
         if (originals.size) driven.add(motionProperty(motion));
@@ -477,8 +478,13 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     smoothed.get(key)!.set(JSON.stringify(source.event), source.event);
   }
   const everyFrame = sources.some(source => 'session' in source) || smoothed.size > 0 || moving.length > 0;
-  const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const draw = () => { drawTexts(); drawConditions(); if (!reduced) drawMotion(); };
+  const reduced = document.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const draw = () => { drawTexts(); drawConditions(); if (!reduced?.matches) drawMotion(true); };
+  if (moving.length && reduced?.addEventListener) {
+    const change = () => drawMotion(!reduced.matches);
+    reduced.addEventListener('change', change);
+    releases.push(() => reduced.removeEventListener('change', change));
+  }
 
   // --- scenes -------------------------------------------------------------------------------------
   const scenes = pageScenes(page);
@@ -653,16 +659,27 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   }
 
   // --- wiring to the running project --------------------------------------------------------------
-  const wired: (() => void)[] = [];
+  // A binding may update a parameter while its message is still being
+  // delivered. Removing a pending listener then loses that very message.
+  // The page's sources are fixed. Rebind only when their handles change.
+  const wired = new Map<string, {source: object; stop: () => void}>();
+  function follow<T extends object>(key: string, source: T | undefined, listen: (source: T) => (() => void) | undefined): void {
+    const previous = wired.get(key);
+    if (previous?.source === source) return;
+    if (previous) {
+      wired.delete(key);
+      previous.stop();
+    }
+    if (source) {
+      const stop = listen(source);
+      if (stop) wired.set(key, {source, stop});
+    }
+  }
   const wire = () => {
-    for (const release of wired.splice(0)) release();
-    const watchedEvents = new Set<string>();
     const watch = (module: string, port: string) => {
       const key = eventKey(module, port);
-      if (watchedEvents.has(key)) return;
-      watchedEvents.add(key);
       const output = runtime.getModule(module)?.ports?.().find(item => item.id === port) as unknown as {subscribe?(listener: (value: Message) => void): () => void} | undefined;
-      const stop = output?.subscribe?.(message => {
+      follow(`event:${key}`, output, outlet => outlet.subscribe?.(message => {
         lastEvents.set(key, message);
         const readings = smoothed.get(key);
         if (readings) {
@@ -675,15 +692,14 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
         }
         for (const item of interactions) if ('event' in item.on && item.on.event.module === module && item.on.event.port === port) run(item, message);
         draw();
-      });
-      if (stop) wired.push(stop);
+      }));
     };
     for (const item of interactions) if ('event' in item.on) watch(item.on.event.module, item.on.event.port);
     for (const source of sources) {
       if ('event' in source) watch(source.event.module, source.event.port);
       if ('value' in source) {
-        const stop = param(source.value.module, source.value.param)?.subscribe(() => draw());
-        if (stop) wired.push(stop);
+        const {module, param: id} = source.value;
+        follow(`value:${eventKey(module, id)}`, param(module, id), handle => handle.subscribe(draw));
       }
     }
     draw();
@@ -710,7 +726,9 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       if (destroyed) return;
       destroyed = true;
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
-      for (const release of [...wired.splice(0), ...releases.splice(0)]) { try { release(); } catch (error) { report(error); } }
+      const stops = Array.from(wired.values(), subscription => subscription.stop);
+      wired.clear();
+      for (const release of [...stops, ...releases.splice(0)]) { try { release(); } catch (error) { report(error); } }
       component.destroy();
       assets.release();
       style.remove();

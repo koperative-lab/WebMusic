@@ -278,6 +278,8 @@ describe('mountComponent', () => {
     expect(controlSize('message', {text: 'loop 2 4'}).width).toBeGreaterThan(48);
     expect(controlSize('tab', {items: ['one', 'two', 'three']}).width).toBeGreaterThan(controlSize('tab', {items: ['one', 'two']}).width);
     // A list (DEC-114) is as wide as its longest item and as tall as eight rows at most.
+    // An enum's choices come from another module and are unknown at layout time.
+    expect(controlSize('list', {module: 'osc', parameter: 'wave', control: 'list'})).toEqual({width: 128, height: 128});
     expect(controlSize('list', {items: ['a', 'b']})).toEqual({width: 96, height: 64});
     expect(controlSize('list', {items: Array.from({length: 12}, (_, index) => `item ${index}`)}).height).toBe(256);
     expect(controlSize('list', {items: ['x'.repeat(80)]}).width).toBe(320);

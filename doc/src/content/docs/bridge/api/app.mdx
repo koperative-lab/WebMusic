@@ -117,6 +117,7 @@ Fields, visibility conditions and motion can choose an argument of the last
 message on an outlet. For a spectrum sending `bands <low> <mid> <high>`,
 `{event: {module: 'spectrum', port: 'bands', index: 1}}` reads the middle
 band when the module ID is `spectrum`. The first argument has index zero.
+The page receives the same event when a parameter also follows its outlet.
 The selector (`bands`) takes no slot.
 
 An event can select an argument (`index`), then an own dictionary key
@@ -156,7 +157,9 @@ Each `AppMotion` maps a numeric `from` source through its own `range` and
 (degrees, HSL saturation 75% and lightness 50%). `width`, `height` and
 `stroke-width` use nonnegative pixels. Stroke width affects content that
 uses a stroke. `blur` sets a 0–256 px filter radius and `clip-inset` clips
-all four edges equally by 0–50%. Motion stops under `prefers-reduced-motion`.
+all four edges equally by 0–50%. Turning on `prefers-reduced-motion` restores
+the authored styles while text and visibility keep updating. Turning it off
+applies the current readings again.
 
 ## An app keeps a document
 

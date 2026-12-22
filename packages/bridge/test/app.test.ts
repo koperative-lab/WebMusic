@@ -119,6 +119,56 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(runtime.session!.snapshot.paused).toBe(true);
   });
 
+  it('delivers each indexed level even when that outlet also changes a parameter', async () => {
+    const event = {module: 'session', port: 'beat'};
+    const project = app({id: 'page', type: 'box', version: 2, children: [
+      {id: 'rms', type: 'text', as: 'p', text: '{rms}', fields: [{key: 'rms', from: {event: {...event, index: 0}}}]},
+      {id: 'peak', type: 'text', as: 'p', text: '{peak}', fields: [{key: 'peak', from: {event: {...event, index: 1}}}]},
+    ]});
+    const {host, handle} = await mount(parseModuleProject({...project, bindings: [
+      {id: 'follows', source: {kind: 'message', moduleId: 'session', port: 'beat'},
+        target: {moduleId: 'score', param: 'score'}, inMin: -60, inMax: 0, min: 0, max: 10},
+    ]}));
+    const outlet = beatOutlet(handle);
+    for (const level of [-36, -30, -12, -12, -60]) {
+      outlet.send(parseMessage(`level ${level} ${level + 6}`));
+      expect(handle.read({value: {module: 'score', param: 'score'}})).toBe((60 + level) / 6);
+      expect(host.querySelector('[data-node="rms"]')!.textContent).toBe(String(level));
+      expect(host.querySelector('[data-node="peak"]')!.textContent).toBe(String(level + 6));
+    }
+  });
+
+  it('turns off active motion and keeps text live when the motion preference changes', async () => {
+    const media = Object.assign(new EventTarget(), {matches: false});
+    const remove = vi.spyOn(media, 'removeEventListener');
+    vi.stubGlobal('matchMedia', () => media);
+    try {
+      const from = {event: {module: 'session', port: 'beat'}};
+      const {host, handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [
+        {id: 'band', type: 'text', as: 'p', text: '{n}', fields: [{key: 'n', from}], style: {width: '24px'},
+          motion: [{property: 'width', from, to: [24, 240]}, {property: 'scale', from: {session: 'tempo'}, range: [60, 120], to: [1, 2]}]},
+      ]}));
+      const element = host.querySelector<HTMLElement>('[data-node="band"]')!;
+      const beat = beatOutlet(handle);
+      beat.send(parseMessage('1'));
+      expect([element.style.width, element.style.scale]).toEqual(['240px', '2']);
+      media.matches = true;
+      media.dispatchEvent(new Event('change'));
+      expect([element.style.width, element.style.scale]).toEqual(['24px', '']);
+      beat.send(parseMessage('0'));
+      beat.send(parseMessage('1'));
+      expect([element.textContent, element.style.width]).toEqual(['1', '24px']);
+      media.matches = false;
+      media.dispatchEvent(new Event('change'));
+      expect(element.style.width).toBe('240px');
+      handle.destroy();
+      expect(remove).toHaveBeenCalledWith('change', expect.any(Function));
+    } finally {
+      vi.unstubAllGlobals();
+      remove.mockRestore();
+    }
+  });
+
   it('reads individual event atoms while whole-message text and first-number filters keep their meaning', async () => {
     const event = {module: 'session', port: 'beat'};
     const at = (index: number) => ({event: {...event, index}});
