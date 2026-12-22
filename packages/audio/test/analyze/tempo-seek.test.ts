@@ -76,13 +76,15 @@ describe('the recorded pulse at different playback rates', () => {
   // Approximate mean quarter-note rates from the score. Each excerpt
   // starts on a fresh input clock. The score never enters the detector.
   it.each([
-    [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
+    [.41, 23, 124], [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
     [.5, 25, 123], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
     [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
+    [.55, 169, 121], [.6, 169, 121], [.68, 168, 121], [.68, 169, 121], [.7, 181, 120],
     [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
     [1.375, 73, 113], [1.8, 79, 117],
     [2, 23, 124], [2, 104, 115], [2, 113, 117], [2, 179, 120], [2, 181, 120],
     [2.5, 16, 124], [2.5, 17, 124], [2.5, 155, 122], [2.5, 157, 122],
+    [2.75, 61, 127], [3, 61, 127],
     [3, 7, 117], [3, 23, 124], [3, 104, 115], [3, 113, 117], [3, 179, 120],
   ])('recovers the pulse at %f speed after a cold seek to %i seconds', async (speed, start, reference) => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
@@ -110,19 +112,21 @@ describe('the recorded pulse at different playback rates', () => {
     }
     expect(longest).toBeLessThan(2);
     expect(tracking / frames).toBeGreaterThan(.5);
-    // The quiet entrance near 50 s and the rests near 104–113 s
-    // leave fewer played beats to follow. Still count every missing
-    // forecast in the denominator and apply the same octave limit.
-    const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : .75;
+    // Count missing forecasts, including the quiet entrance near 50 s,
+    // the partially cut chord at 61 s and rests at 104–113 s. Keep the
+    // same limit on sustained wrong levels through all three.
+    const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : start === 61 ? .5 : .75;
     expect(close / frames).toBeGreaterThan(minimum);
   });
 
   // Freeze the exact sample positions from a playback ruler. Rounding
   // to whole seconds can include an earlier chord or drop a pickup.
   it.each([
-    [333824, 120], [355819, 120], [470195, 120], [2487908, 125],
-    [3139221, 112], [3249194, 112], [3480825, 112], [4841418, 112],
-    [6056203, 120], [6080559, 120], [7244026, 120],
+    [333824, 120], [355819, 120], [470195, 120], [1102308, 123],
+    [2487908, 125], [2510757, 130], [3060106, 116], [3139221, 112],
+    [3249194, 112], [3480825, 112], [4619871, 114], [4841418, 112],
+    [5266527, 122], [5337773, 123], [5453505, 118], [5601280, 117],
+    [6056203, 120], [6080559, 120], [6935531, 122], [7201353, 122], [7244026, 120],
   ])('separates pairs and triplets after a seek to sample %i', (sample, pulse) => {
     const tracker = createTempoTracker({sampleRate});
     tracker.reset(sample / sampleRate);
@@ -132,7 +136,11 @@ describe('the recorded pulse at different playback rates', () => {
       if (frame.seconds < sample / sampleRate + 4) continue;
       measured++;
       const ratio = frame.bpm / pulse;
-      if (frame.grid && Math.abs(ratio - 1) < .15) close++;
+      if (frame.grid) {
+        expect(frame.grid.beats[0]).toBeGreaterThanOrEqual(sample / sampleRate);
+        expect(frame.nextBeat).toBeGreaterThan(frame.seconds);
+        if (Math.abs(ratio - 1) < .15) close++;
+      }
       if (frame.grid && (ratio < .75 || ratio > 1.3)) run += 1024 / sampleRate;
       else run = 0;
       worst = Math.max(worst, run);

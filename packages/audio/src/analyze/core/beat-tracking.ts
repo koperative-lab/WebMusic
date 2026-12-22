@@ -281,6 +281,30 @@ function tripletCorrection(pulses: Pulse[], current: number) {
   }
 }
 
+// A short run of evenly spaced strong attacks can mark every second
+// or third beat. Before the first lock, ask whether the quieter notes
+// support a more complete path. Compare both on the same unfiltered
+// history, with a full clarity score for the original interpretation.
+export function finerOpening(pulses: Pulse[], period: number) {
+  if (pulses.length < 16 || pulses.length > 64 || pulses.some(p => p.broadband)) return;
+  const line = pulses.map(p => ({...p}));
+  normalizePulseLevels(line);
+  const profile = attackProfile(line, line.map(emphasis));
+  if (profile.upper >= .2 || profile.crowded >= .46) return;
+  const other = dominantPeriod(line, 0, Infinity);
+  if (!other || other.anchors || other.clarity < .65 ||
+      ![2, 3].some(n => Math.abs(n * other.period / period - 1) < .1) ||
+      Math.abs(profile.spacing / other.period - 1) > .16) return;
+  // There must still be subdivisions on the faster path. A lone
+  // run of even notes does not resolve the ambiguity by itself.
+  const faster = trackSection(line, other, 0, Infinity);
+  if (!faster || 2 * faster.path.length > pulses.length || faster.confidence < .28 ||
+      faster.path.filter(b => b.accent).length < 6 ||
+      pulses[pulses.length - 1].time - faster.path[faster.path.length - 1].time > .75 * other.period) return;
+  const prior = trackSection(line, {period, clarity: 1}, 0, Infinity);
+  if (!prior || faster.confidence > 1.25 * prior.confidence) return {period: other.period, section: faster};
+}
+
 // Read unfiltered onsets independently of the live beat path. Never
 // override a recurring pattern that the performance articulates directly.
 export function openingPeriod(pulses: Pulse[], current: number) {

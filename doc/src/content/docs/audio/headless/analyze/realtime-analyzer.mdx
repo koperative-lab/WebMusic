@@ -186,7 +186,13 @@ At startup and after `reset()`, the tracker also keeps up to 128 unfiltered
 attacks during the first 192 arrivals. It compares overlapping windows of
 these attacks to check a possible half-time or double-time reading.
 It also compares pairs and triplets. Two quiet notes after a loud pitched
-entrance can reveal the rest of the line. Once tracking, the tracker
+entrance can reveal the rest of the line. A cut into a chord can leave a
+noisy edge. If the first fit fails, the tracker can try the last eight
+intervals without that edge. Before locking on a short run of accents it
+can test whether a faster path also explains the quieter attacks. This
+requires actual subdivisions on the faster path.
+
+Once tracking, the tracker
 keeps intervening beats supported by strong attacks even when the
 accents recur in pairs. In a dense passage it also checks the unfiltered
 attacks for a lower voice that repeats underneath the faster notes.
@@ -194,7 +200,9 @@ If a softer first beat obscures a slowdown, the tracker can use four
 consistent intervals from the new phrase to recover. It stops predicting
 at the usual loss horizon while waiting for those attacks.
 A competing pulse must recur and fit a path through recent attacks to
-replace an established grid. This can revise the most recent markers.
+replace an established grid. A weaker half-time path through clusters of
+notes needs repeated support. When timing slips, four similar attacks at
+the previous rate can restore phase. Both changes can revise recent markers.
 Equally accented subdivisions remain ambiguous.
 The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
 with no preset BPM range. Explicit limits can cause it to regroup attacks
