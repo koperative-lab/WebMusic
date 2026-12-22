@@ -123,7 +123,10 @@ stops growing at the preset. The presets are the UI kit's surface tiers:
 (144px) and `lg` at `--wm-surface-lg` (216px); retheming a tier re-sizes
 every meter that uses it. A `min-height` of 3rem keeps the narrowest column
 readable unless `height` fixes a smaller frame. Labels scale with the frame
-height within a legible band. The frame, its box and its palette are the UI
+height within a legible band. At a fixed height of 32px the frame gives
+its vertical padding to the drawing unless a style supplies its own padding.
+Compact displays prioritise the reading and omit secondary labels when
+space runs out. The frame, its box and its palette are the UI
 Kit's display frame, which the four Analyze tools and Score's Analyze
 components draw in too (DEC-167, DEC-168).
 

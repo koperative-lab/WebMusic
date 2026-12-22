@@ -177,7 +177,9 @@ The box (`DisplayBox`) is the drawing's `aspect`, a `size` of `sm`, `md` or
 drawing cannot be read; it wins over the cap, and a fixed height overrides
 both. The frame's tokens are `--wm-<tag>-height`, `-min-height`,
 `-background`, `-border`, `-padding` and `-radius`, which fall back to the
-shared `--wm-component-*` tokens. Each colour role is `--wm-<tag>-<role>`,
+shared `--wm-component-*` tokens. For a fixed height the default vertical
+padding shrinks as the box approaches 32px. Horizontal padding stays the
+same. An explicit padding token takes precedence. Each colour role is `--wm-<tag>-<role>`,
 falling back to a shared role:
 
 | Role | Shared role | Default | What it is for |

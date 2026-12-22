@@ -73,7 +73,11 @@ describe('the display frame (DEC-168)', () => {
     expect(frame.style.getPropertyValue('--wui-display-height')).toBe('32px');
     expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('32px');
     expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
+    expect(frame.style.getPropertyValue('--wui-display-padding')).toContain('var(--wm-audio-meter-height,var(--wui-display-height)) - 32px');
+    expect(displayFrameStyle({tag: 'audio-meter'})).toContain(
+      'padding:var(--wm-audio-meter-padding,var(--wm-component-padding,var(--wui-display-padding,.6rem)))');
     setBox({aspect: Number.NaN, size: 'md'});
+    expect(frame.style.getPropertyValue('--wui-display-padding')).toBe('');
     expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
     expect(DISPLAY_FRAME_LEAST).toBe(32);
   });

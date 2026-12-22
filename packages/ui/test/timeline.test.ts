@@ -116,6 +116,24 @@ describe('mountTimeline', () => {
     expect(binding.selectRegion).toHaveBeenCalledWith('verse', {additive: true});
   });
 
+  it('seeks to a bar label exactly and follows the pointer between ticks on an enabled lane', () => {
+    const binding = new FakeTimeline();
+    binding.state.ticks = [{id: 'bar', position: 6, label: '3'}];
+    const handle = mountTimeline(document.createElement('div'), binding);
+    vi.spyOn(handle.ruler, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 400, 30));
+    const click = (target: Element, clientX: number) =>
+      target.dispatchEvent(new MouseEvent('click', {bubbles: true, clientX}));
+    click(handle.ruler.querySelector('[part~="tick-label"]')!, 208);
+    expect(binding.seek).toHaveBeenLastCalledWith(6);
+    click(handle.ruler, 330);
+    expect(binding.seek).toHaveBeenLastCalledWith(8.6);
+    binding.state.disabled = true;
+    handle.update();
+    click(handle.ruler.querySelector('[part~="tick"]')!, 200);
+    expect(binding.seek).toHaveBeenCalledTimes(2);
+    handle.destroy();
+  });
+
   it('updates from subscriptions and preserves caller DOM across remounts', async () => {
     const host = document.createElement('div');
     const caller = document.createElement('span');
@@ -274,7 +292,10 @@ describe('mountTimeline with lane false (DEC-138)', () => {
       duration: 16, viewport: {start: 0, end: 16}, playhead: 4, regions: [{id: 'intro', start: 0, end: 4}],
       ticks: [{id: 'bar-1', position: 0, label: '1'}, {id: 'bar-2', position: 4, label: '2'}, {id: 'beat-2.2', position: 5, label: '2.2', level: 'minor'}],
     };
-    const handle = mountTimeline(host, {snapshot: () => state, seek: vi.fn()}, {lane: false, surface: 'none', label: 'Bars'});
+    const seek = vi.fn();
+    const handle = mountTimeline(host, {snapshot: () => state, seek}, {lane: false, surface: 'none', label: 'Bars'});
+    handle.ruler.querySelector<HTMLElement>('[part~="timeline-tick-label"]')!.click();
+    expect(seek).not.toHaveBeenCalled();
     const root = host.querySelector<HTMLElement>('.wui-timeline')!;
     expect(root.dataset.lane).toBe('false');
     expect(root.style.padding).toBe('0px');

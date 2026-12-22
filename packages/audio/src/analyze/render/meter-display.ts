@@ -49,6 +49,7 @@ export const VU_SCALE_MARKS: readonly number[] = [-20, -10, -7, -5, -4, -3, -2, 
 
 /** The marks that keep a label on a compact dial, where every label would collide. */
 const VU_COMPACT_LABELS: ReadonlySet<number> = new Set([-20, -10, -7, -5, -3, 0, 3]);
+const VU_STRIP_LABELS: ReadonlySet<number> = new Set([-20, -7, -3, 0, 3]);
 
 function vuMarkDeflection(vu: number): number {
   return Math.pow(10, (vu - 3) / 20);
@@ -64,6 +65,13 @@ const VU_COS = Math.SQRT1_2;
  * the frame both ways (DEC-163); the pivot lies below it, as on a VU face.
  */
 export function vuDialLayout(width: number, height: number): {radius: number; pivotX: number; pivotY: number; inner: boolean; label: number} {
+  // At the least frame height the needle still needs room below the
+  // arc. Shorten the ticks and move the labels in by the same amount.
+  if (height < 44) {
+    const label = fontPx(9, height);
+    const radius = Math.max(8, Math.min((height - 16) / (1 - VU_COS), (width / 2 - label) / VU_COS - 10));
+    return {radius, pivotX: width / 2, pivotY: radius + 14, inner: false, label};
+  }
   const pad = insetOf(height);
   const label = fontPx(9, height);
   const small = fontPx(8, height);
@@ -115,19 +123,21 @@ export function paintVuMeter(frame: AudioMeterFrame, snapshot: AudioMeterVuSnaps
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   const compact = radius < 150;
+  const strip = height < 44;
   for (const mark of VU_SCALE_MARKS) {
     const deflection = vuMarkDeflection(mark);
     const over = mark > 0;
     const [x0, y0] = pointAt(deflection, radius);
-    const [x1, y1] = pointAt(deflection, radius + (mark % 10 === 0 || mark === -7 || mark === -3 ? 7 : 4));
+    const major = mark % 10 === 0 || mark === -7 || mark === -3;
+    const [x1, y1] = pointAt(deflection, radius + (major ? 7 : 4) * (strip ? .55 : 1));
     context.lineWidth = 1;
     context.strokeStyle = css(over && palette.theme === 'color' ? palette.danger : palette.foreground);
     context.beginPath();
     context.moveTo(x0, y0);
     context.lineTo(x1, y1);
     context.stroke();
-    if (compact && !VU_COMPACT_LABELS.has(mark)) continue;
-    const [lx, ly] = pointAt(deflection, radius + 15);
+    if (compact && !(strip ? VU_STRIP_LABELS : VU_COMPACT_LABELS).has(mark)) continue;
+    const [lx, ly] = pointAt(deflection, radius + (strip ? 9 : 15));
     context.fillStyle = css(over && palette.theme === 'color' ? palette.danger : palette.muted);
     context.fillText(String(Math.abs(mark)), lx, ly);
   }
@@ -361,14 +371,14 @@ export function paintPpmMeter(frame: AudioMeterFrame, snapshot: AudioMeterPpmSna
       if (at > 7) continue;
       const deflection = ppmMarkDeflection(at);
       const [x0, y0] = pointAt(deflection, radius);
-      const [x1, y1] = pointAt(deflection, radius + length);
+      const [x1, y1] = pointAt(deflection, radius + length * (height < 44 ? .55 : 1));
       context.strokeStyle = css(palette.foreground);
       context.beginPath();
       context.moveTo(x0, y0);
       context.lineTo(x1, y1);
       context.stroke();
     }
-    const [lx, ly] = pointAt(ppmMarkDeflection(mark), radius + 15);
+    const [lx, ly] = pointAt(ppmMarkDeflection(mark), radius + (height < 44 ? 9 : 15));
     context.fillStyle = css(mark >= 6 && palette.theme === 'color' ? palette.danger : palette.muted);
     context.fillText(String(mark), lx, ly);
   }
@@ -641,20 +651,23 @@ export function paintLoudnessHistory(frame: AudioMeterFrame, snapshot: AudioMete
     const column = Math.max(96, Math.min(200, Math.round(width * 0.26)));
     const valueSize = Math.max(11, Math.min(30, Math.round(height * 0.2), Math.floor((column - 8) / 6.2)));
     const blockHeight = small + 4 + valueSize + 6 + lines.length * (small + 3);
-    let y = (height - blockHeight) / 2;
+    const strip = blockHeight > height - 2 * pad;
+    let y = (height - (strip ? valueSize + 3 + small : blockHeight)) / 2;
     context.textAlign = 'left';
     context.textBaseline = 'top';
     context.font = font(palette, 8, height);
     context.fillStyle = css(palette.muted);
-    context.fillText('INTEGRATED', pad, y);
-    y += small + 4;
+    if (!strip) {
+      context.fillText('INTEGRATED', pad, y);
+      y += small + 4;
+    }
     context.font = `${valueSize}px ${palette.mono}`;
     context.fillStyle = css(palette.foreground);
     context.fillText(integrated, pad, y);
-    y += valueSize + 6;
+    y += valueSize + (strip ? 3 : 6);
     context.font = font(palette, 8, height);
     context.fillStyle = css(palette.muted);
-    for (const line of lines) {
+    for (const line of strip ? lines.slice(0, 1) : lines) {
       context.fillText(line, pad, y);
       y += small + 3;
     }
@@ -682,7 +695,7 @@ export function paintLoudnessHistory(frame: AudioMeterFrame, snapshot: AudioMete
   let previous = -Infinity;
   for (const mark of HISTORY_MARKS) {
     const y = Math.round(yOf(mark)) + 0.5;
-    if (y - previous < small * 1.3 && mark !== -50) continue;
+    if (y - previous < small * 1.3) continue;
     context.fillStyle = css(palette.muted);
     context.fillText(String(Math.abs(mark)), plot.left - 4, y);
     previous = y;
@@ -735,7 +748,7 @@ export function paintLoudnessHistory(frame: AudioMeterFrame, snapshot: AudioMete
     // Named at the left: the newest value's square is at the right, and the two meet on a steady passage.
     context.textAlign = 'left';
     context.textBaseline = 'bottom';
-    context.fillText('I', plot.left + 2, y - 1);
+    if (y > small + 1) context.fillText('I', plot.left + 2, y - 1);
   }
 }
 
@@ -753,9 +766,13 @@ export function paintTuner(frame: AudioMeterFrame, snapshot: AudioMeterTunerSnap
   const noteSize = Math.max(14, Math.min(64, Math.round(Math.min(height * 0.34, width * 0.2))));
   const tick = Math.max(6, Math.round(height * 0.08));
   const stack = noteSize + 8 + tick + 3 + small + 4 + small;
+  const strip = stack > height - 2 * pad;
   const top = Math.max(pad, (height - stack) / 2);
-  const scaleWidth = Math.max(60, Math.min(width - 2 * pad, Math.max(180, width * 0.62)));
-  const left = (width - scaleWidth) / 2;
+  const noteWidth = strip ? noteSize * 3 : 0;
+  const detailsWidth = strip && width >= 216 ? small * 13 : 0;
+  const room = width - noteWidth - detailsWidth;
+  const scaleWidth = Math.max(1, Math.min(room - 2 * (pad + small), Math.max(180, width * .62)));
+  const left = noteWidth + (room - scaleWidth) / 2;
   const xOf = (cents: number): number => left + ((Math.max(-50, Math.min(50, cents)) + 50) / 100) * scaleWidth;
   const heard = snapshot.hz !== undefined && snapshot.note !== '';
   const inTune = heard && Math.abs(snapshot.cents) <= 5;
@@ -764,10 +781,11 @@ export function paintTuner(frame: AudioMeterFrame, snapshot: AudioMeterTunerSnap
   context.textBaseline = 'top';
   context.font = `${noteSize}px ${palette.mono}`;
   context.fillStyle = css(heard ? palette.foreground : palette.muted);
-  context.fillText(heard ? snapshot.note : '—', width / 2, top);
+  context.fillText(heard ? snapshot.note : '—', strip ? noteWidth / 2 : width / 2, strip ? (height - noteSize) / 2 : top);
+  if (scaleWidth < 40) return;
 
   // The scale: the in-tune zone, a tick every 10 cents (long at 0 and the ends), the needle.
-  const scaleTop = top + noteSize + 8;
+  const scaleTop = strip ? (height - tick - small - 3) / 2 : top + noteSize + 8;
   context.fillStyle = shadeOf(palette, palette.foreground);
   context.fillRect(xOf(-5), scaleTop, xOf(5) - xOf(-5), tick);
   context.strokeStyle = css(palette.muted);
@@ -793,11 +811,12 @@ export function paintTuner(frame: AudioMeterFrame, snapshot: AudioMeterTunerSnap
   context.fillStyle = css(palette.muted);
   context.textBaseline = 'top';
   scaleLabels(context, [-50, -25, 0, 25, 50], xOf, (cents) => (cents > 0 ? `+${cents}` : String(cents)), scaleTop + tick + 3, small * 3);
-  if (heard) {
+  if (heard && (!strip || detailsWidth)) {
     context.textAlign = 'center';
     context.fillStyle = css(inTune ? palette.foreground : palette.muted);
     const cents = Math.round(snapshot.cents);
-    context.fillText(`${snapshot.hz!.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents}¢`, width / 2, scaleTop + tick + 3 + small + 4);
+    context.fillText(`${snapshot.hz!.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents}¢`,
+      strip ? width - detailsWidth / 2 : width / 2, strip ? (height - small) / 2 : scaleTop + tick + 3 + small + 4);
   }
 }
 
@@ -825,8 +844,10 @@ function paintGoniometer(
   context.fillStyle = css(palette.muted);
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText('L', centerX - half * 0.5 - 8, centerY - half * 0.5 - 8);
-  context.fillText('R', centerX + half * 0.5 + 8, centerY - half * 0.5 - 8);
+  if (half >= 16) {
+    context.fillText('L', centerX - half * 0.5 - 8, centerY - half * 0.5 - 8);
+    context.fillText('R', centerX + half * 0.5 + 8, centerY - half * 0.5 - 8);
+  }
   const {left, right, gain} = snapshot;
   const count = Math.min(left.length, right.length);
   if (count > 0 && !snapshot.silent) {
@@ -924,13 +945,23 @@ export function paintStereometer(
     const bar = Math.max(4, Math.min(10, Math.round(height * 0.06)));
     const row = small + 3 + bar;
     const rowGap = Math.max(4, Math.round(height * 0.05));
-    const short = panelWidth < 200;
+    const strip = height < 3 * row + 2 * rowGap + 2 * pad;
+    const short = strip || panelWidth < 200;
     const rows: [string, string, number, number, string][] = [
       [short ? 'CORR' : 'CORRELATION', correlationText, correlation, -1, correlationColor],
       [short ? 'BAL' : 'BALANCE', balanceText(balance), balance, -1, css(palette.foreground)],
       ['WIDTH', `${Math.round(fieldWidth * 100)}%`, fieldWidth, 0, css(palette.foreground)],
     ];
     const rowsHeight = rows.length * row + (rows.length - 1) * rowGap;
+    if (strip) {
+      const gap = 2 * small;
+      const column = (panelWidth - 2 * gap) / 3;
+      rows.forEach(([caption, text, value, from, color], index) => {
+        const layout = {left: left + index * (column + gap), top: (height - row) / 2, width: column, bar, small, height};
+        paintFieldBar(context, palette, layout, caption, text, value, from, color);
+      });
+      return;
+    }
     const plotRoom = height - 2 * pad - rowsHeight - rowGap * 2;
     const history = snapshot.history;
     const withHistory = history !== undefined && plotRoom >= 24;

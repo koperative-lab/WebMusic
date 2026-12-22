@@ -487,7 +487,7 @@ export function mountTimeline(
   let majorStep = 1;
   let rulerSignature = '';
   let resizeObserver: ResizeObserver | undefined;
-  let rulerLabels: Array<{tick: HTMLElement; label: HTMLElement; fraction: number; major: boolean}> = [];
+  let rulerLabels: Array<{tick: HTMLElement; label: HTMLElement; position: number; fraction: number; major: boolean}> = [];
   let regionSignature = '';
   const regionElements = new Map<string, HTMLButtonElement>();
 
@@ -615,7 +615,7 @@ export function mountTimeline(
       setParts(label, timelinePart('tick-label'), options.parts?.tickLabel);
       tick.append(label);
       tickNodes.push(tick);
-      rulerLabels.push({tick, label, fraction: positionPercent(item.position) / 100, major: item.level !== 'minor'});
+      rulerLabels.push({tick, label, position: item.position, fraction: positionPercent(item.position) / 100, major: item.level !== 'minor'});
     }
 
     ruler.replaceChildren(...tickNodes);
@@ -913,16 +913,24 @@ export function mountTimeline(
     runCommand(() => binding.addRegion!(at));
   });
 
-  lane.addEventListener('click', (event) => {
+  const seekAtPointer = (event: MouseEvent) => {
     if (!binding.seek || seek.disabled) return;
-    const bounds = lane.getBoundingClientRect();
-    const width = bounds.width || lane.clientWidth;
+    const surface = event.currentTarget === ruler ? ruler : lane;
+    // A label is offset from its line. Clicking either names the same instant.
+    if (surface === ruler) {
+      const entry = rulerLabels.find(({tick}) => tick.contains(event.target as Node));
+      if (entry) return runCommand(() => binding.seek!(entry.position));
+    }
+    const bounds = surface.getBoundingClientRect();
+    const width = bounds.width || surface.clientWidth;
     if (!(width > 0)) return;
     const fraction = clamp((event.clientX - bounds.left) / width, 0, 1);
     runCommand(() =>
       binding.seek!(viewport.start + fraction * (viewport.end - viewport.start)),
     );
-  });
+  };
+  lane.addEventListener('click', seekAtPointer);
+  if (laneShown) ruler.addEventListener('click', seekAtPointer);
 
   seek.addEventListener('input', () => {
     if (!binding.seek || seek.disabled) return;

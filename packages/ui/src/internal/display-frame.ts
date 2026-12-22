@@ -121,7 +121,8 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
   const tag = options.tag;
   const frame = (key: keyof typeof FRAME_TOKENS) => {
     const token = FRAME_TOKENS[key];
-    return `${token.property}:${chain([token.token(tag), ...token.via], token.fallback)};`;
+    const via = key === 'padding' ? [...token.via, '--wui-display-padding'] : token.via;
+    return `${token.property}:${chain([token.token(tag), ...via], token.fallback)};`;
   };
   return ':host{display:block;box-sizing:border-box;max-width:100%;min-width:0}' +
     ':host([hidden]){display:none}' +
@@ -345,8 +346,15 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
         frame.style.setProperty('--wui-display-height', box.height);
         frame.style.setProperty('--wui-display-max-height', box.height);
         frame.style.setProperty('--wui-display-min-height', '0px');
+        // Leave the least supported box for the drawing before adding
+        // vertical space. Explicit page and component padding still win.
+        const height = `var(--wm-${options.tag}-height,var(--wui-display-height))`;
+        const pad = FRAME_TOKENS.padding.fallback;
+        frame.style.setProperty('--wui-display-padding',
+          `clamp(0px, (${height} - ${DISPLAY_FRAME_LEAST}px) / 2, ${pad}) ${pad}`);
       } else {
         frame.style.removeProperty('--wui-display-height');
+        frame.style.removeProperty('--wui-display-padding');
         frame.style.setProperty('--wui-display-max-height', SIZE_CAPS[box.size] ?? SIZE_CAPS.md);
         if (box.minHeight !== undefined && Number.isFinite(box.minHeight)) frame.style.setProperty('--wui-display-min-height', `${Math.max(0, box.minHeight)}px`);
         else frame.style.removeProperty('--wui-display-min-height');

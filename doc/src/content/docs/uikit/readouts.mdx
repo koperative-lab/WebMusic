@@ -93,8 +93,10 @@ cleanup rules. Ruler size observation only repositions labels; it does not pull 
 rebuild regions or change seek values. Browsers without `ResizeObserver` use a window resize
 listener; ordinary playhead paints do not measure labels.
 
-`seek()` and `selectRegion()` are optional and may return promises. When present, lane clicks and
-region buttons call them and repaint after settlement; a rejected command is routed to
+`seek()` and `selectRegion()` are optional and may return promises. With a lane and an enabled
+`seek()`, clicking the ruler or empty lane seeks to the pointer. A tick or its label seeks to
+the tick's exact position. A ruler shown alone stays read-only. Region buttons call
+`selectRegion()`. The presenter repaints after settlement and routes rejections to
 `onError`. Without `seek()`, the hidden range is removed from interaction. Without
 `selectRegion()`, every region button is disabled.
 

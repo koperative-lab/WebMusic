@@ -436,8 +436,8 @@ describe('the meter types DEC-164 adds, painted in wide and tall frames', () => 
   });
 
   it('keeps every label inside the frame, wide and tall', () => {
-    for (const snapshot of [peak, loudnessHistory, tuner()]) {
-      for (const [width, height] of [[644, 144], [300, 110], [160, 320], [900, 216]] as const) {
+    for (const snapshot of [...everyType, peak, loudnessHistory, tuner()]) {
+      for (const [width, height] of [[644, 144], [300, 110], [160, 320], [900, 216], [773, 30], [280, 30]] as const) {
         const context = fakeContext();
         paintAudioMeterDisplay({context, width, height}, snapshot, mono);
         const labels = texts(context);
@@ -449,6 +449,20 @@ describe('the meter types DEC-164 adds, painted in wide and tall frames', () => 
           expect(label.y).toBeLessThanOrEqual(height);
         }
       }
+    }
+  });
+
+  it('retains the current readings in a strip without stacking through the frame', () => {
+    for (const [snapshot, expected] of [
+      [loudnessHistory, ['-20.3 LUFS', 'LRA 6.4 LU']],
+      [tuner(), ['A4', '442.5 Hz · +10¢']],
+      [stereometer(), ['CORR', 'BAL', 'WIDTH']],
+    ] as const) {
+      const context = fakeContext();
+      paintAudioMeterDisplay({context, width: 773, height: 30}, snapshot, mono);
+      const labels = texts(context);
+      for (const name of expected) expect(labels.find(label => label.text === name)?.y).toBeGreaterThanOrEqual(0);
+      expect(labels.every(label => label.y <= 30)).toBe(true);
     }
   });
 
