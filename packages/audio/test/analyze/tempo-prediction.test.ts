@@ -21,6 +21,31 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it('keeps the consensus phase when two attacks anticipate a slow beat', () => {
+    const follower = new StreamingBeats(0, Infinity, 32);
+    const period = 2.7;
+    for (let i = 0; i <= 20; i++) {
+      const early = i === 15 || i === 19;
+      follower.accept({time: (i - (early ? .1 : 0)) * period, bass: .6, strength: 1});
+    }
+    const state = follower.read(20 * period + .04);
+    expect(state.nextBeat).toBeCloseTo(21 * period, 4);
+    expect(state.grid!.beats.at(-2)).toBeCloseTo(18.9 * period, 4);
+  });
+
+  it('finds three fresh accents after an isolated attack and a syncopated pickup', () => {
+    const follower = new StreamingBeats(0, Infinity, 32);
+    for (let i = 0; i <= 8; i++) follower.accept({time: i, bass: .6, strength: 1});
+    for (const time of [12, 16, 16.75, 17, 17.5]) {
+      follower.accept({time, bass: .6, strength: Number.isInteger(time) ? 1 : .47});
+    }
+    expect(follower.read(17.6).nextBeat).toBeUndefined();
+    follower.accept({time: 18, bass: .6, strength: 1});
+    const state = follower.read(18.05);
+    expect(state.nextBeat).toBeCloseTo(19, 4);
+    expect(state.grid!.beats).toEqual([16, 17, 18]);
+  });
+
   it('rejects onset jitter without quantizing the observed BeatGrid', () => {
     const times = Array.from({length: 32}, (_, i) => .1 + i * .5 + .018 * Math.sin(i * 2.4));
     const snapshots = forecast(times);

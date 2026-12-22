@@ -184,8 +184,9 @@ Grid indices roll as history fills. Use marker times to compare snapshots.
 Previously returned grids stay unchanged.
 
 The prediction fits the last nine beat markers at most. Only observed attacks
-contribute timing evidence. The median of pairwise slopes and a trimmed phase
-estimate limit the effect of displaced attacks. Consistent changes in spacing
+contribute timing evidence. The tracker takes the median of pairwise slopes
+and the median phase offset to limit the effect of repeated anticipations.
+Consistent changes in spacing
 allow a short acceleration or deceleration forecast. Uncertain passages use
 the detector's period. Predictions never enter the history as observations.
 
@@ -193,7 +194,8 @@ Confidence decays during missed beats. After three unsupported periods the
 status becomes `'lost'`. While listening or lost, BPM and confidence are zero
 and the grid, bar length, phase and prediction are absent. After a long rest,
 new evidence starts a fresh grid on the same time axis. Three fresh attacks
-can confirm the previous pulse when it was well supported. A competing
+can confirm the previous pulse when it was well supported, even if an
+isolated attack preceded the returning pattern. A competing
 grouping can require eight new intervals. The live tracker leaves the
 silence empty. For a completed recording,
 [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of

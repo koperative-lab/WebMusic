@@ -75,7 +75,8 @@ function predictPulse(beats: TrackedBeat[], from: number, period: number, qualit
   }
 
   // Remove the cumulative ramp so the slope is the *next* interval.
-  // The Theil-Sen slope and trimmed phase resist one displaced accent.
+  // A repeated anticipation can move two or more markers in this window.
+  // Fit both period and phase from the consensus of the attacks.
   const slopes: number[] = [];
   for (let i = 0; i < points.length; i++) {
     const point = points[i];
@@ -83,8 +84,7 @@ function predictPulse(beats: TrackedBeat[], from: number, period: number, qualit
     for (let j = 0; j < i; j++) slopes.push(slopeOf(j, i));
   }
   const slope = median(slopes);
-  const offsets = points.map(p => p.offset - p.index * slope).sort((a, b) => a - b);
-  const shift = offsets.slice(1, -1).reduce((a, b) => a + b, 0) / (offsets.length - 2);
+  const shift = median(points.map(p => p.offset - p.index * slope));
   // During a low-confidence refit a competing arpeggio can change the
   // marker spacing. Prefer the detector's wider evidence in that case.
   if (Math.abs(shift) > .15 * period || Math.abs(slope / period - 1) > (quality < .5 ? .025 : .18)) return fallback;
@@ -128,22 +128,24 @@ export class StreamingBeats {
   // Never put markers in the silence or rely on the old bar phase.
   private followAfterRest() {
     const period = this.beforeRest;
-    const first = this.pulses[0];
     const last = this.pulses[this.pulses.length - 1];
     const tolerance = Math.min(.05, .1 * period);
-    const span = last.time - first.time;
+    const span = last.time - this.pulses[0].time;
     // The previous pulse is only a tie-breaker for the first eight
     // intervals. A sustained change must be able to replace it.
     if (this.pulses.length >= 9) this.beforeRest = 0;
     if (span < 2 * period - tolerance && this.beforeRest) return true;
-    if (Math.abs(span - 2 * period) > tolerance) return false;
+    // A stray attack in the break need not be the first returning beat.
+    // Only use the two intervals ending at the current attack.
+    const first = this.pulses.find(p => Math.abs(last.time - p.time - 2 * period) <= tolerance);
+    if (!first) return false;
     const middle = this.pulses.find(p => Math.abs(p.time - first.time - period) <= tolerance);
     if (!middle) return false;
     const level = (emphasis(first) + emphasis(middle) + emphasis(last)) / 3;
     // One loud anticipation is not a competing layer. A second one in
     // the same position of the next beat is evidence for a faster pulse.
     for (const p of this.pulses) {
-      if (p === first || p === middle || p === last || emphasis(p) < .6 * level) continue;
+      if (p.time <= first.time || p === middle || p === last || emphasis(p) < .6 * level) continue;
       if (this.pulses.some(q => Math.abs(q.time - p.time - period) <= tolerance && emphasis(q) >= .6 * level)) return false;
     }
     this.beforeRest = 0;
