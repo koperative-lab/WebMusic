@@ -259,6 +259,11 @@ function checkBeatLevel(pulses: Pulse[], candidate: PulseEstimate, profile: Atta
 // Check both the spacing of the notes and the lag peaks of the full
 // phrase. A run of even subdivisions alone could equally support pairs.
 function tripletCorrection(pulses: Pulse[], current: number) {
+  // A steady, evenly played line followed by the same notes at half
+  // speed also fills both thirds of a slower grid. Keep that transition
+  // with the live follower instead of regrouping its earlier attacks.
+  const first = pulses.slice(0, 9);
+  if (evenlyPlayedBeats(first, (first[8].time - first[0].time) / 8)) return;
   const line = pulses.map(p => ({...p}));
   normalizePulseLevels(line);
   const local = attackProfile(line, line.map(emphasis));
