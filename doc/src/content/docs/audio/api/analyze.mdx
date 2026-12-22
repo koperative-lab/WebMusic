@@ -620,7 +620,7 @@ export async function withDetectedBeats(clip: AudioClip) {
 | Option | Default | Description |
 | --- | --- | --- |
 | `engine` | `'native'` | Offline TypeScript. The legacy `'music-tempo'` selector runs the same code. Optional adapters are described below. |
-| `minBpm`, `maxBpm` | `40`, `240` | Optional inclusive search limits, ordered and within 30–300 BPM. Omit both when the tempo is unknown. |
+| `minBpm`, `maxBpm` | unset | Optional inclusive constraints on native detection. Each must be positive and finite. If both are set, `minBpm` must not exceed `maxBpm`. |
 | `beatsPerBar` | automatic | Compare groups of 2, 3 and 4 beats. Supply an integer from 2 to 12 to constrain native detection to one group length. The bar phase still needs recurring evidence. |
 | `sampleRate` | reserved | The positional sample rate determines all times. |
 
@@ -630,15 +630,26 @@ reduces repeated detections within a sustained note. A noisy background
 requires a rise in overall energy. A bass-only attack needs more contrast
 than an attack across several registers.
 
-With no tempo hint, the detector compares repeated intervals, alternating
-accents and low notes under groups of two, three or four upper notes.
-If the notes between beats keep dropping out while the main attacks
-continue, the detector treats those intervening notes as subdivisions.
-For equally spaced attacks of similar strength it preserves the observed
-pulse when possible.
-It follows changes in spacing with dynamic programming. A steady bass
-line can establish the phase even when the upper notes are louder.
-Equally accented subdivisions can still support more than one reading.
+With no tempo hint, the detector derives candidate periods from observed
+attack spacings and the length of the recording. There is no preset BPM
+range. To keep the former search limits, pass both `minBpm: 40` and
+`maxBpm: 240`. An explicit upper limit can group a faster pulse into pairs.
+Very close attacks can merge. A short clip may contain too few repetitions
+to measure a slow pulse.
+
+The detector compares recurring accents, changes of timbre and low notes
+under groups of two, three or four upper notes. It distinguishes a lighter
+secondary accent in a bar from a recurring weak subdivision. Alternating
+pitched and noisy attacks of comparable strength can both be beats. With
+uniformly spaced, equally strong attacks it favours the observed pulse.
+For ambiguous runs in one timbre, a soft preference near 120 BPM and
+continuity with the preceding section help choose a grouping. Equal
+subdivisions can still support more than one musical reading.
+
+Dynamic programming follows changes in spacing. A steady bass line can
+establish the phase even when the upper notes are louder. A low-frequency
+peak can arrive late. The detector uses the midpoint of its two neighbours
+only when their timing independently supports two regular intervals.
 
 `grid.beats` gives playback positions in clip seconds. These include
 interpolated markers between observed attacks. The tracker can bridge up to

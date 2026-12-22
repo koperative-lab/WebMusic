@@ -4,8 +4,12 @@ export interface Pulse {
   time: number;
   /** Magnitude rise, normalized against nearby attacks for offline tracking. */
   strength: number;
+  /** Original rise before local gain matching, for comparing beat accents. */
+  rawStrength?: number;
   /** Fraction of the rise in the bass band. */
   bass: number;
+  /** A noisy attack can mark a backbeat even when there is little bass. */
+  broadband?: boolean;
 }
 
 // Refine a spectral peak on the PCM clock. Compare short, adjacent
@@ -55,10 +59,10 @@ function createTempoFlux(rate: number, channelCount: number) {
   const release = Math.exp(-hop / (.135 * rate));
   function measure(
     channels: readonly Float32Array[], centre: number, flux: Float32Array, low: Float32Array,
-    f: number, draining = false,
+    spreadBins: Float32Array, f: number, draining = false,
   ) {
     const start = centre - half, length = channels[0].length;
-    let total = 0, bass = 0;
+    let total = 0, bass = 0, bins = 0;
     for (let c = 0; c < channels.length; c++) {
       const data = channels[c], previous = last[c];
       for (let j = 0; j < size; j++) {
@@ -67,7 +71,7 @@ function createTempoFlux(rate: number, channelCount: number) {
       }
       imag.fill(0);
       fft.forward(real, imag);
-      let rise = 0, bottom = 0, power = 0, firstBin = 0, energy = 0, sum = 0;
+      let rise = 0, mass = 0, bottom = 0, power = 0, firstBin = 0, energy = 0, sum = 0;
       for (let k = 1; k <= half; k++) {
         const squared = real[k] ** 2 + imag[k] ** 2;
         const magnitude = Math.sqrt(squared);
@@ -79,6 +83,7 @@ function createTempoFlux(rate: number, channelCount: number) {
         spectrum[k] = Math.max(mag, previous[k] * release);
         const delta = Math.max(0, mag - Math.max(previous[k - 1], previous[k], previous[k + 1]));
         rise += delta * delta;
+        mass += delta;
         if (k === 1) firstBin = rise;
         if (k <= bassBin) bottom += delta * delta;
         power += mag * mag;
@@ -98,6 +103,7 @@ function createTempoFlux(rate: number, channelCount: number) {
       if (!noise && rise > power * threshold && (!draining || power > lastPower[c])) {
         total += rise;
         bass += bottom;
+        bins += mass * mass;
       }
       lastPower[c] = power;
       // A new entrance after silence has no competing sustain.
@@ -107,31 +113,35 @@ function createTempoFlux(rate: number, channelCount: number) {
     }
     flux[f] = Math.sqrt(total);
     low[f] = Math.sqrt(bass);
+    // Effective number of rising bins. A single pitched note occupies
+    // only a few, even when it has the same total flux as a snare.
+    spreadBins[f] = total ? bins / total : 0;
   }
   return {hop, measure};
 }
 
 // Sum over the two adjacent hops on each side so the measured accent
 // depends less on where the attack fell relative to a frame boundary.
-function pulseAt(time: number, flux: Float32Array, low: Float32Array, i: number): Pulse {
-  let strength = 0, bass = 0;
+function pulseAt(time: number, flux: Float32Array, low: Float32Array, spreadBins: Float32Array, i: number): Pulse {
+  let strength = 0, bass = 0, bins = 0;
   for (let j = Math.max(0, i - 2); j <= Math.min(flux.length - 1, i + 2); j++) {
     strength += flux[j];
     bass += low[j];
+    bins += spreadBins[j] * flux[j];
   }
-  return {time, strength, bass: bass / strength};
+  return {time, strength, bass: bass / strength, broadband: bins >= 24 * strength};
 }
 
 const minSpacing = .055;
 
-/** Retain two scalars per hop instead of a whole-clip spectrogram. */
+/** Retain three scalars per hop instead of a whole-clip spectrogram. */
 export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pulse[] {
   const {hop, measure} = createTempoFlux(rate, channels.length);
   const half = 2 * hop, frames = Math.ceil(channels[0].length / hop);
-  const flux = new Float32Array(frames), low = new Float32Array(frames);
+  const flux = new Float32Array(frames), low = new Float32Array(frames), spreadBins = new Float32Array(frames);
   let maximum = 0;
   for (let f = 0; f < frames; f++) {
-    measure(channels, f * hop, flux, low, f);
+    measure(channels, f * hop, flux, low, spreadBins, f);
     maximum = Math.max(maximum, flux[f]);
   }
 
@@ -145,18 +155,21 @@ export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pu
     for (let j = from; j < to; j++) mean += flux[j];
     if (flux[i] * (to - from) < 1.55 * mean) continue;
     const frame = attackFrame(channels, i * hop, half, span);
-    const pulse = pulseAt(frame / rate, flux, low, i);
+    const pulse = pulseAt(frame / rate, flux, low, spreadBins, i);
     const prior = pulses[pulses.length - 1];
     if (!prior || pulse.time - prior.time >= minSpacing) pulses.push(pulse);
     else if (pulse.strength > prior.strength) pulses[pulses.length - 1] = pulse;
   }
 
-  // Normalise locally to follow level changes without erasing bar accents.
+  // Normalise locally to follow level changes. Include neighbouring
+  // attacks even at wide spacings so a lone beat keeps its bar accent.
   const levels = pulses.map(p => p.strength);
   let left = 0, right = 0, sum = 0;
-  for (const p of pulses) {
-    while (right < pulses.length && pulses[right].time <= p.time + 2) sum += levels[right++];
-    while (pulses[left].time < p.time - 2) sum -= levels[left++];
+  for (let i = 0; i < pulses.length; i++) {
+    const p = pulses[i];
+    while (right < pulses.length && (right <= i + 2 || pulses[right].time <= p.time + 2)) sum += levels[right++];
+    while (left < i - 2 && pulses[left].time < p.time - 2) sum -= levels[left++];
+    p.rawStrength = p.strength;
     p.strength = Math.min(3, p.strength * (right - left) / sum);
   }
   return pulses;
@@ -172,6 +185,7 @@ export class StreamingTempoOnsets {
   private readonly pcm: Float32Array[];
   private readonly flux: Float32Array;
   private readonly low: Float32Array;
+  private readonly spreadBins: Float32Array;
   private readonly span: number;
   private readonly contrast: number;
   private missing: number;
@@ -191,6 +205,7 @@ export class StreamingTempoOnsets {
     const history = Math.max(3, Math.round(.09 * rate / hop));
     this.flux = new Float32Array(history + 3);
     this.low = new Float32Array(this.flux.length);
+    this.spreadBins = new Float32Array(this.flux.length);
     this.missing = 2 * hop;
   }
 
@@ -235,7 +250,7 @@ export class StreamingTempoOnsets {
     const half = 2 * this.analysis.hop, local = half + this.span;
     const at = centre + attackFrame(this.pcm, local, half, this.span) - local;
     if (at < 0 || at >= this.samples) return;
-    const pulse = pulseAt(at / this.rate, flux, low, i);
+    const pulse = pulseAt(at / this.rate, flux, low, this.spreadBins, i);
     if (this.pending && pulse.time - this.pending.time >= minSpacing) {
       this.emit(this.pending);
       this.pending = undefined;
@@ -249,8 +264,9 @@ export class StreamingTempoOnsets {
     const last = flux.length - 1;
     flux.copyWithin(0, 1);
     low.copyWithin(0, 1);
-    if (this.frame * hop < this.samples) measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, last, draining);
-    else flux[last] = low[last] = 0;
+    this.spreadBins.copyWithin(0, 1);
+    if (this.frame * hop < this.samples) measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, this.spreadBins, last, draining);
+    else flux[last] = low[last] = this.spreadBins[last] = 0;
     const centre = (this.frame - 2) * hop;
     if (centre >= 0) this.pick(centre);
     // The earliest refinement of the next candidate is one hop before

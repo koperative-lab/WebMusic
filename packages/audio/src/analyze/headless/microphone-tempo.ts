@@ -133,12 +133,12 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
         withdraw();
       } else if (run === active && suspendedAt !== undefined) {
         // Only test for an expired forecast. Wall time never advances the
-        // sample clock or dates a beat. Before lock, allow three slow beats.
+        // sample clock or dates a beat. Before lock, discard long interruptions.
         const gap = (performance.now() - suspendedAt) / 1000;
         suspendedAt = undefined;
         if (snapshot && run.calibration?.liveInput && (snapshot.status === 'tracking'
           ? follower.predictAfter(snapshot.seconds + gap) === undefined
-          : gap >= 180 / (settings.minBpm ?? 40))) withdraw('interruption', firstFrame);
+          : gap >= (settings.minBpm ? 180 / settings.minBpm : 6))) withdraw('interruption', firstFrame);
         run.calibration?.resume();
       }
     };

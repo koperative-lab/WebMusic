@@ -8,7 +8,7 @@ export type TempoEngine = 'native' | 'music-tempo' | 'essentia' | 'aubio' | 'rea
 export interface TempoOptions {
   /** Offline TypeScript analysis by default. */
   engine?: TempoEngine;
-  /** Lower and upper pulse search limits in BPM. Defaults to 40 and 240. */
+  /** Optional constraints in BPM. With neither set, infer candidate intervals from the attacks. */
   minBpm?: number;
   maxBpm?: number;
   /** Constrain bar length to 2–12 beats. Otherwise compare 2, 3 and 4. */
@@ -17,14 +17,16 @@ export interface TempoOptions {
   sampleRate?: number;
 }
 
-/** Shared search limits for native offline and streaming analysis. */
-export function validateTempoLimits(minBpm: number, maxBpm: number, beatsPerBar?: number) {
-  if (!Number.isFinite(minBpm) || !Number.isFinite(maxBpm) || minBpm < 30 || maxBpm > 300 || minBpm > maxBpm) {
-    throw new RangeError('Tempo limits must satisfy 30 <= minBpm <= maxBpm <= 300.');
+/** Validate caller constraints without imposing a search band on the signal. */
+export function tempoLimits({minBpm, maxBpm, beatsPerBar}: TempoOptions) {
+  if ([minBpm, maxBpm].some(v => v !== undefined && (!Number.isFinite(v) || v <= 0)) ||
+      (minBpm !== undefined && maxBpm !== undefined && minBpm > maxBpm)) {
+    throw new RangeError('Tempo limits must be finite and positive, with minBpm <= maxBpm.');
   }
   if (beatsPerBar !== undefined && (!Number.isInteger(beatsPerBar) || beatsPerBar < 2 || beatsPerBar > 12)) {
     throw new RangeError('beatsPerBar must be an integer from 2 to 12.');
   }
+  return {minBpm: minBpm ?? 0, maxBpm: maxBpm ?? Infinity};
 }
 
 /** Accept a multi-channel clip, an array of channels, or one channel. */
@@ -82,12 +84,12 @@ export async function detectTempo(
   options: TempoOptions = {},
 ): Promise<TempoResult> {
   const channels = Array.isArray(input) ? input : [input];
-  const {engine = 'native', minBpm = 40, maxBpm = 240, beatsPerBar} = options;
+  const {engine = 'native', beatsPerBar} = options;
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be positive and finite.');
   if (!channels.length || channels.some(c => c.length !== channels[0].length)) {
     throw new RangeError('Tempo analysis requires one or more equal-length channels.');
   }
-  validateTempoLimits(minBpm, maxBpm, beatsPerBar);
+  const {minBpm, maxBpm} = tempoLimits(options);
 
   const duration = channels[0].length / sampleRate;
   if (engine === 'essentia' || engine === 'aubio') {

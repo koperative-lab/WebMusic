@@ -11,9 +11,10 @@ const bytes = readFileSync(new URL('../../../../doc/public/wav/Arabesque No.1.wa
 const {sampleRate, channelData} = parseWav(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 const excerpt = (start: number) => channelData.map(channel => channel.subarray(start * sampleRate, (start + 16) * sampleRate));
 
-describe.each([{}, {minBpm: 30, maxBpm: 300}])('Arabesque with limits %j', limits => {
+describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limits => {
   it.each([
     [23, 125], [25, 125], [28, 125], [30, 120], [71, 112], [75, 112],
+    [32, 120], [37, 120], [42, 120], [174, 120], [175, 120],
     [109, 112], [161, 120], [168, 120], [181, 120],
   ])('keeps the played pulse after seeking to %i seconds', (start, reference) => {
     const audio = excerpt(start);

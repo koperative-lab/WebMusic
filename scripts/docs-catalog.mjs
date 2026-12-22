@@ -258,7 +258,7 @@ const DECISION_TOPICS = [
   ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111, 141, 142, 143, 144, 145, 146, 147, 148, 155, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192, 193]],
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 170]],
-  ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172]],
+  ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172, 194]],
   ['Visual language and UI Kit', [23, 52, 59, 82, 83, 98, 99, 101, 102, 103, 104, 105, 106, 109, 110, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126, 127, 131, 132, 133, 134, 135, 136, 137, 138, 139, 156, 157, 168, 176, 177, 178, 179, 180, 181, 182]],
   ['Documentation and demos', [10, 20, 22, 33, 66, 70, 71, 72]],
   ['Packaging and release scope', [21, 45, 46, 112, 128, 173, 174, 175]],
@@ -287,7 +287,8 @@ function parseDecisions(source) {
     const heading = /^## (DEC-(\d{3}) — (.+))$/m.exec(section.split('\n', 1)[0]);
     if (!heading) continue;
     const lines = section.split('\n');
-    const ownerStart = lines.findIndex((line) => /^\*\*Owners?:\*\*/.test(line));
+    const ownerHeading = /^\s*\*\*Owners?[:.]\*\*\s*/;
+    const ownerStart = lines.findIndex((line) => ownerHeading.test(line));
     let owner = '';
     for (let index = ownerStart; index >= 0 && index < lines.length && lines[index].trim(); index++) owner += ` ${lines[index].trim()}`;
     decisions.push({
@@ -295,7 +296,7 @@ function parseDecisions(source) {
       title: heading[3].trim(),
       anchor: headingSlug(heading[1]),
       date: /^\*\*Date \/ status:\*\*\s*(\d{4}-\d{2}-\d{2})/m.exec(section)?.[1] ?? '',
-      owner: owner.replace(/^\s*\*\*Owners?:\*\*\s*/, '').replace(/\]\(#/g, '](DECISIONS.md#').replace(/\|/g, '\\|'),
+      owner: owner.replace(ownerHeading, '').replace(/\]\(#/g, '](DECISIONS.md#').replace(/\|/g, '\\|'),
       references: decisionReferences(lines.slice(1).join('\n')),
     });
   }

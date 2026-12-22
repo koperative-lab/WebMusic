@@ -147,7 +147,7 @@ export async function* followTempo(sampleRate: number, blocks: AsyncIterable<Flo
 | `TempoTrackerOptions` | Default | Meaning |
 | --- | --- | --- |
 | `sampleRate` | required | Input clock in Hz, 1000–384000. |
-| `minBpm`, `maxBpm` | `40`, `240` | Optional inclusive limits, ordered and within 30–300 BPM. Omit both when the tempo is unknown. |
+| `minBpm`, `maxBpm` | unset | Candidate intervals come from observed attacks. Optional bounds are inclusive, positive and finite. If both are present, `minBpm` must not exceed `maxBpm`. |
 | `beatsPerBar` | automatic | Compare 2, 3 and 4 beats or constrain detection to an integer from 2 to 12. Bar starts still need recurring accents. |
 | `historySize` | `128` | Maximum number of beat markers per snapshot, an integer from 8 to 4096. |
 
@@ -158,7 +158,9 @@ input sample, measured from the reset offset. The initial status is
 needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
 can change as the rhythm becomes clearer. Both input paths weigh low-band
 attacks and compare groups of two, three and four notes. When several
-groupings are plausible the tracker can wait for six supported beats.
+groupings are plausible the tracker can wait for six supported beats or
+for a recurring accent above a sustained sound. A secondary accent or a
+change in timbre can keep alternating attacks on the same beat grid.
 After a seek it can revise the initial grouping as a repeated accent
 pattern emerges, including triplet runs. Supply the new input position
 to `reset(seconds)` to clear earlier timing evidence.
@@ -167,9 +169,10 @@ or after the tracker has locked to a faster pulse. A short run of faster
 notes can be an ornament. Before switching to a faster clock on those
 intervals, the tracker compares two runs of four intervals. When strong
 and weak notes differ substantially it checks sixteen intervals before
-accepting a doubling. Equally accented
-subdivisions remain ambiguous. A sustained pulse outside the range can cause the tracker
-to regroup attacks or lose lock if no supported grouping fits.
+accepting a doubling. Equally accented subdivisions remain ambiguous.
+The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
+with no preset BPM range. Explicit limits can cause it to regroup attacks
+or lose lock when no grouping fits.
 
 While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
 ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
@@ -243,6 +246,9 @@ export function stopListening() {
 The embedded AudioWorklet measures spectral changes per channel using
 Kernel's FFT and Hann window. It processes up to two channels and sends
 attack measurements, sample counts and calibration results to the main thread.
+Each attack includes its timing, strength, bass contribution and whether
+the spectral rise covers many bins. The same follower interprets those
+measurements and the attacks from direct PCM input.
 Only [calibration probes](#latency-calibration) emit sound. Microphone
 samples stay in the processor and are never monitored. The browser must
 support AudioWorklet and allow loading the processor from a Blob URL.
@@ -333,7 +339,8 @@ context and retry the operation from a user gesture.
 
 Suspension withdraws scheduling deadlines. On resume, microphone tracking
 discards its old pulse if the pause exhausted the three-beat forecast. Before
-lock, the limit is three periods at `minBpm`. Elapsed wall time only tests
+lock, the limit is six seconds, or three periods at an explicit `minBpm`.
+Elapsed wall time only tests
 for an interruption. Beat timestamps still come from audio frames. A borrowed
 stream without a device ID or with a dedicated calibration return is treated
 as a digital source that pauses with the context.

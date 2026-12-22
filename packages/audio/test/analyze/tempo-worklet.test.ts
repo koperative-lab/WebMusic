@@ -37,7 +37,7 @@ function harness(initialFrame = 0) {
       get currentFrame() { return currentFrame; },
       AudioWorkletProcessor: class {port = port;},
       registerProcessor(name: string, constructor: new () => Processor) {
-        expect(name).toBe('webmusic.audio.tempo@5');
+        expect(name).toBe('webmusic.audio.tempo@6');
         registered = constructor;
       },
     });
@@ -54,7 +54,7 @@ function harness(initialFrame = 0) {
     disconnect = vi.fn();
     constructor(audio: AudioContext, name: string, options: AudioWorkletNodeOptions) {
       expect(audio).toBe(context);
-      expect(name).toBe('webmusic.audio.tempo@5');
+      expect(name).toBe('webmusic.audio.tempo@6');
       expect(options).toMatchObject({
         channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
@@ -231,7 +231,8 @@ describe('streaming tempo worklet', () => {
       expect(report.originFrame).toBe(0);
       expect(Object.keys(report).every(k => ['originFrame', 'frames', 'pulses', 'reset'].includes(k))).toBe(true);
       for (const pulse of report.pulses) {
-        expect(Object.keys(pulse).sort()).toEqual(['bass', 'strength', 'time']);
+        expect(Object.keys(pulse).sort()).toEqual(['bass', 'broadband', 'strength', 'time']);
+        expect(pulse.broadband).toBe(true);
         expect(report.frames / sampleRate - pulse.time).toBeLessThan(.13);
       }
       previous = report.frames;

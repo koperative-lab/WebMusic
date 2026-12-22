@@ -2,7 +2,7 @@ import {StreamingTempoOnsets, type Pulse} from './tempo-onsets';
 import {createTempoCalibration, type TempoCalibrationResult} from './tempo-calibration';
 
 export const tempoDefinition = {
-  id: 'webmusic.audio.tempo', version: '5',
+  id: 'webmusic.audio.tempo', version: '6',
   audioInputs: [{id: 'input', channels: 2}],
   audioOutputs: [{id: 'probe', channels: 1}],
 };

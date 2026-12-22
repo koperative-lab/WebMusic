@@ -11268,3 +11268,37 @@ and [App gestures](../doc/src/content/docs/bridge/api/app.mdx).
 **Verification.** The owning workspaces test pitch programs, MPE channel
 isolation, voice continuity, pitch verification, Worker geometry and
 component gestures. Physical and audible acceptance uses P17.
+
+## DEC-194 — Native tempo detection derives its search from the recording
+
+**Decision.** The native offline detector, PCM tracker and microphone
+follower infer candidate periods from observed attack spacings. An omitted
+`minBpm` or `maxBpm` imposes no bound on that side. Explicit limits must be
+positive, finite and ordered. They constrain both the fitted path and the
+reported tempo. Existing signatures and the zero-confidence fallback stay
+in place.
+
+**Reason.** A fixed search band can force a perfectly regular pulse into
+half time. A bar's secondary accent, a change of timbre, a bass line or a
+recurring weak subdivision can distinguish readings of the same sequence.
+The estimator can use those cues without knowing the score.
+
+**Alternatives considered.** Widening the preset band would still exclude
+slower and faster pulses. Always choosing the shortest regular lag counts
+ornaments and subdivisions as beats.
+
+**Consequences.** For the previous search limits, supply both
+`minBpm: 40` and `maxBpm: 240`. Very close attacks may merge. Short
+recordings and evenly divided notes may admit several interpretations.
+Ambiguous single-timbre runs retain a preference near 120 BPM. The live
+follower may wait for more evidence before publishing its first forecast.
+The microphone worklet reports a broadband flag with each attack.
+
+**Owners.** [Native tempo](../doc/src/content/docs/audio/api/analyze.mdx#tempo)
+and [streaming tempo](../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo).
+
+**Verification.** Test mono and stereo mixtures, both pickup phases,
+secondary accents, swung and irregular subdivisions, real tempo changes
+and rests. Compare cold starts in the recording against the MIDI timeline
+only after measuring. The private runner exposes the individual readings
+and replay controls in D1 and D2.

@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {detectTempo} from '../../src/analyze/core/tempo';
 import {createTempoTracker} from '../../src/analyze/headless/tempo-tracker';
-import {beatFixture, matchTimes} from './beat-fixture';
-import {clickTrain, rng, silence} from './signals';
+import {beatFixture, groove, matchTimes} from './beat-fixture';
+import {clickTrain, silence} from './signals';
 
 // The detector never receives the fixture tempo, bar length or start time.
 // At half time every returned marker can still be a hit. Check both directions.
@@ -40,44 +40,16 @@ describe.each([44100, 48000])('mix at %i Hz', sampleRate => {
   }, 30000);
 });
 
-// An independent rhythm with played timing, a shifting level, a kick
-// before the backbeat and a different number of high notes per beat.
-function groove(bpm: number, divisions: number, swing: boolean) {
-  const sampleRate = 22050, period = 60 / bpm;
-  const random = rng(123), beats: number[] = [];
-  const samples = silence(.25 + 48 * period, sampleRate);
-  function hit(time: number, hz: number, level: number, decay: number) {
-    const start = Math.round(time * sampleRate);
-    for (let i = 0; i < 5 * decay * sampleRate && start + i < samples.length; i++) {
-      const value = hz ? Math.sin(2 * Math.PI * hz * i / sampleRate) : random() * 2 - 1;
-      samples[start + i] += level * Math.exp(-i / (sampleRate * decay)) * value;
-    }
-  }
-  for (let i = 0; i < 48; i++) {
-    const time = .133 + i * period + (.5 - random()) * .014;
-    beats.push(time);
-    const level = (i < 8 ? .72 : i >= 32 ? .63 : 1) * (.94 + .1 * random());
-    if (i % 2 === 0) hit(time, 92, level * (i % 4 ? .67 : .85), .058);
-    else {
-      hit(time, 192, level * .31, .04);
-      hit(time, 0, level * .45, .043);
-    }
-    hit(time, 440 + 60 * (i % 4), .2 * level, .082);
-    for (let j = 0; j < divisions; j++) {
-      const phase = j === 1 && swing ? 2 / 3 : j / divisions;
-      hit(time + phase * period, 0, level * (j ? .17 : .09), .009);
-    }
-    if (i % 4 === 2) hit(time + period * .75, 96, level * .52, .045);
-  }
-  return {samples, sampleRate, beats};
-}
-
 it.each([
+  [24, 4, false], [320, 3, false], [360, 2, true], [420, 2, true],
   [62, 4, false], [83, 2, true], [107, 3, false], [141, 4, false], [179, 2, true], [223, 2, false],
+  [30, 2, true], [33, 3, false], [43, 4, false], [234, 2, false], [250, 2, false],
+  [260, 3, false], [275, 4, false], [290, 4, false], [292, 4, false], [300, 2, true],
 ] as const)('follows %i BPM under %i subdivisions with swing=%s', async (bpm, divisions, swing) => {
   const {samples, sampleRate, beats} = groove(bpm, divisions, swing);
-  // The broadest supported search must agree with the automatic choice.
-  for (const options of [{}, {minBpm: 30, maxBpm: 300}]) {
+  // The previous default band, if explicitly requested, must agree on these grooves.
+  const limits = bpm >= 40 && bpm <= 240 ? [{}, {minBpm: 40, maxBpm: 240}] : [{}];
+  for (const options of limits) {
     const {bpm: measured, grid} = await detectTempo(samples, sampleRate, options);
     expect(Math.abs(measured - bpm)).toBeLessThan(1);
     expect(matchTimes(grid.beats, beats)).toMatchObject({misses: 0, extras: 0});
@@ -88,6 +60,33 @@ it.each([
     if (state.seconds >= beats[8]) expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.1);
   }
 });
+
+it.each([
+  [18, 32000, .327, true], [24, 32000, .327, true], [29, 32000, .327, true],
+  [350, 32000, .327, true], [400, 32000, .327, false], [400, 32000, .327, true], [420, 32000, .327, true],
+  [117, 44100, .183, false], [31, 32000, .152, true], [36, 32000, .152, false],
+  [214, 32000, .152, true], [250, 32000, .152, false], [265, 32000, .152, true],
+  [292, 32000, .152, false], [33, 44100, .327, true], [43, 44100, .327, true],
+  [248, 44100, .327, false], [255, 48000, .327, true], [295, 48000, .327, true],
+] as const)('keeps the backbeat through the break at %i BPM, %i Hz', async (bpm, sampleRate, start, stereo) => {
+  const {left, right, bars, firstDownbeat, beatSeconds} = beatFixture({sampleRate, bpm, firstDownbeat: start});
+  const channels = stereo ? [left, right] : [left.map((x, i) => (x + right[i]) / 2)];
+  const expected = Array.from({length: bars * 4}, (_, i) => firstDownbeat + i * beatSeconds);
+  const {grid} = await detectTempo(channels, sampleRate);
+  expect(matchTimes(grid.beats, expected)).toMatchObject({misses: 0, extras: 0});
+  expect(matchTimes(grid.downbeats ?? [], expected.filter((_, i) => i % 4 === 0))).toMatchObject({misses: 0, extras: 0});
+  const tracker = createTempoTracker({sampleRate});
+  let lastBeat = -1;
+  for (let i = 0; i < left.length; i += 4096) {
+    const state = tracker.push(channels.map(c => c.subarray(i, i + 4096)));
+    if (!state.grid) continue;
+    lastBeat = state.grid.beats.at(-1)!;
+    expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.25);
+  }
+  expect(Math.abs(lastBeat - expected.at(-1)!)).toBeLessThan(.035);
+  // At the fastest tempi the trailing silence exhausts the forecast.
+  if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds) expect(tracker.flush().status).toBe('lost');
+}, 30000);
 
 it.each([
   [52, 44100, .183], [62, 44100, .183], [172, 44100, .183], [203, 96000, .391],

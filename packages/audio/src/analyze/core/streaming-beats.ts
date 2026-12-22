@@ -1,6 +1,6 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
 import {
-  alternatingAccents, barPhase, dominantPeriod, emphasis, MAX_SUBDIVISION_SECONDS, PERIOD_TOLERANCE,
+  alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, PERIOD_TOLERANCE,
   steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
 import type {Pulse} from './tempo-onsets';
@@ -18,9 +18,9 @@ function median(values: number[]) {
 // Only regroup a single, uneven line: competing voices can put multiple
 // attacks in one slot, and a steady fast pulse can carry its own metre.
 function pairedAccents(pulses: Pulse[], period: number) {
-  if (period > MAX_SUBDIVISION_SECONDS || pulses.length < 8) return false;
+  if (pulses.length < 8) return false;
   const start = pulses[0].time;
-  let odd = 0, even = 0, peak = 0, total = 0, variation = 0;
+  let odd = 0, even = 0, peak = 0, total = 0, variation = 0, backbeats = 0;
   for (let i = 0; i < pulses.length; i++) {
     const p = pulses[i];
     const strength = emphasis(p);
@@ -31,9 +31,11 @@ function pairedAccents(pulses: Pulse[], period: number) {
     if (!i) continue;
     const gap = (p.time - pulses[i - 1].time) / period;
     if (gap <= .5) return false;
+    if (isBackbeat(pulses[i - 1], p)) backbeats++;
     variation += Math.min(.25, Math.abs(gap - 1));
   }
-  return Math.min(even, odd) < .5 * Math.max(even, odd) && peak > 1.5 * total / pulses.length
+  return backbeats * 4 < pulses.length &&
+    Math.min(even, odd) < .5 * Math.max(even, odd) && peak > 1.5 * total / pulses.length
     && variation > .025 * pulses.length;
 }
 
@@ -164,8 +166,11 @@ export class StreamingBeats {
   private openingAccents() {
     if (this.pulses.length < 8) return;
     const peak = Math.max(...this.pulses.map(emphasis));
-    const strong = this.pulses.filter(p => emphasis(p) > .5 * peak);
+    const threshold = this.pulses[0].broadband ? .45 : .5;
+    const strong = this.pulses.filter(p => emphasis(p) > threshold * peak);
     if (strong.length < 4 || strong.length * 2 > this.pulses.length) return;
+    const answers = this.pulses.filter((p, i) => i && isBackbeat(this.pulses[i - 1], p));
+    if (answers.length * 2 >= this.pulses.length) return;
     const mean = (strong[strong.length - 1].time - strong[0].time) / (strong.length - 1);
     if (mean < 60 / this.maxBpm || mean > 60 / this.minBpm) return;
     if (strong.every((p, i) => !i || Math.abs((p.time - strong[i - 1].time) / mean - 1) < .08)) return strong;
@@ -178,6 +183,13 @@ export class StreamingBeats {
     if (this.pulses.length < 4) return false;
     const previous = this.beats[this.beats.length - 1];
     const accents = previous ? undefined : this.openingAccents();
+    // A sharp entrance above a sustained chord can be followed by many
+    // small fluctuations. Give four comparable attacks time to arrive.
+    const first = this.pulses[0];
+    if (!previous && !accents && first.broadband &&
+        this.pulses[this.pulses.length - 1].time - first.time < 3 * 60 / this.minBpm &&
+        this.pulses.filter(p => p.broadband).length * 4 < this.pulses.length &&
+        this.pulses.filter(p => emphasis(p) >= .45 * emphasis(first)).length < 4) return false;
     const evidence = accents ?? this.pulses;
     const level = Math.sqrt(this.pulses.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / this.pulses.length);
     const normalized = evidence.map(p => ({...p, strength: Math.min(3, p.strength / level)}));
@@ -199,6 +211,16 @@ export class StreamingBeats {
     // intervening notes need more cycles to tell a subdivision from a beat.
     if (!previous && observed < 6 && (observed * 1.5 < normalized.length ||
         normalized.filter(p => p.strength >= .55).length < 4)) return false;
+    // A short, uneven line may be the first few notes of an arpeggio
+    // or a triplet run. Wait for enough notes to compare groupings.
+    if (!previous && !accents && section.duration < 2 && observed > .75 * normalized.length &&
+        !normalized.some((p, i) => i && isBackbeat(normalized[i - 1], p))) {
+      const levels = normalized.map(emphasis);
+      const jitter = normalized.some((p, i) => i &&
+        Math.abs((p.time - normalized[i - 1].time) / candidate.period - 1) > .045);
+      const bass = normalized.some(p => p.bass > .55) && normalized.some(p => p.bass < .1);
+      if (bass || (jitter && Math.min(...levels) < .75 * Math.max(...levels))) return false;
+    }
     const finalBeat = section.path[section.path.length - 1];
     const end = finalBeat.time;
     if (this.pulses[this.pulses.length - 1].time - end > candidate.period) return false;
@@ -259,6 +281,10 @@ export class StreamingBeats {
     if (period < .8 * this.period) {
       const earlier = steadyPeriod(this.pulses, this.pulses.length - 9);
       if (!earlier || Math.abs(earlier / period - 1) > .08) return false;
+      if (period < .4 * this.period) {
+        const levels = this.pulses.slice(-9).map(emphasis);
+        if (Math.min(...levels) < .65 * Math.max(...levels)) return false;
+      }
     }
     if (Math.abs(2 * period / this.period - 1) < .12) {
       // Test the complete run that earned this change. A short phrase
@@ -302,7 +328,7 @@ export class StreamingBeats {
       for (; i < n; i++) {
         const inner = events[events.length - n + i];
         const contrast = Math.min(first.bass, pulse.bass) - inner.bass;
-        const upperVoice = contrast > .45 && inner.bass < .1;
+        const upperVoice = contrast > .45 && inner.bass < .1 && !inner.broadband;
         if ((emphasis(inner) >= limit && !upperVoice) || Math.abs((inner.time - first.time) / span * n - i) > .2 ||
             (n > 2 && contrast < .25)) break;
       }
@@ -337,8 +363,9 @@ export class StreamingBeats {
       for (let i = start + 1; i < this.pulses.length; i++) {
         if (Math.abs((this.pulses[i].time - this.pulses[i - 1].time) / measured - 1) > .12) return false;
       }
-      if (emphasis(this.pulses[start + 8]) < emphasis(this.pulses[start + 7])) return false;
-      if (measured > MAX_SUBDIVISION_SECONDS || 2 * measured > 60 / this.minBpm ||
+      // The last pair must still show the contrast that earned the change.
+      if (emphasis(this.pulses[start + 8]) * .6 <= emphasis(this.pulses[start + 7])) return false;
+      if (2 * measured > 60 / this.minBpm ||
           !alternatingAccents(this.pulses, measured, emphasis, start)) return false;
     }
     const accents: Pulse[] = [];
@@ -349,7 +376,9 @@ export class StreamingBeats {
   accept(pulse: Pulse) {
     const prior = this.pulses[this.pulses.length - 1];
     const last = this.beats[this.beats.length - 1];
-    const horizon = this.period ? 3 * this.period : Math.max(3 * this.beforeRest, 60 / this.minBpm + PERIOD_TOLERANCE);
+    // Before lock a played beat can straddle a search boundary. Retain
+    // its neighbours and let the fitted mean decide whether it is valid.
+    const horizon = this.period ? 3 * this.period : Math.max(3 * this.beforeRest, 1.05 * 60 / this.minBpm);
     if (prior && pulse.time - prior.time > horizon) {
       if (this.period) this.beforeRest = this.beats.length >= 8 && this.quality >= .4 ? this.period : 0;
       this.losePulse();
@@ -391,13 +420,25 @@ export class StreamingBeats {
     const first = this.pulses[Math.max(0, this.pulses.length - 9)];
     const density = Math.min(8, this.pulses.length - 1) * this.period / (pulse.time - first.time);
     const dense = !recent && density > 1.6;
+    // A sustained chord can produce many very small peaks. Do not take
+    // an early ripple as the next beat while the strong attack is due.
+    if (density > 4 && gap < this.period &&
+        emphasis(pulse) < .5 * median(this.beats.slice(-4).map(b => b.accent))) return;
     if ((gap > 3 * this.period || dense ||
         (this.period < .33 && this.pulses.length <= 16)) && this.fit()) return;
     const count = Math.round(gap / this.period);
     if (count < 1 || count > 3) return;
-    const error = gap / this.period - count;
-    if (Math.abs(error) > (dense ? .13 : .22)) return;
-    if (Math.abs(error) > .15 && this.beats.length >= 2) {
+    let error = gap / this.period - count;
+    if (!dense && count >= 2 && Math.abs(error) > .15 && this.beats.length >= 6) {
+      // An anticipated beat just before a missing one can bias the local
+      // interval twice. Check the earlier pulse before abandoning the grid.
+      const previous = this.beats[this.beats.length - 2];
+      const steady = (previous.time - this.beats[this.beats.length - 6].time) / 4;
+      error = (pulse.time - previous.time) / steady - count - 1;
+      if (Math.abs(error) > .1 || Math.abs(steady / this.period - 1) > .15) return;
+      this.period = this.constrain(steady);
+    } else if (Math.abs(error) > (dense ? .13 : .22)) return;
+    else if (Math.abs(error) > .15 && this.beats.length >= 2) {
       // A displaced attack can be followed by a compensating interval.
       // A lone anticipation without that evidence is a syncopation.
       const priorSpan = pulse.time - this.beats[this.beats.length - 2].time;
@@ -407,7 +448,7 @@ export class StreamingBeats {
     // give missed beats less influence. Fill only between observed attacks.
     this.period = this.constrain(this.period + (dense ? .16 : .4) / count * (gap / count - this.period));
     this.quality += .35 * ((1 - Math.abs(error) / .25) / count - this.quality);
-    for (let i = 1; i < count; i++) this.append({time: last.time + interval * i, accent: 0});
+    for (let i = 1; i < count; i++) this.append({time: last.time + gap * i / count, accent: 0});
     this.append(StreamingBeats.marker(pulse));
   }
 

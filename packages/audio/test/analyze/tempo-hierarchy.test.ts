@@ -1,33 +1,10 @@
 import {describe, expect, it} from 'vitest';
 import {detectTempo} from '../../src/analyze/api';
 import {createTempoTracker} from '../../src/analyze/headless';
+import {alternatingPulse, arpeggio, secondaryAccents} from './beat-fixture';
 import {clickTrain, silence} from './signals';
 
 const sampleRate = 16000;
-
-// Bass articulates the pulse under faster notes with overlapping tails.
-function arpeggio(bpm: number, divisions: number, level: number, pickup = 0) {
-  const period = 60 / bpm;
-  const pcm = silence(16 * period, sampleRate);
-  function note(time: number, hz: number, gain: number, decay: number) {
-    const start = Math.round(time * sampleRate);
-    for (let i = 0; i < 6 * decay * sampleRate && start + i < pcm.length; i++) {
-      const t = i / sampleRate;
-      pcm[start + i] += gain * Math.exp(-t / decay) * Math.sin(2 * Math.PI * hz * t);
-    }
-  }
-  if (pickup) note(.08, 880, .6, .05);
-  for (let beat = 0; beat < 16; beat++) {
-    const time = (beat + pickup) * period;
-    note(time, beat % 2 ? 110 : 82, .5, .10);
-    for (let i = 0; i < divisions; i++) {
-      note(time + period * i / divisions, [330, 440, 554, 660][i], i ? level : .3, .08);
-    }
-    // Add a syncopated accent before the second beat in each bar.
-    if (pickup && beat % 4 === 0) note(time + .75 * period, 660, .45, .05);
-  }
-  return pcm;
-}
 
 function follow(pcm: Float32Array) {
   const tracker = createTempoTracker({sampleRate});
@@ -40,19 +17,24 @@ function follow(pcm: Float32Array) {
 }
 
 describe('streaming pulse hierarchy', () => {
+  it.each([75, 120, 152, 180, 212, 228])('preserves the secondary accent in a four-beat bar at %i BPM', async bpm => {
+    const pcm = secondaryAccents(bpm, sampleRate);
+    const live = createTempoTracker({sampleRate}).push(pcm);
+    for (const result of [live, await detectTempo(pcm, sampleRate)]) {
+      expect(result.bpm).toBeCloseTo(bpm, 0);
+      expect(result.grid!.beats).toHaveLength(24);
+      expect(result.grid!.downbeats).toHaveLength(6);
+    }
+  });
+
   it.each([
+    [43, 16000, .4, 0], [60, 16000, .45, 1], [70, 16000, .45, 0],
+    [79, 16000, .4, 1], [80, 16000, .4, 0], [81, 16000, .4, 1],
     [96, 16000, .45, 0], [110, 16000, .35, 1], [119, 44100, .45, 1],
     [120, 48000, .45, 0], [121, 16000, .45, 0], [128, 48000, .45, 0], [135, 16000, .45, 1],
   ])('agrees with the offline grid from the first lock at %i BPM and %i Hz', async (bpm, rate, weak, pickup) => {
     const period = 60 / bpm;
-    const pcm = silence(20 * period, rate);
-    for (let i = 0; i < 40; i++) {
-      const start = Math.round((.025 + i * period / 2) * rate);
-      const amplitude = (i + pickup) % 2 ? weak : 1;
-      for (let j = 0; j < rate * .01; j++) {
-        pcm[start + j] = amplitude * Math.sin(2000 * Math.PI * j / rate) * Math.exp(-j / (.002 * rate));
-      }
-    }
+    const pcm = alternatingPulse(bpm, rate, weak, pickup);
     const tracker = createTempoTracker({sampleRate: rate, historySize: 8});
     let locks = 0;
     for (let i = 0; i < pcm.length; i += 512) {
@@ -72,6 +54,16 @@ describe('streaming pulse hierarchy', () => {
     expect(grid.beats).toHaveLength(20);
     grid.beats.forEach((time, i) => expect(time).toBeCloseTo(.025 + (i + pickup / 2) * period, 3));
     expect(tracker.flush().grid!.beats).toEqual(grid.beats.slice(-8));
+  });
+
+  it.each([42, 58, 202, 220, 228])('keeps the secondary accent with the downbeat first at %i BPM', async bpm => {
+    const pcm = alternatingPulse(bpm / 2, sampleRate, .3, 0, .6);
+    const {grid} = await detectTempo(pcm, sampleRate);
+    expect(grid.beats).toHaveLength(40);
+    expect(grid.bpm).toBeCloseTo(bpm, 0);
+    const locks = follow(pcm);
+    expect(locks.length).toBeGreaterThan(0);
+    for (const state of locks) expect(Math.abs(state.bpm - bpm)).toBeLessThan(1);
   });
 
   it.each([[250, 240], [128, 120]])('regroups a steady %i pulse above a %i BPM limit', async (input, maxBpm) => {
@@ -112,12 +104,22 @@ describe('streaming pulse hierarchy', () => {
     expect(locks.at(-1)!.grid!.beats).toHaveLength(15);
   });
 
-  it('reselects the beat layer when a running stream exceeds the search range', () => {
-    const tracker = createTempoTracker({sampleRate});
+  it.each([18, 24, 29, 30, 36, 39, 241, 250, 300, 301, 320, 360, 420])('follows an unhinted %i BPM pulse without a preset band', async bpm => {
+    const pcm = clickTrain(bpm, Math.round(60 * sampleRate / bpm) * 16 / sampleRate, sampleRate);
+    const live = createTempoTracker({sampleRate}).push(pcm);
+    for (const result of [live, await detectTempo(pcm, sampleRate)]) {
+      expect(result.confidence).toBeGreaterThan(0);
+      expect(result.bpm).toBeCloseTo(bpm, 0);
+      expect(result.grid!.beats).toHaveLength(16);
+    }
+  });
+
+  it.each([[{}, 250], [{maxBpm: 240}, 125]] as const)('only regroups a running pulse when an explicit limit requires it (%j)', (limits, expected) => {
+    const tracker = createTempoTracker({sampleRate, ...limits});
     expect(tracker.push(clickTrain(240, 6, sampleRate)).bpm).toBeCloseTo(240);
     const frame = tracker.push(clickTrain(250, 6, sampleRate));
-    expect(frame.bpm).toBeCloseTo(125);
-    expect(frame.grid!.beats.at(-1)! - frame.grid!.beats.at(-2)!).toBeCloseTo(.48, 3);
+    expect(frame.bpm).toBeCloseTo(expected);
+    expect(frame.grid!.beats.at(-1)! - frame.grid!.beats.at(-2)!).toBeCloseTo(60 / expected, 3);
   });
 
   it('does not clamp an unsupported steady beat to the nearest search limit', async () => {

@@ -15,7 +15,7 @@
 // ============================================================================
 
 import {applyBiquad, designBiquad} from '../../src/core';
-import {midiToHz, rng} from './signals';
+import {midiToHz, rng, silence} from './signals';
 
 export interface FixtureHit {
   seconds: number;
@@ -219,4 +219,82 @@ export function matchTimes(
     }
   }
   return {hits, misses: expected.length - hits, extras: found.length - hits, meanOffset: hits > 0 ? offsetSum / hits : Number.NaN};
+}
+
+export function secondaryAccents(bpm: number, sampleRate: number) {
+  const period = 60 / bpm;
+  const pcm = silence(24 * period, sampleRate);
+  for (let i = 0; i < 24; i++) {
+    pcm[Math.round((.035 + period * i) * sampleRate)] = [.3, 1, .3, .6][i % 4];
+  }
+  return pcm;
+}
+
+export function alternatingPulse(bpm: number, rate: number, weak: number, pickup: number, secondary = 1) {
+  const period = 60 / bpm;
+  const pcm = silence(20 * period, rate);
+  for (let i = 0; i < 40; i++) {
+    const start = Math.round((.025 + i * period / 2) * rate);
+    const amplitude = (i + pickup) % 2 ? weak : (i + pickup) % 4 === 2 ? secondary : 1;
+    for (let j = 0; j < rate * .01; j++) {
+      pcm[start + j] = amplitude * Math.sin(2000 * Math.PI * j / rate) * Math.exp(-j / (.002 * rate));
+    }
+  }
+  return pcm;
+}
+
+// An independent rhythm with played timing, a shifting level, a kick
+// before the backbeat and a different number of high notes per beat.
+export function groove(bpm: number, divisions: number, swing: boolean) {
+  const sampleRate = 22050, period = 60 / bpm;
+  const random = rng(123), beats: number[] = [];
+  const samples = silence(.25 + 48 * period, sampleRate);
+  function hit(time: number, hz: number, level: number, decay: number) {
+    const start = Math.round(time * sampleRate);
+    for (let i = 0; i < 5 * decay * sampleRate && start + i < samples.length; i++) {
+      const value = hz ? Math.sin(2 * Math.PI * hz * i / sampleRate) : random() * 2 - 1;
+      samples[start + i] += level * Math.exp(-i / (sampleRate * decay)) * value;
+    }
+  }
+  for (let i = 0; i < 48; i++) {
+    const time = .133 + i * period + (.5 - random()) * .014;
+    beats.push(time);
+    const level = (i < 8 ? .72 : i >= 32 ? .63 : 1) * (.94 + .1 * random());
+    if (i % 2 === 0) hit(time, 92, level * (i % 4 ? .67 : .85), .058);
+    else {
+      hit(time, 192, level * .31, .04);
+      hit(time, 0, level * .45, .043);
+    }
+    hit(time, 440 + 60 * (i % 4), .2 * level, .082);
+    for (let j = 0; j < divisions; j++) {
+      const phase = j === 1 && swing ? 2 / 3 : j / divisions;
+      hit(time + phase * period, 0, level * (j ? .17 : .09), .009);
+    }
+    if (i % 4 === 2) hit(time + period * .75, 96, level * .52, .045);
+  }
+  return {samples, sampleRate, beats};
+}
+
+// Bass articulates the pulse under faster notes with overlapping tails.
+export function arpeggio(bpm: number, divisions: number, level: number, pickup = 0) {
+  const sampleRate = 16000, period = 60 / bpm;
+  const pcm = silence(16 * period, sampleRate);
+  function note(time: number, hz: number, gain: number, decay: number) {
+    const start = Math.round(time * sampleRate);
+    for (let i = 0; i < 6 * decay * sampleRate && start + i < pcm.length; i++) {
+      const t = i / sampleRate;
+      pcm[start + i] += gain * Math.exp(-t / decay) * Math.sin(2 * Math.PI * hz * t);
+    }
+  }
+  if (pickup) note(.08, 880, .6, .05);
+  for (let beat = 0; beat < 16; beat++) {
+    const time = (beat + pickup) * period;
+    note(time, beat % 2 ? 110 : 82, .5, .10);
+    for (let i = 0; i < divisions; i++) {
+      note(time + period * i / divisions, [330, 440, 554, 660][i], i ? level : .3, .08);
+    }
+    // Add a syncopated accent before the second beat in each bar.
+    if (pickup && beat % 4 === 0) note(time + .75 * period, 660, .45, .05);
+  }
+  return pcm;
 }

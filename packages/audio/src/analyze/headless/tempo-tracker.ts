@@ -1,12 +1,12 @@
 import type {BeatGrid} from '../../core/time/BeatGrid';
 import {StreamingBeats} from '../core/streaming-beats';
-import {validateTempoLimits} from '../core/tempo';
+import {tempoLimits} from '../core/tempo';
 import {StreamingTempoOnsets} from '../core/tempo-onsets';
 
 export interface TempoTrackerOptions {
   /** Sample clock of all input channels in Hz. */
   sampleRate: number;
-  /** Inclusive pulse range in BPM. Defaults to 40–240. */
+  /** Optional constraints in BPM. With neither set, infer candidate intervals from the attacks. */
   minBpm?: number;
   maxBpm?: number;
   /** Constrain bar detection to 2–12 beats. By default compare 2, 3 and 4. */
@@ -45,11 +45,11 @@ export interface TempoTracker {
 
 /** Shared settings for direct PCM and the microphone's worklet reports. */
 export function beatFollowerFactory(options: TempoTrackerOptions) {
-  const {sampleRate, minBpm = 40, maxBpm = 240, beatsPerBar, historySize = 128} = options;
+  const {sampleRate, beatsPerBar, historySize = 128} = options;
   if (!Number.isFinite(sampleRate) || sampleRate < 1000 || sampleRate > 384000) {
     throw new RangeError('Tempo tracker sample rate must be between 1000 and 384000 Hz.');
   }
-  validateTempoLimits(minBpm, maxBpm, beatsPerBar);
+  const {minBpm, maxBpm} = tempoLimits(options);
   if (!Number.isInteger(historySize) || historySize < 8 || historySize > 4096) {
     throw new RangeError('Tempo tracker historySize must be an integer from 8 to 4096.');
   }
