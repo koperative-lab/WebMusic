@@ -183,13 +183,6 @@ export class StreamingBeats {
     if (this.pulses.length < 4) return false;
     const previous = this.beats[this.beats.length - 1];
     const accents = previous ? undefined : this.openingAccents();
-    // A sharp entrance above a sustained chord can be followed by many
-    // small fluctuations. Give four comparable attacks time to arrive.
-    const first = this.pulses[0];
-    if (!previous && !accents && first.broadband &&
-        this.pulses[this.pulses.length - 1].time - first.time < 3 * 60 / this.minBpm &&
-        this.pulses.filter(p => p.broadband).length * 4 < this.pulses.length &&
-        this.pulses.filter(p => emphasis(p) >= .45 * emphasis(first)).length < 4) return false;
     const evidence = accents ?? this.pulses;
     const level = Math.sqrt(this.pulses.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / this.pulses.length);
     const normalized = evidence.map(p => ({...p, strength: Math.min(3, p.strength / level)}));
@@ -207,6 +200,13 @@ export class StreamingBeats {
     if (!section || (!previous && section.confidence < .25)) return false;
     const observed = section.path.filter(p => p.accent > 0).length;
     if (observed < 4) return false;
+    // A sharp entrance can leave many small ripples over a sustained
+    // chord. After a seek it can also be a single outlier. Let a reliable
+    // run of quieter beats establish the pulse even without a lower BPM limit.
+    const first = this.pulses[0];
+    if (!previous && !accents && first.broadband && (observed < 6 || section.confidence < .4) &&
+        this.pulses.filter(p => p.broadband).length * 4 < this.pulses.length &&
+        this.pulses.filter(p => emphasis(p) >= .45 * emphasis(first)).length < 4) return false;
     // A clean sequence can lock in four attacks. A busy texture or weak
     // intervening notes need more cycles to tell a subdivision from a beat.
     if (!previous && observed < 6 && (observed * 1.5 < normalized.length ||

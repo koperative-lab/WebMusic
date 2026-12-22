@@ -15,7 +15,7 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
   it.each([
     [23, 125], [25, 125], [28, 125], [30, 120], [71, 112], [75, 112],
     [32, 120], [37, 120], [42, 120], [174, 120], [175, 120],
-    [109, 112], [161, 120], [168, 120], [181, 120],
+    [109, 112], [113, 112], [161, 120], [168, 120], [181, 120],
   ])('keeps the played pulse after seeking to %i seconds', (start, reference) => {
     const audio = excerpt(start);
     const tracker = createTempoTracker({sampleRate, ...limits});
