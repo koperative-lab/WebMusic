@@ -17,9 +17,9 @@ compares it with a threshold the page sets and reports each reading as
 when something should happen as the level crosses a threshold, or to read the
 crest; to watch the level as an operator does — a VU or PPM dial, peak bars,
 loudness — use [`<audio-meter>`](/audio/element/analyze/audio-meter/), whose
-types are read by those standards (DEC-167). For offline loudness estimates
-over a decoded clip, use [`measureLoudness`](/audio/api/analyze/#loudness).
-Neither this tool nor the current API establishes inter-sample true peak.
+types are read by those standards (DEC-167). For gated loudness and an oversampled true-peak
+estimate in dBTP over a decoded clip, use
+[`measureLoudness`](/audio/api/analyze/#loudness).
 
 ## Import
 

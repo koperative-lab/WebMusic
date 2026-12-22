@@ -237,9 +237,6 @@ export default defineConfig({
         'fflate',
         '@tonaljs/abc-notation',
         'spessasynth_core',
-        'fft.js',
-        'meyda',
-        'music-tempo',
         // Score's staff engraving: without it the first notation page meets a
         // late re-optimisation and its view chunk asks for an outdated copy.
         '@webmusic/score > vexflow/bravura',

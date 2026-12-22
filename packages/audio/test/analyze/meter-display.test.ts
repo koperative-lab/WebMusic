@@ -435,6 +435,19 @@ describe('the meter types DEC-164 adds', () => {
     expect([snapshot.note, snapshot.hz]).toEqual(['', undefined]);
   });
 
+  it('forgets the previous octave on source replacement and after silence', () => {
+    const high = sine(440, 2_048, 0.5);
+    const ambiguous = sine(220, 2_048, 0.025).map((sample, i) => sample + high[i]!);
+    const display = new AudioMeterDisplay({type: 'tuner'});
+    display.capture(source({time: high}), 0);
+    expect(display.capture(source({time: ambiguous}), 50)).toMatchObject({note: 'A4', live: true});
+    display.clear();
+    expect(display.capture(source({time: ambiguous}), 100)).toMatchObject({note: 'A3', live: true});
+    display.capture(source({time: high}), 150);
+    display.capture(source({time: new Float32Array(2_048)}), 900);
+    expect(display.capture(source({time: ambiguous}), 950)).toMatchObject({note: 'A3', live: true});
+  });
+
   it('reads the stereo field: balance, width and a history of the correlation', () => {
     const tone = sine(480, 2_048, 0.5);
     expect(stereoField(tone, tone)).toEqual({balance: 0, width: 0});

@@ -1,7 +1,7 @@
 // ============================================================================
 // trackPitch — per-frame monophonic fundamental-frequency tracking.
 //
-// Default engine: `pitchy` (McLeod Pitch Method, pure TS). The signal is cut
+// Native McLeod pitch tracking over the shared Kernel FFT. The signal is cut
 // into overlapping windows; each window yields one (frequency, clarity) pair.
 // Optional engines ('pitchfinder' / 'aubio') dynamically import their peer,
 // guarded so the build/typecheck pass without them (graceful fallback to the
@@ -13,25 +13,27 @@
 // `segmentPitchNotes` turns the resulting track into notes.
 // ============================================================================
 
-import {PitchDetector} from 'pitchy';
+import {frameCountOption} from '../../core/dsp/analysis-input';
+import {
+  acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
+} from '../../core/dsp/fundamental';
 import {trackPitchFrames} from '../../core/dsp/pitch';
 import {filterTwice, median, nextPowerOfTwo} from './signal';
 import type {PitchNote, PitchTrackResult} from './types';
 
-export type PitchEngine = 'pitchy' | 'pitchfinder' | 'aubio';
+/** The former 'pitchy' selector remains a source-compatible alias for native. */
+export type PitchEngine = 'native' | 'pitchy' | 'pitchfinder' | 'aubio';
 
-export interface PitchOptions {
+export interface PitchOptions extends PitchDetectionOptions {
+  /** Native Kernel FFT analysis by default. */
   engine?: PitchEngine;
   /**
-   * Analysis window length in samples (power of two). Default 2048, or the
-   * smallest power of two that holds two and a half periods of `minFreq` when
-   * that is larger.
+   * Sample count from 2 to 32768. The native default grows from 2048 with
+   * the sample rate and the period of the lowest requested frequency.
    */
   frameSize?: number;
-  /** Samples between successive frames. Default `frameSize / 4`. */
+  /** Samples between successive frames. Default floor(frameSize / 4), at least 1. */
   hopSize?: number;
-  /** Discard detections below this clarity (0..1). Default 0.6. */
-  clarityThreshold?: number;
   /**
    * Lowest pitch to follow, in hertz. The signal is high-passed below it and
    * lower detections read as unvoiced. Default: no lower limit.
@@ -45,6 +47,15 @@ export interface PitchOptions {
    * above the register only implies. Default: no upper limit.
    */
   maxFreq?: number;
+}
+
+function nativeFrameSize(sampleRate: number, minFrequency?: number) {
+  // Keep at least the duration of a 48 kHz frame at higher rates. Rounding
+  // up uses the full window available at the same Kernel FFT cost.
+  const needed = Math.max(2048 * (sampleRate / 48000), minFrequency ? 2 * (sampleRate / minFrequency) : 0);
+  let size = 2048;
+  while (size < 32768 && size < needed) size *= 2;
+  return size;
 }
 
 /** Periods of the lowest pitch the default window holds. */
@@ -90,7 +101,9 @@ export async function trackPitch(
   sampleRate: number,
   options: PitchOptions = {},
 ): Promise<PitchTrackResult> {
-  const engine = options.engine ?? 'pitchy';
+  validatePitchInput(channel, sampleRate);
+  const engine = options.engine ?? 'native';
+  const external = engine === 'pitchfinder' || engine === 'aubio';
   const minFreq = options.minFreq;
   const maxFreq = options.maxFreq;
   if (minFreq !== undefined && !(Number.isFinite(minFreq) && minFreq > 0)) {
@@ -99,35 +112,45 @@ export async function trackPitch(
   if (maxFreq !== undefined && !(Number.isFinite(maxFreq) && maxFreq > (minFreq ?? 0))) {
     throw new RangeError('trackPitch maxFreq must be a finite number above minFreq');
   }
-  const defaultFrame = minFreq === undefined
-    ? 2048
-    : Math.max(2048, nextPowerOfTwo((PERIODS_IN_WINDOW * sampleRate) / minFreq));
-  const frameSize = Math.max(2, Math.floor(options.frameSize ?? defaultFrame));
+  // minFreq/maxFreq select and filter a register in a mix. The native
+  // minFrequency/maxFrequency options just gate the pitch estimate.
+  const registerSize = minFreq ? nextPowerOfTwo((PERIODS_IN_WINDOW * sampleRate) / minFreq) : 0;
+  const defaultFrame = external ? 2048 : nativeFrameSize(sampleRate, options.minFrequency);
+  const frameSize = options.frameSize ?? Math.min(32768, Math.max(defaultFrame, registerSize));
+  const hopSize = options.hopSize ?? Math.max(1, Math.floor(frameSize / 4));
   const clarityThreshold = options.clarityThreshold ?? 0.6;
+  validatePitchOptions(frameSize, options);
+  frameCountOption(hopSize, 'Pitch hopSize');
 
-  // Band-limit to the register. A fourth-order slope a quarter above the top
-  // leaves the fundamental and takes the harmonics and everything else in the
-  // mix; a gentler one well below the bottom takes rumble without touching it.
+  // A second pass backwards rejects upper harmonics that mask the bass
+  // without moving the attacks. Keep the gentler high-pass below the register
+  // to remove rumble without attenuating the lowest fundamental.
   const nyquist = sampleRate / 2;
   let signal = channel;
-  if (maxFreq !== undefined && maxFreq * 1.25 < nyquist * 0.9) signal = filterTwice(signal, 'lowpass', sampleRate, maxFreq * 1.25);
+  if (maxFreq !== undefined && maxFreq * 1.25 < nyquist * 0.9) signal = filterTwice(signal, 'lowpass', sampleRate, maxFreq * 1.25, true);
   if (minFreq !== undefined) signal = filterTwice(signal, 'highpass', sampleRate, minFreq * 0.6);
 
-  // Optional engines fall back to pitchy if their peer is not installed.
-  const advanced = engine !== 'pitchy' ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
-  const detector = advanced ? null : PitchDetector.forFloat32Array(frameSize);
-  const detectOne = advanced ?? ((frame: Float32Array) => detector!.findPitch(frame, sampleRate));
-  // A pitch outside the register reads as unvoiced; with a top to the
-  // register, the fundamental itself has to sound in it.
+  const advanced = external ? await tryAdvancedEngine(engine, sampleRate, frameSize) : null;
+  const detector = advanced ? undefined : new FundamentalTracker(frameSize, options);
   const detect = (frame: Float32Array): readonly [number, number] => {
-    const [pitch, clarity] = detectOne(frame);
+    let pitch: number, clarity: number;
+    if (advanced) {
+      const [hz, confidence] = advanced(frame);
+      clarity = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0;
+      pitch = acceptedPitch(hz, clarity, options);
+    } else {
+      // Correlate only observed samples when the whole clip is shorter
+      // than one window. Padded silence changes the normalized peak.
+      if (signal.length < frame.length) frame = signal;
+      ({frequency: pitch, clarity} = detector!.detect(frame, sampleRate));
+    }
     let inRegister = (minFreq === undefined || pitch >= minFreq) && (maxFreq === undefined || pitch <= maxFreq);
     if (inRegister && maxFreq !== undefined && pitch > 0 && clarity >= clarityThreshold) {
       inRegister = toneShare(frame, pitch, sampleRate) >= FUNDAMENTAL_SHARE;
     }
     return [inRegister ? pitch : 0, clarity];
   };
-  return trackPitchFrames(signal, sampleRate, {frameSize, hopSize: options.hopSize, clarityThreshold, detect});
+  return trackPitchFrames(signal, sampleRate, {frameSize, hopSize, clarityThreshold, detect});
 }
 
 /**
@@ -160,7 +183,7 @@ async function tryAdvancedEngine(
       };
     }
   } catch (error) {
-    console.warn(`[WebAudio] pitch engine "${engine}" unavailable, falling back to pitchy`, error);
+    console.warn(`[WebAudio] pitch engine "${engine}" unavailable, falling back to native pitch detection`, error);
   }
   return null;
 }

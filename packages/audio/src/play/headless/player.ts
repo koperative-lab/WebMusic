@@ -3,29 +3,47 @@
 // is deliberately name-for-name identical to WebScore's ScorePlayer (play/pause/
 // stop/seek/setRate/on…), so both packages expose the same implicit `PlayerLike`
 // interface — the basis for cross-project mixing (§10.3). The audio graph mirrors
-// ScorePlayer's:  source → gain → panner → effect → analyser → destination.
+// ScorePlayer's:  source → gain → [panner] → effect → analyser → destination.
 //
 // The AudioContext is created lazily (first play) and resumed inside play(), so
 // constructing a player is SSR-safe: it touches no audio globals.
 // ============================================================================
 
 import {EventEmitter, type AudioClip, type Region} from '../../core';
+import {followBeat, type BeatLock} from '../core/beat-follow';
 import type {Effect} from '../core/effect';
 import {InsertChain} from '@webmusic/kernel/effect';
 import {
   BufferEngine, normalizeLoopOption, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES,
   type PlaybackEngine, type PlaybackTimingCapabilities, type PlaybackSchedulingMode,
 } from './engines/buffer-engine';
+import {
+  StretchEngine, STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate,
+  validateStretchFormants, validateStretchTuning,
+} from './engines/stretch-engine';
 import {MediaEngine, type MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {ScratchEngine} from './engines/scratch-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
-import type {TransportClockReader} from '@webmusic/kernel/transport';
+import {loopIterationAt, type TransportClockReader} from '@webmusic/kernel/transport';
 import {AudioOutputPort, createConnectionLease, type ConnectionLease, type ModuleContext} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 
 export type {PlaybackTimingCapabilities, PlaybackSchedulingMode} from './engines/buffer-engine';
 
-export type PlayerEngineKind = 'auto' | 'buffer' | 'media';
+export type PlayerEngineKind = 'auto' | 'buffer' | 'media' | 'stretch';
+
+/** Structural input from a beat estimate projected onto this player's clock. */
+export interface BeatSyncTarget {
+  readonly bpm: number;
+  readonly confidence: number;
+  readonly timing?: {
+    readonly contextTime: number;
+    /** Clock-compensated tempo. Defaults to the raw input BPM. */
+    readonly bpm?: number;
+    readonly scheduleTime?: number;
+    readonly nextBeatPosition?: number;
+  };
+}
 
 export interface AudioClipPlayerOptions {
   audioContext?: AudioContext;
@@ -33,15 +51,23 @@ export interface AudioClipPlayerOptions {
   moduleContext?: ModuleContext;
   destination?: AudioNode;
   effect?: Effect;
-  /** auto: decoded & ≤10min → buffer, else media. */
+  /** Auto prefers short decoded buffers or streaming URLs. Stretch is opt-in. */
   engine?: PlayerEngineKind;
   /** Host bridge used by the streaming media engine. */
   mediaAdapterFactory?: MediaPlaybackAdapterFactory;
+  /** Enabled by default for stretch. Ignored by buffer playback. */
   preservesPitch?: boolean;
+  /** Independent transpose for stretch playback, in fractional semitones from -24 to 24. */
+  pitchSemitones?: number;
+  /** Anchor formants to the original voice during stretch transposition. Default false. */
+  preservesFormants?: boolean;
+  /** Shift the protected or pitch-following envelope by -12 to 12 fractional semitones. Default 0. */
+  formantSemitones?: number;
   loop?: boolean | {start: number; end: number};
   /** Cursor/timeupdate poll interval (ms). Default 50. */
   cursorIntervalMs?: number;
   volume?: number;
+  /** Stereo position. Zero leaves decoded buffer and stretch clips wider than stereo intact. */
   pan?: number;
   rate?: number;
 }
@@ -104,6 +130,7 @@ export class AudioClipPlayer {
 
   private context: AudioContext | null = null;
   private engine: PlaybackEngine | null = null;
+  private lastSync?: {lock: BeatLock; anchor: number; revision: number};
   private gainNode: GainNode | null = null;
   private pannerNode: StereoPannerNode | null = null;
   private analyserNode: AnalyserNode | null = null;
@@ -121,6 +148,7 @@ export class AudioClipPlayer {
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private readonly activeRegions = new Set<string>();
   private lastBeatIndex = -1;
+  private lastBeatPass = 0;
   private disposed = false;
   private schedulingLease?: ConnectionLease;
   private schedulingBinding?: SessionSchedulingBinding;
@@ -136,9 +164,10 @@ export class AudioClipPlayer {
   constructor(clip: AudioClip, options: AudioClipPlayerOptions = {}) {
     this.clip = clip;
     this.options = {...options};
+    validateStretchTuning(this.options);
     this.volume = options.volume ?? 1;
     this.pan = options.pan ?? 0;
-    this.rate = options.rate ?? 1;
+    this.rate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
     this.loop = normalizeLoopOption(options.loop ?? false);
     this.preservesPitch = options.preservesPitch;
   }
@@ -167,7 +196,7 @@ export class AudioClipPlayer {
 
   /**
    * Start playback. `when` is an absolute `AudioContext.currentTime` at which
-   * sound should begin (sample-accurate on the buffer engine; the media
+   * sound should begin (scheduled on buffer and stretch; the media
    * engine waits it out on a timer, then starts the element). Omitted or
    * already past starts now.
    */
@@ -184,6 +213,7 @@ export class AudioClipPlayer {
     try {
       const context = this.ensureContext();
       if (context.state === 'suspended') await context.resume();
+      this.checkContext();
       if (!this.isCurrentGeneration(generation)) return;
       this.ensureGraph();
       // Graph readiness invokes user load listeners synchronously. Their stop,
@@ -201,8 +231,9 @@ export class AudioClipPlayer {
         gain.linearRampToValueAtTime(1, now + 0.005);
       }
       await engine?.play(undefined, when);
+      this.checkContext();
       if (!this.isCurrentGeneration(generation) || this.engine !== engine) return;
-      this.startCursor();
+      if (engine?.playing) this.startCursor();
     } catch (error) {
       const normalized = error instanceof Error ? error : new Error(String(error));
       if (this.isCurrentGeneration(generation)) {
@@ -324,11 +355,80 @@ export class AudioClipPlayer {
     this.seek(this.seconds + deltaSeconds);
   }
 
+  get pitchSemitones(): number { return this.options.pitchSemitones ?? 0; }
+
+  setPitchSemitones(semitones: number): void {
+    if (this.disposed) return;
+    const value = stretchPitch(this.options.engine, semitones);
+    if (this.engine instanceof StretchEngine) this.engine.setPitchSemitones(value);
+    this.options.pitchSemitones = value;
+  }
+
+  get preservesFormants(): boolean { return this.options.preservesFormants ?? false; }
+  get formantSemitones(): number { return this.options.formantSemitones ?? 0; }
+
+  setPreservesFormants(value: boolean): void {
+    if (this.disposed) return;
+    validateStretchFormants(this.options.engine, value, this.formantSemitones);
+    if (this.engine instanceof StretchEngine) this.engine.setFormants(value, this.formantSemitones);
+    this.options.preservesFormants = value;
+  }
+
+  setFormantSemitones(semitones: number): void {
+    if (this.disposed) return;
+    validateStretchFormants(this.options.engine, this.preservesFormants, semitones);
+    if (this.engine instanceof StretchEngine) this.engine.setFormants(this.preservesFormants, semitones);
+    this.options.formantSemitones = semitones;
+  }
+
+  /** Set the live beat tempo of a decoded stretch source. */
+  setTempo(bpm: number): void {
+    if (this.disposed) return;
+    if (this.options.engine !== 'stretch') throw new Error('Tempo sync requires the stretch engine.');
+    this.setRate(tempoRate(this.clip, bpm));
+  }
+
+  /** Follow one confident prediction without seeking or taking Session authority. */
+  syncToBeat(target: BeatSyncTarget): boolean {
+    const {confidence, timing} = target;
+    const bpm = timing?.bpm ?? target.bpm;
+    if (bpm === 0 && confidence === 0) this.lastSync = undefined;
+    const clock = this.clock, tempo = this.tempoClock, context = this.context;
+    if (this.disposed || this.followsSession || this.scratching || !this.playing ||
+        !clock || clock.paused || !tempo || context?.state !== 'running' ||
+        !timing || !(confidence >= .2 && confidence <= 1)) return false;
+    const {scheduleTime: when, nextBeatPosition, contextTime} = timing;
+    const now = context.currentTime, anchor = clock.state.originTime;
+    const ratio = bpm / tempo.grid.bpm;
+    if (!(ratio >= .25 && ratio <= 4) || !Number.isFinite(contextTime) || contextTime < anchor ||
+        when === undefined || !Number.isFinite(when) || when <= Math.max(contextTime, now) ||
+        nextBeatPosition === undefined || !Number.isFinite(nextBeatPosition) || now < anchor) return false;
+    // A seek or a new rate invalidates the projection even inside one quantum.
+    if (Math.abs(clock.positionAt(when) - nextBeatPosition) > 1e-6) return false;
+    const previous = this.lastSync;
+    const lock = previous?.anchor === anchor && previous.revision === this.observationRevision ? previous.lock : undefined;
+    const next = followBeat(tempo, now, when, bpm, lock);
+    if (!next) return false;
+    const rate = stretchRate(next.rate);
+    const changed = rate !== clock.rate;
+    if (changed) this.setRate(rate);
+    this.lastSync = {lock: next.lock, anchor: clock.state.originTime, revision: this.observationRevision};
+    return changed;
+  }
+
+  /** Estimated delay from the rendering clock to the output device. */
+  get latencySeconds(): number { return this.engine instanceof StretchEngine ? this.engine.timing.latencySeconds : 0; }
+  /** Source position estimated at the speakers, independent of scheduling. */
+  get audibleSeconds(): number {
+    return this.engine instanceof StretchEngine && !this.scratch ? this.engine.timing.audibleSeconds : this.seconds;
+  }
+  get tempoClock() { return this.engine instanceof StretchEngine ? this.engine.tempoClock : undefined; }
+
   setRate(rate: number): void {
     if (this.disposed) return;
     this.assertLocalAuthority();
     this.observationRevision++;
-    this.rate = Math.max(0.25, Math.min(4, rate));
+    this.rate = this.options.engine === 'stretch' ? stretchRate(rate) : Math.max(0.25, Math.min(4, rate));
     this.engine?.setRate(this.rate);
     this.finishCoastForConfiguration();
   }
@@ -338,9 +438,33 @@ export class AudioClipPlayer {
     if (this.gainNode) this.gainNode.gain.value = this.volume;
   }
 
+  // Even at zero, a StereoPannerNode downmixes before downstream inserts
+  // and output ports. Leave the discrete channels available to those owners.
+  private panSource(gain: GainNode, panner: StereoPannerNode, pan: number) {
+    return pan === 0 && this.clip.numberOfChannels > 2 && this.chooseEngineKind() !== 'media' ? gain : panner;
+  }
+
   setPan(pan: number): void {
-    this.pan = Math.max(-1, Math.min(1, pan));
-    if (this.pannerNode) this.pannerNode.pan.value = this.pan;
+    const next = Math.max(-1, Math.min(1, pan));
+    const {gainNode, pannerNode, inserts} = this;
+    if (gainNode && pannerNode && inserts) {
+      const from = this.panSource(gainNode, pannerNode, this.pan);
+      const to = this.panSource(gainNode, pannerNode, next);
+      if (from === to) pannerNode.pan.value = next;
+      else {
+        // Keep the old path until its replacement has connected successfully.
+        to.connect(inserts.input);
+        try {
+          pannerNode.pan.value = next;
+          from.disconnect(inserts.input);
+        } catch (error) {
+          to.disconnect(inserts.input);
+          pannerNode.pan.value = this.pan;
+          throw error;
+        }
+      }
+    }
+    this.pan = next;
   }
 
   /**
@@ -364,9 +488,9 @@ export class AudioClipPlayer {
   }
 
   /**
-   * Change pitch preservation. Live on the media engine; a documented no-op on
-   * the buffer engine, whose `playbackRate` transposes by construction — it
-   * has no time-stretcher, and this package ships none.
+   * Change pitch preservation on the media and stretch engines.
+   * The buffer engine ignores it and resamples on speed changes. The
+   * offline timeStretch transform runs separately from these engines.
    */
   setPreservesPitch(preservesPitch: boolean): void {
     if (this.disposed) return;
@@ -377,24 +501,27 @@ export class AudioClipPlayer {
 
   /**
    * Warm everything the first `play()` would otherwise build: the context, the
-   * graph, and — through the engine's own `prepare` — the decoded buffer or
+   * graph, and through the engine's own `prepare`, the decoded buffer, worklet or
    * the media element. Building the graph alone left the whole-buffer copy to
    * land at start, which is exactly the hitch a queue's prefetch exists to
    * avoid.
    */
   async preload(): Promise<void> {
     if (this.disposed) return;
+    this.checkContext();
     this.ensureGraph();
-    // Await only a genuinely asynchronous warm-up. Both built-in engines
-    // prepare synchronously, and an unconditional `await` would add a
+    // Await only a genuinely asynchronous warm-up. Buffer and media
+    // prepare synchronously. An unconditional `await` would add a
     // microtask to every aligned start (the mixer schedules its shared `when`
     // right after preloading every member).
     const warming = this.engine?.prepare?.();
     if (warming) await warming;
+    this.checkContext();
   }
 
   /** Native buffer timing is explicit; media transport remains approximate. */
   get timingCapabilities(): PlaybackTimingCapabilities {
+    if (this.chooseEngineKind() === 'stretch') return STRETCH_TIMING_CAPABILITIES;
     return this.chooseEngineKind() === 'buffer' ? BUFFER_TIMING_CAPABILITIES : MEDIA_TIMING_CAPABILITIES;
   }
 
@@ -408,8 +535,8 @@ export class AudioClipPlayer {
   async activateScheduling(): Promise<void> {
     if (this.disposed) throw new Error('AudioClipPlayer has been disposed');
     const context = this.ensureContext();
-    if (context.state === 'closed') throw new Error('AudioContext is closed');
     if (context.state === 'suspended') await context.resume();
+    this.checkContext();
     if (this.disposed) throw new Error('AudioClipPlayer activation was cancelled');
   }
 
@@ -420,13 +547,15 @@ export class AudioClipPlayer {
     this.cancelScratch();
     this.ensureGraph();
     const engineLease = this.engine!.attachScheduling!(binding);
+    this.lifecycleGeneration++;
     let unsubscribe: (() => void) | undefined;
     const lease = createConnectionLease(() => {
       let failure: unknown;
       if (this.schedulingLease === lease) {
-        // The detached buffer engine retains the mapped rate. Keep readback
-        // and later scratch restoration on that same accepted local rate.
-        try { this.rate = binding.clock.rate; } catch (error) { failure = error; }
+        // Match the rate retained by the detached engine for local playback.
+        try {
+          this.rate = this.engine instanceof StretchEngine ? stretchRate(binding.clock.rate) : binding.clock.rate;
+        } catch (error) { failure = error; }
         this.schedulingLease = undefined;
         this.schedulingBinding = undefined;
         this.lifecycleGeneration++;
@@ -439,12 +568,14 @@ export class AudioClipPlayer {
     });
     this.schedulingLease = lease;
     this.schedulingBinding = binding;
+    this.lastBeatIndex = -1;
     try {
       const stop = binding.subscribe(event => {
         if (!lease.active || this.disposed) return;
         if (event.type === 'dispose') { lease.release(); return; }
         ++this.observationRevision;
-        if (event.type === 'anchor' && !event.snapshot.paused && event.snapshot.phase === 'ready') this.startCursor();
+        if (event.type === 'anchor' && (event.cause === 'stop' || event.cause === 'seek')) this.lastBeatIndex = -1;
+        if (event.type === 'anchor' && this.playing && event.snapshot.phase === 'ready') this.startCursor();
         else this.stopCursor();
         this.emitTimeupdate();
       });
@@ -467,12 +598,26 @@ export class AudioClipPlayer {
       this.lifecycleGeneration++;
       this.observationRevision++;
     }
-    // Deliberately run cleanup on repeated calls as well. Public methods guard
-    // against resurrection, and idempotent cleanup makes the terminal state
-    // robust even if a custom engine/effect completes unusually late.
+    const context = this.context;
+    context?.removeEventListener?.('statechange', this.onContextChange);
+    let firstError = this.releaseGraph();
+    this.emitter.removeAllListeners();
+    // Close a context only if we created it.
+    if (context && context.state !== 'closed' && !this.options.audioContext && !this.options.moduleContext) {
+      try {
+        void context.close().catch(() => {});
+      } catch (error) {
+        firstError ??= error;
+      }
+    }
+    this.context = null;
+    if (firstError !== undefined) throw firstError;
+  }
+
+  private releaseGraph(): unknown {
     let firstError: unknown;
     try { this.schedulingLease?.release(); } catch (error) { firstError = error; }
-    this.cancelScratch();
+    try { this.cancelScratch(); } catch (error) { firstError ??= error; }
     this.stopCursor();
     try {
       this.inserts?.dispose();
@@ -494,17 +639,7 @@ export class AudioClipPlayer {
     this.gainNode = null;
     this.pannerNode = null;
     this.analyserNode = null;
-    this.emitter.removeAllListeners();
-    // Close a context only if we created it.
-    if (this.context && !this.options.audioContext && !this.options.moduleContext) {
-      try {
-        void this.context.close().catch(() => {});
-      } catch (error) {
-        firstError ??= error;
-      }
-    }
-    this.context = null;
-    if (firstError !== undefined) throw firstError;
+    return firstError;
   }
 
   // --- getters ---
@@ -533,12 +668,12 @@ export class AudioClipPlayer {
 
   /**
    * Read-only view of the active engine's transport clock, when it owns one
-   * (the buffer engine does; the media engine has none). Lets sync bridges
+   * (buffer and stretch). Lets sync bridges
    * and views anchor against the clip's position axis without being able to
    * re-anchor it — the audio-side mirror of ScorePlayer's `clock`.
    * `undefined` until the engine exists (built on first play) and on
    * clock-less engines. NOTE: under loop the clock reads the UNWRAPPED
-   * position; only `seconds` applies the loop-window modulo.
+   * position. Displayed seconds fold into the loop window.
    */
   get clock(): TransportClockReader | undefined {
     return this.engine?.clock;
@@ -709,22 +844,37 @@ export class AudioClipPlayer {
 
   private ensureContext(): AudioContext {
     if (this.disposed) throw new Error('AudioClipPlayer has been disposed');
-    if (this.context) return this.context;
-    if (this.options.audioContext) {
-      this.context = this.options.audioContext;
-      return this.context;
+    if (!this.context) {
+      this.context = this.options.audioContext ??
+        (this.options.moduleContext?.audio.prepare() as AudioContext | undefined) ??
+        createWebAudioContext('AudioContext is not available in this environment');
+      this.context.addEventListener?.('statechange', this.onContextChange);
     }
-    if (this.options.moduleContext) {
-      this.context = this.options.moduleContext.audio.prepare() as AudioContext;
-      return this.context;
-    }
-    this.context = createWebAudioContext('AudioContext is not available in this environment');
+    this.checkContext();
     return this.context;
+  }
+
+  // A closed context cannot resume. Release our nodes even when its owner
+  // closes it mid-preparation, without closing or replacing a borrowed context.
+  private readonly onContextChange = () => {
+    if (this.disposed || this.context?.state !== 'closed') return;
+    this.context.removeEventListener?.('statechange', this.onContextChange);
+    if (!this.engine && !this.scratch) return;
+    this.lifecycleGeneration++;
+    this.observationRevision++;
+    this.releaseGraph();
+    this.emitter.emitSafely('error', new Error('AudioContext is closed'), () => {});
+  };
+
+  private checkContext(): void {
+    if (this.context?.state !== 'closed') return;
+    this.onContextChange();
+    throw new Error('AudioContext is closed');
   }
 
   private chooseEngineKind(): Exclude<PlayerEngineKind, 'auto'> {
     const requested = this.options.engine ?? 'auto';
-    if (requested === 'buffer') return 'buffer';
+    if (requested === 'stretch' || requested === 'buffer') return requested;
     if (requested === 'media') return 'media';
     // auto: decoded short clips → buffer; streaming or very long → media.
     if (this.clip.hasSamples && this.clip.duration <= AUTO_BUFFER_MAX_SECONDS) return 'buffer';
@@ -753,27 +903,20 @@ export class AudioClipPlayer {
       gain = context.createGain();
       gain.gain.value = this.volume;
       panner = context.createStereoPanner();
-      panner.pan.value = this.pan;
       analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.8;
 
       const kind = this.chooseEngineKind();
-      engine =
-        kind === 'media'
-          ? new MediaEngine(context, this.clip, {
-              loop: this.loop,
-              rate: this.rate,
-              preservesPitch: this.preservesPitch,
-              adapterFactory: this.options.mediaAdapterFactory,
-            })
-          : new BufferEngine(context, this.clip, {
-            loop: this.loop,
-            rate: this.rate,
-            preservesPitch: this.preservesPitch,
-          });
+      const options = {loop: this.loop, rate: this.rate, preservesPitch: this.preservesPitch};
+      if (kind === 'media') {
+        engine = new MediaEngine(context, this.clip, {...options, adapterFactory: this.options.mediaAdapterFactory});
+      } else if (kind === 'stretch') {
+        engine = new StretchEngine(context, this.clip, {...options, pitchSemitones: this.pitchSemitones,
+          preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones});
+      } else engine = new BufferEngine(context, this.clip, options);
 
-      // source(engine.output) → gain → panner → [effect] → analyser → destination
+      // source(engine.output) → gain → [panner] → [effect] → analyser → destination
       engine.output.connect(gain);
       gain.connect(panner);
       inserts = new InsertChain(context);
@@ -781,7 +924,8 @@ export class AudioClipPlayer {
       // The public factory may dispose this owner. Keep its candidate isolated
       // until ownership is checked, then let the failure path release it once.
       assertCurrent();
-      panner.connect(inserts.input);
+      panner.pan.value = this.pan;
+      this.panSource(gain, panner, this.pan).connect(inserts.input);
       inserts.output.connect(analyser);
       port = new AudioOutputPort(analyser, {defaultDestination: this.options.destination ?? context.destination});
 
@@ -795,6 +939,12 @@ export class AudioClipPlayer {
       });
       engine.onError?.(error => {
         if (this.disposed || this.engine !== installedEngine) return;
+        if (!installedEngine.playing) {
+          this.lifecycleGeneration++;
+          this.observationRevision++;
+          this.stopCursor();
+          this.resetScratchHandoff();
+        }
         this.emitter.emitSafely('error', error instanceof Error ? error : new Error(String(error)), () => {});
       });
 
@@ -896,9 +1046,29 @@ export class AudioClipPlayer {
   private emitBeats(seconds: number): void {
     const grid = this.clip.beatGrid;
     if (!grid) return;
+    // A single-beat loop has the same local index on every pass. Read the
+    // Session pass and local position at one instant, even after a slow UI tick.
+    let pass = 0, start = 0;
+    if (this.schedulingBinding && this.context) {
+      const binding = this.schedulingBinding;
+      const {holding, originTime, loop, referenceTime} = binding.snapshot;
+      if (holding && referenceTime < originTime) return;
+      seconds = binding.positionAt(referenceTime);
+      if (seconds < 0 || seconds >= this.duration) return;
+      if (loop) {
+        start = loop.startSeconds;
+        pass = loopIterationAt(binding.clock.positionAt(referenceTime), start, loop.endSeconds);
+      }
+    } else if (this.loop && this.clock && this.context) {
+      start = this.loop === true ? 0 : this.loop.start;
+      const end = this.loop === true ? this.duration : Math.min(this.loop.end, this.duration);
+      pass = loopIterationAt(this.clock.positionAt(this.context.currentTime), start, end);
+    }
     const index = Math.floor(grid.secondsToBeat(seconds));
-    if (index !== this.lastBeatIndex && index >= 0) {
+    if (pass > 0 && grid.beatToSeconds(index) < start) return;
+    if ((index !== this.lastBeatIndex || pass !== this.lastBeatPass) && index >= 0) {
       this.lastBeatIndex = index;
+      this.lastBeatPass = pass;
       this.emitter.emit('beat', {index, seconds: grid.beatToSeconds(index)});
     }
   }

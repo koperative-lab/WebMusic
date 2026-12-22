@@ -69,6 +69,9 @@ describe('K-weighting', () => {
     expect(weights[bin(1_000)]).toBeCloseTo(Math.pow(10, 0.0691), 1);
     expect(weights[bin(10_000)]).toBeGreaterThan(weights[bin(1_000)]!);
     expect(kWeightingBinWeights(0, sampleRate)).toHaveLength(0);
-    expect(kWeightingBinWeights(4, 0).every((weight) => weight === 0)).toBe(true);
+    for (const rate of [0, 2000, 3000, NaN, Infinity]) {
+      expect(() => kWeightingFilters(rate)).toThrow(RangeError);
+      expect(kWeightingBinWeights(4, rate).every((weight) => weight === 0)).toBe(true);
+    }
   });
 });

@@ -424,6 +424,8 @@ const cid = AudioClipId('sine');             // brand a string as an AudioClipId
 | `applyOp` | Editing | Pure single-op transform over raw `Float32Array[]`. |
 | `BeatGrid`, `BeatGridPosition` | Time | Beat ↔ seconds mapping and bar/beat position; anchor audio to a tempo grid. |
 | `beatGridMapping`, `TimelineMapping` | Time adapter and type | Adapt a `BeatGrid` to Kernel's position/seconds mapping contract; position units are beats. |
+| `kWeightingFilters(sampleRate)` | DSP | Return the shelf and high-pass biquads used for [decoded loudness](/audio/api/analyze/#loudness). Raises `RangeError` for a non-finite sample rate or Nyquist at or below the 1681.97445 Hz shelf. |
+| `kWeightingBinWeights(binCount, sampleRate)` | DSP | Return linear power weights for a real FFT, with zero weights at unsupported sample rates. |
 | `AudioPeaks`, `PeaksLevel` | Peaks | Multi-resolution waveform pyramid type. |
 | `peakCount`, `readPeak`, `peaksLevelForResolution` | Peaks | Read peaks; pick a level for a render resolution. |
 | `peaksFromWaveformData`, `peaksToWaveformData`, `WaveformDataJSON` | Peaks | BBC `waveform-data` JSON interop (no dependency). |

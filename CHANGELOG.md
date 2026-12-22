@@ -8,6 +8,18 @@ work and does not establish npm publication, a release tag or a deployment.
 Repository work towards `0.5.0`; the [0.5.0 preparation notes](.agents/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
+- Audio now includes offline time stretching, pitch shifting, formant control
+  and a live `stretch` engine for decoded clips. A mounted player respects
+  engine changes when its source is assigned through `.clip`.
+- Native pitch, tempo and frame analysis use Kernel FFTs. Beat positions
+  stay on the input sample clock and overlapping Hann windows preserve gain.
+  Read `samplePeakDb` for dBFS and `truePeakDb` for the estimated dBTP value.
+  React's `AudioAnalysisSummary` accepts `keyOptions` for key detection.
+- Audio drops four direct DSP dependencies and five unused optional peers.
+  The MusicXML parser and documentation build tools have updated versions.
+- Score supports ratio tuning and per-voice pitch changes. Audio adds
+  additive and modal voices and pitch checks. Drawings can share numerical
+  geometry with code and respond to presses on component faces.
 - A running graph can be edited, read and rendered without a page to watch it
   (DEC-186). **Added:** `ModuleProjectRuntime.update(project)` makes again only
   the modules an edit changed and keeps every other module's state, its voices

@@ -1,0 +1,309 @@
+import {runInNewContext} from 'node:vm';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {createTempoNode, type TempoWorkletReport} from '../../src/analyze/headless/tempo-node';
+import type {TempoCalibrationReport} from '../../src/analyze/core/tempo-worklet';
+import {createMicrophoneTempoTracker} from '../../src/analyze/headless';
+
+const sampleRate = 48000;
+
+// Evaluate the bundled Blob in an isolated worklet scope. Clone reports at
+// the port boundary just as the browser does before returning from postMessage.
+function harness(initialFrame = 0) {
+  let currentFrame = initialFrame;
+  const reports: TempoWorkletReport[] = [];
+  const calibrations: TempoCalibrationReport[] = [];
+  const port = {
+    postMessage(data: TempoWorkletReport | TempoCalibrationReport) {
+      const copy = structuredClone(data);
+      if ('type' in copy) calibrations.push(copy);
+      else reports.push(copy);
+      main.onmessage?.({data: copy});
+    },
+    onmessage: null as null | ((event: {data: unknown}) => void),
+    close: vi.fn(),
+  };
+  const main = {
+    postMessage: (data: unknown) => port.onmessage?.({data}),
+    onmessage: null as null | ((event: {data: TempoWorkletReport | TempoCalibrationReport}) => void),
+    close: vi.fn(),
+  };
+  type Processor = {process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean};
+  let registered: new () => Processor;
+  let processor: Processor;
+  const addModule = vi.fn(async (url: string) => {
+    const source = await (await fetch(url)).text();
+    runInNewContext(source, {
+      sampleRate,
+      get currentFrame() { return currentFrame; },
+      AudioWorkletProcessor: class {port = port;},
+      registerProcessor(name: string, constructor: new () => Processor) {
+        expect(name).toBe('webmusic.audio.tempo@4');
+        registered = constructor;
+      },
+    });
+  });
+  const audio = Object.assign(new EventTarget(), {
+    currentTime: initialFrame / sampleRate,
+    sampleRate, audioWorklet: {addModule}, state: 'running', destination: {},
+    createMediaStreamSource: () => ({connect: vi.fn(), disconnect: vi.fn()}),
+  });
+  const context = audio as unknown as AudioContext;
+  vi.stubGlobal('AudioWorkletNode', class {
+    port = main;
+    connect = vi.fn();
+    disconnect = vi.fn();
+    constructor(audio: AudioContext, name: string, options: AudioWorkletNodeOptions) {
+      expect(audio).toBe(context);
+      expect(name).toBe('webmusic.audio.tempo@4');
+      expect(options).toMatchObject({
+        channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
+        numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
+      });
+      processor = new registered();
+    }
+  });
+  function render(input: Float32Array[], size = 128, at = currentFrame, probe?: Float32Array) {
+    currentFrame = at;
+    // The harness delivers reports synchronously at the end of this quantum.
+    audio.currentTime = (at + size) / sampleRate;
+    const output = new Float32Array(size).fill(1);
+    const active = processor.process([input], [[output]]);
+    currentFrame += size;
+    if (probe) probe.set(output);
+    else if (output.some(x => x !== 0)) throw new Error('Microphone audio reached the destination.');
+    return active;
+  }
+  return {context, addModule, port, reports, calibrations, render};
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('streaming tempo worklet', () => {
+  it('withdraws the subdivided pulse in silence and reacquires on the original input clock', async () => {
+    const {context, render} = harness(10 * sampleRate);
+    const track = Object.assign(new EventTarget(), {readyState: 'live'});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream});
+    await tracker.start();
+    try {
+      const input = new Float32Array(14 * sampleRate);
+      for (let i = 0; i < 24; i++) input[i * sampleRate / 4] = i % 2 ? .45 : 1;
+      for (let i = 0; i < 10; i++) input[Math.round((8 + .6 * i) * sampleRate)] = 1;
+      let cursor = 0;
+      function runUntil(seconds: number) {
+        for (; cursor < seconds * sampleRate; cursor += 128) render([input.subarray(cursor, cursor + 128)]);
+        return tracker.snapshot!;
+      }
+      const first = runUntil(5.75);
+      expect(first.bpm).toBeCloseTo(120);
+      expect(first.nextBeat).toBeCloseTo(6);
+      expect(first.timing!.contextGrid!.beats.at(-1)).toBeCloseTo(15.5);
+      const quiet = runUntil(7.75);
+      expect(quiet.status).toBe('lost');
+      expect(quiet.nextBeat).toBeUndefined();
+      expect(quiet.timing?.scheduleTime).toBeUndefined();
+      const resumed = runUntil(13.75);
+      expect(resumed.bpm).toBeCloseTo(100);
+      expect(resumed.grid!.beats[0]).toBeCloseTo(8);
+      expect(resumed.timing!.contextGrid!.beats[0]).toBeCloseTo(18);
+      expect(first.grid!.beats).toHaveLength(12);
+    } finally {
+      tracker.stop();
+    }
+  });
+
+  it('waits for connected input, measures the return and resumes at a fresh sample origin', async () => {
+    const start = 2 ** 32;
+    const {context, reports, calibrations, render} = harness(start);
+    const track = Object.assign(new EventTarget(), {readyState: 'live'});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream, outputLatencySeconds: .025});
+    await tracker.start();
+    const ready = tracker.calibrate();
+    expect(tracker.calibrating).toBe(true);
+    render([]);
+    const size = 128, delay = 4117;
+    const block = new Float32Array(size), probe = new Float32Array(size);
+    const speaker = new Float32Array(sampleRate * 4);
+    let frame = 0, sweeps = 0, previous = -Infinity, peak = 0;
+    for (; frame < speaker.length && !calibrations.length; frame += size) {
+      for (let i = 0; i < size; i++) block[i] = -.05 * (speaker[frame + i - delay] ?? 0);
+      render([block, block.map(x => -x)], size, undefined, probe);
+      speaker.set(probe, frame);
+      for (let i = 0; i < size; i++) {
+        if (probe[i] === 0) continue;
+        peak = Math.max(peak, Math.abs(probe[i]));
+        if (frame + i - previous > sampleRate * .1) sweeps++;
+        previous = frame + i;
+      }
+    }
+    expect(sweeps).toBe(5);
+    expect(peak).toBeLessThanOrEqual(.04);
+    expect(calibrations).toHaveLength(1);
+    const [result] = calibrations;
+    expect(Object.keys(result).sort()).toEqual(['confidence', 'id', 'measurements', 'roundTripSeconds', 'type']);
+    if ('error' in result) throw new Error(result.error);
+    expect(result).toMatchObject({type: 'calibration', id: 1, measurements: 5});
+    expect(result.confidence).toBeGreaterThan(.9);
+    expect(result.roundTripSeconds).toBeCloseTo(delay / sampleRate, 4);
+    const measured = await ready;
+    expect(tracker.calibrating).toBe(false);
+    expect(tracker.calibration).toBe(measured);
+    expect(measured.inputLatencySeconds).toBeCloseTo(delay / sampleRate - .025, 4);
+    expect(reports).toHaveLength(0);
+    render([block]);
+    expect(reports).toEqual([{reset: true, frames: size, originFrame: start + size + frame, pulses: []}]);
+    expect(tracker.snapshot!.timing!.inputLatencySeconds).toBeCloseTo(measured.inputLatencySeconds, 8);
+    tracker.stop();
+  });
+
+  it('cancels only the requested probe, drops pending onsets and silences the output on close', async () => {
+    const {context, port, reports, calibrations, render} = harness();
+    await createTempoNode(context);
+    const input = new Float32Array(128), output = new Float32Array(128);
+    input[0] = 1;
+    render([input]);
+    input.fill(0);
+    port.onmessage!({data: {type: 'calibrate', id: 1}});
+    port.onmessage!({data: {type: 'cancelCalibration', id: 2}});
+    for (let i = 0; i < 45; i++) render([input]);
+    render([input], 128, undefined, output);
+    expect(output.some(x => x !== 0)).toBe(true);
+    port.onmessage!({data: {type: 'cancelCalibration', id: 1}});
+    for (let i = 0; i < 60; i++) render([input]);
+    expect(reports[0]).toEqual({reset: true, originFrame: 256 + 5760, frames: 128, pulses: []});
+    expect(reports.flatMap(r => r.pulses)).toEqual([]);
+    port.onmessage!({data: {type: 'calibrate', id: 3}});
+    render([input], 128, undefined, output);
+    port.onmessage!({data: {type: 'close'}});
+    expect(render([input])).toBe(false);
+    expect(calibrations).toHaveLength(0);
+  });
+
+  it('waits out a transient mono connection before sending the first stereo loop probe', async () => {
+    const {context, port, calibrations, render} = harness();
+    await createTempoNode(context);
+    const block = new Float32Array(128);
+    port.onmessage!({data: {type: 'calibrate', id: 1}});
+    render([block]);
+    render([]);
+    render([block]);
+    for (let i = 0; i < 45; i++) render([block, block]);
+    const probe = new Float32Array(128);
+    render([block, block], 128, undefined, probe);
+    expect(probe.some(v => v !== 0)).toBe(true);
+    expect(calibrations).toHaveLength(0);
+  });
+
+  it.each(['gap', 'layout', 'disconnect'])('abandons a probe on %s and resets beat analysis', async mode => {
+    const {context, port, reports, calibrations, render} = harness();
+    await createTempoNode(context);
+    const block = new Float32Array(64);
+    port.onmessage!({data: {type: 'calibrate', id: 2}});
+    for (let i = 0; i < 90; i++) render([block], 64);
+    render([block], 64, undefined, new Float32Array(64));
+    render(mode === 'disconnect' ? [] : mode === 'layout' ? [block, block] : [block], 64, mode === 'gap' ? 96 : undefined);
+    expect(calibrations).toEqual([{type: 'calibration', id: 2, interrupted: true, error: expect.any(String)}]);
+    render([block], 64);
+    expect(reports[0]).toMatchObject({reset: true, frames: 64, pulses: []});
+  });
+
+  it('passes only sparse attack measurements and timing, preserving antiphase stereo', async () => {
+    const {context, reports, render} = harness();
+    const track = Object.assign(new EventTarget(), {readyState: 'live'});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream});
+    await tracker.start();
+    const block = new Float32Array(128);
+    for (let i = 0; i < sampleRate * 5; i += block.length) {
+      block.fill(0);
+      const offset = (sampleRate / 2 - i % (sampleRate / 2)) % (sampleRate / 2);
+      if (offset < block.length) block[offset] = 1;
+      render([block, block.map(x => -x)]);
+    }
+    let previous = 0;
+    for (const report of reports) {
+      expect(report.frames).toBeGreaterThan(previous);
+      expect(report.frames - previous).toBeLessThanOrEqual(sampleRate / 30 + 128);
+      expect(report.originFrame).toBe(0);
+      expect(Object.keys(report).every(k => ['originFrame', 'frames', 'pulses', 'reset'].includes(k))).toBe(true);
+      for (const pulse of report.pulses) {
+        expect(Object.keys(pulse).sort()).toEqual(['bass', 'strength', 'time']);
+        expect(report.frames / sampleRate - pulse.time).toBeLessThan(.13);
+      }
+      previous = report.frames;
+    }
+    expect(reports.flatMap(r => r.pulses.map(p => p.time))).toEqual(Array.from({length: 10}, (_, i) => i / 2));
+    expect(tracker.snapshot).toMatchObject({status: 'tracking', bpm: 120, seconds: previous / sampleRate});
+    expect(tracker.snapshot!.grid!.beats).toHaveLength(10);
+    for (let i = 0; i < 500; i++) render([]);
+    expect(tracker.snapshot!.status).toBe('lost');
+    tracker.stop();
+    expect(render([])).toBe(false);
+  });
+
+  it('counts silent frames, resets on a channel change and stops on close', async () => {
+    const start = 2 ** 32;
+    const {context, port, reports, render} = harness(start);
+    await createTempoNode(context);
+    const block = new Float32Array(64);
+    // Registration can finish before the user answers the microphone prompt.
+    for (let i = 0; i < 100; i++) render([], 64);
+    expect(reports).toHaveLength(0);
+    const originFrame = start + 100 * 64;
+    for (let i = 0; i < sampleRate / 64; i++) render(i < 10 ? [block, block] : [], 64);
+    expect(reports.length).toBeGreaterThanOrEqual(29);
+    expect(reports.length).toBeLessThanOrEqual(31);
+    expect(reports.every(report => !report.reset && !report.pulses.length)).toBe(true);
+    expect(reports.every(report => report.originFrame === originFrame)).toBe(true);
+    expect(reports.at(-1)!.frames).toBeGreaterThan(sampleRate * .96);
+    render([block], 64);
+    expect(reports.at(-1)).toEqual({originFrame: originFrame + sampleRate, frames: 64, pulses: [], reset: true});
+    const before = reports.length;
+    port.onmessage!({data: {type: 'close'}});
+    expect(port.close).toHaveBeenCalledOnce();
+    expect(render([block], 64)).toBe(false);
+    expect(reports).toHaveLength(before);
+  });
+
+  it.each([4096, -256])('restarts after a %i frame discontinuity and drops pending attacks', async jump => {
+    const {context, reports, render} = harness(sampleRate);
+    await createTempoNode(context);
+    const block = new Float32Array(128);
+    block[0] = 1;
+    render([block]);
+    block.fill(0);
+    for (let i = 1; i < 16; i++) render([block]);
+    // The first attack is still inside the onset confirmation window.
+    expect(reports.at(-1)).toMatchObject({originFrame: sampleRate, pulses: [], reset: false});
+    const originFrame = sampleRate + 16 * block.length + jump;
+    const half = block.subarray(0, 64);
+    render([half], half.length, originFrame);
+    expect(reports.at(-1)).toEqual({originFrame, frames: 64, pulses: [], reset: true});
+    for (let i = 0; i < 40; i++) render([block]);
+    expect(reports.flatMap(r => r.pulses)).toEqual([]);
+    const offset = 64 + 40 * block.length;
+    block[0] = 1;
+    render([block]);
+    block.fill(0);
+    for (let i = 0; i < 40; i++) render([block]);
+    expect(reports.filter(r => r.reset)).toHaveLength(1);
+    const hit = reports.find(r => r.pulses.length)!;
+    expect(hit.originFrame).toBe(originFrame);
+    expect(hit.pulses[0].time).toBeCloseTo(offset / sampleRate, 8);
+  });
+
+  it('releases both URLs and shares registration after a failed first attempt', async () => {
+    const {context, addModule} = harness();
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    addModule.mockRejectedValueOnce(new Error('Blocked module'));
+    await expect(createTempoNode(context)).rejects.toThrow('Blocked module');
+    const [a, b] = await Promise.all([createTempoNode(context), createTempoNode(context)]);
+    expect(a).not.toBe(b);
+    expect(addModule).toHaveBeenCalledTimes(2);
+    expect(revoke.mock.calls).toEqual(addModule.mock.calls);
+  });
+});

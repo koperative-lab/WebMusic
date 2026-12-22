@@ -476,6 +476,61 @@ describe('<audio-player>', () => {
     expect(element.currentTime).toBeCloseTo(before, 6);
   });
 
+  it.each(['before', 'after'])('uses a stretch engine selected %s assigning a decoded clip on a mounted player', order => {
+    const element = mount({preload: 'none'});
+    const source = clip(2);
+    element.volume = .35;
+    if (order === 'before') element.setAttribute('engine', 'stretch');
+    element.clip = source;
+    if (order === 'after') element.setAttribute('engine', 'stretch');
+    const player = element.player!;
+    expect(player.timingCapabilities.engine).toBe('stretch');
+    expect(player.clip).toBe(source);
+    expect(player.volume).toBe(.35);
+    player.setPitchSemitones(5);
+    element.clip = clip(3);
+    expect(element.player).toBe(player);
+    expect(player.pitchSemitones).toBe(5);
+    element.removeAttribute('engine');
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    expect(element.duration).toBe(3);
+  });
+
+  it.each(['before', 'after'])('honours a change of engine %s a clip supersedes a pending URL', async order => {
+    const fromUrl = vi.spyOn(load, 'loadClipFromUrl').mockResolvedValue(clip());
+    const element = mount({src: 'old.wav', preload: 'none'});
+    const source = clip(2);
+    if (order === 'before') element.setAttribute('engine', 'stretch');
+    element.clip = source;
+    if (order === 'after') element.setAttribute('engine', 'stretch');
+    await flush();
+    expect(fromUrl).toHaveBeenCalledTimes(order === 'before' ? 2 : 1);
+    expect(element.clip).toBe(source);
+    expect(element.player!.timingCapabilities.engine).toBe('stretch');
+  });
+
+  it('does not replace a borrowed player or transport when the clip engine changes', () => {
+    const element = mount({preload: 'none'});
+    const group: AudioPlayerTransport = {
+      seconds: 1, duration: 7, playing: false,
+      play: vi.fn(), pause: vi.fn(), stop: vi.fn(), seek: vi.fn(),
+    };
+    element.setTransport(group);
+    element.setAttribute('engine', 'stretch');
+    expect(element.transport).toBe(group);
+    element.clip = clip();
+    expect(element.player!.timingCapabilities.engine).toBe('stretch');
+
+    const borrowed = new AudioPlayer(clip(), {engine: 'stretch'});
+    element.player = borrowed;
+    element.setAttribute('engine', 'buffer');
+    element.clip = clip(3);
+    expect(element.player).toBe(borrowed);
+    expect(borrowed.timingCapabilities.engine).toBe('stretch');
+    element.remove();
+    borrowed.dispose();
+  });
+
   it('reads preserves-pitch as a boolean instead of by presence', () => {
     const off = mount({'preserves-pitch': 'false'}, 'probe-clip-player');
     off.clip = clip();

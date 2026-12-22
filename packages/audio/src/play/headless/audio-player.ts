@@ -4,11 +4,16 @@ import {AudioSequenceEngine} from './sequence-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 import {InsertChain, type Effect} from '@webmusic/kernel/effect';
 import {AudioOutputPort, createConnectionLease, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
-import {TempoClock, createTempoGrid, type TempoGrid, type TransportClockReader} from '@webmusic/kernel/transport';
+import {TempoClock, type TempoGrid, type TransportClockReader} from '@webmusic/kernel/transport';
+import {clipTempoGrid} from '../core/clip-tempo-grid';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
-import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type PlayerTimeUpdate} from './player';
+import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate} from './player';
+import {
+  STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate,
+  validateStretchFormants, validateStretchTuning,
+} from './engines/stretch-engine';
 import {normalizeLoopOption} from './engines/buffer-engine';
 import type {LoadClipFromUrlOptions} from '../../io/load';
 
@@ -139,6 +144,7 @@ export class AudioPlayer {
 
   constructor(clip?: AudioClip, options: AudioPlayerOptions = {}) {
     this.options = {...options};
+    validateStretchTuning(this.options);
     for (const key of ['volume', 'pan', 'rate', 'loop', 'preservesPitch']) {
       if (Object.prototype.hasOwnProperty.call(options, key)) this.configured.add(key);
     }
@@ -146,9 +152,9 @@ export class AudioPlayer {
     this.announcedClip = clip;
     this.storedVolume = options.volume ?? 1;
     this.storedPan = options.pan ?? 0;
-    this.storedRate = options.rate ?? 1;
+    this.storedRate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
     this.storedLoop = normalizeLoopOption(options.loop ?? false);
-    this.storedPreservesPitch = options.preservesPitch ?? false;
+    this.storedPreservesPitch = options.preservesPitch ?? (options.engine === 'stretch');
     const readInserts = () => this.inserts;
     this.module = {
       id: `audio-player-${++audioPlayerModuleSequence}`,
@@ -268,15 +274,17 @@ export class AudioPlayer {
   /**
    * Constant-tempo grid of the playing content on the clock's seconds axis:
    * the applied document's beat grid, else the selected clip's `beatGrid`
-   * (its tempo, anchored at its first downbeat or beat). Undefined without one.
+   * (its tempo, first downbeat or beat, and consistent bar length when
+   * available). Undefined without one.
    */
   get tempoGrid(): TempoGrid | undefined {
     if (this.appliedDocument) return audioSequenceTempoGrid(this.appliedDocument.content);
     const grid = this.borrowed ? undefined : this.clip?.beatGrid;
-    return grid ? createTempoGrid({bpm: grid.bpm, anchor: grid.downbeats?.[0] ?? grid.beats[0]}) : undefined;
+    return grid ? clipTempoGrid(grid) : undefined;
   }
   /** The player clock read in beats of {@link tempoGrid}; undefined without a clock or grid. */
   get tempoClock(): TempoClock | undefined {
+    if (this.engine?.tempoClock) return this.engine.tempoClock;
     const clock = this.clock, grid = this.tempoGrid;
     return clock && grid ? new TempoClock(clock, grid) : undefined;
   }
@@ -297,6 +305,7 @@ export class AudioPlayer {
     if (this.engine) return this.engine.timingCapabilities;
     if (!this.selectedClip) return EXTERNAL_TIMING_CAPABILITIES;
     const kind = this.options.engine ?? 'auto';
+    if (kind === 'stretch') return STRETCH_TIMING_CAPABILITIES;
     return kind === 'media' || kind === 'auto' && this.selectedClip.sourceUrl && (!this.selectedClip.hasSamples || this.selectedClip.duration > 600)
       ? MEDIA_TIMING_CAPABILITIES : BUFFER_TIMING_CAPABILITIES;
   }
@@ -517,6 +526,51 @@ export class AudioPlayer {
     if (this.borrowed?.adoptAudioContext && scope) this.borrowed.adoptAudioContext(scope.audio.prepare() as AudioContext);
     await (this.borrowed ?? this.ensureEngine())?.preload?.();
   }
+  private requireOwnedTuning(): void {
+    if (this.borrowed || this.documentTarget || this.appliedDocument) {
+      throw new Error('Pitch and formant changes require an owned stretch source.');
+    }
+  }
+  get pitchSemitones(): number { return this.options.pitchSemitones ?? 0; }
+  setPitchSemitones(semitones: number): void {
+    if (this.disposed) return;
+    this.requireOwnedTuning();
+    const value = stretchPitch(this.options.engine, semitones);
+    this.engine?.setPitchSemitones(value);
+    this.options.pitchSemitones = value;
+  }
+  get preservesFormants(): boolean { return this.options.preservesFormants ?? false; }
+  get formantSemitones(): number { return this.options.formantSemitones ?? 0; }
+  setPreservesFormants(value: boolean): void {
+    if (this.disposed) return;
+    this.requireOwnedTuning();
+    validateStretchFormants(this.options.engine, value, this.formantSemitones);
+    this.engine?.setPreservesFormants(value);
+    this.options.preservesFormants = value;
+  }
+  setFormantSemitones(semitones: number): void {
+    if (this.disposed) return;
+    this.requireOwnedTuning();
+    validateStretchFormants(this.options.engine, this.preservesFormants, semitones);
+    this.engine?.setFormantSemitones(semitones);
+    this.options.formantSemitones = semitones;
+  }
+  /** Follow each decoded beat interval at the requested BPM. */
+  setTempo(bpm: number): void {
+    if (this.disposed) return;
+    if (this.borrowed || this.options.engine !== 'stretch') throw new Error('Tempo sync requires an owned stretch source.');
+    this.setRate(tempoRate(this.selectedClip, bpm));
+  }
+  /** Only a locally controlled decoded stretch source may follow input beats. */
+  syncToBeat(target: BeatSyncTarget): boolean {
+    if (this.disposed || this.borrowed || this.followsSession || !this.engine?.syncToBeat(target)) return false;
+    this.storedRate = this.engine.playbackRate;
+    this.configured.add('rate');
+    return true;
+  }
+  get latencySeconds(): number { return this.engine?.latencySeconds ?? 0; }
+  get audibleSeconds(): number { return this.engine?.audibleSeconds ?? this.seconds; }
+
   setRate(rate: number): void {
     if (this.disposed) return;
     const accepted = finite(rate, 0.25, 4);
@@ -682,7 +736,8 @@ export class AudioPlayer {
       this.releases.push(engine.on(event, (detail) => {
         if (!current()) return;
         // A callback can replace the source; every subsequent callback checks identity.
-        this.emitter.emit(event, detail);
+        if (event === 'error' && !engine.playing && this.lastPlaying) this.publishState();
+        if (current()) this.emitter.emit(event, detail);
         if (current() && event === 'end') this.publishState();
       }));
     }

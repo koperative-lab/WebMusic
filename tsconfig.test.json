@@ -30,8 +30,7 @@
     "packages/bridge/test/**/*.ts",
     "packages/bridge/test/**/*.tsx",
     "test/**/*.ts",
-    "doc/test/**/*.ts",
-    "packages/audio/src/analyze/shims.d.ts"
+    "doc/test/**/*.ts"
   ],
   "exclude": [
     "**/dist/**",

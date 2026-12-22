@@ -51,6 +51,7 @@ describe('the tasks that read a mix', () => {
     });
     // Asked for by none of the tasks, needed by two of them.
     expect(result.tempo!.grid).toBeInstanceOf(BeatGrid);
+    expect(result.tempo!.bpm).toBeCloseTo(fixture.bpm, 0);
     expect(result.pitchTrack!.times.length).toBeGreaterThan(0);
 
     const kicks = result.drums!.filter((hit) => hit.kind === 'kick').map((hit) => hit.seconds);

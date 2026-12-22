@@ -21,7 +21,7 @@
 // gapless, sample-accurate or certified measurements.
 // ============================================================================
 
-import {PitchDetector} from 'pitchy';
+import {FundamentalTracker} from '../../core/dsp/fundamental';
 import {kWeightingBinWeights} from '../../core';
 import {LiveScrollBuffer} from '../../core/live-scroll';
 import {
@@ -454,7 +454,7 @@ export class AudioMeterDisplay {
   #blocks = new LoudnessHistogram();
   #shortTerms = new LoudnessHistogram();
   #blockAt?: number;
-  #pitch?: {size: number; detector: PitchDetector<Float32Array>};
+  #pitch?: {size: number; sampleRate: number; detector: FundamentalTracker};
   #tuner: {hz: number | undefined; midi: number; cents: number; clarity: number; at: number | undefined; heardAt: number} =
     {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
 
@@ -584,6 +584,7 @@ export class AudioMeterDisplay {
     this.#blocks.clear();
     this.#shortTerms.clear();
     this.#blockAt = undefined;
+    this.#pitch = undefined;
     this.#tuner = {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
   }
 
@@ -758,10 +759,10 @@ export class AudioMeterDisplay {
     const tuner = this.#tuner;
     let live = false;
     if (sampleRate > 0 && samples.length >= 64 && peak >= SILENCE_FLOOR * 10) {
-      if (!this.#pitch || this.#pitch.size !== samples.length) {
-        this.#pitch = {size: samples.length, detector: PitchDetector.forFloat32Array(samples.length)};
+      if (!this.#pitch || this.#pitch.size !== samples.length || this.#pitch.sampleRate !== sampleRate) {
+        this.#pitch = {size: samples.length, sampleRate, detector: new FundamentalTracker(samples.length)};
       }
-      const [hz, clarity] = this.#pitch.detector.findPitch(samples, sampleRate);
+      const {frequency: hz, clarity} = this.#pitch.detector.detect(samples, sampleRate);
       if (clarity >= TUNER_CLARITY && hz >= TUNER_MIN_HZ && hz <= TUNER_MAX_HZ) {
         const exact = 69 + 12 * Math.log2(hz / 440);
         const midi = Math.round(exact);
@@ -779,6 +780,7 @@ export class AudioMeterDisplay {
     }
     tuner.at = time;
     if (!live && time - tuner.heardAt > TUNER_HOLD_MS) {
+      if (peak < SILENCE_FLOOR * 10) this.#pitch = undefined;
       tuner.hz = undefined;
       tuner.midi = Number.NaN;
       tuner.cents = 0;

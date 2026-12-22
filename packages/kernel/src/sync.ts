@@ -22,7 +22,7 @@
 // see .agents/design/SHARED-CLOCK-INJECTION.md for that separate migration boundary.
 // ============================================================================
 
-import type {TransportClockReader} from './transport';
+import {loopIterationAt, type TransportClockReader} from './transport';
 import {
   MAX_TIMER_DELAY_MS,
   createTickSource,
@@ -751,7 +751,7 @@ export class TransportGroup {
       const followerRunning = followerClock
         ? !followerClock.paused
         : record.transport.running !== false;
-      let localDrift = this.#wrapLocal(record, followerPosition) - expected;
+      let localDrift = foldLoop(followerPosition, record.loop) - expected;
       if (record.loop && followerPosition >= record.loop.startSeconds && expected >= record.loop.startSeconds) {
         const period = record.loop.endSeconds - record.loop.startSeconds;
         localDrift = ((localDrift + period / 2) % period + period) % period - period / 2;
@@ -802,17 +802,9 @@ export class TransportGroup {
     return worst;
   }
 
-  #wrapLocal(record: FollowerRecord, position: number): number {
-    const loop = record.loop;
-    if (!loop || position < loop.endSeconds) return position;
-    return loop.startSeconds + (position - loop.startSeconds) % (loop.endSeconds - loop.startSeconds);
-  }
-
   #localPosition(record: FollowerRecord, masterPosition: number): number {
-    if (this.#master.continuousLoop && this.#loop && masterPosition >= this.#loop.endSeconds) {
-      masterPosition = this.#loop.startSeconds + (masterPosition - this.#loop.startSeconds) % (this.#loop.endSeconds - this.#loop.startSeconds);
-    }
-    return this.#wrapLocal(record, record.offset + masterPosition * record.scale);
+    if (this.#master.continuousLoop) masterPosition = foldLoop(masterPosition, this.#loop);
+    return foldLoop(record.offset + masterPosition * record.scale, record.loop);
   }
 
   /**
@@ -1221,6 +1213,12 @@ export class TransportGroup {
   }
 }
 
+
+export function foldLoop(position: number, loop: Readonly<SyncLoopRegion> | null, iteration?: number): number {
+  if (!loop) return position;
+  const count = iteration ?? loopIterationAt(position, loop.startSeconds, loop.endSeconds);
+  return count ? Math.max(loop.startSeconds, position - count * (loop.endSeconds - loop.startSeconds)) : position;
+}
 
 function assertFiniteNonNegative(name: string, value: number): void {
   if (!Number.isFinite(value) || value < 0) {

@@ -1,5 +1,6 @@
 import {existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 
@@ -14,6 +15,14 @@ const load = (name: string, extension: string) => extension === 'js'
   : Promise.resolve(requireBuilt(fileURLToPath(new URL(`../dist/${name}.cjs`, import.meta.url))));
 
 describe.skipIf(!hasDist)('@webmusic/audio built dist', () => {
+  it.each(['js', 'cjs'])('Analyze Headless exposes only local music analysis factories (%s)', async (extension) => {
+    const entry = await load('analyze/headless/index', extension);
+    expect(Object.keys(entry).sort()).toEqual([
+      'createAudioAnalysisSession', 'createMicrophoneTempoTracker', 'createRealtimeAnalyzer',
+      'createTempoTracker', 'createTransientDetector',
+    ]);
+  });
+
   it.each(['js', 'cjs'])('View editing and Play export entries share Core classes and keep failure codes (%s)', async (extension) => {
     const root = await load('index', extension);
     const view = await load('view/index', extension);
@@ -31,5 +40,44 @@ describe.skipIf(!hasDist)('@webmusic/audio built dist', () => {
     expect(result.error).toBeInstanceOf(root.AudioEditError);
     expect(result.error.code).toBe('unknown-segment');
     editor.dispose();
+  });
+});
+
+// Measure a consumer of the published entries, including the bundled Kernel.
+// A small source file alone doesn't guarantee a small import from a barrel.
+describe.skipIf(!hasDist)('Audio browser imports', () => {
+  const {buildSync} = createRequire(requireBuilt.resolve('tsup'))('esbuild') as typeof import('esbuild');
+  function bundle(name: string, entry: string, splitting = false) {
+    return buildSync({
+      stdin: {contents: `export {${name}} from '@webmusic/audio/${entry}'`, resolveDir: fileURLToPath(new URL('../', import.meta.url))},
+      bundle: true, write: false, outdir: 'out', platform: 'browser', format: 'esm', logLevel: 'silent',
+      external: Object.keys(requireBuilt('../package.json').peerDependenciesMeta),
+      target: 'es2022', minify: true, splitting, metafile: true,
+    });
+  }
+
+  it('keeps clip models, feature tables and player capabilities out of standalone loudness', () => {
+    const [file] = bundle('measureLoudness', 'analyze').outputFiles;
+    expect(file.text).not.toMatch(/AudioClip|audio\.player-owner|perceptualSharpness/);
+    expect(file.contents.byteLength).toBeLessThan(3000);
+  });
+
+  it('defers the stretch processor and analysis worker in a split player build', () => {
+    const {outputFiles, metafile} = bundle('createAudioClipPlayer', 'play/headless', true);
+    const eager = new Set<string>();
+    function visit(path: string) {
+      if (eager.has(path)) return;
+      eager.add(path);
+      for (const edge of metafile.outputs[path].imports) {
+        if (!edge.external && edge.kind !== 'dynamic-import') visit(edge.path);
+      }
+    }
+    visit('out/stdin.js');
+    const initial = outputFiles.filter(file => eager.has(relative(process.cwd(), file.path).replaceAll('\\', '/')));
+    for (const marker of ['registerProcessor', 'WorkerGlobalScope']) {
+      expect(outputFiles.some(file => file.text.includes(marker))).toBe(true);
+      expect(initial.some(file => file.text.includes(marker))).toBe(false);
+    }
+    expect(initial.reduce((total, file) => total + file.contents.length, 0)).toBeLessThan(100000);
   });
 });

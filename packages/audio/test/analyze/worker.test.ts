@@ -1,4 +1,5 @@
 import {
+  BeatGrid,
   createAudioClip,
   createClipEditSession,
   type AudioClip,
@@ -60,6 +61,27 @@ describe("handleAnalyzeRequest (pure)", () => {
       expect(res.id).toBe(7);
       expect(res.result.peaks.levels.length).toBeGreaterThan(0);
       expect(Number.isFinite(res.result.loudness.rms)).toBe(true);
+    }
+  });
+
+  it("transfers both peaks and applies the requested speaker and spectral modes", async () => {
+    const state = createAnalysisWorkerState(createAudioAnalysisSession);
+    const s = clickTrain(120, 2, 22050);
+    const clip = createAudioClip({sampleRate: 22050, channelData: [s, s.map(x => -x)]});
+    await handleAnalyzeRequest(state, {type: "register", clipId: clip.id, clip: clip.toJSON(), channels: clip.channels()!});
+    for (const channelMode of ["energy", "mix"] as const) {
+      const response = await handleAnalyzeRequest(state, {
+        id: 1, type: "analyze", clipId: clip.id, tasks: ["onsets", "key"],
+        options: {loudness: {channelWeights: [0, 0]}, onsets: {channelMode}, key: {channelMode}},
+      });
+      if (response?.type !== "analyzed") throw new Error("Worker analysis failed");
+      const {message, transfer} = prepareResponseForPost(response);
+      const {result} = structuredClone(message, {transfer}) as typeof response;
+      expect(result.loudness.integratedLufs).toBe(-Infinity);
+      expect(result.loudness.samplePeakDb).toBe(0);
+      expect(result.loudness.truePeakDb).toBeGreaterThan(0);
+      expect(Boolean(result.onsets?.length)).toBe(channelMode === "energy");
+      expect(Boolean(result.key?.scores?.length)).toBe(channelMode === "energy");
     }
   });
 
@@ -198,6 +220,41 @@ describe("prepareResponseForPost (transfer safety)", () => {
       throw new Error(`expected 'analyzed', got error: ${response.message}`);
     return response;
   }
+
+  it("restores irregular tempo grids and downbeats across the worker boundary", async () => {
+    const worker = new FakeWorker();
+    const client = createAnalysisWorker(worker);
+    const clip = makeClip(3);
+    const result = await createAudioAnalysisSession(clip).analyze();
+    const grid = new BeatGrid({ bpm: 120, beats: [0.1, 0.5, 1.1, 1.55, 2.1, 2.6], downbeats: [0.5, 2.6] });
+    const posted = vi.spyOn(worker, "postMessage");
+    const reply = (malformed = false) => {
+      const { id } = posted.mock.lastCall![0] as { id: number };
+      const data = analyzed(post({
+        id, type: "analyzed",
+        result: { ...result, tempo: { bpm: grid.bpm, confidence: 0.8, grid } },
+      }));
+      if (malformed) Object.assign(data.result.tempo!.grid, { downbeats: [0.4] });
+      for (const listener of worker.listeners.message) listener({ data } as MessageEvent);
+    };
+    try {
+      const pending = client.analyze(clip, { tasks: ["tempo"] });
+      reply();
+      const first = await pending;
+      expect(first.tempo?.grid).toBeInstanceOf(BeatGrid);
+      expect(first.tempo?.grid.secondsToBeat(0.8)).toBeCloseTo(1.5);
+      expect(first.tempo?.grid.toJSON()).toEqual(grid.toJSON());
+      const update = client.update(clip, [{ op: "gain", factor: 0.5 }]);
+      reply();
+      const updated = await update;
+      expect(clip.withBeatGrid(updated.tempo!.grid).toJSON().beatGrid).toEqual(grid.toJSON());
+      const invalid = client.update(clip, []);
+      reply(true);
+      await expect(invalid).rejects.toThrow(/downbeat|grid/i);
+    } finally {
+      client.dispose();
+    }
+  });
 
   it("posting an analyze response must not corrupt the next update (cached buffers detached)", async () => {
     // Length-preserving edit confined to the middle of the clip → the session

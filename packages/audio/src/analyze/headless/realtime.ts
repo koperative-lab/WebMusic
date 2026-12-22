@@ -7,13 +7,10 @@
 // It is SSR-safe: constructing the analyzer touches no audio globals until
 // `start()` is called, and `start()` is what attaches the AnalyserNode. The
 // per-frame loop computes lightweight features itself (RMS, peak, spectral
-// centroid) and can optionally run `pitchy` for a live fundamental. `pitchy`
-// is one of the package's own dependencies and is imported statically, as
-// `trackPitch` imports it: a second, dynamic import of the same module would
-// not split it out of a consumer's bundle.
+// centroid) and shares the native fundamental tracker with offline analysis.
 // ============================================================================
 
-import {PitchDetector} from 'pitchy';
+import {FundamentalTracker, type PitchDetectionOptions} from '../../core/dsp/fundamental';
 
 /** A source the realtime analyzer can read: an AnalyserNode, or anything that exposes one. */
 export interface RealtimeSource {
@@ -31,7 +28,7 @@ export interface RealtimeFrame {
   peak: number;
   /** Spectral centroid in Hz (brightness). */
   centroid: number;
-  /** Live fundamental in Hz (only when `pitch: true`). */
+  /** Live fundamental in Hz, or zero when unvoiced or gated (only when `pitch: true`). */
   pitch?: number;
   /** Pitch clarity in [0, 1] (paired with `pitch`). */
   clarity?: number;
@@ -44,13 +41,15 @@ export interface RealtimeFrame {
 export interface RealtimeAnalyzerOptions {
   /** Poll interval in ms. Default 50. */
   intervalMs?: number;
-  /** Compute a live fundamental with pitchy, from the first frame. Default false. */
+  /** Measure the fundamental from the first frame. Default false. */
   pitch?: boolean;
+  /** Native frequency bounds and clarity gate, used only with `pitch: true`. */
+  pitchOptions?: PitchDetectionOptions;
   /** Include the raw byte frequency spectrum on each frame. Default false. */
   includeSpectrum?: boolean;
   /** Include a copy of the float time-domain window on each frame. Default false. */
   includeTimeDomain?: boolean;
-  /** AnalyserNode FFT size when we create one. Default 2048. */
+  /** Set the borrowed AnalyserNode's FFT size on start. Omit to keep its current size. */
   fftSize?: number;
 }
 
@@ -93,6 +92,7 @@ export function createRealtimeAnalyzer(
 ): RealtimeAnalyzer {
   const intervalMs = Math.max(1, Math.floor(options.intervalMs ?? 50));
   const wantPitch = options.pitch ?? false;
+  const pitchOptions = wantPitch ? {...options.pitchOptions} : undefined;
   const includeSpectrum = options.includeSpectrum ?? false;
   const includeTimeDomain = options.includeTimeDomain ?? false;
 
@@ -103,9 +103,14 @@ export function createRealtimeAnalyzer(
   // `Float32Array<ArrayBuffer>` / `Uint8Array<ArrayBuffer>` signatures.
   let timeData: Float32Array<ArrayBuffer> | null = null;
   let freqData: Uint8Array<ArrayBuffer> | null = null;
-  let pitchDetector: {findPitch(input: ArrayLike<number>, sr: number): [number, number]} | null = null;
+  let tracking: {size: number; sampleRate: number; detector: FundamentalTracker} | undefined;
 
-  let pitchSize = 0;
+  function tracker(size: number, sampleRate: number): FundamentalTracker {
+    if (!tracking || tracking.size !== size || tracking.sampleRate !== sampleRate) {
+      tracking = {size, sampleRate, detector: new FundamentalTracker(size, pitchOptions)};
+    }
+    return tracking.detector;
+  }
 
   function readFrame(analyser: AnalyserNode): RealtimeFrame {
     const size = analyser.fftSize;
@@ -137,15 +142,9 @@ export function createRealtimeAnalyzer(
     const centroid = total > 0 ? weighted / total : 0;
 
     const frame: RealtimeFrame = {time: now(), rms, peak, centroid};
-    if (wantPitch && pitchSize !== size) {
-      // The detector is sized to its window: build it for the first frame and
-      // again when the analyser's fftSize changes.
-      pitchDetector = PitchDetector.forFloat32Array(size);
-      pitchSize = size;
-    }
-    if (pitchDetector) {
-      const [pitch, clarity] = pitchDetector.findPitch(timeData, sampleRate);
-      frame.pitch = pitch;
+    if (wantPitch) {
+      const {frequency, clarity} = tracker(size, sampleRate).detect(timeData, sampleRate);
+      frame.pitch = frequency;
       frame.clarity = clarity;
     }
     if (includeSpectrum) frame.frequencyData = freqData.slice();
@@ -158,6 +157,9 @@ export function createRealtimeAnalyzer(
       if (running) return;
       const analyser = resolveAnalyser(source);
       if (!analyser) throw new Error('createRealtimeAnalyzer: no AnalyserNode available on the source');
+      // Surface invalid pitch options before mutating the borrowed node or
+      // starting a timer whose transient read errors are intentionally ignored.
+      if (wantPitch) tracker(options.fftSize || analyser.fftSize, analyser.context.sampleRate);
       if (options.fftSize && analyser.fftSize !== options.fftSize) {
         analyser.fftSize = options.fftSize;
       }
@@ -176,6 +178,7 @@ export function createRealtimeAnalyzer(
         timer = null;
       }
       running = false;
+      tracking = undefined;
     },
     get running(): boolean {
       return running;

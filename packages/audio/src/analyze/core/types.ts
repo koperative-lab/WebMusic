@@ -34,9 +34,11 @@ export type AudioAnalysisTask =
 
 /** RMS / peak / LUFS loudness measures (see {@link measureLoudness}). */
 export interface LoudnessResult {
-  /** Linear root-mean-square amplitude over the whole clip, in [0, 1]. */
+  /** Linear root-mean-square amplitude over all decoded channels. */
   rms: number;
-  /** Compatibility field: maximum absolute sample in dBFS, not oversampled inter-sample true peak. */
+  /** Largest absolute decoded sample in dBFS across all channels. */
+  samplePeakDb: number;
+  /** Fourfold oversampled peak estimate in dBTP, including sample peaks. */
   truePeakDb: number;
   /** Integrated loudness in LUFS (ITU-R BS.1770 K-weighting + gating). */
   integratedLufs: number;
@@ -51,7 +53,7 @@ export interface TempoResult {
   bpm: number;
   /** 0..1 — how confident the estimate is. */
   confidence: number;
-  /** Detected beat grid (anchors the clip for sync / looping). */
+  /** Playback grid in clip seconds. Native analysis estimates elapsed beats across rests. */
   grid: BeatGrid;
 }
 
@@ -94,11 +96,11 @@ export interface SpectrogramData {
   binsPerFrame: number;
 }
 
-/** Meyda frame features (see {@link extractFeatures}). */
+/** Single-channel frame features (see {@link extractFeatures}). */
 export interface AudioFeatureFrames {
   /** Frame center times in seconds. */
   times: Float32Array;
-  /** The feature names extracted (Meyda feature identifiers). */
+  /** Resolved feature names in request order. */
   featureNames: string[];
   /**
    * Per-feature data. Scalar features map to a `Float32Array` of length

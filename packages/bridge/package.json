@@ -1,6 +1,6 @@
 {
   "name": "@webmusic/bridge",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Bridge between the score and audio families of the WebMusic ecosystem: Score and Audio under one Session, score-to-clip offline rendering, TimeMap/BeatGrid conversions, transcription to a Score, and the component runtime — components as data and on a page. The only package allowed to import both families.",
   "type": "module",
   "sideEffects": [
@@ -100,10 +100,10 @@
     "typescript"
   ],
   "peerDependencies": {
-    "@webmusic/audio": "^0.4.0",
-    "@webmusic/kernel": "^0.4.0",
-    "@webmusic/score": "^0.4.0",
-    "@webmusic/ui": "^0.4.0"
+    "@webmusic/audio": "^0.5.0",
+    "@webmusic/kernel": "^0.5.0",
+    "@webmusic/score": "^0.5.0",
+    "@webmusic/ui": "^0.5.0"
   },
   "peerDependenciesMeta": {
     "@webmusic/ui": {

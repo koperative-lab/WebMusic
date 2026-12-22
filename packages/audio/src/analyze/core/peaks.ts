@@ -11,6 +11,7 @@
 // `round(sample * 128)` clamped. No external dependencies (~100 lines).
 // ============================================================================
 
+import {channelLength, validateSampleRate} from '../../core/dsp/analysis-input';
 import type {AudioPeaks, PeaksLevel} from '../../core';
 
 export interface ComputePeaksOptions {
@@ -20,10 +21,18 @@ export interface ComputePeaksOptions {
    */
   baseSamplesPerPeak?: number;
   /**
-   * Stop building coarser levels once a level has fewer than this many peaks.
+   * Stop building coarser levels once a level has at most this many peaks.
    * Default 1 (build all the way down to a single peak).
    */
   minPeaksPerLevel?: number;
+}
+
+/** Preserve flooring and the one-sample minimum for finite, safe counts. */
+function peakSize(value: number, name: string): number {
+  if (!Number.isFinite(value) || Math.abs(value) > Number.MAX_SAFE_INTEGER) {
+    throw new RangeError(`${name} must be finite and within the safe integer range.`);
+  }
+  return Math.max(1, Math.floor(value));
 }
 
 /** Quantize a float sample in [-1, 1] to an Int8 in [-128, 127]. */
@@ -75,7 +84,7 @@ function buildBaseLevel(channels: Float32Array[], samplesPerPeak: number): Peaks
  * quantized Int8 data keeps coarse levels exactly consistent with the finer
  * level they summarize (no re-quantization drift).
  */
-function reduceLevel(level: PeaksLevel, numChannels: number): PeaksLevel {
+export function reduceLevel(level: PeaksLevel, numChannels: number): PeaksLevel {
   const inPeaks = Math.floor(level.data.length / (numChannels * 2));
   const outPeaks = Math.ceil(inPeaks / 2);
   const data = new Int8Array(outPeaks * numChannels * 2);
@@ -115,20 +124,19 @@ export function computePeaks(
   sampleRate: number,
   options: ComputePeaksOptions = {},
 ): AudioPeaks {
-  if (channels.length === 0) {
-    throw new Error('computePeaks requires at least one channel');
-  }
-  const baseSamplesPerPeak = Math.max(1, Math.floor(options.baseSamplesPerPeak ?? 256));
-  const minPeaksPerLevel = Math.max(1, Math.floor(options.minPeaksPerLevel ?? 1));
+  validateSampleRate(sampleRate);
+  channelLength(channels);
+  const baseSamplesPerPeak = peakSize(options.baseSamplesPerPeak ?? 256, 'baseSamplesPerPeak');
+  const minPeaksPerLevel = peakSize(options.minPeaksPerLevel ?? 1, 'minPeaksPerLevel');
   const numChannels = channels.length;
 
-  const levels: PeaksLevel[] = [buildBaseLevel(channels, baseSamplesPerPeak)];
-  // Coarsen until a level has fewer than minPeaksPerLevel peaks (or 1 peak).
-  while (true) {
-    const last = levels[levels.length - 1];
-    const peaks = Math.floor(last.data.length / (numChannels * 2));
-    if (peaks <= Math.max(1, minPeaksPerLevel)) break;
-    levels.push(reduceLevel(last, numChannels));
+  let level = buildBaseLevel(channels, baseSamplesPerPeak);
+  const levels = [level];
+  let count = level.data.length / (numChannels * 2);
+  while (count > 1 && count > minPeaksPerLevel) {
+    level = reduceLevel(level, numChannels);
+    levels.push(level);
+    count = level.data.length / (numChannels * 2);
   }
 
   return {

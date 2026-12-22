@@ -1,0 +1,315 @@
+import {BeatGrid} from '../../core/time/BeatGrid';
+import {
+  alternatingAccents, barPhase, dominantPeriod, MAX_SUBDIVISION_SECONDS, PERIOD_TOLERANCE,
+  steadyPeriod, trackSection, type TrackedBeat,
+} from './beat-tracking';
+import type {Pulse} from './tempo-onsets';
+
+const SOFT_RATIO = .32;
+
+function emphasis(p: Pulse) {
+  // Bass is the ratio of the low and full spectral flux magnitudes.
+  // Weight the low-band energy fraction while retaining broadband attacks.
+  return p.strength * (.25 + p.bass ** 2);
+}
+
+function median(values: number[]) {
+  values.sort((a, b) => a - b);
+  const mid = values.length >> 1;
+  return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+}
+
+// A bounded fit over observed attacks only. Beat indices include missed
+// pulses so a two-beat gap still measures two intervals. Keep the detector's
+// period separate so forecasting cannot feed back into beat selection.
+function predictPulse(beats: TrackedBeat[], from: number, period: number, quality: number) {
+  const last = beats.length - 1, time = beats[last].time;
+  const fallback = {anchor: time, period, change: 0};
+  const points: {index: number; offset: number}[] = [];
+  const first = Math.max(0, last - 8);
+  for (let i = first; i <= last; i++) {
+    if (!beats[i].accent || beats[i].time < from) continue;
+    points.push({index: i - last, offset: beats[i].time - time});
+  }
+  const count = points.length;
+  if (count < 4) return fallback;
+  const slopeOf = (i: number, j: number) => (points[j].offset - points[i].offset) / (points[j].index - points[i].index);
+  // A ramp can settle onto a fixed pulse. Two nearly identical intervals
+  // let us follow that new tempo before the ramp has aged out of the fit.
+  const recent = slopeOf(count - 3, count - 1);
+  if (quality >= .5 && Math.abs(recent - slopeOf(count - 2, count - 1)) < .001 * period &&
+      Math.abs(recent / period - 1) < .15) return {anchor: time, period: recent, change: 0};
+
+  // Intervals changing by a constant step trace a parabola in beat/time space.
+  // Demand agreement across the window before extrapolating a ramp.
+  let change = 0;
+  if (quality >= .5 && count >= 6) {
+    const mid = count >> 1;
+    const span = -points[0].index;
+    const trend = 2 * (slopeOf(mid, count - 1) - slopeOf(0, mid)) / span;
+    const average = slopeOf(0, count - 1);
+    if (Math.abs(trend) < .05 * period && points.every(({index, offset}) =>
+      Math.abs(offset - index * (average + .5 * (index + span) * trend)) < .03 * span ** 2 * Math.abs(trend))) {
+      change = trend;
+    }
+  }
+
+  // Remove the cumulative ramp so the slope is the *next* interval.
+  // The Theil-Sen slope and trimmed phase resist one displaced accent.
+  const slopes: number[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
+    point.offset -= .5 * change * point.index * (point.index - 1);
+    for (let j = 0; j < i; j++) slopes.push(slopeOf(j, i));
+  }
+  const slope = median(slopes);
+  const offsets = points.map(p => p.offset - p.index * slope).sort((a, b) => a - b);
+  const shift = offsets.slice(1, -1).reduce((a, b) => a + b, 0) / (offsets.length - 2);
+  // During a low-confidence refit a competing arpeggio can change the
+  // marker spacing. Prefer the detector's wider evidence in that case.
+  if (Math.abs(shift) > .15 * period || Math.abs(slope / period - 1) > (quality < .5 ? .025 : .18)) return fallback;
+  return {anchor: time + shift, period: slope, change};
+}
+
+/**
+ * A sample-clock follower. Only attacks drive the estimator. Reading it more
+ * often (or supplying smaller audio blocks) cannot change a future decision.
+ */
+export class StreamingBeats {
+  private readonly pulses: Pulse[] = [];
+  private readonly beats: TrackedBeat[] = [];
+  private period = 0;
+  private quality = 0;
+  private forecastStart = 0;
+  private lockedOnce = false;
+  private cached?: {grid: BeatGrid; beatsPerBar?: number; forecast: number[]};
+
+  constructor(
+    private readonly minBpm: number,
+    private readonly maxBpm: number,
+    private readonly historySize: number,
+    private readonly beatsPerBar?: number,
+  ) {}
+
+  private constrain(period: number) {
+    return Math.max(60 / this.maxBpm, Math.min(60 / this.minBpm, period));
+  }
+
+  private losePulse() {
+    this.period = this.quality = this.forecastStart = 0;
+    this.beats.length = this.pulses.length = 0;
+    this.cached = undefined;
+  }
+
+  private append(beat: TrackedBeat) {
+    this.beats.push(beat);
+    // Keep enough evidence for bar phase even with a short public history.
+    if (this.beats.length > Math.max(this.historySize, 48)) this.beats.shift();
+    this.cached = undefined;
+  }
+
+  // Bootstrap from the offline short-lag autocorrelation and dynamic program.
+  // For dense passages, periodically refit the path to distinguish a
+  // subdivision from the underlying beat. Never revisit prior PCM.
+  private fit() {
+    if (this.pulses.length < 4) return false;
+    // RMS keeps bass attacks distinct from the upper subdivisions even
+    // when the latter outnumber the pulse three to one.
+    const level = Math.sqrt(this.pulses.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / this.pulses.length);
+    const normalized = this.pulses.map(p => ({...p, strength: Math.min(3, emphasis(p) / level)}));
+    const previous = this.beats[this.beats.length - 1];
+    const established = previous && previous.time - this.pulses[0].time > 4;
+    const candidate = dominantPeriod(normalized, this.minBpm, this.maxBpm, {period: established ? this.period : 0, live: true});
+    if (!candidate) return false;
+    const section = trackSection(normalized, candidate, this.minBpm, this.maxBpm);
+    if (!section || section.confidence < .12) return false;
+    const observed = section.path.filter(p => p.accent > 0).length;
+    if (observed < 4) return false;
+    // A clean sequence can lock in four attacks. A busy texture or weak
+    // intervening notes need more cycles to tell a subdivision from a beat.
+    if (!previous && observed < 6 && (observed * 1.5 < normalized.length ||
+        normalized.filter(p => p.strength >= .55).length < 4)) return false;
+    const finalBeat = section.path[section.path.length - 1];
+    const end = finalBeat.time;
+    if (this.pulses[this.pulses.length - 1].time - end > candidate.period) return false;
+    const period = this.constrain(section.duration / section.intervals);
+    // In a short, ambiguous passage the loudest path can cut across the
+    // measured pulse. Wait for its mean interval to agree with the lag.
+    if (!previous && section.confidence < .2 && Math.abs(period / candidate.period - 1) > .05) return false;
+    if (previous) {
+      const steps = (end - previous.time) / this.period;
+      const changed = Math.abs(period / this.period - 1) > .2;
+      if (steps < 1.75) {
+        // Dense arpeggios have several plausible phases. Once locked,
+        // accept only a matching next beat and leave earlier markers alone.
+        if (changed || Math.abs(steps - 1) > .13) return false;
+        this.period += .4 * (period - this.period);
+        this.quality = section.confidence;
+        this.append({time: end, accent: finalBeat.accent * level});
+        return true;
+      }
+      if (established && changed && steps < 2 && section.confidence < this.quality * 1.15) return false;
+    }
+    // Once established, leave history outside the most recent four beats
+    // in place. Match the path at a half-beat boundary to avoid duplicates.
+    const from = previous ? Math.max(this.pulses[0].time, previous.time - 3.5 * this.period) : this.pulses[0].time;
+    this.period = period;
+    this.quality = section.confidence;
+    this.lockedOnce = true;
+    while (this.beats.length && this.beats[this.beats.length - 1].time >= from) this.beats.pop();
+    for (const beat of section.path) {
+      if (beat.time >= from) this.append({time: beat.time, accent: beat.accent * level});
+    }
+    return true;
+  }
+
+  private static marker(p: Pulse): TrackedBeat {
+    return {time: p.time, accent: emphasis(p) * (1 + .8 * p.bass)};
+  }
+
+  // Reconsider a short tail after four consistent intervals at a new
+  // tempo. This removes provisional holes or extra beats from the old
+  // pulse without re-analysing the recording or mutating published grids.
+  private retime(period: number, recent = this.pulses.slice(-5)) {
+    if (Math.abs(2 * period / this.period - 1) < .12) {
+      // A recurring quiet offbeat should not double the tempo.
+      const even = (emphasis(recent[0]) + emphasis(recent[2]) + emphasis(recent[4])) / 3;
+      const odd = (emphasis(recent[1]) + emphasis(recent[3])) / 2;
+      if (Math.min(even, odd) < .6 * Math.max(even, odd)) return false;
+    }
+    while (this.beats.length && this.beats[this.beats.length - 1].time >= recent[0].time) this.beats.pop();
+    for (const p of recent) this.append(StreamingBeats.marker(p));
+    this.pulses.splice(0, this.pulses.length, ...recent);
+    this.forecastStart = recent[0].time;
+    this.period = this.constrain(period);
+    this.quality = .6;
+    return true;
+  }
+
+  // Remove weak subdivisions only after an accent has closed the group.
+  // Test local spacing so that a tempo ramp does not smear the two pulse
+  // trains into a single double-time peak. For longer groups require a
+  // distinct low voice so a waltz accent does not erase a whole bar.
+  private groupSubdivisions(pulse: Pulse) {
+    const events = this.pulses;
+    for (let n = 2; n <= Math.min(4, events.length); n++) {
+      const first = events[events.length - n];
+      const span = pulse.time - first.time;
+      if (span < 60 / this.maxBpm || span > 60 / this.minBpm) continue;
+      const limit = SOFT_RATIO * Math.min(emphasis(first), emphasis(pulse));
+      let i = 1;
+      for (; i < n; i++) {
+        const inner = events[events.length - n + i];
+        if (emphasis(inner) >= limit || Math.abs((inner.time - first.time) / span * n - i) > .2 ||
+            (n > 2 && inner.bass + .25 > Math.min(first.bass, pulse.bass))) break;
+      }
+      if (i === n) {
+        events.length -= n - 1;
+        return;
+      }
+    }
+  }
+
+  // A previously unaccented pulse can become a subdivision without a
+  // change in onset rate. Also re-evaluate a clock running past a search
+  // limit, but only after eight consecutive intervals on the same side.
+  private reconsiderPulse(measured: number, outside: boolean) {
+    const start = this.pulses.length - 9;
+    if (start < 0 || Math.abs(measured / this.period - 1) >= .23) return false;
+    if (outside) {
+      const fast = measured < 60 / this.maxBpm;
+      for (let i = start + 1; i < this.pulses.length; i++) {
+        const gap = this.pulses[i].time - this.pulses[i - 1].time;
+        if (Math.abs(gap / measured - 1) >= .08 ||
+            (fast ? gap >= 60 / this.maxBpm - PERIOD_TOLERANCE : gap <= 60 / this.minBpm + PERIOD_TOLERANCE)) return false;
+      }
+      if (2 * measured > 60 / this.minBpm) {
+        this.losePulse();
+        return true;
+      }
+    } else {
+      if (measured > MAX_SUBDIVISION_SECONDS || 2 * measured > 60 / this.minBpm ||
+          !alternatingAccents(this.pulses, measured, emphasis, start)) return false;
+    }
+    const accents: Pulse[] = [];
+    for (let i = start; i < this.pulses.length; i += 2) accents.push(this.pulses[i]);
+    return this.retime(2 * measured, accents);
+  }
+
+  accept(pulse: Pulse) {
+    const prior = this.pulses[this.pulses.length - 1];
+    const last = this.beats[this.beats.length - 1];
+    if (prior && pulse.time - prior.time > 3 * (this.period || 60 / this.minBpm)) {
+      this.losePulse();
+    }
+    this.groupSubdivisions(pulse);
+    this.pulses.push(pulse);
+    if (this.pulses.length > 64) this.pulses.shift();
+    if (this.pulses.length > 1 && emphasis(pulse) < SOFT_RATIO * emphasis(prior) &&
+        (!this.period || pulse.time - last.time < .75 * this.period)) return;
+    if (!this.period) {
+      this.fit();
+      return;
+    }
+
+    const measured = steadyPeriod(this.pulses, this.pulses.length - 5);
+    const recent = Math.abs(this.constrain(measured) - measured) <= PERIOD_TOLERANCE ? measured : 0;
+    if (recent && Math.abs(recent / this.period - 1) > .2 && this.retime(recent)) return;
+    if (measured && (!recent || emphasis(pulse) > emphasis(prior)) && this.reconsiderPulse(measured, !recent)) return;
+
+    const gap = pulse.time - last.time;
+    const first = this.pulses[Math.max(0, this.pulses.length - 9)];
+    const density = Math.min(8, this.pulses.length - 1) * this.period / (pulse.time - first.time);
+    const dense = !recent && density > 1.6;
+    if ((gap > 3 * this.period || dense ||
+        (this.period < .33 && this.pulses.length <= 16)) && this.fit()) return;
+    const count = Math.round(gap / this.period);
+    if (count < 1 || count > 3) return;
+    const error = gap / this.period - count;
+    if (Math.abs(error) > (dense ? .13 : .22)) return;
+    // Phase follows the actual onset. Smooth the frequency correction and
+    // give missed beats less influence. Fill only between observed attacks.
+    const interval = gap / count;
+    this.period = this.constrain(this.period + (dense ? .16 : .4) / count * (interval - this.period));
+    this.quality += .35 * ((1 - Math.abs(error) / .25) / count - this.quality);
+    for (let i = 1; i < count; i++) this.append({time: last.time + interval * i, accent: 0});
+    this.append(StreamingBeats.marker(pulse));
+  }
+
+  private grid() {
+    if (this.cached) return this.cached;
+    const evidence = this.beats.slice(-48);
+    const bar = barPhase(evidence, this.beatsPerBar);
+    const beats = this.beats.slice(-this.historySize).map(p => p.time);
+    const downbeats = bar && beats.filter((_, i) =>
+      (i + evidence.length - beats.length - bar.offset) % bar.stride === 0);
+    const pulse = predictPulse(this.beats, this.forecastStart, this.period, this.quality);
+    const period = this.constrain(pulse.period);
+    const grid = new BeatGrid({bpm: 60 / period, beats, downbeats});
+    const forecast = [pulse.anchor];
+    for (let i = 0; i < 3; i++) forecast.push(forecast[i] + this.constrain(period + i * pulse.change));
+    this.cached = {grid, beatsPerBar: bar?.stride, forecast};
+    return this.cached;
+  }
+
+  /** First future pulse strictly past a scheduling cutoff, within the loss horizon. */
+  predictAfter(seconds: number) {
+    if (!this.beats.length) return;
+    const {forecast} = this.grid();
+    for (let i = 1; i < forecast.length; i++) if (forecast[i] > seconds) return forecast[i];
+  }
+
+  read(seconds: number) {
+    const nextBeat = this.predictAfter(seconds);
+    if (nextBeat === undefined) {
+      return {seconds, status: this.lockedOnce ? 'lost' as const : 'listening' as const, bpm: 0, confidence: 0};
+    }
+    const {grid, beatsPerBar, forecast} = this.grid();
+    const index = forecast.indexOf(nextBeat) - 1;
+    const phase = Math.max(0, (seconds - forecast[index]) / (nextBeat - forecast[index]));
+    const distance = index + phase;
+    const confidence = this.quality * Math.min(1, (3 - distance) / 1.75);
+    return {seconds, status: 'tracking' as const, bpm: grid.bpm, confidence, grid, beatsPerBar,
+      phase, nextBeat};
+  }
+}

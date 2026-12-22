@@ -180,7 +180,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
     const settled =
       response.type === "analyzed"
-        ? this.#tracker.resolve(response.id, reviveResult(response.result))
+        ? this.#tracker.resolve(response.id, response.result)
         : this.#tracker.reject(response.id, new Error(response.message));
     if (!settled) {
       this.#fail(
@@ -254,7 +254,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     } catch (error) {
       this.#tracker.reject(id, error);
     }
-    return promise;
+    return promise.then(reviveResult);
   }
 
   update(
@@ -282,7 +282,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     } catch (error) {
       this.#tracker.reject(id, error);
     }
-    return promise;
+    return promise.then(reviveResult);
   }
 
   release(clip: AudioClip): void {
@@ -372,8 +372,8 @@ class InProcessClient implements AnalysisWorkerClient {
       throw new Error(
         `Clip "${clip.id}" was never analyzed; call analyze() first`,
       );
-    // Apply edits in-process to derive the edited clip.
-    const { createClipEditSession } = await import("../../core");
+    // Keep the optional editor import local to in-process edits.
+    const { createClipEditSession } = await import("../../core/model/ClipEditSession");
     const editSession = createClipEditSession(entry.clip);
     for (const edit of edits) applyEditDescriptor(editSession, edit);
     const edited = editSession.apply();

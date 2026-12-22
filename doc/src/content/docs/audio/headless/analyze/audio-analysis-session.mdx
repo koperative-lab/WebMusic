@@ -87,8 +87,8 @@ following or seeking is needed.
 | --- | --- |
 | Sample-identical input | Reuses the cached result. Sample comparison itself can scan the channels. |
 | Changed sample rate or channel count | Runs full analysis: cached time/frequency axes and peaks layout cannot be reused. |
-| `peaks` | Reuses unchanged base blocks for suitable length-preserving edits; rebuilds other levels or the pyramid as needed. |
-| `onsets` | Reuses unaffected ranges and recomputes around the edit window. The window is read as an excerpt (`fromSilence: false`) unless it begins at the recording's start, so audio before an edit is context and not a new onset. |
+| `peaks` | Every result includes current peaks, even when only `features` was requested. Length-preserving edits can reuse unchanged base blocks. Rebuilds preserve the configured peak size and minimum peaks per level. |
+| `onsets` | Reuses measurements where both adjacent windows still align with unchanged samples. Recomputes thresholds and minimum spacing across the whole clip. |
 | `spectrogram`, `pitch`, `features` | Recomputed in full when requested. |
 | `loudness`, `tempo`, `key` | Whole-signal recomputation; current result always includes loudness. |
 | `drums`, `downbeats`, `notes`, `chords`, `sections`, `stereo`, `bands`, `parts` | Whole-signal recomputation: each reads the mix as a whole. `downbeats` recomputes the tempo grid and `notes` the pitch track when the task list holds neither; `parts` reads the drum hits `drums` detected, when it is in the list. |
@@ -132,10 +132,12 @@ fields into public API.
 | `fftSize` | option | `2048` | STFT window size. |
 | `hopSize` | option | `fftSize / 4` | STFT hop in samples. |
 | `peaks` | option | algorithm default | ComputePeaksOptions, including baseSamplesPerPeak. |
-| `tempo` | option | algorithm default | TempoOptions, including the engine, for full analysis and for the recomputation after an edit. |
-| `onsets` | option | algorithm default | OnsetOptions for full analysis; incremental onset recomputation uses its own window configuration. |
-| `pitch` | option | algorithm default | PitchOptions passed to tracking. |
-| `features` | option | algorithm default | ExtractFeaturesOptions plus optional names; forwarded to feature extraction. |
+| `tempo` | option | algorithm default | [TempoOptions](/audio/api/analyze/#tempo) for initial analysis and each whole-signal recomputation after edits. |
+| `onsets` | option | algorithm default | [OnsetOptions](/audio/api/analyze/#onsets) override the session window and hop. Initial analysis and edits use per-bin channel energy by default. Use `channelMode: 'mix'` for mono summation. |
+| `loudness` | option | layout by channel count | [LoudnessOptions](/audio/api/analyze/#loudness) set channel power weights for LUFS. Both peaks and RMS include every channel. |
+| `key` | option | algorithm default | [KeyOptions](/audio/api/analyze/#key) override the session window, hop, frequency limits and channel mode. |
+| `pitch` | option | algorithm default | [PitchOptions](/audio/api/analyze/#pitch) applied to the first channel on initial analysis and each recomputation after edits. |
+| `features` | option | algorithm default | [ExtractFeaturesOptions](/audio/api/analyze/#frame-features) plus optional `names`. Full analysis and edits use the first channel and restart spectral flux at zero. |
 | `drums`, `downbeats`, `notes`, `stereo`, `bands`, `parts` | option | algorithm default | DrumHitOptions, DownbeatOptions, PitchNoteOptions, StereoTrackOptions, BandEnvelopeOptions and PartOptions (without `hits`). The notes are those of the track `pitch` configures: give it a register (`minFreq`, `maxFreq`) to write a bass line. |
 | `chords`, `sections` | option | algorithm default | AudioChordOptions and SectionOptions without `grid`: the grid is the one this analysis computed — with downbeats, else the beats — and fixed windows when it computed none. |
 

@@ -27,8 +27,8 @@ engine on the shared `clip-seconds` axis.
 
 The former `ScoreAudioSync` master/follower family (`createSyncedPlayback`,
 `createAudioMasteredPlayback`, `clipAsMaster`, `scoreAsFollower`) is removed in
-0.4.0. Native buffer participants schedule from the Session's shared anchor;
-other engines follow its commands with explicit timing limits.
+0.4.0. Buffer and stretch participants schedule from the Session's shared anchor.
+Other engines follow its commands with explicit timing limits.
 
 `renderScoreToClip(score)` includes a short tail by default, or a longer effect
 tail when an effect is selected; render with `{tailSeconds: 0}` when the clip

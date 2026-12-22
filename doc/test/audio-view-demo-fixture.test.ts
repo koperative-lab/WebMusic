@@ -28,7 +28,7 @@ beforeEach(() => {
   mocks.decode.mockResolvedValue(clip);
   mocks.analyze.mockImplementation(async (input, options) => ({
     peaks: computePeaks(input.channels(), input.sampleRate, {baseSamplesPerPeak: 2}),
-    loudness: {rms: 0, truePeakDb: 0, integratedLufs: 0},
+    loudness: {rms: 0, samplePeakDb: 0, truePeakDb: 0, integratedLufs: 0},
     ...(options.tasks.includes('spectrogram') ? {spectrogram: spectrum} : {}),
   }));
 });

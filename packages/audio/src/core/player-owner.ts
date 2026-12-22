@@ -10,4 +10,4 @@ export interface AudioPlayerOwner {
  * queue, recorder audition, views — find the enclosing player through the
  * module context instead of a tag lookup or a `player=` selector.
  */
-export const AUDIO_PLAYER_OWNER = createCapabilityKey<AudioPlayerOwner>('audio.player-owner');
+export const AUDIO_PLAYER_OWNER = /* @__PURE__ */ createCapabilityKey<AudioPlayerOwner>('audio.player-owner');

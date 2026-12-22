@@ -1,6 +1,6 @@
 ---
 title: 'createRealtimeAnalyzer'
-description: 'Sample a borrowed AnalyserNode for level, spectrum or time-domain frames, and derive approximate live transient cues.'
+description: 'Sample analyser frames, find transient cues and track beats in PCM or a microphone stream.'
 sidebar:
   order: 2
 ---
@@ -52,8 +52,10 @@ conditional, and a UI has to handle their absence rather than treat it as an
 error:
 
 - `pitch` and `clarity` need `pitch: true`. They are measured from the first
-  frame with the package's own `pitchy` dependency; a frame without them comes
-  from an analyzer made without the option, not from a silent signal.
+  frame by the [native detector](/audio/api/analyze/#pitch). The analyser's
+  `fftSize` sets the frame length in samples. Set it large enough for at least
+  two cycles of the lowest expected frequency. Stopping or changing the frame
+  length or sample rate clears pitch history.
 - `frequencyData` is present only with `includeSpectrum: true`, since copying
   the byte spectrum every interval is a real cost when nothing draws it.
 - `timeDomainData` is present only with `includeTimeDomain: true`. It is a fresh
@@ -122,6 +124,298 @@ or RMS and an empty FFT frame. Its output is a **polled attack cue**, not a
 beat/BPM estimate, clip-relative timestamp or sample-accurate onset. The
 borrowed analyser's smoothing and the poll interval can blur or miss attacks.
 
+## Streaming tempo
+
+`createTempoTracker(options)` follows tempo and bar accents as PCM arrives.
+Pass each sample once, in order. Polling an analyser can duplicate or skip
+samples. Use consecutive decoder blocks or forward blocks from a capture
+processor to the main thread or a Worker. The tracker runs synchronously on
+the calling thread and owns no timer, audio node, worker or transport.
+
+```ts
+import {createTempoTracker} from '@webmusic/audio/analyze/headless';
+
+export async function* followTempo(sampleRate: number, blocks: AsyncIterable<Float32Array>) {
+  const tracker = createTempoTracker({sampleRate});
+  for await (const block of blocks) {
+    yield tracker.push(block);
+  }
+  yield tracker.flush();
+}
+```
+
+| `TempoTrackerOptions` | Default | Meaning |
+| --- | --- | --- |
+| `sampleRate` | required | Input clock in Hz, 1000–384000. |
+| `minBpm`, `maxBpm` | `40`, `240` | Ordered, inclusive limits within 30–300 BPM. A narrower range can resolve half or double tempo. |
+| `beatsPerBar` | automatic | Compare 2, 3 and 4 beats or constrain detection to an integer from 2 to 12. Bar starts still need recurring accents. |
+| `historySize` | `128` | Maximum number of beat markers per snapshot, an integer from 8 to 4096. |
+
+Read `tracker.snapshot` at any time. `push` and `flush` return the latest
+`TempoTrackerSnapshot`. Its `seconds` is the time immediately after the last
+input sample, measured from the reset offset. The initial status is
+`'listening'`. Lock needs at least four supported attacks. Confirmation also
+needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
+can change as the rhythm becomes clearer. Both input paths weigh low-band
+attacks and compare groups of two, three and four notes. When several
+groupings are plausible the tracker can wait for six supported beats.
+It favours a consistent phase over following every note in an arpeggio.
+Recurring strong and weak attacks can identify a subdivision at startup
+or after the tracker has locked to a faster pulse. Equally accented
+subdivisions remain ambiguous. Tune the search limits when you know the
+tempo range. A sustained pulse outside the range can cause the tracker
+to regroup attacks or lose lock if no supported grouping fits.
+
+While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
+ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
+but excluding 1. `nextBeat` predicts the next pulse in input seconds.
+`grid.beats` contains past markers only. Short gaps can be filled between
+observed attacks. The tracker revises recent markers as tempo changes and
+reports `beatsPerBar` and `grid.downbeats` when bar phase is supported.
+Grid indices roll as history fills. Use marker times to compare snapshots.
+Previously returned grids stay unchanged.
+
+The prediction fits the last nine beat markers at most. Only observed attacks
+contribute timing evidence. The median of pairwise slopes and a trimmed phase
+estimate limit the effect of displaced attacks. Consistent changes in spacing
+allow a short acceleration or deceleration forecast. Uncertain passages use
+the detector's period. Predictions never enter the history as observations.
+
+Confidence decays during missed beats. After three unsupported periods the
+status becomes `'lost'`. While listening or lost, BPM and confidence are zero
+and the grid, bar length, phase and prediction are absent. After a long rest,
+new evidence starts a fresh grid on the same time axis. The live tracker
+does not backfill that silence. For a completed recording,
+[`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of
+a rest to estimate elapsed beats for playback. Playback and scheduling
+remain under the caller's control.
+
+| `TempoTracker` | Input and lifecycle |
+| --- | --- |
+| `push(input)` | Supply mono `Float32Array` or an array of equal-length planar channels. Keep the channel count fixed. Empty blocks leave the clock unchanged. Buffers can be reused immediately. |
+| `flush()` | Finish a partial analysis window without advancing time. Repeated calls return the final snapshot. Further pushes throw until reset. |
+| `reset(startSeconds = 0)` | Clear history, channel layout and pending samples. Use after seeking or dropping samples. The next block starts at the given nonnegative, sample-addressable time. Create a new tracker for a different sample rate. |
+
+Invalid options, offsets, layouts or nonfinite samples throw `RangeError`.
+Invalid channel types throw `TypeError`. Rejected blocks leave the clock and
+analysis state unchanged. Release the tracker by dropping its reference.
+The contract lives in `packages/audio/src/analyze/headless/tempo-tracker.ts`.
+For a complete recording see [offline tempo detection](/audio/api/analyze/#tempo).
+
+## Microphone tempo
+
+`createMicrophoneTempoTracker(options?)` connects a microphone or an existing
+audio `MediaStream` to the same beat tracker. Call `start()` from a user
+gesture in a secure context. Importing the entry or constructing the tracker
+does not request access. Call `stop()` on teardown.
+
+```ts
+import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+
+const microphone = createMicrophoneTempoTracker({
+  onUpdate(frame) {
+    if (frame.status === 'tracking') {
+      console.log(frame.bpm, frame.confidence, frame.nextBeat);
+    }
+  },
+  onError(error) { console.error(error); },
+});
+
+export async function startListening() {
+  try { await microphone.start(); }
+  catch (error) {
+    if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
+  }
+}
+
+export function stopListening() {
+  microphone.stop();
+}
+```
+
+The embedded AudioWorklet measures spectral changes per channel using
+Kernel's FFT and Hann window. It processes up to two channels and sends
+attack measurements, sample counts and calibration results to the main thread.
+Only [calibration probes](#latency-calibration) emit sound. Microphone
+samples stay in the processor and are never monitored. The browser must
+support AudioWorklet and allow loading the processor from a Blob URL.
+
+| `MicrophoneTempoTrackerOptions` | Behaviour |
+| --- | --- |
+| `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
+| `stream` | Optional borrowed `MediaStream` with live audio. Providing one skips the device request. Its tracks remain caller-owned. |
+| `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
+| `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch. Starting the tracker never emits a probe. |
+| `persistCalibration` | Omit to disable storage. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
+| `onCalibration(result, source)` | Receives each accepted calibration. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
+| `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
+| `constraints` | Audio-only `MediaTrackConstraints` for the device request. By default the tracker asks to disable echo cancellation, noise suppression and automatic gain control. |
+| `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
+| `onUpdate(snapshot)` | Receives `MicrophoneTempoTrackerSnapshot` on attacks, about 30 times a second during quiet passages and when suspension, a sink change or calibration withdraws timing. A channel change or a discontinuity in the worklet frame clock restarts analysis at zero. |
+| `onError(error)` | Receives runtime failures after cleanup, including device loss, a closed context, a failed processor or a thrown update callback. |
+
+`MicrophoneTempoTracker.state` moves from `'idle'` through `'starting'` to
+`'running'`. Read `snapshot` while running. Its `seconds`, `grid` and `nextBeat`
+stay relative to the first connected input sample. Use the optional
+`timing` field for [scheduling and playback](#microphone-timing).
+
+Concurrent `start()` calls share one promise. Permission denial, invalid options,
+unavailable input and worklet setup failures reject it and return to idle.
+`stop()` is repeatable. It clears the snapshot, disconnects the tap and releases
+owned resources. It rejects pending startup with `AbortError` and releases
+any device granted later. The browser controls how long its prompt remains
+open. A new start begins with empty history. The contract lives in
+`packages/audio/src/analyze/headless/microphone-tempo.ts`.
+
+### Latency calibration
+
+Offer a separate calibration action while the tracker is running. Explain
+the sound before starting. For acoustic calibration use speakers near the
+microphone in a quiet room and pause other playback. A closed headphone
+path can prevent the probe from reaching the microphone. A digital loop can
+use `calibrationOutput`, a borrowed return stream and `outputLatencySeconds: 0`.
+
+```ts
+import type {MicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+
+export async function calibrateInput(tracker: MicrophoneTempoTracker) {
+  const measurement = await tracker.calibrate();
+  return measurement.roundTripSeconds * 1000;
+}
+```
+
+`calibrate()` waits for 120 ms of stable input, then emits five quiet
+18 ms sweeps over about 3.1 seconds. The processor uses normalized FFT
+correlation to find returns up to 500 ms later. It requires at least three
+returns within 3 ms of the median. The tracker suspends beat reports and
+starts a fresh input timeline afterwards, keeping probe sounds out of the
+BeatGrid. Concurrent calls share one promise. `calibrating` is true while
+the measurement is pending.
+
+The promise resolves to a frozen `MicrophoneLatencyCalibration` and the
+tracker applies it to subsequent reports in the same run.
+
+| Result | Meaning |
+| --- | --- |
+| `roundTripSeconds` | Measured delay of the full path, including sound travel and any routing. |
+| `inputLatencySeconds`, `outputLatencySeconds` | Estimated split of the measured total. A fixed side wins. Otherwise the split uses the reported output delay, then capture metadata. Without either, the entire delay is attributed to input. |
+| `measurements`, `confidence` | Number of consistent returns (3–5) and their combined correlation score divided by five (0–1). |
+| `contextTime` | AudioContext time when the host received the measurement, in seconds. |
+
+The tracker exposes the last successful result as `calibration`. A single
+loop cannot independently identify both one-way delays. If both sides are
+fixed, calibration rejects before emitting sound. Other failures include a
+fixed side longer than the measured path, sample rates below 8 kHz,
+inconsistent returns, changed input during the sweeps and an eight-second
+timeout. A failed repeat keeps the last good result on that route.
+`calibrationSource` reports its origin. Suspension cancels an active probe.
+`stop()` clears the active result and releases device listeners and timers.
+
+### Changing audio devices
+
+While running, `await tracker.switchInput(stream)` borrows a new stream.
+`await tracker.switchInput({deviceId: {exact: id}})` requests an audio input
+that the tracker will release. Prepare the switch from a user gesture. The
+previous input keeps running until the replacement connects. A failed
+request leaves it in place. A newer request or `stop()` cancels a pending
+switch with `AbortError`. Success releases only owned tracks, resets input
+time and starts a fresh BeatGrid. Restarting uses the original options.
+If the context is suspended while the browser is granting access or listing
+devices, setup rejects and releases any newly acquired tracks. Resume the
+context and retry the operation from a user gesture.
+
+Suspension withdraws scheduling deadlines. On resume, microphone tracking
+discards its old pulse if the pause exhausted the three-beat forecast. Before
+lock, the limit is three periods at `minBpm`. Elapsed wall time only tests
+for an interruption. Beat timestamps still come from audio frames. A borrowed
+stream without a device ID or with a dedicated calibration return is treated
+as a digital source that pauses with the context.
+
+The tracker watches `sinkchange`, compares device settings on `devicechange`
+and checks track settings during analysis. A route change cancels pending
+probes, withdraws old timing and drops the previous delay estimate. A changed
+input device ID also clears earlier beat evidence, keeping the input frame
+axis intact. An output-only switch preserves the pulse. A matching
+saved measurement can apply immediately. If `autoRecalibrate` is enabled, the
+tracker measures the new path after 350 ms of settling and replaces that
+estimate on success. An automatic measurement waits for a running context
+and can retry once after a gap in the input. Tell listeners about the sweeps
+before enabling this option. A manual request during the settling interval
+takes its place.
+
+The host selects the output and controls device permissions. Browsers may
+hide hardware changes behind a default device. An ended track stops capture.
+Use a fresh input after device loss and measure again if the acoustic path
+changes without a browser event.
+
+### Saving a calibration
+
+`persistCalibration: true` uses the origin's `localStorage`. An object accepts
+these `CalibrationPersistenceOptions`.
+
+| Option | Behaviour |
+| --- | --- |
+| `storage` | Borrow a synchronous `CalibrationStorage` with string `getItem`, `setItem` and `removeItem` methods. A missing value is `null`. |
+| `maxAgeSeconds` | Positive finite lifetime from the time of measurement. Defaults to 30 days. Loading a result leaves its expiry unchanged. |
+| `key` | Nonempty, stable application key. Required for unidentified devices or custom outputs. Use a different key for each distinct path. |
+| `virtualInput` | Set to `true` with a key and a custom loop output to ignore a regenerated virtual input ID. Keep it off for physical microphones. |
+
+The route includes the input and output identities, sample rates, channel
+count, capture processing and fixed delays. A versioned record holds a
+non-cryptographic route hash, a save time and numeric calibration data.
+It contains no raw device IDs, labels or audio samples. Storage can be
+unavailable, blocked or full. Invalid, expired or mismatched entries are
+ignored and tracking continues. Restoration uses the current context time
+and re-estimates the one-way split from the measured round trip. It emits
+no probe. Call `tracker.clearCalibration()` while running to cancel pending
+probes, reset the active estimate and remove that route's saved entry if
+storage permits.
+
+### Microphone timing
+
+`MicrophoneTempoTrackerOptions` includes these `TempoTimingOptions`. Delays
+are finite, nonnegative seconds. Explicit zero disables the corresponding
+estimate. Invalid values reject `start()` before any permission request.
+
+| Option | Default and purpose |
+| --- | --- |
+| `inputLatencySeconds` | The first audio track's reported capture latency, or zero if unavailable. Supply a measured value to fix this side. |
+| `outputLatencySeconds` | Estimated from the output timestamp, falling back to the sum of available base and output latencies. Use zero for a direct digital path. |
+| `lookaheadSeconds` | Reserve at least 0.02 seconds to schedule a beat after receiving a report. |
+| `playbackClock` | Optional borrowed Kernel `TransportClockReader` or getter returning one or `undefined`. Supply the same `context` used by the player. A getter follows preparation and replacement. |
+
+After the first worklet report, `timing` supplies a frozen `TempoTiming`.
+The worklet dates the first sample using its absolute frame number.
+The tracker subtracts the capture delay once. Message delay consumes
+scheduling lead without moving recorded beats.
+
+| Fields | Meaning |
+| --- | --- |
+| `contextTime`, `capturedAt`, `reportAgeSeconds` | Context time on receipt (at least the rendered block end), compensated block end and elapsed time since rendering, in seconds. |
+| `inputLatencySeconds`, `outputLatencySeconds` | The two estimates or overrides used for this report. Device and external acoustic delays can differ from browser estimates. |
+| `driftPpm`, `bpm` | Signed change in total observed delay in parts per million and compensated scheduling tempo. A growing delay gives positive drift. Tempo is zero without a lock. The outer snapshot's `bpm` stays on the input axis. |
+| `contextGrid` | Rolling BeatGrid in compensated context seconds while tracking. Early markers can precede context zero. |
+| `nextBeatTime`, `scheduleTime` | Predicted audible beat in context seconds and the earlier render deadline after subtracting output latency. The tracker skips deadlines within the requested lead. Both fields are absent when no safe beat remains within three predictions or the context is suspended. |
+| `playbackGrid`, `nextBeatPosition` | The clock's unwrapped source positions at output-compensated marker times and at `scheduleTime`. Nominal grid BPM divides compensated BPM by the playback rate. The markers preserve downbeats and follow irregular intervals and loops. |
+
+Automatic sides track changes relative to the calibrated delay. The tracker
+samples device estimates at most twice a second and fits a slope after
+eight seconds of evidence, keeping at most 49 observations per side.
+It rejects unsupported trends and rates beyond 1,000 ppm per side. Repeated
+timestamps hold the last usable delay. Buffer changes can establish a new
+baseline. New estimates affect future deadlines and preserve the dates of
+retained markers. Constant or missing device reports can yield zero drift
+even when hardware clocks differ. Playback also follows phase errors from
+successive beats.
+
+Playback fields require a safe prediction and a running clock past its start.
+Only beats since the current clock anchor can appear in `playbackGrid`.
+After a seek or rate change, the next position can be available before
+the first new marker. Suspension withdraws timing until another report.
+Use a fresh snapshot after transport changes. Reading a clock leaves the
+player untouched. To adjust playback, opt into
+[live beat following](/audio/headless/play/audio-clip-player/#following-live-beats).
+
 ## Time, ownership and contract source
 
 This analyzer observes live signal windows. Its interval timestamp is observation
@@ -148,7 +442,8 @@ fields into public API.
 | Member | Kind | Default | Description |
 | --- | --- | --- | --- |
 | `intervalMs` | option | `50` | Floored and lower-bounded at 1 ms for normal finite input. |
-| `pitch` | option | `false` | Attach `pitch` and `clarity` to every frame, measured with the package's pitchy dependency. |
+| `pitch` | option | `false` | Attach native `pitch` and `clarity` to every frame. |
+| `pitchOptions` | option | detector defaults | [PitchDetectionOptions](/audio/api/analyze/#pitch) with optional frequency bounds in Hz and `clarityThreshold` (default 0.6). With pitch enabled, invalid settings throw `RangeError` on start. |
 | `includeSpectrum` | option | `false` | Copy the raw byte frequency array into each frame. |
 | `includeTimeDomain` | option | `false` | Copy the float time-domain sample window into each frame. |
 | `fftSize` | option | unchanged | When supplied, assigns the borrowed analyser. No owned-analyser creation path exists. |
@@ -169,8 +464,8 @@ fields into public API.
 | `rms` | number | RMS of float time-domain samples; no explicit output clamp. |
 | `peak` | number | Maximum absolute float sample; no explicit output clamp. |
 | `centroid` | number | Byte-spectrum-weighted centroid in Hz; 0 for no spectral energy. |
-| `pitch` | optional number | Fundamental Hz, with `pitch: true`. |
-| `clarity` | optional number | Pitch detector confidence paired with pitch. |
+| `pitch` | optional number | Fundamental in Hz, zero for silence or a rejected estimate. |
+| `clarity` | optional number | Periodicity from 0 to 1, retained even when the frequency is rejected. |
 | `frequencyData` | optional Uint8Array | Owned copy of the byte spectrum when includeSpectrum is true. |
 | `timeDomainData` | optional Float32Array | Owned copy of the float sample window when includeTimeDomain is true. |
 

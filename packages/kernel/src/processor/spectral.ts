@@ -16,12 +16,10 @@ export interface FFT {
 /** Create an FFT of `size` (a power of two from 2 to 65536). */
 export function createFFT(size: number): FFT {
   if (!Number.isInteger(size) || size < 2 || size > 65536 || (size & (size - 1)) !== 0) throw new RangeError('FFT size must be a power of two from 2 to 65536.');
-  const levels = Math.log2(size);
   const reverse = new Uint32Array(size);
-  for (let index = 0; index < size; index++) {
-    let reversed = 0;
-    for (let bit = 0; bit < levels; bit++) reversed |= ((index >> bit) & 1) << (levels - 1 - bit);
-    reverse[index] = reversed;
+  for (let index = 1; index < size; index++) {
+    // Reuse the reversed prefix, then prepend the low bit.
+    reverse[index] = (reverse[index >> 1]! >> 1) | ((index & 1) ? size >> 1 : 0);
   }
   const cos = new Float32Array(size / 2), sin = new Float32Array(size / 2);
   for (let index = 0; index < size / 2; index++) { cos[index] = Math.cos((2 * Math.PI * index) / size); sin[index] = Math.sin((2 * Math.PI * index) / size); }
@@ -69,7 +67,7 @@ export function hannWindow(size: number): Float32Array {
 export interface SpectralFrameOptions {
   /** FFT size, a power of two. */
   readonly size: number;
-  /** Samples between frames: size/2 or size/4 (the default). */
+  /** Samples between frames. Defaults to a quarter window, at least one sample. */
   readonly hop?: number;
 }
 
@@ -91,15 +89,22 @@ export interface SpectralFrame {
 /** A spectral frame of `size` samples (a power of two) and `hop` (a quarter of the size by default, or half). Throws a `RangeError` for a hop that does not divide the size or exceeds half of it. */
 export function createSpectralFrame(options: SpectralFrameOptions): SpectralFrame {
   const {size} = options;
-  const hop = options.hop ?? size / 4;
+  const hop = options.hop ?? Math.max(1, size / 4);
   if (!Number.isInteger(hop) || hop < 1 || size % hop !== 0 || hop > size / 2) throw new RangeError('Hop must divide the size and be at most half of it.');
   const fft = createFFT(size);
   const window = hannWindow(size);
-  // Windowed analysis and synthesis sum to this constant for a Hann window.
-  const gain = hop / (size * 0.375);
+  // At 50% overlap the squared Hann windows do not sum to a constant.
+  // Normalize the synthesis window at each offset within a hop.
+  const synthesis = new Float32Array(size);
+  for (let offset = 0; offset < hop; offset++) {
+    let energy = 0;
+    for (let i = offset; i < size; i += hop) energy += window[i]! ** 2;
+    for (let i = offset; i < size; i += hop) synthesis[i] = window[i]! / energy;
+  }
   // `input` holds the last `size` samples; `accum` sums the windowed frames;
   // `pending` is the completed hop the output plays until the next frame.
   const input = new Float32Array(size), accum = new Float32Array(size), pending = new Float32Array(hop);
+  const completed = accum.subarray(0, hop);
   const real = new Float32Array(size), imag = new Float32Array(size);
   let filled = size - hop, read = 0;
   const frame = (onFrame: (real: Float32Array, imag: Float32Array) => void) => {
@@ -107,8 +112,8 @@ export function createSpectralFrame(options: SpectralFrameOptions): SpectralFram
     fft.forward(real, imag);
     onFrame(real, imag);
     fft.inverse(real, imag);
-    for (let index = 0; index < size; index++) accum[index]! += real[index]! * window[index]! * gain;
-    pending.set(accum.subarray(0, hop));
+    for (let index = 0; index < size; index++) accum[index]! += real[index]! * synthesis[index]!;
+    pending.set(completed);
     accum.copyWithin(0, hop);
     accum.fill(0, size - hop);
     input.copyWithin(0, hop);

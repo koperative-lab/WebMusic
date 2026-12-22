@@ -92,7 +92,7 @@ describe('extractFeatures', () => {
     const rms = result.features.rms as Float32Array;
     expect(rms).toBeInstanceOf(Float32Array);
     expect(rms.length).toBe(result.times.length);
-    // A unit sine through Meyda's default window has per-frame RMS ~0.4–0.5
+    // A unit sine through a symmetric Hann window has per-frame RMS ~0.4–0.5
     // (windowing attenuates the edges); assert it is clearly non-trivial.
     const mid = rms[Math.floor(rms.length / 2)];
     expect(mid).toBeGreaterThan(0.3);

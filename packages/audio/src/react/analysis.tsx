@@ -63,7 +63,9 @@ export function useAudioAnalysis(options: UseAudioAnalysisOptions = {}, clip?: A
   return state;
 }
 
-export interface AudioAnalysisSummaryProps extends UseAudioAnalysisOptions {
+export interface AudioAnalysisSummaryProps extends Omit<UseAudioAnalysisOptions, 'key'> {
+  /** React reserves `key` for element identity. */
+  keyOptions?: UseAudioAnalysisOptions['key'];
   /** The clip to summarise; defaults to the AudioProvider's. */
   clip?: AudioClip;
   className?: string;
@@ -75,10 +77,10 @@ const SUMMARY_TASKS: readonly AudioAnalysisTask[] = ['loudness', 'tempo', 'key']
  * The handful of facts a reader wants before any single analysis — length,
  * tempo, key, loudness and peak — as `ScoreAnalysisSummary` reads a score's.
  */
-export function AudioAnalysisSummary({clip, className, tasks = SUMMARY_TASKS, ...options}: AudioAnalysisSummaryProps): ReactElement {
+export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMARY_TASKS, ...options}: AudioAnalysisSummaryProps): ReactElement {
   const provided = useOptionalAudioClip();
   const summarised = clip ?? provided;
-  const {result, pending, error} = useAudioAnalysis({...options, tasks}, summarised ?? null);
+  const {result, pending, error} = useAudioAnalysis({...options, key: keyOptions, tasks}, summarised ?? null);
   if (!summarised) throw new Error('AudioAnalysisSummary needs a clip: pass one or render it inside AudioProvider');
   const waiting = pending && !result ? '…' : error && !result ? '—' : undefined;
   const rows: Array<[string, string]> = [
@@ -86,7 +88,7 @@ export function AudioAnalysisSummary({clip, className, tasks = SUMMARY_TASKS, ..
     ['Tempo', waiting ?? (result?.tempo ? `${Math.round(result.tempo.bpm)} BPM` : '—')],
     ['Key', waiting ?? (result?.key ? `${result.key.tonic} ${result.key.mode}` : '—')],
     ['Loudness', waiting ?? (result ? `${result.loudness.integratedLufs.toFixed(1)} LUFS` : '—')],
-    ['Peak', waiting ?? (result ? `${result.loudness.truePeakDb.toFixed(1)} dBFS` : '—')],
+    ['Peak', waiting ?? (result ? `${result.loudness.truePeakDb.toFixed(1)} dBTP` : '—')],
   ];
   return (
     <dl className={className} style={{...componentSurfaceStyle('analysis'), margin: 0}} aria-busy={pending || undefined}>

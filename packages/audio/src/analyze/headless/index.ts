@@ -9,6 +9,8 @@
 //   AudioMeterController, AudioMeterDisplay — <audio-meter>'s analyser tap and
 //                            its per-type reductions (DEC-167); the painters
 //                            are at `@webmusic/audio/analyze/render`.
+//   createTempoTracker — sample-clock tempo and beat tracking over consecutive PCM blocks.
+//   createMicrophoneTempoTracker — explicit microphone or MediaStream input via AudioWorklet.
 //
 // No DOM — pair with your own UI, or the styled Components at
 // `@webmusic/audio/analyze/element`. The one-shot analyzers live at the
@@ -28,6 +30,24 @@ export {
   type AudioAnalysisSession,
   type AudioAnalysisSessionOptions,
 } from './session';
+
+export {
+  createTempoTracker,
+  type TempoTracker,
+  type TempoTrackerOptions,
+  type TempoTrackerSnapshot,
+} from './tempo-tracker';
+
+export {
+  createMicrophoneTempoTracker,
+  type CalibrationSource,
+  type MicrophoneTempoTracker,
+  type MicrophoneTempoTrackerOptions,
+  type MicrophoneTempoTrackerSnapshot,
+} from './microphone-tempo';
+export type {TempoTiming, TempoTimingOptions} from './tempo-timing';
+export type {MicrophoneLatencyCalibration} from './tempo-latency';
+export type {CalibrationPersistenceOptions, CalibrationStorage} from './calibration-store';
 
 export {
   createTransientDetector,

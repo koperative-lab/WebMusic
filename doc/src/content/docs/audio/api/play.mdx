@@ -1,9 +1,9 @@
 ---
 title: '@webmusic/audio/play'
-description: Audio playback — the dual-engine AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain and offline render.
+description: Audio playback — time stretching, pitch shifting, AudioClipPlayer, the AudioPlaylist queue, the AudioMixer, the AudioRecorder, a composable Effect chain and offline render.
 ---
 
-`@webmusic/audio/play` is the **playback** capability for Audio. Its root renders clips and edited sequences offline and formats transport time; `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
+`@webmusic/audio/play` is the **playback** capability for Audio. Its root stretches and transposes decoded audio, renders clips and edited sequences offline and formats transport time. `/headless` owns the player, mixer, recorder, and effect engines; `/element` supplies the styled controls. Loading, decoding and writing WAV are [`@webmusic/audio/io`](/audio/api/io/)'s (DEC-172).
 
 This page covers the **programmatic API**. For the drop-in custom elements (`<audio-player>` and friends) with live demos, see **[Component › Play](/audio/element/#play)**, and the **[Audio setup](/audio/)** guide for a first end-to-end example. The custom elements live on the `@webmusic/audio/play/element` subpath so this main entry tree-shakes free of DOM code.
 
@@ -11,12 +11,12 @@ This page covers the **programmatic API**. For the drop-in custom elements (`<au
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. The player, mixer, recorder, effects and render work with **no extra dependencies**; the time-stretch peers are **optional** — dynamically imported only when used (see [Optional peer dependencies](#optional-peer-dependencies)). The decoder peers are I/O's.
+The player, mixer, recorder, effects and offline renderers use Audio and Kernel. Time stretching and pitch shifting need no external DSP engine. See [I/O](/audio/api/io/#optional-decoder-peers) for optional decoders.
 
 ## The transports and the recorder
 
-`AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, the two
-engines and the effect builders live on `@webmusic/audio/play/headless` and
+`AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, the exported
+buffer and media engines and the effect builders live on `@webmusic/audio/play/headless` and
 are documented one page each under
 [Headless › Play](/audio/headless/#play). This page documents the stateless
 half, including offline export. [Sample voices](/audio/headless/play/engines/#sample-voices)
@@ -92,6 +92,176 @@ const wetBytes = clipToWav(wet);
 | --- | --- |
 | `renderClipWithEffect(clip, effect, opts?)` | Offline-render through an effect → new clip (browser; `tailSeconds` for tails). |
 
+## Offline time stretching
+
+`timeStretch(channels, sampleRate, options)` renders decoded, equal-length
+`Float32Array` channels at the original sample rate in Hz. It returns new
+arrays and leaves the input untouched. The transform is synchronous. Run long
+renders in a worker. For continuous rate changes, BeatGrid sync and an
+output-compensated cursor, use the player's
+[live stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching).
+
+```ts
+import {createAudioClip, type AudioClip} from '@webmusic/audio';
+import {timeStretch} from '@webmusic/audio/play';
+
+export function slowDown(clip: AudioClip) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before stretching it.');
+  const channelData = timeStretch(channels, clip.sampleRate, {
+    algorithm: 'hybrid',
+    rate: 0.75,
+    phaseLocking: true,
+  });
+  return createAudioClip({sampleRate: clip.sampleRate, channelData});
+}
+```
+
+- `rate` counts source frames per output frame. At `1.5` a six-second clip
+  plays in four seconds. At `1` every sample is copied exactly.
+- For changes within a render, pass an array of `{frame, rate}` points.
+  Start at frame zero and use strictly increasing integer **input** frames
+  inside the clip. Each rate holds until the next point. The output frame
+  count is the sum of segment lengths divided by their respective rates,
+  rounded once at the end. Empty channels yield empty channels.
+- `algorithm` defaults to `'wsola'`. It aligns similar waveforms with one
+  shared offset for all channels. `'ola'` crossfades grains without alignment.
+  Both use a 40 ms window and a 20 ms hop at normal sample rates, shortened
+  for small clips. Unaligned OLA overlaps can introduce strong sidebands
+  on sustained notes. Try WSOLA or hybrid for more stable perceived pitch.
+- Choose `'phase-vocoder'` for sustained notes and chords. Each output
+  window centre maps back to an input frame through the rate map. The
+  phase advance uses the actual distance between successive input frames,
+  including across rate changes. All channels share each frequency bin's
+  rotation to preserve their relative phase.
+- Choose `'hybrid'` for drum hits or piano attacks over sustained notes.
+  Short Hann windows measure positive spectral changes separately in
+  each channel. A rise in level or slope locates the attack in the
+  original samples. Related channels share an anchor. When the preceding
+  waveform repeats, the WSOLA matcher estimates the sound underneath the
+  hit. The phase vocoder stretches the remaining signal. Each isolated
+  attack plays once at its original speed, starting at the nearest output
+  frame on the rate map.
+- Hybrid mode uses a 20 ms grain (8–4096 frames) with a 2 ms lead and
+  an 8 ms release at common sample rates. A nearby hit can shorten the
+  release. Attacks less than one grain apart can merge, and soft attacks
+  can escape detection. With no detected attacks the result matches
+  `'phase-vocoder'`. These internal estimates do not create a beat grid.
+- `phaseLocking` defaults to `true` for `'phase-vocoder'` and `'hybrid'`.
+  Bins around each spectral peak receive its rotation, keeping their phase
+  differences. Set it to `false` to advance each bin independently.
+  This option has no effect on OLA or WSOLA. A non-boolean value raises
+  a `TypeError`.
+- The phase vocoder rounds the shorter of 160 ms and the clip length to
+  the nearest power of two in frames, bounded to 32–16384. The output hop
+  is one eighth of that window. The longer window helps separate low chord
+  tones but can spread sharp attacks. Window overlap is normalized at
+  both edges. A ramp of up to 4 ms limits each channel against its own
+  boundary sample so a sustained part in another channel can continue.
+  Timing within a window is approximate for all four algorithms.
+- Use finite positive rates and sample rates. Invalid rates, maps and algorithm
+  names raise a `RangeError`. Missing, unequal or invalid channels raise a
+  `TypeError`. Both input and output are checked before output allocation
+  against `maxChannels` (32), `maxDecodedFrames` (30,000,000 per channel)
+  and `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises
+  a `RangeError`.
+
+### Output headroom
+
+Both `timeStretch` and `pitchShift` return floating-point samples. Overlapping
+grains or resampling can raise peaks above full scale even when the source
+stays below it. Measure the **rendered** channels with
+[`measureLoudness`](/audio/api/analyze/#loudness) before monitoring or
+exporting integer PCM. If the estimated `truePeakDb` exceeds your target
+in dBTP, reduce all channels by the same gain to preserve their balance.
+Integer WAV export clamps samples outside ±1. A 32-bit float WAV retains
+those values for further processing.
+
+## Offline pitch shifting
+
+`pitchShift(channels, sampleRate, options)` returns new planar
+`Float32Array` channels with exactly the input frame count. Play the result
+at the original sample rate in Hz to keep the original duration. The input
+is unchanged. The function runs synchronously without an audio context.
+
+```ts
+import type {AudioClip} from '@webmusic/audio';
+import {pitchShift} from '@webmusic/audio/play';
+
+export function transpose(clip: AudioClip, semitones: number) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before shifting its pitch.');
+  return pitchShift(channels, clip.sampleRate, {semitones});
+}
+```
+
+- `PitchShiftOptions.semitones` is required. Positive values raise pitch,
+  negative values lower it and zero keeps the original pitch. Zero pitch
+  and formant offsets give an exact copy. Fractional values are supported.
+  Values outside −24 to +24 or nonfinite values throw a
+  `RangeError`. A single frame is copied at any valid setting.
+- The hybrid renderer stretches the audio by `2 ** (semitones / 12)`
+  before a windowed sinc filter resamples it to the original length.
+  The channels share the same timing and filter phases. `phaseLocking`
+  defaults to `true`. Formants follow the pitch by default.
+- The [time stretch input checks and limits](#offline-time-stretching)
+  apply to the source and intermediate render separately. Budget up to
+  four times the source frame count for the intermediate at +24, in
+  addition to the original and result. Run long renders in a worker.
+  For changes during playback, use
+  [`setPitchSemitones`](/audio/headless/play/audio-clip-player/#live-time-stretching).
+
+### Formant preservation and adjustment
+
+Formants are resonances that help distinguish vowel sounds. Set
+`preservesFormants: true` to keep their frequencies close to those in the
+recording while changing pitch. Use `formantSemitones` to move the envelope
+independently. You can change just the timbre with `semitones: 0`.
+
+```ts
+import type {AudioClip} from '@webmusic/audio';
+import {pitchShift} from '@webmusic/audio/play';
+
+export function transposeVoice(clip: AudioClip, semitones: number, formantSemitones = 0) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before adjusting its formants.');
+  return pitchShift(channels, clip.sampleRate, {
+    semitones, preservesFormants: true, formantSemitones,
+  });
+}
+```
+
+| `preservesFormants` | `semitones` | `formantSemitones` | Target envelope relative to the recording |
+| --- | --- | --- | --- |
+| `false` (default) | +5 | 0 (default) | +5 semitones |
+| `true` | +5 | 0 | Original |
+| `true` | +5 | −2 | −2 semitones |
+| `false` | +5 | −2 | +3 semitones |
+
+A non-boolean preservation flag throws a `TypeError`. The offset accepts
+finite fractional semitones from −12 to +12 and otherwise throws a
+`RangeError`. Positive offsets raise the resonances. Neither option changes
+duration or the spacing of the pitched harmonics.
+
+The processor estimates a shared envelope from peaks in Hann-windowed
+channel spectra. Each pair of channels uses one complex Kernel FFT.
+Combining spectral power preserves voices with opposite polarity.
+Kernel FFTs smooth the log gain in the cepstrum and
+construct a minimum-phase filter. The filter changes gradually and uses
+linked gain reduction across channels to control peaks. When the requested
+envelope already follows the shifted audio exactly, the filter is bypassed.
+
+Offline pitch shifting reuses the hybrid renderer's attack markers. Around
+each detected onset, the affected channels briefly bypass the formant filter
+to keep a sharp attack from exciting a ringing tail. This includes the
+resampling taps just before the onset. Other channels keep their correction.
+The combined output shares one peak limit across channels.
+
+Results are approximate. Start with an isolated voice and moderate shifts.
+Sparse harmonics, noisy consonants and large shifts can change the perceived
+vowel. A filter can only reshape the frequencies present in the audio.
+Mixed voices and instruments share one correction.
+
 ## Render an edited sequence
 
 `renderAudioSequence` and `exportAudioSequenceWav` turn an editable document's
@@ -119,14 +289,6 @@ const wav = await exportAudioSequenceWav(content, assets, {bitDepth: 24});
 
 Rendering retains source assets until completion/failure, performs bounded reads, yields between chunks and releases its lease on cancellation. Invalid ranges/options and excessive allocation fail before sample reads. Export rejects unsupported RIFF dimensions instead of overflowing header fields: a non-integer sample rate or format fields beyond their RIFF widths fail with `incompatible-audio-format`, and data beyond the 4 GiB RIFF size fails with `resource-limit`. No browser download is implicit. Saving an exported revision is an application choice: call `markSaved()` only if that content is still current.
 
-## Optional peer dependencies
-
-Time-stretch loads an **optional peer** via dynamic `import` only when first used — none are installed by default, and the build/typecheck pass without them. The decoder peers are [I/O's](/audio/api/io/#optional-decoder-peers).
-
-| Capability | Peer(s) | When |
-| --- | --- | --- |
-| Time-stretch | `signalsmith-stretch`, `@soundtouchjs/audio-worklet`, `mediabunny` | high-quality rate/pitch (where wired) |
-
 ## API Reference — `@webmusic/audio/play`
 
 The table below lists exports of this exact entry. Stateful constructors and
@@ -137,22 +299,27 @@ decoding, WAV and the decode worker are [`@webmusic/audio/io`](/audio/api/io/)'s
 
 | API | Kind | Use it for |
 | --- | --- | --- |
+| `timeStretch` | Offline DSP | Render a new set of PCM channels at a constant or varying speed. |
+| `TimeStretchOptions`, `TimeStretchAlgorithm`, `TimeStretchPoint` | Types | Rate map, algorithm, phase locking and allocation limits. |
+| `pitchShift` | Offline DSP | [Transpose PCM at its original length](#offline-pitch-shifting). |
+| `PitchShiftOptions` | Type | Pitch, formant preservation and offset, phase locking and allocation limits. |
 | `renderClipWithEffect` | Export | Offline-render a clip through an effect. |
 | `renderAudioSequence`, `exportAudioSequenceWav` | Export | [Edited sequence → caller-owned PCM / WAV bytes](#render-an-edited-sequence). |
 | `renderAudioDocument`, `AudioDocumentHolder` | Export | [An edited document's current sound → a new clip](#shared-buffers-and-buffer-modules). |
 | `formatTime`, `parseLoopAttr` | Stateless helpers | Transport-time formatting and `loop` attribute parsing, as Score's `formatTime` writes time; the API's alone, not repeated by the element entry (DEC-173). |
 | `PlayerLike`, `PlaybackEngine`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | Types | Structural player, engine and injected media-host contracts; see [Headless Play](/audio/headless/#play). |
 | `AudioPlayerOptions`, `AudioPlayerEvents`, `AudioPlayerSourceDetail`, `AudioPlayerTransport` | Types | Stable player controls/source observation; sequence chunk budget/read size and explicit borrowed transport capabilities. Core owns the document/binding/result/source snapshot types. |
-| `AudioClipPlayerOptions`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind` | Types | Player option / event / engine and [scratch-session](/audio/headless/play/audio-clip-player/#scratch-sessions) shapes. |
-| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit` | Types | Mixer option / event / member shapes. |
+| `AudioClipPlayerOptions`, `BeatSyncTarget`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind` | Types | Player option / event / engine and [scratch-session](/audio/headless/play/audio-clip-player/#scratch-sessions) shapes. |
+| `PlaybackTimingCapabilities`, `PlaybackSchedulingMode` | Types | [Timing and scheduling modes](/audio/headless/play/audio-clip-player/#shared-session-scheduling) for each playback engine. |
+| `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | Types | Mixer options, events and snapshots of a mix or a member. |
 | `AudioRecorderOptions`, `AudioRecorderEvents` | Types | Recorder option / event shapes. |
 | `BufferEngineOptions`, `MediaEngineOptions` | Types | Buffer and media engine options. |
 | `AdditiveVoiceOptions`, `StringVoiceOptions` | Types | Configure [harmonics or string modes](/audio/headless/play/engines/#sample-voices) on the Headless entry. |
 | `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | Types | Effect contract and built-in option shapes. |
 | `AudioSequenceRenderOptions`, `AudioSequenceWavOptions`, `RenderedAudioSequence` | Types | [Sequence render/export options and result](#render-an-edited-sequence). |
 
-The playlist's runtime values and types, the meter controller, both engines,
-and effect builders are documented under [Headless Play](/audio/headless/#play).
+See [Headless Play](/audio/headless/#play) for playlists, engines and effect builders,
+and [Headless Analyze](/audio/headless/#analyze) for the meter controller.
 
 ## Browser transport drivers
 

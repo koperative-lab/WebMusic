@@ -40,7 +40,7 @@ are complete. Those require source review. Browser renderers belong to
 ## Play
 
 `@webmusic/audio/play/headless` is everything that makes or captures sound
-without drawing any of it: the transports, the two engines beneath them, the
+without drawing any of it: the transports, the buffer, media and stretch engines, the
 recorder, sample voices and effect builders.
 
 No DOM, no styles. Import from `@webmusic/audio/play/headless`; the elements
@@ -68,13 +68,15 @@ that produce a clip in the first place are on
 | Exported types | Explanation owner |
 | --- | --- |
 | `AudioPlayerOptions`, `AudioPlayerFromUrlOptions`, `AudioPlayerPreparation`, `AudioPlayerTransport`, `AudioPlayerEvents`, `AudioPlayerSourceDetail` | [AudioPlayer](/audio/headless/play/audio-player/) |
-| `AudioClipPlayerOptions`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind`, `PlayerLike` | [AudioClipPlayer](/audio/headless/play/audio-clip-player/) |
+| `AudioClipPlayerOptions`, `BeatSyncTarget`, `AudioClipPlayerEvents`, `AudioScratchSession`, `PlayerTimeUpdate`, `PlayerEngineKind`, `PlayerLike`, `PlaybackTimingCapabilities`, `PlaybackSchedulingMode` | [AudioClipPlayer](/audio/headless/play/audio-clip-player/) |
 | `AudioPlaylistOptions`, `AudioPlaylistEvents`, `AudioPlaylistEntry`, `AudioPlaylistEntryStatus` | [AudioPlaylist](/audio/headless/play/audio-playlist/) |
 | `AudioMixerOptions`, `AudioMixerEvents`, `MixerMemberInit`, `AudioMixerSnapshot`, `AudioMixerMemberSnapshot` | [AudioMixer](/audio/headless/play/audio-mixer/) |
 | `AudioRecorderOptions`, `AudioRecorderEvents` | [AudioRecorder](/audio/headless/play/audio-recorder/) |
 | `PlaybackEngine`, `BufferEngineOptions`, `MediaEngineOptions`, `MediaPlaybackAdapter`, `MediaPlaybackAdapterFactory` | [Engines and metering](/audio/headless/play/engines/) |
 | `AdditiveVoiceOptions`, `StringVoiceOptions` | [Sample voices](/audio/headless/play/engines/#sample-voices) |
-| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | [Effect](/audio/headless/play/effects/) |
+| `Effect`, `EffectNodes`, `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions`, `ReverbOptions`, `LimiterOptions`, `TremoloOptions`, `ChorusOptions`, `DistortionOptions`, `BitcrusherOptions` | [Effect](/audio/headless/play/effects/) |
+| `BufferModuleOptions`, `BufferUserOptions` | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+| `BufferRegionPlay` | [Buffer regions](/audio/api/play/#buffer-regions) |
 
 The source barrel is `packages/audio/src/play/headless/index.ts`. Stateful
 transports own commands and lifetimes; lazy effect recipes and PCM helpers do not
@@ -102,8 +104,8 @@ contracts; there is no fixed browser context-count promise.
 `@webmusic/audio/analyze/headless` is the **stateful** half of audio analysis.
 The capability root measures a clip once and returns the numbers; these
 objects keep something between calls — a cache of frames that survives an
-edit, a poll loop over a live signal, state across successive attack
-observations, or the ballistics and holds of `<audio-meter>`'s displays.
+edit, a poll loop over a live signal, the history of incoming beats, successive
+attack observations or the ballistics and holds of `<audio-meter>`'s displays.
 
 No DOM, no styles, no drawing: analysis produces facts, and
 [audio/view](#view) projects signals. Import from
@@ -113,6 +115,8 @@ No DOM, no styles, no drawing: analysis produces facts, and
 | --- | --- | --- |
 | `createAudioAnalysisSession` | session | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `createRealtimeAnalyzer` | analyzer | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `createMicrophoneTempoTracker` | tracker | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
+| `createTempoTracker` | tracker | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `createTransientDetector` | detector | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 | `acquireAudioAnalysis` · `acquireAudioTimeline` · `createAudioFrameReader` | shared analyses · live windows | [Shared audio readings](/audio/api/analyze/#shared-audio-readings) |
 | `AnalysisJob` · `createAnalysisPlugins` | job | [An analysis as a job](/audio/api/analyze/#an-analysis-as-a-job) |
@@ -130,6 +134,12 @@ and the rest — is stateless, so it is the
 | --- | --- |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | [createAudioAnalysisSession](/audio/headless/analyze/audio-analysis-session/) |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | [createRealtimeAnalyzer](/audio/headless/analyze/realtime-analyzer/) |
+| `AnalysisJobOptions` | [An analysis as a job](/audio/api/analyze/#an-analysis-as-a-job) |
+| `AnalysisWorkerClient`, `AnalysisWorkerFactory`, `AnalysisWorkerLike`, `AnalyzeCallOptions` | [Analysis in a Worker](/audio/api/analyze/#analysis-in-a-worker) |
+| `AudioAnalysisLease`, `AudioFrameOptions`, `AudioFrameReader`, `AudioTimeline`, `AudioTimelineData`, `AudioTimelineOptions` | [Shared audio readings](/audio/api/analyze/#shared-audio-readings) |
+| `CalibrationSource`, `CalibrationStorage`, `CalibrationPersistenceOptions` | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
+| `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`, `MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`, `TempoTimingOptions` | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
+| `TempoTracker`, `TempoTrackerOptions`, `TempoTrackerSnapshot` | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `TransientDetector`, `TransientDetectorOptions`, `TransientInput`, `TransientObservation` | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
 | `AudioMeterControllerOptions`, `AudioMeterConfiguration`, `AudioMeterLevelFrame`, `AudioMeterStereoFrame`, `AudioMeterFrequencyInfo`, `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions` | [Metering](/audio/headless/analyze/audio-meter/) |
 | `AudioMeterDisplayOptions`, `AudioMeterDisplaySource`, `AudioMeterDisplaySnapshot`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterLoudnessMode`, `AudioMeterTrigger`, `AudioMeterBandResolution`, `AudioMeterVuSnapshot`, `AudioMeterPpmSnapshot`, `AudioMeterPpmChannel`, `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`, `AudioMeterLoudnessSnapshot`, `AudioMeterHistorySnapshot`, `AudioMeterRtaSnapshot`, `AudioMeterStereometerSnapshot`, `AudioMeterTunerSnapshot` | [Metering](/audio/headless/analyze/audio-meter/) |
@@ -144,6 +154,8 @@ meter controller does, and its display reduction is cleared with `clear()`.
 The meter's controller, display and helpers moved here from View with
 `<audio-meter>` (DEC-167); `@webmusic/audio/view/headless` still exports the
 same values.
+The PCM tempo tracker accepts consecutive blocks. The
+microphone tracker owns its AudioWorklet tap until `stop()` or input failure.
 
 The session analyses a **decoded clip** you already hold, and re-analyses it
 with task-dependent reuse after an edit. The realtime analyzer never sees a clip: it borrows an

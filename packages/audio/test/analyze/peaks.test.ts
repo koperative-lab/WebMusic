@@ -1,9 +1,41 @@
 import {peakCount, readPeak} from '../../src/core';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {computePeaks} from '../../src/analyze/core/peaks';
 import {sine, silence} from './signals';
 
 describe('computePeaks', () => {
+  it('rejects invalid peak sizes before allocating a pyramid', () => {
+    // Bound the regression itself: the old NaN stop condition kept allocating
+    // one-peak levels forever, even for a single input sample.
+    const samples = [Float32Array.of(1)];
+    let allocations = 0;
+    vi.stubGlobal('Int8Array', new Proxy(Int8Array, {
+      construct(target, args) {
+        if (++allocations > 4) throw new Error('Peak pyramid failed to terminate');
+        return Reflect.construct(target, args);
+      },
+    }));
+    try {
+      for (const value of [NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+        expect(() => computePeaks(samples, 48000, {minPeaksPerLevel: value})).toThrow(RangeError);
+        expect(() => computePeaks(samples, 48000, {baseSamplesPerPeak: value})).toThrow(RangeError);
+      }
+      expect(allocations).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps integer rounding and stops at the requested peak count or one peak', () => {
+    const channels = [Float32Array.of(1, 0, -1, .25, 0, -.5, 1, -1, .75)];
+    const shape = (baseSamplesPerPeak: number, minPeaksPerLevel: number) =>
+      computePeaks(channels, 48000, {baseSamplesPerPeak, minPeaksPerLevel})
+        .levels.map(level => peakCount(level, 1));
+    expect(shape(2.5, 3.7)).toEqual([5, 3]);
+    expect(shape(0, -1)).toEqual([9, 5, 3, 2, 1]);
+    expect(shape(Number.MAX_SAFE_INTEGER, 1)).toEqual([1]);
+  });
+
   it('produces a pyramid with the expected shape', () => {
     const sr = 44100;
     const channel = sine(440, 1, sr); // 44100 samples

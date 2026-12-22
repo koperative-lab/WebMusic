@@ -17,9 +17,8 @@
 //                   the strip that moves the same setting `volume` does.
 //   loop            `loop` (whole clip) or `loop="a,b"` (A–B seconds). Applied
 //                   live, so changing it keeps the playhead.
-//   preserves-pitch live on the media engine; a documented no-op on the buffer
-//                   engine, whose playbackRate transposes by construction —
-//                   this package ships no time-stretcher.
+//   preserves-pitch live on the media and stretch engines. Buffer playback
+//                   transposes when its playbackRate changes.
 //   pan             -1..1, applied live. `volume`, `rate`, `pan` and `loop`
 //                   are properties too; an assigned property wins over its
 //                   attribute from then on, as on <score-player>.
@@ -263,9 +262,13 @@ export class AudioPlayerElement extends WebMusicElement {
     }
     if (name === 'format' || name === 'engine') {
       if (this.hasEditorSource()) { this.bindEditor(); return; }
-      // Both decide how bytes become a clip, so they can only land via a reload.
+      // A URL may need decoding when switching away from streaming. A
+      // supplied clip can supersede it while the src attribute remains.
       const src = this.getAttribute('src');
-      if (src) void this.loadFromSrc(src);
+      const usesUrl = this.loadController ? this.loadingSrc !== undefined
+        : this.clipOrigin === 'src' || (!this._clip && !this._player?.transport);
+      if (src && usesUrl) void this.loadFromSrc(src);
+      else if (name === 'engine' && this.ownsPlayer && !this._player?.transport) this.rebuildPlayer();
       return;
     }
     if (name === 'controls') {
@@ -1047,7 +1050,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.loadingSrc = src;
     try {
       const format = this.getAttribute('format') || undefined;
-      const streaming = (this.getAttribute('engine') as PlayerEngineKind | null) === 'media';
+      const streaming = this.requestedEngine === 'media';
       // A streaming load decodes nothing, so it must not mint a context the
       // media engine will never use.
       const context = streaming ? undefined : this.decodeContext();
@@ -1226,9 +1229,13 @@ export class AudioPlayerElement extends WebMusicElement {
 
   // --- player wiring ---
 
+  private get requestedEngine(): PlayerEngineKind {
+    return (this.getAttribute('engine') as PlayerEngineKind | null) ?? 'auto';
+  }
+
   private rebuildPlayer(force = false): void {
     if (this.modular && !this.moduleContext) return;
-    const engine = (this.getAttribute('engine') as PlayerEngineKind | null) ?? 'auto';
+    const engine = this.requestedEngine;
     force ||= this.ownsPlayer && engine !== this.playerEngine;
     if (!force && this._player) {
       const previousCommit = this.sourceCommit;
@@ -1297,12 +1304,18 @@ export class AudioPlayerElement extends WebMusicElement {
       }
       const ownsSourceAgain = this.ownsPlayer && this.selectedTransport !== undefined && transport === undefined;
       this.selectedTransport = transport;
+      this._clip = player.clip;
+      // An engine change during a URL load or borrowed transport waits
+      // for the next owned source, even if an explicit clip wins the race.
+      if (this.ownsPlayer && !transport && !this.hasEditorSource() && this.playerEngine !== this.requestedEngine) {
+        this.rebuildPlayer();
+        return;
+      }
       // A recipe assigned while the owned facade drove a borrowed group
       // belongs to the clip insert it owns again now.
       if (ownsSourceAgain) {
         try { player.setEffect(this._effect); } catch (error) { this.onPlayerError(error); }
       }
-      this._clip = player.clip;
       this.announceSource();
       this.syncModuleSource();
       this.paint();

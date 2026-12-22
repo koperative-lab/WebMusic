@@ -3,12 +3,12 @@
 //
 // Analyze's `trackPitch` and View's pitch drawing (DEC-169) both read a
 // recording's pitch frame by frame, so the frame loop lives in the package
-// core they may both import. The default detector is `pitchy` (McLeod Pitch
-// Method, pure TS); a caller may hand in another one per frame.
+// core they may both import. The default detector is the native McLeod Pitch
+// Method. A caller may hand in another one per frame.
 // ============================================================================
 
 import {nextTask} from '@webmusic/kernel/tick';
-import {PitchDetector} from 'pitchy';
+import {FundamentalTracker} from './fundamental';
 
 /** Per-frame fundamental-frequency track. */
 export interface PitchTrackResult {
@@ -58,8 +58,8 @@ export async function trackPitchFrames(
   const frequencies = new Float32Array(frameCount);
   const confidences = new Float32Array(frameCount);
 
-  const detector = options.detect ? undefined : PitchDetector.forFloat32Array(frameSize);
-  const detect = options.detect ?? ((frame: Float32Array) => detector!.findPitch(frame, sampleRate));
+  const detector = options.detect ? undefined : new FundamentalTracker(frameSize, {clarityThreshold});
+  const detect = options.detect;
   const frame = new Float32Array(frameSize);
 
   for (let f = 0; f < frameCount; f++) {
@@ -68,7 +68,9 @@ export async function trackPitchFrames(
     const start = f * hopSize;
     readFrame(channels, start, frame);
     times[f] = (start + frameSize / 2) / sampleRate;
-    const [pitch, clarity] = detect(frame);
+    let pitch: number, clarity: number;
+    if (detect) [pitch, clarity] = detect(frame);
+    else ({frequency: pitch, clarity} = detector!.detect(frame, sampleRate));
     confidences[f] = clarity;
     frequencies[f] = clarity >= clarityThreshold && pitch > 0 ? pitch : 0;
   }

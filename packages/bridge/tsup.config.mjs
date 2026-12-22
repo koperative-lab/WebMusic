@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {defineConfig} from 'tsup';
+import {workletDefines} from '../audio/scripts/worklets.mjs';
 
 /**
  * Every published module entry: scripts/check-architecture.mjs reconciles this
@@ -68,9 +69,8 @@ export default defineConfig([
     // tsup applies `external` to module formats only; a browser bundle takes it through esbuild.
     esbuildOptions(options) {
       options.external = [...(options.external ?? []), ...optionalEngines];
-      // Meyda's prebundled browser map resolves its sources outside its package.
-      // Bundle its ESM files so each source and license has its actual owner.
-      options.alias = {...options.alias, meyda: 'meyda/dist/esm/main.js'};
+      // The standalone app embeds Audio from source, including its worklets.
+      options.define = {...options.define, ...workletDefines()};
     },
   },
 ]);

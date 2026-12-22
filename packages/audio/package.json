@@ -1,6 +1,6 @@
 {
   "name": "@webmusic/audio",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Digital audio for the web: immutable clip model, mp3/wav/ogg/flac decoding via optional WASM peers, playback, MIR analysis, transcription, views, Components and React bindings.",
   "type": "module",
   "sideEffects": [
@@ -319,41 +319,27 @@
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"
   },
-  "dependencies": {
-    "fft.js": "^4.0.4",
-    "meyda": "^5.6.3",
-    "music-tempo": "^1.0.3",
-    "pitchy": "^4.1.0"
-  },
   "peerDependencies": {
     "@magenta/music": ">=1",
-    "@soundtouchjs/audio-worklet": ">=2",
     "@spotify/basic-pitch": ">=1",
     "@tensorflow/tfjs": ">=4",
     "@wasm-audio-decoders/flac": ">=0.2",
     "@wasm-audio-decoders/ogg-vorbis": ">=0.1",
-    "@webmusic/kernel": "^0.4.0",
-    "@webmusic/ui": "^0.4.0",
+    "@webmusic/kernel": "^0.5.0",
+    "@webmusic/ui": "^0.5.0",
     "aubiojs": ">=0.2",
     "essentia.js": ">=0.1",
-    "mediabunny": ">=1",
     "mpg123-decoder": ">=1",
     "music-metadata": ">=11",
     "ogg-opus-decoder": ">=1",
     "pitchfinder": ">=2",
-    "react": ">=18",
-    "realtime-bpm-analyzer": ">=5",
-    "signalsmith-stretch": ">=1",
-    "webfft": ">=1"
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "@webmusic/ui": {
       "optional": true
     },
     "@magenta/music": {
-      "optional": true
-    },
-    "@soundtouchjs/audio-worklet": {
       "optional": true
     },
     "@spotify/basic-pitch": {
@@ -374,9 +360,6 @@
     "essentia.js": {
       "optional": true
     },
-    "mediabunny": {
-      "optional": true
-    },
     "mpg123-decoder": {
       "optional": true
     },
@@ -390,15 +373,6 @@
       "optional": true
     },
     "react": {
-      "optional": true
-    },
-    "realtime-bpm-analyzer": {
-      "optional": true
-    },
-    "signalsmith-stretch": {
-      "optional": true
-    },
-    "webfft": {
       "optional": true
     }
   },

@@ -1,5 +1,5 @@
-import type {TransportClockReader} from './transport';
-import type {SyncLoopRegion, TransportCommand} from './sync';
+import {loopIterationAt, type TransportClockReader} from './transport';
+import {foldLoop, type SyncLoopRegion, type TransportCommand} from './sync';
 
 /**
  * The Session's scheduling binding at one moment: its epoch and phase, the anchor
@@ -95,7 +95,7 @@ export class SessionSchedulingAuthority {
       get epoch() { return owner().generation; },
       clock: mapped,
       get snapshot() { return snapshot(); },
-      positionAt(time: number) { return fold(mapped.positionAt(time), snapshot().loop); },
+      positionAt(time: number) { return foldLoop(mapped.positionAt(time), snapshot().loop); },
       segments(from: number, to: number): readonly SessionScheduleSegment[] {
         if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) throw new RangeError('Scheduling windows require finite ordered reference times.');
         const state = snapshot();
@@ -106,8 +106,8 @@ export class SessionSchedulingAuthority {
         const loop = state.loop;
         const raw = mapped.positionAt(start);
         const period = loop ? loop.endSeconds - loop.startSeconds : 0;
-        let iteration = loop && raw >= loop.endSeconds ? Math.floor((raw - loop.startSeconds) / period) : 0;
-        let position = loop ? raw - iteration * period : raw;
+        let iteration = loop ? loopIterationAt(raw, loop.startSeconds, loop.endSeconds) : 0;
+        let position = foldLoop(raw, loop, iteration);
         while (start < to) {
           if (results.length >= 10000) throw new RangeError('Scheduling window exceeds 10000 loop segments; request a smaller window.');
           // Compute every boundary from the unchanged authority anchor. Adding
@@ -209,9 +209,4 @@ function deliver(listener: (event: SessionSchedulingEvent) => void, event: Sessi
     void Promise.resolve(result).catch(() => {});
     throw new TypeError('Scheduling callbacks must complete synchronously.');
   }
-}
-
-function fold(position: number, loop: Readonly<SyncLoopRegion> | null): number {
-  if (!loop || position < loop.endSeconds) return position;
-  return loop.startSeconds + (position - loop.startSeconds) % (loop.endSeconds - loop.startSeconds);
 }

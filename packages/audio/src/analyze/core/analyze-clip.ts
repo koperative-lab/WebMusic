@@ -5,15 +5,15 @@
 // ============================================================================
 
 import {nextTask} from '@webmusic/kernel/tick';
-import type { AudioClip, BeatGrid } from "../../core";
+import type { AudioClip, AudioPeaks, BeatGrid } from "../../core";
 import { detectAudioChords, type AudioChordOptions } from "./chords";
 import { detectDownbeats, type DownbeatOptions } from "./downbeats";
 import { detectDrumHits, type DrumHitOptions } from "./drums";
 import { computePeaks, type ComputePeaksOptions } from "./peaks";
-import { measureLoudness } from "./loudness";
+import { measureLoudness, type LoudnessOptions } from "./loudness";
 import { detectTempo, type TempoOptions } from "./tempo";
-import { detectAudioKey } from "./key";
-import { detectOnsets, type OnsetOptions } from "./onsets";
+import { detectAudioKey, type KeyOptions } from "./key";
+import { measureOnsets, pickOnsets, type OnsetFrames, type OnsetOptions } from "./onsets";
 import { segmentPitchNotes, trackPitch, type PitchNoteOptions, type PitchOptions } from "./pitch";
 import { detectSections, type SectionOptions } from "./sections";
 import { computeSpectrogram } from "./spectrogram";
@@ -32,6 +32,10 @@ export interface AudioAnalysisOptions {
   hopSize?: number;
   /** Override base samples-per-peak for the peaks pyramid. */
   peaks?: ComputePeaksOptions;
+  /** Power weights in channel order for gated and momentary loudness. */
+  loudness?: LoudnessOptions;
+  /** Key and chromagram overrides. */
+  key?: KeyOptions;
   /**
    * Tempo detector overrides — notably `engine`, which selects an optional
    * peer with a guarded fall-back to the bundled default. Without this field
@@ -131,21 +135,32 @@ export async function analyzeAudioClip(
   signal?: AbortSignal,
 ): Promise<AudioAnalysisResult> {
   if (signal) await checkpoint(signal);
-  const channels = clip.channels();
+  return (await analyzeChannels(clip.channels(), clip.sampleRate, options, undefined, undefined, signal)).result;
+}
+
+/** Sessions can provide spliced peaks and unchanged onset measurements.
+ * Full analysis and edits always apply the same options and channel rules. */
+export async function analyzeChannels(
+  channels: Float32Array[] | null,
+  sampleRate: number,
+  options: AudioAnalysisOptions,
+  peaks?: AudioPeaks,
+  reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
+  signal?: AbortSignal,
+) {
   if (!channels || channels.length === 0) {
     throw new Error(
       "AudioAnalysisSession: clip has no decoded samples to analyze",
     );
   }
   const tasks = new Set(options.tasks ?? DEFAULT_TASKS);
-  const sampleRate = clip.sampleRate;
   const mono = channels[0];
   const fftSize = options.fftSize ?? 2048;
-  const hopSize = options.hopSize ?? fftSize / 4;
+  const hopSize = options.hopSize ?? Math.max(1, Math.floor(fftSize / 4));
 
   const result: AudioAnalysisResult = {
-    peaks: computePeaks(channels, sampleRate, options.peaks),
-    loudness: measureLoudness(channels, sampleRate),
+    peaks: peaks ?? computePeaks(channels, sampleRate, options.peaks),
+    loudness: measureLoudness(channels, sampleRate, options.loudness),
   };
 
   if (signal && tasks.has("tempo")) await checkpoint(signal);
@@ -153,23 +168,13 @@ export async function analyzeAudioClip(
     result.tempo = await detectTempo(channels, sampleRate, options.tempo);
   if (signal && tasks.has("key")) await checkpoint(signal);
   if (tasks.has("key"))
-    result.key = detectAudioKey(channels, sampleRate, { fftSize, hopSize });
+    result.key = detectAudioKey(channels, sampleRate, { fftSize, hopSize, ...options.key });
+  let onsetFrames: OnsetFrames | undefined;
   if (signal && tasks.has("onsets")) await checkpoint(signal);
   if (tasks.has("onsets")) {
-    const onsetChannel = channels.length === 1 ? mono : new Float32Array(mono.length);
-    if (channels.length > 1) {
-      const gain = 1 / channels.length;
-      for (const channel of channels) {
-        for (let index = 0; index < onsetChannel.length; index++) {
-          onsetChannel[index] += channel[index] * gain;
-        }
-      }
-    }
-    result.onsets = detectOnsets(onsetChannel, sampleRate, {
-      fftSize,
-      hopSize,
-      ...options.onsets,
-    });
+    const settings = { fftSize, hopSize, ...options.onsets };
+    onsetFrames = measureOnsets(channels, sampleRate, settings, reuse);
+    result.onsets = pickOnsets(onsetFrames, sampleRate, settings).map(event => event.seconds);
   }
   if (signal && tasks.has("pitch")) await checkpoint(signal);
   if (tasks.has("pitch"))
@@ -191,5 +196,5 @@ export async function analyzeAudioClip(
     );
   }
   await analyzeMix(channels, sampleRate, tasks, options, result, signal);
-  return result;
+  return { result, onsetFrames };
 }

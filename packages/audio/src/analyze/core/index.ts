@@ -1,7 +1,7 @@
 // Internal reusable analysis algorithms. This directory is deliberately not a
 // public package subpath yet; `../api` selects the stable public surface.
 export {computePeaks, type ComputePeaksOptions} from './peaks';
-export {measureLoudness} from './loudness';
+export {measureLoudness, type LoudnessOptions} from './loudness';
 export {
   computeSpectrogram,
   createFftJsBackend,
@@ -22,6 +22,7 @@ export {detectDrumHits, type DrumHit, type DrumHitOptions, type DrumKind} from '
 export {detectDownbeats, type DownbeatOptions, type DownbeatResult} from './downbeats';
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from './key';
 export {detectTempo, type TempoEngine, type TempoOptions} from './tempo';
+export {detectPitch, type PitchDetection, type PitchDetectionOptions} from '../../core/dsp/fundamental';
 export {trackPitch, segmentPitchNotes, type PitchEngine, type PitchNoteOptions, type PitchOptions} from './pitch';
 export {verifyPitchCurve, type PitchTarget, type PitchVerificationOptions, type PitchCheck, type PitchVerification} from './verify-pitch';
 export {
@@ -72,7 +73,7 @@ export {
   type PartOptions,
 } from './parts';
 export type {AnalysisInput} from './signal';
-export {extractFeatures, DEFAULT_FEATURES, type ExtractFeaturesOptions} from './features';
+export {extractFeatures, DEFAULT_FEATURES, AUDIO_FEATURE_NAMES, type AudioFeatureName, type ExtractFeaturesOptions} from './features';
 export {summarizeClip, type ClipSummary} from './summary';
 export type {
   AudioAnalysisResult,

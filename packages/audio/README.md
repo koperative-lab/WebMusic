@@ -109,14 +109,116 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
 | `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
 
+## Tempo and beat tracking
+
+`detectTempo(channels, sampleRate)` from `@webmusic/audio/analyze` uses Kernel
+FFTs to estimate BPM, variable beat times and optional bar starts. On decoded
+clips, check for positive confidence before applying `clip.withBeatGrid(grid)`.
+A zero-confidence grid supplies fallback timing only. The native grid
+interpolates elapsed beats between tracked sections so a rest keeps its
+place during tempo sync. These markers carry no new onset evidence. The
+[tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
+covers search limits, grouping and offline execution.
+
+For a continuous PCM stream, use `createTempoTracker({sampleRate})` from
+`@webmusic/audio/analyze/headless`. Push consecutive blocks once each.
+The [streaming tracker](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#streaming-tempo)
+reports local BPM, confidence, phase, the next predicted beat and a rolling
+BeatGrid. Reset it after seeking or dropping samples.
+
+Use [`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#microphone-tempo)
+from the same entry for live input. Start from a user gesture and call
+`stop()` on teardown. The AudioWorklet measures attacks without monitoring
+the microphone. An explicit [`calibrate()`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#latency-calibration)
+plays five short probes and applies the measured round trip. The one-way
+delays are estimates. Use `switchInput()` to replace a live stream. Opt in
+to `autoRecalibrate` for probes after device changes or `persistCalibration`
+to save and restore route-specific results. Automatic sides track observable
+drift during playback. Both streaming paths compare
+bass accents and subdivisions before locking to the pulse. The microphone
+snapshot's `timing` maps beats onto the AudioContext clock, compensates for
+capture and output delay and skips late deadlines. To follow the input with
+a playing stretch clip, share its context, supply `playbackClock: () => player.clock`
+and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
+from `onUpdate`.
+
+## Decoded levels and multichannel analysis
+
+[`measureLoudness`](../../doc/src/content/docs/audio/api/analyze.mdx#loudness)
+reports sample peaks in `samplePeakDb` (dBFS) and a fourfold oversampled
+estimate in `truePeakDb` (dBTP). For 5.1 and 7.1 it omits channel four
+from LUFS. Pass `channelWeights` for other speaker orders. Key and onset
+analysis combine power across channels by default so opposite polarities
+remain audible to the detector. Set `channelMode: 'mix'` for mono summation.
+
+## Native pitch detection
+
+Use `detectPitch(frame, sampleRate)` from `@webmusic/audio/analyze` for a
+synchronous frequency in Hz and a clarity score. For a monophonic channel,
+`await trackPitch(channel, sampleRate)` follows the fundamental over time.
+Both use Kernel FFT autocorrelation. For bass, set `minFrequency` in Hz
+and omit `frameSize` to let native tracking size the window for the sample
+rate and the longest requested period. Zero Hz means the estimate was rejected
+or the frame was unvoiced. The legacy `'pitchy'` engine name selects native
+tracking. The [pitch reference](../../doc/src/content/docs/audio/api/analyze.mdx#pitch)
+covers window sizes, frequency bounds, clarity and optional engines.
+For live input, pass `pitch: true` and optional `pitchOptions` to
+`createRealtimeAnalyzer` from `@webmusic/audio/analyze/headless`.
+
+## Native frame features
+
+`extractFeatures(channel, sampleRate, names?, options?)` from
+`@webmusic/audio/analyze` returns frame centres in seconds, scalar tracks
+and per-frame vectors. The default selection measures RMS, spectral centroid,
+rolloff, flatness, zero crossings and MFCCs. Use `AUDIO_FEATURE_NAMES` for
+all 22 descriptors, including mel bands, chroma and the complex spectrum.
+The native TypeScript implementation shares a Kernel FFT across the requested
+spectral features and skips it for time-domain measurements alone.
+See the [frame feature reference](../../doc/src/content/docs/audio/api/analyze.mdx#frame-features)
+for windowing, units, vector layouts and migration details.
+
+## Offline time stretching
+
+`timeStretch(channels, sampleRate, {rate: 1.5})` from `@webmusic/audio/play`
+renders a shorter copy at the original sample rate. The default WSOLA
+matches overlapping waveforms across all channels to preserve pitch. Pass
+`algorithm: 'ola'` for simple overlap-add or `algorithm: 'phase-vocoder'`
+for sustained notes and chords. The phase vocoder uses Kernel's FFT,
+inverse FFT and Hann window. For percussion mixed with sustained notes,
+choose `algorithm: 'hybrid'`. It separates short attacks, stretches the
+remaining audio with the phase vocoder and restores the attacks at native
+speed on the new timeline. Both spectral modes lock nearby bins to the
+same peak by default. Set `phaseLocking: false` to compare independent bins.
+All four algorithms run synchronously in TypeScript and accept a rate
+map in source frames. See the [rate map and limits](../../doc/src/content/docs/audio/api/play.mdx#offline-time-stretching).
+For live pitch-preserving playback choose [the stretch engine](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching).
+It follows individual BeatGrid markers, accepts tempo changes during playback
+and provides a device-latency estimate for the playback cursor. Buffer
+playback still resamples when its rate changes.
+
+## Independent pitch shifting
+
+[`pitchShift(channels, sampleRate, {semitones: 7})`](../../doc/src/content/docs/audio/api/play.mdx#offline-pitch-shifting)
+from `@webmusic/audio/play` returns new PCM channels a fifth higher with the
+original frame count. For a decoded clip with `engine: 'stretch'`, pass
+`pitchSemitones` or call `player.setPitchSemitones(7)` during playback.
+The setting accepts fractional semitones from −24 to +24, defaults to zero
+and leaves tempo and loop timing intact. Formants move with the pitch by default.
+
+For an isolated voice, set `preservesFormants: true` on either path to
+keep the vocal resonances near their original frequencies. Adjust
+`formantSemitones` independently from −12 to +12. During playback use
+`player.setPreservesFormants(true)` and `player.setFormantSemitones(-2)`
+to lower the envelope by two semitones relative to the recording. See
+[formant processing and limits](../../doc/src/content/docs/audio/api/play.mdx#formant-preservation-and-adjustment).
+
 ## Optional engines stay optional
 
 Everything heavy is an optional peer, reached only when you use the feature:
 WASM decoders (`mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/*`),
-metadata (`music-metadata`, `mediabunny`), time-stretch
-(`signalsmith-stretch`, `@soundtouchjs/audio-worklet`), and analysis engines
+metadata (`music-metadata`), and analysis engines
 (`essentia.js`, `@tensorflow/tfjs`, `@spotify/basic-pitch`, `aubiojs`,
-`pitchfinder`, `realtime-bpm-analyzer`, `webfft`, `@magenta/music`). Install
+`pitchfinder`, `@magenta/music`). Install
 none of them and WAV decoding, playback, views and the pure-JS analyzers
 still work.
 
@@ -132,6 +234,19 @@ workers with a statically analyzable `new URL(...)`. Confirm that the consumer's
 bundler emits the worker asset at the expected URL. Pass your own `Worker` or a
 factory to control spawning; classic `<script>` consumers get the worker URL
 from the `/auto` entry automatically.
+
+For decoded [stretch playback](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching),
+`preload()` or the first `play()` loads the processor and analysis code in
+split builds. At 96,000 samples across channels, attack analysis starts
+using a private Blob Worker when available. Reusing one immutable `AudioClip`
+shares the scan and its compact markers across players. Each processor owns
+a separate PCM copy. Disposing the last waiter cancels unfinished analysis.
+
+Formant processing shares read-only Kernel FFT plans and window tables across
+tracks in one worklet module. Each track owns its filter state. Stereo pairs
+use one complex analysis per window, and the worklet prepares the next
+measurement between filter updates. Check the intended mix on the target
+device, especially with high sample rates or many simultaneous pitch shifts.
 
 ## Architecture
 
@@ -257,11 +372,12 @@ and transport contracts only work if every package in the graph shares exactly
 one instance, so the build externalizes it and the consumer's copy wins. The
 admission rule for putting anything in there is deliberately strict: two
 drifting copies must already exist, or it must be a contract both families
-implement. Audio reaches it in exactly eight places:
+implement. Key Audio integrations include the following entries.
 
 | Kernel entry | Used by | For |
 |---|---|---|
-| `/transport` | `buffer-engine.ts`, `timeline-mapping.ts` (and `player.ts`, type-only) | `TransportClock` affine anchor math; `TimelineMapping` |
+| `/transport` | `buffer-engine.ts`, `stretch-clock.ts`, `timeline-mapping.ts` | `TransportClock` affine anchor math, `TempoClock` and `TimelineMapping` |
+| `/session` | clip players, buffer and stretch engines | Read-only mapped anchors, scheduling invalidation and attachment lifetime |
 | `/tick` | `media-engine.ts` | Throttle-resistant loop watching |
 | `/player` | `player.ts`, `playerlike-contract.ts` | The `PlayerLike` control contract and its capability tiers |
 | `/effect` | `play/core/effect.ts` | `Effect` / `EffectNodes` over `BaseAudioContext` |
@@ -297,17 +413,14 @@ time explicitly, so nothing samples a clock behind the caller's back, and
 every anchor mutator rejects non-finite input rather than silently poisoning
 every later read.
 
-`BufferEngine` owns one and exposes it read-only as a `TransportClockReader`.
-That reader gives a coordinator the engine's reference mapping. The kernel's
-`SessionTransport` — the one timeline every participant joins, including a
-score and a clip composed by `@webmusic/bridge` — anchors a participant by
-*reading* the exact affine map the engine plays by and handing the result to a
-sample-accurate `source.start(when)`, rather than sampling `player.seconds` and
-chasing the difference. Each engine still owns its own transport clock; a common context
-and scheduled start alone do not prove audible synchronization. This package
-neither knows nor cares which Session it joins; it only has to expose an honest
-clock and report its real timing mode (`shared-anchor` for the buffer engine,
-`media-follower` for the media-element engine).
+Independent buffer and stretch players expose a `TransportClockReader`.
+When attached to a Kernel `SessionTransport`, both use the Session's
+read-only clock mapped into clip seconds. They report `shared-anchor`.
+The buffer engine schedules sources with `source.start(when)`, and the
+stretch worklet computes position from the same anchor at each audio frame.
+The Session invalidates old work before a seek, rate change or new loop.
+The media engine follows commands and reports `media-follower`.
+Shared scheduling does not compensate device or effect latency.
 
 Two invariants are worth knowing because they are load-bearing:
 
@@ -322,10 +435,10 @@ Two invariants are worth knowing because they are load-bearing:
   is what makes `play(when)` sample-accurate and makes a rate change during
   the pre-roll alter only the post-start slope.
 
-### Two engines behind one contract
+### Playback engines
 
 `PlaybackEngine` is the seam that lets one player serve both a 2-second sample
-and a 3-hour stream:
+and a 3-hour stream. Automatic selection uses these two engines.
 
 | | `BufferEngine` | `MediaEngine` |
 |---|---|---|
@@ -336,8 +449,14 @@ and a 3-hour stream:
 | Exposes a `clock` | Yes | No — a buffered media clock cannot sync |
 
 `AudioClipPlayer` picks between them (`engine: 'auto'` → decoded and ≤10 min
-takes the buffer engine, otherwise the media engine) and owns the graph tail
-that is identical either way:
+takes the buffer engine, otherwise it prefers media when a URL is available).
+An explicit `engine: 'stretch'` adds a third option for decoded audio. Its
+AudioWorklet accepts absolute future starts and handles loops in software.
+Await `preload()` before attaching
+[Session scheduling](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
+Under a Session the mapped rate must be 0.25–4. The player follows clip
+seconds without retiming individual BeatGrid intervals. All three engines
+share the same graph tail.
 
 ```
 engine.output ─▶ gain ─▶ panner ─▶ [effect] ─▶ analyser ─▶ destination
@@ -465,7 +584,7 @@ one.
 Everything heavy — WASM decoders, ML transcription, analysis engines — is an
 optional peer reached through a **guarded dynamic import** of its literal
 name, written ``await import('pkg' as string)``. The `as string` only spares
-TypeScript the peer's types (they come from `analyze/shims.d.ts`); the built
+TypeScript from resolving the optional peer's types. The built
 files keep `import('pkg')`, so a consumer's bundler includes an engine that is
 installed. One that is not installed is the bundler's to leave out: Vite does
 so from this package's `peerDependenciesMeta` with no configuration, and the
@@ -517,8 +636,8 @@ The design buys its properties with real costs. The honest list:
 - **`engine: 'auto'` guesses.** Decoded and ≤10 minutes takes the buffer
   engine; anything else streams. The threshold is a heuristic about memory,
   not a statement about your clip — pass `engine` explicitly when you know
-  better, and note that only the buffer engine can join a sync
-  sample-accurately.
+  better. Choose `'stretch'` explicitly to preserve pitch while following
+  Session rate changes.
 - **The media engine has no clock.** Range loops are polled, and the wrap is
   bounded by the tick interval rather than being sample-accurate. That is a
   property of `HTMLMediaElement`'s buffered clock, not something the engine
@@ -536,8 +655,8 @@ The design buys its properties with real costs. The honest list:
 | Question | Start at |
 |---|---|
 | What is a clip? | `src/core/model/AudioClip.ts` |
-| How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` |
-| How do two engines look alike? | the `PlaybackEngine` interface, same file |
+| How does playback stay in time? | `src/play/headless/engines/buffer-engine.ts` and `src/play/headless/engines/stretch-engine.ts` |
+| Where is the engine contract? | the `PlaybackEngine` interface in `buffer-engine.ts` |
 | How does the player wire its graph? | `src/play/headless/player.ts` |
 | How is a component composed? | `src/analyze/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |

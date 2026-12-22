@@ -53,13 +53,44 @@ describe('computeSpectrogram', () => {
     expect(spec.frequencies.length).toBe(40);
   });
 
-  it('the fft.js backend reports the right size and yields the half-spectrum', () => {
-    const backend = createFftJsBackend(512);
-    expect(backend.size).toBe(512);
-    const frame = sine(1000, 512 / 16000, 16000);
-    const mags = backend.forward(frame.subarray(0, 512));
-    expect(mags.length).toBe(512 / 2 + 1);
-    for (const m of mags) expect(Number.isFinite(m)).toBe(true);
+  it('returns the unscaled half-spectrum including DC and Nyquist without changing the input', () => {
+    const backend = createFftJsBackend(16);
+    expect(backend.size).toBe(16);
+    // A constant, a sine at bin 3, and alternating samples at Nyquist.
+    const frame = Float32Array.from({length: 16}, (_, i) =>
+      -0.25 + 0.5 * Math.sin(2 * Math.PI * 3 * i / 16) + (i % 2 ? -0.125 : 0.125));
+    const original = frame.slice();
+    const mags = backend.forward(frame);
+    expect(frame).toEqual(original);
+    expect(mags.length).toBe(9);
+    const expected = [4, 0, 0, 4, 0, 0, 0, 0, 2];
+    for (let i = 0; i < mags.length; i++) expect(mags[i]).toBeCloseTo(expected[i], 5);
+
+    // A shorter frame is zero-padded and never inherits prior transform data.
+    expect(backend.forward(Float32Array.of(1))).toEqual(new Float32Array(9).fill(1));
+    expect(backend.forward(new Float32Array(16))).toEqual(new Float32Array(9));
+  });
+
+  it('keeps large spectrogram windows working across the Kernel transform limit', () => {
+    const n = 131072;
+    const data = Float32Array.from({length: n}, (_, i) =>
+      Math.cos(2 * Math.PI * 42031 * i / n) + (i % 2 ? .25 : -.25));
+    const backend = createFftJsBackend(n);
+    const bins = backend.forward(data);
+    expect(bins[42031]).toBeCloseTo(n / 2, 1);
+    expect(bins[n / 2]).toBeCloseTo(n / 4, 1);
+    expect(bins[42032]).toBeLessThan(.01);
+    expect(backend.forward(Float32Array.of(1)).every(magnitude => magnitude === 1)).toBe(true);
+  });
+
+  it('requires powers of two only for the default FFT backend', () => {
+    expect(() => createFftJsBackend(6)).toThrow(RangeError);
+    expect(() => createFftJsBackend(131071)).toThrow(RangeError);
+    const spec = computeSpectrogram(new Float32Array(6), 16000, {
+      fftSize: 6,
+      backend: {size: 6, forward: () => Float32Array.of(1, 2, 3, 4)},
+    });
+    expect(spec.magnitudes).toEqual(Float32Array.of(1, 2, 3, 4));
   });
 
   it('returns near-zero magnitudes for silence', () => {
@@ -67,6 +98,25 @@ describe('computeSpectrogram', () => {
     let total = 0;
     for (const m of spec.magnitudes) total += m;
     expect(total).toBeCloseTo(0, 4);
+  });
+
+  it('projects fractional mel triangles without losing single-bin and empty bands', () => {
+    const sampleRate = 16000, fftSize = 64, mel = 48;
+    const input = Float32Array.from({length: 135}, (_, i) => Math.sin(i * 3.1) + .5 * Math.cos(i));
+    const linear = computeSpectrogram(input, sampleRate, {fftSize});
+    const projected = computeSpectrogram(input, sampleRate, {fftSize, mel});
+    const points = [0, ...projected.frequencies, sampleRate / 2];
+    for (let frame = 0; frame < linear.times.length; frame++) {
+      for (let m = 0; m < mel; m++) {
+        const [a, b, c] = points.slice(m, m + 3);
+        let sum = 0;
+        for (const [k, hz] of linear.frequencies.entries()) {
+          const weight = Math.max(0, Math.min((hz - a) / (b - a), (c - hz) / (c - b)));
+          sum += linear.magnitudes[frame * linear.binsPerFrame + k] * weight;
+        }
+        expect(projected.magnitudes[frame * mel + m]).toBeCloseTo(sum, 5);
+      }
+    }
   });
   it('bounds the frame count with maxFrames by widening the hop, never narrowing it', () => {
     const sr = 16000;

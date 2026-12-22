@@ -1,0 +1,270 @@
+import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import type {TempoWorkletReport} from './tempo-node';
+import {prepareTempoInput, type TempoInputRequest} from './tempo-input';
+import {validatePersistence, type CalibrationPersistenceOptions} from './calibration-store';
+import {RouteCalibration} from './route-calibration';
+import type {TempoCalibrationReport} from '../core/tempo-worklet';
+import type {MicrophoneLatencyCalibration} from './tempo-latency';
+import {beatFollowerFactory, type TempoTrackerOptions, type TempoTrackerSnapshot} from './tempo-tracker';
+import {createTempoTiming, validateTiming, type TempoTiming, type TempoTimingOptions} from './tempo-timing';
+
+export interface MicrophoneTempoTrackerSnapshot extends TempoTrackerSnapshot {
+  /** Available after a connected worklet report. Withdrawn on suspension. */
+  readonly timing?: TempoTiming;
+}
+
+export type CalibrationSource = 'manual' | 'automatic' | 'restored';
+
+export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions, 'sampleRate'>, TempoTimingOptions {
+  /** Borrow a context. Otherwise start() opens one and stop() closes it. */
+  context?: AudioContext;
+  /** Borrow an existing audio stream instead of requesting a microphone. */
+  stream?: MediaStream;
+  /** Audio-only capture preferences, ignored for borrowed streams. */
+  constraints?: MediaTrackConstraints;
+  /** Borrow a probe destination on the supplied context. Defaults to the speakers. */
+  calibrationOutput?: AudioNode;
+  /** Opt in to audible probes after device switches. Never probes on initial startup. */
+  autoRecalibrate?: boolean;
+  /** Persist successful measurements by audio route. Disabled unless explicitly enabled. */
+  persistCalibration?: true | CalibrationPersistenceOptions;
+  onCalibration?: (result: MicrophoneLatencyCalibration, source: CalibrationSource) => void;
+  /** Nonfatal failures of automatic probes. Manual probe failures reject calibrate(). */
+  onCalibrationError?: (error: Error) => void;
+  /** Input sample time starts at zero. Only calibration emits sound. */
+  onUpdate?: (snapshot: MicrophoneTempoTrackerSnapshot) => void;
+  /** Runtime failures after start resolves. Startup failures reject start(). */
+  onError?: (error: Error) => void;
+}
+
+export interface MicrophoneTempoTracker {
+  readonly state: 'idle' | 'starting' | 'running';
+  readonly snapshot: MicrophoneTempoTrackerSnapshot | undefined;
+  readonly calibrating: boolean;
+  readonly calibration: MicrophoneLatencyCalibration | undefined;
+  readonly calibrationSource: CalibrationSource | undefined;
+  /** Replace the running input. Streams are borrowed, constraint-based requests are owned. */
+  switchInput(input: MediaStream | MediaTrackConstraints): Promise<void>;
+  /** Forget this route's active and persisted calibration and cancel pending probes. */
+  clearCalibration(): void;
+  /** On explicit user request, pause tracking and measure five short probe returns. */
+  calibrate(): Promise<MicrophoneLatencyCalibration>;
+  /** Call in a user gesture. Concurrent starts share one request. */
+  start(): Promise<void>;
+  /** Cancel pending startup, detach listeners and release owned resources. */
+  stop(): void;
+}
+
+interface Capture {
+  ready: Promise<void>;
+  reject: (reason: unknown) => void;
+  running: boolean;
+  cleanups: (() => void)[];
+  calibration?: RouteCalibration;
+  switchInput?: MicrophoneTempoTracker['switchInput'];
+}
+
+/** No audio resources or permission requests until the caller explicitly starts. */
+export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOptions = {}): MicrophoneTempoTracker {
+  const {context: borrowed, stream, constraints, calibrationOutput, onUpdate, onError, ...settings} = options;
+  let active: Capture | undefined;
+  let snapshot: MicrophoneTempoTrackerSnapshot | undefined;
+
+  function finish(run: Capture, error: unknown, stopped = false) {
+    if (run !== active) return;
+    active = undefined;
+    snapshot = undefined;
+    run.calibration?.dispose();
+    // A previously closed graph must never prevent turning off the device.
+    for (const release of run.cleanups.reverse()) {
+      try { release(); } catch { /* continue releasing independent resources */ }
+    }
+    run.cleanups.length = 0;
+    if (!run.running) run.reject(error);
+    else if (!stopped) onError?.(error instanceof Error ? error : new Error(String(error)));
+  }
+
+  async function connect(run: Capture) {
+    validateTiming(settings, borrowed);
+    validatePersistence(settings.persistCalibration);
+    if (settings.autoRecalibrate !== undefined && typeof settings.autoRecalibrate !== 'boolean') {
+      throw new TypeError('autoRecalibrate must be a boolean.');
+    }
+    if (calibrationOutput && (!borrowed || calibrationOutput.context !== borrowed)) {
+      throw new Error('A calibration output requires its shared AudioContext.');
+    }
+    const devices = globalThis.navigator?.mediaDevices;
+    if (!stream && !devices?.getUserMedia) throw new Error('Microphone input requires getUserMedia in a secure context.');
+    const context = borrowed ?? createWebAudioContext('Microphone tempo tracking requires Web Audio.');
+    if (!borrowed) run.cleanups.push(() => { void context.close().catch(() => {}); });
+    const createFollower = beatFollowerFactory({...settings, sampleRate: context.sampleRate});
+    let follower = createFollower();
+    let suspendedAt: number | undefined;
+    let firstFrame = 0, lastFrame = 0;
+    const boundary = () => Math.max(lastFrame, Math.round(context.currentTime * context.sampleRate));
+    // Notify consumers immediately. There may be no normal reports while
+    // suspended or probing, and the previous deadline is no longer usable.
+    const withdraw = (reason: 'timing' | 'restart' | 'interruption' = 'timing', from?: number) => {
+      if (active !== run || !snapshot || (reason === 'timing' && !snapshot.timing)) return;
+      const notify = !!snapshot.timing || (reason === 'interruption' && snapshot.status !== 'listening');
+      if (reason === 'timing') snapshot = Object.freeze({...snapshot, timing: undefined});
+      else {
+        // A worklet restart creates a new timeline. A change of physical
+        // input invalidates the evidence but keeps the existing frame axis.
+        const interrupted = reason === 'interruption';
+        firstFrame = interrupted ? from ?? boundary() : 0;
+        if (!interrupted) lastFrame = 0;
+        follower = createFollower();
+        snapshot = Object.freeze(follower.read(interrupted ? snapshot.seconds : 0));
+      }
+      if (!notify) return;
+      try { onUpdate?.(snapshot); }
+      catch (error) { finish(run, error); }
+    };
+    if (context.state === 'closed') throw new Error('Cannot start with a closed AudioContext.');
+    const checkContext = () => {
+      if (context.state === 'closed') finish(run, new Error('Tempo tracking context closed.'));
+      else if (run === active && context.state !== 'running') {
+        if (suspendedAt === undefined) {
+          suspendedAt = performance.now();
+          firstFrame = boundary();
+        }
+        run.calibration?.suspend();
+        withdraw();
+      } else if (run === active && suspendedAt !== undefined) {
+        // Only test for an expired forecast. Wall time never advances the
+        // sample clock or dates a beat. Before lock, allow three slow beats.
+        const gap = (performance.now() - suspendedAt) / 1000;
+        suspendedAt = undefined;
+        if (snapshot && run.calibration?.liveInput && (snapshot.status === 'tracking'
+          ? follower.predictAfter(snapshot.seconds + gap) === undefined
+          : gap >= 180 / (settings.minBpm ?? 40))) withdraw('interruption', firstFrame);
+        run.calibration?.resume();
+      }
+    };
+    context.addEventListener('statechange', checkContext);
+    run.cleanups.push(() => context.removeEventListener('statechange', checkContext));
+
+    // Resume in the original user gesture. A late registration or permission
+    // grant belongs only to this attempt, even if another start has succeeded.
+    const resumed = context.state === 'running' ? Promise.resolve() : context.resume();
+    let current: (() => void) | undefined;
+    let preparing: ReturnType<typeof prepareTempoInput> | undefined;
+    const refresh = (sink: boolean) => {
+      if (active !== run) return;
+      const route = run.calibration;
+      void route?.refresh(sink).catch(error => {
+        if (route === run.calibration) finish(run, error);
+      });
+    };
+    const sinkChanged = () => refresh(true);
+    const devicesChanged = () => refresh(false);
+    context.addEventListener('sinkchange', sinkChanged);
+    devices?.addEventListener?.('devicechange', devicesChanged);
+    run.cleanups.push(() => context.removeEventListener('sinkchange', sinkChanged));
+    run.cleanups.push(() => devices?.removeEventListener?.('devicechange', devicesChanged));
+    run.cleanups.push(() => { preparing?.dispose(); current?.(); });
+
+    async function attach(request: TempoInputRequest, initial = false) {
+      preparing?.dispose();
+      const attempt = prepareTempoInput(context, request, options, initial ? resumed : Promise.resolve());
+      preparing = attempt;
+      try {
+        const input = await attempt.ready;
+        if (active !== run || preparing !== attempt) throw new DOMException('Tempo input superseded.', 'AbortError');
+        const {node, tracks} = input;
+        const fail = (error: unknown) => {
+          if (run.calibration === route) finish(run, error);
+        };
+        const route = new RouteCalibration(context, input, options, withdraw, fail);
+        const project = createTempoTiming(context, route.latency, settings);
+        const ended = () => fail(new Error('Tempo input ended.'));
+        node.onprocessorerror = () => fail(new Error('Tempo analysis worklet failed.'));
+        node.port.onmessage = ({data}: MessageEvent<TempoWorkletReport | TempoCalibrationReport>) => {
+          if (active !== run || run.calibration !== route) return;
+          if (tracks.some(track => track.readyState === 'ended')) return ended();
+          try {
+            if ('type' in data) return route.receive(data);
+            if (context.state !== 'running' || suspendedAt !== undefined) checkContext();
+            if (context.state !== 'running' || !route.acceptsReports) return;
+            route.check(context.currentTime);
+            if (active !== run || run.calibration !== route || !route.acceptsReports) return;
+            // Already posted reports and delayed onset decisions can refer
+            // to samples from the old device even after a new block arrives.
+            if (data.originFrame + data.frames <= firstFrame) return;
+            lastFrame = data.originFrame + data.frames;
+            if (data.reset) follower = createFollower();
+            for (const pulse of data.pulses) {
+              if (data.originFrame + pulse.time * context.sampleRate >= firstFrame) follower.accept(pulse);
+            }
+            const state = follower.read(data.frames / context.sampleRate);
+            const timing = project(data, state, follower);
+            if (active !== run || run.calibration !== route || !route.acceptsReports || context.state !== 'running') return;
+            snapshot = Object.freeze({...state, timing});
+            onUpdate?.(snapshot);
+          } catch (error) { fail(error); }
+        };
+        for (const track of tracks) track.addEventListener('ended', ended);
+
+        // Commit only after the new graph is connected. The old port and
+        // callbacks cease to own the tracker before their teardown begins.
+        const previous = current;
+        preparing = undefined;
+        run.calibration = route;
+        current = () => {
+          route.dispose();
+          for (const track of tracks) track.removeEventListener('ended', ended);
+          attempt.dispose();
+        };
+        previous?.();
+        if (initial) snapshot = Object.freeze(follower.read(0));
+        else withdraw('restart');
+        if (active === run && run.calibration === route) route.activate(!initial);
+      } catch (error) {
+        if (preparing === attempt) preparing = undefined;
+        attempt.dispose();
+        throw error;
+      }
+    }
+
+    run.switchInput = input => attach(input);
+    await attach(stream ?? constraints ?? {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, true);
+  }
+
+  return {
+    get state() { return active ? (active.running ? 'running' : 'starting') : 'idle'; },
+    get snapshot() { return snapshot; },
+    get calibrating() { return !!active?.calibration?.calibrating; },
+    get calibration() { return active?.calibration?.latency.calibration; },
+    get calibrationSource() { return active?.calibration?.source; },
+    clearCalibration() { active?.calibration?.clear(); },
+    switchInput(input) {
+      if (!active?.running || !active.switchInput) return Promise.reject(new Error('Switching input requires a running tracker.'));
+      return active.switchInput(input);
+    },
+    calibrate() {
+      if (!active?.running || !active.calibration) return Promise.reject(new Error('Calibration requires a running tracker.'));
+      return active.calibration.measure();
+    },
+    start() {
+      if (active) return active.ready;
+      let started!: () => void;
+      let failed!: (error: unknown) => void;
+      const ready = new Promise<void>((resolve, reject) => {
+        started = resolve;
+        failed = reject;
+      });
+      const run: Capture = {running: false, cleanups: [], ready, reject: failed};
+      active = run;
+      void connect(run).then(() => {
+        if (active !== run) return;
+        run.running = true;
+        started();
+      }, error => finish(run, error));
+      return ready;
+    },
+    stop() {
+      if (active) finish(active, new DOMException('Tempo tracking cancelled.', 'AbortError'), true);
+    },
+  };
+}

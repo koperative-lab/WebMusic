@@ -1,22 +1,21 @@
 ---
 title: '@webmusic/audio/analyze'
-description: Audio analysis — peaks, loudness, spectrogram, onsets and drum hits, key, chroma and chords, tempo and downbeats, pitch and notes, the stereo field, sections and Meyda features, plus an incremental session, a Web Worker, and audio→score transcription.
+description: Audio analysis — peaks, loudness, spectrogram, onsets and drum hits, key, chroma and chords, tempo and downbeats, pitch and notes, the stereo field, sections and frame features, plus an incremental session, a Web Worker, and audio→score transcription.
 ---
 
 `@webmusic/audio/analyze` is the **analysis** capability of the `@webmusic/audio` package. It reads decoded samples (the `Float32Array` channels of an `AudioClip` from [`@webmusic/audio`](/audio/api/)) and returns plain data — a multi-resolution peaks pyramid, loudness, an STFT spectrogram, onsets, musical key, tempo, a pitch track, and frame-level timbral features — and it adds an incremental analysis **session**, a **Web Worker** client, and an optional audio→score **transcriber**. A second group of functions [reads a mix](#read-a-mix): the kick, snare and hat hits, the first beat of the bar, the notes of a bass line, the chords, the stereo field and the sections of a recording.
 
-The APIs are headless and have no DOM dependency, so they run in Node, workers, browsers, tests, and batch jobs. Importing this entry never touches the DOM, audio globals, or any optional peer. The capability does not decode audio, draw anything, or play — those live in [`@webmusic/audio/play`](/audio/api/play/) and [`@webmusic/audio/view`](/audio/api/view/). For live level, spectrum or tuning interaction over an existing audio graph, use the separate [Analyze Components](/audio/element/#analyze).
+The APIs are headless and have no DOM dependency, so they run in Node, workers, browsers, tests, and batch jobs. Importing this entry never touches the DOM, audio globals, or any optional peer. For decoding use [I/O](/audio/api/io/), for playback [Play](/audio/api/play/), and for drawing [View](/audio/api/view/). For live level, spectrum or tuning interaction over an existing audio graph, use the separate [Analyze Components](/audio/element/#analyze).
 
 ## Install
 
 `npm install @webmusic/audio` — use an available published version or the local workspace; [Install](/audio/#install) has the full setup.
 
-The root model and this capability ship in that one package. The default engines are bundled and dependency-light: `fft.js` (spectrogram FFT), `music-tempo` (tempo), `pitchy` (pitch), and `meyda` (frame features). Everything else is an **optional peer** reached only through guarded dynamic `import()` — nothing extra is installed by default, and the build and typecheck pass without any of them:
+The root model and this capability ship in the same package. Kernel supplies the FFT and windows for spectrograms, tempo, pitch and frame features. These analyses run in TypeScript with no additional engine to install. The following alternatives and transcription engines are optional peers.
 
 ```txt
-essentia.js / aubiojs / realtime-bpm-analyzer   advanced tempo engines
+essentia.js / aubiojs                          advanced tempo engines
 pitchfinder / aubiojs                            advanced pitch engines
-webfft                                           high-performance FFT backend
 @spotify/basic-pitch + @tensorflow/tfjs          default transcription engine
 @magenta/music + @tensorflow/tfjs                Onsets & Frames transcription
 ```
@@ -75,7 +74,7 @@ positions without a dedicated Analyze Element, convert a Headless session's
 
 ---
 
-Every analyzer takes decoded samples and returns plain data. The single-channel analyzers (`computeSpectrogram`, `detectOnsets`, `detectOnsetEvents`, `trackPitch`, `extractFeatures`) take one `Float32Array`; the whole-clip analyzers (`computePeaks`, `measureLoudness`, `detectAudioKey`, `detectTempo`) take the channel array. The functions that read a mix — `detectDrumHits`, `detectDownbeats`, `computeChromaFrames`, `detectAudioChords`, `detectSections`, `computeBandEnvelopes`, `trackParts` — take either (the `AnalysisInput` type) and mix channels to mono; the stereo functions take the channel array and read its first two channels. The examples below assume a decoded `clip` from `@webmusic/audio/play`:
+Every analyzer takes decoded samples and returns plain data. `computeSpectrogram`, `detectPitch`, `trackPitch` and `extractFeatures` take one `Float32Array`. Pass an array of equal-length channels to `computePeaks`, `measureLoudness`, `computeChromagram` and `detectAudioKey`. Both `detectOnsets` and `detectTempo` accept either form. The functions that read a mix — `detectDrumHits`, `detectDownbeats`, `computeChromaFrames`, `detectAudioChords`, `detectSections`, `computeBandEnvelopes`, `trackParts` — take either form (`AnalysisInput`) and mix channels to mono. Stereo functions read the first two channels of the array. The examples below share this decoded clip from [`@webmusic/audio/io`](/audio/api/io/).
 
 ```ts
 import {loadClipFromUrl} from '@webmusic/audio/io';
@@ -99,33 +98,77 @@ const peaks = computePeaks(channels, clip.sampleRate, {baseSamplesPerPeak: 256})
 | Option | Default | Description |
 | --- | --- | --- |
 | `baseSamplesPerPeak` | `256` | Source samples summarized by one min/max pair at the finest level. Smaller = finer detail and larger output. |
-| `minPeaksPerLevel` | `1` | Stop coarsening once a level has fewer than this many peaks. |
+| `minPeaksPerLevel` | `1` | Stop coarsening once a level has at most this many peaks. |
+
+Both counts round down with a minimum of one. Non-finite values and values
+outside the safe integer range throw a `RangeError` before allocation.
 
 The returned [`AudioPeaks`](/audio/api/) carries `sampleRate`, `channels`, `baseSamplesPerPeak`, and the `levels` array.
 
 ## Loudness
 
-`measureLoudness` returns RMS, a peak dBFS field named `truePeakDb`, and integrated loudness in LUFS. The current `truePeakDb` implementation uses the largest decoded sample, without oversampling, so it does **not** establish inter-sample true peak. Integrated loudness follows ITU-R BS.1770 / EBU R128: per-channel K-weighting (a two-stage IIR re-derived for the clip's sample rate), then mean-square gating over 400 ms blocks (100 ms hop) with an absolute gate at −70 LUFS and a relative gate 10 LU below the ungated mean.
+`measureLoudness` reports two peaks. Use **samplePeakDb** for the largest
+stored sample. Use **truePeakDb** to check for peaks between samples.
+Earlier builds reported the sample peak under `truePeakDb`. Migrate callers
+that need the old measurement to `samplePeakDb`.
 
 ```ts
 import {measureLoudness} from '@webmusic/audio/analyze';
 
-const {rms, truePeakDb, integratedLufs, momentary, shortTerm} = measureLoudness(channels, clip.sampleRate);
+const {rms, samplePeakDb, truePeakDb, integratedLufs, momentary, shortTerm} =
+  measureLoudness(channels, clip.sampleRate);
 ```
 
 | Field | Description |
 | --- | --- |
-| `rms` | Linear root-mean-square amplitude over the whole clip, in `[0, 1]`. |
-| `truePeakDb` | Largest decoded sample in dBFS (`0` dB = full scale; `-Infinity` for digital silence). The field name does not imply inter-sample true-peak measurement. |
-| `integratedLufs` | Integrated loudness in LUFS (`-Infinity` for digital silence). |
-| `momentary` | `Float32Array` momentary-loudness curve, one 400 ms value per 100 ms hop. |
-| `shortTerm` | `Float32Array` short-term loudness curve: the same K-weighted reading over 3 s windows, one value per 100 ms hop, window `i` starting where momentary block `i` starts. A clip shorter than 3 s has one value for the whole of it. |
+| `rms` | Linear root-mean-square amplitude over all samples and channels. |
+| `samplePeakDb` | Largest absolute PCM sample in dBFS across all channels. |
+| `truePeakDb` | Estimated peak in dBTP across all channels. It can exceed 0 even if no stored sample clips. |
+| `integratedLufs` | Gated K-weighted loudness in LUFS. |
+| `momentary` | Ungated LUFS readings in a `Float32Array`. One 400 ms window every 100 ms. |
+| `shortTerm` | Ungated LUFS readings over 3 s windows with the same 100 ms hop as `momentary`. |
 
-Neither curve is gated; only `integratedLufs` is. Both hold `-Infinity` where a window is digitally silent.
+For either curve, a nonempty clip shorter than the window yields one reading over the available samples. Both report `-Infinity` for a silent window.
+
+The estimate follows the oversampling approach in
+[ITU-R BS.1770-5, Annex 2](https://www.itu.int/rec/R-REC-BS.1770-5-202311-I/en).
+It checks each sample and three intermediate phases per interval using a
+32-tap Hann-windowed sinc per interpolated phase. Samples outside the clip
+are zero for interpolation. A peak can still fall between those positions, particularly near
+Nyquist. This is an estimate without a conformity or calibration claim.
+The [live level analyzer](/audio/element/analyze/audio-level/) and
+[meters](/audio/element/analyze/audio-meter/) continue to report sample peaks.
+
+Integrated loudness applies two K-weighting filters per channel in bounded
+blocks, preserving filter state across blocks. It uses 400 ms windows
+at 100 ms intervals. The relative gate lies 10 LU below the mean power
+of the windows above −70 LUFS. Both gates apply to the final average.
+
+`LoudnessOptions.channelWeights` overrides the default power multipliers
+with one finite, nonnegative number per channel in PCM order. A zero weight
+excludes a channel from LUFS only. For example, a six-channel recording
+with LFE last can pass `{channelWeights: [1, 1, 1, 1.41, 1.41, 0]}`.
+The analyzer assumes these layouts from channel count alone.
+
+| Channels | Assumed order | Power multipliers |
+| --- | --- | --- |
+| 1–3 | Mono, stereo or L, R, C | 1 each |
+| 4 | L, R, Ls, Rs | 1, 1, 1.41, 1.41 |
+| 5 | L, R, C, Ls, Rs | 1, 1, 1, 1.41, 1.41 |
+| 6 | L, R, C, LFE, Ls, Rs | 1, 1, 1, 0, 1.41, 1.41 |
+| 8 | L, R, C, LFE, rear L/R, side L/R | 1, 1, 1, 0, 1, 1, 1.41, 1.41 |
+| Other | Unspecified | 1 for the first three, 1.41 thereafter |
+
+Supply equal-length `Float32Array` channels with finite PCM. The sample
+rate in Hz must be finite with Nyquist above the K-weighting shelf
+(about 1681.97 Hz). Invalid rates, weights, channel lengths, non-finite PCM
+or filter overflow raise `RangeError`. Silence gives zero RMS and
+`-Infinity` for both peaks and gated loudness. Empty input also gives
+empty momentary and short-term curves.
 
 ## Spectrogram
 
-`computeSpectrogram` runs a self-built STFT (framing → Hann window → hop → magnitude) over a pluggable `FFTBackend` for one channel. The default backend is `fft.js` (radix-4 real FFT); `webfft` can be slotted in behind the same interface. An optional triangular mel filterbank reduces the linear bins to `mel` mel bands.
+`computeSpectrogram` runs a self-built STFT (framing → Hann window → hop → magnitude) over a pluggable `FFTBackend` for one channel. The default backend uses Kernel’s radix-2 FFT. You can provide another backend behind the same interface. An optional triangular mel filterbank reduces the linear bins to `mel` mel bands.
 
 ```ts
 import {computeSpectrogram} from '@webmusic/audio/analyze';
@@ -137,17 +180,24 @@ const value = spec.magnitudes[f * spec.binsPerFrame + b];
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `fftSize` | `2048` | FFT window size (power of two recommended). |
+| `fftSize` | `2048` | The default backend requires a power of two of at least 2. It splits windows above 65536 samples into smaller Kernel transforms. |
 | `hopSize` | `fftSize / 4` | Samples between successive frames. |
 | `maxFrames` | — | At most this many frames: a longer signal gets a larger hop, never a smaller one than `hopSize`, so a long recording costs no more than a short one. |
 | `mel` | — | When set, project the linear bins onto this many mel bands. |
-| `backend` | `fft.js` | Override the `FFTBackend` (its `size` must equal `fftSize`). |
+| `backend` | Kernel FFT | Override the `FFTBackend` (its `size` must equal `fftSize`). |
+
+Use a positive finite sample rate, an even integer window of at least two
+samples and positive integer hop and frame counts. The default hop is
+rounded down with a minimum of one sample. Set `mel` to zero for linear bins
+or supply 1–65536 bands. A two-sample window preserves both values because
+a symmetric Hann would zero both endpoints. Invalid settings, non-finite DC bins and undersized
+backend results raise `RangeError`.
 
 The result is a [`SpectrogramData`](#shared-result-types): `times`, `frequencies`, the flat row-major `magnitudes`, and `binsPerFrame`. It is exactly the structural shape `renderSpectrogramVisualizer` in `@webmusic/audio/view` consumes.
 
 ### Custom FFT backend
 
-`FFTBackend` is a one-method interface (`forward(frame)` returns the magnitude spectrum of length `size / 2 + 1`). `createFftJsBackend(size)` builds the default; pass your own to swap in `webfft` or a WASM kernel.
+`FFTBackend` is a one-method interface (`forward(frame)` returns the magnitude spectrum of length `size / 2 + 1`). `createFftJsBackend(size)` retains its original name for compatibility and uses Kernel internally. It reuses the returned array across calls. Copy magnitudes you need to retain.
 
 ```ts
 import {computeSpectrogram, createFftJsBackend, type FFTBackend} from '@webmusic/audio/analyze';
@@ -246,16 +296,20 @@ Accuracy has been measured on a synthetic mix with a known ground truth only.
 
 ## Onsets
 
-`detectOnsets` does spectral-flux onset detection with an adaptive threshold over a single channel: it reuses the STFT, sums the half-wave-rectified bin-to-bin magnitude increases per frame, then peak-picks above a local-mean threshold (with an energy-relative floor that suppresses the spectral-leakage "onsets" a sustained tone would otherwise trigger). It returns ascending onset times in seconds.
+`detectOnsets` does spectral-flux onset detection with an adaptive threshold over one or more channels. It reuses the STFT, sums the half-wave-rectified bin-to-bin magnitude increases per frame, then peak-picks above a local-mean threshold (with an energy-relative floor that suppresses the spectral-leakage "onsets" a sustained tone would otherwise trigger). It returns ascending onset times in seconds. Window and hop lengths and the
+threshold radius must be positive integers. Threshold factor, delta and
+minimum spacing must be finite and nonnegative. Invalid settings or
+non-finite spectral flux raise `RangeError`.
 
 ```ts
 import {detectOnsets} from '@webmusic/audio/analyze';
 
-const onsets = detectOnsets(mono, clip.sampleRate, {thresholdFactor: 1.5});
+const onsets = detectOnsets(channels, clip.sampleRate, {thresholdFactor: 1.5});
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `channelMode` | `'energy'` | Combine the powers of each frequency bin before calculating flux. Select `'mix'` for the previous mono mix. |
 | `fftSize` | `1024` | STFT window size. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
 | `windowFrames` | `6` | Sliding-window radius (frames) for the adaptive threshold. |
@@ -307,7 +361,7 @@ Element or a playback cursor:
 ```ts
 import {detectOnsets, histogramOnsetIntervals} from '@webmusic/audio/analyze';
 
-const onsets = detectOnsets(mono, clip.sampleRate);
+const onsets = detectOnsets(channels, clip.sampleRate);
 const bins = histogramOnsetIntervals(onsets);
 // Each OnsetIntervalBin has startSeconds, optional endSeconds and count.
 ```
@@ -416,7 +470,7 @@ rate) is not reported, and no tempo is assumed. `DrumHit`, `DrumKind` and
 
 ## Key
 
-`detectAudioKey` estimates the musical key: it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against all 24 rotated Krumhansl–Schmuckler major/minor key profiles. Channels are mixed to mono internally. The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
+`detectAudioKey` estimates the musical key: it builds a 12-bin chromagram from the spectral peaks of every frame and correlates that histogram against all 24 rotated Krumhansl–Schmuckler major/minor key profiles. The two building blocks are exported too — `computeChromagram` (channels → 12-bin `Float64Array`) and `keyFromChroma` (chroma → ranked result).
 
 A partial is a local maximum of the magnitude spectrum. Its frequency is refined by a parabola through the peak and its two neighbours, and its magnitude goes to the one pitch class that frequency belongs to. Folding every bin onto its class instead puts a partial into each class its main lobe covers — three of them below about 250 Hz — which is enough to read a piano piece in E major as A major.
 
@@ -432,10 +486,19 @@ const key = keyFromChroma(chroma);
 
 | Option | Default | Description |
 | --- | --- | --- |
+| `channelMode` | `'energy'` | Combine channel powers per bin, or choose `'mix'` to average samples before the FFT. |
 | `fftSize` | `4096` | STFT window size. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
 | `minFreq` | `55` (A1) | Lowest frequency folded into the chromagram. |
 | `maxFreq` | `5000` | Highest frequency folded in (capped at Nyquist). |
+
+Key and onset analysis take the square root of the mean power per bin by
+default. Equal and opposite channels retain the same magnitude as either
+channel alone. Up to 65536 samples, each pair shares one Kernel FFT.
+`channelMode: 'mix'` retains cancellation when checking mono compatibility.
+Use at least one channel and a positive finite sample rate. Invalid layouts,
+frequency limits, frame sizes, hops or modes raise `RangeError`.
+`keyFromChroma` requires exactly 12 finite, nonnegative bins.
 
 The [`AudioKeyResult`](#shared-result-types) carries `tonic`, `mode`, a `confidence` in `[0, 1]` (the gap between the best and runner-up candidate), and the full ranked `scores`.
 
@@ -537,27 +600,102 @@ notes. `AudioChordResult`, `AudioChordCandidate`, `AudioChordSegment`,
 
 ## Tempo
 
-`detectTempo` estimates BPM and a beat grid, returning a Promise. The default engine is `music-tempo` (offline); on silence or a signal with no detectable onsets it falls back to a synthetic 120-BPM grid so the call never rejects. The advanced engines dynamically import their optional peer and fall back to the default on a missing peer.
+`detectTempo(input, sampleRate, options?)` returns a Promise of a
+[`TempoResult`](#shared-result-types). Pass a mono `Float32Array` or one or
+more equal-length channel arrays, with the recording's sample rate in Hz.
+The default TypeScript algorithm reads the samples without changing them.
 
 ```ts
+import type {AudioClip} from '@webmusic/audio';
 import {detectTempo} from '@webmusic/audio/analyze';
 
-const {bpm, confidence, grid} = await detectTempo(channels, clip.sampleRate);
-// grid is a @webmusic/audio BeatGrid → anchors looping / quantization.
+export async function withDetectedBeats(clip: AudioClip) {
+  const channels = clip.channels();
+  if (!channels) throw new Error('Decode the clip before analysing its tempo.');
+  const {confidence, grid} = await detectTempo(channels, clip.sampleRate);
+  return confidence > 0 ? clip.withBeatGrid(grid) : clip;
+}
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `engine` | `'music-tempo'` | One of `TempoEngine`: `'music-tempo'`, `'essentia'`, `'aubio'`, `'realtime'`. |
-| `sampleRate` | — | Reserved option on `TempoOptions`. |
+| `engine` | `'native'` | Offline TypeScript. The legacy `'music-tempo'` selector runs the same code. Optional adapters are described below. |
+| `minBpm`, `maxBpm` | `40`, `240` | Inclusive native pulse search range. Use a narrower range to resolve half or double tempo. Limits must be ordered and within 30–300 BPM. |
+| `beatsPerBar` | automatic | Compare groups of 2, 3 and 4 beats. Supply an integer from 2 to 12 to constrain native detection to one group length. The bar phase still needs recurring evidence. |
+| `sampleRate` | reserved | The positional sample rate determines all times. |
 
-`detectTempo` accepts either a channel array or a single mono `Float32Array`. The `'realtime'` engine (`realtime-bpm-analyzer`) is an AudioWorklet-based online analyzer with no offline buffer API, so it gracefully falls back to the offline default. The [`TempoResult`](#shared-result-types) carries `bpm`, a `confidence` in `[0, 1]` derived from beat-interval regularity, and the `grid`. `bpm` is the tempo the tracker reports; when it reports none, it is the mean tempo over the span of the detected beats, and `120` only when there are fewer than two.
+The native engine measures rising spectral energy independently in each
+channel with Kernel FFTs and Hann windows. A rise confined to the lowest
+positive bin needs stronger evidence to distinguish a bass attack from a
+held tone. The detector compares repeated onset intervals and alternating
+accents, then follows local changes in spacing with dynamic programming.
+Quiet offbeats can support a slower pulse even when the first note is weak.
+Use the search limits to resolve ambiguous rhythmic groupings.
+
+`grid.beats` gives playback positions in clip seconds. These include
+interpolated markers between observed attacks. The tracker can bridge up to
+three missed beats locally. After a longer rest it measures the next section
+independently, favouring the preceding tempo when candidates are close.
+Only supported intervals contribute to the overall `bpm`.
+
+Between tracked sections the grid estimates how many beats elapsed from
+the local spacing on either side. If the tempos differ substantially it
+uses the outgoing tempo. It rounds the interval count to the nearest whole
+number and spaces the markers evenly between the two recorded endpoints.
+For example, at 120 BPM, eight missing beats between 7.5 and 12 seconds
+occupy their full four seconds. With beat zero at time zero,
+`grid.secondsToBeat(12)` returns 24. The exact count during a free pause
+or an unobserved tempo change remains an estimate. No leading or trailing
+beats are added to a detected section without a second anchor.
+
+`grid.downbeats` contains estimated bar starts drawn from those exact beat
+times. The detector compares recurring accents and can also detect changes
+in the bass spectrum. The first beat may be a pickup. The property is
+absent when the bar phase is unclear or sections disagree on the grouping
+or phase after accounting for elapsed beats. Inferred markers carry a
+consistent bar pattern through a rest without adding accent evidence.
+A fixed grouping cannot describe
+changes of metre within a recording.
+
+`confidence` is a 0–1 pulse estimate based on periodic contrast, timing
+regularity and the proportion of observed beats. Missed strong attacks,
+untracked time between sections and conflicting local tempos reduce it.
+It does not measure bar
+accuracy. On silence or insufficient pulse evidence, the result has zero
+confidence and a synthetic 120 BPM grid without bar markers. Check confidence
+before displaying detected beats or using the grid for
+[live tempo sync](/audio/headless/play/audio-clip-player/#live-time-stretching).
+Invalid channel layouts, nonpositive or nonfinite sample rates and invalid
+option ranges reject with `RangeError`.
+
+The optional `'essentia'` and `'aubio'` engines use their own mono timing and
+confidence paths. If the peer is unavailable or fails, the native engine runs
+on the original channels. The legacy `'realtime'` selector retains whole-buffer
+native analysis. Analysis runs on the calling thread. Use
+[a Worker](#analysis-in-a-worker) for long recordings.
+
+For consecutive PCM blocks, use
+[`createTempoTracker`](/audio/headless/analyze/realtime-analyzer/#streaming-tempo)
+from `@webmusic/audio/analyze/headless`. It updates a rolling BeatGrid and
+predicts the next beat on the input sample clock. Both entries export the types
+`TempoTracker`, `TempoTrackerOptions` and `TempoTrackerSnapshot`.
+For microphone or MediaStream input, use
+[`createMicrophoneTempoTracker`](/audio/headless/analyze/realtime-analyzer/#microphone-tempo)
+from the same Headless entry. Its [timing projection](/audio/headless/analyze/realtime-analyzer/#microphone-timing)
+compensates for capture and output latency and maps rolling beats onto a
+borrowed playback clock. Optional [latency calibration](/audio/headless/analyze/realtime-analyzer/#latency-calibration)
+measures the round trip. The tracker can remeasure after device changes
+and save results per audio route.
+Both entries export `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`,
+`MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`,
+`TempoTimingOptions`, `CalibrationSource`, `CalibrationStorage` and
+`CalibrationPersistenceOptions`.
 
 ## Downbeats and bars
 
-A tempo tracker returns beats; it does not say which of them is "one".
-`detectDownbeats` does, for a grid and a number of beats in a bar, and returns
-the grid with its `downbeats` filled in:
+`detectTempo` can infer a bar phase when accents are clear. To test a particular
+metre against an existing grid, use `detectDownbeats`. It returns the
+grid with its `downbeats` filled in.
 
 ```ts
 import {detectDownbeats, detectTempo} from '@webmusic/audio/analyze';
@@ -597,27 +735,67 @@ lines. `DownbeatResult` and `DownbeatOptions` are the types.
 
 ## Pitch
 
-`trackPitch` does per-frame monophonic fundamental-frequency tracking over a single channel, returning a Promise. The default engine is `pitchy` (McLeod Pitch Method, pure TS); `'pitchfinder'` and `'aubio'` are optional peers with graceful fallback. Frames below the clarity threshold report a frequency of `0`.
+Use `detectPitch` to measure a single frame synchronously. Its `PitchDetection`
+result gives the fundamental `frequency` in Hz and a `clarity` score from 0 to 1.
+Use `trackPitch` to follow one voice or instrument across a channel. Both
+expect monophonic audio. A chord can yield an ambiguous common period.
 
 ```ts
-import {trackPitch} from '@webmusic/audio/analyze';
+import {detectPitch, trackPitch} from '@webmusic/audio/analyze';
 
-const {times, frequencies, confidences} = await trackPitch(mono, clip.sampleRate, {
-  clarityThreshold: 0.6,
-});
-// frequencies[f] is 0 for unvoiced / sub-threshold frames.
+const options = {minFrequency: 60, maxFrequency: 1500, clarityThreshold: 0.6};
+const {frequency, clarity} = detectPitch(mono.subarray(0, 2048), clip.sampleRate, options);
+const {times, frequencies, confidences} = await trackPitch(mono, clip.sampleRate, options);
 ```
+
+The native TypeScript detector removes DC and uses Kernel FFT autocorrelation
+to compare overlapping samples at each lag. It interpolates the peaks of the
+normalized square difference function. Tracking reuses the same buffers
+between frames and uses the previous accepted pitch to resolve ambiguous
+periods. Silence and rejected frames clear that history. Individual
+`detectPitch` calls are independent.
+
+Both functions accept `PitchDetectionOptions`. A frame with no reliable
+pitch, a frequency outside the requested range or a score below the threshold
+returns **0 Hz**. The measured clarity is retained. It measures periodicity,
+so even a high score can accompany an octave error.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `engine` | `'pitchy'` | One of `PitchEngine`: `'pitchy'`, `'pitchfinder'`, `'aubio'`. |
-| `frameSize` | `2048`, or more for a low `minFreq` | Analysis window length in samples. With `minFreq`, the smallest power of two that holds two and a half of its periods when that is larger (`4096` for 30 Hz at 44.1 kHz). |
-| `hopSize` | `frameSize / 4` | Samples between frames. |
-| `clarityThreshold` | `0.6` | Discard detections below this clarity (`0..1`). |
-| `minFreq` | — | Lowest pitch to follow (Hz). The signal is high-passed below it, and lower detections read as unvoiced. |
-| `maxFreq` | — | Highest pitch to follow (Hz). The signal is low-passed above it, higher detections read as unvoiced, and so does a pitch whose fundamental carries under 15 % of the frame's power. |
+| `minFrequency`, `maxFrequency` | No extra limits | Inclusive bounds in Hz, applied after choosing the period. Supply either or both. Values must be positive, finite and ordered. |
+| `clarityThreshold` | `0.6` | Minimum accepted clarity, from 0 to 1. Lower values can retain fast slides and vibrato at the cost of more false detections in noise. |
 
-The [`PitchTrackResult`](#shared-result-types) carries `times`, `frequencies`, and `confidences`, all `Float32Array`s of one value per frame.
+`trackPitch` returns a Promise of [`PitchTrackResult`](#shared-result-types).
+Its three `Float32Array` fields contain nominal frame centres in seconds,
+frequencies in Hz and clarity scores. Its `PitchOptions` extend the options above.
+
+| Additional option | Default | Description |
+| --- | --- | --- |
+| `engine` | `'native'` | The legacy `'pitchy'` selector runs the native detector. The optional `'pitchfinder'` and `'aubio'` engines warn and fall back to native analysis if loading or setup fails. |
+| `frameSize` | Automatic for native | Integer samples per frame, from 2 to 32768. Explicit sizes take precedence. |
+| `hopSize` | `max(1, floor(frameSize / 4))` | Positive safe integer samples between frame starts. |
+
+Native tracking starts at 2048 samples and doubles the window until it
+covers at least 2048/48000 seconds and two periods of an explicit
+`minFrequency`, capped at 32768 samples. With `minFrequency: 40` it uses
+4096 samples at 48 kHz and 8192 at 96 kHz. The optional external engines
+default to 2048. The live detector uses its analyser's window.
+
+Two cycles give more reliable evidence. With a shorter frame the native
+detector can still recognize a strong repeating bass waveform when the
+matching sections overlap by at least 64 samples and one eighth of the
+frame. A frame shorter than a full period cannot establish that period.
+For clarity of at least 0.999, estimates just outside an inclusive bound
+snap to it within a quarter cent to absorb interpolation error. Tracking uses
+complete windows and pads a clip shorter than one window with silence to
+produce one frame. For a single frame, `detectPitch` reads only the supplied
+samples and reports zero for fewer than eight samples, silence or non-finite PCM.
+
+Pass a `Float32Array` and a positive finite sample rate in Hz. Invalid PCM
+types raise `TypeError`. Invalid numeric settings or a single frame longer
+than 32768 samples raise `RangeError`. The async API rejects on these errors.
+Use the [analysis Worker](#analysis-in-a-worker) for long clips and the
+[realtime analyzer](/audio/headless/analyze/realtime-analyzer/) for live input.
 
 ### A register inside a mix
 
@@ -630,6 +808,12 @@ import {trackPitch} from '@webmusic/audio/analyze';
 
 const bass = await trackPitch(mono, clip.sampleRate, {minFreq: 30, maxFreq: 130});
 ```
+
+These register options band-limit the signal before pitch detection. The
+`minFrequency` and `maxFrequency` options above only limit the accepted result.
+When `minFreq` is set, the automatic window also covers at least 2.5 periods
+at that frequency, up to 32768 samples. With `maxFreq`, the tracker rejects a
+fundamental that carries less than 15% of the frame's power.
 
 The power test is what tells a fundamental that sounds from one that is only
 implied: the partials of a chord repeat at the period of a note far below
@@ -703,30 +887,81 @@ as two notes. Each `PitchNote` carries `startSeconds`, `endSeconds`, `midi`
 
 ## Frame features
 
-`extractFeatures` computes offline frame-level audio features via Meyda over a single channel. Framing and hopping are done here (Meyda has no offline streaming); scalar features (e.g. `rms`, `spectralCentroid`) collect into one `Float32Array` per feature, while vector features (e.g. `mfcc`, `chroma`) collect into an array of per-frame `Float32Array`s. `DEFAULT_FEATURES` is a compact timbral fingerprint.
+`extractFeatures` reads one `Float32Array` channel synchronously. To follow
+changes in timbre, request just the measurements you need. Time-domain
+features alone skip the FFT. All spectral features share one Kernel transform
+per frame. Filter banks and spectral history are local to each call.
 
 ```ts
-import {extractFeatures, DEFAULT_FEATURES} from '@webmusic/audio/analyze';
+import {extractFeatures, type AudioFeatureName} from '@webmusic/audio/analyze';
 
-const f = extractFeatures(mono, clip.sampleRate, ['rms', 'mfcc'], {bufferSize: 512});
-f.features.rms;   // Float32Array — one value per frame
-f.features.mfcc;  // Float32Array[] — one MFCC vector per frame
-
-DEFAULT_FEATURES; // ['rms', 'spectralCentroid', 'spectralRolloff', 'spectralFlatness', 'zcr', 'mfcc']
+const names: AudioFeatureName[] = ['rms', 'spectralCentroid', 'mfcc', 'chroma'];
+const {times, features} = extractFeatures(mono, clip.sampleRate, names, {
+  bufferSize: 1024,
+  hopSize: 512,
+});
+const firstTime = times[0];         // nominal frame centre in seconds
+const firstRms = features.rms[0];   // scalar
+const firstMfcc = features.mfcc[0]; // 13 coefficients
 ```
 
-| Option | Default | Description |
+The [`AudioFeatureFrames`](#shared-result-types) result includes `times`,
+`featureNames` in first-request order with duplicates removed, and `features`.
+Omit the names or pass an empty array to use `DEFAULT_FEATURES` —
+`rms`, `spectralCentroid`, `spectralRolloff`, `spectralFlatness`, `zcr`
+and `mfcc`. Pass `AUDIO_FEATURE_NAMES` to compute all 22 measurements.
+Each name belongs to the `AudioFeatureName` union.
+
+| ExtractFeaturesOptions | Default | Description |
 | --- | --- | --- |
-| `bufferSize` | `512` | Analysis window length in samples (power of two). |
-| `hopSize` | `bufferSize` | Samples between frames (default: no overlap). |
+| `bufferSize` | `512` | Window length N in samples, a power of two from 2 to 65536. |
+| `hopSize` | `bufferSize` | Positive safe integer samples between frame starts. Half the window size gives 50% overlap. |
 
-The [`AudioFeatureFrames`](#shared-result-types) carries `times`, the resolved `featureNames`, and the `features` record.
+Analysis uses complete windows. A shorter or empty input produces one
+zero-padded frame. Each sample is multiplied by a symmetric Hann window,
+including for time-domain measurements. The two-sample case uses a rectangular window. Non-finite samples count as zero.
+The input stays unchanged. Invalid channel types raise `TypeError`. An
+unknown feature, invalid window or hop, or a nonpositive or non-finite
+sample rate in Hz raises `RangeError`.
 
-Three points of behaviour are this function's, not Meyda's:
+### Scalar features
 
-- `spectralFlux` is computed here — the half-wave rectified rise between this frame's amplitude spectrum and the previous one, `0` for the first frame — because Meyda's own extractor throws. It is the detection function `detectOnsets` peak-picks.
-- `amplitudeSpectrum` and `powerSpectrum` are vectors of `bufferSize / 2` values per frame; `loudness` is its `total`, without the per-band values.
-- `spectralCentroid` and `spectralSpread` are in FFT bins: multiply by `sampleRate / bufferSize` for hertz. `spectralRolloff` is already in hertz.
+Each scalar has one `Float32Array` with a value per frame. Spectral shape
+uses magnitude weights. Multiply a bin position by `sampleRate / bufferSize`
+to express it in Hz. A silent frame gives zero for undefined ratios.
+
+| Name | Measurement |
+| --- | --- |
+| `energy`, `rms` | Sum of squared windowed samples and square root of their mean square. |
+| `zcr` | Sign changes per frame, counting zero as nonnegative. |
+| `spectralCentroid`, `spectralSpread` | Mean and standard deviation of bin positions in bins. |
+| `spectralSkewness`, `spectralKurtosis` | Standardized third and fourth central moments. Kurtosis includes the Gaussian baseline of 3. |
+| `spectralCrest`, `spectralFlatness` | Peak divided by RMS magnitude and geometric divided by arithmetic mean magnitude. |
+| `spectralRolloff` | 99% cumulative magnitude cutoff in Hz. For compatibility the last magnitude bin maps to Nyquist for this descriptor. |
+| `spectralSlope` | Least-squares slope of magnitude against frequency, per Hz. |
+| `spectralFlux` | Sum of positive bin magnitude changes since the previous frame, zero in the first frame. |
+| `loudness` | Sum of 24 Bark-band magnitudes raised individually to 0.23. The bands cover every amplitude bin from DC through the last bin below Nyquist. Use [loudness analysis](#loudness) for LUFS. |
+| `perceptualSpread`, `perceptualSharpness` | Squared fraction of relative loudness outside the strongest band and a brightness measure weighted towards higher Bark bands. |
+
+### Vector features
+
+Each vector has a `Float32Array[]` with an independent row per frame.
+Full spectra can be large. For long clips, select only the required names
+and consider [analysis in a Worker](#analysis-in-a-worker).
+
+| Name | Row length | Measurement |
+| --- | --- | --- |
+| `buffer` | N | Windowed time-domain samples. |
+| `amplitudeSpectrum`, `powerSpectrum` | N / 2 | Unscaled forward FFT magnitude and its square, from DC up to but excluding Nyquist. |
+| `complexSpectrum` | 2 × N | All N bins interleaved as real, imaginary pairs, including Nyquist and the negative frequencies. |
+| `melBands` | 26 | Natural log of one plus each triangular mel filter's weighted power. |
+| `mfcc` | 13 | First coefficients of the unnormalized DCT-II of `melBands`, including coefficient zero. |
+| `chroma` | 12 | Magnitude by pitch class, C through B with A4 at 440 Hz, normalized to a peak of one for nonzero frames. |
+
+The native implementation returns spectrum vectors where the previous
+adapter yielded scalar zeros. Flux now uses the preceding spectrum.
+Kurtosis, slope and perceptual sharpness use the definitions above, so
+recompute stored thresholds for those features when migrating.
 
 ## Stereo field
 
@@ -893,11 +1128,10 @@ reading in `columns`. Clone the table before modifying or transferring buffers.
 
 ## The session and the realtime analyzer
 
-`createAudioAnalysisSession`, `createRealtimeAnalyzer` and `<audio-meter>`'s
+`createAudioAnalysisSession`, the tempo trackers, `createRealtimeAnalyzer` and `<audio-meter>`'s
 `AudioMeterController` and `AudioMeterDisplay` live on
 `@webmusic/audio/analyze/headless` and are documented under
-[Headless › Analyze](/audio/headless/#analyze). Everything else on this page
-is one-shot: hand it a clip, get the numbers.
+[Headless › Analyze](/audio/headless/#analyze).
 
 ## Paint meter displays
 
@@ -1036,7 +1270,7 @@ client.dispose();                          // terminate the worker; in-flight re
 
 - **Register once, analyze by id.** `analyze` registers defensive copies of the clip's channels the first time it sees a `clipId`; later `update` calls ship only the `ClipEditDescriptor[]` and the worker replays them onto the cached samples, so the session's incremental caches still apply.
 - **Tasks that read a mix.** `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` run the functions [above](#read-a-mix) and fill the result fields of the same name; `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` in the options override each one's defaults. `downbeats` computes the tempo grid and `notes` the pitch track (configured by `pitch`) when the task list does not, and returns them too. Chords and sections follow the best grid the analysis computed: the one with downbeats, else the beats, else fixed windows. After an `update` they are recomputed in full.
-- **Beat grids keep their methods.** Structured cloning drops a class, so the client restores `tempo.grid` and `downbeats.grid` as `BeatGrid` instances.
+- **Beat grids keep their methods.** On both `analyze` and `update`, the client restores `tempo.grid` and `downbeats.grid` as `BeatGrid` instances after the Worker copies the marker data.
 - **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.
 
@@ -1081,7 +1315,7 @@ The result shapes are exported as types for typing your own pipelines (re-export
 | --- | --- |
 | `AudioAnalysisResult` | The full session result: `peaks`, `loudness`, and the optional `tempo` / `key` / `onsets` / `pitchTrack` / `spectrogram` / `features`, and `drums` / `downbeats` / `notes` / `chords` / `sections` / `stereo` / `bands` / `parts`. |
 | `AudioAnalysisTask` | A task name accepted by the session (`'peaks' \| 'loudness' \| 'tempo' \| 'key' \| 'onsets' \| 'pitch' \| 'spectrogram' \| 'features' \| 'drums' \| 'downbeats' \| 'notes' \| 'chords' \| 'sections' \| 'stereo' \| 'bands' \| 'parts'`). |
-| `LoudnessResult` | `rms`, `truePeakDb`, `integratedLufs`, optional `momentary` and `shortTerm`. |
+| `LoudnessResult` | `rms`, `samplePeakDb`, `truePeakDb`, `integratedLufs`, optional `momentary` and `shortTerm`. |
 | `TempoResult` | `bpm`, `confidence`, `grid` (a core `BeatGrid`). |
 | `AudioKeyResult` | `tonic`, `mode`, `confidence`, optional ranked `scores`. |
 | `PitchTrackResult` | `times`, `frequencies`, `confidences` (`Float32Array` each). |
@@ -1100,15 +1334,15 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | API | Kind | Use it for |
 | --- | --- | --- |
 | `computePeaks(channels, sampleRate, opts?)` | Peaks | Build a multi-resolution min/max peaks pyramid for waveform rendering. |
-| `measureLoudness(channels, sampleRate)` | Loudness | RMS, true-peak (dBFS), integrated LUFS, and the momentary curve. |
+| `measureLoudness(channels, sampleRate, opts?)` | Loudness | RMS, sample peak (dBFS), estimated true peak (dBTP), integrated LUFS and the momentary and short-term curves. |
 | `computeSpectrogram(channel, sampleRate, opts?)` | Spectrogram | STFT magnitude spectrogram (optionally mel-projected). |
-| `createFftJsBackend(size)` | Spectrogram | The default `fft.js` `FFTBackend`; swap for `webfft` or your own. |
+| `createFftJsBackend(size)` | Spectrogram | Construct the default Kernel-backed `FFTBackend`. |
 | `computeBandEnvelopes(input, sampleRate, opts?)` | Bands | Each frequency band's level in decibels, frame by frame. |
 | `BAND_FLOOR_DECIBELS` | Bands | The level silence reads in a band envelope: −120. |
 | `trackParts(input, sampleRate, opts?)` | Parts | Which parts sound, frame by frame, each from 0 to 1 (async). |
 | `PART_NAMES` | Parts | The parts `trackParts` reads, in the order their activities are stored. |
-| `detectOnsets(channel, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds, optionally of one band. |
-| `detectOnsetEvents(channel, sampleRate, opts?)` | Onsets | The same onsets with a strength each. |
+| `detectOnsets(input, sampleRate, opts?)` | Onsets | Spectral-flux onset times in seconds, optionally of one band. |
+| `detectOnsetEvents(input, sampleRate, opts?)` | Onsets | The same onsets with a strength each. |
 | `detectNoteOnsets(channel, sampleRate, opts?)` | Note onsets | The onsets of a pitched recording's notes, each with its strength and the note most likely beginning. |
 | `detectDrumHits(input, sampleRate, opts?)` | Drum hits | Kick, snare and hat hits of a mix with time and strength. |
 | `histogramOnsetIntervals(onsets, opts?)` | Onsets | Static spacing distribution, with 50 ms bins and a 2 s overflow by default. |
@@ -1119,9 +1353,11 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `chromaFromSpectrum(magnitudes, sampleRate, opts?)` | Chroma | The twelve pitch classes of one spectrum, linear or in decibels. |
 | `chordFromChroma(chroma, opts?)` | Chords | The chord a chroma histogram is closest to, or `undefined`. |
 | `detectAudioChords(input, sampleRate, opts?)` | Chords | Chord segments of a recording, per beat or per window. |
-| `detectTempo(input, sampleRate, opts?)` | Tempo | Async BPM + `BeatGrid` (default `music-tempo`; optional engines). |
+| `detectTempo(input, sampleRate, opts?)` | Tempo | [Native tempo, beat and bar estimates](#tempo) in a `BeatGrid`, with optional engines. |
 | `detectDownbeats(input, sampleRate, grid, opts?)` | Bars | Which beats of a grid start the bar; returns the grid with downbeats. |
-| `trackPitch(channel, sampleRate, opts?)` | Pitch | Async per-frame monophonic f0 track (default `pitchy`), optionally of one register. |
+| `detectPitch(frame, sampleRate, opts?)` | Pitch | Synchronous [single-frame estimate](#pitch) of fundamental frequency and clarity. |
+| `trackPitch(channel, sampleRate, opts?)` | Pitch | Async monophonic pitch track with frame times and clarity scores. |
+| `PitchDetection`, `PitchDetectionOptions` | Type | Single-frame result and shared frequency limits and clarity threshold. |
 | `verifyPitchCurve(channel, sampleRate, points, options?)` | Pitch | [Verify tuning, glides and partial ratios](#pitch-and-harmonic-checks) on one PCM channel. |
 | `PitchTarget`, `PitchVerificationOptions`, `PitchCheck`, `PitchVerification` | Types | Timed frequency targets, tolerances, per-point readings and combined verdict. |
 | `segmentPitchNotes(track, opts?)` | Pitch | The notes of a pitch track. |
@@ -1129,14 +1365,19 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 | `trackStereo(channels, sampleRate, opts?)` | Stereo | The stereo field over time. |
 | `measureStereoBands(channels, sampleRate, opts?)` | Stereo | Balance, width, level and centroid of each frequency band. |
 | `detectSections(input, sampleRate, opts?)` | Sections | Sections with a role, and the change at every segment. |
-| `extractFeatures(channel, sampleRate, names?, opts?)` | Features | Per-frame Meyda features (scalar + vector). |
-| `DEFAULT_FEATURES` | Features | The default Meyda feature set. |
+| `extractFeatures(channel, sampleRate, names?, opts?)` | Features | [Frame-level scalar and vector features](#frame-features) of a single channel. |
+| `DEFAULT_FEATURES`, `AUDIO_FEATURE_NAMES` | Features | Default selection and all supported feature names. |
+| `AudioFeatureName` | Type | Union of supported feature names. |
 | `summarizeClip(clip)` | Summary | Duration, sample rate, channels, tags, and integrated LUFS. |
 | `calculateLevelMeter`, `calculateSpectrumBars`, `decibelsFromLinear`, `frequencyAt`, `fractionOf`, `projectSpectrum`, `peakFrequency`, `spectralCentroid`, `describeFrequency`, `windowLevel`, `alignTrigger`, `stereoCorrelation`, `stereoField`, `vuFromRms`, `vuDeflection`, `ppmDeflection`, `ppmMarkDeflection`, `bandLevels`, `kWeightingRatio`, `PPM_MARKS`, `AUDIO_METER_DISPLAY_TYPES` | Meter | [Meter arithmetic](#meter-arithmetic). |
-| `ComputePeaksOptions`, `SpectrogramOptions`, `FFTBackend`, `OnsetOptions`, `OnsetIntervalHistogramOptions`, `OnsetIntervalBin`, `KeyOptions`, `TempoOptions`, `TempoEngine`, `PitchOptions`, `PitchEngine`, `ExtractFeaturesOptions` | Type | Analyzer option bags, interval bins and engine unions. |
+| `ComputePeaksOptions`, `LoudnessOptions`, `SpectrogramOptions`, `FFTBackend`, `OnsetOptions`, `OnsetIntervalHistogramOptions`, `OnsetIntervalBin`, `KeyOptions`, `TempoOptions`, `TempoEngine`, `PitchOptions`, `PitchEngine`, `ExtractFeaturesOptions` | Type | Analyzer option bags, interval bins and engine unions. |
 | `OnsetEvent`, `NoteOnset`, `NoteOnsetOptions`, `DrumHit`, `DrumKind`, `DrumHitOptions`, `DownbeatOptions`, `DownbeatResult`, `PitchNoteOptions` | Type | Events, options and results of the onset, note-onset, drum, bar and note functions. |
 | `ChromaOptions`, `ChromaSpectrumOptions`, `ChromaFrames`, `ChordOptions`, `ChordQuality`, `AudioChordCandidate`, `AudioChordResult`, `AudioChordSegment`, `AudioChordOptions` | Type | Options and results of the chroma and chord functions. |
 | `StereoField`, `StereoTrack`, `StereoTrackOptions`, `StereoBand`, `StereoBandOptions`, `SectionOptions`, `SectionAnalysis`, `AudioSection`, `SectionRole`, `BandEnvelopeOptions`, `BandEnvelopes`, `PartOptions`, `PartActivity`, `PartName` | Type | Options and results of the stereo, section, band envelope and part functions. |
+| `ANALYSIS_KINDS`, `analysisItems`, `analysisMessage` | Jobs | [Kinds of analysis and output messages](#an-analysis-as-a-job). |
+| `AnalysisKind`, `AnalysisResult` | Type | The requested analysis and its result. |
+| `TempoTracker`, `TempoTrackerOptions`, `TempoTrackerSnapshot` | Type | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo). |
+| `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`, `MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`, `TempoTimingOptions`, `CalibrationSource`, `CalibrationStorage`, `CalibrationPersistenceOptions` | Type | [Microphone tempo and timing](/audio/headless/analyze/realtime-analyzer/#microphone-tempo). |
 | `RealtimeAnalyzer`, `RealtimeAnalyzerOptions`, `RealtimeFrame`, `RealtimeSource` | Type | The realtime analyzer handle, options, frame, and source. |
 | `AudioAnalysisSession`, `AudioAnalysisSessionOptions` | Type | The incremental session interface and its options. |
 | `AudioAnalysisLease`, `AudioFrameOptions`, `AudioFrameReader`, `AudioTimeline`, `AudioTimelineData`, `AudioTimelineOptions` | Type | [Shared reports, timeline and window readings](#shared-audio-readings). |
@@ -1145,7 +1386,8 @@ are values from [`/analyze/headless`](/audio/headless/#analyze), while
 
 The [`@webmusic/audio/analyze/headless`](/audio/headless/#analyze) entry owns
 `acquireAudioAnalysis`, `acquireAudioTimeline`, `createAudioFrameReader`,
-`createAudioAnalysisSession`, `createRealtimeAnalyzer`, `createTransientDetector`
+`createAudioAnalysisSession`, `createRealtimeAnalyzer`, `createTransientDetector`,
+`createTempoTracker`, `createMicrophoneTempoTracker`
 and the meter's `AudioMeterController` and `AudioMeterDisplay` with their
 helpers.
 `@webmusic/audio/analyze/transcribe` exports `transcribe`, `TranscribeOptions`,

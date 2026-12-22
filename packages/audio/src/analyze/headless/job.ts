@@ -84,8 +84,7 @@ export class AnalysisJob extends GraphModule {
         const found = await detectTempo(channels, buffer.sampleRate);
         result = {kind, bpm: found.bpm, confidence: found.confidence, beats: [...found.grid.beats], ...(found.grid.downbeats ? {downbeats: [...found.grid.downbeats]} : {})};
       } else if (kind === 'onsets') {
-        const mono = channels.length === 1 ? channels[0]! : mixDown(channels);
-        const events = detectOnsetEvents(mono, buffer.sampleRate);
+        const events = detectOnsetEvents(channels, buffer.sampleRate);
         result = {kind, onsets: events.map(event => event.seconds), strengths: events.map(event => event.strength)};
       } else if (kind === 'notes') {
         // A long recording takes a second or so: a slice at a time, the page drawing between them, and a cancel stops it there.

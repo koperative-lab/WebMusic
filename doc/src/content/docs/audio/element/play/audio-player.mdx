@@ -17,7 +17,11 @@ companions inside it, or link them with `input="#session"`; a mixer links as its
 mix backend with `input="#session"`. The player supplies the shared play/pause,
 seek and time controls; companions supply their own tasks.
 
-A `src` URL or `.clip` selects one clip. Linked playlist/mixer components select
+A `src` URL or `.clip` selects one clip. Changing `engine` reloads a URL.
+For a clip assigned through `.clip`, the Component keeps that clip and
+rebuilds its own player with the new engine. It leaves a borrowed player
+or transport alone.
+Linked playlist/mixer components select
 their backend, preserving its state. A linked recorder auditions its take through
 this player. Views and meters follow the same owner.
 
@@ -59,8 +63,9 @@ The outermost player owns a `SessionTransport`; nested players borrow the
 nearest Session, through layout wrappers and mixer scopes, unless
 `session="local"` starts an independent boundary. A player with a clip or an
 editor document registers its engine once as a participant on the
-`clip-seconds` axis; a borrowed `.player` joins the same way. The decoded-buffer engine reports `shared-anchor`
-timing; the media-element engine and document sequences report
+`clip-seconds` axis. A borrowed `.player` joins the same way. Buffer and
+[stretch playback](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
+report `shared-anchor` timing. Media playback and document sequences report
 `media-follower`. A source-free outer player conducts its nested members. A player
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
@@ -229,8 +234,8 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `time-control` | attribute | `full` (default) shows `0:12 / 3:40`, `simple` the time played alone, `off` no clock. A word the element does not know reads as `full`. Changes in place, as on `<score-player>` (DEC-159). |
 | `volume-control` | attribute | `off` (default), or a horizontal `fader` or a rotary `knob` in the strip. Either moves the same setting `volume` does, without pinning it; swapping shapes replaces only the control. |
 | `loop` | attribute | `loop` (whole clip) or `loop="a,b"` (an A–B region in seconds). Applied **live** — changing it keeps the playhead instead of rebuilding the player. |
-| `engine` | attribute | `auto` (default) / `buffer` (decoded) / `media` (streamed `<audio>`). |
-| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on the media engine; a documented no-op on the buffer engine, whose `playbackRate` transposes by construction (this package ships no time-stretcher). |
+| `engine` | attribute | `auto` (default) / `buffer` (decoded) / `stretch` ([decoded worklet](/audio/headless/play/audio-clip-player/#live-time-stretching) with shared Session timing and software loops) / `media` (streamed `<audio>`). |
+| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on media and stretch, enabled by default on stretch. Buffer playback ignores it. |
 | `volume` | attribute / property | Master volume (linear, `0`–`4`, default `1`); applies live. |
 | `rate` | attribute / property | Playback rate (`0.25`–`4`, default `1`); applies live. |
 | `pan` | attribute / property | Stereo position, `-1`–`1`; applies live. |
@@ -240,14 +245,14 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.source` | readonly property | Discriminated applied `empty`, `clip` or `sequence` snapshot; sequence includes `sequence`, `assets`, `documentId`, `documentRevision`, and publication `revision`. |
 | `.documentBinding` | readonly property | Requested/applied identities, `empty`/`preparing`/`ready`/`error` status, attempt, mapping policy, coordinate availability and error. |
 | `.waitForDocumentRevision(target)` / `.retryDocumentApplication()` | method | Promise of applied/superseded/failed revision outcome; retry creates a fresh attempt. See the Headless reference for failure and mapping rules. |
-| `.clip` | property | Select an `AudioClip` without `src`; preserves the central player identity, replaces its owned clip engine and starts at zero. Reads the selected clip, including the queue's current clip; a mix or sequence has no single clip. |
+| `.clip` | property | Select an `AudioClip` without `src`. Assigning a clip preserves the central player identity and starts the replacement clip at zero. Changing `engine` separately rebuilds the owned player. Reads the selected clip, including the queue's current clip. A mix or sequence has no single clip. |
 | `.audioContext` | property | Supply the context used for decoding and owned playback; otherwise one is created lazily. A supplied context is never closed by the element. |
 | `.player` | property | Inject/read the central `AudioPlayer`; an injected instance stays caller-owned. The mounted element creates an empty player when needed, so companions can attach before data is loaded. |
 | `.setClip(clip)` / `.setTransport(transport)` | method | Select a clip or borrowed queue/mix backend through the Element. Nonempty replacement pauses the old backend; detaching a borrowed backend does not dispose it. |
 | `.transport` | readonly property | Currently borrowed AudioPlayerTransport, if any. |
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
 | `.load(input)` | method | Load a non-URL `ArrayBuffer` / `Blob` imperatively. |
-| `.play(when?)` | method | Start playback. `when` is an absolute `AudioContext.currentTime`, sample-accurate on the buffer engine; the streaming engine waits it out on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
+| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
 | `.pause()` / `.stop()` | method | Transport. `.stop()` dispatches `webaudio:stop`. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |

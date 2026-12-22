@@ -4,6 +4,7 @@
 // ============================================================================
 
 import {applyBiquad, designBiquad, type BiquadKind} from '../../core';
+import {createBiquadFilter} from '../../core/dsp/k-weighting';
 
 /** One channel, or the channels of a clip. */
 export type AnalysisInput = Float32Array | readonly Float32Array[];
@@ -29,10 +30,20 @@ export function monoMix(input: AnalysisInput): Float32Array {
   return out;
 }
 
-/** A fourth-order filter: the same Butterworth section applied twice. */
-export function filterTwice(signal: Float32Array, kind: BiquadKind, sampleRate: number, frequency: number): Float32Array {
+/** Apply a fourth-order filter, optionally repeating it backwards for zero phase. */
+export function filterTwice(
+  signal: Float32Array, kind: BiquadKind, sampleRate: number, frequency: number, forwardBackward = false,
+): Float32Array {
   const section = designBiquad(kind, sampleRate, frequency);
-  return applyBiquad(applyBiquad(signal, section), section);
+  const out = applyBiquad(signal, section);
+  createBiquadFilter(section)(out, 0, out.length, out);
+  if (forwardBackward) {
+    out.reverse();
+    createBiquadFilter(section)(out, 0, out.length, out);
+    createBiquadFilter(section)(out, 0, out.length, out);
+    out.reverse();
+  }
+  return out;
 }
 
 /** The power of two nearest `value` on a log scale, at least `minimum`. */

@@ -1,6 +1,6 @@
 {
   "name": "@webmusic/kernel",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Domain-neutral WebMusic contracts every family shares: events, Element discovery, workers, players and drivers, insert effects, the module graph and its processors, messages, metering, transport time, the Session, sequences and their React readings.",
   "type": "module",
   "sideEffects": false,

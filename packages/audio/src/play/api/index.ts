@@ -24,6 +24,7 @@ export type {
 } from '../headless/audio-player';
 export type {
   AudioClipPlayerOptions,
+  BeatSyncTarget,
   AudioScratchSession,
   AudioClipPlayerEvents,
   PlayerTimeUpdate,
@@ -67,3 +68,7 @@ export {formatTime, parseLoopAttr} from '../core/format';
 
 export {renderAudioSequence, exportAudioSequenceWav, renderAudioDocument, type AudioSequenceRenderOptions,
   type AudioSequenceWavOptions, type RenderedAudioSequence, type AudioDocumentHolder} from './render-sequence';
+
+export {timeStretch, type TimeStretchOptions} from './time-stretch';
+export type {TimeStretchAlgorithm, TimeStretchPoint} from '../core/time-stretch';
+export {pitchShift, type PitchShiftOptions} from './pitch-shift';

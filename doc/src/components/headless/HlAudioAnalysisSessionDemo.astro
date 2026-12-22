@@ -41,7 +41,7 @@ import HeadlessDemoFrame from '../HeadlessDemoFrame.astro';
     const row = (name: string) => root.querySelector<HTMLElement>(`[data-row="${name}"]`)!;
     const render = (result: AudioAnalysisResult, source: AudioClip, label: string): void => {
       row('clip').textContent = `clip ${source.duration.toFixed(1)} s · ${source.sampleRate} Hz · ${label}`;
-      row('loudness').textContent = `loudness ${result.loudness.integratedLufs.toFixed(1)} LUFS · true peak ${result.loudness.truePeakDb.toFixed(1)} dB`;
+      row('loudness').textContent = `loudness ${result.loudness.integratedLufs.toFixed(1)} LUFS · true peak ${result.loudness.truePeakDb.toFixed(1)} dBTP`;
       row('tempo').textContent = result.tempo ? `tempo ${result.tempo.bpm.toFixed(1)} BPM · ${(result.tempo.confidence * 100).toFixed(0)}%` : 'tempo —';
       row('key').textContent = result.key ? `key ${result.key.tonic} ${result.key.mode} · ${(result.key.confidence * 100).toFixed(0)}%` : 'key —';
       row('onsets').textContent = result.onsets ? `onsets ${result.onsets.length}` : 'onsets —';

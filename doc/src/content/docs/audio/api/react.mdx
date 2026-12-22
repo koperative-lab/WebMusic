@@ -20,7 +20,7 @@ React and the UI Kit are peer dependencies: `AudioPlayerControls` composes the U
 
 ```txt
 react >= 18
-@webmusic/ui ^0.4.0
+@webmusic/ui ^0.5.0
 ```
 
 ## SimpleAudioPlayer
@@ -165,7 +165,14 @@ export function Views({ clip }: { clip: AudioClip }) {
 
 `PitchView` tracks the clip's pitch once per clip and abandons a track when the clip changes or the view unmounts. Each view disposes what it drew on unmount.
 
-`AudioPlayerControls` is the play toggle and the seek slider of the UI Kit, as `<audio-player>`'s strip composes them; the provided player stays the one owner of the playing state. `AudioAnalysisSummary` reads a clip's length, tempo, key, loudness and peak into a `<dl>`, showing `…` while they are pending.
+`AudioPlayerControls` uses the UI Kit play toggle and seek slider. The provided player owns playback state.
+
+`AudioAnalysisSummary` shows length, tempo, key, integrated loudness in LUFS and
+[estimated true peak](/audio/api/analyze/#loudness) in dBTP. The first pending
+readings show `…`. Pass [key detection options](/audio/api/analyze/#key) as
+`keyOptions` on the summary because React reserves the JSX `key` prop.
+The summary forwards them as `key` to `useAudioAnalysis`. Direct hook calls
+use `key`, for example `useAudioAnalysis({tasks: ['key'], key: {channelMode: 'mix'}})`.
 
 <AudioReactShowcase demo="analysis" />
 

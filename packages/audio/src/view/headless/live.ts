@@ -10,7 +10,7 @@
 // package core's LiveScrollBuffer, re-exported here (DEC-167).
 // ============================================================================
 
-import {PitchDetector} from 'pitchy';
+import {FundamentalTracker} from '../../core/dsp/fundamental';
 import {LiveScrollBuffer} from '../../core/live-scroll';
 import {frequencyColumn, pitchColumn, timeDomainColumn} from '../core/live-columns';
 
@@ -46,7 +46,7 @@ export class LiveAudioView {
   #frame?: Uint8Array<ArrayBuffer>;
   #spectrum?: Float32Array;
   #samples?: Float32Array<ArrayBuffer>;
-  #detector?: PitchDetector<Float32Array<ArrayBuffer>>;
+  #detector?: FundamentalTracker;
   #startedAt?: number;
 
   constructor(options: LiveAudioViewOptions = {}) {
@@ -104,10 +104,10 @@ export class LiveAudioView {
       const size = analyser.fftSize;
       if (!this.#samples || this.#samples.length !== size) {
         this.#samples = new Float32Array(size);
-        this.#detector = PitchDetector.forFloat32Array(size);
+        this.#detector = new FundamentalTracker(size);
       }
       analyser.getFloatTimeDomainData(this.#samples);
-      const [hz, clarity] = this.#detector!.findPitch(this.#samples, analyser.context.sampleRate);
+      const {frequency: hz, clarity} = this.#detector!.detect(this.#samples, analyser.context.sampleRate);
       buffer.push(seconds, pitchColumn(hz, clarity));
       return buffer;
     }

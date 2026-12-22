@@ -14,8 +14,8 @@
 // ============================================================================
 
 import {foldPeaks} from './chroma';
-import {monoMix} from './signal';
-import {scanSpectrum} from './spectrogram';
+import {frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
+import {createFftJsBackend, spectrumReader} from './spectrogram';
 import type {AudioKeyResult} from './types';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -25,6 +25,8 @@ const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.6
 const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
 export interface KeyOptions {
+  /** Combine per-bin powers (default) or mix samples before the FFT. */
+  channelMode?: 'energy' | 'mix';
   fftSize?: number;
   hopSize?: number;
   /** Lowest frequency (Hz) folded into the chromagram. Default 55 (A1). */
@@ -34,7 +36,7 @@ export interface KeyOptions {
 }
 
 /**
- * Detect the musical key of decoded audio (mono mix-down internally).
+ * Detect the musical key of decoded audio.
  *
  * ```ts
  * const {tonic, mode, confidence} = detectAudioKey(clip.channels()!, clip.sampleRate);
@@ -49,41 +51,56 @@ export function detectAudioKey(
   return keyFromChroma(chroma);
 }
 
-/**
- * Build a 12-bin pitch-class chromagram from decoded channels: the spectral
- * peaks of every frame, each added to the class of its own frequency.
- */
+/** Build a 12-bin pitch-class chromagram from decoded channels. */
 export function computeChromagram(
   channels: Float32Array[],
   sampleRate: number,
   options: KeyOptions = {},
 ): Float64Array {
-  const fftSize = Math.max(2, Math.floor(options.fftSize ?? 4096));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 2));
+  validateSampleRate(sampleRate);
+  const fftSize = frameCountOption(options.fftSize ?? 4096, 'fftSize', 2);
+  const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
   const minFreq = options.minFreq ?? 55;
-  const maxFreq = Math.min(options.maxFreq ?? 5000, sampleRate / 2);
+  const maxFreq = options.maxFreq ?? 5000;
+
+  if (!Number.isFinite(minFreq) || minFreq < 0 || !Number.isFinite(maxFreq) || maxFreq < minFreq) {
+    throw new RangeError('Expected ordered, nonnegative chroma frequency limits.');
+  }
+  // A packed stereo FFT rounds differently from a mono FFT. Tiny changes
+  // can move a local peak between pitch classes. Transform each channel
+  // independently so polarity and duplicate channels preserve the peaks.
+  const read = spectrumReader(channels, fftSize, {channelMode: options.channelMode, backend: createFftJsBackend(fftSize)});
+  const binsPerFrame = fftSize / 2 + 1;
 
   const chroma = new Float64Array(12);
-  const mono = monoMix(channels);
-  const bins = fftSize / 2 + 1;
-  const binHz = sampleRate / fftSize;
-  scanSpectrum(mono, sampleRate, {fftSize, hopSize}, (_frame, magnitudes) => {
-    foldPeaks(magnitudes, bins, binHz, minFreq, maxFreq, false, chroma, 0);
-  });
+  const last = Math.max(0, channels[0].length - fftSize);
+  for (let start = 0; start <= last; start += hopSize) {
+    const magnitudes = read(start);
+    if (!Number.isFinite(magnitudes[0])) throw new RangeError('Non-finite spectrum.');
+    foldPeaks(magnitudes, binsPerFrame, sampleRate / fftSize, minFreq, maxFreq, false, chroma, 0);
+  }
+  if (!chroma.every(Number.isFinite)) throw new RangeError('Non-finite chromagram.');
   return chroma;
 }
 
 /** Rank the 24 Krumhansl–Schmuckler profiles against a chroma histogram. */
 export function keyFromChroma(chroma: Float64Array | readonly number[]): AudioKeyResult {
-  let total = 0;
-  for (let i = 0; i < 12; i++) total += chroma[i];
-  if (total <= 0) {
+  if (chroma.length !== 12) throw new RangeError('Expected 12 chroma bins.');
+  let peak = 0;
+  for (let i = 0; i < 12; i++) {
+    if (!Number.isFinite(chroma[i]) || chroma[i] < 0) throw new RangeError('Expected finite nonnegative chroma bins.');
+    peak = Math.max(peak, chroma[i]);
+  }
+  if (!peak) {
     return {tonic: 'C', mode: 'major', confidence: 0, scores: []};
   }
 
+  // Correlation is scale invariant. Bound the products even for external
+  // histograms whose squared magnitudes would underflow or overflow.
+  const normalized = Float64Array.from(chroma, value => value / peak);
   const scores = NOTE_NAMES.flatMap((tonic, index) => [
-    {tonic, mode: 'major' as const, score: correlation(chroma, rotate(MAJOR_PROFILE, index))},
-    {tonic, mode: 'minor' as const, score: correlation(chroma, rotate(MINOR_PROFILE, index))},
+    {tonic, mode: 'major' as const, score: correlation(normalized, rotate(MAJOR_PROFILE, index))},
+    {tonic, mode: 'minor' as const, score: correlation(normalized, rotate(MINOR_PROFILE, index))},
   ]).sort((a, b) => b.score - a.score);
 
   const best = scores[0];

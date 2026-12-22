@@ -289,7 +289,8 @@ describe('useAudioAnalysis', () => {
 
 describe('AudioAnalysisSummary', () => {
   it('reads length, tempo, key, loudness and peak', async () => {
-    render(<AudioAnalysisSummary clip={clip('summary', 125)} />);
+    render(<AudioAnalysisSummary key="row" clip={clip('summary', 125)} keyOptions={{channelMode: 'energy'}} />);
+    expect(mocks.analysisRequests[0].options).toMatchObject({key: {channelMode: 'energy'}});
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.getAllByText('…')).toHaveLength(4);
     await act(async () => mocks.analysisRequests[0].request.resolve({
@@ -298,7 +299,7 @@ describe('AudioAnalysisSummary', () => {
     expect(screen.getByText('96 BPM')).toBeTruthy();
     expect(screen.getByText('E major')).toBeTruthy();
     expect(screen.getByText('-18.3 LUFS')).toBeTruthy();
-    expect(screen.getByText('-0.5 dBFS')).toBeTruthy();
+    expect(screen.getByText('-0.5 dBTP')).toBeTruthy();
   });
 });
 
