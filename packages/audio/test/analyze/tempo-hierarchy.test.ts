@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {detectTempo} from '../../src/analyze/api';
 import {createTempoTracker} from '../../src/analyze/headless';
-import {alternatingPulse, arpeggio, pulsePassage, secondaryAccents} from './beat-fixture';
+import {alternatingPulse, arpeggio, crossRhythm, pulsePassage, secondaryAccents} from './beat-fixture';
 import {clickTrain, silence} from './signals';
 
 const sampleRate = 16000;
@@ -154,6 +154,46 @@ describe('streaming pulse hierarchy', () => {
     const tail = last.grid!.beats.slice(-6);
     expect(tail).toHaveLength(6);
     tail.forEach((time, i) => expect(Math.abs(time - (10 + pickup + i) * period)).toBeLessThan(.03));
+  });
+
+  it.each([
+    [33, 'together', .46, .5], [63, 'treble', .46, 0], [80, 'missing', .46, .5],
+    [92, 'changing', .24, 0], [116, 'together', .24, .5], [132, 'treble', .46, .5],
+    [161, 'missing', .24, 0], [192, 'changing', .46, .5],
+    [216, 'treble', .24, .5], [283, 'treble', .46, .5], [315, 'missing', .46, 0],
+  ] as const)('keeps the quarter note through %i BPM interleaved voices (%s)', async (bpm, kind, level, pickup) => {
+    const pcm = crossRhythm(bpm, kind, level, pickup);
+    const result = await detectTempo(pcm, sampleRate);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
+    expect(result.grid.beats).toHaveLength(20);
+    result.grid.beats.forEach((t, i) => expect(Math.abs(t * bpm / 60 - pickup - i)).toBeLessThan(.1));
+
+    const tracker = createTempoTracker({sampleRate});
+    let frames = 0;
+    for (let i = 0; i < pcm.length; i += 512) {
+      const state = tracker.push(pcm.subarray(i, i + 512));
+      if (state.seconds * bpm / 60 < pickup + 8) continue;
+      expect(state.status).toBe('tracking');
+      expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.08);
+      const next = state.nextBeat! * bpm / 60 - pickup;
+      expect(Math.abs(next - Math.round(next))).toBeLessThan(.18);
+      frames++;
+    }
+    expect(frames).toBeGreaterThan(0);
+  });
+
+  it.each([178, 192, 216, 245, 283])('keeps a bass beat under rapid sixteenths at %i BPM', async bpm => {
+    const pcm = arpeggio(bpm, 4, .46);
+    const result = await detectTempo(pcm, sampleRate);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.035);
+    expect(result.grid.beats).toHaveLength(16);
+    const locks = follow(pcm).filter(s => s.seconds * bpm / 60 >= 8);
+    expect(locks.length).toBeGreaterThan(0);
+    for (const state of locks) {
+      expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.09);
+    }
+    const last = createTempoTracker({sampleRate}).push(pcm);
+    expect(Math.abs(last.bpm / bpm - 1)).toBeLessThan(.06);
   });
 
   it('avoids binary/ternary jumps over dense unaccented triplets with timing jitter', () => {

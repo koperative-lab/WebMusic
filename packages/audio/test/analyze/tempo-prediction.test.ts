@@ -33,6 +33,23 @@ describe('causal pulse prediction', () => {
     expect(state.grid!.beats.at(-2)).toBeCloseTo(18.9 * period, 4);
   });
 
+  it.each([true, false])('bridges one missing bass beat only on a repeated offbeat (repeats %s)', repeated => {
+    const follower = new StreamingBeats(0, Infinity, 32);
+    const period = .25;
+    const upper = (beat: number) => follower.accept({time: (beat + 2 / 3) * period, bass: 0, strength: .85});
+    for (let i = 0; i < 10; i++) {
+      follower.accept({time: i * period, bass: .8, strength: 1});
+      if (repeated) upper(i);
+    }
+    upper(10);
+    const state = follower.read(10.8 * period);
+    expect(state.grid!.beats.at(-1)).toBeCloseTo((repeated ? 10 : 9) * period, 6);
+    expect(state.nextBeat).toBeCloseTo(11 * period, 6);
+    expect(follower.read(12.3 * period).status).toBe(repeated ? 'tracking' : 'lost');
+    expect(follower.read(13.25 * period).status).toBe('lost');
+    expect(follower.predictAfter(13.25 * period)).toBeUndefined();
+  });
+
   it('finds three fresh accents after an isolated attack and a syncopated pickup', () => {
     const follower = new StreamingBeats(0, Infinity, 32);
     for (let i = 0; i <= 8; i++) follower.accept({time: i, bass: .6, strength: 1});

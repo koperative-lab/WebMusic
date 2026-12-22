@@ -134,6 +134,15 @@ function pulseAt(time: number, flux: Float32Array, low: Float32Array, spreadBins
 
 const minSpacing = .055;
 
+// A single pitched note can give several close peaks. A new bass attack
+// beside a high note can be independent once their accent windows clear.
+// Keep the full separation for noise and peaks in the same register.
+function separateAttacks(a: Pulse, b: Pulse) {
+  const gap = b.time - a.time;
+  return gap >= minSpacing || (gap >= .03 && !a.broadband && !b.broadband &&
+    Math.max(a.bass, b.bass) >= .55 && Math.min(a.bass, b.bass) < .08);
+}
+
 /** Retain three scalars per hop instead of a whole-clip spectrogram. */
 export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pulse[] {
   const {hop, measure} = createTempoFlux(rate, channels.length);
@@ -157,7 +166,7 @@ export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pu
     const frame = attackFrame(channels, i * hop, half, span);
     const pulse = pulseAt(frame / rate, flux, low, spreadBins, i);
     const prior = pulses[pulses.length - 1];
-    if (!prior || pulse.time - prior.time >= minSpacing) pulses.push(pulse);
+    if (!prior || separateAttacks(prior, pulse)) pulses.push(pulse);
     else if (pulse.strength > prior.strength) pulses[pulses.length - 1] = pulse;
   }
 
@@ -251,7 +260,7 @@ export class StreamingTempoOnsets {
     const at = centre + attackFrame(this.pcm, local, half, this.span) - local;
     if (at < 0 || at >= this.samples) return;
     const pulse = pulseAt(at / this.rate, flux, low, this.spreadBins, i);
-    if (this.pending && pulse.time - this.pending.time >= minSpacing) {
+    if (this.pending && separateAttacks(this.pending, pulse)) {
       this.emit(this.pending);
       this.pending = undefined;
     }

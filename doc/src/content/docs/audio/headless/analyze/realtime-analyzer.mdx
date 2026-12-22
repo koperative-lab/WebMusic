@@ -175,7 +175,11 @@ accepting a doubling. A longer history of up to 64 attacks lets it compare
 pairs and triplets over the same beat. Repeated long and short gaps can
 support a triplet with one missing note. A sudden run more than twice as
 fast can require twelve regular intervals to distinguish it from triplets.
-Equally accented subdivisions remain ambiguous.
+The tracker also compares up to 24 unfiltered attacks. A distinct lower
+voice or the meeting points of simultaneous pairs and triplets can establish
+the beat even when the louder notes are subdivisions. A recurring upper
+offbeat can confirm one missed bass beat between attacks. An isolated
+offbeat cannot. Equally accented subdivisions remain ambiguous.
 The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
 with no preset BPM range. Explicit limits can cause it to regroup attacks
 or lose lock when no grouping fits.

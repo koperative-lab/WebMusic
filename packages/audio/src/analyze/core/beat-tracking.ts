@@ -1,7 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
-import {accentPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
+import {accentPattern, bassPulsePattern, crossRhythmPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {tempoOnsets, type Pulse} from './tempo-onsets';
 
 // A pitched bass attack is useful evidence, but a broadband snare may
@@ -164,11 +164,27 @@ function bassLayer(pulses: Pulse[], shortest: number, longest: number) {
   return pulses.filter(p => p.bass >= .55);
 }
 
+interface ObservedPattern extends PulsePattern {
+  // With a separate voice, score the beat on that voice alone.
+  anchor?: 'bass' | 'crossing';
+}
+
 // Look at the two registers before comparing accent levels. A broadband
 // backbeat can be as quiet as an offbeat but still belongs on the grid.
-export function observedPattern(pulses: Pulse[], shortest: number, longest: number): (PulsePattern & {bass?: Pulse[]}) | undefined {
+export function observedPattern(pulses: Pulse[], shortest: number, longest: number, previous = 0): ObservedPattern | undefined {
   const bass = bassLayer(pulses, shortest, longest);
-  if (bass) return {period: (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1), line: bass, bass};
+  if (bass) return {period: (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1), line: bass, anchor: 'bass'};
+  const crossing = crossRhythmPattern(pulses);
+  // The midpoint of a crossing can itself be the established beat.
+  // A few triplet figures do not justify dropping every other beat.
+  if (crossing && (!previous || Math.abs(crossing.period / previous - 2) >= .28) &&
+      crossing.period >= shortest - PERIOD_TOLERANCE && crossing.period <= longest + PERIOD_TOLERANCE) {
+    return {...crossing, anchor: 'crossing'};
+  }
+  const lower = bassPulsePattern(pulses, previous);
+  if (lower && lower.period >= shortest - PERIOD_TOLERANCE && lower.period <= longest + PERIOD_TOLERANCE) {
+    return {...lower, anchor: 'bass'};
+  }
   const backbeat = pulses.some((p, i) => i > 0 && isBackbeat(pulses[i - 1], p));
   const pattern = accentPattern(pulses, backbeat);
   // Similar attack strengths across two registers do not yet rule out
@@ -293,8 +309,7 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   // metre as well. Leave that tie to the outgoing pulse in the lag search.
   const triplets = prior?.period && !prior.live && Math.abs(3 * spacing / prior.period - 1) < .06 &&
     pulses.every((p, i) => !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .08);
-  const pattern = triplets ? undefined : observedPattern(pulses, shortest, longest);
-  const bass = pattern?.bass;
+  const pattern = triplets ? undefined : observedPattern(pulses, shortest, longest, prior?.period);
   if (pattern) {
     period = pattern.period;
   } else if (spacing >= shortest - PERIOD_TOLERANCE &&
@@ -308,6 +323,17 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   } else if (2 * period <= longest && (alternatingAccents(pulses, period, p => p.strength)
       || ((!mixed || prior?.live) && !prior?.period && interruptedSubdivision(pulses, period, prior?.live || layered)))) {
     period *= 2;
+  }
+  if (pattern?.anchor) {
+    // Upper notes can coincide with the comparison lags below. Measure
+    // how consistently the selected voice marks whole beat intervals.
+    const anchors = pattern.line;
+    let drift = 0;
+    for (let i = 1; i < anchors.length; i++) {
+      const beats = (anchors[i].time - anchors[i - 1].time) / period;
+      drift += Math.min(1, 5 * Math.abs(beats - Math.round(beats)));
+    }
+    return {period, clarity: 1 - drift / (anchors.length - 1), anchors, layered: false, compareThirds: false};
   }
   // Compare the winning lag to its neighbourhood. A dense, unstructured
   // series can yield a regular path simply because there are many choices.
@@ -324,7 +350,7 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
     if (Math.min(early, late) <= .3 * beat || early + late >= 2.5 * beat) return;
   }
   const compareThirds = tonal && !longRun && !prior?.live && !pattern && pulses.length >= 12;
-  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned), bass, layered: layered && !pattern, compareThirds};
+  if (aligned > 0) return {period, clarity: Math.max(0, 1 - nearby / aligned), layered: layered && !pattern, compareThirds};
 }
 
 export interface TrackedBeat {
@@ -555,9 +581,8 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
 }
 
 export function trackSection(pulses: Pulse[], pulse: NonNullable<ReturnType<typeof dominantPeriod>>, minBpm: number, maxBpm: number) {
-  // Keep the phase of a distinct low voice even when the upper notes
-  // have a stronger attack at an equally regular offset.
-  const {path, coverage} = track(pulse.bass ?? pulses, pulse.period);
+  // Use the observed beat line even if another voice plays louder.
+  const {path, coverage} = track(pulse.anchors ?? pulses, pulse.period);
   const observed = path.filter(p => p.accent > 0).length;
   if (observed < 3) return;
   const duration = path[path.length - 1].time - path[0].time;
@@ -582,7 +607,9 @@ export function trackBeats(
   if (pulses.length < 3) return;
   const pulse = dominantPeriod(pulses, minBpm, maxBpm);
   if (!pulse) return;
-  const ends = sectionEnds(pulses, pulse.period, minBpm, maxBpm);
+  // A transition from pairs to triplets above a continuous beat line
+  // changes the note spacing, while the underlying pulse stays intact.
+  const ends = pulse.anchors ? [pulses.length] : sectionEnds(pulses, pulse.period, minBpm, maxBpm);
   const sections = [];
   let duration = 0, intervals = 0, evidence = 0;
   for (let i = 0; i < ends.length; i++) {
@@ -610,6 +637,16 @@ export function trackBeats(
       const finer = trackSection(part, pulse, minBpm, maxBpm);
       if (finer && finer.confidence > .3 &&
           finer.path.filter(p => p.accent > 0).length > .7 * part.length) section = finer;
+    }
+    // If the bass drops out just before the end, an upper part can
+    // still span a final beat. Only add playback markers bracketed by
+    // attacks. Inferred slots carry no accent or tempo evidence.
+    if (candidate.anchors && section.path.length >= 6) {
+      const end = section.path[section.path.length - 1].time;
+      const tail = (part[part.length - 1].time - end) / candidate.period;
+      if (tail > 1.2 && tail < 3 && part[part.length - 2].time > end) {
+        for (let j = 1; j <= tail; j++) section.path.push({time: end + j * candidate.period, accent: 0});
+      }
     }
     sections.push(section);
     duration += section.duration;

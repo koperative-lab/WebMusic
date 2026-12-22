@@ -98,6 +98,7 @@ function predictPulse(beats: TrackedBeat[], from: number, period: number, qualit
 export class StreamingBeats {
   private readonly pulses: Pulse[] = [];
   private readonly attacks: Pulse[] = [];
+  private readonly unfiltered: Pulse[] = [];
   private readonly beats: TrackedBeat[] = [];
   private period = 0;
   private beforeRest = 0;
@@ -122,7 +123,7 @@ export class StreamingBeats {
 
   private losePulse() {
     this.period = this.quality = this.forecastStart = this.groupUntil = 0;
-    this.attacks.length = this.beats.length = this.pulses.length = 0;
+    this.unfiltered.length = this.attacks.length = this.beats.length = this.pulses.length = 0;
     this.cached = undefined;
   }
 
@@ -171,7 +172,9 @@ export class StreamingBeats {
   private appendLine(line: Pulse[], period: number) {
     for (let i = 0; i < line.length; i++) {
       if (i && line[i].time - line[i - 1].time > 1.5 * period) {
-        this.append({time: (line[i - 1].time + line[i].time) / 2, accent: 0});
+        const start = line[i - 1].time, gap = line[i].time - start;
+        const count = Math.min(4, Math.round(gap / period));
+        for (let j = 1; j < count; j++) this.append({time: start + gap * j / count, accent: 0});
       }
       this.append(StreamingBeats.marker(line[i]));
     }
@@ -219,7 +222,7 @@ export class StreamingBeats {
       live: true, initial: !previous, settled: Boolean(this.guide || dense),
     });
     if (!candidate) return false;
-    if (!established && !candidate.bass && candidate.period * 2 <= 60 / this.minBpm &&
+    if (!established && !candidate.anchors && candidate.period * 2 <= 60 / this.minBpm &&
         pairedAccents(normalized, candidate.period)) candidate.period *= 2;
     // Wait for the longer observation above if another octave of this
     // candidate lies closer to the previously observed pulse.
@@ -355,7 +358,8 @@ export class StreamingBeats {
     notes.push(pulse);
     if (notes.length > 16) notes.shift();
     if (notes.length < 5) return;
-    const pattern = (line: Pulse[]) => observedPattern(line, 60 / this.maxBpm, 60 / this.minBpm);
+    const previous = this.beats.length >= 8 ? this.period : 0;
+    const pattern = (line: Pulse[]) => observedPattern(line, 60 / this.maxBpm, 60 / this.minBpm, previous);
     const full = pattern(notes);
     // A quiet pickup or a cluster in a rest can precede a clean new
     // pulse. Once seven comparable attacks agree, drop only that weak
@@ -453,9 +457,41 @@ export class StreamingBeats {
     return this.retime(2 * measured, accents);
   }
 
+  // Soft upper notes can reveal the spacing between low entries even
+  // when the level filter below would reject them. Before a lock, look
+  // for a recurring line across several complete groups. Once settled,
+  // let the short unfiltered history confirm the pulse only.
+  private registerPattern(pulse: Pulse) {
+    const notes = this.unfiltered;
+    notes.push(pulse);
+    if (notes.length > 24) notes.shift();
+    const previous = this.beats.length >= 8 ? this.period : 0;
+    const pattern = observedPattern(notes, 60 / this.maxBpm, 60 / this.minBpm, previous);
+    if (!pattern?.anchor || pattern.line.length < 4 || pattern.line[pattern.line.length - 1] !== pulse) return;
+    if (this.period && this.beats.length >= 6 && Math.abs(pattern.period / this.period - 1) >= .15) return;
+    return pattern;
+  }
+
+  // A bass note can drop out while the same offbeat continues. Three
+  // upper attacks one beat apart on the same phase can confirm a single
+  // missed slot. Bracket it by real attacks, and keep it out of the
+  // prediction fit. A lone offbeat or a rest cannot prolong the clock.
+  private bridgeOffbeats(pulse: Pulse) {
+    if (!this.period || this.beats.length < 6 || this.quality <= .35 || pulse.broadband || pulse.bass >= .1) return;
+    const last = this.beats[this.beats.length - 1];
+    const distance = (pulse.time - last.time) / this.period;
+    if (!last.accent || distance <= 1.2 || distance >= 1.8 || !this.unfiltered.some(p => p.bass >= .4)) return;
+    const matches = (n: number) => this.unfiltered.some(p =>
+      !p.broadband && p.bass < .1 && Math.abs((pulse.time - p.time) / this.period - n) < .08);
+    if (matches(1) && matches(2)) {
+      this.append({time: last.time + this.period, accent: 0});
+      this.quality *= .65;
+    }
+  }
+
   accept(pulse: Pulse) {
     const prior = this.pulses[this.pulses.length - 1];
-    const last = this.beats[this.beats.length - 1];
+    let last = this.beats[this.beats.length - 1];
     // Before lock a played beat can straddle a search boundary. Retain
     // its neighbours and let the fitted mean decide whether it is valid.
     const horizon = this.period ? 3 * this.period : Math.max(3 * this.beforeRest, 1.05 * 60 / this.minBpm);
@@ -471,6 +507,9 @@ export class StreamingBeats {
       if (this.period) this.beforeRest = this.beats.length >= 8 && this.quality >= .4 ? this.period : 0;
       this.losePulse();
     }
+    const register = this.registerPattern(pulse);
+    this.bridgeOffbeats(pulse);
+    last = this.beats[this.beats.length - 1];
     // Do not let a run of quiet spectral fluctuations replace an attack
     // with several subdivisions before the next accent can close the group.
     const interval = this.period || this.beforeRest;
@@ -483,9 +522,10 @@ export class StreamingBeats {
     // recurrence is needed to distinguish a bass accent from the pulse.
     const threshold = aligned || (this.period && distance > 1.5) ? .1 : interval || repeated ? .2 : .25;
     for (let i = this.pulses.length - 1; i >= 0 && pulse.time - this.pulses[i].time < 2; i--) {
-      if (pulse.strength < threshold * this.pulses[i].strength) return;
+      if (!register && pulse.strength < threshold * this.pulses[i].strength) return;
     }
-    const pattern = this.recentPattern(pulse);
+    const recentAccents = this.recentPattern(pulse);
+    const pattern = register ?? recentAccents;
     this.groupSubdivisions(pulse);
     this.pulses.push(pulse);
     const supported = pattern && Math.abs(pattern.period / this.period - 1) < .1;

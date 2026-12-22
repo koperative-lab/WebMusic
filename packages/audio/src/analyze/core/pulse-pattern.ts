@@ -10,6 +10,98 @@ function level(pulse: Pulse) {
   return pulse.rawStrength ?? pulse.strength;
 }
 
+// In a three-against-two figure the two lines meet on the beat. The
+// attacks at 1/3, 1/2 and 2/3 are distinct. After a pickup, follow each
+// complete cycle locally to allow expressive changes of attack time.
+function crossRhythmSize(notes: Pulse[], start: number, previous: number) {
+  for (const size of [4, 3]) {
+    if (start + size >= notes.length) continue;
+    const begin = notes[start].time, gap = notes[start + size].time - begin;
+    if (previous && Math.abs(gap / previous - 1) > .16) continue;
+    const early = (notes[start + 1].time - begin) / gap;
+    const late = (notes[start + size - 1].time - begin) / gap;
+    // Check the inner gap too. Four even sixteenths can put both
+    // outside notes close to thirds without actually forming a triplet.
+    if (Math.abs(early - 1 / 3) > .068 || Math.abs(late - 2 / 3) > .068 ||
+        Math.abs(late - early - 1 / 3) > .076) continue;
+    if (size === 4 && Math.abs((notes[start + 2].time - begin) / gap - .5) > .066) continue;
+    return size;
+  }
+  return 0;
+}
+
+export function crossRhythmPattern(notes: Pulse[]): PulsePattern | undefined {
+  if (notes.length < 9 || notes.some(p => p.broadband)) return;
+  for (let first = 0; first <= 4 && first + 8 < notes.length; first++) {
+    let i = first, both = 0, previous = 0;
+    const line = [notes[first]];
+    while (i + 3 < notes.length) {
+      const size = crossRhythmSize(notes, i, previous);
+      if (!size) break;
+      if (size === 4) both++;
+      previous = notes[i + size].time - notes[i].time;
+      i += size;
+      line.push(notes[i]);
+    }
+    // An occasional missing midpoint is common in fast passages. Two
+    // fully interleaved cycles must still support the shared pulse.
+    if (both < 2 || both < .35 * (line.length - 1)) continue;
+    const period = spacing(line);
+    if (notes[first].time - notes[0].time <= 1.1 * period &&
+        notes[notes.length - 1].time - notes[i].time <= 1.15 * previous) return {line, period};
+  }
+}
+
+// When the upper part changes subdivision, count intervals in the
+// lower voice alone. Look for distinct registers even if both parts
+// are high: one needs a repeatable low-band rise while the other
+// contributes almost none. A snare can be a beat, so leave noisy
+// contrasts to the full two-register search.
+export function bassPulsePattern(notes: Pulse[], previous: number): PulsePattern | undefined {
+  if (notes.length < 7) return;
+  // A clipped release can still be noisy in the last analysis window.
+  if (notes.some((p, i) => p.broadband &&
+      (i < notes.length - 1 || p.strength > .2 * notes[i - 1].strength))) return;
+  const band = notes.map(p => p.bass).sort((a, b) => a - b);
+  const peak = band[Math.floor(.85 * band.length)];
+  const treble = band[band.length - 1] < .16 && peak > .008 && band[Math.floor(.5 * band.length)] < .03 * peak;
+  const threshold = treble ? Math.max(.003, .1 * peak) : .2;
+  const line: Pulse[] = [];
+  let strong = 0, mixed = 0;
+  for (const p of notes) {
+    if (p.bass >= threshold) {
+      line.push(p);
+      if (p.bass >= (treble ? .25 * peak : .4)) strong++;
+    } else if (p.bass > (treble ? .5 * threshold : .09)) mixed++;
+  }
+  const upper = notes.length - line.length;
+  if (line.length < 4 || strong < .6 * line.length || mixed > .2 * upper || upper < .6 * line.length) return;
+  const gaps = line.slice(1).map((p, i) => p.time - line[i].time).sort((a, b) => a - b);
+  // Estimate a typical single interval, then fit the whole line including
+  // missing notes. Never let the weaker treble cue displace a settled clock.
+  const typical = gaps[Math.floor(.4 * gaps.length)];
+  const singles = gaps.filter(gap => gap < 1.5 * typical).length;
+  if (singles < 3 || singles < .6 * gaps.length) return;
+  const steps = gaps.map(gap => Math.round(gap / typical));
+  const count = steps.reduce((a, b) => a + b, 0);
+  if (upper < .6 * count || steps.some(n => n < 1 || n > 4)) return;
+  const begin = line[0].time, end = line[line.length - 1].time;
+  const period = (end - begin) / count;
+  if (treble && previous && Math.abs(period / previous - 1) >= .15) return;
+  if (gaps.some((g, i) => Math.abs(g / period - steps[i]) > .145)) return;
+  if (count > gaps.length && notes.some((p, i) => i && p.time - notes[i - 1].time > period * 1.35)) return;
+
+  // Only a measured attack can add a leading beat. At the end of a
+  // sustained part, allow a short continuation of the upper voice.
+  const first = notes.find(p => Math.abs((begin - p.time) / period - 1) < .15);
+  const last = notes.find(p => Math.abs((p.time - end) / period - 1) < .1);
+  if (first) line.unshift(first);
+  if (last) line.push(last);
+  if (line[0].time - notes[0].time > period * 1.35 ||
+      notes[notes.length - 1].time - line[line.length - 1].time > period * (line.length >= 7 ? 2.8 : 1.25)) return;
+  return {period, line};
+}
+
 function mean(line: Pulse[]) {
   return line.reduce((sum, p) => sum + level(p), 0) / line.length;
 }

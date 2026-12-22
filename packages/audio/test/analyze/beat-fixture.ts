@@ -299,6 +299,44 @@ export function arpeggio(bpm: number, divisions: number, level: number, pickup =
   return pcm;
 }
 
+export type CrossRhythm = 'together' | 'treble' | 'missing' | 'changing';
+
+// Jitter both onset time and level. The two voices meet on each pulse.
+// A high-register version removes the bass cue entirely, and another
+// omits an occasional bass note without interrupting the other voices.
+export function crossRhythm(bpm: number, kind: CrossRhythm, level: number, pickup: number) {
+  const rate = 16000, period = 60 / bpm;
+  const pcm = silence((20 + pickup) * period, rate);
+  let state = 73;
+  const jitter = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296 - .5);
+
+  function note(time: number, hz: number, gain: number, decay: number) {
+    gain *= 1 + .26 * jitter();
+    const start = Math.round(Math.max(0, time + period * .028 * jitter()) * rate);
+    for (let i = 0; i < 6 * decay * rate && start + i < pcm.length; i++) {
+      const t = i / rate, angle = 2 * Math.PI * hz * t;
+      const wave = Math.sin(angle) + .3 * Math.sin(2.02 * angle) + .15 * Math.sin(3.015 * angle);
+      pcm[start + i] += gain * Math.min(1, t / .002) * Math.exp(-t / decay) * wave;
+    }
+  }
+
+  if (pickup) note(.02, 760, .38, .058);
+  for (let i = 0; i < 20; i++) {
+    const time = (pickup + i) * period;
+    const hz = (kind === 'treble' ? [277, 329, 246, 294] : [83, 98, 110, 123])[i % 4];
+    if (kind !== 'missing' || i % 8 !== 3) note(time, hz, .48 * (1 + .07 * Math.sin(3 * i)), .095);
+    const divisions = kind === 'changing' && i % 8 < 4 ? 2 : 3;
+    for (let j = 0; j < divisions; j++) {
+      note(time + period * j / divisions, [554, 659, 831, 740, 493][(j + i) % 5], j ? level : .24, .08);
+    }
+    if (kind !== 'changing') {
+      note(time + period / 2, 392, .9 * level, .056);
+      note(time, 440, .18, .05);
+    }
+  }
+  return pcm;
+}
+
 export type PassagePattern = 'pulse' | 'swing' | 'pairs' | 'anticipation' | 'missing' | 'secondary' | 'accent' | 'backbeat';
 
 /**
