@@ -4,7 +4,8 @@ import {
   hasBassRun, localPulseLevels, PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
 import {
-  denseBassPattern, pairedOpening, pairedReturn, slowingTriplets, ternaryPeriod, tripletChange, type PulsePattern,
+  denseBassPattern, dividesInThirds, pairedOpening, pairedReturn, slowingTriplets, ternaryPeriod, tripletChange,
+  type PulsePattern,
 } from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
 
@@ -21,12 +22,9 @@ function median(values: number[]) {
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
-// A local refit may place a beat at every subdivision without an
-// independent lag peak. Compare the energy on the two phases only if
-// the existing grid has stayed steady across the last eight positions.
-function pairedPhase(beats: TrackedBeat[], period: number, path: TrackedBeat[], step: number) {
-  const recent = beats.slice(-8);
-  if (recent.some((b, i) => i && Math.abs((b.time - recent[i - 1].time) / period - 1) > .15)) return false;
+// When the fast path derives from the existing clock, compare the
+// energy of the two phases before treating every note as a beat.
+function pairedPhase(recent: TrackedBeat[], path: TrackedBeat[], step: number) {
   const energy = [0, 0], matches = [0, 0];
   for (let i = Math.max(0, path.length - 16); i < path.length; i++) {
     const {time, accent} = path[i];
@@ -667,6 +665,22 @@ export class StreamingBeats {
     return strong && strong.clarity > .9 && Math.abs(strong.period / this.period - 1) < .08;
   }
 
+  // A run of eighth notes can outvote the pulse shared with triplets.
+  // Keep the old grid only if the last eight positions are still steady.
+  private subdividesPulse(line: Pulse[], path: TrackedBeat[], candidate: NonNullable<ReturnType<typeof openingPeriod>>) {
+    const doubling = Math.abs(2 * candidate.period / this.period - 1);
+    if (doubling >= .12) return false;
+    const recent = this.beats.slice(-8);
+    if (recent.some((b, i) => i && Math.abs((b.time - recent[i - 1].time) / this.period - 1) > .15)) return false;
+    if ('fromGrid' in candidate && pairedPhase(recent, path, candidate.period)) return true;
+
+    // A complete triplet supports the slower pulse only for a close
+    // doubling. Both ends must be played, even if one other beat was missed.
+    if (candidate.clustered || doubling >= .06 || recent.filter(b => b.accent).length < 7) return false;
+    return recent.some((b, i) => i && b.accent && recent[i - 1].accent &&
+      dividesInThirds(line, recent[i - 1].time, b.time));
+  }
+
   accept(pulse: Pulse) {
     this.follow(pulse);
     if (this.openingCount >= 192) return;
@@ -765,8 +779,7 @@ export class StreamingBeats {
       if (clustered && period > 1.65 * this.period && this.quality >= section.confidence &&
           (spacing > 1.5 * this.period || Math.abs(steadyPeriod(this.pulses, this.pulses.length - 5) / this.period - 1) < .1) &&
           supportsCurrent(line, this.period, section, candidate.clarity, this.minBpm, this.maxBpm)) return;
-      if ('fromGrid' in candidate && Math.abs(2 * period / this.period - 1) < .12 &&
-          pairedPhase(this.beats, this.period, section.path, period)) return;
+      if (this.subdividesPulse(line, section.path, candidate)) return;
     }
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
     if (pulse.time - path[path.length - 1].time > 1.55 * period) return;

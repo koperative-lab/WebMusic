@@ -191,6 +191,40 @@ describe('the recorded pulse at different playback rates', () => {
     expect(frames).toBeGreaterThan(500);
   });
 
+  it.each([
+    [.6, 164], [.72, 27], [.78, 27], [.925, 26], [.95, 26], [.95, 27], [1, 26],
+    [1.375, 28], [2.333, 28], [2.4, 29], [2.5, 28],
+  ])('keeps a shared pulse through pairs and triplets at %f speed from %i s', (speed, start) => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const audio = excerpt(start);
+    // Exercise both the player and the batch analysis block sizes.
+    for (const size of [1024, 4096]) {
+      const tracker = createTempoTracker({sampleRate: rate});
+      tracker.reset(start / scale);
+      let frames = 0, tracked = 0, consecutive = 0, longest = 0;
+      for (let i = 0; i < audio[0].length; i += size) {
+        const state = tracker.push(audio.map(c => c.subarray(i, i + size)));
+        if (state.seconds * scale < start + 4) continue;
+        frames++;
+        // Compare against the local quarters only after reading the estimate.
+        const ratio = state.bpm / (125 * scale);
+        if (state.status === 'tracking') {
+          tracked++;
+          expect(ratio).toBeGreaterThan(.64);
+          expect(ratio).toBeLessThan(1.65);
+          expect(state.nextBeat).toBeGreaterThan(state.seconds);
+          if (Math.abs(ratio - 1) < .15) {
+            longest = Math.max(longest, ++consecutive);
+            continue;
+          }
+        }
+        consecutive = 0;
+      }
+      expect(tracked / frames).toBeGreaterThan(.75);
+      expect(longest * size / sampleRate).toBeGreaterThan(start === 26 ? 11 : 1);
+    }
+  });
+
   it.each([[.52, 17], [.58, 166]])('keeps the beat at %f speed with extra attacks after %i seconds', (speed, start) => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const tracker = createTempoTracker({sampleRate: rate});

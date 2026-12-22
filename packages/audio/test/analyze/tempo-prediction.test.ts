@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {denseBassPattern, pairedReturn, tripletChange} from '../../src/analyze/core/pulse-pattern';
+import {denseBassPattern, dividesInThirds, pairedReturn, tripletChange} from '../../src/analyze/core/pulse-pattern';
 import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
@@ -146,6 +146,20 @@ describe('causal pulse prediction', () => {
       expect(follow(shift, 0, false)).toBeUndefined();
       expect(follow(shift * 1.5)).toBeUndefined();
     }
+  });
+
+  it.each([24, 72, 132, 250, 348])('recognizes a triplet spanning an observed beat at %i BPM', bpm => {
+    const period = 60 / bpm, start = 7 * period, end = start + period;
+    const attacks = (offsets: number[]) => [0, ...offsets, 1].map(fraction => ({
+      time: start + fraction * period, strength: 1, bass: 0,
+    }));
+    expect(dividesInThirds(attacks([.32, .68]), start, end)).toBe(true);
+    expect(dividesInThirds(attacks([1 / 3, .5, 2 / 3]), start, end)).toBe(true);
+    for (const notes of [[.5], [.25, .5, .75], [.27, .73], [1 / 3, .42, 2 / 3], [.2, 1 / 3, .5, 2 / 3]]) {
+      expect(dividesInThirds(attacks(notes), start, end)).toBe(false);
+    }
+    const noisy = attacks([1 / 3, 2 / 3]).map((p, i) => ({...p, broadband: i === 1}));
+    expect(dividesInThirds(noisy, start, end)).toBe(false);
   });
 
   it('keeps the consensus phase when two attacks anticipate a slow beat', () => {

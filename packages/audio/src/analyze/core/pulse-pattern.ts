@@ -10,6 +10,22 @@ function level(pulse: Pulse) {
   return pulse.rawStrength ?? pulse.strength;
 }
 
+// Check the inner gap too. Four even sixteenths can put both outside
+// notes close to thirds without actually forming a triplet.
+function tripletPositions(early: number, late: number, middle?: number) {
+  return Math.abs(early - 1 / 3) <= .068 && Math.abs(late - 2 / 3) <= .068 &&
+    Math.abs(late - early - 1 / 3) <= .076 && (middle === undefined || Math.abs(middle - .5) <= .066);
+}
+
+// An independently tracked beat supplies both ends of the interval.
+// A second voice may mark its midpoint while the first plays thirds.
+export function dividesInThirds(notes: Pulse[], start: number, end: number) {
+  const inner = notes.filter(p => !p.broadband && p.time > start && p.time < end);
+  if (inner.length !== 2 && inner.length !== 3) return false;
+  const offset = (i: number) => (inner[i].time - start) / (end - start);
+  return tripletPositions(offset(0), offset(inner.length - 1), inner.length === 3 ? offset(1) : undefined);
+}
+
 // In a three-against-two figure the two lines meet on the beat. The
 // attacks at 1/3, 1/2 and 2/3 are distinct. After a pickup, follow each
 // complete cycle locally to allow expressive changes of attack time.
@@ -20,11 +36,8 @@ function crossRhythmSize(notes: Pulse[], start: number, previous: number) {
     if (previous && Math.abs(gap / previous - 1) > .16) continue;
     const early = (notes[start + 1].time - begin) / gap;
     const late = (notes[start + size - 1].time - begin) / gap;
-    // Check the inner gap too. Four even sixteenths can put both
-    // outside notes close to thirds without actually forming a triplet.
-    if (Math.abs(early - 1 / 3) > .068 || Math.abs(late - 2 / 3) > .068 ||
-        Math.abs(late - early - 1 / 3) > .076) continue;
-    if (size === 4 && Math.abs((notes[start + 2].time - begin) / gap - .5) > .066) continue;
+    const middle = size === 4 ? (notes[start + 2].time - begin) / gap : undefined;
+    if (!tripletPositions(early, late, middle)) continue;
     return size;
   }
   return 0;

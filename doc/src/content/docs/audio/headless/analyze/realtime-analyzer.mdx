@@ -204,6 +204,10 @@ Once tracking, the tracker
 keeps intervening beats supported by strong attacks even when the
 accents recur in pairs. In a dense passage it also checks the unfiltered
 attacks for a lower voice that repeats underneath the faster notes.
+Before switching to a pulse twice as fast, the tracker checks the last
+eight beat positions. If at least seven have actual attacks and the
+intervals remain steady, a complete triplet between two of those attacks
+can confirm the slower beat. Another voice may mark the midpoint.
 When two low attacks bracket six subdivisions, the tracker also checks
 for four earlier beat intervals on the proposed triplet grid. One inner
 note can arrive early or late if the other notes agree and there is no
