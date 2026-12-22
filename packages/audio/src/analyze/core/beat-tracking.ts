@@ -2,7 +2,8 @@ import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
 import {accentPattern, bassPulsePattern, crossRhythmPattern, ternaryPeriod, type PulsePattern} from './pulse-pattern';
-import {tempoOnsets, type Pulse} from './tempo-onsets';
+import {attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
+import {normalizePulseLevels, tempoOnsets, type Pulse} from './tempo-onsets';
 
 // A pitched bass attack is useful evidence, but a broadband snare may
 // carry the other half of the beat. Use the same balance on both paths.
@@ -201,18 +202,135 @@ interface PulseHistory {
   settled?: boolean;
 }
 
-// Sparse autocorrelation of the onset sequence. Limit the maximum lag
-// so the work per attack stays bounded even for a long recording.
-export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory) {
+interface PulseEstimate {
+  period: number;
+  clarity: number;
+  anchors?: Pulse[];
+  layered?: boolean;
+  compareThirds?: boolean;
+}
+
+// A short pitched recording can begin on a subdivision, or suggest the
+// duration of a whole group. Test the competing grids against the same
+// attacks. Keep lag clarity out of this comparison: the candidates share
+// their lag peak. Prefer a continuous path over a good fit to a fragment.
+function checkBeatLevel(pulses: Pulse[], candidate: PulseEstimate, profile: AttackProfile, clustered = false) {
+  const n = pulses.length;
+  const {broadband, upper, spacing, intervals, crowded} = profile;
+  if (n < 24 || candidate.anchors || upper > .5 || broadband > .25 * n) return candidate;
+  const {period, clarity} = candidate;
+  const span = pulses[n - 1].time - pulses[0].time;
+  const relative = period / spacing;
+  const fit = (p: number) => trackSection(pulses, {period: p, clarity: 1}, 0, Infinity);
+
+  // A path at half the strong-note spacing must explain the intervening
+  // beats. If many are inferred, try pairs with comparable coverage.
+  if (relative > .38 && relative < .61 && n * period < 1.13 * span) {
+    const primary = fit(period);
+    if (primary && primary.path.filter(p => p.accent).length >= .8 * primary.path.length) return candidate;
+    const pairs = fit(2 * period);
+    if (pairs && pairs.duration > .65 * span && pairs.confidence > Math.max(.42, .9 * (primary?.confidence ?? 0))) {
+      return {period: 2 * period, clarity};
+    }
+  }
+
+  // A bar-level reading can explain the accents while leaving a steadier
+  // line of intermediate attacks unused. Keep diffuse clusters out of
+  // this test: neighbouring fluctuations are not independent notes.
+  const short = intervals[Math.floor(.12 * (intervals.length - 1))];
+  // If most attacks overlap, only challenge a weak reading in the
+  // treble. A clear common period already explains the interleaved notes.
+  const uncertainTreble = crowded > .75 && upper < .04 && clarity < .5;
+  if (relative <= 1.65 || period <= 4 * short || clustered || upper >= .2 ||
+      (crowded >= .46 && broadband <= .01 * n && !uncertainTreble)) return candidate;
+  const primary = fit(period);
+  const halves = fit(period / 2), thirds = fit(period / 3);
+  const merit = (section: typeof halves) => section ? section.confidence * Math.sqrt(section.duration) : 0;
+  const divisions = merit(halves) >= merit(thirds) ? 2 : 3;
+  const finer = divisions === 2 ? halves : thirds;
+  if (finer && relative / divisions > .61 && finer.duration > .7 * span &&
+      finer.confidence > Math.max(.49, 1.1 * (primary?.confidence ?? 0))) {
+    return {period: period / divisions, clarity: Math.max(clarity, finer.confidence)};
+  }
+  return candidate;
+}
+
+// Read unfiltered onsets independently of the live beat path. Never
+// override a recurring pattern that the performance articulates directly.
+export function openingPeriod(pulses: Pulse[], current: number) {
+  const n = pulses.length;
+  if (n < 12 || observedPattern(pulses, 0, Infinity)) return;
+  const levels = pulses.map(emphasis);
+  const profile = attackProfile(pulses, levels);
+  const reading = interleavedPeriod(pulses, levels, profile);
+  if (reading) return reading;
+
+  const {bass, broadband} = profile;
+  // The upper line may have no usable bass accents. Refit a possible
+  // half- or third-speed clock with locally normalized levels. Before
+  // lock, require the independently estimated grid and the strong notes
+  // to agree. Sparse arrivals alone cannot start the faster clock.
+  const dense = profile.crowded > .68;
+  if (n >= 14 && profile.upper < .04 && (!broadband || dense) && broadband < .2 * n) {
+    const line = pulses.map(p => ({...p}));
+    normalizePulseLevels(line);
+    const local = attackProfile(line, line.map(emphasis));
+    const {spacing, attack} = local;
+    if (current) {
+      // The current clock supplies no independent lag evidence here.
+      const finer = checkBeatLevel(line, {period: current, clarity: 0}, local);
+      if (finer.period < .75 * current) return {...finer, spacing, attack, clustered: false, rapid: 0};
+    } else if (dense) {
+      const first = dominantPeriod(line, 0, Infinity);
+      if (first && first.clarity > .45 && Math.abs(first.period / spacing - 1) < .28) {
+        return {...first, spacing, attack, clustered: false, rapid: 0};
+      }
+    }
+    return;
+  }
+
+  // A pitched bass entry between brighter notes can be much weaker than
+  // the initial chord. Recheck the pulse with local gain matching when
+  // neither register dominates. Use only audio already received and
+  // require more evidence to move to a faster pair of subdivisions.
+  if (!current || n < 16 || broadband || bass.filter(b => b > .55).length > .1 * n ||
+      bass.filter(b => b > .12).length < .1 * n || bass.filter(b => b > .1).length > .6 * n) return;
+  const peak = Math.max(...pulses.map(p => p.strength));
+  const line = pulses.filter(p => p.strength > .015 * peak).map(p => ({...p}));
+  if (line.length < 12 || line.length < .6 * n) return;
+  normalizePulseLevels(line);
+  if (observedPattern(line, 0, Infinity)) return;
+  const estimate = dominantPeriod(line, 0, Infinity);
+  if (!estimate || estimate.clarity < .44 || estimate.period < .625 * current) return;
+  const gaps = line.slice(1).map((p, i) => p.time - line[i].time).sort((a, b) => a - b);
+  const spacing = gaps[Math.floor(.8 * gaps.length)];
+  if (estimate.period <= 5 * spacing) {
+    return {...estimate, spacing, clustered: false, attack: gaps[Math.floor(.12 * gaps.length)], rapid: 0};
+  }
+}
+
+export function dominantPeriod(
+  pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory,
+): PulseEstimate | undefined {
   if (pulses.length < 3) return;
-  const candidate = lagCandidate(pulses, minBpm, maxBpm, prior);
+  // Whole performances have longer-term evidence. On a short recording
+  // with no explicit limits, compare different beat levels directly.
+  let profile: AttackProfile | undefined;
+  if (!prior?.live && !minBpm && maxBpm === Infinity && pulses.length >= 12 && pulses.length < 512 &&
+      !observedPattern(pulses, 0, Infinity)) {
+    const levels = pulses.map(emphasis);
+    profile = attackProfile(pulses, levels);
+    const opening = interleavedPeriod(pulses, levels, profile);
+    if (opening) return checkBeatLevel(pulses, opening, profile, opening.clustered);
+  }
+  let candidate = lagCandidate(pulses, minBpm, maxBpm, prior);
   // A short excerpt can consist entirely of subdivisions. Compare an
   // independent reading only when enough attacks rise above the local
   // background. Never replace a directly articulated pattern this way.
   if (candidate?.compareThirds && pulses.filter(p => p.strength >= .5).length * 2 >= pulses.length) {
-    return lagCandidate(pulses, minBpm, maxBpm, undefined, true) ?? candidate;
+    candidate = lagCandidate(pulses, minBpm, maxBpm, undefined, true) ?? candidate;
   }
-  return candidate;
+  return candidate && profile ? checkBeatLevel(pulses, candidate, profile) : candidate;
 }
 
 function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory, compare = false) {
@@ -243,29 +361,12 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   // Reject weak fluctuations by giving the louder notes more influence.
   // Offline levels use the local mean, live levels use the window RMS.
   const ceiling = layered && !prior?.live ? 1.5 : 1;
-  const limit = longest * 4.1;
-  const lags = new Float64Array(Math.ceil(limit / bin) + 1);
-  for (let i = 0; i < pulses.length; i++) {
-    const a = pulses[i];
-    const left = Math.min(ceiling, emphasis(a));
-    for (let j = i + 1; j < pulses.length; j++) {
-      const b = pulses[j], gap = b.time - a.time;
-      if (gap > limit) break;
-      const pair = left * Math.min(ceiling, emphasis(b));
-      lags[Math.round(gap / bin)] += layered ? pair ** 1.5 : pair;
-    }
-  }
-
+  const weights = pulses.map(p => Math.min(ceiling, emphasis(p)));
+  const scoreLag = lagSupport(pulses, weights, bin, longest * 4.1, layered);
   function support(seconds: number) {
-    const centre = seconds / bin;
-    // A wide tolerance collects unrelated notes in dense subdivisions.
     // Cap the window so longer lags don't win just by counting more bins.
-    const radius = (layered ? tolerance : Math.min(.045, .033 + .004 * seconds)) / bin;
-    let sum = 0;
-    for (let k = Math.max(0, Math.ceil(centre - radius)); k <= Math.min(lags.length - 1, centre + radius); k++) {
-      sum += lags[k] * (1 - ((centre - k) / radius) ** 2);
-    }
-    return sum;
+    const radius = layered ? tolerance : Math.min(.045, .033 + .004 * seconds);
+    return scoreLag(seconds / bin, radius / bin);
   }
 
   let best = 0, period = 0;
@@ -580,7 +681,7 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
-export function trackSection(pulses: Pulse[], pulse: NonNullable<ReturnType<typeof dominantPeriod>>, minBpm: number, maxBpm: number) {
+export function trackSection(pulses: Pulse[], pulse: PulseEstimate, minBpm: number, maxBpm: number) {
   // Use the observed beat line even if another voice plays louder.
   const {path, coverage} = track(pulse.anchors ?? pulses, pulse.period);
   const observed = path.filter(p => p.accent > 0).length;

@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {detectTempo} from '../../src/analyze/core/tempo';
 import {createTempoTracker} from '../../src/analyze/headless/tempo-tracker';
 import {parseWav} from '../../src/io/wav';
+import {resamplePitch} from '../../src/play/core/pitch-resample';
 
 // The uninterrupted tracker can coast on earlier beats through an ambiguous
 // entrance. Start with no context, as after a seek in a player. The score
@@ -72,6 +73,107 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
 });
 
 describe('the recorded pulse at different playback rates', () => {
+  // Approximate mean quarter-note rates from the score. Each excerpt
+  // starts on a fresh input clock. The score never enters the detector.
+  it.each([
+    [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
+    [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
+    [1.375, 73, 113], [1.8, 79, 117],
+    [2, 23, 124], [2, 104, 115], [2, 113, 117], [2, 179, 120], [2, 181, 120],
+    [2.5, 16, 124], [2.5, 17, 124], [2.5, 155, 122], [2.5, 157, 122],
+    [3, 7, 117], [3, 23, 124], [3, 104, 115], [3, 113, 117], [3, 179, 120],
+  ])('recovers the pulse at %f speed after a cold seek to %i seconds', async (speed, start, reference) => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const audio = excerpt(start);
+    const result = await detectTempo(audio, rate);
+    expect(result.confidence).toBeGreaterThan(0);
+    expect(Math.abs(result.bpm / (scale * reference) - 1)).toBeLessThan(.07);
+    const tracker = createTempoTracker({sampleRate: rate});
+    tracker.reset(start / scale);
+    let frames = 0, tracking = 0, close = 0, run = 0, longest = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if (state.seconds * scale < start + 4) continue;
+      frames++;
+      const ratio = state.bpm / (scale * reference);
+      if (state.grid) {
+        tracking++;
+        expect(state.grid.beats[0]).toBeGreaterThanOrEqual(start / scale);
+        expect(state.nextBeat).toBeGreaterThan(state.seconds);
+        if (Math.abs(ratio - 1) < .15) close++;
+      }
+      if (state.grid && (ratio < .64 || ratio > 1.65)) run += 4096 / sampleRate;
+      else run = 0;
+      longest = Math.max(longest, run);
+    }
+    expect(longest).toBeLessThan(2);
+    expect(tracking / frames).toBeGreaterThan(.5);
+    // The quiet entrance near 50 s and the rests near 104–113 s
+    // leave fewer played beats to follow. Still count every missing
+    // forecast in the denominator and apply the same octave limit.
+    const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : .75;
+    expect(close / frames).toBeGreaterThan(minimum);
+  });
+
+  it('keeps the played triplets when adjacent attacks merge at triple speed', async () => {
+    const rate = sampleRate * 3;
+    const audio = excerpt(137);
+    const {bpm, grid} = await detectTempo(audio, rate);
+    // The recording slows down and recovers. Check the full grid,
+    // then the steady part of the return on the live input clock.
+    expect(Math.abs(bpm / 3 - 120)).toBeLessThan(10);
+    expect(grid.beats.length).toBeGreaterThanOrEqual(26);
+    expect(grid.beats.length).toBeLessThan(36);
+    const tracker = createTempoTracker({sampleRate: rate});
+    tracker.reset(137 / 3);
+    let frames = 0, good = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      const at = state.seconds * 3;
+      if (at < 144 || at >= 149) continue;
+      frames++;
+      if (state.grid && Math.abs(state.bpm / 360 - 1) < .1) good++;
+    }
+    expect(good / frames).toBeGreaterThan(.85);
+  });
+
+  it.each([.625, 2 / 3])('does not promote weak triplets over an established pulse at %f speed', speed => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    const audio = excerpt(0);
+    let tracked = 0, frames = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if (state.seconds * scale < 8) continue;
+      frames++;
+      if (!state.grid) continue;
+      expect(Math.abs(state.bpm / (120 * scale) - 1)).toBeLessThan(.2);
+      tracked++;
+    }
+    expect(tracked / frames).toBeGreaterThan(.85);
+  });
+
+  it('checks a weak register change against the pulse before a rest at a fixed sample rate', () => {
+    const speed = .75;
+    // Align the excerpt with the same block boundaries as the full replay.
+    const start = Math.floor(96 * sampleRate / (speed * 4096)) * 4096;
+    const clip = channelData.map(c => c.subarray(start * speed, 119 * sampleRate));
+    const audio = resamplePitch(clip, Math.ceil(clip[0].length / speed), speed);
+    const tracker = createTempoTracker({sampleRate});
+    tracker.reset(start / sampleRate);
+    let frames = 0, tracked = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      const at = state.seconds * speed;
+      if (at < 109 || at > 118) continue;
+      frames++;
+      if (!state.grid) continue;
+      expect(Math.abs(state.bpm / (speed * 112) - 1)).toBeLessThan(.2);
+      tracked++;
+    }
+    expect(tracked / frames).toBeGreaterThan(.75);
+  });
+
   // Read the same frames on a different clock. Both pitch and speed
   // change, without introducing another resampler or a tempo hint.
   it.each([[.4, 4], [.5, 8], [.75, 16], [1.5, 16], [2, 12], [2.875, 32]])(

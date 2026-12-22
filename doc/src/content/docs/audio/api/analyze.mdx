@@ -658,11 +658,16 @@ In a pitched passage with both pairs and triplets, the detector compares
 how often attacks recur at halves and thirds of the same beat. It also
 checks for fourths and sixths before accepting a slower pulse. In a long
 pitched passage that comparison uses the recording's timing without a
-preferred BPM. A short excerpt needs repeated support for both inner
-positions of a triplet to use the same comparison. For ambiguous runs in
-one timbre the detector can otherwise use a soft preference near 120 BPM
-and continuity with the preceding section. Equal subdivisions can still
-support more than one musical reading.
+preferred BPM.
+
+For short excerpts the detector also compares local attack levels. This
+helps a quieter line survive a loud entrance. It checks whether alternative
+beat spacings explain more of the excerpt with fewer inferred beats.
+Repeated long, short, short, long gaps can reveal two beats when very fast
+triplets merge. For ambiguous runs in one timbre the detector can still
+use a soft preference near 120 BPM and continuity with the preceding
+section. Equal subdivisions can support more than one musical reading.
+A plausible average tempo alone does not establish the beat phase.
 
 Dynamic programming follows changes in spacing. A steady bass line can
 establish the phase even when the upper notes are louder. A low-frequency

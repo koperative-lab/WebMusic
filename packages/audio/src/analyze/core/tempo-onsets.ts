@@ -170,6 +170,13 @@ export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pu
     else if (pulse.strength > prior.strength) pulses[pulses.length - 1] = pulse;
   }
 
+  normalizePulseLevels(pulses);
+  return pulses;
+}
+
+// Mutate only an owned onset list. The streaming tracker makes a copy
+// to preserve the original levels in its attack history.
+export function normalizePulseLevels(pulses: Pulse[]) {
   // Normalise locally to follow level changes. Include neighbouring
   // attacks even at wide spacings so a lone beat keeps its bar accent.
   const levels = pulses.map(p => p.strength);
@@ -181,7 +188,6 @@ export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pu
     p.rawStrength = p.strength;
     p.strength = Math.min(3, p.strength * (right - left) / sum);
   }
-  return pulses;
 }
 
 /**

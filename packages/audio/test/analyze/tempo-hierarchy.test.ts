@@ -159,9 +159,10 @@ describe('streaming pulse hierarchy', () => {
   it.each([
     [33, 'together', .46, .5], [63, 'treble', .46, 0], [80, 'missing', .46, .5],
     [92, 'changing', .24, 0], [116, 'together', .24, .5], [132, 'treble', .46, .5],
-    [161, 'missing', .24, 0], [192, 'changing', .46, .5],
+    [161, 'missing', .24, 0], [178, 'treble', .46, 0], [178, 'treble', .46, .5],
+    [192, 'changing', .46, .5],
     [216, 'treble', .24, .5], [283, 'treble', .46, .5], [315, 'missing', .46, 0],
-  ] as const)('keeps the quarter note through %i BPM interleaved voices (%s)', async (bpm, kind, level, pickup) => {
+  ] as const)('keeps the quarter note through %i BPM interleaved voices (%s, level %f, pickup %f)', async (bpm, kind, level, pickup) => {
     const pcm = crossRhythm(bpm, kind, level, pickup);
     const result = await detectTempo(pcm, sampleRate);
     expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);

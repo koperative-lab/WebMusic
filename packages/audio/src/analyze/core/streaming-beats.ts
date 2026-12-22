@@ -1,6 +1,6 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
 import {
-  alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, observedPattern, PERIOD_TOLERANCE,
+  alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, observedPattern, openingPeriod, PERIOD_TOLERANCE,
   steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
 import type {Pulse} from './tempo-onsets';
@@ -100,6 +100,10 @@ export class StreamingBeats {
   private readonly attacks: Pulse[] = [];
   private readonly unfiltered: Pulse[] = [];
   private readonly beats: TrackedBeat[] = [];
+  private openingCount = 0;
+  private openingLag = 0;
+  private votes = 0;
+  private lastVote = 0;
   private period = 0;
   private beforeRest = 0;
   private guide = 0;
@@ -122,6 +126,7 @@ export class StreamingBeats {
   }
 
   private losePulse() {
+    this.votes = this.openingLag = 0;
     this.period = this.quality = this.forecastStart = this.groupUntil = 0;
     this.unfiltered.length = this.attacks.length = this.beats.length = this.pulses.length = 0;
     this.cached = undefined;
@@ -231,7 +236,8 @@ export class StreamingBeats {
     if (!section) return false;
     const period = this.constrain(section.duration / section.intervals);
     const changed = previous && Math.abs(period / this.period - 1) > .2;
-    if (changed && supported) return false;
+    const confirmed = this.votes >= 3 && Math.abs(this.openingLag / this.period - 1) < .14;
+    if (changed && (supported || confirmed)) return false;
     // A single missing beat can leave a weak half-time path through
     // syncopations. Require the same support for a new tempo as for a
     // first lock. A matching update can still carry a quiet beat.
@@ -358,7 +364,7 @@ export class StreamingBeats {
     notes.push(pulse);
     if (notes.length > 16) notes.shift();
     if (notes.length < 5) return;
-    const previous = this.beats.length >= 8 ? this.period : 0;
+    const previous = this.beats.length >= 8 ? this.period : this.beforeRest;
     const pattern = (line: Pulse[]) => observedPattern(line, 60 / this.maxBpm, 60 / this.minBpm, previous);
     const full = pattern(notes);
     // A quiet pickup or a cluster in a rest can precede a clean new
@@ -462,10 +468,16 @@ export class StreamingBeats {
   // for a recurring line across several complete groups. Once settled,
   // let the short unfiltered history confirm the pulse only.
   private registerPattern(pulse: Pulse) {
-    const notes = this.unfiltered;
-    notes.push(pulse);
-    if (notes.length > 24) notes.shift();
-    const previous = this.beats.length >= 8 ? this.period : 0;
+    const opening = this.openingCount < 192;
+    if (!opening) this.votes = 0;
+    this.unfiltered.push(pulse);
+    const keep = opening ? 128 : 24;
+    if (this.unfiltered.length > keep) this.unfiltered.splice(0, this.unfiltered.length - keep);
+    const notes = this.unfiltered.length > 24 ? this.unfiltered.slice(-24) : this.unfiltered;
+    // A faint low-band rise after a rest can also come from the upper
+    // notes. Compare that cue against the last reliable beat until the
+    // new phrase has supplied its own timing.
+    const previous = this.beats.length >= 8 ? this.period : this.beforeRest;
     const pattern = observedPattern(notes, 60 / this.maxBpm, 60 / this.minBpm, previous);
     if (!pattern?.anchor || pattern.line.length < 4 || pattern.line[pattern.line.length - 1] !== pulse) return;
     if (this.period && this.beats.length >= 6 && Math.abs(pattern.period / this.period - 1) >= .15) return;
@@ -480,8 +492,10 @@ export class StreamingBeats {
     if (!this.period || this.beats.length < 6 || this.quality <= .35 || pulse.broadband || pulse.bass >= .1) return;
     const last = this.beats[this.beats.length - 1];
     const distance = (pulse.time - last.time) / this.period;
-    if (!last.accent || distance <= 1.2 || distance >= 1.8 || !this.unfiltered.some(p => p.bass >= .4)) return;
-    const matches = (n: number) => this.unfiltered.some(p =>
+    if (!last.accent || distance <= 1.2 || distance >= 1.8) return;
+    const recent = this.unfiltered.slice(-24);
+    if (!recent.some(p => p.bass >= .4)) return;
+    const matches = (n: number) => recent.some(p =>
       !p.broadband && p.bass < .1 && Math.abs((pulse.time - p.time) / this.period - n) < .08);
     if (matches(1) && matches(2)) {
       this.append({time: last.time + this.period, accent: 0});
@@ -490,6 +504,73 @@ export class StreamingBeats {
   }
 
   accept(pulse: Pulse) {
+    this.follow(pulse);
+    if (this.openingCount >= 192) return;
+    this.openingCount++;
+    // Compare overlapping windows before trusting a new octave. A brief
+    // dropout need not erase the vote, but old evidence must expire.
+    if (this.openingCount % 2 || this.unfiltered.length < 12 || this.pulses.length < 4) return;
+    const candidate = openingPeriod(this.unfiltered, this.beats.length >= 5 ? this.period : 0);
+    if (!candidate || this.constrain(candidate.period) !== candidate.period) {
+      if (this.openingCount - this.lastVote >= 10) this.votes = 0;
+      return;
+    }
+    this.lastVote = this.openingCount;
+    this.votes = this.openingLag && Math.abs(candidate.period / this.openingLag - 1) < .09 ? this.votes + 1 : 1;
+    this.openingLag = candidate.period;
+    const {period, clustered, spacing, rapid, attack} = candidate;
+    const n = this.unfiltered.length;
+    if (this.period) {
+      if (!clustered && period < .625 * spacing && this.beats.length >= 6 && this.quality > .32) return;
+      if (this.votes < 2 || n < 16 || (n < 18 && this.quality > .32)) return;
+      const ratio = period / this.period;
+      // One missed accent can expose a run of quiet triplets. Keep a
+      // well-supported grid through the gap. Strong attacks can still
+      // trigger an immediate tempo change in follow().
+      if (ratio < .42 && this.beats.length >= 12 && this.quality > .55) return;
+      // The stronger line can already be tracking the pulse while
+      // clusters of weaker neighbours favour a bar-level repetition.
+      if (clustered && Math.abs(ratio / 2 - 1) < .17 && Math.abs(spacing / this.period - 1) < .16) return;
+      if (pulse.time - this.beats[this.beats.length - 1].time < 1.45 * this.period) {
+        if (ratio > .82 && ratio < 1.2 && this.quality > .25) return;
+        const subdivided = !clustered && this.votes >= 3 && ratio >= .42 && ratio <= .58;
+        if (!subdivided && this.pulses.length >= 2 * this.beats.length) {
+          if (this.beats.length >= 6 && this.quality > .28 && ratio < .55) return;
+          if (this.beats.length >= 12 && this.quality > .46) return;
+        }
+      }
+    } else if (!clustered && n <= 24 && period < 1.4 * spacing && attack > .075 && rapid < .32 * n) {
+      // A few widely separated attack pairs could still be subdivisions.
+      return;
+    }
+
+    // Refit the beat path from real attacks, with local gain matching.
+    // Never extend a past phrase over silence or clear a supported grid on
+    // the strength of a histogram peak alone.
+    const line = this.unfiltered.map((p, i, notes) => {
+      const local = notes.slice(Math.max(0, i - 4), i + 5);
+      const rms = Math.sqrt(local.reduce((s, x) => s + x.strength ** 2, 0) / local.length);
+      return {...p, strength: rms ? Math.min(3, p.strength / rms) : 0};
+    });
+    const section = trackSection(line, candidate, this.minBpm, this.maxBpm);
+    if (!section || section.confidence < .2 || section.path.filter(b => b.accent).length < 5) return;
+    const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
+    if (pulse.time - path[path.length - 1].time > 1.55 * period) return;
+    const measured = section.duration / section.intervals;
+    if (Math.abs(measured / period - 1) > .14) return;
+
+    const from = path[0].time;
+    while (this.beats.length && this.beats[this.beats.length - 1].time >= from) this.beats.pop();
+    this.period = this.constrain(measured);
+    this.beforeRest = 0;
+    this.quality = section.confidence;
+    this.lockedOnce = true;
+    this.forecastStart = from;
+    const level = Math.sqrt(this.unfiltered.reduce((sum, p) => sum + emphasis(p) ** 2, 0) / n);
+    for (const beat of path) this.append({time: beat.time, accent: beat.accent * level});
+  }
+
+  private follow(pulse: Pulse) {
     const prior = this.pulses[this.pulses.length - 1];
     let last = this.beats[this.beats.length - 1];
     // Before lock a played beat can straddle a search boundary. Retain
