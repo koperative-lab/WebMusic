@@ -73,9 +73,10 @@ its clip as `source`, and the loading and failure of its own `src` there too
 <audio-view input="#p" port="source" type="waveform"></audio-view>
 ```
 
-The view registers no Session participant and owns no transport. Clicks and
-drags send seek or scratch commands to the bound player, which delegates them
-to its Session.
+The view registers no Session participant and owns no transport. Clicks,
+drags and keyboard seeks go through the bound player. A Session-driven
+`<audio-player>` delegates seeks to its Session and provides position-only
+scrubbing. The view never starts a separate scratch on the underlying engine.
 
 ```html
 <audio-player src="/wav/Arabesque%20No.1.wav" controls>

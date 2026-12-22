@@ -1,5 +1,5 @@
 import type {ModuleHandle, SourcePort} from '@webmusic/kernel/module';
-import {observeCompanionSource} from '../../play/element/internal/companion-target';
+import {companionPlayer, observeCompanionSource} from '../../play/element/internal/companion-target';
 import {observeElementSource} from '@webmusic/kernel/element';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 import {tempoGridJump} from '@webmusic/kernel/transport';
@@ -330,8 +330,7 @@ export class AudioClipElement extends HTMLElementBase {
   // ---- playback
 
   private facade(): PlayerFacade | undefined {
-    const target = this.playerTarget as (PlayerFacade & {player?: PlayerFacade}) | undefined;
-    return target?.player ?? target;
+    return companionPlayer<PlayerFacade>(this.playerTarget);
   }
 
   private bindPlayer(): void {

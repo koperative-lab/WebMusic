@@ -58,6 +58,17 @@ function observeAssignedOwner(
 }
 
 /**
+ * A Session-aware Element owns transport commands even when it exposes
+ * a Headless player. Calling the engine directly bypasses the shared clock.
+ * Legacy hosts may expose only a nested player or be the player themselves.
+ */
+export function companionPlayer<T extends {seek?(seconds: number): unknown}>(target?: EventTarget): T | undefined {
+  const host = target as (T & {readonly player?: T; readonly sessionTransport?: unknown}) | undefined;
+  if (host?.sessionTransport && host.seek) return host;
+  return host?.player ?? host;
+}
+
+/**
  * Resolve what an Audio view of a recording follows (DEC-169): as
  * {@link observeCompanionTarget}, until the view's `port` names a source port
  * of its input module — then, as a Score view's `port` does, the module found

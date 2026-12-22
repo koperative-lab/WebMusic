@@ -17,6 +17,7 @@ vi.mock('../../src/view/render/pitch-view', () => ({renderPitchVisualizer: mocks
 vi.mock('../../src/view/render/binding', () => ({bindPlayerToWaveform: mocks.bind}));
 vi.mock('../../src/io', () => ({loadClipFromUrl: mocks.loadClip}));
 
+import {AudioClipElement, defineAudioClipElement} from '../../src/view/element/audio-clip';
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
 import type {SpectrogramData} from '../../src/view/core/types';
 import {computeClipPeaks} from '../../src/view/core/peaks';
@@ -26,6 +27,7 @@ import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/eleme
 
 beforeAll(() => {
   defineAudioViewElement('test-audio-view');
+  defineAudioClipElement('test-audio-clip');
   defineAudioPlayerElement('test-audio-player');
 });
 
@@ -201,6 +203,36 @@ describe('<audio-view> player integration', () => {
     surface.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true, clientX: 30}));
     expect(playerElement.player.seek).toHaveBeenCalledTimes(2);
     expect(view.getAttribute('role')).toBe('img');
+  });
+
+  it('sends the view and clip ruler seeks through the player that conducts the Session', async () => {
+    mocks.waveform.mockReturnValue(visualizerHarness(1.25));
+    mocks.bind.mockReturnValue({unsubscribe: vi.fn()});
+    const player = document.createElement('test-audio-player') as AudioPlayerElement;
+    player.id = 'session-player';
+    player.clip = toneClip(4);
+    const view = document.createElement('test-audio-view') as AudioViewElement;
+    view.setAttribute('input', '#session-player');
+    view.interactive = true;
+    const clip = document.createElement('test-audio-clip') as AudioClipElement;
+    clip.setAttribute('input', '#session-player');
+    clip.setAttribute('port', 'source');
+    clip.setAttribute('pixels-per-second', '100');
+    document.body.append(player, view, clip);
+    const session = player.sessionTransport!;
+    const seek = vi.spyOn(session, 'seek');
+    // jsdom has no AudioContext. Leave the Session and both Elements
+    // intact and stub only the engine command that prepares its graph.
+    vi.spyOn(player.player!, 'seek').mockImplementation(() => {});
+    const surface = view.querySelector('.wui-stage__surface')!;
+    surface.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true, clientX: 125}));
+    expect(seek).toHaveBeenCalledExactlyOnceWith(1.25);
+    await vi.waitFor(() => expect(session.snapshot.position).toBeCloseTo(1.25));
+    const ruler = clip.querySelector('[part~="stage"]')!;
+    ruler.dispatchEvent(new MouseEvent('pointerdown', {bubbles: true, clientX: 75, clientY: 10}));
+    expect(seek).toHaveBeenCalledTimes(2);
+    expect(seek).toHaveBeenLastCalledWith(.75);
+    await vi.waitFor(() => expect(session.snapshot.position).toBeCloseTo(.75));
   });
 
   it('follows borrowed player data and commands through replacement and clearing', () => {

@@ -1,4 +1,4 @@
-import {observeCompanionSource} from '../../play/element/internal/companion-target';
+import {companionPlayer, observeCompanionSource} from '../../play/element/internal/companion-target';
 // ============================================================================
 // <audio-view> — a recording drawn along its time axis.
 //
@@ -118,7 +118,6 @@ interface BoundScratchSession {
 }
 
 interface BoundPlayerFacade {
-  readonly player?: BoundPlayerFacade;
   readonly clip?: AudioClip;
   readonly seconds?: number;
   readonly currentTime?: number;
@@ -1473,8 +1472,7 @@ export class AudioViewElement extends WebMusicElement {
   }
 
   private playerFacade(): BoundPlayerFacade | undefined {
-    const target = this.boundPlayer as BoundPlayerFacade | undefined;
-    return target?.player ?? target;
+    return companionPlayer<BoundPlayerFacade>(this.boundPlayer);
   }
 
   /** New track scrubs read back accepted time; legacy request events stay compatible. */
