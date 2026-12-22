@@ -370,6 +370,14 @@ describe('<score-synth-panel> UI Kit composition', () => {
 });
 
 describe('createPlayerIcon (DEC-125)', () => {
+  it.each(['play', 'pause'] as const)('sizes the %s glyph with CSS, keeping SVG lengths valid', (state) => {
+    const icon = createPlayerIcon(state);
+    for (const dimension of ['width', 'height'] as const) {
+      expect(icon.getAttribute(dimension) ?? '').not.toContain('var(');
+      expect(icon.style[dimension]).toBe('var(--webscore-play-icon-size, 1.25rem)');
+    }
+  });
+
   it('draws the glyph the players\' play toggle draws, from the UI Kit and not its transport', () => {
     const play = createPlayerIcon('play');
     const pause = createPlayerIcon('pause');

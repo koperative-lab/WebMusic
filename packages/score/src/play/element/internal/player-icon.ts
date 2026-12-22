@@ -12,7 +12,6 @@ import {createControlGlyph} from '@webmusic/ui/controls';
 export function createPlayerIcon(state: 'play' | 'pause'): SVGSVGElement {
   const svg = createControlGlyph(document, state === 'pause' ? 'pause' : 'play');
   svg.setAttribute('class', 'webscore-play-preset__icon');
-  svg.setAttribute('width', 'var(--webscore-play-icon-size, 1.25rem)');
-  svg.setAttribute('height', 'var(--webscore-play-icon-size, 1.25rem)');
+  svg.style.width = svg.style.height = 'var(--webscore-play-icon-size, 1.25rem)';
   return svg;
 }
