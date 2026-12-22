@@ -211,15 +211,16 @@ export class StreamingBeats {
     // intervening notes need more cycles to tell a subdivision from a beat.
     if (!previous && observed < 6 && (observed * 1.5 < normalized.length ||
         normalized.filter(p => p.strength >= .55).length < 4)) return false;
-    // A short, uneven line may be the first few notes of an arpeggio
-    // or a triplet run. Wait for enough notes to compare groupings.
+    // Evenly spaced notes can still be subdivisions. With uneven accents,
+    // wait for enough notes to compare pairs and triplets. Keep a clean,
+    // uniform pulse or a clear backbeat eligible for a four-attack lock.
     if (!previous && !accents && section.duration < 2 && observed > .75 * normalized.length &&
         !normalized.some((p, i) => i && isBackbeat(normalized[i - 1], p))) {
       const levels = normalized.map(emphasis);
       const jitter = normalized.some((p, i) => i &&
         Math.abs((p.time - normalized[i - 1].time) / candidate.period - 1) > .045);
       const bass = normalized.some(p => p.bass > .55) && normalized.some(p => p.bass < .1);
-      if (bass || (jitter && Math.min(...levels) < .75 * Math.max(...levels))) return false;
+      if (bass || ((observed < 6 || jitter) && Math.min(...levels) < .75 * Math.max(...levels))) return false;
     }
     const finalBeat = section.path[section.path.length - 1];
     const end = finalBeat.time;

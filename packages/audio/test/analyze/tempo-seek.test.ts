@@ -33,6 +33,20 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
     expect(tracked / frames).toBeGreaterThan(.85);
   });
 
+  it.each([[104, 112], [179, 120]])('does not lock to the opening subdivisions at %i seconds', (start, reference) => {
+    const tracker = createTempoTracker({sampleRate, ...limits});
+    tracker.reset(start);
+    const audio = excerpt(start);
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      // The first entrance includes a rest. Allow time for a new pulse,
+      // then require continuous coverage as well as the right beat layer.
+      if (state.seconds < start + 4) continue;
+      if (state.seconds >= start + 6) expect(state.status).toBe('tracking');
+      if (state.grid) expect(Math.abs(state.bpm / reference - 1)).toBeLessThan(.1);
+    }
+  });
+
   it.each([137, 138, 140, 141])('regroups the triplets after the slowdown at %i seconds', start => {
     const tracker = createTempoTracker({sampleRate, ...limits});
     tracker.reset(start);
