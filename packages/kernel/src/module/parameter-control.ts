@@ -176,7 +176,7 @@ export class ParameterControl extends ControlModule {
       ...(descriptor.type !== undefined && descriptor.type !== 'number' ? {type: descriptor.type} : {}),
       ...(descriptor.choices ? {choices: [...descriptor.choices]} : {}),
       // On is the upper half of the range, so a switch shows any parameter.
-      on: value > (descriptor.range.min + descriptor.range.max) / 2,
+      on: value > range.min / 2 + range.max / 2,
       items, index: whole ? Math.round(value) - first : 0, flashes: this.#flashes,
       // How far its modulation can carry it (DEC-104), inside what the control shows; and, while the control is setting
       // one modulation's depth, that depth, whether or not it is wider than a point yet.
@@ -212,7 +212,7 @@ export class ParameterControl extends ControlModule {
 
   /**
    * A number sets the parameter. What it means follows the control: a switch
-   * sends 0 or 1, which are the ends of the parameter's range; a menu or tabs
+   * sends 0 or 1, the ends of the display range; a menu or tabs
    * send an index, counted from the range's lowest value; anything else the
    * value itself. A bang fires a `trigger`, and sends any other parameter's
    * value.
@@ -230,8 +230,10 @@ export class ParameterControl extends ControlModule {
     if (!handle) return;
     // `depth` sets how far the chosen modulation carries the parameter, and leaves the parameter where it is.
     if (input.selector === 'depth') { this.setDepth(number); return; }
-    const {min, max} = handle.descriptor.range;
-    const value = this.kind === 'toggle' ? (number > 0 ? max : min) : this.kind === 'menu' || this.kind === 'tab' || this.kind === 'list' ? min + Math.round(number) : number;
+    const {range, displayRange} = handle.descriptor;
+    const sweep = displayRange ?? range;
+    const value = this.kind === 'toggle' ? (number > 0 ? sweep.max : sweep.min)
+      : this.kind === 'menu' || this.kind === 'tab' || this.kind === 'list' ? range.min + Math.round(number) : number;
     this.set(value, {silent: input.selector === 'set', time: input.time});
   }
 

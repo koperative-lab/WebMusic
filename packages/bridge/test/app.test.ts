@@ -50,6 +50,21 @@ async function mount(project: ModuleProject, options: Parameters<typeof mountApp
 }
 
 describe('an app page, live (DEC-142, APPS-A4)', () => {
+  it('toggles a gain between control endpoints while explicit values keep their native units', async () => {
+    const project = app(page);
+    const {handle} = await mount(parseModuleProject({...project, modules: [...project.modules,
+      {id: 'fx', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain', options: {gain: 0.5}}},
+    ]}));
+    const target = {module: 'fx', param: 'gain'};
+    const read = () => handle.read({value: target});
+    handle.act({toggle: target});
+    expect.soft(read()).toBe(0);
+    handle.act({toggle: target});
+    expect(read()).toBe(2);
+    handle.act({set: target, to: 3});
+    expect(read()).toBe(3);
+  });
+
   it('accepts a component face press, keeps inner controls independent and releases once', async () => {
     const {host, handle} = await mount(app({...page, children: [
       {type: 'component', module: 'score', id: 'plus', label: 'Play'},

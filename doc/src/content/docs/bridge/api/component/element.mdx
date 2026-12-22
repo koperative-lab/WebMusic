@@ -153,6 +153,19 @@ two options the plugin is built on: `destination`, a node of the same
 AudioContext the component plays into, and `boundary`, the outside the
 inlets and outlets of its own level reach.
 
+## Arrangement automation
+
+In a project, `<arrangement-view>` lists the parameters that can follow the
+Session's audio clock. Adding a lane starts it at the parameter's current
+base value, bounded by its control range. The vertical axis spans the
+parameter's `displayRange` when available and its legal range otherwise.
+For example, the gain insert runs from 0 to 2 with unity halfway up.
+Edits write linear segments in parameter units at positions in seconds.
+Earlier builds could write native float limits into a lane. The project
+runtime reports an unresolvable track and leaves it inactive. An extreme
+saved base can also prevent restoration. Check the saved parameter and
+automation points before replaying an affected project.
+
 ## API Reference
 
 Every value `@webmusic/bridge/component/element` exports, grouped by what it is for, then every type with the first sentence of its documentation.

@@ -113,6 +113,53 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     expect(root.querySelectorAll('[part~="arrangement-automation"] [part~="curve-plot"]')).toHaveLength(0);
   });
 
+  it.each([
+    ['gain', 'gain', 0.5, 0, 2],
+    ['filter', 'frequency', 440, 20, 12_000],
+    ['filter', 'Q', 3, 0.1, 20],
+    ['filter', 'gain', -6, -24, 24],
+  ] as const)('edits %s %s over its display range and starts at its current value', async (type, param, value, min, max) => {
+    const {handle, view} = await mount({}, [{id: 'fx', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'},
+      config: {type, options: {[param]: value}}}]);
+    const root = view.shadowRoot!;
+    root.querySelector<HTMLButtonElement>('[aria-label="Automate a parameter"]')!.click();
+    const choice = [...root.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === `fx ${param}`)!;
+    choice.click();
+    const values = () => handle.runtime.exportProject().automation[0]!.points.map(point => point.value);
+    expect.soft(values()).toEqual([value]);
+    const dots = root.querySelectorAll<HTMLElement>('[part~="curve-point"]');
+    const move = (index: number, key: string) => dots[index]!.dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey: true}));
+    for (let i = 0; i < 11; i++) {
+      move(0, 'ArrowDown');
+      move(1, 'ArrowUp');
+    }
+    expect(values()).toEqual([min, max]);
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+  });
+
+  it('keeps old full-float lane values out of playback, including the saved parameter at the playhead', async () => {
+    const {handle} = await mount({}, [{id: 'fx', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'},
+      config: {type: 'gain', options: {gain: 0.5}}}]);
+    const {runtime} = handle;
+    const project = runtime.exportProject();
+    const gain = () => runtime.getModule('fx')!.params!.get('gain')!.snapshot.baseValue;
+    const target = {moduleId: 'fx', param: 'gain'};
+    const points = [{type: 'set' as const, value: 3, timeSeconds: 0}];
+    runtime.updateAutomation([{id: 'manual', target, points}]);
+    expect(gain()).toBe(3);
+    for (const record of [
+      {points: [...points, {type: 'linear' as const, value: -1.2e37, timeSeconds: 1}]},
+      {points, initialValue: 1e36},
+    ]) {
+      await runtime.restore({...project, automation: [{id: 'legacy', target, ...record}]});
+      expect(runtime.snapshot().unresolved).toMatchObject([{id: 'legacy', kind: 'automation'}]);
+      expect(gain()).toBe(0.5);
+    }
+    await expect(runtime.restore({...project, modules: project.modules.map(module =>
+      module.id === 'fx' ? {...module, params: {gain: 3.4e38}} : module)})).rejects.toThrow(/gain/);
+    expect(gain()).toBe(0.5);
+  });
+
   it('sets the tempo, and adds a change at the playhead, from its tempo lane', async () => {
     const {handle, view} = await mount();
     const root = view.shadowRoot!;

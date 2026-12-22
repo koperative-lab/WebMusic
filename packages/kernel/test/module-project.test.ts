@@ -792,7 +792,7 @@ describe('owned project restoration', () => {
     await runtime.restore(document({session: {positionSeconds: 2, rate: 1}}));
     const access = runtime.context!.capabilities.get(PROJECT_AUTOMATION)!;
     expect(access.records()).toEqual([]);
-    expect(access.parameters().some(item => item.moduleId === 'voice' && item.param === 'gain')).toBe(true);
+    expect(access.parameters().find(item => item.moduleId === 'voice' && item.param === 'gain')).toMatchObject({min: 0, max: 2, baseValue: 0.4});
     let told = 0;
     const stop = access.subscribe(() => { told++; });
     access.update([{id: 'fade', target: {moduleId: 'voice', param: 'gain'}, points: [{type: 'set', value: 0.2, timeSeconds: 0}, {type: 'linear', value: 1, timeSeconds: 4}]}]);

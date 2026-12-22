@@ -587,7 +587,10 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
         if (handle) handle.setBaseValue(clamp(handle, handle.snapshot.baseValue + action.by));
       } else if ('toggle' in action) {
         const handle = param(action.toggle.module, action.toggle.param);
-        if (handle) handle.setBaseValue(handle.snapshot.baseValue > handle.descriptor.range.min ? handle.descriptor.range.min : handle.descriptor.range.max);
+        if (handle) {
+          const {min, max} = handle.descriptor.displayRange ?? handle.descriptor.range;
+          handle.setBaseValue(handle.snapshot.baseValue > min ? min : max);
+        }
       } else if ('session' in action) when(landing(action.at, time), () => sessionCommand(action.session));
       else if ('scene' in action) setScene(action.scene);
       else if ('document' in action) void Promise.resolve(options.document?.(action.document, outer)).catch(report);

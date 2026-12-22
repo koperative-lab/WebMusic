@@ -12,8 +12,13 @@ export interface AutomatableParameter {
   readonly param: string;
   /** The module's label and the parameter's, for a list. */
   readonly label: string;
+  /** Legal limits for values in a record, in parameter units. */
   readonly min: number;
   readonly max: number;
+  /** The sweep of an editing control, when narrower than the legal limits. */
+  readonly displayRange?: Readonly<{min: number; max: number}>;
+  /** Current base in parameter units, for starting a lane without a jump. */
+  readonly baseValue?: number;
 }
 
 /** The project's automation, as a runtime lends it to its modules (DEC-145): read it, list what it may name, replace it, and hear it change. */

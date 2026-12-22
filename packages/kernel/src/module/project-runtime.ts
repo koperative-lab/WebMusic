@@ -28,6 +28,19 @@ import type {
 } from './project-types';
 import {isProjectModuleUnavailable} from './project-types';
 
+// Older automation lanes and switches could write native float limits to a project.
+// A scheduled value may be outside the display range, but if moving by the entire
+// sweep cannot change a single sample, it cannot be a usable offset on that target.
+function checkSavedValue(handle: ParamHandle, value: number): void {
+  const {displayRange, updateTiming, id} = handle.descriptor;
+  if (!displayRange || updateTiming !== 'scheduled' || (value >= displayRange.min && value <= displayRange.max)) return;
+  const span = displayRange.max - displayRange.min;
+  const sample = Math.fround(value);
+  if (span > 0 && Math.fround(value + span) === sample && Math.fround(value - span) === sample) {
+    throw new RangeError(`Saved ${id} value is too large to resolve its control range on the audio clock.`);
+  }
+}
+
 interface Graph {
   project: ModuleProject;
   readonly controller: AbortController;
@@ -986,6 +999,7 @@ export class ModuleProjectRuntime {
       if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
       // A trigger is not fired by opening a project (DEC-100).
       if (parameter.descriptor.type === 'trigger') continue;
+      checkSavedValue(parameter, value);
       // The tempo is the project's own (DEC-143): a saved dial of it that says another one does not set it back.
       this.#writingSaved = true;
       try { parameter.setBaseValue(value); } finally { this.#writingSaved = false; }
@@ -1123,6 +1137,8 @@ export class ModuleProjectRuntime {
       if (!target) { graph.diagnostics.push({kind: 'automation', id: record.id, reason: 'Automation parameter is unresolved.'}); continue; }
       // A record that cannot follow its parameter is reported and the rest still follow theirs.
       try {
+        if (record.initialValue !== undefined) checkSavedValue(target, record.initialValue);
+        for (const point of record.points) checkSavedValue(target, point.value);
         const lease = attachSessionAutomation(graph.session.scheduling, audio, target, record.points, {loop: record.loop, initialValue: record.initialValue,
           onRelease: () => this.#observe(graph), onError: error => {
           graph.diagnostics.push({kind: 'automation', id: record.id, reason: `Automation stopped: ${String(error)}`});
@@ -1140,9 +1156,10 @@ export class ModuleProjectRuntime {
       if (!params) continue;
       for (const handle of params) {
         // Only a parameter scheduled on the audio clock follows the Session's automation.
-        const {id, label, range, updateTiming, modulation} = handle.descriptor;
+        const {id, label, range, displayRange, updateTiming, modulation} = handle.descriptor;
         if (updateTiming !== 'scheduled' || !modulation || modulation === 'none') continue;
-        found.push(Object.freeze({moduleId: record.id, param: id, label: `${record.label ?? record.id} ${label ?? id}`, min: range.min, max: range.max}));
+        found.push(Object.freeze({moduleId: record.id, param: id, label: `${record.label ?? record.id} ${label ?? id}`, min: range.min, max: range.max,
+          ...(displayRange && {displayRange}), baseValue: handle.snapshot.baseValue}));
       }
     }
     return Object.freeze(found);

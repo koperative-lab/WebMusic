@@ -49,6 +49,17 @@ describe('ParameterControl (DEC-100)', () => {
       scale: 'linear', disabled: false, target: {module: 'synth', parameter: 'attack'}});
   });
 
+  it('reads and switches a gain using its display range, never the native float limits', () => {
+    const gain = new ParamHandle({id: 'gain', unit: 'linear-gain', range: {min: -3.4e38, max: 3.4e38},
+      displayRange: {min: 0, max: 2}, defaultValue: 0.5});
+    const control = scope([gain]).make({parameter: 'gain', control: 'toggle'});
+    expect(control.snapshot()).toMatchObject({on: false});
+    control.inputs.value.receive(intMessage(1));
+    expect(control.snapshot()).toMatchObject({value: 2, on: true});
+    control.inputs.value.receive(intMessage(0));
+    expect(control.snapshot()).toMatchObject({value: 0, on: false});
+  });
+
   it('writes the parameter, moved into its legal range, and sends each committed value', () => {
     const {make, handles} = scope();
     const control = make(), sent = collect(control);

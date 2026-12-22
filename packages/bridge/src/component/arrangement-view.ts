@@ -583,13 +583,15 @@ export class ArrangementViewElement extends WebMusicElement {
       const record = access?.records().find(item => item.id === id);
       const target = record && access!.parameters().find(item => item.moduleId === record.target.moduleId && item.param === record.target.param);
       if (!arrangement || !record || !target) return undefined;
-      return {access: access!, record, length: this.#length(arrangement, this.#map(arrangement)), min: target.min, span: target.max - target.min || 1};
+      // Native AudioParam limits can span the entire float range. Use the same sweep as the dial.
+      const {min, max} = target.displayRange ?? target;
+      return {access: access!, record, length: this.#length(arrangement, this.#map(arrangement)), min, max};
     };
     const curve = mountCurve(host, {
       snapshot: () => {
         const at = frame();
         if (!at) return {points: [{x: 0, y: 0}, {x: 1, y: 0}], disabled: true};
-        const y = (value: number) => Math.min(1, Math.max(0, (value - at.min) / at.span));
+        const y = (value: number) => at.max === at.min ? 0 : Math.min(1, Math.max(0, (value - at.min) / (at.max - at.min)));
         const points: CurvePointState[] = at.record.points.map(point => ({x: Math.min(1, point.timeSeconds / at.length), y: y(point.value)}));
         if (!points.length) points.push({x: 0, y: 0});
         if (points[0]!.x > 0) points.unshift({x: 0, y: points[0]!.y});
@@ -603,7 +605,7 @@ export class ArrangementViewElement extends WebMusicElement {
         const sorted = [...points].sort((a, b) => a.x - b.x);
         const next: ProjectAutomationRecord = {...at.record, enabled: true, points: sorted.map((point, index) => ({
           type: index === 0 ? 'set' as const : 'linear' as const, timeSeconds: index === 0 ? 0 : Math.round(point.x * at.length * 1000) / 1000,
-          value: at.min + Math.min(1, Math.max(0, point.y)) * at.span}))};
+          value: point.y <= 0 ? at.min : point.y >= 1 ? at.max : at.min * (1 - point.y) + at.max * point.y}))};
         at.access.update(at.access.records().map(record => record.id === id ? next : record));
       }),
       phase: () => {
@@ -627,7 +629,8 @@ export class ArrangementViewElement extends WebMusicElement {
       const used = new Set(access.records().map(record => record.id));
       let number = 1;
       while (used.has(`lane${number}`)) number++;
-      const start = item.min + (item.max - item.min) / 2;
+      const {min, max} = item.displayRange ?? item;
+      const start = Math.min(max, Math.max(min, item.baseValue ?? (min / 2 + max / 2)));
       access.update([...access.records(), {id: `lane${number}`, target: {moduleId: item.moduleId, param: item.param}, points: [{type: 'set', value: start, timeSeconds: 0}]}]);
       this.#announce(`Automating ${item.label}`);
     }}));
