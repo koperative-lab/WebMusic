@@ -16,7 +16,7 @@ describe.each([{}, {minBpm: 40, maxBpm: 240}])('Arabesque with limits %j', limit
   it.each([
     [23, 125], [25, 125], [28, 125], [30, 120], [71, 112], [75, 112],
     [32, 120], [37, 120], [42, 120], [174, 120], [175, 120],
-    [109, 112], [113, 112], [161, 120], [168, 120], [181, 120],
+    [109, 112], [113, 112], [161, 120], [162, 120], [168, 120], [181, 120],
   ])('keeps the played pulse after seeking to %i seconds', (start, reference) => {
     const audio = excerpt(start);
     const tracker = createTempoTracker({sampleRate, ...limits});
@@ -76,6 +76,8 @@ describe('the recorded pulse at different playback rates', () => {
   // Approximate mean quarter-note rates from the score. Each excerpt
   // starts on a fresh input clock. The score never enters the detector.
   it.each([
+    [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
+    [.5, 25, 123], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
     [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
     [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
     [1.375, 73, 113], [1.8, 79, 117],
@@ -113,6 +115,30 @@ describe('the recorded pulse at different playback rates', () => {
     // forecast in the denominator and apply the same octave limit.
     const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : .75;
     expect(close / frames).toBeGreaterThan(minimum);
+  });
+
+  // Freeze the exact sample positions from a playback ruler. Rounding
+  // to whole seconds can include an earlier chord or drop a pickup.
+  it.each([
+    [333824, 120], [355819, 120], [470195, 120], [2487908, 125],
+    [3139221, 112], [3249194, 112], [3480825, 112], [4841418, 112],
+    [6056203, 120], [6080559, 120], [7244026, 120],
+  ])('separates pairs and triplets after a seek to sample %i', (sample, pulse) => {
+    const tracker = createTempoTracker({sampleRate});
+    tracker.reset(sample / sampleRate);
+    let measured = 0, close = 0, run = 0, worst = 0;
+    for (let i = sample; i < sample + 16 * sampleRate; i += 1024) {
+      const frame = tracker.push(channelData.map(c => c.subarray(i, i + 1024)));
+      if (frame.seconds < sample / sampleRate + 4) continue;
+      measured++;
+      const ratio = frame.bpm / pulse;
+      if (frame.grid && Math.abs(ratio - 1) < .15) close++;
+      if (frame.grid && (ratio < .75 || ratio > 1.3)) run += 1024 / sampleRate;
+      else run = 0;
+      worst = Math.max(worst, run);
+    }
+    expect(worst).toBeLessThan(2);
+    expect(close / measured).toBeGreaterThan(.5);
   });
 
   it('keeps the played triplets when adjacent attacks merge at triple speed', async () => {
@@ -174,9 +200,32 @@ describe('the recorded pulse at different playback rates', () => {
     expect(tracked / frames).toBeGreaterThan(.75);
   });
 
+  it('follows the pulse after a sample-aligned jump to the next downbeat', async () => {
+    const audio = channelData.map(c => c.subarray(0, 12 * sampleRate));
+    const {grid} = await detectTempo(audio, sampleRate);
+    const target = grid.downbeats![1];
+    expect(target).toBeCloseTo(2.066, 2);
+    const tracker = createTempoTracker({sampleRate});
+    const from = Math.floor(target * sampleRate);
+    tracker.reset(from / sampleRate);
+    let good = 0, frames = 0;
+    for (let i = from; i < audio[0].length; i += 1024) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 1024)));
+      // Two notes of each triplet give a convincing 3:2 reading. Check
+      // the steady passage before the change around ten seconds.
+      if (state.seconds < target + 3 || state.seconds >= 9.5) continue;
+      frames++;
+      if (state.grid && Math.abs(state.bpm / 120 - 1) < .1) good++;
+    }
+    expect(good / frames).toBeGreaterThan(.9);
+  });
+
   // Read the same frames on a different clock. Both pitch and speed
   // change, without introducing another resampler or a tempo hint.
-  it.each([[.4, 4], [.5, 8], [.75, 16], [1.5, 16], [2, 12], [2.875, 32]])(
+  it.each([
+    [.4, 4], [.5, 8], [.6, 4], [.6, 8], [.625, 12], [2 / 3, 12], [.75, 16],
+    [1.375, 4], [1.5, 4], [1.5, 16], [2, 12], [2.5, 4], [2.75, 4], [2.875, 32],
+  ])(
     'recognises the opening triplets at %f speed from only %i seconds of the source',
     async (speed, length) => {
       const rate = Math.round(sampleRate * speed);
@@ -189,7 +238,7 @@ describe('the recorded pulse at different playback rates', () => {
     },
   );
 
-  it.each([.4, .5, .75, 1.5, 2, 3])('keeps the beat level at %f times the original speed', async speed => {
+  it.each([.4, .45, .5, .75, 1.5, 2, 3])('keeps the beat level at %f times the original speed', async speed => {
     const rate = Math.round(sampleRate * speed);
     const scale = rate / sampleRate;
     const result = await detectTempo(channelData, rate);

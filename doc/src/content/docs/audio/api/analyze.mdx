@@ -635,9 +635,10 @@ attack spacings and the length of the recording. There is no preset BPM
 range. To keep the former search limits, pass both `minBpm: 40` and
 `maxBpm: 240`. An explicit upper limit can group a faster pulse into pairs.
 Very close attacks can merge. For two pitched attacks in distinct low and
-high registers the detector can separate peaks 30 ms apart. Other attacks
-need 55 ms of separation. A short clip may contain too few repetitions
-to measure a slow pulse.
+high registers, peaks 30 ms apart can count separately when the weaker
+rise is at least half as strong as the other. This threshold decreases
+linearly to zero at 55 ms. Other attacks need 55 ms of separation.
+A short clip may contain too few repetitions to measure a slow pulse.
 
 When pairs and triplets sound together, their lines meet on a common
 beat. The detector checks for repeated attacks at a third, a half and two
@@ -663,6 +664,8 @@ preferred BPM.
 For short excerpts the detector also compares local attack levels. This
 helps a quieter line survive a loud entrance. It checks whether alternative
 beat spacings explain more of the excerpt with fewer inferred beats.
+To distinguish two notes from a group of three, it compares both inner
+positions of the triplet with the spacing of the stronger attacks.
 Repeated long, short, short, long gaps can reveal two beats when very fast
 triplets merge. For ambiguous runs in one timbre the detector can still
 use a soft preference near 120 BPM and continuity with the preceding

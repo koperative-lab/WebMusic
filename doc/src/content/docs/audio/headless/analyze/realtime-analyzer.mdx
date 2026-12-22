@@ -185,6 +185,10 @@ attacks. An isolated offbeat cannot.
 At startup and after `reset()`, the tracker also keeps up to 128 unfiltered
 attacks during the first 192 arrivals. It compares overlapping windows of
 these attacks to check a possible half-time or double-time reading.
+It also compares pairs and triplets. Two quiet notes after a loud pitched
+entrance can reveal the rest of the line. Once tracking, the tracker
+keeps intervening beats supported by strong attacks even when the
+accents recur in pairs.
 A competing pulse must recur and fit a path through recent attacks to
 replace an established grid. This can revise the most recent markers.
 Equally accented subdivisions remain ambiguous.

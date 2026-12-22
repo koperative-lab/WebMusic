@@ -524,6 +524,17 @@ export class StreamingBeats {
       if (!clustered && period < .625 * spacing && this.beats.length >= 6 && this.quality > .32) return;
       if (this.votes < 2 || n < 16 || (n < 18 && this.quality > .32)) return;
       const ratio = period / this.period;
+      // Triplets also support a lag of two subdivisions. Let the strong
+      // attacks decide whether a settled three really changed to two.
+      if (this.beats.length >= 5 && this.pulses.length >= 2 * this.beats.length &&
+          this.quality > .32 && Math.abs(1.5 * ratio - 1) < .1) return;
+      // A pair of beats often repeats as a unit. Keep the intervening
+      // beat if its strong attacks continue. More than four arrivals
+      // per proposed beat can include multiple peaks from each note.
+      // In that case keep comparing both paths.
+      const pairs = Math.abs(ratio / 2 - 1) < .16 && spacing < .62 * period;
+      if (pairs && this.beats.length >= 5 && this.quality > .25 &&
+          n * period < 5 * (pulse.time - this.unfiltered[0].time)) return;
       // One missed accent can expose a run of quiet triplets. Keep a
       // well-supported grid through the gap. Strong attacks can still
       // trigger an immediate tempo change in follow().
@@ -601,7 +612,13 @@ export class StreamingBeats {
     const repeated = earlier && Math.abs((pulse.time - prior.time) / (prior.time - earlier.time) - 1) < .12;
     // Keep a quieter answering beat after a strong first attack. Its
     // recurrence is needed to distinguish a bass accent from the pulse.
-    const threshold = aligned || (this.period && distance > 1.5) ? .1 : interval || repeated ? .2 : .25;
+    // An isolated pitched entrance can be much louder than the line
+    // after it. Let that line compete if two quieter attacks follow.
+    const opening = this.unfiltered;
+    const pickup = !interval && !this.lockedOnce && opening.length >= 3 && opening.length <= 12 &&
+      !pulse.broadband && !opening[0].broadband && opening[0].bass < .25 &&
+      opening.slice(1, 3).every(p => p.strength < .25 * opening[0].strength);
+    const threshold = aligned || (this.period && distance > 1.5) ? .1 : pickup ? .12 : interval || repeated ? .2 : .25;
     for (let i = this.pulses.length - 1; i >= 0 && pulse.time - this.pulses[i].time < 2; i--) {
       if (!register && pulse.strength < threshold * this.pulses[i].strength) return;
     }

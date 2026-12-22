@@ -255,6 +255,21 @@ function checkBeatLevel(pulses: Pulse[], candidate: PulseEstimate, profile: Atta
   return candidate;
 }
 
+// A clock can settle on individual triplet notes or on pairs of them.
+// Check both the spacing of the notes and the lag peaks of the full
+// phrase. A run of even subdivisions alone could equally support pairs.
+function tripletCorrection(pulses: Pulse[], current: number) {
+  const line = pulses.map(p => ({...p}));
+  normalizePulseLevels(line);
+  const local = attackProfile(line, line.map(emphasis));
+  const triple = regularTriplets(line, local)?.period ?? ternaryPeriod(line, local.gaps.sort((a, b) => a - b));
+  if (!triple || ![1.5, 3].some(f => Math.abs(triple / (f * current) - 1) < .1)) return;
+  const peak = lagCandidate(line, 0, Infinity);
+  if (peak && peak.clarity > .72 && Math.abs(peak.period / triple - 1) < .06) {
+    return {...peak, spacing: local.spacing, attack: local.attack, clustered: false, rapid: 0};
+  }
+}
+
 // Read unfiltered onsets independently of the live beat path. Never
 // override a recurring pattern that the performance articulates directly.
 export function openingPeriod(pulses: Pulse[], current: number) {
@@ -262,6 +277,10 @@ export function openingPeriod(pulses: Pulse[], current: number) {
   if (n < 12 || observedPattern(pulses, 0, Infinity)) return;
   const levels = pulses.map(emphasis);
   const profile = attackProfile(pulses, levels);
+  if (current && n >= 16 && profile.broadband < .1 * n && profile.crowded < .5) {
+    const correction = tripletCorrection(pulses, current);
+    if (correction) return correction;
+  }
   const reading = interleavedPeriod(pulses, levels, profile);
   if (reading) return reading;
 
@@ -309,6 +328,25 @@ export function openingPeriod(pulses: Pulse[], current: number) {
   }
 }
 
+// A regular line of triplets also yields peaks at one and two notes.
+// Check that both inner positions repeat in the lag histogram and that
+// adjacent strong attacks actually fill those positions. With missing
+// notes require a second estimate from complete three-note intervals.
+function regularTriplets(pulses: Pulse[], profile: AttackProfile) {
+  const {broadband, intervals} = profile;
+  if (broadband > .05 * pulses.length || intervals.length < 9) return;
+  const candidate = lagCandidate(pulses, 0, Infinity, undefined, true);
+  if (!candidate || candidate.clarity < .6) return;
+  const fraction = (steps: number) =>
+    intervals.filter(x => Math.abs(3 * x / candidate.period - steps) < .2).length / intervals.length;
+  const regular = fraction(1);
+  if (regular >= .6) return candidate;
+  if (!broadband && intervals.length >= .7 * pulses.length && regular >= .45 && regular + fraction(2) >= .7) {
+    const triple = ternaryPeriod(pulses, profile.gaps.slice().sort((a, b) => a - b));
+    if (triple && Math.abs(triple / candidate.period - 1) < .08) return candidate;
+  }
+}
+
 export function dominantPeriod(
   pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory,
 ): PulseEstimate | undefined {
@@ -321,6 +359,8 @@ export function dominantPeriod(
     const levels = pulses.map(emphasis);
     profile = attackProfile(pulses, levels);
     const opening = interleavedPeriod(pulses, levels, profile);
+    const triplets = !opening?.clustered && regularTriplets(pulses, profile);
+    if (triplets) return triplets;
     if (opening) return checkBeatLevel(pulses, opening, profile, opening.clustered);
   }
   let candidate = lagCandidate(pulses, minBpm, maxBpm, prior);

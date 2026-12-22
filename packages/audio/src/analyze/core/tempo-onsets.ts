@@ -139,7 +139,12 @@ const minSpacing = .055;
 // Keep the full separation for noise and peaks in the same register.
 function separateAttacks(a: Pulse, b: Pulse) {
   const gap = b.time - a.time;
+  // The closer the peaks, the stronger the second voice must be.
+  // At 30 ms require at least half the stronger rise. Let the extra
+  // contrast requirement fall to zero at the normal spacing.
+  const overlap = (minSpacing - gap) / (minSpacing - .03);
   return gap >= minSpacing || (gap >= .03 && !a.broadband && !b.broadband &&
+    Math.min(a.strength, b.strength) >= .5 * overlap * Math.max(a.strength, b.strength) &&
     Math.max(a.bass, b.bass) >= .55 && Math.min(a.bass, b.bass) < .08);
 }
 
