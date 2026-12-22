@@ -133,6 +133,38 @@ describe('the recorded pulse at different playback rates', () => {
     expect(close / frames).toBeGreaterThan(minimum);
   });
 
+  it.each([
+    [.4, 169, 121], [.625, 29, 121], [.625, 107, 112], [.68, 24, 124], [.82, 21, 124], [2.4, 159, 122],
+  ])('recovers from competing accents at %f speed from %i s', (speed, start, reference) => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    // A reset to a different origin cannot reveal the source position.
+    tracker.reset(3.25);
+    const audio = excerpt(start);
+    let total = 0, matching = 0, wrong = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if ((state.seconds - 3.25) * scale < 4) continue;
+      total++;
+      const ratio = state.bpm / (reference * scale);
+      if (Math.abs(ratio - 1) < .15) matching++;
+      wrong = state.grid && (ratio < .64 || ratio > 1.65) ? wrong + 4096 / sampleRate : 0;
+      expect(wrong).toBeLessThanOrEqual(2);
+      if (state.grid) expect(state.nextBeat).toBeGreaterThan(state.seconds);
+    }
+    expect(matching / total).toBeGreaterThan(.65);
+  });
+
+  it.each([
+    [.41, 14, 122], [.7, 79, 117], [1.1, 108, 112], [1.375, 69, 117], [2.875, 119, 122],
+  ])('checks the offline pulse over the full excerpt at %f speed from %i s', async (speed, start, reference) => {
+    const rate = Math.round(sampleRate * speed);
+    const {bpm, grid, confidence} = await detectTempo(excerpt(start), rate);
+    expect(confidence).toBeGreaterThan(0);
+    expect(Math.abs(bpm * sampleRate / (rate * reference) - 1)).toBeLessThan(.1);
+    expect(Math.abs(grid.beats.length / (16 * reference / 60) - 1)).toBeLessThan(.15);
+  });
+
   it.each([1.6, 1.75, 2, 2.1, 2.25])('keeps all eight opening quarters under triplets at %f speed', async speed => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const {grid} = await detectTempo(excerpt(11), rate);
@@ -484,7 +516,7 @@ describe('the recorded pulse at different playback rates', () => {
   // Read the same frames on a different clock. Both pitch and speed
   // change, without introducing another resampler or a tempo hint.
   it.each([
-    [.4, 4], [.5, 8], [.6, 4], [.6, 8], [.625, 12], [2 / 3, 12], [.75, 16],
+    [.4, 4], [.48, 4], [.5, 8], [.55, 4], [.6, 4], [.6, 8], [.625, 12], [2 / 3, 12], [.75, 16],
     [1.375, 4], [1.5, 4], [1.5, 16], [2, 12], [2.5, 4], [2.75, 4], [2.875, 32],
   ])(
     'recognises the opening triplets at %f speed from only %i seconds of the source',

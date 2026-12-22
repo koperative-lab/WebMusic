@@ -796,6 +796,8 @@ function bassChanges(beats: TrackedBeat[], channels: readonly Float32Array[], ra
   });
 }
 
+const MIN_PATH_CONFIDENCE = .12;
+
 export function trackSection(pulses: Pulse[], pulse: PulseEstimate, minBpm: number, maxBpm: number) {
   // Use the observed beat line even if another voice plays louder.
   const {path, coverage} = track(pulse.anchors ?? pulses, pulse.period);
@@ -813,7 +815,54 @@ export function trackSection(pulses: Pulse[], pulse: PulseEstimate, minBpm: numb
   const confidence = regularity * evidence * pulse.clarity * coverage;
   // Random peaks can always supply a plausible short path in dense noise.
   // Apply the same minimum evidence as the streaming bootstrap.
-  if (confidence >= .12) return {path, duration, intervals, confidence};
+  if (confidence >= MIN_PATH_CONFIDENCE) return {path, duration, intervals, confidence};
+}
+
+// An isolated run of subdivisions can win the lag search just because
+// the excerpt starts or ends on it. Compare prefixes, centres and suffixes
+// at several durations without carrying over a clock between estimates.
+function stablePeriod(pulses: Pulse[], pulse: PulseEstimate) {
+  if (pulses.length < 24 || pulses.length >= 512 || pulse.anchors ||
+      observedPattern(pulses, 0, Infinity)) return pulse;
+  const begin = pulses[0].time, end = pulses[pulses.length - 1].time;
+  // Even a half-window needs room for four intervals, as in steadyPeriod.
+  if (end - begin < 8 * pulse.period) return pulse;
+  const periods: number[] = [];
+  let agreements = 0;
+  for (const fraction of [1 / 8, 1 / 4, 1 / 2]) {
+    const trim = fraction * (end - begin);
+    for (const left of [0, trim, trim / 2]) {
+      const window = pulses.filter(p => p.time >= begin + left && p.time <= end - (trim - left));
+      const local = dominantPeriod(window, 0, Infinity);
+      if (!local) return pulse;
+      periods.push(local.period);
+      if (Math.abs(local.period / pulse.period - 1) < .1 && ++agreements >= 5) return pulse;
+    }
+  }
+  const period = periods.slice().sort((a, b) => a - b)[4];
+  if (Math.abs(period / pulse.period - 1) < .2) return pulse;
+  // Require a majority across all durations. Count the original reading
+  // too, so a tied vote leaves the full recording in control.
+  const supports = (p: number) => Math.abs(p / period - 1) < .1;
+  const votes = periods.filter(supports).length;
+  if (votes < 5 || votes <= 1 + agreements || ![0, 3, 6].every(i =>
+    periods.slice(i, i + 3).some(supports))) return pulse;
+  // Compare both fits over the full recording. The duration rewards
+  // continuity and only a beat on an observed attack earns support.
+  const fit = (p: number) => trackSection(pulses, {period: p, clarity: 1}, 0, Infinity);
+  const support = (s: ReturnType<typeof fit>) => s
+    ? s.confidence * s.duration * s.path.filter(beat => beat.accent > 0).length / s.path.length : 0;
+  const primary = fit(pulse.period), alternative = fit(period);
+  if (!alternative || support(alternative) <= support(primary)) return pulse;
+  // Preserve a valid path if this period would split the passage at a
+  // rest or fail the final confidence test with the actual vote margin.
+  const clarity = votes / periods.length;
+  if (alternative.confidence * clarity < MIN_PATH_CONFIDENCE ||
+      sectionEnds(pulses, period, 0, Infinity).length > 1) return pulse;
+  // When all attacks are present but every second one is consistently
+  // lighter, the faster path can just be the subdivisions of the beat.
+  if (period < pulse.period && alternative.path.every(p => p.accent) && barPhase(alternative.path, 2)) return pulse;
+  return {period, clarity};
 }
 
 export function trackBeats(
@@ -821,11 +870,12 @@ export function trackBeats(
 ): TempoResult | undefined {
   const pulses = tempoOnsets(channels, rate);
   if (pulses.length < 3) return;
-  const pulse = dominantPeriod(pulses, minBpm, maxBpm);
+  let pulse = dominantPeriod(pulses, minBpm, maxBpm);
   if (!pulse) return;
   // A transition from pairs to triplets above a continuous beat line
   // changes the note spacing, while the underlying pulse stays intact.
   const ends = pulse.anchors ? [pulses.length] : sectionEnds(pulses, pulse.period, minBpm, maxBpm);
+  if (!minBpm && maxBpm === Infinity && ends.length === 1) pulse = stablePeriod(pulses, pulse);
   const sections = [];
   let duration = 0, intervals = 0, evidence = 0;
   for (let i = 0; i < ends.length; i++) {

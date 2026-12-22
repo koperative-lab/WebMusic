@@ -679,6 +679,16 @@ extra comparison preserves a slower path with explicit accent anchors.
 For repeated groups of two or three, five low attacks in six beat
 positions can support the faster reading even when one attack is
 missing. Inferred positions do not count as attacks.
+For a single passage with no tempo limits or clear accent pattern,
+the detector can also compare the beginning, middle and end at three
+different lengths. This check needs 24 to 511 attacks and at least
+eight estimated intervals. A new period must have support at all
+three lengths and win a majority of the nine comparisons, with the
+original reading breaking a tie. The detector then checks both beat
+grids against the full passage. It favours consistent timing, coverage
+and beats that coincide with played notes. An alternating strong and
+weak line can still support the original slower pulse.
+
 To distinguish two notes from a group of three, it compares both inner
 positions of the triplet with the spacing of the stronger attacks.
 Repeated long, short, short, long gaps can reveal two beats when very fast

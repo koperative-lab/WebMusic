@@ -183,6 +183,30 @@ describe('streaming pulse hierarchy', () => {
     expect(frames).toBeGreaterThan(0);
   });
 
+  it.each([
+    [72, 4, .03],
+    [312, 3, 0],
+  ])('keeps the %i BPM accent through %i overlapping notes per beat', async (bpm, divisions, jitter) => {
+    const period = 60 / bpm;
+    const pcm = silence(33 * period, sampleRate);
+    // The lower voice marks every pulse. Its upper octave subdivides each beat.
+    for (let beat = 0; beat < 32; beat++) {
+      for (let j = 0; j < divisions; j++) {
+        const time = (beat + .25 + j / divisions + jitter * Math.sin(3 * beat + j)) * period;
+        const start = Math.round(time * sampleRate);
+        for (let k = 0; k < .2 * sampleRate && start + k < pcm.length; k++) {
+          const t = k / sampleRate, angle = 2 * Math.PI * t * (j ? 440 : 220);
+          pcm[start + k] += (j ? .36 : 1) * Math.exp(-t / .028) * (Math.sin(angle) + .4 * Math.sin(2 * angle));
+        }
+      }
+    }
+    const {bpm: measured, grid, confidence} = await detectTempo(pcm, sampleRate);
+    expect(confidence).toBeGreaterThan(0);
+    expect(Math.abs(measured / bpm - 1)).toBeLessThan(.04);
+    expect(grid.beats).toHaveLength(32);
+    grid.beats.forEach((time, i) => expect(Math.abs(time / period - .25 - i)).toBeLessThan(.1));
+  });
+
   it.each([178, 192, 216, 245, 283])('keeps a bass beat under rapid sixteenths at %i BPM', async bpm => {
     const pcm = arpeggio(bpm, 4, .46);
     const result = await detectTempo(pcm, sampleRate);

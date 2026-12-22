@@ -340,6 +340,53 @@ describe('causal pulse prediction', () => {
     expect(state.nextBeat).toBeCloseTo(23 * period, 3);
   });
 
+  it.each([37, 53, 77, 113, 173, 237, 297, 361, 449])(
+    'hears one pulse under alternating pairs and triplets with weak extra peaks at %i BPM', bpm => {
+      const tracker = new StreamingBeats(0, Infinity, 64);
+      const beat = 60 / bpm;
+      let seed = 12;
+      const random = () => {
+        seed = seed * 16807 % 2147483647;
+        return seed / 2147483647;
+      };
+      for (let i = 0; i < 27; i++) {
+        const notes = [[0, 1]];
+        if (i % 2) notes.push([1 / 3, .57], [2 / 3, .5]);
+        else notes.push([.5, .55]);
+        // Weak neighbours are not extra beats. Vary both attack time
+        // and level, keeping the same relative pattern at every tempo.
+        notes.push([.12, .12], [.81, .17], [.21, .09]);
+        const attacks = notes.map(([phase, level]) => ({
+          time: (i + phase + .012 * (random() - .5)) * beat,
+          strength: level * (.65 + random() * .7),
+          bass: phase ? .01 : .09,
+        }));
+        for (const attack of attacks.sort((a, b) => a.time - b.time)) {
+          tracker.accept(attack);
+          if (i < 8) continue;
+          const state = tracker.read(attack.time + .001);
+          expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.1);
+          expect(state.nextBeat).toBeGreaterThan(state.seconds);
+        }
+      }
+    },
+  );
+
+  it.each([200, 240, 300])('keeps the %i BPM pulse through a missing attack in a subdivided line', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const beat = 60 / bpm;
+    for (let i = 0; i <= 16; i++) {
+      if (i === 7) continue;
+      tracker.accept({time: i * beat, strength: 1, bass: .04});
+      if ([1, 2, 5, 8].includes(i)) tracker.accept({time: (i + .5) * beat, strength: .42, bass: .03});
+      if (i >= 6) {
+        const state = tracker.read((i + .6) * beat);
+        expect(state.bpm).toBeCloseTo(bpm, 3);
+        expect(state.nextBeat).toBeCloseTo((i + 1) * beat, 3);
+      }
+    }
+  });
+
   it('keeps a recovered pulse through a missing attack and follows sustained half time', () => {
     const tracker = new StreamingBeats(0, Infinity, 32);
     const step = .25;

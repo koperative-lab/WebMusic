@@ -242,6 +242,21 @@ Five low attacks within six beat positions can sustain the current
 pulse through a missing attack. The tracker also compares the last
 three beat strengths before accepting a weaker half-time estimate.
 Beats inferred from timing alone do not count as low attacks.
+If a missing attack suggests half time, the tracker also looks for
+played notes at the midpoint or at both thirds of a beat. Subdivisions
+in two intervals or a recurring backbeat can confirm the faster pulse
+when its timing fits better. Both ends of a subdivided interval must
+be played.
+
+During the first 128 attacks after a reset, an unconstrained tracker
+can compare the spacing of accents independently of its current clock.
+It weighs each rise against its neighbours and the louder attacks in
+the passage. This reduces the effect of small peaks around a sustained
+note. The comparison needs repeated evidence for the same period. It
+checks the fit again without the first quarter of the attacks to limit
+the influence of a loud entrance. An even run at a new speed can still
+establish a tempo change. This comparison uses only past input and can
+revise up to twelve recent beat positions on the new grid.
 
 When only local subdivisions suggest doubling the tempo, the tracker
 checks whether the stronger of two alternating lines still matches

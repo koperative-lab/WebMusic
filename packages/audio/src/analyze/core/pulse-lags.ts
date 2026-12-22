@@ -112,6 +112,53 @@ function splitTriplets(pulses: Pulse[], gaps: number[], period: number) {
   return count >= 2 ? total / (2 * count) : period;
 }
 
+// A weak ripple next to a much stronger attack contributes less than
+// the same rise in a quiet phrase. Cap the influence of a loud pickup
+// with a robust reference level across the entire observation.
+export function accentPeriod(pulses: Pulse[], levels: number[]) {
+  const peak = levels.slice().sort(ascending)[Math.floor(.9 * (levels.length - 1))];
+  if (!(peak > 0)) return;
+  const weights = levels.map((level, i) => {
+    const local = Math.max(...levels.slice(Math.max(0, i - 3), i + 4));
+    return local ? Math.min(1, 1.4 * level / Math.sqrt(peak * local)) ** 1.8 : 0;
+  });
+  const strong = pulses.filter((_, i) => weights[i] > .32);
+  if (strong.length < 5) return;
+  const span = strong[strong.length - 1].time - strong[0].time;
+  const gaps = strong.slice(1).map((p, i) => p.time - strong[i].time).sort(ascending);
+  const longest = Math.min(span / 3, 5 * gaps[Math.floor(.85 * gaps.length)]);
+  const bins = 256, bin = longest / bins;
+  if (!(bin > 0)) return;
+  const support = lagSupport(pulses, weights, bin, Math.min(4.1 * longest, pulses[pulses.length - 1].time - pulses[0].time));
+
+  // Compare whole beats, pairs and triplets. Penalise grids that need
+  // still finer divisions. Measure the lag tolerance in fractions of
+  // each period, with a floor for quantisation. Correct for wider
+  // windows collecting more unrelated attacks at longer lags.
+  function fit(k: number) {
+    const radius = Math.max(1.5, .066 * k);
+    const at = (x: number) => support(x * k, radius);
+    const regular = at(1) + .67 * at(2) + .45 * at(3) + .33 * at(4);
+    const pairs = at(.5) + .5 * at(1.5) + .25 * at(2.5);
+    const thirds = at(1 / 3) + at(2 / 3) + .5 * (at(4 / 3) + at(5 / 3));
+    const fine = at(.25) + .5 * at(.75) + .5 * at(1.25) + at(1 / 6);
+    const floor = .5 * (at(.8) + at(1.2));
+    return (regular + .42 * pairs + .35 * thirds - .6 * fine - .4 * floor) / radius ** .3;
+  }
+  let best = 0, index = 0;
+  for (let k = 3; k <= bins; k++) {
+    const score = fit(k);
+    if (score > best) {
+      best = score;
+      index = k;
+    }
+  }
+  if (!index) return;
+  const rival = Math.max(0, ...[.5, 1 / 3, 2 / 3, 1.5, 2, 3].map(ratio => fit(ratio * index)));
+  const period = index * bin;
+  return {period, margin: 1 - rival / best, span, strong, mass: weights.reduce((a, b) => a + b, 0)};
+}
+
 // Compare the whole, half and third subdivisions of the same candidate.
 // A common pulse across two voices has strong halves AND thirds. Its
 // octave below also needs frequent quarters and sixths. Check those at
