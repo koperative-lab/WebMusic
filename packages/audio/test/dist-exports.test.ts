@@ -15,10 +15,13 @@ const load = (name: string, extension: string) => extension === 'js'
   : Promise.resolve(requireBuilt(fileURLToPath(new URL(`../dist/${name}.cjs`, import.meta.url))));
 
 describe.skipIf(!hasDist)('@webmusic/audio built dist', () => {
-  it.each(['js', 'cjs'])('Analyze Headless exposes only local music analysis factories (%s)', async (extension) => {
+  it.each(['js', 'cjs'])('Analyze Headless keeps session, meter, worker and live tracker exports (%s)', async (extension) => {
     const entry = await load('analyze/headless/index', extension);
     expect(Object.keys(entry).sort()).toEqual([
-      'createAudioAnalysisSession', 'createMicrophoneTempoTracker', 'createRealtimeAnalyzer',
+      'AnalysisJob', 'AudioMeterController', 'AudioMeterDisplay', 'LoudnessEstimator', 'LoudnessHistogram',
+      'acquireAudioAnalysis', 'acquireAudioTimeline', 'configureAnalysisWorkerScriptUrl',
+      'createAnalysisPlugins', 'createAnalysisWorker', 'createAudioAnalysisSession', 'createAudioFrameReader',
+      'createAudioMeterController', 'createAudioMeterDisplay', 'createMicrophoneTempoTracker', 'createRealtimeAnalyzer',
       'createTempoTracker', 'createTransientDetector',
     ]);
   });
@@ -58,8 +61,10 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
 
   it('keeps clip models, feature tables and player capabilities out of standalone loudness', () => {
     const [file] = bundle('measureLoudness', 'analyze').outputFiles;
-    expect(file.text).not.toMatch(/AudioClip|audio\.player-owner|perceptualSharpness/);
-    expect(file.contents.byteLength).toBeLessThan(3000);
+    expect(file.text).not.toMatch(/AudioClip|audio\.player-owner|perceptualSharpness|sustained|melodic/);
+    // The integrated API also returns the 3-second short-term LUFS curve.
+    expect(file.text).toContain('shortTerm');
+    expect(file.contents.byteLength).toBeLessThan(3400);
   });
 
   it('defers the stretch processor and analysis worker in a split player build', () => {
@@ -77,6 +82,9 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
     for (const marker of ['registerProcessor', 'WorkerGlobalScope']) {
       expect(outputFiles.some(file => file.text.includes(marker))).toBe(true);
       expect(initial.some(file => file.text.includes(marker))).toBe(false);
+    }
+    for (const file of initial) {
+      expect(file.text).not.toMatch(/webmusic\.(buffer-recorder|microphone)|getUserMedia/);
     }
     expect(initial.reduce((total, file) => total + file.contents.length, 0)).toBeLessThan(100000);
   });

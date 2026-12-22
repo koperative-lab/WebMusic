@@ -58,7 +58,7 @@ that produce a clip in the first place are on
 | `AudioRecorder` · `createAudioRecorder` | class · factory | [AudioRecorder](/audio/headless/play/audio-recorder/) |
 | `BufferEngine` · `MediaEngine` | classes | [Engines](/audio/headless/play/engines/) |
 | `AdditiveVoice` · `StringVoice` | classes | [Sample voices](/audio/headless/play/engines/#sample-voices) |
-| `SharedBuffers` · `sharedBuffersFor` · `clipOfBuffer` · `BufferModule` · `BufferPlayer` · `BufferRecorder` · `MicrophoneInput` · `createBufferPlugins` | class · lookup · helper · classes · project plugins | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
+| `SharedBuffers` · `sharedBuffersFor` · `BufferModule` · `BufferPlayer` · `BufferRecorder` · `MicrophoneInput` · `createBufferPlugins` | class · lookup · classes · project plugins | [Shared buffers and buffer modules](/audio/api/play/#shared-buffers-and-buffer-modules) |
 | `playBufferRegion` | function | [Buffer regions](/audio/api/play/#buffer-regions): a region of a recording at a clock time, for an arrangement |
 | `parameterGroupsOf` · `watchParameterGroups` | functions | [Parameter groups](/audio/api/play/#parameter-groups): the parameters of a module and of each of its inserts, as `<audio-panel>` shows them |
 | `gain` · `panner` · `filter` · `delay` · `reverb` · `compressor` · `limiter` · `tremolo` · `chorus` · `distortion` · `bitcrusher` · `customEffect` · `chainEffects` · `insertEffect` | effect builders — Kernel's eleven effects, as Score's — and graph helpers | [Effects](/audio/headless/play/effects/) |
@@ -141,7 +141,7 @@ and the rest — is stateless, so it is the
 | `MicrophoneTempoTracker`, `MicrophoneTempoTrackerOptions`, `MicrophoneTempoTrackerSnapshot`, `MicrophoneLatencyCalibration`, `TempoTiming`, `TempoTimingOptions` | [Microphone tempo](/audio/headless/analyze/realtime-analyzer/#microphone-tempo) |
 | `TempoTracker`, `TempoTrackerOptions`, `TempoTrackerSnapshot` | [Streaming tempo](/audio/headless/analyze/realtime-analyzer/#streaming-tempo) |
 | `TransientDetector`, `TransientDetectorOptions`, `TransientInput`, `TransientObservation` | [Live transient cues](/audio/headless/analyze/realtime-analyzer/#live-transient-cues) |
-| `AudioMeterControllerOptions`, `AudioMeterConfiguration`, `AudioMeterLevelFrame`, `AudioMeterStereoFrame`, `AudioMeterFrequencyInfo`, `LevelMeterFrame`, `LevelMeterOptions`, `SpectrumBarsOptions` | [Metering](/audio/headless/analyze/audio-meter/) |
+| `AudioMeterControllerOptions`, `AudioMeterConfiguration`, `AudioMeterLevelFrame`, `AudioMeterStereoFrame`, `AudioMeterFrequencyInfo` | [Metering](/audio/headless/analyze/audio-meter/) |
 | `AudioMeterDisplayOptions`, `AudioMeterDisplaySource`, `AudioMeterDisplaySnapshot`, `AudioMeterDisplayType`, `AudioMeterFrequencyScale`, `AudioMeterLoudnessMode`, `AudioMeterTrigger`, `AudioMeterBandResolution`, `AudioMeterVuSnapshot`, `AudioMeterPpmSnapshot`, `AudioMeterPpmChannel`, `AudioMeterPeakSnapshot`, `AudioMeterPeakChannel`, `AudioMeterLoudnessSnapshot`, `AudioMeterHistorySnapshot`, `AudioMeterRtaSnapshot`, `AudioMeterStereometerSnapshot`, `AudioMeterTunerSnapshot` | [Metering](/audio/headless/analyze/audio-meter/) |
 
 The source barrel is `packages/audio/src/analyze/headless/index.ts`. Algorithm

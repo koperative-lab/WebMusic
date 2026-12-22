@@ -18,6 +18,9 @@ import {
 } from '@webmusic/kernel/module';
 import {AudioClip} from '../../core';
 
+// Keep module IDs on the class. Lowered static field assignments pull the
+// recording and microphone graph into consumers of the shared clip clock.
+
 /**
  * Named AudioBuffers of one AudioContext. An entry has owners, the BufferModule
  * instances that declare it, and a key describing how it was made; writes by
@@ -140,7 +143,7 @@ export interface BufferModuleOptions extends GraphModuleOptions {
  * seconds channels` from `info`. Needs a context.
  */
 export class BufferModule extends ControlModule {
-  static readonly type = 'webmusic.buffer';
+  static get type() { return 'webmusic.buffer' as const; }
   readonly kind = 'buffer';
   readonly inputs = {control: this.input('control', 'size seconds, clear, bang', value => this.receive(value))};
   readonly outputs = {info: this.output('info', 'name seconds channels')};
@@ -206,7 +209,7 @@ export interface BufferUserOptions extends GraphModuleOptions {
  * Needs a context.
  */
 export class BufferPlayer extends GraphModule {
-  static readonly type = 'webmusic.buffer-player';
+  static get type() { return 'webmusic.buffer-player' as const; }
   readonly inputs = {control: this.input('control', 'seconds to start, play, stop, loop start end, looping, rate', value => this.#receive(value))};
   readonly outputs: {readonly done: MessageOutputPort};
   readonly name: string;
@@ -302,7 +305,7 @@ export class BufferPlayer extends GraphModule {
  * Needs a context.
  */
 export class BufferRecorder extends GraphModule {
-  static readonly type = 'webmusic.buffer-recorder';
+  static get type() { return 'webmusic.buffer-recorder' as const; }
   readonly inputs: {readonly control: MessageInputPort};
   readonly outputs: {readonly done: MessageOutputPort};
   readonly name: string;
@@ -379,7 +382,7 @@ const microphones = new WeakMap<BaseAudioContext, {stream: Promise<MediaStream>;
  * context.
  */
 export class MicrophoneInput extends GraphModule {
-  static readonly type = 'webmusic.microphone';
+  static get type() { return 'webmusic.microphone' as const; }
   readonly #audio: AudioContext;
   readonly #output: GainNode;
   readonly #port: AudioOutputPort;

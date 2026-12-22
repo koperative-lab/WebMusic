@@ -29,7 +29,7 @@ import {type AnalysisInput, channelsOf, monoMix} from './signal';
 import type {PitchTrackResult} from './types';
 
 /** The parts read, in the order their activities are stored. */
-export const PART_NAMES = Object.freeze(['kick', 'snare', 'hat', 'bass', 'sustained', 'melodic'] as const);
+export const PART_NAMES = /* @__PURE__ */ Object.freeze(['kick', 'snare', 'hat', 'bass', 'sustained', 'melodic'] as const);
 export type PartName = (typeof PART_NAMES)[number];
 
 export interface PartOptions {

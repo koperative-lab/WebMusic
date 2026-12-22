@@ -237,7 +237,7 @@ no server is already running. Use `npm run dev:restart -- --host localhost --por
 [.github/workflows/ci.yml](../.github/workflows/ci.yml) owns the active
 workflow. Its quality jobs run `npm ci`, `npm run check`,
 `npm run check:external-install` and `npm run audit:dependencies` on Node
-22.22.3 and 24. The official repository also verifies its publication metadata.
+22.23.4 and 24. The official repository also verifies its publication metadata.
 A separate Node 24 job runs `npm run pages:build`. The workflow triggers on
 pushes to all branches, on pull requests and on manual dispatch. It sets
 `NODE_OPTIONS: --max-old-space-size=6144` for declaration builds.

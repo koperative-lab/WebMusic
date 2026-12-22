@@ -72,7 +72,7 @@ a manual release check outside the active workflow.
 ## Active CI and toolchain
 
 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) runs the check gate on
-Node 22.22.3 and 24, followed by external-install and dependency-audit checks.
+Node 22.23.4 and 24, followed by external-install and dependency-audit checks.
 The official repository also verifies its publication metadata. A separate Node
 24 job runs `pages:build`. The workflow pins v7 revisions of `actions/checkout`
 and `actions/setup-node` and sets a larger heap for declaration builds. It runs

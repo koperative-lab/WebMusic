@@ -787,9 +787,9 @@ matching sections overlap by at least 64 samples and one eighth of the
 frame. A frame shorter than a full period cannot establish that period.
 For clarity of at least 0.999, estimates just outside an inclusive bound
 snap to it within a quarter cent to absorb interpolation error. Tracking uses
-complete windows and pads a clip shorter than one window with silence to
-produce one frame. For a single frame, `detectPitch` reads only the supplied
-samples and reports zero for fewer than eight samples, silence or non-finite PCM.
+complete windows and returns one frame for a clip shorter than one window.
+Native detection reads only the available samples. For a single frame,
+`detectPitch` reports zero for fewer than eight samples, silence or non-finite PCM.
 
 Pass a `Float32Array` and a positive finite sample rate in Hz. Invalid PCM
 types raise `TypeError`. Invalid numeric settings or a single frame longer
@@ -1231,7 +1231,7 @@ keeps the full result. Event positions and interval boundaries are in seconds.
 | `tempo <bpm> <confidence> <beats>` | `beat <seconds>` |
 | `onsets <count>` | `onset <seconds> <strength>`, rise relative to the largest (0–1), kept in `strengths` beside `onsets` |
 | `notes <count>` | `note <seconds> <midi> <strength>` from [note onsets](#note-onsets) |
-| `key <tonic> <mode> <confidence>`, `loudness <lufs> <peak dB>` | None. Nonfinite levels in the message read −120. |
+| `key <tonic> <mode> <confidence>`, `loudness <lufs> <peak dBTP>` | None. Nonfinite levels in the message read −120. |
 | `drums <count>`, `downbeats <count>` | `drum <seconds> <kind> <strength>` or `downbeat <seconds>` |
 | `chords <count>`, `sections <count>` | `chord <start> <end> <name> <confidence>` or `section <start> <end> <role> <energy>` |
 

@@ -23,8 +23,8 @@ or [Kernel ledger](.agents/design/KERNEL-LEDGER.md).
 
 ## Set up the repository
 
-Use Node.js 22.22.3+ on the 22.x line, 24.16.0+ on the 24.x line, or 26.3.0+,
-and npm with the committed lockfile. CI checks Node 22.22.3 and 24; the root
+Use Node.js 22.23.4+ on the 22.x line, 24.16.0+ on the 24.x line, or 26.3.0+,
+and npm with the committed lockfile. CI checks Node 22.23.4 and 24; the root
 [package.json](package.json) owns the command and engine definitions. Published
 packages declare their runtime requirements in their own manifests.
 
@@ -145,7 +145,7 @@ published compatibility. See [the Audio/Bridge context reference](skills/webmusi
 The [CI and Pages workflow](.github/workflows/ci.yml) runs on every branch push,
 pull request and manual dispatch. The quality matrix installs from the lockfile
 with `npm ci`, then runs `npm run check`, `npm run check:external-install` and
-`npm run audit:dependencies` on Node 22.22.3 and 24. A separate Node 24 job runs
+`npm run audit:dependencies` on Node 22.23.4 and 24. A separate Node 24 job runs
 `npm ci` and `npm run pages:build` to validate the production site, its
 `/WebMusic/` base. The site also generates third-party license notices using
 main's collector for the actual bundled modules.
