@@ -165,10 +165,12 @@ After a seek it can revise the initial grouping as a repeated accent
 pattern emerges, including triplet runs. Supply the new input position
 to `reset(seconds)` to clear earlier timing evidence.
 Recurring strong and weak attacks can identify a subdivision at startup
-or after the tracker has locked to a faster pulse. A short run of faster
-notes can be an ornament. Before switching to a faster clock on those
-intervals, the tracker compares two runs of four intervals. When strong
-and weak notes differ substantially it checks sixteen intervals before
+or after the tracker has locked to a faster pulse. The tracker keeps up
+to 16 recent attacks before grouping them. This lets it reconsider a
+half-time estimate even after it has skipped alternate notes. A recurring
+accent pattern can establish a new pulse directly. For ambiguous runs of
+faster notes the tracker compares two groups of four intervals. If their
+levels differ substantially it can wait for sixteen intervals before
 accepting a doubling. Equally accented subdivisions remain ambiguous.
 The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
 with no preset BPM range. Explicit limits can cause it to regroup attacks
@@ -195,7 +197,9 @@ status becomes `'lost'`. While listening or lost, BPM and confidence are zero
 and the grid, bar length, phase and prediction are absent. After a long rest,
 new evidence starts a fresh grid on the same time axis. Three fresh attacks
 can confirm the previous pulse when it was well supported, even if an
-isolated attack preceded the returning pattern. A weak half-time match
+isolated attack preceded the returning pattern. Two pairs of beats with
+accents at the outer ends can support a missing beat between them.
+A weak half-time match
 across a missing attack cannot replace a recovered pulse. A competing
 grouping can require eight new intervals. The live tracker leaves the
 silence empty. For a completed recording,

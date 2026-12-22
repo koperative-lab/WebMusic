@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {detectTempo} from '../../src/analyze/api';
 import {createTempoTracker} from '../../src/analyze/headless';
-import {alternatingPulse, arpeggio, secondaryAccents} from './beat-fixture';
+import {alternatingPulse, arpeggio, pulsePassage, secondaryAccents} from './beat-fixture';
 import {clickTrain, silence} from './signals';
 
 const sampleRate = 16000;
@@ -179,5 +179,60 @@ describe('streaming pulse hierarchy', () => {
     expect(locks.length).toBeGreaterThan(0);
     expect(locks[0].seconds).toBeLessThan(2);
     expect(Math.max(...locks.map(s => Math.abs(s.bpm - bpm)))).toBeLessThan(3);
+  });
+});
+
+describe('tempo from the attacks without search limits', () => {
+  it.each([
+    [49, 'pairs'], [99, 'secondary'], [151, 'accent'], [198, 'missing'],
+    [244, 'anticipation'], [310, 'swing'],
+  ] as const)('finds the %i BPM pulse with %s', async (bpm, pattern) => {
+    const {pcm, start, period} = pulsePassage(bpm, pattern);
+    const result = await detectTempo(pcm, sampleRate);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
+    expect(result.confidence).toBeGreaterThan(0);
+    expect(result.grid.beats).toHaveLength(24);
+    result.grid.beats.forEach((at, i) => expect(Math.abs((at - start) / period - i)).toBeLessThan(.05));
+  });
+
+  it.each([
+    [49, 'missing', 98], [99, 'secondary', 198], [151, 'accent', 75.5],
+    [198, 'pairs', 99], [244, 'anticipation', 488], [310, 'swing', 620],
+    [99, 'missing', 0], [198, 'anticipation', 0], [310, 'swing', 0],
+  ] as const)('stays on %i BPM through %s (previous tempo %s, zero for a cold start)', (bpm, pattern, previous) => {
+    const {pcm, start, period} = pulsePassage(bpm, pattern, previous);
+    const tracker = createTempoTracker({sampleRate});
+    const readings = [];
+    for (let i = 0; i < pcm.length; i += 768) {
+      const state = tracker.push(pcm.subarray(i, i + 768));
+      if (state.seconds >= start + 9 * period) readings.push(state);
+    }
+    // Include gaps and every intermediate estimate, even if the final
+    // estimate would eventually be correct.
+    expect(readings.length).toBeGreaterThan(30);
+    expect(Math.max(...readings.map(s => Math.abs(s.bpm / bpm - 1)))).toBeLessThan(.04);
+    for (const state of readings) {
+      const beat = (state.nextBeat! - start) / period;
+      expect(Math.abs(beat - Math.round(beat))).toBeLessThan(.06);
+    }
+  });
+
+  // No pause announces the new tempo. The last beats of the old section
+  // are still in the tracker when the next section omits a beat or adds
+  // a secondary accent. Vary both level and timing independently.
+  it.each([
+    [215, 430, 'missing'], [73, 146, 'missing'], [108, 54, 'secondary'],
+    [249, 124.5, 'secondary'], [272, 136, 'anticipation'],
+  ] as const)('recovers the %s BPM pulse directly after %s BPM with %s', (bpm, previous, pattern) => {
+    const {pcm, start, period, rate} = pulsePassage(bpm, pattern, previous, true);
+    const tracker = createTempoTracker({sampleRate: rate});
+    for (let i = 0; i < pcm.length; i += 768) {
+      const state = tracker.push(pcm.subarray(i, i + 768));
+      if (state.seconds < start + 9 * period) continue;
+      expect(state.status).toBe('tracking');
+      expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.04);
+      const beat = (state.nextBeat! - start) / period;
+      expect(Math.abs(beat - Math.round(beat))).toBeLessThan(.12);
+    }
   });
 });

@@ -1,6 +1,6 @@
 import {BeatGrid} from '../../core/time/BeatGrid';
 import {
-  alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, PERIOD_TOLERANCE,
+  alternatingAccents, barPhase, dominantPeriod, emphasis, isBackbeat, observedPattern, PERIOD_TOLERANCE,
   steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
 import type {Pulse} from './tempo-onsets';
@@ -97,6 +97,7 @@ function predictPulse(beats: TrackedBeat[], from: number, period: number, qualit
  */
 export class StreamingBeats {
   private readonly pulses: Pulse[] = [];
+  private readonly attacks: Pulse[] = [];
   private readonly beats: TrackedBeat[] = [];
   private period = 0;
   private beforeRest = 0;
@@ -119,7 +120,7 @@ export class StreamingBeats {
 
   private losePulse() {
     this.period = this.quality = this.forecastStart = this.groupUntil = 0;
-    this.beats.length = this.pulses.length = 0;
+    this.attacks.length = this.beats.length = this.pulses.length = 0;
     this.cached = undefined;
   }
 
@@ -131,28 +132,47 @@ export class StreamingBeats {
     const last = this.pulses[this.pulses.length - 1];
     const tolerance = Math.min(.05, .1 * period);
     const span = last.time - this.pulses[0].time;
-    // The previous pulse is only a tie-breaker for the first eight
-    // intervals. A sustained change must be able to replace it.
-    if (this.pulses.length >= 9) this.beforeRest = 0;
+    // Closely spaced fluctuations around one attack do not use up the
+    // entire re-entry window. Bound it even when the new pulse is much faster.
+    const entries = this.pulses.filter((p, i, all) => !i || p.time - all[i - 1].time > .12 * period);
+    if (entries.length >= 9 || this.pulses.length >= 16) this.beforeRest = 0;
     if (span < 2 * period - tolerance && this.beforeRest) return true;
+
     // A stray attack in the break need not be the first returning beat.
-    // Only use the two intervals ending at the current attack.
-    const first = this.pulses.find(p => Math.abs(last.time - p.time - 2 * period) <= tolerance);
+    // Prefer three consecutive beats. Two pairs either side of a single
+    // missing beat also suffice if the outside accents frame the bar.
+    const ago = (steps: number) => this.pulses.find(p => Math.abs(last.time - p.time - steps * period) <= tolerance);
+    const consecutive = ago(2);
+    const first = consecutive ?? ago(4);
     if (!first) return false;
-    const middle = this.pulses.find(p => Math.abs(p.time - first.time - period) <= tolerance);
+    const middle = consecutive
+      ? this.pulses.find(p => Math.abs(p.time - first.time - period) <= tolerance)
+      : ago(1);
     if (!middle) return false;
+    const second = consecutive ? undefined : ago(3);
+    if (!consecutive && (!second || Math.min(emphasis(first), emphasis(last)) <
+        Math.max(emphasis(second), emphasis(middle)))) return false;
     const level = (emphasis(first) + emphasis(middle) + emphasis(last)) / 3;
     // One loud anticipation is not a competing layer. A second one in
     // the same position of the next beat is evidence for a faster pulse.
     for (const p of this.pulses) {
-      if (p.time <= first.time || p === middle || p === last || emphasis(p) < .6 * level) continue;
+      if (p.time <= first.time || p === middle || p === second || p === last || emphasis(p) < .6 * level) continue;
       if (this.pulses.some(q => Math.abs(q.time - p.time - period) <= tolerance && emphasis(q) >= .6 * level)) return false;
     }
     this.beforeRest = 0;
     this.period = period;
     this.quality = .6;
-    for (const p of [first, middle, last]) this.append(StreamingBeats.marker(p));
+    this.appendLine(second ? [first, second, middle, last] : [first, middle, last], period);
     return true;
+  }
+
+  private appendLine(line: Pulse[], period: number) {
+    for (let i = 0; i < line.length; i++) {
+      if (i && line[i].time - line[i - 1].time > 1.5 * period) {
+        this.append({time: (line[i - 1].time + line[i].time) / 2, accent: 0});
+      }
+      this.append(StreamingBeats.marker(line[i]));
+    }
   }
 
   private append(beat: TrackedBeat) {
@@ -181,7 +201,7 @@ export class StreamingBeats {
   // Bootstrap from the offline short-lag autocorrelation and dynamic program.
   // For dense passages, periodically refit the path to distinguish a
   // subdivision from the underlying beat. Never revisit prior PCM.
-  private fit() {
+  private fit(supported = false) {
     if (this.pulses.length < 4) return false;
     const previous = this.beats[this.beats.length - 1];
     const accents = previous ? undefined : this.openingAccents();
@@ -202,6 +222,7 @@ export class StreamingBeats {
     if (!section) return false;
     const period = this.constrain(section.duration / section.intervals);
     const changed = previous && Math.abs(period / this.period - 1) > .2;
+    if (changed && supported) return false;
     // A single missing beat can leave a weak half-time path through
     // syncopations. Require the same support for a new tempo as for a
     // first lock. A matching update can still carry a quiet beat.
@@ -316,6 +337,32 @@ export class StreamingBeats {
     return true;
   }
 
+  // Keep the last attacks before grouping. Once a half-time lock has
+  // swallowed every second beat, the grouped history alone cannot undo it.
+  private recentPattern(pulse: Pulse) {
+    const notes = this.attacks;
+    notes.push(pulse);
+    if (notes.length > 16) notes.shift();
+    if (notes.length < 5) return;
+    const pattern = (line: Pulse[]) => observedPattern(line, 60 / this.maxBpm, 60 / this.minBpm);
+    const full = pattern(notes);
+    if (full || notes.length < 13) return full;
+
+    // After a clean pulse changes abruptly, test the run following that
+    // pulse without waiting for the preceding section to age out. The
+    // boundary attack can belong to either section.
+    const interval = notes[1].time - notes[0].time;
+    let end = 2;
+    while (end < notes.length && Math.abs((notes[end].time - notes[end - 1].time) / interval - 1) < .06 &&
+        Math.abs(notes[end].strength / notes[0].strength - 1) < .33) end++;
+    if (end < 4 || end === notes.length) return;
+    const next = pattern(notes.slice(end)) ?? pattern(notes.slice(end - 1));
+    // Keep a confirmed new run as the next observation window. A
+    // subsequence alone could just be subdivisions of the old pulse.
+    if (next && next.line.length >= notes.length - end) notes.splice(0, notes.indexOf(next.line[0]));
+    return next;
+  }
+
   // Remove weak subdivisions only after an accent has closed the group.
   // Test local spacing so that a tempo ramp does not smear the two pulse
   // trains into a single double-time peak. For longer groups require a
@@ -404,8 +451,28 @@ export class StreamingBeats {
     for (let i = this.pulses.length - 1; i >= 0 && pulse.time - this.pulses[i].time < 2; i--) {
       if (pulse.strength < threshold * this.pulses[i].strength) return;
     }
+    const pattern = this.recentPattern(pulse);
     this.groupSubdivisions(pulse);
     this.pulses.push(pulse);
+    const supported = pattern && Math.abs(pattern.period / this.period - 1) < .1;
+    if (pattern && pattern.line[pattern.line.length - 1] === pulse &&
+        (!this.period || Math.abs(pattern.period / this.period - 1) > .23)) {
+      const {period, line} = pattern;
+      // Replace only the disputed tail. Rebuild markers from attacks on
+      // that phase and start a fresh forecast at the change of tempo.
+      const start = line[0].time;
+      while (this.beats.length && this.beats[this.beats.length - 1].time >= start) this.beats.pop();
+      this.appendLine(line, period);
+      this.period = this.constrain(period);
+      this.quality = .65;
+      this.forecastStart = start;
+      this.lockedOnce = true;
+      this.beforeRest = this.groupUntil = 0;
+      this.pulses.splice(0, this.pulses.length, ...line);
+      const origin = this.attacks.indexOf(line[0]);
+      if (origin > 0) this.attacks.splice(0, origin);
+      return;
+    }
     if (this.pulses.length > 64) this.pulses.shift();
     if (!aligned && this.pulses.length > 1 && emphasis(pulse) < SOFT_RATIO * emphasis(prior) &&
         (!this.period || pulse.time - last.time < .75 * this.period)) return;
@@ -421,7 +488,7 @@ export class StreamingBeats {
     const measured = steadyPeriod(this.pulses, this.pulses.length - 5);
     const recent = Math.abs(this.constrain(measured) - measured) <= PERIOD_TOLERANCE ? measured : 0;
     if (recent && Math.abs(recent / this.period - 1) > .2 && this.retime(recent)) return;
-    if (measured && (!recent || emphasis(pulse) > emphasis(prior)) && this.reconsiderPulse(measured, !recent)) return;
+    if (!supported && measured && (!recent || emphasis(pulse) > emphasis(prior)) && this.reconsiderPulse(measured, !recent)) return;
 
     const gap = pulse.time - last.time;
     const first = this.pulses[Math.max(0, this.pulses.length - 9)];
@@ -432,7 +499,7 @@ export class StreamingBeats {
     if (density > 4 && gap < this.period &&
         emphasis(pulse) < .5 * median(this.beats.slice(-4).map(b => b.accent))) return;
     if ((gap > 3 * this.period || dense ||
-        (this.period < .33 && this.pulses.length <= 16)) && this.fit()) return;
+        (this.period < .33 && this.pulses.length <= 16)) && this.fit(supported)) return;
     const count = Math.round(gap / this.period);
     if (count < 1 || count > 3) return;
     let error = gap / this.period - count;

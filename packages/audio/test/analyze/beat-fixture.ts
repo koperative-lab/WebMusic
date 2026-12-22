@@ -298,3 +298,48 @@ export function arpeggio(bpm: number, divisions: number, level: number, pickup =
   }
   return pcm;
 }
+
+export type PassagePattern = 'pulse' | 'swing' | 'pairs' | 'anticipation' | 'missing' | 'secondary' | 'accent' | 'backbeat';
+
+/**
+ * A known 24-beat section, optionally after a different tempo. The connected
+ * version changes clock rate, timbre, swing and gain and omits the separating
+ * rest. The expected times come from this score, independent of the tracker.
+ */
+export function pulsePassage(bpm: number, pattern: PassagePattern, previous = 0, connected = false,
+    jitter = connected ? .034 : .025) {
+  const rate = connected ? 22050 : 16000;
+  const period = 60 / bpm;
+  const start = (connected ? .336 : .25) + (previous ? (connected ? 16 : 20) * 60 / previous : 0);
+  const pcm = new Float32Array(Math.ceil((start + 24 * period) * rate));
+  const noise = rng(3251334);
+  function hit(time: number, strength: number, snare = false) {
+    const offset = Math.round(time * rate);
+    const level = connected ? strength * (1 + .105 * Math.cos(time * 4.789)) : strength;
+    for (let i = 0; i < .035 * rate; i++) {
+      const t = i / rate;
+      const wave = snare ? 2 * noise() - 1 : Math.sin(2 * Math.PI * (connected ? 193 : 140) * t);
+      pcm[offset + i] += level * wave * Math.exp(-t / .007);
+    }
+  }
+  if (previous) {
+    for (let i = 0; i < 16; i++) hit((connected ? .336 : .18) + i * 60 / previous, .5);
+  }
+  const bar = connected ? [.85, .36, .55, .36] : [.83, .34, .56, .34];
+  for (let i = 0; i < 24; i++) {
+    if (pattern === 'missing' && i % 4 === 2) continue;
+    const drift = Math.sin(connected ? i * 5.36 + .1 : i * 9.33) * jitter;
+    const at = start + (i + drift) * period;
+    if (pattern === 'pairs' || pattern === 'swing' || pattern === 'pulse') {
+      hit(at, connected ? .66 : .62);
+      if (pattern === 'pairs') hit(at + .5 * period, .24);
+      if (pattern === 'swing') hit(at + (connected ? .63 : 2 / 3) * period, .24);
+    } else {
+      const slot = i % 4;
+      const level = pattern === 'secondary' || !slot ? bar[slot] : bar[1];
+      hit(at, level, pattern === 'backbeat' && i % 2 === 1);
+      if (pattern === 'anticipation' && !slot) hit(at + .75 * period, .255);
+    }
+  }
+  return {pcm, start, period, rate};
+}

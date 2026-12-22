@@ -46,6 +46,29 @@ describe('causal pulse prediction', () => {
     expect(state.grid!.beats).toEqual([16, 17, 18]);
   });
 
+  it('uses the two pairs around a missed beat when returning from a break', () => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const hit = (time: number) => tracker.accept({time, bass: .7, strength: time % 4 ? 1 : 3});
+    for (let i = 0; i < 10; i++) hit(i);
+    for (const time of [16, 17, 19, 20]) hit(time);
+    const state = tracker.read(20.05);
+    expect(state.grid?.beats).toEqual([16, 17, 18, 19, 20]);
+    expect(state.nextBeat).toBeCloseTo(21, 4);
+  });
+
+  it('keeps a slow pulse available through clustered attacks in a break', () => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const period = 60 / 18;
+    const hit = (beat: number, strength = 1) => tracker.accept({time: beat * period, bass: .6, strength});
+    for (let i = 0; i <= 12; i++) hit(i);
+    for (const beat of [15.88, 15.91, 15.93, 16, 19.9, 19.93, 20, 20.75, 21, 21.5, 22]) {
+      hit(beat, Number.isInteger(beat) ? 1 : .43);
+    }
+    const state = tracker.read(22 * period + .05);
+    expect(state.grid?.beats).toHaveLength(3);
+    expect(state.nextBeat).toBeCloseTo(23 * period, 3);
+  });
+
   it('keeps a recovered pulse through a missing attack and follows sustained half time', () => {
     const tracker = new StreamingBeats(0, Infinity, 32);
     const step = .25;

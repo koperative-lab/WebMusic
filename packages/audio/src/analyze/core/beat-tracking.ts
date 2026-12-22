@@ -1,6 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
+import {accentPattern, type PulsePattern} from './pulse-pattern';
 import {tempoOnsets, type Pulse} from './tempo-onsets';
 
 // A pitched bass attack is useful evidence, but a broadband snare may
@@ -163,6 +164,20 @@ function bassLayer(pulses: Pulse[], shortest: number, longest: number) {
   return pulses.filter(p => p.bass >= .55);
 }
 
+// Look at the two registers before comparing accent levels. A broadband
+// backbeat can be as quiet as an offbeat but still belongs on the grid.
+export function observedPattern(pulses: Pulse[], shortest: number, longest: number): (PulsePattern & {bass?: Pulse[]}) | undefined {
+  const bass = bassLayer(pulses, shortest, longest);
+  if (bass) return {period: (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1), line: bass, bass};
+  const backbeat = pulses.some((p, i) => i > 0 && isBackbeat(pulses[i - 1], p));
+  const pattern = accentPattern(pulses, backbeat);
+  // Similar attack strengths across two registers do not yet rule out
+  // a bass line. Let the next bass entry close the group first.
+  if (pattern?.line === pulses && pulses.some(p => p.bass >= .55) &&
+      pulses.some(p => p.bass < .1 && !p.broadband)) return;
+  if (pattern && pattern.period >= shortest - PERIOD_TOLERANCE && pattern.period <= longest + PERIOD_TOLERANCE) return pattern;
+}
+
 // Sparse autocorrelation of the onset sequence. Limit the maximum lag
 // so the work per attack stays bounded even for a long recording.
 export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: {period: number; live?: boolean}) {
@@ -234,9 +249,14 @@ export function dominantPeriod(pulses: Pulse[], minBpm: number, maxBpm: number, 
   const spacing = (pulses[pulses.length - 1].time - pulses[0].time) / (pulses.length - 1);
   const beyondEdge = spacing < shortest - PERIOD_TOLERANCE && spacing > .8 * shortest && pulses.every((p, i) =>
     !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .15);
-  const bass = bassLayer(pulses, shortest, longest);
-  if (bass) {
-    period = (bass[bass.length - 1].time - bass[0].time) / (bass.length - 1);
+  // After a rest an even triplet line accented in pairs supports a second
+  // metre as well. Leave that tie to the outgoing pulse in the lag search.
+  const triplets = prior?.period && !prior.live && Math.abs(3 * spacing / prior.period - 1) < .06 &&
+    pulses.every((p, i) => !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .08);
+  const pattern = triplets ? undefined : observedPattern(pulses, shortest, longest);
+  const bass = pattern?.bass;
+  if (pattern) {
+    period = pattern.period;
   } else if (spacing >= shortest - PERIOD_TOLERANCE &&
       spacing <= longest + PERIOD_TOLERANCE && !prior?.period && evenlyPlayedBeats(pulses, spacing)) {
     period = spacing;
