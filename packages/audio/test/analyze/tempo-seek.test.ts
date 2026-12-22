@@ -96,6 +96,7 @@ describe('the recorded pulse at different playback rates', () => {
     [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
     [1.375, 22, 124], [1.375, 73, 113], [1.414, 22, 124], [1.5, 22, 124], [1.8, 79, 117],
     [2, 23, 124], [2, 104, 115], [2, 113, 117], [2, 179, 120], [2, 181, 120],
+    [2, 11, 121], [2, 154, 121], [2.25, 154, 121], [2.333, 154, 121],
     [2.5, 16, 124], [2.5, 17, 124], [2.5, 155, 122], [2.5, 157, 122],
     [2.75, 61, 127], [3, 61, 127],
     [3, 7, 117], [3, 23, 124], [3, 104, 115], [3, 113, 117], [3, 179, 120],
@@ -130,6 +131,39 @@ describe('the recorded pulse at different playback rates', () => {
     // same limit on sustained wrong levels through all three.
     const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : start === 61 ? .5 : .75;
     expect(close / frames).toBeGreaterThan(minimum);
+  });
+
+  it.each([1.6, 1.75, 2, 2.1, 2.25])('keeps all eight opening quarters under triplets at %f speed', async speed => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const {grid} = await detectTempo(excerpt(11), rate);
+    // The first two bars play at 120 BPM. Counting every other note of
+    // each triplet inflates the excerpt average and shifts the markers.
+    expect(grid.beats.length).toBeGreaterThanOrEqual(8);
+    for (let i = 0; i < 8; i++) expect(Math.abs(grid.beats[i] * scale - i / 2)).toBeLessThan(.05);
+  });
+
+  it.each([.875, .9, .925])('keeps the quarter through a change of subdivision at %f speed', speed => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const audio = excerpt(81);
+    const tracker = createTempoTracker({sampleRate: rate});
+    tracker.reset(81 / scale);
+    let frames = 0, close = 0, after = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const state = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      const position = state.seconds * scale;
+      if (position < 85) continue;
+      // The score holds 112 until 92.32 s, then jumps to 142. Allow
+      // the causal estimate to lag that jump, but never halve the pulse.
+      if (position < 92.32) {
+        frames++;
+        if (state.grid && Math.abs(state.bpm / (112 * scale) - 1) < .1) close++;
+      } else if (state.grid) {
+        after++;
+        expect(state.bpm / (142 * scale)).toBeGreaterThan(.64);
+      }
+    }
+    expect(close / frames).toBeGreaterThan(.85);
+    expect(after).toBeGreaterThan(25);
   });
 
   it.each([.48, .5, .52])('drops the doubled opening before the slowdown at %f speed', speed => {

@@ -667,6 +667,11 @@ preferred BPM.
 For short excerpts the detector also compares local attack levels. This
 helps a quieter line survive a loud entrance. It checks whether alternative
 beat spacings explain more of the excerpt with fewer inferred beats.
+For example, every other note of a triplet can suggest three beats in
+the time of two. If that local path needs inferred beats, the detector
+also tests the pulse of the whole clip on the same section. It can
+keep that pulse when every beat is observed, it covers at least as
+many attacks and its confidence over the covered time is higher.
 When quiet subdivisions obscure the pulse, it also compares paths
 covering much the same time. A faster path can replace a slower one if
 it has substantially more observed beats and higher confidence. This

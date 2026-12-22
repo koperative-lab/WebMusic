@@ -3,7 +3,9 @@ import {
   alternatingAccents, barPhase, dominantPeriod, emphasis, finerOpening, isBackbeat, observedPattern, openingPeriod,
   hasBassRun, localPulseLevels, PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
-import {denseBassPattern, pairedOpening, pairedReturn, slowingTriplets, tripletChange, type PulsePattern} from './pulse-pattern';
+import {
+  denseBassPattern, pairedOpening, pairedReturn, slowingTriplets, ternaryPeriod, tripletChange, type PulsePattern,
+} from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
 
 const SOFT_RATIO = .32;
@@ -303,6 +305,11 @@ export class StreamingBeats {
     if ((!previous || changed) && section.confidence < .25) return false;
     const observed = section.path.filter(p => p.accent > 0).length;
     if (observed < 4) return false;
+    // A fast grid can fill a gap with several inferred beats. Before the
+    // first full comparison, wait if it has more slots than attacks and
+    // even eight observed beats leave over a quarter of the slots empty.
+    if (!previous && !this.lockedOnce && !candidate.anchors && this.unfiltered.length <= 16 &&
+        observed >= 8 && section.path.length > normalized.length && observed * 4 < section.path.length * 3) return false;
     // A sharp entrance can leave many small ripples over a sustained
     // chord. After a seek it can also be a single outlier. Let a reliable
     // run of quieter beats establish the pulse even without a lower BPM limit.
@@ -629,6 +636,20 @@ export class StreamingBeats {
     return false;
   }
 
+  // Confirm a disputed pulse independently on the stronger attacks.
+  // Keep the lag estimate free of the current period, and compare both
+  // paths on the same full line before counting their observed beats.
+  private confirmsPulse(line: Pulse[], candidate: NonNullable<ReturnType<typeof trackSection>>,
+    observed: number, clarity: number) {
+    const current = trackSection(line, {period: this.period, clarity}, this.minBpm, this.maxBpm);
+    if (!current || current.duration < .95 * candidate.duration || current.confidence <= 1.1 * candidate.confidence ||
+        current.path.filter(b => b.accent).length < 1.25 * observed) return false;
+    const strong = dominantPeriod(localPulseLevels(this.pulses), this.minBpm, this.maxBpm, {
+      live: true, initial: true, period: 0,
+    });
+    return strong && strong.clarity > .9 && Math.abs(strong.period / this.period - 1) < .08;
+  }
+
   accept(pulse: Pulse) {
     this.follow(pulse);
     if (this.openingCount >= 192) return;
@@ -691,7 +712,23 @@ export class StreamingBeats {
     // the strength of a histogram peak alone.
     const line = localPulseLevels(this.unfiltered);
     const section = trackSection(line, candidate, this.minBpm, this.maxBpm);
-    if (!section || section.confidence < .2 || section.path.filter(b => b.accent).length < 5) return;
+    if (!section || section.confidence < .2) return;
+    const observed = section.path.filter(b => b.accent).length;
+    if (observed < 5) return;
+    // One or two notes of a triplet can look like a beat at a clipped
+    // entrance. If that fit needs inferred beats, give the three groups
+    // of opening attacks time to resolve before committing to it.
+    if (!this.period && !clustered && n <= 18 && period < 2.4 * spacing &&
+        section.path.length >= .4 * n && observed < section.path.length) {
+      const opening = this.pulses.slice(0, 9);
+      const gaps = opening.slice(1).map((p, i) => p.time - opening[i].time).sort((a, b) => a - b);
+      const triple = ternaryPeriod(opening, gaps);
+      if (triple && this.constrain(triple) === triple &&
+          [1.5, 3].some(group => Math.abs(triple / (period * group) - 1) < .1)) return;
+    }
+    if (this.period && !clustered && this.beats.length >= 8 && this.pulses.length * 2 > n &&
+        period > 1.35 * this.period && this.quality > section.confidence &&
+        this.confirmsPulse(line, section, observed, candidate.clarity)) return;
     // A missing note can stretch the strong-note spacing to two beats
     // while many weak peaks are still arriving. If the new path is
     // weaker than the running clock, require two more comparisons.

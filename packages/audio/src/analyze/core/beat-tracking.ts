@@ -839,17 +839,28 @@ export function trackBeats(
     let section = trackSection(part, candidate, minBpm, maxBpm);
     // Short sections can miss one of the subdivisions that revealed the
     // global beat. Compare both paths on the same local attacks.
-    if (pulse.layered && ends.length > 1 && (!section || Math.abs(candidate.period / pulse.period - 1) > .1)) {
+    const ratio = candidate.period / pulse.period;
+    const splitTriplet = !candidate.anchors && Math.abs(1.5 * ratio - 1) < .08 &&
+      section && section.path.some(p => !p.accent);
+    if ((pulse.layered || splitTriplet) && ends.length > 1 && (!section || Math.abs(ratio - 1) > .1)) {
       const shared = trackSection(part, pulse, minBpm, maxBpm);
-      if (shared && (!section || shared.confidence > section.confidence) &&
-          shared.path.filter(p => p.accent > 0).length >= 6) section = shared;
+      if (shared) {
+        const hits = shared.path.filter(p => p.accent > 0).length;
+        // A local path at three beats for every two can skip the start
+        // of a triplet and fill gaps. Prefer the fully observed pulse
+        // only if it covers as many attacks and more of the evidence.
+        const stronger = !section || (pulse.layered && shared.confidence > section.confidence) ||
+          (splitTriplet && shared.duration >= section.duration && hits === shared.path.length &&
+            hits >= section.path.filter(p => p.accent > 0).length &&
+            shared.confidence * shared.duration > section.confidence * section.duration);
+        if (hits >= 6 && stronger) section = shared;
+      }
     }
     if (!section) continue;
     // A section isolated by a rest can favour the bar over its beats.
     // Keep the whole recording's pulse only if the attacks also support
     // that faster grid locally, with fewer unexplained notes.
-    const multiple = candidate.period / pulse.period;
-    if (multiple > 1.85 && Math.abs(multiple - Math.round(multiple)) < .12) {
+    if (ratio > 1.85 && Math.abs(ratio - Math.round(ratio)) < .12) {
       const finer = trackSection(part, pulse, minBpm, maxBpm);
       if (finer && finer.confidence > .3) {
         const hits = finer.path.filter(p => p.accent > 0).length;
