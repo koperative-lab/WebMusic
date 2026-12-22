@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ============================================================================
-// Source-based documentation gates. dev/docs/DOCS-CONVENTIONS.md describes their
+// Source-based documentation gates. .agents/docs/DOCS-CONVENTIONS.md describes their
 // exact coverage; templates also contain manual acceptance requirements.
 //
 //   1. params catalog  ==  each element's `static observedAttributes`
@@ -913,7 +913,7 @@ function checkDocumentedCssVariables(files) {
 // ---------------------------------------------------------------------------
 
 const RETIRED_NAMES = /\bWeb(?: |\n[ \t>*]*)Components?\b|\bHeadless(?: |\n[ \t>*]*)(?:objects?|components?)\b/gi;
-const DATED_OR_DEFINING = /^(?:dev\/(?:DECISIONS|DECISION-INDEX|PRODUCT)\.md|dev\/(?:audits|log|plans|prototypes)\/|CHANGELOG\.md|AGENTS\.md|scripts\/release-pipeline\/|scripts\/check-docs\.mjs|packages\/[^/]+\/docs\/|doc\/public\/)/;
+const DATED_OR_DEFINING = /^(?:\.agents\/(?:DECISIONS|DECISION-INDEX|PRODUCT)\.md|\.agents\/(?:audits|log|plans|prototypes|notes)\/|\.agents\/release\/pipeline-archive\/|CHANGELOG\.md|AGENTS\.md|scripts\/check-docs\.mjs|doc\/public\/)/;
 
 function checkRetiredNames() {
   const tracked = execFileSync('git', ['ls-files', '-z'], {cwd: ROOT, encoding: 'utf8'}).split('\0');
@@ -958,8 +958,8 @@ await checkUiKitLabels();
 // Kernel organizes its entries by concern, one reference page each (DEC-174):
 // a page per entry, titled with its path, and its API Reference names every
 // value the entry exports.
-checkEntryPages(`${DOCS}/kernel/api`, 'platform/kernel/package.json', '@webmusic/kernel');
-checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'platform/kernel/package.json', '@webmusic/kernel');
+checkEntryPages(`${DOCS}/kernel/api`, 'packages/kernel/package.json', '@webmusic/kernel');
+checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'packages/kernel/package.json', '@webmusic/kernel');
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
 checkRootEntryCoverage(`${DOCS}/audio/api/index.mdx`, 'packages/audio/package.json', '@webmusic/audio');
 checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@webmusic/ui');
@@ -968,9 +968,9 @@ await checkUiReferenceNames();
 // The Bridge organizes its entries by concern as Kernel does (DEC-174): the
 // root page maps all four, each component entry has its page, and every page's
 // API Reference names every value its barrel exports.
-checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/package.json', '@webmusic/bridge');
-checkEntryPages(`${DOCS}/bridge/api`, 'bridges/score-audio/package.json', '@webmusic/bridge');
-checkReferenceNames(`${DOCS}/bridge/api/index.mdx`, 'bridges/score-audio/src/index.ts', '@webmusic/bridge');
+checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'packages/bridge/package.json', '@webmusic/bridge');
+checkEntryPages(`${DOCS}/bridge/api`, 'packages/bridge/package.json', '@webmusic/bridge');
+checkReferenceNames(`${DOCS}/bridge/api/index.mdx`, 'packages/bridge/src/index.ts', '@webmusic/bridge');
 for (const [packageName, capabilities] of Object.entries(requiredFeatureLayers)) {
   const family = packageName.slice('@webmusic/'.length);
   for (const [capability, layers] of Object.entries(capabilities)) {

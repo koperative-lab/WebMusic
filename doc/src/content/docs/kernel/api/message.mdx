@@ -206,8 +206,9 @@ script's `noteEvent(event)` with a frozen `NoteEvent`, as a drawing's does:
 
 `ScriptSandbox` runs user code in a Worker made from a Blob URL. Options:
 `api` (host functions the script calls as `<namespace>.<name>(…)`, answered with
-promises), `namespace` (`host`), `onPost`, `onOutlet`, `onError` and
-`createWorker`. `load(code)` compiles a script, `deliver(inlet, message, now?)`
+promises), `namespace` (`host`), `onPost`, `onOutlet`, `onError`,
+`onIgnored(inlet, selector, values)`, told of a message the script has no
+function for (DEC-190), and `createWorker`. `load(code)` compiles a script, `deliver(inlet, message, now?)`
 hands it a message with its time, `setParameters(values, {silent?, time?})`
 gives it parameter values, `onOutlet(index, values, time?)` receives timed
 output with its time, `evaluate(code)` runs REPL input in the Worker's global

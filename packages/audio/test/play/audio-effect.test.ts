@@ -6,7 +6,7 @@ import {ModuleAudioEnvironment, ModuleContext, type ModuleHandle} from '@webmusi
 import {provideModuleContext} from '@webmusic/kernel/element';
 import {AUDIO_EFFECT_TYPES, AudioEffectElement, defineAudioEffectElement} from '../../src/play/element/audio-effect';
 import {customEffect, gain} from '../../src/play/headless/effects';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {FakeAudioContext} from '../../../../test/web-audio';
 import {EFFECT_TYPES} from '@webmusic/kernel/effect';
 
 defineAudioEffectElement();

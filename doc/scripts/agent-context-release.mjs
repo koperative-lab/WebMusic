@@ -6,6 +6,10 @@
 // remains significant. They were computed from the tagged tree, and checked
 // against the method by reproducing the 0.1.0 fingerprints this baseline
 // replaced. Build verification needs neither Git history nor private notes.
+// `directory` names where a package lives in this checkout. In the tagged
+// tree Kernel was `platform/kernel` and Bridge `bridges/score-audio`; a
+// source fingerprint names files below `src/` only, and a manifest's
+// `repository.directory` is part of its fingerprint.
 // Review contract changes explicitly; never refresh these fingerprints
 // merely to silence a mismatch — change them when a release is published.
 export const releaseBaseline = Object.freeze({
@@ -14,7 +18,7 @@ export const releaseBaseline = Object.freeze({
     {
       "name": "@webmusic/kernel",
       "version": "0.4.0",
-      "directory": "platform/kernel",
+      "directory": "packages/kernel",
       "manifestSha256": "ba36d592b6bac83254ebc0f14180226a5f472b4610161c8040ce2d0253fbbb51",
       "sourceSha256": "702cccb99675681d29ddce6cf9a61f6028df7db4d47328532d4d36033331eb4e"
     },
@@ -42,7 +46,7 @@ export const releaseBaseline = Object.freeze({
     {
       "name": "@webmusic/bridge",
       "version": "0.4.0",
-      "directory": "bridges/score-audio",
+      "directory": "packages/bridge",
       "manifestSha256": "9a5a1dc232ddaf8b0e3d38e4d20e6a01f94a5698cbc939fbe318c3790d5cfc7d",
       "sourceSha256": "6410dfe8e3b289fbdbceb2f8f944ee3a29ec337418555153bed6acec1c205d7a"
     }

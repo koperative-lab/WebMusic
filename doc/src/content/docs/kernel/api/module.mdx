@@ -774,7 +774,11 @@ saves its `type` and `exportOptions()`.
 | `capabilities`, `control` | What it lends, when it lends any: a `ModuleCapabilities`, a `ControlSignal` |
 | `dispose()` | Cancel what it scheduled and release its ports and resources; repeatable. The context, clock and Session are borrowed |
 
-`GraphModuleOptions`: `id`, `context`, `clock`, `musicalTime`, `onError`.
+`GraphModuleOptions`: `id`, `context`, `clock`, `musicalTime`, `onError`,
+`onIgnored`. An input does nothing with a message it has no use for, and
+`onIgnored` is told of it (DEC-190): an `IgnoredMessage` with the `port`, the
+`message` and `takes`, what that input takes in words. A subclass's handler
+says so by returning `false`.
 `numberedPort('in' | 'out', index)` names a port of a side whose count follows
 the options: `in0`, `out1`.
 
@@ -843,7 +847,7 @@ a target takes.
 `modulePlugin(type, create, environment?)` makes the restore registration of
 one module type: it gives `create` the record's `config` merged with
 `moduleBaseOptions(request, environment)` (`id`, `context`, a lazily made
-clock and `onError`), returns the instance's ports, `exportOptions()` merged
+clock, `onError` and `onIgnored`), returns the instance's ports, `exportOptions()` merged
 over the record's other keys, `activate` and `dispose`, and leaves the module
 unresolved with the reason when `create` throws a `TypeError`, `RangeError`
 or `SyntaxError`. `assertStructuredOptions(config)` refuses a record that
@@ -851,7 +855,7 @@ carries object argument text (`args`). A `ModuleEnvironment` shares services
 among the modules of one plugin set: `clock(context)` (defaults to
 `messageClockFor`), `print(name, text, moduleId)` (defaults to
 `console.log`), `random()` (defaults to `Math.random`), `onError(error,
-moduleId)` and `createScriptWorker(source)`. `MODULE_PLUGIN_VERSION` is the
+moduleId)`, `onIgnored(ignored, moduleId)` and `createScriptWorker(source)`. `MODULE_PLUGIN_VERSION` is the
 version every package registers its module types with, and
 `createStructurePlugins(environment?)` returns the registrations of the
 classes in this section and the channel pair.
@@ -1138,6 +1142,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
 | `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
 | `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
+| `IgnoredMessage` | type | A message an input had no use for (DEC-190): its `port`, the `message`, and `takes`, what the input takes in words. |
 | `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
 | `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
 | `MappableParameter` | type | What a mapping writes: a `ParamHandle`, or anything shaped like one, such as an adapter over an interface object's value. |

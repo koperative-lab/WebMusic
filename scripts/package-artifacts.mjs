@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {existsSync, lstatSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {packageDirectories} from './package-policy.mjs';
@@ -64,7 +65,7 @@ export function sourceFingerprint(root = repository) {
   root = path.resolve(root);
   const inputs = ['package.json', 'package-lock.json', 'tsconfig.base.json'].map((file) => path.join(root, file));
   // Shared build policy and source-built IIFEs can affect a sibling package.
-  inputs.push(...filesUnder(path.join(root, 'scripts')).filter((file) => !file.includes(`${path.sep}release-pipeline${path.sep}`)));
+  inputs.push(...filesUnder(path.join(root, 'scripts')));
   for (const directory of packageDirectories) {
     const base = path.join(root, directory);
     inputs.push(...['package.json', 'LICENSE', 'README.md'].map((file) => path.join(base, file)));
@@ -95,8 +96,61 @@ function validateTargets(directory) {
   return manifest;
 }
 
+/**
+ * Name the file, the source root and every source of the built source maps
+ * relative to their map. tsup's CommonJS code-splitting pass names the chunk
+ * it rewrote by its absolute path, as the map's file and as a source, which
+ * would publish the directory the package was built in. Returns the maps it
+ * rewrote.
+ */
+export function portableSourceMaps(directory) {
+  const rewritten = [];
+  for (const filename of filesUnder(path.join(directory, 'dist')).filter((file) => file.endsWith('.map'))) {
+    let map;
+    try { map = JSON.parse(readFileSync(filename, 'utf8')); } catch { continue; }
+    if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+    const base = path.dirname(filename);
+    const portable = (value) => {
+      if (typeof value !== 'string') return value;
+      const local = value.startsWith('file://') ? fileURLToPath(value) : value;
+      return path.isAbsolute(local) ? path.relative(base, local).split(path.sep).join('/') : value;
+    };
+    const next = {...map};
+    for (const key of ['file', 'sourceRoot']) if (key in map) next[key] = portable(map[key]);
+    if (Array.isArray(map.sources)) next.sources = map.sources.map(portable);
+    if (JSON.stringify(next) === JSON.stringify(map)) continue;
+    writeFileSync(filename, JSON.stringify(next));
+    rewritten.push(filename);
+  }
+  return rewritten;
+}
+
+/**
+ * The built files that name a directory of the machine that built them: the
+ * package's own directory, this repository or the user's home. A published
+ * package carries none of them.
+ */
+export function machinePaths(directory, places = [directory, repository, homedir()]) {
+  const needles = [...new Set(places.map((place) => path.resolve(place)))]
+    // A home such as `/root` is too short to tell from an ordinary string.
+    .filter((place) => place.split(path.sep).filter(Boolean).length > 1);
+  return filesUnder(path.join(directory, 'dist')).filter((filename) => {
+    const content = readFileSync(filename);
+    return needles.some((needle) => content.includes(needle));
+  });
+}
+
+function rejectMachinePaths(directory) {
+  const found = machinePaths(directory);
+  if (found.length > 0) {
+    throw new Error(`Built output names a directory of this machine: ${found.map((filename) => path.relative(directory, filename)).join(', ')}. Run npm run build:packages; a file that still names one must not be published.`);
+  }
+}
+
 export function recordBuild(directory, fingerprint = sourceFingerprint()) {
   const manifest = validateTargets(directory);
+  portableSourceMaps(directory);
+  rejectMachinePaths(directory);
   writeFileSync(path.join(directory, 'dist', receiptName), `${JSON.stringify({
     schema: 1,
     name: manifest.name,
@@ -115,6 +169,7 @@ export function verifyBuild(directory, fingerprint = sourceFingerprint()) {
     || receipt.source !== fingerprint || receipt.outputs !== outputFingerprint(directory)) {
     throw new Error('Source, metadata, or output changed since the build. Run npm run build:packages and repeat release validation.');
   }
+  rejectMachinePaths(directory);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

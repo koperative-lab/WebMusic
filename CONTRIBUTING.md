@@ -19,7 +19,7 @@ and proposed contract in an issue before implementation. The source tree
 contains Kernel, UI Kit, Score, Audio and Bridge; npm availability is verified
 separately. Read the owning package's [Score architecture](packages/score/ARCHITECTURE.md),
 [Audio README](packages/audio/README.md), [UI Kit contract](packages/ui/README.md)
-or [platform ledger](platform/README.md).
+or [Kernel ledger](.agents/design/KERNEL-LEDGER.md).
 
 ## Set up the repository
 
@@ -41,9 +41,9 @@ are needed, or `npm run docs:dev` when those outputs already exist. Package
 builds clean their output directories, so do not run a consuming test or
 documentation build concurrently with a package rebuild.
 
-The repository's [agent guide](AGENTS.md) and [development handbook](dev/DEVELOPMENT.md)
+The repository's [agent guide](AGENTS.md) and [development handbook](.agents/DEVELOPMENT.md)
 own the current contributor workflow. Product, architecture and accepted design
-live under `dev/`; package references document the installed APIs.
+live under `.agents/`; package references document the installed APIs.
 
 ## Prepare a pull request
 
@@ -125,12 +125,12 @@ with a separate Audio/Bridge source adapter. Inspect changed pages in a browser
 as well. These commands
 produce local output without deploying.
 
-`docs:sync` regenerates the component and documentation indexes under `dev/`.
+`docs:sync` regenerates the component and documentation indexes under `.agents/`.
 `check:dev-docs` checks those indexes and maintained local links.
 
 ### Agent Toolkit
 
-The [project agent toolkit](.agent/README.md) routes repository reviews to
+The [project agent toolkit](.agents/TOOLKIT.md) routes repository reviews to
 the owning design and verification documents. The separate
 [consumer skill](skills/README.md) must be checked against the package version
 installed by its user; its bundled guidance does not establish current exports.
@@ -186,20 +186,20 @@ environment settings, fix the cause, then rerun the workflow from `main`.
 
 ## Releasing
 
-[Release policy](dev/release/RELEASING.md) owns package scope, version preparation
-and the relationship to active CI. [Publishing](dev/release/PUBLISHING.md) owns
+[Release policy](.agents/release/RELEASING.md) owns package scope, version preparation
+and the relationship to active CI. [Publishing](.agents/release/PUBLISHING.md) owns
 registry checks, validation, package order and manual publishing. Read those
 owners before a release instead of inferring publication from a local version
 or tag.
 
-The source tree contains five workspaces. Its earlier published release had
-three packages; do not publish Audio or Bridge merely because their local
-manifests share that version. Confirm the reviewed source commit, npm
+The source tree contains five workspaces, released together under one shared
+version. A local manifest version does not show what the registry holds, and
+is not a reason to publish. Confirm the reviewed source commit, npm
 scope rights, exact versions, artifacts and the release scope first.
 
 Package receipts and generated site license notices follow main's checks,
 extended to the five-package source tree. The complete Audio/Bridge static-asset
-inventory still needs its own review; [STATUS](dev/STATUS.md) records that gap.
+inventory still needs its own review; [STATUS](.agents/STATUS.md) records that gap.
 Preserve source, output and resource notices throughout validation and
 publication. Publishing packages, tagging source and deploying documentation
 remain separate operations.

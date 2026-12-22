@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ruleBodies} from '../../../test-support/style-contract';
+import {ruleBodies} from '../../../test/style-contract';
 import {
   fretPositionsFor,
   mountFretboard,

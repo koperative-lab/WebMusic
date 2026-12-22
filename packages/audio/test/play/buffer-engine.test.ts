@@ -57,7 +57,7 @@ function makeClip(seconds = 2, sampleRate = 1000) {
 // sample-accurate join schedules `play(when)` and assumes the position
 // parks at the seek offset through the pre-roll (its drift monitor holds
 // off until `when`). Behavioral changes here require a matching bridge
-// change (bridges/score-audio/src/sync.ts).
+// change (packages/bridge/src/sync.ts).
 describe('BufferEngine scheduled start', () => {
   it('starts immediately when `when` is omitted or already past', () => {
     const {ctx, started} = fakeContext();

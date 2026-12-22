@@ -8,25 +8,30 @@ file. All paths below are relative to this repository root.
 `AGENTS.md` is the repository's canonical agent instruction file. Edit it
 directly; keep one maintained instruction entry point.
 
-Repository-wide guidance lives under `dev/`. Keep the project introduction and
-agent entry points at the root; keep package/platform references beside their
-owning source. Use the directory map below when adding documentation.
+Everything written for the development of this repository lives in `.agents/`:
+repository-wide guidance, design, status, release procedure and dated records,
+with the project's skills, workflows and tool recommendations. The root keeps
+this file, the one entry a client loads by itself, and the project
+introduction; a package README stays beside its source. Put no
+development document in the root or in a package or script
+directory. Use the directory map below when adding documentation.
 
-Project-specific [skills, workflows and tool recommendations](.agent/README.md)
-live in `.agent/`. Read a matching resource when the task benefits from it;
-these route to `dev/` owners and do not replace their contracts. This directory
-does not automatically configure client skill discovery or command permissions.
+Project-specific [skills, workflows and tool recommendations](.agents/TOOLKIT.md)
+are part of that directory. Read a matching resource when the task benefits
+from it; these route to the owning documents and do not replace their
+contracts. A client that reads project skills from `.agents/skills/` finds
+them there; nothing in the directory changes command permissions.
 
-The source tree contains Kernel, UI Kit, Score, Audio and Bridge. The earlier
-three-package `main` release remains a historical publication baseline; adding
-Audio and Bridge source does not publish new npm artifacts. Score and Agent
+The source tree contains Kernel, UI Kit, Score, Audio and Bridge, released
+together under one shared version; [STATUS](.agents/STATUS.md) names the published
+release, and changing source does not publish new npm artifacts. Score and Agent
 Toolkit behavior retain their accepted contracts. The reviewed Score Recorder,
 Analyze demo and component-frame choices (DEC-032–034), four elementary Analyze tools (DEC-047), and domain-prefixed Score tags (DEC-045) are part of this
 combined source tree. Keep Kernel and UI domain-neutral, with explicit contracts
 and tests for compatibility used by both domains.
 
 Preserve unrelated uncommitted work and dated evidence when synchronizing
-branches. Read [STATUS](dev/STATUS.md), manifests and source for the checkout's
+branches. Read [STATUS](.agents/STATUS.md), manifests and source for the checkout's
 delivery and verification; an older branch's passing checks do not establish
 current results. Generated inventories must describe the actual tracked tree.
 
@@ -94,7 +99,7 @@ another tool's names for the layers.
   options. Object names, typed argument text, palette order and help are
   Studio's. Do not add an entry, export, plugin identifier, saved setting or
   reference page that presents a package member as an object; read
-  [Package forms](dev/design/PACKAGE-FORMS.md) before adding anything a graph
+  [Package forms](.agents/design/PACKAGE-FORMS.md) before adding anything a graph
   places. The five packages follow this rule (STATUS FORM-01 records what
   remains outside them); `GraphModule`, `functionModule` and `modulePlugin`
   in Kernel are the pattern to copy.
@@ -107,7 +112,7 @@ another tool's names for the layers.
   `keys`, `scope`, `meter`, `spectrum` and `roll` are official components in
   a graph, not another kind of object; a `buffer` holds data and its
   waveform is `<audio-clip>`, a separate component. The
-  [component manifest](dev/design/DEVELOPER-TOOLS.md#component-manifest) that
+  [component manifest](.agents/design/DEVELOPER-TOOLS.md#component-manifest) that
   places them, and the split `buffer`, are implemented in Bridge
   `/component`; the Library's project-based apps are not (STATUS LAYER-01),
   so do not describe them as delivered.
@@ -120,7 +125,7 @@ another tool's names for the layers.
   *Headless object* or *Headless component*). *Custom element* names the
   browser technology. *Module*, *project*, *Element* and *presenter* keep
   their technical meanings (see
-  [Product](dev/PRODUCT.md#objects-components-and-apps)). Dated records,
+  [Product](.agents/PRODUCT.md#objects-components-and-apps)). Dated records,
   earlier decisions and public API names (`/element`, `define…Element`)
   are not renamed.
 - Component export from Studio is open work (STATUS LAYER-01); do not describe
@@ -129,8 +134,8 @@ another tool's names for the layers.
   2026-12-05). An app holds no object, cord or script: it picks among the
   streams, values and events its components publish by name, the Session and
   its own values, and logic is a component. Read the
-  [App layer](dev/design/APP-LAYER.md) and the
-  [Component layer](dev/design/COMPONENT-LAYER.md) before work on either
+  [App layer](.agents/design/APP-LAYER.md) and the
+  [Component layer](.agents/design/COMPONENT-LAYER.md) before work on either
   editor or on what they need from the packages. None of it is implemented
   (STATUS APPS-01); do not describe it as delivered.
 
@@ -141,22 +146,22 @@ another tool's names for the layers.
    existing uncommitted changes; do not reset or replace them to simplify a task.
    Any demo or example work follows
    [Demo music: Arabesque No. 1 only](#demo-music-arabesque-no-1-only).
-2. Read [dev/README.md](dev/README.md) for documentation ownership, then
-   [PRODUCT.md](dev/PRODUCT.md) for the product direction. WebMusic is a music
+2. Read [.agents/README.md](.agents/README.md) for documentation ownership, then
+   [PRODUCT.md](.agents/PRODUCT.md) for the product direction. WebMusic is a music
    interaction toolkit supporting Components, Headless, and API + UI
    composition, with music software and installations as application goals.
-3. Consult [STATUS.md](dev/STATUS.md) for the relevant implementation gaps and
-   [DECISIONS.md](dev/DECISIONS.md) before changing an accepted contract. The
+3. Consult [STATUS.md](.agents/STATUS.md) for the relevant implementation gaps and
+   [DECISIONS.md](.agents/DECISIONS.md) before changing an accepted contract. The
    user's requested scope determines the task; STATUS is context, not an
    instruction to start unrelated backlog items.
-4. Read [ARCHITECTURE.md](dev/ARCHITECTURE.md) and
-   [DEVELOPMENT.md](dev/DEVELOPMENT.md) before implementation. If the task adds
+4. Read [ARCHITECTURE.md](.agents/ARCHITECTURE.md) and
+   [DEVELOPMENT.md](.agents/DEVELOPMENT.md) before implementation. If the task adds
    or changes anything visible — a presenter, an Element surface, a toolbar, a
-   popup, a demo — read [VISUAL-DESIGN.md](dev/design/VISUAL-DESIGN.md) first
+   popup, a demo — read [VISUAL-DESIGN.md](.agents/design/VISUAL-DESIGN.md) first
    and build to it; this is required for every UI change, not only reviews. Follow the
    task-specific references below to the owning source, public types, and tests.
-5. Use [COMPONENTS.md](dev/COMPONENTS.md) to locate existing capabilities and
-   [DOCUMENTATION-MAP.md](dev/DOCUMENTATION-MAP.md) to find **every indexed
+5. Use [COMPONENTS.md](.agents/COMPONENTS.md) to locate existing capabilities and
+   [DOCUMENTATION-MAP.md](.agents/DOCUMENTATION-MAP.md) to find **every indexed
    Markdown/MDX document**, including public references and historical records.
    These generated indexes avoid a second manually maintained inventory here.
 
@@ -164,52 +169,54 @@ another tool's names for the layers.
 
 | Location | Contents and reading role |
 |---|---|
-| [dev/README.md](dev/README.md) and `dev/*.md` | Current product, principles, decisions, architecture, workflow and status; generated discovery indexes |
-| [dev/design/](dev/design/README.md) | Component design, playback binding and Analyze/View/Play family contracts |
-| [dev/docs/](dev/docs/README.md) | Documentation site structure, authoring conventions and public-page templates |
-| [dev/release/](dev/release/README.md) | Current version policy and manual publishing procedure |
-| [dev/plans/](dev/plans/README.md) | Historical proposals and implementation briefs; consult STATUS before reusing them |
-| [dev/audits/](dev/audits/README.md) | Dated findings, verification records and retained evidence |
-| [dev/log/](dev/log/README.md) | Completed work sequences and reusable review briefs |
-| [dev/prototypes/](dev/prototypes/README.md) | Exploratory mockups; not shipped components or acceptance evidence |
+| [.agents/README.md](.agents/README.md) and `.agents/*.md` | Current product, principles, decisions, architecture, workflow and status; generated discovery indexes |
+| [.agents/design/](.agents/design/README.md) | Component design, playback binding and Analyze/View/Play family contracts |
+| [.agents/docs/](.agents/docs/README.md) | Documentation site structure, authoring conventions and public-page templates |
+| [.agents/release/](.agents/release/README.md) | Current version policy and manual publishing procedure |
+| [.agents/plans/](.agents/plans/README.md) | Historical proposals and implementation briefs; consult STATUS before reusing them |
+| [.agents/audits/](.agents/audits/README.md) | Dated findings, verification records and retained evidence |
+| [.agents/log/](.agents/log/README.md) | Completed work sequences and reusable review briefs |
+| [.agents/prototypes/](.agents/prototypes/README.md) | Exploratory mockups; not shipped components or acceptance evidence |
+| [.agents/notes/](.agents/notes/score/README.md) | Historical package notes of [Score](.agents/notes/score/README.md) and [Audio](.agents/notes/audio/README.md); the documentation site owns current usage |
+| [.agents/TOOLKIT.md](.agents/TOOLKIT.md), `rules/`, `skills/`, `workflows/` | Project skills, review workflows, the rule-owner map and tool recommendations |
 
 ## Documentation ownership map
 
 | Need | Read | Use it for |
 |---|---|---|
 | Project introduction | [README.md](README.md) | Package orientation and getting started |
-| Documentation entry point | [dev/README.md](dev/README.md) | Reading routes and SSOT boundaries |
-| Agent tools and repeatable procedures | [.agent/README.md](.agent/README.md) | Project skills, workflow entry points and prioritized tool recommendations |
-| Product scope | [PRODUCT.md](dev/PRODUCT.md) | Users, scenarios, integration choices, resource reuse, long-term goals |
-| Logic, interaction, and visual philosophy | [DESIGN-PRINCIPLES.md](dev/DESIGN-PRINCIPLES.md) | State/time authority, feedback, accessibility, styling and resource principles |
-| Visual language (required for all UI) | [VISUAL-DESIGN.md](dev/design/VISUAL-DESIGN.md) | Monochrome square palette and geometry, icon toolbars, in-component adjustment cards, hidden scrollbars, no in-canvas prose, demo Parameters, acceptance checklist |
-| Styling by authors: contracts, tokens, rules and skins | [STYLING.md](dev/design/STYLING.md) | DEC-101's style contract for every part, rules by part and state, skins for controls, declared style assets and the development sequence; STATUS STYLE-01 owns delivery |
-| Accepted choices | [DECISIONS.md](dev/DECISIONS.md), by topic in the generated [decision index](dev/DECISION-INDEX.md) | Decisions, reasons, consequences and the next-decision format; the index names each entry's owner and the later decisions that cite it |
-| Technical architecture | [ARCHITECTURE.md](dev/ARCHITECTURE.md) | Package/capability boundaries, layers, timing, ownership and executable policy |
-| Component design | [COMPONENT-DESIGN.md](dev/design/COMPONENT-DESIGN.md) | Design questions, copyable design template and acceptance scenarios |
-| Analyze/View attachment to Play | [PLAYER-BINDING.md](dev/design/PLAYER-BINDING.md) | Accepted data/state/time binding direction, target companion syntax, open contract choices and acceptance scenarios; STATUS owns delivery gaps |
-| Modular players, Racks, effects and Session composition | [MODULAR-COMPOSITION.md](dev/design/MODULAR-COMPOSITION.md) | DEC-063's opt-in contract, ownership/default-routing rules, compatibility and acceptance; consult STATUS for delivery evidence and later stages |
-| Authored DSP processors and their delivery steps | [PROCESSOR-MODULES.md](dev/design/PROCESSOR-MODULES.md) | DEC-073's processor definition, preparation and worklet-kit contract, and the development sequence; STATUS DSP-01 owns delivery |
-| What a graph places, and the form it takes in the packages | [PACKAGE-FORMS.md](dev/design/PACKAGE-FORMS.md) | DEC-097's three forms, the test for a package member, modules as Headless classes and API, structured project options and what stays Studio's; STATUS FORM-01 owns delivery |
-| Parameters on controls, published, bound or driven by authored code | [PARAMETERS.md](dev/design/PARAMETERS.md) | DEC-100's one parameter surface, parameter inlets and controls, published parameters, bindings, authored code and the development sequence; STATUS PARAM-01 owns delivery |
-| Timed events on tracks, and what belongs in an editor | [SEQUENCES.md](dev/design/SEQUENCES.md) | DEC-095's sequence data, document, player and `seq` object; the packages ship no editor; STATUS SEQ-01 owns delivery |
-| What an app chooses, shows and keeps time with | [APP-LAYER.md](dev/design/APP-LAYER.md) | DEC-141 to DEC-146's endpoints and choices, the page that shows, acts and changes scene, `mountApp`, gesture time and judging, analyzer outputs, the arrangement and an app's document, with each package's additions; accepted targets, and STATUS APPS-01 owns delivery |
-| What a component publishes, how it is tried, and an editor's operations | [COMPONENT-LAYER.md](dev/design/COMPONENT-LAYER.md) | DEC-147 and DEC-148's four parts, the named face, the bench, what each editor owns and the rules for operations; STATUS APPS-01 owns delivery |
-| Analyze component boundaries | [ANALYZE-COMPONENTS.md](dev/design/ANALYZE-COMPONENTS.md) | Live analysis surfaces, retained roles and API/Headless report ownership |
-| View component families | [VIEW-COMPONENTS.md](dev/design/VIEW-COMPONENTS.md), [Audio View](dev/design/AUDIO-VIEW-COMPONENTS.md) | Type-selected representations, independent views and notation boundaries |
-| Play component boundaries | [Score Play](dev/design/PLAY-COMPONENTS.md), [Audio Play](dev/design/AUDIO-PLAY-COMPONENTS.md) | Domain-specific playback/input/control roles, shared transport and lifecycle ownership |
-| Component and export discovery | [COMPONENTS.md](dev/COMPONENTS.md) | Generated links to contracts, composition, catalogs and source |
-| All repository documentation | [DOCUMENTATION-MAP.md](dev/DOCUMENTATION-MAP.md) | Generated file inventory and current/historical reading roles |
-| Current delivery and verification gaps | [STATUS.md](dev/STATUS.md) | The single current work queue |
-| Contributor workflow | [DEVELOPMENT.md](dev/DEVELOPMENT.md) | Setup, commands, final acceptance, CI and build troubleshooting |
-| Documentation information architecture | [DOCS-SITE-PLAN.md](dev/docs/DOCS-SITE-PLAN.md) | Routes, page ownership, navigation and demo responsibilities |
-| Documentation checks | [DOCS-CONVENTIONS.md](dev/docs/DOCS-CONVENTIONS.md) | Authoring rules, actual gate coverage and manual acceptance boundaries |
-| Component reference | [COMPONENT-PAGE-TEMPLATE.md](dev/docs/COMPONENT-PAGE-TEMPLATE.md) | Tag/workflow page, live demo, attributes/properties/events and styling |
-| Headless reference | [HEADLESS-PAGE-TEMPLATE.md](dev/docs/HEADLESS-PAGE-TEMPLATE.md) | Import, options, commands, state, events, lifecycle and Related links |
-| UI presenter reference | [UIKIT-PAGE-TEMPLATE.md](dev/docs/UIKIT-PAGE-TEMPLATE.md) | Binding, handle, interaction, styling and composition contracts |
-| Package/API reference | [API-PAGE-TEMPLATE.md](dev/docs/API-PAGE-TEMPLATE.md) | Entry maps, examples, complete API ownership and dependencies |
-| Publishing procedure | [PUBLISHING.md](dev/release/PUBLISHING.md) | Manual release preparation, external verification and publication |
-| Version and release policy | [RELEASING.md](dev/release/RELEASING.md) | Shared version preparation, active CI and the link to archived release machinery |
+| Documentation entry point | [.agents/README.md](.agents/README.md) | Reading routes and SSOT boundaries |
+| Agent tools and repeatable procedures | [.agents/TOOLKIT.md](.agents/TOOLKIT.md) | Project skills, workflow entry points and prioritized tool recommendations |
+| Product scope | [PRODUCT.md](.agents/PRODUCT.md) | Users, scenarios, integration choices, resource reuse, long-term goals |
+| Logic, interaction, and visual philosophy | [DESIGN-PRINCIPLES.md](.agents/DESIGN-PRINCIPLES.md) | State/time authority, feedback, accessibility, styling and resource principles |
+| Visual language (required for all UI) | [VISUAL-DESIGN.md](.agents/design/VISUAL-DESIGN.md) | Monochrome square palette and geometry, icon toolbars, in-component adjustment cards, hidden scrollbars, no in-canvas prose, demo Parameters, acceptance checklist |
+| Styling by authors: contracts, tokens, rules and skins | [STYLING.md](.agents/design/STYLING.md) | DEC-101's style contract for every part, rules by part and state, skins for controls, declared style assets and the development sequence; STATUS STYLE-01 owns delivery |
+| Accepted choices | [DECISIONS.md](.agents/DECISIONS.md), by topic in the generated [decision index](.agents/DECISION-INDEX.md) | Decisions, reasons, consequences and the next-decision format; the index names each entry's owner and the later decisions that cite it |
+| Technical architecture | [ARCHITECTURE.md](.agents/ARCHITECTURE.md) | Package/capability boundaries, layers, timing, ownership and executable policy |
+| Component design | [COMPONENT-DESIGN.md](.agents/design/COMPONENT-DESIGN.md) | Design questions, copyable design template and acceptance scenarios |
+| Analyze/View attachment to Play | [PLAYER-BINDING.md](.agents/design/PLAYER-BINDING.md) | Accepted data/state/time binding direction, target companion syntax, open contract choices and acceptance scenarios; STATUS owns delivery gaps |
+| Modular players, Racks, effects and Session composition | [MODULAR-COMPOSITION.md](.agents/design/MODULAR-COMPOSITION.md) | DEC-063's opt-in contract, ownership/default-routing rules, compatibility and acceptance; consult STATUS for delivery evidence and later stages |
+| Authored DSP processors and their delivery steps | [PROCESSOR-MODULES.md](.agents/design/PROCESSOR-MODULES.md) | DEC-073's processor definition, preparation and worklet-kit contract, and the development sequence; STATUS DSP-01 owns delivery |
+| What a graph places, and the form it takes in the packages | [PACKAGE-FORMS.md](.agents/design/PACKAGE-FORMS.md) | DEC-097's three forms, the test for a package member, modules as Headless classes and API, structured project options and what stays Studio's; STATUS FORM-01 owns delivery |
+| Parameters on controls, published, bound or driven by authored code | [PARAMETERS.md](.agents/design/PARAMETERS.md) | DEC-100's one parameter surface, parameter inlets and controls, published parameters, bindings, authored code and the development sequence; STATUS PARAM-01 owns delivery |
+| Timed events on tracks, and what belongs in an editor | [SEQUENCES.md](.agents/design/SEQUENCES.md) | DEC-095's sequence data, document, player and `seq` object; the packages ship no editor; STATUS SEQ-01 owns delivery |
+| What an app chooses, shows and keeps time with | [APP-LAYER.md](.agents/design/APP-LAYER.md) | DEC-141 to DEC-146's endpoints and choices, the page that shows, acts and changes scene, `mountApp`, gesture time and judging, analyzer outputs, the arrangement and an app's document, with each package's additions; accepted targets, and STATUS APPS-01 owns delivery |
+| What a component publishes, how it is tried, and an editor's operations | [COMPONENT-LAYER.md](.agents/design/COMPONENT-LAYER.md) | DEC-147 and DEC-148's four parts, the named face, the bench, what each editor owns and the rules for operations; STATUS APPS-01 owns delivery |
+| Analyze component boundaries | [ANALYZE-COMPONENTS.md](.agents/design/ANALYZE-COMPONENTS.md) | Live analysis surfaces, retained roles and API/Headless report ownership |
+| View component families | [VIEW-COMPONENTS.md](.agents/design/VIEW-COMPONENTS.md), [Audio View](.agents/design/AUDIO-VIEW-COMPONENTS.md) | Type-selected representations, independent views and notation boundaries |
+| Play component boundaries | [Score Play](.agents/design/PLAY-COMPONENTS.md), [Audio Play](.agents/design/AUDIO-PLAY-COMPONENTS.md) | Domain-specific playback/input/control roles, shared transport and lifecycle ownership |
+| Component and export discovery | [COMPONENTS.md](.agents/COMPONENTS.md) | Generated links to contracts, composition, catalogs and source |
+| All repository documentation | [DOCUMENTATION-MAP.md](.agents/DOCUMENTATION-MAP.md) | Generated file inventory and current/historical reading roles |
+| Current delivery and verification gaps | [STATUS.md](.agents/STATUS.md) | The single current work queue |
+| Contributor workflow | [DEVELOPMENT.md](.agents/DEVELOPMENT.md) | Setup, commands, final acceptance, CI and build troubleshooting |
+| Documentation information architecture | [DOCS-SITE-PLAN.md](.agents/docs/DOCS-SITE-PLAN.md) | Routes, page ownership, navigation and demo responsibilities |
+| Documentation checks | [DOCS-CONVENTIONS.md](.agents/docs/DOCS-CONVENTIONS.md) | Authoring rules, actual gate coverage and manual acceptance boundaries |
+| Component reference | [COMPONENT-PAGE-TEMPLATE.md](.agents/docs/COMPONENT-PAGE-TEMPLATE.md) | Tag/workflow page, live demo, attributes/properties/events and styling |
+| Headless reference | [HEADLESS-PAGE-TEMPLATE.md](.agents/docs/HEADLESS-PAGE-TEMPLATE.md) | Import, options, commands, state, events, lifecycle and Related links |
+| UI presenter reference | [UIKIT-PAGE-TEMPLATE.md](.agents/docs/UIKIT-PAGE-TEMPLATE.md) | Binding, handle, interaction, styling and composition contracts |
+| Package/API reference | [API-PAGE-TEMPLATE.md](.agents/docs/API-PAGE-TEMPLATE.md) | Entry maps, examples, complete API ownership and dependencies |
+| Publishing procedure | [PUBLISHING.md](.agents/release/PUBLISHING.md) | Manual release preparation, external verification and publication |
+| Version and release policy | [RELEASING.md](.agents/release/RELEASING.md) | Shared version preparation, active CI and the link to archived release machinery |
 
 ## Find the implementation and its reference
 
@@ -222,19 +229,20 @@ owning leaf page; do not copy a complete member table into another document.
 |---|---|---|
 | Symbolic music: models, I/O, play, analysis, views, React | [packages/score/src/](packages/score/src/) | [Score README](packages/score/README.md), [Score architecture](packages/score/ARCHITECTURE.md), [Score docs](doc/src/content/docs/score/index.mdx) |
 | Digital audio: clips, decode, play, capture, analysis, views, React | [packages/audio/src/](packages/audio/src/) | [Audio README](packages/audio/README.md), [Audio docs](doc/src/content/docs/audio/index.mdx) |
-| Domain-neutral presenters and styles | [packages/ui/src/](packages/ui/src/) | [UI README](packages/ui/README.md), [generated presenter references](dev/COMPONENTS.md) |
-| Domain-neutral primitives and transport contracts | [platform/kernel/src/](platform/kernel/src/) | [Platform ledger](platform/README.md), [Kernel README](platform/kernel/README.md), [Kernel API](doc/src/content/docs/kernel/api/index.mdx) |
-| Score/Audio coordination and conversion | [bridges/score-audio/src/](bridges/score-audio/src/) | [Bridge contracts](bridges/README.md), [Bridge README](bridges/score-audio/README.md), [generated Bridge API reference](dev/COMPONENTS.md) |
-| Session-clock design or scheduling changes | Kernel, domain engines and Bridge | [Shared-clock design](platform/shared-clock-injection.md), [Architecture](dev/ARCHITECTURE.md) and current STATUS |
-| Player bindings, readouts, analysis followers and views | Domain Play/Analyze/View and neutral UI presenters | [Player binding design](dev/design/PLAYER-BINDING.md), DEC-011, current STATUS and the owning public leaf pages |
-| Document editing, history and playback revisions | Domain Core, View editors and surfaces, and Play bindings | [Editing contracts](dev/design/EDIT-COMPONENTS.md), DEC-053, DEC-055 and STATUS EDIT-01; distinguish accepted target contracts from delivered APIs |
-| Audio Analyze performance surfaces and static reports | [Audio Analyze source](packages/audio/src/analyze/) | [Audio Analyze design](dev/design/AUDIO-ANALYZE-COMPONENTS.md), [Audio Analyze API](doc/src/content/docs/audio/api/analyze.mdx) and owning Element pages |
-| Any new or changed visible UI | The owning presenter, renderer or Element | [Visual design](dev/design/VISUAL-DESIGN.md) before coding, then the [frontend workflow](.agent/workflows/frontend-review.md) for rendered acceptance |
+| Domain-neutral presenters and styles | [packages/ui/src/](packages/ui/src/) | [UI README](packages/ui/README.md), [generated presenter references](.agents/COMPONENTS.md) |
+| Domain-neutral primitives and transport contracts | [packages/kernel/src/](packages/kernel/src/) | [Kernel ledger](.agents/design/KERNEL-LEDGER.md), [Kernel README](packages/kernel/README.md), [Kernel API](doc/src/content/docs/kernel/api/index.mdx) |
+| Score/Audio coordination and conversion | [packages/bridge/src/](packages/bridge/src/) | [Bridge contracts](.agents/design/BRIDGE-CONTRACTS.md), [Bridge README](packages/bridge/README.md), [generated Bridge API reference](.agents/COMPONENTS.md) |
+| Session-clock design or scheduling changes | Kernel, domain engines and Bridge | [Shared-clock design](.agents/design/SHARED-CLOCK-INJECTION.md), [Architecture](.agents/ARCHITECTURE.md) and current STATUS |
+| Player bindings, readouts, analysis followers and views | Domain Play/Analyze/View and neutral UI presenters | [Player binding design](.agents/design/PLAYER-BINDING.md), DEC-011, current STATUS and the owning public leaf pages |
+| Document editing, history and playback revisions | Domain Core, View editors and surfaces, and Play bindings | [Editing contracts](.agents/design/EDIT-COMPONENTS.md), DEC-053, DEC-055 and STATUS EDIT-01; distinguish accepted target contracts from delivered APIs |
+| Audio Analyze performance surfaces and static reports | [Audio Analyze source](packages/audio/src/analyze/) | [Audio Analyze design](.agents/design/AUDIO-ANALYZE-COMPONENTS.md), [Audio Analyze API](doc/src/content/docs/audio/api/analyze.mdx) and owning Element pages |
+| Any new or changed visible UI | The owning presenter, renderer or Element | [Visual design](.agents/design/VISUAL-DESIGN.md) before coding, then the [frontend workflow](.agents/workflows/frontend-review.md) for rendered acceptance |
 | Documentation site and demos | [doc/src/](doc/src/), [shared catalogs](doc/shared/) | [Doc README](doc/README.md), Site Plan, Conventions and the applicable page template |
-| Manual device acceptance | `WebMusic-studio/apps/test/src/` in the private repository | [Private runner workflow](dev/DEVELOPMENT.md#private-manual-acceptance-runner), the runner's private README, the current device acceptance audit and STATUS VERIFY-01; manual checks live in the private runner, not in the documentation site, and their results never enter Git |
-| A systematic Score or Audio review | Owning domain, UI presenters and demos | [Score review workflow and Audio starting brief](dev/log/2026-09-09-score-review-workflow.md); use current design and STATUS to scope algorithm/architecture work before frontend acceptance |
+| Manual device acceptance | `WebMusic-studio/apps/test/src/` in the private repository | [Private runner workflow](.agents/DEVELOPMENT.md#private-manual-acceptance-runner), the runner's private README, the current device acceptance audit and STATUS VERIFY-01; manual checks live in the private runner, not in the documentation site, and their results never enter Git |
+| A systematic Score or Audio review | Owning domain, UI presenters and demos | [Score review workflow and Audio starting brief](.agents/log/2026-09-09-score-review-workflow.md); use current design and STATUS to scope algorithm/architecture work before frontend acceptance |
 
-Tests normally live in each owning workspace's `test/` directory. Read the
+Tests normally live in each owning workspace's `test/` directory; the root
+`test/` holds only the helpers they share. Read the
 workspace's manifest for its commands. `doc/shared/` is shared site code,
 not a package workspace. Package outputs and documentation demos resolve through
 public workspace entries; inspect the actual export map before using a path.
@@ -275,7 +283,7 @@ alternative specification:
 - Use public styling tokens, parts and named handles. Keep private presenter
   selectors private. Preserve keyboard, focus and state feedback when replacing
   visuals; documentation demo chrome is not required application UI.
-- Every visible UI follows [Visual design](dev/design/VISUAL-DESIGN.md):
+- Every visible UI follows [Visual design](.agents/design/VISUAL-DESIGN.md):
   neutral monochrome tokens, square one-height controls, icon-only toolbars,
   adjustment cards inside the component over a scrim, no visible scrollbars,
   no explanatory text in the component; Component demos show the default
@@ -284,13 +292,13 @@ alternative specification:
   objects with their defaults in one canvas, also without Parameters
   (DEC-110). It is the default theme (DEC-101): it governs what the
   packages, the documentation site and an editor draw themselves, not a style
-  an author gives a component through [Styling](dev/design/STYLING.md). A
+  an author gives a component through [Styling](.agents/design/STYLING.md). A
   part a presenter or Element paints is declared in its style contract.
 
 ## Implement a change
 
 1. Locate an existing capability before adding a new one. For visible UI,
-   start from [Visual design](dev/design/VISUAL-DESIGN.md) and reuse an existing
+   start from [Visual design](.agents/design/VISUAL-DESIGN.md) and reuse an existing
    presenter or pattern before styling anything new. For a new component
    or substantial contract change, use the component design template and record
    shared decisions in DECISIONS. Small fixes should stay scoped to their actual
@@ -311,7 +319,7 @@ alternative specification:
 5. Write maintained documentation in English, preserving API identifiers and
    historical evidence. Use repository-relative file links here and site routes
    in published pages, following Conventions. Place new guidance in the mapped
-   `dev/` group and link it from that group's README; update this task map when
+   `.agents/` group and link it from that group's README; update this task map when
    it introduces a new reading route. Preserve dated bodies and fix current
    navigation when moving files. Regenerate inventories with `npm run docs:sync`
    after adding/moving documents or changing catalog inputs.
@@ -321,7 +329,7 @@ alternative specification:
 ## Develop and verify
 
 [package.json](package.json) owns command definitions;
-[DEVELOPMENT.md](dev/DEVELOPMENT.md) owns the full workflow. Use its declared
+[DEVELOPMENT.md](.agents/DEVELOPMENT.md) owns the full workflow. Use its declared
 Node range and the committed lockfile. On a fresh checkout, run `npm ci`, then
 `npm run build:packages`. `npm run dev` reuses the running site, or builds
 packages and starts it when absent. Use `npm run dev:restart` to explicitly stop,
@@ -340,6 +348,10 @@ rebuild and restart; `npm run docs:dev` reuses or starts with existing output.
 - Coordinate processes in a shared checkout: package builds clean `dist/`;
   consumers must not read it during a rebuild. Snippet checks isolate their
   temporary caches, but still require stable built declarations.
+- Name no directory of your machine in a tracked file. Logs, evidence and
+  examples write `<local-worktree>`, `<local-home>` or `<local-tmp>` in place
+  of a checkout, a home or a temporary directory. `npm run check:format`
+  rejects a file that names one, and packing rejects built output that does.
 - Report commands, outcomes and material unverified behavior. A green static
   check does not establish audible timing, complete API semantics, browser/device
   interaction or accessibility. Local versions and tags do not prove external
@@ -347,13 +359,13 @@ rebuild and restart; `npm run docs:dev` reuses or starts with existing output.
 
 ## Deliver every version through its gates
 
-[DEVELOPMENT](dev/DEVELOPMENT.md#version-workflow) and
-[PUBLISHING](dev/release/PUBLISHING.md#release-gates) own the details; these
+[DEVELOPMENT](.agents/DEVELOPMENT.md#version-workflow) and
+[PUBLISHING](.agents/release/PUBLISHING.md#release-gates) own the details; these
 rules apply to every version an agent develops:
 
 - **Set up all three layers yourself.** Unit or regression tests that fail
   without the change; their run in CI through `npm run check`; and manual
-  checks in the [private acceptance runner](dev/DEVELOPMENT.md#private-manual-acceptance-runner) for anything audible,
+  checks in the [private acceptance runner](.agents/DEVELOPMENT.md#private-manual-acceptance-runner) for anything audible,
   visible, device-dependent or assistive — English entries in
   `WebMusic-studio/apps/test/src/checks.ts`, each with its Chinese reading in
   `checks.zh.ts` beside it and a live canvas of the packages' own
@@ -372,13 +384,13 @@ rules apply to every version an agent develops:
 
 ## Keep current guidance separate from history
 
-[Plans](dev/plans/README.md), [audits](dev/audits/README.md),
-[workflow logs](dev/log/README.md) and [prototypes](dev/prototypes/README.md)
+[Plans](.agents/plans/README.md), [audits](.agents/audits/README.md),
+[workflow logs](.agents/log/README.md) and [prototypes](.agents/prototypes/README.md)
 have separate reading roles. Their README files are maintained navigation;
 dated bodies and raw evidence retain their original baseline. The
-[Score notes index](packages/score/docs/README.md),
-[Audio notes index](packages/audio/docs/README.md), and
-[release-pipeline archive](scripts/release-pipeline/README.md) explain how to
+[Score notes index](.agents/notes/score/README.md),
+[Audio notes index](.agents/notes/audio/README.md), and
+[release-pipeline archive](.agents/release/pipeline-archive/README.md) explain how to
 read their older material. Use these for context and recorded outcomes, not as
 another current implementation plan.
 

@@ -15,7 +15,7 @@
   ],
   "references": [
     {
-      "path": "../../platform/kernel"
+      "path": "../kernel"
     },
     {
       "path": "../ui"

@@ -14,6 +14,8 @@ export type {PlaybackListenerError, PlaybackOperationError} from './playback-eve
 export {SCORE_NOTE_INPUT, NoteInputController, type NoteInputControllerOptions} from './note-input';
 export {MidiNoteSource, MidiNoteSink, recordNoteOutput, type MidiNoteSourceOptions, type MidiNoteSinkOptions} from './note-modules';
 export {MidiControlSource, type MidiControlSourceOptions} from './control-source';
+export {PitchVoices, type PitchVoicesOptions} from './pitch-voices';
+export {MpeZone, type MpeZoneOptions, type MpeVoice} from './mpe-zone';
 export {MidiClockSink, MidiClockSource, MidiMessageSink, type MidiClockSinkOptions, type MidiClockSourceOptions, type MidiClockTransport} from './midi-clock';
 export type {NoteInputOccurrence, NoteInputTarget} from '../core/note-input-model';
 

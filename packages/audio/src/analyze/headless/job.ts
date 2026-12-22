@@ -140,7 +140,7 @@ export class AnalysisJob extends GraphModule {
     this.outputs.result.send(message('failed', reason.split(/\s+/).filter(Boolean).slice(0, 12).map(word => symbolAtom(word))));
   }
 
-  #command(value: Message): void {
+  #command(value: Message): void | false {
     const word = value.atoms[0]?.type === 'symbol' ? value.atoms[0].value : undefined;
     if (value.selector === 'at') {
       const seconds = value.atoms[0]?.value;
@@ -152,7 +152,8 @@ export class AnalysisJob extends GraphModule {
     }
     if (value.selector === 'cancel') { this.cancel(); return; }
     if (value.selector === 'kind' && ANALYSIS_KINDS.includes(word as AnalysisKind)) { this.#kind = word as AnalysisKind; this.changed(); return; }
-    if (value.selector === 'run' || value.selector === 'bang') void this.run(value.selector === 'run' && word ? word : this.#buffer);
+    if (value.selector !== 'run' && value.selector !== 'bang') return false;
+    void this.run(value.selector === 'run' && word ? word : this.#buffer);
   }
 
   protected override onDispose(): void { this.cancel(); }

@@ -2,7 +2,7 @@ import {afterEach, describe, expect, it} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message, type NoteEvent} from '@webmusic/kernel/module';
 import {createMessagePlugins} from '@webmusic/kernel/message';
 import {MIDI_MODULE_TYPES, MidiAccessSource, createMidiPlugins, type MidiAccessLike, type MidiDeviceInput, type MidiDeviceOutput} from '../src/play/headless';
-import {moduleRecord} from '../../../test-support/module-text';
+import {moduleRecord} from '../../../test/module-text';
 
 class Device implements MidiDeviceInput {
   onmidimessage: MidiDeviceInput['onmidimessage'] = null;

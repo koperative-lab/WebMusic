@@ -124,7 +124,7 @@ describe('agent context MDX extraction', () => {
     ['unknown component', 'import Unknown from "./Unknown.astro";\n\n<Unknown />'],
     ['computed content', '{1 + 2}'],
     ['computed HTML', '<table id={"computed"} />'],
-    ['private raw import', 'import notes from "../../.dev/STATUS.md?raw";'],
+    ['private raw import', 'import notes from "../../.agents/STATUS.md?raw";'],
     ['executable export', 'export default function run() { return "x"; }'],
   ])('rejects %s with the owning file in its diagnostic', async (_, source) => {
     await expect(extractAgentMarkdown(document(source), {filename: 'test.mdx'})).rejects.toThrow(/test\.mdx:/);
@@ -218,11 +218,11 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('agent-context/bridge/modular-composition.md')).toContain('## Save and edit a project');
     expect(pages.files.get('agent-context/bridge/modular-composition.md')).toContain('## Sound and modulation');
     const sourcePackages = {
-      '@webmusic/kernel': 'platform/kernel',
+      '@webmusic/kernel': 'packages/kernel',
       '@webmusic/ui': 'packages/ui',
       '@webmusic/score': 'packages/score',
       '@webmusic/audio': 'packages/audio',
-      '@webmusic/bridge': 'bridges/score-audio',
+      '@webmusic/bridge': 'packages/bridge',
     };
     const sourceVersions = Object.fromEntries(await Promise.all(Object.entries(sourcePackages).map(async ([name, directory]) => {
       const manifest = JSON.parse(await readFile(path.join(root, directory, 'package.json'), 'utf8'));
@@ -235,13 +235,13 @@ describe('agent context release and output contracts', () => {
     expect(pages.manifest.sourceSnapshot.revision).toMatch(/^[a-f0-9]{64}$/);
     expect(pages.files.get('llms.txt')).toContain('Source snapshot');
     expect(pages.files.get('llms.txt')).not.toContain('current verified release');
-    expect(pages.manifest.inputs.every((input) => !input.source.includes('.dev/') && !input.source.endsWith('/AGENTS.md'))).toBe(true);
+    expect(pages.manifest.inputs.every((input) => !input.source.includes('.agents/') && !input.source.endsWith('/AGENTS.md'))).toBe(true);
     expect([...await declaredAgentContextPaths({root, extension: audioBridgeContext})].sort()).toEqual([...pages.files.keys()].map((name) => `/${name}`).sort());
   });
 
   it('fingerprints unreleased source and version changes without accepting them as a release', async () => {
     const directory = await temp();
-    const owners = ['platform/kernel', 'packages/ui', 'packages/score', 'packages/audio', 'bridges/score-audio'];
+    const owners = ['packages/kernel', 'packages/ui', 'packages/score', 'packages/audio', 'packages/bridge'];
     for (const owner of owners) {
       await write(directory, `${owner}/package.json`, json({name: owner, version: '0.1.0'}));
       await write(directory, `${owner}/src/index.ts`, 'export const value = 1;');
@@ -274,7 +274,7 @@ describe('agent context release and output contracts', () => {
       'doc/scripts/agent-context-release.mjs',
       'doc/scripts/agent-context-audio-bridge.mjs',
       'scripts/element-composition-policy.mjs', 'scripts/package-policy.mjs',
-      ...['platform/kernel', 'packages/ui', 'packages/score', 'packages/audio', 'bridges/score-audio'].flatMap((name) => [`${name}/src`, `${name}/package.json`]),
+      ...['packages/kernel', 'packages/ui', 'packages/score', 'packages/audio', 'packages/bridge'].flatMap((name) => [`${name}/src`, `${name}/package.json`]),
     ];
     for (const source of sources) {
       await mkdir(path.dirname(path.join(directory, source)), {recursive: true});
@@ -367,10 +367,10 @@ describe('agent context release and output contracts', () => {
     expect(catalog.components.find(({id}) => id === 'element/score-rack-part').styles).toEqual([]);
     expect(catalog.components.find(({id}) => id === 'ui/status')).toMatchObject({docs: ['agent-context/uikit/api.md'], styles: expect.arrayContaining(['agent-context/uikit/theming.md'])});
     // Kernel's Headless classes are catalogued with their owning module (DEC-174).
-    expect(catalog.components.find(({id}) => id === 'headless/kernel/session-transport')).toMatchObject({kind: 'headless', docs: ['agent-context/kernel/headless/session-transport.md'], source: ['agent-context/source/platform/kernel/src/session.ts.txt']});
+    expect(catalog.components.find(({id}) => id === 'headless/kernel/session-transport')).toMatchObject({kind: 'headless', docs: ['agent-context/kernel/headless/session-transport.md'], source: ['agent-context/source/packages/kernel/src/session.ts.txt']});
     expect(catalog.components.find(({id}) => id === 'ui/controls').docs).toEqual(['agent-context/uikit/values.md']);
     for (const output of manifest.outputs) expect(digest(files.get(output.path))).toBe(output.sha256);
-    expect(() => assertPublicRuntimeSource('.dev/STATUS.md', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);
+    expect(() => assertPublicRuntimeSource('.agents/STATUS.md', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);
     expect(() => assertPublicRuntimeSource('packages/ui/src/../private.ts', {packages: [{directory: 'packages/ui'}]})).toThrow(/outside verified runtime/);
   });
 

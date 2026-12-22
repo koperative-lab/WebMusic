@@ -70,8 +70,8 @@ structural binding. Everything else in this package follows from it.
 | `@webmusic/kernel` | zero-domain contracts and pure logic | no |
 | `@webmusic/ui` | DOM presenters and presenter-owned styles | — |
 | `@webmusic/score` | symbolic music domain | yes, optional peer |
-| `@webmusic/audio` (`dev` only) | digital audio domain | yes, optional peer |
-| `@webmusic/bridge` (`dev` only) | score ↔ audio synchronization | no |
+| `@webmusic/audio` | digital audio domain | yes, optional peer |
+| `@webmusic/bridge` | score ↔ audio coordination and the component runtime | yes, optional peer |
 
 `ARCHITECTURE.md` rule 4 states the constraint the package lives under: UI is a
 presenter, not a domain — it owns reusable styles, small structural presenter
@@ -370,7 +370,7 @@ declared and no other presenter's, every HTML node is a declared part and
 every SVG node is one or inside one, a property a rule may set is inline only
 where the contract says it is driven, and every token it reads is declared
 with the chain and the part that reads it
-([Styling](../../dev/design/STYLING.md), STATUS STYLE-01).
+([Styling](../../.agents/design/STYLING.md), STATUS STYLE-01).
 
 **Skins (DEC-101).** A presenter whose contract names a `skin` kind — the
 knob, the fader and the slider, dial, toggle, button and message of

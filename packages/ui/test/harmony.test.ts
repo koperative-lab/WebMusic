@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {authored} from '../../../test-support/style-contract';
+import {authored} from '../../../test/style-contract';
 import {
   harmonyPresenterStyle,
   mountChipStrip,

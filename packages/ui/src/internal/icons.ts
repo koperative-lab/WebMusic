@@ -1,6 +1,6 @@
 /**
  * The kit's icon and icon-button vocabulary, from Visual design
- * (dev/design/VISUAL-DESIGN.md#icons and #controls).
+ * (.agents/design/VISUAL-DESIGN.md#icons and #controls).
  *
  * Icons are inline SVG on a 24-unit grid drawn at 16px with a 1.5
  * `currentColor` stroke, square caps and mitred joins, and are hidden from

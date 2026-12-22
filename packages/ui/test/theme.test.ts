@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {THEME_TOKENS, themeToken} from '../src';
 import {neutralColor} from '../src/internal/palette';
 import {controlBorderFallback} from '../src/internal/surface';
-import {isNeutralHex, literalLineWidths, singleSchemeFallbacks} from '../../../test-support/style-fallbacks';
+import {isNeutralHex, literalLineWidths, singleSchemeFallbacks} from '../../../test/style-fallbacks';
 
 describe('the shared roles (DEC-094)', () => {
   it('names each role once, with a kind and a fallback', () => {

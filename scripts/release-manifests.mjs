@@ -24,7 +24,7 @@ const manifests = await Promise.all(manifestPaths.map(async (manifestPath) => ({
 // of these behind ships code pointing at another version, so they are checked
 // and written with the manifests.
 const versionSources = [
-  {file: path.join(root, 'bridges', 'score-audio', 'src', 'version.ts'), pattern: /(export const BRIDGE_VERSION = ')([^']*)(';)/},
+  {file: path.join(root, 'packages', 'bridge', 'src', 'version.ts'), pattern: /(export const BRIDGE_VERSION = ')([^']*)(';)/},
 ];
 const publishedDirectories = new Set(packageDirs);
 const published = manifests.filter(({manifestPath}) => publishedDirectories.has(path.dirname(manifestPath)));

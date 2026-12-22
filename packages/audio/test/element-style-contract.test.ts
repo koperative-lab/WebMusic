@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {defineAllAudioViewElements as defineViewElements} from '../src/view/element';
 import {defineAllAudioPlayElements as definePlayElements} from '../src/play/element';
 import {defineAllAudioAnalyzeElements as defineAnalyzeElements} from '../src/analyze/element';
-import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
+import {elementContractChecks, type ElementContractSuite} from '../../../test/element-contract';
 
 // A path string, not a URL: under jsdom the global URL is not the one `node:url` reads.
 const ROOT = `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')}/`;

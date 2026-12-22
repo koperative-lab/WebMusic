@@ -11,7 +11,7 @@ files. This inventory describes the files currently present; Astro copies them
 into the built website.
 
 A file's presence in this repository, a working demo, or a passing code-license
-check does not establish permission to redistribute it. [DEV-05](../dev/STATUS.md)
+check does not establish permission to redistribute it. [DEV-05](../.agents/STATUS.md)
 tracks the open rights review: record the creator, exact source, redistribution
 terms and required notices for each file before deploying the site or publishing
 a release that contains it. The npm tarballs do not include these site media.

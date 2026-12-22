@@ -23,6 +23,7 @@ export {detectDownbeats, type DownbeatOptions, type DownbeatResult} from './down
 export {detectAudioKey, computeChromagram, keyFromChroma, type KeyOptions} from './key';
 export {detectTempo, type TempoEngine, type TempoOptions} from './tempo';
 export {trackPitch, segmentPitchNotes, type PitchEngine, type PitchNoteOptions, type PitchOptions} from './pitch';
+export {verifyPitchCurve, type PitchTarget, type PitchVerificationOptions, type PitchCheck, type PitchVerification} from './verify-pitch';
 export {
   computeChromaFrames,
   chromaFromSpectrum,

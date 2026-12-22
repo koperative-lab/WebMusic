@@ -11,9 +11,9 @@ and search and narrow-screen page navigation on the right. The current section
 stays highlighted on its nested pages. Doc returns to this application's
 introduction; the Website's global menu owns project navigation and GitHub.
 
-For product direction, see [PRODUCT.md](../dev/PRODUCT.md). Development and
-authoring entry points live in [dev/README.md](../dev/README.md); the repository
-[documentation map](../dev/DOCUMENTATION-MAP.md) routes to the owning documents.
+For product direction, see [PRODUCT.md](../.agents/PRODUCT.md). Development and
+authoring entry points live in [.agents/README.md](../.agents/README.md); the repository
+[documentation map](../.agents/DOCUMENTATION-MAP.md) routes to the owning documents.
 
 | Path | Workspace | Purpose |
 |---|---|---|
@@ -23,7 +23,7 @@ authoring entry points live in [dev/README.md](../dev/README.md); the repository
 Private applications consume built public package entries and read the catalogs,
 references and owner-maintained media from this checkout. They do not add
 application source or generated output to the public repository. The
-[development workflow](../dev/DEVELOPMENT.md#private-manual-acceptance-runner)
+[development workflow](../.agents/DEVELOPMENT.md#private-manual-acceptance-runner)
 explains how manual device acceptance uses the private runner.
 
 ## Start locally
@@ -40,7 +40,7 @@ order before starting it. Use `npm run dev:restart` after package source changes
 to explicitly stop the site, rebuild and restart. The site is served
 at <http://localhost:4321>. Run the install in this worktree even if another
 checkout already has dependencies. If `tsup` is missing, confirm development
-dependencies were installed; see [build troubleshooting](../dev/DEVELOPMENT.md#build-and-packaging-troubleshooting).
+dependencies were installed; see [build troubleshooting](../.agents/DEVELOPMENT.md#build-and-packaging-troubleshooting).
 Demos resolve workspace packages through their built `dist/` files. The introduction is at `/`; `/introduction/` is a legacy content alias.
 
 The source of every route below is under `doc/src/content/docs/`:
@@ -55,10 +55,10 @@ The source of every route below is under `doc/src/content/docs/`:
 | `/uikit/…` | Presenter overview, catalog, and reference |
 | `/kernel/…` | Shared platform contracts |
 
-The [site information architecture](../dev/docs/DOCS-SITE-PLAN.md) owns route and page
+The [site information architecture](../.agents/docs/DOCS-SITE-PLAN.md) owns route and page
 responsibilities. Page templates and exact gate coverage are linked from
-[DOCS-CONVENTIONS.md](../dev/docs/DOCS-CONVENTIONS.md); current gaps belong in
-[STATUS.md](../dev/STATUS.md). The [public asset inventory](ASSETS.md)
+[DOCS-CONVENTIONS.md](../.agents/docs/DOCS-CONVENTIONS.md); current gaps belong in
+[STATUS.md](../.agents/STATUS.md). The [public asset inventory](ASSETS.md)
 records the site files and their redistribution status.
 
 Content and components under `doc/src/` hot-reload. Package source

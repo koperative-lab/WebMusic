@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compile documented examples against built package declarations. Extraction
 // includes supported fences, inline HTML scripts and literal MDX code exports.
-// See dev/docs/DOCS-CONVENTIONS.md for selection and fragment-input limitations.
+// See .agents/docs/DOCS-CONVENTIONS.md for selection and fragment-input limitations.
 
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative, resolve} from 'node:path';

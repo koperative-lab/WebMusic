@@ -217,7 +217,7 @@ it('retains JSON syntax errors behind the context manifest message', async () =>
 it('reads a source snapshot of the five packages by default, saying which changed since the release', async () => {
   const directory = path.join(temporary, 'source-snapshot');
   await cp(site, directory, {recursive: true});
-  const owners = {'@webmusic/kernel': 'platform/kernel', '@webmusic/ui': 'packages/ui', '@webmusic/score': 'packages/score', '@webmusic/audio': 'packages/audio', '@webmusic/bridge': 'bridges/score-audio'};
+  const owners = {'@webmusic/kernel': 'packages/kernel', '@webmusic/ui': 'packages/ui', '@webmusic/score': 'packages/score', '@webmusic/audio': 'packages/audio', '@webmusic/bridge': 'packages/bridge'};
   const packages = Object.fromEntries(Object.keys(owners).map((name) => [name, '0.4.0']));
   const fingerprints = Object.entries(owners).map(([name, directory]) => ({name, directory, version: packages[name], sourceSha256: sha256(name), manifestSha256: sha256(packages[name])}));
   const snapshot = {...manifest, sourceSnapshot: {

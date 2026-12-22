@@ -14,7 +14,7 @@ import {
   controlBorderFallback,
 } from '../src/internal/surface';
 import {harmonyTokens} from '../src/harmony-style';
-import {ruleBodies} from '../../../test-support/style-contract';
+import {ruleBodies} from '../../../test/style-contract';
 
 function expectRuleToContain(style: string, selector: string, value: string): void {
   expect(

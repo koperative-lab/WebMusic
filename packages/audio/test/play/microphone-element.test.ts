@@ -2,8 +2,8 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
-import {hiddenDividers, readsItsOwnSetting} from '../../../../test-support/style-contract';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {hiddenDividers, readsItsOwnSetting} from '../../../../test/style-contract';
+import {FakeAudioContext} from '../../../../test/web-audio';
 import {defineAudioMicrophoneElement, type AudioMicrophoneElement} from '../../src/play/element';
 import {defineAudioLevelAnalyzerElement} from '../../src/analyze/element';
 

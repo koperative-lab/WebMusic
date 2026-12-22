@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url';
 // draws a darker edge than its neighbours in any page that sets both tokens.
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), '..');
-const SOURCES = ['packages/ui/src', 'packages/score/src', 'packages/audio/src', 'bridges/score-audio/src'];
+const SOURCES = ['packages/ui/src', 'packages/score/src', 'packages/audio/src', 'packages/bridge/src'];
 
 function files(dir, out = []) {
   for (const name of readdirSync(dir)) {

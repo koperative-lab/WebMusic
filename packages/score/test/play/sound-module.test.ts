@@ -6,7 +6,7 @@ import {
 } from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {Sound, SoundModule, soundModulePlugin} from '../../src/play/headless';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {FakeAudioContext} from '../../../../test/web-audio';
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const dispose of cleanups.splice(0).reverse()) dispose(); vi.restoreAllMocks(); });

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // Skins (DEC-101): the port a control gives its drawing to, and layered skins
-// made of data. Acceptance STYLE-A6 and A7 of dev/design/STYLING.md.
+// made of data. Acceptance STYLE-A6 and A7 of .agents/design/STYLING.md.
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../src';
 import {createFader} from '../src/fader';
 import {createKnob} from '../src/knob';
-import {authored, declaredInline} from '../../../test-support/style-contract';
+import {authored, declaredInline} from '../../../test/style-contract';
 import {SKIN} from './style-renders';
 
 afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });

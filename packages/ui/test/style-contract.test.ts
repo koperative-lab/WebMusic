@@ -10,7 +10,7 @@ import {faderStyle} from '../src/fader';
 import {knobStyle} from '../src/knob';
 import {harmonyStyle} from '../src/harmony-style';
 import {zeroSpecificity} from '../src/internal/style';
-import {declaredInline, readTokenChain, tokenReaders, tokensRead} from '../../../test-support/style-contract';
+import {declaredInline, readTokenChain, tokenReaders, tokensRead} from '../../../test/style-contract';
 import {RENDER, clearRenders, stubCanvas} from './style-renders';
 
 beforeEach(stubCanvas);

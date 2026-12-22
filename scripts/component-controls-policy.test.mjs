@@ -94,10 +94,10 @@ test('lists each Score drawing with what it draws', () => {
 
 test('an app page\'s cases and the debt to break up pass only their own rows', () => {
   for (const row of [...appPageExemptions, ...controlsToBreakUp]) assert.ok(row.reason.length > 20, row.source);
-  const page = 'bridges/score-audio/src/app/mount.ts';
+  const page = 'packages/bridge/src/app/mount.ts';
   assert.deepEqual(rules("element.setAttribute('role', 'button');", page), []);
   assert.deepEqual(rules("element.setAttribute('role', 'slider');", page), ['1:widget-role']);
-  const view = 'bridges/score-audio/src/component/arrangement-view.ts';
+  const view = 'packages/bridge/src/component/arrangement-view.ts';
   assert.deepEqual(rules("document.createElement('button');", view), []);
   // The arrangement view gets no pass for a control it does not draw yet.
   assert.deepEqual(rules("document.createElement('select');", view), ['1:form-control']);

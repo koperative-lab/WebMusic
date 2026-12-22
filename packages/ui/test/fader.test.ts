@@ -2,7 +2,7 @@
 
 import {describe, expect, it, vi} from 'vitest';
 import {createFader, faderStyle} from '../src/fader';
-import {declaredInline} from '../../../test-support/style-contract';
+import {declaredInline} from '../../../test/style-contract';
 
 /** jsdom has no PointerEvent; the kit's own suites synthesize one this way. */
 function pointerEvent(type: string, clientX: number, clientY: number, pointerId: number): PointerEvent {

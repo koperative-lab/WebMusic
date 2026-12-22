@@ -1,6 +1,6 @@
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
-import {literalLineWidths, singleSchemeFallbacks} from '../../../test-support/style-fallbacks';
+import {literalLineWidths, singleSchemeFallbacks} from '../../../test/style-fallbacks';
 
 describe('a neutral fallback names both schemes (DEC-094)', () => {
   it('leaves no token of the package ending in one grey', () => {

@@ -1,9 +1,9 @@
 import {createHash} from 'node:crypto';
 
 const owners = {
-  '@webmusic/kernel': 'platform/kernel', '@webmusic/ui': 'packages/ui',
+  '@webmusic/kernel': 'packages/kernel', '@webmusic/ui': 'packages/ui',
   '@webmusic/score': 'packages/score', '@webmusic/audio': 'packages/audio',
-  '@webmusic/bridge': 'bridges/score-audio',
+  '@webmusic/bridge': 'packages/bridge',
 };
 const hash = (value) => /^[a-f0-9]{64}$/.test(value ?? '');
 

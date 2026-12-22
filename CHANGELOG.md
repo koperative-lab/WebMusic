@@ -5,7 +5,7 @@ work and does not establish npm publication, a release tag or a deployment.
 
 ## Unreleased
 
-Repository work towards `0.5.0`; the [0.5.0 preparation notes](dev/release/0.5.0.md)
+Repository work towards `0.5.0`; the [0.5.0 preparation notes](.agents/release/0.5.0.md)
 say what a host upgrading from `0.4.0` has to know.
 
 - A running graph can be edited, read and rendered without a page to watch it
@@ -19,6 +19,20 @@ say what a host upgrading from `0.4.0` has to know.
   and the UI Kit's `mountDocumentField` take a text a person types, pastes or
   opens from a file, and offer a file to save. Each box `mountComponent` draws
   names its object in `data-wmc-module`.
+- A message an input has no use for is told of (DEC-190). **Added:**
+  `onIgnored` in a graph module's options and in `ModuleEnvironment`, with the
+  input, the message and what that input takes; a script or a drawing says it
+  for a message its code has no function for. Such a message still does nothing.
+- A metronome sends each tick once (DEC-191). **Fixed:** a `webmusic.metro`
+  saved while it ran, in a graph that also starts it with a load bang, sent its
+  first tick twice, and what counted the ticks played one step early from then on.
+- A scheduled note names its clock and its epoch (DEC-192). **Fixed:** the notes
+  of a score player's `scored` output and of `KeySource` are on the
+  `audio-context-seconds` axis, where they said `context`, and carry the
+  Session's scheduling epoch, where they said 0. Connected to a sound module
+  they are now heard, and a script can tell the notes after a seek from those
+  before it. Notes a host sends to a component loaded as a Web Audio Module are
+  no longer dropped once its inner Session has played or moved.
 - Drawings, pads and scripts take a person's hand and notes (DEC-188).
   **Added:** a `webmusic.canvas` drawing's `pointer(event)` is called for a
   mouse, a finger or a pen on it; `ParameterPad` has a `press` output, 1 while
@@ -44,8 +58,8 @@ say what a host upgrading from `0.4.0` has to know.
   `webmusic.session-control` was saved at another tempo than the project's
   failed; the project's tempo stands and the dial shows it.
 - All five packages live in `packages/`. **Changed:** Kernel's source moved
-  from `platform/kernel` to `platform/kernel` and Bridge's from
-  `bridges/score-audio` to `bridges/score-audio`; package names, entries and
+  from `platform/kernel` to `packages/kernel` and Bridge's from
+  `bridges/score-audio` to `packages/bridge`; package names, entries and
   contents are unchanged, and each manifest's `repository.directory` names
   the new folder. The agent context's source snapshot names the same
   folders, so a copy of the `webmusic` skill from before the move does not
@@ -1130,7 +1144,7 @@ say what a host upgrading from `0.4.0` has to know.
 
 Published to npm for all five packages from `fc5b139`, tagged `v0.4.0`. It is
 the first release after `0.2.0`: `0.3.0` was prepared and never published. The
-[0.4.0 notes](dev/release/0.4.0.md) summarize the upgrade and keep the
+[0.4.0 notes](.agents/release/0.4.0.md) summarize the upgrade and keep the
 delivery record.
 
 - A component shows all of itself in its box, and a seek handle is muted
@@ -1506,7 +1520,7 @@ delivery record.
 - Repair advancing-clock automation, borrowed-group mixer gain, pending LFO
   target replacement, post-edit parameter notifications, project serialization
   limits, meter selector lifetimes and editor/demo recovery. See the
-  [0.3.0 migration guide](dev/release/0.3.0.md) for adoption and release gates.
+  [0.3.0 migration guide](.agents/release/0.3.0.md) for adoption and release gates.
 - Preserve manual automation takeover in saved project notifications, bound
   completed envelope history, and handle clock advancement and reentrant
   player/Rack/mixer preparation. Explicit attached LFO starts prepare lazy
@@ -1614,7 +1628,7 @@ registry inventory or a claim that those changes remain unpublished.
   commands and bounded undo/redo; playback that pauses and reports the applied document revision;
   note editing on the new `<score-grid-view>` piano-roll grid and waveform
   editing on `<audio-clip-view>`; local Audio processing and WAV export. The
-  [editing migration guide](dev/release/EDITING-MIGRATION.md) covers upgrades
+  [editing migration guide](.agents/release/EDITING-MIGRATION.md) covers upgrades
   from 0.2.0; no editing release is published.
 - Write Score JSON schema v0.2 with `NoteData.velocityOverride`; v0.1 and
   unmarked input remain readable. Audio source-change details are now a

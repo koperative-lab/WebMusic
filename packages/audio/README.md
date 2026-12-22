@@ -57,14 +57,14 @@ Current usage and reference pages are maintained in the documentation site:
 - [Headless](../../doc/src/content/docs/audio/headless/index.mdx)
 - [API entries](../../doc/src/content/docs/audio/api/index.mdx)
 
-[Historical package notes](docs/README.md) retain earlier technical material;
+[Historical package notes](../../.agents/notes/audio/README.md) retain earlier technical material;
 they are not the current runnable reference. For development, start at the
-[contributor index](../../dev/README.md):
-[product direction](../../dev/PRODUCT.md),
-[design principles](../../dev/DESIGN-PRINCIPLES.md),
-[component design](../../dev/design/COMPONENT-DESIGN.md) and the
-[component index](../../dev/COMPONENTS.md) own the shared guidance.
-Current work is tracked in [STATUS.md](../../dev/STATUS.md).
+[contributor index](../../.agents/README.md):
+[product direction](../../.agents/PRODUCT.md),
+[design principles](../../.agents/DESIGN-PRINCIPLES.md),
+[component design](../../.agents/design/COMPONENT-DESIGN.md) and the
+[component index](../../.agents/COMPONENTS.md) own the shared guidance.
+Current work is tracked in [STATUS.md](../../.agents/STATUS.md).
 
 ## Which entry do I import?
 
@@ -137,9 +137,9 @@ from the `/auto` entry automatically.
 
 The following notes explain Audio-specific contracts and implementation
 tradeoffs. Current walkthroughs live in the site references above;
-[docs/](docs/README.md) preserves historical package notes. Repository-wide
+the [historical package notes](../../.agents/notes/audio/README.md) preserve earlier material. Repository-wide
 rules and their enforcement are owned by
-[ARCHITECTURE.md](../../dev/ARCHITECTURE.md), with accepted design decisions
+[ARCHITECTURE.md](../../.agents/ARCHITECTURE.md), with accepted design decisions
 linked from the contributor index.
 
 ### The one idea: decode once, share the object
@@ -491,7 +491,7 @@ becomes a hard dependency.
 
 - **Public entries are reviewed explicitly.** Entry changes must reconcile the
   package manifest, build configuration and applicable policies described in
-  [ARCHITECTURE.md](../../dev/ARCHITECTURE.md).
+  [ARCHITECTURE.md](../../.agents/ARCHITECTURE.md).
 - **`sideEffects` is an explicit list**, not `false` and not absent: exactly
   the two Worker runtimes and four capability `/auto` entries. Everything else must
   be pure, so a bundler can drop what an app does not import.

@@ -16,7 +16,6 @@ updates:
       # Prebundled site dependencies need a license provenance review before
       # each version change (scripts/licenses/site/README.md), so they are
       # upgraded manually.
-      - dependency-name: opensheetmusicdisplay
       - dependency-name: spessasynth_lib
       - dependency-name: spessasynth_core
       - dependency-name: vexflow

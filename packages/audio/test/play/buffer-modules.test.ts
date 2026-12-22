@@ -5,7 +5,7 @@ import {createMessagePlugins} from '@webmusic/kernel/message';
 import {createAudioClip} from '../../src/core';
 import {BufferModule, BufferPlayer, createBufferPlugins, sharedBuffersFor} from '../../src/play/headless/buffers';
 import {clipFromAudioBuffer} from '../../src/io';
-import {moduleRecord, portOf} from '../../../../test-support/module-text';
+import {moduleRecord, portOf} from '../../../../test/module-text';
 
 class Node {
   readonly connections = new Set<Node>();

@@ -157,7 +157,7 @@ if (errors.length > 0) {
 }
 
 async function checkKernelReexports() {
-  const directory = path.join(root, 'platform/kernel');
+  const directory = path.join(root, 'packages/kernel');
   const manifest = JSON.parse(await readFile(path.join(directory, 'package.json'), 'utf8'));
   for (const condition of ['import', 'require']) {
     try {
@@ -348,7 +348,7 @@ async function checkBrowserIife({name, subpath, sourcePath, declarationPath}) {
       // Workspace dist artifacts live in this repo (or behind a node_modules
       // link) after the consolidation — both shapes must stay out of the IIFE.
       .filter((relativeSource) =>
-        /^(?:platform\/kernel|packages\/(?:score|audio|ui)|bridges\/[^/]+)\/dist\//.test(relativeSource) ||
+        /^packages\/[^/]+\/dist\//.test(relativeSource) ||
         /(?:^|\/)node_modules\/(?:@webmusic\/[^/]+|webmusic)\/dist\//.test(relativeSource),
       );
     if (bundledWorkspaceArtifacts.length > 0) {

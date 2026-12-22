@@ -54,7 +54,7 @@ Current usage and reference pages are maintained in the documentation site:
 - [Headless](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/headless/index.mdx)
 - [API entries](https://github.com/koperative-lab/WebMusic/blob/main/doc/src/content/docs/score/api/index.mdx)
 
-[Historical package notes](https://github.com/koperative-lab/WebMusic/blob/main/packages/score/docs/README.md) retain earlier technical material;
+[Historical package notes](https://github.com/koperative-lab/WebMusic/blob/main/.agents/notes/score/README.md) retain earlier technical material;
 they are not the current runnable reference. For development, start at the
 [contribution guide](https://github.com/koperative-lab/WebMusic/blob/main/CONTRIBUTING.md)
 and the [Score architecture](https://github.com/koperative-lab/WebMusic/blob/main/packages/score/ARCHITECTURE.md).

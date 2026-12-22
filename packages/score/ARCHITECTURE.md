@@ -3,7 +3,7 @@
 This document defines Score's internal responsibilities, time axes, ownership and
 extension boundaries. The [README](README.md) is the package usage guide.
 The [contribution guide](../../CONTRIBUTING.md) owns setup and validation;
-[platform contracts](../../platform/README.md) and the [UI Kit](../ui/README.md)
+[Kernel ledger](../../.agents/design/KERNEL-LEDGER.md) and the [UI Kit](../ui/README.md)
 own their respective shared boundaries. The [public component reference](../../doc/src/content/docs/score/element/index.mdx)
 links to each Element's behavior and composition contract.
 
@@ -250,7 +250,7 @@ participants instead borrow a mapped `SessionSchedulingBinding` after preparatio
 It supplies authority identity, invalidation epoch, coherent anchors and future
 loop segments, without giving a participant the writable Session clock.
 
-[platform/shared-clock-injection.md](../../platform/shared-clock-injection.md)
+[.agents/design/SHARED-CLOCK-INJECTION.md](../../.agents/design/SHARED-CLOCK-INJECTION.md)
 defines the implemented writer/invalidation/rescheduling protocol and its limits.
 Score retracts obsolete occurrences before consuming replacement anchors. Native
 lookahead schedules across loop segments; callback backends retain their timing
@@ -487,9 +487,9 @@ Score JSON v0.2 carries the field while reading v0.1 and legacy input.
 Native playback applies document revisions through Core ports while retaining
 its scheduler and clock. The application owns the editor; existing
 View adds written-quarter piano-roll gestures and exact-value alternatives.
-These implement P2 in the [current editing roadmap](../../dev/design/EDIT-COMPONENTS.md#implementation-and-reference-delivery).
+These implement P2 in the [current editing roadmap](../../.agents/design/EDIT-COMPONENTS.md#implementation-and-reference-delivery).
 The [View API](../../doc/src/content/docs/score/api/view.mdx) owns
-the implemented public contract; [STATUS](../../dev/STATUS.md), EDIT-01, owns
+the implemented public contract; [STATUS](../../.agents/STATUS.md), EDIT-01, owns
 current verification.
 
 The current contract includes the shared nonvisual playback-source seam (with
@@ -516,7 +516,7 @@ with the owning contract and describe unverified behavior in change reviews.
 | what is drawn | `view/core/windowing.ts`, `view/render/renderers/` |
 | what is analysed | `analyze/core/`, `analyze/headless/session.ts` |
 | a Component's behaviour | `<capability>/element/`, plus the `@webmusic/ui` presenter it composes |
-| an architectural rule | the policy sources listed in §11 and the platform ledger |
+| an architectural rule | the policy sources listed in §11 and the Kernel ledger |
 
 ### Shared playback-source contract
 

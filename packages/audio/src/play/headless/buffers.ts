@@ -180,14 +180,14 @@ export class BufferModule extends ControlModule {
     return {name: this.name, seconds: buffer?.duration ?? 0, channels: buffer?.numberOfChannels ?? 0, revision: this.#store.revision(this.name)};
   }
   exportOptions(): ModuleOptionsJson { return {name: this.name, seconds: this.seconds}; }
-  protected receive(value: Message): void {
+  protected receive(value: Message): void | false {
     const number = atomsOf(value).find(isNumberAtom)?.value;
     if (value.selector === 'size' && number && number > 0) this.resize(number);
     else if (value.selector === 'clear') this.clear();
     else if (value.selector === 'bang') {
       const buffer = this.buffer;
       this.outputs.info.send(message('list', [symbolAtom(this.name), floatAtom(buffer?.duration ?? 0), intAtom(buffer?.numberOfChannels ?? 0)], value.time));
-    }
+    } else return false;
   }
   protected override onDispose(): void { this.#release(); this.#store.release(this.name, this.#owner); }
 }
@@ -279,7 +279,7 @@ export class BufferPlayer extends GraphModule {
   exportOptions(): ModuleOptionsJson { return {name: this.name}; }
   protected override onDispose(): void { this.stop(); this.#route?.release(); this.#port.dispose(); this.#output.disconnect(); }
 
-  #receive(value: Message): void {
+  #receive(value: Message): void | false {
     const numbers = atomsOf(value).filter(isNumberAtom).map(atom => atom.value);
     const time = value.time ?? this.#audio.currentTime;
     switch (value.selector) {
@@ -289,6 +289,7 @@ export class BufferPlayer extends GraphModule {
       case 'loop': this.setLoop(numbers[0] ?? 0, numbers[1] ?? 0); return;
       case 'looping': this.looping = (numbers[0] ?? 1) !== 0; return;
       case 'rate': this.setRate(numbers[0] ?? 1, time); return;
+      default: return false;
     }
   }
 }
@@ -320,6 +321,7 @@ export class BufferRecorder extends GraphModule {
       const number = atomsOf(value).find(isNumberAtom)?.value;
       if (value.selector === 'start' || (number !== undefined && number !== 0 && value.selector !== 'stop')) this.start();
       else if (value.selector === 'stop' || number === 0) this.stop(value.time);
+      else return false;
     })};
     this.outputs = {done: this.output('done', 'bang when recorded')};
   }

@@ -12,7 +12,10 @@ AGENTS.local.md
 AGENTS.override.md
 GEMINI.md
 GEMINI.local.md
-.agents/
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.codex/
 .cursor/
 .cursorrules
 .cursorignore
@@ -44,7 +47,7 @@ node_modules/
 .pnp.*
 
 # Generated package/site scaffolding, bundles, and incremental build metadata.
-# Do not ignore the packages/, platform/, doc/, or scripts/ source directories.
+# Do not ignore the packages/, doc/, or scripts/ source directories.
 dist/
 build/
 pages-dist/

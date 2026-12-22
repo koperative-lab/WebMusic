@@ -6,7 +6,7 @@ import {
 import {createStructurePlugins} from '@webmusic/kernel/module';
 import {createSequence, sequencerPlugin} from '@webmusic/kernel/sequence';
 import {soundModulePlugin} from '../../src/play/headless';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {FakeAudioContext} from '../../../../test/web-audio';
 
 const runtimes: ModuleProjectRuntime[] = [];
 afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });

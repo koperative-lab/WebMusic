@@ -6,7 +6,7 @@ import {defineAudioOscilloscopeElement} from '../../src/analyze/element/audio-os
 import {defineAudioSpectrumAnalyzerElement} from '../../src/analyze/element/audio-spectrum';
 import {defineAudioTransientAnalyzerElement} from '../../src/analyze/element/audio-transient';
 import {bindModuleAudioInput} from '../../src/play/element/internal/module-input';
-import {stubCanvas} from '../../../../test-support/element-contract';
+import {stubCanvas} from '../../../../test/element-contract';
 
 vi.mock('../../src/analyze/headless/realtime', () => ({
   createRealtimeAnalyzer: () => ({running: false, start() { this.running = true; }, stop() { this.running = false; }}),

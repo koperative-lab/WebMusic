@@ -375,7 +375,7 @@ describe('ScorePlayer transport surface (rate / progress / scrub / seekFraction)
 // CONTRACTUAL — Session participant adapters depend on this surface (formerly Bridge ScoreAudioSync)
 // anchors by reading `clock` (nominal axis), reads `nominalSeconds` for the
 // settled position, and awaits `seekNominal` before re-joining the clip
-// (bridges/score-audio/src/sync.ts, pinned by SyncTransportContract).
+// (packages/bridge/src/sync.ts, pinned by SyncTransportContract).
 // Behavioral changes here require a matching bridge change.
 describe('ScorePlayer transport clock surface (clock / nominalSeconds / seekNominal)', () => {
   afterEach(() => vi.useRealTimers());
@@ -446,7 +446,7 @@ describe('ScorePlayer transport clock surface (clock / nominalSeconds / seekNomi
 // CONTRACTUAL — Session participant adapters depend on this surface (formerly Bridge ScoreAudioSync)
 // proposes a shared armed origin through play(when) and reads the pre-roll
 // through `clock.holding` / `clock.state.originTime` to join the clip at the
-// exact same audio-clock instant (bridges/score-audio/src/sync.ts).
+// exact same audio-clock instant (packages/bridge/src/sync.ts).
 // Behavioral changes here require a matching bridge change.
 describe('ScorePlayer scheduled start (play(when))', () => {
   afterEach(() => vi.useRealTimers());

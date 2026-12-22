@@ -42,8 +42,8 @@ already holds. The box's module holds one `ParamHandle` for each as its
 `ParameterControl` sets them, and the host's binding writes each value to the
 Element and takes back a number the Element's own tools write there. Only
 what a manifest names is a parameter: a scope publishes `timebaseMs` and
-`triggerLevel`, a level analyzer `thresholdDbfs`, a keyboard, a pad grid and
-a chord pad `velocity`, a `player` and a `track` `volume` and `pan`, and a
+`triggerLevel`, a level analyzer `thresholdDbfs`, a keyboard `velocity` and
+`octaves`, a pad grid and a chord pad `velocity`, a `player` and a `track` `volume` and `pan`, and a
 `rack` and a `mixer` `masterVolume`. A marked attribute is no longer a setting, and a setting
 saved for it before it was marked is the value its parameter starts with;
 when a box argument writes the same attribute, the argument is. None takes
@@ -81,6 +81,14 @@ its piano, `pads` its grid and `chordpad` its chord buttons. A grid plays only
 the cells its `map` names, so `pads` starts with all thirty, a semitone apart
 from C2 at the bottom left; a setting may give another `map`.
 
+`keys` includes both MIDI endpoints. Its default `48 71` gives two octaves
+(C3–B4, 24 keys). Set the live `octaves` parameter to an integer from 1 to 7
+to play that many octaves from `low`, up to MIDI 127. Set it to 0 to use the
+box's explicit `high` again. A new box starts at the number of whole octaves
+its range spans, or 0 for any other range. For example, `keys 48 72` keeps
+its 25 keys. A saved parameter value takes precedence. With musical typing
+enabled, the typing map determines the visible keys.
+
 `pitch` and `chords` take notes as well as a source (DEC-107). The module a
 note input hands to `inputModule` also has a `source` port, which publishes
 the notes held as a Score playback source with no score and no position, so
@@ -106,7 +114,7 @@ and out of its `output`, in the graph's AudioContext.
 
 | Box | Element | Ports | Arguments |
 | --- | --- | --- | --- |
-| `keys` | `<score-note-input>` | `notes` note out | `low` `high` (48 72) |
+| `keys` | `<score-note-input>` | `notes` note out | `low` `high` (48 71) |
 | `pads` | `<score-note-input layout="grid">`, thirty pads from C2 | `notes` note out | — |
 | `chordpad` | `<score-note-input layout="chords">` | `notes` note out | — |
 | `roll` | `<score-grid>` | `source` source in | — |
@@ -342,7 +350,7 @@ Every value `@webmusic/bridge/component` exports, grouped by what it is for, the
 | `componentContents` | function | What one level of a component shows (DEC-089): its controls, its official components and the nested components set to show what they hold, each where the presentation puts it — or, when nothing of that level is placed, where it sits on the canvas. |
 | `componentModuleSource` · `componentPageSource` · `componentResources` · `standardPluginIds` | function | Exported code: a module that defines the element, a standalone page, and the assets and plugins either needs beyond the packages. |
 | `componentPorts` | function | The ports of a placed component, official (from its manifest, through `manifestFor`) or a nested graph-authored one (from the channels its options list, as `in<n>` and `out<n>` with the `name`, `description` and `words` each is published as, DEC-147); undefined for a module that is not a component (DEC-093). Ports are listed in their channels' `order`, else by number; a moved channel keeps its port. |
-| `componentPublishedParameters` · `componentParameterDescriptor` · `publishedParameterStart` | function | The parameters a placed component publishes (DEC-100), as Kernel `PublishedParameterSpec`s: an official component's from its manifest's `params`, a `NestedComponent`'s or `PolyComponent`'s from the `parameters` its options list; undefined for a module that is not a component and empty for one that publishes none. The live values are on the `params` of the module. `componentParameterDescriptor(parameter)` is the `ParamDescriptor` of one manifest entry, with the range a control shows (`display`); `publishedParameterStart(manifest, parameter, config)` is the value a new box's parameter starts with: the box argument or the saved setting that wrote its attribute, otherwise the manifest's. |
+| `componentPublishedParameters` · `componentParameterDescriptor` · `publishedParameterStart` | function | The parameters a placed component publishes (DEC-100), as Kernel `PublishedParameterSpec`s: an official component's from its manifest's `params`, a `NestedComponent`'s or `PolyComponent`'s from the `parameters` its options list; undefined for a module that is not a component and empty for one that publishes none. The live values are on the `params` of the module. `componentParameterDescriptor(parameter)` is the `ParamDescriptor` of one manifest entry, with the range a control shows (`display`); `publishedParameterStart(manifest, parameter, config)` is the value a new box's parameter starts with: the box argument or the saved setting that wrote its attribute, otherwise the manifest's. For `keys`, the inclusive MIDI range determines the starting `octaves` value. |
 | `componentRules` · `withComponentRules` · `ownRules` · `withOwnRules` · `withStyleRule` | function | Where style rules are kept (DEC-101, DEC-175), unchecked: a theme's in the project's `layout.rules` (`componentRules`, `withComponentRules`) and a box's own in its config under `rules` (`ownRules`, `withOwnRules`, none while the box inherits its style). `withStyleRule(rules, part, state, property, value)` writes or removes one declaration, making and dropping the rule for that part and state; an editor that sets one property at a time uses it for a theme and for a box alike. What may be applied, and the stylesheet, are [`/component/element`'s](/bridge/api/component/element/#api-reference) `styleRules` and `compileStyleRules`. |
 | `componentStandalonePageSource` · `componentStandaloneModuleSource` | function | [A component complete in one file](#a-component-complete-in-one-file) (DEC-095): one HTML page or one JavaScript module carrying the runtime, the project, its embedded assets and processors. |
 | `ComponentSurfaces` · `SurfaceSlot` | class | One project plugin per manifest, and the slot of each box: the analyser, upstream module, note sink, note source, lent module context, desk channels or loaded asset its Element borrows, and the Element's own module a source cord carries. Pass `connect` to the runtime for source cords. |

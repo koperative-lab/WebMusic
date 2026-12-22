@@ -2,7 +2,7 @@
   "files": [],
   "references": [
     {
-      "path": "./platform/kernel"
+      "path": "./packages/kernel"
     },
     {
       "path": "./packages/ui"
@@ -14,7 +14,7 @@
       "path": "./packages/audio"
     },
     {
-      "path": "./bridges/score-audio"
+      "path": "./packages/bridge"
     }
   ]
 }

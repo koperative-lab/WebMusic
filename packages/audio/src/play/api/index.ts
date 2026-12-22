@@ -15,6 +15,7 @@ export type {Effect, EffectNodes} from '../core/effect';
 
 // ---- Headless class configuration/result contracts (type-only) ----
 // Runtime constructors and factories remain exclusive to `/headless`.
+export type {AdditiveVoiceOptions, StringVoiceOptions} from '../headless/voices';
 export type {
   AudioPlayerOptions,
   AudioPlayerEvents,

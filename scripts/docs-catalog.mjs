@@ -10,7 +10,7 @@ import {UI_OBJECT_FAMILIES, UI_PRESENTER_CATALOG} from '../doc/shared/ui-present
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = 'doc/src/content/docs';
-const OUTPUTS = ['dev/COMPONENTS.md', 'dev/DOCUMENTATION-MAP.md', 'dev/DECISION-INDEX.md'];
+const OUTPUTS = ['.agents/COMPONENTS.md', '.agents/DOCUMENTATION-MAP.md', '.agents/DECISION-INDEX.md'];
 const read = (file) => readFileSync(path.join(ROOT, file), 'utf8');
 const exists = (file) => existsSync(path.join(ROOT, file));
 const posix = (file) => file.split(path.sep).join('/');
@@ -22,15 +22,16 @@ const code = (value) => `\`${value}\``;
 const list = (values) => values.length ? values.map(code).join(', ') : 'None declared in this catalog.';
 
 function documentationFiles() {
-  // Include tracked and non-ignored files, including AGENTS.md, dev/ and
-  // .agent/. Ignored personal instructions and build output stay out.
+  // Include tracked and non-ignored files, including AGENTS.md and the
+  // hidden .agents/ directory, which holds every development document.
+  // Ignored personal instructions and build output stay out.
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], {
     cwd: ROOT, encoding: 'utf8',
   }).split('\0').filter(Boolean);
   return [...new Set(files)].filter((file) => {
     if (!/\.mdx?$/.test(file)) return false;
     if (file.split('/').some((part, index) =>
-      part.startsWith('.') && !(index === 0 && part === '.agent') ||
+      part.startsWith('.') && !(index === 0 && part === '.agents') ||
       ['node_modules', 'dist', 'pages-dist', 'coverage'].includes(part))) return false;
     return lstatSync(path.join(ROOT, file), {throwIfNoEntry: false})?.isFile();
   }).sort();
@@ -151,8 +152,8 @@ async function componentIndex(files) {
     const segments = file.slice(DOCS.length + 1).split('/');
     // A Kernel object page imports its object from the entry that carries it (DEC-174).
     const kernelEntry = segments[0] === 'kernel' ? /from '@webmusic\/kernel\/([a-z-]+)'/.exec(source)?.[1] : undefined;
-    const barrel = segments[0] === 'bridge' ? 'bridges/score-audio/src/index.ts'
-      : segments[0] === 'kernel' ? `platform/kernel/src/${kernelEntry === 'element' ? 'elements' : kernelEntry ?? 'index'}.ts`
+    const barrel = segments[0] === 'bridge' ? 'packages/bridge/src/index.ts'
+      : segments[0] === 'kernel' ? `packages/kernel/src/${kernelEntry === 'element' ? 'elements' : kernelEntry ?? 'index'}.ts`
         : `packages/${segments[0]}/src/${segments[2]}/headless/index.ts`;
     lines.push(`| ${link(output, file, clean(frontmatter(source, 'title')))} | ${clean(frontmatter(source, 'description'))} | ${link(output, barrel, 'Barrel and contracts')} |`);
   }
@@ -168,36 +169,42 @@ async function componentIndex(files) {
   return `${lines.join('\n')}\n`;
 }
 
-const DEV_HISTORY = /^dev\/(audits|plans|log|prototypes)\//;
-const isCurrentDevGuide = (file) => file.startsWith('dev/') &&
-  (!DEV_HISTORY.test(file) || file.endsWith('/README.md'));
-const isMaintainedGuide = (file) => isCurrentDevGuide(file) || file.startsWith('.agent/');
+// `.agents/` holds every development document. Its dated records, the
+// package notes and the archived release pipeline keep their recorded
+// baseline; their README files are maintained navigation.
+const DEV_HISTORY = /^\.agents\/(audits|plans|log|prototypes)\//;
+const PACKAGE_NOTES = /^\.agents\/notes\//;
+const PIPELINE_ARCHIVE = /^\.agents\/release\/pipeline-archive\//;
+const isToolkit = (file) => /^\.agents\/(?:TOOLKIT\.md$|TOOLS\.md$|(?:rules|skills|workflows)\/)/.test(file);
+const isHistory = (file) => DEV_HISTORY.test(file) || PACKAGE_NOTES.test(file) || PIPELINE_ARCHIVE.test(file);
+const isMaintainedGuide = (file) => file.startsWith('.agents/') &&
+  (!isHistory(file) || file.endsWith('/README.md'));
 
 function role(file) {
   if (path.posix.basename(file) === 'AGENTS.md') return 'Agent onboarding, documentation routing and development workflow';
-  if (file.startsWith('.agent/skills/') && file.endsWith('/SKILL.md')) return 'Project skill source; client discovery is configured separately';
-  if (file.startsWith('.agent/')) return 'Project agent toolkit / workflow / rule-owner map; accepted contracts remain in dev';
+  if (file.startsWith('.agents/skills/') && file.endsWith('/SKILL.md')) return 'Project skill source, in the location a client that reads .agents/skills discovers';
+  if (isToolkit(file)) return 'Project agent toolkit / workflow / rule-owner map; accepted contracts remain in their owning documents';
   if (file === 'skills/README.md') return 'Public consumer skill installation and maintenance';
   if (file.startsWith('skills/') && file.endsWith('/SKILL.md')) return 'Portable application-development skill entry point';
   if (file.startsWith('skills/') && file.includes('/assets/')) return 'Bundled consumer-project instruction fragment';
   if (file.startsWith('skills/') && file.includes('/evals/')) return 'Consumer skill behavioral acceptance scenarios';
   if (file.startsWith('skills/')) return 'Public consumer skill reference';
-  if (file.startsWith(`${DOCS}/`)) return 'Public reference / orientation; page type governed by dev templates';
-  if (file.startsWith('dev/') && file.endsWith('/README.md')) return DEV_HISTORY.test(file)
+  if (file.startsWith(`${DOCS}/`)) return 'Public reference / orientation; page type governed by the page templates';
+  if (PACKAGE_NOTES.test(file)) return 'Historical package notes; current reference is in the docs site';
+  if (PIPELINE_ARCHIVE.test(file)) return 'Archived release design, not an active workflow';
+  if (file.startsWith('.agents/') && file.endsWith('/README.md')) return DEV_HISTORY.test(file)
     ? 'Maintained navigation to historical records or prototypes; not a current work queue'
     : 'Current documentation navigation and ownership';
   if (DEV_HISTORY.test(file)) return 'Historical evidence / proposal / workflow record / prototype; current work is in STATUS';
-  if (/^packages\/[^/]+\/docs\//.test(file)) return 'Historical package notes; current reference is in the docs site';
-  if (file.startsWith('scripts/release-pipeline/')) return 'Archived release design, not an active workflow';
-  if (file === 'dev/STATUS.md') return 'Current implementation and verification status';
+  if (file === '.agents/STATUS.md') return 'Current implementation and verification status';
   if (OUTPUTS.includes(file)) return 'Derived inventory; regenerate rather than hand-edit';
   if (file === 'README.md') return 'Navigation and project entry';
   if (file === 'CONTRIBUTING.md') return 'Public contribution process and verification entry point';
   if (file === 'SECURITY.md') return 'Security reporting process and supported-version policy';
   if (file === 'CHANGELOG.md') return 'Release notes; Unreleased does not establish publication';
   if (/TEMPLATE\.md$/.test(file)) return 'Current public-page authoring contract';
-  if (file === 'dev/DEVELOPMENT.md' || /(?:PUBLISHING|RELEASING)\.md$/.test(file) || file === 'doc/README.md') return 'Current contributor / operational reference';
-  if (file.startsWith('dev/') || /ARCHITECTURE\.md$/.test(file) || file.startsWith('platform/') && !file.startsWith('platform/kernel/')) return 'Current design / technical contract; proposals explicitly marked inside';
+  if (file === '.agents/DEVELOPMENT.md' || /(?:PUBLISHING|RELEASING)\.md$/.test(file) || file === 'doc/README.md') return 'Current contributor / operational reference';
+  if (file.startsWith('.agents/') || /ARCHITECTURE\.md$/.test(file)) return 'Current design / technical contract; proposals explicitly marked inside';
   return 'Package usage and technical reference';
 }
 
@@ -211,23 +218,23 @@ function documentationMap(files) {
     ['Component design', []],
     ['Documentation authoring', []],
     ['Release operations', []],
-    ['Package and platform references', []],
+    ['Package references', []],
     ['Public documentation', []],
     ['Plans, audits, workflow logs and prototypes', []],
     ['Package notes and release archive', []],
   ]);
   for (const file of files) {
     const group = !file.includes('/') ? 'Project and agent entry points'
-      : file.startsWith('.agent/') ? 'Project agent toolkit'
+      : isToolkit(file) ? 'Project agent toolkit'
       : file.startsWith('skills/') ? 'Consumer Agent Toolkit'
-      : file.startsWith('dev/design/') ? 'Component design'
-      : file.startsWith('dev/docs/') ? 'Documentation authoring'
-      : file.startsWith('dev/release/') ? 'Release operations'
+      : PACKAGE_NOTES.test(file) || PIPELINE_ARCHIVE.test(file) ? 'Package notes and release archive'
+      : file.startsWith('.agents/design/') ? 'Component design'
+      : file.startsWith('.agents/docs/') ? 'Documentation authoring'
+      : file.startsWith('.agents/release/') ? 'Release operations'
       : DEV_HISTORY.test(file) ? 'Plans, audits, workflow logs and prototypes'
-      : file.startsWith('dev/') ? 'Core development guidance and generated indexes'
+      : file.startsWith('.agents/') ? 'Core development guidance and generated indexes'
       : file.startsWith(`${DOCS}/`) ? 'Public documentation'
-      : /^packages\/[^/]+\/docs\//.test(file) || file.startsWith('scripts/release-pipeline/') ? 'Package notes and release archive'
-      : 'Package and platform references';
+      : 'Package references';
     groups.get(group).push(file);
   }
   const sections = [...groups].filter(([, members]) => members.length).flatMap(([title, members]) => [
@@ -236,8 +243,8 @@ function documentationMap(files) {
   ]);
   return [
     '# Repository documentation map', '',
-    '> Generated by npm run docs:sync. Regular repository Markdown/MDX documents are indexed outside dependencies, builds, coverage and hidden directories, with the root .agent toolkit explicitly included. Symlink targets are not traversed. This map assigns reading roles, not a claim that historical statements or API examples are current.', '',
-    `**${files.length} documents** are indexed. Start at [dev/README.md](README.md) for ownership and reading order; consult [STATUS.md](STATUS.md) for open work and [COMPONENTS.md](COMPONENTS.md) for capabilities.`, '',
+    '> Generated by npm run docs:sync. Regular repository Markdown/MDX documents are indexed outside dependencies, builds, coverage and hidden directories, with the root .agents directory explicitly included. Symlink targets are not traversed. This map assigns reading roles, not a claim that historical statements or API examples are current.', '',
+    `**${files.length} documents** are indexed. Start at [.agents/README.md](README.md) for ownership and reading order; consult [STATUS.md](STATUS.md) for open work and [COMPONENTS.md](COMPONENTS.md) for capabilities.`, '',
     'Current rules link to source/configuration. Package-local legacy notes, expansion plans, old pipeline descriptions, and audits retain history rather than compete with current contracts. Public pages own user-facing member details; design documents own intent and decisions.', '',
     ...sections,
   ].join('\n');
@@ -248,7 +255,7 @@ function documentationMap(files) {
 const DECISION_TOPICS = [
   ['Foundations', [1, 2, 3, 4, 5, 6, 7, 8, 9, 74, 81, 94, 97]],
   ['Playback binding and transport commands', [11, 17, 18, 171]],
-  ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111, 141, 142, 143, 144, 145, 146, 147, 148, 155, 183, 184, 185, 186, 187, 188, 189]],
+  ['Modular composition and Session', [63, 64, 65, 68, 69, 73, 75, 76, 77, 78, 79, 80, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 95, 100, 107, 108, 111, 141, 142, 143, 144, 145, 146, 147, 148, 155, 183, 184, 185, 186, 187, 188, 189, 190, 191, 192]],
   ['Editing', [53, 55, 57, 58, 60, 61, 96]],
   ['Score components', [12, 13, 14, 15, 16, 19, 24, 32, 34, 38, 39, 40, 41, 42, 43, 47, 48, 49, 50, 54, 56, 67, 113, 129, 130, 170]],
   ['Audio components', [25, 26, 27, 28, 29, 30, 31, 35, 36, 37, 44, 51, 62, 140, 151, 154, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 169, 172]],
@@ -295,14 +302,14 @@ function parseDecisions(source) {
   return decisions;
 }
 
-function decisionIndex(source = read('dev/DECISIONS.md'), topics = DECISION_TOPICS) {
+function decisionIndex(source = read('.agents/DECISIONS.md'), topics = DECISION_TOPICS) {
   const decisions = parseDecisions(source);
   const filed = topics.flatMap(([, numbers]) => numbers);
   const problems = [
     ...decisions.filter(({number}) => filed.filter((value) => value === number).length !== 1)
       .map(({number}) => `${decisionId(number)} must be filed under exactly one topic in DECISION_TOPICS (scripts/docs-catalog.mjs)`),
     ...filed.filter((number) => !decisions.some((decision) => decision.number === number))
-      .map((number) => `DECISION_TOPICS lists ${decisionId(number)}, which dev/DECISIONS.md does not define`),
+      .map((number) => `DECISION_TOPICS lists ${decisionId(number)}, which .agents/DECISIONS.md does not define`),
   ];
   assert.deepEqual(problems, [], problems.join('\n'));
   const entry = (number) => decisions.find((decision) => decision.number === number);
@@ -356,7 +363,7 @@ const HISTORICAL_BODY_MARKER = '<!-- docs:historical-body -->';
 
 function currentLinkSource(file, source) {
   const prose = withoutFences(source);
-  const archive = /^(?:dev\/plans\/|packages\/[^/]+\/docs\/|scripts\/release-pipeline\/)/.test(file);
+  const archive = /^\.agents\/plans\//.test(file) || PACKAGE_NOTES.test(file) || PIPELINE_ARCHIVE.test(file);
   // README indexes and archive runbooks are current navigation, even when
   // they sit beside historical notes. Only an explicit, standalone marker
   // in a non-index archive note ends its current, checked preamble.
@@ -462,69 +469,69 @@ function devNavigationProblems(files, {readFile = read} = {}) {
     }
   }
   return [...guides].filter((file) => !reachable.has(file))
-    .map((file) => `${file}: no maintained reading route from AGENTS.md; link it from the appropriate dev or .agent index`);
+    .map((file) => `${file}: no maintained reading route from AGENTS.md; link it from the appropriate .agents index`);
 }
 
 function runDevNavigationProbes() {
-  const guide = 'dev/design/component.md';
-  const orphan = [`${guide}: no maintained reading route from AGENTS.md; link it from the appropriate dev or .agent index`];
+  const guide = '.agents/design/component.md';
+  const orphan = [`${guide}: no maintained reading route from AGENTS.md; link it from the appropriate .agents index`];
   const probes = [
     {name: 'guide reached through section index', docs: {
-      'AGENTS.md': '[Dev](dev/README.md)',
-      'dev/README.md': '[Design](design/README.md)',
-      'dev/design/README.md': '[Component](component.md#contract)',
+      'AGENTS.md': '[Guides](.agents/README.md)',
+      '.agents/README.md': '[Design](design/README.md)',
+      '.agents/design/README.md': '[Component](component.md#contract)',
       [guide]: '[Back](README.md)',
     }, expected: []},
     {name: 'orphaned guide fails', docs: {'AGENTS.md': '', [guide]: ''}, expected: orphan},
     {name: 'generated inventory does not mask an orphan', docs: {
-      'AGENTS.md': '[Map](dev/DOCUMENTATION-MAP.md)',
-      'dev/DOCUMENTATION-MAP.md': '[Component](design/component.md)',
+      'AGENTS.md': '[Map](.agents/DOCUMENTATION-MAP.md)',
+      '.agents/DOCUMENTATION-MAP.md': '[Component](design/component.md)',
       [guide]: '',
     }, expected: orphan},
     {name: 'historical body does not establish current navigation', docs: {
-      'AGENTS.md': '[Old](dev/plans/old.md)',
-      'dev/plans/old.md': '[Component](../design/component.md)',
+      'AGENTS.md': '[Old](.agents/plans/old.md)',
+      '.agents/plans/old.md': '[Component](../design/component.md)',
       [guide]: '',
     }, expected: orphan},
     {name: 'archive directory index is maintained navigation', docs: {
-      'AGENTS.md': '[Plans](dev/plans/README.md)',
-      'dev/plans/README.md': '[Component](../design/component.md)',
+      'AGENTS.md': '[Plans](.agents/plans/README.md)',
+      '.agents/plans/README.md': '[Component](../design/component.md)',
       [guide]: '',
     }, expected: []},
     {name: 'reference destination and cyclic links', docs: {
-      'AGENTS.md': '[Guide][guide]\n[guide]: <dev/design/component.md> "Guide"',
+      'AGENTS.md': '[Guide][guide]\n[guide]: <.agents/design/component.md> "Guide"',
       [guide]: '[Self](component.md)',
     }, expected: []},
     {name: 'fenced link does not create navigation', docs: {
-      'AGENTS.md': '```md\n[Component](dev/design/component.md)\n```',
+      'AGENTS.md': '```md\n[Component](.agents/design/component.md)\n```',
       [guide]: '',
     }, expected: orphan},
     {name: 'unused reference definition is not navigation', docs: {
-      'AGENTS.md': '[unused]: dev/design/component.md', [guide]: '',
+      'AGENTS.md': '[unused]: .agents/design/component.md', [guide]: '',
     }, expected: orphan},
     {name: 'inline code is not navigation', docs: {
-      'AGENTS.md': '`[Component](dev/design/component.md)`', [guide]: '',
+      'AGENTS.md': '`[Component](.agents/design/component.md)`', [guide]: '',
     }, expected: orphan},
     {name: 'commented link is not navigation', docs: {
-      'AGENTS.md': '<!-- [Component](dev/design/component.md) -->', [guide]: '',
+      'AGENTS.md': '<!-- [Component](.agents/design/component.md) -->', [guide]: '',
     }, expected: orphan},
     {name: 'collapsed and shortcut references are navigation', docs: {
-      'AGENTS.md': '[Component][]\n[Component]: dev/design/component.md',
+      'AGENTS.md': '[Component][]\n[Component]: .agents/design/component.md',
       [guide]: '[Back]\n[Back]: README.md',
-      'dev/design/README.md': '',
+      '.agents/design/README.md': '',
     }, expected: []},
     {name: 'first normalized reference definition wins', docs: {
-      'AGENTS.md': '[Guide]\n\n[guide]: https://example.com\n[GUIDE]: dev/design/component.md',
+      'AGENTS.md': '[Guide]\n\n[guide]: https://example.com\n[GUIDE]: .agents/design/component.md',
       [guide]: '',
     }, expected: orphan},
     {name: 'project toolkit routes to a skill', docs: {
-      'AGENTS.md': '[Toolkit](.agent/README.md)',
-      '.agent/README.md': '[Skill](skills/review/SKILL.md)',
-      '.agent/skills/review/SKILL.md': '',
+      'AGENTS.md': '[Toolkit](.agents/TOOLKIT.md)',
+      '.agents/TOOLKIT.md': '[Skill](skills/review/SKILL.md)',
+      '.agents/skills/review/SKILL.md': '',
     }, expected: []},
     {name: 'unlinked project skill fails', docs: {
-      'AGENTS.md': '', '.agent/skills/review/SKILL.md': '',
-    }, expected: ['.agent/skills/review/SKILL.md: no maintained reading route from AGENTS.md; link it from the appropriate dev or .agent index']},
+      'AGENTS.md': '', '.agents/skills/review/SKILL.md': '',
+    }, expected: ['.agents/skills/review/SKILL.md: no maintained reading route from AGENTS.md; link it from the appropriate .agents index']},
   ];
   for (const probe of probes) {
     assert.deepEqual(devNavigationProblems(Object.keys(probe.docs), {
@@ -535,11 +542,11 @@ function runDevNavigationProbes() {
 }
 
 function runFileLinkProbes() {
-  const ordinary = 'dev/probe.md';
-  const plan = 'dev/plans/probe.md';
-  const note = 'packages/audio/docs/README-play.md';
-  const index = 'packages/audio/docs/README.md';
-  const pipeline = 'scripts/release-pipeline/README.md';
+  const ordinary = '.agents/probe.md';
+  const plan = '.agents/plans/probe.md';
+  const note = '.agents/notes/audio/README-play.md';
+  const index = '.agents/notes/audio/README.md';
+  const pipeline = '.agents/release/pipeline-archive/README.md';
   const missing = (file, target = 'missing.md') => [`${file}: missing local target ${target}`];
   const machine = (file, target) => [`${file}: machine-local link ${target}`];
   const history = `${HISTORICAL_BODY_MARKER}\n\n[Old reference](retired.md)\n[old]: /Users/old/checkout.md\n`;
@@ -575,7 +582,7 @@ function runFileLinkProbes() {
   // `.git` exists in every checkout and is never published, so it proves the
   // default check rejects present-but-unpublished targets.
   assert(existsSync(path.join(ROOT, '.git')) && !publishableTarget('.git'), 'a present unpublished path is not a publishable link target');
-  assert(publishableTarget('AGENTS.md') && publishableTarget('dev/audits/'), 'published files and their directories are link targets');
+  assert(publishableTarget('AGENTS.md') && publishableTarget('.agents/audits/'), 'published files and their directories are link targets');
   assert.deepEqual(fileLinkProblems(['AGENTS.md'], {readFile: () => '[Local](.git)'}), ['AGENTS.md: missing local target .git'],
     'the documentation check applies the publishable-target rule by default');
   return probes.length + 3;
@@ -603,6 +610,6 @@ if (process.argv.includes('--self-test')) {
     if (failures.length) {
       console.error(`Development documentation check failed:\n${failures.map((f) => `- ${f}`).join('\n')}`);
       process.exitCode = 1;
-    } else console.log(`Development documentation check passed: ${files.length} documents; generated inventories, local file links and dev/.agent reading routes are consistent.`);
+    } else console.log(`Development documentation check passed: ${files.length} documents; generated inventories, local file links and .agents reading routes are consistent.`);
   }
 }

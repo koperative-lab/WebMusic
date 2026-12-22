@@ -78,6 +78,51 @@ describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
     }
   });
 
+  it('counts twelve keys per octave from start and restores the inclusive range on reset', () => {
+    const element = document.createElement(tag);
+    document.body.append(element);
+    const range = () => {
+      const notes = all(element.shadowRoot!, 'keyboard-key').map(key => Number(key.dataset.midi));
+      return [notes[0], notes.at(-1), notes.length];
+    };
+    expect(range()).toEqual([48, 71, 24]);
+    element.setAttribute('end', '72');
+    expect(range()).toEqual([48, 72, 25]);
+    element.setAttribute('octaves', '2');
+    expect(range()).toEqual([48, 71, 24]);
+    element.setAttribute('octaves', '1');
+    expect(range()).toEqual([48, 59, 12]);
+    element.setAttribute('start', '53');
+    element.setAttribute('octaves', '3');
+    expect(range()).toEqual([53, 88, 36]);
+    for (const value of ['0', '2.5', '-1', '8', 'bad']) {
+      element.setAttribute('octaves', value);
+      expect(range()).toEqual([53, 72, 20]);
+    }
+    element.setAttribute('octaves', '7');
+    expect(range()).toEqual([53, 127, 75]);
+    element.setAttribute('keyboard', '');
+    expect(range()).toEqual([53, 69, 17]);
+    element.removeAttribute('keyboard');
+    element.removeAttribute('octaves');
+    expect(range()).toEqual([53, 72, 20]);
+  });
+
+  it('releases a held key once when changing the octave count', () => {
+    const element = document.createElement(tag) as NoteInputElement;
+    const onNote = vi.fn();
+    element.onNote = onNote;
+    document.body.append(element);
+    const root = element.shadowRoot!;
+    const note = root.querySelector('[part~="keyboard-key"][data-midi="71"]')!;
+    Object.assign(root, {elementFromPoint: () => note});
+    part(root, 'keyboard-board')!.dispatchEvent(pointer('pointerdown'));
+    element.setAttribute('octaves', '1');
+    expect(onNote.mock.calls).toEqual([[71, 100, true], [71, 100, false]]);
+    element.remove();
+    expect(onNote.mock.calls).toEqual([[71, 100, true], [71, 100, false]]);
+  });
+
   it('plays a key under the pointer through the keyboard object', () => {
     const element = document.createElement(tag);
     element.setAttribute('start', '60');

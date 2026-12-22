@@ -11,7 +11,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 
 /** Source directories whose controls must come from the UI Kit. */
-export const componentControlRoots = Object.freeze(['packages/score/src', 'packages/audio/src', 'bridges/score-audio/src']);
+export const componentControlRoots = Object.freeze(['packages/score/src', 'packages/audio/src', 'packages/bridge/src']);
 
 const FORM_TAGS = 'button|input|select|textarea';
 const WIDGET_ROLES = 'button|checkbox|combobox|listbox|menu|menuitem|menuitemcheckbox|menuitemradio|option|radio|radiogroup|slider|spinbutton|switch|tab|tablist|textbox';
@@ -52,13 +52,13 @@ export const componentSurfaceExemptions = Object.freeze([
  */
 export const appPageExemptions = Object.freeze([
   Object.freeze({
-    source: 'bridges/score-audio/src/app/mount.ts',
+    source: 'packages/bridge/src/app/mount.ts',
     rule: 'widget-role',
     detail: 'gives its own node the role "button"',
     reason: 'A box, text or image the app\'s author made pressable takes the role so a key reaches it and a reader names it; it is the author\'s node, not a control the page draws.',
   }),
   Object.freeze({
-    source: 'bridges/score-audio/src/app/document.ts',
+    source: 'packages/bridge/src/app/document.ts',
     rule: 'form-control',
     detail: 'creates a native <input>',
     reason: 'A hidden file input whose only use is to open the browser\'s own file picker for an app\'s document; nothing is shown on the page.',
@@ -79,7 +79,7 @@ export const controlsToBreakUp = Object.freeze([
     ['widget-role', 'gives its own node the role "listbox"'],
     ['widget-role', 'gives its own node the role "option"'],
   ].map(([rule, detail]) => Object.freeze({
-    source: 'bridges/score-audio/src/component/arrangement-view.ts', rule, detail,
+    source: 'packages/bridge/src/component/arrangement-view.ts', rule, detail,
     reason: '<arrangement-view> (DEC-145) draws its toolbar, its icons and its list of tracks itself; the kit\'s buttons, glyphs and list are to take their place.',
   })),
 ]);

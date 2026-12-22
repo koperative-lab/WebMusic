@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {authored} from '../../../test-support/style-contract';
+import {authored} from '../../../test/style-contract';
 import {harmonyPresenterStyle, mountFlowLane, type FlowBand, type FlowLaneState, type FlowReadout} from '../src/harmony';
 import {joinFrameLoop, type FrameClock, type FrameTick} from '../src/internal/frame';
 

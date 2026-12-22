@@ -1,10 +1,12 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleContext, type NoteEvent} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScoreDocumentSnapshot, type ScoreDocumentSource} from '../../src/core';
 import {ScorePlayer} from '../../src/play/headless/score-player';
 import {ScorePlayerModule} from '../../src/play/headless/score-module';
+import {Sound, SoundModule} from '../../src/play/headless';
 import type {HeadlessSynth} from '../../src/play/headless/audio-contracts';
+import {FakeAudioContext} from '../../../../test/web-audio';
 
 function score(notes: Array<{start: number; duration: number; midi?: number}> = [{start: 0, duration: 1}]) {
   const builder = new ScoreBuilder();
@@ -68,6 +70,41 @@ describe('Score consumes one Session scheduling authority', () => {
     const synth = f.ons.map(note => [`on ${note.midi}@${Math.round(note.time * 1000)}`, `off ${note.midi}@${Math.round((note.time + note.duration) * 1000)}`]).flat();
     expect(heard).toEqual(synth);
     expect(heard.slice(0, 2)).toEqual(['on 62@200', 'off 62@300']);
+  });
+
+  it('gives each note of the stream the audio clock\'s axis and the epoch it was scheduled in, so a seek tells old notes from new (DEC-192)', async () => {
+    const f = fixture({notes: [{start: 0.1, duration: 0.1, midi: 62}, {start: 0.6, duration: 0.2, midi: 64}], lookahead: 0.2});
+    const heard: NoteEvent[] = [];
+    f.module.scored.subscribe(event => heard.push(event));
+    await f.session.play();
+    f.at(0.1);
+    const first = f.session.scheduling.epoch;
+    expect(first).toBeGreaterThan(0);
+    expect(heard.map(event => [event.gate, event.pitch.midi, event.axis, event.epoch])).toEqual([
+      ['on', 62, 'audio-context-seconds', first], ['off', 62, 'audio-context-seconds', first]]);
+    await f.session.seek(0);
+    f.at(0.3);
+    const second = f.session.scheduling.epoch;
+    expect(second).toBeGreaterThan(first);
+    const again = heard.slice(2);
+    expect(again.map(event => event.pitch.midi)).toContain(62);
+    expect(again.every(event => event.epoch === second)).toBe(true);
+  });
+
+  it('plays a sound module from the stream, before and after a seek (DEC-192)', async () => {
+    const f = fixture({notes: [{start: 0.1, duration: 0.1, midi: 62}], lookahead: 0.2});
+    const audio = new FakeAudioContext(), environment = new ModuleAudioEnvironment({context: audio.native});
+    const sound = new SoundModule(Sound.wavetable({real: [0, 1], imag: [0, 0]}), {soundOwnership: 'owned', context: new ModuleContext({id: 'sound', audio: environment, session: f.session})});
+    cleanups.push(() => { sound.dispose(); environment.dispose(); });
+    const failures: unknown[] = [];
+    f.module.scored.subscribe(event => { try { sound.notes.accept(event); } catch (error) { failures.push(error); } });
+    await f.session.play();
+    f.at(0.1);
+    expect(audio.createOscillator).toHaveBeenCalledTimes(1);
+    await f.session.seek(0);
+    f.at(0.3);
+    expect(audio.createOscillator).toHaveBeenCalledTimes(2);
+    expect(failures).toEqual([]);
   });
 
   it('maps non-unit rate and offset into one shared reference origin and rejects participant writes', async () => {

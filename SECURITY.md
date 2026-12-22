@@ -2,11 +2,12 @@
 
 ## Supported versions
 
-WebMusic is preparing its first public release. There is no promised security
-maintenance window for a published version yet. Reports about the current
-`main` source and any publicly available WebMusic package are welcome; include
-the exact affected version or commit. Release availability must be checked in
-the registry and repository releases, not inferred from package manifests.
+WebMusic publishes its five packages under one shared `0.x` version. There is
+no promised security maintenance window for a published version yet. Reports
+about the current `main` source and any publicly available WebMusic package
+are welcome; include the exact affected version or commit. Release
+availability must be checked in the registry and repository releases, not
+inferred from package manifests.
 
 ## Report a vulnerability privately
 

@@ -121,9 +121,9 @@ export const audioBridgeContext = Object.freeze({
       if (kernel) {
         const module = kernelHeadlessSources[kernel[1]];
         if (!module) throw new Error(`Agent context has no reviewed source mapping: ${page.route}`);
-        return [record(`headless/kernel/${kernel[1]}`, 'headless', page, [`platform/kernel/src/${module}.ts`], {styles: false})];
+        return [record(`headless/kernel/${kernel[1]}`, 'headless', page, [`packages/kernel/src/${module}.ts`], {styles: false})];
       }
-      if (page.route === '/bridge/headless/score-audio-session/') return [record('headless/bridge/score-audio-session', 'headless', page, ['session', 'audio-participant'].map((name) => `bridges/score-audio/src/${name}.ts`), {styles: false})];
+      if (page.route === '/bridge/headless/score-audio-session/') return [record('headless/bridge/score-audio-session', 'headless', page, ['session', 'audio-participant'].map((name) => `packages/bridge/src/${name}.ts`), {styles: false})];
       const match = /^\/audio\/headless\/(play|analyze|view)\/([^/]+)\/$/.exec(page.route);
       if (!match) return [];
       const [, family, name] = match;

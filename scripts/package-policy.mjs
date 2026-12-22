@@ -6,11 +6,11 @@
  * it under every gate — no script keeps its own copy of this list.
  */
 export const packageDirectories = Object.freeze([
-  "platform/kernel",
+  "packages/kernel",
   "packages/ui",
   "packages/score",
   "packages/audio",
-  "bridges/score-audio",
+  "packages/bridge",
 ]);
 
 /**

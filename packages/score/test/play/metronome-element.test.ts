@@ -4,8 +4,8 @@ import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext,
 import {TempoMap, createMusicalTempo, type MusicalTempo} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
-import {hiddenDividers, readsItsOwnSetting} from '../../../../test-support/style-contract';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {hiddenDividers, readsItsOwnSetting} from '../../../../test/style-contract';
+import {FakeAudioContext} from '../../../../test/web-audio';
 import {defineScoreMetronomeElement, type ScoreMetronomeElement, type ScoreMetronomeBeatDetail} from '../../src/play/element';
 
 /** A tick source the test drives by hand. */

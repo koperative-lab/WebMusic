@@ -51,7 +51,7 @@ export class ScorePlayerModule implements ModuleHandle {
   readonly capabilities: ModuleCapabilities;
   /** Note input; events reach this player's exact voices. */
   readonly notes: NoteInputPort;
-  /** The score's notes, each as it is committed to sound, with its audio-clock time (DEC-143). */
+  /** The score's notes, each as it is committed to sound, with its audio-clock time (DEC-143) and the Session's scheduling epoch (DEC-192). */
   readonly scored: NoteOutputPort;
   private readonly stopScored: () => void;
   private scoredCount = 0;
@@ -111,7 +111,8 @@ export class ScorePlayerModule implements ModuleHandle {
       const occurrenceId = `${this.id}:${++this.scoredCount}`;
       // A note event's velocity is 0 to 1; a score's may be written as MIDI's 0 to 127.
       const velocity = Math.min(1, Math.max(0, note.velocity > 1 ? note.velocity / 127 : note.velocity));
-      const base = {occurrenceId, sourceId: this.id, pitch: {midi: note.midi}, velocity, axis: 'context', epoch: 0} as const;
+      const base = {occurrenceId, sourceId: this.id, pitch: {midi: note.midi}, velocity, axis: 'audio-context-seconds',
+        epoch: this.context.session?.scheduling.epoch ?? 0} as const;
       this.scored.emit({...base, gate: 'on', time: note.time});
       this.scored.emit({...base, gate: 'off', time: note.time + note.duration});
     });

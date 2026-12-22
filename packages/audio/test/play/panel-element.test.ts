@@ -2,7 +2,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext, ParamHandle, ParamSurface, type ModuleHandle} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
-import {FakeAudioContext} from '../../../../test-support/web-audio';
+import {FakeAudioContext} from '../../../../test/web-audio';
 import {defineAudioPanelElement, type AudioPanelElement} from '../../src/play/element';
 
 const handle = (id: string, label: string, min: number, max: number, value: number, unit = 'gain') =>

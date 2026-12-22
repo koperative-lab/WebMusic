@@ -10,7 +10,7 @@ import {
   mountDisplayFrame,
   parseDisplayColor,
 } from '../src/stage';
-import {readTokenChain} from '../../../test-support/style-contract';
+import {readTokenChain} from '../../../test/style-contract';
 
 afterEach(() => document.body.replaceChildren());
 

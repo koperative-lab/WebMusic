@@ -2,11 +2,11 @@
   "name": "webmusic-workspace",
   "private": true,
   "workspaces": [
-    "platform/kernel",
+    "packages/kernel",
     "packages/ui",
     "packages/score",
     "packages/audio",
-    "bridges/score-audio",
+    "packages/bridge",
     "doc"
   ],
   "scripts": {
@@ -16,7 +16,7 @@
     "build:kernel": "npm run build -w @webmusic/kernel",
     "dev": "node scripts/docs-dev.mjs --build",
     "lint": "eslint .",
-    "check:format": "node scripts/check-format.mjs",
+    "check:format": "node --test scripts/machine-paths.test.mjs && node scripts/check-format.mjs",
     "check:lockfile": "node scripts/check-lockfile.mjs",
     "check:licenses": "node scripts/license-gate.mjs",
     "check:architecture": "node --test scripts/release-surface.test.mjs scripts/architecture-identifiers.test.mjs scripts/element-composition-policy.test.mjs scripts/component-frame-policy.test.mjs scripts/package-forms-policy.test.mjs scripts/component-controls-policy.test.mjs && node scripts/check-architecture.mjs",
@@ -30,7 +30,7 @@
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "test": "npm run test --workspaces --if-present",
     "check:source": "npm run check:format && npm run check:lockfile && npm run check:dev-server && npm run lint && npm run check:architecture && npm run check:docs && npm run check:dev-docs && npm run check:site-notices && npm run build:packages && npm run check:demo-music && npm run check:doc-snippets && npm run typecheck && npm run typecheck:tests && npm test",
-    "check:packages": "node --test scripts/package-artifacts.test.mjs && node scripts/check-package-exports.mjs && node scripts/package-artifacts.mjs --all && node --test scripts/bundle-notices.test.mjs && node scripts/bundle-notices.mjs --check && node scripts/bundle-notices.mjs --package-dir packages/audio --check && node scripts/bundle-notices.mjs --package-dir bridges/score-audio --check",
+    "check:packages": "node --test scripts/package-artifacts.test.mjs && node scripts/check-package-exports.mjs && node scripts/package-artifacts.mjs --all && node --test scripts/bundle-notices.test.mjs && node scripts/bundle-notices.mjs --check && node scripts/bundle-notices.mjs --package-dir packages/audio --check && node scripts/bundle-notices.mjs --package-dir packages/bridge --check",
     "check:external-install": "node scripts/check-external-install.mjs",
     "check:release-manifests": "node --test scripts/release-version.test.mjs scripts/release-manifests.test.mjs && node scripts/release-manifests.mjs",
     "check": "node scripts/with-build-lock.mjs npm run check:gate",

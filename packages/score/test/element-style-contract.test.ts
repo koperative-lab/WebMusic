@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {defineAllScoreViewElements} from '../src/view/element';
 import {defineAllScorePlayElements} from '../src/play/element';
 import {defineAllScoreAnalyzeElements} from '../src/analyze/element';
-import {elementContractChecks, type ElementContractSuite} from '../../../test-support/element-contract';
+import {elementContractChecks, type ElementContractSuite} from '../../../test/element-contract';
 
 // A path string, not a URL: under jsdom the global URL is not the one `node:url` reads.
 const ROOT = `${path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')}/`;

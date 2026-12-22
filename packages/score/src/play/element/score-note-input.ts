@@ -85,7 +85,7 @@ export class NoteInputElement extends HTMLElementBase {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = SCORE_PLAY_STYLE_CONTRACTS['score-note-input'];
   static get observedAttributes(): string[] {
-    return ['layout', 'start', 'end', 'velocity', 'row-interval', 'keyboard', 'map', 'target', 'routing'];
+    return ['layout', 'start', 'end', 'octaves', 'velocity', 'row-interval', 'keyboard', 'map', 'target', 'routing'];
   }
 
   /** Optional callback fired on every press/release. */
@@ -236,6 +236,11 @@ export class NoteInputElement extends HTMLElementBase {
     return numAttr(this, 'start', this.layout === 'piano' ? 48 : 60);
   }
   private get endMidi(): number {
+    // The keyboard includes both endpoints. Keep the authored end for a return to a custom span.
+    const octaves = numAttr(this, 'octaves', 0);
+    if (this.layout === 'piano' && Number.isInteger(octaves) && octaves >= 1 && octaves <= 7) {
+      return Math.min(127, Math.max(0, this.startMidi) + 12 * octaves - 1);
+    }
     return numAttr(this, 'end', this.layout === 'piano' ? 71 : 72);
   }
   private get velocity(): number {
@@ -304,14 +309,15 @@ export class NoteInputElement extends HTMLElementBase {
   private noteSurfaceState(): NoteInputSurfaceState {
     const layout = this.layout;
     const keyboard = this.qwertyEnabled;
+    const start = this.startMidi, end = this.endMidi;
     return {
       layout,
       keyboard,
       mapOnly: this.gridUsesMapOnly(),
       octaveLabel: `${noteName(this.baseC)} – ${noteName(this.baseC + QWERTY_SPAN)}`,
       // Typing plays the octave and a half from A; without it the range is the attributes'.
-      low: keyboard ? this.baseC : Math.min(this.startMidi, this.endMidi),
-      high: keyboard ? this.baseC + QWERTY_SPAN : Math.max(this.startMidi, this.endMidi),
+      low: keyboard ? this.baseC : Math.min(start, end),
+      high: keyboard ? this.baseC + QWERTY_SPAN : Math.max(start, end),
       keyLabels: keyboard && layout === 'piano' ? qwertyLabelMap(this.baseC) : undefined,
       pads: layout === 'grid' ? this.gridCells() : undefined,
       chords: layout === 'chords'
