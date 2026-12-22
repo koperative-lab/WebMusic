@@ -209,6 +209,14 @@ can project the widening intervals through one missing attack. It uses
 the same interval for the displayed tempo and the next beat, holds the
 second interval for the last prediction and stops after three predictions.
 Predictions alone never add markers to the grid.
+
+A full triplet in the filtered attacks can support a slower beat when
+the tracker has been counting two beats in that interval. At a change
+from triplets to pairs it also checks the original attacks for two low
+accents two beats apart. Half beats between or just before them can confirm
+the change even if one subdivision is missing. A strong intervening
+attack away from the half beats contradicts that reading.
+
 If a softer first beat obscures a slowdown, the tracker can use four
 consistent intervals from the new phrase to recover. It stops predicting
 at the usual loss horizon while waiting for those attacks.

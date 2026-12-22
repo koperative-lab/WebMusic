@@ -94,6 +94,46 @@ export function tripletChange(notes: Pulse[], previous: number): PulsePattern | 
   }
 }
 
+// A line can change from triplets to pairs without changing its beat.
+// Compare two low accents two beats apart with an earlier triplet.
+// Three consecutive half-beat gaps must support the same timing. A
+// strong attack between those slots contradicts the slower reading.
+export function pairedReturn(notes: Pulse[], previous: number): PulsePattern | undefined {
+  if (!previous || notes.length < 9) return;
+  const last = notes[notes.length - 1];
+  if (last.broadband || last.bass < .12) return;
+  for (let i = notes.length - 2; i >= 0; i--) {
+    const first = notes[i], period = (last.time - first.time) / 2;
+    // Accommodate an earlier clock counting each triplet note, or
+    // grouping pairs one and a half beats apart.
+    if (period > 3.36 * previous) break;
+    if (first.broadband || first.bass < .08 || period < .6 * previous ||
+        Math.abs(period / previous - 1) < .18) continue;
+
+    const distance = (p: Pulse) => (last.time - p.time) / period;
+    const recent = notes.filter(p => distance(p) < 5.1);
+    const peak = Math.max(...recent.map(level));
+    if (Math.min(level(first), level(last)) < .5 * peak) continue;
+    const strong = recent.filter(p => level(p) >= .3 * peak);
+    if (strong.some(p => {
+      const halves = 2 * distance(p);
+      return halves < 4 && Math.abs(halves - Math.round(halves)) > .12;
+    })) continue;
+
+    const at = (beats: number) => strong.find(p => !p.broadband && Math.abs(distance(p) - beats) < .055);
+    const upper = (beats: number) => (at(beats)?.bass ?? Infinity) < .6 * Math.min(first.bass, last.bass);
+    const middle = at(1);
+    if (!middle || !upper(1.5) || !(upper(.5) || upper(2.5))) continue;
+    // The triplet can end at the first accent or up to two beats earlier.
+    for (let j = 3; j <= 5; j++) {
+      const start = at(j), end = j === 3 ? first : at(j - 1);
+      if (!start || !end || !upper(j - 1 / 3) || !upper(j - 2 / 3)) continue;
+      const line = j === 3 ? [start] : [start, end];
+      return {period, line: [...line, first, middle, last]};
+    }
+  }
+}
+
 // A slowing line of triplets can end with one attack per beat. Require
 // three complete groups and a longer gap. A later attack can confirm
 // one missing beat. Its two neighbours set the measured interval. Only

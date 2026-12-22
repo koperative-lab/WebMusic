@@ -3,7 +3,7 @@ import {
   alternatingAccents, barPhase, dominantPeriod, emphasis, finerOpening, isBackbeat, observedPattern, openingPeriod,
   PERIOD_TOLERANCE, steadyPeriod, trackSection, type TrackedBeat,
 } from './beat-tracking';
-import {denseBassPattern, pairedOpening, slowingTriplets, tripletChange, type PulsePattern} from './pulse-pattern';
+import {denseBassPattern, pairedOpening, pairedReturn, slowingTriplets, tripletChange, type PulsePattern} from './pulse-pattern';
 import type {Pulse} from './tempo-onsets';
 
 const SOFT_RATIO = .32;
@@ -542,7 +542,7 @@ export class StreamingBeats {
       const line = denseBassPattern(this.unfiltered, 60 / this.maxBpm, 60 / this.minBpm);
       if (line) return line;
     }
-    const change = tripletChange(this.unfiltered, this.period);
+    const change = tripletChange(this.unfiltered, this.period) ?? pairedReturn(this.unfiltered, this.period);
     if (change && this.constrain(change.period) === change.period) return {...change, regroup: true};
     const slowing = slowingTriplets(this.unfiltered, this.period);
     if (slowing && this.constrain(slowing.period) === slowing.period) return {...slowing, regroup: true};
@@ -574,6 +574,22 @@ export class StreamingBeats {
       this.append({time: last.time + this.period, accent: 0});
       this.quality *= .65;
     }
+  }
+
+  // The filter can discard most of the weaker subdivisions in a dense
+  // passage. Look for three consecutive, even intervals spanning a full
+  // candidate beat among the attacks that survived.
+  private spansTriplet(period: number) {
+    const notes = this.pulses;
+    const end = notes.length - 1;
+    for (let i = end; i >= 3 && notes[end].time - notes[i].time < 4 * period; i--) {
+      const span = notes[i].time - notes[i - 3].time;
+      if (Math.abs(span / period - 1) > .1) continue;
+      const third = span / 3;
+      if ([i, i - 1, i - 2].every(j => !notes[j].broadband &&
+          Math.abs((notes[j].time - notes[j - 1].time) / third - 1) < .14)) return true;
+    }
+    return false;
   }
 
   accept(pulse: Pulse) {
@@ -615,9 +631,10 @@ export class StreamingBeats {
       // The stronger line can already be tracking the pulse while
       // clusters of weaker neighbours favour a bar-level repetition.
       // Repeated agreement across five windows can outweigh that
-      // ambiguity when even the filtered attacks fill both subdivisions.
+      // ambiguity if the filtered attacks fill both subdivisions or
+      // include a complete triplet on the proposed beat.
       const persistent = pairs && crowded && clustered && this.votes >= 5 &&
-        this.pulses.length >= 1.75 * this.beats.length;
+        (this.pulses.length >= 1.75 * this.beats.length || this.spansTriplet(period));
       if (!persistent && clustered && Math.abs(ratio / 2 - 1) < .17 && Math.abs(spacing / this.period - 1) < .16) return;
       if (pulse.time - this.beats[this.beats.length - 1].time < 1.45 * this.period) {
         if (ratio > .82 && ratio < 1.2 && this.quality > .25) return;

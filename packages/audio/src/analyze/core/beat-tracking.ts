@@ -816,8 +816,15 @@ export function trackBeats(
     const multiple = candidate.period / pulse.period;
     if (multiple > 1.85 && Math.abs(multiple - Math.round(multiple)) < .12) {
       const finer = trackSection(part, pulse, minBpm, maxBpm);
-      if (finer && finer.confidence > .3 &&
-          finer.path.filter(p => p.accent > 0).length > .7 * part.length) section = finer;
+      if (finer && finer.confidence > .3) {
+        const hits = finer.path.filter(p => p.accent > 0).length;
+        // Numerous quiet subdivisions can depress the fraction of hits
+        // on either path. Compare well-established paths over the same
+        // duration, preserving explicitly articulated beat lines.
+        const resolved = !candidate.anchors && section.path.length >= 8 && finer.duration >= .95 * section.duration &&
+          finer.confidence > 1.25 * section.confidence && hits >= 1.5 * section.path.length;
+        if (hits > .7 * part.length || resolved) section = finer;
+      }
     }
     // If the bass drops out just before the end, an upper part can
     // still span a final beat. Only add playback markers bracketed by

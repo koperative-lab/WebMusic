@@ -79,7 +79,9 @@ describe('the recorded pulse at different playback rates', () => {
     [.41, 23, 124], [.45, 31, 120], [.45, 41, 120], [.45, 112, 116], [.45, 162, 122],
     [.48, 36, 117], [.5, 25, 123], [.5, 36, 117], [.5, 53, 128], [.5, 152, 120], [.5, 168, 122],
     [.5, 7, 117], [.5, 23, 124], [.5, 104, 115], [.5, 113, 117], [.5, 179, 120],
-    [.55, 169, 121], [.6, 169, 121], [.68, 168, 121], [.68, 169, 121], [.7, 181, 120],
+    [.55, 169, 121], [.6, 169, 121],
+    [.625, 24, 124], [.661, 24, 124], [.666667, 24, 124],
+    [.68, 168, 121], [.68, 169, 121], [.7, 181, 120],
     [1, 157, 122], [1.125, 117, 120], [1.25, 50, 124], [1.25, 107, 112],
     [1.375, 22, 124], [1.375, 73, 113], [1.414, 22, 124], [1.5, 22, 124], [1.8, 79, 117],
     [2, 23, 124], [2, 104, 115], [2, 113, 117], [2, 179, 120], [2, 181, 120],
@@ -117,6 +119,54 @@ describe('the recorded pulse at different playback rates', () => {
     // same limit on sustained wrong levels through all three.
     const minimum = start === 104 || start === 113 ? .3 : start === 50 ? .65 : start === 61 ? .5 : .75;
     expect(close / frames).toBeGreaterThan(minimum);
+  });
+
+  it.each([.48, .5, .52])('drops the doubled opening before the slowdown at %f speed', speed => {
+    const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    tracker.reset(103 / scale);
+    const audio = excerpt(103);
+    let close = 0, longest = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const frame = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if (frame.seconds * scale < 107) continue;
+      expect(frame.status).toBe('tracking');
+      const ratio = frame.bpm / (112 * scale);
+      expect(ratio).toBeGreaterThan(.64);
+      expect(ratio).toBeLessThan(1.65);
+      close = Math.abs(ratio - 1) < .15 ? close + 4096 / sampleRate : 0;
+      longest = Math.max(longest, close);
+    }
+    expect(longest).toBeGreaterThan(4);
+  });
+
+  it('returns from triplets to pairs after a break in the lower voice', () => {
+    const rate = Math.round(sampleRate * .661), scale = rate / sampleRate;
+    const tracker = createTempoTracker({sampleRate: rate});
+    const audio = excerpt(72);
+    tracker.reset(72 / scale);
+    let near = 0, frames = 0;
+    for (let i = 0; i < audio[0].length; i += 4096) {
+      const frame = tracker.push(audio.map(c => c.subarray(i, i + 4096)));
+      if (frame.seconds * scale < 78) continue;
+      frames++;
+      const ratio = frame.bpm / (112 * scale);
+      expect(ratio).toBeLessThan(1.65);
+      if (Math.abs(ratio - 1) < .15) near++;
+    }
+    expect(near / frames).toBeGreaterThan(.85);
+  });
+
+  it.each([
+    [1.375, 59, 129], [1.375, 60, 128], [1.414, 60, 128],
+    [1.414, 61, 127], [1.42, 61, 127], [1.5, 60, 128],
+  ])('keeps the faster supported grid at %f speed from %i seconds', async (speed, start, reference) => {
+    const rate = Math.round(sampleRate * speed);
+    const {bpm, grid, confidence} = await detectTempo(excerpt(start), rate);
+    expect(confidence).toBeGreaterThan(0);
+    expect(Math.abs(bpm / (rate / sampleRate * reference) - 1)).toBeLessThan(.07);
+    expect(grid.beats.length).toBeGreaterThan(25);
+    expect(grid.beats.length).toBeLessThan(42);
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {denseBassPattern} from '../../src/analyze/core/pulse-pattern';
+import {denseBassPattern, pairedReturn} from '../../src/analyze/core/pulse-pattern';
 import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
@@ -22,6 +22,53 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it('requires the lower accents and rejects a competing note between half beats', () => {
+    const notes = [
+      {time: 0, bass: .1, strength: 1}, {time: .2, bass: 0, strength: .6},
+      {time: .4, bass: 0, strength: .7}, {time: .6, bass: .05, strength: .8},
+      {time: .9, bass: 0, strength: .85}, {time: 1.2, bass: .12, strength: 1},
+      {time: 1.5, bass: 0, strength: .7}, {time: 1.8, bass: .02, strength: .65},
+      {time: 2.4, bass: .3, strength: .8},
+    ];
+    const line = pairedReturn(notes, .2);
+    expect(line?.line.map(p => p.time)).toEqual([0, .6, 1.2, 1.8, 2.4]);
+    expect(pairedReturn(notes.map(p => ({...p, bass: .01})), .2)).toBeUndefined();
+    expect(pairedReturn(notes.map(p => p.time === 1.2 ? {...p, strength: .3} : p), .2)).toBeUndefined();
+    const overlap = [...notes.slice(0, -1), {time: 1.95, bass: .02, strength: .75}, notes.at(-1)!];
+    expect(pairedReturn(overlap, .2)).toBeUndefined();
+  });
+
+  it.each([24, 49, 83, 127, 152, 220, 320])('finds the shared beat under triplets and pairs at %i BPM', bpm => {
+    const period = 60 / bpm;
+    for (const mode of ['direct', 'delayed', 'missing', 'steady']) {
+      const tracker = new StreamingBeats(0, Infinity, 48);
+      const hit = (beat: number, bass: number, strength: number) =>
+        tracker.accept({time: beat * period, bass, strength});
+      for (let i = 0; i < 18; i++) hit(i / 3, .5, 1);
+      expect(tracker.read(5.7 * period).bpm).toBeCloseTo(3 * bpm, 4);
+      for (let i = 0; i <= 3; i++) hit(6 + i / 3, i % 3 ? .01 : .12, i % 3 ? .75 : 1);
+      if (mode === 'steady') {
+        for (let i = 1; i <= 9; i++) hit(7 + i / 3, i === 9 ? .3 : .12, 1);
+        expect(tracker.read(10.03 * period).bpm).toBeCloseTo(3 * bpm, 4);
+        continue;
+      }
+      const start = mode === 'direct' ? 7 : 8;
+      if (start === 8) {
+        hit(7.5, .01, .84);
+        hit(8, .12, 1.1);
+      }
+      hit(start + .5, .01, .74);
+      hit(start + 1, .03, .72);
+      if (mode !== 'missing') hit(start + 1.5, .01, .76);
+      hit(start + 2, .28, .8);
+      const state = tracker.read((start + 2.03) * period);
+      expect(state.bpm).toBeCloseTo(bpm, 4);
+      expect(state.nextBeat).toBeCloseTo((start + 3) * period, 5);
+      const tail = state.grid!.beats.slice(-3);
+      tail.forEach((time, i) => expect(time).toBeCloseTo((start + i) * period, 5));
+    }
+  });
+
   it.each([32, 52, 90, 120, 220, 310])('follows slowing triplets through a missed attack at %i BPM', bpm => {
     const tracker = new StreamingBeats(0, Infinity, 48);
     const period = 60 / bpm;

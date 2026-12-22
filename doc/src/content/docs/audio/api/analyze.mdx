@@ -667,6 +667,10 @@ preferred BPM.
 For short excerpts the detector also compares local attack levels. This
 helps a quieter line survive a loud entrance. It checks whether alternative
 beat spacings explain more of the excerpt with fewer inferred beats.
+When quiet subdivisions obscure the pulse, it also compares paths
+covering much the same time. A faster path can replace a slower one if
+it has substantially more observed beats and higher confidence. This
+extra comparison preserves a slower path with explicit accent anchors.
 To distinguish two notes from a group of three, it compares both inner
 positions of the triplet with the spacing of the stronger attacks.
 Repeated long, short, short, long gaps can reveal two beats when very fast
