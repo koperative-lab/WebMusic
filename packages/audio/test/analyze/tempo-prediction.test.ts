@@ -24,6 +24,41 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it.each([35, 60, 90, 145, 185, 250])('leaves the subdivisions when pairs change to triplets at %i BPM', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    const period = 60 / bpm;
+    // Delay the first subdivision in both groupings. The beat itself
+    // stays in phase when the number of attacks per beat changes.
+    let time = 0;
+    for (let i = 0; i < 8; i++) {
+      const count = i < 5 ? 2 : 3;
+      for (let j = 0; j < count; j++) {
+        time = (i + 1 + j / count + (j === 1 ? .04 : 0)) * period;
+        tracker.accept({time, strength: j ? .8 : 1, bass: .03});
+      }
+    }
+    const state = tracker.read(time);
+    expect(state.bpm).toBeCloseTo(bpm);
+    expect(state.nextBeat).toBeGreaterThan(time);
+  });
+
+  it.each([140, 180, 240])('keeps a quiet beat between alternating delayed attacks at %i BPM', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    const period = 60 / bpm;
+    let time = 0;
+    for (let i = 0; i < 9; i++) {
+      const beat = (1 + i + (i % 2 ? .12 : 0)) * period;
+      tracker.accept({time: beat, strength: i === 6 ? .08 : 1, bass: i % 2 ? .03 : .2});
+      for (let j = 1; j <= 3; j++) {
+        time = beat + j * period / 4;
+        tracker.accept({time, strength: .04, bass: .02});
+      }
+    }
+    const result = tracker.read(time + .001);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.05);
+    expect(result.nextBeat).toBeGreaterThan(result.seconds);
+  });
+
   it.each([60, 100, 150])('follows four triplets through a sparse ending at %i BPM', bpm => {
     const period = 60 / bpm;
     // Alternating strengths support pairs until the final accented notes.

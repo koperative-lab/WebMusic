@@ -1,5 +1,7 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {detectTempo} from '../../src/analyze/api';
+import {trackBeats} from '../../src/analyze/core/beat-tracking';
+import * as onset from '../../src/analyze/core/tempo-onsets';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {alternatingPulse, arpeggio, crossRhythm, pulsePassage, secondaryAccents} from './beat-fixture';
 import {clickTrain, silence} from './signals';
@@ -265,6 +267,23 @@ describe('streaming pulse hierarchy', () => {
 });
 
 describe('tempo from the attacks without search limits', () => {
+  it.each([35, 80, 135])('recovers %i BPM when every fifth main attack is absent', bpm => {
+    const period = 60 / bpm;
+    const notes = [];
+    for (let beat = 0; beat < 16; beat++) {
+      if ((beat + 1) % 5) notes.push({time: beat * period, strength: 1, bass: .05});
+      notes.push({time: (beat + .5) * period, strength: .4, bass: .03});
+    }
+    onset.normalizePulseLevels(notes);
+    const detected = vi.spyOn(onset, 'tempoOnsets').mockReturnValueOnce(notes);
+    try {
+      const result = trackBeats([new Float32Array(1)], 16000, 0, Infinity);
+      expect(result?.bpm).toBeCloseTo(bpm);
+    } finally {
+      detected.mockRestore();
+    }
+  });
+
   it.each([
     [49, 'pairs'], [99, 'secondary'], [151, 'accent'], [198, 'missing'],
     [244, 'anticipation'], [310, 'swing'],

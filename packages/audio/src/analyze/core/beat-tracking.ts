@@ -991,8 +991,19 @@ function stablePeriod(pulses: Pulse[], pulse: PulseEstimate) {
       const alternative = fit(period);
       const clarity = matches.length / periods.length;
       if (!alternative || alternative.confidence * clarity < MIN_PATH_CONFIDENCE ||
-          support(alternative) <= support(primary) || strength(alternative) <= strength(primary) ||
-          sectionEnds(pulses, period, 0, Infinity).length > 1) continue;
+          support(alternative) <= support(primary) || sectionEnds(pulses, period, 0, Infinity).length > 1) continue;
+      // A bar can put a strong accent on every slot. A finer grid must
+      // explain the intervening notes with played beats across the phrase.
+      if (strength(alternative) <= strength(primary)) {
+        if (ratio < 2 || alternative.confidence < 1.2 * primary.confidence ||
+            alternative.duration < .95 * primary.duration ||
+            alternative.path.filter(b => b.accent).length < .8 * ratio * primary.path.length) continue;
+        if (ratio === 3) {
+          const pairs = fit(2 * period);
+          if (pairs && pairs.duration >= .9 * alternative.duration &&
+              alternative.confidence < 1.2 * pairs.confidence) continue;
+        }
+      }
       const beats = alternative.path;
       if (!barPhase(beats, 2) && !alternatingPath(beats, false)) return {period, clarity};
     }
@@ -1027,6 +1038,23 @@ function stablePeriod(pulses: Pulse[], pulse: PulseEstimate) {
   return {period, clarity};
 }
 
+// A repeated pair can make a longer interval look like the beat. Only
+// split it if independent accents mark the finer grid, the path still
+// spans the phrase and the stronger notes don't alternate in pairs.
+function checkPairedLag(pulses: Pulse[], pulse: PulseEstimate): PulseEstimate {
+  if (pulse.anchors || pulses.length < 24 || pulses.length >= 512) return pulse;
+  const accent = accentPeriod(pulses, pulses.map(emphasis));
+  if (!accent || Math.abs(2 * accent.period / pulse.period - 1) >= .1 ||
+      accent.strong.length * accent.period < accent.span) return pulse;
+  const alternative = {period: accent.period, clarity: pulse.clarity};
+  const primary = trackSection(pulses, pulse, 0, Infinity);
+  const finer = trackSection(pulses, alternative, 0, Infinity);
+  if (primary && finer && finer.duration >= .9 * primary.duration &&
+      finer.confidence >= .9 * primary.confidence && !alternatingPath(finer.path, !!barPhase(finer.path, 2)) &&
+      sectionEnds(pulses, accent.period, 0, Infinity).length === 1) return alternative;
+  return pulse;
+}
+
 export function trackBeats(
   channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
 ): TempoResult | undefined {
@@ -1042,7 +1070,7 @@ export function trackBeats(
     // A too-fast grid can create false rests. stablePeriod checks that
     // its replacement explains the whole recording without any split.
     if (stable.period !== pulse.period) ends = [pulses.length];
-    pulse = stable;
+    pulse = ends.length === 1 ? checkPairedLag(pulses, stable) : stable;
   }
   const sections = [];
   let duration = 0, intervals = 0, evidence = 0;
