@@ -372,6 +372,21 @@ describe('causal pulse prediction', () => {
     },
   );
 
+  it.each([192, 240, 320, 441])('tracks sparse backbeats at %i BPM until a sustained slowdown', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const beat = 60 / bpm;
+    for (let i = 0; i < 22; i++) {
+      if (i === 7 || i === 13) continue;
+      tracker.accept({time: i * beat, bass: .05, strength: 1, broadband: i % 2 === 0});
+      if (i < 6) continue;
+      const state = tracker.read((i + .6) * beat);
+      expect(state.bpm).toBeCloseTo(bpm, 3);
+      expect(state.nextBeat).toBeCloseTo((i + 1) * beat, 3);
+    }
+    for (let i = 23; i <= 43; i += 2) tracker.accept({time: i * beat, bass: .05, strength: 1});
+    expect(tracker.read(43.4 * beat).bpm).toBeCloseTo(bpm / 2, 3);
+  });
+
   it.each([200, 240, 300])('keeps the %i BPM pulse through a missing attack in a subdivided line', bpm => {
     const tracker = new StreamingBeats(0, Infinity, 32);
     const beat = 60 / bpm;
@@ -385,6 +400,22 @@ describe('causal pulse prediction', () => {
         expect(state.nextBeat).toBeCloseTo((i + 1) * beat, 3);
       }
     }
+  });
+
+  it.each([96, 144, 192, 216, 240, 320])('distinguishes isolated omissions at %i BPM from a lasting slowdown', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 32);
+    const step = 60 / bpm;
+    const play = (beat: number) => {
+      tracker.accept({time: beat * step, strength: 1, bass: .05});
+      return tracker.read((beat + .4) * step);
+    };
+    for (let i = 0; i < 22; i++) {
+      if (i === 3 || i === 7) continue;
+      const state = play(i);
+      if (i >= 6) expect(state.bpm).toBeCloseTo(bpm, 0);
+    }
+    for (let i = 23; i < 43; i += 2) play(i);
+    expect(play(43).bpm).toBeCloseTo(bpm / 2, 0);
   });
 
   it('keeps a recovered pulse through a missing attack and follows sustained half time', () => {

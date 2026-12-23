@@ -274,6 +274,22 @@ export class StreamingBeats {
     if (strong.every((p, i) => !i || Math.abs((p.time - strong[i - 1].time) / mean - 1) < .08)) return strong;
   }
 
+  // One missed attack can leave the slower grid intact. Keep the
+  // existing pulse if real, evenly spaced pairs on both sides of the
+  // hole confirm the intervening beats at comparable strength.
+  private spansOmission(path: TrackedBeat[], attacks: Pulse[], period: number) {
+    for (let i = path.length - 3; i >= 2; i--) {
+      if (path[i].accent) continue;
+      const run = path.slice(i - 2, i + 3);
+      const first = attacks.findIndex(p => p.time === run[0].time);
+      if (first <= 0 || attacks[first + 3]?.time !== run[4].time) continue;
+      const levels = [run[0], run[1], run[3], run[4]].map(p => p.accent);
+      if (Math.min(...levels) < .5 * Math.max(...levels)) continue;
+      if (run.every((p, j) => !j || Math.abs((p.time - run[j - 1].time) / period - 1) < .15)) return true;
+    }
+    return false;
+  }
+
   // A single missed attack can make a repeating pair win the lag
   // search. Compare both paths on the same attacks, excluding pickups
   // outside the fitted grid. Extra subdivisions or repeated backbeats
@@ -281,11 +297,13 @@ export class StreamingBeats {
   // belongs only to the slower line.
   private keepsSubdivisionGrid(line: Pulse[], section: NonNullable<ReturnType<typeof trackSection>>, clarity: number) {
     const current = trackSection(line, {period: this.period, clarity}, this.minBpm, this.maxBpm);
-    if (!current || current.duration < .9 * section.duration || current.confidence < Math.max(.5, 1.15 * section.confidence)) return false;
+    if (!current || current.duration < .9 * section.duration || current.confidence < section.confidence) return false;
     const path = current.path;
     if (path.filter(b => b.accent).length < .7 * path.length) return false;
     const attacks = line.filter(p => p.time >= path[0].time && p.time <= path[path.length - 1].time);
     if (attacks.some(p => p.bass >= .55) && !hasBassRun(path, attacks, this.period, path[0].time)) return false;
+    if (this.spansOmission(path, attacks, this.period)) return true;
+    if (current.confidence < Math.max(.5, 1.15 * section.confidence)) return false;
     if (attacks.filter((p, i) => i && isBackbeat(attacks[i - 1], p)).length >= 3) return true;
     if (attacks.length <= path.length) return false;
     let divided = 0;
@@ -331,7 +349,15 @@ export class StreamingBeats {
     if (!section) return false;
     if (!previous && !this.lockedOnce && !candidate.anchors && section.confidence >= .25 &&
         section.path.length < 6 && !this.minBpm && this.maxBpm === Infinity) {
-      const finer = finerOpening(this.unfiltered, candidate.period);
+      // Before the first lock there is no prior clock. Require the
+      // shorter path to explain every attack with just one empty slot.
+      const half = candidate.period / 2;
+      const sparse = normalized.length >= 6 && !accents && !normalized.some(p => p.broadband || p.bass >= .55) &&
+        Math.abs(section.duration / half - normalized.length) < .25 &&
+        trackSection(normalized, {period: half, clarity: candidate.clarity}, 0, Infinity);
+      const finer = sparse && sparse.confidence > section.confidence && sparse.path.length === normalized.length + 1 &&
+          sparse.path.filter(p => p.accent).length === normalized.length && this.spansOmission(sparse.path, normalized, half)
+        ? {period: half, section: sparse} : finerOpening(this.unfiltered, candidate.period);
       if (finer) {
         candidate.period = finer.period;
         section = finer.section;
