@@ -317,6 +317,25 @@ describe('causal pulse prediction', () => {
     },
   );
 
+  it.each([[22, 2], [41, 3], [70, .75], [99, .75]])(
+    'keeps the returning bass through a noisy pickup at %i BPM and a %s period ratio',
+    (bpm, ratio) => {
+      const tracker = new StreamingBeats(0, Infinity, 32);
+      const step = 60 / bpm, period = step * ratio;
+      for (let i = 0; i < 16; i++) tracker.accept({time: i * step, strength: 1, bass: .6});
+      for (let i = 0; i < 4; i++) tracker.accept({time: (20 + .038 * i) * step, strength: .04, bass: .5});
+      for (let i = 0; i < 24; i++) {
+        const time = 25 * step + (i + .047 * Math.sin(i * 9.33)) * period;
+        for (const lead of [.092, .046]) tracker.accept({time: time - lead * period, strength: .045, bass: .1});
+        tracker.accept({time, strength: 1, bass: .8});
+        if (i < 9) continue;
+        const state = tracker.read(time + .04 * period);
+        expect(Math.abs(state.bpm * period / 60 - 1)).toBeLessThan(.2);
+        expect(state.nextBeat).toBeGreaterThan(state.seconds);
+      }
+    },
+  );
+
   it('uses the two pairs around a missed beat when returning from a break', () => {
     const tracker = new StreamingBeats(0, Infinity, 32);
     const hit = (time: number) => tracker.accept({time, bass: .7, strength: time % 4 ? 1 : 3});

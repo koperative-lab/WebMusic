@@ -799,6 +799,10 @@ export class StreamingBeats {
     const estimate = accentPeriod(line, line.map(emphasis));
     if (!estimate || estimate.margin < .1) return;
     const {period, span, mass, strong} = estimate;
+    // Quiet peaks around a bass attack can outnumber the notes and
+    // dilute the bass fraction above. If the strong line is all bass,
+    // leave its spacing to the existing bass and re-entry trackers.
+    if (strong.every(p => p.bass > .55)) return;
     const count = strong.length;
     this.accentLag = period;
     if (!previous || Math.abs(period / previous - 1) >= .08) return;
@@ -842,7 +846,10 @@ export class StreamingBeats {
       const margin = slower ? 1.3 : 1.1;
       if (current && current.confidence > section.confidence * margin && current.duration >= .9 * section.duration) return;
     }
-    this.groupUntil = this.votes = this.openingLag = 0;
+    // When correcting a running clock, keep votes for the new pulse
+    // so the next onset cannot undo it. A first lock needs fresh votes.
+    this.groupUntil = 0;
+    if (!this.period || Math.abs(this.openingLag / measured - 1) >= .09) this.votes = this.openingLag = 0;
     this.reviseOpening(section.path.slice(-12), measured, section.confidence);
   }
 

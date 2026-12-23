@@ -818,6 +818,29 @@ export function trackSection(pulses: Pulse[], pulse: PulseEstimate, minBpm: numb
   if (confidence >= MIN_PATH_CONFIDENCE) return {path, duration, intervals, confidence};
 }
 
+// A missing subdivision does not cancel a recurring accent. A four-beat
+// group can also mark the strong phase of an alternating pattern. Include
+// inferred slots (zero accent) but not an unpaired final beat.
+function alternatingPath(beats: TrackedBeat[], pairs: boolean) {
+  if (!pairs && !barPhase(beats, 4)) return false;
+  let even = 0, odd = 0;
+  for (let i = 1; i < beats.length; i += 2) {
+    even += beats[i - 1].accent;
+    odd += beats[i].accent;
+  }
+  return Math.min(even, odd) < .6 * Math.max(even, odd);
+}
+
+// A triplet grid over accented pairs can show the same contrast.
+// Require independent majorities in the raw and strong-note gaps
+// before testing the shared 3:2 pulse.
+function groupedInPairs(pulses: Pulse[], period: number) {
+  const {gaps, intervals} = attackProfile(pulses, pulses.map(emphasis));
+  const majority = (line: number[], n: number) =>
+    line.filter(gap => Math.abs(3 * gap / period - n) < .2).length * 2 > line.length;
+  return majority(gaps, 1) && majority(intervals, 2);
+}
+
 // An isolated run of subdivisions can win the lag search just because
 // the excerpt starts or ends on it. Compare prefixes, centres and suffixes
 // at several durations without carrying over a clock between estimates.
@@ -859,9 +882,17 @@ function stablePeriod(pulses: Pulse[], pulse: PulseEstimate) {
   const clarity = votes / periods.length;
   if (alternative.confidence * clarity < MIN_PATH_CONFIDENCE ||
       sectionEnds(pulses, period, 0, Infinity).length > 1) return pulse;
-  // When all attacks are present but every second one is consistently
-  // lighter, the faster path can just be the subdivisions of the beat.
-  if (period < pulse.period && alternative.path.every(p => p.accent) && barPhase(alternative.path, 2)) return pulse;
+  if (period < pulse.period) {
+    const beats = alternative.path, pairs = !!barPhase(beats, 2);
+    if (pairs && beats.every(p => p.accent)) return pulse;
+    if (alternatingPath(beats, pairs)) {
+      if (!groupedInPairs(pulses, period)) return pulse;
+      const paired = 2 * period / 3, finer = fit(paired);
+      if (!finer || support(finer) <= support(alternative) || finer.confidence * clarity < MIN_PATH_CONFIDENCE ||
+          sectionEnds(pulses, paired, 0, Infinity).length > 1) return pulse;
+      return {period: paired, clarity};
+    }
+  }
   return {period, clarity};
 }
 

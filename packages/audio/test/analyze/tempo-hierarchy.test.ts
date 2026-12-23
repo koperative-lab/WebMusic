@@ -184,14 +184,17 @@ describe('streaming pulse hierarchy', () => {
   });
 
   it.each([
-    [72, 4, .03],
-    [312, 3, 0],
-  ])('keeps the %i BPM accent through %i overlapping notes per beat', async (bpm, divisions, jitter) => {
+    [72, 4, .03, false],
+    [166, 2, .03, true],
+    [312, 3, 0, false],
+  ] as const)('keeps the %i BPM accent through %i overlapping notes per beat', async (bpm, divisions, jitter, omit) => {
     const period = 60 / bpm;
     const pcm = silence(33 * period, sampleRate);
-    // The lower voice marks every pulse. Its upper octave subdivides each beat.
+    // An upper octave subdivides the pulse. Omit every seventh accent
+    // in one passage, including its last beat, but keep the offbeats.
     for (let beat = 0; beat < 32; beat++) {
       for (let j = 0; j < divisions; j++) {
+        if (omit && !j && beat % 7 === 3) continue;
         const time = (beat + .25 + j / divisions + jitter * Math.sin(3 * beat + j)) * period;
         const start = Math.round(time * sampleRate);
         for (let k = 0; k < .2 * sampleRate && start + k < pcm.length; k++) {
@@ -203,8 +206,22 @@ describe('streaming pulse hierarchy', () => {
     const {bpm: measured, grid, confidence} = await detectTempo(pcm, sampleRate);
     expect(confidence).toBeGreaterThan(0);
     expect(Math.abs(measured / bpm - 1)).toBeLessThan(.04);
-    expect(grid.beats).toHaveLength(32);
+    expect(grid.beats).toHaveLength(omit ? 31 : 32);
     grid.beats.forEach((time, i) => expect(Math.abs(time / period - .25 - i)).toBeLessThan(.1));
+  });
+
+  it('keeps a syncopated pulse when weak offbeats fill an omitted accent', async () => {
+    const pcm = silence(16, sampleRate);
+    // Four bars at 60 BPM. Leave out beat three and the first offbeat.
+    for (let i = 0; i < 16; i++) {
+      if (i % 4 !== 2) pcm[(i + .25) * sampleRate] = 1 + .3 * Math.sin(3 * i);
+      if (i % 4 !== 0) pcm[(i + .75) * sampleRate] = .45 * (1 + .3 * Math.cos(i));
+    }
+    const {bpm, grid, confidence} = await detectTempo(pcm, sampleRate);
+    expect(confidence).toBeGreaterThan(0);
+    expect(bpm).toBeCloseTo(60);
+    expect(grid.beats).toHaveLength(16);
+    grid.beats.forEach((t, i) => expect(Math.abs(t - i - .25)).toBeLessThan(.01));
   });
 
   it.each([178, 192, 216, 245, 283])('keeps a bass beat under rapid sixteenths at %i BPM', async bpm => {

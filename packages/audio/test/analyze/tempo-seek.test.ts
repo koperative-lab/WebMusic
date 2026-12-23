@@ -134,8 +134,9 @@ describe('the recorded pulse at different playback rates', () => {
   });
 
   it.each([
+    [2, 2700415 / sampleRate, 127],
     [.4, 169, 121], [.625, 29, 121], [.625, 107, 112], [.68, 24, 124], [.82, 21, 124], [2.4, 159, 122],
-  ])('recovers from competing accents at %f speed from %i s', (speed, start, reference) => {
+  ])('recovers from competing accents at %f speed from %f s', (speed, start, reference) => {
     const rate = Math.round(sampleRate * speed), scale = rate / sampleRate;
     const tracker = createTempoTracker({sampleRate: rate});
     // A reset to a different origin cannot reveal the source position.
