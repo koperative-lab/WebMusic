@@ -24,6 +24,16 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it.each([.2, .5, 1, 1.5])('keeps equally strong beats after slowing from a %s s interval', period => {
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    const slower = 1.1 * period;
+    for (let i = 0; i < 105; i++) {
+      const time = i < 45 ? i * period : 45 * period + (i - 45) * slower;
+      tracker.accept({time, strength: 1, bass: .5});
+      if (i >= 54) expect(tracker.read(time + .125 * period).bpm).toBeCloseTo(60 / slower);
+    }
+  });
+
   it.each([35, 60, 90, 145, 185, 250])('leaves the subdivisions when pairs change to triplets at %i BPM', bpm => {
     const tracker = new StreamingBeats(0, Infinity, 128);
     const period = 60 / bpm;

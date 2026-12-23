@@ -948,8 +948,9 @@ export class StreamingBeats {
       const matching = filtered && Math.abs(filtered.period / period - 1) < .11;
       // The clock may follow each triplet note and the accents every
       // other note. Check the third possible grouping on the full line.
-      // More than three filtered attacks per beat contradict that reading.
-      if (complete && n >= 24 && Math.abs(complete.period / (3 * this.period) - 1) < .08 &&
+      // Without weaker subdivisions a tempo change alone can make
+      // every third attack line up on a false slow grid.
+      if (complete && n >= 24 && strong.length < n && Math.abs(complete.period / (3 * this.period) - 1) < .08 &&
           Math.abs(ratio / 2 - 1) < .08 && filtered && Math.abs(filtered.period / period - 1) < .08) {
         const thirds = trackSection(normalized, {period: complete.period, clarity: 1}, this.minBpm, this.maxBpm);
         if (thirds && thirds.confidence >= .3 && thirds.duration >= .85 * span &&
