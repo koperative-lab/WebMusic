@@ -1390,7 +1390,12 @@ export class StreamingBeats {
     const quietRun = expired && last?.accent && last.accent < emphasis(prior) &&
       pulse.time - last.time <= horizon && this.beats.filter(b => b.time > prior.time && b.accent).length >= 2 &&
       this.unfiltered.some(p => p.time === last.time && p.strength < .25 * prior.strength);
-    if (expired && !quietRun) {
+    // After a missed beat, a quiet peak just before a new loud attack
+    // may be its pickup. Do not extend that incomplete grid through
+    // the stronger return. A continuous line of soft beats still counts.
+    const pickupBeforeReturn = quietRun && pulse.time - last.time < .5 * this.period &&
+      pulse.strength >= .25 * prior.strength && this.beats.some(b => b.time > prior.time && !b.accent);
+    if (expired && (!quietRun || pickupBeforeReturn)) {
       if (this.period) this.beforeRest = this.beats.length >= 8 && this.quality >= .4 ? this.period : 0;
       this.losePulse();
     }
