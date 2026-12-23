@@ -1,6 +1,8 @@
 import {describe, expect, it} from 'vitest';
+import {dominantPeriod} from '../../src/analyze/core/beat-tracking';
 import {denseBassPattern, dividesInThirds, pairedReturn, tripletChange} from '../../src/analyze/core/pulse-pattern';
 import {StreamingBeats} from '../../src/analyze/core/streaming-beats';
+import {normalizePulseLevels} from '../../src/analyze/core/tempo-onsets';
 import {createTempoTracker} from '../../src/analyze/headless';
 import {clickTrain, silence} from './signals';
 
@@ -22,6 +24,59 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it.each([32, 65, 113, 180, 220, 360, 520])('keeps the same beat layer when pairs and threes are scaled to %i BPM', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 64);
+    const pulses = [];
+    let locks = 0;
+    for (let i = 0; i < 32; i++) {
+      const divisions = i % 4 === 0 ? 3 : 2;
+      for (let j = 0; j < divisions; j++) {
+        const time = (1 + i + j / divisions) * 60 / bpm;
+        const pulse = {time, strength: j ? .43 : 1, bass: j ? .02 : .08};
+        pulses.push(pulse);
+        tracker.accept(pulse);
+        const result = tracker.read(time);
+        if (result.status !== 'tracking') continue;
+        expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.03);
+        expect(result.nextBeat).toBeGreaterThan(time);
+        locks++;
+      }
+    }
+    expect(locks).toBeGreaterThan(48);
+    normalizePulseLevels(pulses);
+    const estimate = dominantPeriod(pulses, 0, Infinity)!;
+    expect(Math.abs(60 / estimate.period / bpm - 1)).toBeLessThan(.03);
+  });
+
+  it.each([65, 90, 115, 150])('recovers %i BPM when every other opening triplet note is missing', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    let time = 0;
+    for (let i = 0; i < 42; i++) {
+      const k = i + 1;
+      if (k < 9 && k % 2) continue;
+      time = (.1 + i / 3 + .02 * Math.sin(3.4 * i)) * 60 / bpm;
+      tracker.accept({time, strength: [1, .35, .8][k % 3], bass: .03});
+    }
+    const result = tracker.read(time + .001);
+    expect(result.status).toBe('tracking');
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.1);
+    expect(result.nextBeat).toBeGreaterThan(result.seconds);
+  });
+
+  it.each([32, 41, 127, 225, 319])('keeps triplets at %i BPM with periodic omissions and alternating accents', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 128);
+    let time = 0;
+    for (let i = 0; i < 42; i++) {
+      const k = i + 2;
+      if (k % 13 === 4) continue;
+      time = (.1 + i / 3 + .02 * Math.sin(3.4 * i)) * 60 / bpm;
+      tracker.accept({time, strength: [1, .45, .75, 1, .65, .45][k % 6], bass: .03});
+    }
+    const result = tracker.read(time + .001);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.1);
+    expect(result.nextBeat).toBeGreaterThan(result.seconds);
+  });
+
   it('requires the lower accents and rejects a competing note between half beats', () => {
     const notes = [
       {time: 0, bass: .1, strength: 1}, {time: .2, bass: 0, strength: .6},

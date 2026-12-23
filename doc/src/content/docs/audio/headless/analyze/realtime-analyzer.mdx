@@ -187,8 +187,12 @@ attacks during the first 192 arrivals. It compares overlapping windows of
 these attacks to check a possible half-time or double-time reading.
 The same pulse can span two opening notes and then three shorter ones.
 The tracker compares both sets of intervals and the confidence of the two
-beat paths. A weaker grouping needs repeated support before it can take
-over. Two quiet notes after a loud pitched
+beat paths. It checks whether the attacks between played beats form
+complete triplets. Inferred beats cannot confirm a triplet. A first
+estimate can take longer when many beat positions are empty. When the
+tempo changes, the tracker compares the recent intervals with the older
+accent pattern to avoid returning to half speed. There is no preferred
+starting BPM. Two quiet notes after a loud pitched
 entrance can reveal the rest of the line. A cut into a chord can leave a
 noisy edge. If the first fit fails, the tracker can try the last eight
 intervals without that edge. Before locking on a short run of accents it

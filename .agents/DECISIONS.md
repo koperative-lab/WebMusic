@@ -11290,8 +11290,9 @@ ornaments and subdivisions as beats.
 **Consequences.** For the previous search limits, supply both
 `minBpm: 40` and `maxBpm: 240`. Very close attacks may merge. Short
 recordings and evenly divided notes may admit several interpretations.
-Ambiguous single-timbre runs retain a preference near 120 BPM. The live
-follower may wait for more evidence before publishing its first forecast.
+Ambiguous single-timbre runs use measured spacings and recent pulse
+evidence without preferring any absolute tempo. The live follower may
+wait for more evidence before publishing its first forecast.
 The microphone worklet reports a broadband flag with each attack.
 
 **Owners.** [Native tempo](../doc/src/content/docs/audio/api/analyze.mdx#tempo)

@@ -2,7 +2,7 @@ import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
 import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, pairedOpening, ternaryPeriod, type PulsePattern} from './pulse-pattern';
-import {attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
+import {accentPeriod, attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
 import {normalizePulseLevels, tempoOnsets, type Pulse} from './tempo-onsets';
 
 // A pitched bass attack is useful evidence, but a broadband snare may
@@ -198,6 +198,8 @@ export function observedPattern(pulses: Pulse[], shortest: number, longest: numb
 interface PulseHistory {
   period: number;
   live?: boolean;
+  line?: Pulse[];
+  opening?: boolean;
   initial?: boolean;
   settled?: boolean;
 }
@@ -310,7 +312,7 @@ function tripletCorrection(pulses: Pulse[], current: number) {
   const local = attackProfile(line, line.map(emphasis));
   const triple = regularTriplets(line, local)?.period ?? ternaryPeriod(line, local.gaps.sort((a, b) => a - b));
   if (!triple || ![1.5, 3].some(f => Math.abs(triple / (f * current) - 1) < .1)) return;
-  const peak = lagCandidate(line, 0, Infinity);
+  const peak = lagCandidate(line, 0, Infinity, {period: 0, opening: true});
   if (peak && peak.clarity > .72 && Math.abs(peak.period / triple - 1) < .06) {
     return {...peak, spacing: local.spacing, attack: local.attack, clustered: false, rapid: 0};
   }
@@ -326,7 +328,7 @@ export function finerOpening(pulses: Pulse[], period: number) {
   normalizePulseLevels(line);
   const profile = attackProfile(line, line.map(emphasis));
   if (profile.upper >= .2 || profile.crowded >= .46) return;
-  const other = dominantPeriod(line, 0, Infinity);
+  const other = dominantPeriod(line, 0, Infinity, {period: 0, opening: true});
   if (!other || other.anchors || other.clarity < .65) return;
   // The same beat may span two opening notes and then three shorter
   // ones. Both groups must support that lag before trying the 3:2 path.
@@ -375,7 +377,7 @@ export function openingPeriod(pulses: Pulse[], current: number) {
       const finer = checkBeatLevel(line, {period: current, clarity: 0}, local);
       if (finer.period < .75 * current) return {...finer, spacing, attack, fromGrid: true, clustered: false, rapid: 0};
     } else if (dense) {
-      const first = dominantPeriod(line, 0, Infinity);
+      const first = dominantPeriod(line, 0, Infinity, {period: 0, opening: true});
       if (first && first.clarity > .45 && Math.abs(first.period / spacing - 1) < .28) {
         return {...first, spacing, attack, clustered: false, rapid: 0};
       }
@@ -394,7 +396,7 @@ export function openingPeriod(pulses: Pulse[], current: number) {
   if (line.length < 12 || line.length < .6 * n) return;
   normalizePulseLevels(line);
   if (observedPattern(line, 0, Infinity)) return;
-  const estimate = dominantPeriod(line, 0, Infinity);
+  const estimate = dominantPeriod(line, 0, Infinity, {period: 0, opening: true});
   if (!estimate || estimate.clarity < .44 || estimate.period < .625 * current) return;
   const gaps = line.slice(1).map((p, i) => p.time - line[i].time).sort((a, b) => a - b);
   const spacing = gaps[Math.floor(.8 * gaps.length)];
@@ -448,6 +450,27 @@ export function dominantPeriod(
   return candidate && profile ? checkBeatLevel(pulses, candidate, profile) : candidate;
 }
 
+// The timing deviations of a played three-note figure can cancel
+// across each group. Compare absolute jitter with one and two notes
+// over the same performance. An even roll offers no such evidence.
+function groupedJitter(line: Pulse[]) {
+  if (line.length < 7) return;
+  const spacing = (line[line.length - 1].time - line[0].time) / (line.length - 1);
+  const deviation = (step: number) => {
+    let error = 0;
+    for (let i = step; i < line.length; i++) {
+      const d = Math.abs(line[i].time - line[i - step].time - step * spacing);
+      if (d > .15 * spacing) return Infinity;
+      error += d;
+    }
+    return error / (line.length - step);
+  };
+  const one = deviation(1), two = deviation(2), three = deviation(3);
+  if (one > .025 * spacing && one < Infinity && two < Infinity && three < .7 * Math.min(one, two)) {
+    return 3 * spacing;
+  }
+}
+
 function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: PulseHistory, compare = false) {
   // A tempo needs two intervals. Include groups of up to four attacks,
   // keeping an isolated rest from setting the size of the histogram.
@@ -467,21 +490,45 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   // In a pitched line the same beat can carry pairs and triplets. Look
   // for a common period over a long passage or an established history.
   // On a cold start require the grouping to recur in the attacks first.
-  const ternary = tonal && prior?.live ? ternaryPeriod(pulses, gaps) : undefined;
+  const ternary = prior?.live && (tonal ? ternaryPeriod(pulses, gaps) : !mixed ? groupedJitter(pulses) : undefined);
   const layered = tonal && (prior?.live
-    ? Boolean((prior.initial && ternary) || prior.settled || pulses.length >= 36)
+    ? Boolean((prior.initial && ternary) || prior.settled || pulses.length >= 16)
     : longRun);
-  const reference = prior?.period || ternary || .5;
+  const gap = gaps[Math.floor(.75 * (gaps.length - 1))];
+  // Short pitched lines can alternate pairs and triplets. Compare the
+  // wider strong-note spacing with pairs of ordinary attacks on a log
+  // scale. Cap the former at a triplet to avoid counting a missed accent
+  // as a slower beat. Both cues follow the input, including at startup.
+  function localPulse() {
+    const {spacing} = attackProfile(pulses, pulses.map(emphasis));
+    // A regular three-beat bar can look like repeated triplets. For
+    // percussion, require evidence of a binary division instead.
+    if (!tonal) return [2, 4].some(n => Math.abs(spacing / (n * gap) - 1) < .15) ? spacing : 0;
+    return spacing ? Math.sqrt(Math.min(spacing, 3 * gap) * 2 * gap) : 0;
+  }
+  // Compare the complete attack line with the filtered one. Allow an
+  // established pulse to carry across missing notes. On a first lock
+  // give repeated ternary groups an independent vote.
+  let reference = prior?.period || ((prior?.initial || !tonal) ? ternary : undefined);
+  if (!reference && (prior?.live || prior?.opening) && !mixed && (!layered || prior.live)) {
+    const line = prior.line ?? pulses;
+    reference = accentPeriod(line, line.map(emphasis))?.period;
+    if (!reference && line !== pulses) reference = accentPeriod(pulses, pulses.map(emphasis))?.period;
+  } else if (!reference && !minBpm && maxBpm === Infinity && !mixed && !layered) {
+    reference = localPulse();
+  }
   const tolerance = Math.max(.015, Math.min(.043, .14 * gaps[Math.floor(.85 * gaps.length)]));
   // Reject weak fluctuations by giving the louder notes more influence.
   // Offline levels use the local mean, live levels use the window RMS.
   const ceiling = layered && !prior?.live ? 1.5 : 1;
   const weights = pulses.map(p => Math.min(ceiling, emphasis(p)));
   const scoreLag = lagSupport(pulses, weights, bin, longest * 4.1, layered);
+  // Allow relative timing drift between isolated percussive attacks.
+  const jitter = tonal || mixed || prior?.live ? 0 : .08 * gap;
   function support(seconds: number) {
     // Cap the window so longer lags don't win just by counting more bins.
     const radius = layered ? tolerance : Math.min(.045, .033 + .004 * seconds);
-    return scoreLag(seconds / bin, radius / bin);
+    return scoreLag(seconds / bin, Math.max(radius, jitter) / bin);
   }
 
   let best = 0, period = 0;
@@ -506,9 +553,8 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
     // so that a supported tempo change can still replace the old clock.
     const subdivision = fundamental ? Math.min(1, Math.max(half, third) / fundamental) : 0;
     const bias = prior?.live ? 1.7 : .2;
-    const centre = layered ? reference : .5;
-    const penalty = mixed || (layered && !prior?.live)
-      ? 0 : (1.3 + bias * subdivision) * Math.log2(centre / p) ** 2;
+    const penalty = !reference || mixed || (layered && !prior?.live)
+      ? 0 : (1.3 + bias * subdivision) * Math.log2(reference / p) ** 2;
     const score = evidence * continuity / (1 + (layered ? Math.min(1.5, penalty) : penalty));
     if (score > best) {
       best = score;
@@ -531,7 +577,8 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   } else if (spacing >= shortest - PERIOD_TOLERANCE &&
       spacing <= longest + PERIOD_TOLERANCE && !prior?.period && evenlyPlayedBeats(pulses, spacing)) {
     period = spacing;
-  } else if (beyondEdge && period < 2.5 * spacing) {
+  } else if (beyondEdge && (period < 2.5 * spacing || evenlyPlayedBeats(pulses, spacing))) {
+    // Evenly played notes have no evidence for a longer grouping.
     // A longer winning lag can already describe groups of three or four
     // well-accented attacks. Do not force those into pairs.
     if (2 * spacing > longest + PERIOD_TOLERANCE) return;
@@ -554,7 +601,7 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   // Compare the winning lag to its neighbourhood. A dense, unstructured
   // series can yield a regular path simply because there are many choices.
   let aligned = 0, nearby = 0;
-  const delta = Math.min(.08, period / 4);
+  const delta = Math.min(Math.max(.08, 2 * jitter), period / 4);
   for (let n = 1; n <= 4; n++) {
     aligned += support(n * period) / n;
     nearby += (support(n * period - delta) + support(n * period + delta)) / (2 * n);
@@ -595,6 +642,10 @@ export function steadyPeriod(pulses: Pulse[], start: number, minBpm = 0, maxBpm 
 // subharmonic. In either case reacquire the tempo on each side independently.
 function sectionEnds(pulses: Pulse[], period: number, minBpm: number, maxBpm: number) {
   const ends: number[] = [];
+  // Two equally played lines may genuinely change speed. Require
+  // contrast elsewhere before interpreting them as subdivisions.
+  const peak = pulses.reduce((best, p) => Math.max(best, p.strength), 0);
+  const accented = pulses.some(p => p.strength < .65 * peak);
   let local = period;
   for (let i = 1; i < pulses.length; i++) {
     const gap = pulses[i].time - pulses[i - 1].time;
@@ -609,7 +660,20 @@ function sectionEnds(pulses: Pulse[], period: number, minBpm: number, maxBpm: nu
     const fast = after < before ? i : i - 4;
     const offbeats = change && Math.abs(Math.max(before, after) / Math.min(before, after) - 2) < .16 &&
       [fast + 1, fast + 3].every(k => emphasis(pulses[k]) < .6 * Math.min(emphasis(pulses[k - 1]), emphasis(pulses[k + 1])));
-    if (rest || (change && !offbeats)) ends.push(i);
+    if (rest || (change && !offbeats)) {
+      // Rapid subdivisions can also make the next attack look like a
+      // rest. Keep a short recording together if that gap still divides
+      // the pulse, or two steady lines divide it into pairs and triplets.
+      const subdivision = (interval: number) => {
+        if (!interval) return 0;
+        const n = Math.round(period / interval);
+        return n <= MAX_STEPS && Math.abs(n * interval / period - 1) < .08 ? n : 0;
+      };
+      const first = subdivision(before), second = subdivision(after);
+      const shared = !minBpm && maxBpm === Infinity && pulses.length >= 24 && pulses.length < 512 &&
+        ((rest && subdivision(gap) >= 2) || (Math.min(first, second) === 2 && Math.max(first, second) === 3 && accented));
+      if (!shared) ends.push(i);
+    }
     local = before || period;
   }
   ends.push(pulses.length);
@@ -859,24 +923,70 @@ function stablePeriod(pulses: Pulse[], pulse: PulseEstimate) {
       const local = dominantPeriod(window, 0, Infinity);
       if (!local) return pulse;
       periods.push(local.period);
-      if (Math.abs(local.period / pulse.period - 1) < .1 && ++agreements >= 5) return pulse;
+      if (Math.abs(local.period / pulse.period - 1) < .1 && ++agreements >= 5) {
+        // A weak peak can miss the confidence floor even on a long,
+        // uninterrupted path. Only unanimity may rescue that path.
+        if (agreements === 5 && (pulse.clarity >= 5 / 9 || trackSection(pulses, pulse, 0, Infinity))) return pulse;
+        if (agreements === 9) return {...pulse, clarity: 1};
+      }
     }
   }
-  const period = periods.slice().sort((a, b) => a - b)[4];
-  if (Math.abs(period / pulse.period - 1) < .2) return pulse;
-  // Require a majority across all durations. Count the original reading
-  // too, so a tied vote leaves the full recording in control.
-  const supports = (p: number) => Math.abs(p / period - 1) < .1;
-  const votes = periods.filter(supports).length;
-  if (votes < 5 || votes <= 1 + agreements || ![0, 3, 6].every(i =>
-    periods.slice(i, i + 3).some(supports))) return pulse;
   // Compare both fits over the full recording. The duration rewards
   // continuity and only a beat on an observed attack earns support.
   const fit = (p: number) => trackSection(pulses, {period: p, clarity: 1}, 0, Infinity);
   const support = (s: ReturnType<typeof fit>) => s
     ? s.confidence * s.duration * s.path.filter(beat => beat.accent > 0).length / s.path.length : 0;
+
+  // A near-tie between the bar and its beats can leave no majority.
+  // Test only the subdivisions actually heard in the shorter windows.
+  // A faster path naturally gathers more hits, so compare the fraction
+  // of beat positions landing on locally strong, observed attacks too.
+  function resolveBar() {
+    if (agreements > periods.length / 2) return pulse;
+    const groups = [2, 3, 1.5, .5, 1 / 3, 2 / 3].map(n => ({
+      ratio: n, matches: periods.filter(p => Math.abs(n * p / pulse.period - 1) < .1),
+    })).filter(g => g.matches.length >= 4 && g.matches.length >= agreements);
+    if (!groups.length) return pulse;
+    const primary = fit(pulse.period);
+    if (!primary) return pulse;
+    const profile = localPulseLevels(pulses);
+    const strength = (section: NonNullable<ReturnType<typeof fit>>) => {
+      const beats = section.path;
+      const gap = section.duration / section.intervals;
+      const hits = beats.filter(b => b.accent > 0 && profile.some(p =>
+        p.strength >= 1 && Math.abs(p.time - b.time) < .05 * gap));
+      return hits.length / beats.length;
+    };
+    for (const {matches, ratio} of groups) {
+      const period = matches.sort((a, b) => a - b)[Math.floor(matches.length / 2)];
+      // A regrouping needs independent support from the strong notes.
+      // A slower grid must follow their spacing. In a three-against-two
+      // passage, two accents can also divide each new beat evenly.
+      if (ratio < 2) {
+        const {spacing} = attackProfile(pulses, pulses.map(emphasis));
+        if (Math.abs(spacing / period - 1) >= .08 &&
+            (ratio < 1 || Math.abs(2 * spacing / period - 1) >= .08)) continue;
+      }
+      const alternative = fit(period);
+      const clarity = matches.length / periods.length;
+      if (!alternative || alternative.confidence * clarity < MIN_PATH_CONFIDENCE ||
+          support(alternative) <= support(primary) || strength(alternative) <= strength(primary) ||
+          sectionEnds(pulses, period, 0, Infinity).length > 1) continue;
+      const beats = alternative.path;
+      if (!barPhase(beats, 2) && !alternatingPath(beats, false)) return {period, clarity};
+    }
+    return pulse;
+  }
+  const period = periods.slice().sort((a, b) => a - b)[4];
+  if (Math.abs(period / pulse.period - 1) < .2) return resolveBar();
+  // Require a majority across all durations. Count the original reading
+  // too. Recheck a possible bar-level reading when the vote splits.
+  const supports = (p: number) => Math.abs(p / period - 1) < .1;
+  const votes = periods.filter(supports).length;
+  if (votes < 5 || votes <= 1 + agreements || ![0, 3, 6].every(i =>
+    periods.slice(i, i + 3).some(supports))) return resolveBar();
   const primary = fit(pulse.period), alternative = fit(period);
-  if (!alternative || support(alternative) <= support(primary)) return pulse;
+  if (!alternative || support(alternative) <= support(primary)) return resolveBar();
   // Preserve a valid path if this period would split the passage at a
   // rest or fail the final confidence test with the actual vote margin.
   const clarity = votes / periods.length;
@@ -905,8 +1015,14 @@ export function trackBeats(
   if (!pulse) return;
   // A transition from pairs to triplets above a continuous beat line
   // changes the note spacing, while the underlying pulse stays intact.
-  const ends = pulse.anchors ? [pulses.length] : sectionEnds(pulses, pulse.period, minBpm, maxBpm);
-  if (!minBpm && maxBpm === Infinity && ends.length === 1) pulse = stablePeriod(pulses, pulse);
+  let ends = pulse.anchors ? [pulses.length] : sectionEnds(pulses, pulse.period, minBpm, maxBpm);
+  if (!minBpm && maxBpm === Infinity && (ends.length === 1 || pulse.layered)) {
+    const stable = stablePeriod(pulses, pulse);
+    // A too-fast grid can create false rests. stablePeriod checks that
+    // its replacement explains the whole recording without any split.
+    if (stable.period !== pulse.period) ends = [pulses.length];
+    pulse = stable;
+  }
   const sections = [];
   let duration = 0, intervals = 0, evidence = 0;
   for (let i = 0; i < ends.length; i++) {

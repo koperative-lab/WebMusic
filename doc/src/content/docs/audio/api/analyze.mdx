@@ -682,19 +682,21 @@ missing. Inferred positions do not count as attacks.
 For a single passage with no tempo limits or clear accent pattern,
 the detector can also compare the beginning, middle and end at three
 different lengths. This check needs 24 to 511 attacks and at least
-eight estimated intervals. A new period must have support at all
-three lengths and win a majority of the nine comparisons, with the
-original reading breaking a tie. The detector then checks both beat
-grids against the full passage. It favours consistent timing, coverage
-and beats that coincide with played notes. An alternating strong and
-weak line can still support the original slower pulse.
+eight estimated intervals. The detector looks for a majority across
+the nine comparisons with support at all three lengths. A split vote
+can also reveal two levels of the same rhythm. An alternative supported
+by at least four comparisons and as many votes as the original must
+improve the fit over the full passage and put a larger fraction of its
+beats on strong attacks. An alternating strong and weak line can still
+support the original slower pulse.
 
 To distinguish two notes from a group of three, it compares both inner
 positions of the triplet with the spacing of the stronger attacks.
 Repeated long, short, short, long gaps can reveal two beats when very fast
-triplets merge. For ambiguous runs in one timbre the detector can still
-use a soft preference near 120 BPM and continuity with the preceding
-section. Equal subdivisions can support more than one musical reading.
+triplets merge. The detector uses the spacing of the attacks and their
+accents, or a reliable pulse from the previous section, to compare
+competing periods. There is no preferred BPM. Equal subdivisions can
+support more than one musical reading.
 A plausible average tempo alone does not establish the beat phase.
 
 Dynamic programming follows changes in spacing. A steady bass line can

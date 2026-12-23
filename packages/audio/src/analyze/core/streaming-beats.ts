@@ -166,6 +166,7 @@ export class StreamingBeats {
   private votes = 0;
   private lastVote = 0;
   private accentLag = 0;
+  private previousAccent = 0;
   private period = 0;
   private beforeRest = 0;
   private guide = 0;
@@ -189,7 +190,7 @@ export class StreamingBeats {
   }
 
   private losePulse() {
-    this.accentLag = 0;
+    this.previousAccent = this.accentLag = 0;
     this.forecastPeriod = 0;
     this.votes = this.openingLag = 0;
     this.period = this.quality = this.forecastStart = this.groupUntil = 0;
@@ -258,6 +259,17 @@ export class StreamingBeats {
     this.cached = undefined;
   }
 
+  // A sustained chord can leave a fast, locally regular train of
+  // peaks. Keep the loud entrance in view even when fitting a short
+  // tail, until four separate accents can establish their own pulse.
+  private sparseEntrance(period: number) {
+    const first = this.unfiltered[0];
+    if (this.lockedOnce || !first?.broadband) return false;
+    const loud = this.unfiltered.filter(p => emphasis(p) >= .45 * emphasis(first));
+    return loud.length >= 2 && loud.length < 4 &&
+      loud.every((p, i) => !i || p.time - loud[i - 1].time > 4 * period);
+  }
+
   // In a busy entrance, a complete run of regularly spaced strong attacks
   // outweighs the quieter figures between them. Compare before clipping,
   // and keep all attacks if the accents alone would leave a broken path.
@@ -317,6 +329,30 @@ export class StreamingBeats {
     return divided >= 2;
   }
 
+  // An apparent slowdown may just skip quieter notes. Refit both
+  // rates on the same attacks and require the current grid to span
+  // the passage. Independent votes can still establish a new rate.
+  private holdsPulse(period: number, confidence: number) {
+    const count = this.beats.length;
+    if (!this.period || count < 6 || this.pulses.length < count || this.quality < confidence ||
+        this.votes >= (count < 16 ? 4 : 8)) return false;
+    const uncertain = count <= 8 && this.quality < .5 && period > 1.4 * this.period;
+    if (!uncertain && period < 1.65 * this.period) return false;
+    const line = localPulseLevels(this.unfiltered);
+    const fit = (p: number) => trackSection(line, {period: p, clarity: 1}, this.minBpm, this.maxBpm);
+    const current = fit(this.period), next = fit(period);
+    if (!current || !next || current.confidence <= next.confidence || current.duration < .9 * next.duration) return false;
+    const accent = accentPeriod(this.unfiltered, this.unfiltered.map(emphasis));
+    const supportsChange = accent && Math.abs(accent.period / period - 1) < .1;
+    if (supportsChange && accent.margin > .1 && count >= 7 &&
+        (this.unfiltered.length < 2 * count || this.votes >= 2 && this.unfiltered.length > 2.5 * count)) return false;
+    if (this.quality >= 2 * confidence || current.confidence >= 1.5 * next.confidence) return true;
+    // A bar of three can hide a run of real beats. Check the accents
+    // independently before accepting a change of that size.
+    if (period < 2.5 * this.period) return false;
+    return !supportsChange;
+  }
+
   // Bootstrap from the offline short-lag autocorrelation and dynamic program.
   // For dense passages, periodically refit the path to distinguish a
   // subdivision from the underlying beat. Never revisit prior PCM.
@@ -336,8 +372,9 @@ export class StreamingBeats {
     // the time threshold. Keep that grouping in the next comparison.
     const dense = this.beats.length >= 6 && this.pulses.length >= 2.5 * this.beats.length;
     const candidate = dominantPeriod(normalized, this.minBpm, this.maxBpm, {
-      period: established || dense ? this.period : this.beforeRest || this.guide,
-      live: true, initial: !previous, settled: Boolean(this.guide || dense),
+      period: established || dense || (this.beats.length >= 12 && this.pulses.length >= 24)
+        ? this.period : this.beforeRest || this.guide,
+      line: this.unfiltered, live: true, initial: !previous, settled: Boolean(this.guide || dense),
     });
     if (!candidate) return false;
     if (!established && !candidate.anchors && candidate.period * 2 <= 60 / this.minBpm &&
@@ -364,6 +401,43 @@ export class StreamingBeats {
         accents = undefined;
       }
     }
+    // A weak initial path can miss every second beat. Compare the
+    // two rates on the same locally normalized attacks. Require two
+    // complete triplets on the faster pulse, each with played ends.
+    if (!previous && !candidate.anchors && !accents && !this.minBpm && this.maxBpm === Infinity &&
+        section.path.length >= 6 && section.confidence >= .25 && section.confidence < .4 &&
+        !this.unfiltered.some(p => p.broadband || p.bass >= .55)) {
+      const line = localPulseLevels(this.unfiltered);
+      const half = candidate.period / 2;
+      // Dropping the pickup can reveal a run of intervening beats.
+      // Require the full line to agree with the more recent accents.
+      const tail = this.unfiltered.slice(Math.floor(this.unfiltered.length / 4));
+      const finer = accentPeriod(tail, tail.map(emphasis));
+      if (finer && Math.abs(finer.period / half - 1) < .1) {
+        const whole = dominantPeriod(line, 0, Infinity);
+        if (whole && Math.abs(whole.period / half - 1) < .1) {
+          const path = trackSection(line, {period: finer.period, clarity: 1}, 0, Infinity);
+          if (path && path.duration >= .95 * section.duration && path.confidence >= 1.25 * section.confidence &&
+              path.path.filter(b => b.accent).length >= 1.5 * section.path.filter(b => b.accent).length) {
+            candidate.period = finer.period;
+            section = path;
+          }
+        }
+      }
+      const fast = trackSection(line, {period: half, clarity: candidate.clarity}, 0, Infinity);
+      const slow = trackSection(line, candidate, 0, Infinity);
+      if (fast && slow && fast.duration >= .85 * slow.duration && fast.confidence >= 1.25 * slow.confidence &&
+          fast.path.filter(p => p.accent).length >= 1.5 * slow.path.filter(p => p.accent).length &&
+          median(fast.path.map(p => p.accent)) >= 1) {
+        const path = fast.path;
+        const thirds = path.filter((b, i) => i && b.accent && path[i - 1].accent &&
+          dividesInThirds(line, path[i - 1].time, b.time));
+        if (thirds.length >= 2) {
+          candidate.period = half;
+          section = fast;
+        }
+      }
+    }
     const period = this.constrain(section.duration / section.intervals);
     const changed = previous && Math.abs(period / this.period - 1) > .2;
     const confirmed = this.votes >= 3 && Math.abs(this.openingLag / this.period - 1) < .14;
@@ -374,6 +448,12 @@ export class StreamingBeats {
     if ((!previous || changed) && section.confidence < .25) return false;
     const observed = section.path.filter(p => p.accent > 0).length;
     if (observed < 4) return false;
+    // A subdivision can fit several attacks by inferring every third
+    // beat. Wait for a longer opening when it needs at least as many
+    // beat positions as attacks and a third of the positions are empty.
+    if (!previous && !this.lockedOnce && !candidate.anchors && !this.minBpm && this.maxBpm === Infinity &&
+        this.unfiltered.length <= 16 && 3 * observed <= 2 * section.path.length &&
+        section.path.length >= normalized.length && !normalized.some(p => p.broadband || p.bass > .55)) return false;
     // A fast grid can fill a gap with several inferred beats. Before the
     // first full comparison, wait if it has more slots than attacks and
     // even eight observed beats leave over a quarter of the slots empty.
@@ -408,6 +488,17 @@ export class StreamingBeats {
     // clock off phase even when the average interval looks convincing.
     const tail = end - section.path[section.path.length - 2].time;
     if (!previous && section.confidence < .5 && Math.abs(tail / candidate.period - 1) > .12) return false;
+    if (!previous && this.sparseEntrance(candidate.period)) return false;
+    // After grouping upper notes, check that a weak first path still
+    // follows the phase of a recurring bass voice across omissions.
+    if (!previous && !this.lockedOnce && this.groupUntil && !candidate.anchors && section.confidence < .4) {
+      const low = normalized.filter(p => p.bass >= .55 && !p.broadband);
+      const aligned = (time: number) => {
+        const beats = (time - low[0].time) / candidate.period;
+        return Math.abs(beats - Math.round(beats)) < .15;
+      };
+      if (low.length >= 3 && low.every(p => aligned(p.time)) && !aligned(end)) return false;
+    }
     if (previous) {
       const steps = (end - previous.time) / this.period;
       // An opening run of even notes may turn out to be subdivisions.
@@ -443,6 +534,19 @@ export class StreamingBeats {
       }
       if (!triplets && established && changed && steps < 2 && section.confidence < this.quality * 1.15) return false;
     }
+    if (changed && this.beats.length >= 4 && Math.abs(period / (2 * this.period) - 1) < .1 &&
+        this.unfiltered.length < 16) {
+      const accent = accentPeriod(this.unfiltered, this.unfiltered.map(emphasis));
+      if (accent && Math.abs(accent.period / this.period - 1) < .1) return false;
+    }
+    if (changed && this.beats.length >= 6 && this.unfiltered.length >= 12 &&
+        (period < this.period * 1.7 && !this.unfiltered[0].broadband ||
+         period > this.period * 1.7 && this.unfiltered.length >= 16 &&
+         !this.unfiltered.some(p => p.bass >= .55) && this.pulses.length >= this.beats.length)) {
+      const complete = dominantPeriod(localPulseLevels(this.unfiltered), 0, Infinity);
+      if (complete && Math.abs(complete.period / this.period - 1) < .1) return false;
+    }
+    if (changed && this.holdsPulse(period, section.confidence)) return false;
     // Once established, leave history outside the most recent four beats
     // in place. Match the path at a half-beat boundary to avoid duplicates.
     const from = previous ? Math.max(this.pulses[0].time, previous.time - 3.5 * this.period) : this.pulses[0].time;
@@ -771,12 +875,198 @@ export class StreamingBeats {
       dividesInThirds(line, recent[i - 1].time, b.time));
   }
 
+  // Ignore a loud pickup only for the accent vote. Compare both grids
+  // against the same full line. A faster reading must cover the phrase
+  // without inventing beats, even when every third attack is louder.
+  private comparePairs(line: Pulse[], period: number) {
+    const tail = line.slice(Math.floor(line.length / 4));
+    const pairs = accentPeriod(tail, tail.map(emphasis));
+    if (!pairs || Math.abs(1.5 * pairs.period / period - 1) > .1 ||
+        this.constrain(pairs.period) !== pairs.period) return;
+    const full = localPulseLevels(line);
+    const independent = dominantPeriod(full, 0, Infinity);
+    if (!independent || Math.abs(independent.period / pairs.period - 1) > .1) return;
+    const fit = (lag: number) => trackSection(full, {period: lag, clarity: 1}, this.minBpm, this.maxBpm);
+    const current = fit(period), next = fit(pairs.period);
+    if (!current || !next || next.duration < .85 * current.duration || next.confidence <= current.confidence ||
+        !next.path.every(b => b.accent)) return;
+    this.reviseOpening(next.path.slice(-12), next.duration / next.intervals, next.confidence);
+  }
+
+  // Compare the unfiltered accent spacing with the lag of the entire
+  // phrase. Require two readings of the same accent period. A subdivision
+  // that wins on weak peaks alone must not start or displace the clock.
+  private compareLayers() {
+    const line = this.unfiltered, n = line.length;
+    if (n < 12 || (this.votes >= 2 && Math.abs(this.openingLag / this.period - 1) < .12) ||
+        line.filter(p => p.broadband).length > 1 || line.filter(p => p.bass > .55).length > n * .28 ||
+        observedPattern(line, 0, Infinity)) return;
+    const estimate = accentPeriod(line, line.map(emphasis));
+    if (!estimate || this.constrain(estimate.period) !== estimate.period) return;
+    const {period, span, strong, margin} = estimate;
+    const previous = this.previousAccent;
+    this.previousAccent = period;
+    const ratio = this.period ? period / this.period : 0;
+    const intervals = span / period;
+    const density = strong.length / intervals;
+    if (ratio > .8 && ratio < 1.2) {
+      if (margin < .1 && density >= 1.8 && n >= 16 && this.quality < .6) this.comparePairs(line, period);
+      return;
+    }
+    if (Math.abs(period / previous - 1) > .09 ||
+        intervals < 4 || density < .63 || density > 3.7 || margin < .04) return;
+    const normalized = localPulseLevels(line);
+    const section = trackSection(normalized, {period, clarity: 1}, this.minBpm, this.maxBpm);
+    if (!section || section.confidence < .25 || section.duration < .62 * span ||
+        section.path.filter(b => b.accent).length < 4) return;
+    const measured = section.duration / section.intervals;
+    const last = section.path[section.path.length - 1];
+    if (Math.abs(measured / period - 1) > .095 || line[n - 1].time - last.time > 1.25 * period) return;
+    const complete = dominantPeriod(normalized, 0, Infinity);
+    const agrees = complete && Math.abs(complete.period / period - 1) < .11;
+    if (!this.period) {
+      if (line.some(p => p.broadband) || n < 24 || this.pulses.length < intervals ||
+          !agrees || density < .9 || n < 2 * intervals) return;
+    } else if (ratio > 1.2) {
+      // A recent change of tempo can leave the old accents in the
+      // longer window. Keep the new interval when it is played evenly.
+      const recent = this.beats.slice(-8);
+      if (ratio < 1.65 && recent.length === 8 && recent.every((b, i) => b.accent &&
+          (!i || Math.abs((b.time - recent[i - 1].time) / this.period - 1) < .06))) return;
+      // A dense passage can return to its earlier accent grouping for
+      // a few notes. Keep a recent run of pairs through that change.
+      if (ratio > 1.3 && ratio < 1.65 && density > 2) {
+        const tail = line.slice(Math.floor(n / 4));
+        const accents = accentPeriod(tail, tail.map(emphasis));
+        if (accents && Math.abs(accents.period / this.period - 1) < .1) return;
+      }
+      // Before halving the tempo require the louder attacks to agree.
+      // A cloud of small peaks between the accents can mask whole beats.
+      const filtered = accentPeriod(this.pulses, this.pulses.map(emphasis));
+      const sparse = density < 1.75 && margin > .1 && section.confidence > this.quality;
+      const aligned = agrees && density < 3 && margin > .1 && section.confidence >= .3 && n > 3 * intervals;
+      const direct = filtered && Math.abs(filtered.period / period - 1) < .11 &&
+        (aligned || (density <= 2.1 && (n < 3 * intervals || sparse) && margin > .07 && section.confidence > .4));
+      if (ratio > 1.65 && ratio < 2.4) {
+        // Two repeated beats can outvote a newly established pulse.
+        // Keep the recent tempo while its last eight positions remain
+        // regular and at least six were supported by played attacks.
+        if (!agrees && n < 3 * intervals && complete && Math.abs(complete.period / this.period - 1) < .1) {
+          const current = trackSection(normalized, {period: complete.period, clarity: 1}, this.minBpm, this.maxBpm);
+          if (current && current.duration >= .9 * section.duration && current.path.some(b => !b.accent) &&
+              Math.max(current.confidence, this.quality) > section.confidence) return;
+        }
+        const tail = this.beats.slice(-8);
+        if (tail.filter(b => b.accent).length >= (this.quality > .55 ? 6 : 7) &&
+            line[n - 1].time - tail[tail.length - 1].time < 1.5 * this.period &&
+            tail.every((b, i) => !i || Math.abs((b.time - tail[i - 1].time) / this.period - 1) < .08)) return;
+      }
+      if (!direct && (!agrees || (ratio > 1.65 && ratio < 2.4) ||
+          (ratio > 1.7 && density < 2.1 && this.quality > .55))) return;
+    } else if (this.quality > .55 || !agrees || n < 1.65 * intervals || density > 2.1) return;
+    else if (Math.abs(1.5 * ratio - 1) < .1 && density < 1.5) {
+      const current = trackSection(normalized, {period: this.period, clarity: 1}, this.minBpm, this.maxBpm);
+      if (current && current.duration >= .8 * section.duration && this.pairedThirds(normalized, current.path)) return;
+    }
+    if (!this.period || Math.abs(this.openingLag / measured - 1) > .1) this.votes = this.openingLag = 0;
+    this.reviseOpening(section.path.slice(-12), measured, section.confidence);
+  }
+
+  private pairedThirds(line: Pulse[], path: TrackedBeat[]) {
+    const strong = line.filter(p => emphasis(p) >= .25);
+    return path.filter((b, i) => i && b.accent && path[i - 1].accent &&
+      dividesInThirds(strong, path[i - 1].time, b.time)).length >= 2;
+  }
+
+  // The pickup can obscure a recurring third in the full attack line.
+  // Drop the pickup for the accent search and check all played thirds
+  // against the proposed grouping before changing the running clock.
+  private compareGroups() {
+    const line = this.unfiltered, n = line.length;
+    if (!this.period || n < 16 || n > 48 || line.some(p => p.broadband || p.bass > .55)) return;
+    const tail = line.slice(Math.floor(n / 4));
+    let lag = accentPeriod(tail, tail.map(emphasis));
+    if (!lag || Math.abs(lag.period / (1.5 * this.period) - 1) > .1) {
+      if (this.quality < .6) return;
+      lag = accentPeriod(line, line.map(emphasis));
+      if (!lag || Math.abs(lag.period / (1.5 * this.period) - 1) > .1) return;
+      const filtered = accentPeriod(this.pulses, this.pulses.map(emphasis));
+      if (!filtered || Math.abs(filtered.period / lag.period - 1) > .1) return;
+    }
+    if (this.constrain(lag.period) !== lag.period ||
+        (lag.margin < .05 && lag.strong.length * lag.period > 2.5 * lag.span)) return;
+    const full = localPulseLevels(line);
+    const section = trackSection(full, {period: lag.period, clarity: 1}, this.minBpm, this.maxBpm);
+    if (!section || section.confidence < .35 || section.duration < .8 * (line[n - 1].time - line[0].time)) return;
+    const {path, duration, intervals} = section;
+    const measured = duration / intervals;
+    if (Math.abs(measured / lag.period - 1) > .1 || path.length < 6) return;
+    if (!this.repeatedTriplets(full, path)) {
+      if (!this.pairedThirds(full, path)) return;
+      const accent = accentPeriod(line, line.map(emphasis));
+      if (!accent || accent.strong.length * accent.period > 1.5 * accent.span) return;
+      const independent = dominantPeriod(full, 0, Infinity);
+      if (!independent || Math.abs(independent.period / this.period - 1) > .1) return;
+    }
+    this.reviseOpening(path.slice(-12), measured, section.confidence);
+    this.votes = this.openingLag = 0;
+  }
+
   accept(pulse: Pulse) {
+    const prior = this.period;
     this.follow(pulse);
     if (this.openingCount >= 192) return;
     this.openingCount++;
     this.compareOpening(pulse);
-    if (this.openingCount <= 128 && this.openingCount % 4 === 0) this.compareAccents();
+    // Do not undo a new grouping with the previous one on the same attack.
+    if (this.openingCount % 2 === 0 && (!prior || !this.period || Math.abs(prior / this.period - 1) < .2)) {
+      this.compareLayers();
+      if (prior && Math.abs(this.period / prior - 1) < .1) this.compareGroups();
+    }
+    if (this.openingCount <= 128 && this.openingCount % 4 === 0) {
+      this.compareAccents();
+      this.checkSharedPulse();
+    }
+  }
+
+  // A run of pairs can lock the clock to every second note of a
+  // triplet. Test the longer pulse on a bounded tail. Its midpoint is
+  // already supported by the old clock, so look for another division
+  // and reject attacks at the thirds of the old, shorter interval.
+  private checkSharedPulse() {
+    const notes = this.unfiltered;
+    if (!this.period || this.minBpm || this.maxBpm < Infinity || this.beats.length < 6 || notes.length < 16) return;
+    const period = 2 * this.period;
+    const end = notes[notes.length - 1].time;
+    const recent = notes.filter(p => end - p.time <= 10 * period);
+    if (recent.length < 12 || recent.filter(p => p.broadband || p.bass > .55).length > 1) return;
+    const line = localPulseLevels(recent);
+    const section = trackSection(line, {period, clarity: 1}, 0, Infinity);
+    if (!section || section.confidence < .25 || this.quality > 1.1 * section.confidence) return;
+    const {path, duration, intervals} = section;
+    const measured = duration / intervals;
+    if (Math.abs(measured / period - 1) > .12 || end - path[path.length - 1].time > 1.15 * measured) return;
+
+    const strong = line.filter(p => emphasis(p) >= .4);
+    let pairs = 0, triplets = 0, covered = 0, missed = 0;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      if (!a.accent || !b.accent) continue;
+      const inner = strong.filter(p => p.time > a.time && p.time < b.time);
+      const positions = inner.map(p => (p.time - a.time) / (b.time - a.time));
+      const at = (phase: number) => positions.some(x => Math.abs(x - phase) < .06);
+      if (at(1 / 6) || at(5 / 6)) return;
+      const pair = at(.5);
+      const triplet = at(1 / 3) && at(2 / 3) && dividesInThirds(inner, a.time, b.time);
+      if (pair && inner.length === 1) pairs++;
+      if (triplet) triplets++;
+      if (pair || triplet) covered++;
+      else if (inner.length && ++missed > 1) return;
+    }
+    if (pairs < 2 || triplets < 2 || covered < .65 * intervals) return;
+
+    this.groupUntil = this.votes = this.openingLag = 0;
+    this.reviseOpening(path, measured, section.confidence);
   }
 
   // A fast line may omit quiet beats. Conversely a dense set of small
@@ -843,6 +1133,8 @@ export class StreamingBeats {
       // Filling in a weaker line can appear to improve the coverage.
       // Prefer the original grid if it fits the same span more closely.
       const current = fit(this.period);
+      if (current && Math.abs(1.5 * period / this.period - 1) < .1 && current.duration >= .8 * section.duration &&
+          this.pairedThirds(normalized, current.path)) return;
       const margin = slower ? 1.3 : 1.1;
       if (current && current.confidence > section.confidence * margin && current.duration >= .9 * section.duration) return;
     }
@@ -853,11 +1145,68 @@ export class StreamingBeats {
     this.reviseOpening(section.path.slice(-12), measured, section.confidence);
   }
 
+  // A short lag through every other triplet can fit the strong attacks
+  // well. Complete three-note groups between real beats give the longer
+  // pulse an independent vote. Do not let inferred beats vote for it.
+  private repeatedTriplets(line: Pulse[], path: TrackedBeat[]) {
+    const strong = line.filter(p => emphasis(p) >= .25);
+    // A full triplet carries three attacks per interval, plus the last
+    // endpoint. If stronger neighbours outnumber the triplets, the
+    // apparent three may just be a phrase of three faster beats.
+    const span = strong.filter(p => p.time >= path[0].time && p.time <= path[path.length - 1].time);
+    if (span.length > 3 * (path.length - 1) + 1) return false;
+    let played = 0, thirds = 0;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1], b = path[i];
+      if (!a.accent || !b.accent) continue;
+      played++;
+      if (dividesInThirds(strong, a.time, b.time)) thirds++;
+    }
+    return thirds >= 3 && 2 * thirds >= played;
+  }
+
   private compareOpening(pulse: Pulse) {
     // Compare overlapping windows before trusting a new octave. A brief
     // dropout need not erase the vote, but old evidence must expire.
     if (this.openingCount % 2 || this.unfiltered.length < 12 || this.pulses.length < 4) return;
     const candidate = openingPeriod(this.unfiltered, this.beats.length >= 5 ? this.period : 0);
+    // If the full lag search is inconclusive, a missing note can
+    // still reveal repeating three-note groups under the short clock.
+    if (!candidate && this.period && !this.minBpm && this.maxBpm === Infinity &&
+        this.unfiltered.length >= 16 && this.pulses.length >= .75 * this.unfiltered.length &&
+        !this.unfiltered.some(p => p.broadband || p.bass > .55) &&
+        !observedPattern(this.unfiltered, 0, Infinity)) {
+      const line = localPulseLevels(this.unfiltered);
+      const gaps = line.slice(1).map((p, i) => p.time - line[i].time).sort((a, b) => a - b);
+      const period = ternaryPeriod(line, gaps);
+      if (period && Math.abs(period / (1.5 * this.period) - 1) < .1) {
+        // If quieter attacks dropped out, confirm the subdivision on
+        // the original line before giving up the current pulse.
+        const independent = this.pulses.length < line.length && dominantPeriod(line, 0, Infinity);
+        const supported = independent && Math.abs(independent.period / this.period - 1) < .1;
+        const grid = trackSection(line, {period, clarity: 1}, 0, Infinity);
+        if (!supported && grid && grid.confidence > .5 && this.repeatedTriplets(line, grid.path) &&
+            grid.duration > .75 * (line[line.length - 1].time - line[0].time) &&
+            (this.pulses.length >= 1.4 * this.beats.length || this.beats.filter(b => !b.accent).length >= 2)) {
+          this.reviseOpening(grid.path.slice(-12), grid.duration / grid.intervals, grid.confidence);
+          return;
+        }
+      }
+    }
+    // A pickup may break the opening pattern even when the accents
+    // already support three notes for every pair on the running clock.
+    if (!candidate && this.period && this.unfiltered.length >= 16 && this.pulses.length >= 1.4 * this.beats.length) {
+      const line = this.unfiltered;
+      const check = accentPeriod(line, line.map(emphasis));
+      if (check && check.margin > .2 && Math.abs(check.period / (1.5 * this.period) - 1) < .09 &&
+          this.constrain(check.period) === check.period) {
+        const grid = trackSection(localPulseLevels(line), {period: check.period, clarity: 1}, this.minBpm, this.maxBpm);
+        if (grid && grid.confidence > .38 && grid.path.length >= 6 && grid.duration > .75 * check.span) {
+          this.reviseOpening(grid.path, grid.duration / grid.intervals, grid.confidence);
+          return;
+        }
+      }
+    }
     if (!candidate || this.constrain(candidate.period) !== candidate.period) {
       if (this.openingCount - this.lastVote >= 10) this.votes = 0;
       return;
@@ -867,10 +1216,19 @@ export class StreamingBeats {
     this.openingLag = candidate.period;
     const {period, clustered, spacing, rapid, attack} = candidate;
     const n = this.unfiltered.length;
+    let triplet = false;
     if (this.period) {
       if (!clustered && period < .625 * spacing && this.beats.length >= 6 && this.quality > .32) return;
-      if (this.votes < 2 || n < 16 || (n < 18 && this.quality > .32)) return;
+      if (n < 16 || (n < 18 && this.quality > .32)) return;
       const ratio = period / this.period;
+      const ternary = !clustered && !this.minBpm && this.maxBpm === Infinity && candidate.clarity > .7;
+      triplet = ternary && Math.abs(ratio / 1.5 - 1) < .1;
+      if (this.votes < 2 && !triplet) return;
+      if (ternary && Math.abs(1.5 * ratio - 1) < .1) {
+        const line = localPulseLevels(this.unfiltered);
+        const current = trackSection(line, {period: this.period, clarity: 1}, 0, Infinity);
+        if (current && current.confidence >= .35 && this.repeatedTriplets(line, current.path)) return;
+      }
       // Triplets also support a lag of two subdivisions. Let the strong
       // attacks decide whether a settled three really changed to two.
       if (this.beats.length >= 5 && this.pulses.length >= 2 * this.beats.length &&
@@ -915,6 +1273,9 @@ export class StreamingBeats {
     if (!section || section.confidence < .2) return;
     const observed = section.path.filter(b => b.accent).length;
     if (observed < 5) return;
+    const confirmedTriplet = triplet && section.confidence >= .35 * candidate.clarity &&
+      this.repeatedTriplets(line, section.path);
+    if (this.period && this.votes < 2 && !confirmedTriplet) return;
     // One or two notes of a triplet can look like a beat at a clipped
     // entrance. If that fit needs inferred beats, give the three groups
     // of opening attacks time to resolve before committing to it.
@@ -928,7 +1289,7 @@ export class StreamingBeats {
     }
     if (this.period && !clustered && this.beats.length >= 8 && this.pulses.length * 2 > n &&
         period > 1.35 * this.period && this.quality > section.confidence &&
-        this.confirmsPulse(line, section, observed, candidate.clarity)) return;
+        !confirmedTriplet && this.confirmsPulse(line, section, observed, candidate.clarity)) return;
     // A missing note can stretch the strong-note spacing to two beats
     // while many weak peaks are still arriving. If the new path is
     // weaker than the running clock, require two more comparisons.
@@ -951,11 +1312,36 @@ export class StreamingBeats {
       if (observed === section.path.length && this.keepsInterveningBeats(line, section, candidate)) return;
       if (this.subdividesPulse(line, section.path, candidate)) return;
     }
+    // A missed pulse and a run of weak subdivisions can give a pair
+    // or bar a high lag score. Compare both paths over the same attacks.
+    // Prefer the existing clock when the extra beats were really played.
+    if (this.period && this.beats.length >= 8 && !this.minBpm && this.maxBpm === Infinity &&
+        !clustered && spacing < .75 * this.period && Math.abs(period / (2 * this.period) - 1) < .12 &&
+        this.quality > 1.3 * section.confidence) {
+      const current = trackSection(line, {period: this.period, clarity: candidate.clarity}, 0, Infinity);
+      if (current && current.confidence >= section.confidence && current.duration >= .9 * section.duration) {
+        const played = current.path.filter(b => b.accent);
+        const attacks = new Set(this.pulses.map(p => p.time));
+        if (played.length >= 1.5 * observed && played.length >= .75 * current.path.length &&
+            played.filter(b => attacks.has(b.time)).length >= .9 * played.length) return;
+      }
+    }
+    if (this.period && this.beats.length >= 5 && period < .6 * this.period) {
+      const check = accentPeriod(this.unfiltered, this.unfiltered.map(emphasis));
+      const dense = this.unfiltered.length > 5 * this.beats.length;
+      if (check && check.margin > (dense ? -.04 : .1) && Math.abs(check.period / this.period - 1) < .13) return;
+    }
+    if (this.period && period > 2.5 * this.period && this.beats.length >= 8) {
+      const complete = dominantPeriod(line, 0, Infinity);
+      if (complete && Math.abs(complete.period / this.period - 1) < .1) return;
+    }
+    if (this.holdsPulse(period, section.confidence)) return;
     const path = this.period && this.beats.length >= 8 ? section.path.slice(-8) : section.path;
     if (pulse.time - path[path.length - 1].time > 1.55 * period) return;
     const measured = section.duration / section.intervals;
     if (Math.abs(measured / period - 1) > .14) return;
 
+    if (!this.period && this.sparseEntrance(period)) return;
     this.reviseOpening(path, measured, section.confidence);
   }
 
@@ -1093,11 +1479,16 @@ export class StreamingBeats {
         return;
       }
     }
-    if ((gap > 3 * this.period || dense ||
-        (this.period < .33 && this.pulses.length <= 16)) && this.fit(supported)) return;
+    // During the first few beats a sparse pitched line or a newly
+    // audible backbeat can warrant refitting, at any rate.
+    const refit = this.pulses.length <= 16 && (
+      (!recent && this.pulses.length < this.beats.length * 1.33 && this.pulses.some(p => p.bass < .4 && !p.broadband)) ||
+      (prior && this.pulses[0].time < this.beats[0].time && isBackbeat(prior, pulse)));
+    if ((gap > 3 * this.period || dense || refit) && this.fit(supported)) return;
     const count = Math.round(gap / this.period);
     if (count < 1 || count > 3) return;
     let error = gap / this.period - count;
+    let span = gap, steps = count;
     if (!dense && count >= 2 && Math.abs(error) > .15 && this.beats.length >= 6) {
       // An anticipated beat just before a missing one can bias the local
       // interval twice. Check the earlier pulse before abandoning the grid.
@@ -1112,10 +1503,17 @@ export class StreamingBeats {
       // A lone anticipation without that evidence is a syncopation.
       const priorSpan = pulse.time - this.beats[this.beats.length - 2].time;
       if (Math.abs(priorSpan / this.period - count - 1) > .15) return;
+      // With a recent missed beat the last individual gap is a poor
+      // rate estimate. Use the two intervals that passed the phase test.
+      if (count === 1 && !dense && this.beats.length >= 6 && this.beats.slice(-6).some(b => !b.accent) &&
+          !this.pulses.slice(-6).some(p => p.broadband || p.bass > .55)) {
+        span = priorSpan;
+        steps = count + 1;
+      }
     }
     // Phase follows the actual onset. Smooth the frequency correction and
     // give missed beats less influence. Fill only between observed attacks.
-    this.period = this.constrain(this.period + (dense ? .16 : .4) / count * (gap / count - this.period));
+    this.period = this.constrain(this.period + (dense ? .16 : .4) / steps * (span / steps - this.period));
     this.quality += .35 * ((1 - Math.abs(error) / .25) / count - this.quality);
     for (let i = 1; i < count; i++) this.append({time: last.time + gap * i / count, accent: 0});
     this.append(StreamingBeats.marker(pulse));
