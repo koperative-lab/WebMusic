@@ -128,8 +128,10 @@ import { useAudioAnalysis } from '@webmusic/audio/react';
 export function Tempo() {
   const { result, pending, error } = useAudioAnalysis({ tasks: ['tempo', 'key'] });
   if (error) return <span role="alert">{error.message}</span>;
-  if (pending && !result) return <span>Analysing…</span>;
-  return <span>{result?.tempo ? `${Math.round(result.tempo.bpm)} BPM` : '—'} · {result?.key ? `${result.key.tonic} ${result.key.mode}` : '—'}</span>;
+  if (pending) return <span>Analysing…</span>;
+  const tempo = result?.tempo;
+  const reading = tempo && tempo.confidence > 0 ? `${Math.round(tempo.bpm)} BPM` : '—';
+  return <span>{reading} · {result?.key ? `${result.key.tonic} ${result.key.mode}` : '—'}</span>;
 }
 ```
 
@@ -168,8 +170,13 @@ export function Views({ clip }: { clip: AudioClip }) {
 `AudioPlayerControls` uses the UI Kit play toggle and seek slider. The provided player owns playback state.
 
 `AudioAnalysisSummary` shows length, tempo, key, integrated loudness in LUFS and
-[estimated true peak](/audio/api/analyze/#loudness) in dBTP. The first pending
-readings show `…`. Pass [key detection options](/audio/api/analyze/#key) as
+[estimated true peak](/audio/api/analyze/#loudness) in dBTP. When the clip
+changes, its length updates immediately. The other readings show `…` while
+analysis is pending and `—` if it fails. Tempo shows `—` when the estimate
+has zero confidence, including the 120 BPM fallback on silence. A detected
+120 BPM pulse with positive confidence displays as `120 BPM`.
+
+Pass [key detection options](/audio/api/analyze/#key) as
 `keyOptions` on the summary because React reserves the JSX `key` prop.
 The summary forwards them as `key` to `useAudioAnalysis`. Direct hook calls
 use `key`, for example `useAudioAnalysis({tasks: ['key'], key: {channelMode: 'mix'}})`.

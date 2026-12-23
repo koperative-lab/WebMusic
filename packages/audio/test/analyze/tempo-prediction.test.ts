@@ -24,6 +24,50 @@ function forecast(times: number[]) {
 }
 
 describe('causal pulse prediction', () => {
+  it.each([60, 100, 150])('follows four triplets through a sparse ending at %i BPM', bpm => {
+    const period = 60 / bpm;
+    // Alternating strengths support pairs until the final accented notes.
+    const notes = Array.from({length: 13}, (_, i) => ({
+      time: i / 3 * period, strength: i === 7 ? .2 : i % 2 ? .8 : 1, bass: .03,
+    }));
+    for (const beat of [6, 9, 11]) notes.push({time: beat * period, strength: 1, bass: .03});
+    const estimate = dominantPeriod(notes, 0, Infinity)!;
+    expect(Math.abs(estimate.period / period - 1)).toBeLessThan(.05);
+  });
+
+  it.each([200, 240])('keeps quiet triplets but loses a real rest at %i BPM', bpm => {
+    const period = 60 / bpm;
+    for (const rest of [false, true]) {
+      const tracker = new StreamingBeats(0, Infinity, 64);
+      // Six loud beats followed by three soft beats or an equal rest.
+      for (let i = 0; i < (rest ? 18 : 27); i++) {
+        const level = i < 18 ? 1 : .08;
+        tracker.accept({time: i / 3 * period, strength: i % 3 ? .5 * level : level, bass: i % 3 ? .03 : .05});
+      }
+      if (!rest) expect(tracker.read(8.75 * period).grid?.beats.at(-1)).toBeGreaterThan(6 * period);
+      tracker.accept({time: 9 * period, strength: 1, bass: .05});
+      const state = tracker.read(9.05 * period);
+      expect(state.status).toBe(rest ? 'lost' : 'tracking');
+      if (!rest) {
+        expect(state.bpm).toBeCloseTo(bpm);
+        expect(state.nextBeat).toBeCloseTo(10 * period);
+      }
+    }
+  });
+
+  it.each([41, 90, 140, 220])('keeps the played %i BPM pulse through a quiet beat and delayed accents', bpm => {
+    const tracker = new StreamingBeats(0, Infinity, 64);
+    const period = 60 / bpm;
+    for (let i = 0; i < 9; i++) {
+      const strength = i === 7 ? .08 : i % 2 ? .8 : 1;
+      tracker.accept({time: (1 + i + (i % 2 ? .1 : 0)) * period, strength, bass: .03});
+      tracker.accept({time: (1 + i + .67) * period, strength: .2, bass: .03});
+    }
+    const result = tracker.read(9.67 * period + .001);
+    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.05);
+    expect(result.nextBeat).toBeGreaterThan(result.seconds);
+  });
+
   it.each([32, 65, 113, 180, 220, 360, 520])('keeps the same beat layer when pairs and threes are scaled to %i BPM', bpm => {
     const tracker = new StreamingBeats(0, Infinity, 64);
     const pulses = [];

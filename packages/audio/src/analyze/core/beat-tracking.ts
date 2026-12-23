@@ -1,7 +1,7 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, MAX_GENERATED_BEATS} from '../../core/time/BeatGrid';
 import type {TempoResult} from './types';
-import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, pairedOpening, ternaryPeriod, type PulsePattern} from './pulse-pattern';
+import {accentPattern, bassPulsePattern, crossRhythmPattern, denseBassPattern, dividesInThirds, pairedOpening, ternaryPeriod, type PulsePattern} from './pulse-pattern';
 import {accentPeriod, attackProfile, interleavedPeriod, lagSupport, type AttackProfile} from './pulse-lags';
 import {normalizePulseLevels, tempoOnsets, type Pulse} from './tempo-onsets';
 
@@ -440,14 +440,35 @@ export function dominantPeriod(
     if (triplets) return triplets;
     if (opening) return checkBeatLevel(pulses, opening, profile, opening.clustered);
   }
-  let candidate = lagCandidate(pulses, minBpm, maxBpm, prior);
+  let candidate: PulseEstimate | undefined = lagCandidate(pulses, minBpm, maxBpm, prior);
   // A short excerpt can consist entirely of subdivisions. Compare an
   // independent reading only when enough attacks rise above the local
   // background. Never replace a directly articulated pattern this way.
   if (candidate?.compareThirds && pulses.filter(p => p.strength >= .5).length * 2 >= pulses.length) {
-    candidate = lagCandidate(pulses, minBpm, maxBpm, undefined, true) ?? candidate;
+    const layered = lagCandidate(pulses, minBpm, maxBpm, undefined, true);
+    if (layered) candidate = layered;
+    else if (!prior && !minBpm && maxBpm === Infinity) candidate = checkTripletSpan(pulses, candidate);
   }
   return candidate && profile ? checkBeatLevel(pulses, candidate, profile) : candidate;
+}
+
+// A run of triplets can favour every second note. Only regroup when
+// that reading stops early and three consecutive groups between played
+// beats support a path that continues through the slower ending.
+function checkTripletSpan(pulses: Pulse[], candidate: PulseEstimate) {
+  const span = pulses[pulses.length - 1].time - pulses[0].time;
+  const pairs = trackSection(pulses, candidate, 0, Infinity);
+  if (!pairs || pairs.duration >= 2 * span / 3) return candidate;
+  const alternative = {...candidate, period: 1.5 * candidate.period};
+  const thirds = trackSection(pulses, alternative, 0, Infinity);
+  if (!thirds || thirds.duration < .8 * span || thirds.duration < 1.25 * pairs.duration) return candidate;
+  let run = 0;
+  for (let i = 1; i < thirds.path.length; i++) {
+    const left = thirds.path[i - 1], right = thirds.path[i];
+    run = left.accent && right.accent && dividesInThirds(pulses, left.time, right.time) ? run + 1 : 0;
+    if (run >= 3) return alternative;
+  }
+  return candidate;
 }
 
 // The timing deviations of a played three-note figure can cancel

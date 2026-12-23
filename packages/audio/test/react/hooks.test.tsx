@@ -272,6 +272,19 @@ describe('useAudioAnalysis', () => {
     expect(result.current.result).toBe(analysis);
   });
 
+  it('keeps the latest completed result while a replacement is pending and after it fails', async () => {
+    const {result, rerender} = renderHook(({current}) => useAudioAnalysis({}, current), {
+      initialProps: {current: clip('first', 1)},
+    });
+    const analysis = {tempo: {bpm: 120, confidence: .6}};
+    await act(async () => mocks.analysisRequests[0].request.resolve(analysis));
+    rerender({current: clip('second', 2)});
+    expect(result.current).toEqual({result: analysis, pending: true, error: null});
+    const failure = new Error('analysis failed');
+    await act(async () => mocks.analysisRequests[1].request.reject(failure));
+    expect(result.current).toEqual({result: analysis, pending: false, error: failure});
+  });
+
   it('analyzes a given clip outside a provider, and none for null', async () => {
     const {result, rerender} = renderHook(({current}) => useAudioAnalysis({}, current), {
       initialProps: {current: clip('first', 1) as AudioClip | null},
@@ -288,13 +301,44 @@ describe('useAudioAnalysis', () => {
 });
 
 describe('AudioAnalysisSummary', () => {
+  it.each([[0, '—'], [.6, '120 BPM']] as const)('uses confidence %s to distinguish a fallback from a detected tempo', async (confidence, expected) => {
+    render(<AudioAnalysisSummary clip={clip('summary', 2)} />);
+    await act(async () => mocks.analysisRequests[0].request.resolve({
+      tempo: {bpm: 120, confidence}, loudness: {integratedLufs: -18, truePeakDb: -1},
+    }));
+    expect(screen.getByText('Tempo').nextElementSibling?.textContent).toBe(expected);
+  });
+
+  it('never pairs a replacement length with stale readings, even on the first commit or a failed request', async () => {
+    const commits: string[][] = [];
+    function Summary({current}: {current: AudioClip}) {
+      React.useLayoutEffect(() => {
+        commits.push(Array.from(document.querySelectorAll('dd'), node => node.textContent ?? ''));
+      }, [current]);
+      return <AudioAnalysisSummary clip={current} />;
+    }
+    const {rerender} = render(<Summary current={clip('same-id', 1)} />);
+    await act(async () => mocks.analysisRequests[0].request.resolve({
+      tempo: {bpm: 120, confidence: .8}, key: {tonic: 'E', mode: 'major'},
+      loudness: {integratedLufs: -18, truePeakDb: -1},
+    }));
+    expect(screen.getByText('120 BPM')).toBeTruthy();
+    rerender(<Summary current={clip('same-id', 2)} />);
+    expect(commits.at(-1)).toEqual(['0:02', '…', '…', '…', '…']);
+    expect(screen.getAllByText('…')).toHaveLength(4);
+    expect(screen.getByText('Length').closest('dl')?.getAttribute('aria-busy')).toBe('true');
+    await act(async () => mocks.analysisRequests[1].request.reject(new Error('analysis failed')));
+    expect(screen.getAllByText('—')).toHaveLength(4);
+    expect(screen.getByText('Length').closest('dl')?.hasAttribute('aria-busy')).toBe(false);
+  });
+
   it('reads length, tempo, key, loudness and peak', async () => {
     render(<AudioAnalysisSummary key="row" clip={clip('summary', 125)} keyOptions={{channelMode: 'energy'}} />);
     expect(mocks.analysisRequests[0].options).toMatchObject({key: {channelMode: 'energy'}});
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.getAllByText('…')).toHaveLength(4);
     await act(async () => mocks.analysisRequests[0].request.resolve({
-      tempo: {bpm: 96.4}, key: {tonic: 'E', mode: 'major'}, loudness: {integratedLufs: -18.25, truePeakDb: -0.5},
+      tempo: {bpm: 96.4, confidence: .8}, key: {tonic: 'E', mode: 'major'}, loudness: {integratedLufs: -18.25, truePeakDb: -0.5},
     }));
     expect(screen.getByText('96 BPM')).toBeTruthy();
     expect(screen.getByText('E major')).toBeTruthy();

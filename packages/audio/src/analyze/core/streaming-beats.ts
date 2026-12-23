@@ -948,6 +948,14 @@ export class StreamingBeats {
       const direct = filtered && Math.abs(filtered.period / period - 1) < .11 &&
         (aligned || (density <= 2.1 && (n < 3 * intervals || sparse) && margin > .07 && section.confidence > .4));
       if (ratio > 1.65 && ratio < 2.4) {
+        // Both lag estimates can reflect the same missing attacks. If
+        // the slower fit is weak, check the original peaks for the
+        // intervening beats before discarding a stronger pulse.
+        if (aligned && section.confidence <= .4 && this.quality > section.confidence && recent.some(b => !b.accent)) {
+          const current = trackSection(normalized, {period: this.period, clarity: 1}, this.minBpm, this.maxBpm);
+          if (current && current.confidence > section.confidence && current.path.length >= 1.5 * section.path.length &&
+              current.path.every(b => b.accent)) return;
+        }
         // Two repeated beats can outvote a newly established pulse.
         // Keep the recent tempo while its last eight positions remain
         // regular and at least six were supported by played attacks.
@@ -1374,7 +1382,15 @@ export class StreamingBeats {
       this.guideUntil = last.time + 40 * this.period;
     }
     if (pulse.time > this.guideUntil) this.guide = 0;
-    if (prior && pulse.time - prior.time > horizon) {
+    // An opening refit can find quieter played beats after the last
+    // attack accepted by the level filter. Before declaring a rest, check
+    // whether at least two of those beats actually sounded. An inferred
+    // beat or an isolated ripple cannot extend the forecast.
+    const expired = prior && pulse.time - prior.time > horizon;
+    const quietRun = expired && last?.accent && last.accent < emphasis(prior) &&
+      pulse.time - last.time <= horizon && this.beats.filter(b => b.time > prior.time && b.accent).length >= 2 &&
+      this.unfiltered.some(p => p.time === last.time && p.strength < .25 * prior.strength);
+    if (expired && !quietRun) {
       if (this.period) this.beforeRest = this.beats.length >= 8 && this.quality >= .4 ? this.period : 0;
       this.losePulse();
     }

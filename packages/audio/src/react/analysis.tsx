@@ -81,17 +81,23 @@ export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMA
   const provided = useOptionalAudioClip();
   const summarised = clip ?? provided;
   const {result, pending, error} = useAudioAnalysis({...options, key: keyOptions, tasks}, summarised ?? null);
+  // The hook retains its last result. Hide it on the replacement render,
+  // before the effect has set pending for the new clip.
+  const [requestedClip, setRequestedClip] = useState(summarised);
+  useEffect(() => { setRequestedClip(summarised); }, [summarised]);
   if (!summarised) throw new Error('AudioAnalysisSummary needs a clip: pass one or render it inside AudioProvider');
-  const waiting = pending && !result ? '…' : error && !result ? '—' : undefined;
+  const busy = pending || requestedClip !== summarised;
+  const waiting = busy ? '…' : error ? '—' : undefined;
+  const tempo = result?.tempo;
   const rows: Array<[string, string]> = [
     ['Length', formatClock(summarised.duration)],
-    ['Tempo', waiting ?? (result?.tempo ? `${Math.round(result.tempo.bpm)} BPM` : '—')],
+    ['Tempo', waiting ?? (tempo && tempo.confidence > 0 ? `${Math.round(tempo.bpm)} BPM` : '—')],
     ['Key', waiting ?? (result?.key ? `${result.key.tonic} ${result.key.mode}` : '—')],
     ['Loudness', waiting ?? (result ? `${result.loudness.integratedLufs.toFixed(1)} LUFS` : '—')],
     ['Peak', waiting ?? (result ? `${result.loudness.truePeakDb.toFixed(1)} dBTP` : '—')],
   ];
   return (
-    <dl className={className} style={{...componentSurfaceStyle('analysis'), margin: 0}} aria-busy={pending || undefined}>
+    <dl className={className} style={{...componentSurfaceStyle('analysis'), margin: 0}} aria-busy={busy || undefined}>
       {rows.map(([label, value]) => (
         <div key={label}>
           <dt>{label}</dt>

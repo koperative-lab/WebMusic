@@ -692,6 +692,11 @@ support the original slower pulse.
 
 To distinguish two notes from a group of three, it compares both inner
 positions of the triplet with the spacing of the stronger attacks.
+When a grid on every second note covers less than two thirds of the
+attack span, a slower grid can win if it covers at least 80% of the
+span, extends the path by at least a quarter and contains three
+consecutive triplets between played beats. This comparison needs no
+prior tempo and runs only without explicit tempo limits.
 Repeated long, short, short, long gaps can reveal two beats when very fast
 triplets merge. The detector uses the spacing of the attacks and their
 accents, or a reliable pulse from the previous section, to compare
