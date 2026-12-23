@@ -957,7 +957,10 @@ export class StreamingBeats {
               Math.max(current.confidence, this.quality) > section.confidence) return;
         }
         const tail = this.beats.slice(-8);
-        if (tail.filter(b => b.accent).length >= (this.quality > .55 ? 6 : 7) &&
+        // A change of rate leaves the earlier accents in the long
+        // window. Allow two omissions on a steady new grid.
+        const changed = this.forecastStart > line[0].time && this.beats.length > this.pulses.length;
+        if (tail.filter(b => b.accent).length >= (changed || this.quality > .55 ? 6 : 7) &&
             line[n - 1].time - tail[tail.length - 1].time < 1.5 * this.period &&
             tail.every((b, i) => !i || Math.abs((b.time - tail[i - 1].time) / this.period - 1) < .08)) return;
       }
