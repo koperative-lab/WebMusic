@@ -1,6 +1,9 @@
 // A script runs on its own thread, and neither side waits for the other: code
 // that sends without end, or that never returns, must not fill a queue for
 // good. The scripts here run on real threads, as in a browser.
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import vm from 'node:vm';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, MessageStackOverflowError, formatMessage, message, parseMessage, symbolAtom, type Message, type NoteEvent} from '../src/module';
 import {Pipe, ScriptModule, ScriptSandbox, type ScriptModuleOptions} from '../src/message';
@@ -321,5 +324,17 @@ describe('a script whose Worker does not start', () => {
     expect(sandbox.terminated).toBe(true);
     await expect(sandbox.evaluate('1')).rejects.toThrow(/did not start/);
     expect(() => { sandbox.deliver(0, parseMessage('1')); sandbox.deliverNote({gate: 'on', sourceId: 'a', occurrenceId: 'a', pitch: {midi: 60}, velocity: 1, axis: 'performance-seconds', time: 0, epoch: 0} satisfies NoteEvent); }).not.toThrow();
+  });
+});
+
+describe('the code a Worker is given', () => {
+  it('stands by itself, also where the bundler of an application keeps the names of functions', () => {
+    // esbuild wraps a function that has a name, unless it is a method, in a helper which only the page has.
+    const {buildSync} = createRequire(createRequire(import.meta.url).resolve('tsup'))('esbuild') as typeof import('esbuild');
+    const bundle = buildSync({entryPoints: [fileURLToPath(new URL('../src/message.ts', import.meta.url))],
+      bundle: true, write: false, format: 'iife', globalName: 'message', target: 'es2022', keepNames: true, logLevel: 'silent'}).outputFiles[0]!.text;
+    expect(bundle).toContain('__name(');
+    const {DRAWING_PRELUDE, SCRIPT_PRELUDE} = vm.runInThisContext(`(() => {${bundle}; return message;})()`) as typeof import('../src/message');
+    for (const source of [DRAWING_PRELUDE, SCRIPT_PRELUDE]) expect(source.match(/.*__name\b.*/g)).toBeNull();
   });
 });

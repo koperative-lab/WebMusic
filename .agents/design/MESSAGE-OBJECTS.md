@@ -104,8 +104,9 @@ messages the module it reaches sends for it
   middle of one, as an app's page does, is a level of its own. A stack that is
   full all the same ends the branch as the depth does.
 - Only what one message sets off is limited. Messages from outside, a socket's
-  packets or a loop of the host, each begin a cascade of their own and are never
-  refused for those before them.
+  packets or a loop of the host, each begin a cascade of their own and are not
+  refused for those before them, unless as many as may wait do so already in the
+  module or for the thread they go to.
 - Time does not hide a loop. A clock event set for the same moment, less than a
   millisecond away, goes on with what is left of its cascade. A later one has a
   whole budget again but keeps its descent, which ends when it multiplies.
@@ -204,4 +205,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A graph that feeds back into itself, by one cord or several, does not hold the page. A loop without time, also one through Session commands, ends within a second as a rule; one whose deliveries cost much ends with the delivery at which it has held the page for two. One through a timer, a script or a processor leaves the page its turns and ends when it multiplies, in messages or in what one of them holds. One `MessageStackOverflowError` names the module where it was cut, and the next message passes. No message from outside is lost, however many come and however long the page was busy |
+| MSG-A7 | A graph that feeds back into itself, by one cord or several, does not hold the page. A loop without time, also one through Session commands, ends within a second as a rule; one whose deliveries cost much ends with the delivery at which it has held the page for two. One through a timer, a script or a processor leaves the page its turns and ends when it multiplies, in messages or in what one of them holds. One `MessageStackOverflowError` names the module where it was cut, and the next message passes. No message from outside is lost, however many come and however long the page was busy, as long as fewer than `MAX_WAITING_MESSAGES` wait in one module or for one thread |

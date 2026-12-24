@@ -241,8 +241,10 @@ other.
 A single delivery may cost much, as a picture does. So a message that leads back
 into itself, or that has made more than 1,000 deliveries, is over as well once it
 has held the page for two seconds. A few slow listeners end nothing: the others
-still hear the message. Nor is a message from outside ever refused because of
-those before it, however many come and however fast.
+still hear the message. Nor is a message from outside refused because of those
+before it, however many come and however fast, unless as many as may wait do so
+already where it goes: a `Pipe` that holds 100,000 events takes no other until
+some have run.
 
 A message that passes a limit sets off nothing more. A
 `MessageStackOverflowError` is reported once, where it was cut and after it is
