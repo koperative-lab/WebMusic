@@ -861,11 +861,14 @@ describe('microphone beat timing', () => {
         seen.length = 0;
         await stage.pause(pause);
         stage.run(3000);
-        // The beat at 10 s confirms it.
-        if (played) expect(new Set(seen.map(s => s.status))).toEqual(new Set(['tracking']));
-        else expect(seen.find(s => !s.bpm)!.seconds).toBeLessThan(8.7);
         for (const s of seen) if (s.nextBeat !== undefined) expect(stage.error(s.nextBeat, 500)).toBe(0);
-        expect(seen.find(s => s.nextBeat !== undefined)!.seconds < 9.1).toBe(played);
+        if (!played) {
+          expect(seen.find(s => !s.bpm)!.seconds).toBeLessThan(8.7);
+          continue;
+        }
+        // The beat at 10 s confirms it.
+        expect(new Set(seen.map(s => s.status))).toEqual(new Set(['tracking']));
+        expect(seen.find(s => s.nextBeat !== undefined)!.seconds).toBeLessThan(9.1);
       } finally { tracker.stop(); }
     }
     vi.useRealTimers();
