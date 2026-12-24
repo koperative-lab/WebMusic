@@ -133,6 +133,19 @@ describe('single-frame pitch detection', () => {
     expect(result.frequencies.every(f => f === hz)).toBe(true);
   });
 
+  it.each([22050, 44100, 48000, 96000])('keeps a steady tone on an inclusive limit over the whole register at %i Hz', sr => {
+    for (let hz = 98; hz < 2000; hz *= 2 ** (5 / 12)) {
+      const tone = (cents: number, partials: number[]) => partials.map((level, i) => sine((i + 1) * hz * 2 ** (cents / 1200), 2048 / sr, sr, level))
+        .reduce((sum, partial) => sum.map((value, i) => value + partial[i]!));
+      for (const partials of [[.8], [.4, .2, .1]]) {
+        for (const bounds of [{minFrequency: hz}, {maxFrequency: hz}, {minFrequency: hz, maxFrequency: hz}]) {
+          expect(detectPitch(tone(0, partials), sr, bounds).frequency, `${hz} ${Object.keys(bounds)}`).toSatisfy((read: number) => cents(read, hz) < 1);
+        }
+        for (const offset of [-4, 4]) expect(detectPitch(tone(offset, partials), sr, {minFrequency: hz, maxFrequency: hz}).frequency, `${hz} ${offset}`).toBe(0);
+      }
+    }
+  });
+
   it('keeps the measured clarity when a stricter threshold suppresses the frequency', async () => {
     const sr = 24000;
     const noise = whiteNoise(2048 / sr, sr, .2);

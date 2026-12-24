@@ -57,6 +57,23 @@ describe('trackPitch with a register', () => {
     expect(explicit.times[1]! - explicit.times[0]!).toBeCloseTo(2048 / sr, 5);
   });
 
+  it.each([22050, 44100, 48000])('follows a note on either limit of its register, and none outside it, at %i Hz', async (sr) => {
+    const cents = (a: number, b: number) => Math.abs(1200 * Math.log2(a / b));
+    // Notes from E1 to A5, and round numbers, some of which lie on the quarter tone between two notes.
+    for (const hz of [midiToHz(28), 55, midiToHz(40), 110, 220, 440, midiToHz(76), 880, 60, 100, 120, 240, 300, 480, 1000]) {
+      const heard = async (frequency: number, limits: {minFreq?: number; maxFreq?: number}) =>
+        Array.from((await trackPitch(sine(frequency, 0.5, sr, 0.5), sr, {...limits, hopSize: 2048})).frequencies.slice(1, -1));
+      for (const limits of [{minFreq: hz}, {maxFreq: hz}]) {
+        const frequencies = await heard(hz, limits), label = `${hz} in ${JSON.stringify(limits)}`;
+        expect(frequencies.length, label).toBeGreaterThan(2);
+        for (const frequency of frequencies) expect(cents(frequency, hz), label).toBeLessThan(5);
+      }
+      for (const [frequency, limits] of [[hz * 2 ** (-2 / 12), {minFreq: hz}], [hz * 2 ** (2 / 12), {maxFreq: hz}]] as const) {
+        expect(new Set(await heard(frequency, limits)), `${frequency} in ${JSON.stringify(limits)}`).toEqual(new Set([0]));
+      }
+    }
+  });
+
   it('rejects a register that is not one', async () => {
     await expect(trackPitch(sine(440, 0.1), 44100, {minFreq: 0})).rejects.toThrow(RangeError);
     await expect(trackPitch(sine(440, 0.1), 44100, {minFreq: 200, maxFreq: 100})).rejects.toThrow(RangeError);

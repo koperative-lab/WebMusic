@@ -18,7 +18,7 @@ import {
   acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
 } from '../../core/dsp/fundamental';
 import {trackPitchFrames} from '../../core/dsp/pitch';
-import {filterTwice, median, nextPowerOfTwo} from './signal';
+import {filterTwice, median, nextPowerOfTwo, noteRange} from './signal';
 import type {PitchNote, PitchTrackResult} from './types';
 
 /** The former 'pitchy' selector remains a source-compatible alias for native. */
@@ -35,16 +35,18 @@ export interface PitchOptions extends PitchDetectionOptions {
   /** Samples between successive frames. Default floor(frameSize / 4), at least 1. */
   hopSize?: number;
   /**
-   * Lowest pitch to follow, in hertz. The signal is high-passed below it and
-   * lower detections read as unvoiced. Default: no lower limit.
+   * Lowest pitch to follow, in hertz, with the whole note nearest to it. The
+   * signal is high-passed below it and lower detections read as unvoiced.
+   * Default: no lower limit.
    */
   minFreq?: number;
   /**
-   * Highest pitch to follow, in hertz. The signal is low-passed above it, so
-   * the tracker locks to a fundamental in the register, not to what sounds
-   * above it; higher detections read as unvoiced, and so does a pitch whose
-   * fundamental carries under 15 % of the frame's power — the note a chord
-   * above the register only implies. Default: no upper limit.
+   * Highest pitch to follow, in hertz, with the whole note nearest to it. The
+   * signal is low-passed above it, so the tracker locks to a fundamental in
+   * the register, not to what sounds above it; higher detections read as
+   * unvoiced, and so does a pitch whose fundamental carries under 15 % of the
+   * frame's power — the note a chord above the register only implies.
+   * Default: no upper limit.
    */
   maxFreq?: number;
 }
@@ -114,6 +116,7 @@ export async function trackPitch(
   }
   // minFreq/maxFreq select and filter a register in a mix. The native
   // minFrequency/maxFrequency options just gate the pitch estimate.
+  const [lowest, highest] = noteRange(minFreq ?? 0, maxFreq ?? Infinity);
   const registerSize = minFreq ? nextPowerOfTwo((PERIODS_IN_WINDOW * sampleRate) / minFreq) : 0;
   const defaultFrame = external ? 2048 : nativeFrameSize(sampleRate, options.minFrequency);
   const frameSize = options.frameSize ?? Math.min(32768, Math.max(defaultFrame, registerSize));
@@ -144,7 +147,7 @@ export async function trackPitch(
       if (signal.length < frame.length) frame = signal;
       ({frequency: pitch, clarity} = detector!.detect(frame, sampleRate));
     }
-    let inRegister = (minFreq === undefined || pitch >= minFreq) && (maxFreq === undefined || pitch <= maxFreq);
+    let inRegister = pitch >= lowest && pitch <= highest;
     if (inRegister && maxFreq !== undefined && pitch > 0 && clarity >= clarityThreshold) {
       inRegister = toneShare(frame, pitch, sampleRate) >= FUNDAMENTAL_SHARE;
     }

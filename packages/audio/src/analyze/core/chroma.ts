@@ -15,7 +15,7 @@
 // ============================================================================
 
 import {frameCountOption, windowOption} from '../../core/dsp/analysis-input';
-import {type AnalysisInput, monoMix, nearestPowerOfTwo} from './signal';
+import {type AnalysisInput, monoMix, nearestPowerOfTwo, noteRange} from './signal';
 import {scanSpectrum} from './spectrogram';
 
 export interface ChromaOptions {
@@ -23,16 +23,16 @@ export interface ChromaOptions {
   fftSize?: number;
   /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
-  /** Lowest partial (Hz) counted. Default 80. */
+  /** Lowest partial (Hz) counted, with the whole note nearest to it. Default 82.4 (E2). */
   minFreq?: number;
-  /** Highest partial (Hz) counted. Default 2000. */
+  /** Highest partial (Hz) counted, with the whole note nearest to it. Default 2000. */
   maxFreq?: number;
 }
 
 export interface ChromaSpectrumOptions {
-  /** Lowest partial (Hz) counted. Default 80. */
+  /** Lowest partial (Hz) counted, with the whole note nearest to it. Default 82.4 (E2). */
   minFreq?: number;
-  /** Highest partial (Hz) counted. Default 2000. */
+  /** Highest partial (Hz) counted, with the whole note nearest to it. Default 2000. */
   maxFreq?: number;
   /** Whether the frame holds decibels (as `AnalyserNode.getFloatFrequencyData` returns) instead of linear magnitudes. Default false. */
   decibels?: boolean;
@@ -49,7 +49,7 @@ export interface ChromaFrames {
 }
 
 // From E2: the roots of guitar and piano chords count, the body of a kick drum does not.
-const DEFAULT_MIN_FREQ = 80;
+const DEFAULT_MIN_FREQ = 82.4;
 const DEFAULT_MAX_FREQ = 2000;
 
 function resolveRange(minFreq: number | undefined, maxFreq: number | undefined): {min: number; max: number} {
@@ -82,7 +82,8 @@ export function holdsNotes({all, standing, count}: PeakWeight): boolean {
 
 /**
  * @internal Add one frame's spectral peaks to `out` (12 classes from
- * `offset`), and to `weight` when it is given. `binHz` is the width of a bin.
+ * `offset`), and to `weight` when it is given: those of the notes from the one
+ * nearest `min` to the one nearest `max`. `binHz` is the width of a bin.
  * Shared with `computeChromagram`.
  */
 export function foldPeaks(
@@ -106,8 +107,9 @@ export function foldPeaks(
     for (let bin = Math.max(0, from); bin <= to && bin < count; bin++, bins++) sum += linear(bin);
     return bins ? sum / bins : 0;
   };
-  const first = Math.max(1, Math.floor(min / binHz));
-  const last = Math.min(count - 2, Math.ceil(max / binHz));
+  const [low, high] = noteRange(min, max);
+  const first = Math.max(1, Math.floor(low / binHz));
+  const last = Math.min(count - 2, Math.ceil(high / binHz));
   let below = first > 0 ? linear(first - 1) : 0;
   let here = first <= last ? linear(first) : 0;
   for (let bin = first; bin <= last; bin++) {
@@ -117,7 +119,7 @@ export function foldPeaks(
       const curvature = below - 2 * here + above;
       const shift = curvature !== 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (below - above)) / curvature)) : 0;
       const frequency = (bin + shift) * binHz;
-      if (frequency >= min && frequency <= max) {
+      if (frequency >= low && frequency <= high) {
         const pitch = Math.round(69 + 12 * Math.log2(frequency / 440));
         out[offset + (((pitch % 12) + 12) % 12)] += here;
         // The louder side of the peak, its own lobe left out, so that the slope of a

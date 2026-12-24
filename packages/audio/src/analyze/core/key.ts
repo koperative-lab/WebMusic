@@ -8,17 +8,20 @@
 //   2. Krumhansl–Schmuckler: correlate the chroma histogram against all 24
 //      rotated major/minor key profiles; the best correlation is the key.
 //
-// The algorithm is the same Krumhansl–Schmuckler relation `@webscore/analyze`
-// uses for symbolic scores; the profiles are embedded here so this package has
-// no cross-dependency on the symbolic analyzer.
+// The relation is the one `@webmusic/score/analyze` uses for symbolic scores;
+// the profiles are embedded here so that neither package depends on the other.
 // ============================================================================
 
 import {foldPeaks, holdsNotes, type PeakWeight} from './chroma';
-import {frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
+import {frameCountOption, validateSampleRate, windowOption} from '../../core/dsp/analysis-input';
 import {createFftJsBackend, spectrumReader} from './spectrogram';
 import type {AudioKeyResult} from './types';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+// C1, under the notes of a bass. A limit inside its register counts the bass
+// notes above it and not those below, and the key leans toward them.
+const DEFAULT_MIN_FREQ = 32.7;
 
 // Krumhansl–Kessler key profiles.
 const MAJOR_PROFILE = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
@@ -27,11 +30,13 @@ const MINOR_PROFILE = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69
 export interface KeyOptions {
   /** Combine per-bin powers (default) or mix samples before the FFT. */
   channelMode?: 'energy' | 'mix';
+  /** STFT window size, a power of two. Default 4096. */
   fftSize?: number;
+  /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
-  /** Lowest frequency (Hz) folded into the chromagram. Default 55 (A1). */
+  /** Lowest frequency (Hz) folded into the chromagram, with the whole note nearest to it. Default 32.7 (C1). */
   minFreq?: number;
-  /** Highest frequency (Hz) folded into the chromagram. Default 5000. */
+  /** Highest frequency (Hz) folded into the chromagram, with the whole note nearest to it. Default 5000. */
   maxFreq?: number;
 }
 
@@ -64,13 +69,13 @@ export function computeChromagram(
 
 function foldRecording(channels: Float32Array[], sampleRate: number, options: KeyOptions, weight?: PeakWeight): Float64Array {
   validateSampleRate(sampleRate);
-  const fftSize = frameCountOption(options.fftSize ?? 4096, 'fftSize', 2);
+  const fftSize = windowOption(options.fftSize ?? 4096, 'fftSize');
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
-  const minFreq = options.minFreq ?? 55;
+  const minFreq = options.minFreq ?? DEFAULT_MIN_FREQ;
   const maxFreq = options.maxFreq ?? 5000;
 
   if (!Number.isFinite(minFreq) || minFreq < 0 || !Number.isFinite(maxFreq) || maxFreq < minFreq) {
-    throw new RangeError('Expected ordered, nonnegative chroma frequency limits.');
+    throw new RangeError('key minFreq and maxFreq must be finite, with 0 <= minFreq <= maxFreq');
   }
   // A packed stereo FFT rounds differently from a mono FFT. Tiny changes
   // can move a local peak between pitch classes. Transform each channel

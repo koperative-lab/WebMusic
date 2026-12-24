@@ -47,6 +47,20 @@ export function filterTwice(
   return out;
 }
 
+/**
+ * The span in hertz that two limits take in: the whole note nearest each. A
+ * note on a limit reads a little to either side of it, up to 40 cents in a
+ * short window. A limit near the quarter tone between two notes has an eighth
+ * tone of room, so that a tone on the limit itself is in the span too.
+ */
+export function noteRange(min: number, max: number): [low: number, high: number] {
+  const note = (hz: number) => 440 * 2 ** (Math.round(12 * Math.log2(hz / 440)) / 12);
+  return [
+    Math.min(note(min) * 2 ** (-1 / 24), min * 2 ** (-1 / 48)),
+    Math.max(note(max) * 2 ** (1 / 24), max * 2 ** (1 / 48)),
+  ];
+}
+
 /** The power of two nearest `value` on a log scale, at least `minimum`. */
 export function nearestPowerOfTwo(value: number, minimum = 64): number {
   return Math.max(minimum, 2 ** Math.round(Math.log2(Math.max(1, value))));

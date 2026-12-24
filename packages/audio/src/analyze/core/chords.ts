@@ -179,7 +179,7 @@ function confidenceOf(score: number, bestOther: number): number {
  * `undefined` when it holds no energy or matches no chord better than chance.
  *
  * ```ts
- * const chroma = computeChromagram(clip.channels()!, clip.sampleRate, {minFreq: 80, maxFreq: 2000});
+ * const chroma = computeChromagram(clip.channels()!, clip.sampleRate, {minFreq: 82.4, maxFreq: 2000});
  * chordFromChroma(chroma)?.name; // 'F#m'
  * ```
  */

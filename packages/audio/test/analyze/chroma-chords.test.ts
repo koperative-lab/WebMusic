@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {BeatGrid} from '../../src/core';
 import {chordFromChroma, detectAudioChords, type ChordQuality} from '../../src/analyze/core/chords';
 import {chromaFromSpectrum, computeChromaFrames} from '../../src/analyze/core/chroma';
+import {computeChromagram} from '../../src/analyze/core/key';
 import {createFftJsBackend} from '../../src/analyze/core/spectrogram';
 import {beatFixture} from './beat-fixture';
 import {cMajorArpeggio, darkNoise, midiToHz, silence, sine, struckChords, whiteNoise} from './signals';
@@ -54,6 +55,45 @@ describe('chromaFromSpectrum', () => {
     expect(Array.from(chromaFromSpectrum(new Float32Array(2), sr))).toEqual(new Array(12).fill(0));
     expect(() => chromaFromSpectrum(spectrum, sr, {minFreq: 500, maxFreq: 100})).toThrow(RangeError);
     expect(() => chromaFromSpectrum(spectrum, 0)).toThrow(RangeError);
+  });
+});
+
+describe('the range of a chroma', () => {
+  const sum = (chroma: ArrayLike<number>): number => Array.from(chroma).reduce((total, value) => total + value, 0);
+
+  it.each([[22050, 2048], [44100, 2048], [44100, 4096], [48000, 2048], [48000, 8192]])(
+    'takes in the whole note on either limit and not the next, at %i Hz in windows of %i', (sr, fftSize) => {
+      for (const midi of [33, 40, 45, 57, 69, 81]) { // A1 E2 A2 A3 A4 A5
+        const tone = sine(midiToHz(midi), 0.5, sr, 0.5), limit = midiToHz(midi);
+        const readers: [string, (minFreq: number, maxFreq: number) => ArrayLike<number>][] = [
+          ['computeChromagram', (minFreq, maxFreq) => computeChromagram([tone], sr, {fftSize, minFreq, maxFreq})],
+          ['computeChromaFrames', (minFreq, maxFreq) => computeChromaFrames(tone, sr, {fftSize, minFreq, maxFreq}).chroma.slice(0, 12)],
+          ['chromaFromSpectrum', (minFreq, maxFreq) => chromaFromSpectrum(spectrumOf(tone, fftSize), sr, {minFreq, maxFreq})],
+        ];
+        for (const [name, read] of readers) {
+          const label = `${name}, ${midi}`, whole = sum(read(limit / 2, limit * 2));
+          for (const chroma of [read(limit, limit * 4), read(limit / 4, limit)]) {
+            expect(sum(chroma), label).toBeGreaterThan(0.95 * whole);
+            expect(chroma[midi % 12]! / sum(chroma), label).toBeGreaterThan(0.95);
+          }
+          for (const chroma of [read(midiToHz(midi + 1), limit * 4), read(limit / 4, midiToHz(midi - 1))]) {
+            expect(sum(chroma), label).toBeLessThan(0.05 * whole);
+          }
+        }
+      }
+    });
+
+  it('starts at E2 for the notes and chords of a moment, and under the notes of a bass for a key', () => {
+    for (const sr of [44100, 48000]) {
+      const note = (midi: number) => sine(midiToHz(midi), 1, sr, 0.5);
+      const frames = (midi: number) => computeChromaFrames(note(midi), sr).chroma.slice(0, 12);
+      expect(frames(40)[4]! / sum(frames(40))).toBeGreaterThan(0.95);
+      expect(sum(frames(39))).toBeLessThan(0.05 * sum(frames(40)));
+      for (let midi = 24; midi < 40; midi++) { // C1 to D#2, each as strong as the next
+        const chroma = computeChromagram([note(midi)], sr);
+        expect(chroma[midi % 12]! / sum(chroma), `${midi}`).toBeGreaterThan(0.95);
+      }
+    }
   });
 });
 

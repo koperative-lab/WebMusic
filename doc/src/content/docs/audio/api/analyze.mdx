@@ -507,17 +507,22 @@ import {detectAudioKey, computeChromagram, keyFromChroma} from '@webmusic/audio/
 const {tonic, mode, confidence, scores} = detectAudioKey(channels, clip.sampleRate);
 
 // Or in two steps:
-const chroma = computeChromagram(channels, clip.sampleRate, {minFreq: 55, maxFreq: 5000});
+const chroma = computeChromagram(channels, clip.sampleRate);
 const key = keyFromChroma(chroma);
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `channelMode` | `'energy'` | Combine channel powers per bin, or choose `'mix'` to average samples before the FFT. |
-| `fftSize` | `4096` | STFT window size. |
+| `fftSize` | `4096` | STFT window size, a power of two. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
-| `minFreq` | `55` (A1) | Lowest frequency folded into the chromagram. |
-| `maxFreq` | `5000` | Highest frequency folded in (capped at Nyquist). |
+| `minFreq` | `32.7` (C1) | Lowest frequency folded into the chromagram, in Hz. The default lies under the notes of a bass: a limit inside its register counts the upper ones only, and the key leans toward them. |
+| `maxFreq` | `5000` | Highest frequency folded in (capped at Nyquist), in Hz. |
+
+A limit takes in the whole note nearest to it: with `minFreq: 55`, an A1 that
+sounds or reads a little flat counts as well. This holds for every `minFreq`
+and `maxFreq` that selects notes: here, in chroma over time, in chords and in
+the register of the pitch tracker.
 
 Key and onset analysis take the square root of the mean power per bin by
 default. Equal and opposite channels retain the same magnitude as either
@@ -539,8 +544,8 @@ spectrum around it, as in silence and noise; check it before showing the key.
 `computeChromaFrames` returns the twelve pitch classes of each frame of a
 signal — which notes sound now — from the same spectral peaks, with a longer
 window and a narrower range than the key histogram: frames of 186 ms every
-93 ms, partials from 80 Hz (E2: the roots of guitar and piano chords count,
-the body of a kick drum does not) to 2 kHz.
+93 ms, partials from E2 (the roots of guitar and piano chords count, the body
+of a kick drum does not) to 2 kHz.
 
 ```ts
 import {computeChromaFrames} from '@webmusic/audio/analyze';
@@ -553,8 +558,8 @@ const classAt = (frame: number, pitchClass: number) => chroma[frame * 12 + pitch
 | --- | --- | --- |
 | `fftSize` | power of two nearest 186 ms (`8192` at 44.1 and 48 kHz) | STFT window size, a power of two of at least 8. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
-| `minFreq` | `80` | Lowest partial (Hz) counted. |
-| `maxFreq` | `2000` | Highest partial (Hz) counted. |
+| `minFreq` | `82.4` (E2) | Lowest partial (Hz) counted, with the whole note nearest to it. |
+| `maxFreq` | `2000` | Highest partial (Hz) counted, with the whole note nearest to it. |
 
 `ChromaFrames` carries `times` (frame centers in seconds), the flat row-major
 `chroma` (`frames × 12`, C first) and `frames`. An empty signal has no frames;
@@ -590,7 +595,7 @@ matches no chord better than chance.
 ```ts
 import {chordFromChroma, computeChromagram} from '@webmusic/audio/analyze';
 
-const chroma = computeChromagram(clip.channels()!, clip.sampleRate, {minFreq: 80, maxFreq: 2000});
+const chroma = computeChromagram(clip.channels()!, clip.sampleRate, {minFreq: 82.4, maxFreq: 2000});
 const chord = chordFromChroma(chroma); // {root: 'F#', quality: 'minor', name: 'F#m', confidence, scores}
 ```
 
@@ -898,7 +903,8 @@ detector can still recognize a strong repeating bass waveform when the
 matching sections overlap by at least 64 samples and one eighth of the
 frame. A frame shorter than a full period cannot establish that period.
 For clarity of at least 0.999, estimates just outside an inclusive bound
-snap to it within a quarter cent to absorb interpolation error. Tracking uses
+snap to it, so a steady tone on the bound counts: within a fiftieth of a sample
+of its period, or a quarter cent where that is more. Tracking uses
 complete windows and returns one frame for a clip shorter than one window.
 Native detection reads only the available samples. For a single frame,
 `detectPitch` reports zero for fewer than eight samples or silence.
@@ -920,6 +926,9 @@ import {trackPitch} from '@webmusic/audio/analyze';
 
 const bass = await trackPitch(mono, clip.sampleRate, {minFreq: 30, maxFreq: 130});
 ```
+
+The whole note nearest a limit belongs to the register: `maxFreq: 130` follows
+a C3, which sounds at 130.8 Hz.
 
 These register options band-limit the signal before pitch detection. The
 `minFrequency` and `maxFrequency` options above only limit the accepted result.

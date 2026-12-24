@@ -472,8 +472,8 @@ describe.each([
     const client = await create(), clip = makeClip();
     await client.analyze(clip, options);
     await expect(client.update(clip, [...quieter, { op: "gain", factor: NaN }])).rejects.toThrow("gain factor must be finite");
-    await expect(client.analyze(clip, { tasks: ["key"], key: { fftSize: 7 } })).rejects.toThrow(/FFT size/);
-    await expect(client.update(clip, quieter)).rejects.toThrow(/FFT size/);
+    await expect(client.analyze(clip, { tasks: ["key"], key: { fftSize: 7 } })).rejects.toThrow(/fftSize must be a power of two/);
+    await expect(client.update(clip, quieter)).rejects.toThrow(/fftSize must be a power of two/);
     expect(level(await client.analyze(clip, options))).toBe(0);
     client.dispose();
   });

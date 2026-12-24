@@ -117,14 +117,14 @@ export class FundamentalTracker {
     this.energy = new Float64Array(frameSize + 1);
   }
 
-  private finish(frequency: number, clarity: number): PitchDetection {
+  private finish(frequency = 0, clarity = 0, sampleRate = 0): PitchDetection {
     this.result.clarity = Math.max(0, Math.min(1, clarity));
-    // Minor peak interpolation errors otherwise reject a steady tone
-    // exactly on an inclusive bound. Limit correction to a quarter cent
-    // on nearly perfectly periodic frames.
+    // The period of a steady tone is read up to 0.017 samples off, which
+    // would reject a tone exactly on an inclusive bound. On nearly perfectly
+    // periodic frames, correct 0.02 samples, and at least a quarter cent.
     if (clarity >= .999 && frequency > 0) {
       const {minFrequency, maxFrequency} = this.options;
-      const margin = 2 ** (.25 / 1200);
+      const margin = Math.max(2 ** (.25 / 1200), 1 + .02 * frequency / sampleRate);
       if (minFrequency !== undefined && frequency < minFrequency && frequency * margin >= minFrequency) {
         frequency = minFrequency;
       } else if (maxFrequency !== undefined && frequency > maxFrequency && frequency <= maxFrequency * margin) {
@@ -138,10 +138,10 @@ export class FundamentalTracker {
   detect(frame: Float32Array, sampleRate: number, start = 0): PitchDetection {
     validatePitchInput(frame, sampleRate);
     const length = Math.min(this.frameSize, frame.length - start);
-    if (length < 8) return this.finish(0, 0);
+    if (length < 8) return this.finish();
     frame = readable(frame);
     const highFraction = this.autocorrelate(frame, start, length);
-    if (highFraction === null) return this.finish(0, 0);
+    if (highFraction === null) return this.finish();
     const {energy, real} = this;
     // A low string can have a stronger second harmonic and just under
     // two cycles in a frame. Keep at least 1/8 frame and 64 overlapping
@@ -242,7 +242,7 @@ export class FundamentalTracker {
       count++;
       best = Math.max(best, strength);
     }
-    if (!count) return this.finish(0, 0);
+    if (!count) return this.finish();
 
     // Prefer the shortest near-optimal period. In noisy frames a nearby
     // previous estimate can resolve a weakly supported octave jump. Equal
@@ -259,10 +259,10 @@ export class FundamentalTracker {
       if (selected < 0 && score >= best - tolerance * (nearby ? 2 : 1)) selected = i;
       if (nearby && selected >= 0 && score > energy[selected + 1] + tolerance * .5) selected = i;
     }
-    if (selected < 0) return this.finish(0, 0);
+    if (selected < 0) return this.finish();
     const clarity = energy[selected + 1];
     const period = clarity < .99 ? refinePeriod(real, imag[selected], extent) : imag[selected];
-    return this.finish(sampleRate / period, clarity);
+    return this.finish(sampleRate / period, clarity, sampleRate);
   }
 }
 
