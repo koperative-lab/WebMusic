@@ -3,7 +3,7 @@
 // time and the module's parameters; messages reach its handlers, outlet()
 // leaves the module, and a failure is shown, not thrown at the page.
 import vm from 'node:vm';
-import {describe, expect, it, vi} from 'vitest';
+import {describe, expect, it, onTestFinished, vi} from 'vitest';
 import {
   ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, createMusicalTimeSource, formatMessage, moduleControlOf, parseMessage,
   type DrawingPointer, type Message, type MusicalTimeSource, type NoteEvent,
@@ -189,8 +189,10 @@ describe('a drawing (DEC-146)', () => {
   it('gives a frame the Session as heard: the position, bar, beat and phase the output\'s latency ago', () => {
     const sent: {type?: string; frame?: DrawingFrame}[] = [];
     const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
-    // What leaves the speakers now was scheduled a tenth of a second ago.
-    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: 9.9, performanceTime: performance.now()})};
+    // What leaves the speakers now was scheduled a tenth of a second ago. The page's clock stands still, however busy the machine is.
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: 9.9, performanceTime: 5000})};
     const context = new ModuleContext({id: 'heard', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
     let playing = true;
     const map = new TempoMap(createMusicalTempo({bpm: 120, beatsPerBar: 4, beatUnit: 4}));
@@ -214,7 +216,9 @@ describe('a drawing (DEC-146)', () => {
     const sent: {type?: string; frame?: DrawingFrame}[] = [];
     const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
     // What leaves the speakers now was scheduled a fifth of a second ago.
-    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: audio.currentTime - 0.2, performanceTime: performance.now()})};
+    vi.spyOn(performance, 'now').mockReturnValue(5000);
+    onTestFinished(() => { vi.restoreAllMocks(); });
+    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: audio.currentTime - 0.2, performanceTime: 5000})};
     const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: 0, driftCheckIntervalMs: 0});
     const context = new ModuleContext({id: 'heard', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), session});
     const module = new Drawing({id: 'draw', context, musicalTime: createMusicalTimeSource(session, () => createMusicalTempo({bpm: 120})), clock: new ManualMessageClock(10), createWorker: () => worker, print: () => {}});

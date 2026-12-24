@@ -636,7 +636,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
 }
 
 /** How far ahead of its time a clock says that it calls; none, for one that says nothing. */
-export const lookaheadOf = (clock: MessageClock): number => (clock as {readonly lookahead?: number}).lookahead ?? 0;
+export const lookaheadOf = (clock: MessageClock): number => clock.lookahead ?? 0;
 
 /**
  * Call back once the clock has reached `time`, and not before: a message clock
