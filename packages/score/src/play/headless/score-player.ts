@@ -92,11 +92,6 @@ export async function playScoreFromUrl(
   }
 }
 
-/**
- * Autonomous push-clock playback engine. It exposes transport state, owns the
- * lazily-created audio graph, and forwards timing work to an internal rolling
- * lookahead scheduler. Construction remains safe in Node and SSR environments.
- */
 /** A note the player has committed to sound (DEC-143): when, on the audio clock, and for how long. */
 export interface ScoreScheduledNote {
   readonly noteId: string;
@@ -113,6 +108,11 @@ export interface ScoreScheduledNote {
   readonly duration: number;
 }
 
+/**
+ * Autonomous push-clock playback engine. It exposes transport state, owns the
+ * lazily-created audio graph, and forwards timing work to an internal rolling
+ * lookahead scheduler. Construction remains safe in Node and SSR environments.
+ */
 export class ScorePlayer {
   private readonly emitter = new EventEmitter<ScorePlayerEvents>();
   private score: Score;
@@ -448,15 +448,6 @@ export class ScorePlayer {
     return this.preloadPromise;
   }
 
-  /**
-   * Start playback. With `when` (an absolute AudioContext time in the
-   * future), the transport arms a scheduled start: the clock holds at the
-   * resume position (visible through {@link clock} as `holding`) and the
-   * first attacks land exactly at `when` on the audio clock — the score-side
-   * counterpart of the buffer engine's sample-accurate `play(when)`. A
-   * `when` that has already passed starts immediately without skipping
-   * material; omitting it preserves the classic immediate start.
-   */
   /** Throw the document's not-ready or conflict error when its current revision cannot play. */
   assertDocumentPlayable(): void { this.documents.assertPlayable(); }
 
@@ -467,6 +458,15 @@ export class ScorePlayer {
    */
   documentSettled(): Promise<void> { return this.documents.settled(); }
 
+  /**
+   * Start playback. With `when` (an absolute AudioContext time in the
+   * future), the transport arms a scheduled start: the clock holds at the
+   * resume position (visible through {@link clock} as `holding`) and the
+   * first attacks land exactly at `when` on the audio clock — the score-side
+   * counterpart of the buffer engine's sample-accurate `play(when)`. A
+   * `when` that has already passed starts immediately without skipping
+   * material; omitting it preserves the classic immediate start.
+   */
   play(when?: number): Promise<void> {
     try { this.documents.assertPlayable(); } catch (error) { return Promise.reject(error); }
     if (!this.scheduler.isPlaying) this.playbackState = 'starting';

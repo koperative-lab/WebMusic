@@ -970,7 +970,6 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     parts.push('Escape cancels. Note values offers every edit without a pointer.');
     return parts.join(' ');
   }
-  /** Playhead, sounding notes and status over the current drawing; writes only what changed. */
   /** Where the playing position last was, and whether it was within what is seen. */
   let followed: {seconds: number; inSight: boolean; left: number} | undefined;
   /**
@@ -990,6 +989,7 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     if (!inSight() && (reading || jumped)) viewport.scrollLeft = Math.max(0, x - KEY_WIDTH - (shown - KEY_WIDTH) * 0.1);
     followed = {seconds, inSight: inSight(), left: viewport.scrollLeft};
   }
+  /** Playhead, sounding notes and status over the current drawing; writes only what changed. */
   function paintPlayback(): void {
     const seconds = playback?.seconds ?? null;
     let active: ReadonlySet<string>;

@@ -198,8 +198,7 @@ export interface ComponentPublishedParameter extends PublishedParameterSpec {
   readonly display?: {readonly min: number; readonly max: number};
 }
 
-/** How an Element takes the height of a resized box (DEC-080). Selectors name public parts. */
-/** How a component's Element is made as tall as its box: Kernel's fit, which an Element declares itself (DEC-094). */
+/** How a component's Element is made as tall as its box (DEC-080): Kernel's fit, which an Element declares itself (DEC-094). Selectors name public parts. */
 export type ComponentFit = ElementHeightFit;
 
 /** A code-authored component: how a host places it in a graph. */

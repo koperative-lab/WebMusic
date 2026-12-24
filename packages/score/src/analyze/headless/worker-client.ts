@@ -49,16 +49,16 @@ export class AnalysisWorkerRemoteError extends Error {
   }
 }
 
-/**
- * The subset of the `Worker` interface the client needs. A real `Worker`
- * satisfies it; tests can pass a hand-rolled fake.
- */
 /** What the client reads off `message` / `error` events. */
 export interface AnalysisWorkerEventLike {
   data?: unknown;
   message?: string;
 }
 
+/**
+ * The subset of the `Worker` interface the client needs. A real `Worker`
+ * satisfies it; tests can pass a hand-rolled fake.
+ */
 export interface AnalysisWorkerLike {
   postMessage(message: unknown): void;
   addEventListener(

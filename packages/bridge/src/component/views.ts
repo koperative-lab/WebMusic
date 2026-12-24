@@ -524,14 +524,6 @@ function followModuleParameter(element: HTMLElement, id: string, handle: ParamHa
 type Insert = HTMLElement & {context?: BaseAudioContext; readonly input?: AudioNode; readonly output?: AudioNode};
 
 /**
- * Put an insert Element between its box's ends: give it the graph's
- * AudioContext, then connect the box's input to its `input` and its `output`
- * to the box's output. The Element builds its chain when it connects, so the
- * ends are joined once it has one; its boundary nodes stay the same while its
- * context does. Returns the release function, which disconnects only those
- * two edges.
- */
-/**
  * Send the audio port `id` of the Element's module into its box's bus
  * (DEC-108), whenever the Element has a module: a microphone opened and closed
  * by its own button is cabled while it is open, and the send is released when
@@ -554,6 +546,14 @@ function bindSend(element: HTMLElement, view: Bound, id: string, slot: SurfaceSl
   return () => { unlisten(); unsubscribe(); release(); };
 }
 
+/**
+ * Put an insert Element between its box's ends: give it the graph's
+ * AudioContext, then connect the box's input to its `input` and its `output`
+ * to the box's output. The Element builds its chain when it connects, so the
+ * ends are joined once it has one; its boundary nodes stay the same while its
+ * context does. Returns the release function, which disconnects only those
+ * two edges.
+ */
 function bindInsert(view: Bound, slot: SurfaceSlot, report: (error: unknown) => void): () => void {
   const element = view as unknown as Insert;
   let joined: {from: AudioNode; into: AudioNode; out: AudioNode; to: AudioNode} | undefined;

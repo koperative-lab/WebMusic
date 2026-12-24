@@ -766,8 +766,9 @@ function chordIdentity(chord: TonalChord): string {
  * voicing but root position: 36 of its 37. Split at the LAST slash, and only
  * when the tail is a pitch class, or `'Cm/ma7'` itself would be read as a C
  * minor triad over a bass called `ma7`.
+ *
+ * @internal
  */
-/** @internal Shared parsing of Tonal detection's slash-bearing minor-major aliases. */
 export function parseChordSymbol(symbol: string): TonalChord {
   const direct = tonalChord(symbol);
   if (!direct.empty) return direct;

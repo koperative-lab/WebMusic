@@ -211,11 +211,6 @@ export class ScoreViewElement extends ScoreViewElementBase {
   }
 
   /**
-   * Set mode and compatible options together. Invalid configuration throws before
-   * changing this view. Replaces `.options`; attribute defaults still apply.
-   * The legacy `.options` property remains permissive for existing callers.
-   */
-  /**
    * Mark what a person played (DEC-143): on a waterfall, a short bar in the
    * pitch's column, or its lane, at the score time it was played. Returns a
    * function that takes the mark away; nothing on another type of view.
@@ -225,6 +220,11 @@ export class ScoreViewElement extends ScoreViewElementBase {
     return visualizer?.markPlayed?.(seconds, pitch) ?? (() => {});
   }
 
+  /**
+   * Set mode and compatible options together. Invalid configuration throws before
+   * changing this view. Replaces `.options`; attribute defaults still apply.
+   * The legacy `.options` property remains permissive for existing callers.
+   */
   configure(configuration: ScoreViewConfiguration): void {
     validateScoreViewConfiguration(configuration);
     const options = configuration.options ? {...configuration.options} : undefined;

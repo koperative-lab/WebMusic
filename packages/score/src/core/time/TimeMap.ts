@@ -33,10 +33,6 @@ export interface MeasureRef {
   durationQuarters: Rational;
 }
 
-/**
- * Bidirectional time conversion: quarters ↔ seconds ↔ Measure:Beat:Subbeat.
- * Tempo is piecewise constant between TempoEntries.
- */
 /** Default ticks-per-quarter resolution used by the tick-based legacy API. */
 const LEGACY_PPQ = 480;
 
@@ -357,7 +353,8 @@ function sanitizeMbs(mbs: MBS): MBS {
 }
 
 /**
- * Bidirectional time map.
+ * Bidirectional time map: quarters ↔ seconds ↔ Measure:Beat:Subbeat. Tempo is
+ * piecewise constant between TempoEntries.
  *
  * NOTE: when constructed without a measure list, the MBS conversions
  * (`quartersToMBS` / `mbsToQuarters`) assume *uniform measures* within each

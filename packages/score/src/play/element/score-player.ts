@@ -1739,8 +1739,6 @@ export class ScorePlayerElement extends WebMusicElement {
   }
 }
 
-
-/** The roots (a document or a shadow root) given each tag's block rule already. */
 /**
  * Make a player a block, as every view is (DEC-094), so a width given to it
  * holds: a zero-specificity rule in the root it is in, which a page's own

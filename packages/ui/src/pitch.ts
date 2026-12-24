@@ -233,10 +233,9 @@ const DEFAULT_RELEASE_MS = 140;
  * two SVG surfaces because `opacity` on those nodes already carries the staff's
  * `data-when` and the fretboard's `data-phase` — one property cannot answer to
  * two facts.
- */
-/**
- * How solid a mark paints: its caller's own emphasis, dimmed by how long ago it
- * sounded.
+ *
+ * So this is how solid a mark paints: its caller's own emphasis, dimmed by how
+ * long ago it sounded.
  *
  * `--wui-pitch-weight` is `PitchMark.weight` — a velocity, a confidence, a
  * caller's "this one matters less" — and it defaults to 1, so a caller that

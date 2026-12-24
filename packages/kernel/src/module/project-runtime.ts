@@ -416,11 +416,6 @@ export class ModuleProjectRuntime {
     this.#changed();
   }
   /**
-   * Replace the parameter bindings (DEC-100); bindings are data and rebuild
-   * nothing. Each source is subscribed again, and a binding from a parameter
-   * sets its target at once.
-   */
-  /**
    * Replace the project's automation (DEC-145): each record is validated with
    * the project, the tracks running now are let go and the new ones follow
    * the Session at once. Throws, changing nothing, when a record does not read.
@@ -436,6 +431,11 @@ export class ModuleProjectRuntime {
     this.#changed();
     for (const listener of [...this.#automationListeners]) { try { listener(); } catch { /* A listener cannot undo an update. */ } }
   }
+  /**
+   * Replace the parameter bindings (DEC-100); bindings are data and rebuild
+   * nothing. Each source is subscribed again, and a binding from a parameter
+   * sets its target at once.
+   */
   updateBindings(bindings: readonly ProjectBindingRecord[]): void {
     const graph = this.#requireEditable();
     graph.project = parseModuleProject({...graph.project, bindings});
@@ -721,7 +721,7 @@ export class ModuleProjectRuntime {
     const touched = new Set([...made, ...removed]);
     if (next.contexts.some(context => context.ownerModuleId !== undefined && touched.has(context.ownerModuleId))) return undefined;
     if (next.macros.some(macro => macro.targets.some(target => touched.has(target.moduleId)))) return undefined;
-    // A module with no context, or whose kind is not here, is the restore's to say.
+    // A module in a context the graph has not got is the restore's to say. One whose kind is not here is made as one: it stays unresolved.
     if (made.some(id => !graph.contexts.has(after.get(id)!.contextId))) return undefined;
 
     const keptCords = new Set(now.connections.filter(item => !touched.has(item.from.moduleId) && !touched.has(item.to.moduleId)

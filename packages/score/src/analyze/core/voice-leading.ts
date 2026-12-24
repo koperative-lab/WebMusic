@@ -2,20 +2,6 @@ import {isPitchedNote, noteMidi, noteVoiceString, type Note, type Part, type Sco
 import type {VoiceLeadingIssue} from './types';
 
 /**
- * Scan the score for classic voice-leading problems:
- *
- * - `large-leap`: a melodic leap larger than an octave within one voice.
- * - `parallel-fifth` / `parallel-octave`: two voices moving in the same
- *   direction while keeping a perfect fifth (7 semitones mod 12) or
- *   octave/unison (0 semitones mod 12) between them. Repeated (static)
- *   intervals are NOT flagged — both voices must actually move.
- * - `voice-crossing`: at a shared onset, the nominally lower voice sounds
- *   above the nominally upper voice.
- *
- * Voice pairs are checked across ALL parts (an SATB chorale split over two
- * parts is standard), not just within a single part.
- */
-/**
  * @internal A voice with its exact onset keys precomputed (once, not per voice
  * pair). Exported for the incremental analyzer, which caches lanes per part.
  */
@@ -96,6 +82,20 @@ export function laneLeapIssues(lane: VoiceLane): VoiceLeadingIssue[] {
   return issues;
 }
 
+/**
+ * Scan the score for classic voice-leading problems:
+ *
+ * - `large-leap`: a melodic leap larger than an octave within one voice.
+ * - `parallel-fifth` / `parallel-octave`: two voices moving in the same
+ *   direction while keeping a perfect fifth (7 semitones mod 12) or
+ *   octave/unison (0 semitones mod 12) between them. Repeated (static)
+ *   intervals are NOT flagged — both voices must actually move.
+ * - `voice-crossing`: at a shared onset, the nominally lower voice sounds
+ *   above the nominally upper voice.
+ *
+ * Voice pairs are checked across ALL parts (an SATB chorale split over two
+ * parts is standard), not just within a single part.
+ */
 export function voiceLeading(score: Score): VoiceLeadingIssue[] {
   const issues: VoiceLeadingIssue[] = [];
   const voiceEntries: VoiceLane[] = [];

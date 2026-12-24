@@ -20,7 +20,6 @@ export interface RackPartErrorDetail {
   error: unknown;
 }
 
-/** Oscillator names `sound` accepts, so a part can be voiced from markup. */
 /** The oscillator `sound` values `<score-rack-part>` accepts (DEC-094); a host that offers a choice reads them here. */
 export const RACK_PART_SOUNDS = Object.freeze(['sine', 'square', 'sawtooth', 'triangle'] as const);
 const OSCILLATORS = new Set<OscillatorType>(RACK_PART_SOUNDS);

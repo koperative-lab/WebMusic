@@ -28,7 +28,6 @@ export function prepareScoreRecorderDownload(
   };
 }
 
-/** Perform the browser-only download side effect for a prepared take. */
 /** Hand the take to the browser as a download, under `name` or the format's own file name. */
 export function downloadScoreRecorderTake(score: Score, format: ScoreRecorderExportFormat, name?: string): void {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof Blob === 'undefined') return;

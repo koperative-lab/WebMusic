@@ -122,7 +122,6 @@ export class AudioClipElement extends HTMLElementBase {
     this.render();
   }
 
-  /** Assign a decoded clip to draw read-only (overrides `src`). */
   /**
    * The module whose player this view follows (DEC-094), as a Score view's
    * `.inputModule` names its source: `null` follows nothing, a module follows
@@ -138,6 +137,7 @@ export class AudioClipElement extends HTMLElementBase {
   get inputModule(): ModuleHandle | null | undefined { return this.assignedModule; }
   private assignedModule?: ModuleHandle | null;
 
+  /** Assign a decoded clip to draw read-only (overrides `src`). */
   set clip(clip: AudioClip | undefined) {
     if (clip !== undefined && this.hasEditorIntent()) throw new Error('source-conflict: An editor cannot be combined with an independent clip');
     this.explicitClip = clip;

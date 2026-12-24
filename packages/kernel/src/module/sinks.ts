@@ -191,8 +191,10 @@ export interface OfflineEnvironmentOptions {
   /**
    * Called before rendering at 0 and at each step while the render stands
    * still, with the rendered time (DEC-186): what a person would do at that
-   * moment is done here. The render goes on when it settles; one that
-   * rejects stops the render with its error.
+   * moment is done here. The render goes on when it settles. After one that
+   * rejects no other step is called, the rest is rendered to its end, and
+   * `render()` then rejects with that error: Web Audio cannot end an offline
+   * render early.
    */
   onStep?: (seconds: number) => void | Promise<void>;
 }
