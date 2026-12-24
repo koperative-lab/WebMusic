@@ -114,11 +114,12 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   that follow. A playhead outside the new loop moves into it, and the sound
   fades over to there. The audio thread hears of a command a few milliseconds
   after its time. The next grain then starts where the new speed or loop has
-  led, and an attack passed in the meantime sounds once, a little late. Direct
-  resampling catches up within about 0.2 s, which bends the pitch briefly. It
-  fades over within 8 ms instead where that would bend the pitch by more than
-  half, or where a new loop leaves out what it plays. The same holds for a
-  speed or a loop that a Session sets.
+  led, and an attack passed in the meantime sounds once, a little late. An
+  attack that is due within about 2 ms still sounds, even if the command leads
+  past it. Direct resampling catches up within about 0.2 s, which bends the
+  pitch briefly. It fades over within 8 ms instead where that would bend the
+  pitch by more than half, or where a new loop leaves out what it plays. The
+  same holds for a speed or a loop that a Session sets.
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band

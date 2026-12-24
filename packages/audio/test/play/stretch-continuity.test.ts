@@ -22,6 +22,11 @@ interface Setting {
   follows?: boolean;
 }
 
+interface Passage {
+  start: number;
+  end: number;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('controls during stretched playback', () => {
@@ -123,6 +128,26 @@ describe('controls during stretched playback', () => {
         let cycles = 0;
         for (let i = last - .1 * sr; i < last; i++) if (next[i] < 0 && next[i + 1] >= 0) cycles++;
         expect(cycles / .1 / hz).toBeCloseTo(position < turn ? 1 : 2, 0);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // When it hears of the higher speed, that has led round the loop already, but
+  // the sound has not got to the end.
+  it.each([[1, 1.25], [1, 4], [.8, 4]])('goes on round a loop when the speed rises from %f× to %f× and the message takes 21 ms', async (before, after) => {
+    for (const end of [.35, .3507]) for (const part of [.2, .5, .8]) {
+      const {context, nodes} = stretchContext(sr), late = 512 / sr, left = (before + part * (after - before)) * late;
+      const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: before});
+      try {
+        player.setLoop({start: .1, end});
+        player.seek(end - left - 3840 / sr * before);
+        await player.play();
+        const first = nodes[0].render(3840);
+        nodes[0].delay = 4;
+        player.setRate(after);
+        const all = Float32Array.of(...first, ...nodes[0].render(1280));
+        expect(largestStep(all), `${left} s before the end at ${end} s`).toBeLessThan(1.2 * own);
       } finally { player.dispose(); }
       vi.unstubAllGlobals();
     }
@@ -242,7 +267,7 @@ describe('controls during stretched playback', () => {
 
   // Until the message comes, the old speed may play a stroke that the new one
   // has not got to, or leave out one that the new one is past.
-  describe.each([[2, .5], [2, .25], [.5, 2], [.5, 4]])('when the speed changes from %f× to %f× and the message takes 16 ms', (before, after) => {
+  describe.each([[2, .5], [2, .25], [.5, 2], [.5, 4], [1, 4]])('when the speed changes from %f× to %f× and the message takes 16 ms', (before, after) => {
     const strokes = async (first: number, act: (player: AudioClipPlayer) => void) => {
       const data = new Float32Array(2 * sr), at = .5 * sr;
       for (let i = 0; i < .03 * sr; i++) data[at + i] = i ? .3 * Math.sin(i * i) * Math.exp(-i / (.01 * sr)) : .95;
@@ -270,6 +295,105 @@ describe('controls during stretched playback', () => {
       const act = (player: AudioClipPlayer) => { player.setLoop({start: .3, end: 1.2}); player.setRate(after); };
       for (const ahead of [.008, .012, .016, .02]) expect(await strokes(.5 - ahead, act), `${ahead} s`).toBe(1);
     });
+  });
+
+  // A command counts from the time at which it was given. Here the message comes
+  // while the playhead or the sound has gone round a short loop since.
+  it.each<[string, number, Passage, number, (player: AudioClipPlayer) => void, number[]]>([
+    ['the loop is changed at 4×', 4, {start: .4, end: .9}, .49, player => player.setLoop({start: .43, end: .55}), [3, 33, 63, 93, 123, 153, 183, 213]],
+    ['a loop at native speed is changed at its end', 1, {start: .3, end: .6}, .598, player => player.setLoop({start: .43, end: .58}), [52, 202]],
+    ['the speed falls from 4× to 1×', 4, {start: .485, end: .65}, .486, player => player.setRate(1), [4, 179]],
+    ['the speed rises from .8× to 4×', .8, {start: .439, end: .626}, .506, player => player.setRate(4), [45, 92, 139, 186]],
+  ])('plays a stroke once in every pass of a loop when %s and the message takes 32 ms', async (_name, rate, loop, from, act, times) => {
+    const data = new Float32Array(2 * sr), at = .5 * sr, lead = .15 * sr;
+    for (let i = 0; i < .03 * sr; i++) data[at + i] = i ? .3 * Math.sin(i * i) * Math.exp(-i / (.01 * sr)) : .95;
+    const {context, nodes} = stretchContext(sr), span = loop.end - loop.start;
+    const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate});
+    try {
+      player.setLoop(loop);
+      const before = from - lead / sr * rate;
+      player.seek(before + span * Math.ceil(Math.max(0, loop.start - before) / span));
+      await player.play();
+      nodes[0].render(lead);
+      nodes[0].delay = 6;
+      act(player);
+      const heard: number[] = [];
+      nodes[0].render(.22 * sr).forEach((x, i) => {
+        const time = 1000 * i / sr;
+        if (x > .8 && !(time - heard[heard.length - 1] < 2)) heard.push(time);
+      });
+      expect(heard.map(Math.round)).toEqual(times);
+    } finally { player.dispose(); }
+  });
+
+  // The sound has gone round the loop already, into the rest before the stroke
+  // that opens it. The playhead is 40 ms before the end of the loop.
+  it.each([
+    ['of a loop', .3, .25], ['of a loop that begins shortly after it', .3, .28], ['of a loop from the start of the clip', 0, 0],
+  ])('waits in the rest at the start %s when the pitch is kept again and the speed falls from 2× to .25×', async (_name, start, rest) => {
+    const data = tone().channels()![0].slice(), stroke = Math.round((start + .02) * sr);
+    data.fill(0, rest * sr, stroke);
+    data[stroke] += .45;
+    const {context, nodes} = stretchContext(sr);
+    const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate: 2});
+    try {
+      player.setPreservesPitch(false);
+      player.setLoop({start, end: start + .2});
+      player.seek(start);
+      await player.play();
+      nodes[0].render(1920);
+      nodes[0].delay = 4;
+      player.setRate(.25);
+      player.setPreservesPitch(true);
+      const next = nodes[0].render(7680), due = (.06 / .25) * sr;
+      expect(next.every(Number.isFinite)).toBe(true);
+      expect(Math.abs(next.findIndex((x, i) => i > 512 && Math.abs(x) > .2) - due)).toBeLessThan(3);
+    } finally { player.dispose(); }
+  });
+
+  it('plays the first stroke of a loop again when the pitch changes just as a pass begins', async () => {
+    const data = new Float32Array(2 * sr);
+    data[.31 * sr] = .95;
+    const {context, nodes} = stretchContext(sr);
+    const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate: .5});
+    try {
+      // The first pass takes 165 blocks from there, and every other one 240.
+      player.setLoop({start: .3, end: .94});
+      player.seek(.5);
+      await player.play();
+      expect(nodes[0].render(405 * 128).filter(x => x > .6)).toHaveLength(1);
+      player.setPitchSemitones(.01);
+      expect(nodes[0].render(1280).findIndex(x => x > .6)).toBe(.02 * sr);
+    } finally { player.dispose(); }
+  });
+
+  // From two milliseconds before a stroke on, the sound leads into it.
+  it.each<[string, (player: AudioClipPlayer, at: number) => void, Passage?]>([
+    ['a new loop ends before it', (player, at) => player.setLoop({start: .2, end: at + .0002})],
+    ['a new loop is far away from it', player => player.setLoop({start: .2, end: .7})],
+    ['the loop that it opens is switched off', player => player.setLoop(false), {start: 1, end: 1.6}],
+    ['the loop that it opens ends later', player => player.setLoop({start: 1, end: 1.7}), {start: 1, end: 1.6}],
+  ])('goes on into a stroke that is about to come when %s', async (_name, act, loop) => {
+    for (const hz of [130, 220, 440]) for (const ahead of [8, 20, 32]) {
+      const {context, nodes} = stretchContext(sr), level = .3;
+      const data = Float32Array.from({length: 2 * sr}, (_, i) => level * Math.sin(2 * Math.PI * hz * i / sr));
+      for (let i = 0; i < .01 * sr; i++) data[sr + i] += .65 * Math.exp(-i / (.001 * sr));
+      const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate: .8});
+      try {
+        if (loop) player.setLoop(loop);
+        player.seek((loop?.end ?? 1) - .8 * (3840 + ahead) / sr);
+        await player.play();
+        const before = nodes[0].render(3840);
+        act(player, player.seconds);
+        const next = nodes[0].render(1280), stroke = next.findIndex(x => x > .6);
+        expect(stroke, `${hz} Hz, ${ahead} frames ahead`).toBe(ahead);
+        // What leads into the stroke, and what follows when its own sound has died away.
+        for (const part of [Float32Array.of(...before.subarray(-9), ...next.subarray(0, stroke)), next.subarray(stroke + .011 * sr)]) {
+          expect(largestStep(part), `${hz} Hz, ${ahead} frames ahead`).toBeLessThan(1.5 * 2 * Math.PI * hz / sr * level);
+        }
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
   });
 
   it('fades over to the new place when the loop leaves out the playhead', async () => {
