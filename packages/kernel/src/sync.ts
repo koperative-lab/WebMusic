@@ -78,6 +78,14 @@ export interface SyncMasterTransport {
   reconcile?(now: number): 'ok' | 'stalled';
   /** Continuous shared-anchor masters schedule loop passes themselves. */
   readonly continuousLoop?: boolean;
+  /** Whether something sounds that is not one of the group's followers; a stream leads the timeline only when nothing does. */
+  sounding?(): boolean;
+  /** Stand still at `position` while a stream has no data: whatever was scheduled is taken back. False when an observer of that replaced it. */
+  hold?(position: number): boolean;
+  /** Move on from `position` at the reference time `when`: after a stream waited, or to go by what a stream plays. A master without it joins streams like any follower. */
+  goOn?(when: number, position: number): boolean;
+  /** A newer play takes the place of one whose start still waits: that start gives up at once. */
+  abandon?(): void;
   /** Synchronous cancellation before any command mutates the shared anchor. */
   invalidate?(command: TransportCommand): void;
   /** Apply queued loop metadata; publish scheduling work only while isCurrent returns true. */
@@ -109,6 +117,17 @@ export interface SyncFollowerTransport {
    * it instead of sampling `position`/`running`.
    */
   readonly clock?: TransportClockReader;
+  /**
+   * For a transport that plays a stream, such as a media element: it was
+   * asked to play and has run out of data. It goes on by itself when it can.
+   * A transport that says this and `running`, true or false, and has no
+   * clock is followed instead of scheduled: while it sounds alone the
+   * timeline goes by its position, beside others it is moved at most once
+   * after a start, and while it waits the whole timeline waits with it.
+   */
+  readonly waiting?: boolean;
+  /** Seconds a stream needs from being told to start or move until that place is heard. Default 0. */
+  readonly latency?: number;
   dispose?(): void;
 }
 
@@ -130,7 +149,7 @@ export interface FollowerOptions {
 export interface TransportGroupOptions {
   /** Scheduling headroom before followers join, in seconds. Default 0.06. */
   leadInSeconds?: number;
-  /** Re-join a follower when |follower − expected| exceeds this. Default 0.03 s. */
+  /** Re-join a follower when |follower − expected| exceeds this. Default 0.03 s; for a follower without a clock, whose position can only be sampled, at least 0.1 s. */
   driftToleranceSeconds?: number;
   /** Drift check cadence. Default 250 ms. 0 disables follower drift checks;
    * the playback watcher still detects natural master stops and loop ends. */
@@ -172,7 +191,16 @@ export interface TransportSnapshot {
   readonly referenceTime: number;
   readonly position: number;
   readonly rate: number;
+  /** The position stands still. */
   readonly paused: boolean;
+  /**
+   * Playback was asked for and the position stands still until it can be
+   * heard: something is still being prepared, or a stream has run out of
+   * data. It goes on by itself; pause gives it up. Always set by
+   * `SessionTransport`, and absent from a Session implemented elsewhere that
+   * does not say.
+   */
+  readonly waiting?: boolean;
   readonly holding: boolean;
   readonly loop: Readonly<SyncLoopRegion> | null;
   readonly pending: boolean;
@@ -212,12 +240,51 @@ const MAX_CONSECUTIVE_DRIFT_JOINS = 3;
  * quantization gaps as natural stops. */
 const MASTER_RECONCILE_INTERVAL_MS = 250;
 
+/** A follower without a clock is only sampled: this much of its drift, in seconds, is what a sampled position leaves open. */
+const SAMPLED_TOLERANCE = 0.1;
+/** A stream this far from the timeline, in seconds, is really elsewhere; less is what a media clock leaves open. */
+const STREAM_TOLERANCE = 0.05;
+/** A stream that sounds alone may be this much later after a move than it says, in seconds, before the timeline stands for it: an ordinary move is no wait. */
+const STREAM_MOVING = 0.15;
+/** How exactly a stream is put where a command asks for it, in seconds. */
+const STREAM_PLACEMENT = 0.02;
+/** How long a stream is read, in seconds, before its offset counts: its clock moves in steps, so it reads late, never early, and the furthest reading is the true one. */
+const STREAM_READING = 0.6;
+/** How often it is read for that at least: a busy page finds the time seldom, and may read an old value. */
+const STREAM_READINGS = 5;
+/** A stream that got further than this, in seconds, is heard. */
+const STREAM_MOVED = 0.001;
+/** A stream that stops this near its end, in seconds, has ended. */
+export const STREAM_END = 0.25;
+/** Ticks a stream may stand stopped before it counts as failed: its own report of an end can follow the stop. */
+const STREAM_STOPPED_TICKS = 2;
+
 /** What a Session knows of a follower's content that its transport cannot say. */
 export interface FollowerReach {
   /** Whether nothing is left to sound at a master position. */
   over(position: number): boolean;
   /** Its end is a position, so it is not started at or behind it. */
   readonly byPosition: boolean;
+}
+
+/** What was read of a stream since it last started or moved. */
+interface StreamReading {
+  /** Where it was told to be, on its own axis: past it, it is heard. */
+  from: number;
+  moved: boolean;
+  since: number;
+  /** The furthest it was read ahead of the timeline, and in how many readings. */
+  ahead: number;
+  readings: number;
+  /** Its offset after this start is known, and corrected if it had to be. */
+  settled: boolean;
+  /** What was found the last time, and what it was steady at. */
+  last?: number;
+  level?: number;
+  /** The offset that this move was to take away. */
+  corrects?: number;
+  /** Ticks it has been found stopped before its end. */
+  stopped: number;
 }
 
 interface FollowerRecord {
@@ -237,7 +304,39 @@ interface FollowerRecord {
   consecutiveDriftJoins: number;
   /** Set once corrections are proven not to converge; cleared by any command. */
   driftJoinsSuppressed: boolean;
+  /** The drift of a sampled follower that was corrected last. */
+  corrected?: number;
+  /** That drift, once it came back: it is how late the follower is heard. */
+  lateness?: number;
   reach?: FollowerReach;
+  stream: StreamReading;
+  /** The loop pass a stream was last put into. */
+  pass: number;
+  /** The reference time a stream was last told to start at. */
+  startAt?: number;
+  /** Seconds that a move of a stream takes beyond the latency it tells, as found. */
+  late: number;
+  /** A stream that stopped by itself before its end: silent until it is started again. */
+  failed: boolean;
+}
+
+interface JoinOptions {
+  readonly strict?: boolean;
+  /** The command that followers join for, if one does. */
+  readonly command?: 'play' | 'seek' | 'rate';
+}
+
+/** The stream everything stands still for, and the play command that waits to hear it, when one does. */
+interface Hold {
+  readonly record: FollowerRecord;
+  /** Where it stands on its own axis; past it, it sounds again. */
+  from: number;
+  /** Ticks it has been found stopped, once it was told to play. */
+  stopped: number;
+  /** Its answer to being told to play is still out. */
+  asked: boolean;
+  /** Resolved with true when the stream left before it was heard and the start begins again without it. */
+  readonly start?: {resolve(again?: boolean): void; reject(error: unknown): void};
 }
 
 /**
@@ -271,10 +370,19 @@ export class TransportGroup {
   readonly #observers = new Set<(event: TransportEvent) => void>();
   #lastSnapshot?: TransportSnapshot;
   #pendingTransitions = 0;
+  /** The seek that has its turn: it puts the timeline where it goes at once, and then brings the others along. */
+  #landing?: number;
+  /** A seek that went behind the end of everything, and the revision of the end it came to: it was carried out. */
+  #ending?: {readonly seek: number; readonly end: number};
   /** Serializes transport commands so late async settlements cannot reorder state. */
   #commandActive = false;
   #queuedCommands: Array<() => void> = [];
   #intent: 'playing' | 'paused' | 'stopped' | 'disposed' = 'paused';
+  /** Revision of the latest play, pause or stop. */
+  #intentRevision = 0;
+  /** The newest seek that is not carried out yet. */
+  #sought?: {readonly position: number; readonly revision: number};
+  #held?: Hold;
   #disposed = false;
   readonly #onOperationError: ((operation: string, error: unknown) => void) | undefined;
 
@@ -331,6 +439,7 @@ export class TransportGroup {
       position: clock.positionAt(referenceTime),
       rate: clock.rate,
       paused: clock.paused,
+      waiting: this.#intent === 'playing' && clock.paused,
       holding: clock.holding && clock.state.originTime > referenceTime,
       loop: loop ? Object.freeze(loop) : null,
       pending: this.#pendingCommands.size > 0 || this.#pendingTransitions > 0,
@@ -369,14 +478,24 @@ export class TransportGroup {
     const revision = ++this.#revision;
     this.#lastCommandRevision = revision;
     this.#pendingCommands.add(revision);
+    // Place, rate and loop say nothing about playing: asked for by an observer, they replace no play, pause or stop.
+    const decides = command.type === 'play' || command.type === 'pause' || command.type === 'stop';
+    if (decides) this.#intentRevision = revision;
+    // Whoever is told of a play finds it asked for, and can call it off.
+    if (command.type === 'play') this.#intent = 'playing';
+    const sought = this.#sought;
+    if (command.type === 'seek') this.#sought = {position: command.position, revision};
     let invalidationError: unknown;
     try { this.#master.invalidate?.(command); } catch (error) { invalidationError = error; }
     this.#publish({type: 'invalidate', revision, command, snapshot: this.snapshot});
+    // An observer may synchronously replace this command or dispose us.
+    const accepted = invalidationError === undefined && !this.#disposed
+      && revision === (decides ? this.#intentRevision : this.#revision);
+    if (!accepted && this.#sought?.revision === revision) this.#sought = sought;
     let operation: Promise<void> | void = undefined;
     try {
       if (invalidationError !== undefined) throw invalidationError;
-      // An observer may synchronously replace this command or dispose us.
-      if (revision === this.#revision && !this.#disposed) {
+      if (accepted) {
         switch (command.type) {
           case 'play': operation = this.#play(strict); break;
           case 'pause': operation = this.#pause(command.when); break;
@@ -394,7 +513,7 @@ export class TransportGroup {
       const snapshot = this.snapshot;
       const commit: TransportCommit = Object.freeze({
         revision, command,
-        status: revision === this.#revision && !this.#disposed ? 'committed' : 'superseded',
+        status: !this.#disposed && (revision === this.#revision || revision === this.#ending?.seek && this.#ending.end === this.#revision) ? 'committed' : 'superseded',
         snapshot,
       });
       this.#publish({type: 'commit', commit, snapshot});
@@ -419,7 +538,8 @@ export class TransportGroup {
 
   /**
    * Register a follower. While the group is playing, the follower joins the
-   * running timeline on the next scheduled join.
+   * running timeline on the next scheduled join. `reach` says where its
+   * content ends.
    */
   addFollower(transport: SyncFollowerTransport, options: FollowerOptions = {}, reach?: FollowerReach): void {
     this.#assertActive();
@@ -438,6 +558,10 @@ export class TransportGroup {
       consecutiveDriftJoins: 0,
       driftJoinsSuppressed: false,
       reach,
+      stream: {from: 0, moved: false, since: 0, ahead: -Infinity, readings: 0, settled: false, stopped: 0},
+      pass: 0,
+      late: 0,
+      failed: false,
     };
     this.#followers.push(record);
     if (!this.clock.paused) {
@@ -462,12 +586,75 @@ export class TransportGroup {
     return this.#followers.length;
   }
 
-  /** Look for the end now instead of at the next drift check: a member is known to have ended. */
-  check(): void {
-    // A command on its way leaves everybody where it takes them; the next check looks after it.
-    if (this.#disposed || this.#intent !== 'playing' || this.#pendingCommands.size > 0 || this.#pendingTransitions > 0) return;
-    const revision = this.#revision;
-    try { this.#atEnd(this.#now()); } catch (error) { this.#failMonitor(revision, error); }
+  /** Whether a follower has something left to sound where the timeline is. */
+  get sounding(): boolean {
+    return this.#sounding().length > 0;
+  }
+
+  /** Whether everything stands still for a stream that has run out of data. */
+  get held(): boolean {
+    return this.#held !== undefined;
+  }
+
+  /** Whether a start still waits for what it needs. */
+  get starting(): boolean {
+    return this.#intent === 'playing' && this.clock.paused && !this.#held;
+  }
+
+  /** Where the newest seek asks for, as long as it has not had its turn. */
+  get sought(): number | undefined {
+    return this.#sought?.position;
+  }
+
+  /** Whether the timeline goes by a stream, because it alone sounds. */
+  get led(): boolean {
+    return this.#leader() !== undefined;
+  }
+
+  /** Whether a stream plays: a start that changes nothing for it leaves it alone. */
+  get streaming(): boolean {
+    return this.#followers.some((record) => this.#plays(record));
+  }
+
+  /** Headroom of a start in seconds: the lead-in, or what the slowest stream needs to be heard. With `goesOn` the streams that play need none. */
+  headroom(goesOn = false): number {
+    return this.#leadInFor(this.#followers, !goesOn);
+  }
+
+  /** Silence every follower while a start waits for somebody else: it plays again with the others. */
+  rest(): void {
+    this.#letGo();
+    for (const record of [...this.#followers]) if (this.#followers.includes(record)) record.transport.pause();
+  }
+
+  /** Whether a stream stopped by itself before its end. */
+  hasFailed(transport: SyncFollowerTransport): boolean {
+    return this.#followers.some((record) => record.failed && record.transport === transport);
+  }
+
+  /** Put the streams that do not play where a start will begin; true when one had to be moved. */
+  cue(position: number): boolean {
+    let moved = false;
+    for (const record of [...this.#followers]) {
+      if (!this.#streams(record) || record.transport.running) continue;
+      const local = this.#localPosition(record, position);
+      // Alone, it goes on where it was paused, and the timeline with it: a move would cost sound.
+      if (Math.abs(record.transport.position - local) < (this.#leader() === record ? STREAM_TOLERANCE : STREAM_PLACEMENT)) continue;
+      record.transport.seek(local);
+      moved = true;
+    }
+    return moved;
+  }
+
+  /** Look now instead of at the next tick: a follower is known to have ended or stopped. */
+  check(transport: SyncFollowerTransport): void {
+    if (this.#disposed) return;
+    const revision = this.#revision, seek = this.#landing;
+    const runs = this.#intent === 'playing' && (this.#pendingTransitions === 0 || seek !== undefined) && !this.#held && !this.clock.paused;
+    try {
+      if (!runs || !this.#atEnd(this.#now())) this.#watchStreams(transport);
+      else if (seek !== undefined && this.#intent === 'paused') this.#ending = {seek, end: this.#revision};
+    } catch (error) { this.#failMonitor(revision, error); }
   }
 
   /**
@@ -490,6 +677,14 @@ export class TransportGroup {
     if (loop) assertValidLoop(loop);
     this.#loop = loop ? {...loop} : null;
     this.#master.loopChanged?.(this.loop, () => this.#isNewestCommand(revision));
+    // The loop may have put the timeline elsewhere: a stream is moved after it, and heard again where that is well before its end.
+    const now = this.#now(), sounds = this.#intent === 'playing' && !this.clock.paused;
+    for (const record of [...this.#followers]) {
+      if (!this.#streams(record)) continue;
+      const over = sounds && !record.failed && record.transport.running === false;
+      if (over && this.#apart(record, record.transport.position, this.clock.positionAt(now)) > STREAM_END) this.#bring(record, now);
+      else this.#follow(record);
+    }
     // A master may have stopped outside the group just before this call;
     // preserve the watcher until that stop is reconciled against our intent.
     if (this.#intent === 'playing') {
@@ -517,20 +712,44 @@ export class TransportGroup {
   async #play(strict: boolean): Promise<void> {
     this.#assertActive();
     const generation = ++this.#generation;
+    this.#letGo();
+    this.#master.abandon?.();
     this.#pendingTransitions += 1;
     this.#intent = 'playing';
     this.#resetDriftConvergence();
+    for (;;) {
+      const heard = await this.#start(generation, strict);
+      if (!heard) return;
+      // Later commands do not queue behind the stream's data: a seek moves it, a pause gives it up.
+      try {
+        if (!await heard.sound || !this.#isCurrent(generation)) return;
+      } catch (error) {
+        if (this.#isCurrent(generation)) this.#rollbackFailedPlay();
+        throw error;
+      }
+      this.#pendingTransitions += 1;
+    }
+  }
+
+  /** Start on one origin, or hand back the stream that sounds alone: it is waited for outside the queue of commands. */
+  #start(generation: number, strict: boolean): Promise<{sound: Promise<boolean>} | undefined> {
     return this.#enqueueCommand(async () => {
       try {
-        if (!this.#isCurrent(generation)) return;
-        await this.#master.play(this.#now() + this.#leadIn);
+        let heard: {sound: Promise<boolean>} | undefined;
+        if (!this.#isCurrent(generation)) return undefined;
+        await this.#master.play(this.#now() + this.headroom());
         if (!this.#isCurrent(generation)) {
           this.#reapplySynchronousIntent();
-          return;
+          return undefined;
         }
-        if (strict && this.clock.paused) throw new Error('Master transport did not start.');
-        await this.#joinFollowers(generation, this.#followers, strict);
+        const leader = this.clock.paused ? this.#leader() : undefined;
+        if (leader) heard = {sound: this.#lead(leader, strict)};
+        else {
+          if (strict && this.clock.paused) throw new Error('Master transport did not start.');
+          await this.#joinFollowers(generation, this.#followers, {strict, command: 'play'});
+        }
         if (this.#isCurrent(generation)) this.#startDriftMonitor();
+        return heard;
       } catch (error) {
         if (this.#isCurrent(generation)) this.#rollbackFailedPlay();
         throw error;
@@ -550,6 +769,7 @@ export class TransportGroup {
     const hadPendingTransition = this.#pendingTransitions > 0;
     ++this.#generation;
     this.#intent = 'paused';
+    this.#letGo();
     this.#resetDriftConvergence();
     this.#stopDriftMonitor();
     this.#applyPause(when);
@@ -570,6 +790,8 @@ export class TransportGroup {
     const hadPendingTransition = this.#pendingTransitions > 0;
     ++this.#generation;
     this.#intent = 'stopped';
+    this.#sought = undefined;
+    this.#letGo();
     this.#resetDriftConvergence();
     this.#stopDriftMonitor();
     this.#applyStop();
@@ -600,11 +822,13 @@ export class TransportGroup {
         if (this.#disposed) return;
         const generation = this.#generation;
         const wasRunning = !this.clock.paused;
+        if (this.#sought?.revision === revision) this.#sought = undefined;
+        this.#landing = revision;
         // Propose a shared re-entry origin only for a mid-playback seek: a
         // seek while paused must not start playback.
         await this.#master.seekPosition(
           position,
-          wasRunning ? this.#now() + this.#leadIn : undefined,
+          wasRunning ? this.#now() + this.headroom() : undefined,
           ...(this.#master.continuousLoop ? [() => this.#isNewestCommand(revision)] : []),
         );
         const settled = this.#readSettledMasterPosition();
@@ -617,7 +841,7 @@ export class TransportGroup {
           // A master that was running but comes back paused failed to
           // resume (seekPosition resolves even then) — mirror the stop
           // instead of seeking still-running followers out from under it.
-          if (wasRunning && this.#intent === 'playing') {
+          if (wasRunning && this.#intent === 'playing' && !this.#held) {
             this.#settleFailedResume();
             if (strict) throw new Error('Master transport stayed paused after seek.');
             this.#reconcileStaleSeek(settled);
@@ -626,6 +850,13 @@ export class TransportGroup {
           for (const record of [...this.#followers]) {
             if (!this.#isCurrent(generation)) break;
             if (!this.#followers.includes(record)) continue;
+            if (this.#held?.record === record) {
+              // The stream everything waits for waits at the new place.
+              const local = this.#localPosition(record, settled);
+              if (Math.abs(record.transport.position - local) >= STREAM_PLACEMENT) record.transport.seek(local);
+              this.#held.from = record.transport.position;
+              continue;
+            }
             // The master may have stopped naturally while a longer follower
             // is still sounding. Its seek could restart sound immediately;
             // park it before positioning for the shared loop re-entry.
@@ -634,9 +865,10 @@ export class TransportGroup {
             record.transport.seek(this.#localPosition(record, settled));
           }
         } else {
-          await this.#joinFollowers(generation, this.#followers, strict);
+          await this.#joinFollowers(generation, this.#followers, {strict, command: 'seek'});
         }
       } finally {
+        this.#landing = undefined;
         this.#pendingTransitions -= 1;
       }
     });
@@ -693,8 +925,8 @@ export class TransportGroup {
     if (replaced()) return;
     if (!this.clock.paused) {
       return queued
-        ? this.#joinFollowers(generation, this.#followers, strict)
-        : this.#queueJoin(generation, 'rate re-join', this.#followers, strict);
+        ? this.#joinFollowers(generation, this.#followers, {strict, command: 'rate'})
+        : this.#queueJoin(generation, 'rate re-join', this.#followers, {strict, command: 'rate'});
     }
   }
 
@@ -710,6 +942,7 @@ export class TransportGroup {
     ++this.#revision;
     ++this.#generation;
     this.#intent = 'disposed';
+    this.#letGo();
     const ticker = this.#ticker;
     this.#ticker = null;
     const errors: unknown[] = [];
@@ -740,7 +973,7 @@ export class TransportGroup {
    */
   checkDrift(): number {
     this.#assertActive();
-    if (this.#pendingTransitions > 0) return 0;
+    if (this.#pendingTransitions > 0 || this.#held) return 0;
     const now = this.#now();
     if (this.#atEnd(now)) return 0;
     let worst = 0;
@@ -751,7 +984,6 @@ export class TransportGroup {
       if (now < record.joinAt) continue;
       // What a correction would start again is over by then: a follower rings out, and behind its end it is where it stopped.
       if (this.#behindEnd(record, this.clock.positionAt(now + this.#leadIn))) continue;
-      const expected = this.#localPosition(record, this.clock.positionAt(now));
       // Prefer the follower's own clock over sampling: exact read at `now`,
       // and `paused` is authoritative where the optional `running` getter
       // may be absent entirely.
@@ -759,33 +991,31 @@ export class TransportGroup {
       // A follower's own pre-roll may extend past the common join instant.
       // Its parked position is not drift until that actual start arrives.
       if (followerClock?.holding && now < followerClock.state.originTime) continue;
-      const followerPosition = followerClock
-        ? followerClock.positionAt(now)
-        : record.transport.position;
       const followerRunning = followerClock
         ? !followerClock.paused
         : record.transport.running !== false;
-      let localDrift = foldLoop(followerPosition, record.loop) - expected;
-      if (record.loop && followerPosition >= record.loop.startSeconds && expected >= record.loop.startSeconds) {
-        const period = record.loop.endSeconds - record.loop.startSeconds;
-        localDrift = ((localDrift + period / 2) % period + period) % period - period / 2;
-      }
-      const drift = localDrift / record.scale;
+      const drift = this.#ahead(record, now);
       // Drift is REPORTED for every member, running or not — a follower whose
       // clock reports paused (ended, torn down) is a real divergence a caller
       // may want to see. It is simply never corrected into a re-join thrash.
       if (Math.abs(drift) > Math.abs(worst)) worst = drift;
-      if (!followerRunning) continue;
+      // A stream is read every tick and set right there: joining it again would tear its sound.
+      if (!followerRunning || this.#streams(record)) continue;
       // A slope mismatch counts as divergence in its own right: re-joining on
       // position alone re-diverges immediately, which is a re-join every
       // check forever rather than convergence. Both axes carry the same rate
       // scalar after applying the explicit local-axis scale, so an
       // inequality here is real divergence, not a unit difference.
       const rateMismatch = followerClock !== undefined && followerClock.rate !== this.clock.rate * record.scale;
-      if (Math.abs(drift) <= this.#driftTolerance && !rateMismatch) {
+      const tolerance = followerClock ? this.#driftTolerance : Math.max(this.#driftTolerance, SAMPLED_TOLERANCE);
+      const same = (value?: number) => !followerClock && value !== undefined && Math.abs(drift - value) <= tolerance;
+      if (same(record.corrected)) record.lateness = drift;
+      if (same(record.lateness)) continue;
+      if (Math.abs(drift) <= tolerance && !rateMismatch) {
         // In tolerance on both axes: whatever the last correction did, it stuck.
         record.consecutiveDriftJoins = 0;
         record.driftJoinsSuppressed = false;
+        record.corrected = record.lateness = undefined;
         continue;
       }
       if (record.driftJoinsSuppressed) continue;
@@ -808,6 +1038,7 @@ export class TransportGroup {
         );
         continue;
       }
+      record.corrected = drift;
       stragglers.push(record);
     }
     if (stragglers.length > 0) {
@@ -824,15 +1055,350 @@ export class TransportGroup {
     return foldLoop(record.offset + this.#folded(masterPosition) * record.scale, record.loop);
   }
 
+  /** How far a follower is ahead of the timeline, in seconds of the master axis. */
+  #ahead(record: FollowerRecord, now: number): number {
+    const {clock} = record.transport;
+    return this.#apart(record, clock ? clock.positionAt(now) : record.transport.position, this.clock.positionAt(now));
+  }
+
+  /** How far a position of a follower is ahead of one of the timeline, in seconds of the master axis. */
+  #apart(record: FollowerRecord, position: number, masterPosition: number): number {
+    const {loop} = record, expected = this.#localPosition(record, masterPosition);
+    let ahead = foldLoop(position, loop) - expected;
+    // Across the seam of its own loop the shorter way round counts.
+    if (loop && position >= loop.startSeconds && expected >= loop.startSeconds) {
+      const period = loop.endSeconds - loop.startSeconds;
+      ahead = ((ahead + period / 2) % period + period) % period - period / 2;
+    }
+    return ahead / record.scale;
+  }
+
+  /** Whether a follower plays a stream, which is followed instead of scheduled. */
+  #streams({transport}: FollowerRecord): boolean {
+    return transport.waiting !== undefined && transport.running !== undefined && !transport.clock && this.#master.goOn !== undefined;
+  }
+
+  /** Headroom to start or move these followers; a stream that is left playing needs none. */
+  #leadInFor(records: readonly FollowerRecord[], moving = true): number {
+    return records.reduce((most, record) => this.#streams(record) && (moving || !this.#plays(record))
+      ? Math.max(most, this.#latency(record)) : most, this.#leadIn);
+  }
+
+  /** When followers join a playing master: after the headroom they need, or at its own start, where that is still to come. */
+  #joinTime(records: readonly FollowerRecord[], moving: boolean): number {
+    const now = this.#now(), {clock} = this;
+    return clock.holding && clock.state.originTime > now ? clock.state.originTime : now + this.#leadInFor(records, moving);
+  }
+
+  /** Seconds until a stream is heard: what it says, and for a move what was found besides. */
+  #latency(record: FollowerRecord): number {
+    return Math.max(0, (record.transport.latency ?? 0) + (this.#plays(record) ? record.late : 0));
+  }
+
+  /** The followers with something left to play: from here on, or in the loop the timeline is in. */
+  #sounding(): FollowerRecord[] {
+    const position = this.#folded(this.position);
+    const loop = this.#master.continuousLoop && this.#loop && position >= this.#loop.startSeconds ? this.#loop : null;
+    return this.#followers.filter((record) => !record.failed && !record.reach?.over(loop ? loop.startSeconds : position));
+  }
+
+  /** The stream that sounds alone. Nothing else keeps to a clock, so the timeline goes by it. */
+  #leader(): FollowerRecord | undefined {
+    if (this.#master.sounding?.()) return undefined;
+    const [first, ...others] = this.#sounding();
+    return first && others.length === 0 && this.#streams(first) ? first : undefined;
+  }
+
+  /**
+   * Start the stream that sounds alone. The timeline stands still until it
+   * is heard and goes by it from there, so it starts as soon as its data
+   * allows and no position runs ahead of the sound.
+   */
+  #lead(record: FollowerRecord, strict: boolean): Promise<boolean> {
+    const {transport} = record;
+    this.#applyFollowerRate(record, this.clock.rate, strict);
+    // Where it was paused it goes on: moving it would cost sound.
+    const local = this.#localPosition(record, this.position);
+    if (Math.abs(transport.position - local) >= STREAM_TOLERANCE) transport.seek(local);
+    let start!: NonNullable<Hold['start']>;
+    const heard = new Promise<boolean>((resolve, reject) => { start = {resolve: (again = false) => resolve(again), reject}; });
+    const held: Hold = this.#held = {record, from: transport.position, stopped: 0, asked: true, start};
+    void this.#begin(record).then(() => { held.asked = false; }, start.reject);
+    return heard;
+  }
+
+  /** Nothing waits for a stream any more; a play command that waited to hear it gives way. */
+  #letGo(): void {
+    const start = this.#held?.start;
+    this.#held = undefined;
+    start?.resolve();
+  }
+
+  /**
+   * Streams are read every tick. The timeline stands still for one that has
+   * run out of data, and one that stopped has either ended or failed. Its
+   * offset is settled once after a start: the timeline is set to a stream
+   * that sounds alone, and a stream beside others is moved. A stream that
+   * tells of itself is taken at its word.
+   */
+  #watchStreams(telling?: SyncFollowerTransport): void {
+    if (this.#intent !== 'playing' || this.#pendingTransitions > 0) return;
+    const now = this.#now();
+    if (this.#held) { this.#watchHeld(this.#held, telling); return; }
+    if (this.clock.paused) return;
+    for (const record of [...this.#followers]) {
+      if (!this.#streams(record) || record.failed || now < record.joinAt) continue;
+      const revision = this.#revision;
+      if (this.#passLoop(record, now)) continue;
+      if (record.transport.waiting && !this.#behindEnd(record, this.clock.positionAt(now))) this.#hold(record);
+      else if (record.transport.running === false) this.#stopped(record, now, telling);
+      else this.#read(record, now);
+      if (this.#disposed || revision !== this.#revision) return;
+    }
+  }
+
+  /** Go on once the stream everything waits for sounds again, or can be waited for no longer. */
+  #watchHeld(held: Hold, telling: SyncFollowerTransport | undefined): void {
+    const {record, start} = held, {transport} = record;
+    if (!this.#followers.includes(record)) {
+      if (start) { this.#held = undefined; start.resolve(true); return; }
+    } else {
+      if (transport.waiting) return;
+      if (transport.running === false && !record.reach?.over(this.#folded(this.position))) {
+        if (held.asked || !this.#stands(held, transport, telling)) return;
+        record.failed = true;
+        if (start) { start.reject(new Error('Follower transport did not start.')); return; }
+        if (!this.#othersSound()) { this.#settleMasterStopped(); return; }
+      } else if (transport.running) {
+        const {position} = transport;
+        // It may have been taken to another place, or gone on to another entry.
+        if (position < held.from) held.from = position;
+        if (position <= held.from + STREAM_MOVED) return;
+      }
+    }
+    const apply = () => this.#goOn(record);
+    if (start) void apply().then(() => start.resolve(), start.reject);
+    else this.#observeReconciliation('waiting', apply);
+  }
+
+  /** Stand still where a stream ran out of data. It is left alone, to go on by itself; everything else stops. */
+  #hold(record: FollowerRecord): void {
+    this.#observeReconciliation('waiting', async () => {
+      const now = this.#now(), revision = this.#revision;
+      const position = Math.max(0, this.clock.positionAt(now) + this.#ahead(record, now));
+      this.#held = {record, from: record.transport.position, stopped: 0, asked: false};
+      if (!this.#master.hold!(position)) return;
+      for (const other of [...this.#followers]) {
+        if (this.#disposed || revision !== this.#revision) return;
+        if (other !== record && this.#followers.includes(other)) other.transport.pause();
+      }
+    });
+  }
+
+  /** The stream sounds again: everything else joins it where it is. One that has ended or left has no place any more, and it may have been the last. */
+  async #goOn(record: FollowerRecord): Promise<void> {
+    const generation = this.#generation;
+    this.#held = undefined;
+    const present = !record.failed && this.#followers.includes(record) && !record.reach?.over(this.#folded(this.position));
+    const others = this.#followers.filter((other) => other !== record);
+    const alone = present && this.#leader() === record, last = !present && !this.#othersSound();
+    const now = this.#now();
+    const when = alone || last ? now : now + this.#leadInFor(others);
+    const ahead = present ? this.#ahead(record, now) + (when - now) * this.clock.rate : 0;
+    if (!this.#master.goOn!(when, Math.max(0, this.clock.positionAt(now) + ahead)) || (last && this.#atEnd(now))) return;
+    if (present) this.#readFrom(record, when);
+    if (!alone) await this.#queueJoin(generation, 'waiting', others);
+  }
+
+  /** Whether anything sounds that is not a stream which failed. */
+  #othersSound(): boolean {
+    return this.#master.sounding?.() === true || this.#sounding().length > 0;
+  }
+
+  /** Whether a stream that is found stopped stays so: it says it, or was found so often enough. */
+  #stands(found: {stopped: number}, transport: SyncFollowerTransport, telling: SyncFollowerTransport | undefined): boolean {
+    return telling === transport || (telling === undefined && ++found.stopped >= STREAM_STOPPED_TICKS);
+  }
+
+  /** A stream that no longer runs has ended, which may be the end of everything, or it failed. */
+  #stopped(record: FollowerRecord, now: number, telling: SyncFollowerTransport | undefined): void {
+    if (this.#atEnd(now)) return;
+    // Media ends a little before or after the length it told, and before a loop takes it back.
+    const soon = this.#folded(this.clock.positionAt(now)) + STREAM_END;
+    if (record.reach?.over(soon) || (this.#master.continuousLoop && this.#loop && soon >= this.#loop.endSeconds)) return;
+    if (!this.#stands(record.stream, record.transport, telling)) return;
+    record.failed = true;
+    if (!this.#othersSound()) this.#settleMasterStopped();
+  }
+
+  /** Read a stream's offset, and settle it once it can be told. */
+  #read(record: FollowerRecord, now: number): void {
+    const {stream} = record, {position} = record.transport;
+    const ahead = this.#ahead(record, now);
+    const alone = this.#leader() === record;
+    // What is heard apart, and what a clock reads late, are seconds that pass, not seconds of the music.
+    const tolerance = STREAM_TOLERANCE * this.clock.rate;
+    stream.stopped = 0;
+    if (!stream.moved) {
+      if (position < stream.from) stream.from = position;
+      if (position <= stream.from + STREAM_MOVED) {
+        // Alone, it takes the time it needs: the timeline does not run ahead of it.
+        if (alone && now - record.joinAt >= STREAM_MOVING) this.#hold(record);
+        return;
+      }
+      stream.moved = true;
+      stream.since = now;
+      // It was heard later than its usual delay: the timeline did not wait for it, so it steps back.
+      if (alone && Math.abs(ahead) >= tolerance) { this.#set(record, ahead); return; }
+    }
+    stream.ahead = Math.max(stream.ahead, ahead);
+    stream.readings += 1;
+    if (now - stream.since < STREAM_READING || stream.readings < STREAM_READINGS) return;
+    const {ahead: offset, settled, corrects, last = offset, level = offset} = stream, steady = Math.abs(offset - last) < tolerance / 2;
+    Object.assign(stream, {settled: true, since: now, ahead: -Infinity, readings: 0, corrects: undefined, last: offset, level: steady ? offset : level});
+    if (Math.abs(offset) < (alone && !settled ? tolerance / 2 : tolerance)) return;
+    if (alone) { this.#set(record, offset); return; }
+    if (this.#driftIntervalMs === 0) return;
+    // It fell behind all at once and stays there: its data stopped for less time than it takes to tell. A slow drift is steady all along.
+    const stumbled = steady && offset <= -2 * tolerance && level - offset >= tolerance;
+    if (!settled || stumbled) {
+      this.#observeReconciliation('drift re-join', async () => {
+        this.#move(record, this.#now());
+        Object.assign(record.stream, {settled: true, corrects: offset});
+      });
+    } else if (corrects !== undefined && Math.abs(offset - corrects) < tolerance) {
+      // The move did not help: so much longer than it says does this stream need. Its next one begins earlier.
+      record.late -= offset / this.clock.rate;
+    }
+  }
+
+  /** Set the timeline to what a stream that sounds alone plays. */
+  #set(record: FollowerRecord, ahead: number): void {
+    this.#observeReconciliation('stream position', async () => {
+      const now = this.#now();
+      if (!this.#master.goOn!(now, Math.max(0, this.clock.positionAt(now) + ahead))) return;
+      record.pass = this.#passAt(now);
+      Object.assign(record.stream, {since: now, ahead: -Infinity, readings: 0});
+    });
+  }
+
+  /** Put a stream that plays where the timeline will be once the stream is heard there. */
+  #move(record: FollowerRecord, now: number): void {
+    const at = now + this.#latency(record);
+    record.joinAt = at;
+    record.pass = this.#passAt(at);
+    record.transport.seek(this.#localPosition(record, this.clock.positionAt(at)));
+    this.#readFrom(record, at, false);
+  }
+
+  /** Bring a stream after a command to the timeline it changed: moved when it is elsewhere, left alone when it is there. False when it would be heard well before `when`. */
+  #follow(record: FollowerRecord, when = this.#now(), tolerance = STREAM_TOLERANCE): boolean {
+    const {transport, stream} = record;
+    const held = this.#held?.record === record ? this.#held : undefined;
+    const {clock} = this;
+    if (!transport.running || (clock.paused && !held)) return true;
+    const now = this.#now();
+    if (held) {
+      const local = this.#localPosition(record, this.position);
+      if (Math.abs(transport.position - local) < tolerance) return true;
+      transport.seek(local);
+      held.from = transport.position;
+      return true;
+    }
+    const early = when - now - this.#latency(record) > STREAM_TOLERANCE + STREAM_MOVED, {waiting} = transport;
+    // Its data may come any moment.
+    if (waiting && early) return false;
+    // The timeline may stand for its start, and the stream may not be heard yet: what counts is where they are once both go.
+    const begins = clock.holding ? Math.max(now, clock.state.originTime) : now;
+    const heard = waiting ? begins : stream.moved ? now : Math.max(now, record.joinAt), both = Math.max(heard, begins);
+    const ahead = this.#apart(record, transport.position + (both - heard) * clock.rate * record.scale, clock.positionAt(both));
+    if (Math.abs(ahead) < tolerance * clock.rate) this.#readFrom(record, Math.max(when, heard), stream.moved && !waiting);
+    else if (early) return false;
+    else this.#move(record, now);
+    return true;
+  }
+
+  /** Begin to read a stream anew: after a start or a move, or where it goes on without one. */
+  #readFrom(record: FollowerRecord, when: number, moved = true): void {
+    record.joinAt = when;
+    record.pass = this.#passAt(when);
+    record.stream = {from: record.transport.position, moved, since: when, ahead: -Infinity, readings: 0, settled: false, stopped: 0};
+  }
+
+  #passAt(time: number): number {
+    const loop = this.#master.continuousLoop ? this.#loop : null;
+    return loop ? loopIterationAt(this.clock.positionAt(time), loop.startSeconds, loop.endSeconds) : 0;
+  }
+
+  /** Take a stream to a loop's start, early by what it needs to be heard there; it may have come to its own end. */
+  #passLoop(record: FollowerRecord, now: number): boolean {
+    if (this.#passAt(now + this.#latency(record)) === record.pass) return false;
+    this.#bring(record, now);
+    return true;
+  }
+
+  /** Move a stream to where the timeline is, and start it again when it had come to its end. */
+  #bring(record: FollowerRecord, now: number): void {
+    // One that was over when everybody started has not been told the speed yet.
+    const generation = this.#generation;
+    this.#applyFollowerRate(record, this.clock.rate);
+    if (!this.#isCurrent(generation) || !this.#followers.includes(record)) return;
+    this.#move(record, now);
+    if (record.transport.running === false) void this.#startStream(record, this.#generation);
+  }
+
+  /** Whether a stream was told to play and has not stopped. */
+  #plays(record: FollowerRecord): boolean {
+    return this.#streams(record) && record.transport.running === true;
+  }
+
   /** Whether a follower that ends by position has nothing left at `position`: told to play there, it would begin again at 0. */
   #behindEnd(record: FollowerRecord, position: number): boolean {
     return record.reach?.byPosition === true && record.reach.over(this.#folded(position));
   }
 
-  /** When followers join a playing master: after the lead-in, or at its own start, where that is still to come. */
-  #joinTime(): number {
-    const now = this.#now(), {clock} = this;
-    return clock.holding && clock.state.originTime > now ? clock.state.originTime : now + this.#leadIn;
+  /** Whether a stream still stands for a start at another time than `when`. */
+  #standsFor(record: FollowerRecord, when: number): boolean {
+    const {startAt = -Infinity, transport} = record;
+    return startAt !== when && startAt - (transport.latency ?? 0) > this.#now();
+  }
+
+  #begin(record: FollowerRecord, when?: number): Promise<void> {
+    record.failed = false;
+    record.startAt = when;
+    return new Promise<void>((resolve) => { resolve(record.transport.play(when)); });
+  }
+
+  /** Start a stream beside a running timeline. That it fails is its own affair: the rest plays on. */
+  #startStream(record: FollowerRecord, generation: number, when?: number): Promise<void> {
+    return this.#begin(record, when).catch((error: unknown) => {
+      if (!this.#isCurrent(generation) || !this.#followers.includes(record)) return;
+      record.failed = true;
+      this.#reportOperationError('follower join', error);
+      if (this.#intent === 'playing' && !this.#othersSound()) this.#settleMasterStopped();
+    });
+  }
+
+  /** Settles when a stream has started or is found to wait for its data, which leaves its own promise open. */
+  #startedOrWaiting(record: FollowerRecord, start: Promise<void>, generation: number): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+      const timer = setInterval(() => { if (record.transport.waiting || !this.#isCurrent(generation)) done(resolve); }, 25);
+      const done = (settle: () => void) => { clearInterval(timer); settle(); };
+      start.then(() => done(resolve), (error: unknown) => done(() => reject(error)));
+    });
+  }
+
+  /** Ask the master whether this is its end, and settle when it is. */
+  #atEnd(now: number): boolean {
+    if (!this.#master.reconcile) return false;
+    const revision = this.#revision;
+    const verdict = this.#master.reconcile(now);
+    // Reconciliation can synchronously submit a newer command or dispose
+    // the group. Neither its verdict nor an old drift sample owns that state.
+    if (this.#disposed || revision !== this.#revision) return true;
+    if (verdict !== 'stalled' || this.#intent !== 'playing') return false;
+    this.#handleMasterStopped();
+    return true;
   }
 
   /**
@@ -842,37 +1408,55 @@ export class TransportGroup {
    * clock whose origin is still in the future is taken as-is, even inside
    * the lead-in horizon: the master has not made a sound yet, so joining
    * exactly at the armed origin is what makes the shared start gapless.
+   * A stream that plays is moved in place, and only when it has to be.
    */
-  async #joinFollowers(generation: number, targets: readonly FollowerRecord[], strict = false): Promise<void> {
+  async #joinFollowers(generation: number, targets: readonly FollowerRecord[],
+    {strict = false, command}: JoinOptions = {}): Promise<void> {
     if (!this.#isCurrent(generation)) return;
     // External callbacks may remove members while this operation is visiting
     // them. Preserve the visit order without skipping the next live member.
-    const members = [...targets];
+    const members = [...targets], moving = command === 'play' || command === 'seek';
     // One that has nothing left there is not paused for it: moved there while it plays, it ends by itself, and tells so.
-    const soon = this.clock.positionAt(this.#joinTime());
+    const soon = this.clock.positionAt(this.#joinTime(members, moving));
     const ending = new Set(this.clock.paused ? [] : members.filter((record) => this.#behindEnd(record, soon)));
     for (const record of members) {
       if (!this.#isCurrent(generation)) return;
-      if (this.#followers.includes(record) && !ending.has(record)) record.transport.pause();
+      if (this.#followers.includes(record) && !this.#plays(record) && !ending.has(record)) record.transport.pause();
     }
     const clock = this.clock;
     if (clock.paused) return;
-    const when = this.#joinTime();
+    const when = this.#joinTime(members, moving);
     const position = clock.positionAt(when);
     const starts: Array<Promise<void> | void> = [];
     for (const record of members) {
       if (!this.#isCurrent(generation)) break;
       if (!this.#followers.includes(record)) continue;
       try {
-        record.joinAt = when;
+        const streams = this.#streams(record), over = ending.has(record) || this.#behindEnd(record, position);
+        if (!streams || over) record.joinAt = when;
         // Align the local slope before seeking the mapped future phase.
         this.#applyFollowerRate(record, clock.rate, strict);
         // Rate callbacks can detach a follower or synchronously replace
         // the command. Its old join must not mutate either lifetime.
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-        record.transport.seek(this.#localPosition(record, position));
+        // A rate takes the timeline nowhere else, so what one reading says of the stream then is no reason to move it.
+        if (command === 'rate' && this.#plays(record)) { this.#readFrom(record, Math.max(when, record.joinAt), record.stream.moved); continue; }
+        if (over) { record.transport.seek(this.#localPosition(record, position)); continue; }
+        if (this.#plays(record)) {
+          if (!this.#standsFor(record, when) && this.#follow(record, when, command === 'seek' ? STREAM_PLACEMENT : STREAM_TOLERANCE)) continue;
+          // Its time is another one: it stands until then, and starts like one that did not play.
+          // Where the place is behind its end it is told so while it plays: that is how it comes to its end.
+          if (command === 'seek') record.transport.seek(this.#localPosition(record, position));
+          record.transport.pause();
+        }
+        const local = this.#localPosition(record, position);
+        if (!streams || Math.abs(record.transport.position - local) >= STREAM_PLACEMENT) record.transport.seek(local);
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-        if (!ending.has(record) && !this.#behindEnd(record, position)) starts.push(record.transport.play(when));
+        if (!streams) { starts.push(record.transport.play(when)); continue; }
+        this.#readFrom(record, when, false);
+        // A play is refused with its stream; after any other command the rest goes on without it.
+        const start = command === 'play' ? this.#begin(record, when) : this.#startStream(record, generation, when);
+        starts.push(this.#startedOrWaiting(record, start, generation));
       } catch (error) {
         starts.push(Promise.reject(error));
         break;
@@ -888,8 +1472,8 @@ export class TransportGroup {
       // They start one by one: what had a moment left may have run out before the last of them was there.
       const played = Math.max(0, this.#now() + this.#leadIn - when) * clock.rate;
       for (const record of members) {
-        // One that has nothing left to play has not failed to start.
-        if (!this.#followers.includes(record) || record.reach?.over(this.#folded(position) + played)) continue;
+        // One that waits for its data, or has nothing left to play, has not failed to start.
+        if (!this.#followers.includes(record) || record.failed || record.transport.waiting || record.reach?.over(this.#folded(position) + played)) continue;
         const followerClock = record.transport.clock;
         const running = followerClock ? !followerClock.paused : record.transport.running;
         if (running === false) throw new Error('Follower transport did not start.');
@@ -933,6 +1517,7 @@ export class TransportGroup {
     for (const record of this.#followers) {
       record.consecutiveDriftJoins = 0;
       record.driftJoinsSuppressed = false;
+      record.corrected = record.lateness = undefined;
     }
   }
 
@@ -958,6 +1543,8 @@ export class TransportGroup {
         if (this.#disposed || revision !== this.#revision) return;
       }
       this.#reconcileMasterStop();
+      this.#watchStreams();
+      if (this.#disposed || revision !== this.#revision) return;
       this.#checkLoop();
       this.#tickCount += 1;
       if (this.#driftIntervalMs > 0 && this.#tickCount % this.#ticksPerDriftCheck === 0) {
@@ -979,19 +1566,6 @@ export class TransportGroup {
     this.#reportOperationError('transport monitor', error);
   }
 
-  /** Ask the master whether this is its end, and settle when it is. */
-  #atEnd(now: number): boolean {
-    if (!this.#master.reconcile) return false;
-    const revision = this.#revision;
-    const verdict = this.#master.reconcile(now);
-    // Reconciliation can synchronously submit a newer command or dispose
-    // the group. Neither its verdict nor an old drift sample owns that state.
-    if (this.#disposed || revision !== this.#revision) return true;
-    if (verdict !== 'stalled' || this.#intent !== 'playing') return false;
-    this.#handleMasterStopped();
-    return true;
-  }
-
   /**
    * The master can stop on its own (a score player finishing at its natural
    * end pauses and rewinds its clock, racing the group's boundary watcher
@@ -1001,7 +1575,7 @@ export class TransportGroup {
    */
   #reconcileMasterStop(): void {
     if (this.#intent !== 'playing' || this.#wrapping || this.#pendingTransitions > 0) return;
-    if (!this.clock.paused) return;
+    if (!this.clock.paused || this.#held) return;
     this.#handleMasterStopped();
   }
 
@@ -1083,6 +1657,7 @@ export class TransportGroup {
           ...this.#lastSnapshot,
           revision: this.#revision,
           paused: this.#intent !== 'playing',
+          waiting: false,
           holding: false,
           pending: this.#pendingCommands.size > 0 || this.#pendingTransitions > 0,
           disposed: this.#disposed,
@@ -1135,12 +1710,12 @@ export class TransportGroup {
    * calls can then schedule one final reconciliation behind it, preventing
    * a late follower play() settlement from reviving playback.
    */
-  #queueJoin(generation: number, operation: string, targets: readonly FollowerRecord[], strict = false): Promise<void> {
+  #queueJoin(generation: number, operation: string, targets: readonly FollowerRecord[], options: JoinOptions = {}): Promise<void> {
     const revision = this.#revision;
     this.#pendingTransitions += 1;
     return this.#enqueueCommand(async () => {
       try {
-        await this.#joinFollowers(generation, targets, strict);
+        await this.#joinFollowers(generation, targets, options);
       } finally {
         this.#pendingTransitions -= 1;
       }
@@ -1149,7 +1724,7 @@ export class TransportGroup {
       // this rejection handler runs. Old failure must not pause that owner.
       if (this.#isCurrent(generation) && revision === this.#revision) this.#rollbackFailedPlay();
       if (!this.#disposed) this.#reportOperationError(operation, error);
-      if (strict) throw error;
+      if (options.strict) throw error;
     });
   }
 
@@ -1260,6 +1835,7 @@ export class TransportGroup {
   #rollbackFailedPlay(): void {
     ++this.#generation;
     this.#intent = 'paused';
+    this.#letGo();
     this.#stopDriftMonitor();
     try {
       this.#applyPause();

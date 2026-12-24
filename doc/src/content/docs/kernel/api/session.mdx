@@ -36,16 +36,17 @@ audio.dispose();
 
 | API | Contract |
 | --- | --- |
-| `new SessionTransport(now, options?)` | `leadInSeconds` (default 0.06), `driftToleranceSeconds` (0.03), `driftCheckIntervalMs` (250), `loop`, `tick`, `onOperationError`, plus optional finite `range: {startSeconds, endSeconds}`. |
+| `new SessionTransport(now, options?)` | `leadInSeconds` (default 0.06), `driftToleranceSeconds` (0.03, and at least 0.1 for a participant without a clock), `driftCheckIntervalMs` (250), `loop`, `tick`, `onOperationError`, plus optional finite `range: {startSeconds, endSeconds}`. |
 | `register(follower, metadata)` | Borrow one `SyncFollowerTransport`; returns a unique `SessionParticipantLease`. |
-| `holdPendingSource()` | Reserve asynchronous data readiness without inventing an engine or incrementing participant count. |
+| `holdPendingSource(options?)` | Reserve asynchronous data readiness without inventing an engine or incrementing participant count. `unlock` is called inside every play meanwhile. |
 | `preload()` | Explicitly prepare current participants; registration in a paused Session does not allocate resources. |
 | `dispatch(command)` | Await committed/superseded `TransportCommit`; failures reject through the existing authority. |
-| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `play(when)` starts at a reference-clock time ahead, and `pause(when)` stands at the place playback has at [a time of its own](#a-command-for-a-time-of-its-own). |
+| `play(when?)` | Ask for sound inside the call, prepare everything, and resolve once the Session is heard; [`snapshot.waiting`](#starting-and-waiting) is true until then. With `when` it starts at a reference-clock time ahead. |
+| `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `pause(when)` stands at the place playback has at [a time of its own](#a-command-for-a-time-of-its-own). |
 | `clock`, `position`, `snapshot`, `participantCount` | Read-only observation; `snapshot` is a getter, not a method. |
 | `scheduling` | Borrowed `SessionSchedulingBinding` on `session-seconds`; schedulers consume anchors without acquiring write authority. |
 | `subscribe(listener)` | Immediate snapshot followed by group, membership, participant-error and source-error events. |
-| `checkDrift()` | Explicit group drift/reconciliation check, usually handled by the existing watcher. |
+| `checkDrift()` | Explicit group drift/reconciliation check, usually handled by the existing watcher. Returns the largest drift of a participant in seconds; 0 while the Session waits. |
 | `dispose()` | Cancel memberships and the conductor; never dispose borrowed engines. |
 
 ## A command for a time of its own
@@ -83,17 +84,155 @@ Metadata requires `axis` and `durationSeconds` (number, null, or a callback).
 `identity` names the actual engine so different adapters cannot register it twice.
 Finite `offsetSeconds` and `positionScale > 0` mean
 `localSeconds = offsetSeconds + sessionSeconds * positionScale`; the same scale
-applies to playback rate. A negative offset requires `attachScheduling`. Optional `prepare` runs before scheduling;
+applies to playback rate. A negative offset requires `attachScheduling`. Optional
+`unlock` is called inside every play, before anything is awaited: the place for
+`AudioContext.resume()`, which a browser grants only in the user's press
+([Starting and waiting](#starting-and-waiting)). Optional `prepare` runs before scheduling;
 `assertStartable` is called synchronously for each play, before anything is
 prepared, and what it throws rejects that play, while a preload does not ask
 (DEC-094);
 `activate` explicitly resumes reference-clock resources for playback, separately
-from resource-only preload. `ended`
-reports actual completion, and `endPolicy: 'position'` explicitly opts into a
+from resource-only preload, and settles once they run: every participant whose
+sound needs a context gives one, so that no start is anchored on a clock that
+stands. `ended`
+reports actual completion, also of a participant whose length is unknown or live,
+and `endPolicy: 'position'` explicitly opts into a
 finite mapped-endpoint policy. Optional `attachScheduling(binding)` returns a
 `ConnectionLease` after preparation; this participant reads the mapped shared
 anchor. One without it follows the Session's commands. A local `loop` describes a
 follower that already loops natively; it does not configure the engine's loop.
+
+## Starting and waiting
+
+`play()` does three things in this order.
+
+1. Inside the call itself it calls `unlock` of every participant and every
+   pending source. A browser lets a context run, or a media element play, only in
+   the user's press or for a few seconds after it (about five in Safari). What
+   `unlock` throws or rejects is not reported: step 3 says what is missing.
+2. It prepares every participant and waits for the pending sources.
+3. It calls `activate` of every participant, waits until they run, and anchors
+   the shared start.
+
+From the call until the Session is heard `snapshot.waiting` is true while
+`paused` stays true: the position stands still and nothing is skipped. `pause()`
+gives such a start up at once, even when a file, an analysis or the browser's
+permission never comes, and another `play()` begins it anew and asks for sound
+again. Show a Session as playing while `!paused || waiting`, so that one press
+starts it and the next one gives the start up.
+
+A place or a rate that is asked for meanwhile takes its turn behind the start, but
+`position` and `rate` show it at once, and the Session begins with it. After the end,
+or where a seek has left nothing to play, a play begins anew: `position` shows the
+beginning from the call on.
+
+A `play()` while the Session plays is a start as well. When it has to wait, for a
+source that loads or a participant that is not prepared, everybody is silent and
+stands where the call found them, and goes on from there together. With everybody
+ready, scheduled participants come in anew after the lead-in, and a stream plays
+on untouched. With `play(when)` everybody is silent until that time. Until then
+another `play()` or a seek takes its place and begins at once.
+
+Who observes the Session is told of a play before it begins (`invalidate`), and
+can say there where it begins, how fast, and in which loop: only another play, a
+pause or a stop takes the place of the one that was told, not a seek, a rate or a
+loop.
+
+```ts
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
+
+session.register(engine, {
+  axis: 'clip-seconds', durationSeconds: () => engine.duration,
+  unlock: () => resumeAudioContext(context),
+  prepare: () => engine.load(),
+  activate: () => resumeAudioContext(context),
+});
+```
+
+A pending source takes the same `unlock`, for what is still loading when the
+user presses.
+
+## Streams
+
+A media element cannot be scheduled, needs a moment until it is heard, and can run
+out of data. A transport says that it plays a stream with `waiting` beside
+`running`, both true or false at every time, and without a `clock`:
+
+| `SyncFollowerTransport` member | What a stream says |
+| --- | --- |
+| `running` | True from `play` on, also while it has no data, until it is paused, ends or fails. |
+| `waiting` | It was asked to play and has run out of data. It goes on by itself when it can. |
+| `latency` | The seconds from being told to start or move until that place is heard. Default 0. |
+| `position` | The place that is heard, on its own axis. |
+
+- **Alone**, it leads. The Session waits until the stream is heard and goes by
+  its position from there, set to it when the two are 0.05 s apart or more (0.025 s
+  once after a start). The stream is never paused or moved for drift. A seek or a
+  pass of a loop is a wait only when the stream is heard more than 0.15 s later than
+  its `latency` says.
+- **Beside others**, all keep the shared clock. A start is put off by the longest
+  `latency` where that is more than the lead-in, and a stream that is still 0.05 s
+  away or more after its start, a move or a new rate is corrected once, and not again.
+  It is moved once more only when it falls 0.1 s or more behind all at once and stays
+  there: its data stopped for less time than it takes to tell. These are seconds that
+  pass, at any rate.
+- **Out of data**, everybody waits. The Session stands still where the stream
+  stands, with `waiting` true, and the others are silent. The stream goes on by
+  itself, and the others come in about 0.1 s later where it is by then.
+- **At its end** its own `ended()` counts, not the length it told, so nothing is
+  cut off. A stream that stops without it has failed; with
+  `endPolicy: 'position'`, one that stops more than 0.25 s before its end.
+- **A loop** of the Session, like a seek, moves the stream, early by its
+  `latency`. The browser fetches the place and is silent for a moment; only a
+  scheduled participant loops without a gap. A stream that has ended is heard again
+  as soon as a new loop puts the timeline before its end.
+
+A participant without a clock that does not tell `waiting` can only be sampled.
+It is corrected when it is 0.1 s away or more; when the same drift comes back, that
+is how late the transport is heard, and it is left alone.
+
+## Ends and failures
+
+The Session ends when every participant is over, by its `ended()` or, with
+`endPolicy: 'position'`, by its place: those of unknown or live length included,
+and one that is only paused is not over. An explicit `range` ends the Session at its
+end instead, and with a loop it has none. The scheduling binding then publishes an
+invalidation with the cause `end`, while its clock still runs, and a paused anchor
+with the same cause. An engine that has played to its own end by then reports it,
+unless its browser has said so already: each start that reaches its end is told
+once. A seek behind the end of all of them ends the Session with that seek, which is
+committed.
+
+A participant fails when its engine leaves the schedule by itself (the
+`ConnectionLease` it returned is no longer `active`), or when its stream stops
+before its end. It is silent, the others play on, and no command fails because of
+it. When nothing else sounds, the Session pauses. The next `play()` prepares it
+again, and so does a seek, a change of rate or a loop while the Session plays,
+which does not wait for it. A failed participant that cannot be prepared is left
+out of the start with a `participant-error`, unless it is the only one.
+
+The Session looks at its streams on every tick, and at everybody at every drift
+check, four times a second by default. An engine that has ended or stopped by itself
+calls `lease.refresh()`, and the Session looks at once.
+
+## Where nothing is left to play
+
+`play()` goes on from the position. It begins anew, at 0 or at the start of the
+`range`, once the Session has ended, and also where a seek has put it at a place where
+nothing is left: at or behind the end of every participant, or at the end of the
+range. A length that is known only after the preparation may show that as well. A
+Session loop has no such place, and neither has a Session with a pending source.
+
+Beside a participant that goes on, one with `endPolicy: 'position'` is not started at
+or behind its own end, whatever the Session is told: a pause and a start, a seek, a
+new rate, a loop or a drift correction. It is put at its place and rests there, and
+tells no second end. Where a seek takes it there while it plays, it is moved without
+being paused, so that it ends by itself and tells its end. The first command that
+takes the Session back before its end brings it in again. For the Session such a
+participant has started. So has one whose `ended` says that it is over, and one with
+a moment left that has run out while others were still starting. None of them makes a
+start fail. A length of `null` or 0 tells nothing about the end: that participant is
+started wherever the Session is.
 
 ## The snapshot
 
@@ -102,33 +241,17 @@ The snapshot adds `axis: 'session-seconds'`, `durationSeconds`, `participantCoun
 and `schedulingMode` to `TransportSnapshot`. `schedulingMode` is `shared-anchor`
 when every participant reports that timing (also in an empty Session), `legacy`
 when none attaches scheduling, and `mixed` otherwise. Unknown duration
-is null and live/unbounded duration is Infinity. Default completion requires all
-finite members to report ended; a paused member is not inferred to be finished.
-An explicit range or Session loop overrides the default end policy. The Session looks
-for its end at every drift check, four times a second by default. A member that has
-ended by itself calls `lease.refresh()`, and the Session looks at once.
+is null, never 0, and live/unbounded duration is Infinity.
 
-## Where nothing is left to play
-
-`play()` goes on from the position. It begins anew, at 0 or at the start of the
-range, once the Session has ended, and also where a seek has put it at a place where
-nothing is left: at or behind the end of every member, or at the end of the range. A
-Session loop has no such place, and neither has a Session with a pending source.
-
-Beside a member that goes on, one with `endPolicy: 'position'` is not started at or
-behind its own end, whatever the Session is told: a pause and a start, a seek, a new
-rate or a drift correction. It is put at its place and rests there. Where a seek
-takes it there while it plays, it is moved without being paused, so that it ends by
-itself and tells its end. The first command that takes the Session back before its end
-brings it in again. For the Session such a member has started. So has one whose
-`ended` says that it is over, and one with a moment left that has run out while others
-were still starting. None of them makes a start fail. A length of `null` or 0 tells
-nothing about the end: that member is started wherever the Session is.
+`paused` says that the position stands still, and `waiting` that playback was asked
+for all the same: something is still being prepared, or a stream has run out of
+data. `ModuleSession` leaves `waiting` optional, for a Session that is
+implemented elsewhere; `SessionTransport` always sets it.
 
 ## Pending sources
 
 Before starting an asynchronous source load, take a `SessionPendingSourceLease`
-with `holdPendingSource()`. Register the actual loaded participant before calling
+with `holdPendingSource({unlock})`. Register the actual loaded participant before calling
 its `resolve()`. While any reservation exists, `durationSeconds` is null and
 natural completion is suppressed; `play()`/`preload()` wait for readiness. A
 reservation never increases `participantCount`. `reject(error)` reports
@@ -139,9 +262,10 @@ releases outstanding reservations. The lease exposes `token`, `active` and `read
 
 A lease exposes `token`, `active`, `ready`, `settled`, `cancellationError`,
 `release()` and `refresh()`. `refresh()` says that the member's source changed in
-place (a new duration or end), or that it has ended by itself, without a new
+place (a new duration or end), or that it ended or stopped by itself, without a new
 registration: the Session looks at once whether everything is over, and observers
-get a `participants` event and re-read the snapshot; it is ignored once released. `ready` waits for first explicit preparation/attachment or release;
+get a `participants` event and re-read the snapshot. `prepare` may call it, for a
+length that is known only then; it is ignored once released. `ready` waits for first explicit preparation/attachment or release;
 preparation, activation and scheduling-attachment failures reject it. After a
 rejection, a retried preparation replaces the getter's value with a fresh promise,
 so read `ready` again to observe recovery. Do not await it before the action that
@@ -169,10 +293,11 @@ counted through the passes (a once-policy curve then reads that position).
 | `segments(fromReferenceTime, toReferenceTime)` | Ordered `SessionScheduleSegment[]`, split at future loop boundaries. Empty while invalidated, paused or before a held start. |
 | `subscribe(listener)` | Synchronous initial anchor/invalidation followed by `SessionSchedulingEvent` (`invalidate`, `anchor`, `dispose`); returns unsubscribe. Callbacks must complete synchronously. |
 
-Events also include optional `cause`, the triggering transport command type.
-The anchor a command makes has `at` as well, the reference time at which the
-command acted: now, or the time a pause was given for. What playback came to
-before `at` is as it was.
+Events also include optional `cause`: the type of the transport command, `end` when
+the Session came to its own end, or `waiting` when a stream made it stand still, go
+on, or step to what the stream plays. An anchor has `at` as well, the reference time
+at which its cause acted: now, or the time a pause was given for. What playback came
+to before `at` is as it was.
 Snapshot `phase` is `invalidated`, `ready` or `disposed`. Invalidation advances
 the epoch before old work is retracted; an anchor publishes its replacement.
 Superseded queued commands cannot publish a ready anchor in the latest epoch.
@@ -281,7 +406,7 @@ modulation use [`ControlLFO`](/kernel/api/module/#control-generators) instead.
 
 Under each `SessionTransport` a command group drives the participants on a
 shared lead-in, checks drift on a cadence and re-seeks a follower that has
-slipped past tolerance. It is a Session internal (DEC-068); its participant
+slipped past tolerance; [streams](#streams) are followed instead. It is a Session internal (DEC-068); its participant
 and command contracts —
 `SyncFollowerTransport`, `FollowerOptions`, `SyncLoopRegion`,
 `TransportCommand`, `TransportCommit`, `TransportEvent`, `TransportSnapshot` —
@@ -299,7 +424,7 @@ no revision until a drift check finds it.
 | Member | Contract |
 | --- | --- |
 | `dispatch(command: TransportCommand)` | Returns `Promise<TransportCommit>`. Play, seek and rate wait for participant preparation/re-entry; pause/stop take effect immediately and await late-start reconciliation. Invalid commands throw before changing revision. Current-operation failure rejects, publishes `error`, and attempts to pause participants after partial application. Cleanup continues if an adapter throws; a superseded failure cannot override a newer command. |
-| `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
+| `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, `waiting`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
 | `subscribe(listener)` | Registers before synchronously delivering `{type: 'snapshot', snapshot}`; returns an idempotent unsubscribe function. An initial listener failure removes its subscription; subsequent listener failures are contained. Detaching leaves playback alive. |
 | `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate}`, or `{type: 'loop', loop}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a pause is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
 | `TransportCommit` | `{revision, command, status, snapshot}`. `status` is `committed` or `superseded`: a newer command, background reconciliation or disposal prevents old work claiming the current authority. Settlement describes the adapters' work, not proof of audible output. |
@@ -343,7 +468,8 @@ caller.
 These mappings support affine scaling and native-loop phase. They do not consume
 arbitrary nonlinear `TimelineMapping`, implement audio warping, or make a loop of
 the **Session** sample accurate for a participant that only follows commands: it
-plays past the end and the next drift check puts it back. A native-loop adapter
+plays past the end and the next drift check puts it back, and a
+[stream](#streams) is moved at the boundary. A native-loop adapter
 must expose consistent local seconds, rate and scheduling behavior; incorrect
 metadata can produce incorrect alignment even when its shape is valid.
 
@@ -439,10 +565,12 @@ Every value and type `@webmusic/kernel/session` exports, from its barrel, with t
 | `SessionModulationOptions` | type | What Session automation and a Session LFO share: whether they follow a loop's wrapped or unwrapped position, and how far ahead native work is submitted. |
 | `SessionParticipantLease` | type | A participant's registration with a Session: its token, whether it is active, when it is ready, and the release. |
 | `SessionParticipantOptions` | type | Domain adapters name their stable local seconds axis explicitly. |
+| `SessionPendingSourceOptions` | type | Options of `holdPendingSource`. |
 | `SessionPendingSourceLease` | type | A pending data load, never a fabricated transport participant. |
 | `SessionScheduleSegment` | type | A stretch of reference time a scheduler fills: its epoch, its loop pass, and its reference and position bounds. |
 | `SessionSchedulingBinding` | type | A borrowed read-only view of one authority, mapped into one named local axis. |
-| `SessionSchedulingEvent` | type | A change of the Session's scheduling binding: invalidated, anchored or disposed, with the snapshot and the command that caused it. |
+| `SessionSchedulingCause` | type | Why the scheduling binding changed: a command, `end` when the Session came to its own end, or `waiting` when a stream made it stand still, go on, or step to what the stream plays. |
+| `SessionSchedulingEvent` | type | A change of the Session's scheduling binding: invalidated, anchored or disposed, with the snapshot and what caused it. |
 | `SessionSchedulingSnapshot` | type | The Session's scheduling binding at one moment: its epoch and phase, the anchor between reference time and position, the rate, and whether it is paused. |
 | `SessionTransportEvent` | type | What a `SessionTransport` emits: a transport event with its snapshot, a change of participants, or a source's failure. |
 | `SessionTransportOptions` | type | Options of `SessionTransport`: a transport group's options, and explicit bounds in Session seconds. |

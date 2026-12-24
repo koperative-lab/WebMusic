@@ -332,8 +332,12 @@ master.clock (TransportClockReader)          ← the timeline, read never writte
    ├─ drift:  every driftCheckIntervalMs, compare each follower against
    │          mapped local phase; re-join past master-unit tolerance
    │
-   └─ loop:   the clock counts on through the passes, localPhase folds into them;
-              the drift check re-joins a follower that ran past the end
+   ├─ loop:   the clock counts on through the passes, localPhase folds into them;
+   │          the drift check re-joins a follower that ran past the end
+   │
+   └─ stream: every tick; alone the master goes by it, beside others it is
+              corrected once after a start and once for each time it falls behind
+              all at once, and everything waits while it has no data
 ```
 
 The role contracts encode the design:
@@ -354,7 +358,11 @@ The role contracts encode the design:
   like an observed stop.
 - Followers honor future `play(when)` for scheduled alignment, carry an `offsetSeconds`,
   and may expose their own clock — when they do, drift is read from the clock
-  instead of sampled.
+  instead of sampled. Without one a follower gets a tolerance of at least 0.1 s,
+  and a drift that a correction does not change is taken for its lateness.
+- A follower that tells `running` and `waiting` and has no clock plays a
+  **stream**. It cannot be scheduled, so it is followed: see
+  [Streams](../../doc/src/content/docs/kernel/api/session.mdx#streams).
 
 A join aligns the **slope before the intercept**: it hands the follower the
 clock's current rate and only then seeks and schedules. Seeking alone would
@@ -384,8 +392,9 @@ an already configured native loop; followers can retain independent periods whil
 the master continues. Drift compares local phase and reports master-axis seconds.
 The group does not configure native loops, consume nonlinear mappings or perform
 audio warping. In a loop of the Session, a participant that attaches scheduling
-places the passes ahead; a follower waits for the drift check, 250 ms apart by
-default, so its wrap is heard late.
+places the passes ahead; a stream is moved at the boundary, early by its
+`latency`; any other follower waits for the drift check, 250 ms apart by default,
+so its wrap is heard late.
 
 ## Error and lifetime policy
 

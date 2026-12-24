@@ -9,6 +9,32 @@ description: 'SSR-safe construction of an AudioContext, for code that runs in No
 `getAudioContextConstructor()` returns the constructor or `undefined` for
 feature-testing.
 
+`resumeAudioContext(context)` asks a context to run and settles once it does. A
+browser grants sound only inside the user's press or for a few seconds after it,
+so call it in the press itself, before anything is loaded or awaited, and await it
+where sound must begin:
+
+```ts
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
+
+const context = createWebAudioContext('This page needs Web Audio.');
+const button = document.querySelector('button')!;
+button.addEventListener('click', async () => {
+  const sound = resumeAudioContext(context);
+  const song = await fetch('/mp3/Arabesque%20No.1.mp3').then((response) => response.arrayBuffer());
+  const buffer = await context.decodeAudioData(song);
+  await sound;
+  const source = new AudioBufferSourceNode(context, {buffer});
+  source.connect(context.destination);
+  source.start();
+});
+```
+
+`AudioContext.resume()` never settles when the browser refuses it. This promise
+watches the context instead: any later press that starts the context settles it,
+and it rejects when the context is closed. A context that runs already, or an
+`OfflineAudioContext`, which its own rendering starts, resolves at once.
+
 ## Entry map
 
 One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.
@@ -23,3 +49,4 @@ Every value and type `@webmusic/kernel/audio-context` exports, from its barrel, 
 | --- | --- | --- |
 | `createWebAudioContext` | function | Construct an AudioContext, throwing `missingMessage` when Web Audio is unavailable. |
 | `getAudioContextConstructor` | function | The runtime AudioContext constructor (standard, else legacy `webkitAudioContext`); `undefined` when Web Audio is absent (SSR / Node). |
+| `resumeAudioContext` | function | Ask a context to run, and settle once it does. |

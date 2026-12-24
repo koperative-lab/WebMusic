@@ -68,14 +68,23 @@ export function* schedulePasses(state: SessionSchedulingSnapshot, from: number):
 }
 
 /**
+ * Why the scheduling binding changed: a command, `end` when the Session came to
+ * its own end, or `waiting` when a stream made it stand still, go on, or step to
+ * what the stream plays.
+ */
+export type SessionSchedulingCause = TransportCommand['type'] | 'end' | 'waiting';
+
+/**
  * A change of the Session's scheduling binding: invalidated, anchored or disposed,
- * with the snapshot and the command that caused it.
+ * with the snapshot and what caused it. An engine whose own end lies at a paused
+ * anchor with the cause `end` has played to it, even when its browser has not
+ * said so yet.
  */
 export interface SessionSchedulingEvent {
   readonly type: 'invalidate' | 'anchor' | 'dispose';
   readonly snapshot: SessionSchedulingSnapshot;
-  readonly cause?: TransportCommand['type'];
-  /** Of an anchor a command made: the reference time it acted at. A pause can be given for a moment ahead, or ago. */
+  readonly cause?: SessionSchedulingCause;
+  /** Of an anchor: the reference time that what caused it acted at. A pause can be given for a moment ahead, or ago. */
   readonly at?: number;
 }
 
@@ -103,7 +112,7 @@ interface BindingRecord {
 export class SessionSchedulingAuthority {
   readonly identity = Object.freeze({});
   private generation = 0;
-  private cause?: TransportCommand['type'];
+  private cause?: SessionSchedulingCause;
   private phase: SessionSchedulingSnapshot['phase'] = 'ready';
   private readonly records = new Set<BindingRecord>();
 
@@ -167,7 +176,7 @@ export class SessionSchedulingAuthority {
     return binding;
   }
 
-  invalidate(cause?: TransportCommand['type']): void {
+  invalidate(cause?: SessionSchedulingCause): void {
     if (this.phase === 'disposed') return;
     ++this.generation;
     this.cause = cause;

@@ -57,8 +57,19 @@ context it plays in.
 Commands run one at a time, in the order dispatched. Each returns a promise of
 its `TransportCommit` — the revision and the snapshot it committed — or
 rejects when a later command supersedes it or a participant fails. `play()`
-first prepares every participant and waits for sources held by
+asks every participant for sound inside the call, while the browser still knows
+the user's press, then prepares them and waits for sources held by
 `holdPendingSource()`; registration alone allocates nothing.
+
+## Waiting
+
+From `play()` until the first sound, and whenever a stream has run out of data,
+`snapshot.waiting` is true beside `paused`: playback was asked for, the position
+stands still, and nothing is skipped. It goes on by itself; `pause()` gives it up.
+A stream that sounds alone leads the Session, and beside others all keep the
+shared clock. [The entry's page](/kernel/api/session/#starting-and-waiting) has the
+whole contract, with [streams](/kernel/api/session/#streams) and
+[ends and failures](/kernel/api/session/#ends-and-failures).
 
 <details class="component-section">
 <summary>API</summary>
@@ -70,13 +81,13 @@ first prepares every participant and waits for sources held by
 | `scheduling` | readonly property | The read-only scheduling anchor native participants borrow: the Session position at a reference time, with the epoch that invalidates their submitted work. |
 | `clock` | getter | The Session's own clock, read-only: its anchor, rate and pause state. |
 | `position` | getter | The Session position now, in Session seconds. |
-| `snapshot` | getter | The committed state: position, rate, pause, loop, duration, participants, pending sources and scheduling mode. |
+| `snapshot` | getter | The committed state: position, rate, pause, waiting, loop, duration, participants, pending sources and scheduling mode. |
 | `participantCount` | getter | How many participants are registered. |
-| `holdPendingSource()` | method | Hold the Session's start until a source still loading resolves, rejects or is released through the returned lease. |
+| `holdPendingSource(options?)` | method | Hold the Session's start until a source still loading resolves, rejects or is released through the returned lease. `unlock` is called inside every play meanwhile, as a participant's is. |
 | `subscribe(listener)` | method | Call `listener` with the current snapshot now and with every later event; returns the unsubscribe. |
 | `register(transport, options)` | method | Add an engine as a participant on its named `axis`, mapped by `offsetSeconds` and `positionScale`; the lease removes it. Registration allocates nothing. |
 | `dispatch(command)` | method | Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. |
-| `play(when?)` | method | Start every participant from one shared origin. With `when`, a time on the Session's reference clock, they start then, so a caller can schedule a start on a line. That takes the lead-in, or a quarter of it where every participant schedules from the shared anchor; a `when` that is nearer or has passed starts after the lead-in. |
+| `play(when?)` | method | Start every participant from one shared origin. With `when`, a time on the Session's reference clock, they start then, so a caller can schedule a start on a line. That takes the lead-in, or a quarter of it where every participant schedules from the shared anchor; a `when` that is nearer or has passed starts after the lead-in. Until the first sound the snapshot is `waiting`; a pause gives the start up, and a newer play begins it anew. |
 | `pause(when?)` | method | Pause every participant at the current position; with `when`, a time on the reference clock a moment ago or ahead, at the place playback has then. |
 | `stop()` | method | Stop every participant and return to the start. |
 | `seek(position)` | method | Move to `position` in Session seconds. |

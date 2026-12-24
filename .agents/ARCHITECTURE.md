@@ -308,7 +308,8 @@ Bridge owns domain adaptation; Kernel owns domain-neutral roles and coordination
 
 - `SessionTransport` owns the one timeline; its internal follower group provides
   revisioned commands, command FIFO, generations, intent recovery, affine
-  offset/scale mapping, native-loop phase mapping and drift correction.
+  offset/scale mapping, native-loop phase mapping, drift correction, and going by
+  or waiting for a member that plays a stream.
 - `createScoreAudioSession` and `registerAudioParticipant` register Score and
   Audio engines as Session participants on their named axes (Score nominal
   seconds, clip seconds) with explicit offset/scale mappings (DEC-068).

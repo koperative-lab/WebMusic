@@ -890,9 +890,10 @@ describe('a place where nothing is left to play', () => {
     w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
     await w.session.play();
     w.advance(1.05);
-    short.clockOf.seekTo(0.9, w.now());
+    short.clockOf.seekTo(1.15, w.now());
     w.session.checkDrift();
-    await vi.waitFor(() => expect(short.starts).toEqual([0, expect.closeTo(1.05, 6)]));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(short.starts).toEqual([0, expect.closeTo(1.05, 6)]);
     w.advance(0.99);
     short.clockOf.seekTo(1.85, w.now());
     const pauses = short.pause.mock.calls.length;

@@ -215,8 +215,10 @@ clock.advance(1);
 
 `createTransportPort(session, {id?, commands?})` projects a `ModuleSession` into
 `snapshot()` (`axis`, `referenceTime`, `position`, `durationSeconds`, `playing`,
-`rate`, `loop`, `ended`, `pending`, `schedulingMode`), `positionAt(time)` and
-`subscribe(listener)`. Only `commands: true` lends `play`, `pause`, `stop`,
+`waiting`, `rate`, `loop`, `ended`, `pending`, `schedulingMode`), `positionAt(time)` and
+`subscribe(listener)`. `playing` says that the position moves, and `waiting` that
+playback was asked for and
+[cannot be heard yet](/kernel/api/session/#starting-and-waiting). Only `commands: true` lends `play`, `pause`, `stop`,
 `seek`, `setRate` and `setLoop`; each resolves to `{status, revision, snapshot,
 error?}` with `status` `committed`, `superseded` or `failed` instead of
 rejecting. A `ModuleContext` lends one command-enabled port per Session as
@@ -919,7 +921,9 @@ Session reached its end, or `tempo`. The second argument is the clock time it
 acted at: now, or, for a pause or a tempo that [a message
 brought](/kernel/api/message/#command-the-session-at-a-messages-time), the
 message's own time, a moment ahead or ago. What playback came to before that time is as it
-was, and from then on `passes` has the new way. A loop's own jump is not called
+was, and from then on `passes` has the new way. A Session that a stream [keeps
+waiting](/kernel/api/session/#streams), at its start or for want of data, says
+`pause`, and `play` once the stream is heard. A loop's own jump is not called
 out, for `passes` has it ahead of time.
 
 `GridReader` reads the beats, the bars or the lines of a note value as playback
