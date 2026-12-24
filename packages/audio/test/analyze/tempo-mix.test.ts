@@ -114,7 +114,8 @@ it.each([
   const {left, right, bars, firstDownbeat, beatSeconds} = beatFixture({sampleRate, bpm, firstDownbeat: start});
   const channels = stereo ? [left, right] : [left.map((x, i) => (x + right[i]) / 2)];
   const expected = Array.from({length: bars * 4}, (_, i) => firstDownbeat + i * beatSeconds);
-  const {grid} = await detectTempo(channels, sampleRate, limitsFor(bpm));
+  const {grid, confidence} = await detectTempo(channels, sampleRate, limitsFor(bpm));
+  expect(confidence).toBeGreaterThan(0);
   const {misses, extras} = matchTimes(grid.beats, expected);
   // The slowest beats may be taken for a note beside them, and beats 150 ms
   // apart slip in places. Then the bars are not promised either.

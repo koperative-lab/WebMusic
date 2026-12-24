@@ -268,8 +268,8 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
     steady, covered: inside / all, onBeats: onBeats / all, low: low / beats.length, lowBetween: lowBetween / beats.length,
   };
   // Something must come back, the beats must keep time and carry the weight,
-  // and there must be enough of them.
-  const confidence = Math.sqrt(clamp(Math.max(.02, repeat)) * steady * clamp((beats.length - 2) / 6) * evidence.onBeats);
+  // and there must be enough of them. Zero is kept for no beats at all.
+  const confidence = Math.sqrt(clamp(Math.max(.02, repeat)) * Math.max(.02, steady) * clamp((beats.length - 2) / 6) * evidence.onBeats);
   return {pulses, beats, duration, intervals, period, confidence, evidence};
 }
 
@@ -342,9 +342,13 @@ function bestPath(passage: Passage) {
   const repeats = Math.max(0, ...paths.map(({evidence: e}) => e.covered > .5 ? e.repeat * e.steady : 0));
   const performed = clamp((.7 - repeats) / .1) * clamp((.5 - noisy) / .1);
   // Eighths repeat as well as quarters, and so does every second quarter. Of
-  // levels supported alike the more ordinary one is reported.
+  // levels supported alike the more ordinary one is reported. How notes are
+  // played tells more of their level, and there the pace only parts equals.
   const evidence = (path: BeatPath) => score(path, performed);
-  const usual = (path: BeatPath) => evidence(path) - (1 - performed) * .4 * Math.log2(60 / path.period / ORDINARY) ** 2;
+  const usual = (path: BeatPath) => {
+    const away = Math.log2(60 / path.period / ORDINARY) ** 2;
+    return evidence(path) - (1 - performed) * .4 * away - performed * .035 * Math.min(1, away);
+  };
   const best = (value: (path: BeatPath) => number, ...periods: number[]) => {
     let found: BeatPath | undefined;
     for (const path of paths) {

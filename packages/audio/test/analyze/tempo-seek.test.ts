@@ -161,6 +161,8 @@ describe('the recorded pulse at different playback rates', () => {
 
   it.each([
     [.41, 14, 122], [.7, 79, 117], [1.1, 108, 112], [1.375, 69, 117], [2.875, 119, 122],
+    // A third, twice and half of the beat explain these almost as well.
+    [1, 48, 121], [1, 70, 115], [1, 119, 122],
   ])('checks the offline pulse over the full excerpt at %f speed from %i s', async (speed, start, reference) => {
     const rate = Math.round(sampleRate * speed);
     const {bpm, grid, confidence} = await detectTempo(excerpt(start), rate);
