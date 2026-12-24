@@ -78,7 +78,9 @@ export interface SequenceSink {
    * loop: ask it of everything there is. What it gives a clock time for sounds
    * on until then, `Infinity` for an event without a duration: what began
    * before `time`, and what is so close that it is on its way to the ear. Where
-   * it gives none, playback is no longer in it, or comes to it again.
+   * it gives none, playback is no longer in it, or comes to it again. A sink
+   * that takes the time alone lets go of all it has, and what is to begin is
+   * handed out to it again.
    *
    * A sink without `invalidate` cannot take back what it was given, and is not
    * given the same event again when a command finds it still ahead.
@@ -338,7 +340,9 @@ export class SequencePlayer {
     const laid = this.#laid ?? layout, begun = (item: Lent) => item.time < time - SAME_MOMENT, from = mark.position + (mark.group ? SAME_PLACE : -SAME_PLACE), {away, turned} = laidOn(layout, there, mark.turns, laid);
     // Playback does not come to where it began, or does so soon that it is the same beat still.
     const within = (group: Group, item?: Lent) => layout.at(group) < (cut ? Math.min(from, here + SAME_PLACE) : from) || !cut && item !== undefined && away(item) < item.moment;
-    const comes = (item: Lent) => !cut && !begun(item) && time <= now + SAME_MOMENT && item.time < now + ON_ITS_WAY && away(item) < item.moment;
+    // Only a sink that takes `until` can leave anything as it is.
+    const asks = Object.values(this.#options.sinks).every(({invalidate}) => !invalidate || invalidate.length > 1);
+    const comes = (item: Lent) => asks && !cut && !begun(item) && time <= now + SAME_MOMENT && item.time < now + ON_ITS_WAY && away(item) < item.moment;
     // What a jump ends that is told already is no longer theirs to take back, and sounds until then.
     const lent = this.#lent.filter(item => (item.ends ?? Infinity) > now).map(item => ({...turned(item), over: left(item, laid, time).over, pass}));
     this.#lent = lent.filter(item => item.ends !== undefined || (begun(item) ? within(item, item) : comes(item)));

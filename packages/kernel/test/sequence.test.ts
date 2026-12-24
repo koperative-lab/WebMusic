@@ -4,7 +4,7 @@ import {
   SequenceDocument, SequencePlayer, addTrack, createMessageSink, createNoteSink, createSequence, eventsBetween, insertEvents, parseSequence,
   quantizeEvents, removeEvents, removeTrack, sequenceEnd, sequenceNote, sequenceSeconds, sequenceTime, setSequenceLength, shiftEvents,
   sliceSequence, updateEvents, updateTrack,
-  type Sequence, type SequencePlayedEvent, type SequenceTimeSource,
+  type Sequence, type SequencePlayedEvent, type SequenceSink, type SequenceTimeSource,
 } from '../src/sequence';
 import {createMusicalTempo, type MusicalTempo} from '../src/transport';
 
@@ -118,7 +118,7 @@ describe('SequenceDocument', () => {
 });
 
 /** A transport on the test clock: position advances with clock time while playing. */
-function transport(clock: ManualMessageClock, tempo: MusicalTempo = createMusicalTempo({bpm: 120})) {
+function transport(clock: {now(): number}, tempo: MusicalTempo = createMusicalTempo({bpm: 120})) {
   const listeners = new Set<() => void>();
   let playing = false, originTime = 0, originPosition = 0, current = tempo;
   const position = () => playing ? originPosition + clock.now() - originTime : originPosition;
@@ -323,6 +323,29 @@ describe('SequencePlayer', () => {
     time.setTempo(60);
     run(2.5);
     expect(log()).toEqual([['e2', 2]]);
+  });
+
+  it.each([
+    // It lets go of all it has.
+    ['takes a time alone', 0.5042, {}],
+    ['asks what becomes of each event', 0.5, {asks: true}],
+  ])('gives an event that is about to begin when the tempo changes once: to a sink that %s, at %f s', (_, at, {asks}: {asks?: boolean}) => {
+    // A clock that calls 50 ms ahead, and what the sink has of the events it was given.
+    const inner = new ManualMessageClock(0), clock = {now: () => inner.now() - 0.05, schedule: (time: number, call: (time: number) => void) => inner.schedule(time, call)};
+    const time = transport(clock), sink: SequenceSink = {event: played => { has.push(played); }}, run = (to: number) => { while (clock.now() < to - 1e-9) inner.advance(inner.now() + 0.005); };
+    let has: SequencePlayedEvent[] = [];
+    if (asks) sink.invalidate = (_time, until) => { has = has.filter(played => until?.(played) !== undefined); };
+    else sink.invalidate = from => { has = has.filter(played => played.time < from); };
+    const player = new SequencePlayer({read: () => line, time: time.source, clock, sinks: {'*': sink}});
+    inner.advance(0.05);
+    player.start();
+    time.play();
+    run(0.49);
+    expect(has.map(({event}) => event.id)).toEqual(['e1', 'e2']);
+    time.setTempo(119);
+    run(0.8);
+    expect(has.filter(({event}) => event.id === 'e2').map(played => Number(played.time.toFixed(4)))).toEqual([at]);
+    player.dispose();
   });
 
   it('stops, releases its subscription and survives a failing sink', () => {
