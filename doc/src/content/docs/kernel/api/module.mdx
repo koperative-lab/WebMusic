@@ -802,10 +802,12 @@ A committed graph lends its root context a `MusicalTimeSource` under the
 position; `undefined` while paused), `passes(from)` and `subscribe(listener)`,
 both [below](#follow-a-transport-through-its-loop). A module reads it from
 `request.context.capabilities.get(MUSICAL_TIME)`. A graph's source also has
-`setTempo(tempo)` (DEC-108), which is the runtime's `updateTempo`: a module may
-change the Session's tempo and meter, as a metronome a person taps does, and the
-project saves it. It is optional on the interface; `createMusicalTimeSource`
-takes it as its third argument, and a source without it only reads.
+`setTempo(tempo, at?)` (DEC-108), which is the runtime's `updateTempo`: a module
+may change the Session's tempo and meter, as a metronome a person taps does, and
+the project saves it. `at` is the clock time the change is for, where a message
+brings it a moment ahead of that. It is optional on the interface;
+`createMusicalTimeSource` takes it as its third argument, and a source without
+it only reads.
 
 A tempo has a downbeat and changes (DEC-143): `project.session.tempo` may hold
 `anchor` (the Session seconds where bar 1 begins), `changes` — each `{at, bpm?,
@@ -829,8 +831,12 @@ as you read where it does, and none while it is paused. What lies at a pass's en
 or after it is not reached in that pass. `subscribe(listener)` calls back once
 for each command that has moved the Session, with what it was, a
 `TransportChange`: `play`, `pause`, `stop`, `seek`, `rate`, `loop`, `end` when the
-Session reached its end, or `tempo`. A loop's own jump is not called out, for
-`passes` has it ahead of time.
+Session reached its end, or `tempo`. The second argument is the clock time it
+was for: now, or, where [a message brought
+it](/kernel/api/message/#command-the-session-at-a-messages-time), the message's
+own time, a moment ahead or ago. What playback came to before that time is as it
+was, and from then on `passes` has the new way. A loop's own jump is not called
+out, for `passes` has it ahead of time.
 
 `GridReader` reads the beats, the bars or the lines of a note value as playback
 reaches them, each once in every pass. `next()` is the `GridLine` to schedule —

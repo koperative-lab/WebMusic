@@ -69,6 +69,8 @@ export interface SessionSchedulingEvent {
   readonly type: 'invalidate' | 'anchor' | 'dispose';
   readonly snapshot: SessionSchedulingSnapshot;
   readonly cause?: TransportCommand['type'];
+  /** Of an anchor a command made: the reference time it acted at. A pause, a rate or a loop can be given for a moment ahead, or ago. */
+  readonly at?: number;
 }
 
 /** A borrowed read-only view of one authority, mapped into one named local axis. */
@@ -167,10 +169,10 @@ export class SessionSchedulingAuthority {
     this.publish('invalidate');
   }
 
-  anchor(): void {
+  anchor(at: number): void {
     if (this.phase === 'disposed') return;
     this.phase = 'ready';
-    this.publish('anchor');
+    this.publish('anchor', at);
   }
 
   release(binding: SessionSchedulingBinding): void {
@@ -192,19 +194,19 @@ export class SessionSchedulingAuthority {
     if (failure) throw failure;
   }
 
-  private publish(type: SessionSchedulingEvent['type']): void {
+  private publish(type: SessionSchedulingEvent['type'], at?: number): void {
     const epoch = this.generation;
     let failure: unknown;
     for (const record of [...this.records]) {
       if (epoch !== this.generation) break;
       if (!record.alive) continue;
-      try { this.publishRecord(record, type, epoch); } catch (error) { failure ??= error; }
+      try { this.publishRecord(record, type, epoch, at); } catch (error) { failure ??= error; }
     }
     if (failure) throw failure;
   }
 
-  private publishRecord(record: BindingRecord, type: SessionSchedulingEvent['type'], epoch: number): void {
-    const event = Object.freeze({type, snapshot: record.binding.snapshot, cause: this.cause});
+  private publishRecord(record: BindingRecord, type: SessionSchedulingEvent['type'], epoch: number, at?: number): void {
+    const event = Object.freeze({type, snapshot: record.binding.snapshot, cause: this.cause, ...(at === undefined ? {} : {at})});
     let failure: unknown;
     for (const listener of [...record.listeners]) {
       // A released record can never receive another event. Finish terminal

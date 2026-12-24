@@ -624,7 +624,7 @@ describe('participant timing reports', () => {
   });
 });
 
-describe('a pause at a time that has passed', () => {
+describe('a pause, a rate and a loop for a time of their own', () => {
   it('stands where playback was then, and goes on from there with its members', async () => {
     const w = world(), leaf = w.leaf();
     w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
@@ -641,7 +641,78 @@ describe('a pause at a time that has passed', () => {
     w.session.dispose();
   });
 
-  it('is now for a time still to come, and no earlier than where playback was put last', async () => {
+  it('stands at once where playback would be in a moment, and goes on from there', async () => {
+    const w = world(), leaf = w.leaf();
+    w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
+    await w.session.play();
+    // Told 20 ms before two seconds have played.
+    w.advance(2.03);
+    await w.session.pause(2.05);
+    expect(w.session.position).toBeCloseTo(2, 9);
+    w.advance(3);
+    await w.session.play();
+    w.advance(1.05);
+    expect([w.session.position, leaf.position]).toEqual([expect.closeTo(3, 9), expect.closeTo(3, 9)]);
+    w.session.dispose();
+  });
+
+  it.each([2.03, 2.05, 2.08])('changes the rate at the place it is for, told at %f s', async told => {
+    const w = world(), leaf = w.leaf();
+    w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
+    await w.session.play();
+    w.advance(told);
+    await w.session.setRate(2, 2.05);
+    // Playback does not stand still until then.
+    const before = w.session.position;
+    w.advance(0.005);
+    expect(w.session.position - before).toBeCloseTo(0.01, 9);
+    w.advance(3.05 - w.now());
+    // Two seconds as written, and one twice as fast.
+    expect([w.session.position, leaf.position]).toEqual([expect.closeTo(4, 9), expect.closeTo(4, 9)]);
+    w.session.dispose();
+  });
+
+  it('changes the rate and the loop no earlier than a start that is still to come', async () => {
+    const w = world();
+    await w.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await w.session.play();
+    await w.session.setRate(2, 0.06);
+    await w.session.setLoop(null, 0.06);
+    // It starts when it was to start, from its first place.
+    expect(w.session.clock.state).toMatchObject({originTime: 0.05, originPosition: 0});
+    w.advance(0.05);
+    expect(w.session.position).toBe(0);
+    w.advance(1.5);
+    expect(w.session.position).toBeCloseTo(3, 9);
+    w.session.dispose();
+  });
+
+  it.each([[2.03, 0.08], [2.05, 0.08], [2.08, 0.08], [2.03, 0.3], [4.04, 2.1]])('lets the loop go in the pass it is for, told at %f s', async (told, later) => {
+    const w = world();
+    await w.session.setLoop({startSeconds: 1, endSeconds: 2});
+    await w.session.play();
+    w.advance(told);
+    // The second pass begins at 2.05 s, and another every second from there.
+    await w.session.setLoop(null, Math.floor(told) + 0.05);
+    expect(w.session.position).toBeGreaterThanOrEqual(1);
+    w.advance(Math.floor(told) + 0.05 + later - w.now());
+    expect(w.session.position).toBeCloseTo(1 + later, 9);
+    w.advance(5);
+    expect(w.session.position).toBeCloseTo(6 + later, 9);
+    w.session.dispose();
+  });
+
+  it('goes on past the end of a loop that was let go before it, though it was told after the jump', async () => {
+    const w = world();
+    await w.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await w.session.play();
+    w.advance(2.06);
+    await w.session.setLoop(null, 2.04);
+    expect(w.session.position).toBeCloseTo(2.01, 9);
+    w.session.dispose();
+  });
+
+  it('is now for a time still further ahead, and no earlier than where playback was put last', async () => {
     const w = world();
     await w.session.play();
     w.advance(1.05);
@@ -655,6 +726,8 @@ describe('a pause at a time that has passed', () => {
     await w.session.pause(w.now() - 0.3);
     expect(w.session.position).toBeCloseTo(10, 9);
     await expect(w.session.pause(Number.NaN)).rejects.toThrow(/finite/);
+    await expect(w.session.setRate(1, Number.NaN)).rejects.toThrow(/finite/);
+    await expect(w.session.setLoop(null, Number.NaN)).rejects.toThrow(/finite/);
     w.session.dispose();
   });
 

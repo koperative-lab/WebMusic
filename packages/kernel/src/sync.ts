@@ -45,7 +45,7 @@ export interface SyncMasterTransport {
    * through a declared flag.
    */
   play(when?: number): Promise<void> | void;
-  /** Pause; a continuous shared-anchor master also receives the reference time its position is to stand at, when one was given. */
+  /** Pause; a continuous shared-anchor master also receives the reference time the command is for, when one was given. */
   pause(when?: number): void;
   stop(): void;
   /**
@@ -62,8 +62,8 @@ export interface SyncMasterTransport {
    * true. A later command may already own the invalidation epoch.
    */
   seekPosition(position: number, when?: number, isCurrent?: () => boolean): void | Promise<void>;
-  /** Play at `rate`. A continuous shared-anchor master also receives `isCurrent`, as {@link seekPosition} does. */
-  setRate?(rate: number, isCurrent?: () => boolean): void;
+  /** Play at `rate`. A continuous shared-anchor master also receives `isCurrent`, as {@link seekPosition} does, and `when`, as {@link pause} does. */
+  setRate?(rate: number, isCurrent?: () => boolean, when?: number): void;
   /** Current position on the master's axis. */
   readonly position: number;
   /** Read-only transport clock (master position axis). REQUIRED. */
@@ -80,8 +80,8 @@ export interface SyncMasterTransport {
   readonly continuousLoop?: boolean;
   /** Synchronous cancellation before any command mutates the shared anchor. */
   invalidate?(command: TransportCommand): void;
-  /** Apply queued loop metadata; publish scheduling work only while isCurrent returns true. */
-  loopChanged?(loop: Readonly<SyncLoopRegion> | null, isCurrent?: () => boolean): void;
+  /** Apply queued loop metadata, for the time `when` as {@link pause} takes it; publish scheduling work only while isCurrent returns true. */
+  loopChanged?(loop: Readonly<SyncLoopRegion> | null, isCurrent?: () => boolean, when?: number): void;
   dispose?(): void;
 }
 
@@ -159,11 +159,12 @@ export interface SyncLoopRegion {
  * stable content axis, never a duration divided by the current playback rate. */
 export type TransportCommand =
   | {readonly type: 'play' | 'stop'}
-  /** With `when`, a reference time that has passed, it stands where playback was then. */
+  /** With `when`, a reference time a moment ago or ahead, it stands at the place playback has then. */
   | {readonly type: 'pause'; readonly when?: number}
   | {readonly type: 'seek'; readonly position: number}
-  | {readonly type: 'rate'; readonly rate: number}
-  | {readonly type: 'loop'; readonly loop: SyncLoopRegion | null};
+  /** With `when`, as for a pause, the rate or the loop changes at the place playback has then. */
+  | {readonly type: 'rate'; readonly rate: number; readonly when?: number}
+  | {readonly type: 'loop'; readonly loop: SyncLoopRegion | null; readonly when?: number};
 
 /** Coherent observation at one reference-clock instant. This is a snapshot,
  * not a display timer; read again or use clock.positionAt for moving positions. */
@@ -373,8 +374,8 @@ export class TransportGroup {
           case 'pause': operation = this.#pause(command.when); break;
           case 'stop': operation = this.#stop(); break;
           case 'seek': operation = this.#seek(command.position, strict, revision); break;
-          case 'rate': operation = this.#setRate(command.rate, strict, revision); break;
-          case 'loop': operation = this.#setLoop(command.loop, revision); break;
+          case 'rate': operation = this.#setRate(command.rate, strict, revision, command.when); break;
+          case 'loop': operation = this.#setLoop(command.loop, revision, command.when); break;
         }
       }
     } catch (error) {
@@ -465,12 +466,12 @@ export class TransportGroup {
     void this.#dispatch({type: 'loop', loop}, false).catch((error: unknown) => this.#reportOperationError('loop', error));
   }
 
-  #setLoop(loop: SyncLoopRegion | null, revision: number, queued = false): void | Promise<void> {
-    if (this.#master.continuousLoop && !queued) return this.#enqueueCommand(() => this.#setLoop(loop, revision, true));
+  #setLoop(loop: SyncLoopRegion | null, revision: number, when?: number, queued = false): void | Promise<void> {
+    if (this.#master.continuousLoop && !queued) return this.#enqueueCommand(() => this.#setLoop(loop, revision, when, true));
     this.#assertActive();
     if (loop) assertValidLoop(loop);
     this.#loop = loop ? {...loop} : null;
-    this.#master.loopChanged?.(this.loop, () => !this.#disposed && revision === this.#revision);
+    this.#master.loopChanged?.(this.loop, () => !this.#disposed && revision === this.#revision, when);
     // A master may have stopped outside the group just before this call;
     // preserve the watcher until that stop is reconciled against our intent.
     if (this.#intent === 'playing') {
@@ -635,7 +636,7 @@ export class TransportGroup {
     void this.#dispatch({type: 'rate', rate}, false).catch((error: unknown) => this.#reportOperationError('rate', error));
   }
 
-  #setRate(rate: number, strict: boolean, revision: number, queued = false): Promise<void> | void {
+  #setRate(rate: number, strict: boolean, revision: number, when?: number, queued = false): Promise<void> | void {
     // A shared-anchor master keeps a queued rate through a later seek, loop,
     // play or pause, as it keeps a queued position: only a later rate replaces it.
     if (!queued) this.#rateRevision = revision;
@@ -646,7 +647,7 @@ export class TransportGroup {
       return this.#enqueueCommand(async () => {
         try {
           if (replaced()) return;
-          await this.#setRate(rate, strict, revision, true);
+          await this.#setRate(rate, strict, revision, when, true);
         } finally {
           this.#pendingTransitions -= 1;
         }
@@ -659,7 +660,8 @@ export class TransportGroup {
     const generation = this.#generation;
     this.#resetDriftConvergence();
     try {
-      this.#master.setRate?.(rate, ...(this.#master.continuousLoop ? [() => !this.#disposed && revision === this.#revision] : []));
+      if (this.#master.continuousLoop) this.#master.setRate?.(rate, () => !this.#disposed && revision === this.#revision, when);
+      else this.#master.setRate?.(rate);
     } catch (error) {
       if (strict) throw error;
       this.#reportOperationError('master rate match', error);
@@ -1238,16 +1240,21 @@ function assertValidLoop(loop: SyncLoopRegion): void {
   }
 }
 
+function assertWhen(when: number | undefined): void {
+  if (when !== undefined && !Number.isFinite(when)) throw new RangeError('The time a command is for must be finite.');
+}
+
 /** Validate before changing revision or touching participants. */
 function validateCommand(command: TransportCommand): void {
   switch (command.type) {
     case 'play': case 'stop': return;
-    case 'pause': if (command.when !== undefined && !Number.isFinite(command.when)) throw new RangeError('A pause time must be finite.'); return;
+    case 'pause': assertWhen(command.when); return;
     case 'seek': assertFiniteNonNegative('position', command.position); return;
     case 'rate':
       if (!Number.isFinite(command.rate) || command.rate <= 0) throw new RangeError('rate must be finite and > 0.');
+      assertWhen(command.when);
       return;
-    case 'loop': if (command.loop) assertValidLoop(command.loop); return;
+    case 'loop': if (command.loop) assertValidLoop(command.loop); assertWhen(command.when); return;
     default: throw new TypeError('Unknown transport command.');
   }
 }
