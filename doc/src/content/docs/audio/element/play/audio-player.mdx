@@ -138,7 +138,8 @@ player.addEventListener('webaudio:end', () => {
 A `src` or a `load()` input takes a while to load. The last source stays playable
 meanwhile: one that plays goes on sounding, and a `play()` given while it is
 silent waits for the next one. A load that fails or is withdrawn leaves the last
-source where it stood.
+source where it stood. After a failure, `play()` rejects with it until another
+source is set or the `src` is removed.
 
 The same clip in another [`engine`](#another-engine) or `format` keeps its place.
 So does a clip whose player is moved in the page or gets another `.audioContext`
@@ -204,9 +205,10 @@ returns `undefined`. The view then moves the position only, and what plays goes 
 `play()`, `pause()`, `stop()` and `seek()` end the gesture and are carried out at
 the place that is heard; such a command to the player's Session ends it too. Another
 source also ends it and [starts at zero](#the-next-clip): it plays on if the last one
-had been let go and played on, and waits otherwise. The rate and the loop can change
-meanwhile, and another [engine](#another-engine) takes over after the gesture. Let go
-at the end, the clip has ended.
+had been let go and played on, and waits otherwise. A `src` that begins to load under
+the hand is waited for once the hand lets go, as with `play()`. The rate and the loop
+can change meanwhile, and another [engine](#another-engine) takes over after the
+gesture. Let go at the end, the clip has ended.
 
 ## Document composition
 

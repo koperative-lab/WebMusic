@@ -11,9 +11,9 @@ import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audi
 import type {AudioScratchSession} from '../../src/play/headless/player';
 import {ListeningContext, clipOf, songOf, type HeardMoment} from './listening-context';
 
-const loads = vi.hoisted(() => [] as Array<{input: unknown; resolve(clip: AudioClip): void}>);
+const loads = vi.hoisted(() => [] as Array<{input: unknown; resolve(clip: AudioClip): void; reject(error: Error): void}>);
 vi.mock('../../src/io/load', () => {
-  const load = vi.fn((input: unknown) => new Promise<AudioClip>((resolve) => { loads.push({input, resolve}); }));
+  const load = vi.fn((input: unknown) => new Promise<AudioClip>((resolve, reject) => { loads.push({input, resolve, reject}); }));
   return {loadClipFromUrl: load, loadClip: load};
 });
 
@@ -408,6 +408,28 @@ describe('the Session of a clip that is taken hold of', () => {
       if (state !== 'let go') expect(element.seconds).toBe(0);
       element.remove();
     }
+  });
+
+  it.each(['is withdrawn', 'fails'])('waits, when it is let go, for a src that has begun to load, until that %s', async (outcome) => {
+    const element = await playing(), errors = vi.fn();
+    element.addEventListener('webaudio:error', errors);
+    const scratch = element.beginScratch()!;
+    await drag(scratch, element, 2, .1);
+    element.setAttribute('src', 'next.wav');
+    await settle();
+    await drag(scratch, element, 2, .1);
+    void scratch.end();
+    await page.pass(.5);
+    const place = element.seconds;
+    page.heard();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([]);
+    if (outcome === 'fails') loads[0]!.reject(new Error('missing')); else element.removeAttribute('src');
+    await page.pass(.56);
+    expect(page.heard()).toEqual(outcome === 'fails' ? [] : [expect.objectContaining({clip: 8, from: expect.closeTo(place, 1)})]);
+    expect(element.playing).toBe(outcome !== 'fails');
+    if (outcome === 'fails') expect(element.seconds).toBeCloseTo(place, 5);
+    expect(errors).toHaveBeenCalledTimes(outcome === 'fails' ? 1 : 0);
   });
 
   it.each(['held', 'let go'])('keeps the place that is heard, at rest, when the element moves in the page: %s', async (state) => {
