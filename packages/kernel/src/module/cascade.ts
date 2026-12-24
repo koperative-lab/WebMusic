@@ -4,7 +4,9 @@
 // hold the page for good. Two limits end it: how deep deliveries nest, and how
 // many there are. Depth alone ends only a loop of one cord. With two, each
 // level delivers twice as often as the one above, and every branch that is cut
-// leaves as many to go.
+// leaves as many to go. Calls between two deliveries, a page's or a host's, may
+// fill the stack before the depth is reached: that ends a branch as the depth
+// does.
 //
 // Deliveries are counted for the work they are. A list or a long text counts
 // for more than a number, where it is made and wherever it goes: a loop that
@@ -98,6 +100,7 @@ interface Cascade {
   at: number;
   since: number;
   limit?: MessageLimit;
+  reason?: string;
   report?: Report;
   told: boolean;
   /** When this run of it first looked at the time. */
@@ -122,6 +125,8 @@ const CUT_BRANCH = 1000;
 export const FAILURE = 20, COMMAND = 1000;
 /** A message counts as one more for each so many characters: a box needs some microseconds for them, as for a delivery. */
 const LONG = 512;
+/** Fewer levels than this do not fill a stack by themselves: a call without end in one module does. */
+const NESTED = 8;
 /** More events than a message that does not multiply has waiting. */
 export const MANY = 1000;
 /** How long messages that set each other off by promises may keep the page waiting, in milliseconds. */
@@ -129,8 +134,6 @@ const HELD = 500;
 
 let running: Cascade | undefined;
 let depth = 0;
-/** True while a clock event runs: its sends are one cascade, which ends with it. */
-let inEvent = false;
 /** Where each level reports: the handler of its port, or of the nearest port above that has one. */
 const reports: (Report | undefined)[] = [];
 let telling = false;
@@ -140,11 +143,15 @@ const begin = (lineage: Lineage = {waiting: 0, over: false}): Cascade => ({linea
 /** How deep the message being delivered now is: 0 outside delivery, 1 for a first send. */
 export function currentMessageDepth(): number { return depth; }
 
+/** True while a cascade runs. */
+export const inCascade = (): boolean => running !== undefined;
+
 /** Note which limit the running cascade passed and where. A branch too deep is told only when nothing worse follows. */
-function cut(limit: MessageLimit, report: Report | undefined): void {
+function cut(limit: MessageLimit, report: Report | undefined, reason?: string): void {
   const cascade = running!;
   if (cascade.limit !== undefined && (limit === 'depth' || cascade.limit !== 'depth')) return;
   cascade.limit = limit;
+  cascade.reason = reason;
   cascade.report = report ?? reports[depth];
 }
 
@@ -174,7 +181,7 @@ function say(report: Report | undefined, limit: MessageLimit, reason?: string): 
 function tell(cascade: Cascade): void {
   if (cascade.limit === undefined || cascade.told) return;
   cascade.told = true;
-  say(cascade.report, cascade.limit);
+  say(cascade.report, cascade.limit, cascade.reason);
 }
 
 let refusing = false;
@@ -189,22 +196,53 @@ function mayBegin(report: Report | undefined): boolean {
   return false;
 }
 
-/** Begin one port's delivery, whose failures go to `report`; false when a limit refuses it. */
-export function enterDelivery(report: Report | undefined): boolean {
-  if (running) {
-    if (running.left < 0) return false;
-    if (depth >= MAX_MESSAGE_DEPTH) {
-      cut('depth', report);
-      spend(running, CUT_BRANCH, report);
-      return false;
-    }
-  } else {
-    if (!mayBegin(report)) return false;
+/** End the branch being delivered: what else the cascade reaches still arrives. */
+function endBranch(report: Report | undefined, reason?: string): void {
+  cut('depth', report, reason);
+  spend(running!, CUT_BRANCH, report);
+}
+
+/**
+ * Take the error of a full call stack for the end of a branch that is too deep;
+ * false for any other, and where messages have hardly nested.
+ */
+export function stackWasFull(error: unknown, report?: Report): boolean {
+  if (!running || depth < NESTED || !(error instanceof Error)) return false;
+  if (error.name !== 'InternalError' && !error.message.startsWith('Maximum call stack')) return false;
+  endBranch(report, `Message delivery filled the call stack ${depth} levels deep; the graph is probably feeding back into itself.`);
+  return true;
+}
+
+/** To whom a message is delivered: each asks `admit` first, with what the message counts for. */
+export interface Delivery { emit(value: Message, admit: (cost: number) => boolean, cost: number): void }
+
+/**
+ * Deliver a message of this weight, one level deeper, for as long as its
+ * cascade may go on; a limit it passes here is told to `report`. The outermost
+ * one begins a cascade and ends it. What it changed is set back without a call,
+ * for which a full stack may have no room.
+ */
+export function deliver(value: Message, weight: number, to: Delivery, report: Report | undefined): void {
+  const outermost = !running;
+  if (outermost) {
+    if (!mayBegin(report)) return;
     running = begin();
   }
-  depth++;
-  reports[depth] = report ?? reports[depth - 1];
-  return true;
+  const cascade = running!, level = depth + 1;
+  if (cascade.left < 0) return;
+  if (level > MAX_MESSAGE_DEPTH) { endBranch(report); return; }
+  depth = level;
+  reports[level] = report ?? reports[level - 1];
+  try {
+    if (!weight || spend(cascade, weight)) to.emit(value, count, 1 + weight);
+  } catch (error) {
+    if (!stackWasFull(error)) throw error;
+  } finally {
+    depth = level - 1;
+    reports[level] = undefined;
+    if (outermost) running = undefined;
+  }
+  if (outermost) tell(cascade);
 }
 
 /** What a message counts for beside each delivery of it. */
@@ -215,25 +253,16 @@ export function weightOf({selector, atoms}: Message): number {
 }
 
 /** Count so many deliveries; false once the cascade may make no more. */
-export const count = (deliveries: number): boolean => spend(running!, deliveries);
+const count = (deliveries: number): boolean => spend(running!, deliveries);
 
 /** Count work of the module of `report` that costs as much as so many deliveries, a `FAILURE` or a `COMMAND`; false once the cascade may do no more. */
 export const countWork = (deliveries: number, report: Report): boolean => !running || spend(running, deliveries, report);
 
 /** Whether so many characters may be written into a message: they count before they are, for they may be more than the memory holds. */
 export function mayWrite(characters: number, report: Report): boolean {
-  if (characters < LONG) return true;
-  if (!enterDelivery(report)) return false;
-  try { return count(Math.floor(characters / LONG)); } finally { leaveDelivery(); }
-}
-
-/** End what `enterDelivery` began. The outermost one ends the cascade. */
-export function leaveDelivery(): void {
-  reports[depth--] = undefined;
-  if (depth || inEvent) return;
-  const over = running!;
-  running = undefined;
-  tell(over);
+  let may = true;
+  if (characters >= LONG) asOne(report, () => { may = spend(running!, Math.floor(characters / LONG), report); });
+  return may;
 }
 
 /** Run `work` with `report` as the place to tell a limit it passes outside a port. */
@@ -303,14 +332,12 @@ export function asOne(report: Report, work: () => void): void {
 
 /** Run `work` with all it sends in `cascade`, and end that. */
 function within(cascade: Cascade, work: () => void): void {
-  const outer = running, outerEvent = inEvent;
+  const outer = running;
   if (cascade.lineage.over) cascade.left = -1;
   cascade.begun = undefined;
   running = cascade;
-  inEvent = true;
   try { work(); } finally {
     running = outer;
-    inEvent = outerEvent;
     tell(cascade);
   }
 }

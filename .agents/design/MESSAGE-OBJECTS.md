@@ -82,7 +82,7 @@ messages the module it reaches sends for it
 
 | Limit | Value | What it ends |
 |---|---|---|
-| `MAX_MESSAGE_DEPTH` | 512 | A loop of one cord; the rest of the cascade goes on |
+| `MAX_MESSAGE_DEPTH` | 512, or fewer where the call stack is full before | A loop of one cord; the rest of the cascade goes on |
 | `MAX_MESSAGE_DELIVERIES` | 200,000, by the work they are: a message counts as one more for each 4 atoms and each 512 characters, where it is sent and at each delivery; a failure counts as 20, a command to the Session and a branch cut for its depth as 1,000 | A loop of several cords, and one of a single cord in which a text or a list grows at each round |
 | `MAX_WAITING_MESSAGES` | 100,000 clock events of one module or of one descent, or messages between the page and one thread | A loop through a timer or a script that sends more at each round, and a script that sends without end |
 | Two seconds in which one cascade held the page | — | A cascade whose deliveries cost far more than others, such as a plot drawn again for each. What costs no more than usual reaches the count long before, also on a slow machine |
@@ -93,6 +93,11 @@ messages the module it reaches sends for it
   names the limit. It goes to the handler of the port where it was cut, or of
   the nearest port above that has one, so a module is named. The next message
   finds the graph as it was.
+- Every delivery nests in the one before it, so a level takes some of the
+  browser's call stack: a kilobyte of about 980 in Chromium. A port puts as few
+  calls as it can between two deliveries, and what code gives to `receive` in the
+  middle of one, as an app's page does, is a level of its own. A stack that is
+  full all the same ends the branch as the depth does.
 - Time does not hide a loop. A clock event set for the same moment, less than a
   millisecond away, goes on with what is left of its cascade. A later one has a
   whole budget again but keeps its descent, which ends when it multiplies.

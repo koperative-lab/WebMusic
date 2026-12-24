@@ -180,18 +180,22 @@ deliveries `MAX_MESSAGE_DEPTH` (512) deep and set off `MAX_MESSAGE_DELIVERIES`
 each 512 characters, where it is sent and at each delivery; a failure that is
 reported counts as 20 and a command to the Session as 1,000. What a timer sets
 for the same moment goes on with the same count; a millisecond or more ahead
-another begins. Whatever its deliveries cost, one message holds the page for two
-seconds at most. And `MAX_WAITING_MESSAGES` (100,000) may wait: the clock events
-of one module, those that descend from one message, or what the page and a
-script, a drawing or a processor have sent each other.
+another begins. A message your code gives to an input's `receive` while another
+is delivered is a delivery too, one level deeper. Whatever its deliveries cost,
+one message holds the page for two seconds at most. And `MAX_WAITING_MESSAGES`
+(100,000) may wait: the clock events of one module, those that descend from one
+message, or what the page and a script, a drawing or a processor have sent each
+other.
 
 A message that passes a limit sets off nothing more. A
 `MessageStackOverflowError` is reported once, where it was cut and after it is
 over: to the output's `onListenerError`, which for a graph module is its
 `onError`. Its `limit` says which limit it was: `depth`, `deliveries`, `waiting`
-or `time`. The next message passes. Messages that set each other off through
-promises, as a Session command and what follows from it do, give the page no
-turn of its own; they are refused once it has waited for half a second.
+or `time`. The next message passes. A branch that fills the browser's call stack
+first, with many calls of your own between two deliveries, ends as one that is
+too deep. Messages that set each other off through promises, as a Session
+command and what follows from it do, give the page no turn of its own; they are
+refused once it has waited for half a second.
 
 A loop that takes time is no error. A `Pipe` of 10 ms back into itself repeats a
 message until it is cleared.

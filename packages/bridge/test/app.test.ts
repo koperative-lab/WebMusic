@@ -4,8 +4,8 @@
 // scenes, the page's schema read from untrusted data, and an exported page
 // adopted by its own script.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageOutputPort, type ModuleProject} from '@webmusic/kernel/module';
-import {SessionControl} from '@webmusic/kernel/message';
+import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageInputPort, type MessageOutputPort, type ModuleProject} from '@webmusic/kernel/module';
+import {MessageBox, SessionControl} from '@webmusic/kernel/message';
 import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
 import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
@@ -132,6 +132,21 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     handle.act({session: 'toggle'});
     await settled();
     expect(runtime.session!.snapshot.paused).toBe(true);
+  });
+
+  it('ends components that follow each other without end, says so once and lets the next message begin', async () => {
+    const box = (id: string) => ({id, contextId: 'root', plugin: {id: MessageBox.type, version: '1.0.0'}, config: {text: '1'}});
+    for (const [limit, ...links] of [['depth', 'ab', 'ba'], ['deliveries', 'ab', 'ac', 'ba', 'ca']]) {
+      const project = app({id: 'page', type: 'box', version: 2, children: [],
+        interactions: links.map(link => ({id: link, on: {event: {module: link[0], port: 'message'}}, do: [{send: {module: link[1], port: 'trigger', text: 'bang'}}]}))});
+      const told: unknown[] = [], onError = (error: unknown) => { told.push((error as {limit?: string}).limit ?? String(error)); };
+      const {handle} = await mount(parseModuleProject({...project, modules: [...project.modules, ...['a', 'b', 'c'].map(box)]}), {onError, component: {onError}});
+      const first = handle.component.runtime.getModule('a')!.ports!().find(port => port.id === 'trigger') as MessageInputPort;
+      first.receive(parseMessage('bang'));
+      expect(told).toEqual([limit]);
+      first.receive(parseMessage('bang'));
+      expect(told).toEqual([limit, limit]);
+    }
   });
 
   it('delivers each indexed level even when that outlet also changes a parameter', async () => {

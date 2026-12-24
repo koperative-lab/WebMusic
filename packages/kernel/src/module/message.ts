@@ -1,4 +1,4 @@
-import {count, enterDelivery, eventLeft, leaveDelivery, planEvent, runEvent, weightOf, type CascadeOrigin} from './cascade';
+import {currentMessageDepth, deliver, eventLeft, planEvent, runEvent, stackWasFull, weightOf, type CascadeOrigin, type Delivery} from './cascade';
 import {EventQueue} from './event-queue';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
@@ -192,7 +192,7 @@ export class MessageOutputPort {
   constructor(options: MessageOutputPortOptions = {}) {
     this.id = options.id ?? 'outlet';
     this.#onError = options.onListenerError;
-    this.#listeners = new PortListeners(options.onListenerError);
+    this.#listeners = new PortListeners(error => { if (!stackWasFull(error, this.#onError)) this.#onError?.(error); });
     Object.freeze(this);
   }
 
@@ -204,13 +204,7 @@ export class MessageOutputPort {
    * disposed port drops the message, and so does a cascade that has used up
    * `MAX_MESSAGE_DEPTH` or `MAX_MESSAGE_DELIVERIES`.
    */
-  send(value: Message): void {
-    if (this.#disposed || !enterDelivery(this.#onError)) return;
-    try {
-      const weight = weightOf(value);
-      if (!weight || count(weight)) this.#listeners.emit(value, count, 1 + weight);
-    } finally { leaveDelivery(); }
-  }
+  send(value: Message): void { if (!this.#disposed) deliver(value, weightOf(value), this.#listeners, this.#onError); }
 
   subscribe(listener: (value: Message) => void): () => void {
     if (this.#disposed) throw new Error('MessageOutputPort is disposed');
@@ -238,6 +232,7 @@ export class MessageInputPort {
   readonly multiplicity: PortMultiplicity;
   readonly schemaVersion = 1 as const;
   readonly #handler: (value: Message) => void;
+  readonly #delivery: Delivery = {emit: (value, admit, cost) => { if (admit(cost)) this.#handler(value); }};
   readonly #connections = new Map<MessageOutputPort, ConnectionLease>();
   #disposed = false;
 
@@ -255,10 +250,11 @@ export class MessageInputPort {
   get readiness(): PortReadiness { return this.#disposed ? 'detached' : 'ready'; }
   get connectionCount(): number { return this.#connections.size; }
 
-  /** Deliver a message directly, as an untimed or programmatic event. */
+  /** Deliver a message directly, as an untimed or programmatic event. Called while another is delivered, it nests as one that is sent. */
   receive(value: Message): void {
     if (this.#disposed) return;
-    this.#handler(value);
+    // Whoever hands it on was given it by a delivery, which counted what it carries.
+    if (currentMessageDepth()) deliver(value, 0, this.#delivery, undefined); else this.#handler(value);
   }
 
   /** Connect one output. Releasing the lease stops delivery from that output. */
@@ -267,7 +263,7 @@ export class MessageInputPort {
     if (!(source instanceof MessageOutputPort) || source.disposed) throw new TypeError('A message input connects to a live message output.');
     if (this.#connections.has(source)) throw new Error('That message output is already connected to this input.');
     if (this.multiplicity === 'single' && this.#connections.size) throw new Error('This message input accepts one connection.');
-    const unsubscribe = source.subscribe(value => this.receive(value));
+    const unsubscribe = source.subscribe(this.#handler);
     const lease = createConnectionLease(() => {
       unsubscribe();
       this.#connections.delete(source);

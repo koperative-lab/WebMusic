@@ -9,6 +9,8 @@ import {TempoMap, createMusicalTempo} from '../src/transport';
 
 /** What would go on for good is stopped by the test itself after so many messages: it then fails by what it counts, and does not hang. */
 const FUSE = 300_000;
+/** Run `work` under so many calls, as a page between two modules does. */
+const under = (calls: number, work: () => void): void => { if (calls) under(calls - 1, work); else work(); };
 const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
 
 describe('a message that sets off others', () => {
@@ -192,6 +194,36 @@ describe('a message that sets off others', () => {
       expect(limits(errors)).toEqual(['deliveries']);
       expect(calls()).toBeLessThan(1000);
     }
+  });
+
+  it('ends a loop whose calls fill the stack before it is too deep as one that is too deep', () => {
+    for (const cords of [1, 2]) {
+      const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)}), box = new MessageBox({text: '$1', onError: error => errors.push(error)}), heard: number[] = [];
+      let calls = 0;
+      box.outputs.message.subscribe(value => output.send(value));
+      for (let cord = 0; cord < cords; cord++) output.subscribe(value => { if (++calls < FUSE) under(100, () => box.inputs.trigger.receive(value)); });
+      output.send(intMessage(1));
+      expect(calls).toBeGreaterThan(20);
+      expect(calls).toBeLessThan(5000);
+      expect(limits(errors)).toEqual([cords === 1 ? 'depth' : 'deliveries']);
+      expect(currentMessageDepth()).toBe(0);
+      const other = new MessageBox({text: '$1'});
+      other.outputs.message.subscribe(value => heard.push(numberOf(value)!));
+      other.inputs.trigger.receive(intMessage(7));
+      expect(heard).toEqual([7]);
+    }
+  });
+
+  it('nests as deep where code hands it on as where a cord does', () => {
+    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)}), depths: number[] = [];
+    const input = new MessageInputPort(value => { depths.push(currentMessageDepth()); output.send(value); });
+    input.receive(bang());
+    expect(depths).toEqual([0]);
+    output.subscribe(value => input.receive(value));
+    input.receive(bang());
+    expect(depths.slice(0, 5)).toEqual([0, 0, 2, 4, 6]);
+    expect(depths).toHaveLength(2 + MAX_MESSAGE_DEPTH / 2);
+    expect(limits(errors)).toEqual(['depth']);
   });
 
   it('tells the nearest port that listens for failures, once the cascade is over', () => {

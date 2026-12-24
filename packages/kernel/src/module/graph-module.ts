@@ -9,7 +9,7 @@
 // never closed.
 
 import type {ModuleCapabilities} from './capability';
-import {FAILURE, asOne, countWork, refuseEvent, reportingTo} from './cascade';
+import {FAILURE, asOne, countWork, inCascade, refuseEvent, reportingTo, stackWasFull} from './cascade';
 import type {ModuleContext} from './context';
 import {
   MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, messageClockFor,
@@ -191,7 +191,12 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** Declare a message input. Its handler runs guarded and never after dispose, and returns `false` for a message it has no use for. */
   protected input(id: string, label: string, handler: (value: Message) => void | false): MessageInputPort {
-    const port = new MessageInputPort(value => { if (!this.#disposed) this.guard(() => { if (handler(value) === false) this.ignored({port: id, message: value, takes: label}); }); }, {id});
+    const port = new MessageInputPort(value => {
+      if (this.#disposed) return;
+      // Each call less between two deliveries lets them nest deeper before the stack is full: only what comes from outside takes the longer way.
+      if (!inCascade()) { this.guard(() => port.receive(value)); return; }
+      try { if (handler(value) === false) this.ignored({port: id, message: value, takes: label}); } catch (error) { this.fail(error); }
+    }, {id});
     this.addPort(port, {id, label, kind: 'message', direction: 'input'});
     return port;
   }
@@ -216,6 +221,7 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** Report a failure without stopping the graph. */
   protected fail(error: unknown): void {
+    if (stackWasFull(error, this.#limited)) return;
     const crowded = this.#crowded;
     if (crowded && crowded.error === error) {
       if (crowded.told) return;
