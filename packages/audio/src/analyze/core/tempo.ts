@@ -6,6 +6,7 @@ import type {TempoResult} from './types';
 
 /** The former 'music-tempo' selector remains a source-compatible alias for native. */
 export type TempoEngine = 'native' | 'music-tempo' | 'essentia' | 'aubio' | 'realtime';
+const ENGINES: readonly TempoEngine[] = ['native', 'music-tempo', 'essentia', 'aubio', 'realtime'];
 
 export interface TempoOptions {
   /** Offline TypeScript analysis by default. */
@@ -75,6 +76,7 @@ export async function detectTempo(
 ): Promise<TempoResult> {
   const channels = Array.isArray(input) ? input : [input];
   const {engine = 'native', beatsPerBar} = options;
+  if (!ENGINES.includes(engine)) throw new RangeError(`Unknown tempo engine: ${engine}`);
   validateSampleRate(sampleRate);
   const duration = channelLength(channels) / sampleRate;
   const {minBpm, maxBpm} = tempoLimits(options);

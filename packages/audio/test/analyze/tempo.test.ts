@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {detectTempo} from '../../src/analyze/core/tempo';
+import {detectTempo, type TempoEngine} from '../../src/analyze/core/tempo';
 import {clickTrain, silence} from './signals';
 
 function clicks(times: number[], sampleRate: number, accents: number[] = []) {
@@ -211,5 +211,10 @@ describe('detectTempo', () => {
     const sr = 44100;
     const result = await detectTempo(clickTrain(120, 5, sr), sr, {engine: 'essentia'});
     expect(result.bpm).toBeGreaterThan(0);
+  });
+
+  it('refuses an engine it does not know', async () => {
+    const engine = 'essentia.js' as TempoEngine;
+    await expect(detectTempo(clickTrain(120, 5, 22050), 22050, {engine})).rejects.toThrow(new RangeError('Unknown tempo engine: essentia.js'));
   });
 });

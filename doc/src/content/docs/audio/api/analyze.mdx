@@ -755,7 +755,8 @@ confidence before you display beats or use the grid for
 
 Samples of any type but `Float32Array` reject with `TypeError`. Missing
 channels, channels of unequal length, a sample rate that is not positive and
-finite, and invalid options reject with `RangeError`.
+finite, limits that are not positive, finite and in order, a `beatsPerBar`
+outside 2 to 12 and an unknown `engine` reject with `RangeError`.
 
 ### Engines and live input
 
