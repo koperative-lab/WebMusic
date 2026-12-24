@@ -166,14 +166,14 @@ it.each(Object.keys(dragged))('%s is dragged with the first button of the mouse 
 });
 
 it.each(Object.keys(dragged))('%s hears no more of the finger on it once it is destroyed, and leaves nothing on the page', name => {
-  const added = vi.spyOn(document, 'addEventListener'), removed = vi.spyOn(document, 'removeEventListener');
+  const count = [document, window].map(target => [vi.spyOn(target, 'addEventListener'), vi.spyOn(target, 'removeEventListener')] as const);
   const said: unknown[] = [];
   finger(1, dragged[name]!((...what) => { said.push(what); }), 'pointerdown', 40, 80);
   finger(1, document.body, 'pointermove', 60, 60);
   mounted.destroy();
   capture.clear();
   const told = said.length;
-  expect(added.mock.calls.length - removed.mock.calls.length).toBe(0);
+  expect(count.map(([added, removed]) => added.mock.calls.length - removed.mock.calls.length)).toEqual([0, 0]);
   finger(1, document.body, 'pointerup', 80, 40);
   expect(said.length).toBe(told);
 });

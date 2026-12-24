@@ -2,23 +2,35 @@
 type Pressed = Element & GlobalEventHandlers;
 
 /**
+ * Hear the events of `types` before anything else on the page of `node` does:
+ * at the window, which each passes first, or at the node where it stands in no
+ * page. One that is under way when this begins is not heard, so the end of a
+ * press never ends the next one, which a program may begin as it is told of
+ * it. Returns what stops listening.
+ */
+export function hearPage<T extends Event>(node: Element, types: readonly string[], hear: (event: T) => void): () => void {
+  const page: EventTarget = (node.isConnected && node.ownerDocument.defaultView) || node;
+  for (const type of types) page.addEventListener(type, hear as EventListener, true);
+  return () => { for (const type of types) page.removeEventListener(type, hear as EventListener, true); };
+}
+
+/**
  * Hear once how a pointer that pressed on `node` leaves it: it lifts
- * (`pointerup`), or the browser or something else on the page takes it. The
- * page listens as well, for a node that is taken out of it under a finger and
+ * (`pointerup`), or the browser or something else on the page takes it. It is
+ * the page that tells, for a node that is taken out of it under a finger and
  * put back hears no more of that finger. Returns what stops listening.
  */
 export function followLift(node: Pressed, pointerId: number, left: (event: PointerEvent) => void): () => void {
-  const ends = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
   const hear = (event: PointerEvent): void => {
-    // A part of the control that loses the pointer to the whole is no end of its press.
-    if (event.pointerId !== pointerId || (event.type === 'lostpointercapture' && event.target !== node)) return;
+    if (event.pointerId !== pointerId) return;
     stop();
     left(event);
   };
-  const stop = (): void => {
-    for (const type of ends) { node.removeEventListener(type, hear); node.ownerDocument.removeEventListener(type, hear, true); }
-  };
-  for (const type of ends) { node.addEventListener(type, hear); node.ownerDocument.addEventListener(type, hear, true); }
+  // A part of the control that loses the pointer to the whole is no end of its press.
+  const lost = (event: PointerEvent): void => { if (event.target === node) hear(event); };
+  const unhear = hearPage(node, ['pointerup', 'pointercancel'], hear);
+  const stop = (): void => { unhear(); node.removeEventListener('lostpointercapture', lost); };
+  node.addEventListener('lostpointercapture', lost);
   return stop;
 }
 

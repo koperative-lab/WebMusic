@@ -185,6 +185,30 @@ it.each(names.filter(name => name !== 'a key of a piano'))('%s that its own pres
   expect(said).toEqual(['down', 'up', 'down', 'up', 'down', 'up']);
 });
 
+it.each(names)('%s that is pressed again as it is let go is held until that press ends', name => {
+  disabled = false;
+  for (const by of ['pointer', 'key']) {
+    const said: string[] = [];
+    let again: (() => void) | undefined;
+    const {handle, keys, on} = holdable[name]!(pressed => {
+      said.push(pressed ? 'down' : 'up');
+      if (!pressed) { const press = again; again = undefined; press?.(); }
+    });
+    const send = (what: 'down' | 'up'): void => {
+      if (by === 'pointer') on.dispatchEvent(new PointerEvent(`pointer${what}`, {pointerId: 7, isPrimary: true, bubbles: true}));
+      else keys.dispatchEvent(new KeyboardEvent(`key${what}`, {key: ' ', bubbles: true}));
+    };
+    send('down');
+    again = () => send('down');
+    // The event that ended the first press is still on its way through the page when the second begins.
+    send('up');
+    expect(said, by).toEqual(['down', 'up', 'down']);
+    send('up');
+    expect(said, by).toEqual(['down', 'up', 'down', 'up']);
+    handle.destroy();
+  }
+});
+
 it.each(names)('%s keeps the mouse that holds it from selecting the page’s text, and from dragging what is selected', name => {
   const {on, finger} = held(name);
   const starts = (): boolean[] => ['selectstart', 'dragstart'].map(type => on.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})));
