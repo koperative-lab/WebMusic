@@ -199,11 +199,12 @@ most 40 ms. Told once the time had come, a pause would let the first notes of th
 bar sound for a moment, and then cut them. So it is told ahead, for the [place
 that playback has at the time
 itself](/kernel/api/session/#a-command-for-a-time-of-its-own), and a tempo changes
-at that place too. Players and instruments let go of what sounds as they are told,
-so what is held up to the bar that pauses the Session ends that much before it. A
-sequence's note that was to begin in between plays when playback goes on; a
-score's note that begins and ends in between is not heard. A clock that never
-calls ahead brings a command just after its time, a pause for the same place.
+at that place too. At a pause, a stop and a seek players and instruments let go of
+what sounds as they are told, so what is held up to that bar ends that much before
+it. After a pause a sequence's note that was to begin in between plays when
+playback goes on; a score's note that begins and ends in between is not heard. A
+clock that never calls ahead brings a command just after its time, a pause for the
+same place.
 
 A loop told ahead can begin or end on the very bar that sets it. Playback that has
 that part before it goes on into it; playback that is past its end is in the loop
