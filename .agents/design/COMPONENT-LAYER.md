@@ -182,7 +182,7 @@ read neither.
 | COMP-A5 | `debug.signal` reports silence for a component that makes no sound and a level for one that does | 1 |
 | COMP-A6 | A host's boundary feeds a message, a note, a sound and a source into a project's own level and reads each kind out | 2 |
 | COMP-A7 | A file tried on the bench exports the same project as one never tried | 2 |
-| COMP-A8 | A gesture fed on the bench reaches the component with its time; a judge's result is read with its position | 4 |
+| COMP-A8 | **Target:** a gesture fed on the bench reaches the component with its time. A judge's result is read with its position | 4 |
 
 Heard sound, touch and a screen reader on the bench are the runner's manual
 checks, and a real MIDI device once the bench takes one.
