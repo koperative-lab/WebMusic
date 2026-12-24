@@ -1,23 +1,12 @@
+import {reverbImpulse} from '@webmusic/kernel/effect';
 import {isOfflineModuleContext} from '@webmusic/kernel/module';
 import type {Score, TimePosition} from '../../core';
 import type {ReverbOptions} from './audio-contracts';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 
 export function createReverbNode(context: AudioContext, options: ReverbOptions = {}): ConvolverNode {
-  const seconds = Math.max(0.1, options.seconds ?? 1.8);
-  const decay = Math.max(0.1, options.decay ?? 2.2);
-  const rate = context.sampleRate;
-  const length = Math.max(1, Math.floor(rate * seconds));
-  const impulse = context.createBuffer(2, length, rate);
-  for (let channel = 0; channel < impulse.numberOfChannels; channel += 1) {
-    const data = impulse.getChannelData(channel);
-    for (let index = 0; index < length; index += 1) {
-      const time = index / length;
-      data[index] = (Math.random() * 2 - 1) * Math.pow(1 - time, decay);
-    }
-  }
   const node = context.createConvolver();
-  node.buffer = impulse;
+  node.buffer = reverbImpulse(context, options);
   return node;
 }
 

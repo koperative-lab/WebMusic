@@ -114,6 +114,9 @@ export function sharedBuffersFor(context: BaseAudioContext): SharedBuffers {
 }
 
 
+/** An hour of stereo at 48 kHz is some 1.4 GB: what is longer, a browser may give and not survive the use of. */
+const LONGEST_BUFFER = 3600;
+
 function bufferName(what: string, name: unknown): string {
   if (typeof name !== 'string' || !name.trim()) throw new TypeError(`${what} needs the name of its buffer.`);
   return name;
@@ -126,7 +129,7 @@ function contextOf(what: string, context: GraphModuleOptions['context']): NonNul
 export interface BufferModuleOptions extends GraphModuleOptions {
   /** The buffer's name within its AudioContext. */
   readonly name: string;
-  /** How long it starts, silent, when no clip is given. Default 1. */
+  /** How long it starts, silent, when no clip is given: up to 3600, an hour. Default 1. */
   readonly seconds?: number;
   /** The recording it starts with. */
   readonly clip?: AudioClip;
@@ -160,7 +163,7 @@ export class BufferModule extends ControlModule {
     this.name = bufferName('A buffer', options?.name);
     contextOf(BufferModule.type, this.context);
     if (options.clip !== undefined && !(options.clip instanceof AudioClip)) throw new TypeError('A buffer starts with an AudioClip.');
-    this.seconds = typeof options.seconds === 'number' && options.seconds > 0 ? options.seconds : 1;
+    this.seconds = typeof options.seconds === 'number' && options.seconds > 0 ? Math.min(LONGEST_BUFFER, options.seconds) : 1;
     const audio = this.#audio = this.audio();
     this.#store = sharedBuffersFor(audio);
     const clip = options.clip;
@@ -171,13 +174,14 @@ export class BufferModule extends ControlModule {
 
   /** The samples the name holds now. */
   get buffer(): AudioBuffer | undefined { return this.#store.get(this.name); }
-  /** Replace the buffer with silence of `seconds`. */
-  resize(seconds: number): void {
+  /** Replace the buffer with silence of `seconds`, up to 3600. */
+  resize(seconds: number): void { this.#silence(Math.min(LONGEST_BUFFER, seconds)); }
+  /** Replace the buffer with silence of its own length. */
+  clear(): void { this.#silence(this.buffer?.duration ?? this.seconds); }
+  #silence(seconds: number): void {
     const audio = this.#audio;
     this.#store.set(this.name, audio.createBuffer(this.buffer?.numberOfChannels ?? 2, Math.max(1, Math.round(seconds * audio.sampleRate)), audio.sampleRate));
   }
-  /** Replace the buffer with silence of its own length. */
-  clear(): void { this.resize(this.buffer?.duration ?? this.seconds); }
 
   snapshot(): JsonValue {
     const buffer = this.buffer;

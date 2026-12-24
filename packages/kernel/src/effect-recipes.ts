@@ -52,7 +52,7 @@ export interface FilterEffectOptions {
  * the echoes and of the untouched signal.
  */
 export interface DelayEffectOptions {
-  /** Seconds, default 0.25. */
+  /** Seconds from 0 to 179, default 0.25. */
   delaySeconds?: number;
   /** Linear, default 0.3. */
   feedback?: number;
@@ -64,9 +64,9 @@ export interface DelayEffectOptions {
 
 /** Options of `reverbEffect`: the length and decay of the room's tail, and the wet and dry levels. */
 export interface ReverbEffectOptions {
-  /** Length of the room's tail in seconds, default 1.8. */
+  /** Length of the room's tail in seconds, from 0.1 to 60, default 1.8. */
   seconds?: number;
-  /** How fast the tail dies away, default 2.2. */
+  /** How fast the tail dies away, at least 0.1, default 2.2. */
   decay?: number;
   /** Linear, default 0.28. */
   wet?: number;
@@ -143,6 +143,11 @@ export interface BitcrusherEffectOptions {
   /** Linear level of the untouched signal, default 0. */
   dry?: number;
 }
+
+/** A delay line of Web Audio is shorter than three minutes; here is room for a second more than the delay. */
+const LONGEST_DELAY = 179;
+/** A browser computes a convolution of this many seconds in less than one, and holds it in some 250 MB. */
+const LONGEST_TAIL = 60;
 
 type Descriptor = Partial<Omit<ParamDescriptor, 'id'>>;
 type Descriptors = Readonly<Record<string, Descriptor>>;
@@ -236,16 +241,16 @@ export function filterEffect(options: FilterEffectOptions = {}): Effect {
 
 /** A feedback delay with its echoes mixed over the untouched signal. */
 export function delayEffect(options: DelayEffectOptions = {}): Effect {
-  const seconds = options.delaySeconds ?? 0.25;
+  const seconds = Math.min(LONGEST_DELAY, Math.max(0, options.delaySeconds ?? 0.25)), most = Math.min(LONGEST_DELAY, Math.max(1, seconds + 1));
   return recipe('Delay', {
-    time: sweep('s', 0, 1, 0.01, seconds, {range: {min: 0, max: Math.max(1, seconds + 1)}}),
+    time: sweep('s', 0, 1, 0.01, seconds, {range: {min: 0, max: most}}),
     feedback: sweep('linear-gain', 0, 0.95, 0.01, options.feedback ?? 0.3),
     wet: sweep('linear-gain', 0, 1, 0.01, options.wet ?? 0.3),
     dry: sweep('linear-gain', 0, 1, 0.01, options.dry ?? 1),
   }, (context) => {
     const input = context.createGain();
     const output = context.createGain();
-    const delay = context.createDelay(Math.max(1, seconds + 1));
+    const delay = context.createDelay(most);
     delay.delayTime.value = seconds;
     const feedback = context.createGain();
     feedback.gain.value = options.feedback ?? 0.3;
@@ -271,7 +276,7 @@ export function reverbEffect(options: ReverbEffectOptions = {}): Effect {
     const wet = context.createGain();
     wet.gain.value = options.wet ?? 0.28;
     const convolver = context.createConvolver();
-    convolver.buffer = impulseResponse(context, options);
+    convolver.buffer = reverbImpulse(context, options);
     const release = ownEdges([[input, dry], [dry, output], [input, convolver], [convolver, wet], [wet, output]]);
     return {input, output, params: {wet: wet.gain, dry: dry.gain}, dispose: disposer(release)};
   });
@@ -439,15 +444,19 @@ export function distortionCurve(amount: number) {
   return curve;
 }
 
-function impulseResponse(context: BaseAudioContext, options: ReverbEffectOptions): AudioBuffer {
-  const seconds = Math.max(0.1, options.seconds ?? 1.8);
+/** The tail a reverb convolves the signal with: stereo noise that dies away over `seconds`, from 0.1 to 60, by `decay`. */
+export function reverbImpulse(context: BaseAudioContext, options: Pick<ReverbEffectOptions, 'seconds' | 'decay'> = {}): AudioBuffer {
+  const seconds = Math.min(LONGEST_TAIL, Math.max(0.1, options.seconds ?? 1.8));
   const decay = Math.max(0.1, options.decay ?? 2.2);
   const length = Math.max(1, Math.floor(context.sampleRate * seconds));
   const impulse = context.createBuffer(2, length, context.sampleRate);
   for (let channel = 0; channel < impulse.numberOfChannels; channel += 1) {
     const data = impulse.getChannelData(channel);
-    for (let index = 0; index < length; index += 1) {
-      data[index] = (Math.random() * 2 - 1) * Math.pow(1 - index / length, decay);
+    // The level falls in straight pieces of about a millisecond: a power for every sample of a long tail would hold the page.
+    for (let index = 0, level = 1; index < length;) {
+      const end = Math.min(length, index + 64), next = Math.pow(1 - end / length, decay), step = (next - level) / (end - index);
+      for (; index < end; index += 1, level += step) data[index] = (Math.random() * 2 - 1) * level;
+      level = next;
     }
   }
   return impulse;
@@ -510,7 +519,9 @@ export function effectFromAttributes(read: (name: string) => string | null, owne
   for (const [name, descriptor] of Object.entries(recipe.parameterDescriptors ?? {})) {
     const sweepRange = descriptor.displayRange ?? descriptor.range;
     if (!sweepRange) continue;
-    const declared = number(PARAMETER_ATTRIBUTE[name] ?? name);
+    let declared = number(PARAMETER_ATTRIBUTE[name] ?? name);
+    // What the recipe cannot reach, it does not have.
+    if (declared !== undefined && descriptor.range) declared = Math.min(descriptor.range.max, Math.max(descriptor.range.min, declared));
     parameterDescriptors[name] = {
       label: name,
       ...(descriptor.unit ? {unit: descriptor.unit} : {}),

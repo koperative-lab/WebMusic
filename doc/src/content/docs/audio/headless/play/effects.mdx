@@ -114,7 +114,7 @@ inserts. See [Kernel effect ownership](/kernel/api/effect/).
 | `panner(pan?)` | Effect | Stereo position −1…1, default 0; params: pan. |
 | `filter(options?)` | Effect | FilterOptions; params: frequency, Q and gain. |
 | `delay(options?)` | Effect | DelayOptions; params: time, feedback, wet and dry. |
-| `reverb(options?)` | Effect | ReverbOptions: seconds 1.8, decay 2.2, wet 0.28, dry 0.82; params: wet and dry. |
+| `reverb(options?)` | Effect | ReverbOptions: seconds 1.8 (at most 60), decay 2.2, wet 0.28, dry 0.82; params: wet and dry. |
 | `compressor(options?)` | Effect | CompressorOptions; params: threshold, knee, ratio, attack and release. |
 | `limiter(options?)` | Effect | LimiterOptions: threshold −3 dB, release 0.1 s at 20:1; params: threshold and ratio. |
 | `tremolo(options?)` | Effect | TremoloOptions: frequency 5 Hz, depth 0.5, the share of the level taken off at each trough (1 reaches silence); params: rate and depth. |
@@ -132,7 +132,7 @@ inserts. See [Kernel effect ownership](/kernel/api/effect/).
 | `FilterOptions.frequency` | number | `1000` | Hz. |
 | `FilterOptions.Q` | number | `1` | Filter Q. |
 | `FilterOptions.gain` | number | node default | dB for filter types using gain. |
-| `DelayOptions.delaySeconds` | number | `0.25` | Delay seconds. |
+| `DelayOptions.delaySeconds` | number | `0.25` | Delay seconds, at most 179. |
 | `DelayOptions.feedback` | number | `0.3` | Feedback gain. |
 | `DelayOptions.wet` | number | `0.3` | Wet gain. |
 | `DelayOptions.dry` | number | `1` | Dry gain. |

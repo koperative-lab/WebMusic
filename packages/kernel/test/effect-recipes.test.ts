@@ -10,6 +10,8 @@ import {
   effectFromAttributes,
   filterEffect,
   gainEffect,
+  reverbEffect,
+  reverbImpulse,
   tremoloEffect,
 } from '../src/effect';
 
@@ -107,6 +109,49 @@ describe('the effects both families insert (DEC-158)', () => {
     const shaper = context.nodes.find((node) => node.curve)!;
     expect(new Set(Array.from(shaper.curve as Float32Array).map((value) => value.toFixed(3))).size).toBe(4);
     crusher.dispose!();
+  });
+
+  it('gives a length no browser holds the longest it does, and leaves every shorter one as it is', () => {
+    /** A context as a browser has it: a delay line is shorter than three minutes. The rate is low, so that an hour is a small list. */
+    const browser = () => {
+      const context = new FakeAudioContext({sampleRate: 100});
+      context.createDelay.mockImplementation(((most: number) => {
+        if (!(most > 0 && most < 180)) throw new DOMException('The max delay time provided is outside the range (0, 180).', 'NotSupportedError');
+        return new FakeAudioContext().createGain();
+      }) as never);
+      return context;
+    };
+    /** The delay a recipe is built with, the longest its line holds, and the range of its parameter. */
+    const delay = (delaySeconds: number) => {
+      const context = browser(), effect = delayEffect({delaySeconds}), {params} = effect.createAudioNodes(context.native);
+      return [params!.time!.value, context.createDelay.mock.calls[0]![0 as never], effect.parameterDescriptors!.time!.range];
+    };
+    expect(delay(2)).toEqual([2, 3, {min: 0, max: 3}]);
+    expect(delay(170)).toEqual([170, 171, {min: 0, max: 171}]);
+    for (const long of [1e9, 180, 178.5]) expect(delay(long)).toEqual([Math.min(long, 179), 179, {min: 0, max: 179}]);
+    expect(delay(-3)).toEqual([0, 1, {min: 0, max: 1}]);
+    /** How long a reverb's tail is. */
+    const tail = (seconds?: number) => {
+      const context = browser();
+      reverbEffect({seconds}).createAudioNodes(context.native);
+      return context.createBuffer.mock.results[0]!.value.duration;
+    };
+    expect([undefined, 0.01, 0.5, 12, 60, 3600, 1e9].map(tail)).toEqual([1.8, 0.1, 0.5, 12, 60, 60, 60]);
+    // A panel offers what the effect reaches.
+    expect(effectFromAttributes(attributes({type: 'delay', time: '1000000000'})).parameterDescriptors.time!.range).toEqual({min: 0, max: 179});
+    expect(effectFromAttributes(attributes({type: 'delay', time: '5'})).parameterDescriptors.time!.range).toEqual({min: 0, max: 5});
+  });
+
+  it('lets a reverb die away evenly, from its full level to nothing', () => {
+    const impulse = reverbImpulse(new FakeAudioContext({sampleRate: 48_000}).native, {seconds: 2, decay: 3});
+    for (const channel of [0, 1]) {
+      const data = impulse.getChannelData(channel);
+      /** The loudest sample of 100 ms from `at` on, beside the level there. */
+      const loudest = (at: number) => Math.max(...data.subarray(at * 48_000, (at + 0.1) * 48_000).map(Math.abs)) / (1 - at / 2) ** 3;
+      for (const at of [0, 0.5, 1, 1.5]) { expect(loudest(at)).toBeGreaterThan(0.9); expect(loudest(at)).toBeLessThanOrEqual(1); }
+      expect(Math.abs(data.at(-1)!)).toBeLessThan(1e-6);
+    }
+    expect(impulse.getChannelData(0)[100]).not.toBe(impulse.getChannelData(1)[100]);
   });
 
   it('reads a declaration\'s attributes: its type, a label by type, and ranges that hold a declared value', () => {

@@ -42,7 +42,9 @@ under their own names, and `<score-effect>` and `<audio-effect>` read their
 `type` and attributes through `effectFromAttributes`. Each recipe is lazy, built
 from Web Audio nodes alone, carries a `label` and the `parameterDescriptors` a
 panel sweeps, and a graph of more than one node takes down only the edges it
-made and stops its oscillators on `dispose()`.
+made and stops its oscillators on `dispose()`. A length that takes memory has a
+limit that every browser holds: a delay of 179 seconds and a reverb's tail of
+60. A longer one asked for, by code, an attribute or a saved project, is that.
 
 ```ts
 import {InsertChain, effectFromAttributes, reverbEffect} from '@webmusic/kernel/effect';
@@ -58,8 +60,8 @@ chain.setSlot({id: 'declared', recipe: declared.recipe, parameterDescriptors: de
 | `gainEffect(value = 1)` | Linear gain. | `gain` (sweep 0–2) |
 | `pannerEffect(pan = 0)` | Clamped to −1…1. | `pan` |
 | `filterEffect(options?)` | `FilterEffectOptions`: `type` (`EFFECT_FILTER_TYPES`, lowpass), `frequency` 1000 Hz, `Q` 1, `gain` dB. | `frequency`, `Q`, `gain` |
-| `delayEffect(options?)` | `DelayEffectOptions`: `delaySeconds` 0.25, `feedback` 0.3, `wet` 0.3, `dry` 1. | `time`, `feedback`, `wet`, `dry` |
-| `reverbEffect(options?)` | `ReverbEffectOptions`: `seconds` 1.8, `decay` 2.2 (minimum 0.1 each), `wet` 0.28, `dry` 0.82; a stereo noise impulse. | `wet`, `dry` |
+| `delayEffect(options?)` | `DelayEffectOptions`: `delaySeconds` 0.25 (0–179), `feedback` 0.3, `wet` 0.3, `dry` 1. | `time`, `feedback`, `wet`, `dry` |
+| `reverbEffect(options?)` | `ReverbEffectOptions`: `seconds` 1.8 (0.1–60), `decay` 2.2 (at least 0.1), `wet` 0.28, `dry` 0.82; a stereo noise impulse. | `wet`, `dry` |
 | `compressorEffect(options?)` | `CompressorEffectOptions`: `threshold`, `knee`, `ratio`, `attack`, `release`; unset values keep the node's defaults. | all five |
 | `limiterEffect(options?)` | `LimiterEffectOptions`: `threshold` −3 dB, `release` 0.1 s; 20:1, no knee, 2 ms attack. | `threshold`, `ratio` |
 | `tremoloEffect(options?)` | `TremoloEffectOptions`: `frequency` 5 Hz, `depth` 0.5 — how far the level falls at each trough, from 0 (none) to 1 (to silence); the level never goes below zero. | `rate`, `depth` |
@@ -69,10 +71,11 @@ chain.setSlot({id: 'declared', recipe: declared.recipe, parameterDescriptors: de
 
 | Helper | Contract |
 | --- | --- |
+| `reverbImpulse(context, options?)` | The tail `reverbEffect` convolves with, for a convolver of your own: a stereo `AudioBuffer` of noise that dies away over `seconds` by `decay`, within the same limits. |
 | `EFFECT_TYPES` / `EffectType` | The eleven `type` values in the order a list shows them. |
 | `EFFECT_ATTRIBUTES` | The attributes a declaration reads besides `target`: `type`, `gain`, `pan`, `frequency`, `q`, `filter-type`, `time`, `feedback`, `wet`, `dry`, `seconds`, `decay`, `threshold`, `ratio`, `knee`, `attack`, `release`, `depth`, `amount`, `bits`, `drive`. |
 | `EFFECT_FILTER_TYPES` | The biquad shapes `filter-type` accepts. |
-| `effectFromAttributes(read, owner = 'effect')` | `read(name)` returns an attribute's text or `null`. Returns `DeclaredEffect` `{type, recipe, parameterDescriptors}`: the recipe titled by its type, and each parameter's label, unit, step and range — the recipe's sweep widened to hold a declared value beyond it. Throws a `TypeError` naming `owner` for an unknown `type` or `filter-type` or a number that is not finite. |
+| `effectFromAttributes(read, owner = 'effect')` | `read(name)` returns an attribute's text or `null`. Returns `DeclaredEffect` `{type, recipe, parameterDescriptors}`: the recipe titled by its type, and each parameter's label, unit, step and range — the recipe's sweep widened to hold a declared value beyond it, as far as the recipe goes. Throws a `TypeError` naming `owner` for an unknown `type` or `filter-type` or a number that is not finite. |
 | `bitcrushCurve(bits)` / `distortionCurve(amount)` | The transfer curves the bit crusher and distortion shape through. |
 
 ## Explicit effect transitions
@@ -140,6 +143,7 @@ Every value and type `@webmusic/kernel/effect` exports, from its barrel, with th
 | `limiterEffect` | function | A brick-wall limiter: a compressor at 20:1 with no knee and a fast attack. |
 | `pannerEffect` | function | A stereo panner, -1 left to 1 right. |
 | `reverbEffect` | function | A convolution room, its impulse a decaying noise tail. |
+| `reverbImpulse` | function | The tail a reverb convolves the signal with: stereo noise that dies away over `seconds`, from 0.1 to 60, by `decay`. |
 | `TransitionInsertChain` | class | Explicit whole-generation effect changes with stable external ports. [Headless page](/kernel/headless/insert-chain/) |
 | `tremoloEffect` | function | A tremolo: the level rises and falls at `frequency`. |
 

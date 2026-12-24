@@ -86,8 +86,8 @@ Changing a recipe attribute replaces that slot transactionally. Editing its live
 | `gain` | `gain` | `gain` | Linear 1. |
 | `panner` | `pan` | `pan` | 0, -1 left to 1 right. |
 | `filter` | `filter-type`, `frequency`, `q`, `gain` | `frequency`, `Q`, `gain` | lowpass, 1000 Hz, Q 1, 0 dB. |
-| `delay` | `time`, `feedback`, `wet`, `dry` | `time`, `feedback`, `wet`, `dry` | 0.25 s, 0.3, 0.3, 1. |
-| `reverb` | `seconds`, `decay`, `wet`, `dry` | `wet`, `dry` | A 1.8 s tail decaying at 2.2; wet 0.28, dry 0.82. |
+| `delay` | `time`, `feedback`, `wet`, `dry` | `time`, `feedback`, `wet`, `dry` | 0.25 s, at most 179 s; 0.3, 0.3, 1. |
+| `reverb` | `seconds`, `decay`, `wet`, `dry` | `wet`, `dry` | A 1.8 s tail, at most 60 s, decaying at 2.2; wet 0.28, dry 0.82. |
 | `compressor` | `threshold`, `knee`, `ratio`, `attack`, `release` | all five | -24 dB, 30 dB, 12, 0.003 s, 0.25 s. |
 | `limiter` | `threshold`, `release` | `threshold`, `ratio` | -3 dB, 0.1 s, at 20:1 with no knee. |
 | `tremolo` | `frequency`, `depth` | `rate`, `depth` | 5 Hz, 0.5. |

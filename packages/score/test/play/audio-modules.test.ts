@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {FakeAudioContext} from '../../../../test/web-audio';
 import * as audioFacade from '../../src/play/headless/audio';
 import {createReverbNode} from '../../src/play/headless/audio-utils';
 import {createOscillatorSynth, OscillatorSynth} from '../../src/play/headless/oscillator-synth';
@@ -84,6 +85,11 @@ describe('headless audio module boundaries', () => {
     expect(audioFacade.SoundfontSynth).toBe(SoundfontSynth);
     expect(audioFacade.createSoundfontSynth).toBe(createSoundfontSynth);
     expect(audioFacade.createReverbNode).toBe(createReverbNode);
+  });
+
+  it('gives a reverb node the tail an insert\'s reverb has: a tenth of a second to a minute', () => {
+    const tail = (seconds?: number) => createReverbNode(new FakeAudioContext({sampleRate: 100}).native, {seconds}).buffer!.duration;
+    expect([undefined, 0, 2.5, 60, 3600].map(tail)).toEqual([1.8, 0.1, 2.5, 60, 60]);
   });
 
   it('lets the built-in synths opt into and retract future clock-scheduled voices', () => {

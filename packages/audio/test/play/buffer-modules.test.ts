@@ -205,6 +205,25 @@ describe('buffer classes without a project runtime (FORM-A2)', () => {
     expect(sharedBuffersFor(audio as unknown as BaseAudioContext).get('loop')).toBeUndefined();
     expect(() => new BufferModule({name: '', context})).toThrow(/needs the name of its buffer/);
   });
+
+  it('a buffer is an hour long at most, declared so or resized, and a longer recording is cleared at its own length', () => {
+    const audio = new Context(), errors: unknown[] = [];
+    // A second is one sample here: an hour is short, and a million million seconds is what no browser gives.
+    audio.sampleRate = 1;
+    const make = audio.createBuffer.bind(audio);
+    audio.createBuffer = (channels, length, rate) => { if (length > 1e9) throw new DOMException('createBuffer failed', 'NotSupportedError'); return make(channels, length, rate); };
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    const buffer = new BufferModule({name: 'long', seconds: 1e12, context, onError: error => errors.push(error)});
+    expect([buffer.seconds, buffer.buffer!.duration, buffer.exportOptions()]).toEqual([3600, 3600, {name: 'long', seconds: 3600}]);
+    buffer.inputs.control.receive(parseMessage('size 20'));
+    expect(buffer.buffer!.duration).toBe(20);
+    buffer.inputs.control.receive(parseMessage('size 1000000000000'));
+    expect([buffer.buffer!.duration, errors]).toEqual([3600, []]);
+    sharedBuffersFor(audio as unknown as BaseAudioContext).set('long', make(2, 5000, 1) as unknown as AudioBuffer);
+    buffer.clear();
+    expect(buffer.buffer!.duration).toBe(5000);
+    buffer.dispose();
+  });
 });
 
 describe('the microphone of a project', () => {

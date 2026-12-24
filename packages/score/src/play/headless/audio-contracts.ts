@@ -105,9 +105,13 @@ export interface ScorePlayerEvents {
 }
 
 export interface ReverbOptions {
+  /** Length of the room's tail in seconds, from 0.1 to 60. Default 1.8. */
   seconds?: number;
+  /** How fast the tail dies away, at least 0.1. Default 2.2. */
   decay?: number;
+  /** Level of the room, linear. Default 0.28. */
   wet?: number;
+  /** Level of the untouched signal, linear. Default 0.82. */
   dry?: number;
 }
 
