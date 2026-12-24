@@ -117,7 +117,7 @@ the one clock event it has pending.
 | `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, with an optional `map()` for tempo changes and `passes(from)` for the passes of a loop. A Kernel `MusicalTimeSource` is one |
 | `clock` | required | `SequenceClock`: `now()` and `schedule(time, callback)`. A Kernel `MessageClock` is one |
 | `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
-| `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well |
+| `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well. Switched off later, it ends with the repetition that plays then |
 | `offset` | `0` | Transport position, in seconds, at which the sequence begins |
 | `onEnd(time)` | — | Called when a sequence that does not loop reaches its end: once, and again in each pass of the transport's loop that reaches it. Playback put beyond the end tells it where it begins; resuming after a pause does not tell it again |
 | `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
@@ -184,7 +184,7 @@ context or the `musicalTime` option, and throws a `TypeError` without one.
 
 | Port | Carries |
 | --- | --- |
-| `control` (message input) | `start`/1 and `stop`/0; `loop 0/1`; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
+| `control` (message input) | `start`/1 and `stop`/0; `loop 0/1` repeats it, or lets the repetition that plays be the last; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
 | `notes` (note output) | The `note` tracks, on the audio clock, each attack stamped with the Session's scheduling epoch |
 | `events` (message output) | Each `message` track's events as `<track> message…` |
 | `done` (message output) | A bang when a sequence that does not loop ends, in each pass of the Session's loop that reaches its end |

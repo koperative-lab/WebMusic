@@ -88,7 +88,12 @@ application. A document owns no clock, player or view.
   seconds, so a sink schedules sound on the exact sample.
 - **Loop.** With `loop`, the sequence repeats at its end (its `length`, or the
   end of its last event). `pass` counts repetitions. An event at or past a
-  set length belongs to no pass.
+  set length belongs to no pass. Without one, the last event may lie at the very
+  end, and plays with the first of the next repetition. Switched off while a
+  repetition plays, `loop` lets that one be the last: it plays to its end, also
+  after a pause or a change of tempo, and `onEnd` comes there. From the next
+  start, seek or jump of the transport on, the sequence is there once, at
+  `offset`.
 - **The transport's loop.** The time source lends the passes of the Session's
   loop, `passes(from)`, as the domain schedulers get them, and the player reads
   one after another. An event belongs to the pass that reaches it: one at the

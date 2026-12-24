@@ -67,7 +67,7 @@ again with `refresh()`; sounding events finish.
 | --- | --- | --- |
 | `running` | getter | True between `start()` and `stop()`. |
 | `disposed` | getter | True once `dispose()` has run. |
-| `loop` | property | Whether it plays the sequence again from its start when it reaches its length. |
+| `loop` | property | Whether it plays the sequence again from its start when it reaches its length. Switched off while a repetition plays, that one is the last. |
 | `offset` | property | The transport position, in seconds, at which the sequence begins. |
 | `start()` | method | Follow the transport: events play while it plays. Starting twice changes nothing. |
 | `stop()` | method | Stop following the transport and release what the sinks hold. |
@@ -84,7 +84,7 @@ again with `refresh()`; sounding events finish.
 | `document` | readonly property | The sequence it plays, to read, edit and subscribe to. |
 | `capabilities` | getter | Capabilities this module lends, when it has any. |
 | `running` | getter | Whether it follows the transport. |
-| `loop` | property | Whether it plays the sequence again when it reaches its length. |
+| `loop` | property | Whether it plays the sequence again when it reaches its length. Switched off while a repetition plays, that one is the last. |
 | `start()` | method | Follow the transport. Activates the module if it is not yet active. |
 | `stop()` | method | Stop playing and release the notes that sound. |
 | `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |

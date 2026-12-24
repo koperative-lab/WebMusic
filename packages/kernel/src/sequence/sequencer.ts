@@ -108,7 +108,7 @@ export class Sequencer extends GraphModule {
   override get capabilities(): ModuleCapabilities { return this.#capabilities; }
   /** Whether it follows the transport. */
   get running(): boolean { return this.#running; }
-  /** Whether it plays the sequence again when it reaches its length. */
+  /** Whether it plays the sequence again when it reaches its length. Switched off while a repetition plays, that one is the last. */
   get loop(): boolean { return this.#player.loop; }
   set loop(value: boolean) { this.#player.loop = value; }
   /** Follow the transport. Activates the module if it is not yet active. */
