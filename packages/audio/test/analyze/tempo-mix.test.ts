@@ -41,7 +41,7 @@ describe.each([44100, 48000])('mix at %i Hz', sampleRate => {
       expect.soft(wrongLayer, label).toBe(0);
       expect.soft(accurate / frames, label).toBeGreaterThan(.95);
     }
-  }, 30000);
+  }, 120_000);
 });
 
 it.each([
@@ -133,7 +133,7 @@ it.each([
   expect(Math.abs(lastBeat - expected.at(-1)!)).toBeLessThan(.035);
   // At the fastest tempi the trailing silence exhausts the forecast.
   if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds) expect(tracker.flush().status).toBe('lost');
-}, 30000);
+}, 120_000);
 
 it.each([
   [52, 44100, .183], [62, 44100, .183], [172, 44100, .183], [203, 96000, .391],

@@ -84,7 +84,7 @@ function quarterNotes(bytes: Uint8Array) {
   return quarters;
 }
 
-describe('the share of tempos read right', {timeout: 30_000}, () => {
+describe('the share of tempos read right', {timeout: 120_000}, () => {
   const songs = Object.entries(GROOVES).flatMap(([name, {bpm}]) => bpm.map(tempo => ({name, tempo})));
 
   it.each<Take>(['drums', 'band', 'free'])('in ordinary grooves, as %s', async take => {

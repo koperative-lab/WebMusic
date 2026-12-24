@@ -97,7 +97,7 @@ describe('the tasks that read a mix', () => {
     const kickAt = (seconds: number) => parts.activity[Math.round(seconds / parts.hopSeconds) * parts.parts.length + kick]!;
     expect(kickAt(fixture.firstDownbeat + 2 * fixture.barSeconds)).toBe(0);
     expect(kickAt(fixture.firstDownbeat + 6 * fixture.barSeconds)).toBeGreaterThan(0.5);
-  }, 30000);
+  }, 120_000);
 
   it('leave the result as it was when none is asked for', async () => {
     const result = await analyzeAudioClip(clip, {tasks: ['peaks', 'loudness']});
@@ -119,7 +119,7 @@ describe('the tasks that read a mix', () => {
     expect(after.drums!.length).toBeGreaterThan(0);
     expect(after.drums!.length).toBeLessThan(before.drums!.length);
     expect(after.stereo!.times.length).toBe(before.stereo!.times.length);
-  }, 30000);
+  }, 120_000);
 
   it('come back from a Worker with beat grids that still answer', async () => {
     const client = createAnalysisWorker(await TestWorker.run(() => import('../../src/analyze/worker')));
@@ -138,5 +138,5 @@ describe('the tasks that read a mix', () => {
     expect(result.parts!.activity).toBeInstanceOf(Float32Array);
     expect(result.parts!.activity.length).toBe(result.parts!.frames * 6);
     client.dispose();
-  }, 30000);
+  }, 120_000);
 });

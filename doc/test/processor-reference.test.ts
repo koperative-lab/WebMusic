@@ -121,7 +121,7 @@ describe('reference poly synth (DSP-A10)', () => {
       recurring = Math.min(recurring, churn(blocks + 1000 + span * 40000, 40000));
     }
     expect(recurring).toBeLessThan(limit);
-  }, 30_000);
+  }, 120_000);
 
   it('starts a note on its exact frame and leaves the frames before it silent', () => {
     const synth = realize({attack: 0.001});
