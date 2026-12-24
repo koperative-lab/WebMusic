@@ -54,6 +54,36 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
     expect(stamp.contextTime + (30 - stamp.performanceTime / 1000)).toBeCloseTo(10 - output.delay, 4);
   });
 
+  it('gives a gesture one time, however late in a task it is asked for, where the context\'s clock stands still while the page works', () => {
+    // Firefox moves `currentTime` on between tasks, and its pair's page time with every reading.
+    let now = 30000, state = 'running', currentTime = 10;
+    const context = {get currentTime() { return currentTime; }, get state() { return state; }, outputLatency: 0.0227, getOutputTimestamp: () => ({contextTime: currentTime - 0.0227, performanceTime: now - 22.7})};
+    const clock = new InputClock(context, {now: () => now});
+    expect(clock.audioTimeOf(29995)).toBeCloseTo(9.9723, 6);
+    now = 30020;
+    expect(clock.audioTimeOf(29995)).toBeCloseTo(9.9723, 6);
+    expect(clock.now()).toBeCloseTo(9.9973, 6);
+    // Read as it moves on; then a press 50 ms into a task of 60 is placed where it was made, past the time the page still reads.
+    currentTime = 10.02;
+    expect(clock.now()).toBeCloseTo(9.9973, 6);
+    now = 30080;
+    expect(clock.audioTimeOf(30070)).toBeCloseTo(10.0473, 6);
+    // First read 15 ms into a task of the page: as old as it was seen to be.
+    currentTime = 10.1;
+    now = 30115;
+    expect(clock.now()).toBeCloseTo(10.0923, 6);
+    // An output that lost 40 ms of sound is behind by them from then on, whatever was read before.
+    for (now = 30200; now <= 35200; now += 100) { currentTime = (now - 20040) / 1000; clock.now(); }
+    expect(clock.now()).toBeCloseTo(currentTime - 0.0227 + 0.1, 6);
+    // While it does not run a press belongs to where it stands, and what comes after starts from there.
+    state = 'suspended';
+    now = 38000;
+    expect(clock.audioTimeOf(37000)).toBe(currentTime);
+    state = 'running';
+    currentTime += 0.01;
+    expect(clock.now()).toBeCloseTo(currentTime - 0.0227, 6);
+  });
+
   it('reckons with the latencies a context reports where it has no pair yet, and hears a context that stands still no further than it has come', () => {
     const context = {currentTime: 0.01, baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 0, performanceTime: 0})};
     expect(reportedOutputDelay(context)).toBeCloseTo(0.035);
@@ -61,8 +91,11 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
     expect(outputStampOf(context, () => 30000)).toBeUndefined();
     expect(new InputClock(context, {now: () => 30000}).now()).toBeCloseTo(-0.025);
     // Interrupted at 4 s: a press two seconds into the silence is no later than what had been sent out.
-    const still = {currentTime: 4, baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 3.97, performanceTime: 28000})};
+    const still = {currentTime: 4, state: 'interrupted', baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 3.97, performanceTime: 28000})};
     expect(new InputClock(still, {now: () => 30000}).audioTimeOf(29990)).toBe(4);
+    // A pair that is late by a stumble of the output says what it said: what is heard goes on from it.
+    const late = {currentTime: 4, state: 'running', baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 3.967, performanceTime: 29975})};
+    expect(new InputClock(late, {now: () => 30000}).now()).toBeCloseTo(3.992, 6);
   });
 
   it('keeps a device\'s offset, and refuses one that is not an offset', () => {

@@ -18,6 +18,9 @@
 
 const LIMIT = 0.5;
 
+/** How long a page may work at a stretch, in seconds: how old a time it reads may be. */
+const WORKING = 0.1;
+
 /** Options of `InputClock`: the device's measured offset and the performance clock it reads. */
 export interface InputClockOptions {
   /** Seconds taken away from every gesture: the device's own latency, measured. Default 0. */
@@ -26,9 +29,10 @@ export interface InputClockOptions {
   readonly now?: () => number;
 }
 
-/** What the clock reads of an AudioContext: its time and, where it gives them, its output timestamp and latencies. */
+/** What the clock reads of an AudioContext: its time and, where it gives them, its state, its output timestamp and its latencies. */
 export interface InputClockContext {
   readonly currentTime: number;
+  readonly state?: string;
   getOutputTimestamp?(): {contextTime?: number; performanceTime?: number};
   readonly outputLatency?: number;
   readonly baseLatency?: number;
@@ -49,6 +53,27 @@ export interface OutputStamp { readonly contextTime: number; readonly performanc
 /** The delay a context reports between rendering a sound and its being heard, in seconds: `baseLatency` and `outputLatency`, each counted where the browser gives it. */
 export function reportedOutputDelay(context: InputClockContext): number { return seconds(context.baseLatency) + seconds(context.outputLatency); }
 
+/** For a context whose time stands still while the page works: the time read last and, in this stretch of two seconds and in the one before, the most it was ahead of the page's clock; in milliseconds. */
+const reached = new WeakMap<InputClockContext, {readonly time: number; readonly from: number; readonly ahead: number; readonly before: number}>();
+
+/**
+ * When a context came to the time it gives, on the page's clock, in
+ * milliseconds. Firefox moves `currentTime` on between the page's tasks and
+ * never within one, so a time read late in a task is an old one: how old, the
+ * freshest reading of the last seconds tells. Where the context has stood still
+ * for longer than a page works, what was read before says nothing any more.
+ */
+function reachedAt(context: InputClockContext, now: number): number {
+  const time = context.currentTime * 1000, ahead = time - now, last = reached.get(context);
+  const best = last ? Math.max(last.ahead, last.before) : -Infinity;
+  if (time === last?.time) return time - best;
+  const seen = !last || best - ahead > WORKING * 1000 ? {time, from: time, ahead, before: ahead}
+    : time - last.from > 2000 ? {time, from: time, ahead, before: last.ahead}
+      : {...last, time, ahead: Math.max(last.ahead, ahead)};
+  reached.set(context, seen);
+  return time - Math.max(seen.ahead, seen.before);
+}
+
 /**
  * What a context's `getOutputTimestamp()` says is heard, made to mean the
  * same in every browser. Chromium counts the device's output latency into its
@@ -62,10 +87,12 @@ export function outputStampOf(context: InputClockContext, now: () => number = pe
   try { stamp = typeof context.getOutputTimestamp === 'function' ? context.getOutputTimestamp() : undefined; } catch { return undefined; }
   const contextTime = stamp?.contextTime, performanceTime = stamp?.performanceTime;
   if (contextTime === undefined || performanceTime === undefined || !Number.isFinite(contextTime) || !Number.isFinite(performanceTime) || performanceTime <= 0) return undefined;
-  const output = seconds(context.outputLatency), behind = context.currentTime - contextTime;
-  if (contextTime > 0 && behind - (now() - performanceTime) / 1000 < output / 2) {
-    // WebKit's pair is what was rendered last; Firefox's is what is heard now, with the time it was rendered.
-    return behind < output / 2 ? {contextTime: contextTime - output, performanceTime} : {contextTime, performanceTime: performanceTime + output * 1000};
+  const output = seconds(context.outputLatency), behind = context.currentTime - contextTime, asked = now();
+  if (output > 0 && contextTime > 0) {
+    // WebKit's pair is what was rendered last: the output is still to come.
+    if (behind < output / 2) return {contextTime: contextTime - output, performanceTime};
+    // Firefox's is what is heard as the last is rendered, with the time of asking moved back as far.
+    if (Math.abs(behind - output) < 1e-6 && Math.abs(asked - performanceTime - output * 1000) < 10) return {contextTime, performanceTime: reachedAt(context, asked)};
   }
   return {contextTime, performanceTime};
 }
@@ -92,15 +119,15 @@ export class InputClock {
    * The audio-clock time a performance time (in milliseconds, as
    * `performance.now()` and an event's `timeStamp` give it) corresponds to,
    * as heard: against what the context's output timestamp says leaves the
-   * speakers, else against its current time less the delay it reports. A
-   * time already past is no later than the context has come, so what is done
-   * while it stands still belongs to where it stands.
+   * speakers, else against its current time less the delay it reports. What
+   * is done while the context does not run belongs to where it stands.
    */
   audioTimeOf(performanceMs: number): number {
     const context = this.#context, stamp = outputStampOf(context, this.#now), now = this.#now();
     const heard = stamp ? stamp.contextTime + (performanceMs - stamp.performanceTime) / 1000
       : context.currentTime - (now - performanceMs) / 1000 - reportedOutputDelay(context);
-    return (performanceMs <= now ? Math.min(heard, context.currentTime) : heard) - this.#offset;
+    const runs = context.state === undefined || context.state === 'running';
+    return (performanceMs <= now ? Math.min(heard, context.currentTime + (runs ? WORKING : 0)) : heard) - this.#offset;
   }
 
   /** The audio-clock time of an event, by its `timeStamp`. */
