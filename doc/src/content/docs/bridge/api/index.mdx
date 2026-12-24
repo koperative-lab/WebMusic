@@ -270,10 +270,10 @@ and decoded samples stay out of the exported project.
 Session: it holds a `SequenceDocument` in seconds whose `clip` tracks hold
 regions, and plays each at the clock time of its place — Audio's
 `playBufferRegion` for a named buffer or an asset's recording, Score's
-`playScoreRegion` for a score — scheduled a second ahead over the Session's
-scheduling segments, so the next pass of a loop starts at the loop's start
-without a gap and a region crossing the loop's end is cut there. A play,
-pause, seek or new loop, and every edit, let go of what was scheduled and
+`playScoreRegion` for a score — scheduled a second ahead through the passes
+of the Session's loop, so the next pass starts at the loop's start without a
+gap and a region crossing the loop's end is cut there. A play, pause, seek,
+another rate or loop, and every edit, let go of what was scheduled and
 schedule again; edits never touch a recording or a score.
 
 `new Arrangement({context, sequence?, outputs?, scores?, clips?,

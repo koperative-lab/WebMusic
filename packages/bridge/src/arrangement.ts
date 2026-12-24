@@ -5,10 +5,11 @@
 // (`playBufferRegion`) and Score plays score regions (`playScoreRegion`), each
 // at the clock time of its Session position, as the players do.
 //
-// Regions are scheduled a little ahead of the Session; a seek, a play, a
-// pause, a tempo change and every edit let go of what was scheduled and
-// schedule again from where the Session is. Edits change the sequence only:
-// a region's buffer, asset or score is never touched.
+// Regions are scheduled a little ahead of the Session, through its loop's
+// passes: each pass plays them from the loop's start, and cuts them at its
+// end. A seek, a play, a pause, another rate or loop and every edit let go of
+// what was scheduled and schedule again from where the Session is. Edits
+// change the sequence only: a region's buffer, asset or score is never touched.
 //
 // It is a module in a graph (`webmusic.arrangement`): its `output` plays the
 // mix through its context's destination; with `outputs` set, each clip track
@@ -20,7 +21,7 @@
 // scores and clips it is given are borrowed.
 
 import {
-  AudioOutputPort, MUSICAL_TIME, createMusicalTimeSource, messageClockFor, routeModuleOutput,
+  AudioOutputPort, MUSICAL_TIME, createMusicalTimeSource, messageClockFor, passTimeAt, routeModuleOutput, transportPasses,
   type ConnectionLease, type MessageClock, type ModuleContext, type ModuleHandle, type MusicalTimeSource,
 } from '@webmusic/kernel/module';
 import {
@@ -71,6 +72,8 @@ export interface ArrangementPlacement {
 const DEFAULT_TEMPO = createMusicalTempo();
 /** How often the window ahead is filled, in seconds. */
 const PUMP = 0.25;
+/** The shortest pass of a loop that is followed, in clock seconds: shorter ones would come faster than anything is worth starting. */
+const SHORTEST_PASS = 0.001;
 
 /**
  * Clip tracks along the Session (DEC-145). Read and edit `document`, or use
@@ -130,11 +133,11 @@ export class Arrangement implements ModuleHandle {
       }
     }
     this.#releases.push(this.document.subscribe(() => { this.#restart(); this.#notify(); }));
-    // With a Session, its scheduling says when the timeline broke (a play, a pause, a seek, a loop set) and gives the
-    // loop's passes ahead, so a region at the loop's start is scheduled before the jump and sounds without a gap.
+    // With a Session, its scheduling says when the timeline broke (a play, a pause, a seek, a loop set), and that a
+    // command is about to break it. Another tempo moves nothing here: the sequence is in seconds.
     const scheduling = context.session?.scheduling;
     if (scheduling) this.#releases.push(scheduling.subscribe(event => { if (event.type === 'anchor') this.#restart(); else this.#stopAll(); }));
-    else { this.#releases.push(this.#musical.subscribe(() => this.#restart())); this.#restart(); }
+    else { this.#releases.push(this.#musical.subscribe(change => { if (change !== 'tempo') this.#restart(); })); this.#restart(); }
   }
 
   /** The sequence now. */
@@ -250,36 +253,33 @@ export class Arrangement implements ModuleHandle {
     if (this.#musical.playing()) this.#pump();
   }
 
-  /** The Session's passes over the window ahead: positions and the clock times they sound at. */
-  #segments(now: number): readonly {readonly iteration: number; readonly referenceStart: number; readonly positionStart: number; readonly positionEnd: number; readonly rate: number}[] {
-    const scheduling = this.#context.session?.scheduling;
-    if (scheduling) return scheduling.segments(now, now + this.#lookahead);
-    if (!this.#musical.playing()) return [];
-    const position = this.#musical.position();
-    const at = this.#musical.timeAt(position);
-    return at === undefined ? [] : [{iteration: 0, referenceStart: at, positionStart: position, positionEnd: position + this.#lookahead, rate: 1}];
-  }
-
-  /** Schedule what starts in the window ahead, then come back before it runs out. */
+  /**
+   * Schedule what starts in the window ahead, then come back before it runs
+   * out. The Session's passes are known ahead, so a region at the loop's start
+   * is scheduled before the jump and sounds without a gap.
+   */
   #pump = (): void => {
     this.#cancelPump = undefined;
     if (this.#disposed || !this.#musical.playing()) return;
-    const now = this.#clock.now();
+    const now = this.#clock.now(), until = now + this.#lookahead;
     // Regions that ended are forgotten; what sounds keeps sounding.
     for (const [key, sound] of this.#sounding) if (sound.end <= now) this.#sounding.delete(key);
-    const loop = this.#context.session?.scheduling.snapshot.loop;
-    for (const segment of this.#segments(now)) {
-      for (const found of regionsBetween(this.sequence, segment.positionStart, segment.positionEnd)) {
+    let first = true;
+    for (const pass of transportPasses(this.#musical, now)) {
+      if (pass.referenceStart >= until || !first && pass.referenceEnd - pass.referenceStart < SHORTEST_PASS) break;
+      first = false;
+      const {positionStart, positionEnd, rate} = pass;
+      for (const found of regionsBetween(this.sequence, positionStart, Math.min(positionEnd, positionStart + (until - pass.referenceStart) * rate))) {
         // A pass of a loop is its own: the region sounds again on the next one. It is cut where the loop ends.
-        const key = `${found.track.id}\u0000${found.event.id}\u0000${segment.iteration}`;
+        const key = `${found.track.id}\u0000${found.event.id}\u0000${pass.iteration}`;
         if (this.#sounding.has(key)) continue;
-        const begin = Math.max(found.start, segment.positionStart);
-        const end = loop && found.start < loop.endSeconds ? Math.min(found.end, loop.endSeconds) : found.end;
-        if (end <= begin) continue;
-        const when = segment.referenceStart + (begin - segment.positionStart) / segment.rate;
+        const begin = Math.max(found.start, positionStart), end = Math.min(found.end, positionEnd);
+        // Less than a sample of it lies in this pass.
+        if (end - begin < 1e-6) continue;
+        const when = passTimeAt(pass, begin);
         try {
-          const stop = this.#start(found.track, found.region, {when, from: begin - found.start, duration: end - found.start, rate: segment.rate});
-          if (stop) this.#sounding.set(key, {end: when + (end - begin) / segment.rate, stop});
+          const stop = this.#start(found.track, found.region, {when, from: begin - found.start, duration: end - found.start, rate});
+          if (stop) this.#sounding.set(key, {end: when + (end - begin) / rate, stop});
         } catch (error) { this.#report(error); }
       }
     }

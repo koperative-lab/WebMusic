@@ -3,7 +3,7 @@
 // and starts again from there, and edits change the sequence, never the
 // recording a region plays.
 import {describe, expect, it} from 'vitest';
-import {ManualMessageClock, MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type MusicalTimeSource} from '@webmusic/kernel/module';
+import {ManualMessageClock, MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, type MusicalTimeSource} from '@webmusic/kernel/module';
 import {createMusicalTempo} from '@webmusic/kernel/transport';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -97,6 +97,80 @@ describe('an arrangement (DEC-145, APPS-A12)', () => {
     expect(started()[2]).toEqual([origin + 4, 0, 2]);
     arrangement.dispose();
     session.dispose();
+  });
+
+  /** An arrangement of one region from 0.5 s to 3 s on a real Session: `lent` gives it the Session's musical time alone, as a scope of another's making may. */
+  function looped({lent = false}: {lent?: boolean} = {}) {
+    const audio = new FakeAudioContext(), clock = new ManualMessageClock(0);
+    const session = new SessionTransport(() => clock.now(), {leadInSeconds: 0, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+    const musical = createMusicalTimeSource(session, () => createMusicalTempo());
+    const environment = new ModuleAudioEnvironment({context: audio.native});
+    const context = lent ? new ModuleContext({id: 'root', audio: environment, capabilities: new ModuleCapabilities().with(MUSICAL_TIME, musical)}) : new ModuleContext({id: 'root', audio: environment, session});
+    sharedBuffersFor(audio.native).set('take', fakeAudioBuffer(1, 48_000 * 4, 48_000) as unknown as AudioBuffer);
+    const arrangement = new Arrangement({context, clock});
+    arrangement.place('track1', {source: {buffer: 'take'}, start: 0.5, duration: 2.5});
+    let read = 0;
+    const round = (value: unknown) => Math.round(Number(value) * 1000) / 1000;
+    return {audio, clock, session, musical, arrangement,
+      /** What was started since the last call, and is not stopped: when, from where in the recording, how long. */
+      started: () => audio.createBufferSource.mock.results.slice(read, read = audio.createBufferSource.mock.results.length).map(result => result.value as FakeAudioNode)
+        .filter(node => !node.stop.mock.calls.length).map(node => node.start.mock.calls[0]!.map(round)),
+      run(to: number) { while (clock.now() < to - 1e-9) clock.advance(Math.min(to, clock.now() + 0.05)); },
+      end() { arrangement.dispose(); session.dispose(); },
+    };
+  }
+
+  it('plays every pass of the loop where a scope lends it the Session\'s time alone, as it does with the Session', async () => {
+    for (const lent of [false, true]) {
+      const it = looped({lent});
+      await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+      await it.session.play();
+      it.run(4.2);
+      // From 0.5 s in each pass to the end of the loop, a second and a half of the recording.
+      expect(it.started(), `lent alone: ${lent}`).toEqual([[0.5, 0, 1.5], [2.5, 0, 1.5], [4.5, 0, 1.5]]);
+      // In the third pass, twice as fast from 0.2 s into it, which is what the region is started at as well.
+      it.session.setRate(2);
+      await Promise.resolve();
+      expect(it.started()[0]).toEqual([4.35, 0, 1.5]);
+      it.end();
+    }
+  });
+
+  it('goes on from where playback is when the loop changes in a later pass, and lets a tempo change pass by', async () => {
+    const it = looped();
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.session.play();
+    it.run(5);
+    it.started();
+    // A second into the third pass; without a loop the region goes on to its own end.
+    await it.session.setLoop(null);
+    expect(it.started()).toEqual([[5, 0.5, 2]]);
+    await it.session.setLoop({startSeconds: 0.75, endSeconds: 1.25});
+    it.run(5.3);
+    // The loop's end is a quarter of a second ahead: half a second of the recording is played again from there on.
+    expect(it.started().slice(0, 3)).toEqual([[5, 0.5, 0.25], [5.25, 0.25, 0.5], [5.75, 0.25, 0.5]]);
+    const {sounding} = it.arrangement;
+    it.musical.notify();
+    expect([it.started(), it.arrangement.sounding]).toEqual([[], sounding]);
+    it.end();
+  });
+
+  it('starts a region once in each pass of a loop shorter than the time it looks ahead, and does not follow one too short to hear', async () => {
+    const it = looped();
+    await it.session.seek(1);
+    await it.session.setLoop({startSeconds: 1, endSeconds: 1.02});
+    await it.session.play();
+    it.run(2);
+    const times = it.started().map(([when]) => when!);
+    // Fifty passes a second, over the two seconds played and most of the one looked ahead, and none of them twice.
+    expect(times[0]).toBe(0);
+    for (let index = 1; index < times.length; index++) expect(times[index]! - times[index - 1]!).toBeCloseTo(0.02, 6);
+    expect(times[times.length - 1]).toBeGreaterThan(2.5);
+    expect(times[times.length - 1]).toBeLessThan(3);
+    await it.session.setLoop({startSeconds: 1, endSeconds: 1.0001});
+    it.run(3);
+    expect(it.started().length).toBeLessThan(20);
+    it.end();
   });
 
   it('moves, trims, splits and undoes without touching the recording, and saves its sequence', () => {
