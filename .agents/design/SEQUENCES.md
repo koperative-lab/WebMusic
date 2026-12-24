@@ -108,9 +108,10 @@ application. A document owns no clock, player or view.
   told a moment ahead with its exact time, so that a held note ends on it.
   Resuming where it paused repeats nothing. Where a start, a seek or a loop puts
   playback, an event that began up to `catchUp` seconds earlier (0.02 by
-  default) still plays, unless it has played. An event handed out ahead of a
-  change of tempo, rate or loop is handed out again at its new time to a sink
-  that took it back, and not to one without `invalidate`.
+  default) still plays, unless it has played; a start asked for at a clock time
+  plays nothing from before that time. An event handed out ahead of a change of
+  tempo, rate or loop is handed out again at its new time to a sink that took it
+  back, and not to one without `invalidate`.
 - **Another tempo.** The Session keeps its position in seconds, so the events
   move past it. One that a faster tempo passes over by up to 0.1 s plays late;
   further on, playback is somewhere else and goes on from there. One that a
