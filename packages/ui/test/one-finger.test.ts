@@ -52,53 +52,55 @@ function lay<T extends Element>(element: T): T {
 const part = (root: ParentNode, name: string, index = 0) => root.querySelectorAll<HTMLElement>(`[part~="${name}"]`)[index]!;
 
 type Say = (...what: unknown[]) => void;
+let mounted: {destroy(): void};
+const mount = <T extends {destroy(): void}>(handle: T): T => { mounted = handle; return handle; };
 const between = {value: 50, min: 0, max: 100};
 /** Everything of the kit one finger drags, on a binding that writes down what it is told: each gives where to press. */
 const dragged: Record<string, (say: Say) => Element> = {
-  'a button that is held': say => mountButton(host(), {snapshot: () => ({}), press: () => say('press'), release: () => say('release')}).element.querySelector('button')!,
-  'a number box': say => mountNumber(host(), {snapshot: () => between, setValue: say}).element.querySelector('input')!,
-  'a slider': say => lay(mountSlider(host(), {snapshot: () => between, setValue: say}).element.querySelector('.wui-fader')!),
-  'a dial': say => lay(mountDial(host(), {snapshot: () => between, setValue: say}).element.querySelector('.wui-knob')!),
-  'a row of bars': say => lay(mountMultislider(host(), {snapshot: () => ({values: [0, 0, 0, 0], min: 0, max: 100}), setValues: say}).element),
-  'a map of nodes': say => lay(part(mountNodes(host(), {snapshot: () => ({nodes: [{x: .5, y: .5, radius: .5}], cursor: {x: .5, y: .5}}), setCursor: say}).element, 'nodes-pad')),
+  'a button that is held': say => mount(mountButton(host(), {snapshot: () => ({}), press: () => say('press'), release: () => say('release')})).element.querySelector('button')!,
+  'a number box': say => mount(mountNumber(host(), {snapshot: () => between, setValue: say})).element.querySelector('input')!,
+  'a slider': say => lay(mount(mountSlider(host(), {snapshot: () => between, setValue: say})).element.querySelector('.wui-fader')!),
+  'a dial': say => lay(mount(mountDial(host(), {snapshot: () => between, setValue: say})).element.querySelector('.wui-knob')!),
+  'a row of bars': say => lay(mount(mountMultislider(host(), {snapshot: () => ({values: [0, 0, 0, 0], min: 0, max: 100}), setValues: say})).element),
+  'a map of nodes': say => lay(part(mount(mountNodes(host(), {snapshot: () => ({nodes: [{x: .5, y: .5, radius: .5}], cursor: {x: .5, y: .5}}), setCursor: say})).element, 'nodes-pad')),
   'a point of a curve': say => {
-    const {element} = mountCurve(host(), {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1}, {x: 1, y: 0}]}), setPoints: points => say(points[1])});
+    const {element} = mount(mountCurve(host(), {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1}, {x: 1, y: 0}]}), setPoints: points => say(points[1])}));
     lay(part(element, 'curve-area'));
     return part(element, 'curve-point', 1);
   },
   'a pad that is held': say => {
     const axis = {value: .5, min: 0, max: 1};
-    const {element} = mountPad(host(), {snapshot: () => ({x: axis, y: axis}), setValue: say, setPressed: say});
+    const {element} = mount(mountPad(host(), {snapshot: () => ({x: axis, y: axis}), setValue: say, setPressed: say}));
     lay(part(element, 'pad-area'));
     return part(element, 'pad-plot');
   },
   'a wavetable': say => {
-    const {element} = mountWavetable(host(), {snapshot: () => ({frames: [[0, 1], [1, 0]], ...between}), setValue: say});
+    const {element} = mount(mountWavetable(host(), {snapshot: () => ({frames: [[0, 1], [1, 0]], ...between}), setValue: say}));
     lay(part(element, 'wavetable-area'));
     return part(element, 'wavetable-plot');
   },
-  'a range': say => lay(part(mountRangeSlider(host(), {snapshot: () => ({low: 10, high: 90, min: 0, max: 100}), setSpan: say}).element, 'range-track')),
+  'a range': say => lay(part(mount(mountRangeSlider(host(), {snapshot: () => ({low: 10, high: 90, min: 0, max: 100}), setSpan: say})).element, 'range-track')),
   'a cell of a modulation matrix': say =>
-    lay(part(mountModulationMatrix(host(), {snapshot: () => ({columns: [{label: 'Cutoff'}], rows: [{label: 'LFO'}], depths: [[0]]}), setDepth: say}).element, 'modmatrix-cell')),
+    lay(part(mount(mountModulationMatrix(host(), {snapshot: () => ({columns: [{label: 'Cutoff'}], rows: [{label: 'LFO'}], depths: [[0]]}), setDepth: say})).element, 'modmatrix-cell')),
   'an envelope': say => {
-    const {element} = mountEnvelope(host(), {snapshot: () => ({envelope: {attack: .2, decay: .2, sustain: .5, release: .2}, ranges: {attackMax: 1, decayMax: 1, releaseMax: 1}}), setEnvelope: say});
+    const {element} = mount(mountEnvelope(host(), {snapshot: () => ({envelope: {attack: .2, decay: .2, sustain: .5, release: .2}, ranges: {attackMax: 1, decayMax: 1, releaseMax: 1}}), setEnvelope: say}));
     lay(element.querySelector('svg')!);
     return element.querySelector('[data-h="s"]')!;
   },
   'an equalizer': say => {
-    const {element} = mountEq(host(), {snapshot: () => ({bands: [{frequency: 1000, gain: 0, q: 1}]}), setBand: say});
+    const {element} = mount(mountEq(host(), {snapshot: () => ({bands: [{frequency: 1000, gain: 0, q: 1}]}), setBand: say}));
     lay(element.querySelector('svg')!);
     return element.querySelector('[data-i="0"]')!;
   },
-  'the cursor of a trace': say => lay(mountTrace(host(), {read: () => ({samples: [0, 1], cursor: .5}), setCursor: say}, {animate: false}).element),
-  'the cursor of a spectrum': say => lay(mountSpectroscope(host(), {read: () => ({magnitudes: new Float32Array(16), sampleRate: 48000, cursor: 1000}), setCursor: say}, {animate: false}).element),
+  'the cursor of a trace': say => lay(mount(mountTrace(host(), {read: () => ({samples: [0, 1], cursor: .5}), setCursor: say}, {animate: false})).element),
+  'the cursor of a spectrum': say => lay(mount(mountSpectroscope(host(), {read: () => ({magnitudes: new Float32Array(16), sampleRate: 48000, cursor: 1000}), setCursor: say}, {animate: false})).element),
   'a region of a timeline': say => {
-    const handle = mountTimeline(host(), {snapshot: () => ({duration: 10, regions: [{id: 'a', start: 2, end: 6, label: 'Arabesque'}]}), moveRegion: (_, start) => say(start)});
+    const handle = mount(mountTimeline(host(), {snapshot: () => ({duration: 10, regions: [{id: 'a', start: 2, end: 6, label: 'Arabesque'}]}), moveRegion: (_, start) => say(start)}));
     lay(handle.lane);
     return lay(handle.regionElement('a')!);
   },
   'a reel of harmony': say =>
-    lay(mountFlowLane(host(), {snapshot: () => ({bands: [{id: 'a', start: 0, end: 10, stampStart: 0, stampEnd: 20, primary: 'E'}], span: {start: 0, end: 10}, now: 5}), seek: say}, {scale: 10, fallbackWidth: 200}).viewport),
+    lay(mount(mountFlowLane(host(), {snapshot: () => ({bands: [{id: 'a', start: 0, end: 10, stampStart: 0, stampEnd: 20, primary: 'E'}], span: {start: 0, end: 10}, now: 5}), seek: say}, {scale: 10, fallbackWidth: 200})).viewport),
 };
 
 /** The first finger presses, goes to two other places and lifts there. */
@@ -134,6 +136,19 @@ it.each(Object.keys(dragged))('%s keeps its finger, where the browser would else
   let says: string | undefined;
   for (let at = dragged[name]!(() => {}) as HTMLElement | null; at && !says; at = at.parentElement) says = at.style.touchAction || declaredStyle(at, 'touch-action');
   expect(says).toBe(scrolls[name] ?? 'none');
+});
+
+it.each(Object.keys(dragged))('%s hears no more of the finger on it once it is destroyed, and leaves nothing on the page', name => {
+  const added = vi.spyOn(document, 'addEventListener'), removed = vi.spyOn(document, 'removeEventListener');
+  const said: unknown[] = [];
+  finger(1, dragged[name]!((...what) => { said.push(what); }), 'pointerdown', 40, 80);
+  finger(1, document.body, 'pointermove', 60, 60);
+  mounted.destroy();
+  capture.clear();
+  const told = said.length;
+  expect(added.mock.calls.length - removed.mock.calls.length).toBe(0);
+  finger(1, document.body, 'pointerup', 80, 40);
+  expect(said.length).toBe(told);
 });
 
 it('each cell of a modulation matrix follows a finger of its own', () => {

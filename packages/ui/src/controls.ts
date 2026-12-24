@@ -767,7 +767,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       editing = false;
       paint();
     };
-    followDrag(field, press => {
+    const stopDrag = followDrag(field, press => {
       if (field.disabled || editing) return undefined;
       press.preventDefault();
       const from = state().value;
@@ -802,7 +802,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       if (Number.isFinite(current.min)) field.setAttribute('aria-valuemin', String(current.min)); else field.removeAttribute('aria-valuemin');
       if (Number.isFinite(current.max)) field.setAttribute('aria-valuemax', String(current.max)); else field.removeAttribute('aria-valuemax');
     };
-    return {paint};
+    return {paint, destroy: stopDrag};
   });
 }
 
@@ -1593,7 +1593,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
       const level = 1 - (event.clientY - rect.top) / rect.height;
       setAt(Math.max(0, Math.min(state.values.length - 1, index)), state.min + Math.max(0, Math.min(1, level)) * (state.max - state.min));
     };
-    followDrag(root, press => {
+    const stopDrag = followDrag(root, press => {
       if (binding.snapshot().disabled) return undefined;
       fromPointer(press);
       return {move: fromPointer};
@@ -1639,7 +1639,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
         bar.setAttribute('aria-disabled', String(state.disabled === true));
       });
     };
-    return {paint};
+    return {paint, destroy: stopDrag};
   });
 }
 
@@ -2172,7 +2172,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       const rect = pad.getBoundingClientRect();
       return {x: Math.min(1, Math.max(0, (event.clientX - rect.left) / (rect.width || 1))), y: Math.min(1, Math.max(0, (event.clientY - rect.top) / (rect.height || 1)))};
     };
-    followDrag(pad, press => {
+    const stopDrag = followDrag(pad, press => {
       const {nodes, disabled} = binding.snapshot();
       if (disabled) return undefined;
       const at = point(press);
@@ -2239,7 +2239,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       pad.setAttribute('aria-valuetext', `x ${Math.round(state.cursor.x * 100)}%, y ${Math.round(state.cursor.y * 100)}%${weights ? `; ${weights}` : ''}`);
       pad.setAttribute('aria-disabled', String(state.disabled === true));
     };
-    return {paint};
+    return {paint, destroy: stopDrag};
   });
 }
 
@@ -2407,6 +2407,8 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     area.append(head);
     const tag = valueTag(area, 'curve');
     let points: HTMLElement[] = [], bends: HTMLElement[] = [];
+    const drags: Array<() => void> = [];
+    const stopDrags = (): void => { for (const stop of drags.splice(0)) stop(); };
     /** The handle that is dragged, hovered or focused, in that order: its value is shown by it. */
     type Hot = {kind: 'point' | 'bend'; index: number};
     let active: Hot | undefined, hover: Hot | undefined, focused: Hot | undefined;
@@ -2443,7 +2445,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       node.addEventListener('pointerleave', () => { if (same(hover)) hover = undefined; showHot(); });
       node.addEventListener('focus', () => { focused = node.matches?.(':focus-visible') ? {kind, index} : undefined; showHot(); });
       node.addEventListener('blur', () => { if (same(focused)) focused = undefined; showHot(); });
-      followDrag(node, press => {
+      drags.push(followDrag(node, press => {
         if (off()) return undefined;
         press.stopPropagation();
         const from = read()[index]?.bend ?? 0;
@@ -2474,7 +2476,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
             showHot();
           },
         };
-      });
+      }));
       node.addEventListener('dblclick', event => {
         event.stopPropagation();
         if (off()) return;
@@ -2549,6 +2551,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       const state = binding.snapshot(), now = read();
       frame.setAttribute('aria-disabled', String(state.disabled === true));
       if (points.length !== now.length) {
+        stopDrags();
         for (const node of [...points, ...bends]) node.remove();
         active = hover = focused = undefined;
         points = now.map((_, index) => dot('point', index));
@@ -2588,7 +2591,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       showHot();
       follow.start();
     };
-    return {paint, destroy: () => follow.stop()};
+    return {paint, destroy: () => { stopDrags(); follow.stop(); }};
   });
 }
 
@@ -2702,7 +2705,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       held = on;
       if (binding.setPressed) command(report, () => binding.setPressed!(on));
     };
-    followDrag(frame, press => {
+    const stopDrag = followDrag(frame, press => {
       if (binding.snapshot().disabled) return undefined;
       dragged = true;
       put(press);
@@ -2753,7 +2756,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       showTag();
       follow.start();
     };
-    return {paint, destroy: () => { dragged = false; key = false; hold(); follow.stop(); }};
+    return {paint, destroy: () => { stopDrag(); dragged = false; key = false; hold(); follow.stop(); }};
   });
 }
 
@@ -2839,9 +2842,10 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
     frame.addEventListener('blur', () => { focused = false; paint(); });
     const place = (state: WavetableState, value: number): number => state.max > state.min ? unit((value - state.min) / (state.max - state.min)) : 0;
     let dragged = false;
+    let stopDrag: (() => void) | undefined;
     const move = (state: WavetableState, to: number) => command(report, () => binding.setValue!(state.min + unit(to) * (state.max - state.min)));
     if (movable) {
-      followDrag(frame, press => {
+      stopDrag = followDrag(frame, press => {
         const state = binding.snapshot();
         if (state.disabled) return undefined;
         const from = place(state, state.value);
@@ -2906,7 +2910,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       }
       follow.start();
     };
-    return {paint, destroy: () => follow.stop()};
+    return {paint, destroy: () => { stopDrag?.(); follow.stop(); }};
   });
 }
 
@@ -2989,7 +2993,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
       const box = track.getBoundingClientRect();
       return state.min + (box.width ? Math.min(1, Math.max(0, (clientX - box.left) / box.width)) : 0) * (state.max - state.min);
     };
-    followDrag(track, press => {
+    const stopDrag = followDrag(track, press => {
       const from = read();
       if (from.disabled) return undefined;
       press.preventDefault();
@@ -3039,7 +3043,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
         node.setAttribute('aria-disabled', String(state.disabled === true));
       }
     };
-    return {paint};
+    return {paint, destroy: stopDrag};
   });
 }
 
@@ -3091,6 +3095,8 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     let shape = '';
     /** The column each row was last focused in: the row's one tab stop. */
     let focus: number[] = [];
+    const drags: Array<() => void> = [];
+    const stopDrags = (): void => { for (const stop of drags.splice(0)) stop(); };
     const bounded = (value: number): number => Math.min(1, Math.max(-1, Number.isFinite(value) ? value : 0));
     const depthOf = (state: ModulationMatrixState, column: number, row: number): number => bounded(state.depths[row]?.[column] ?? 0);
     const off = (state: ModulationMatrixState, column: number, row: number): boolean =>
@@ -3121,7 +3127,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       // No figures (DEC-177): the bar is the depth; a page that wants the number reads the binding.
       node.append(fill);
       node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
-      followDrag(node, press => {
+      drags.push(followDrag(node, press => {
         const state = binding.snapshot();
         if (off(state, column, row)) return undefined;
         press.preventDefault();
@@ -3132,7 +3138,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
           move: event => set(column, row, from + (event.clientX - press.clientX) / travel * (event.shiftKey ? .1 : 1)),
           end: () => { delete node.dataset.active; },
         };
-      });
+      }));
       node.addEventListener('dblclick', () => set(column, row, 0));
       node.addEventListener('keydown', event => {
         const state = binding.snapshot();
@@ -3151,6 +3157,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       const columns = state.columns.length, rows = state.rows.length;
       if (shape !== `${columns}x${rows}`) {
         shape = `${columns}x${rows}`;
+        stopDrags();
         root.style.gridTemplateColumns = options.fill ? `fit-content(40%) repeat(${columns}, minmax(0, 1fr))` : `auto repeat(${columns}, auto)`;
         root.style.gridTemplateRows = options.fill ? `auto repeat(${rows}, minmax(0, 1fr))` : '';
         names = {columns: state.columns.map(() => name('column')), rows: state.rows.map(() => name('row'))};
@@ -3185,7 +3192,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         node.tabIndex = off(state, column, row) ? -1 : column === focus[row] ? 0 : -1;
       }));
     };
-    return {paint};
+    return {paint, destroy: stopDrags};
   });
 }
 
