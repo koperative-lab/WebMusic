@@ -481,19 +481,22 @@ export class StretchRenderer {
 
   // Decide on the attack to come, some frames before it. It replaces the
   // background if another one still sounds there, or if the sum of both would
-  // come out more than 1 dB louder than each of them.
+  // come out more than 1 dB louder than each of them. As its own share dies
+  // away, the next grain brings the same sound along. So all that the attack
+  // adds to the held sound counts, up to its last frame.
   private settle(frames: number) {
-    const {hit, source: {hits, samples, attacks}, half, incoming} = this, mask = this.mask(hit);
+    const {hit, entry, source: {hits, lags, samples, attacks, width}, incoming} = this, mask = this.mask(hit);
     this.replaces ||= (this.sounding & mask) !== 0;
-    const skip = Math.round(this.entry.at - hits[hit]), packed = this.base(hit) + skip, first = hits[hit] + skip;
+    const skip = Math.round(entry.at - hits[hit]), packed = this.base(hit) + skip, earlier = hits[hit] + skip - lags[hit];
     const from = Math.round(incoming.at + this.advance + frames * this.increment);
+    const count = Math.min(width, entry.high - hits[hit]) - skip;
     for (let c = 0; c < samples.length && !this.replaces; c++) {
       if (!(mask >>> c & 1)) continue;
       let loud = 0, sum = 0;
-      for (let i = 0; i < half - skip; i++) {
+      for (let i = 0; i < count; i++) {
         const x = attacks[c][packed + i], held = samples[c][fold(incoming, from + i)];
         loud = Math.max(loud, Math.abs(x), Math.abs(held));
-        sum = Math.max(sum, Math.abs(x + held - samples[c][first + i]));
+        sum = Math.max(sum, Math.abs(x + held - samples[c][earlier + i]));
       }
       this.replaces = sum > 1.12 * loud;
     }

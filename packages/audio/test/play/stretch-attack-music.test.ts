@@ -12,6 +12,10 @@ function quietest(data: Float32Array, from: number, to: number) {
   return least;
 }
 
+function peak(data: Float32Array) {
+  return data.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
+}
+
 describe('attacks of stretched music', () => {
   it.each(settings)('leave no hole between two strokes over a chord at %f× and %i semitones', (rate, pitchSemitones) => {
     for (const gap of [12, 22, 26, 30, 35, 39, 45, 60]) {
@@ -78,7 +82,7 @@ describe('attacks of stretched music', () => {
       let low = 0;
       const bed = drums.map(() => low += .2 * (room() - low));
       const data = [drums.map((x, i) => x + .25 * bed[i]), drums.map((x, i) => x + .25 * bed[bed.length - 1 - i])];
-      expect(Math.max(...data.map(channel => channel.reduce((max, x) => Math.max(max, Math.abs(x)), 0)))).toBeGreaterThan(.85);
+      expect(Math.max(...data.map(peak))).toBeGreaterThan(.85);
       const {output, hits} = stretched(data, sr, 5.8 / rate, {rate, pitchSemitones}), length = .01 * sr;
       const changes = hits.filter(hit => hit < 5.4 * sr).map(hit =>
         Math.abs(level(output, hit / rate, hit / rate + length / 2 ** (pitchSemitones / 12)) - level(data, hit, hit + length))).sort((a, b) => a - b);
@@ -87,6 +91,19 @@ describe('attacks of stretched music', () => {
       expect(changes[Math.floor(.9 * changes.length)]).toBeLessThan(2);
       expect(output.every(channel => channel.every(x => Math.abs(x) <= 1))).toBe(true);
     });
+
+  // A limiter has left no headroom above a held bass, which is elsewhere in
+  // its cycle now when a stroke comes.
+  it.each([.5, .75, 1.25])('raise the peak of a loud master by at most about 1 dB at %f×', rate => {
+    for (const drive of [3, 4]) {
+      const data = groove(sr, 6, 8).map((x, i) => {
+        const t = 2 * Math.PI * 41.2 * i / sr;
+        return Math.tanh(drive * (x + .4 * Math.sin(t) + .16 * Math.sin(2 * t + 1) + .08 * Math.sin(3 * t + 2)));
+      });
+      const {output: [output]} = stretched([data], sr, 5.8 / rate, {rate});
+      expect(peak(output), `driven ${drive} times`).toBeLessThan(1.13 * peak(data));
+    }
+  });
 
   it('are the recording itself at its own speed and pitch', () => {
     const drums = groove(sr, 3, 15), held = chord(sr, 3);
