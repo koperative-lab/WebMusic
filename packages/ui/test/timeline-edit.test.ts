@@ -2,7 +2,8 @@
 // Editing regions on the timeline (DEC-145): a drag of a region's body moves
 // it, a drag of its edge trims it, a double click splits it, each snapped to
 // the ticks unless Alt is held, and each told to the binding once, on release.
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../test/declared-style';
 import {mountTimeline, type TimelineState} from '../src/timeline';
 
 afterEach(() => { document.body.replaceChildren(); });
@@ -14,6 +15,8 @@ function setup() {
   const host = document.createElement('div');
   document.body.append(host);
   const handle = mountTimeline(host, {snapshot: () => state,
+    seek: at => { calls.push(`seek ${at}`); },
+    selectRegion: id => { calls.push(`select ${id}`); },
     moveRegion: (id, start) => { calls.push(`move ${id} ${start}`); },
     trimRegion: (id, start, end) => { calls.push(`trim ${id} ${start} ${end}`); },
     splitRegion: (id, at) => { calls.push(`split ${id} ${at}`); },
@@ -23,7 +26,7 @@ function setup() {
   const region = handle.regionElement('a')!;
   region.getBoundingClientRect = () => ({left: 200, width: 400, right: 600, top: 0, bottom: 20, height: 20, x: 200, y: 0, toJSON() {}}) as DOMRect;
   const pointer = (type: string, clientX: number, init: PointerEventInit = {}) => region.dispatchEvent(new PointerEvent(type, {clientX, button: 0, pointerId: 1, bubbles: true, ...init}));
-  return {calls, region, pointer, handle};
+  return {calls, region, pointer, handle, state};
 }
 
 describe('editing regions on the timeline (DEC-145)', () => {
@@ -58,6 +61,45 @@ describe('editing regions on the timeline (DEC-145)', () => {
       handle.regionElement('a')!.dispatchEvent(new PointerEvent(type, {clientX, button: 0, pointerId: 1, bubbles: true}));
     handle.update();
     expect([left(), calls]).toEqual(['20%', ['move a 3']]);
+  });
+
+  it('tells a click from a drag: one that trembles moves nothing, and the one that ends a drag selects nothing and does not seek', () => {
+    vi.useFakeTimers();
+    const {calls, handle, pointer, region} = setup();
+    const click = (on: Element) => on.dispatchEvent(new MouseEvent('click', {clientX: 100, detail: 1, bubbles: true}));
+    pointer('pointerdown', 300);
+    pointer('pointermove', 420);
+    pointer('pointerup', 420);
+    // Safari sends it to the lane when the pointer has left the region, and a finger's drag ends with none.
+    click(handle.lane);
+    expect(calls).toEqual(['move a 3']);
+    vi.runAllTimers();
+    // A hand trembles a little on a click, which is no drag.
+    pointer('pointerdown', 300);
+    pointer('pointermove', 302);
+    pointer('pointerup', 302);
+    click(region);
+    expect(calls).toEqual(['move a 3', 'select a']);
+    vi.useRealTimers();
+  });
+
+  it('is dragged across by a finger, which still scrolls the page up and down', () => {
+    const {handle, state} = setup();
+    expect(declaredStyle(handle.regionElement('a')!, 'touch-action')).toBe('pan-y');
+    state.regions = [...state.regions, {id: 'marker', start: 8}];
+    handle.update();
+    expect(declaredStyle(handle.regionElement('marker')!, 'touch-action')).toBeUndefined();
+  });
+
+  it('keeps the focus on a region that a key moves, for the next key', () => {
+    const {calls, handle, state} = setup();
+    handle.regionElement('a')!.focus();
+    for (const start of [2.3125, 2.625]) {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', altKey: true, bubbles: true}));
+      state.regions = [{id: 'a', start, end: start + 4, label: 'Arabesque'}];
+      handle.update();
+    }
+    expect(calls).toEqual(['move a 2.3125', 'move a 2.625']);
   });
 
   it('trims by an edge, freely with Alt, and splits with a double click', () => {

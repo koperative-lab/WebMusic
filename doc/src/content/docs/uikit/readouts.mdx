@@ -98,7 +98,13 @@ listener; ordinary playhead paints do not measure labels.
 the tick's exact position. A ruler shown alone stays read-only. Region buttons call
 `selectRegion()`. The presenter repaints after settlement and routes rejections to
 `onError`. Without `seek()`, the hidden range is removed from interaction. Without
-`selectRegion()`, every region button is disabled.
+`selectRegion()` or an edit of regions, every region button is disabled.
+
+A region that can be moved or trimmed is dragged with a mouse, a pen or a finger, whose way up or
+down still scrolls the page. A drag that is taken away, or that the binding refuses, leaves the
+region where the binding has it. With `moveRegion()`, Alt and the left or right arrow key move the
+focused region by `keyboardStep`, by default a thirty-second of the viewport. A region keeps the
+focus while it is there.
 
 <details class="component-section">
 <summary>API</summary>

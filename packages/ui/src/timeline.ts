@@ -276,6 +276,9 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
   cursor: pointer;
 }
 
+/* A finger drags it along the lane, and still scrolls the page up and down. */
+.wui-timeline__region[data-editable="true"] { touch-action: pan-y; }
+
 /* A region the caller colours keeps its colour, with the ink that reads on it. */
 .wui-timeline__region[data-colored="true"] {
   box-shadow: inset 0 2px 0 color-mix(in srgb, var(--wui-timeline-region-color) 70%, #000);
@@ -626,7 +629,9 @@ export function mountTimeline(
   };
 
   // --- editing regions (DEC-145) --------------------------------------------------------------
+  /** A drag has just ended. The click that comes with it is no press of what the pointer is over: the region, or in Safari the lane. */
   let dragged = false;
+  lane.addEventListener('click', event => { if (dragged) event.stopPropagation(); }, true);
   const positionAtClient = (clientX: number): number => {
     const bounds = lane.getBoundingClientRect();
     const width = bounds.width || lane.clientWidth;
@@ -652,10 +657,9 @@ export function mountTimeline(
       let next: {start: number; end: number} | undefined;
       return {
         move: event => {
-          const delta = positionAtClient(event.clientX) - from;
-          if (Math.abs(delta) < 1e-9) return;
-          dragged = true;
-          const free = event.altKey;
+          // A click may tremble by less than that.
+          if (!next && Math.abs(event.clientX - press.clientX) < 3) return;
+          const delta = positionAtClient(event.clientX) - from, free = event.altKey;
           if (mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); next = {start: moved, end: moved + end - start}; }
           else if (mode === 'start') next = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
           else next = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
@@ -664,12 +668,14 @@ export function mountTimeline(
         },
         end: event => {
           const change = next;
+          if (!change) return;
           // The drag moved the region by hand: the next update draws it where the binding has it.
-          if (change) regionSignature = '';
-          // No click follows a drag that is taken away.
-          if (event.type !== 'pointerup') { dragged = false; update(); }
-          else if (change && mode === 'move') runCommand(() => binding.moveRegion?.(region.id, change.start));
-          else if (change) runCommand(() => binding.trimRegion?.(region.id, change.start, change.end));
+          regionSignature = '';
+          if (event.type !== 'pointerup') { update(); return; }
+          dragged = true;
+          setTimeout(() => { dragged = false; });
+          if (mode === 'move') runCommand(() => binding.moveRegion?.(region.id, change.start));
+          else runCommand(() => binding.trimRegion?.(region.id, change.start, change.end));
         },
       };
     });
@@ -690,6 +696,7 @@ export function mountTimeline(
   const renderRegions = (state: TimelineState): void => {
     const nodes: HTMLElement[] = [];
     const ids = new Set<string>();
+    const focused = [...regionElements.values()].find(button => button.matches(':focus'))?.dataset.regionId;
     regionElements.clear();
 
     for (const region of state.regions ?? []) {
@@ -754,7 +761,6 @@ export function mountTimeline(
       if (editable) bindRegionEdits(button, region, start, end);
       button.addEventListener('click', (event) => {
         event.stopPropagation();
-        if (dragged) { dragged = false; return; }
         if (!binding.selectRegion || button.disabled) return;
         const pointer = event as MouseEvent;
         runCommand(() =>
@@ -768,6 +774,8 @@ export function mountTimeline(
     }
 
     lane.replaceChildren(gridLines, ...nodes);
+    // A key that moves or selects a region draws it anew, and the next key is for it too.
+    if (focused !== undefined) regionElements.get(focused)?.focus({preventScroll: true});
   };
 
   const update = (): void => {
