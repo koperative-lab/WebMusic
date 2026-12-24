@@ -266,7 +266,8 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
     const readingWidth = valueWidth + (unit ? text.width(unit, unitPx) : 0);
     const roomForTerm = cellWidth - 2 * CELL_GAP - lampWidth - (low ? termPx * 0.6 + readingWidth : 0);
     const whole = cell.term.toUpperCase();
-    const term = cell.short && text.width(whole, termPx) > roomForTerm ? cell.short.toUpperCase() : whole;
+    // A name that would fill its cell from line to line gives way to its short form sooner than one that is cut.
+    const term = cell.short && text.width(whole, termPx) > roomForTerm - termPx / 2 ? cell.short.toUpperCase() : whole;
     const termWidth = lampWidth + text.width(term, termPx);
     const centre = left + cellWidth / 2;
     const blockTop = top + Math.max(0, (cellHeight - block) / 2);

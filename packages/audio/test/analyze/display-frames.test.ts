@@ -173,6 +173,14 @@ describe('a readout', () => {
     expect(words(scope, 99, 27).filter((text) => /^[A-Z]/.test(text))).toEqual(['FREQ', 'P-P', 'RMS']);
   });
 
+  it('shortens a name before it touches the lines beside its cell, and writes it whole at every greater width', () => {
+    const wide = Array.from({length: 200}, (_, step) => 119 + step);
+    const from = (paint: typeof scope, name: string) => wide.map((width) => words(paint, width, 50).includes(name)).join().replace(/^(false,)*(true,?)+$/, 'once');
+    for (const [paint, name] of [[levelReadout, 'PEAK HOLD'], [scope, 'PEAK TO PEAK']] as const) expect(from(paint, name)).toBe('once');
+    expect(words(levelReadout, 181, 46)).toContain('HOLD');
+    expect(words(levelReadout, 209, 56)).toContain('PEAK HOLD');
+  });
+
   it('keeps the first readings in a frame too small to read them all', () => {
     expect(words(levelReadout, 99, 27)).toEqual(['RMS', '-25.6', ' dB', 'HOLD', '-8.5', ' dB']);
     expect(words(levelReadout, 60, 27)).toEqual(['RMS', '-25.6', ' dB']);
