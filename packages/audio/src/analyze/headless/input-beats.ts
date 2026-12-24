@@ -13,8 +13,10 @@ const SLIGHT_SECONDS = .04;
 const REACH = 2.93;
 
 interface Pause {
-  /** Input time at which the clock stood still, and the lead of the wall clock until then. */
-  at: number;
+  /** Input times at which the clock stood still and from which it goes on. Until the beat is found again another pause prolongs this one. */
+  from: number;
+  to: number;
+  /** The lead of the wall clock until then. */
   lead: number;
   /** Set once the clock runs again: whether the input went on, as before a microphone, or may have stood still too. */
   live?: boolean;
@@ -29,20 +31,23 @@ interface Pause {
  * is predicted again.
  */
 export class InputBeats {
-  /** How far the time of the follower is ahead of the input clock, by input time. */
-  private readonly parts = [{from: -Infinity, offset: 0}];
+  /** How far the time of the follower is ahead of the input clock, between which input times. */
+  private readonly parts = [{from: -Infinity, to: Infinity, offset: 0}];
   /** Attacks that the follower was told of early, on its time: the beat before each, where it was put, and by how much too early. */
   private readonly early: {after: number; to: number; by: number}[] = [];
   /** The last leads of the wall clock over the input clock. Each is read at any point of a render block: the least counts. */
   private leads: number[] = [];
   private pause?: Pause;
-  private attacksFrom: number;
+  /** The input times between which nothing counts as an attack, for it sets in there. */
+  private splice: {from: number; to: number};
+  /** The attacks of the last two seconds that the follower was told of, on its time. */
+  private readonly told: {time: number; strength: number}[] = [];
   private confirmedFrom = -Infinity;
   private source?: BeatGrid;
   private grid?: BeatGrid;
 
   /** `begin` is the input time from which the follower hears it. */
-  constructor(private readonly follower: StreamingBeats, begin = 0) { this.attacksFrom = begin + SPLICE_SECONDS; }
+  constructor(private readonly follower: StreamingBeats, begin = 0) { this.splice = {from: -Infinity, to: begin + SPLICE_SECONDS}; }
 
   private get offset() { return this.parts[this.parts.length - 1].offset; }
 
@@ -52,11 +57,14 @@ export class InputBeats {
     if (this.leads.length > 16) this.leads.shift();
   }
 
-  suspend(at: number) {
+  /** The clock stood still at this input time, or at an unknown one between the two. */
+  suspend(from: number, to = from) {
     // Without a report until now the lead is infinite, and no pause is long.
-    this.pause = {at, lead: this.pause?.lead ?? Math.min(...this.leads), held: []};
+    const {pause, splice} = this;
+    this.pause = {from: pause?.from ?? from, to, lead: pause?.lead ?? Math.min(...this.leads), held: []};
     this.leads = [];
-    this.attacksFrom = at + SPLICE_SECONDS;
+    // Soon after another pause, what came since does not count either.
+    this.splice = {from: pause || from < splice.to ? splice.from : from, to: to + SPLICE_SECONDS};
   }
 
   /**
@@ -67,16 +75,31 @@ export class InputBeats {
     const {pause, offset, follower} = this;
     if (!pause) return true;
     pause.live = live;
-    this.attacksFrom = begin + SPLICE_SECONDS;
-    const time = pause.at + offset, gap = lead - pause.lead;
-    return !live || (follower.read(time).grid ? follower.predictAfter(time + gap) !== undefined : gap < patience);
+    this.splice.to = begin + SPLICE_SECONDS;
+    const gap = lead - pause.lead;
+    return !live || (follower.read(pause.from + offset).grid ? follower.predictAfter(begin + offset + gap) !== undefined : gap < patience);
   }
 
   accept(pulse: Pulse) {
-    if (pulse.time < this.attacksFrom) return;
-    if (this.pause) this.pause.held.push(pulse);
-    else this.follower.accept({...pulse, time: pulse.time + this.offset});
+    const {splice, parts} = this;
+    if (pulse.time >= splice.to && this.pause) this.pause.held.push(pulse);
+    else if (pulse.time >= splice.to || pulse.time < splice.from) {
+      // An attack is told of late, one shortly before a pause only after it has begun.
+      let i = parts.length - 1;
+      while (parts[i].from > pulse.time) i--;
+      this.tell(pulse, pulse.time + parts[i].offset);
+    }
   }
+
+  private tell(pulse: Pulse, time: number) {
+    const {told} = this;
+    told.push({time, strength: pulse.strength});
+    while (told[0].time < time - 2) told.shift();
+    this.follower.accept({...pulse, time});
+  }
+
+  /** A noise of the room, beside what was played before the pause. The follower itself looks back two seconds only. */
+  private faint({strength}: Pulse) { return this.told.some(last => strength < .1 * last.strength); }
 
   // The performer has gone on to where the pause leads the forecast, or the
   // input stood still as well. Of a live one the first attack in its place
@@ -90,14 +113,14 @@ export class InputBeats {
     const beats: number[] = [];
     for (let beat = follower.predictAfter(-Infinity); beat !== undefined && beats.length < 8; beat = follower.predictAfter(beat)) beats.push(beat);
     const period = beats[1] - beats[0] || 0, tolerance = Math.min(.07, period / 6), late = tolerance + DETECTION_SECONDS;
-    if (!pause.live && seconds <= this.attacksFrom + period + late) return;
+    if (!pause.live && seconds <= this.splice.to + period + late) return;
     let found: {pulse: Pulse; shift: number; fits: boolean; beyond: number} | undefined, strongest = 0;
     for (const pulse of pause.held) for (const beat of beats) {
       // Takes over the time of the attack. The way of a resumed input can be longer than it was.
       const shift = beat - pulse.time, beyond = pause.live ? 0 : Math.max(0, Math.round((passed - shift) / period));
       const error = Math.abs(passed - beyond * period - shift), fits = error <= tolerance;
       const stood = !pause.live && Math.abs(shift - offset) <= tolerance / 2;
-      if (pause.live ? !fits : shift < offset && !stood) continue;
+      if ((pause.live ? !fits : shift < offset && !stood) || this.faint(pulse)) continue;
       const weight = pulse.strength / (stood ? 1 : fits ? Math.min(4, 1 + beyond / 5) : 4 + 4 * error);
       if (weight < strongest) continue;
       strongest = weight;
@@ -109,21 +132,27 @@ export class InputBeats {
     else if (follower.predictAfter(seconds + usual - late) === undefined) this.settle(pause, usual);
   }
 
-  private settle({at, held}: Pause, offset: number, found?: Pulse, confirmedFrom = at + offset) {
-    const {follower} = this;
+  private settle({from, to, held}: Pause, offset: number, found?: Pulse, confirmedFrom = to + offset) {
+    const {follower, parts} = this;
     this.pause = undefined;
     this.confirmedFrom = confirmedFrom;
-    if (offset !== this.offset) this.parts.push({from: at, offset});
+    if (offset !== this.offset) {
+      parts[parts.length - 1].to = from;
+      parts.push({from: to, to: Infinity, offset});
+    }
     for (const pulse of held) {
+      if (found && this.faint(pulse)) continue;
       let time = pulse.time + offset;
       const {grid} = follower.read(-Infinity);
-      if (pulse === found && grid) {
+      if (found && grid) {
         // At the third beat of the forecast some milliseconds would decide whether
-        // the pulse goes on. The follower is told of an attack there early.
+        // the pulse goes on. The follower is told of the attack there early, and
+        // not of anything just before it.
         const after = grid.beats[grid.beats.length - 1], by = time - after - REACH * 60 / grid.bpm;
+        if (by > 0 && pulse !== found) continue;
         if (by > 0) this.early.push({after, to: time -= by, by});
       }
-      follower.accept({...pulse, time});
+      this.tell(pulse, time);
     }
   }
 
@@ -131,7 +160,7 @@ export class InputBeats {
   read(seconds: number): TempoTrackerSnapshot {
     if (this.pause?.live !== undefined && this.leads.length) this.place(this.pause, seconds);
     const {offset, pause} = this;
-    const state = this.follower.read((pause ? pause.at : seconds) + offset);
+    const state = this.follower.read((pause ? pause.from : seconds) + offset);
     if (!state.grid) return {...state, seconds};
     const {status, bpm, beatsPerBar, nextBeat} = state, grid = this.onInput(state.grid);
     if (state.grid.beats[state.grid.beats.length - 1] >= this.confirmedFrom) this.confirmedFrom = -Infinity;
@@ -158,9 +187,9 @@ export class InputBeats {
     for (const heard of source.beats) {
       const early = this.early.find(({after, to}) => heard > after && heard <= to);
       const beat = early ? heard + early.by * (heard - early.after) / (early.to - early.after) : heard;
-      while (i + 1 < parts.length && beat >= parts[i + 1].from + Math.max(parts[i].offset, parts[i + 1].offset)) i++;
+      while (beat >= parts[i].to + parts[i].offset) i++;
       const time = beat - parts[i].offset;
-      if (i + 1 < parts.length && time >= parts[i + 1].from) continue;
+      if (time < parts[i].from) continue;
       beats.push(time);
       if (bars.has(heard)) downbeats.push(time);
     }

@@ -135,7 +135,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     let suspended = false;
     /** Whether the last event has left the context running. */
     let ran = context.state === 'running';
-    let firstFrame = 0, lastFrame = 0;
+    let firstFrame = 0, lastFrame = 0, pausedFrame = 0;
     // The input clock starts with the first report of each processor.
     let originFrame: number | undefined;
     const boundary = () => Math.max(lastFrame, Math.round(context.currentTime * context.sampleRate));
@@ -169,11 +169,11 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       catch (error) { finish(run, error); }
     };
     if (context.state === 'closed') throw new Error('Cannot start with a closed AudioContext.');
-    const pause = () => {
+    const pause = (since?: number) => {
       if (!suspended) {
         suspended = true;
-        firstFrame = boundary();
-        follower.suspend(inputSecond(firstFrame));
+        pausedFrame = boundary();
+        follower.suspend(inputSecond(since ?? pausedFrame), inputSecond(pausedFrame));
       }
       run.calibration?.suspend();
       withdraw();
@@ -188,15 +188,16 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
         // late that the context runs: the clock counts from the pause on, an
         // attack only from now on, when the former connection ends.
         const live = !!run.calibration?.liveInput, patience = settings.minBpm ? 180 / settings.minBpm : 6;
-        if (!follower.resume(live, lead(), patience, inputSecond(boundary()))) withdraw('interruption', firstFrame);
+        if (!follower.resume(live, lead(), patience, inputSecond(boundary()))) withdraw('interruption', pausedFrame);
         run.calibration?.resume();
       }
     };
     const stateChanged = () => {
       // Both changes of a page that suspends and resumes in one go can come
-      // before their events, which then find the context running all along.
+      // before their events, which then find the context running all along. Its
+      // clock stood still at some time since the last report.
       const running = context.state === 'running';
-      if (running && ran && run === active) pause();
+      if (running && ran && run === active) pause(lastFrame);
       ran = running;
       checkContext();
     };
@@ -244,7 +245,6 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
           try {
             if ('type' in data) return route.receive(data);
             if (context.state !== 'running' || suspended) checkContext();
-            if (context.state !== 'running' || !route.acceptsReports) return;
             route.check(context.currentTime);
             if (active !== run || run.calibration !== route || !route.acceptsReports) return;
             // Already posted reports and delayed onset decisions can refer
@@ -253,10 +253,12 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
             lastFrame = data.originFrame + data.frames;
             originFrame = data.originFrame;
             if (data.reset) follower = createFollower();
-            follower.sync(lead());
+            if (!suspended) follower.sync(lead());
             for (const pulse of data.pulses) {
               if (data.originFrame + pulse.time * context.sampleRate >= firstFrame) follower.accept(pulse);
             }
+            // The last reports before a pause can arrive in it or after it.
+            if (suspended || lastFrame <= pausedFrame) return;
             const state = follower.read(data.frames / context.sampleRate);
             const timing = project(data, state, follower);
             if (active !== run || run.calibration !== route || !route.acceptsReports || context.state !== 'running') return;
