@@ -10,19 +10,17 @@ const MOMENT = 120;
 
 /**
  * Hear once how a key that went down on `node` leaves it: it comes up, or the
- * focus goes elsewhere. It is the page that tells: Safari and Firefox take the
- * focus from a node that is moved in it, and tell the node nothing.
+ * focus goes elsewhere. Safari and Firefox take the focus from a node that is
+ * moved in its page, and tell the page alone of the key. Returns what stops
+ * listening.
  */
 function followKey(node: HTMLElement, down: KeyboardEvent, left: Lift): () => void {
-  const up = (event: KeyboardEvent): void => {
+  return hearPage(node, ['keyup', 'blur'], (event: Event) => {
+    if (event.type === 'blur') { left(); return; }
+    const {key, code} = event as KeyboardEvent;
     // Option gives a key another character, and macOS tells nothing of one that comes up while Command is down.
-    if (event.key === down.key || (event.code && event.code === down.code) || event.key === 'Meta') left(event);
-  };
-  const lost = (): void => left();
-  const stops = [hearPage(node, ['keyup'], up), hearPage(node, ['blur'], lost)];
-  // Where the focus goes to another part of the same component, its page is not told.
-  node.addEventListener('blur', lost);
-  return () => { for (const stop of stops) stop(); node.removeEventListener('blur', lost); };
+    if (key === down.key || (code && code === down.code) || key === 'Meta') left(event as KeyboardEvent);
+  });
 }
 
 /**

@@ -1,36 +1,40 @@
 /** What a pointer presses, of HTML or of SVG. */
 type Pressed = Element & GlobalEventHandlers;
 
+/** The event that is telling of the end of a press. */
+let telling: Event | undefined;
+
 /**
- * Hear the events of `types` before anything else on the page of `node` does:
- * at the window, which each passes first, or at the node where it stands in no
- * page. One that is under way when this begins is not heard, so the end of a
- * press never ends the next one, which a program may begin as it is told of
- * it. Returns what stops listening.
+ * Hear the events of `types` on `node`, and before it does on its page, which
+ * alone hears what follows once the node is taken out of it and put back. An
+ * event that is telling of the end of one press is no end of the next, which a
+ * program may begin as it is told. Returns what stops listening.
  */
 export function hearPage<T extends Event>(node: Element, types: readonly string[], hear: (event: T) => void): () => void {
-  const page: EventTarget = (node.isConnected && node.ownerDocument.defaultView) || node;
-  for (const type of types) page.addEventListener(type, hear as EventListener, true);
-  return () => { for (const type of types) page.removeEventListener(type, hear as EventListener, true); };
+  const told = telling;
+  const listen = (event: Event): void => {
+    if (event === told) return;
+    const before = telling;
+    telling = event;
+    try { hear(event as T); } finally { telling = before; }
+  };
+  const places = [node.ownerDocument.defaultView, node];
+  for (const place of places) for (const type of types) place?.addEventListener(type, listen, true);
+  return () => { for (const place of places) for (const type of types) place?.removeEventListener(type, listen, true); };
 }
 
 /**
  * Hear once how a pointer that pressed on `node` leaves it: it lifts
- * (`pointerup`), or the browser or something else on the page takes it. It is
- * the page that tells, for a node that is taken out of it under a finger and
- * put back hears no more of that finger. Returns what stops listening.
+ * (`pointerup`), or the browser or something else on the page takes it.
+ * Returns what stops listening.
  */
 export function followLift(node: Pressed, pointerId: number, left: (event: PointerEvent) => void): () => void {
-  const hear = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerId) return;
+  const stop = hearPage<PointerEvent>(node, ['pointerup', 'pointercancel', 'lostpointercapture'], event => {
+    // A part of the control that loses the pointer to the whole is no end of its press.
+    if (event.pointerId !== pointerId || (event.type === 'lostpointercapture' && event.target !== node)) return;
     stop();
     left(event);
-  };
-  // A part of the control that loses the pointer to the whole is no end of its press.
-  const lost = (event: PointerEvent): void => { if (event.target === node) hear(event); };
-  const unhear = hearPage(node, ['pointerup', 'pointercancel'], hear);
-  const stop = (): void => { unhear(); node.removeEventListener('lostpointercapture', lost); };
-  node.addEventListener('lostpointercapture', lost);
+  });
   return stop;
 }
 

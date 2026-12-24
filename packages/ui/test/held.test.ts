@@ -9,15 +9,18 @@ import {mountKeyboard} from '../src/keyboard';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => {
+  page = document.body;
   Reflect.deleteProperty(document, 'elementFromPoint');
   document.body.replaceChildren();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
+/** What each is mounted in: the page, or a shadow root on it. */
+let page: HTMLElement | ShadowRoot = document.body;
 function host(): HTMLElement {
   const element = document.createElement('div');
-  document.body.append(element);
+  page.append(element);
   return element;
 }
 
@@ -43,7 +46,7 @@ const holdable: Record<string, (say: (pressed: boolean) => void) => Held> = {
   },
   'a key of a piano': say => {
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote: (_, on) => say(on)});
-    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => handle.key(62)});
+    Object.defineProperty(page.getRootNode(), 'elementFromPoint', {configurable: true, value: () => handle.key(62)});
     return {handle, keys: handle.element, on: handle.key(62)!};
   },
   'a drawing': say => {
@@ -214,6 +217,15 @@ it.each(names)('%s that is pressed again as it is let go is held until that pres
     expect(said, by).toEqual(['down', 'up', 'down', 'up']);
     handle.destroy();
   }
+});
+
+it.each(names)('%s in a shadow root hears an end that does not leave it, as one that a program makes', name => {
+  page = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'});
+  const {keys, on, take} = held(name);
+  for (const type of ['pointerdown', 'pointerup']) on.dispatchEvent(new PointerEvent(type, {pointerId: 7, isPrimary: true, bubbles: true}));
+  expect(take()).toEqual(['down', 'up']);
+  for (const type of ['keydown', 'keyup']) keys.dispatchEvent(new KeyboardEvent(type, {key: 'Enter', bubbles: true}));
+  expect(take()).toEqual(['down', 'up']);
 });
 
 it.each(names)('%s keeps the mouse that holds it from selecting the page’s text, and from dragging what is selected', name => {
