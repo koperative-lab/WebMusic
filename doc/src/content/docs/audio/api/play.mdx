@@ -409,7 +409,7 @@ borrowed `context` and is used through its members or its ports:
 | --- | --- | --- | --- |
 | `BufferModule` | `webmusic.buffer`: `name` (required), `seconds` (1; at most 3600, an hour), `clip` — an `AudioClip` to start with, `contentKey` | `control` (`size seconds`, `clear`, bang) → `info`: `name seconds channels` | `buffer`, `resize(seconds)`, `clear()`; a control of kind `buffer`: `{name, seconds, channels, revision}` |
 | `BufferPlayer` | `webmusic.buffer-player`: `name` | `control` (a number starts at that many seconds; `play`, `stop`, `loop start end`, `looping 0/1`, `rate r`) → audio `output`, `done` | `play(offset?, time?)`, `stop(time?)`, `setLoop(start, end?)`, `looping`, `setRate(rate, time?)`, `prepare()` for the default route |
-| `BufferRecorder` | `webmusic.buffer-recorder`: `name` | audio `input`; `control` (`start` or 1, `stop` or 0) → `done` | `start()`, `stop(time?)`, `recording`; the buffer is replaced when it stops |
+| `BufferRecorder` | `webmusic.buffer-recorder`: `name` | audio `input`; `control` (`start` or 1, `stop` or 0) → `done` | `start()`, `stop(time?)`, `recording`; the buffer is replaced when it stops. It records in blocks of 4096 frames and begins and ends with the one at hand when the message arrives, up to a tenth of a second beside the time that this names; only `done` keeps that time |
 | `MicrophoneInput` | `webmusic.microphone` | audio `output` | Closed until `connect()`, which asks for the microphone, shared per AudioContext, and may be called again after a refusal; `open`. Never on the default route |
 
 ```ts
