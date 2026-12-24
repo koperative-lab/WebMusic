@@ -1133,6 +1133,19 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
       expect([take(), heard.at(-1)!.pressed]).toEqual([['down 40 30', 'up 40 30'], false]);
     });
 
+    it('tells what fails in its surface, and a failure of what it tells goes no further', () => {
+      const failure = new Error('no drawing'), escaped = vi.fn();
+      const onError = vi.fn(() => { throw new Error('no report'); });
+      const surface = {attach: () => () => {}, frame: () => {}, resize: () => {}, pointer: () => { throw failure; }};
+      const handle = mountCanvas(host(), {snapshot: () => ({pointer: true}), surface: () => surface}, {onError});
+      window.addEventListener('error', escaped);
+      key(handle.element, ' ');
+      handle.destroy();
+      window.removeEventListener('error', escaped);
+      expect(onError.mock.calls).toEqual([[failure], [failure]]);
+      expect(escaped).not.toHaveBeenCalled();
+    });
+
     it('is held for a moment by a screen reader’s press, which is a click alone, and not by the click of a pointer', () => {
       vi.useFakeTimers();
       const {box, root, take} = drawing();

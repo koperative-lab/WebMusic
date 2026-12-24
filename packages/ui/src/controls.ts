@@ -1853,7 +1853,7 @@ export interface CanvasBinding extends Subscribable {
  * as it is held. Otherwise it takes no input.
  */
 export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBinding, options: ControlOptions = {}): ControlHandle {
-  return mountControl('canvas', host, binding, options, root => {
+  return mountControl('canvas', host, binding, options, (root, report) => {
     const document = root.ownerDocument;
     const view = document.defaultView;
     let canvas: HTMLCanvasElement | undefined, lent: {surface: CanvasSurface; release: () => void} | undefined;
@@ -1873,15 +1873,15 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       setParts(canvas, 'canvas-area');
       canvas.setAttribute('aria-hidden', 'true');
       root.append(canvas);
-      try { lent = {surface, release: surface.attach(canvas, measure())}; } catch (error) { options.onError?.(error); }
+      try { lent = {surface, release: surface.attach(canvas, measure())}; } catch (error) { report(error); }
     };
     const tick = () => {
       frame = view?.requestAnimationFrame?.(tick) ?? 0;
-      try { lent?.surface.frame(); } catch (error) { options.onError?.(error); }
+      try { lent?.surface.frame(); } catch (error) { report(error); }
     };
     frame = view?.requestAnimationFrame?.(tick) ?? 0;
     const Observer = view?.ResizeObserver;
-    const observer = Observer ? new Observer(() => { try { lent?.surface.resize(measure()); } catch (error) { options.onError?.(error); } }) : undefined;
+    const observer = Observer ? new Observer(() => { try { lent?.surface.resize(measure()); } catch (error) { report(error); } }) : undefined;
     observer?.observe(root);
     const pressed = new Map<number, CanvasPointer>();
     const takes = (): boolean => { const state = binding.snapshot(); return state.pointer === true && state.disabled !== true && typeof lent?.surface.pointer === 'function'; };
@@ -1889,7 +1889,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       const holds = what.type === 'down' || (what.type === 'move' && pressed.has(what.id));
       const said: CanvasPointer = {...what, pressed: holds, pressure: holds ? what.pressure || 0.5 : 0};
       if (holds) pressed.set(said.id, said); else pressed.delete(said.id);
-      try { lent?.surface.pointer?.(said, gesture); } catch (error) { options.onError?.(error); }
+      try { lent?.surface.pointer?.(said, gesture); } catch (error) { report(error); }
     };
     const now = () => ({timeStamp: view?.performance?.now?.() ?? 0});
     const tell = (type: CanvasPointer['type'], event: PointerEvent): void => {
