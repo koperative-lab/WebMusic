@@ -1379,10 +1379,10 @@ export class TransportGroup {
     });
   }
 
-  /** Settles when a stream has started or is found to wait for its data, which leaves its own promise open. */
+  /** Settles when a follower has started, or plays a stream by now that is found to wait for its data, which leaves its own promise open. A list may go on to one. */
   #startedOrWaiting(record: FollowerRecord, start: Promise<void>, generation: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      const timer = setInterval(() => { if (record.transport.waiting || !this.#isCurrent(generation)) done(resolve); }, 25);
+      const timer = setInterval(() => { if (this.#streams(record) && (record.transport.waiting || !this.#isCurrent(generation))) done(resolve); }, 25);
       const done = (settle: () => void) => { clearInterval(timer); settle(); };
       start.then(() => done(resolve), (error: unknown) => done(() => reject(error)));
     });
@@ -1452,7 +1452,11 @@ export class TransportGroup {
         const local = this.#localPosition(record, position);
         if (!streams || Math.abs(record.transport.position - local) >= STREAM_PLACEMENT) record.transport.seek(local);
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-        if (!streams) { starts.push(record.transport.play(when)); continue; }
+        if (!streams) {
+          const start = record.transport.play(when);
+          starts.push(start && record.transport.waiting !== undefined ? this.#startedOrWaiting(record, start, generation) : start);
+          continue;
+        }
         this.#readFrom(record, when, false);
         // A play is refused with its stream; after any other command the rest goes on without it.
         const start = command === 'play' ? this.#begin(record, when) : this.#startStream(record, generation, when);

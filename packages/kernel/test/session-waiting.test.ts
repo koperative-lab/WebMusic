@@ -2,6 +2,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {SessionTransport, type SessionParticipantOptions, type SessionSchedulingEvent, type SessionTransportEvent, type SessionTransportOptions} from '../src/session';
 import {ManualMessageClock, createConnectionLease, createMusicalTimeSource, createTransportPort, type ConnectionLease} from '../src/module';
 import {SessionControl} from '../src/message';
+import {TransportClock} from '../src/transport';
 
 const TICK = 0.025;
 
@@ -933,6 +934,64 @@ describe('a stream beside members that keep to the clock', () => {
       expect(w.session.position).toBeCloseTo(5.9, 0);
       w.session.dispose();
     }
+  });
+
+  it.each(['play', 'seek'] as const)('is waited for, too, where a list goes on to it in the middle of a %s', async command => {
+    const w = world(), next = w.stream(), heard = deferred(), entry = new TransportClock(w.now);
+    next.data = 0;
+    // An entry of 1 s that keeps to the clock. Told to play behind its end, the list goes on to the next one, which has no data yet.
+    let streams = false;
+    w.session.register({
+      play: (when = w.now()) => {
+        if (entry.positionAt(w.now()) < 1) { entry.startAt(when, entry.positionAt(w.now())); return; }
+        streams = true;
+        void next.play(when);
+        return heard.promise;
+      },
+      pause: () => { entry.pause(w.now()); next.pause(); },
+      stop: () => { entry.pause(w.now()); next.stop(); },
+      seek: seconds => { if (streams) next.seek(seconds); else entry.seekTo(seconds, w.now()); },
+      setRate: rate => next.setRate(rate),
+      get position() { return streams ? next.position : entry.positionAt(w.now()); },
+      get running() { return streams ? next.running : !entry.paused; },
+      get waiting() { return streams && next.waiting; },
+      get clock() { return streams ? undefined : entry; },
+    }, {axis: 'queue-entry-seconds', durationSeconds: null, endPolicy: 'participant', ended: () => false});
+    if (command === 'seek') await w.session.play();
+    const behind = w.session.seek(5);
+    if (command === 'play') { await behind; void w.session.play(); }
+    await w.advance(1);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, pending: false});
+    // It takes a place meanwhile, as at any other wait.
+    expect(await w.session.seek(0)).toMatchObject({status: 'committed', snapshot: {position: 0, waiting: true}});
+    next.feed();
+    heard.resolve();
+    await w.advance(1);
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false});
+    expect(Math.abs(w.session.position - next.heard)).toBeLessThan(0.05);
+    expect(next.heard).toBeCloseTo(1, 1);
+    w.session.dispose();
+  });
+
+  it('is not what a member with a clock of its own is taken for, which says that it waits until it has started: the play settles with that start', async () => {
+    const w = world(), ready = deferred(), entry = new TransportClock(w.now);
+    let settled = false;
+    w.session.register({
+      play: (when = w.now()) => ready.promise.then(() => entry.startAt(Math.max(when, w.now()), 0)),
+      pause: () => entry.pause(w.now()), stop: () => entry.pause(w.now()), seek: seconds => entry.seekTo(seconds, w.now()), setRate: () => {},
+      get position() { return entry.positionAt(w.now()); },
+      get running() { return true; },
+      get waiting() { return entry.paused; },
+      clock: entry,
+    }, {axis: 'queue-entry-seconds', durationSeconds: 10, endPolicy: 'participant', ended: () => false});
+    const playing = w.session.play().then(commit => { settled = true; return commit; });
+    await w.advance(1);
+    expect(settled).toBe(false);
+    ready.resolve();
+    await w.advance(0.1);
+    expect(settled).toBe(true);
+    expect(await playing).toMatchObject({status: 'committed'});
+    w.session.dispose();
   });
 
   it('is told where to start when it begins to stream after the others', async () => {
