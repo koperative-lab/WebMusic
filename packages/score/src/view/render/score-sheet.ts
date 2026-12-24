@@ -179,7 +179,9 @@ const SHEET_STYLE = `
 :where([data-score-sheet] [data-sheet-action] > [data-on="true"]) { --wm-foreground: var(--ss-ink); }
 /* The note-value menu shows the value it writes, so it keeps the ink. */
 :where([data-score-sheet] [data-sheet-action="duration"]) { min-width: calc(var(--ss-control) * 1.75); --wm-foreground: var(--ss-ink); }
-:where([data-score-sheet] [part~="viewport"]:focus-visible) {
+/* The pages lie over the viewport's own outline: its focus is drawn round the whole sheet. */
+:where([data-score-sheet]:has([part~="viewport"]:focus-visible))::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
   outline: var(--wm-focus-ring, 2px solid var(--ss-ink)); outline-offset: -2px;
 }
 :where([data-score-sheet] [part~="message"]) {

@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../../test/declared-style';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import type {ScoreNoteSequence} from '../../src/view/core/types';
 import {ScoreViewElement} from '../../src/view/element/score-view';
 import {SheetViewElement} from '../../src/view/element/score-sheet';
+import {createScoreEditor, createScoreViewEditing} from '../../src/view/headless';
 import {PianoRollCanvasVisualizer} from '../../src/view/render/renderers/piano-roll';
+import {mountScoreGrid} from '../../src/view/render/score-grid';
+import {mountScoreSheet} from '../../src/view/render/score-sheet';
 
 customElements.define('styling-score-view', ScoreViewElement);
 customElements.define('styling-sheet-view', SheetViewElement);
@@ -20,6 +24,20 @@ function score() {
 }
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+it.each([
+  ['sheet', mountScoreSheet, 'viewport', '--ss-ink'],
+  ['grid', mountScoreGrid, 'surface', '--sg-ink'],
+] as const)('shows that an edited %s has the focus, over what it holds', (_, mount, part, ink) => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const handle = mount(host, {editing: createScoreViewEditing(createScoreEditor(score()), {editable: true})});
+  const ring = () => declaredStyle(handle.element, 'outline', '::after');
+  expect(ring()).toBeUndefined();
+  host.querySelector<HTMLElement>(`[part~="${part}"]`)!.focus();
+  expect(ring()).toBe(`var(--wm-focus-ring, 2px solid var(${ink}))`);
+  handle.dispose();
+});
 
 describe('View drawing colors', () => {
   it('resolves inherited canvas colors at paint time, preserving velocity alpha and the paused sample', () => {

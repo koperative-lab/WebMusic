@@ -79,10 +79,11 @@ const RUNG = 'var(--wm-level-rung, 2px)';
 const LADDER = (token: string, paint: string): string =>
   `repeating-linear-gradient(var(--wui-level-axis, to top), var(${token}, ${paint}) 0 ${RUNG}, transparent ${RUNG} calc(${RUNG} + var(--wm-level-rung-gap, 2px)))`;
 
-/** The cursor of an object whose binding can set it (DEC-119): a slider over the drawing. */
+/** The cursor of an object whose binding can set it (DEC-119): a slider over the drawing. Safari paints a canvas over the outline of what holds it, so the drawing lies under its slider. */
 const cursorTokens = (kind: string): string => `
 :where(.wui-${kind}__plot) { border-right-color: var(--wm-${kind}-cursor, ${INK}); }
-:where(.wui-${kind}[role="slider"]) { cursor: crosshair; touch-action: none; }
+:where(.wui-${kind}[role="slider"]) { isolation: isolate; cursor: crosshair; touch-action: none; }
+:where(.wui-${kind}[role="slider"] .wui-${kind}__plot) { position: relative; z-index: -1; }
 :where(.wui-${kind}[role="slider"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid ${INK}); outline-offset: -2px; }`;
 
 /** The stylesheet of the signal entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */

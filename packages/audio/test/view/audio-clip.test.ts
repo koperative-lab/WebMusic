@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../../test/declared-style';
 import {createAudioClip, readAudioSequenceRange, type AudioDocumentPlaybackBinding} from '../../src/core';
 import {createAudioClipEditor, type AudioClipEditor} from '../../src/view/headless';
 import {createAudioViewEditing, type AudioViewEditing} from '../../src/view/headless/audio-editing';
@@ -54,6 +55,14 @@ describe('mountAudioClip', () => {
     expect(handle.visibleRange().startSeconds).toBe(0);
     handle.dispose();
     expect(host.querySelector('[data-audio-clip]')).toBeNull();
+  });
+
+  it('shows that an edited clip has the focus, over what it holds', () => {
+    const {host, handle} = mount();
+    const ring = () => declaredStyle(handle.element, 'outline', '::after');
+    expect(ring()).toBeUndefined();
+    (viewport(host) as HTMLElement).focus();
+    expect(ring()).toBe('var(--wm-focus-ring, 2px solid var(--ac-ink))');
   });
 
   it('shows only the offered toolbar groups and takes focus while editable', () => {

@@ -159,8 +159,11 @@ const GRID_STYLE = `
 :where([data-score-grid] [part~="score-grid-ruler-track"] > .wui-timeline) { height: 100%; }
 /* The snap menu reads its value, so it keeps the ink. */
 :where([data-score-grid] [data-grid-tool="snap"]) { --wm-foreground: var(--sg-ink); }
-:where([data-score-grid] [part~="surface"]:focus-visible) {
-  outline: 2px solid var(--wm-focus-ring, var(--sg-ink)); outline-offset: -2px;
+:where([data-score-grid] [part~="viewport"], [data-score-grid] [part~="surface"]) { outline: none; }
+/* The roll runs on under its ruler and keys and past the viewport: its focus is drawn round the whole grid. */
+:where([data-score-grid]:has([part~="viewport"]:focus-visible, [part~="surface"]:focus-visible))::after {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  outline: var(--wm-focus-ring, 2px solid var(--sg-ink)); outline-offset: -2px;
 }
 :where([data-score-grid] [part~="overlay"]) {
   position: absolute; inset: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: center;

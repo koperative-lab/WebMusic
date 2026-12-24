@@ -174,7 +174,9 @@ const STYLE = `
 /* A toolbar's objects have no face until hovered and a muted glyph; one that is on is inverted by the
    object itself, from the ink its glyph takes back (Visual design: Toolbars). */
 :where([data-audio-clip] [part~="toolbar"] [part~="tool"] > [data-on="true"]) { --wm-foreground: var(--ac-ink); }
-:where([data-audio-clip] [part~="viewport"]:focus-visible) {
+/* The waveform lies over the viewport's own outline: its focus is drawn round the whole clip. */
+:where([data-audio-clip]:has([part~="viewport"]:focus-visible))::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
   outline: var(--wm-focus-ring, 2px solid var(--ac-ink)); outline-offset: -2px;
 }
 :where([data-audio-clip] [part~="message"]) {

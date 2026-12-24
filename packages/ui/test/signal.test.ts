@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../test/declared-style';
 import {mountHistory, mountLevel, mountSpectroscope, mountSteps, mountTrace, signalStyle} from '../src/signal';
 
 afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -330,6 +331,14 @@ describe('the signal stylesheet', () => {
     expect(signalStyle).toContain('border-top-color: var(--wm-history-peak');
     expect(signalStyle).not.toContain('overflow: auto');
     expect(signalStyle).not.toContain('overflow: scroll');
+  });
+
+  it('lays the canvas under a cursor that can be moved, so that Safari shows its focus outline', () => {
+    const roots = [
+      mountTrace(host(), {read: () => ({samples: [0, 1], cursor: .5}), setCursor: () => {}}, {animate: false}).element,
+      mountSpectroscope(host(), {read: () => ({magnitudes: new Float32Array(4), sampleRate: 48000, cursor: 1000}), setCursor: () => {}}, {animate: false}).element,
+    ];
+    for (const root of roots) expect([declaredStyle(root, 'isolation'), declaredStyle(root.querySelector('canvas')!, 'z-index')]).toEqual(['isolate', '-1']);
   });
 });
 
