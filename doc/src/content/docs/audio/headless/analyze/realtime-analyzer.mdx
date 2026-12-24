@@ -586,12 +586,15 @@ calibration data. It contains no raw device IDs, labels or audio samples.
 Storage can be unavailable, blocked or full, and tracking continues. An
 entry that is damaged or expired is removed when its route opens, and so are
 those of routes that never open again, each by the lifetime it was saved
-with. Restoration uses the current context time and re-estimates the one-way
-split from the measured round trip, which stays the sum of both delays while
-[the output settles](#latency-calibration). It emits no probe. Every start
-connects the input anew, so a restored result is `approximate`. Call
-`tracker.clearCalibration()` while running to cancel pending probes, reset
-the active estimate and remove that route's saved entry if storage permits.
+with. One dated later than now is kept and not used, because the computer's
+clock can be behind for a while. Restoration uses the current context time
+and re-estimates the one-way split from the measured round trip, which stays
+the sum of both delays while [the output settles](#latency-calibration). It
+emits no probe. Every start connects the input anew, and an output that was
+left and is chosen again starts anew too, so a restored result is always
+`approximate`. Call `tracker.clearCalibration()` while running to cancel
+pending probes, reset the active estimate and remove that route's saved entry
+if storage permits.
 
 ### Microphone timing
 

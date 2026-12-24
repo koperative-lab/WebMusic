@@ -69,7 +69,7 @@ describe('route-specific latency persistence', () => {
       expect(createCalibrationStore({storage, key: 'loop'}, unknown)!.load()).toEqual(result);
     });
 
-  it('expires by wall time even when the audio context restarts and rejects future records', () => {
+  it('expires by wall time even when the audio context restarts and waits while the clock is behind', () => {
     vi.useFakeTimers();
     const storage = memory();
     const store = createCalibrationStore({storage}, route)!;
@@ -86,7 +86,8 @@ describe('route-specific latency persistence', () => {
     store.save(result);
     vi.setSystemTime(start);
     expect(store.load()).toBeUndefined();
-    expect(storage.entries.size).toBe(0);
+    vi.setSystemTime(start + 30 * 86400_000 + 20_000);
+    expect(store.load()).toEqual(result);
   });
 
   it('clears away what other routes can no longer restore, each by its own lifetime', () => {
@@ -101,6 +102,13 @@ describe('route-specific latency persistence', () => {
     const [[week]] = entries;
     open('hour', 3600).save(result);
     const hour = [...entries.keys()][1];
+    // A start while the computer's clock is behind takes nothing away.
+    const now = Date.now();
+    vi.setSystemTime(now - 3600_000);
+    expect(open('new', 60).load()).toBeUndefined();
+    expect(open('hour', 3600).load()).toBeUndefined();
+    expect([...entries.keys()]).toEqual([week, hour]);
+    vi.setSystemTime(now);
     entries.set(week.slice(0, -1) + '!', '{damaged');
     const foreign = {'webmusic:calibration:2:0123': 'a later version', 'webmusic:other': '{', settings: 'keep'};
     for (const [key, value] of Object.entries(foreign)) entries.set(key, value);

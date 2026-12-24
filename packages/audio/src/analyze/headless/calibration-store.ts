@@ -107,17 +107,19 @@ function checked(value: MicrophoneLatencyCalibration, fixedInput?: number, fixed
   return Object.freeze({contextTime, roundTripSeconds, inputLatencySeconds, outputLatencySeconds, measurements, confidence});
 }
 
-/** The result of an entry that is whole and not too old. AudioContext times belong to individual runs: wall time alone gives its age. */
-function restore(raw: string, tag: string, route?: CalibrationRoute, maxAge?: number) {
+/**
+ * An entry that is whole and not too old. One dated later than now has no result yet: the computer's clock is
+ * behind for a while. AudioContext times belong to individual runs: wall time alone gives the age.
+ */
+function read(raw: string, tag: string, route?: CalibrationRoute, maxAge?: number) {
   try {
     if (raw.length > 1024) return;
     const record = JSON.parse(raw);
     if (record?.version !== VERSION || record.route !== tag ||
         !Number.isSafeInteger(record.savedAt) || record.savedAt < 0) return;
     const age = (Date.now() - record.savedAt) / 1000;
-    if (age >= 0 && age < (maxAge ?? record.maxAgeSeconds)) {
-      return checked(record.calibration, route?.inputLatencySeconds, route?.outputLatencySeconds);
-    }
+    const result = checked(record.calibration, route?.inputLatencySeconds, route?.outputLatencySeconds);
+    if (result && age < (maxAge ?? record.maxAgeSeconds)) return {result: age < 0 ? undefined : result};
   } catch { return undefined; }
 }
 
@@ -127,7 +129,7 @@ function sweep(storage: CalibrationStorage) {
   try {
     const names = Array.from({length: storage.length ?? 0}, (_, i) => storage.key?.(i));
     for (const name of names) {
-      if (name?.startsWith(PREFIX) && !restore(storage.getItem(name) ?? '', name.slice(PREFIX.length))) storage.removeItem(name);
+      if (name?.startsWith(PREFIX) && !read(storage.getItem(name) ?? '', name.slice(PREFIX.length))) storage.removeItem(name);
     }
   } catch { /* What cannot be listed or removed stays unread. */ }
 }
@@ -148,9 +150,9 @@ export function createCalibrationStore(setting: Setting, route: CalibrationRoute
       try {
         const raw = storage.getItem(key);
         if (raw === null || raw === undefined) return;
-        const calibration = restore(raw, tag, route, maxAgeSeconds);
-        if (!calibration) storage.removeItem(key);
-        return calibration;
+        const entry = read(raw, tag, route, maxAgeSeconds);
+        if (!entry) storage.removeItem(key);
+        return entry?.result;
       } catch { return undefined; }
     },
     save(value) {
