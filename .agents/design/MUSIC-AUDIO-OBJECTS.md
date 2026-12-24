@@ -166,7 +166,11 @@ named `AudioBuffer`s with a revision and change subscription.
 A buffer's owners are the `buffer` objects that declare it; it goes with the
 last one. A new `buffer` declared the same way (same arguments and asset)
 keeps the samples, so a rebuilt graph keeps a recording; writes from `record`
-or an editor keep the owners. `groove` starts and stops at the message's time.
+or an editor keep the owners. One declared another way covers what the name
+held, a host's own buffer or the samples of another `buffer`, and gives it
+back as it goes; a recording made meanwhile stays for a `buffer` that still
+declares the name. One whose project is given up before it plays lets go of
+the name at once. `groove` starts and stops at the message's time.
 `record` captures with a ScriptProcessor, as the Audio recorder does. `adc`
 shares one microphone stream per AudioContext, stops it with its last user,
 and never follows the default route, which would feed back. Restoring a project

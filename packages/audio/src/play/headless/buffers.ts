@@ -4,7 +4,8 @@
 // samples and hears when they change.
 //
 // Ownership: a BufferModule owns its entry and removes it on dispose unless
-// another module of the same name still owns it. A BufferPlayer owns the
+// another module of the same name still owns it; the name then holds again what
+// it held before the module declared it. A BufferPlayer owns the
 // source nodes it starts; a BufferRecorder owns its capture nodes; a
 // MicrophoneInput borrows a microphone stream shared per AudioContext and
 // stops it with its last user. Each borrows its context.
@@ -22,19 +23,34 @@ import {AudioClip} from '../../core';
 // recording and microphone graph into consumers of the shared clip clock, and
 // so does a lowered private method: what asks for the microphone is a field.
 
+/** What a name holds. `key` and `made`, the revision it was made at, are of samples a module declared; a take has neither. */
+interface NamedSamples {
+  readonly buffer: AudioBuffer;
+  readonly revision: number;
+  readonly owners: Set<object>;
+  readonly key?: string;
+  readonly made?: number;
+  /** What the name held before, and holds again once these samples have gone. */
+  covers?: NamedSamples;
+}
+
 /**
  * Named AudioBuffers of one AudioContext. An entry has owners, the BufferModule
  * instances that declare it, and a key describing how it was made; writes by
  * anyone else (a recording, an edit) keep both. While a graph is rebuilt the
  * old and the new module both own it, so a discarded rebuild or the
- * old graph's disposal never removes what the other still uses.
+ * old graph's disposal never removes what the other still uses. A module that
+ * declares a name in another way covers what the name held, a host's own buffer
+ * or another module's, and gives it back as it goes.
  */
 export class SharedBuffers {
-  readonly #entries = new Map<string, {buffer: AudioBuffer; revision: number; owners: Set<object>; key?: string; made?: number}>();
+  readonly #entries = new Map<string, NamedSamples>();
+  /** The highest revision each name has had: samples that are there again have the one they had. */
+  readonly #revisions = new Map<string, number>();
   readonly #listeners = new Map<string, Set<() => void>>();
 
   get(name: string): AudioBuffer | undefined { return this.#entries.get(name)?.buffer; }
-  /** Counts every change of `name`; 0 when it holds nothing. */
+  /** Goes up with every change of `name`, and back with samples that are there again; 0 when it holds nothing. */
   revision(name: string): number { return this.#entries.get(name)?.revision ?? 0; }
   names(): readonly string[] { return [...this.#entries.keys()].sort(); }
   /**
@@ -49,47 +65,60 @@ export class SharedBuffers {
 
   /** Replace the samples of `name`, keeping its owner. */
   set(name: string, buffer: AudioBuffer): void {
-    const entry = this.#entries.get(name);
-    this.#entries.set(name, {owners: new Set(), ...entry, buffer, revision: (entry?.revision ?? 0) + 1});
-    this.#notify(name);
+    this.#hold(name, {owners: new Set(), ...this.#entries.get(name), buffer, revision: this.#next(name)});
   }
 
   /**
    * Add `owner` to the owners of `name`. An entry made the same way (`key`)
    * keeps its samples, so a rebuilt graph keeps what was recorded into it;
-   * otherwise `create` makes new samples. Returns the buffer it holds.
+   * otherwise `create` makes new samples, over what the name held. Returns the
+   * buffer it holds.
    */
   claim(name: string, owner: object, key: string, create: () => AudioBuffer): AudioBuffer {
     const entry = this.#entries.get(name);
     if (entry && entry.key === key) { entry.owners.add(owner); return entry.buffer; }
-    const buffer = create();
-    const revision = (entry?.revision ?? 0) + 1;
-    this.#entries.set(name, {buffer, revision, owners: new Set([...(entry?.owners ?? []), owner]), key, made: revision});
-    this.#notify(name);
+    const buffer = create(), revision = this.#next(name);
+    this.#hold(name, {buffer, revision, owners: new Set([owner]), key, made: revision, covers: entry});
     return buffer;
+  }
+
+  /** Put a take over what `name` holds until `owner` releases it, as an app does with those of a document (DEC-146). */
+  cover(name: string, owner: object, buffer: AudioBuffer): void {
+    this.#hold(name, {buffer, revision: this.#next(name), owners: new Set([owner]), covers: this.#entries.get(name)});
   }
 
   /** True when `name` holds samples made as `key`. */
   madeAs(name: string, key: string): boolean { return this.#entries.get(name)?.key === key; }
+  /** True when a module declares `name`. A take nobody declares, or a host's own buffer, is not. */
+  declared(name: string): boolean { return this.#entries.get(name)?.key !== undefined; }
 
-  /** Drop `owner`; `name` goes with its last owner. */
+  /**
+   * Drop `owner`. Samples go with their last owner, and `name` holds again what
+   * they covered, or nothing. What was recorded or written meanwhile stays for
+   * another module that still declares the name.
+   */
   release(name: string, owner: object): void {
-    const entry = this.#entries.get(name);
-    if (!entry || !entry.owners.delete(owner) || entry.owners.size) return;
-    this.#entries.delete(name);
-    this.#notify(name);
+    const top = this.#entries.get(name);
+    let left = top, above: NamedSamples | undefined;
+    for (let entry = top; entry; entry = entry.covers) {
+      if (!entry.owners.delete(owner) || entry.owners.size) above = entry;
+      else if (above) above.covers = entry.covers;
+      else left = entry.covers;
+    }
+    if (left === top) return;
+    const {buffer, revision, made} = top!;
+    this.#hold(name, left?.key !== undefined && made !== undefined && revision > made ? {...left, buffer, revision} : left);
   }
 
   /**
    * Let go of samples no module declares (DEC-146): a take that was recorded
-   * or written under `name` and belongs to nothing mounted now. A name a
-   * `BufferModule` still owns is left as it is. Returns whether it went.
+   * or written under `name` and belongs to nothing mounted now. A buffer a
+   * `BufferModule` declares is left as it is. Returns whether it went.
    */
   forget(name: string): boolean {
     const entry = this.#entries.get(name);
-    if (!entry || entry.owners.size) return false;
-    this.#entries.delete(name);
-    this.#notify(name);
+    if (!entry || entry.key !== undefined) return false;
+    this.#hold(name, entry.covers);
     return true;
   }
 
@@ -100,7 +129,13 @@ export class SharedBuffers {
     return () => { set!.delete(listener); };
   }
 
-  #notify(name: string): void {
+  #next(name: string): number {
+    const revision = (this.#revisions.get(name) ?? 0) + 1;
+    this.#revisions.set(name, revision);
+    return revision;
+  }
+  #hold(name: string, samples: NamedSamples | undefined): void {
+    if (samples) this.#entries.set(name, samples); else this.#entries.delete(name);
     for (const listener of [...(this.#listeners.get(name) ?? [])]) { try { listener(); } catch { /* Observers cannot undo a buffer change. */ } }
   }
 }
@@ -124,6 +159,16 @@ function bufferName(what: string, name: unknown): string {
 function contextOf(what: string, context: GraphModuleOptions['context']): NonNullable<GraphModuleOptions['context']> {
   if (!context) throw new Error(`${what} needs a module context.`);
   return context;
+}
+/**
+ * What disposes `module`. One whose project is given up before it plays lets go
+ * of the name with that, and not some turns later as the project is taken
+ * apart: whoever gave it up may use the name next.
+ */
+function untilGivenUp(module: BufferModule, signal: AbortSignal): () => void {
+  const givenUp = () => { if (!module.active) module.dispose(); };
+  signal.addEventListener('abort', givenUp, {once: true});
+  return () => { signal.removeEventListener('abort', givenUp); module.dispose(); };
 }
 
 export interface BufferModuleOptions extends GraphModuleOptions {
@@ -150,7 +195,8 @@ export interface BufferModuleOptions extends GraphModuleOptions {
 /**
  * Holds a named buffer for the modules that play, record or show it. `size
  * seconds` and `clear` at its `control` input replace it; a bang sends `name
- * seconds channels` from `info`. Needs a context.
+ * seconds channels` from `info`. What the name held before is there again
+ * once the module is disposed. Needs a context.
  */
 export class BufferModule extends ControlModule {
   static get type() { return 'webmusic.buffer' as const; }
@@ -505,10 +551,12 @@ export function createBufferPlugins(environment: ModuleEnvironment = {}, options
       const contentKey = JSON.stringify([seconds, record.assets?.source ?? '']);
       // A rebuilt graph keeps what the name already holds; the asset is read only for new content.
       const clip = record.assets?.source && !sharedBuffersFor(context.audio.prepare()).madeAs(name, contentKey) ? await request.resolveAsset('source') : undefined;
+      // Given up as the recording arrived: a module made now would take the name from whoever has it next.
+      request.signal.throwIfAborted();
       if (clip !== undefined && !(clip instanceof AudioClip)) throw new TypeError('A buffer source asset must resolve to an AudioClip.');
       const module = new BufferModule({...moduleBaseOptions(request, environment), name, seconds, contentKey, deferred: true, ...(clip ? {clip} : {})});
       return {module, ports: module.describePorts(), exportConfig: () => ({...record.config, ...module.exportOptions()}),
-        activate: () => module.activate(), dispose: () => module.dispose()};
+        activate: () => module.activate(), dispose: untilGivenUp(module, request.signal)};
     },
   });
   const microphone: ProjectPluginFactory = Object.freeze({

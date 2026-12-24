@@ -59,6 +59,8 @@ function setup() {
 const object = (id: string, name: string, args: string, extra: object = {}) => ({...moduleRecord(id, `${name} ${args}`), ...extra});
 const cord = (id: string, from: string, to: string) => ({id, kind: 'message', from: {moduleId: from, port: portOf(from, 'out0')}, to: {moduleId: to, port: portOf(to, 'in0')}});
 
+const lasting = (duration: number) => ({duration}) as AudioBuffer;
+
 describe('shared buffers', () => {
   it('tell a buffer recorded or written apart from one made from a declaration (DEC-146)', () => {
     const store = sharedBuffersFor({} as BaseAudioContext);
@@ -87,6 +89,72 @@ describe('shared buffers', () => {
     expect([store.names(), store.get('take'), store.edited('take'), told]).toEqual([['loop'], undefined, false, 1]);
     store.release('loop', owner);
     expect(store.names()).toEqual([]);
+  });
+
+  it('hold again what a module covered once that module goes: the samples of another, and a host\'s own', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext), own = lasting(1), told: (number | undefined)[] = [];
+    store.set('loop', own);
+    const revision = store.revision('loop');
+    store.subscribe('loop', () => told.push(store.get('loop')?.duration));
+    for (const order of [[0, 1], [1, 0]]) {
+      const modules = [{}, {}];
+      store.claim('loop', modules[0]!, 'two seconds', () => lasting(2));
+      store.claim('loop', modules[1]!, 'three seconds', () => lasting(3));
+      expect([store.declared('loop'), store.edited('loop')]).toEqual([true, false]);
+      for (const index of order) store.release('loop', modules[index]!);
+      expect([store.get('loop'), store.revision('loop'), store.declared('loop')]).toEqual([own, revision, false]);
+    }
+    // One that goes from below another changes nothing.
+    expect(told).toEqual([2, 3, 1, 2, 3, 2, 1]);
+    store.set('loop', lasting(4));
+    expect(store.revision('loop')).toBe(revision + 5);
+  });
+
+  it('keep a recording for another module that still declares its name, however that was made', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext), first = {}, second = {};
+    store.claim('loop', first, 'two seconds', () => lasting(2));
+    store.claim('loop', second, 'three seconds', () => lasting(3));
+    store.set('loop', lasting(5));
+    store.release('loop', second);
+    expect([store.get('loop')?.duration, store.edited('loop'), store.madeAs('loop', 'two seconds')]).toEqual([5, true, true]);
+    store.release('loop', first);
+    expect(store.names()).toEqual([]);
+  });
+
+  it('hold a take over what is there until it is let go, by whoever put it there or as one no module declares (DEC-146)', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext), own = lasting(1), module = {}, app = {};
+    store.set('loop', own);
+    store.cover('loop', app, lasting(2));
+    expect([store.get('loop')?.duration, store.edited('loop'), store.declared('loop')]).toEqual([2, true, false]);
+    // A module makes samples of its own over it, and the take can go from below those.
+    store.claim('loop', module, 'three seconds', () => lasting(3));
+    store.release('loop', app);
+    expect([store.get('loop')?.duration, store.forget('loop')]).toEqual([3, false]);
+    store.release('loop', module);
+    expect(store.get('loop')).toBe(own);
+    store.cover('loop', app, lasting(4));
+    expect([store.forget('loop'), store.get('loop')]).toEqual([true, own]);
+  });
+
+  it.each([['made empty', {}], ['loaded from its asset', {assets: {source: 'a'}}]])('let go of a name at once with a project that is given up, for a buffer %s', async (_how, extra) => {
+    const context = new Context() as unknown as BaseAudioContext, store = sharedBuffersFor(context), plugins = new ProjectPluginRegistry();
+    for (const plugin of createBufferPlugins()) plugins.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context}), plugins, resolveAsset: async () => createAudioClip({sampleRate: 100, channelData: [new Float32Array(200)]})});
+    runtimes.push(runtime);
+    const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'b', contexts: [{id: 'root'}], assets: [{id: 'a', uri: 'Arabesque%20No.1.wav'}], modules: [object('buf', 'buffer', 'loop', extra)]});
+    let changes = 0, turn = 0;
+    store.subscribe('loop', () => { changes++; });
+    for (let committed = false; !committed; turn++) {
+      const restored = runtime.restore(project);
+      for (let passed = 0; passed < turn; passed++) await undefined;
+      runtime.cancelRestore();
+      const names = store.names(), before = changes;
+      committed = (await restored).status === 'committed';
+      await new Promise(resolve => setTimeout(resolve, 0));
+      // Whoever gave it up may have put something of its own there by now.
+      expect([turn, names, changes - before]).toEqual([turn, committed ? ['loop'] : [], 0]);
+    }
+    expect(turn).toBeGreaterThan(3);
   });
 
   it('loads a named buffer from its asset and shares it with a player', async () => {
