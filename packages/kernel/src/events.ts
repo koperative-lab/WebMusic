@@ -1,7 +1,5 @@
 // ============================================================================
-// Typed pub-sub shared by every @webscore/* and @webaudio/* package.
-// Extracted from @webscore/core (the hardened superset of the two family
-// copies); @webaudio's variant lacked emitSafely and is compatible.
+// Typed pub-sub shared by Score, Audio and Bridge.
 // ============================================================================
 
 type Listener<T> = (data: T) => unknown;

@@ -1,6 +1,6 @@
 // ============================================================================
 // AudioClipPlayer — the transport for a single AudioClip. The control surface
-// is deliberately name-for-name identical to WebScore's ScorePlayer (play/pause/
+// is deliberately name-for-name identical to Score's ScorePlayer (play/pause/
 // stop/seek/setRate/on…), so both packages expose the same implicit `PlayerLike`
 // interface — the basis for cross-project mixing (§10.3). The audio graph mirrors
 // ScorePlayer's:  source → gain → [panner] → effect → analyser → destination.

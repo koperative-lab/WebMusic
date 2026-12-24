@@ -1,6 +1,6 @@
 // ============================================================================
 // summarizeClip — a cheap, headless overview of an AudioClip (the digital-audio
-// counterpart to WebScore's summarizeScore). Duration / sample rate / channels
+// counterpart to summarizeScore in @webmusic/score/analyze). Duration / sample rate / channels
 // are read straight off the clip; integrated LUFS is computed only when the
 // clip actually carries decoded samples (a streaming-only clip has none).
 // ============================================================================

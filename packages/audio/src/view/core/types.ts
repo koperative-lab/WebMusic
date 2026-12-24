@@ -1,7 +1,7 @@
 // ============================================================================
 // Public types for @webmusic/audio/view — the renderer contract and option bags.
 //
-// Mirrors @webscore/view's `RenderedScoreVisualizer` / `*RenderOptions` split:
+// Mirrors @webmusic/score/view's `RenderedScoreVisualizer` / `*RenderOptions` split:
 // every `render*Visualizer` returns a `RenderedAudioVisualizer` handle and
 // takes an options bag. `SpectrogramData` is declared here (not in core) so the
 // spectrogram renderer can consume @webmusic/audio/analyze output structurally

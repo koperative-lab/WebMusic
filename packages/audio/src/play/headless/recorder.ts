@@ -1,5 +1,5 @@
 // ============================================================================
-// AudioRecorder — microphone → AudioClip, the symmetric counterpart to WebScore's
+// AudioRecorder — microphone → AudioClip, the symmetric counterpart to Score's
 // "MIDI keyboard → Score" recorder. Captures PCM through a fixed-stereo
 // `ScriptProcessor` tap (so a live waveform/level is available),
 // then assembles an immutable AudioClip on `stop()`. Constructing it touches no

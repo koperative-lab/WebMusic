@@ -1,5 +1,5 @@
 // ============================================================================
-// AudioMixer — the digital-audio analogue of WebScore's Rack. Coordinates
+// AudioMixer — the digital-audio analogue of Score's Rack. Coordinates
 // several clips/players. Players it creates share one AudioContext; it
 // proposes one future start to schedulable members. Each player keeps its own
 // transport clock; borrowed players and media adapters may have weaker start

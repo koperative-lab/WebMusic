@@ -63,7 +63,7 @@ export interface AudioClipJSON {
 }
 
 /**
- * Immutable digital-audio clip: the digital-audio analogue of WebScore's `Score`.
+ * Immutable digital-audio clip: the digital-audio analogue of `Score` in @webmusic/score.
  *
  * Holds per-channel `Float32Array` sample data (transferable across workers) —
  * never an `AudioBuffer`, which is neither serializable nor postMessage-able.

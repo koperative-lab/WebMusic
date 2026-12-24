@@ -9,7 +9,7 @@
 // call `player.seek`. `draggableRegions` lets a drag create a region and emits
 // the new region list back to the caller via `onRegionChange`.
 //
-// Returns `{ unsubscribe() }` mirroring WebScore's binding shape.
+// Returns `{ unsubscribe() }` mirroring the binding shape of @webmusic/score/view.
 // ============================================================================
 
 import {createRegion, type Region} from '../../core';

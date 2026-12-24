@@ -1,8 +1,8 @@
 // ============================================================================
 // Effect contract shared by both families: an effect is anything with
-// `createAudioNodes(context) → {input, output}`. Canonical source is
-// @webaudio/play's shape — `BaseAudioContext` keeps it offline-render capable.
-// @webscore/play's Effect class adds a `createAudioNodes` method to satisfy it
+// `createAudioNodes(context) → {input, output}`, the shape of Audio's effects —
+// `BaseAudioContext` keeps it offline-render capable. Score's Effect class
+// (@webmusic/score/play/headless) has the method too and satisfies it
 // structurally. InsertChain supplies shared transactional routing while recipes
 // keep ownership of their internal DSP and optional cleanup.
 // ============================================================================

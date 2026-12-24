@@ -1,7 +1,6 @@
 // ============================================================================
 // SSR-safe custom-element base + attribute helpers shared by every element
-// module in both families. Extracted from @webscore/view's base.ts (the
-// superset of the six per-package copies).
+// module of Score, Audio and Bridge.
 //
 // `HTMLElement` does not exist in Node, so `class X extends HTMLElement` at
 // module top level throws a ReferenceError the moment the module is imported

@@ -1,7 +1,7 @@
 // ============================================================================
 // @webmusic/audio — immutable model, time mapping, peaks types and events.
 // Zero dependencies. The shared foundation every other @webmusic/audio/* package
-// builds on (mirrors the role of @webscore/core).
+// builds on (as the root entry of @webmusic/score is Score's).
 // ============================================================================
 
 // Model

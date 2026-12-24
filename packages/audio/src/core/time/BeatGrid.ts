@@ -25,7 +25,7 @@ export interface BeatGridPosition {
 /**
  * Maps continuous beat position ↔ seconds for a piece of digital audio.
  *
- * The digital-audio analogue of WebScore's `TimeMap`: once tempo/beats are
+ * The digital-audio analogue of `TimeMap` in @webmusic/score: once tempo/beats are
  * detected, this anchors an mp3 to a beat grid so it can be synchronized with a
  * symbolic score, looped on bars, or scheduled against. Immutable.
  */

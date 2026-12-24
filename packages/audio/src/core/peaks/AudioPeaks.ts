@@ -9,7 +9,7 @@
 //
 // The peaks *type* lives in core; the *computation* (`computePeaks`) lives in
 // @webmusic/audio/analyze (it is an analysis task), mirroring how the score-note
-// sequence type vs. its builder are split in WebScore.
+// sequence type vs. its builder are split in @webmusic/score.
 // ============================================================================
 
 /** One resolution level of the pyramid. */

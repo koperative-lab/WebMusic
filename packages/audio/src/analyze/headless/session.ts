@@ -1,6 +1,6 @@
 // ============================================================================
 // AudioAnalysisSession — the incremental analysis driver (digital-audio
-// counterpart to WebScore's AnalysisSession).
+// counterpart to ScoreAnalysisSession in @webmusic/score/analyze/headless).
 //
 // Identical PCM at the same sample rate reuses the cached result. The longest
 // common prefix and suffix bound the changed samples for peaks and onsets.

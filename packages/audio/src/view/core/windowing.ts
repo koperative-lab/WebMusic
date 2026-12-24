@@ -2,14 +2,14 @@
 // Pure windowing math for viewport virtualization and canvas sizing.
 //
 // Waveforms and spectrograms can span hours; painting (or DOM-mounting) every
-// peak/column per frame does not scale. Unlike WebScore's note virtualization
+// peak/column per frame does not scale. Unlike Score's note virtualization
 // (which needs binary search over time-sorted notes plus a max-duration slack
 // for long held notes), audio data is a uniform grid of columns indexed by
 // pixel — so the visible range is plain arithmetic: pixel → column index, then
 // widen by a buffer of viewports on each side.
 //
 // All functions here are pure and DOM-free so they can be unit-tested in plain
-// Node, mirroring the strategy of @webscore/view's windowing helpers.
+// Node, mirroring the strategy of @webmusic/score/view's windowing helpers.
 // ============================================================================
 
 /** Contiguous index range, `start` inclusive / `end` exclusive. */
