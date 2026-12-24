@@ -106,7 +106,8 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   Use `setPreservesPitch(false)` for direct resampling with pitch tied to
   speed. The anti-alias filter follows the source frames read per output
   frame, including sample-rate conversion at zero pitch shift and local
-  tempo changes during direct resampling. The stored pitch and formant settings resume with
+  tempo changes during direct resampling. The stretched sound fades into
+  the direct one within 8 ms. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
 - `setLoop()` also leaves the running sound alone. The new range shapes the
@@ -118,10 +119,22 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   sinc interpolator wherever the complete window fits. This preserves high
   partials when stretching a sustained sound. Each grain looks for its phase
   over 37 ms, a full cycle of the lowest A of a piano (27.5 Hz), at every
-  sample rate. Notes below that may change their pitch. A short crossfade aligns
-  stretched loops at the wrap. The scheduled duration stays the same.
+  sample rate. Notes below that may change their pitch.
   Large downsampling ratios require more
   filter taps, so test the intended rate and track count on the target device.
+- A stretched loop keeps its scheduled length and carries the sound across
+  its end. Where the last frame of the loop runs smoothly into its first one,
+  grains play on across the cut, and a held note repeats without a step or a
+  dip. Any other cut disappears in the overlap of two matched grains.
+  At the recording's own speed and pitch every pass is the recording itself,
+  together with a click that its cut may have.
+- Each separated attack sounds once, at its recorded level, in the channels
+  that have it. Nothing of it is heard early at any speed or pitch. A sound
+  underneath that has a clear period goes on, and the attack is added to it if
+  the sum stays within 1 dB of the louder of the two. Any other background
+  pauses until just after the onset, usually for 10 ms, and then fades in
+  again. Attacks that follow each other within a few milliseconds, as in a
+  flam or a strum, leave no gap.
 - Call `setPreservesFormants(true)` to keep vocal resonances near their
   original frequencies. The default is `false`, so they follow the pitch.
   `setFormantSemitones(value)` shifts resonances relative to that choice,
@@ -144,6 +157,13 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   render fixed pitch and formant changes offline and reserve live processing
   for tracks that need to change during playback. See
   [formant processing and limits](/audio/api/play/#formant-preservation-and-adjustment).
+- Leave headroom for a loud master. A change of speed alone raises the peak
+  of the source by at most about 1 dB, where an attack joins a sound that goes
+  on. Shifted pitch, shifted formants and a different device sample rate filter
+  the samples, which can raise peaks by a few decibels more. Web Audio keeps
+  values beyond ±1, and the output device clips them. Lower `volume` or insert a
+  [`limiter()`](/audio/headless/play/effects/). Offline results can be
+  [measured and scaled](/audio/api/play/#output-headroom) before they play.
 - For independent playback, supply a clip with a `BeatGrid` for `setTempo(bpm)`. Each interval
   between markers takes one target beat, even if its recorded duration varies.
   The multiplier is target BPM divided by grid BPM. A missing grid, a different
@@ -158,15 +178,12 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   Attack playback and resampling respect the loop boundaries and seek point.
   When a fast pitch-preserving pass would skip a separated attack at the
   cut, it plays on the last available output frame before the end or wrap.
-  Before an isolated attack, high upward shifts can read into the next note
-  early. The processor protects digital rests and very low noise floors,
-  playing back the background at the transport position. The noise must
+  The processor protects digital rests and very low noise floors before an
+  attack, playing back the background at the transport position. The noise must
   fall below both −80 dBFS and roughly 66 dB below the attack peak.
-  A predictable sustained part continues underneath the attack. If the
-  preceding sound has no clear period, preparation can use up to 20 ms of
-  that sound in reverse to keep a gap from opening before the attack.
-  This requires a full preceding window clear of other detected attacks
-  and skips channels with a detected rest.
+  If the sound before an attack has no clear period, slow speeds can use up
+  to 10 ms of it in reverse to keep a gap from opening before the attack.
+  Channels with a detected rest are left silent instead.
   Two or more downbeats spaced a constant 1–64 beat
   markers apart set the number of beats per bar. The marker count works
   even when the beat durations vary. Missing, inconsistent or unsupported
