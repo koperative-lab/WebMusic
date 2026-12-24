@@ -9,13 +9,13 @@
 > vocabulary it was written in; read an object's name there as Studio's word
 > for the module, and the Kernel, Score and Audio references for members.
 
-Status: accepted direction, in delivery
+Status: implemented, published in `0.4.0`
 ([DEC-076](../DECISIONS.md#dec-076--components-nest-layout-presets-and-mappings-are-project-data)).
 Layers and public entries: Kernel `/module` (project schema, `PresetBank`,
-`ControlMappings`), Kernel `/objects` (`component`, `inlet`, `outlet`, `inlet~`,
-`outlet~`, `inlet.note`, `outlet.note`, `inlet.source`, `outlet.source`,
-`preset`, `nodes`), Score `/play/headless` (`MidiControlSource`) and
-UI Kit `/controls` (`mountPresetGrid`, `mountNodes`, `mountMappingOverlay`).
+`ControlMappings`, and `NestedComponent`, `InletModule`, `OutletModule`,
+`PresetModule` and `NodesModule`, which Studio calls `component`, the inlets
+and outlets, `preset` and `nodes`), Score `/play/headless`
+(`MidiControlSource`) and UI Kit `/controls` (`mountPresetGrid`, `mountNodes`, `mountMappingOverlay`).
 Source: [packages/kernel/src/module/nested.ts](../../packages/kernel/src/module/nested.ts),
 [preset.ts](../../packages/kernel/src/module/preset.ts),
 [mapping.ts](../../packages/kernel/src/module/mapping.ts) and

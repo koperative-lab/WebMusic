@@ -6,13 +6,13 @@
 
 > **2026-12-05, [DEC-166](../DECISIONS.md#dec-166--the-four-analyze-tools-are-frames-of-a-chart-or-a-readout-with-no-control-in-them):** the level, spectrum, oscilloscope and transient tools are each one frame of a chart or a readout, chosen by `type`, with the meter's theme, size and box and no control or probe in it; a page binds its own controls to their properties. The tables and the presentation section below say so.
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** live analysers keep their `input`/`port` taps, gain containment discovery in every page and read the `transport` port to reset history on seek, pause and end; `player=` is retired. Roadmap round 7 implements this. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** live analysers keep their `input`/`port` taps, find their input by containment in every page and read the `transport` port to reset history on seek, pause and end; `player=` is retired. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 Status: accepted dev contract under DEC-037 and DEC-051; implementation and
 browser/audio acceptance belong to [STATUS](../STATUS.md). DEC-037 supersedes
 DEC-036's Audio Element inventory without changing its static API/Headless
-ownership rule; DEC-051 replaces the meter's two-mode presenter with seven
-type-selected displays and two themes.
+ownership rule; DEC-051 replaces the meter's two-mode presenter with
+type-selected displays, eight since DEC-167, and two themes.
 Source and public entries: [Audio Analyze](../../packages/audio/src/analyze/),
 [Element inventory](../../doc/src/content/docs/audio/element/index.mdx#analyze),
 [API](../../doc/src/content/docs/audio/api/analyze.mdx) and
@@ -64,10 +64,10 @@ sections are functions and session tasks, and no Element draws them.
 
 ## Composition and evidence
 
-`player="#deck"` selects one playback owner within the current Document or
-ShadowRoot. Each tool borrows the player's active analyser and observes play,
-pause, seek, source and owner changes. An explicit caller-owned `.analyser`
-may support a live source outside a player. The existing meter additionally
+A tool inside a player, or with `input="#deck"`, follows one playback owner
+within the current Document or ShadowRoot. It taps that player's output and
+observes play, pause, seek, source and owner changes. An explicit caller-owned
+`.analyser` may support a live source outside a player. The meter additionally
 supports a caller-supplied `.context` for an owned transparent tap, with stable
 input/output ports. No tool starts playback, requests microphone permission,
 creates its own player or clock, or closes or disconnects a borrowed graph.
@@ -76,8 +76,7 @@ from a valid measured zero.
 
 The meter retains its existing controller and adds a DOM-free display
 reduction (`AudioMeterDisplay`) and canvas painters, all Analyze's since
-DEC-167 (`@webmusic/audio/analyze/headless` and `/analyze/render`, re-exported
-by View): `type` selects a VU dial with 300 ms ballistics and PK/CL lamps, a
+DEC-167 (`@webmusic/audio/analyze/headless` and `/analyze/render`): `type` selects a VU dial with 300 ms ballistics and PK/CL lamps, a
 quasi-peak PPM dial, sample-peak bars, windowed loudness bars, a loudness
 history, band levels, a goniometer with the stereo field or a tuner — no
 display an Analyze tool owns (DEC-165) and no scrolling history of the signal
@@ -87,12 +86,9 @@ fix a custom box. Holds decay per frame, not by elapsed time. Readings are meter
 frames, loudness is a windowed K-weighted estimate rather than gated EBU R128
 programme loudness, peaks are sample peaks, and the trigger is not
 sample-accurate. It is not a substitute for the level, spectrum or
-oscilloscope inspection tools. `audio-meter` is canonically registered/exported
-from Analyze; the former View Element import and auto-registration remain a
-compatibility alias for the same tag and implementation, not a second meter.
-The Analyze Element facade may reach the existing View meter implementation
-through a single reviewed compatibility adapter. This does not permit arbitrary
-Analyze-to-View imports or move offline analysis into View.
+oscilloscope inspection tools. `audio-meter` is registered and exported by
+Analyze alone: View's names for it are gone (DEC-172), and neither capability
+imports the other.
 
 The level tool reports **sampled** RMS and sample peak, in dBFS where
 applicable, plus a crest difference. Its rolling history and held peak are
@@ -210,10 +206,9 @@ which hid an empty field behind an empty list or an endless search.
 
 Assert exactly the five Analyze tool registrations and the absence of tuner and
 other retired Audio Analyze tags in canonical exports, policy, catalogs and
-navigation. Test the meter's legacy View import/auto-registration as one
-idempotent compatibility path, not a second tag. Cover one-player binding,
-explicit-analyser precedence, meter tap and branch ownership, the tuner's range
-from A0 at every sample rate, the seven
+navigation, and that no entry of View registers or names the meter. Cover
+one-player binding, explicit-analyser precedence, meter tap and branch
+ownership, the tuner's range from A0 at every sample rate, the eight
 display types in both themes and the legacy mode alias, late/replaced sources,
 pause/seek/end, graph loss, frozen/held-state reset, threshold, each tool's
 chart and readout, spectrum peak hold, oscilloscope trigger/timebase,

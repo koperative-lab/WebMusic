@@ -200,8 +200,8 @@ must be available rather than copied from imaginary paths.
 ### Ports and composition
 
 Required for every Element under
-[DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model);
-pages gain it as their roadmap round lands. Follow the
+[DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model).
+Follow the
 [single composition model](../design/MODULAR-COMPOSITION.md#single-composition-model):
 
 - The module role (Session provider, Source, Instrument, Processor, Modulator,

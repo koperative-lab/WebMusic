@@ -1,7 +1,7 @@
 # Processor modules: authored DSP
 
-Status: accepted direction, in delivery ([DEC-073](../DECISIONS.md#dec-073--authored-dsp-is-a-kernel-processor-module-contract)).
-Steps 0–4 below are implemented; later steps are targets, not current API.
+Status: implemented ([DEC-073](../DECISIONS.md#dec-073--authored-dsp-is-a-kernel-processor-module-contract)):
+steps 0–8 below are done.
 Layer and public entry: Kernel `/processor` (main thread) and
 `/processor-worklet` (audio thread); domain adapters stay in Score and Audio.
 Source: [packages/kernel/src/processor/](../../packages/kernel/src/processor/).

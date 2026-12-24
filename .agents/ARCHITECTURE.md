@@ -1,6 +1,6 @@
 # WebMusic architecture
 
-> **2026-11-06, [DEC-068](DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition becomes the only composition model. Kernel owns all five port families (`audio`, `note`, `control`, `transport`, `source`) and the neutral Rack; Kernel's `/sync` entry becomes a Session internal. Package and layer rules below are unchanged. The [modular composition contract](design/MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition is the only composition model. Kernel owns the five port families of DEC-068 (`audio`, `note`, `control`, `transport`, `source`), the `message` family (DEC-075) and the neutral Rack; its former `/sync` entry is a Session internal. The [modular composition contract](design/MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 This document defines package dependencies, source layers, time models, resource
 ownership and enforcement boundaries. Product scope belongs in
@@ -261,11 +261,11 @@ Four time layers must remain distinct:
 | Score musical time | Rational quarter positions, beats, `TimeMap`, nominal seconds | `TimeMap` maps musical positions through tempo/meter; playback rate then maps nominal seconds onto reference time. |
 | Audio media time | Clip seconds, sample index, `BeatGrid` | Sample indices need a sample rate; a BeatGrid beat index is not automatically a Score quarter position. |
 
-Implemented shared contracts are `TransportClock`, its read-only reader,
-`TimelineMapping`, `TickSource` and `TransportGroup`. Bridge uses one
-`AudioContext` reference, selects a master reader as the group's position
-authority, and coordinates starts, rates, seeks and drift. Both Score-mastered
-and Audio-mastered pairings exist.
+The shared contracts are `TransportClock`, its read-only reader,
+`TimelineMapping`, `TickSource` and `SessionTransport`. A Session is the one
+position authority of its participants and coordinates their starts, rates,
+seeks and loops; Bridge registers a Score and an Audio engine with it, each on
+an axis of its own.
 
 Native modular participants borrow `SessionSchedulingBinding` from one
 `SessionTransport` authority. The
@@ -273,9 +273,9 @@ Native modular participants borrow `SessionSchedulingBinding` from one
 and [Audio buffer engine](../packages/audio/src/play/headless/engines/buffer-engine.ts)
 consume mapped, read-only anchors and future loop segments; synchronous epoch
 invalidation retracts their owned scheduled work. Session-relative automation
-and LFO phase use that same coordinate. Standalone players retain their private
-clocks, while legacy Bridge/TransportGroup and media transports retain their
-declared coordination limits. Shared scheduling does not eliminate lookahead
+and LFO phase use that same coordinate. A Headless player used without a
+Session keeps a clock of its own, and media transports and external
+participants keep their declared coordination limits. Shared scheduling does not eliminate lookahead
 starvation or compensate device/plugin latency. The detailed consumption,
 cancellation and fallback contracts live in
 [.agents/design/SHARED-CLOCK-INJECTION.md](design/SHARED-CLOCK-INJECTION.md);
@@ -353,8 +353,8 @@ teardown. The choice of base class does not itself prove lifecycle correctness.
 
 Playback-connected Analyze and View should be able to borrow Play's loaded data,
 state, and timeline through the [player binding design](design/PLAYER-BINDING.md).
-This is an accepted target; [STATUS](STATUS.md) records the current partial
-bindings and missing contracts. A companion owns its projection and subscriptions;
+The Components do, by containment or `input`; [STATUS](STATUS.md), BIND-01 and
+BIND-02, lists the bindings the design still misses. A companion owns its projection and subscriptions;
 Play retains playback mutation and resource ownership. Data-only analysis and
 static views remain usable without a player.
 

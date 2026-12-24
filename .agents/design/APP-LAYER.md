@@ -1,15 +1,19 @@
 # The App layer: choices, the page, time and documents
 
-Status: accepted direction, nothing implemented
-([DEC-141](../DECISIONS.md), DEC-142, DEC-143, DEC-144, DEC-145 and DEC-146,
-2026-12-05). [STATUS](../STATUS.md) APPS-01 owns delivery, and the
-[dated plan](../plans/2026-12-05-app-layer-music-software.md) the order of
-work, the App editor's interface and the baseline it was written against.
+Status: implemented; the owner's acceptance is open
+([DEC-141](../DECISIONS.md) to DEC-146, 2026-12-05, with DEC-155 for the
+page's layout and DEC-183 to DEC-185 for event fields and drawings). What
+stands after the word **Target**, to the end of its sentence, is accepted and
+not built; [STATUS](../STATUS.md#apps-01-accepted-and-not-built) APPS-01 lists
+it and what is still to accept. The
+[dated plan](../plans/2026-12-05-app-layer-music-software.md) holds the order
+of work, the App editor's interface and the baseline it was written against.
 The [Component layer](COMPONENT-LAYER.md) is its companion: what a component
 publishes and how it is proven. The editors are applications of the private
 repository (DEC-072); this document owns the product contract and what the
-packages add for it. Members named here are targets, not current API: read
-the owning references and STATUS before using one.
+packages add for it. The members' own reference is on their pages, first of all
+[`@webmusic/bridge/app`](../../doc/src/content/docs/bridge/api/app.mdx) and
+[`@webmusic/kernel/message`](../../doc/src/content/docs/kernel/api/message.mdx).
 
 ## User task and boundary
 
@@ -76,11 +80,11 @@ as words.
   description; the shell lists them with its channel kinds, and Bridge
   `componentPorts` returns them. A port without a name keeps `in<n>` and
   `out<n>`.
-- An official component's manifest gains `message` ports where its Element
-  already raises an event: a player's `ended`, a recorder's `take`, a note
-  input's held notes, and every analyzer's measurements (P8).
-- A component's reference in the Library lists its streams, values and events
-  in those three groups.
+- An official component's manifest has `message` ports for what an analyzer
+  measures (P8). **Target:** and where its Element raises an event: a player's
+  `ended`, a recorder's `take`, a note input's held notes.
+- **Target:** a component's reference in the Library lists its streams, values
+  and events in those three groups.
 
 The [Component layer](COMPONENT-LAYER.md#k2-the-face-is-declared-named-and-stable)
 owns how a face is declared: where a name is kept, that a port's ID is stable
@@ -88,15 +92,16 @@ when it is renamed, and the words a message port may say.
 
 ### P3. The Session is an endpoint of every app
 
-A new Kernel Headless class, `SessionControl`, gives the Session a face a
-graph and an app can choose from. A developer uses it in code for the same
-reason: beat events with their exact time and commands by message.
+Kernel's Headless class `SessionControl` gives the Session a face a graph and
+an app can choose from. A developer uses it in code for the same reason: beat
+events with their exact time and commands by message.
 
 | Side | Members |
 |---|---|
-| Commands (message input) | `play`, `pause`, `stop`, `toggle`, `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>`, each optionally `at <time value>` (P7.2) |
+| Commands (message input) | `play`, `pause`, `stop`, `toggle`, `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>`. A `Quantizer` before the message, or a page's action, waits for the grid (P7.2). **Target:** each takes `at <time value>` |
 | Events (message outputs, timed) | `beat`, `bar`, `start`, `stop`, `end`, `loop` |
-| Values | `tempo`, `playing`, `rate` (how fast the Session plays, 1 as written), `position`, and `beat phase` and `bar phase` as ramps from 0 to 1 for a picture to follow |
+| Values | `tempo`, `playing`, `rate` (how fast the Session plays, 1 as written) |
+| Readings | The position, and the phase of the beat and of the bar as ramps from 0 to 1 for a picture to follow: `position()` and `phase()` in code, a source of the page's fields and motion. **Target:** as values, which a binding can follow |
 
 An app's project holds one, as it holds the speakers; the page does not place
 it. Position is written as bars, beats and ticks, as seconds, or as a note
@@ -119,9 +124,9 @@ control and the app's values. None of the last three is on the page.
 
 ### P5. The page shows, acts and changes scene
 
-`layout.page` gains what a page needs to be the surface of software. Nothing
-is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
-1 and 5 hold).
+`layout.page` holds what a page needs to be the surface of software. A node
+flows where its box puts it, or stands where its style says (DEC-155), and
+nothing loads or runs markup (DEC-092 rule 5 holds).
 
 | Addition | Contract |
 |---|---|
@@ -131,7 +136,7 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 | Shown while | A node is shown while a value is in a state. A hidden node's components keep running: nothing is rebuilt and nothing that sounds stops |
 | Scenes | The page's first-level boxes may be scenes. One is shown at a time, by the app's `scene` value; the address fragment follows it. A scene change keeps the Session where it is |
 | Motion from a value | Opacity, scale, rotation, translation, text and background hue, width, height, blur, stroke width, inset clipping and numeric `--wm-` tokens may follow a reading through a range and curve. Event readings can select fields or array items, map values, apply a threshold, invert or smooth the transition (DEC-184). `prefers-reduced-motion` turns motion off |
-| Layout | A box lays out as a row, a column, a grid of columns, or a stack whose children are layers. A box may pin to an edge of what scrolls, or be a stage of a fixed proportion scaled to fit. A node's style may have a second set for a narrow page |
+| Layout | A box lays out as a row, a column, a grid of columns, or a stack whose children are layers. A box may pin to an edge of what scrolls, or be a stage of a fixed proportion scaled to fit. A node's style may have a second set for a narrow page, and the page a style sheet of its own, by class, that reaches nothing outside the app and fetches nothing (DEC-155) |
 | A style sheet of its own (DEC-155) | Rules over the page's nodes, nested in the app's root so they reach nothing outside it, with its keyframes and font faces before them, each in the conditions it stands in; the names of both are the document's, and the names of anchors the app's. One reader, which ends strings, comments and blocks where a browser does, serves the check and what is written, so the two cannot differ; a sheet it cannot place with certainty is refused and its author told, one with a declaration outside every rule included, or with what no root holds back: the name of a view transition, a timeline or a printed page, a scroll marker, the place the page round the app first scrolls to, or where its window is dragged by. Before a sheet is used, the rules the browser itself reads in it are looked at as well: if any would leave the app, the sheet is left out and reported |
 | Containment (DEC-155) | The app's root contains its layout and its paint: a node placed `fixed` or `absolute` is placed in the app and drawn inside it, so a page anyone made covers nothing of the site that shows it. The root carries this itself, written by script, so it holds whatever that site's policy takes and wherever the root is moved; where the policy takes no style element, the page's rules go in from the script. What is wider than the app is cut at its edge, so a box that holds more scrolls, and an app has no baseline. A pinned box still follows the window. A page that is nothing but the app, as an exported one is, lifts the containment with one `!important` rule of its own |
 | Its text and its ground | The app's own text and ground follow the theme its components do, by the tokens for foreground, surface and font, and without them are those of what holds the app. The rule has no weight: a node's style and a rule of the site win. An exported page has the theme before its script runs, and its ground fills the window |
@@ -140,8 +145,7 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 
 Showing values, taking gestures and changing scene need code in the exported
 page, and an exported app runs on the published packages alone. So the page's
-schema and its runtime move from the private editor into Bridge, as a new
-entry `@webmusic/bridge/app`.
+schema and its runtime are Bridge's, at the entry `@webmusic/bridge/app`.
 
 | Member | Role |
 |---|---|
@@ -150,64 +154,66 @@ entry `@webmusic/bridge/app`.
 | `appPageSource` | The exported page, over the published packages. With `standalone` it carries its runtime and assets in one file, as `componentStandalonePageSource` does for a component |
 
 The App editor's Preview and its export use `mountApp`, so what is previewed
-is what is exported. This closes STATUS LAYER-01's open "public schema for an
-app's `layout.page`".
+is what is exported.
 
 ### P7. Time for interaction
 
 Five additions to the bus. Each is a Headless class or API a developer uses in
 code (DEC-097).
 
-1. **A gesture has a time.** Kernel adds an input clock: it maps
-   `performance.now()` and an event's `timeStamp` to the audio clock through
+1. **A gesture has a time.** Kernel's `InputClock` maps `performance.now()`
+   and an event's `timeStamp` to the audio clock through
    `AudioContext.getOutputTimestamp()`, so a gesture is placed where it was
    heard, and holds one calibration offset for the device. The browsers do
    not mean the same by that timestamp — Firefox moves both of its times back
    by the output latency and WebKit leaves the latency out — so Kernel reads
    it in one place (`outputStampOf`), for this clock and for the position
-   Audio's player is heard at. Messages from UI
-   Kit controls and page gestures carry that time. A live note — a key of a
-   MIDI keyboard, of the computer's keyboard or on the screen — is on
-   `performance-seconds`, with the time of its gesture, and whoever compares
-   it with the music places it through this clock (DEC-192). The offset is
-   device data a host keeps; it is not project data. An official component
-   measures it: clicks on the Session, taps from the user, the offset as a
-   result.
+   Audio's player is heard at. A press on the page, a button and a message box
+   of the UI Kit and a pointer on a drawing carry that time. **Target:** the UI
+   Kit's other controls carry it too. A live note — a key of a MIDI keyboard,
+   of the computer's keyboard or on the screen — is on `performance-seconds`,
+   with the time of its gesture, and whoever compares it with the music places
+   it through this clock (DEC-192). The offset is device data a host keeps; it
+   is not project data. Kernel's Headless `LatencyCheck` measures it: clicks on
+   the audio clock, taps from the user, the offset as a result. **Target:** an
+   official component that does.
 2. **Commands on the grid.** `pause`, `setRate` and `setLoop` take `when`, a
    moment ahead or ago, and act for the place playback has then; `play` arms a
-   start for any time ahead. `seek` with a `when`, and a command armed further
-   ahead, are still to come. A `Quantizer` module passes a message on at the
-   next grid line, with its time. What waits for a line — a message there, an
-   action with `at` — waits for the line and not for a clock time reckoned at
-   the press: a seek, another tempo, rate or loop puts it on the next line
-   from the new place, a pause holds it, and a stop or the Session's end drops
-   it. It reads the lines with the reader a metronome uses, so it comes with
-   the click also where a dragged tempo passes over the line. In a loop the
-   line at the loop's end is the one the next pass begins on; a loop without
-   such a line, like a Session that does not play, has nothing to wait for,
-   and the action runs at once. A command with a time — one on a line, or one
-   a timed message asks for — acts for that time and not when the message is
-   delivered: after "when bar 3 begins, pause" the Session stands on bar 3,
-   and playing on goes past it without beginning bar 3 again. Such a command
-   is told to the Session a hair before its time, at most 40 ms, so that what
-   begins on the bar is taken back before it sounds: told once the bar has
-   come, the bar's first notes would sound for a moment and be cut. A `play`
-   for a time by which the Session plays already changes nothing. The tempo
-   map's next line, found through the loop's passes by Kernel's
-   `module/transport-reader.ts`, is the one source of "the next beat".
-3. **A tempo with a downbeat and changes.** The Session's tempo gains an
-   anchor (where bar 1 begins) and optional changes along the Session.
+   start for any time ahead. **Target:** `seek` with a `when`, and a command
+   armed further ahead. A `Quantizer` module passes a message on at the next
+   grid line, with its time. What waits for a line — a message there, an action
+   with `at` — waits for the line and not for a clock time reckoned at the
+   press: a seek, another tempo, rate or loop puts it on the next line from the
+   new place, a pause holds it, and a stop or the Session's end drops it. It
+   reads the lines with the reader a metronome uses, so it comes with the click
+   also where a dragged tempo passes over the line. In a loop the line at the
+   loop's end is the one the next pass begins on; a loop without such a line,
+   like a Session that does not play, has nothing to wait for, and the action
+   runs at once. A command with a time — one on a line, or one a timed message
+   asks for — acts for that time and not when the message is delivered: after
+   "when bar 3 begins, pause" the Session stands on bar 3, and playing on goes
+   past it without beginning bar 3 again. Such a command is told to the Session
+   a hair before its time, at most 40 ms, so that what begins on the bar is
+   taken back before it sounds: told once the bar has come, the bar's first
+   notes would sound for a moment and be cut. A `play` for a time by which the
+   Session plays already changes nothing. The tempo map's next line, found
+   through the loop's passes by Kernel's `module/transport-reader.ts`, is the
+   one source of "the next beat".
+3. **A tempo with a downbeat and changes.** The Session's tempo has an anchor
+   (where bar 1 begins) and optional changes along the Session.
    `MusicalTimeSource` answers through them, and timers, sequences, the
-   Session's LFO and the metronome follow. An app chooses what the tempo
-   follows: a number, a player's score, or the beat analysis of a recording.
-   This is the largest change to existing schedulers and has a phase to itself.
-4. **Judging.** Kernel adds `judgeTiming` (API: expected times, a played time,
+   Session's own events and the metronome follow. An app chooses what the
+   tempo follows: a number or a player's score. The beat analysis of a
+   recording sets it when it is asked to. **Target:** the tempo follows that
+   analysis, and the Session's LFO, whose rate is in hertz, follows the tempo.
+4. **Judging.** Kernel has `judgeTiming` (API: expected times, a played time,
    windows; returns the match, the error and a grade) and `TimingJudge`
    (Headless): a note input `expected`, scheduled ahead with exact times; a
    note input `played`; a timed `result` output (`hit`, `miss` or `extra`, the
    lane, the error in milliseconds, the grade); and `score`, `combo` and
-   `accuracy` as values. Windows, grades and the match by pitch or by lane are
-   options. A press is graded at once against the nearest note announced by
+   `accuracy` as values. The windows and the match by pitch or by lane are
+   options. **Target:** so are the grades, which are `perfect`, `great` and
+   `good`. A press is graded at once against the nearest note announced by
    then. The early half of the widest window is longer than any source
    announces ahead, so a press that finds no note waits until none can be
    announced for it, and only then is an extra. The clock of the messages
@@ -223,31 +229,38 @@ code (DEC-097).
    window, one press is for both. While the Session is paused the music stands
    still, and the window of a note that has begun with it. The judge knows a note
    by the name its source gives it (`noteId`), as a score and a sequence do.
-5. **A score's notes as a stream.** Score adds a Headless source that emits
-   the notes of a score, or of one of its parts, on the Session ahead of their
-   time. It feeds a judge's `expected`, a MIDI device and any instrument.
+5. **A score's notes as a stream.** A player of a score sends the notes it
+   plays on its `scored` port, on the Session and ahead of their time. They
+   feed a judge's `expected`, a MIDI device and any instrument. **Target:** a
+   Headless source that needs no player, and one part of a score.
 
-The lane view of the reference app is `<score-view type="waterfall">` with
-two additions: a `lanes` attribute that maps chosen pitches to equal lanes,
-and a note input for what was played, so a hit or a miss is drawn on its note.
+The lane view of the reference app is `<score-view type="waterfall">` with a
+`lanes` attribute, which maps chosen pitches to equal lanes, and `markPlayed`,
+by which code marks what was played. **Target:** a note input for it, so that
+a hit or a miss is drawn on its note.
 A chart is therefore a score: it is edited in `roll`, played by `player` and
 saved with the project (DEC-086, DEC-087).
 
 ### P8. Measurements leave their analyzers
 
-Every analyzer module gains timed `message` outputs for what it measures, at
-a bounded rate: `level` (RMS and peak), `pitch` (pitch, cents, clarity),
-`onset` (strength), `bands` (a few spectrum bands), and Score's `chord`,
-`key` and `degree`. A binding or a `when` reads them like any event.
+An official analyzer has timed `message` outputs for what it measures, at a
+bounded rate: `level` (RMS and peak) from the meter and the level, `pitch`
+(pitch, cents, clarity) and `bands` (a few spectrum bands) from the spectrum,
+`onset` (strength) from the transients, and `chord` from Score's chords. A
+binding or a `when` reads them like any event. **Target:** Score's `key` and
+`degree`, and outputs of the interval, scale and rhythm tools, the
+oscilloscope and the live view.
 
 DEC-140 adds drum hits, bars, notes, chords, stereo and sections to Audio's
 Analyze API. This contract gives such results outputs and converters; it
 adds no analysis of its own.
 
-Offline, Audio adds a Headless job over its Analyze API: given a named buffer
-and a kind — `tempo`, `onsets`, `key`, `loudness`, `pitch` — it reports the
-result as a message of numbers or a list. Two converters in Bridge turn a beat
-analysis into the Session's tempo (P7.3) and onsets into a note track. A `js`
+Offline, Audio's Headless `AnalysisJob` runs over its Analyze API: given a
+named buffer and one of the `ANALYSIS_KINDS` — `tempo`, `onsets`, `notes`,
+`key`, `loudness`, `pitch` and more — it reports what it found, one message an
+item, and then the result as a message of numbers or a list. Two functions of
+Bridge `/app` turn a beat analysis into the Session's tempo (P7.3) and onsets
+into a note track. **Target:** an editor makes a chart with the second. A `js`
 script may read and write a named buffer through functions its host offers,
 as copies under a size limit. A read-only `plot` control draws a list of
 numbers as a line, bars or a map.
@@ -264,18 +277,21 @@ arrangement with editing is a View, as the piano roll and the clip editor are
 |---|---|---|
 | Clip tracks | Kernel `/sequence` | A track kind whose events are regions of something else: an asset or a named buffer with its offset, gain and fades, or a score with its range. Edits stay pure functions |
 | Clip sinks | Audio, Score | Each schedules its own regions on the Session's borrowed anchor, with the invalidation the players already use |
-| Timeline presenter | UI Kit | Domain-neutral: a ruler on the tempo, lanes, regions, a playhead, and move, trim, split and snap gestures, with a toolbar and adjustment cards by [Visual design](../design/VISUAL-DESIGN.md) |
+| Timeline presenter | UI Kit | Domain-neutral: a ruler on the tempo, lanes, regions, a playhead, and move, trim, split and snap gestures. The component draws its own toolbar and cards. **Target:** the presenter has them, by [Visual design](../design/VISUAL-DESIGN.md) |
 | The component | Bridge | Composes the three; each track has an audio output for a desk. Lanes below a track edit the project's `automation` for a chosen value; a lane at the top edits the tempo |
 
 Recording into it reuses `take` and `recorder`: a finished take becomes a
-region at the Session position where it began.
+region where the Session stands. A region's gain and fades, and a change of
+meter, are set in code. **Target:** a take lands where its recording began, and
+the other two are set on the arrangement.
 
 ### P10. An app keeps a document
 
 What the user of an exported app makes — edited scores and sequences, takes,
-values — is the app's document. `AppHandle.document()` returns it; `mountApp`
-takes a store (the browser's storage for small documents, files for any), and
-the page's actions gain `save`, `open`, `new` and `export audio`, which
+values — is the app's document. **Target:** so is a score recorder's take.
+`AppHandle.document()` returns the document and `load()` mounts one;
+`mountApp` takes a store (the browser's storage for small documents, files
+for any), and the page's actions are `save`, `open`, `new` and `export audio`, which
 plays the app from its start in real time and records its whole output to a
 WAV file (refined in phase 8: an offline render cannot drive the players
 the components' Elements own; see DEC-146). Undo stays
@@ -334,36 +350,35 @@ runtime and declared resources and rebuilds the analysis when opened.
 ## Additions by package
 
 Every member passes DEC-097's test: a developer writing code has a use for it.
-Names are those decided on 2026-12-05; object words are Studio's. The Phase
-column is the dated plan's.
+Object words are Studio's. The Phase column is the dated plan's.
 
 | Package | Member | Form | Studio word | Phase |
 |---|---|---|---|---|
-| Kernel `/module` | Names and descriptions on boundary channels | Options of `NestedComponent` | `inlet name`, `outlet name` | 1 |
-| Kernel `/module` | `SessionControl` | Headless class | `session` | 1 |
-| Kernel | Input clock and gesture times on messages | Headless class, capability | — | 4 |
-| Kernel | `when` on `pause`, `setRate` and `setLoop`, a moment ahead or ago, and on `seek`; `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use | Session API; Headless classes | `quantize` | 4 |
-| Kernel | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
-| Kernel | A key of the computer keyboard as timed messages, from the control events a host hands over | Headless class | `key` | 4 |
-| Kernel | Tempo anchor and changes; `MusicalTimeSource` over them | Session state, API | `transport`, `metro`, `seq` follow | 5 |
+| Kernel `/module` | Names, descriptions and words on boundary channels | Options of `NestedComponent` | `inlet name`, `outlet name` | 1 |
+| Kernel `/message` | `SessionControl` | Headless class | `session` | 1 |
+| Kernel `/transport` | `InputClock`, `inputClockFor`; gesture times on messages | Headless class, API | — | 4 |
+| Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, `setRate` and `setLoop`, a moment ahead or ago. **Target:** `when` on `seek` | Headless classes; Session API | `quantize` | 4 |
+| Kernel `/message` | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
+| Kernel `/message` | `KeySource`: a key of the computer keyboard as timed messages, from the control events a host hands over | Headless class | `key` | 4 |
+| Kernel `/message` | `LatencyCheck`: clicks, taps, an offset. **Target:** a Component for it | Headless class | `latency` | 4 |
+| Kernel `/transport`, `/module` | `TempoMap`: a tempo's anchor and changes; `MusicalTimeSource` over them | API; Session state | `transport`, `metro`, `seq` follow | 5 |
 | Kernel `/sequence` | Clip tracks and their edits | API | — | 7 |
-| Kernel `/message` | Buffer functions offered to a script; the drawing protocol | `ScriptSandbox` host functions | `js`, `canvas` | 6, 9 |
-| Score | The notes of a score as a stream | Headless class | `notes` | 4 |
-| Score | `lanes` and a played-note input on `<score-view type="waterfall">` | Component | `view` | 4 |
-| Score | `chord`, `key`, `degree` outputs; a score clip sink | Manifest ports; Headless | — | 6, 7 |
-| Audio | A latency check: clicks, taps, an offset | Component | `latency` | 4 |
-| Audio | Analyzer outputs; the offline analysis job; an audio clip sink | Manifest ports; Headless classes | `analyze` | 6, 7 |
-| UI Kit | Timeline presenter; `plot` control | Presenters | `plot` | 6, 7 |
-| Bridge `/component` | Port names in `componentPorts`; `message` ports in manifests | API | — | 1, 6 |
-| Bridge `/app` | `parseAppPage`, `mountApp`, the page sources, the document store | API | — | 2, 3, 8 |
-| Bridge | Tempo from a score or a beat analysis; onsets to a note track; the arrangement component | API; Component | `arrange` | 5, 6, 7 |
+| Kernel `/message` | Buffer functions offered to a script; `Drawing` and its protocol; `Plot` | `ScriptSandbox` host functions; Headless classes | `js`, `canvas`, `plot` | 6, 9 |
+| Score `/play/headless` | A player's notes as a stream, on its `scored` port. **Target:** one without a player | Module port | `player` | 4 |
+| Score `/view/element` | `lanes` and `markPlayed` on `<score-view type="waterfall">`. **Target:** a played-note input | Component | `view` | 4 |
+| Score | `chord` output; `playScoreRegion`, a score clip sink. **Target:** `key` and `degree` outputs | Manifest port; API | — | 6, 7 |
+| Audio | Analyzer outputs; `AnalysisJob`; `playBufferRegion`, an audio clip sink | Manifest ports; Headless class; API | `analyze` | 6, 7 |
+| UI Kit `/timeline`, `/controls` | Timeline presenter; plot | Presenters | `plot` | 6, 7 |
+| Bridge `/component` | Port names in `componentPorts`; `message` ports in manifests; `createComponentBench` | API | — | 1, 2, 6 |
+| Bridge `/app` | `parseAppPage`, `mountApp`, `appPageSource`, the document stores; `tempoFromBeats`, `scoreTempoMap` and `onsetsSequence` | API | — | 2, 3, 5, 6, 8 |
+| Bridge | `Arrangement` and `<arrangement-view>` | Headless class; Component | `arrange` | 7 |
 
 ## Compatibility
 
 Every change is additive. A `message` connection between two components is
-valid in a `0.4.0` project today. A project that names a boundary channel,
+valid in a `0.4.0` project. A project that names a boundary channel,
 holds a tempo anchor or changes, or a clip track, is refused by a Kernel
-older than the one that adds it, as `bindings` are. The page gains a
+older than the one that adds it, as `bindings` are. The page has a
 `version`: 1 is DEC-092's page as the private editor wrote it, which
 `mountApp` reads unchanged; 2 adds P5. An app's existing choices keep their
 data: `follows`, `hears` and `notes from` are the same `connections`.
@@ -391,11 +406,11 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A6 | A scene change keeps the Session's position and every sounding note; the address follows the scene | 3 |
 | APPS-A7 | A gesture's time on the audio clock is within one render quantum of a stand-in truth, with and without an offset | 4 |
 | APPS-A8 | `judgeTiming` grades early, late, doubled and missing gestures; `TimingJudge` matches by pitch and by lane, resets on a seek, and gives the same presses the same grades from the earliest to the latest of the window, made in code, by a project or in a mounted component, with a MIDI key, a computer key or a key on the screen; a pause or a change of rate or tempo before a note, or a moment after it began, judges it once, wherever in the music it is made | 4 |
-| APPS-A9 | A command sent `at 1n` takes effect on the next bar line of the Session, not when it was handled, and a seek, another tempo or a pause before the line moves it with the line; nothing that begins on a line which pauses the Session sounds before it plays on | 4 |
+| APPS-A9 | A command that waits for the bar takes effect on the next bar line of the Session, not when it was handled, and a seek, another tempo or a pause before the line moves it with the line; nothing that begins on a line which pauses the Session sounds before it plays on | 4 |
 | APPS-A10 | Timers, sequences and the metronome stay on the beats of a tempo with changes, across a seek and in every pass of a loop | 5 |
 | APPS-A11 | An analyzer's output is timed and bounded in rate; an offline analysis reports once and is cancelled with its module | 6 |
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
-| APPS-A13 | A saved document reopens to the same sound and values; a render matches a recording of the same pass within the declared limits | 8 |
+| APPS-A13 | A saved document reopens to the same sound and values; an exported file holds what the app played, each frame where it sounded | 8 |
 | APPS-A14 | Its own height, the stops it adds to a page that snaps and the names of its keyframes and font faces apart, nothing in a page's style sheet or node styles changes a computed style outside its app, covers, moves or scrolls what stands round it, draws among it, breaks its printed pages, stops the transitions of its site or styles the app's root, in Chromium, Firefox and WebKit, whatever the site's policy takes and wherever the app is mounted or moved | 2 |
 | APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes; what is asked for before a load is of the app that stood; a host's own buffers are as they were after every document and after the app; a host may end or replace the app from its `onError` | 8 |
 
@@ -406,7 +421,7 @@ a screen reader and a throttled page are the runner's manual checks.
 
 Collaboration and accounts in exported apps; several users on one Session
 over a network; text values and forms; one undo history for a whole app;
-arbitrary HTML or script in an app, and styles beyond a page's own (DEC-155);
-native plugin formats; video; staff notation editing; graph-wide delay
-compensation, which stays open in STATUS SEQ-01 and is named here only as what
-a later workstation phase needs.
+HTML or script of an author's in the page, and CSS that reaches or fetches
+anything outside it; native plugin formats; video; staff
+notation editing; graph-wide delay compensation, which stays open in STATUS
+SEQ-01 and is named here only as what a later workstation phase needs.

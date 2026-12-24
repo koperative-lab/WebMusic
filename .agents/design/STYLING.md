@@ -1,8 +1,8 @@
 # Styling: a contract for every part, rules and skins over it
 
-Status: accepted direction, in delivery
+Status: implemented; the owner's acceptance is open
 ([DEC-101](../DECISIONS.md#dec-101--every-display-part-is-declared-a-style-is-tokens-rules-and-skins-and-visual-design-is-the-default-theme)).
-All ten rounds below are done; what is left is the owner's: the gates of a release, on the commit that joins this work with the parameter framework's.
+All ten rounds below are done and belong to [`0.5.0`](../release/0.5.0.md).
 Layers and public entries: the UI Kit's root entry, beside `THEME_TOKENS`,
 and each presenter entry; the Score and Audio `/element` entries; Kernel
 `/module` (the project schema); and Bridge `/component`.
@@ -692,15 +692,14 @@ private runner's, where what is seen is checked by the owner.
 ## Later
 
 A presenter mounted with `stylesheet: false` that paints its boxes inline
-instead — the harmony and pitch read-outs, the workbench and the transport
-do, from the records their stylesheets are made of — is styled by tokens in
-that mode: an inline declaration is not one a rule can change. The read-outs
-of the `/analysis` entry (`renderKeyView` and its kind) always paint that
-way and have no contract; no Element mounts them.
+instead — the harmony and pitch read-outs do, from the records their
+stylesheets are made of — is styled by tokens in that mode: an inline
+declaration is not one a rule can change.
 
-Not in this delivery, and recorded in STATUS: a painter port for canvas
+Not built: a painter port for canvas
 surfaces, so a meter or a scope can be drawn by an author's own code, which
 needs a place to run that code apart from the page; CSS text accepted by the
-packages, beyond the rules an editor writes as text; a theme as a file of
+packages beyond an app page's own sheet (DEC-155), rather than the rules an
+editor writes as text; a theme as a file of
 its own, shared between projects; and the packages' attribute catalog, which
 editors still read from the documentation site.

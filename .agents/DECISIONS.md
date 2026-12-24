@@ -5881,9 +5881,13 @@ seen.
 
 Add an identifier, date, status, problem, chosen contract, considered alternatives, consequences, owning document, and verification implications. A proposed choice does not change a public API. If a choice supersedes this register, retain its old identifier and point to the replacement; do not rewrite historical evidence as though the new choice always existed.
 
+Open the entry with `**Date / status:**` and the day as YYYY-MM-DD. What
+happens to it later is a dated paragraph before its owner line — a refinement,
+or `**Delivered (YYYY-MM-DD):**` when it is built — and the older wording stays.
+
 File each new identifier under one topic in `DECISION_TOPICS` in
 [scripts/docs-catalog.mjs](../scripts/docs-catalog.mjs), then run
-`npm run docs:sync`; `npm run check:dev-docs` fails while a decision is unfiled.
+`npm run docs:sync`; both fail while a decision is unfiled or gives no date.
 Keep verification totals and browser observations in a dated
 [audit](audits/README.md) and link it from the entry, so the register states
 the choice and its reason.
@@ -8361,6 +8365,13 @@ app the most laborious.
 then the workstation, in ten phases of the dated plan. Members named are
 targets.
 
+**Delivered (2026-12-08):** the App and Component layers are built and merged
+into `dev`, so "nothing is implemented" above and "none yet" below, here and in
+DEC-142 to DEC-148, speak of the day of the decision. Kernel's and Bridge's
+tests cover APPS-A1 to APPS-A3. The owner's acceptance is open, and
+[STATUS](STATUS.md#apps-01-accepted-and-not-built) lists what these decisions
+accept and is not built.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in
 [STATUS](STATUS.md), APPS-01; the application in the private repository
 (DEC-072).
@@ -8418,6 +8429,9 @@ entry an app's schema; free placement by coordinates, which does not reflow.
 **Consequences:** Bridge gains an entry and a schema it must keep readable.
 What a node may carry stays a short list that loads and runs nothing.
 
+**Delivered (2026-12-08):** with DEC-141, as Bridge `/app`, whose tests cover
+APPS-A4 to APPS-A6. DEC-155, DEC-183 and DEC-184 add to the page.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
 **Verification:** none yet; scenarios APPS-A4 to APPS-A6.
@@ -8468,6 +8482,9 @@ player for what a score already is.
 **Consequences:** the tempo change touches every consumer of musical time
 and has a phase of its own, with one tempo as the unchanged default.
 Browsers report output latency unevenly, so acceptance is on a device.
+
+**Delivered (2026-12-08):** with DEC-141. Kernel's tests cover APPS-A7 to
+APPS-A10, and Bridge's a tempo that follows a score.
 
 **Owner:** [App layer](design/APP-LAYER.md#p7-time-for-interaction) and, for
 the clock, the [shared-clock design](design/SHARED-CLOCK-INJECTION.md);
@@ -8523,6 +8540,9 @@ Analyze API and changes none. A live `pitch` is sent only within the piano's
 range: on a pedalled chord the pitch detector locks onto a low common period
 with full clarity, and only one reading in ten was a note sounding.
 
+**Delivered (2026-12-08):** with DEC-141. Audio's and Bridge's tests cover
+APPS-A11.
+
 **Owner:** [App layer](design/APP-LAYER.md#p8-measurements-leave-their-analyzers);
 delivery in STATUS APPS-01.
 
@@ -8562,6 +8582,9 @@ Kit's rule against domain types forbids.
 
 **Consequences:** it waits for the tempo of DEC-143. Graph-wide delay
 compensation stays open in STATUS SEQ-01.
+
+**Delivered (2026-12-08):** with DEC-141, as Bridge's `Arrangement` and
+`<arrangement-view>`. Kernel's and Bridge's tests cover APPS-A12.
 
 **Owner:** [App layer](design/APP-LAYER.md#p9-an-arrangement-is-a-component);
 delivery in STATUS APPS-01.
@@ -8610,6 +8633,9 @@ clock of DEC-143 reckons it, the device's measured offset included and at most
 half a second. A picture that follows the music then moves with what is heard,
 not ahead of it.
 
+**Delivered (2026-12-08):** with DEC-141. Bridge's tests cover APPS-A13 as phase
+8 refined it, and Kernel's the drawing.
+
 **Owner:** [App layer](design/APP-LAYER.md); delivery in STATUS APPS-01.
 
 **Verification:** none yet; scenario APPS-A13.
@@ -8657,6 +8683,10 @@ every host would carry.
 refuse only when a name is given. The bench needs nothing new from the
 packages: it is built on the boundary a Web Audio Module already uses.
 
+**Delivered (2026-12-08):** with DEC-141. Kernel's and Bridge's tests cover
+COMP-A1 to COMP-A3 and COMP-A6, and those of the private repository the bench
+in the editor.
+
 **Owner:** [Component layer](design/COMPONENT-LAYER.md); delivery in STATUS
 APPS-01; the application in the private repository (DEC-072).
 
@@ -8698,6 +8728,9 @@ contract.
 
 **Consequences:** a new command is not done until its operation is. The
 gateway's record covers a caller from outside as it covers the assistant.
+
+**Delivered (2026-12-08):** with DEC-141, in the editors of the private
+repository, whose tests cover COMP-A4.
 
 **Owner:** [Component layer](design/COMPONENT-LAYER.md#operations); delivery
 in STATUS APPS-01; the applications in the private repository (DEC-072).
@@ -11240,6 +11273,8 @@ Bridge's `component-wam` suites.
 
 ## DEC-193 — Continuous pitch, sample voices and numerical drawings share explicit units
 
+**Date / status:** 2026-12-16, implemented for review.
+
 **Decision.** A Score pitch program evaluates a frequency in hertz from
 ratios, seconds and per-voice bends in cents. Stateful voice and MPE
 readings belong to Score Headless. An Audio voice consumes hertz, owns
@@ -11270,6 +11305,8 @@ isolation, voice continuity, pitch verification, Worker geometry and
 component gestures. Physical and audible acceptance uses P17.
 
 ## DEC-194 — Native tempo detection derives its search from the recording
+
+**Date / status:** 2026-12-22, implemented for review.
 
 **Decision.** The native offline detector, PCM tracker and microphone
 follower infer candidate periods from observed attack spacings. An omitted

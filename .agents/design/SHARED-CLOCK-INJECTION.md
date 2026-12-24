@@ -1,6 +1,6 @@
 # Shared Session clock and scheduling boundaries
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** a standalone player becomes a Session of one, an outermost Rack or Mixer owns a Session, and each participant reports its real timing mode (`shared-anchor`, `callback`, `media-follower`, `external`). Bridge's master/follower sync is replaced by Session composition. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** a standalone player is a Session of one, an outermost Rack or Mixer owns a Session, and each participant reports its real timing mode (`shared-anchor`, `callback`, `media-follower`, `external`). Bridge's master/follower sync is replaced by Session composition. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 **One music Session has one authoritative timeline.** Score and Audio schedulers
 borrow its reference-time anchor; independent Sessions may share an audio context
@@ -15,7 +15,7 @@ public members.
 |---|---|---|
 | `TransportClock` | Pure affine reference-time/position math, pause and future origin. | It has no listeners and cannot retract submitted sound. |
 | `TransportClockReader` | Read-only clock view. | A reader alone carries no invalidation protocol. |
-| `TransportGroup` | Structural master/follower command sequencing and approximate reconciliation. | Existing callers retain their coordination contract. |
+| `TransportGroup` | Command sequencing and approximate reconciliation of participants without a shared anchor. | A Session's internal; it has no public entry. |
 | `SessionTransport` | Source-free Session-seconds writer, preparation and participant lifetime. | A Session owns no source or borrowed player/context. |
 | `SessionSchedulingBinding` | Authority identity, epoch, mapped anchor, invalidation and loop segments. | Borrowed schedulers cannot mutate its origin or dispose the authority. |
 | Domain scheduler | Schedule and cancel its own notes/sources against an anchor. | Capabilities remain backend-specific. |
@@ -51,8 +51,7 @@ local positions according to its own source contract.
 
 Score quarters require `TimeMap`; Audio beats require `BeatGrid`; sample indices
 require a sample rate. An affine mapping does not infer beat alignment between
-performances or implement nonlinear rubato warping. Existing Bridge master/follower
-factories retain their declared Score-master or Audio-master axes.
+performances or implement nonlinear rubato warping.
 
 ## One writer, explicit invalidation
 

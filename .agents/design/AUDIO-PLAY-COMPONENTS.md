@@ -1,6 +1,6 @@
 # Audio Play component responsibilities
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition becomes the only model. The playlist becomes a queue source, the recorder a microphone source plus capture sink in the scope's audio environment, and an outermost mixer owns a Session; linked `player=` selectors are retired. Sections below describe the current implementation until roadmap round 6 lands. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition is the only model. The playlist is a queue source, the recorder a microphone source plus capture sink in the scope's audio environment, and an outermost mixer owns a Session; `player=` is retired for `input=`. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 Status: accepted for the dev implementation; verification and remaining device
 acceptance belong to [STATUS](../STATUS.md).
@@ -28,15 +28,14 @@ model. STATUS records verification.
 | MicrophoneInput / `audio-microphone` | Offer the microphone as a live source (DEC-108) | Its module's `output` port carries the microphone while it is open and follows no default route; tools tap it through `input` or `.inputModule` |
 | — / `audio-panel` | Edit the parameters of a player and its inserts (DEC-108) | Borrows the target's `ParamSurface` and each `InsertChain` instance's; owns only its subscriptions and the UI Kit parameter rack |
 
-`audio-meter` belongs to [Audio View](AUDIO-VIEW-COMPONENTS.md). Monitoring
-borrows a signal and owns no transport. Play does not import View to preserve an
-old meter entry; migrate its imports to `@webmusic/audio/view/headless` or
-`@webmusic/audio/view/element`.
+`audio-meter` belongs to [Audio Analyze](AUDIO-ANALYZE-COMPONENTS.md).
+Monitoring borrows a signal and owns no transport, and Play imports neither
+Analyze nor View.
 
 ## Composition and public surface
 
-The canonical composition is one `audio-player` plus companions with
-`player="#session"`, or an explicit `.player` reference. The player selects one
+The canonical composition is one `audio-player` plus companions inside it or
+with `input="#session"`, or an explicit `.player` reference. The player selects one
 active backend at a time: an owned clip engine or a borrowed queue/mixer.
 This follows Score's transport-over-Rack composition without copying Score time
 units. Queue and mixer remain distinct nonvisual backends; neither introduces a
@@ -198,7 +197,7 @@ completed blocks; no final partial-block flush or sample-accurate endpoint is
 promised. A future Worklet capture design must specify its flush and cancellation
 protocol before changing that contract.
 
-The View meter tuning uses `configure()` and keeps the same-context public input/output
+The meter's tuning uses `configure()` and keeps the same-context public input/output
 ports stable. Validate a configuration before mutation; setter failures restore
 prior settings. Borrowed analysers are not configured or disconnected. Display
 scale and decay are controller-owned. The shared live meter's `peakHold` remains
@@ -250,7 +249,7 @@ metronome stays Score's and the playlist Audio's (DEC-161).
 
 Regress central source replacement; clip/queue/mix command delegation; linked
 companions without duplicate transport controls; late/replaced targets; recorder
-audition through the shared player; View-only meter exports; callback cancellation/reentrancy; accepted loop positions and future
+audition through the shared player; Analyze-only meter exports; callback cancellation/reentrancy; accepted loop positions and future
 origins; disposed engines; borrowed source replacement and empty state; multiple
 mixer observers; solo deletion; exceptional cleanup; invalid selection; queue
 policy changes; short-member rejoin; suspended recording/resume cancellation;

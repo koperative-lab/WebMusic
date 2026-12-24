@@ -1,9 +1,9 @@
 # Parameters: one surface for every module, control, binding and plugin
 
-Status: accepted direction, in delivery
+Status: implemented; the owner's acceptance is open
 ([DEC-100](../DECISIONS.md#dec-100--a-parameter-is-a-first-class-endpoint-every-module-publishes-one-surface-and-controls-bindings-and-code-reach-it-the-same-way)).
-The twelve rounds below are done; the release itself waits for its gates
-([0.5.0 preparation](../release/0.5.0.md)).
+The twelve rounds below are done and belong to
+[`0.5.0`](../release/0.5.0.md).
 [DEC-104](../DECISIONS.md#dec-104--a-control-shows-what-moves-its-parameter-an-envelope-is-one-curve-that-is-dragged-and-an-lfo-may-run-free-of-the-session)
 adds what a control shows of a parameter's modulation, and the envelope.
 Layers and public entries: Kernel `/module` (`ParamHandle`, `ParamSurface`,

@@ -32,11 +32,10 @@ separate closed-source `WebMusic-studio` repository.
 | [@webmusic/kernel](packages/kernel/README.md) | Domain-neutral timing, lifecycle, events, worker, and interoperability contracts |
 
 Score and Audio retain independent models. Participants performing together
-follow a session time authority, with explicit mappings between musical
-positions and audio time. The current implementation coordinates separate
-transport clocks through kernel contracts and Bridge; shared-instance clock
-injection remains further work. See [architecture](.agents/ARCHITECTURE.md) and
-[current status](.agents/STATUS.md).
+follow one Kernel Session, with explicit mappings between musical positions
+and audio time. Score's and Audio's own engines schedule their sound against
+the Session's clock; a media stream follows it approximately. See
+[architecture](.agents/ARCHITECTURE.md) and [current status](.agents/STATUS.md).
 
 An online DAW and expressive musical installations are product goals, rather
 than claims that project editing, undo, persistence, or collaboration already

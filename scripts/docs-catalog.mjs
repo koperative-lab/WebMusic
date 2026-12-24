@@ -295,7 +295,7 @@ function parseDecisions(source) {
       number: Number(heading[2]),
       title: heading[3].trim(),
       anchor: headingSlug(heading[1]),
-      date: /^\*\*Date \/ status:\*\*\s*(\d{4}-\d{2}-\d{2})/m.exec(section)?.[1] ?? '',
+      date: /^\*\*(?:Date \/ status|Date|Recorded):\*\*\s*(\d{4}-\d{2}-\d{2})/m.exec(section)?.[1] ?? '',
       owner: owner.replace(ownerHeading, '').replace(/\]\(#/g, '](DECISIONS.md#').replace(/\|/g, '\\|'),
       references: decisionReferences(lines.slice(1).join('\n')),
     });
@@ -303,10 +303,15 @@ function parseDecisions(source) {
   return decisions;
 }
 
+/** DEC-001 to DEC-010 were confirmed together; the register's opening gives their day. */
+const FIRST_DATED_DECISION = 11;
+
 function decisionIndex(source = read('.agents/DECISIONS.md'), topics = DECISION_TOPICS) {
   const decisions = parseDecisions(source);
   const filed = topics.flatMap(([, numbers]) => numbers);
   const problems = [
+    ...decisions.filter(({number, date}) => number >= FIRST_DATED_DECISION && !date)
+      .map(({number}) => `${decisionId(number)} has no date: begin it with **Date / status:** and the day, as YYYY-MM-DD`),
     ...decisions.filter(({number}) => filed.filter((value) => value === number).length !== 1)
       .map(({number}) => `${decisionId(number)} must be filed under exactly one topic in DECISION_TOPICS (scripts/docs-catalog.mjs)`),
     ...filed.filter((number) => !decisions.some((decision) => decision.number === number))
@@ -338,13 +343,18 @@ function runDecisionIndexProbes() {
     '## DEC-003 — Third rule, with punctuation', '', 'Supersedes DEC-001/002 and DEC-001–002.', '',
     '## Recording the next decision', '', 'DEC-001 is not cited by this section.',
   ].join('\n');
+  const later = (line) => ['## DEC-011 — Eleventh rule', '', line, '', '**Owner:** Product.'].join('\n');
   const index = decisionIndex(sample, [['Topic', [1, 2, 3]]]);
   assert(index.includes('| [DEC-001](DECISIONS.md#dec-001--first-rule) First rule | — | [Product](PRODUCT.md). | [DEC-002](DECISIONS.md#dec-002--second-rule), [DEC-003](DECISIONS.md#dec-003--third-rule-with-punctuation) |'), 'owner, anchor and later citations are derived');
   assert(index.includes('| 2026-01-02 | [Later](DECISIONS.md#dec-003--third-rule, with punctuation), and Architecture. | [DEC-003]'), 'date, multi-line owner and in-register anchors are derived');
   assert.throws(() => decisionIndex(sample, [['Topic', [1, 2]]]), /DEC-003 must be filed/, 'an unfiled decision fails');
   assert.throws(() => decisionIndex(sample, [['Topic', [1, 2, 3, 4]]]), /DEC-004, which/, 'an undefined decision fails');
   assert.throws(() => decisionIndex(sample, [['A', [1, 2, 3]], ['B', [3]]]), /DEC-003 must be filed/, 'a decision filed twice fails');
-  return 5;
+  for (const line of ['**Recorded:** 2026-01-03', '**Date:** 2026-01-03. **Status:** Accepted.']) {
+    assert(decisionIndex(later(line), [['Topic', [11]]]).includes('Eleventh rule | 2026-01-03 | Product. |'), 'every form of the date line is read');
+  }
+  assert.throws(() => decisionIndex(later('**Decision.** No day is given.'), [['Topic', [11]]]), /DEC-011 has no date/, 'an undated decision fails');
+  return 8;
 }
 
 function withoutFences(source) {

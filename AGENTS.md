@@ -128,16 +128,16 @@ another tool's names for the layers.
   [Product](.agents/PRODUCT.md#objects-components-and-apps)). Dated records,
   earlier decisions and public API names (`/element`, `define…Element`)
   are not renamed.
-- Component export from Studio is open work (STATUS LAYER-01); do not describe
-  it as delivered.
+- Studio exports a component as a module or a standalone page; STATUS LAYER-01
+  lists what is open.
 - An app chooses and a component computes (DEC-141 to DEC-148, accepted on
   2026-12-05). An app holds no object, cord or script: it picks among the
   streams, values and events its components publish by name, the Session and
   its own values, and logic is a component. Read the
   [App layer](.agents/design/APP-LAYER.md) and the
   [Component layer](.agents/design/COMPONENT-LAYER.md) before work on either
-  editor or on what they need from the packages. None of it is implemented
-  (STATUS APPS-01); do not describe it as delivered.
+  editor or on what they need from the packages. It is implemented except for
+  what STATUS APPS-01 lists; the owner's acceptance is open.
 
 ## Start every task
 

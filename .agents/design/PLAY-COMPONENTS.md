@@ -1,6 +1,6 @@
 # Score Play component responsibilities
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition becomes the only model. The Score roles map to module roles; legacy Rack seek axes, descendant-Rack selection, `.rack`/`.controller`, `Rack`, `LoopPlayer`, `AbPlayer`, `TonePlayer` and `PlayerController` are retired. Sections below describe the current implementation until roadmap rounds 4–5 land. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** modular composition is the only model, and the Score roles map to module roles. `LoopPlayer`, `AbPlayer` and `TonePlayer` are retired; `.rack`, `.controller`, `Rack` and `PlayerController` stay, on the module path. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 Status: existing Play surfaces implemented, including responsive presenter changes; browser and real-device acceptance pending. Document-bound playback below is implemented under DEC-053; STATUS EDIT-01 tracks its remaining verification.
 Layer and public entry: Score Play Headless, Elements and UI bindings.
@@ -140,10 +140,10 @@ Backends with timestamp and cancellation support can schedule ahead; JIT
 backends remain subject to thread wakeup latency.
 
 The Rack transport observes its members; it does not create another music clock.
-Sharing an AudioContext alone does not establish a common transport epoch.
-[Shared-clock injection](SHARED-CLOCK-INJECTION.md) remains separate
-work. Exact audible synchronization requires device evidence, beyond mocked
-clock and DOM contract tests.
+Sharing an AudioContext alone does not establish a common transport epoch; the
+Session's [scheduling anchor](SHARED-CLOCK-INJECTION.md) does. Exact audible
+synchronization requires device evidence, beyond mocked clock and DOM contract
+tests.
 
 ## Interaction and visuals
 

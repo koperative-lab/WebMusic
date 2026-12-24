@@ -4,12 +4,11 @@
 
 ## Release scope
 
-DEC-021 describes the original three-package release of Kernel, UI Kit and
-Score. DEC-046 accepts integration of the current five-package source tree into
-`main`, including Audio and Bridge. This changes the repository's development
-surface; registry publication of changed or additional packages is a separate
-manual release. [STATUS](STATUS.md) records this checkout's verification and
-remaining delivery gaps.
+DEC-021 describes the first release, of Kernel, UI Kit and Score. DEC-046
+brought Audio and Bridge into `main`, and the five packages are released
+together under one version. Publishing is a separate manual step.
+[STATUS](STATUS.md) names the published release, this checkout's verification
+and the remaining delivery gaps.
 
 ## Product promise
 
@@ -63,7 +62,8 @@ Audio sequence editing, local processing and WAV export are documented in
 the [Audio View API](../doc/src/content/docs/audio/api/view.mdx),
 [Audio Play export](../doc/src/content/docs/audio/api/play.mdx) and
 [Audio View](../doc/src/content/docs/audio/element/view/audio-view.mdx).
-Staff and notation editing are not part of the current contract (DEC-058).
+Written notation is edited on `<score-sheet>` (DEC-060); `<score-view>` is
+read-only (DEC-058).
 
 ## Objects, components and apps
 
@@ -121,14 +121,14 @@ same listing of official and the user's own components as Studio's
 libraries, and places a user's own as a linked nested component (DEC-093);
 community components have no place that holds them yet.
 
-The accepted direction for apps (DEC-141 to DEC-148, 2026-12-05) is that an app
-chooses and a component computes. An app picks among what its components
-publish by name — streams, values and events — and among the Session's and
-its own values; its page shows values, takes gestures and changes scene; and
-a component is proven through that face before an app holds it.
-[App layer](design/APP-LAYER.md) and
-[Component layer](design/COMPONENT-LAYER.md) own the contract. None of it is
-delivered ([STATUS](STATUS.md), APPS-01).
+An app chooses and a component computes (DEC-141 to DEC-148). An app picks
+among what its components publish by name — streams, values and events — and
+among the Session's and its own values; its page shows values, takes gestures
+and changes scene; and a component is proven through that face before an app
+holds it. [App layer](design/APP-LAYER.md) and
+[Component layer](design/COMPONENT-LAYER.md) own the contract, and
+[STATUS](STATUS.md#apps-01-accepted-and-not-built) APPS-01 lists what of it
+is not built yet.
 
 Each layer keeps its contract when it moves up: an object behaves the same in
 every component, and a component behaves the same whether it is pasted into a
@@ -165,7 +165,7 @@ Score represents symbolic music; Audio represents digital audio. Each retains it
 
 Bridge owns work involving both domains: synchronization, timeline mapping, offline rendering, and assembly of transcription results. Score-to-audio rendering requires choices such as timbre and sample rate. Audio-to-score conversion involves estimation and quantization and can infer or lose information. Conversion contracts must state their assumptions and precision; lossless bidirectional round trips are not promised.
 
-An application can run multiple independent sessions. Common timing applies to participants that must act together, rather than requiring every preview or artwork in a process to share a global singleton. The current coordination mechanism and the further injection design are described in [Architecture](ARCHITECTURE.md) and [Shared-clock injection](design/SHARED-CLOCK-INJECTION.md).
+An application can run multiple independent sessions. Common timing applies to participants that must act together, rather than requiring every preview or artwork in a process to share a global singleton. How a Session's participants share its time is described in [Architecture](ARCHITECTURE.md) and [Shared-clock injection](design/SHARED-CLOCK-INJECTION.md).
 
 An editing document does not own a playback clock. Its committed revision and
 the player's applied revision are separate observable states. The first editing

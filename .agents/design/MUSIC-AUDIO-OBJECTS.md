@@ -9,14 +9,15 @@
 > vocabulary it was written in; read an object's name there as Studio's word
 > for the module, and the Kernel, Score and Audio references for members.
 
-Status: accepted direction, in delivery
+Status: implemented, published in `0.4.0`
 ([DEC-077](../DECISIONS.md#dec-077--musical-time-devices-voices-buffers-and-channels-in-components)).
 Layers and public entries: Kernel `/transport` (tempo and position values),
-`/module` (`MUSICAL_TIME`, `VoiceAllocator`, OSC, multichannel), `/objects`
-(`transport`, `makenote`, `poly`, `voice`, `mc.pack`, `mc.unpack`, `gamepad`,
-`hid`, `oscin`, `oscout`) and `/processor-worklet` (spectral frame); Score
-`/play/headless` (MIDI device objects, clock, sysex, MPE); Audio
-`/play/headless` (shared buffers and sampler objects) and `/view/headless`
+`/module` (`MUSICAL_TIME`, `VoiceAllocator`, OSC, `NoteMaker`,
+`PolyComponent`, `VoiceNotes`, `ChannelPack`, `ChannelUnpack`), `/message`
+(`TransportReadout`, `GamepadSource`, `HidSource`, `OscSource`, `OscSink`) and
+`/processor-worklet` (spectral frame); Score `/play/headless` (MIDI devices,
+clock, sysex, MPE); Audio `/play/headless` (shared buffers, `BufferModule`,
+`BufferPlayer`, `BufferRecorder`, `MicrophoneInput`) and `/view/headless`
 (`AudioClipEditor`), with `renderAudioDocument` on Audio `/play` (DEC-172).
 Source: [musical-time.ts](../../packages/kernel/src/module/musical-time.ts),
 [voices.ts](../../packages/kernel/src/module/voices.ts),

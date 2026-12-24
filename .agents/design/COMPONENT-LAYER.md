@@ -1,15 +1,18 @@
 # The Component layer: a component's face, its trial and its operations
 
-Status: accepted direction, nothing implemented
-([DEC-147](../DECISIONS.md) and DEC-148, 2026-12-05).
-[STATUS](../STATUS.md) APPS-01 owns delivery, and the
-[dated plan](../plans/2026-12-05-component-layer-music-software.md) the
-order of work, the Component editor's interface, the operations to add and
-the findings of the review it was written from. It is the companion of the
+Status: implemented; the owner's acceptance is open
+([DEC-147](../DECISIONS.md) and DEC-148, 2026-12-05). What stands after the
+word **Target**, to the end of its sentence, is accepted and not built;
+[STATUS](../STATUS.md#apps-01-accepted-and-not-built) APPS-01 lists it and
+what is still to accept. The
+[dated plan](../plans/2026-12-05-component-layer-music-software.md) holds the
+order of work, the Component editor's interface and the findings of the
+review it was written from. It is the companion of the
 [App layer](APP-LAYER.md), which owns the layer contract and what the
 packages add. The editors are applications of the private repository
-(DEC-072); this document owns the product contract. Members named here are
-targets, not current API.
+(DEC-072); this document owns the product contract, and
+[`@webmusic/bridge/component`](../../doc/src/content/docs/bridge/api/component.mdx)
+the reference of the members.
 
 ## User task and boundary
 
@@ -39,9 +42,6 @@ ask a person to build here, beside the official components they place:
 | Face | What it publishes: streams, values and events, by name, and the assets it declares | Edge modules and published parameters at its own level | Published | The list an app picks from |
 | Trial | How it is tried: a Session, and what feeds and reads its face | The file's, not the component's | Debug and the run | Nothing: an app brings its own Session and its own choices |
 
-Today the first two have a page each, the face has none, and the trial is a
-tempo in the bottom bar that reads as the component's own.
-
 ### K2. The face is declared, named and stable
 
 [App layer](APP-LAYER.md#p2-a-component-publishes-by-name) P2 says an app
@@ -51,43 +51,44 @@ picks from what a component publishes by name. This is what that needs here.
 |---|---|---|---|
 | A stream or an event in | An `inlet`, `inlet~`, `inlet.note` or `inlet.source` module at the component's own level | A name, a one-line description and, for messages, the words it takes | A port keeps its ID (`in<n>`) when it is renamed or moved in the list: a choice made in an app names the ID, and reads the name |
 | A stream or an event out | An `outlet`, `outlet~`, `outlet.note` or `outlet.source` module | A name, a description and, for messages, what it sends | The same |
-| A value | A `PublishedParameter` (DEC-100) | Its name, label, unit, range, type and choices, as today, and a description | Unchanged |
+| A value | A `PublishedParameter` (DEC-100) | Its name, label, unit, range, type and choices. **Target:** and a description | Unchanged |
 | An asset | The project's assets | Its role | Unchanged |
 
 - **Names are unique on each side** and are words a sentence can use:
   `expected`, `result`, `score`. A port with no name keeps its number.
 - **A message port may say its words.** An inlet lists the messages it takes
   (`reset`, `start`, `seek <position>`); an outlet lists what it sends
-  (`hit <lane> <ms> <grade>`, `miss <lane>`). Kernel's own modules already
-  describe each message input in a sentence; a boundary channel has nothing.
-  With the words declared, an app's action is a pick from a list, not text
-  typed from memory, and an assistant reads the same list.
-- **One reading.** Bridge `projectManifest(project)` already returns a
-  graph-authored component's ports, published parameters and assets. It gains
-  the names, descriptions and words, and `componentPorts` returns them for a
-  placed component. Official manifests carry the same fields.
+  (`hit <lane> <ms> <grade>`, `miss <lane>`), as Kernel's own modules describe
+  each message input in a sentence. With the words declared, an app's action
+  is a pick from a list, not text typed from memory, and an assistant reads
+  the same list.
+- **One reading.** Bridge `projectManifest(project)` returns a graph-authored
+  component's ports with their names, descriptions and words, its published
+  parameters and its assets, and `componentPorts` the same ports for a placed
+  component. Official manifests carry the same fields.
 - **A component has a one-line summary**, as an official one has, kept with
-  its file and written into what it exports. The Library's listing, the App
-  editor's picker and both assistants show it.
+  its file. The Library's listing, the App editor's picker and both assistants
+  show it. **Target:** it is written into what the component exports.
 
 In the packages this is a wider shape for a boundary channel: a kind, or an
 object with the kind, a name, a description and its words. A project that
-gives only kinds reads as today.
+gives only kinds reads as it did.
 
 ### K3. A component is proven through its face
 
 A person must be able to feed every inlet, turn every value and read every
-outlet without adding anything to the component. The packages already have
-the way in: a project runtime is lent a `boundary`, which the inlets and
-outlets of the project's own level reach (Kernel `ComponentBoundary`, the
-`boundary` option of `mountComponent`), and the component's Web Audio Module
-is built on it. The editor lends one and calls it the bench.
+outlet without adding anything to the component. The packages have the way in:
+a project runtime is lent a `boundary`, which the inlets and outlets of the
+project's own level reach (Kernel `ComponentBoundary`, the `boundary` option
+of `mountComponent`), and the component's Web Audio Module is built on it. The
+editor lends one, made with Bridge's `createComponentBench`, and calls it the
+bench.
 
 | On the bench | For | Offers |
 |---|---|---|
 | A message inlet | Events in | A field for message text, and a button for each word the inlet declares |
-| A note inlet | Notes in | The computer keyboard and a MIDI device as a keyboard; or the notes of Arabesque No. 1 on the trial Session |
-| An audio inlet | Sound in | Arabesque No. 1's recording on the trial Session; or the microphone |
+| A note inlet | Notes in | One key at a time, or the notes of Arabesque No. 1 on the trial Session. **Target:** the computer keyboard and a MIDI device as a keyboard |
+| An audio inlet | Sound in | Arabesque No. 1's recording on the trial Session. **Target:** or the microphone |
 | A source inlet | A score or a recording to follow | Arabesque No. 1's score, or its recording |
 | A published value | A value | Its own control, with its unit and range |
 | A message outlet | Events out | The last message, its time and its position in bars, beats and ticks; a count |
@@ -96,8 +97,9 @@ is built on it. The editor lends one and calls it the bench.
 
 The bench is the trial's, so what it feeds is kept with the file as the
 editor's own data and is no part of the component an app receives. The App
-editor's Data tab shows the same panel for a placed component, read-only where
-the app's choices already feed an inlet.
+editor's Data tab lists what a placed component publishes, with its values.
+**Target:** it shows the bench's panel, read-only where the app's choices
+already feed an inlet.
 
 ### K4. The Session a component is tried on is not the component's
 

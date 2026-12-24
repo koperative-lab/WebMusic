@@ -9,11 +9,11 @@
 > vocabulary it was written in; read an object's name there as Studio's word
 > for the module, and the Kernel, Score and Audio references for members.
 
-Status: accepted direction, in delivery
+Status: implemented, published in `0.4.0`
 ([DEC-075](../DECISIONS.md#dec-075--messages-are-a-kernel-port-family-objects-and-controls-build-on-them)).
 Layers and public entries: Kernel `/module` (the `message` port family and
-message clocks), Kernel `/objects` (the object library as project plugins) and
-UI Kit `/controls` (single-value controls).
+message clocks), Kernel `/message` (the modules this document calls objects)
+and UI Kit `/controls` (single-value controls).
 Source: [packages/kernel/src/module/message.ts](../../packages/kernel/src/module/message.ts),
 [packages/kernel/src/message/](../../packages/kernel/src/message/) and
 [packages/ui/src/controls.ts](../../packages/ui/src/controls.ts).

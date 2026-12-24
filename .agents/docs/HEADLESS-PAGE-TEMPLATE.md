@@ -193,9 +193,8 @@ transfers release responsibility.
 ### Ports and composition
 
 Required for every module runtime under
-[DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model);
-pages gain it as their roadmap round lands. State the `ModuleHandle` the object
-exposes, its ports by family, how it receives a `ModuleContext`, and how it joins
+[DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model).
+State the `ModuleHandle` the instance exposes, its ports by family, how it receives a `ModuleContext`, and how it joins
 or owns a Session. A pure data object that is not a module says so in one line
 and names the module that consumes its result.
 

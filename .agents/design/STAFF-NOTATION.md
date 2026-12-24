@@ -31,9 +31,9 @@ timed clefs, supported expressions and measure boundaries. The existing `staff` 
 additional Element, renderer-selection option or embedded control is needed.
 `score-sheet` engraves the same notation as justified systems on pages (DEC-060).
 
-Opt-in staff note entry reuses this renderer under DEC-054. Its local cursor,
-voice/duration controls and document-owned semantic transactions are specified
-in [Editing contracts](EDIT-COMPONENTS.md#staff-notation-entry). Drawing support
+The staff type displays: note entry on it (DEC-054) was withdrawn by DEC-058,
+and notation is edited on `<score-sheet>`, under the
+[editing contracts](EDIT-COMPONENTS.md#score-sheet-editing). Drawing support
 for an imported structure does not imply editing support for that structure.
 Passive rendering and the dated evidence below retain their original scope.
 

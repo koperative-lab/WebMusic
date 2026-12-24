@@ -2,7 +2,7 @@
 
 > **2026-12-08, [DEC-169](../DECISIONS.md#dec-169--audio-view-draws-recordings-and-live-signals-along-time-under-audio-names):** Audio View draws along time only: `audio-view` (waveform, spectrogram, pitch), `audio-live` (waveform, spectrogram, pitch) and the `audio-clip` editor, renamed from `audio-live-view` and `audio-clip-view`. The `meter` type and `renderLoudnessMeter` are retired; a live reading is Analyze's `audio-meter`. All three take `port`.
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Audio views become companions of `source` and `transport` ports, and the live view reads an `audio` port by containment or `input`; `player=` and `source=` are retired. Roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Audio views are companions of `source` and `transport` ports, and the live view reads an `audio` port by containment or `input`; `player=` and `source=` are retired. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 Status: current dev review contract. [STATUS](../STATUS.md) owns remaining
 acceptance and binding gaps. Shared authority remains
@@ -108,15 +108,12 @@ A live reading of what sounds now is Analyze's (DEC-169): `audio-view` has no
 DOM-free `AudioMeterDisplay` reductions behind the eight meter displays and
 their canvas painters belong to Analyze (`@webmusic/audio/analyze/headless` and
 `@webmusic/audio/analyze/render`), with the `audio-meter` Element, a compact
-[Analyze monitor](AUDIO-ANALYZE-COMPONENTS.md). View keeps their names: four
-files under `view/` re-export them, and `scripts/package-policy.mjs` lists those
-files as reviewed aliases that may contain nothing else, so View gains no
-general dependency on Analyze. `view/element` and `view/auto` export and
-register the same class and tag, not a second View component. Play does not
-re-export View or Analyze. A scrolling waveform, spectrogram or pitch of a live
+[Analyze monitor](AUDIO-ANALYZE-COMPONENTS.md). View exports none of their
+names, registers no meter and depends on nothing of Analyze (DEC-172), and Play
+re-exports neither. A scrolling waveform, spectrogram or pitch of a live
 signal is `audio-live`'s; the meter no longer has those types.
 
-`<audio-meter player="#deck">` follows one central `<audio-player>` in the same
+`<audio-meter input="#deck">` follows one central `<audio-player>` in the same
 root; its `.player` property can borrow the nonvisual owner directly. Selector
 insertion, upgrade, replacement, source clearing and graph readiness update the
 borrowed analyser. An ambiguous or missing selector remains empty; invalid

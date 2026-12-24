@@ -9,11 +9,11 @@
 > vocabulary it was written in; read an object's name there as Studio's word
 > for the module, and the Kernel, Score and Audio references for members.
 
-Status: accepted direction, in delivery
+Status: implemented, published in `0.4.0`
 ([DEC-078](../DECISIONS.md#dec-078--observing-scripting-plugins-and-exporting-components)).
 Layers and public entries: Kernel `/module` (`observe`, `probeSignal`,
 `MessageDebugger`, clock `hold`/`resume`/`step`, `wamPlugin`), Kernel
-`/objects` (`ScriptSandbox`, `js`) and Bridge `/component`.
+`/message` (`ScriptSandbox`, `ScriptModule`) and Bridge `/component`.
 Source: [observe.ts](../../packages/kernel/src/module/observe.ts),
 [project-runtime.ts](../../packages/kernel/src/module/project-runtime.ts),
 [message.ts](../../packages/kernel/src/module/message.ts),
@@ -23,9 +23,6 @@ Source: [observe.ts](../../packages/kernel/src/module/observe.ts),
 Owning references: [Kernel API](../../doc/src/content/docs/kernel/api/index.mdx) and
 [Bridge API](../../doc/src/content/docs/bridge/api/index.mdx).
 Delivery owner: [STATUS](../STATUS.md), DEVX-01 and LAYER-01.
-The [component manifest](#component-manifest) is an accepted target
-([DEC-081](../DECISIONS.md#dec-081--a-layer-is-a-contract-a-component-in-a-graph-is-an-object))
-with no implementation yet.
 
 This is the fourth group of Max features: what a developer needs to see a
 component work, to write code inside one, to host plugins, and to take a
@@ -196,11 +193,12 @@ when used.
 
 ## Component manifest
 
-Status: in delivery under DEC-081 and DEC-084. The manifests, the official
-components placed through them, the players and desks that borrow a graph's
-Session and the split `buffer` are implemented in Bridge `/component` and
-used by Studio. Apps built from components in the Library
-are not ([STATUS](../STATUS.md), LAYER-01).
+Status: implemented in Bridge `/component` under
+[DEC-081](../DECISIONS.md#dec-081--a-layer-is-a-contract-a-component-in-a-graph-is-an-object)
+and DEC-084 and used by Studio: the manifests, the official components placed
+through them, the players and desks that borrow a graph's Session, and the
+split `buffer`. An app places the same components (DEC-092, DEC-093).
+[STATUS](../STATUS.md), LAYER-01, lists what is open.
 
 A component can be placed in a graph, where it is a box with ports. A
 component built in Studio is a `component` object whose ports follow its edge
@@ -358,8 +356,8 @@ of a component since `0.4.0` is read by `readComponentProject`
 ([Styling](STYLING.md#compatibility)), so saved projects and exported
 components keep every box. The kind-based functions of DEC-078 and DEC-080
 (`createViewElement`, `bindViewElement`, `fitViewElement`, `viewWidth`,
-`SurfaceKind`) are replaced by the manifest-based ones; the entry is not yet
-published.
+`SurfaceKind`) gave way to the manifest-based ones before `0.4.0` published
+the entry.
 
 ### Component settings
 

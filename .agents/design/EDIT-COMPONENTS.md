@@ -47,8 +47,8 @@ undoes/redoes, auditions and exports WAV.
 
 Score notes are edited on the dedicated `<score-grid>` piano-roll grid;
 the existing waveform renderer gains optional editing interaction for Audio.
-`<score-view>` is read-only and can follow an editor's content. Staff and
-notation editing are outside the current contract (DEC-058). Complete engraving,
+`<score-view>` is read-only and can follow an editor's content (DEC-058).
+Written notation is edited on `<score-sheet>` (DEC-060). Complete engraving,
 performance-only note editing, seamless live replacement, spectral repair,
 multi-track arrangement, cross-document history, persistence and collaboration
 are separate work. An editable surface does not imply those capabilities.
@@ -472,10 +472,13 @@ atomic, revision-guarded editor command; a shared interaction session lets a
 read-only `<score-view>` show the grid's draft. The collapsible note-values form
 offers every enabled edit without a pointer.
 
-UI work covers a neutral two-dimensional item grid, draggable range handles and
-envelope-lane presentation. Bindings supply hit IDs, numeric axes and legal
-operations; domain code owns pitch, snapping, timing and edit validity. Reuse
-existing timeline/envelope presenters before adding public names. Discrete note
+The notes with their resize edges, the rows, the bar lines and the velocity
+stems are Score's own drawing, as the staff is (DEC-156);
+[component-controls-policy.mjs](../../scripts/component-controls-policy.mjs)
+lists each such drawing with its reason. The keys, the ruler and every control
+are UI Kit presenters: bindings supply values, numeric axes and legal
+operations, and domain code owns pitch, snapping, timing and edit validity.
+Reuse an existing presenter before adding a public name. Discrete note
 velocity and continuous gain/automation have different value semantics even when
 they share drawing. Use public `--wm-*` tokens, parts and named handles; do not
 make a fixed toolbar or application workstation layout mandatory.

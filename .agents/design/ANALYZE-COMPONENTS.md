@@ -2,7 +2,7 @@
 
 > **2026-12-06, [DEC-168](../DECISIONS.md#dec-168--scores-and-audios-analyze-components-draw-in-one-display-frame):** the four tools draw in the UI Kit's display frame with Audio's Analyze components: `size`, `width` and `height`, the frame's six tokens and eight colour roles under each tag, a least height of 32px, and `webscore:error` for a failure.
 
-> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Score analysis Elements become analyser modules reading `source` (or live `note`) and `transport` ports by containment or `input`; `player=` is retired. Roadmap round 7 implements the binding. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns the target.
+> **2026-11-06, [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model):** Score analysis Elements are analyser modules reading `source` (or live `note`) and `transport` ports by containment or `input`; `player=` is retired. Published in `0.4.0`. The [modular composition contract](MODULAR-COMPOSITION.md#single-composition-model) owns it.
 
 Status: DEC-047 accepts four elementary tools; DEC-048 defines metrical chord
 grouping and the readable lane presentation. [STATUS](../STATUS.md) owns
