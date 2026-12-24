@@ -202,11 +202,12 @@ describe('a failure of an <audio-player>', () => {
 
   it.each<[string, string, Record<string, string>]>([
     ['does not start', 'refused', {}],
-    ['closes', 'AudioContext is closed', {}],
+    ['closes', 'context is closed', {}],
     ['is not there', 'AudioContext is unavailable', {}],
     ['is not there', 'AudioContext is unavailable', {src: 'song.wav'}],
   ])('is one for all in the Session when their context %s: %s %o', async (what, message, attributes) => {
-    const missing = what === 'is not there';
+    // An engine and the environment each have their own words for a closed context.
+    const missing = what === 'is not there', one = [expect.stringMatching(new RegExp(`${message}$`, 'i'))];
     if (missing) vi.stubGlobal('AudioContext', undefined);
     for (const tag of ['audio-mixer', 'audio-player']) {
       page = new ListeningContext();
@@ -220,20 +221,23 @@ describe('a failure of an <audio-player>', () => {
       }
       document.body.append(outer);
       await settle();
-      expect(messages).toEqual(attributes.src ? [message] : []);
+      expect(messages).toEqual(attributes.src ? one : []);
       if (what === 'does not start') {
         page.state = 'suspended';
         page.resume = vi.fn(async () => { throw new Error('refused'); });
       } else if (what === 'closes') {
         page.state = 'closed';
         for (const [, changed] of page.addEventListener.mock.calls) (changed as () => void)();
-        expect(messages).toEqual([message]);
+        // Also when one more comes, which only the environment refuses.
+        outer.append(Object.assign(create<AudioPlayerElement>('audio-player'), {clip: clipOf(6)}));
+        await settle();
+        expect(messages).toEqual(one);
       }
       // A member whose file has not loaded has nothing to play, and its button is disabled.
       for (const asked of attributes.src ? [outer] : [outer, outer.children[1]!]) {
         messages.length = 0;
         await press(asked);
-        expect(messages).toEqual([message]);
+        expect(messages).toEqual(one);
       }
       outer.remove();
       await settle();

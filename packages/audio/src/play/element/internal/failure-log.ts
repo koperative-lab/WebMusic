@@ -2,7 +2,7 @@ import type {ModuleContext} from '@webmusic/kernel/module';
 
 interface Log {
   readonly told: WeakSet<object>;
-  /** How the audio context refused, by the words: the error that tells it. */
+  /** Why the audio context refused, and the error that tells it. */
   readonly refusals: Map<string, Error>;
 }
 const emptyLog = (): Log => ({told: new WeakSet(), refusals: new Map()});
@@ -59,11 +59,14 @@ export class FailureLog {
   /**
    * The error of an audio context that does not start or is closed. All who
    * share it find that out for themselves, each with an error of its own: the
-   * first one with these words stands for the others.
+   * first one for this reason stands for the others. The words tell the reason,
+   * except that an engine, its worklet and the environment each have their own
+   * for a context that is closed.
    */
   refusal(error: unknown): Error {
-    const {refusals} = this.log, found = asError(error), words = String(found), first = refusals.get(words) ?? found;
-    refusals.set(words, first);
+    const {refusals} = this.log, found = asError(error), words = String(found);
+    const reason = /context is closed/i.test(words) ? 'closed' : words, first = refusals.get(reason) ?? found;
+    refusals.set(reason, first);
     return first;
   }
 
