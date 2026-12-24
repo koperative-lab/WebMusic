@@ -172,8 +172,9 @@ or an Audio analysis session. When an application wants visible beat markers,
 convert the resulting `BeatGrid.beats` seconds to point `Region` values and
 assign them to a sibling `audio-view.regions`. That View can already borrow the
 player's clip position and perform its documented region interactions. This
-does not make the Analyze API own a player or a UI. A zero-confidence synthetic
-tempo fallback must not be presented as detected pulse evidence. The package
+does not make the Analyze API own a player or a UI. A tempo with a confidence
+below 0.3, which includes the synthetic fallback at zero, must not be presented
+as detected beats. The package
 holds itself to that: an analysis cuts chords and sections at a grid only when
 the tempo has confidence, gives the bars of a fallback grid none, and a job
 sends no beat, bar line or key without it.

@@ -50,8 +50,9 @@ its caches. Its results feed views and editors, as the beat grid below shows.
 
 The session returns beat positions as data. Convert them to point `Region`s
 for [`<audio-view>.regions`](/audio/element/view/audio-view/#annotate) when the
-tempo estimate has positive confidence. A zero-confidence result can contain
-a synthetic fallback grid, which should not be presented as detected beats.
+tempo estimate has a [confidence of 0.3](/audio/api/analyze/#confidence) or
+more. Below that, treat the recording as one without a beat. A result with zero
+confidence contains only a fallback grid.
 
 ```html
 <audio-view id="beat-view" type="waveform"></audio-view>
@@ -68,7 +69,7 @@ a synthetic fallback grid, which should not be presented as detected beats.
   const view = document.querySelector('#beat-view');
   if (!(view instanceof AudioViewElement)) throw new Error('Beat view is unavailable');
   view.clip = clip;
-  view.regions = tempo && tempo.confidence > 0
+  view.regions = tempo && tempo.confidence >= .3
     ? tempo.grid.beats.map((startSeconds, index) => createRegion({
         label: `Beat ${index + 1}`,
         startSeconds,

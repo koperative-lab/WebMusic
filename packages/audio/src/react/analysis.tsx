@@ -94,7 +94,8 @@ export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMA
   const level = (value: number | undefined, unit: string) => value !== undefined && Number.isFinite(value) ? `${value.toFixed(1)} ${unit}` : '—';
   const rows: Array<[string, string]> = [
     ['Length', formatClock(summarised.duration)],
-    ['Tempo', waiting ?? (tempo && isFound(tempo.confidence) ? `${Math.round(tempo.bpm)} BPM` : '—')],
+    // A lower confidence means that no beat was found.
+    ['Tempo', waiting ?? (tempo && tempo.confidence >= .3 ? `${Math.round(tempo.bpm)} BPM` : '—')],
     ['Key', waiting ?? (key && isFound(key.confidence) ? `${key.tonic} ${key.mode}` : '—')],
     ['Loudness', waiting ?? level(loudness?.integratedLufs, 'LUFS')],
     ['Peak', waiting ?? level(loudness?.truePeakDb, 'dBTP')],

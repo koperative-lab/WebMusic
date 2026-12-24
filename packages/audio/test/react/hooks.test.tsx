@@ -301,7 +301,7 @@ describe('useAudioAnalysis', () => {
 });
 
 describe('AudioAnalysisSummary', () => {
-  it.each([[0, '—'], [.6, '120 BPM']] as const)('uses confidence %s to distinguish a fallback from a detected tempo', async (confidence, expected) => {
+  it.each([[0, '—'], [.25, '—'], [.6, '120 BPM']] as const)('uses confidence %s to tell a detected tempo from a sound without a beat', async (confidence, expected) => {
     render(<AudioAnalysisSummary clip={clip('summary', 2)} />);
     await act(async () => mocks.analysisRequests[0].request.resolve({
       tempo: {bpm: 120, confidence}, loudness: {integratedLufs: -18, truePeakDb: -1},
