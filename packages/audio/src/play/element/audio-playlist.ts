@@ -115,6 +115,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
   private readonly failures = new FailureLog();
+  private autoplayed = false;
   private offFns: Array<() => void> = [];
   private announcedLoading = false;
   private announcedLoadError?: Error;
@@ -140,9 +141,10 @@ export class AudioPlaylistElement extends WebMusicElement {
       // The queue is built on its context: a new one rebuilds it, stopped.
       if (this.queue) this.build();
     }));
+    this.autoplayed = false;
     this.build();
     this.connection.connect();
-    if (boolAttr(this, 'autoplay')) this.startAutoplay();
+    this.startAutoplay();
   }
 
   attributeChangedCallback(name?: string): void {
@@ -158,7 +160,8 @@ export class AudioPlaylistElement extends WebMusicElement {
     else if (name === 'prefetch') queue.setPrefetch(boolAttr(this, 'prefetch', true));
     else if (name === 'skip-failed') queue.setSkipFailed(boolAttr(this, 'skip-failed', true));
     else if (name === 'autoplay') {
-      if (boolAttr(this, 'autoplay')) this.startAutoplay();
+      this.autoplayed = false;
+      this.startAutoplay();
     } else if (name === 'src') this.applyEntries();
     else this.build();
   }
@@ -231,19 +234,18 @@ export class AudioPlaylistElement extends WebMusicElement {
     if (!this.owner && this.connection.requested) return;
     this.failures.renew();
     this.activateQueue();
-    if (this.owner) await this.owner.play();
-    else await this.queue?.play();
+    await (this.connection.commands ?? this.queue)?.play();
     this.notifyUI();
   }
 
   pause(): void {
-    if (this.owner) this.owner.pause();
+    if (this.owner) this.connection.commands?.pause();
     else if (!this.connection.requested) this.queue?.pause();
     this.notifyUI();
   }
 
   stop(): void {
-    if (this.owner) this.owner.stop();
+    if (this.owner) this.connection.commands?.stop();
     else if (!this.connection.requested) this.queue?.stop();
     this.notifyUI();
   }
@@ -264,7 +266,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   seek(seconds: number): void {
-    if (this.owner) this.owner.seek(seconds);
+    if (this.owner) this.connection.commands?.seek(seconds);
     else if (!this.connection.requested) this.queue?.seek(seconds);
     this.notifyUI();
   }
@@ -330,13 +332,17 @@ export class AudioPlaylistElement extends WebMusicElement {
     if (previous && previous.transport === this.queue) previous.setTransport(undefined);
     this.activateQueue();
     this.render();
+    this.startAutoplay();
   }
 
   private activateQueue(): void {
     if (this.owner && this.queue && this.owner.transport !== this.queue) this.owner.setTransport(this.queue);
   }
 
+  /** `autoplay` starts the queue once, as soon as it has entries and the player it is linked to: both can come after the tag. */
   private startAutoplay(): void {
+    if (this.autoplayed || !boolAttr(this, 'autoplay') || !this.queue?.entries.length || (this.connection.requested && !this.owner)) return;
+    this.autoplayed = true;
     void this.play().catch((error: unknown) => this.report(error));
   }
 
@@ -351,6 +357,7 @@ export class AudioPlaylistElement extends WebMusicElement {
     if (!this.queue) return;
     this.queue.setEntries(this.resolveEntries());
     this.notifyUI();
+    this.startAutoplay();
   }
 
   /**

@@ -101,7 +101,7 @@ transport and joins no Session.
 | `input` | attribute | Unique selector for the central `audio-player`; late insertion, upgrade and replacement are observed. Absent, the enclosing `audio-player` is used. |
 | `src` | attribute | A comma or whitespace separated list of URLs. Ignored when `.entries` is assigned. |
 | `loop` | attribute | Live list-loop policy: restart after the last entry and let previous/next wrap, without resetting the current entry. |
-| `autoplay` | attribute | Start on mount or when enabled, using the current selection. Disabling does not pause active playback. Browsers may still block playback. |
+| `autoplay` | attribute | Start once, on mount or when enabled, using the current selection, as soon as there are entries and the player the list is linked to. Disabling does not pause active playback. Browsers may still block playback. |
 | `volume` / `rate` | attribute | Applied live to the entry that is playing — changing them never interrupts it. |
 | `prefetch` | attribute | Live policy for resolving the next entry. On by default; disabling prevents future prefetches while an in-flight load may still finish and cache. |
 | `skip-failed` | attribute | Live policy for the next load failure, including pending loads. On by default; false stops at the failed entry. |
@@ -111,9 +111,9 @@ transport and joins no Session.
 | `.player` | property | Assign/read the linked central `AudioPlayer` (or its Element). Explicit assignment takes precedence over the selector. |
 | `.activePlayer` | readonly property | The current entry's low-level `AudioClipPlayer`, borrowed from the queue and replaced on advance. |
 | `.index` | property | Index of the current entry, or `-1` when the queue is empty. |
-| `.play()` / `.pause()` / `.stop()` | method | Transport for the queue as a whole. |
+| `.play()` / `.pause()` / `.stop()` | method | Transport for the queue as a whole. Linked, they are the commands of its `<audio-player>`, whose Session starts and stops every member. |
 | `.next()` / `.previous()` / `.select(idOrIndex)` | method | Move between entries, retaining playback intent. Invalid select ids or non-integer/out-of-range indices reject with RangeError and preserve the old entry. |
-| `.seek(seconds)` | method | Seek within the current entry. |
+| `.seek(seconds)` | method | Seek within the current entry; linked, as the player does. |
 | `.clip` / `.seconds` / `.currentTime` / `.duration` / `.analyser` | property | The `PlayerLike` facade, so [`<audio-view input="#id">`](/audio/element/view/audio-view/) can visualize the queue itself rather than one entry. |
 | `.loading` / `.loadError` | property (get) | Selected entry fetch/decode state and last failure; background prefetch does not make the selected entry busy or failed. Retry and source replacement clear its error. |
 | `webaudio:trackchange` | event | `detail = { id, index }` — a different entry became current, including the first. |
