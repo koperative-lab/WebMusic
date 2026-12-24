@@ -7,9 +7,10 @@ import {ModuleAudioEnvironment, parseModuleProject} from '@webmusic/kernel/modul
 import * as analyzeAudio from '@webmusic/audio/analyze/element';
 import * as viewAudio from '@webmusic/audio/view/element';
 import * as analyzeScore from '@webmusic/score/analyze/element';
+import {defineRackControlElement} from '@webmusic/score/play/element';
 import * as viewScore from '@webmusic/score/view/element';
 import {OFFICIAL_COMPONENTS} from '../src/component';
-import {ArrangementViewElement, componentStyleContract, defineArrangementViewElement, mountComponent, settableAttributes, type ComponentHandle} from '../src/component/element';
+import {ArrangementViewElement, componentStyleContract, componentTarget, defineArrangementViewElement, mountComponent, settableAttributes, type ComponentHandle} from '../src/component/element';
 import {stubCanvas} from '../../../test/element-contract';
 import {FakeAudioContext} from '../../../test/web-audio';
 
@@ -59,6 +60,16 @@ describe('a component mounted in a page that keeps former tags', () => {
       // What a box takes and how it is styled is read from the class registered at the manifest's tag.
       expect(componentStyleContract(manifest), tag).toBe((type as unknown as {styleContract: unknown}).styleContract);
       expect(settableAttributes(manifest).length, tag).toBeGreaterThan(0);
+    }
+  });
+
+  it('finds a declaration inside a container at a tag of the page’s own', () => {
+    defineRackControlElement('page-desk');
+    const manifest = OFFICIAL_COMPONENTS.find(({tag}) => tag === 'score-rack-part')!;
+    for (const tag of [manifest.container!.tag, 'page-desk']) {
+      const desk = document.createElement(tag), part = desk.appendChild(document.createElement(manifest.tag));
+      expect(componentTarget(desk, manifest), tag).toBe(part);
+      expect(componentTarget(part, manifest), tag).toBe(part);
     }
   });
 });

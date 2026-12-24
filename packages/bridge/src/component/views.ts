@@ -74,7 +74,8 @@ export function createComponentElement(manifest: ComponentManifest, config: Proj
 
 /** The Element a manifest describes, inside the one a host placed: itself, or the declaration inside its container. */
 export function componentTarget(element: HTMLElement, manifest: ComponentManifest): HTMLElement {
-  return manifest.container && element.localName === manifest.container.tag
+  // A page may hold the declaration in a container at a tag of its own, so the declaration is what is known by its tag.
+  return manifest.container && element.localName !== manifest.tag
     ? element.querySelector<HTMLElement>(`:scope > ${manifest.tag}`) ?? element : element;
 }
 
