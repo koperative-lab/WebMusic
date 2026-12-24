@@ -624,6 +624,52 @@ describe('participant timing reports', () => {
   });
 });
 
+describe('a pause at a time that has passed', () => {
+  it('stands where playback was then, and goes on from there with its members', async () => {
+    const w = world(), leaf = w.leaf();
+    w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
+    await w.session.play();
+    // The lead-in, two seconds, and the ten milliseconds it took to be told.
+    w.advance(2.06);
+    await w.session.pause(2.05);
+    expect(w.session.position).toBeCloseTo(2, 9);
+    w.advance(3);
+    expect(w.session.position).toBeCloseTo(2, 9);
+    await w.session.play();
+    w.advance(1.05);
+    expect([w.session.position, leaf.position]).toEqual([expect.closeTo(3, 9), expect.closeTo(3, 9)]);
+    w.session.dispose();
+  });
+
+  it('is now for a time still to come, and no earlier than where playback was put last', async () => {
+    const w = world();
+    await w.session.play();
+    w.advance(1.05);
+    await w.session.pause(w.now() + 5);
+    expect(w.session.position).toBeCloseTo(1, 9);
+    await w.session.play();
+    w.advance(0.5);
+    await w.session.seek(10);
+    w.advance(0.06);
+    // Before the seek it played somewhere else.
+    await w.session.pause(w.now() - 0.3);
+    expect(w.session.position).toBeCloseTo(10, 9);
+    await expect(w.session.pause(Number.NaN)).rejects.toThrow(/finite/);
+    w.session.dispose();
+  });
+
+  it('stands at the end of a pass that has given way to the next', async () => {
+    const w = world();
+    await w.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await w.session.play();
+    w.advance(4.06);
+    expect(w.session.position).toBeCloseTo(0.01, 9);
+    await w.session.pause(4.04);
+    expect(w.session.position).toBeCloseTo(1.99, 9);
+    w.session.dispose();
+  });
+});
+
 describe('scheduled Session starts', () => {
   it('defers the shared origin to a requested start time and rejects a non-finite one', async () => {
     let time = 0;

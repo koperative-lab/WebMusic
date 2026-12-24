@@ -45,7 +45,8 @@ export interface SyncMasterTransport {
    * through a declared flag.
    */
   play(when?: number): Promise<void> | void;
-  pause(): void;
+  /** Pause; a continuous shared-anchor master also receives the reference time its position is to stand at, when one was given. */
+  pause(when?: number): void;
   stop(): void;
   /**
    * Seek to a position on the master's axis. A returned promise settles
@@ -157,7 +158,9 @@ export interface SyncLoopRegion {
 /** Commands accepted by the group's single authority. Positions use the master's
  * stable content axis, never a duration divided by the current playback rate. */
 export type TransportCommand =
-  | {readonly type: 'play' | 'pause' | 'stop'}
+  | {readonly type: 'play' | 'stop'}
+  /** With `when`, a reference time that has passed, it stands where playback was then. */
+  | {readonly type: 'pause'; readonly when?: number}
   | {readonly type: 'seek'; readonly position: number}
   | {readonly type: 'rate'; readonly rate: number}
   | {readonly type: 'loop'; readonly loop: SyncLoopRegion | null};
@@ -367,7 +370,7 @@ export class TransportGroup {
       if (revision === this.#revision && !this.#disposed) {
         switch (command.type) {
           case 'play': operation = this.#play(strict); break;
-          case 'pause': operation = this.#pause(); break;
+          case 'pause': operation = this.#pause(command.when); break;
           case 'stop': operation = this.#stop(); break;
           case 'seek': operation = this.#seek(command.position, strict, revision); break;
           case 'rate': operation = this.#setRate(command.rate, strict, revision); break;
@@ -523,14 +526,14 @@ export class TransportGroup {
     void this.#dispatch({type: 'pause'}, false).catch((error: unknown) => this.#reportOperationError('pause', error));
   }
 
-  #pause(): Promise<void> | void {
+  #pause(when?: number): Promise<void> | void {
     if (this.#disposed) return;
     const hadPendingTransition = this.#pendingTransitions > 0;
     ++this.#generation;
     this.#intent = 'paused';
     this.#resetDriftConvergence();
     this.#stopDriftMonitor();
-    this.#applyPause();
+    this.#applyPause(when);
     if (hadPendingTransition) {
       return this.#enqueueCommand(() => {
         if (!this.#disposed) this.#applyPause();
@@ -1173,7 +1176,7 @@ export class TransportGroup {
     }
   }
 
-  #applyPause(): void {
+  #applyPause(when?: number): void {
     const generation = this.#generation;
     const errors: unknown[] = [];
     for (const record of [...this.#followers]) {
@@ -1182,7 +1185,7 @@ export class TransportGroup {
       try { record.transport.pause(); } catch (error) { errors.push(error); }
     }
     if (this.#isCurrent(generation)) {
-      try { this.#master.pause(); } catch (error) { errors.push(error); }
+      try { this.#master.pause(...(this.#master.continuousLoop && when !== undefined ? [when] : [])); } catch (error) { errors.push(error); }
     }
     if (errors.length > 0) throw errors[0];
   }
@@ -1238,7 +1241,8 @@ function assertValidLoop(loop: SyncLoopRegion): void {
 /** Validate before changing revision or touching participants. */
 function validateCommand(command: TransportCommand): void {
   switch (command.type) {
-    case 'play': case 'pause': case 'stop': return;
+    case 'play': case 'stop': return;
+    case 'pause': if (command.when !== undefined && !Number.isFinite(command.when)) throw new RangeError('A pause time must be finite.'); return;
     case 'seek': assertFiniteNonNegative('position', command.position); return;
     case 'rate':
       if (!Number.isFinite(command.rate) || command.rate <= 0) throw new RangeError('rate must be finite and > 0.');

@@ -168,7 +168,8 @@ export interface ModuleSession {
   dispatch(command: TransportCommand): Promise<TransportCommit>;
   /** Start; `when` (reference-clock time) defers the shared start origin to no earlier than it. */
   play(when?: number): Promise<TransportCommit>;
-  pause(): Promise<TransportCommit>;
+  /** Pause now; with `when`, a reference-clock time that has passed, stand where playback was then. */
+  pause(when?: number): Promise<TransportCommit>;
   stop(): Promise<TransportCommit>;
   seek(position: number): Promise<TransportCommit>;
   setRate(rate: number): Promise<TransportCommit>;
@@ -246,7 +247,7 @@ export class SessionTransport implements ModuleSession {
         if (isCurrent?.() !== false) this.#scheduling.anchor();
       },
       play: () => this.#start(),
-      pause: () => { ++this.#generation; clock.pause(now()); this.#scheduling.anchor(); },
+      pause: (when) => { ++this.#generation; clock.pause(Math.min(when ?? Infinity, now())); this.#scheduling.anchor(); },
       stop: () => {
         ++this.#generation;
         this.#ended = false;
@@ -485,8 +486,17 @@ export class SessionTransport implements ModuleSession {
     }
     return this.dispatch({type: 'play'});
   }
-  /** Pause every participant at the current position. */
-  pause(): Promise<TransportCommit> { return this.dispatch({type: 'pause'}); }
+  /**
+   * Pause every participant at the current position. With `when`, a time on
+   * the Session's reference clock, the Session stands where playback was then,
+   * and not before the place it last started from or was moved to: what is to
+   * stop on a bar line is told once the line has come, and the Session stands
+   * on the line. A `when` still to come is now.
+   */
+  pause(when?: number): Promise<TransportCommit> {
+    if (when === undefined) return this.dispatch({type: 'pause'});
+    return Number.isFinite(when) ? this.dispatch({type: 'pause', when}) : Promise.reject(new RangeError('Session pause time must be finite.'));
+  }
   /** Stop every participant and return to the start. */
   stop(): Promise<TransportCommit> { return this.dispatch({type: 'stop'}); }
   /** Move to `position` in Session seconds. */
