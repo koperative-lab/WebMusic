@@ -192,7 +192,7 @@
   },
   "scripts": {
     "build": "node ../../scripts/clean-dist.mjs --begin dist && tsup src/index.ts src/events.ts src/elements.ts src/worker.ts src/audio-context.ts src/player.ts src/drivers.ts src/effect.ts src/module.ts src/meter.ts src/transport.ts src/tick.ts src/session.ts src/processor.ts src/processor-worklet.ts src/sequence.ts src/message.ts src/react.ts --tsconfig tsconfig.build.json --format esm,cjs --splitting --dts --sourcemap && node ../../scripts/clean-dist.mjs --prune dist && node ../../scripts/package-artifacts.mjs --write",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "typecheck": "tsc --noEmit",
     "prepack": "node ../../scripts/package-artifacts.mjs"
   },

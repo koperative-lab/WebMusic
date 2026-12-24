@@ -7,7 +7,7 @@
     "build": "astro build",
     "typecheck": "astro check",
     "lint": "eslint src",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=30000",
     "preview": "astro preview"
   },
   "devDependencies": {

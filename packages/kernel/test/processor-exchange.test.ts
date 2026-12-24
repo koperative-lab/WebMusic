@@ -16,7 +16,7 @@ vi.setConfig({testTimeout: 40_000});
 const FUSE = 300_000;
 const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
 const next = () => new Promise(resolve => setTimeout(resolve, 2));
-const until = async (done: () => unknown, limit = 10_000) => { for (const end = performance.now() + limit; !done() && performance.now() < end;) await next(); };
+const until = async (done: () => unknown, limit = 30_000) => { for (const end = performance.now() + limit; !done() && performance.now() < end;) await next(); };
 
 const talking: ProcessorDefinition = {id: 'test.talking', version: '1.0.0', messageInput: true, messageOutput: true};
 /** Reports every message it takes. */

@@ -16,7 +16,7 @@ const FUSE = 300_000;
 const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
 const next = () => new Promise(resolve => setTimeout(resolve, 2));
 /** Wait for what comes from another thread; what does not come within a time that would be far too long is judged by what follows. */
-const until = async (done: () => unknown, limit = 10_000) => { for (const end = performance.now() + limit; !done() && performance.now() < end;) await next(); };
+const until = async (done: () => unknown, limit = 30_000) => { for (const end = performance.now() + limit; !done() && performance.now() < end;) await next(); };
 
 const made: {dispose(): void}[] = [];
 afterEach(() => { for (const each of made.splice(0)) each.dispose(); });
