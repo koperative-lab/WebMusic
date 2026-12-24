@@ -15,9 +15,9 @@ possible. Several other requested analyses are recomputed in full; incremental
 does not mean every task costs only the size of the edit.
 
 Reach for it when a clip is being cut, faded or normalized and the display has
-to keep up. For a single measurement, `analyzeAudioClip` on
-[`@webmusic/audio/analyze`](/audio/api/analyze/) does the same work without
-the object.
+to keep up. For a single measurement, call its own function on
+[`@webmusic/audio/analyze`](/audio/api/analyze/), such as `computePeaks` or
+`measureLoudness`, and keep no object.
 
 It **borrows** the clip — clips are immutable, so an edit produces a new one
 and the session swaps to it — and owns only its frame caches. No `dispose()`.

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Compile documented examples against built package declarations. Extraction
 // includes supported fences, inline HTML scripts and literal MDX code exports.
+// A name the prose gives is looked up in the same declarations.
 // See .agents/docs/DOCS-CONVENTIONS.md for selection and fragment-input limitations.
 
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -10,6 +11,7 @@ import ts from 'typescript';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = join(ROOT, 'doc/src/content/docs');
+const PACKAGES = join(ROOT, 'packages');
 const LANGUAGES = new Map([
   ['ts', 'ts'], ['typescript', 'ts'], ['tsx', 'tsx'],
   ['js', 'js'], ['javascript', 'js'], ['jsx', 'jsx'],
@@ -144,10 +146,55 @@ export function collectSnippets(source, page = 'example.mdx') {
   return snippets;
 }
 
-function walk(directory) {
+/**
+ * The names a page's prose gives that a reader cannot reach. Nothing compiles
+ * prose, so a name that opens an inline code span is looked up: one that a
+ * package's module exports, or that is formed as the packages form their
+ * functions, must be `known`, or be the page's own. Single words are left
+ * alone, since they are as often plain English or CSS.
+ */
+export function unreachableNames(source, page, {known, internal}) {
+  let examples = '';
+  const prose = source.replace(/^\s{0,3}(`{3,}|~{3,})[\s\S]*?^\s{0,3}\1/gm, (fence) => {
+    examples += fence;
+    return fence.replace(/[^\n]/g, ' ');
+  });
+  const own = new Set(examples.match(/[\w$]+/g));
+  const failures = [];
+  for (const span of prose.matchAll(/(`+)([^`]+)\1/g)) {
+    const name = /^[\w$]*/.exec(span[2])[0];
+    if (!/[a-z][A-Z]/.test(name) || known.has(name) || own.has(name)) continue;
+    if (internal.has(name) || /^(?:create|define|mount)[A-Z]\w/.test(name)) {
+      failures.push(`${page}:${lineAt(prose, span.index)}: ${name} is a name no entry exports`);
+    }
+  }
+  return failures;
+}
+
+/** What the packages' built declarations and the browser's have, and what the packages' modules export among themselves. */
+function packageNames() {
+  const known = new Set();
+  const visit = (node) => {
+    if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) known.add(node.text);
+    ts.forEachChild(node, visit);
+  };
+  const internal = new Set();
+  const declarations = [join(dirname(ts.getDefaultLibFilePath({})), 'lib.dom.d.ts')];
+  for (const name of readdirSync(PACKAGES)) {
+    declarations.push(...walk(join(PACKAGES, name, 'dist'), /\.d\.ts$/));
+    for (const file of walk(join(PACKAGES, name, 'src'), /\.tsx?$/)) {
+      const exported = /^export\s+(?:(?:abstract|async|declare)\s+)*(?:class|const|enum|function|interface|type)\s+([\w$]+)/gm;
+      for (const [, id] of readFileSync(file, 'utf8').matchAll(exported)) internal.add(id);
+    }
+  }
+  for (const file of declarations) visit(ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest));
+  return {known, internal};
+}
+
+function walk(directory, pattern) {
   return readdirSync(directory, {withFileTypes: true}).flatMap((entry) => {
     const file = join(directory, entry.name);
-    return entry.isDirectory() ? walk(file) : /\.mdx?$/.test(entry.name) ? [file] : [];
+    return entry.isDirectory() ? walk(file, pattern) : pattern.test(entry.name) ? [file] : [];
   });
 }
 
@@ -208,14 +255,16 @@ export function checkSnippets(snippets, {root = ROOT, compile = compilerDiagnost
 }
 
 function main() {
-  const snippets = walk(DOCS).flatMap((file) => collectSnippets(readFileSync(file, 'utf8'), relative(DOCS, file)));
+  const pages = walk(DOCS, /\.mdx?$/).map((file) => [readFileSync(file, 'utf8'), relative(DOCS, file)]);
+  const snippets = pages.flatMap(([source, page]) => collectSnippets(source, page));
   if (!snippets.length) throw new Error('No supported documentation examples import @webmusic/*; check extraction and source paths.');
-  const failures = checkSnippets(snippets);
+  const names = packageNames();
+  const failures = [...checkSnippets(snippets), ...pages.flatMap(([source, page]) => unreachableNames(source, page, names))];
   if (failures.length) {
     console.error(`Doc snippet check failed with ${failures.length} problem(s):\n${failures.map((failure) => `- ${failure}`).join('\n')}`);
     console.error(`Checked ${snippets.length} examples against built declarations; rebuild packages if dist is stale.`);
     process.exitCode = 1;
-  } else console.log(`Doc snippet check passed: ${snippets.length} examples (fences, inline scripts, and literal MDX code exports) compile against built declarations.`);
+  } else console.log(`Doc snippet check passed: ${snippets.length} examples (fences, inline scripts, and literal MDX code exports) compile against built declarations, and the names in the prose are exported.`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

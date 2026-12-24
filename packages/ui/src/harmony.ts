@@ -88,11 +88,11 @@ const wheelPart = partTokens('wheel');
  * ## Two rules that look like performance notes and are correctness rules
  *
  * **A band's inline style is a pure function of its own fields.** Never of the
- * position. `createAnalysisPlayhead` REPLACES a lit node's `style.cssText` with
- * the idle string stamped at render time, so a per-frame inline write on a band
- * is erased at precisely the instant that band matters. Every moving thing
- * lives on the reel's transform, or on a CHILD of the band — a child's style is
- * nobody else's business.
+ * position. A page's playhead REPLACES a lit node's `style.cssText` with the
+ * idle string stamped at render time (`./internal/spans`), so a per-frame
+ * inline write on a band is erased at precisely the instant that band matters.
+ * Every moving thing lives on the reel's transform, or on a CHILD of the band —
+ * a child's style is nobody else's business.
  *
  * **An offscreen band is never removed from the DOM.** The playhead discovers
  * nodes with `querySelectorAll`, so a recycled band is a silently dead
@@ -876,7 +876,7 @@ const wheelParts = {
  * and the single most load-bearing pair of declarations in the module.
  *
  * An `overflow: hidden` box IS a scroll container in the programmatic sense,
- * and `createAnalysisPlayhead` calls `scrollIntoView` on every node it newly
+ * and a page's playhead may call `scrollIntoView` on every node it newly
  * lights. Inside a lane that writes a transform every frame, one such call
  * permanently shoves the reel relative to the viewport and the anchor is
  * finished — and the node it scrolls to is always the one ON the anchor, so the
@@ -887,9 +887,8 @@ const wheelParts = {
  * skipped by `scrollIntoView`, which then goes on to the nearest real
  * scrollport above it, and a band whose lit occurrence is not the occurrence
  * under the line — a motif recurring — can be a long way outside the viewport.
- * So the second half of the guarantee is the caller's: a root that holds a lane
- * takes `createAnalysisPlayhead(root, {scroll: false})`, which is the same
- * `{scroll?: boolean}` the workbench passes. The `hidden` before `clip` is what
+ * So the second half of the guarantee is the page's: a playhead that lights the
+ * bands of a lane does not scroll to them. The `hidden` before `clip` is what
  * an engine too old for `clip` keeps, where the transform still works and the
  * scroll listener below takes over.
  *
@@ -2011,8 +2010,8 @@ export function mountFlowLane(
     // An EMPTY `spans` array is NOT the multi-span form with nothing in it. The
     // natural caller shape is `spans: motif.occurrences.map(...)`, and taking an
     // empty result literally clears the stamp off a band that has a perfectly
-    // good start and end — dropping it out of `ANALYSIS_SPAN_SELECTOR` for
-    // good, so it can never be lit and nothing says why.
+    // good start and end — dropping it out of a playhead's reach for good, so
+    // it can never be lit and nothing says why.
     //
     // Decided on the SURVIVORS, not on the input length: `stampSpans` drops
     // every non-finite pair, so a list whose entries are all still unplaced —

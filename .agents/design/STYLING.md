@@ -180,9 +180,9 @@ never applied, was removed so that the panel looks as it did.
 **Consequence for the knob and the fader.** Both carry their static
 declarations inline today, so that a host with no stylesheet still shows a
 correct control; an inline declaration cannot be overridden by a rule. Their
-static declarations move to `knobStyle` and `faderStyle`. A host that mounts
-either with `stylesheet: false` installs that exported stylesheet itself, as
-it already does for most presenters.
+static declarations move to a stylesheet, which `controlsStyle` carries. A
+host that mounts a dial or a slider with `stylesheet: false` installs
+`controlsStyle` itself, as it already does for most presenters.
 
 ## Tokens
 
@@ -650,8 +650,8 @@ and their files have to be told from those of `0.4.0` by what they hold.
 
 - `ThemeTokenKind` gains members, so code that switches over it
   exhaustively no longer compiles until it handles them.
-- A knob or a fader mounted with `stylesheet: false` needs `knobStyle` or
-  `faderStyle` installed by its host.
+- A dial or a slider mounted with `stylesheet: false` needs `controlsStyle`
+  installed by its host.
 - Every stylesheet of the kit has zero specificity. In a page that mounts
   presenters in its own document, a rule of the page that matched a
   presenter's node and lost on specificity — a reset for `button` or

@@ -175,9 +175,6 @@ keeps the geometry and draws the trace in green, as a phosphor would.
 | `.trace` | read-only property | Copied `{samples, timebaseMs, triggered, silent}` window, or `undefined` before sampling. |
 | `webaudio:error` | event | `{error: Error}` for an input, frame or drawing failure; bubbles and is composed. |
 
-`selectOscilloscopeTrace(samples, sampleRate, timebaseMs, triggerLevel, triggerEdge)`
-is exported beside the element for code that aligns its own windows.
-
 **Accessibility.** The stage is an image named by `aria-label` or the
 display's name, followed by the current reading, such as
 `Oscilloscope: 220 Hz, peak-to-peak 0.84, RMS 0.30, not triggered`. It is not

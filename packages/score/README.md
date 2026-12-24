@@ -590,7 +590,7 @@ bindValue(player, {getValue: () => sensor()}); // any number → seek/rate
 ```
 
 Offline rendering is code-only too: `renderScoreToBuffer` /
-`renderScoreToWav` / `bufferToWav` from `@webmusic/score/play/headless`.
+`renderScoreToWav` / `bufferToWav` from `@webmusic/score/play`.
 
 ### Playback Components
 

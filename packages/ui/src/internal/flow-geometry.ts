@@ -12,7 +12,7 @@
  *
  * A band's box is a pure function of the band's own fields and the axis it sits
  * on — never of `now`. {@link flowBox} takes no position argument, and that is
- * not an oversight: `createAnalysisPlayhead` replaces a lit node's whole
+ * not an oversight: a page's playhead replaces a lit node's whole
  * `style.cssText` with the idle string stamped at render time, so any per-frame
  * inline write on a band is erased at exactly the moment the band matters. The
  * position lives on the reel's transform ({@link flowShift}) and nowhere else.
@@ -114,9 +114,8 @@ export function flowShift(
 /**
  * Which side of the now line a band is on.
  *
- * Half-open, and the same half-open interval `readAnalysisSpans` compares with:
- * a band ends exactly where the next one starts, and a closed interval would
- * light both of them for one instant on every chord change.
+ * Half-open: a band ends exactly where the next one starts, and a closed
+ * interval would light both of them for one instant on every chord change.
  */
 export function flowZone(now: number, band: {start: number; end: number}): FlowZone {
   const position = finite(now, 0);

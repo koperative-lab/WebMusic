@@ -987,7 +987,7 @@ configuration changes; the owning UI chooses how and when to draw it.
 | Function | Inputs and result |
 | --- | --- |
 | `projectSounding(midis, context?)` | Returns `SoundingProjection`: `spelling`, pitch `marks`, `staff`, `fret`, `naming` and `description`. `SoundingContext` accepts `key`, `tuning`, `spelling`, preferred naming `prefer`, onset map `since` and current `now`. The timestamps share the caller’s axis. |
-| `projectNameplate(spelling)` | Converts one `ChordSpelling` to `NameplateView`, including its primary and alternate names and voicing labels. |
+| `projectNameplate(spelling)` | Converts the `spelling` of a `SoundingProjection` to `NameplateView`, including its primary and alternate names and voicing labels. |
 | `soundingMidisAt(score, quarters, options?)` | Returns ascending unique sounding pitches. `windowQuarters` defaults to `0.25`, with a minimum `0.0625`; in a rest it can retain the most recent attack in the lookback window. It never reads a future attack as current. |
 | `projectProgression(result, score, mode, options?)` | Returns `FlowLaneView` for `'chords'` or `'roman'`; `FlowProjectionOptions.roll` defaults to `true` and applies to chord mode. |
 | `projectKeyFlow(score, options?)` | Returns a key `FlowLaneView`; `windowQuarters` defaults to `8`, with a minimum of `1`. |
@@ -1015,9 +1015,9 @@ that need those values; the fixed live components compute only their own surface
 `soundingMidisAt(score, quarters)` reads the notes to feed it: real octaves, read out of the
 score, never pitch classes dressed up as pitches.
 
-`projectNameplate(spelling: ChordSpelling): NameplateView` converts an existing
-chord spelling into only nameplate data. Use it with `spellChord()` when a
-current-name display does not need staff, keyboard or fretboard projections.
+A projection's `naming` is its nameplate. `projectNameplate(spelling)` makes the
+same data from a projection's `spelling` alone, for a page that keeps the
+spelling and not the staff, keyboard or fretboard projections.
 
 The lane projections — `projectProgression(result, score, mode, options?)`,
 `projectKeyFlow`, `projectMotifFlow`, `projectMotifOccurrences`,

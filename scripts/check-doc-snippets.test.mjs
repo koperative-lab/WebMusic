@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
-import {checkSnippets, collectSnippets} from './check-doc-snippets.mjs';
+import {checkSnippets, collectSnippets, unreachableNames} from './check-doc-snippets.mjs';
 
 const code = 'import { Player } from "@webmusic/example";\nnew Player().play();';
 const fence = (body, language = 'ts') => `\`\`\`${language}\n${body}\n\`\`\``;
@@ -117,6 +117,25 @@ test('compiles each carrier against declarations and preserves body, type and im
   for (const [page] of examples.slice(3)) assert.ok(failures.some((failure) => failure.startsWith(page + ':')), page);
   assert.ok(failures.some((failure) => /method\.mdx:4 .*TS2339/.test(failure)), failures.join('\n'));
   assert.ok(failures.some((failure) => /sandbox\.mdx:1 \[MDX export code, code line 3\].*hostInput/.test(failure)));
+});
+
+test('a name the prose gives must be exported, the browser’s or the page’s own', () => {
+  const names = {
+    known: new Set(['mountPlayer', 'PlayerOptions', 'createElement']),
+    internal: new Set(['PlayerOptions', 'playerStyle', 'listStyle', 'option']),
+  };
+  const page = [
+    '`mountPlayer(host)` takes `PlayerOptions`; `createElement` is the browser’s and `option` a word.',
+    fence('const createHost = () => {};', 'text'),
+    '`createHost` is made above, and `mountX` stands for a family.',
+    '`playerStyle` never left its module; `mountPlaylist(host,',
+    '  binding)` was removed.',
+    fence('An example is the compiler’s to read: `listStyle`.', 'text'),
+  ].join('\n');
+  assert.deepEqual(unreachableNames(page, 'page.mdx', names), [
+    'page.mdx:6: playerStyle is a name no entry exports',
+    'page.mdx:6: mountPlaylist is a name no entry exports',
+  ]);
 });
 
 test('reports compiler-level diagnostics and removes temporary files after errors', (t) => {

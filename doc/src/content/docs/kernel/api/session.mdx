@@ -260,14 +260,6 @@ and command contracts —
 are exported from `@webmusic/kernel/session`. Commands are serialized, so a
 late async settlement cannot reorder state.
 
-A continuous shared-anchor master receives an optional `isCurrent()` callback
-as the third argument of `seekPosition(position, when?, isCurrent?)` and the
-second argument of `loopChanged(loop, isCurrent?, when?)` and `setRate(rate,
-isCurrent?, when?)`. Apply queued state changes
-in order, but publish native scheduling work only while that callback returns
-true: a newer command may already own the invalidation epoch. Other masters
-can continue implementing the shorter signatures.
-
 ### Session commands and observation
 
 The group is one command authority on the master's **stable position axis**.
@@ -305,7 +297,8 @@ retains the last readable position and is not a continuing playback observation.
 
 ### Participant-local time and native loops
 
-`addFollower(transport, options?)` accepts `FollowerOptions`:
+`FollowerOptions` are the part of `register`'s metadata that maps the Session
+to a participant's own seconds:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -319,8 +312,8 @@ this mapped phase; drift reads normalize wrapped or unwrapped clocks and compare
 shortest circular phase error, converted back to master units for the tolerance.
 Several followers may have different periods while the master remains continuous.
 All mappings and loops are copied on registration; remove/re-add to change them.
-`removeFollower` leaves that participant's current playback/resources with its
-caller, while group disposal invokes the disposers of remaining members.
+Releasing the lease leaves that participant's engine and resources with its
+caller.
 
 These mappings support affine scaling and native-loop phase. They do not consume
 arbitrary nonlinear `TimelineMapping`, implement audio warping, or make tick-watched

@@ -13,20 +13,12 @@ import type {ControlSkin} from './skin';
  * The knob to {@link createFader}'s fader, and built the same way: plain
  * nodes whose static declarations are in {@link knobStyle}, at zero
  * specificity, so a rule can restyle every part (DEC-101); only the geometry
- * that follows the value is written inline. A host that mounts a knob with no
- * presenter stylesheet round it installs `knobStyle` itself. Pointer, keyboard
- * and ARIA come from {@link mountSurfaceSlider}.
+ * that follows the value is written inline. Pointer, keyboard and ARIA come
+ * from {@link mountSurfaceSlider}.
  *
  * The pointer reads the dial one of two ways ({@link KnobOptions.gesture}):
  * by the angle from its centre, or by how far a drag has travelled. Angle
  * suits a dial large enough to aim at; a small dial is turned by dragging.
- *
- * `mountParameterRack` draws its own knobs and keeps doing so. Theirs is a
- * different mechanism — an invisible native `<input type="range">` under an
- * SVG, with the geometry in the rack's stylesheet — and it works there because
- * a rack always installs that sheet. Folding the two together would mean
- * giving one of them the other's interaction model, which is a change to how a
- * shipped control behaves, not a de-duplication.
  */
 
 export interface KnobClassNames {

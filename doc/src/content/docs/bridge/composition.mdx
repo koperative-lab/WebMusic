@@ -79,7 +79,7 @@ removing a view releases only that view's borrowed connection and own resources.
 | -------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | Components | `score-view` and `score-chord`                                 | Borrow a public playback source; no repeated `src` and no new player.  |
 | Headless       | `ScorePlayerModule`, `AudioPlayer`, `SessionTransport`           | Own playback behavior and participate in one Session authority.        |
-| API + UI       | Offline rendering, peaks, waveform renderer and `mountTransport` | Produce data or display state supplied by the application.             |
+| API + UI       | Offline rendering, peaks, waveform renderer, `mountToggle` and `mountSlider` | Produce data or display state supplied by the application. |
 
 A player selector is a browser convenience around the same nonvisual source
 protocol. The owner host in this demo exposes a public `playback` value. Its

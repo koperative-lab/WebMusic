@@ -1,12 +1,10 @@
 /**
- * The playhead-follow stamp: the four attributes a node carries so that
- * `createAnalysisPlayhead` can find it, light it, and put it back.
+ * The playhead-follow stamp: the four attributes a node carries so that a
+ * page's own playhead can find it, light it, and put it back.
  *
- * The reader is `analysis.ts` — `readAnalysisSpans`, `readAnalysisIdleStyle`
- * and `ANALYSIS_SPAN_SELECTOR` — and this module is deliberately the WRITER
- * for the same contract. Six renderers used to write those attributes by hand,
- * each in its own idiom, and every new live surface was about to write a
- * seventh. The contract is four exact byte sequences; it belongs in one place.
+ * The kit writes them and reads none (DEC-176), so what is written here is a
+ * public contract, told on the read-outs' reference page. It is four exact
+ * byte sequences; it belongs in one place.
  *
  * It is internal for the same reason `./dom` and `./lifecycle` are: it is
  * plumbing, not a presenter, so it travels inside the modules that import it
@@ -16,11 +14,9 @@
  *
  * 1. **The two forms are mutually exclusive.** A node carrying both
  *    `data-start-quarters`/`data-end-quarters` AND `data-spans` reads back as
- *    `1 + N` spans, because `readAnalysisSpans` collects both. Two renderers
- *    pin their span COUNT, so writing both silently changes a number a test is
- *    holding still.
+ *    `1 + N` spans, because a reader collects both.
  * 2. **A non-finite number writes no attribute at all.** `String(NaN)` is
- *    `'NaN'`, which matches `ANALYSIS_SPAN_SELECTOR` and parses to nothing: a
+ *    `'NaN'`, which is an attribute like any other and parses to nothing: a
  *    zombie node the playhead walks on every tick and can never light.
  * 3. **The idle style is the node's COMPLETE inline style, stamped last.** The
  *    playhead REPLACES `style.cssText` with the idle string when a highlight
@@ -110,16 +106,7 @@ export function stampIdleStyle(node: HTMLElement): void {
   node.dataset.webscoreIdleStyle = css === '' || css.endsWith(';') ? css : `${css};`;
 }
 
-/**
- * The declarations a lit node carries on top of its idle string.
- *
- * Generated from the same record `analysis.ts` concatenates, so the two strings
- * are equal by construction rather than by anyone remembering. It is written
- * here as well as there because `harmony.ts` may not import `analysis.ts`: that
- * module holds `createAnalysisPlayhead`'s registry in a module-level `WeakMap`,
- * and a second bundler entry pulling it into its own chunk would give the
- * single-owner claim two copies to disagree over.
- */
+/** The kit's own highlight: what a lit node is given on top of its idle string when its box is written again. */
 const ACTIVE_SPAN_STYLE = harmonyInline(harmonyParts.activeSpan);
 
 /**

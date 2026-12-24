@@ -106,8 +106,8 @@ After the [install](#install) above, import each capability's **`auto`** entry
 once and its elements register on load:
 
 ```ts
-import "@webmusic/audio/play/auto"; // <audio-player>, <audio-playlist>, <audio-mixer>, <audio-recorder>
-import "@webmusic/audio/view/auto"; // <audio-view>, <audio-live>
+import "@webmusic/audio/play/auto"; // <audio-player>, <audio-playlist>, <audio-mixer>, <audio-recorder>, <audio-effect>, <audio-microphone>, <audio-panel>
+import "@webmusic/audio/view/auto"; // <audio-view>, <audio-live>, <audio-clip>
 import "@webmusic/audio/analyze/auto"; // <audio-level>, <audio-meter>, <audio-oscilloscope>, <audio-spectrum>, <audio-transient>
 ```
 
@@ -124,10 +124,6 @@ import {defineAudioMeterElement} from "@webmusic/audio/analyze/element";
 defineAudioPlayerElement(); // registers <audio-player>
 defineAudioMeterElement("vu-meter"); // …or register under a custom tag
 ```
-
-The original `view/element` and `view/auto` meter entries remain compatibility
-paths to the same `<audio-meter>` implementation; using both auto entries does
-not register a second class.
 
 Every capability also exports a register-all function from its `/element` subpath — `defineAllAudioPlayElements()`, `defineAllAudioViewElements()` and `defineAllAudioAnalyzeElements()`, exactly what each `/auto` entry calls for you:
 

@@ -13,13 +13,10 @@ import type {ControlSkin} from './skin';
  * own state through {@link FaderHandle.paint}, and receives every move through
  * `onInput`.
  *
- * The control is drawn from plain elements rather than a native range input,
- * for one reason: a native slider's handle can only be styled through
- * `::-webkit-slider-thumb` and friends, which a light-DOM host that installs no
- * stylesheet cannot reach. Every box here is positioned with inline geometry
- * and coloured through `--wm-fader-*` custom properties, so the control looks
- * the same whether or not a stylesheet is present. Pointer, keyboard and ARIA
- * behaviour come from the kit's own {@link mountSurfaceSlider}.
+ * The control is drawn from plain elements rather than a native range input: a
+ * native slider's handle can only be styled through `::-webkit-slider-thumb`
+ * and friends, and here every part is a node a rule can reach. Pointer,
+ * keyboard and ARIA behaviour come from the kit's own {@link mountSurfaceSlider}.
  */
 
 export interface FaderClassNames {
@@ -125,10 +122,9 @@ const CAP = `var(--wm-fader-thumb-thickness, ${HANDLE})`;
 /**
  * The fader's box, its paint, and its focus and disabled affordances, at
  * zero specificity so a rule can restyle every part (DEC-101). How far the
- * fill and the thumb reach follows the value and is written inline. A host
- * that mounts a fader with no presenter stylesheet round it installs this
- * one itself. A horizontal fader sits in a control row, so its default
- * thickness is the row's own height.
+ * fill and the thumb reach follows the value and is written inline. A
+ * horizontal fader sits in a control row, so its default thickness is the
+ * row's own height.
  *
  * It draws in the plot language of the drawn controls (DEC-179): a slim
  * groove in the line colour, the value as an ink line along it, and the

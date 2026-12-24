@@ -944,7 +944,7 @@ because the semantic index provides its accessible text.
 | `fallbackWidth` | `number` | `640` | What the lane assumes it is wide when nothing can measure it. |
 | `animate` | `boolean` | whether `position` exists | Run a frame loop. A `clock` forces it `false`. |
 | `clock` | `FrameClock` | — | Somebody else's clock. Given one, the mount opens no loop and becomes a passenger. |
-| `spans` | `boolean` | `true` | Write the playhead's span contract onto every band. |
+| `spans` | `boolean` | `true` | Stamp every band with its span, for a playhead of the page's own (below). |
 | `keyboardStep` / `keyboardPage` | `number` | `1` / `4` | Arrow and shift-arrow movement, in axis units. |
 | `formatPosition` | `(position) => string` | the bare number | `aria-valuetext`, in the caller's own words. |
 | `label`, `motion`, `classNames`, `parts`, `onError`, `stylesheet` | | | `classNames` and `parts` name `{root?, viewport?, reel?}`. |
@@ -1175,10 +1175,26 @@ of the `--wm-degree-*` names a theme sets — and a band's block colour from the
 | Chip strip | `.wui-harmony-chip`, `__list`, `__item`, `__primary`, `__secondary`, `__meter`, `__ghost`, `__fill`, `__trailing`, `__bead` | `data-layout` on the list; `data-chip`, `data-selectable` on an item. |
 | Wheel | `.wui-harmony-wheel`, `__svg`, `__sector`, `__needle`, `__pointer`, `__spread`, `__trail`, `__path`, `__mark`, `__status`, `__index` | `data-segment`, `data-ring`, `data-current` on a sector. |
 
+**The span stamps**
+
+With `spans` on, each band and each chip says which part of the stamping axis it covers, so that a
+playhead of the page's own can light it. The kit ships no such playhead: it writes these attributes
+and reads none.
+
+| Attribute | Holds |
+|---|---|
+| `data-start-quarters`, `data-end-quarters` | The one range the node covers, in the unit of the stamping axis. The end is not part of it, so two neighbours are never lit together. |
+| `data-spans` | Several ranges, as `start:end` pairs with a space between them, instead of the two above. |
+| `data-webscore-idle-style` | The node's whole inline style while it is not lit. |
+
+To light a node, set `aria-current="true"` on it and write the idle style followed by the highlight to
+`style.cssText`; to end it, remove the attribute and write the idle style back. When a lane or a strip
+draws the box of a lit node again, it puts the kit's own highlight on it.
+
 Two rules that look like performance notes and are correctness rules.
 
-**A band's inline style is a pure function of its own fields, never of the position.**
-`createAnalysisPlayhead` replaces a lit node's whole `style.cssText` with the idle string stamped at
+**A band's inline style is a pure function of its own fields, never of the position.** A page's
+playhead replaces a lit node's whole `style.cssText` with the idle string stamped at
 render time, so a per-frame inline write on a band is erased at precisely the instant that band
 matters. Everything that moves lives on the reel's transform, or on a **child** of the band — a
 child's style is nobody else's business, which is where the drain that fills the sounding band only
@@ -1197,11 +1213,8 @@ scroll container, so **this box** never scrolls and the anchor is safe; the `hid
 what an engine too old for `clip` keeps.
 
 It is not a no-op for the page, though. A clip box is *skipped* by `scrollIntoView`, which then goes
-on to the nearest real scrollport above it — and the node a playhead hands it is the first lit one in
-document order, which for a band that recurs need not be the occurrence under the line. So a root
-that holds a lane takes `createAnalysisPlayhead(root, {scroll: false})`. If the page starts scrolling
-sideways anyway, that is a diagnostic worth reading: it means the lane's axis and its
-`stampStart`/`stampEnd` are not the same ruler.
+on to the nearest real scrollport above it — and the lit band, when it recurs, need not be the
+occurrence under the line. So a playhead that lights the bands of a lane does not scroll to them.
 
 The reel's width is **never transitioned**, and that is a correctness rule rather than a taste. A
 band's box is a percentage of the reel's width while the reel's offset is absolute pixels, so easing
@@ -1210,9 +1223,8 @@ ease — a zoom throws the material `(now − axis.start) × (newScale − oldSc
 until the ease finishes, which is worse the further into the piece the listener has got. Both are
 written together, from one scale, in one placement.
 
-Nothing in a live state ever writes `outline`. That property belongs to the playhead, which is how
-six assertions elsewhere detect "is this node lit"; the sibling highlight paints with `background`
-instead.
+Nothing in a live state ever writes `outline`. That property belongs to the playhead; the sibling
+highlight paints with `background` instead.
 
 The `parts` option adds `part` tokens for a shadow-DOM host; `classNames` adds classes without
 replacing the structural ones. Neither is required.
