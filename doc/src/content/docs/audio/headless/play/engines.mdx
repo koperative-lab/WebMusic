@@ -93,9 +93,11 @@ An adapter over a browser's media element needs care at the end of a file. After
 the end, the engine sets `currentTime` and then calls `play()`. In WebKit, wait
 for the element's `seeked` event before playing it: an element that has not left
 its end ends again at the new place. Go by the first `duration` that the element
-told as well as by `ended`: WebKit reckons the length of a FLAC file anew at each
-seek, too long or too short by up to a tenth of a second, and a slice at the end of
-one can end that much early there. The Elements' own adapter does this.
+told as well as by `ended`, but only once the element is paused: WebKit reckons the
+length of a FLAC file anew at each seek, too long or too short by up to a tenth of a
+second, and a slice at the end of one can end that much early there. An element that
+still plays behind its first `duration` goes on, because a browser guesses the length
+of an MP3 file that does not say it. The Elements' own adapter does this.
 
 Range bounds must be finite. Negative starts clamp to zero; an empty or reversed
 range throws `RangeError` before replacing an accepted option. Engines copy the

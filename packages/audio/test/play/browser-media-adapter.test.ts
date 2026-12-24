@@ -524,13 +524,14 @@ describe('the browser adapter of a streamed clip', () => {
 });
 
 /** The adapter over a real element whose playback a test tells apart: jsdom plays and seeks nothing itself. */
-function adapterOver(state: {ended: boolean; seeking: boolean; duration?: number}) {
+function adapterOver(state: {ended: boolean; seeking: boolean; paused?: boolean; duration?: number}) {
   const media = document.createElement('audio');
   let currentTime = 10;
   const calls: string[] = [];
   Object.defineProperties(media, {
     ended: {get: () => state.ended},
     seeking: {get: () => state.seeking},
+    paused: {get: () => state.paused ?? true},
     duration: {get: () => state.duration ?? NaN},
     currentTime: {get: () => currentTime, set: (value: number) => {
       calls.push(`at ${value}`);
@@ -590,6 +591,15 @@ describe('browser media adapter', () => {
     report('seeked');
     await started;
     expect(calls).toEqual(['pause', 'at 4', 'play']);
+  });
+
+  it('plays on from another place where the file goes on behind the length it told when it was opened', () => {
+    // Chromium and Firefox guess the length of an MP3 file that does not say it, and correct it on the way.
+    const state = {ended: false, seeking: false, paused: false, duration: 5}, {adapter, calls, report} = adapterOver(state);
+    report('loadedmetadata');
+    state.duration = 12;
+    adapter.currentTime = 1;
+    expect(calls).toEqual(['at 1']);
   });
 
   it('starts at once from any other place, and from the end where it was only put there', () => {

@@ -103,7 +103,8 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   const paused = () => media.paused && !held && starting !== command;
   // The length that the file told when it was opened. WebKit reckons that of a
   // FLAC file anew at each seek, and where it takes the file for longer than it
-  // is, it does not say that it has run out.
+  // is, it does not say that it has run out. An element that plays on behind
+  // that length has not: a browser can only guess the length of some files.
   let length = NaN;
   const opened = () => { length = media.duration; };
   media.addEventListener("loadedmetadata", opened);
