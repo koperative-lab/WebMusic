@@ -19,6 +19,11 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
   // at the new place, takes it for the length of the file and stops there.
   let leavingEnd: Promise<void> | null = null;
   let command = 0;
+  // The length that the file told when it was opened. WebKit reckons that of a
+  // FLAC file anew at each seek, and where it takes the file for longer than it
+  // is, it does not say that it has run out.
+  let length = NaN;
+  media.addEventListener("loadedmetadata", () => { length = media.duration; });
 
   const adapter: MediaPlaybackAdapter = {
     get duration() {
@@ -34,7 +39,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
       return media.currentTime;
     },
     set currentTime(value: number) {
-      const ended = media.ended;
+      const ended = media.ended || (media.duration > length && media.currentTime >= length - 1e-3);
       if (ended) media.pause();
       media.currentTime = value;
       if (!ended || !media.seeking) return;

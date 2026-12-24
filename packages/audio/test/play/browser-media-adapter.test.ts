@@ -5,13 +5,14 @@ import {browserMediaAdapterFactory} from '../../src/play/element/internal/browse
 afterEach(() => vi.restoreAllMocks());
 
 /** The adapter over a real element whose playback a test tells apart: jsdom plays and seeks nothing itself. */
-function adapterOver(state: {ended: boolean; seeking: boolean}) {
+function adapterOver(state: {ended: boolean; seeking: boolean; duration?: number}) {
   const media = document.createElement('audio');
   let currentTime = 10;
   const calls: string[] = [];
   Object.defineProperties(media, {
     ended: {get: () => state.ended},
     seeking: {get: () => state.seeking},
+    duration: {get: () => state.duration ?? NaN},
     currentTime: {get: () => currentTime, set: (value: number) => {
       calls.push(`at ${value}`);
       currentTime = value;
@@ -41,11 +42,29 @@ describe('browser media adapter', () => {
     expect(calls).toEqual(['pause', 'at 0', 'at 4', 'play']);
   });
 
-  it('starts at once from any other place', () => {
-    const {adapter, calls} = adapterOver({ended: false, seeking: false});
+  it('leaves it as well where the browser holds the file for longer than it is, and does not say that it has run out', async () => {
+    const state = {ended: false, seeking: false, duration: 10}, {adapter, calls, report} = adapterOver(state);
+    report('loadedmetadata');
+    // WebKit reckons the length of a FLAC file anew when it is sought.
+    state.duration = 10.7;
     adapter.currentTime = 4;
-    void adapter.play();
-    expect(calls).toEqual(['at 4', 'play']);
+    const started = adapter.play();
+    await Promise.resolve();
+    expect(calls).toEqual(['pause', 'at 4']);
+    report('seeked');
+    await started;
+    expect(calls).toEqual(['pause', 'at 4', 'play']);
+  });
+
+  it('starts at once from any other place, and from the end where it was only put there', () => {
+    const {adapter, calls, report} = adapterOver({ended: false, seeking: false, duration: 10});
+    report('loadedmetadata');
+    for (const place of [4, 0]) { adapter.currentTime = place; void adapter.play(); }
+    expect(calls).toEqual(['at 4', 'play', 'at 0', 'play']);
+    // The element says itself when it has run out. This one stands at its end, and can play from anywhere.
+    adapter.currentTime = 10; calls.length = 0;
+    adapter.currentTime = 0; void adapter.play();
+    expect(calls).toEqual(['at 0', 'play']);
   });
 
   it('stays silent when it is paused or released on the way', async () => {

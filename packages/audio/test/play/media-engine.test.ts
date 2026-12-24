@@ -302,6 +302,22 @@ describe('MediaEngine play/seek contract', () => {
     }
   });
 
+  it('starts over from the end that it told, also where the browser gives the file another length after that', async () => {
+    const adapter = loopAdapter(7.5), ended = vi.fn();
+    const source = createAudioClip({sampleRate: 10, length: 100, numberOfChannels: 2, sourceUrl: 'https://example.test/stream.flac'});
+    const engine = new MediaEngine(fakeContext(), source.slice(5, 8), {adapterFactory: () => adapter});
+    engine.onEnded(ended);
+    await engine.play();
+    Object.assign(adapter, {currentTime: 7.5, paused: true, ended: true});
+    adapter.onended!();
+    // WebKit reckons the length of a FLAC file anew at each seek, sometimes too short.
+    Object.assign(adapter, {duration: 10, ended: false});
+    expect([ended.mock.calls.length, engine.currentTime]).toEqual([1, 3]);
+    await engine.play();
+    expect(adapter.currentTime).toBe(5);
+    engine.dispose();
+  });
+
   it('goes back into its loop from the end of the file by a new start, once the element has ended', async () => {
     vi.useFakeTimers();
     try {

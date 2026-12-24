@@ -71,6 +71,8 @@ export class MediaEngine implements PlaybackEngine {
   private readonly boundedSource: boolean;
   private playbackGeneration = 0;
   private wantsPlayback = false;
+  /** It has told its end and has not been moved since, whatever place and length the element reports. */
+  private over = false;
   private disposed = false;
 
   constructor(context: BaseAudioContext, clip: AudioClip, options: MediaEngineOptions = {}) {
@@ -123,6 +125,7 @@ export class MediaEngine implements PlaybackEngine {
     // A media element rewinds a whole file by itself, but not a slice, and a
     // host's adapter need not do either.
     const from = offsetSeconds ?? (this.atEnd(adapter) ? 0 : undefined);
+    this.over = false;
     if (from !== undefined) adapter.currentTime = this.sourceTime(from);
     const wait = when === undefined ? 0 : (when - this.context.currentTime) * 1000;
     if (wait > 1) {
@@ -172,6 +175,7 @@ export class MediaEngine implements PlaybackEngine {
   stop(): void {
     this.playbackGeneration++;
     this.wantsPlayback = false;
+    this.over = false;
     this.clearLoopTimer();
     if (!this.adapter) return;
     this.adapter.pause();
@@ -180,7 +184,9 @@ export class MediaEngine implements PlaybackEngine {
 
   seek(seconds: number): void {
     if (this.disposed) return;
-    this.ensureAdapter().currentTime = this.sourceTime(seconds);
+    const adapter = this.ensureAdapter();
+    this.over = false;
+    adapter.currentTime = this.sourceTime(seconds);
   }
 
   setRate(rate: number): void {
@@ -272,9 +278,7 @@ export class MediaEngine implements PlaybackEngine {
         if (this.loop !== true || this.boundedSource) {
           // Metadata can make a configured range empty. It must then finish
           // normally instead of suppressing both replay and the end event.
-          this.wantsPlayback = false;
-          this.clearLoopTimer();
-          this.endedCb?.();
+          this.finish();
         }
       };
       adapter.connect(this.output);
@@ -326,14 +330,21 @@ export class MediaEngine implements PlaybackEngine {
     if (bounds && this.adapter.ended) this.wrapAtNaturalEnd();
     else if (bounds) this.adapter.currentTime = this.sourceTime(bounds.start);
     else {
+      // Its adapter tells no second end for what follows.
       this.wantsPlayback = false;
-      this.clearLoopTimer();
       this.adapter.pause();
-      // Stand at the end itself: the tick comes late, and a paused element can
-      // report a place just before the one it had reached.
+      // Stand at the end itself: the tick comes late.
       this.adapter.currentTime = this.sourceTime(this.duration);
-      this.endedCb?.();
+      this.finish();
     }
+  }
+
+  /** The end of one start, told once. */
+  private finish(): void {
+    this.wantsPlayback = false;
+    this.over = true;
+    this.clearLoopTimer();
+    this.endedCb?.();
   }
 
   /**
@@ -363,6 +374,7 @@ export class MediaEngine implements PlaybackEngine {
 
   /** Whether playback stands at the end of a known length, or within the millisecond before it. */
   private atEnd(adapter: MediaPlaybackAdapter): boolean {
+    if (this.over) return true;
     const length = this.boundedSource ? this.duration : adapter.duration;
     return Number.isFinite(length) && length > 0 && length - (adapter.currentTime - this.sourceOffset) < 1e-3;
   }
