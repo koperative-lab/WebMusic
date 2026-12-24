@@ -1325,7 +1325,8 @@ Choose `buffer` and `kind` (default `tempo`) at construction. Call `run(name?)`
 or send `run`, bang or `run <name>` to the `run` input. Send `kind <kind>` to
 change the next run. A new run, `cancel`, `cancel()` or disposal stops pending
 delivery, including any remaining items. Note analysis yields between
-six-second slices. A failed run sends `failed <reason>`.
+six-second slices. A run that finds no such buffer, has no audio context or
+cannot finish sends `failed <reason>`, and its `run()` resolves to `undefined`.
 
 The API exports `ANALYSIS_KINDS`, `AnalysisResult`, `analysisItems(result, time?)`
 and `analysisMessage(result, time?)`. The job sends the items to `found` in

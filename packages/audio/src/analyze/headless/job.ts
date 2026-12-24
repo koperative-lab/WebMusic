@@ -68,14 +68,14 @@ export class AnalysisJob extends GraphModule {
   get result(): AnalysisResult | undefined { return this.#result; }
   exportOptions(): ModuleOptionsJson { return {kind: this.#kind, ...(this.#buffer ? {buffer: this.#buffer} : {})}; }
 
-  /** Analyze `name` (the job's buffer by default); resolves to the result, or undefined when abandoned. */
+  /** Analyze `name` (the job's buffer by default); resolves to the result, or undefined when it failed or was abandoned. */
   async run(name = this.#buffer): Promise<AnalysisResult | undefined> {
     this.cancel();
     const run = this.#run;
     const kind = this.#kind;
-    const buffer = name ? sharedBuffersFor(this.audio()).get(name) : undefined;
-    if (!buffer) { this.#fail(name ? `no buffer ${name}` : 'no buffer named'); return undefined; }
-    const channels = Array.from({length: buffer.numberOfChannels}, (_, index) => silenceBroken(buffer.getChannelData(index).slice()));
+    const taken = this.#take(name);
+    if (!taken) return undefined;
+    const {buffer, channels} = taken;
     // Every run answers later than it is asked, so a cancel or a new run always reaches it first; a run its own result starts leaves the page a turn.
     await nextTask();
     if (run !== this.#run || this.disposed) return undefined;
@@ -115,7 +115,7 @@ export class AnalysisJob extends GraphModule {
         }
       }
     } catch (error) {
-      if (run === this.#run && !this.disposed) this.#fail(error instanceof Error ? error.message : String(error));
+      if (run === this.#run && !this.disposed) this.#fail(error);
       return undefined;
     }
     // A run superseded, cancelled or outlived by its module reports nothing.
@@ -136,7 +136,20 @@ export class AnalysisJob extends GraphModule {
   /** Abandon the run under way. */
   cancel(): void { this.#run++; this.#release?.(); this.#release = undefined; }
 
-  #fail(reason: string): void {
+  /** The buffer and a copy of its samples as they stand; without them the run has failed and says so. */
+  #take(name: string): {buffer: AudioBuffer; channels: Float32Array<ArrayBuffer>[]} | undefined {
+    try {
+      const buffer = name ? sharedBuffersFor(this.audio()).get(name) : undefined;
+      if (!buffer) throw new Error(name ? `no buffer ${name}` : 'no buffer named');
+      return {buffer, channels: Array.from({length: buffer.numberOfChannels}, (_, index) => silenceBroken(buffer.getChannelData(index).slice()))};
+    } catch (error) {
+      this.#fail(error);
+      return undefined;
+    }
+  }
+
+  #fail(error: unknown): void {
+    const reason = error instanceof Error ? error.message : String(error);
     this.outputs.result.send(message('failed', reason.split(/\s+/).filter(Boolean).slice(0, 12).map(word => symbolAtom(word))));
   }
 

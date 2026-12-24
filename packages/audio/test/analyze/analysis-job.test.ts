@@ -1,7 +1,7 @@
 // An offline analysis is a job with a result (DEC-144, APPS-A11): a named
 // buffer and a kind in, one message out; a new run, cancel or dispose drops
 // a late result.
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage, type Message} from '@webmusic/kernel/module';
 import {AnalysisJob} from '../../src/analyze/headless/job';
 import {ANALYSIS_KINDS, analysisFrame, analysisItems, analysisMessage, type AnalysisKind, type AnalysisResult} from '../../src/analyze/core/analysis-messages';
@@ -234,6 +234,26 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     module.inputs.run.receive(parseMessage('run'));
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(heard.length).toBeLessThan(2000);
+    module.dispose();
+  });
+
+  it.each<[string, () => ModuleContext | undefined, string]>([
+    ['has no module context', () => undefined, 'failed webmusic.analyze needs a module context for its audio.'],
+    ['has no AudioContext', () => new ModuleContext({id: 'job', audio: new ModuleAudioEnvironment({create: () => { throw new Error('No AudioContext here'); }})}), 'failed No AudioContext here'],
+    ['cannot copy its buffer', () => {
+      const context = {currentTime: 0, sampleRate: 8000, state: 'running'} as unknown as BaseAudioContext;
+      sharedBuffersFor(context).set('take', {numberOfChannels: 1, length: 8, sampleRate: 8000, duration: .001,
+        getChannelData: () => { throw new RangeError('Array buffer allocation failed'); }} as unknown as AudioBuffer);
+      return new ModuleContext({id: 'job', audio: new ModuleAudioEnvironment({context})});
+    }, 'failed Array buffer allocation failed'],
+  ])('that %s sends its failure, whether a message or a host runs it', async (_case, scope, failure) => {
+    const context = scope(), module = new AnalysisJob({...(context ? {context} : {}), clock: new ManualMessageClock(0), buffer: 'take'});
+    const heard: string[] = [];
+    module.outputs.result.subscribe(value => heard.push([value.selector, ...value.atoms.map(atom => atom.value)].join(' ')));
+    module.inputs.run.receive(parseMessage('bang'));
+    await vi.waitFor(() => expect(heard).toEqual([failure]));
+    expect(await module.run()).toBeUndefined();
+    expect(heard).toEqual([failure, failure]);
     module.dispose();
   });
 
