@@ -61,10 +61,10 @@ export function predictionLag(input: readonly Float32Array[], start: number, wid
 
 /**
  * Carry the channels on for `count` frames past their last one, as if the
- * sound had not been cut there: repeat the earlier stretch that is most like
- * the last 20 ms, at one lag for all channels. A mirrored sound instead turns
- * its phase round wherever the cut misses a crest, and a spectrum hears that
- * as a second sound.
+ * sound had not been cut there: repeat the end from an earlier stretch that is
+ * like the last 20 ms, at one lag for all channels. A mirrored sound instead
+ * turns its phase round wherever the cut misses a crest, and a spectrum hears
+ * that as a second sound.
  */
 export function continuation(channels: readonly Float32Array[], count: number, sampleRate: number): Float32Array[] {
   const length = channels[0].length;
@@ -76,11 +76,13 @@ export function continuation(channels: readonly Float32Array[], count: number, s
   const step = Math.max(1, Math.floor(hop / 480)), stride = Math.max(1, Math.floor(hop / 160));
   let lag = 0;
   const search = (from: number, to: number, by: number, every: number) => {
-    let best = 0;
+    let best = Infinity;
     for (let l = from; l <= to; l += by) {
-      // Of equal matches, the nearest one is the most like what follows.
-      const score = similarity(channels, reference, reference - l, hop, every) - 1e-4 * l / longest;
-      if (score > best) { best = score; lag = l; }
+      // Every repeat meets the one before it with this mismatch, so weigh it
+      // against the time until the next. Noise matches nowhere: it then goes on
+      // with a long piece of itself, where a short one would buzz.
+      const cost = (1 - similarity(channels, reference, reference - l, hop, every)) / l;
+      if (cost < best) { best = cost; lag = l; }
     }
   };
   search(shortest, longest, step, stride);

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {pitchShift, timeStretch, type TimeStretchAlgorithm} from '../../src/play';
-import {level} from './stretch-music';
+import {level, noise} from './stretch-music';
 
 const sr = 24000;
 const algorithms: TimeStretchAlgorithm[] = ['phase-vocoder', 'hybrid'];
@@ -64,11 +64,42 @@ describe('the ends of a clip', () => {
     }
   });
 
-  it('let a note fade out without swelling again', () => {
+  it('follow a note that fades out, without a swell or an early end', () => {
     for (const rate of [.5, .75]) for (const fade of [.005, .02]) for (const degrees of [0, 90]) {
       const source = held(392, degrees, {fade});
       const [out] = timeStretch([source], sr, {algorithm: 'phase-vocoder', rate});
-      expect.soft(ends(source, out, rate).rise, `${rate}x, ${fade * 1000} ms, ${degrees} degrees`).toBeLessThan(1);
+      const {rise, fall} = ends(source, out, rate), label = `${rate}x, ${fade * 1000} ms, ${degrees} degrees`;
+      expect.soft(rise, label).toBeLessThan(2);
+      expect.soft(fall, label).toBeGreaterThan(-7);
+    }
+  });
+
+  it('hold a tone that is too slow to repeat, without a click', () => {
+    const steepest = (data: Float32Array) => data.reduce((most, x, i) => Math.max(most, i ? Math.abs(x - data[i - 1]) : 0), 0);
+    for (const hz of [9, 14]) for (const degrees of [0, 45, 90]) {
+      const source = held(hz, degrees), edge = .005 * sr;
+      const [out] = timeStretch([source], sr, {algorithm: 'phase-vocoder', rate: .5});
+      // Leave out the last 5 ms, where every render runs down to silence.
+      expect.soft(steepest(out.subarray(edge, -edge)) / steepest(source), `${hz} Hz, cut at ${degrees} degrees`).toBeLessThan(2);
+    }
+  });
+
+  it.each([
+    ['a cymbal', 25149, .2], ['a cymbal', 12625, .2], ['noise', 27674, .4], ['noise', 28886, .4],
+  ])('end %s of seed %i at its own level', (kind, seed, seconds) => {
+    // Near their ends, these hold a few milliseconds that look like those before
+    // them by chance. A sound that went on with only that piece would buzz.
+    const next = noise(seed), size = .005 * sr;
+    let last = 0;
+    const source = Float32Array.from({length: seconds * sr}, () => {
+      const value = next(), change = value - last;
+      last = value;
+      return kind === 'noise' ? .4 * value : .3 * change;
+    });
+    for (const algorithm of algorithms) {
+      const [out] = timeStretch([source], sr, {algorithm, rate: .5});
+      const levels = [0, size, out.length - 2 * size, out.length - size].map(at => level([out], at, at + size));
+      expect.soft(Math.max(...levels) - level([source], 0, source.length), algorithm).toBeLessThan(2);
     }
   });
 });

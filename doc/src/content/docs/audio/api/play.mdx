@@ -159,7 +159,7 @@ export function slowDown(clip: AudioClip) {
   tones but can spread sharp attacks. Window overlap is normalized at
   both edges. Timing within a window is approximate for all four algorithms.
 - At the ends of the clip the phase vocoder works on a sound that goes on.
-  It repeats the earlier stretch that is most like the last 20 ms, at the
+  It repeats the last cycles of a note, or up to 50 ms of a noise, at the
   level of the last 4 ms. A note that the clip cuts short keeps its level up
   to the cut, and a fade ends in silence. A ramp of up to 4 ms limits each
   channel against its own boundary sample so a sustained part in another
