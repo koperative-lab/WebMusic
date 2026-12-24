@@ -44,6 +44,12 @@ describe('stretched loops', () => {
     }
   });
 
+  // Too short for grains, and its ends do not fit together.
+  it.each([.5, .8, 1.25, 2])('repeat a loop of 2 ms as it is at %f×', rate => {
+    const {output: [data]} = stretched([tone(333, 1)], sr, .3, {rate, position: .3, loop: {start: .3, end: .3 + 50 / sr}});
+    for (let i = 50; i < data.length; i++) expect(data[i]).toBeCloseTo(data[i - 50], 3);
+  });
+
   // There the filter that reads between two frames must hear what came before the loop, and not its end.
   it.each([
     [1, true, sr], [1, true, 22050], [1, true, 44100], [.8, true, sr], [.5, false, sr], [1, false, 22050], [2, false, sr],

@@ -252,12 +252,24 @@ export class StretchRenderer {
     if (preservesPitch || resumes) return;
     this.parting = 2 * this.glide;
     this.former.at = this.onward.at = -1;
+    this.part(this.outgoing, this.advance);
+    this.part(this.incoming, this.advance);
   }
 
   // The sound of a direct read goes on for a moment while another one begins.
   private cross() {
     this.parting = 2 * this.glide;
-    Object.assign(this.former, this.onward);
+    this.part(Object.assign(this.former, this.onward));
+  }
+
+  // Let a read fade out. Where the ends of its loop do not join up, it turns
+  // round at the last frame from now on: a sound that goes adds no seam. Only a
+  // loop that is too short for grains goes on as it is.
+  private part(read: Grain, advance = 0) {
+    const {low, high, loop} = read;
+    if (loop < 0 || this.seamless && loop === this.loopStart && high === this.end || joins(this.source.samples, loop, high)) return;
+    const at = fold(read, read.at + advance);
+    this.range(read, at - advance, at < low ? loop : low, high, -1);
   }
 
   // Session positions already map to source seconds.
@@ -638,8 +650,10 @@ export class StretchRenderer {
     this.straight = even && this.keeps(length);
     if (this.straight) {
       this.range(incoming, this.position, lower, end, loopStart);
+      Object.assign(outgoing, incoming);
       return this.overlap(length);
     }
+    this.part(outgoing);
 
     // The sound that the grain may use, and for how long. It ends at the
     // attack to come or at the end of the loop, whichever is nearer.
@@ -795,7 +809,7 @@ export class StretchRenderer {
   }
 
   // Read at the read's own speed. What fades out meanwhile keeps that of its own.
-  private direct(c: number, {at, low, high, loop, step}: Direct, next: number) {
+  private direct(c: number, {low, high, loop, step}: Direct, at: number, next: number) {
     const {increment, filterMix} = this;
     this.increment = step;
     this.filterMix = Math.abs(step - 1) < 1e-6 ? 0 : 1;
@@ -820,7 +834,7 @@ export class StretchRenderer {
     const parting = this.parting ? this.rise(this.parting / (2 * this.glide)) : 0, parted = former.at >= 0 ? parting : 0;
     const share = preservesPitch ? 1 - parted : parting - parted, grains = !plain || share > 0 && !preservesPitch;
     const gain = this.rise(1 - this.left * this.pace);
-    const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance);
+    const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance), left = fold(former, former.at);
     const near = this.due - this.now, coming = this.lead && near <= this.lead ? this.mask(this.hit) : 0;
     if (coming && near === this.lead) this.settle(near);
     const lift = coming && this.replaces ? this.rise(1 - near / this.lead) : 1;
@@ -855,10 +869,10 @@ export class StretchRenderer {
       }
       if (plain) {
         const x = preservesPitch ? this.recorded(c, position, this.nextHit, this.start, this.end, this.loopStart)
-          : this.direct(c, onward, this.nextHit);
+          : this.direct(c, onward, onward.at, this.nextHit);
         value = grains ? x + parting * (value - x) : x;
       }
-      if (parted) value += parted * (this.direct(c, former, this.after(former.at)) - value);
+      if (parted) value += parted * (this.direct(c, former, left, this.after(left)) - value);
       let bare = bypass * (adds ? attack : value);
       if (shaped) bare += lifts * (this.replaces ? value - bare : before);
       if (share < 1) bare *= share;

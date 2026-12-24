@@ -128,6 +128,32 @@ describe('controls during stretched playback', () => {
     }
   });
 
+  // The ends of that loop do not fit together. One hears so while the tone goes
+  // round it at its own speed, but not from a sound that gives way to another.
+  it.each<[string, number, boolean, (player: AudioClipPlayer) => void]>([
+    ['the speed changes', 0, true, player => player.setRate(.8)],
+    ['the pitch follows a new speed', 0, true, player => { player.setPreservesPitch(false); player.setRate(.5); }],
+    ['the pitch follows a new speed', 1, true, player => { player.setPreservesPitch(false); player.setRate(.5); }],
+    ['direct sound goes on elsewhere', 0, false, player => player.setLoop({start: .2, end: .6})],
+  ])('leaves out the seam of a former loop when %s (blocks since that loop: %i)', async (_name, between, keeps, act) => {
+    for (let k = 0; k < 4; k++) {
+      const {context, nodes} = stretchContext(sr), end = .8 + (k + .5) / 4 / hz;
+      const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', preservesPitch: keeps});
+      try {
+        player.setLoop({start: .2, end});
+        player.seek(end - .1);
+        await player.play();
+        const parts = [nodes[0].render(128 * 18)];
+        player.setLoop(false);
+        parts.push(nodes[0].render(128 * between));
+        act(player);
+        parts.push(nodes[0].render(1280));
+        expect(largestStep(Float32Array.of(...parts.flatMap(part => [...part])))).toBeLessThan(1.3 * own);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
   // Direct sound has begun the next pass already when it hears that the
   // transport is still in the one before, far from there.
   it.each([
