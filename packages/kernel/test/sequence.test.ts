@@ -425,6 +425,25 @@ describe('sequence sinks', () => {
     sink.dispose();
   });
 
+  it('names a note by its track, its event and the pass, the same whenever it is played there', () => {
+    const clock = new ManualMessageClock(0), port = new NoteOutputPort({id: 'notes'}), sink = createNoteSink({port, clock, sourceId: 'seq'});
+    const heard: NoteEvent[] = [];
+    port.subscribe(event => { if (event.gate === 'on') heard.push(event); });
+    const {tracks} = createSequence({tracks: ['lead', 'bass'].map(id => ({id, kind: 'note', events: [{time: 0, value: 60}, {time: 1, value: 60}]}))});
+    const [lead, bass] = tracks as [typeof tracks[number], typeof tracks[number]], [first, second] = lead.events as [typeof lead.events[number], typeof lead.events[number]];
+    const play = (track: typeof lead, event: typeof first, pass: number, time: number) => sink.event({track, event, time, pass});
+    play(lead, first, 0, 0.1);
+    sink.invalidate!(0.05);
+    play(lead, first, 0, 0.7); // taken back and played later, as a slower tempo does
+    play(lead, second, 0, 1.2); play(lead, first, 1, 1.7); play(bass, bass.events[0]!, 0, 1.7);
+    expect(new Set(heard.map(event => event.occurrenceId)).size).toBe(5);
+    const names = heard.map(event => event.noteId);
+    expect(names[0]).toEqual(expect.any(String));
+    expect(names[1]).toBe(names[0]);
+    expect(new Set(names).size).toBe(4);
+    sink.dispose();
+  });
+
   it('turns message values into timed messages and skips what is neither text nor number', () => {
     const sent: string[] = [];
     const sink = createMessageSink((track, value) => sent.push(`${track.id} @${value.time}: ${formatMessage(value)}`));

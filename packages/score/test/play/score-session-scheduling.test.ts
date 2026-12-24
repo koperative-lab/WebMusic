@@ -2,26 +2,41 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {TimingJudge} from '@webmusic/kernel/message';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, type NoteEvent} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
-import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScoreDocumentSnapshot, type ScoreDocumentSource} from '../../src/core';
+import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScoreDocumentSnapshot, type ScoreDocumentSource} from '../../src/core';
 import {ScorePlayer} from '../../src/play/headless/score-player';
 import {ScorePlayerModule} from '../../src/play/headless/score-module';
 import {Sound, SoundModule} from '../../src/play/headless';
 import type {HeadlessSynth} from '../../src/play/headless/audio-contracts';
 import {FakeAudioContext} from '../../../../test/web-audio';
 
-function score(notes: Array<{start: number; duration: number; midi?: number}> = [{start: 0, duration: 1}]) {
+function score(notes: Array<{start: number; duration: number; midi?: number; id?: string}> = [{start: 0, duration: 1}]) {
   const builder = new ScoreBuilder();
   const part = builder.addPart({id: PartId('part'), name: 'Part'});
   builder.addTempo({atQuarters: Rational.ZERO, bpm: 120});
   for (const note of notes) builder.addNote(part, {
-    id: builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.fromMidi(note.midi ?? 60),
+    id: note.id ? NoteId(note.id) : builder.newNoteId(), voice: VoiceId('voice'), pitch: Pitch.fromMidi(note.midi ?? 60),
     onsetQuarters: Rational.ZERO, duration: Duration.quarter(),
     performed: {onsetSec: note.start, durationSec: note.duration, velocity: 100},
   });
   return builder.build();
 }
 
-function fixture(options: {offset?: number; scale?: number; lookahead?: number; notes?: Array<{start: number; duration: number; midi?: number}>; scheduled?: boolean; retiming?: boolean} = {}) {
+/** A document source for tests: one content, replaced whole. */
+class Document implements ScoreDocumentSource {
+  private value: ScoreDocumentSnapshot;
+  private readonly listeners = new Set<(snapshot: ScoreDocumentSnapshot) => void>();
+  constructor(content: Score) { this.value = Object.freeze({documentId: 'document', documentRevision: 0, contentId: 'content-0', content, status: 'ready'}); }
+  getSnapshot(): ScoreDocumentSnapshot { return this.value; }
+  subscribe(listener: (snapshot: ScoreDocumentSnapshot) => void): () => void { this.listeners.add(listener); listener(this.value); return () => { this.listeners.delete(listener); }; }
+  replace(content: Score): void {
+    const revision = this.value.documentRevision + 1;
+    this.value = Object.freeze({documentId: 'document', documentRevision: revision, contentId: `content-${revision}`, content, status: 'ready'});
+    for (const listener of [...this.listeners]) listener(this.value);
+  }
+}
+const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
+
+function fixture(options: {offset?: number; scale?: number; lookahead?: number; notes?: Parameters<typeof score>[0]; scheduled?: boolean; retiming?: boolean} = {}) {
   let now = 0;
   let state: AudioContextState = 'running';
   const context = {} as AudioContext;
@@ -136,18 +151,21 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(heard).toEqual(heard.map((_, index) => index % 2 ? '62' : '60 goes on'));
   });
 
-  it('is judged once a note, whether the Session pauses just before one, changes its rate or plays through a loop (DEC-143)', async () => {
-    const notes = [{start: 0, duration: 0.9, midi: 60}, {start: 0.5, duration: 0.2, midi: 62}, {start: 1, duration: 0.2, midi: 64}];
-    const f = fixture({notes, lookahead: 0.1});
-    const clock = new ManualMessageClock(0);
-    const judge = new TimingJudge({clock, session: f.session, match: 'pitch'});
+  /** A judge that hears what a fixture's score is given out as, on a clock that runs with it. */
+  function judging(f: ReturnType<typeof fixture>) {
+    const clock = new ManualMessageClock(0), judge = new TimingJudge({clock, session: f.session, match: 'pitch'}), results: string[] = [];
     judge.activate();
     cleanups.push(() => judge.dispose());
     judge.expected.connect(f.module.scored);
-    const results: string[] = [];
-    judge.outputs.result.subscribe((value: {selector: string; atoms: readonly {value: unknown}[]}) => results.push(value.atoms.map(atom => atom.value).slice(0, 1).concat(value.selector).reverse().join(' ')));
+    judge.outputs.result.subscribe((value: {selector: string; atoms: readonly {value: unknown}[]}) => results.push(`${value.selector} ${value.atoms[0]!.value}`));
     const run = (from: number, to: number) => { for (let time = from; time < to - 1e-9; time += 0.01) { f.at(time); clock.advance(time); } f.at(to); clock.advance(to); };
     const press = (midi: number, time: number) => judge.played.accept({occurrenceId: `${time}`, sourceId: 'keys', pitch: {midi}, velocity: 1, gate: 'on', axis: 'audio-context-seconds', time, epoch: 0});
+    return {clock, judge, results, run, press};
+  }
+
+  it('is judged once a note, whether the Session pauses just before one, changes its rate or plays through a loop (DEC-143)', async () => {
+    const notes = [{start: 0, duration: 0.9, midi: 60}, {start: 0.5, duration: 0.2, midi: 62}, {start: 1, duration: 0.2, midi: 64}];
+    const f = fixture({notes, lookahead: 0.1}), {clock, judge, results, run, press} = judging(f);
     await f.session.play();
     const start = f.session.clock.timeAt(0);
     run(0, start);
@@ -175,6 +193,28 @@ describe('Score consumes one Session scheduling authority', () => {
     const loop = clock.now();
     run(loop, loop + 1.9);
     expect(results).toEqual(['miss 62', 'miss 62', 'miss 62']);
+  });
+
+  it('is judged once a note that an edit moves while it plays, for the stream names each by its ID in the score (DEC-143)', async () => {
+    const notes = [{id: 'first', start: 0, duration: 0.2, midi: 60}, {id: 'second', start: 0.5, duration: 0.2, midi: 62}, {id: 'third', start: 1.5, duration: 0.2, midi: 62}];
+    const f = fixture({notes, lookahead: 0.1}), {clock, results, run, press} = judging(f), document = new Document(score(notes));
+    const names: string[] = [];
+    f.module.scored.subscribe(event => { if (event.gate === 'on') names.push(event.noteId!); });
+    f.module.setDocumentSource(document);
+    await flush();
+    await f.session.play();
+    const start = f.session.clock.timeAt(0);
+    run(0, start);
+    press(60, start);
+    run(start, start + 0.45);
+    press(62, start + 0.45); // 50 ms early
+    document.replace(score([notes[0]!, {...notes[1]!, start: 0.8, midi: 64}, notes[2]!]));
+    await flush();
+    expect(f.session.snapshot.paused).toBe(true);
+    await f.session.play();
+    run(clock.now(), f.session.clock.timeAt(1.8));
+    expect(names).toEqual(['first', 'second', 'second', 'third']);
+    expect(results).toEqual(['hit 60', 'hit 62', 'miss 62']);
   });
 
   it('maps non-unit rate and offset into one shared reference origin and rejects participant writes', async () => {
@@ -292,20 +332,6 @@ describe('Score consumes one Session scheduling authority', () => {
   });
 
   it('applies a document revision to a Session follower: the Session pauses, keeps its position, and plays the new notes from there (DEC-086)', async () => {
-    /** A document source for tests: one content, replaced whole. */
-    class Document implements ScoreDocumentSource {
-      private value: ScoreDocumentSnapshot;
-      private readonly listeners = new Set<(snapshot: ScoreDocumentSnapshot) => void>();
-      constructor(content: Score) { this.value = Object.freeze({documentId: 'document', documentRevision: 0, contentId: 'content-0', content, status: 'ready'}); }
-      getSnapshot(): ScoreDocumentSnapshot { return this.value; }
-      subscribe(listener: (snapshot: ScoreDocumentSnapshot) => void): () => void { this.listeners.add(listener); listener(this.value); return () => { this.listeners.delete(listener); }; }
-      replace(content: Score): void {
-        const revision = this.value.documentRevision + 1;
-        this.value = Object.freeze({documentId: 'document', documentRevision: revision, contentId: `content-${revision}`, content, status: 'ready'});
-        for (const listener of [...this.listeners]) listener(this.value);
-      }
-    }
-    const flush = async () => { for (let index = 0; index < 20; index++) await Promise.resolve(); };
     const f = fixture({notes: [{start: 0, duration: 4, midi: 60}]});
     await f.session.play();
     f.at(0.6);

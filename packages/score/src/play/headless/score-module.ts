@@ -105,13 +105,13 @@ export class ScorePlayerModule implements ModuleHandle {
     this.capabilities = new ModuleCapabilities().with(SCORE_NOTE_INPUT, this.noteTarget);
     this.notes = new NoteInputPort({accept: (event) => this.acceptNote(event)}, {id: 'notes'});
     this.source = new SourcePublisher<ScorePlaybackSource>(SOURCE_SCHEMAS.score, {id: 'source'});
-    // The score's notes as a stream (DEC-143): each one as the player commits it, with the time it sounds.
+    // The score's notes as a stream (DEC-143): each one as the player commits it, with the time it sounds and its ID in the score.
     this.scored = new NoteOutputPort({id: 'scored'});
     this.stopScored = this.player.onScheduledNote(note => {
       const occurrenceId = `${this.id}:${++this.scoredCount}`;
       // A note event's velocity is 0 to 1; a score's may be written as MIDI's 0 to 127.
       const velocity = Math.min(1, Math.max(0, note.velocity > 1 ? note.velocity / 127 : note.velocity));
-      const base = {occurrenceId, sourceId: this.id, pitch: {midi: note.midi}, velocity, axis: 'audio-context-seconds',
+      const base = {occurrenceId, sourceId: this.id, noteId: note.noteId, pitch: {midi: note.midi}, velocity, axis: 'audio-context-seconds',
         epoch: this.context.session?.scheduling.epoch ?? 0} as const;
       this.scored.emit({...base, gate: 'on', time: note.time, ...(note.continued ? {continued: true} : {})});
       this.scored.emit({...base, gate: 'off', time: note.time + note.duration});

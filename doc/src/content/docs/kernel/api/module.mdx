@@ -94,7 +94,13 @@ route through `replace()`, `'send'` adds a branch. A second producer on a
 A `NoteEvent` carries `occurrenceId`, `sourceId`, `pitch` (`midi` 0–127 and
 optional `cents`), `velocity` 0–1, `gate` (`on`, `off`, `cancel`), a named
 `axis`, `time` and scheduling `epoch`; an `on` that takes a note up in its
-middle, as a player does after a seek into it, says `continued: true`.
+middle, as a player does after a seek into it, says `continued: true`. An
+optional `noteId` says which note of its source's music it is. A source
+announces a note again after a pause, an edit or a change of tempo, perhaps for
+another time: each is a new occurrence, and the name is the same, so that a
+[judge](/kernel/api/message/#judge-what-is-played) knows the note it was told
+of. A score player gives the note's ID in the score, and a `Sequencer` a name
+made of the track, the event and the pass.
 
 The axis says which clock `time` is on (DEC-192), and one number is another
 moment on each. A consumer that needs the time places it by its axis, and

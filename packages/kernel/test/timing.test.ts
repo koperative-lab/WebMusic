@@ -168,6 +168,19 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
     judge.dispose();
   });
 
+  it('is told of a whole chart at once without looking for each note among all the others', () => {
+    const count = 40000, clock = new ManualMessageClock(0), judge = new TimingJudge({clock});
+    judge.activate();
+    const note = (time: number, sourceId: string): NoteEvent => ({occurrenceId: `${time}`, sourceId, pitch: {midi: 60}, velocity: 1, gate: 'on', axis: 'audio-context-seconds', time, epoch: 0});
+    const from = performance.now();
+    for (let index = 1; index <= count; index++) judge.expected.accept(note(index, 'chart'));
+    // It takes a tenth of a second, and took several with a search through them all.
+    expect(performance.now() - from).toBeLessThan(2000);
+    for (const time of [1, 2]) { clock.advance(time); judge.played.accept(note(time, 'keys')); }
+    expect(judge.params.get('combo')!.snapshot.baseValue).toBe(2);
+    judge.dispose();
+  });
+
   it('keeps a window open until a gesture made at its end, as heard, has reached the page (DEC-189)', async () => {
     vi.useFakeTimers();
     try {

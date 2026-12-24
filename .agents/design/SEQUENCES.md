@@ -170,7 +170,9 @@ metronome and the Bridge's arrangement. No reader keeps loop arithmetic of its
 own.
 
 `createNoteSink` plays `note` tracks on a borrowed `NoteOutputPort` and
-releases only the notes it started. `createMessageSink` turns `message`
+releases only the notes it started. It names each note by its track, its event
+and the pass (`noteId`), so that a judge knows one that is handed out again
+after a break. `createMessageSink` turns `message`
 tracks into timed messages. A message cord to a parameter applies each value
 when it falls due, so a `message` track steps a parameter; ramps between
 points are not part of this delivery.

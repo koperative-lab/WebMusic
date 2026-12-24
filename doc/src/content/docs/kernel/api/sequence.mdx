@@ -184,8 +184,9 @@ time, released after its duration (`defaultDuration`, 0.1 s, when it has
 none) with `defaultVelocity` (0.8) when the value names none. Invalidating
 releases every note the sink still holds, withdraws with a `cancel` those that
 have not begun, and touches no other producer's; at another tempo a note that
-sounds goes on to its new end. Its `dispose()` releases them all and stops it.
-`createMessageSink(send)` plays
+sounds goes on to its new end. Each note's `noteId` names its track, its event
+and the pass, so one that is played again there has the same name. Its
+`dispose()` releases them all and stops it. `createMessageSink(send)` plays
 `message` tracks: `send(track, message, played)` receives text parsed as a
 message, or a number as a `float`, stamped with the event's time.
 `NoteSinkOptions` is the note sink's options type. Optional `epoch()` supplies

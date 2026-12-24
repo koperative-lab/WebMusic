@@ -30,8 +30,9 @@ import {musicalTimeOf} from './session-time';
 const HANDLING = 0.03;
 
 /**
- * How far from itself, in seconds of the music, a note announced again may be: after a break a sequence goes back a
- * little for what it may have missed, and a score takes a note that has only just begun up as if it began there.
+ * How far from itself, in seconds of the music, a note announced again may be though nothing moved it: after a break a
+ * sequence goes back a little for what it may have missed, and a score takes a note that has only just begun up as if
+ * it began there.
  */
 const SAME = 0.031;
 
@@ -138,24 +139,28 @@ export function judgeTiming(expected: readonly TimedHit[], played: readonly Time
 
 const POINTS: Readonly<Record<TimingGrade, number>> = {perfect: 300, great: 200, good: 100};
 
-/** A note a judge was told of: open until it is played or its window ends, and remembered until the music is past it, so that it is judged once however often it is announced. */
+/**
+ * A note a judge was told of: open until it is played or its window ends, and remembered for a while after, so that it
+ * is judged once each time the music plays it, however often its source announces it.
+ */
 interface ExpectedNote {
   /** Its occurrence, which a `cancel` names. */
-  id: string;
-  /** Its source and its pitch: what it has in common with itself announced again. */
-  readonly source: string;
+  readonly id: string;
+  /** What it has in common with itself announced again: its source, and that source's name for it, or its pitch where the source gives none. */
+  readonly key: string;
+  readonly named: boolean;
   readonly lane: number;
   /** When it is due, on the audio clock. */
-  time: number;
+  readonly time: number;
   /** Where the Session's clock is then, which counts a loop's passes on, and where in the music that is. Neither while the Session does not play. */
-  place?: number | undefined;
-  position?: number | undefined;
+  place?: number;
+  readonly position?: number;
   open: boolean;
   /** When the press that was graded for it was made. */
-  played?: number;
+  played?: number | undefined;
   /** The Session's schedule was remade after it was announced: its source may announce it again. */
   again?: boolean;
-  /** Its source took it back after it was judged. */
+  /** It was judged and then taken back before it began, so the music has not played it yet. */
   withdrawn?: boolean;
   cancel: () => void;
 }
@@ -185,9 +190,15 @@ export interface TimingJudgeOptions extends GraphModuleOptions {
  * by then. One that comes before its note is announced waits for it, and is an
  * extra when no note can be announced for it any more: the widest window after
  * it. A miss is called when a press made at the end of its window, as heard,
- * would have reached the page. A note announced before the Session pauses,
- * changes its rate or its tempo, and not begun, is withdrawn and judged when it
- * is announced again — once, though it was played already.
+ * would have reached the page.
+ *
+ * A note is judged once each time the music plays it. One announced and not
+ * begun when the Session pauses, or when its rate or tempo changes, is taken
+ * back and expected again where it comes then; if it was played already it
+ * keeps the result it has, however much later that is. One that had begun and
+ * that the music goes back to, as it does at a slower tempo, is expected again,
+ * as in the next pass of a loop. The judge knows a note by its source's name
+ * for it, `noteId`, and one without a name by its pitch and its place.
  */
 export class TimingJudge extends GraphModule {
   static readonly type = 'webmusic.judge';
@@ -207,7 +218,10 @@ export class TimingJudge extends GraphModule {
   readonly #session?: ModuleSession;
   /** What places a note given on another axis than the audio clock's. */
   readonly #placing: NoteTimeSource;
-  readonly #notes: ExpectedNote[] = [];
+  /** The notes that are open, in the order of their times. */
+  readonly #open: ExpectedNote[] = [];
+  /** Those that have their result, for as long as their sources may announce them again. */
+  #past: ExpectedNote[] = [];
   readonly #early: EarlyPress[] = [];
   /** Where the Session's clock was when its schedule was broken, and the loop it played. */
   #broken?: {readonly place: number; readonly loop: SessionSchedulingSnapshot['loop']};
@@ -265,7 +279,8 @@ export class TimingJudge extends GraphModule {
   }
 
   #clear(): void {
-    for (const note of this.#notes.splice(0)) { note.cancel(); note.open = false; }
+    for (const note of this.#open.splice(0)) note.cancel();
+    this.#past = [];
     for (const press of this.#early.splice(0)) press.cancel();
   }
 
@@ -273,8 +288,7 @@ export class TimingJudge extends GraphModule {
    * The Session's schedule is remade. A seek puts the music elsewhere, and so
    * does playing it again after a stop or its end: the count starts again.
    * Otherwise it goes on from where it is, and its sources announce again what
-   * has not begun: such a note is withdrawn, unless it still comes when it was
-   * to, and whatever is announced again is the note it was.
+   * has not begun: such a note is taken back, unless it still comes when it was to.
    */
   #follow({type, cause, snapshot}: SessionSchedulingEvent): void {
     const session = this.#session!, place = session.scheduling.clock.positionAt(snapshot.referenceTime);
@@ -286,12 +300,12 @@ export class TimingJudge extends GraphModule {
       // The Session's clock counts the passes of a loop, and starts over when the loop goes or moves.
       const loop = this.#broken?.loop, length = loop ? loop.endSeconds - loop.startSeconds : 0;
       const passes = length ? Math.round((this.#broken!.place - place) / length) * length : 0;
-      for (const note of [...this.#notes]) {
+      for (const note of [...this.#past, ...this.#open]) {
         if (note.place === undefined || note.position === undefined) continue;
         note.place -= passes;
         note.again = true;
         const comes = !snapshot.paused && Math.abs(session.scheduling.positionAt(note.time) - note.position) < 1e-3;
-        if (note.open && note.place > place && !comes) this.#drop(note);
+        if (note.place > place && !comes) this.#takeBack(note);
       }
     }
   }
@@ -308,18 +322,17 @@ export class TimingJudge extends GraphModule {
     if (event.gate !== 'on' || event.continued) return;
     const time = noteAudioTime(event, this.#placing);
     if (time === undefined) return;
-    this.#forget();
-    const scheduling = this.#session?.scheduling, plays = scheduling !== undefined && !scheduling.clock.paused;
-    const place = plays ? scheduling.clock.positionAt(time) : undefined, position = plays ? scheduling.positionAt(time) : undefined;
-    const source = `${event.sourceId} ${event.pitch.midi}`;
-    const known = this.#notes.find(note => note.source === source && (note.again && place !== undefined && Math.abs(place - note.place!) < SAME
-      || note.withdrawn && Math.abs(time - note.played!) <= this.windows.good));
-    if (known) {
-      Object.assign(known, {id, again: false, withdrawn: false}, known.open ? {} : {time, place, position});
-      return;
-    }
-    const note: ExpectedNote = {id, source, lane: this.#lane(event), time, place, position, open: true, cancel: () => {}};
-    this.#notes.push(note);
+    const scheduling = this.#session?.scheduling;
+    const note: ExpectedNote = {
+      id, key: JSON.stringify([event.sourceId, event.noteId ?? event.pitch.midi]), named: event.noteId !== undefined, lane: this.#lane(event), time,
+      ...(scheduling && !scheduling.clock.paused ? {place: scheduling.clock.positionAt(time), position: scheduling.positionAt(time)} : {}),
+      open: true, cancel: () => {},
+    };
+    // Announced again, it takes its own place: with the result it has, or expected where it comes now.
+    const known = this.#known(note);
+    if (known) this.#drop(known);
+    if (known && !known.open) { this.#past.push(Object.assign(note, {open: false, played: known.played})); return; }
+    this.#open.splice(this.#openAt(time, true), 0, note);
     // The first press that waits for a note of its lane takes it, as it would have when it was made.
     const press = this.#early.filter(item => item.lane === note.lane && Math.abs(item.time - time) <= this.windows.good).sort((a, b) => a.time - b.time)[0];
     if (press) {
@@ -328,12 +341,51 @@ export class TimingJudge extends GraphModule {
     } else note.cancel = this.#when(time + this.windows.good + (this.#listened ? HANDLING : 0), () => this.#heard(), () => this.#miss(note));
   }
 
-  /** A source takes a note back before it begins. One that was judged already is that note when it is announced again; one that has begun was heard, and stays expected. */
-  #withdraw(id: string): void {
-    const note = this.#notes.find(item => item.id === id && item.time > this.clock.now());
-    if (note?.open) this.#drop(note);
-    else if (note) note.withdrawn = true;
+  /**
+   * The note this one is, if the judge was told of it before. A source that names its notes says which it is: it is the
+   * same where it was taken back before it began, wherever it comes in that pass of the Session's loop, and where it
+   * comes so close to where it was that one press would be for both. Further from there the music plays it another time.
+   * Without a name, it is one of its pitch that is where it was when the schedule was remade, or that was taken back
+   * and comes in time for the press it was judged by.
+   */
+  #known(note: ExpectedNote): ExpectedNote | undefined {
+    const {good} = this.windows, {place, position} = note, reach = Math.max(SAME, good * (this.#session?.scheduling.clock.rate ?? 1));
+    const same = (item: ExpectedNote): boolean => {
+      if (item.key !== note.key) return false;
+      const placed = place !== undefined && item.place !== undefined, moved = placed ? Math.abs(place - item.place!) : Math.abs(note.time - item.time);
+      if (!note.named) return !!item.again && placed && moved < SAME || !!item.withdrawn && Math.abs(note.time - item.played!) <= good;
+      const passes = placed ? Math.abs(place - position! - (item.place! - item.position!)) : 0;
+      return !!item.withdrawn && passes < 1e-3 || moved < (placed ? reach : good);
+    };
+    // Of the open notes, one that has begun may come again a pause later; the others are close to their times.
+    return [...this.#past, ...this.#open.slice(0, this.#openAt(this.clock.now())), ...this.#near(note.time)].find(same);
   }
+
+  /** Where `time` is among the open notes: the first at or after it, or the first after it. */
+  #openAt(time: number, after = false): number {
+    let low = 0, high = this.#open.length;
+    while (low < high) {
+      const middle = (low + high) >>> 1, at = this.#open[middle]!.time;
+      if (after ? at <= time : at < time) low = middle + 1; else high = middle;
+    }
+    return low;
+  }
+
+  /** The open notes a press at `time` could be for, in any lane. */
+  #near(time: number): ExpectedNote[] {
+    const {good} = this.windows;
+    return this.#open.slice(this.#openAt(time - good - 1e-6), this.#openAt(time + good + 1e-6)).filter(note => Math.abs(time - note.time) <= good);
+  }
+
+  /** A source takes a note back before it begins. One that has begun was heard, and stays expected. */
+  #withdraw(id: string): void {
+    const now = this.clock.now(), named = (item: ExpectedNote) => item.id === id && item.time > now;
+    const note = this.#past.find(named) ?? this.#open.find(named);
+    if (note) this.#takeBack(note);
+  }
+
+  /** The note does not come when it was to. If it was judged, that is its result when it is announced again. */
+  #takeBack(note: ExpectedNote): void { if (note.open) this.#drop(note); else note.withdrawn = true; }
 
   #play(event: NoteEvent): void {
     const id = `${event.sourceId} ${event.occurrenceId}`;
@@ -347,12 +399,11 @@ export class TimingJudge extends GraphModule {
     if (time === undefined) return;
     // What nobody played in time comes before what is played after it, so a combo counts in the order of the music.
     const until = Math.min(time, this.#heard());
-    for (const note of this.#notes.filter(item => item.open && item.time + this.windows.good < until)) if (note.open) this.#miss(note);
+    while (this.#open.length && this.#open[0]!.time + this.windows.good < until) this.#miss(this.#open[0]!);
     const lane = this.#lane(event);
     let best: ExpectedNote | undefined;
-    for (const note of this.#notes) {
-      if (!note.open || note.lane !== lane || Math.abs(time - note.time) > this.windows.good) continue;
-      if (!best || Math.abs(time - note.time) < Math.abs(time - best.time)) best = note;
+    for (const note of this.#near(time)) {
+      if (note.lane === lane && (!best || Math.abs(time - note.time) < Math.abs(time - best.time))) best = note;
     }
     if (best) { this.#hit(best, time); return; }
     const press: EarlyPress = {id, lane, time, cancel: () => {}};
@@ -366,17 +417,15 @@ export class TimingJudge extends GraphModule {
 
   #hit(note: ExpectedNote, time: number): void {
     const error = time - note.time, grade = timingGrade(error, this.windows)!;
-    note.cancel();
-    note.open = false;
     note.played = time;
+    this.#close(note);
     this.#count(grade);
     this.outputs.result.send(message('hit', [intAtom(note.lane), floatAtom(Math.round(error * 10000) / 10), symbolAtom(grade)], time));
   }
 
   /** Not played by the end of the widest window: a miss, with that time. */
   #miss(note: ExpectedNote): void {
-    note.cancel();
-    note.open = false;
+    this.#close(note);
     this.#count(undefined);
     this.outputs.result.send(message('miss', [intAtom(note.lane)], note.time + this.windows.good));
   }
@@ -388,15 +437,27 @@ export class TimingJudge extends GraphModule {
 
   #drop(note: ExpectedNote): void {
     note.cancel();
-    this.#notes.splice(this.#notes.indexOf(note), 1);
+    const notes = note.open ? this.#open : this.#past;
+    notes.splice(notes.indexOf(note), 1);
   }
 
-  /** Forget what was judged once the music is past it. While the Session is paused the music stands, and what it had just played is remembered. */
-  #forget(): void {
-    const clock = this.#session?.scheduling.clock, now = this.clock.now();
-    for (const note of this.#notes.filter(item => !item.open)) {
-      if (clock && note.place !== undefined ? clock.positionAt(now) - note.place > SAME + this.windows.good * clock.rate : now - note.time > this.windows.good) this.#drop(note);
-    }
+  /** The note has its result. It is remembered, and those are forgotten that the music is past. */
+  #close(note: ExpectedNote): void {
+    this.#drop(note);
+    note.open = false;
+    this.#past = [...this.#past.filter(item => !this.#isPast(item)), note];
+  }
+
+  /**
+   * Whether the music is past a note, and comes to it again only to play it another time. While the Session is paused
+   * the music stands, and what it had just played is remembered. A note that was judged and taken back, and has a name
+   * to be known by, is still to come until its pass of the Session's loop is over.
+   */
+  #isPast(note: ExpectedNote): boolean {
+    const scheduling = this.#session?.scheduling, now = this.clock.now(), waits = note.withdrawn && note.named, {good} = this.windows;
+    if (!scheduling || note.place === undefined) return !waits && now - note.time > SAME + good;
+    const place = scheduling.clock.positionAt(now);
+    return waits ? place - scheduling.positionAt(now) > note.place - note.position! + 1e-3 : place - note.place > SAME + Math.max(SAME, good * scheduling.clock.rate);
   }
 
   /** Whether somebody listens and plays to the clock's audio: an offline render has no speakers, and a clock of another kind is taken to be exact. */

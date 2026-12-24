@@ -38,6 +38,12 @@ export interface NoteEvent {
    * so that it sounds on; the note itself began earlier. Absent for a note that begins at `time`.
    */
   readonly continued?: boolean;
+  /**
+   * Which note of its source's music this is, where the source can say. A source announces a note again after a pause,
+   * an edit or a change of tempo, perhaps for another time: a new occurrence under the same name, by which a judge
+   * knows the note it was told of. The name is `sourceId`'s own: another source may use the same.
+   */
+  readonly noteId?: string;
 }
 
 function nonempty(value: unknown, name: string): void {
@@ -58,6 +64,7 @@ export function assertNoteEvent(event: NoteEvent): void {
   if (!Number.isFinite(event.time)) throw new RangeError('time must be finite');
   if (!Number.isInteger(event.epoch) || event.epoch < 0) throw new RangeError('epoch must be a nonnegative integer');
   if (event.continued !== undefined && typeof event.continued !== 'boolean') throw new TypeError('continued must be a boolean');
+  if (event.noteId !== undefined) nonempty(event.noteId, 'noteId');
 }
 
 /** Options of `NoteOutputPort`: its ID, and where a listener's failure goes. */

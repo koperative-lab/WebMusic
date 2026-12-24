@@ -82,7 +82,7 @@ async function projectWith(output: Output, options: {readonly judge?: object; re
   return {runtime, errors, session: runtime.session!, judge: judged(module.ports!(), name => module.params!.get(name)!.snapshot.baseValue)};
 }
 /** Quarter notes at 120 to the minute, at the given beats. */
-const line = (...beats: number[]) => createSequence({length: 480 * 32, tracks: [{id: 'line', kind: 'note', events: beats.map(beat => ({time: beat * 480, duration: 120, value: 60}))}]});
+const line = (...beats: number[]) => createSequence({length: 480 * (Math.max(...beats) + 32), tracks: [{id: 'line', kind: 'note', events: beats.map(beat => ({time: beat * 480, duration: 120, value: 60}))}]});
 
 const asSent = (result: TimingResult) => result.kind === 'hit' ? `hit ${Math.round(result.error * 10000) / 10} ${result.grade} @${result.played.toFixed(3)}`
   : result.kind === 'miss' ? `miss @${(result.expected + 0.12).toFixed(3)}` : `extra @${result.played.toFixed(3)}`;
@@ -453,6 +453,160 @@ describe('a judge follows the Session', () => {
   });
 });
 
+describe('a judge follows the music where a change of tempo puts it', () => {
+  // The Session keeps its place in seconds: a minute into the music, one step from 120 to 119 goes back half a second.
+  const study = line(...Array.from({length: 300}, (_, index) => index + 1)), early = 122;
+
+  /**
+   * Somebody plays along from a minute into the music, each note 10 ms late, but the one at beat 122 60 ms early; and
+   * before that note begins the tempo is another. Gives the beats the music played, in their order.
+   */
+  async function playAlong(change: (project: Awaited<ReturnType<typeof projectWith>>, to: number) => Promise<void>, to: number, options: {readonly repeats?: boolean} = {}) {
+    const output = new Output(0.03), project = await projectWith(output, {sequence: study}), {runtime, session, judge} = project;
+    const music: number[] = [], coming = new Set<string>();
+    let bpm = 120;
+    (runtime.getModule('line')!.ports!().find(port => port.id === 'notes') as unknown as NoteOutputPort).subscribe(({occurrenceId, gate, time}) => {
+      if (gate === 'cancel') coming.delete(occurrenceId);
+      if (gate !== 'on') return;
+      const beat = Math.round(session.clock.positionAt(time) * bpm / 60);
+      coming.add(occurrenceId);
+      at(time + 0.01, () => {
+        if (!coming.has(occurrenceId)) return;
+        if (beat !== early && (options.repeats !== false || !music.includes(beat))) press(output, time + 0.01, judge.played);
+        music.push(beat);
+      });
+    });
+    await session.seek(60.2);
+    await session.play();
+    press(output, session.clock.timeAt(early / 2 - 0.06), judge.played);
+    await until(session.clock.timeAt(early / 2 - 0.015));
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 10 perfect', 'hit -60 great']);
+    bpm = to;
+    await change(project, to);
+    await until(now() + Math.max(0, early * 60 / to - session.position) + 0.8);
+    expect(project.errors).toEqual([]);
+    return {music, results: judge.results.map(result => result.split(' ')[0]), value: judge.value};
+  }
+  const turn = async ({runtime}: Awaited<ReturnType<typeof projectWith>>, to: number) => { runtime.updateTempo({bpm: to}); };
+  const turnInPause = async (project: Awaited<ReturnType<typeof projectWith>>, to: number) => {
+    await project.session.pause();
+    await until(now() + 1);
+    project.runtime.updateTempo({bpm: to});
+    await project.session.play();
+  };
+
+  it.each([['as it plays', turn], ['in a pause', turnInPause]])('judges a note once that was played before a slower tempo took it back, however much later it comes: %s', async (_, change) => {
+    for (const to of [119.5, 119, 118, 112]) {
+      const {music, results, value} = await playAlong(change, to);
+      expect(music.filter(beat => beat === early), `${to}`).toEqual([early]);
+      // Every note has one result each time the music plays it; that of the early press was given before.
+      expect(results, `${to}`).toEqual(music.map(() => 'hit'));
+      expect(value('combo'), `${to}`).toBe(music.length);
+    }
+  });
+
+  it('gives a note that a faster tempo passes over the result it had, and no other', async () => {
+    for (const to of [121, 130]) {
+      const {music, results} = await playAlong(turn, to);
+      expect(music, `${to}`).not.toContain(early);
+      expect(results, `${to}`).toEqual(['hit', ...music.map(() => 'hit')]);
+    }
+  });
+
+  it('expects the notes again that a slower tempo plays again, as in the next pass of a loop', async () => {
+    const {music, results} = await playAlong(turn, 119, {repeats: false});
+    expect(music.slice(0, 4)).toEqual([121, 121, 122, 123]);
+    expect(results).toEqual(['hit', 'hit', 'miss', 'hit']);
+  });
+
+  it.each([['before the tempo changes', 0.01, 'hit 10 perfect'], ['after it', 0.111, 'hit 10 perfect'], ['not at all', undefined, 'miss']])(
+    'judges a note once that has begun and comes again a moment later, played %s', async (_, played, result) => {
+      const output = new Output(0.03), {runtime, session, judge} = await projectWith(output, {sequence: line(121)});
+      await session.seek(60.2);
+      await session.play();
+      const second = session.clock.timeAt(60.5);
+      if (played !== undefined) press(output, second + played, judge.played);
+      await until(second + 0.05);
+      runtime.updateTempo({bpm: 119.8}); // the note is a tenth of a second later now, and 50 ms ahead
+      await until(second + 1);
+      expect(judge.results.map(item => item.split(' @')[0])).toEqual([result]);
+    });
+});
+
+describe('a judge knows a note by the name its source gives it', () => {
+  /** A judge on a Session that plays, and a source that names its notes and takes them back. */
+  async function listening(loop?: {startSeconds: number; endSeconds: number}) {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), judge = judgeInCode({context: contextOf(output, session)});
+    if (loop) await session.setLoop(loop);
+    await session.play();
+    const start = session.clock.timeAt(0), results = () => judge.results.map(result => result.replace(/[\d.]+$/, time => (Number(time) - start).toFixed(2)));
+    const announce = (noteId: string, time: number, sourceId = 'music') => {
+      const event = note(start + time, 60, {noteId, sourceId});
+      judge.expected.accept(event);
+      return () => judge.expected.accept({...event, gate: 'cancel'});
+    };
+    return {start, results, announce, press: (time: number) => press(output, start + time, judge.played)};
+  }
+
+  it('keeps the result of one played before it was taken back, however much later it comes, and gives it to no other of its pitch', async () => {
+    const {start, results, announce, press} = await listening();
+    const takeBack = announce('second', 1);
+    press(0.94);
+    await until(start + 0.99);
+    takeBack();
+    announce('first', 1.05); // the music goes back to the note before it, which comes in time for the press
+    await until(start + 62);
+    announce('second', 62.05); // at half the speed, a minute into the music
+    announce('third', 62.5);
+    await until(start + 63);
+    expect(results()).toEqual(['hit -60 great @0.94', 'miss @1.17', 'miss @62.62']);
+  });
+
+  it('keeps it through one change after another, as a slider sends them', async () => {
+    const {start, results, announce, press} = await listening();
+    let takeBack = announce('second', 1);
+    press(0.94);
+    for (const later of [0.4, 0.9, 0.3]) {
+      await until(start + 0.99);
+      takeBack();
+      takeBack = announce('second', 1.02 + later);
+    }
+    await until(start + 2);
+    expect(results()).toEqual(['hit -60 great @0.94']);
+  });
+
+  it('expects it again in the next pass of the Session\'s loop, whatever became of it in this one', async () => {
+    const {start, results, announce, press} = await listening({startSeconds: 0, endSeconds: 2});
+    announce('first', 0.5);
+    const takeBack = announce('second', 1);
+    press(0.94);
+    await until(start + 0.99);
+    takeBack(); // and a faster tempo passes over it
+    await until(start + 2.45);
+    announce('first', 2.5);
+    announce('second', 3);
+    await until(start + 3.5);
+    expect(results()).toEqual(['miss @0.62', 'hit -60 great @0.94', 'miss @2.62', 'miss @3.12']);
+  });
+
+  it('expects one note where a source announces it again that takes nothing back, at its time or at another', async () => {
+    const {start, results, announce, press} = await listening();
+    announce('first', 1);
+    announce('second', 2);
+    await until(start + 0.9);
+    announce('first', 1); // as after an edit
+    announce('second', 2.06);
+    press(1.01);
+    press(2.05);
+    await until(start + 3);
+    expect(results()).toEqual(['hit 10 perfect @1.01', 'hit -10 perfect @2.05']);
+    // A name is its source's own: the same from another is another note.
+    for (const source of ['music', 'another']) announce('third', 4, source);
+    await until(start + 5);
+    expect(results().slice(2)).toEqual(['miss @4.12', 'miss @4.12']);
+  });
+});
+
 describe('a note its source takes back or takes up', () => {
   it('drops a note cancelled before it begins, keeps one that has begun, and a press sent ahead can be taken back too', async () => {
     const output = new Output(0.03), judge = judgeInCode({context: contextOf(output), match: 'pitch'});
@@ -491,6 +645,7 @@ describe('a note its source takes back or takes up', () => {
     await until(2);
     expect(judge.results).toEqual(['miss @1.170']);
     expect(() => judge.expected.accept(note(1.05, 60, {continued: 'yes' as never}))).toThrow(/continued must be a boolean/);
+    expect(() => judge.expected.accept(note(1.05, 60, {noteId: ''}))).toThrow(/noteId/);
   });
 });
 

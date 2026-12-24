@@ -795,7 +795,9 @@ export interface NoteSinkOptions {
  * time and is released after its duration. Invalidating releases every note
  * this sink still holds and cancels those that have not begun; at another
  * tempo a note that sounds, or is about to, goes on to its new end. It never
- * touches another producer's notes.
+ * touches another producer's notes. A note's `noteId` names its track, its
+ * event and the pass of the sequence, so it is the same whenever that event is
+ * played again there.
  */
 export function createNoteSink(options: NoteSinkOptions): SequenceSink & {dispose(): void} {
   const {port, clock} = options;
@@ -831,6 +833,7 @@ export function createNoteSink(options: NoteSinkOptions): SequenceSink & {dispos
       const on: NoteEvent = {
         occurrenceId, sourceId, pitch: {midi: note.pitch}, velocity: note.velocity ?? defaultVelocity,
         gate: 'on', axis: 'audio-context-seconds', time: played.time, epoch: options.epoch?.() ?? 0,
+        noteId: JSON.stringify([played.track.id, played.event.id, played.pass]),
       };
       const end = played.time + Math.max(0.001, played.duration ?? defaultDuration);
       // Its end is set first: a note whose end the clock refuses is not begun.
