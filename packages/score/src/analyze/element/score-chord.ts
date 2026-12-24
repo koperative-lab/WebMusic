@@ -33,11 +33,15 @@ export class ChordAnalysisElement extends AnalysisDisplayElement {
   #lastEmitted?: string;
 
   /** Score inspection or the currently held notes; changes never command playback. */
-  get mode(): 'score' | 'live' { return this.getAttribute('mode') === 'live' ? 'live' : 'score'; }
+  get mode(): 'score' | 'live' {
+    return pickWord(this.getAttribute('mode'), ['score', 'live'] as const, 'mode', (message) => this.warn(message)) ?? 'score';
+  }
   set mode(value: 'score' | 'live') { this.setAttribute('mode', value); }
 
   /** Collect score pitches within one metrical beat, or inspect exact simultaneous spans. */
-  get grouping(): ScoreChordGrouping { return this.getAttribute('grouping') === 'simultaneous' ? 'simultaneous' : 'beat'; }
+  get grouping(): ScoreChordGrouping {
+    return pickWord(this.getAttribute('grouping'), ['beat', 'simultaneous'] as const, 'grouping', (message) => this.warn(message)) ?? 'beat';
+  }
   set grouping(value: ScoreChordGrouping) { this.setAttribute('grouping', value); }
 
   /** Local key reference, e.g. `C major` or `A minor`; it adds Roman degrees and is never inferred. */

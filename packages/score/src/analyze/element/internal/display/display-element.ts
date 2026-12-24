@@ -246,11 +246,12 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   /** After each frame is painted, with the state it showed: what follows the playhead says what changed. */
   protected painted(_state: DisplayState): void {}
 
-  /** Say a problem once, however many frames meet it. */
+  /** Say a problem once for each tag, however many frames meet it: two tools may have the same one. */
   protected warn(message: string): void {
-    if (REPORTED.has(message)) return;
-    REPORTED.add(message);
-    console.warn(`<${this.localName || this.displayTag}>: ${message}`);
+    const text = `<${this.localName || this.displayTag}>: ${message}`;
+    if (REPORTED.has(text)) return;
+    REPORTED.add(text);
+    console.warn(text);
   }
 
   /** The state a display paints from, at the frame clock's `now`. */

@@ -593,6 +593,37 @@ describe('the Elements', () => {
     expect(warn.mock.calls.filter(([message]) => String(message).includes('pizza-oven'))).toHaveLength(1);
   });
 
+  it('names the meter that needs beat groups in every tool on the page that has it', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const builder = new ScoreBuilder().addMeter({atQuarters: Rational.ZERO, timeSignature: {numerator: 5, denominator: 8}, measureNumber: 1});
+    const part = builder.newPartId();
+    builder.addPart({id: part, name: 'Piano'});
+    builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('C4'), onsetQuarters: Rational.ZERO, duration: Duration.quarter(), voice: VoiceId('one')});
+    const irregular = builder.build();
+    for (const tag of ['score-chord', 'score-rhythm'] as const) {
+      const host = document.createElement(tag) as ChordAnalysisElement | RhythmAnalysisElement;
+      document.body.append(host);
+      host.score = irregular;
+    }
+    await flush();
+    const told = warn.mock.calls.map(([message]) => String(message)).filter(message => message.includes('5/8'));
+    expect(told.map(message => message.slice(0, message.indexOf('>') + 1)).sort()).toEqual(['<score-chord>', '<score-rhythm>']);
+  });
+
+  it('says a mode and a grouping it does not know once, and reads their defaults', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const host = document.createElement('score-chord') as ChordAnalysisElement;
+    host.setAttribute('mode', 'lvie');
+    host.setAttribute('grouping', 'together');
+    document.body.append(host);
+    expect([host.mode, host.grouping, host.mode, host.grouping]).toEqual(['score', 'beat', 'score', 'beat']);
+    const told = (word: string) => warn.mock.calls.filter(([message]) => String(message).includes(word)).length;
+    expect([told('lvie'), told('together')]).toEqual([1, 1]);
+    host.setAttribute('mode', 'live');
+    host.setAttribute('grouping', 'simultaneous');
+    expect([host.mode, host.grouping]).toEqual(['live', 'simultaneous']);
+  });
+
   it('waits for a score, then reads the one it is given', async () => {
     const host = document.createElement('score-chord') as ChordAnalysisElement;
     host.setAttribute('key', 'C major');
