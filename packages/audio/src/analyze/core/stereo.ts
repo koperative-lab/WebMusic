@@ -14,7 +14,7 @@
 // band two instruments share reports their sum.
 // ============================================================================
 
-import {isSample, readable} from '../../core/dsp/analysis-input';
+import {isSample, numberOption, readable, windowOption} from '../../core/dsp/analysis-input';
 import {binRange, nearestPowerOfTwo} from './signal';
 import {scanSpectrum} from './spectrogram';
 
@@ -70,7 +70,7 @@ export interface StereoBandOptions {
   startSeconds?: number;
   /** End of the stretch to measure, in seconds. Default the end of the signal. */
   endSeconds?: number;
-  /** STFT window size. Default the power of two nearest 93 ms (4096 at 44.1 and 48 kHz). */
+  /** STFT window size, a power of two of at least 8. Default the one nearest 93 ms (4096 at 44.1 and 48 kHz). */
   fftSize?: number;
 }
 
@@ -238,11 +238,12 @@ export function measureStereoBands(
   const {left: fullLeft, right: fullRight} = pairOf(channels);
   const mono = channels.length < 2;
   const length = Math.min(fullLeft.length, fullRight.length);
-  const start = Math.max(0, Math.min(length, Math.round((options.startSeconds ?? 0) * sampleRate)));
-  const end = Math.max(start, Math.min(length, Math.round((options.endSeconds ?? length / sampleRate) * sampleRate)));
+  const sampleAt = (seconds: number, name: string) => Math.max(0, Math.min(length, Math.round(numberOption(seconds, `measureStereoBands ${name}`) * sampleRate)));
+  const start = sampleAt(options.startSeconds ?? 0, 'startSeconds');
+  const end = Math.max(start, sampleAt(options.endSeconds ?? length / sampleRate, 'endSeconds'));
   const left = fullLeft.subarray(start, end);
   const right = fullRight.subarray(start, end);
-  const fftSize = Math.max(8, Math.floor(options.fftSize ?? nearestPowerOfTwo(0.093 * sampleRate, 256)));
+  const fftSize = windowOption(options.fftSize ?? nearestPowerOfTwo(0.093 * sampleRate, 256), 'measureStereoBands fftSize', 8);
   const hopSize = fftSize / 2;
   const bins = fftSize / 2 + 1;
   const binHz = sampleRate / fftSize;

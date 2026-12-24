@@ -75,6 +75,10 @@ filter needs 3364 Hz. Below that `measureLoudness` throws a `RangeError`,
 while a session still measures the peaks and leaves `integratedLufs` NaN and
 the two curves empty.
 
+A setting that a function cannot use throws a `RangeError` that names it: a
+number that is not finite, a window that is not a power of two, a hop of no
+samples.
+
 None of these surfaces is a module. Report functions and sessions take an
 `AudioClip`; the realtime analyzer polls an `AnalyserNode` that a caller taps
 from a module's audio output port. The Analyze Elements are companions that tap
@@ -317,10 +321,10 @@ Accuracy has been measured on a synthetic mix with a known ground truth only.
 
 ## Onsets
 
-`detectOnsets` does spectral-flux onset detection with an adaptive threshold over one or more channels. It reuses the STFT, sums the half-wave-rectified bin-to-bin magnitude increases per frame, then peak-picks above a local-mean threshold (with an energy-relative floor that suppresses the spectral-leakage "onsets" a sustained tone would otherwise trigger). It returns ascending onset times in seconds. Window and hop lengths and the
-threshold radius must be positive integers. Threshold factor, delta and
-minimum spacing must be finite and nonnegative. Invalid settings or
-non-finite spectral flux raise `RangeError`.
+`detectOnsets` does spectral-flux onset detection with an adaptive threshold over one or more channels. It reuses the STFT, sums the half-wave-rectified bin-to-bin magnitude increases per frame, then peak-picks above a local-mean threshold (with an energy-relative floor that suppresses the spectral-leakage "onsets" a sustained tone would otherwise trigger). It returns ascending onset times in seconds. `fftSize`
+must be a power of two, `hopSize` and `windowFrames` positive integers, and
+`thresholdFactor`, `delta` and `minIntervalSeconds` finite and not negative.
+Any other value throws a `RangeError` that names the setting.
 
 ```ts
 import {detectOnsets} from '@webmusic/audio/analyze';
@@ -332,7 +336,7 @@ const onsets = detectOnsets(channels, clip.sampleRate, {thresholdFactor: 1.5});
 | --- | --- | --- |
 | `channelMode` | `'energy'` | Combine the powers of each frequency bin before calculating flux. Select `'mix'` for the previous mono mix. |
 | `fftSize` | `1024` | STFT window size. |
-| `hopSize` | `fftSize / 2` | Samples between frames. |
+| `hopSize` | `fftSize / 2` | Samples between frames. A longer hop can miss a click that falls between two windows. |
 | `windowFrames` | `6` | Sliding-window radius (frames) for the adaptive threshold. |
 | `thresholdFactor` | `1.5` | Multiplier on the local mean flux. |
 | `delta` | auto | Absolute floor added to the local mean (auto-scaled from peak flux). |
@@ -343,7 +347,8 @@ const onsets = detectOnsets(channels, clip.sampleRate, {thresholdFactor: 1.5});
 | `fromSilence` | `true` | Read the channel as preceded by silence, so sound on its first sample is an onset. `false` reads an excerpt of a longer signal. |
 
 The channel is read as it is heard when it is played: out of silence. Sound on
-its first sample — a loop cut on its downbeat, a one-shot — is an onset at `0`.
+its first sample — a loop cut on its downbeat, a one-shot — is an onset at `0`,
+whatever the hop.
 A channel that already begins with a window of silence reads the same either
 way. For an excerpt cut out of a longer signal pass `fromSilence: false`: its
 first frame is then context and cannot be an onset.
@@ -430,15 +435,16 @@ and within half an octave of one 78% of the time.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `fftSize` | the power of two nearest 43 ms | STFT window size: `2048` at 44.1 and 48 kHz. |
+| `fftSize` | the power of two nearest 43 ms | STFT window size: `2048` at 44.1 and 48 kHz. A power of two of at least 256. |
 | `hopSeconds` | `0.01` | Seconds between frames. |
 | `delta` | `0.02` | How far above the mean around it a peak must stand, as a share of the largest. |
 | `minIntervalSeconds` | `0.03` | Minimum gap between onsets. |
 | `minMidi`, `maxMidi` | `28`, `100` | Lowest and highest note a pitch may be read as. |
 | `fromSilence` | `true` | As for `detectOnsets`. |
 
-A sample rate that is not a positive finite number, or a negative `delta`,
-throws `RangeError`.
+`sampleRate` and `hopSeconds` must be positive and finite, `delta` and
+`minIntervalSeconds` finite and not negative, and `minMidi` no higher than
+`maxMidi`. Any other value throws a `RangeError` that names the setting.
 
 ## Drum hits
 
@@ -545,14 +551,15 @@ const classAt = (frame: number, pitchClass: number) => chroma[frame * 12 + pitch
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `fftSize` | power of two nearest 186 ms (`8192` at 44.1 and 48 kHz) | STFT window size. |
+| `fftSize` | power of two nearest 186 ms (`8192` at 44.1 and 48 kHz) | STFT window size, a power of two of at least 8. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
 | `minFreq` | `80` | Lowest partial (Hz) counted. |
 | `maxFreq` | `2000` | Highest partial (Hz) counted. |
 
 `ChromaFrames` carries `times` (frame centers in seconds), the flat row-major
 `chroma` (`frames × 12`, C first) and `frames`. An empty signal has no frames;
-a range with `minFreq` at or above `maxFreq` throws `RangeError`.
+a range with `minFreq` at or above `maxFreq`, another window size or a hop
+below one sample throws `RangeError`.
 
 `chromaFromSpectrum` is that fold for one frame, so a live analyser frame is
 read the same way as an offline one:
@@ -1111,7 +1118,7 @@ high.balance; // −0.4: the hats lean left
 | --- | --- | --- |
 | `bands` | sub 20–60, low 60–250, mid 250–2000, high 2000–8000, air 8000–20000 | `[minFreq, maxFreq]` pairs in Hz. |
 | `startSeconds`, `endSeconds` | the whole signal | The stretch to measure. |
-| `fftSize` | power of two nearest 93 ms (`4096` at 44.1 and 48 kHz) | STFT window size. |
+| `fftSize` | power of two nearest 93 ms (`4096` at 44.1 and 48 kHz) | STFT window size, a power of two of at least 8. |
 
 Each `StereoBand` carries `minFreq`, `maxFreq`, `balance`, `width`, `level`
 (the band's share of the energy of all the bands measured, 0…1) and

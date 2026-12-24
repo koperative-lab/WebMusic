@@ -192,7 +192,10 @@ through `channelsOf`, `monoMix` or `spectrumReader`, which hold the rule.
 
 A session runs its tasks side by side, so none may fail another. What a sample
 rate cannot hold is left out by the estimator that would need it, and a level
-that could not be measured is NaN. Errors are for wrong options.
+that could not be measured is NaN. Errors are for wrong options, and name them:
+a function checks its settings on entry (`positiveOption`, `windowOption` and
+their neighbours) instead of raising them to the nearest value it can use,
+which hid an empty field behind an empty list or an endless search.
 
 ## Acceptance
 

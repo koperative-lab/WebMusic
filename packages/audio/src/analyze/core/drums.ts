@@ -42,6 +42,7 @@
 // reads an excerpt instead: nothing is reported on its first frames.
 // ============================================================================
 
+import {numberOption} from '../../core/dsp/analysis-input';
 import {type AnalysisInput, binRange, median, monoMix, nearestPowerOfTwo, quantile} from './signal';
 import {scanSpectrum} from './spectrogram';
 
@@ -288,8 +289,8 @@ export function detectDrumHits(input: AnalysisInput, sampleRate: number, options
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
     throw new RangeError('detectDrumHits sampleRate must be a positive finite number');
   }
-  const sensitivity = Math.min(1, Math.max(0, options.sensitivity ?? 0.5));
-  const minInterval = Math.max(0.005, options.minIntervalSeconds ?? 0.06);
+  const sensitivity = Math.min(1, Math.max(0, numberOption(options.sensitivity ?? 0.5, 'detectDrumHits sensitivity')));
+  const minInterval = Math.max(0.005, numberOption(options.minIntervalSeconds ?? 0.06, 'detectDrumHits minIntervalSeconds'));
   const kinds = new Set<DrumKind>(options.kinds ?? ['kick', 'snare', 'hat']);
   // 1 at the default sensitivity; a lower sensitivity raises every bar.
   const strictness = 1.5 - sensitivity;

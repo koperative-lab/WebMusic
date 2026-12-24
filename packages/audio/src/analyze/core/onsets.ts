@@ -20,7 +20,7 @@
 // No dependencies beyond the shared STFT.
 // ============================================================================
 
-import {frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
+import {frameCountOption, nonNegativeOption, validateSampleRate, windowOption} from '../../core/dsp/analysis-input';
 import {spectrumReader} from './spectrogram';
 
 export interface OnsetOptions {
@@ -158,9 +158,20 @@ export interface OnsetFrames {
   fftSize: number;
   hopSize: number;
   length: number;
+  /** Frames that begin in the silence before the channel. */
   leadFrames: number;
   flux: Float32Array;
   levels: Float64Array;
+}
+
+/**
+ * Where a frame begins. The window of silence before the channel is read in
+ * equal steps, none longer than the hop, that center one frame on the first
+ * sample: a sound there rises in it, however the hops fall.
+ */
+function frameStart({fftSize, hopSize, leadFrames}: Pick<OnsetFrames, 'fftSize' | 'hopSize' | 'leadFrames'>, frame: number): number {
+  const from = frame - leadFrames;
+  return from < 0 ? Math.round(from * fftSize / leadFrames) : from * hopSize;
 }
 
 /** Each flux value depends on two adjacent windows. Keep their summaries
@@ -172,12 +183,13 @@ export function measureOnsets(
   reuse?: {previous: OnsetFrames; prefix: number; suffix: number},
 ): OnsetFrames {
   validateSampleRate(sampleRate);
-  const fftSize = frameCountOption(options.fftSize ?? 1024, 'fftSize', 2);
+  const fftSize = windowOption(options.fftSize ?? 1024, 'fftSize');
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
   const read = spectrumReader(channels, fftSize, options);
   const length = channels[0].length;
   // Negative starts read silence without prepending a copy of each channel.
-  const leadFrames = (options.fromSilence ?? true) && length ? Math.ceil(fftSize / hopSize) : 0;
+  const leadFrames = (options.fromSilence ?? true) && length ? 2 * Math.ceil(fftSize / 2 / hopSize) : 0;
+  const grid = {fftSize, hopSize, leadFrames};
   const frames = leadFrames + Math.max(1, 1 + Math.floor((length - fftSize) / hopSize));
   const binsPerFrame = fftSize / 2 + 1;
   const binHz = sampleRate / fftSize;
@@ -201,7 +213,9 @@ export function measureOnsets(
   let first = 1, end = frames;
   if (reuse && reuse.previous.fftSize === fftSize && reuse.previous.hopSize === hopSize && reuse.previous.leadFrames === leadFrames) {
     const {previous, prefix, suffix} = reuse;
-    first = Math.max(1, leadFrames + 1 + Math.floor((prefix - fftSize) / hopSize));
+    // The frame after the last one that ends before the first changed sample.
+    const before = prefix - fftSize;
+    first = Math.max(1, leadFrames + 1 + Math.floor(before < 0 ? before * leadFrames / fftSize : before / hopSize));
     flux.set(previous.flux.subarray(0, first));
     levels.set(previous.levels.subarray(0, first));
     const shift = (length - previous.length) / hopSize;
@@ -213,9 +227,9 @@ export function measureOnsets(
   }
 
   if (first < end) {
-    const previous = read((first - 1 - leadFrames) * hopSize).slice();
+    const previous = read(frameStart(grid, first - 1)).slice();
     for (let f = first; f < end; f++) {
-      const spectrum = read((f - leadFrames) * hopSize);
+      const spectrum = read(frameStart(grid, f));
       let sum = 0, level = 0;
       for (let b = lowBin; b <= highBin; b++) {
         level += spectrum[b];
@@ -230,16 +244,12 @@ export function measureOnsets(
 }
 
 /** Global thresholds and spacing apply even where frame data was reused. */
-export function pickOnsets(
-  {fftSize, hopSize, flux, levels, leadFrames}: OnsetFrames, sampleRate: number, options: OnsetOptions,
-): OnsetEvent[] {
+export function pickOnsets(measured: OnsetFrames, sampleRate: number, options: OnsetOptions): OnsetEvent[] {
+  const {fftSize, flux, levels, leadFrames} = measured;
   const windowFrames = frameCountOption(options.windowFrames ?? 6, 'windowFrames');
-  const thresholdFactor = options.thresholdFactor ?? 1.5;
-  const minInterval = options.minIntervalSeconds ?? 0.03;
-
-  for (const setting of [thresholdFactor, minInterval, options.delta ?? 0]) {
-    if (!Number.isFinite(setting) || setting < 0) throw new RangeError('Expected finite nonnegative onset settings.');
-  }
+  const thresholdFactor = nonNegativeOption(options.thresholdFactor ?? 1.5, 'onset thresholdFactor');
+  const minInterval = nonNegativeOption(options.minIntervalSeconds ?? 0.03, 'onset minIntervalSeconds');
+  nonNegativeOption(options.delta ?? 0, 'onset delta');
   const frames = flux.length;
   const minStrength = options.minStrength ?? 0;
   if (!Number.isFinite(minStrength) || minStrength < 0 || minStrength > 1) {
@@ -247,7 +257,7 @@ export function pickOnsets(
   }
 
   const secondsAt = (frame: number): number =>
-    Math.max(0, Math.fround(((frame - leadFrames) * hopSize + fftSize / 2) / sampleRate));
+    Math.max(0, Math.fround((frameStart(measured, frame) + fftSize / 2) / sampleRate));
   // Use the original frames to scale the peaks. The rise out of silence
   // must not drown the softer notes inside a recording.
   let fluxMax = 0;

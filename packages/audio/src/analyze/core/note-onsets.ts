@@ -25,7 +25,7 @@
 // made, so a long recording does not hold its spectrogram.
 // ============================================================================
 
-import {readable} from '../../core/dsp/analysis-input';
+import {nonNegativeOption, positiveOption, readable, windowOption} from '../../core/dsp/analysis-input';
 import {createFftJsBackend, scanSpectrum} from './spectrogram';
 import type {OnsetEvent} from './onsets';
 
@@ -36,7 +36,7 @@ export interface NoteOnset extends OnsetEvent {
 }
 
 export interface NoteOnsetOptions {
-  /** FFT window size. Default: the power of two nearest 43 ms, 2048 at 44.1 and 48 kHz. */
+  /** FFT window size, a power of two of at least 256. Default: the one nearest 43 ms, 2048 at 44.1 and 48 kHz. */
   fftSize?: number;
   /** Seconds between frames. Default 0.01. */
   hopSeconds?: number;
@@ -95,23 +95,30 @@ export const NOTE_ONSET_FRAMES_PER_STEP = 600;
  */
 export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, options: NoteOnsetOptions = {},
   framesPerStep = NOTE_ONSET_FRAMES_PER_STEP): Generator<void, NoteOnset[], void> {
-  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('detectNoteOnsets sampleRate must be a positive finite number');
+  positiveOption(sampleRate, 'detectNoteOnsets sampleRate');
   // About 43 ms whatever the rate: 2048 samples at 44.1 and 48 kHz.
-  const fftSize = Math.max(256, Math.floor(options.fftSize ?? 2 ** Math.round(Math.log2(0.0427 * sampleRate))));
-  const hopSize = Math.max(1, Math.round((options.hopSeconds ?? 0.01) * sampleRate));
-  const delta = options.delta ?? 0.02;
-  const minInterval = options.minIntervalSeconds ?? 0.03;
-  const minMidi = Math.max(LOWEST, Math.round(options.minMidi ?? 28));
-  const maxMidi = Math.max(minMidi, Math.round(options.maxMidi ?? 100));
-  if (!Number.isFinite(delta) || delta < 0) throw new RangeError('detectNoteOnsets delta must be a finite number of at least 0');
+  const fftSize = windowOption(options.fftSize ?? Math.max(256, 2 ** Math.round(Math.log2(0.0427 * sampleRate))), 'detectNoteOnsets fftSize', 256);
+  const hopSize = Math.max(1, Math.round(positiveOption(options.hopSeconds ?? 0.01, 'detectNoteOnsets hopSeconds') * sampleRate));
+  const delta = nonNegativeOption(options.delta ?? 0.02, 'detectNoteOnsets delta');
+  const minInterval = nonNegativeOption(options.minIntervalSeconds ?? 0.03, 'detectNoteOnsets minIntervalSeconds');
+  const {minMidi: lowest = 28, maxMidi: highest = 100} = options;
+  if (!Number.isFinite(lowest) || !Number.isFinite(highest) || highest < Math.max(lowest, LOWEST)) {
+    throw new RangeError(`detectNoteOnsets minMidi and maxMidi must be finite, with minMidi <= maxMidi and maxMidi at least ${LOWEST}`);
+  }
+  const minMidi = Math.max(LOWEST, Math.round(lowest)), maxMidi = Math.round(highest);
   if (channel.length === 0) return [];
 
-  const leadFrames = (options.fromSilence ?? true) ? Math.ceil(fftSize / hopSize) : 0;
+  // The silence before the channel is read in steps of a quarter window at
+  // most. A band's rise is taken over two frames, so a longer step would put
+  // that of a sound on the first sample after it, and later the longer it is.
+  const leadHop = Math.min(hopSize, fftSize / 4);
+  const leadFrames = (options.fromSilence ?? true) ? Math.ceil(fftSize / leadHop) : 0;
+  const lead = leadFrames * leadHop;
   const pcm = readable(channel);
   let signal = pcm;
-  if (leadFrames > 0) {
-    signal = new Float32Array(leadFrames * hopSize + Math.max(pcm.length, fftSize));
-    signal.set(pcm, leadFrames * hopSize);
+  if (lead > 0) {
+    signal = new Float32Array(lead + Math.max(pcm.length, fftSize));
+    signal.set(pcm, lead);
   }
 
   // Each bin into its semitone band, from A0 to 16 kHz or the Nyquist frequency.
@@ -129,15 +136,14 @@ export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, optio
   if (bands === 0) return [];
 
   // Fold each frame into its bands as it is made, a slice of frames a step; keep the loudest bin to scale by.
-  const frames = signal.length >= fftSize ? 1 + Math.floor((signal.length - fftSize) / hopSize) : 1;
+  const frames = leadFrames + 1 + Math.floor(Math.max(0, pcm.length - fftSize) / hopSize);
   const energy = new Float32Array(frames * bands);
   const backend = createFftJsBackend(fftSize);
   const slice = Math.max(1, Math.floor(framesPerStep));
   let loudest = 0;
-  for (let first = 0; first < frames; first += slice) {
-    const last = Math.min(frames, first + slice);
-    // The samples of frames first to last - 1: whole windows, as one scan of the signal reads them.
-    scanSpectrum(signal.subarray(first * hopSize, (last - 1) * hopSize + fftSize), sampleRate, {fftSize, hopSize, backend}, (frame, magnitudes) => {
+  // The samples of frames first to last - 1: whole windows, as one scan of the signal reads them.
+  const fold = (first: number, last: number, start: number, step: number) =>
+    scanSpectrum(signal.subarray(start, start + (last - 1 - first) * step + fftSize), sampleRate, {fftSize, hopSize: step, backend}, (frame, magnitudes) => {
       const row = (first + frame) * bands;
       for (let bin = 1; bin < bins; bin++) {
         const band = bandOf[bin]!;
@@ -147,6 +153,10 @@ export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, optio
         if (value > loudest) loudest = value;
       }
     });
+  if (leadFrames) fold(0, leadFrames, 0, leadHop);
+  for (let first = leadFrames; first < frames; first += slice) {
+    const last = Math.min(frames, first + slice);
+    fold(first, last, lead + (first - leadFrames) * hopSize, hopSize);
     if (last < frames) yield;
   }
   if (frames < 3 || loudest <= 0) return [];
@@ -185,7 +195,7 @@ export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, optio
   // A peak is the highest within 30 ms and stands above the mean of the 100 ms before and 70 ms after.
   const span = (seconds: number) => Math.max(1, Math.round(seconds * sampleRate / hopSize));
   const nearBefore = span(0.03), nearAfter = span(0.03), meanBefore = span(0.1), meanAfter = span(0.07);
-  const secondsAt = (frame: number) => Math.max(0, Math.fround(((frame - leadFrames) * hopSize + fftSize / 2) / sampleRate));
+  const secondsAt = (frame: number) => Math.max(0, Math.fround(((frame - leadFrames) * (frame < leadFrames ? leadHop : hopSize) + fftSize / 2) / sampleRate));
   const notes: NoteOnset[] = [];
   let last = -Infinity;
   const rise = new Float32Array(bands);
@@ -211,7 +221,7 @@ export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, optio
       rise[band] = most;
     }
     let midi = minMidi, salience = -1;
-    for (let candidate = minMidi; candidate <= maxMidi; candidate++) {
+    for (let candidate = minMidi; candidate <= maxMidi && candidate - LOWEST < bands; candidate++) {
       let sum = 0;
       HARMONICS.forEach((above, index) => { const band = candidate - LOWEST + above; if (band >= 0 && band < bands) sum += rise[band]! / (index + 1); });
       if (sum > salience) { salience = sum; midi = candidate; }

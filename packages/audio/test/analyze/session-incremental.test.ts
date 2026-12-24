@@ -88,6 +88,19 @@ describe('incremental analysis session', () => {
     expect((await session.update(clipFrom(edit))).onsets).toEqual(expected.onsets);
   });
 
+  it.each([191, 300, 512, 700, 1024, 1500])('matches fresh analysis after edits anywhere, read every %i samples', async hopSize => {
+    const options = {tasks: ['onsets'] as const, onsets: {fftSize: 1024, hopSize, thresholdFactor: 1.1, delta: 0}};
+    const source = clicksAt(SR / 2, [0, 2500, 6000, 9000, 15000]);
+    const session = createAudioAnalysisSession(clipFrom(source), options);
+    await session.analyze();
+    for (const at of [0, 100, 500, 511, 512, 700, 1023, 1024, 1025, 4000, 20000]) {
+      const edited = source.map((sample, i) => i === at ? 0.7 : sample);
+      const fresh = await createAudioAnalysisSession(clipFrom(edited), options).analyze();
+      expect((await session.update(clipFrom(edited))).onsets, `edit at ${at}`).toEqual(fresh.onsets);
+      expect((await session.update(clipFrom(source))).onsets, `undone at ${at}`).toEqual((await createAudioAnalysisSession(clipFrom(source), options).analyze()).onsets);
+    }
+  });
+
   it('keeps the requested pulse range when an edit triggers a fresh detection', async () => {
     // Read this 120 BPM click train in half time, including after a gain change.
     const source = clicksAt(6 * SR, Array.from({length: 12}, (_, i) => i * SR / 2));

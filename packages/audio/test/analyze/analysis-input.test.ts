@@ -1,6 +1,7 @@
 // What every analysis makes of the PCM it is given: a sample no recording can
 // hold counts as silence and costs its own moment, and a low sample rate
-// leaves out what it cannot hold instead of failing the rest.
+// leaves out what it cannot hold instead of failing the rest. A setting it
+// cannot use is refused by name.
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, type Message} from '@webmusic/kernel/module';
 import {BeatGrid, createAudioClip} from '../../src/core';
@@ -230,5 +231,36 @@ describe('a low sample rate', () => {
     expect(heard[0]!.selector).toBe('failed');
     expect(heard[0]!.atoms.map(atom => atom.value).join(' ')).toBe('Loudness needs a sample rate of 3364 Hz or more, not 3000.');
     module.dispose();
+  });
+});
+
+describe('a setting that is no number', () => {
+  const [left, right] = tune(8000, 1);
+  const pitches = {times: [0, .01, .02], frequencies: [220, 220, 220], confidences: [1, 1, 1]};
+  const settings: Record<string, [(options: object) => unknown, string[]]> = {
+    computeChromaFrames: [options => analyze.computeChromaFrames(left, 8000, options), ['fftSize', 'hopSize', 'minFreq', 'maxFreq']],
+    detectAudioChords: [options => analyze.detectAudioChords(left, 8000, options), ['fftSize', 'hopSize', 'minScore', 'changePenalty', 'segmentSeconds']],
+    measureStereoBands: [options => analyze.measureStereoBands([left, right], 8000, options), ['fftSize', 'startSeconds', 'endSeconds']],
+    detectDrumHits: [options => analyze.detectDrumHits(left, 8000, options), ['sensitivity', 'minIntervalSeconds']],
+    detectSections: [options => analyze.detectSections(left, 8000, options), ['sensitivity', 'segmentSeconds', 'minSectionSeconds']],
+    segmentPitchNotes: [options => analyze.segmentPitchNotes(pitches as never, options), ['minNoteSeconds', 'maxGapSeconds', 'toleranceCents']],
+    detectNoteOnsets: [options => analyze.detectNoteOnsets(left, 8000, options), ['fftSize', 'hopSeconds', 'delta', 'minIntervalSeconds', 'minMidi', 'maxMidi']],
+    detectOnsets: [options => analyze.detectOnsets(left, 8000, options), ['fftSize', 'hopSize', 'windowFrames', 'thresholdFactor', 'delta', 'minIntervalSeconds', 'minFreq', 'maxFreq', 'minStrength']],
+  };
+  const answer = (run: (options: object) => unknown, options: object) => {
+    try { run(options); return 'answered'; } catch (error) { return String(error); }
+  };
+
+  it.each(Object.entries(settings))('is refused by %s, by its name', (_name, [run, options]) => {
+    for (const option of options) expect(answer(run, {[option]: NaN}), option).toMatch(new RegExp(`^RangeError: .*\\b${option}\\b`));
+  });
+
+  it('is not a window or a hop of no samples, which would read the recording once a sample', () => {
+    for (const run of [settings.computeChromaFrames![0], settings.detectAudioChords![0], settings.measureStereoBands![0]]) {
+      for (const fftSize of [0, -1, 0.5, 4, 1000]) expect(answer(run, {fftSize}), `fftSize ${fftSize}`).toMatch(/^RangeError: .*fftSize must be a power of two/);
+    }
+    for (const run of [settings.computeChromaFrames![0], settings.detectAudioChords![0]]) {
+      for (const hopSize of [0, -1, 0.5]) expect(answer(run, {hopSize}), `hopSize ${hopSize}`).toMatch(/^RangeError: .*hopSize must be an integer/);
+    }
   });
 });

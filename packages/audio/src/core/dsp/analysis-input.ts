@@ -47,3 +47,27 @@ export function frameCountOption(value: number, name: string, minimum = 1) {
   }
   return value;
 }
+
+/** A window's length as the Fourier transform takes it. */
+export function windowOption(value: number, name: string, minimum = 2) {
+  if (!Number.isSafeInteger(value) || value < minimum || !Number.isInteger(Math.log2(value))) {
+    throw new RangeError(`${name} must be a power of two of at least ${minimum}`);
+  }
+  return value;
+}
+
+/** A setting that is held to its range, so that every number has a meaning, and NaN none. */
+export function numberOption(value: number, name: string) {
+  if (typeof value !== 'number' || Number.isNaN(value)) throw new RangeError(`${name} must be a number`);
+  return value;
+}
+
+export function positiveOption(value: number, name: string) {
+  if (!Number.isFinite(value) || value <= 0) throw new RangeError(`${name} must be a positive finite number`);
+  return value;
+}
+
+export function nonNegativeOption(value: number, name: string) {
+  if (!Number.isFinite(value) || value < 0) throw new RangeError(`${name} must be finite and not negative`);
+  return value;
+}

@@ -28,6 +28,8 @@ describe('shared audio readings', () => {
     expect(second.at(999)).toEqual(second.at(.95));
     expect(second.at(-1)).toEqual(second.at(0));
     expect(second.range(-10, 20)).toHaveLength(20);
+    // Not -0, which a strict comparison and a formatted number tell from 0.
+    for (const start of [0, -0, -5]) expect(second.range(start, .06)[0]!.seconds).toBe(0);
     expect(second.range(.5, .5)).toEqual([]);
     expect(() => second.at(NaN)).toThrow();
     const copy = structuredClone(second.data);

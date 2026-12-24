@@ -48,7 +48,7 @@ export function audioTimeline(data: AudioTimelineData): AudioTimeline {
     data,
     at: seconds => frame(Math.min(data.frames - 1, Math.floor(position(seconds) + 1e-9))),
     range(start, end) {
-      const first = Math.ceil(position(start) - 1e-9), limit = position(end) - 1e-9;
+      const first = Math.max(0, Math.ceil(position(start) - 1e-9)), limit = position(end) - 1e-9;
       const output: Record<string, number>[] = [];
       for (let i = first; i < limit; i++) output.push(frame(i));
       return output;

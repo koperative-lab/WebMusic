@@ -28,6 +28,7 @@
 // ============================================================================
 
 import type {BeatGrid} from '../../core';
+import {numberOption} from '../../core/dsp/analysis-input';
 import {type AnalysisInput, monoMix, nearestPowerOfTwo, quantile} from './signal';
 import {scanSpectrum} from './spectrogram';
 
@@ -156,7 +157,7 @@ export function detectSections(input: AnalysisInput, sampleRate: number, options
     throw new RangeError('detectSections sampleRate must be a positive finite number');
   }
   const minSection = options.minSectionSeconds ?? 4;
-  const sensitivity = Math.min(1, Math.max(0, options.sensitivity ?? 0.5));
+  const sensitivity = Math.min(1, Math.max(0, numberOption(options.sensitivity ?? 0.5, 'detectSections sensitivity')));
   if (!Number.isFinite(minSection) || minSection < 0) throw new RangeError('detectSections minSectionSeconds must be finite and not negative');
   const mono = monoMix(input);
   const duration = mono.length / sampleRate;

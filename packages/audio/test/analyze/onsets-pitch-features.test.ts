@@ -4,7 +4,7 @@ import {analyzeAudioClip} from '../../src/analyze/core/analyze-clip';
 import {createAudioClip} from '../../src/core';
 import {trackPitch} from '../../src/analyze/core/pitch';
 import {extractFeatures} from '../../src/analyze/core/features';
-import {clickTrain, sine, silence, midiToHz} from './signals';
+import {clickTrain, sine, silence, midiToHz, openings} from './signals';
 
 describe('detectOnsets', () => {
   it('finds roughly one onset per click in a 120-BPM click train', () => {
@@ -35,6 +35,21 @@ describe('detectOnsets', () => {
     const analyzed = await analyzeAudioClip(clip, {tasks: ['onsets'], fftSize: 512, hopSize: 128});
     expect(analyzed.onsets!.length).toBeGreaterThanOrEqual(6);
     expect(analyzed.onsets!.some((seconds) => Math.abs(seconds - 1) < 0.06)).toBe(true);
+  });
+
+  it.each([512, 2048])('puts a sound on the first sample at 0 in windows of %i, however long the hop', fftSize => {
+    for (const [name, channel] of Object.entries(openings(22050))) {
+      const found = [0.1, 0.2, 0.25, 0.35, 0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.5, 3].map(share =>
+        detectOnsets(channel, 22050, {fftSize, hopSize: Math.round(fftSize * share)})[0]);
+      expect(found, name).toEqual(found.map(() => 0));
+    }
+  });
+
+  it.each(['fftSize', 'hopSize', 'windowFrames', 'thresholdFactor', 'delta', 'minIntervalSeconds', 'minFreq', 'maxFreq', 'minStrength'])('refuses a %s that is not such a number, by its name', option => {
+    const say = (value: number) => {
+      try { detectOnsets(silence(0.1), 44100, {[option]: value}); return 'answered'; } catch (error) { return String(error); }
+    };
+    for (const value of [NaN, Infinity, -1]) expect(say(value), String(value)).toMatch(new RegExp(`^RangeError: .*\\b${option}\\b`));
   });
 
   it('finds far fewer onsets in a steady tone than in a click train', () => {

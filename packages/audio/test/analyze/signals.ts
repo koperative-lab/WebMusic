@@ -44,6 +44,20 @@ export function darkNoise(seconds: number, sampleRate = 44100, amplitude = 1, se
   return out;
 }
 
+/** Sounds that begin on the first sample, each a second long: held, struck, and one sample alone. */
+export function openings(sampleRate: number): Record<string, Float32Array> {
+  const noise = whiteNoise(1, sampleRate, 0.4), since = (index: number) => index / sampleRate;
+  return {
+    'a tone': sine(440, 1, sampleRate, 0.4),
+    'a low tone': sine(82.4, 1, sampleRate, 0.4),
+    'a tone from its peak': Float32Array.from({length: sampleRate}, (_, i) => 0.4 * Math.cos(2 * Math.PI * 440 * since(i))),
+    'a drum': Float32Array.from({length: sampleRate}, (_, i) => 0.8 * Math.exp(-since(i) / 0.007) * Math.cos(2 * Math.PI * 1000 * since(i))),
+    noise,
+    'a burst of noise': noise.map((value, i) => value * Math.exp(-since(i) / 0.009)),
+    'one sample': Float32Array.from({length: sampleRate}, (_, i) => i ? 0 : 0.9),
+  };
+}
+
 /** Struck chords, half a second each, with a few harmonics. */
 export function struckChords(chords: readonly (readonly number[])[], seconds: number, sampleRate = 44100): Float32Array {
   return Float32Array.from({length: Math.round(seconds * sampleRate)}, (_, i) => {

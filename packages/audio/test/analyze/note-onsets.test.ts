@@ -5,6 +5,7 @@
 import {describe, expect, it} from 'vitest';
 import {detectNoteOnsets, noteOnsetSteps} from '../../src/analyze/core/note-onsets';
 import {detectOnsetEvents} from '../../src/analyze/core/onsets';
+import {openings, silence} from './signals';
 
 const RATE = 48_000;
 
@@ -63,7 +64,35 @@ describe('note onsets', () => {
     expect(detectNoteOnsets(close, RATE, {minIntervalSeconds: 0.1})).toHaveLength(1);
     expect(detectNoteOnsets(new Float32Array(0), RATE)).toEqual([]);
     expect(detectNoteOnsets(new Float32Array(RATE), RATE)).toEqual([]);
-    expect(() => detectNoteOnsets(first, 0)).toThrow(RangeError);
-    expect(() => detectNoteOnsets(first, RATE, {delta: -1})).toThrow(RangeError);
+  });
+
+  it('puts a sound on the first sample at 0, however long the hop', () => {
+    for (const [name, channel] of Object.entries(openings(22050))) {
+      const found = [0.002, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.1].map(hopSeconds => detectNoteOnsets(channel, 22050, {hopSeconds})[0]?.seconds);
+      expect(found, name).toEqual(found.map(() => 0));
+    }
+  });
+
+  it('refuses a number it cannot use, by the name of the option', () => {
+    const say = (options: object, sampleRate = RATE) => {
+      try { return JSON.stringify(detectNoteOnsets(silence(0.1), sampleRate, options)); } catch (error) { return String(error); }
+    };
+    for (const value of [NaN, Infinity, -1, 0]) {
+      expect(say({}, value)).toMatch(/^RangeError: .*\bsampleRate\b/);
+      expect(say({fftSize: value})).toMatch(/^RangeError: .*\bfftSize\b/);
+      expect(say({hopSeconds: value})).toMatch(/^RangeError: .*\bhopSeconds\b/);
+    }
+    for (const value of [NaN, Infinity, -1]) {
+      expect(say({delta: value})).toMatch(/^RangeError: .*\bdelta\b/);
+      expect(say({minIntervalSeconds: value})).toMatch(/^RangeError: .*\bminIntervalSeconds\b/);
+    }
+    for (const value of [NaN, Infinity]) {
+      expect(say({minMidi: value})).toMatch(/^RangeError: .*\bminMidi\b/);
+      // An endless range of notes was searched to its end.
+      expect(say({maxMidi: value})).toMatch(/^RangeError: .*\bmaxMidi\b/);
+    }
+    expect(say({fftSize: 1000})).toMatch(/^RangeError: .*\bfftSize\b/);
+    expect(say({minMidi: 80, maxMidi: 60})).toMatch(/^RangeError: .*\bminMidi\b/);
+    expect(say({delta: 0, minIntervalSeconds: 0, minMidi: 0, maxMidi: 127, fftSize: 256, hopSeconds: 0.5})).toBe('[]');
   });
 });

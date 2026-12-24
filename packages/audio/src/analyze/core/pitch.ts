@@ -13,7 +13,7 @@
 // `segmentPitchNotes` turns the resulting track into notes.
 // ============================================================================
 
-import {frameCountOption, readable} from '../../core/dsp/analysis-input';
+import {frameCountOption, numberOption, readable} from '../../core/dsp/analysis-input';
 import {
   acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
 } from '../../core/dsp/fundamental';
@@ -227,9 +227,9 @@ function pitchOf(frequency: number): number {
  * that to be read as two. Frames of 0 Hz are unvoiced.
  */
 export function segmentPitchNotes(track: PitchTrackResult, options: PitchNoteOptions = {}): PitchNote[] {
-  const minNote = Math.max(0, options.minNoteSeconds ?? 0.1);
-  const maxGap = Math.max(0, options.maxGapSeconds ?? 0.2);
-  const tolerance = Math.max(1, options.toleranceCents ?? 60) / 100;
+  const minNote = Math.max(0, numberOption(options.minNoteSeconds ?? 0.1, 'segmentPitchNotes minNoteSeconds'));
+  const maxGap = Math.max(0, numberOption(options.maxGapSeconds ?? 0.2, 'segmentPitchNotes maxGapSeconds'));
+  const tolerance = Math.max(1, numberOption(options.toleranceCents ?? 60, 'segmentPitchNotes toleranceCents')) / 100;
   const {times, frequencies, confidences} = track;
   const frames = Math.min(times.length, frequencies.length);
   if (frames === 0) return [];

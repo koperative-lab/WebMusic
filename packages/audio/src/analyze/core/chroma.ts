@@ -14,11 +14,12 @@
 // and an offline one are read the same way.
 // ============================================================================
 
+import {frameCountOption, windowOption} from '../../core/dsp/analysis-input';
 import {type AnalysisInput, monoMix, nearestPowerOfTwo} from './signal';
 import {scanSpectrum} from './spectrogram';
 
 export interface ChromaOptions {
-  /** STFT window size. Default the power of two nearest 186 ms (8192 at 44.1 and 48 kHz). */
+  /** STFT window size, a power of two of at least 8. Default the one nearest 186 ms (8192 at 44.1 and 48 kHz). */
   fftSize?: number;
   /** Samples between frames. Default `fftSize / 2`. */
   hopSize?: number;
@@ -184,8 +185,8 @@ export function weighChromaFrames(
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
     throw new RangeError('computeChromaFrames sampleRate must be a positive finite number');
   }
-  const fftSize = Math.max(8, Math.floor(options.fftSize ?? nearestPowerOfTwo(0.186 * sampleRate, 256)));
-  const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 2));
+  const fftSize = windowOption(options.fftSize ?? nearestPowerOfTwo(0.186 * sampleRate, 256), 'chroma fftSize', 8);
+  const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'chroma hopSize');
   const {min, max} = resolveRange(options.minFreq, options.maxFreq);
   const mono = monoMix(input);
   if (mono.length === 0) return {times: new Float32Array(0), chroma: new Float32Array(0), frames: 0};
