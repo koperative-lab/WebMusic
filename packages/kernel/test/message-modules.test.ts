@@ -154,7 +154,7 @@ describe('message modules in a project', () => {
     expect(heard).toEqual(['told', 'bang', 'told']);
     // Made again beside a dial that is bound to what its bang sends on.
     const now = runtime.exportProject(), box = 'message 7';
-    await runtime.update({...now, modules: [...now.modules.map(record => ({...record, label: 'again'})), moduleRecord('box', box),
+    await runtime.update({...now, modules: [...now.modules.map(record => ({...record, config: {...record.config, again: true}})), moduleRecord('box', box),
       {id: 'dial', contextId: 'root', plugin: {id: 'webmusic.parameter', version: '1.0.0'}, config: {name: 'dial', min: 0, max: 10}}],
     connections: [{id: 'sent', kind: 'message', from: {moduleId: 'go', port: outputOf('loadbang', 0)}, to: {moduleId: 'box', port: inputOf(box, 0)}}],
     bindings: [{id: 'turn', source: {kind: 'message', moduleId: 'box', port: outputOf(box, 0)}, target: {moduleId: 'dial', param: 'dial'}}]});

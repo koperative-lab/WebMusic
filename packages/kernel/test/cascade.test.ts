@@ -492,6 +492,8 @@ describe('the shortest interval of a timer', () => {
       let ticks = 0;
       metro.outputs.ticks.subscribe(() => { if (++ticks > 10_000) metro.stop(); });
       metro.activate();
+      // Two steps: woken a tenth of a second late, a timer on the transport goes on from now.
+      clock.advance(from + 0.05);
       clock.advance(from + 0.1005);
       // Its lines are an eighth of a millisecond apart.
       expect(ticks).toBe(101);

@@ -133,7 +133,7 @@ const NAMES: Readonly<Record<string, Names>> = {
 
 /** The colours of the score analyses where no name had one, for a `scheme` that made them light or dark on any page; their frame follows the page now. */
 const SCHEMES: ReadonlyMap<string | undefined, Style> = new Map([['light', ['#fff', '#111', '#777', '#d8d8d8', '#f3f3f3']], ['dark', ['#111', '#eee', '#aaa', '#333', '#1c1c1c']]].map(([scheme, [ground, ink, quiet, line, raised]]) => [scheme as string, {
-  background: `var(--wm-surface, ${ground})`, border: `1px solid var(--wm-border, ${line})`, foreground: `var(--wm-foreground, ${ink})`, muted: `var(--wm-foreground-muted, ${quiet})`,
+  background: `var(--wm-surface, ${ground})`, border: `var(--wm-line-width, 1px) solid var(--wm-border, ${line})`, foreground: `var(--wm-foreground, ${ink})`, muted: `var(--wm-foreground-muted, ${quiet})`,
   line: `var(--wm-border, ${line})`, active: `var(--wm-accent, var(--wm-foreground, ${ink}))`, raised: `var(--wm-surface-muted, ${raised})`,
 }]));
 

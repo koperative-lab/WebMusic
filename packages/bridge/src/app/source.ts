@@ -56,7 +56,7 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: light-dark(#fff, #111); color: light-dark(#111, #eee); font: 16px/1.5 system-ui, sans-serif; }
-  #notice { inset: auto 1rem 1rem; max-width: 40rem; padding: 0.75rem 1rem; border: 1px solid; }
+  #notice { inset: auto 1rem 1rem; max-width: 40rem; padding: 0.75rem 1rem; border: var(--wm-line-width, 1px) solid; }
   #notice:empty { display: none; }
   ${APP_PAGE_CSS.split('\n').join('\n  ')}
   /* The app is the whole page: what it places fixed is placed in the window, and its ground fills it. */

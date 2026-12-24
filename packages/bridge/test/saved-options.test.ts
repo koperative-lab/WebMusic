@@ -63,7 +63,7 @@ describe('what the modules of a component save', () => {
     const open = async (saved: ModuleOptionsJson) => {
       let made: ProjectModuleInstance | undefined;
       const plugins = new ProjectPluginRegistry();
-      for (const plugin of createComponentPlugins({midi: midi()})) plugins.register({...plugin, create: async request => made = await plugin.create(request)});
+      for (const plugin of createComponentPlugins({midi: midi(), microphone: input => input.connect()})) plugins.register({...plugin, create: async request => made = await plugin.create(request)});
       const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new SplitContext().native}), plugins,
         resolveAsset: ({id}) => id === 'score' ? new ScoreBuilder().build() : createAudioClip({sampleRate: 48000, channelData: [new Float32Array(480)]})});
       runtimes.push(runtime);

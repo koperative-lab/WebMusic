@@ -15,8 +15,7 @@
 
 import type {ModuleSession} from '../session';
 import type {SessionSchedulingEvent, SessionSchedulingSnapshot} from '../session-scheduling';
-import {inputClockFor, writeInputOffset, gestureTime} from '../input-clock';
-import {DEFAULT_MUSICAL_TEMPO, timeValueSeconds, type MusicalTempo} from '../transport';
+import {gestureTime, inputClockFor, writeInputOffset} from '../input-clock';
 import {isTyping} from '../typing';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {floatAtom, intAtom, message, symbolAtom, type Message} from '../module/message';
