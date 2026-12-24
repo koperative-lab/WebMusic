@@ -119,11 +119,10 @@ npm run pages:build
 Snippet checks compile supported examples against built declarations; rebuild
 packages first when their source changed. They do not execute examples or prove
 complete API coverage. `docs:build` builds this checkout's documentation site;
-`pages:build` additionally validates the `/WebMusic/` deployment base. This
-tree includes main's Agent context generator and strict release-context gate,
-with a separate Audio/Bridge source adapter. Inspect changed pages in a browser
-as well. These commands
-produce local output without deploying.
+`pages:build` additionally validates the `/WebMusic/` deployment base. Both also
+write the Agent context of the five packages, which says of each whether it
+equals the last release. Inspect changed pages in a browser as well. These
+commands produce local output without deploying.
 
 `docs:sync` regenerates the component and documentation indexes under `.agents/`.
 `check:dev-docs` checks those indexes, maintained local links and the shape of
@@ -135,11 +134,11 @@ The [project agent toolkit](.agents/TOOLKIT.md) routes repository reviews to
 the owning design and verification documents. The separate
 [consumer skill](skills/README.md) must be checked against the package version
 installed by its user; its bundled guidance does not establish current exports.
-The skill's six read-only Node scripts read the published main documentation's
-manifest and catalog. Their default source targets released Kernel/UI/Score.
-Audio/Bridge source snapshots use the same scripts with an explicit `--base-url`
-or `--context-dir`; their manifest identifies source fingerprints without claiming
-published compatibility. See [the Audio/Bridge context reference](skills/webmusic/references/audio-bridge.md).
+The skill targets the released `0.4.0` of all five packages. Its six read-only
+Node scripts read the published documentation's manifest and catalog, or those
+of another build named with `--base-url` or `--context-dir`. The manifest names
+the source it was built from and records, package by package, whether it equals
+the release. See [the scripts' reference](skills/webmusic/references/scripts.md).
 
 ## CI and GitHub Pages
 
@@ -147,14 +146,14 @@ The [CI and Pages workflow](.github/workflows/ci.yml) runs on every branch push,
 pull request and manual dispatch. The quality matrix installs from the lockfile
 with `npm ci`, then runs `npm run check`, `npm run check:external-install` and
 `npm run audit:dependencies` on Node 22.23.4 and 24. A separate Node 24 job runs
-`npm ci` and `npm run pages:build` to validate the production site, its
-`/WebMusic/` base. The site also generates third-party license notices using
-main's collector for the actual bundled modules.
+`npm ci` and `npm run pages:build` to validate the production site at its
+`/WebMusic/` base, with the third-party license notices of the modules it
+bundles.
 
-Only a `main` push or a manual run selected from `main` in
-`koperative-lab/WebMusic` uploads `doc/dist/` as the Pages artifact
-and deploys it. Deployment waits for every quality matrix entry and the
-documentation job to succeed. Pull requests, other branches and forks run the
+Only a manual run selected from `main` in `koperative-lab/WebMusic`, with the
+option to deploy the documentation site chosen, uploads `doc/dist/` as the Pages
+artifact and deploys it. Deployment waits for every quality matrix entry and the
+documentation job to succeed. Pushes, pull requests and forks run the
 checks without publishing a site. In-progress runs on `main` are not cancelled
 by newer runs; newer runs cancel outdated work for the same other ref.
 
@@ -172,8 +171,9 @@ For the initial setup, a repository administrator must:
    and tags** to **Selected branches and tags**, and allow only the `main`
    branch. Optional required reviewers add a manual approval before deployment.
 3. Commit and push the complete public source tree, including the workflow, to
-   `main`. For a retry without a new commit, open **Actions → CI and Pages →
-   Run workflow**, choose `main`, then select **Run workflow**.
+   `main`, and review the rights to the [public assets](doc/ASSETS.md). Then open
+   **Actions → CI and Pages → Run workflow**, choose `main`, select the option
+   to deploy the documentation site and select **Run workflow**.
 4. Confirm that the quality, documentation and deployment jobs all pass for
    the intended commit. Open the deployment URL from the `github-pages`
    environment and check the introduction, a Score demo and search under
@@ -183,7 +183,7 @@ The configured site address is
 [koperative-lab.github.io/WebMusic](https://koperative-lab.github.io/WebMusic/).
 A committed workflow or a local build alone does not establish that this URL
 is live. If deployment fails, inspect the failing job and repository Pages and
-environment settings, fix the cause, then rerun the workflow from `main`.
+environment settings, fix the cause, then start the manual run again.
 
 ## Releasing
 
@@ -198,10 +198,9 @@ version. A local manifest version does not show what the registry holds, and
 is not a reason to publish. Confirm the reviewed source commit, npm
 scope rights, exact versions, artifacts and the release scope first.
 
-Package receipts and generated site license notices follow main's checks,
-extended to the five-package source tree. The complete Audio/Bridge static-asset
-inventory still needs its own review; [STATUS](.agents/STATUS.md) records that gap.
-Preserve source, output and resource notices throughout validation and
+The rights to the documentation site's media are not reviewed yet;
+[STATUS](.agents/STATUS.md) records that as DEV-05. The npm packages do not
+contain them. Preserve source, output and resource notices throughout validation and
 publication. Publishing packages, tagging source and deploying documentation
 remain separate operations.
 
@@ -212,11 +211,11 @@ holds the project copyright recorded in [NOTICE](NOTICE). Contributions are
 accepted under that same license, as its section 5 states, and you keep the
 copyright in your own work.
 
-Every commit must be signed off under the
+Every commit contributed from outside must be signed off under the
 [Developer Certificate of Origin 1.1](DCO). The sign-off certifies that you
 wrote the change or otherwise have the right to submit it under the project
-license. Add it with `git commit -s`, which appends this trailer using your
-Git name and email:
+license; the maintainer's own commits need none. Add it with `git commit -s`,
+which appends this trailer using your Git name and email:
 
 ```text
 Signed-off-by: Your Name <you@example.com>
@@ -224,8 +223,8 @@ Signed-off-by: Your Name <you@example.com>
 
 Use your real name and an email address you can be reached at. Amend a commit
 that lacks the trailer with `git commit --amend -s`, or a series with
-`git rebase --signoff <base>`. A pull request with an unsigned commit is not
-merged.
+`git rebase --signoff <base>`. A pull request from outside with an unsigned
+commit is not merged.
 
 Retain applicable third-party notices. For demo music,
 fonts, images, recordings or sound banks, record the source and redistribution

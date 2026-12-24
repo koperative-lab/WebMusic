@@ -22,13 +22,17 @@ a release that contains it. The npm tarballs do not include these site media.
 | `midi/Arabesque No.1.mid` | Score playback, MIDI, Rack and analysis demos | Two piano parts (one per hand). Imported spelling and notation are inferred; no creator, export source or license record is retained. |
 | `wav/Arabesque No.1.wav` | Decoded-audio demos | 44,100 Hz 16-bit stereo PCM recording, about 218 seconds and 37 MB. No performer, recording owner, source or license record is retained. |
 | `mp3/Arabesque No.1.mp3` | Native decode and media-streaming demos | MP3 recording. No performer, recording owner, source or license record is retained. |
-| `soundfont/8bit.sf2`, `soundfont/TR-808.sf2`, `soundfont/YamahaGP.sf2` | Timbre demos | SoundFont banks; no reviewed creator, source or license record is retained. |
+| `soundfont/YamahaGP.sf2` | The piano of the note-input and score-recorder demos | SoundFont bank. Its metadata names a third-party maker. No source, license or redistribution terms are recorded. |
+| `soundfont/TR-808.sf2` | The pads of the same demos, and the names the pads show | SoundFont bank. Its metadata names Jeremy Arsenault and Thomas Hammer, a copyright of 1997 and a HammerSound address. No license or redistribution terms are recorded. |
+| `soundfont/Violin.sf2` | The chords of the same demos | SoundFont bank, added on 2026-12-08. Its metadata names "Violin Stage Live" and no copyright holder. Its creator, source, license and redistribution terms are unknown. |
+| `soundfont/8bit.sf2` | No page plays it | SoundFont bank. Its metadata names The Eighth Bit and a copyright of 2009. No source, license or redistribution terms are recorded. |
 | `favicon.svg` | Site icon | Original repository artwork with an embedded MIT notice. |
 
 In browser URLs, percent-encode the space in the Arabesque filenames as `%20`
 and prefix site demo URLs with `import.meta.env.BASE_URL` so Pages subpaths
 resolve. Neither the age of Debussy's composition nor a file's availability
-licenses the score export, recording or sampled instruments.
+licenses the score export, recording or sampled instruments, and a name in a
+file's metadata is a possible author to ask, not a permission.
 
 ## Removed editing fixtures
 

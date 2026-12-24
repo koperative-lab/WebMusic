@@ -1,7 +1,7 @@
 // @webmusic/bridge/app — an app as a page (DEC-092, DEC-142, DEC-155): the page's
 // schema, `mountApp`, which draws it and runs what it says over the app's
-// project, and the page an app is exported as. Uses `/component`, so it
-// needs @webmusic/ui installed as that entry does.
+// project, and the page an app is exported as. Uses `/component/element`, so
+// it needs @webmusic/ui installed as that entry does.
 export {
   BOX_LAYOUTS, FACE_PROPERTIES, IMAGE_PROPERTIES, LAYOUT_PROPERTIES, PAGE_CSS_LIMIT, PLACE_PROPERTIES, SIZE_PROPERTIES, TEXT_LEVELS, TEXT_PROPERTIES,
   isImageSource, isNodeStyle, nodeLabel, pageCssProblem, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readInteraction, readSource,

@@ -390,8 +390,8 @@ export const staticOptionalPeerEntries = Object.freeze({
  * surface. UI presenter entries intentionally are not DOM-free: they may use
  * a caller-supplied DOM when mounted, while SSR-safe evaluation is covered by
  * package import checks and UI's SSR test. Kernel entries are audited but not
- * yet enforced DOM-free (elements.ts is DOM by design); the bridge is API-only
- * and not yet enforced. */
+ * yet enforced DOM-free (elements.ts is DOM by design). Bridge's two entries
+ * without a page, its API and `/component`, are enforced. */
 export const domFreeEntrySources = Object.freeze({
   "@webmusic/kernel": [],
   "@webmusic/ui": [],

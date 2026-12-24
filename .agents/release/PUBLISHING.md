@@ -98,9 +98,10 @@ for those entries. Kernel additionally checks ESM and CommonJS declarations
 under `node16` and `nodenext` with `skipLibCheck: false`, and its pure event/clock
 subpaths without DOM types. Both runtime formats check that Kernel's root and
 subpaths re-export identical values within that format. UI root and subpath
-entries must likewise share presenter identity. Audio WAV loading is exercised
-through the play entry and admitted by Bridge's project factory in both formats,
-including lazy allocation and registration cleanup. This catches packaging
+entries must likewise share presenter identity. A WAV file is loaded through
+`@webmusic/audio/io` and admitted by Bridge's project factory in both formats,
+including lazy allocation and registration cleanup, and Audio's stretching,
+pitch and loudness run from the installed package. This catches packaging
 faults hidden by workspace links;
 it is not a registry-publication or provenance check. It requires network
 access. Add `-- --keep` to retain its temporary project for diagnosis.
@@ -157,7 +158,7 @@ references must be the reviewed registry semver ranges, not local `file:`
 links. The UI package has no dependency on the domain packages or kernel;
 Score and Audio declare Kernel as a required peer and UI as an optional visual
 peer; Bridge declares Kernel, Score and Audio as required peers and UI as an
-optional peer for its `/component` entry. The package and
+optional peer for its `/component/element` and `/app` entries. The package and
 release-manifest checks verify the corresponding policy and metadata.
 
 Publish the validated package:

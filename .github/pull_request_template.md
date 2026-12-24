@@ -14,4 +14,5 @@ Describe affected exports, types, dependencies, documentation, and asset license
 ## Sign-off
 
 - [ ] Every commit carries a `Signed-off-by` trailer (`git commit -s`) under the
-      [Developer Certificate of Origin](../DCO).
+      [Developer Certificate of Origin](../DCO). The maintainer's own commits
+      need none.
