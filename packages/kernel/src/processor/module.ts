@@ -4,7 +4,7 @@ import {AudioInputPort, AudioOutputPort} from '../module/audio-port';
 import {createControlPort, type ControlPort} from '../module/control-port';
 import type {ConnectionLease} from '../module/lease';
 import {ParamHandle, ParamSurface} from '../module/parameter';
-import {NoteInputPort, staysScheduled, type NoteEvent, type NoteInputHandler} from '../module/note-port';
+import {NoteInputPort, staysScheduled, type NoteEvent, type NoteInputHandler, type NoteOutputPort} from '../module/note-port';
 import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as graphMessage, symbolAtom} from '../module/message';
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
@@ -74,6 +74,9 @@ export const defaultProcessorNoteTime: ProcessorNoteTime = event =>
  */
 class ProcessorNoteBridge implements NoteInputHandler {
   readonly #occurrences = new Map<string, {readonly occurrence: number; readonly scheduled: boolean; readonly follows?: boolean}>();
+  /** A number for each producer: two may give their notes the same names. */
+  readonly #producers = new WeakMap<NoteOutputPort, number>();
+  #producerCount = 0;
   #next = 1;
   #closed = false;
 
@@ -84,12 +87,14 @@ class ProcessorNoteBridge implements NoteInputHandler {
     private readonly name: string,
   ) {}
 
-  accept(event: NoteEvent): void {
+  accept(event: NoteEvent, producer?: NoteOutputPort): void {
     if (this.#closed) return;
     const at = this.time(event);
     if (at === undefined) throw new TypeError(`Processor ${this.name} cannot place notes on the ${event.axis} axis; supply noteTime.`);
     if (at !== 'now' && !Number.isFinite(at)) throw new RangeError(`Processor ${this.name} note time must be finite seconds or 'now'.`);
-    const key = `${event.sourceId}\u0000${event.occurrenceId}`;
+    let from = producer ? this.#producers.get(producer) : 0;
+    if (producer && from === undefined) this.#producers.set(producer, from = ++this.#producerCount);
+    const key = `${from}\u0000${event.sourceId}\u0000${event.occurrenceId}`;
     let occurrence = this.#occurrences.get(key)?.occurrence;
     if (event.gate === 'on') {
       if (occurrence !== undefined) return;

@@ -347,6 +347,23 @@ describe('createProcessorModule', () => {
       })).toEqual(['on1', 'on2', 'off2']);
     });
 
+    it('keeps the notes of two producers apart that give them the same names', async () => {
+      const {context, createNode, nodes} = await setup(synth);
+      const module = createProcessorModule(context, synth, {id: 'synth', createNode});
+      const left = new NoteOutputPort(), right = new NoteOutputPort();
+      module.notes!.connect(left);
+      const lease = module.notes!.connect(right);
+      left.emit(event('on', 'n', 1));
+      right.emit(event('on', 'n', 1, {pitch: {midi: 64}}));
+      left.emit(event('off', 'n', 2));
+      module.notes!.accept(event('on', 'n', 2, {pitch: {midi: 67}}));
+      lease.release();
+      expect(nodes[0].posted.map(message => {
+        const note = message as {gate: string; occurrence: number; midi: number};
+        return `${note.gate} ${note.occurrence} ${note.midi}`;
+      })).toEqual(['on 1 60', 'on 2 64', 'off 1 60', 'on 3 67', 'cancel 2 64']);
+    });
+
     it('plays live gestures now and rejects axes it cannot place', async () => {
       const {context, createNode, nodes} = await setup(synth);
       const module = createProcessorModule(context, synth, {id: 'synth', createNode});

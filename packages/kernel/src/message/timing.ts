@@ -639,7 +639,8 @@ export class KeySource extends GraphModule {
     if (!(lane >= 0 && lane < this.keys.length)) return;
     const held = this.#held.get(lane);
     if (down === !!held) return;
-    const occurrenceId = held ?? `${this.type}:${++this.#count}`;
+    // Two of them may play one instrument, so a note is named for the one it comes from.
+    const occurrenceId = held ?? `${this.id}:${++this.#count}`;
     if (down) this.#held.set(lane, occurrenceId); else this.#held.delete(lane);
     this.notes.emit({occurrenceId, sourceId: KeySource.type, pitch: {midi: this.base + lane}, velocity: 0.8, gate: down ? 'on' : 'off', axis: 'performance-seconds', time: at / 1000, epoch: 0});
     this.outputs.lane.send(message('list', [intAtom(lane), intAtom(down ? 1 : 0)], this.#heardAt(at)));
