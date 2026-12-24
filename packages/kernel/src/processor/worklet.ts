@@ -226,8 +226,8 @@ class PageLink {
   report(data: unknown): void {
     if (this.#most === undefined) { this.#post({type: 'data', data}); return; }
     if (this.#full) return;
-    if (this.#sent >= this.#most) { this.#full = true; this.#post({type: 'full'}); return; }
-    const cost = 1 + Math.floor(weigh(data) / LONG);
+    const cost = 1 + Math.floor(weigh(data, this.#most * LONG) / LONG);
+    if (this.#sent + cost > this.#most) { this.#full = true; this.#post({type: 'full'}); return; }
     this.#post(this.#from === undefined ? {type: 'data', data, cost} : {type: 'data', data, cost, from: this.#from});
     this.#sent += cost;
   }

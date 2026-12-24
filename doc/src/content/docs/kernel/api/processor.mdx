@@ -99,6 +99,14 @@ the next message passes. An insert effect and an instrument drop such reports
 without a word, for their `onError` means that the processor stopped. A report
 at each block is far within the limit.
 
+Messages, notes and the Session's changes reach the processor in the order in
+which they were sent, so a note never sounds before the table it plays. What
+your code or a graph sends is handed over at once, so
+[`renderModuleGraph`](/kernel/api/module/#racks-provider-scopes-and-sinks)
+begins with all that its `build` sent. Only what comes of a report or of a
+script, as in every graph that feeds back into itself, waits on the page while
+the processor is behind.
+
 A definition with `noteInput: true` gives the module a `notes` input port
 (`module.notes`). Connect any note producer to it, or call `accept()` directly.
 Each event is placed on the audio clock by `noteTime`: the default takes

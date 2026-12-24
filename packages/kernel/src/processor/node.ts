@@ -1,7 +1,7 @@
 import {MAX_WAITING_MESSAGES} from '../module/cascade';
 import type {ParamDescriptor, ParamHandle} from '../module/parameter';
 import {holdOfflineRender, isOfflineModuleContext} from '../render-ticks';
-import {ThreadLink, type ThreadPort} from '../thread-link';
+import {ThreadLink, type ThreadPort, type ThreadData} from '../thread-link';
 import type {ResolvedProcessorDefinition} from './definition';
 import {preparedWasm, ProcessorUnavailableError} from './prepare';
 import {processorCapabilities, ProcessorRing} from './ring';
@@ -142,6 +142,8 @@ export class ProcessorLink extends ThreadLink {
     const report = (error: unknown) => { try { handlers.report?.(error); } catch { /* A diagnostic cannot stop delivery. */ } };
     super({
       name: 'processor', port: portOf(node), fail: report,
+      // A render waits for what has been posted, not for what is still held on the page.
+      holds: 'startRendering' in node.context ? 'none' : 'heard',
       take: said => {
         const message = said as unknown as ProcessorReport;
         if (message.type === 'error') fail(String(message.message));
@@ -153,6 +155,9 @@ export class ProcessorLink extends ThreadLink {
     this.#node = node;
     node.onprocessorerror = () => fail('The processor stopped with an uncaught error.');
   }
+
+  /** Hand over a note, a flush or where the Session is: after every message of the graph that was sent before it. */
+  play(message: ProcessorMessage): void { this.postTimed(message as unknown as ThreadData); }
 
   /** Stop the processor now: a disconnected node otherwise keeps rendering until it is collected. */
   override end(): void {

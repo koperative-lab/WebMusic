@@ -97,11 +97,13 @@ taken yet ([thread-link.ts](../../packages/kernel/src/thread-link.ts), and
 Worker's end; a processor's end is in its worklet kit). At
 `MAX_WAITING_MESSAGES` the exchange is cut: what waits is dropped, the author is
 told once, and both ends begin again when the thread has come to the end of its
-queue. What a script says while it handles a message carries that message's
-descent, so a loop through several scripts ends as a whole. Code that waits for
-something before it answers cannot say it; after a flood of such answers the
-exchange rests, up to five seconds, and drops what threads bring about
-meanwhile. A person's message waits and is delivered.
+queue. A message that holds more than may wait by itself, as a dictionary does
+that doubles at each round, is refused alone. What a script says while it
+handles a message carries that message's descent, so a loop through several
+scripts ends as a whole. Code that waits for something before it answers cannot
+say it; after a flood of such answers the exchange rests, up to five seconds,
+and drops what threads bring about meanwhile. A person's message waits and is
+delivered.
 
 A script has no time limit: it may compute for as long as it likes, and a loop
 stalls only its thread. A drawing has one, because its page waits for each

@@ -8,7 +8,8 @@
 // another that was there before it.
 
 import {MAX_WAITING_MESSAGES, MessageStackOverflowError} from '../module/cascade';
-import {LONG_MESSAGE, MOST_WAITED, TAKEN_STEP, ThreadLink, type ThreadLinkOptions} from '../thread-link';
+import {LONG_MESSAGE, MOST_BYTES, MOST_WAITED, TAKEN_STEP, TOO_LONG, ThreadLink, type ThreadLinkOptions} from '../thread-link';
+import {weigh} from '../weigh';
 import {FUNCTION_NAME} from './script-words';
 
 /** The part of a Worker a sandbox uses; injectable for tests. */
@@ -44,30 +45,22 @@ let sent = 0, handled = 0, spoke = now(), full = false;
 let from;
 // One error for every message that is refused, so that it is known where it ends up: the page has been told.
 const overflow = Object.assign(new Error('${MOST_WAITED} for the page to take them.'), {name: 'MessageStackOverflowError'});
+const costOf = size => 1 + Math.floor(size / ${LONG_MESSAGE});
 const count = (data, size = 0) => {
-  if (!full && sent >= ${MAX_WAITING_MESSAGES}) { full = true; send({type: 'full'}); }
   if (full) return false;
-  const cost = 1 + Math.floor(size / ${LONG_MESSAGE});
+  const cost = costOf(size);
+  if (sent + cost > ${MAX_WAITING_MESSAGES}) { full = true; send({type: 'full'}); return false; }
   send(from === undefined ? {...data, cost} : {...data, cost, from});
   sent += cost;
   return true;
 };
-// About how many bytes a value takes on its way: weigh.ts, for this thread.
-const weigh = value => {
-  const parts = [[value]];
-  let bytes = 0;
-  for (let at = 0; at < parts.length; at++) {
-    const part = parts[at];
-    if (typeof part.byteLength === 'number') { bytes += part.byteLength; continue; }
-    for (const item of Array.isArray(part) ? part : Object.values(part)) {
-      bytes += typeof item === 'string' ? item.length : 8;
-      if (item && typeof item === 'object' && parts.length < 1000) parts.push(item);
-    }
-  }
-  return bytes;
+const weighed = ${weigh.toString()};
+const weigh = value => weighed(value, ${MOST_BYTES});
+// Refused, it ends the code that asked, which may go on for good. One that is too long by itself is that code's own error.
+const say = (data, size) => {
+  if (costOf(size) > ${MAX_WAITING_MESSAGES}) throw Object.assign(new Error('${TOO_LONG}'), {name: 'MessageStackOverflowError'});
+  if (!count(data, size)) throw overflow;
 };
-// Refused, it ends the code that asked, which may go on for good.
-const say = (data, size) => { if (!count(data, size)) throw overflow; };
 const taken = data => {
   if (data.type === 'taken') { sent -= data.amount; return true; }
   if (data.type === 'drain') { sent = handled = 0; full = false; send({type: 'drained'}); return true; }
@@ -90,7 +83,7 @@ const format = value => {
   try { const text = JSON.stringify(value); return text === undefined ? String(value) : text; } catch { return String(value); }
 };
 const post = (...values) => { const text = values.map(format).join(' '); say({type: 'post', text}, text.length); };
-const leave = (index, values, time) => { const text = JSON.stringify(values); say({type: 'outlet', index, ...time, values: JSON.parse(text)}, text.length); };
+const leave = (index, values, time) => { const plain = JSON.parse(JSON.stringify(values)); say({type: 'outlet', index, ...time, values: plain}, weigh(plain)); };
 const outlet = (index, ...values) => leave(index, values);
 self.post = post;
 self.outlet = outlet;

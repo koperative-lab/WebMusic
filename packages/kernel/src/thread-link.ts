@@ -4,18 +4,24 @@
 // page's queue, a graph that sends to code that never returns fills the
 // thread's, and a page with a full queue answers nobody. So each end counts
 // what the other has not taken yet. At MAX_WAITING_MESSAGES the exchange is
-// cut: what waits is dropped, the author is told, and once the thread has come
-// to the end of its queue both ends begin again at nothing. The page takes what
-// arrives a turn at a time, and keeps what is more than the thread needs ahead,
-// for only what is still here can be dropped.
+// cut: what waits is dropped, the author is told, and both ends begin again at
+// nothing, the thread once it has come to the end of its queue. The page takes
+// what arrives a turn at a time, and keeps what is more than the thread needs
+// ahead, for only what is still here can be dropped.
 //
-// A message sent after the cut waits until then, so the next one always passes.
-// Not one of the descent that filled the queue: that is over as a whole, for a
-// loop through a timer or another script has thousands of them under way, and
-// would begin again with those. So each end says to the other what a message
-// descends from (`cascade.ts`). Code that waits for something before it answers
-// cannot say it. After a flood of such answers the exchange rests, and what
-// threads bring about meanwhile is dropped, until none is under way.
+// A processor gets at once what the graph sends of itself, however much it is:
+// a note must not sound before the table it plays, nor a render begin without
+// one. Only what comes of what a thread said waits here, and that is all there
+// is of a loop.
+//
+// What is sent after the cut finds both ends new, so the next message always
+// passes. Not one of the descent that filled the queue: that is over as a
+// whole, for a loop through a timer or another script has thousands of them
+// under way, and would begin again with those. So each end says to the other
+// what a message descends from (`cascade.ts`). Code that waits for something
+// before it answers cannot say it. After a flood of such answers the exchange
+// rests, and what threads bring about meanwhile is dropped, until none is
+// under way.
 //
 // The thread's end is in `message/worker-link.ts` and `processor/worklet.ts`.
 // A Worker's is always of this build. A processor's is in the author's worklet
@@ -24,7 +30,7 @@
 // it, everything is handed over at once and nothing is cut for what waits there.
 
 import {MANY, MAX_WAITING_MESSAGES, MessageStackOverflowError, comesOfThread, descent, endThoseWithMany, hear, isOver} from './module/cascade';
-import {Turns, pageTurn} from './turns';
+import {Turns} from './turns';
 import {wakeEvery} from './wake';
 import {weigh} from './weigh';
 
@@ -52,6 +58,9 @@ const AHEAD = 1000;
 
 /** Why the exchange was cut, in the words both ends use. */
 export const MOST_WAITED = `More than ${MAX_WAITING_MESSAGES} messages were waiting`;
+/** So many bytes may wait. A message that takes more by itself is refused, and the exchange goes on. */
+export const MOST_BYTES = MAX_WAITING_MESSAGES * LONG_MESSAGE;
+export const TOO_LONG = `A message holds as much as ${MAX_WAITING_MESSAGES} others, which is more than may wait; it probably grows each time the graph feeds back into itself.`;
 
 /** First in, first out, without moving the rest at every step. */
 class Queue<T> {
@@ -92,6 +101,8 @@ export interface ThreadLinkOptions {
   readonly take: (data: ThreadData) => void;
   /** True for a thread that is known to say what it has come to; another is taken to do so once it has. */
   readonly counts?: boolean;
+  /** What waits here while the thread is behind: `all` by default, only what is `heard` of a thread, or `none`. */
+  readonly holds?: 'all' | 'heard' | 'none';
   /** Told, as soon as it arrives, of what only a thread that takes its messages says: while that comes, its code returns. */
   readonly arrived?: (data: ThreadData) => void;
   /** Told of a limit that was passed. */
@@ -122,8 +133,9 @@ export class ThreadLink {
   #many?: number;
   /** The cost of what was taken since the thread was last told so. */
   #taken = 0;
-  /** From a cut until the thread has come to the end of its queue: what it is told meanwhile waits here, except while the graph still delivers what was cut. */
+  /** From a cut until the thread has come to the end of its queue: what it says meanwhile is of before. */
   #draining = false;
+  /** While the graph still delivers what was cut. */
   #dropping = false;
   #began = -Infinity;
   /** How long the page has worked on what arrived since it began. */
@@ -148,6 +160,12 @@ export class ThreadLink {
     if (this.#outbox.length) this.#outbox.push({data, cost: 0, transfer}); else this.#hand({data, cost: 0, transfer});
   }
 
+  /** Hand over what has a time to keep, a note or where the Session is: also after what it was told before, but a rest does not keep them waiting. */
+  postTimed(data: ThreadData): void {
+    if (this.#rest !== undefined) this.#flush(Infinity);
+    this.post(data);
+  }
+
   /** Hand over a message, a note or another event, whose `values` may be long, unless too much waits. */
   tell(data: ThreadData, values?: unknown): void {
     if (this.#rest === undefined || !comesOfThread()) this.#put(data, values);
@@ -156,13 +174,16 @@ export class ThreadLink {
   /** Hand it over, now or in its turn; false when it is dropped, because too much waits. */
   #put(data: ThreadData, values?: unknown): boolean {
     if (this.#ended || this.#dropping) return false;
-    if (this.#counts && this.#waiting >= MAX_WAITING_MESSAGES) {
-      if (!this.#draining) this.#cut(`${MOST_WAITED} for the ${this.#options.name}: its code never returns, or the graph is feeding back into itself.`);
+    const cost = values === undefined ? 1 : 1 + Math.floor(weigh(values, MOST_BYTES) / LONG_MESSAGE);
+    if (this.#counts && this.#waiting + cost > MAX_WAITING_MESSAGES) {
+      if (cost > MAX_WAITING_MESSAGES) this.#options.fail(new MessageStackOverflowError('waiting', TOO_LONG));
+      else if (!this.#draining) this.#cut(`${MOST_WAITED} for the ${this.#options.name}: its code never returns, or the graph is feeding back into itself.`);
       return false;
     }
-    const cost = values === undefined ? 1 : 1 + Math.floor(weigh(values) / LONG_MESSAGE), from = descent();
-    const item: Told = {data: from === undefined ? {...data, cost} : {...data, cost, from}, cost, heard: comesOfThread()};
-    if (this.#draining || this.#outbox.length || (this.#counts && this.#ahead >= AHEAD)) this.#outbox.push(item); else this.#hand(item);
+    const from = descent(), heard = comesOfThread(), {holds = 'all'} = this.#options;
+    const item: Told = {data: from === undefined ? {...data, cost} : {...data, cost, from}, cost, heard};
+    const behind = this.#counts && this.#ahead >= AHEAD && (holds === 'all' || (heard && holds === 'heard'));
+    if (behind || this.#outbox.length || this.#rest !== undefined) this.#outbox.push(item); else this.#hand(item);
     this.#waiting += cost;
     if (this.#waiting < MANY) this.#many = undefined; else this.#many ??= performance.now();
     return true;
@@ -190,9 +211,9 @@ export class ThreadLink {
     this.#ahead += cost;
   }
 
-  /** The thread has come so far: hand it more of what waits here. */
-  #flush(): void {
-    while (this.#outbox.length && !this.#draining && this.#ahead < AHEAD) {
+  /** Hand the thread more of what waits here, until it has so much ahead. */
+  #flush(ahead = AHEAD): void {
+    while (this.#outbox.length && this.#ahead < ahead) {
       const item = this.#outbox.shift();
       if (item.cost && isOver(item.data.from)) this.#waiting -= item.cost; else this.#handLate(item);
     }
@@ -205,13 +226,14 @@ export class ThreadLink {
 
   #receive(said: unknown): void {
     if (this.#ended || !said || typeof said !== 'object') return;
-    pageTurn();
     const data = said as ThreadData, authored = data.cost !== undefined;
     if (!authored) this.#options.arrived?.(data);
     switch (data.type) {
       case 'handled': {
         const amount = Number(data.amount) || 0;
         this.#counts = true;
+        // What it was handed before a cut is out of the count.
+        if (this.#draining) return;
         this.#ahead -= amount;
         this.#waiting -= amount;
         this.#flush();
@@ -242,7 +264,7 @@ export class ThreadLink {
       this.#working = false;
     }
     if (this.#ended) return;
-    if (this.#inbox.length) this.#look ??= wakeEvery(LOOK, () => { pageTurn(); this.#work(); });
+    if (this.#inbox.length) this.#look ??= wakeEvery(LOOK, () => this.#work());
     else { this.#look?.(); this.#look = undefined; }
   }
 
@@ -264,8 +286,15 @@ export class ThreadLink {
     endThoseWithMany([...said, ...told.map(item => item.data)].map(data => data.from));
     for (const data of said) this.#refuse(data);
     for (const item of told) if (!item.cost) this.#handLate(item);
-    this.#waiting = this.#ahead;
-    const drain = () => { this.#rest = undefined; this.#port.postMessage({type: 'drain'}); };
+    const drain = () => {
+      this.#rest = undefined;
+      this.#port.postMessage({type: 'drain'});
+      // The thread begins to count anew there, and so does the page.
+      this.#waiting -= this.#ahead;
+      this.#ahead = 0;
+      this.#flush();
+    };
+    this.#waiting = this.#ahead = 0;
     const now = performance.now(), since = now - this.#began;
     // What floods again as soon as it may, as code does that sends without end at each bang of a metro, is given less and less of the page.
     const again = since < SOON || this.#worked > since * SHARE;
@@ -277,14 +306,11 @@ export class ThreadLink {
     this.#options.fail(new MessageStackOverflowError('waiting', reason));
   }
 
-  /** The thread has emptied its queue: both ends begin again. */
+  /** The thread has come to where it was told to begin again. */
   #begin(): void {
     this.#draining = false;
     this.#began = performance.now();
-    this.#worked = 0;
-    this.#waiting -= this.#ahead;
-    this.#ahead = this.#taken = 0;
-    this.#flush();
+    this.#worked = this.#taken = 0;
     if (this.#values) this.setValues({});
   }
 

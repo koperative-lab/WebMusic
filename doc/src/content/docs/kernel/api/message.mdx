@@ -276,12 +276,15 @@ unused (DEC-190).
 
 The two threads do not wait for each other, so `MAX_WAITING_MESSAGES` (100,000)
 is all that may wait on either side; a message counts as one more for each 1,024
-characters or bytes. A script that sends without end reaches that, and so does
+characters or bytes, and a list or a dictionary in it for 128 of them beside what
+it holds. A script that sends without end reaches that, and so does
 one that never returns while its graph goes on sending, or a graph that feeds
 back into itself through scripts. What waits is then dropped with the loop it
 belongs to, the script's `outlet` or `post` throws, and `onError` receives one
 `MessageStackOverflowError` with the `limit` `waiting`. The next message passes;
-after one flood upon another it may be up to five seconds late. The page takes
+after one flood upon another it may be up to five seconds late. A single message
+that counts for more than may wait, a dictionary of some 700,000 others, is
+refused with the same error, and nothing else is dropped. The page takes
 what a script sends for 100 ms at a time and then has 25 ms to itself. A script
 has no time limit: one that never returns keeps its own thread busy until the
 module is disposed.

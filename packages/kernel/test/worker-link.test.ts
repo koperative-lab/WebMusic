@@ -27,9 +27,12 @@ const scripted = (options: ScriptModuleOptions) => {
 
 /** A script whose output leads back into itself by two cords, until the test ends that. */
 interface Looped { readonly script: ScriptModule; readonly errors: unknown[]; readonly heard: string[]; looped?: boolean }
+/** Loops may be cut more than once, on a machine with much else to do. */
+const LOOP_FUSE = 2_000_000;
+/** A number below zero does not go round: by that the test tries whether a script answers. */
 const join = (from: Looped, to: (value: Message) => void) => {
   from.looped = true;
-  for (let cord = 0; cord < 2; cord++) from.script.outputs.out0!.subscribe(value => { if (from.looped && from.heard.length < FUSE) to(value); });
+  for (let cord = 0; cord < 2; cord++) from.script.outputs.out0!.subscribe(value => { if (from.looped && from.heard.length < LOOP_FUSE && formatMessage(value)[0] !== '-') to(value); });
 };
 
 const inTurn = (one: Looped, other: Looped) => { join(one, value => other.script.deliver(0, value)); join(other, value => one.script.deliver(0, value)); };
@@ -99,19 +102,19 @@ describe('a script and its page', () => {
   });
 
   const add = 'function msg_int(n) { outlet(0, n + 1); }';
-  it.each<[string, string, (one: Looped, other: Looped, clock: ManualMessageClock) => void]>([
-    ['two scripts', add, inTurn],
+  it.each<[string, string, (one: Looped, other: Looped, clock: ManualMessageClock) => void, number?]>([
+    ['two scripts', add, inTurn, 2],
     ['a script and a timer', add, (one, _, clock) => {
       const pipe = new Pipe({time: 20, clock});
       made.push(pipe);
       join(one, value => pipe.inputs.value.receive(value));
       pipe.outputs.value.subscribe(value => one.script.deliver(0, value));
-    }],
-    ['what a script sends for later', 'function msg_int(n) { outletAt(messagetime + 0.02, 0, n + 1); }', one => join(one, value => one.script.deliver(0, value))],
-    // These do not say what they answer.
+    }, 1],
+    ['what a script sends for later', 'function msg_int(n) { outletAt(messagetime + 0.02, 0, n + 1); }', one => join(one, value => one.script.deliver(0, value)), 1],
+    // These do not say what they answer: one that comes after the rest, for its thread had much to do, may begin the loop again, until a longer one.
     ['two scripts that wait first', 'async function msg_int(n) { await 0; await 0; outlet(0, n + 1); }', inTurn],
     ['two scripts with timers of their own', 'function msg_int(n) { setTimeout(() => outlet(0, n + 1), 20); }', inTurn],
-  ])('ends a loop through %s as a whole, and says so', async (_, code, connect) => {
+  ])('ends a loop through %s as a whole, and says so', async (_, code, connect, most = 12) => {
     const clock = new ManualMessageClock(0), one: Looped = scripted({code, clock}), other: Looped = scripted({code, clock});
     // Time stands still while the page is behind, so that each round is a whole one.
     const timer = setInterval(() => clock.advance(clock.now() + 0.01), 2);
@@ -120,19 +123,61 @@ describe('a script and its page', () => {
     const errors = () => [...one.errors, ...other.errors], said = () => one.heard.length + other.heard.length;
     one.script.deliver(0, parseMessage('1'));
     await until(() => errors().length, 30_000);
-    // What was under way comes to nothing, though the clock and the other script go on.
-    let quiet = 0;
-    for (let before = -1; quiet < 5 && said() < FUSE; before = said()) { quiet = said() === before ? quiet + 1 : 0; await new Promise(resolve => setTimeout(resolve, 100)); }
-    expect(quiet).toBe(5);
+    /** Whether both scripts take the next message, once they have rested, and nothing of the loop is left then, though the clock goes on. */
+    const over = async () => {
+      for (const {script, heard} of [one, other]) {
+        const before = heard.length;
+        script.deliver(0, parseMessage('-7'));
+        await until(() => heard.includes('-6', before), 15_000);
+        if (!heard.includes('-6', before)) return false;
+      }
+      const before = said();
+      await new Promise(resolve => setTimeout(resolve, 300));
+      return said() === before;
+    };
+    let ended = false;
+    for (const end = performance.now() + 30_000; !ended && performance.now() < end;) ended = await over();
+    expect(ended).toBe(true);
+    expect(said()).toBeLessThan(LOOP_FUSE);
     expect(new Set(limits(errors()))).toEqual(new Set(['waiting']));
     // Two scripts may find their queues full at one time.
-    expect(errors().length).toBeLessThanOrEqual(connect === inTurn ? 2 : 1);
-    one.looped = other.looped = false;
-    for (const {script, heard} of [one, other]) {
-      script.deliver(0, parseMessage('-7'));
-      await until(() => heard.at(-1) === '-6');
-      expect(heard.at(-1)).toBe('-6');
-    }
+    expect(errors().length).toBeLessThanOrEqual(most);
+  });
+
+  it('ends a loop that makes a dictionary of several like it at each round, though one message waits at a time', async () => {
+    const errors: unknown[] = [], heard: string[] = [];
+    const script = new ScriptModule({createWorker: threadWorker, print: () => {}, onError: error => errors.push(error),
+      code: 'function list(d) { outlet(0, {a: d, b: d, c: d, d: d}); } function msg_int(n) { outlet(0, n + 1); }'});
+    made.push(script);
+    let rounds = 0;
+    script.outputs.out0!.subscribe(value => {
+      if (value.selector === 'int') heard.push(formatMessage(value));
+      else if (rounds++ < 10) script.deliver(0, value);
+    });
+    script.deliver(0, parseMessage('1 1'));
+    await until(() => errors.length || rounds > 10, 30_000);
+    script.deliver(0, parseMessage('6'));
+    await until(() => heard.length, 30_000);
+    // The tenth would hold a million and a half of them.
+    expect(rounds).toBeLessThan(11);
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(String(errors[0])).toMatch(/holds as much as 100000 others/);
+    expect(heard).toEqual(['7']);
+  });
+
+  it('refuses one message that holds more than may wait, and hands over the next', () => {
+    const posted: {type?: string; selector?: string}[] = [], errors: unknown[] = [];
+    const worker = {onmessage: null as ((event: {data: unknown}) => void) | null, onerror: null, terminate() {}, postMessage: (data: unknown) => { posted.push(data as {type?: string}); }};
+    const sandbox = new ScriptSandbox({createWorker: () => worker, onError: error => errors.push(error)});
+    const score = (notes: number): Message => message('score', [{type: 'dict', value: {notes: Array.from({length: notes}, (_, index) => ({pitch: 60, start: index}))}}]);
+    sandbox.deliver(0, score(5000));
+    sandbox.deliver(0, score(700_000));
+    sandbox.deliver(0, parseMessage('next'));
+    expect(posted.filter(data => data.type === 'message').map(data => data.selector)).toEqual(['score', 'next']);
+    expect(limits(errors)).toEqual(['waiting']);
+    // It is no reason to drop what waits.
+    expect(posted.some(data => data.type === 'drain')).toBe(false);
+    sandbox.terminate();
   });
 
   it('gives a script that never returns no more than may wait, and says so once', async () => {

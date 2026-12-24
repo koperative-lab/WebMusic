@@ -2,12 +2,13 @@
 // messages without waiting: neither may fill the other's queue for good. The
 // two sides here are the real ones, on the two ports of a channel.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MessageOutputPort, MessageStackOverflowError, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type MessageInputPort} from '../src/module';
+import {MessageOutputPort, MessageStackOverflowError, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, floatAtom, formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type MessageInputPort, type NoteEvent} from '../src/module';
 import {
   createProcessorInstrument, createProcessorModule, prepareProcessor, processorPlugin, PROCESSOR_PROTOCOL_VERSION,
   type ProcessorDefinition, type ProcessorNodeFactory, type ProcessorNodeOptions,
 } from '../src/processor';
 import {defineProcessor, type ProcessorImplementation, type ProcessorSetup, type ProcessorWorkletScope} from '../src/processor-worklet';
+import {SessionTransport} from '../src/session';
 import {FakeContext, FakeWorkletNode} from './processor-fakes';
 
 vi.setConfig({testTimeout: 40_000});
@@ -121,6 +122,111 @@ describe('a graph and a processor of the audio thread', () => {
     expect(taken.at(-1)).toBe('last');
   });
 
+  describe('that has not come to what it was sent', () => {
+    const voice: ProcessorDefinition = {id: 'test.voice', version: '1.0.0', noteInput: true, messageInput: true, messageOutput: true, transport: true};
+    type Posted = {type: string; data?: {values: number[]}; gate?: string};
+    /** A module whose thread says that it counts, and then takes nothing until the test says so for it. */
+    async function waiting(audio = new FakeContext()) {
+      const native = audio as unknown as BaseAudioContext, errors: unknown[] = [], nodes: FakeWorkletNode[] = [];
+      await prepareProcessor(native, voice, {register: () => {}});
+      const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: 0, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+      const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: native}), session});
+      const module = createProcessorModule(context, voice, {id: 'voice', onCleanupError: error => errors.push(error),
+        createNode: (_, name, options) => { const node = new FakeWorkletNode(audio, name, options, []); nodes.push(node); return node as unknown as AudioWorkletNode; }});
+      made.push(module, session);
+      const [node] = nodes, posted = node!.posted as Posted[], set = (from: number, to: number) => { for (let index = from; index < to; index++) module.messages!.receive(parseMessage(`set ${index} 0.5`)); };
+      node!.receive({type: 'handled', amount: 0});
+      posted.length = 0;
+      /** What it was handed: a run of the messages by their first value, and the rest by its name. */
+      const handed = () => {
+        const runs: (string | [number, number])[] = [];
+        for (const {type, data, gate} of posted) {
+          const run = runs.at(-1), index = data?.values[0];
+          if (type !== 'config') runs.push(gate ?? type); else if (Array.isArray(run) && run[1] + 1 === index) run[1] = index; else runs.push([index!, index!]);
+        }
+        return runs;
+      };
+      const note = (gate: NoteEvent['gate'], id = 'a'): NoteEvent => ({gate, sourceId: 'keys', occurrenceId: id, pitch: {midi: 60}, velocity: 0.8, axis: 'performance-seconds', time: 0, epoch: 0});
+      return {module, node: node!, posted, handed, set, session, errors, note, native};
+    }
+
+    it('is handed at once all that the graph sends, and a note only after the table it plays', async () => {
+      const {module, posted, handed, set, note, session, errors} = await waiting();
+      set(0, 4096);
+      module.notes!.accept(note('on'));
+      await session.seek(3);
+      set(4096, 6000);
+      module.notes!.accept(note('off'));
+      expect(handed()).toEqual([[0, 4095], 'on', 'flush', 'transport', 'transport', [4096, 5999], 'off']);
+      // Tables of a megabyte each, which count for a thousand.
+      posted.length = 0;
+      const table = message('table', Array.from({length: 64 * 2048}, (_, index) => floatAtom(index)));
+      for (let index = 0; index < 4; index++) module.messages!.receive(table);
+      expect(posted.map(({type}) => type)).toEqual(Array(4).fill('config'));
+      expect(errors).toEqual([]);
+    });
+
+    it('is handed little ahead of what comes of a thread, as every loop does, and that in order too', async () => {
+      const {module, node, posted, handed, set, note} = await waiting();
+      let first = true;
+      module.reports!.subscribe(() => { if (!first) return; first = false; set(0, 3000); module.notes!.accept(note('on')); set(3000, 3500); });
+      node.receive({type: 'data', data: {selector: 'ready', values: []}, cost: 1});
+      expect(handed()).toEqual([[0, 999]]);
+      // What the graph sends of itself does not pass it either.
+      set(3500, 3600);
+      module.notes!.accept(note('off'));
+      expect(posted).toHaveLength(1000);
+      for (let round = 0; round < 20; round++) node.receive({type: 'handled', amount: 250});
+      expect(handed()).toEqual([[0, 2999], 'on', [3000, 3599], 'off']);
+    });
+
+    it('is handed what comes of a thread at once too where it renders, for that does not wait', async () => {
+      const {module, node, handed, set} = await waiting(Object.assign(new FakeContext(), {startRendering: () => Promise.resolve()}));
+      module.reports!.subscribe(() => set(0, 3000));
+      node.receive({type: 'data', data: {selector: 'ready', values: []}, cost: 1});
+      expect(handed()).toEqual([[0, 2999]]);
+    });
+
+    it('takes the next message after a hundred thousand that it was handed, and counts anew', async () => {
+      const {node, posted, handed, set, errors} = await waiting();
+      set(0, 100_001);
+      expect(limits(errors)).toEqual(['waiting']);
+      expect(handed()).toEqual([[0, 99_999], 'drain']);
+      await next();
+      posted.length = 0;
+      set(7, 8);
+      expect(handed()).toEqual([[7, 7]]);
+      // What it says of the messages before the cut is not taken for these.
+      node.receive({type: 'handled', amount: 99_000});
+      node.receive({type: 'drained'});
+      set(8, 100_006);
+      expect(errors).toHaveLength(1);
+      node.receive({type: 'handled', amount: 50_000});
+      set(100_006, 150_006);
+      expect(errors).toHaveLength(1);
+      set(150_006, 150_009);
+      expect(limits(errors)).toEqual(['waiting', 'waiting']);
+    });
+
+    it('plays a note on time also while it rests from floods, with what it was sent before', async () => {
+      const {module, node, posted, handed, set, note} = await waiting();
+      const drains = () => posted.filter(({type}) => type === 'drain').length;
+      node.receive({type: 'full'});
+      node.receive({type: 'drained'});
+      node.receive({type: 'full'});
+      expect(drains()).toBe(1);
+      await next();
+      posted.length = 0;
+      set(1, 3);
+      expect(handed()).toEqual([]);
+      module.notes!.accept(note('on'));
+      expect(handed()).toEqual([[1, 2], 'on']);
+      set(3, 4);
+      await until(drains);
+      expect(handed()).toEqual([[1, 2], 'on', 'drain', [3, 3]]);
+    });
+  });
+
   it('hands a worklet file built with an earlier kit everything at once, for that never says what it has come to', async () => {
     const {native, context} = await thread(echo as never), taken: {type: string; data: {values: number[]}}[] = [], errors: unknown[] = [];
     const createNode: ProcessorNodeFactory = (received, name, options) => {
@@ -187,6 +293,11 @@ describe('a graph and a processor of the audio thread', () => {
     ring.self = [ring, ring];
     setup!.report(ring);
     expect(posted).toHaveLength(6);
+    // A recording of any length finds room, and what is said after it.
+    start(100_000);
+    posted.shift();
+    for (const data of [{take: new ArrayBuffer(3e8)}, 'done']) setup!.report(data);
+    expect(posted.map(report => (report as {type: string}).type)).toEqual(['data', 'data']);
   });
 
   it('bounds the reports of an instrument too', async () => {

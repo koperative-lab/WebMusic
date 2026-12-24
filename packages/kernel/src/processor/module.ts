@@ -9,7 +9,7 @@ import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as grap
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {bindProcessorParams, createProcessorNode, postToProcessor, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
+import {bindProcessorParams, createProcessorNode, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '../session-scheduling';
@@ -78,7 +78,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
   #closed = false;
 
   constructor(
-    private readonly node: AudioWorkletNode,
+    private readonly link: ProcessorLink,
     private readonly sampleRate: number,
     private readonly time: ProcessorNoteTime,
     private readonly name: string,
@@ -114,7 +114,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
   flush(epoch: number): void {
     if (this.#closed) return;
     for (const [key, entry] of this.#occurrences) if (entry.scheduled) this.#occurrences.delete(key);
-    postToProcessor(this.node, {type: 'flush', epoch});
+    this.link.play({type: 'flush', epoch});
   }
 
   /** Cancel every note this bridge started, then stop accepting. */
@@ -127,7 +127,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
     this.#occurrences.clear();
   }
 
-  #post(message: ProcessorNoteMessage): void { postToProcessor(this.node, message); }
+  #post(message: ProcessorNoteMessage): void { this.link.play(message); }
 }
 
 /**
@@ -138,7 +138,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
  */
 function followSession(
   binding: SessionSchedulingBinding,
-  node: AudioWorkletNode,
+  link: ProcessorLink,
   audio: BaseAudioContext,
   definition: ResolvedProcessorDefinition,
   notes: ProcessorNoteBridge | undefined,
@@ -151,7 +151,7 @@ function followSession(
     if (event.type === 'invalidate') notes?.flush(snapshot.epoch);
     if (!definition.transport) return;
     const running = event.type === 'anchor' && snapshot.phase === 'ready' && !snapshot.paused;
-    postToProcessor(node, {
+    link.play({
       type: 'transport',
       originFrame: Math.round(snapshot.originTime * audio.sampleRate),
       originSeconds: running ? snapshot.originPosition : held(),
@@ -421,7 +421,7 @@ export function createProcessorModule(
     let notes: NoteInputPort | undefined;
     let bridge: ProcessorNoteBridge | undefined;
     if (resolved.noteInput) {
-      const created = new ProcessorNoteBridge(node, audio.sampleRate, options.noteTime ?? defaultProcessorNoteTime, resolved.name);
+      const created = new ProcessorNoteBridge(link, audio.sampleRate, options.noteTime ?? defaultProcessorNoteTime, resolved.name);
       bridge = created;
       cleanups.push(() => created.close());
       const port = new NoteInputPort(created, {id: 'notes'});
@@ -430,7 +430,7 @@ export function createProcessorModule(
       notes = port;
     }
     const binding = sessionMode === 'context' && (resolved.noteInput || resolved.transport) ? context.session?.scheduling : undefined;
-    if (binding) cleanups.push(followSession(binding, node, audio, resolved, bridge));
+    if (binding) cleanups.push(followSession(binding, link, audio, resolved, bridge));
     const params = new ParamSurface(handles);
     const created = new ProcessorModule({
       id: options.id, definition: resolved, node, link, params, latencySeconds, inputs, outputs,
