@@ -1058,11 +1058,17 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-harmony-wheel__status, .wui-harmony-wheel__index', wheelParts.index),
   harmonyRule('.wui-harmony-wheel__empty', wheelParts.empty),
 
-  // What the keyboard reaches: a lane that seeks, a name whose reading scrolls, a reading that can be chosen.
+  // What the keyboard reaches: a lane that seeks, a reading that can be chosen, and each row that scrolls when it is
+  // long. Some browsers make a stop of whatever scrolls.
   harmonyRule(
-    '.wui-harmony-flow__viewport:focus-visible, .wui-harmony-nameplate__symbol:focus-visible, .wui-harmony-nameplate__alternate:focus-visible',
+    [
+      'flow__viewport', 'nameplate__caption', 'nameplate__symbol', 'nameplate__voicing', 'nameplate__alternates', 'nameplate__alternate', 'chip__list',
+    ].map((name) => `.wui-harmony-${name}:focus-visible`).join(', '),
     {outline: focusRing(), 'outline-offset': '-2px'},
   ),
+  // The chips are positioned, and painted over the outline of what holds them: while it is drawn they lie under it.
+  harmonyRule('.wui-harmony-chip__list:focus-visible', {isolation: 'isolate'}),
+  harmonyRule('.wui-harmony-chip__list:focus-visible > *', {'z-index': '-1'}),
 
   // The escape a `cssText` string cannot carry, and the reason it is here as
   // well as in `resolveMotion`: a page whose shell never declared `data-motion`

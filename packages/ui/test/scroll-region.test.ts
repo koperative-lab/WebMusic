@@ -30,7 +30,7 @@ describe('native scroll region ownership', () => {
     expect(viewport.scrollTop).toBe(120); expect(viewport.scrollLeft).toBe(45);
   });
 
-  it('outlines the region that has the focus with the page\'s line, inside its edge', () => {
+  it('outlines the region that has the focus with the page\'s line, on its edge', () => {
     for (const hideScrollbar of [false, true]) {
       const viewport = document.createElement('div');
       document.body.append(viewport);
@@ -38,11 +38,24 @@ describe('native scroll region ownership', () => {
       expect(declaredStyle(viewport, 'outline')).toBeUndefined();
       viewport.focus();
       expect(declaredStyle(viewport, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
-      expect(declaredStyle(viewport, 'outline-offset')).toBe('-2px');
+      // Something positioned in it is painted over the inner half, and a box that crops at the edge cuts off the outer one.
+      expect(declaredStyle(viewport, 'outline-offset')).toBe('-1px');
       expect(declaredStyle(viewport, 'scrollbar-width')).toBe(hideScrollbar ? 'none' : undefined);
       handle.destroy();
       expect(declaredStyle(viewport, 'outline')).toBeUndefined();
     }
+  });
+
+  it('leaves the outline and the scrollbar to the caller with stylesheet: false, and keeps the keyboard stop', () => {
+    const viewport = document.createElement('div');
+    document.body.append(viewport);
+    const handle = mountScrollRegion(viewport, {label: 'Score time window', hideScrollbar: true, stylesheet: false});
+    viewport.focus();
+    expect(viewport.querySelector('style')).toBeNull();
+    expect([declaredStyle(viewport, 'outline'), declaredStyle(viewport, 'scrollbar-width')]).toEqual([undefined, undefined]);
+    expect([viewport.tabIndex, viewport.getAttribute('role'), viewport.getAttribute('aria-label')]).toEqual([0, 'region', 'Score time window']);
+    handle.destroy();
+    expect([...viewport.attributes].map((attribute) => attribute.name).filter((name) => name !== 'class')).toEqual([]);
   });
 
   it('preserves authored focus and naming, including changes while mounted', () => {

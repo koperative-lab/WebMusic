@@ -9,7 +9,7 @@ import {
 import {faderStyle} from '../src/fader';
 import {knobStyle} from '../src/knob';
 import {zeroSpecificity} from '../src/internal/style';
-import {authored, declaredInline, focusLost, focusOutline, readTokenChain, tokenReaders, tokensDrawn, tokensRead} from '../../../test/style-contract';
+import {declaredInline, focusLost, focusOutline, overOutline, readTokenChain, scrollers, tokenReaders, tokensDrawn, tokensRead} from '../../../test/style-contract';
 import {RENDER, clearRenders, stubCanvas} from './style-renders';
 
 beforeEach(stubCanvas);
@@ -228,18 +228,26 @@ describe('the style contracts (DEC-101)', () => {
     for (const each of rendered) each.destroy();
   }, 20_000);
 
-  it('outlines a pitch surface that scrolls, which the keyboard reaches too, over what it holds', () => {
-    for (const name of ['keyboard', 'staff', 'fretboard']) {
-      const rendered = RENDER[name]!();
-      const [root] = rendered.roots as [Element];
-      expect(focusOutline(rendered.css, root), name).toMatch(FOCUS_RING);
-      // What is positioned is painted after the outline of what holds it, unless it lies under it there.
-      const over = [...root.children].filter((child) => authored(child, 'position') && authored(child, 'width') !== '1px'
-        && !(authored(root, 'isolation') === 'isolate' && Number(authored(child, 'z-index')) < 0));
-      expect(over.map((child) => child.getAttribute('part')), name).toEqual([]);
+  it('outlines whatever scrolls, which some browsers let the keyboard reach by themselves, over what it holds', () => {
+    const seen = new Set<string>(), lost: string[] = [];
+    for (const item of PRESENTERS) {
+      const rendered = RENDER[item.name]!();
+      for (const node of scrollers(rendered.css, within(rendered.roots))) {
+        const part = declaredOn(node)[0]!.name;
+        // A menu's card keeps Tab among its choices, and a played keyboard shows the focus on a key.
+        if (part === 'menu-card' || node.matches('[data-playable="true"]')) continue;
+        seen.add(part);
+        if (!FOCUS_RING.test(focusOutline(rendered.css, node))) lost.push(`${part} has no outline of the page's`);
+        for (const over of overOutline(rendered.css, node)) lost.push(`the outline of ${part} lies under ${over.getAttribute('part')}`);
+      }
       rendered.destroy();
     }
-  });
+    expect(lost).toEqual([]);
+    expect([...seen].sort()).toEqual([
+      'chip-strip-list', 'document-text', 'fretboard-root', 'keyboard-root', 'list-root',
+      'nameplate-alternates', 'nameplate-caption', 'nameplate-symbol', 'nameplate-voicing', 'staff-root', 'stage-root',
+    ]);
+  }, 20_000);
 
   it('outlines a plot that a page may invert in the colour of its curve, clear of the edge', () => {
     // An editor that fills its box has no frame, and a signal whose cursor is set only a hairline: the outline lies on the plot.

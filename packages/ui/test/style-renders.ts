@@ -130,6 +130,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       snapshot: () => ({items: [{label: 'One', detail: '1:00'}, {label: 'Two', mark: 'loading'}, {label: 'Three', mark: 'error'}], index: 0}),
       select: () => undefined,
     }, {numbered: true, followFocus: false}),
+    // One that takes its host's whole size.
+    (host) => mountList(host, choice, {fill: true}),
   ),
   multislider: () => render((host) => mountMultislider(host, {snapshot: () => ({values: [.2, .8], min: 0, max: 1, float: true}), setValues: noop})),
   document: () => render((host) => mountDocumentField(host, {snapshot: () => ({text: 'time,value\n0,1', offer: {name: 'tune.mid', bytes: [77, 84]}}), setText() {}})),
@@ -199,7 +201,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     })} as never),
     (host) => mountFretboard(host, {snapshot: () => ({marks: [], emptyLabel: 'No notes'})}),
   ),
-  stage: () => render((host) => mountStage(host, {render: noop})),
+  // A stage that crops its drawing, and one that scrolls it.
+  stage: () => render((host) => mountStage(host, {render: noop}), (host) => mountStage(host, {render: noop}, {overflow: 'auto'})),
   'canvas-stage': () => render((host) => mountCanvasStage(host, {draw: noop, status: () => ({kind: 'loading', message: 'Loading'})})),
   status: () => render(
     (host) => mountStatus(host, {snapshot: () => ({kind: 'error', message: 'No source'})}),
@@ -240,6 +243,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       ...Array.from({length: 11}, (_, index) => ({id: `t${index + 1}`, start: 4, end: 8, primary: 'D', tone: index + 1, severity: index % 2 ? 'info' as const : 'error' as const})),
     ]})}),
     (host) => mountChipStrip(host, {snapshot: () => ({items: [], emptyLabel: 'Nothing found'})}),
+    // In one row, which scrolls.
+    (host) => mountChipStrip(host, {snapshot: () => ({layout: 'ribbon', items: [{id: 'a', start: 0, end: 4, primary: 'C', meter: .5}, {id: 'b', start: 4, end: 8, primary: 'G'}]})}),
   ),
   wheel: () => render(
     (host) => mountWheel(host, {snapshot: () => ({

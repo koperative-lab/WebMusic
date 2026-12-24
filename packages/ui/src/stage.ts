@@ -94,12 +94,14 @@ export interface StageHandle {
   destroy(): void;
 }
 
-/** Options of `mountScrollRegion`: `label` and `hideScrollbar`. */
+/** Options of `mountScrollRegion`: `label`, `hideScrollbar` and `stylesheet`. */
 export interface ScrollRegionOptions {
   /** Accessible region name. Existing authored role/name attributes are preserved. */
   label?: string;
   /** Hide native scrollbar chrome without changing scrolling or keyboard focus. Defaults to false. */
   hideScrollbar?: boolean;
+  /** Install the region's own rules, for its outline and its hidden scrollbar. Defaults to true; with false your stylesheet draws both. */
+  stylesheet?: boolean;
 }
 
 /** What `mountScrollRegion` returns: `element` and `destroy()`. */
@@ -273,7 +275,9 @@ const mountedCanvasStages = new WeakMap<StageHost, CanvasStageHandle>();
 const mountedSurfaceSliders = new WeakMap<HTMLElement, SurfaceSliderHandle>();
 const mountedScrollRegions = new WeakMap<HTMLElement, ScrollRegionHandle>();
 
-const scrollRegionStyle = /* @__PURE__ */ zeroSpecificity(`.wui-scroll-region:focus-visible { outline: ${focusRing()}; outline-offset: -2px; }
+// What the region holds is the caller's: anything positioned in it is painted over a line inside the edge, and a box
+// that crops there cuts off a line outside it. So the line lies on the edge, one pixel of it on either side.
+const scrollRegionStyle = /* @__PURE__ */ zeroSpecificity(`.wui-scroll-region:focus-visible { outline: ${focusRing()}; outline-offset: -1px; }
 .wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
 .wui-scroll-region--hidden-scrollbar::-webkit-scrollbar { display: none; }`);
 
@@ -293,9 +297,9 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
   }
   const classes = ['wui-scroll-region', ...(options.hideScrollbar ? ['wui-scroll-region--hidden-scrollbar'] : [])]
     .filter((name) => !element.classList.contains(name));
-  const style = installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle);
+  const style = installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle, options.stylesheet);
   element.classList.add(...classes);
-  element.append(style);
+  if (style) element.append(style);
   let destroyed = false;
   const handle: ScrollRegionHandle = {
     element,
@@ -304,7 +308,7 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
       destroyed = true;
       for (const [name, value] of attributes) if (element.getAttribute(name) === value) element.removeAttribute(name);
       element.classList.remove(...classes);
-      style.remove();
+      style?.remove();
       if (mountedScrollRegions.get(element) === handle) mountedScrollRegions.delete(element);
     },
   };

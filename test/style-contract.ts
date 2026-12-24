@@ -284,6 +284,41 @@ export function focusLost(css: string, node: Element): string {
   return offset > -4 ? 'at the edge' : '';
 }
 
+/** What `css` or the inline style gives `node` while the focus is on it, or on what holds it: the last matching rule, a custom property set inline put in. */
+function whileFocused(css: string, node: Element, property: string): string {
+  const inline = (node as HTMLElement).style;
+  const value = inline?.getPropertyValue(property) || rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && !/::|:(?:hover|active|disabled)/.test(selector))
+    .map(({style}) => style.getPropertyValue(property)).filter(Boolean).at(-1) || '';
+  return value.replace(/var\((--[\w-]+)(?:,\s*([^()]*))?\)/g, (read, name: string, fallback?: string) => inline?.getPropertyValue(name) || (fallback ?? read));
+}
+
+/** Each of `nodes` that `css` or its inline style lets scroll: some browsers make a stop of the keyboard of whatever does. */
+export function scrollers(css: string, nodes: readonly Element[]): Element[] {
+  const some = new Set(rulesFor(css, nodes).flatMap(({style, on}) => /overflow/.test(style.cssText) ? on : []));
+  return nodes.filter((node) => (some.has(node) || /overflow/.test(node.getAttribute('style') ?? ''))
+    && ['overflow', 'overflow-x', 'overflow-y'].some((property) => /^(?:auto|scroll)\b/.test(whileFocused(css, node, property))));
+}
+
+/** What gives a box a level of its own: it is painted after everything in the flow, and after the outline of what holds it. */
+const RAISING: Readonly<Record<string, RegExp>> = {position: /^(?!static)./, opacity: /^(?!1$)./, transform: /^(?!none)./, filter: /^(?!none)./, isolation: /^isolate/, contain: /paint|layout|strict|content/};
+
+/**
+ * What `node` holds that is painted over an outline inside its edge while the
+ * focus is on it: whatever has a level of its own, unless it lies below the
+ * others in a stacking context of the node's own, with everything in it.
+ */
+export function overOutline(css: string, node: Element): Element[] {
+  const own = (element: Element, property: string): string => whileFocused(css, element, property);
+  if (!(Number.parseFloat(own(node, 'outline-offset')) < 0)) return [];
+  const lowered = (child: Element): boolean => own(node, 'isolation') === 'isolate' && Number(own(child, 'z-index')) < 0
+    && (/^(?!static)./.test(own(child, 'position')) || /flex|grid/.test(own(node, 'display')));
+  // An SVG is painted in one place, whatever its shapes do among themselves.
+  const visit = (parent: Element): Element[] => [...parent.children].flatMap((child) => child.localName === 'style' || (parent === node && lowered(child)) ? []
+    : Object.entries(RAISING).some(([property, raises]) => raises.test(own(child, property))) ? own(child, 'width') === '1px' ? [] : [child]
+      : child.localName === 'svg' ? [] : visit(child));
+  return visit(node);
+}
+
 /**
  * The public tokens something is drawn with: those a property of one of
  * `nodes` ends up with, from `css` or inline, straight or through the custom

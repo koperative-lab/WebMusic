@@ -142,7 +142,7 @@ Score and Audio. It is API, not an object.
 | `mountStage(host, binding, options?)` | function | A box with a `surface` the binding's `render(surface)` fills, and re-renders on each notification; `fill`, `surfaceMinWidth`, `background` and `overflow` size and crop it. |
 | `mountCanvasStage(host, binding, options?)` | function | A canvas sized to its box at the device's pixel ratio; the binding's `draw(frame)` receives the context, the size in CSS pixels, the ratio and the time, once per change or every frame with `animate`, and its `status?()` shows the status part over it. |
 | `mountSurfaceSlider(element, binding, options?)` | function | Makes `element` a slider over a caller's drawing: the binding turns a pointer's place into a value (`valueAt`) and receives it (`commit`, or `preview` and one commit on release); keys step it, and it carries the slider's role and values for assistive technology. It draws nothing, so outline `element` yourself while it has the focus. |
-| `mountScrollRegion(element, options?)` | function | Makes `element` a focusable box that scrolls — a named region when given a `label` — outlined while it has the focus, its bar hidden with `hideScrollbar`. |
+| `mountScrollRegion(element, options?)` | function | Makes `element` a focusable box that scrolls — a named region when given a `label` — its bar hidden with `hideScrollbar`. While it has the focus it is outlined on its edge, since something positioned in it would cover a line inside. `stylesheet: false` leaves the outline and the bar to your own rules. |
 | `colorWatch(...properties)` · `onColorChange(element, changed)` | functions | For a canvas that reads its colours from an element's computed style and keeps them once drawn. Put the declaration `colorWatch('color')` gives into the element's rule, and `onColorChange` calls `changed` whenever one of those colours does, whatever changed it: once for all that change together, in the frame that shows them. It returns its release. Call that when the element leaves the page, which would keep it in memory: the system's light and dark are told to the page. |
 | `stageStyle` | constant | The stages' stylesheet, for a host that installs it itself. |
 
@@ -388,7 +388,7 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `PlotLine` | type | A line of a plot, from `(x1, y1)` to `(x2, y2)` in CSS pixels. |
 | `PlotRungs` | type | A ladder of rungs: where it runs, how much of it is lit and in what. |
 | `ScrollRegionHandle` | type | What `mountScrollRegion` returns: `element` and `destroy()`. |
-| `ScrollRegionOptions` | type | Options of `mountScrollRegion`: `label` and `hideScrollbar`. |
+| `ScrollRegionOptions` | type | Options of `mountScrollRegion`: `label`, `hideScrollbar` and `stylesheet`. |
 | `SkinArcLayer` | type | An arc that grows with the value (DEC-103): a stroke of `radius` round `origin` (fractions of its box; by default its centre), from `from` degrees toward `to`, measured clockwise from twelve o'clock as a turned layer's are. |
 | `SkinAssets` | type | Where a layer's asset is: an address by asset name, or a function that gives one. |
 | `SkinFillLayer` | type | An image or a colour revealed by the value, growing towards `direction`. |

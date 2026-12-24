@@ -714,12 +714,13 @@ const rendered = renderWaterfallVisualizer(score, container, {
 rendered.redraw(rendered.noteSequence.notes[0], true);
 ```
 
-`renderWaterfallVisualizer()` leaves native scrollbar and focus policy to the
-application and has no static UIKit dependency. The styled Element mounts
-[`mountScrollRegion()`](/uikit/api/#the-stage) on `scrollViewport` to
-retain keyboard access while hiding scrollbar chrome that would displace
-columns beside a separate keyboard. Release such a presenter before disposing
-the renderer.
+`renderWaterfallVisualizer()` hides the scrollbar, which would displace columns
+beside a separate keyboard, and outlines `scrollViewport` while it has the
+focus; both are zero-specificity rules that your stylesheet can replace. Whether
+the keyboard reaches it is the application's choice, and the renderer has no
+static UIKit dependency. The styled Element mounts
+[`mountScrollRegion()`](/uikit/api/#the-stage) on it, which makes it a named stop
+of the keyboard. Release such a presenter before disposing the renderer.
 
 `WaterfallVisualizerConfig` controls falling-note geometry and optional fitting;
 it has no keyboard presenter port. `whiteNoteHeight` and `blackNoteHeight` are

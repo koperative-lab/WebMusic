@@ -326,9 +326,8 @@ export class ScoreViewElement extends ScoreViewElementBase {
     } : options);
     try {
       if (rendered.scrollViewport) {
-        this.scrollRegion = mountScrollRegion(rendered.scrollViewport, {
-          label: 'Score time window', hideScrollbar: true,
-        });
+        // The renderer hides the bar and draws the outline itself, inside the edge: its own drawing covers neither.
+        this.scrollRegion = mountScrollRegion(rendered.scrollViewport, {label: 'Score time window', stylesheet: false});
       }
       return rendered;
     } catch (error) {
