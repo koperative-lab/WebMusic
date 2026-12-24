@@ -42,6 +42,8 @@ export interface ModuleControl {
   /**
    * For a control of kind `canvas` (DEC-146): what its canvas is lent to. The
    * module draws there off the page, once each time the page draws a frame.
+   * Read it again when the control changes: a drawing that was started again
+   * has another surface, which needs a canvas of its own.
    */
   readonly surface?: DrawingSurface;
 }
@@ -87,15 +89,20 @@ export interface DrawingSurface {
   pointer?(event: DrawingPointer, gesture?: {readonly timeStamp: number}): void;
   /**
    * Read what it shows now (DEC-186), whether or not the page is shown;
-   * undefined while it has no canvas. With `image` the reading holds its
-   * picture too, which a hidden page's own canvas element does not (DEC-189).
+   * undefined while it has no canvas, and where its code does not answer. With
+   * `image` the reading holds its picture too, which a hidden page's own canvas
+   * element does not (DEC-189).
    */
   read?(options?: {readonly image?: boolean}): Promise<DrawingReading | undefined>;
 }
 
 /** What a drawing shows now, read where it is drawn (DEC-186). */
 export interface DrawingReading {
-  /** The words on it: each text it wrote since it was last cleared, and where, in CSS pixels. */
+  /**
+   * The words that show on it: each text of which a part is on the canvas, in
+   * the clip it was written in, and neither cleared nor painted over since, and
+   * where it was written, in CSS pixels. At most 400.
+   */
   readonly texts: readonly {readonly text: string; readonly x: number; readonly y: number}[];
   /** How many frames it has drawn. */
   readonly frames: number;

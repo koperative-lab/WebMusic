@@ -281,12 +281,18 @@ The program may define `setup(ctx, size)`, `param(name, value)` and message
 handlers as a script does (`bang`, `msg_int`, `msg_float`, `list`, a word,
 `anything`). Use `outlet(0, …)` to send from `out` and `post(…)` to print.
 Declare `parameters` as for a script and read them as `params.<name>`.
+A message never calls what the drawing calls itself: `setup`, `draw`, `param`,
+`noteEvent`, `pointer` or `resourceReady`. Such a word goes to `anything`.
 
-The module exposes `code`, `setCode(code)`, `error`, `params`, `width` and
-`height`. The natural size defaults to 192 × 96 CSS pixels. `DEFAULT_DRAWING`
-is the initial program and `DRAWING_PRELUDE` is the source the Worker runs
-first. `ScriptWorkerLike.postMessage(data, transfer?)` accepts a transfer
-list for resources such as the canvas.
+The module exposes `code`, `setCode(code)`, `error`, `read({image?})`, `params`,
+`width` and `height`. `read()` resolves with what the canvas shows now: the words
+of which a part is visible and where each was written, how many frames were
+drawn, and a number that stays the same while the picture does. A word is
+visible where it is on the canvas, inside the clip it was written in, and
+neither cleared nor painted over since. The natural size defaults to 192 × 96
+CSS pixels. `DEFAULT_DRAWING` is the initial program and `DRAWING_PRELUDE` is
+the source the Worker runs first. `ScriptWorkerLike.postMessage(data,
+transfer?)` accepts a transfer list for resources such as the canvas.
 `exportOptions()` saves `{code, width, height, parameters?, data?, layers?}`.
 Use `data` for small JSON values and `layers` for up to 512 JSON records
 with distinct, nonempty string IDs of at most 128 characters. Invalid
@@ -344,7 +350,8 @@ clone to the Worker. Use finite, nonnegative seconds for `duration`, a
 positive finite frame rate for `fps`, and a positive safe integer for
 `frames`. Each named column must be a `Float32Array` with exactly `frames`
 entries. Invalid dimensions or columns throw a `RangeError`. The caller
-keeps its buffers. Pass `undefined` to clear the table.
+keeps its buffers and the drawing refers to them, to supply them again when it
+is started again, so leave them as they are. Pass `undefined` to clear the table.
 
 `frame.timeline` is absent until supplied. It exposes `duration`, `fps`,
 `frames` and `keys`. Queries use finite seconds. For example,
@@ -357,7 +364,8 @@ when the table has an `rms` column.
 | `frame.timeline.at(seconds)` | The row at or immediately before the time, clamped to the first or last row. Each frozen row contains `seconds` and all named readings. |
 | `frame.timeline.range(start, end)` | Rows in time order from `start` inclusive to `end` exclusive. |
 
-`drawing.setResource(key, value, kind = 'json')` supplies one named value.
+`drawing.setResource(key, value, kind = 'json')` supplies one named value, which
+the drawing keeps for the same purpose.
 Keys must have 1–128 characters. Use JSON for `'json'`, a `Uint8Array` or
 `ArrayBuffer` for `'binary'`, an image `Blob` for `'image'`, and font bytes
 in an `ArrayBuffer` for `'font'`. The Worker calls the optional
@@ -393,6 +401,21 @@ Missing `OffscreenCanvas` support and Worker failures appear in the control's
 `error`. Release the attachment when the picture leaves the page. Calling
 `drawing.dispose()` terminates the Worker and releases its ports, note
 connections and parameter handles.
+
+#### When the code fails
+
+What the code throws is the control's `error` until a frame is drawn without an
+error. `draw` may be `async`: the next frame is then asked for once it has
+finished.
+
+Code that does not return for five seconds is stopped. `error` says so,
+`onError` is told, and a `read()` that waited resolves with `undefined`.
+`setCode(code)` starts the drawing again in a new Worker with the parameters,
+data, timeline and resources it had; where the code before it does not return,
+the new code waits for a second and no longer. The control then has another
+`surface`, which needs a canvas of its own, for a canvas goes to one thread
+once. The canvas control of [`@webmusic/ui/controls`](/uikit/values/) lends each
+new surface a canvas by itself.
 
 ### Drawing geometry
 

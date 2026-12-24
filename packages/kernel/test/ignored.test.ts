@@ -64,9 +64,22 @@ describe('a message an input has no use for (DEC-190)', () => {
     const heard: IgnoredMessage[] = [];
     const drawing = new Drawing({createWorker: vmWorker, clock, code: 'function draw() {} function list() {}', print: () => {}, onIgnored: item => heard.push(item)});
     await settle();
-    for (const text of ['1 2 3', 'level -20', 'hello']) drawing.inputs.control.receive(parseMessage(text));
+    for (const text of ['1 2 3', 'level -20', 'hello', 'draw 1']) drawing.inputs.control.receive(parseMessage(text));
     await settle();
-    expect(heard.map(item => formatMessage(item.message))).toEqual(['level -20', 'hello']);
+    expect(heard.map(item => formatMessage(item.message))).toEqual(['level -20', 'hello', 'draw 1']);
+    expect(heard[0]!.takes).toMatch(/needs function level\(…\) or function anything\(/);
+    // The drawing calls draw() itself, for each frame: a message of that name needs the other.
+    expect(heard[2]!.takes).toMatch(/needs function anything\(/);
+  });
+
+  it('asks a script for no function that cannot be written', async () => {
+    const heard: IgnoredMessage[] = [];
+    const script = new ScriptModule({code: 'function bang() {}', clock, createWorker: vmWorker, print: () => {}, onIgnored: item => heard.push(item)});
+    await settle();
+    for (const text of ['delete 3', 'eval 1', '+ 2', 'größer 1', 'symbol hello', 'symbol new']) script.deliver(0, parseMessage(text));
+    await settle();
+    expect(heard.map(item => item.takes.replace(/^.*needs /, ''))).toEqual(['function anything(word, …)', 'function anything(word, …)', 'function anything(word, …)',
+      'function größer(…) or function anything(word, …)', 'function hello() or function anything(word, …)', 'function anything(word, …)']);
   });
 
   it('changes nothing for a host that does not ask', () => {

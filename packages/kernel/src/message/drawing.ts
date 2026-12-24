@@ -6,36 +6,39 @@
 // and `outlet(index, …values)` sends from the module. The page never runs
 // the author's code: it only shows the canvas.
 //
+// Code that never returns holds up only its own thread, and not for good: a
+// Worker that has owed an answer for five seconds is ended, and the drawing says
+// so. New code then starts in a new Worker, with all the drawing was given and
+// with a new surface, for a canvas goes to one thread once.
+//
 // Ownership: the module owns its Worker, which it terminates on dispose, and
 // its parameter handles; the canvas is lent by whoever shows it, until the
 // release `attach` returned is called.
 
+import {createDrawnText} from './drawn-text';
 import {createFigureGeometry} from './figures';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {ModuleCapabilities} from '../module/capability';
 import {MODULE_CONTROL, type DrawingPointer, type DrawingReading, type DrawingSurface, type ModuleControl} from '../module/module-control';
-import {message, type JsonValue, type Message} from '../module/message';
+import {MessageStackOverflowError, message, type JsonValue, type Message} from '../module/message';
 import {NoteInputPort} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {ProjectJson} from '../module/project-types';
 import {publishedParameterDescriptors, publishedParameterSpec, type PublishedParameterSpec} from '../module/published-parameter';
-import {scriptAtom, scriptMessage, type ScriptWorkerLike} from './script';
+import {scriptAtom, scriptMessage} from './script';
 import {scriptHandlerFor} from './script-words';
+import {WorkerLink, workerError, workerSource, type ScriptWorkerLike} from './worker-link';
 import {inputClockFor} from '../input-clock';
+import type {ThreadData} from '../thread-link';
 import type {MusicalTimeSource} from '../module/musical-time';
+import {wakeEvery} from '../wake';
+
+/** What the drawing calls itself, with a context or an event that no message carries: as a message, such a word is one like any other. */
+const CALLED: ReadonlySet<string> = new Set(['setup', 'draw', 'param', 'noteEvent', 'pointer', 'resourceReady']);
 
 /** The source the drawing's Worker runs first. Exported for tests that run it elsewhere. */
-export const DRAWING_PRELUDE = String.raw`
-'use strict';
-for (const name of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts']) {
-  try { Object.defineProperty(self, name, {value: undefined, configurable: false, writable: false}); } catch {}
-}
-const format = value => { if (typeof value === 'string') return value; try { return JSON.stringify(value); } catch { return String(value); } };
-const post = (...values) => postMessage({type: 'post', text: values.map(format).join(' ')});
-const outlet = (index, ...values) => postMessage({type: 'outlet', index, values: JSON.parse(JSON.stringify(values))});
+export const DRAWING_PRELUDE = workerSource(String.raw`
 self.figures = (${createFigureGeometry.toString()})();
-self.post = post;
-self.outlet = outlet;
 self.params = Object.freeze({});
 const immutable = value => {
   if (value && typeof value === 'object') {
@@ -76,7 +79,6 @@ const bytes = key => {
   return value instanceof Uint8Array ? value.slice() : undefined;
 };
 const resource = key => bytes(key) ?? resources.get(key);
-const now = () => typeof performance === 'undefined' ? Date.now() : performance.now();
 const provide = async ({key, kind, value}) => {
   const rev = (versions.get(key) || 0) + 1;
   versions.set(key, rev);
@@ -92,46 +94,14 @@ const provide = async ({key, kind, value}) => {
   if (kind === 'font') self.fonts.add(next);
   resources.set(key, next);
   call('resourceReady', key);
-  if (kind === 'image' || kind === 'font') postMessage({type: 'refresh'});
+  if (kind === 'image' || kind === 'font') send({type: 'refresh'});
 };
-let program, canvas, context, ratio = 1, width = 0, height = 0;
-const fail = error => postMessage({type: 'error', error: {name: error && error.name || 'Error', message: error && error.message || String(error)}});
-// What the author writes on the canvas is kept beside it, so that it can be read (DEC-186): a word at each place,
-// until the place is cleared.
-let texts = new Map(), frames = 0;
-const watched = new WeakSet();
-const watch = context => {
-  if (!context || watched.has(context)) return;
-  watched.add(context);
-  const place = (x, y) => {
-    const at = typeof context.getTransform === 'function' ? context.getTransform() : undefined;
-    return at && Number.isFinite(at.a) ? [(at.a * x + at.c * y + at.e) / ratio, (at.b * x + at.d * y + at.f) / ratio] : [x, y];
-  };
-  const around = (name, after) => {
-    const own = context[name];
-    if (typeof own !== 'function') return;
-    Object.defineProperty(context, name, {configurable: true, writable: true, value(...args) {
-      const result = own.apply(context, args);
-      try { after(...args); } catch {}
-      return result;
-    }});
-  };
-  const wrote = (text, x, y) => {
-    const [left, top] = place(Number(x) || 0, Number(y) || 0), key = Math.round(left) + ',' + Math.round(top);
-    texts.delete(key);
-    if (String(text).trim()) texts.set(key, {text: String(text).slice(0, 200), x: Math.round(left * 10) / 10, y: Math.round(top * 10) / 10});
-    if (texts.size > 400) texts.delete(texts.keys().next().value);
-  };
-  const cleared = (x, y, w, h) => {
-    const [a, b] = place(x, y), [c, d] = place(x + w, y + h);
-    for (const [key, item] of texts) if (item.x >= Math.min(a, c) - 1 && item.x <= Math.max(a, c) + 1 && item.y >= Math.min(b, d) - 1 && item.y <= Math.max(b, d) + 1) texts.delete(key);
-  };
-  around('fillText', wrote); around('strokeText', wrote); around('clearRect', cleared); around('reset', () => texts.clear());
-  // A filled ground covers what was written; a faint one, as a trail is drawn with, does not.
-  around('fillRect', (x, y, w, h) => { if (!(context.globalAlpha < 0.5)) cleared(x, y, w, h); });
-};
+let program, canvas, context, ratio = 1, width = 0, height = 0, frames = 0;
+// What the author writes on the canvas is kept beside it, so that it can be read (DEC-186).
+const words = (${createDrawnText.toString()})();
+const fit = () => { canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio)); };
 const reading = () => {
-  const found = {texts: [...texts.values()], frames};
+  const found = {texts: words.read(), frames};
   try {
     const small = new OffscreenCanvas(64, 64), pen = small.getContext('2d', {willReadFrequently: true});
     pen.drawImage(canvas, 0, 0, 64, 64);
@@ -143,33 +113,41 @@ const reading = () => {
   } catch {}
   return found;
 };
-const call = (name, ...args) => { const found = program && program.find(name); if (found) return found(...args); };
+// What an async function throws comes later, by its promise.
+const run = (found, ...args) => { const result = found(...args); if (result && typeof result.then === 'function') result.then(undefined, failed); };
+const call = (name, ...args) => { const found = program && program.find(name); if (found) run(found, ...args); };
+const called = new Set(${JSON.stringify([...CALLED])});
+const handler = name => called.has(name) ? undefined : program.find(name);
 self.onmessage = ({data}) => {
+  if (taken(data)) return;
+  words.begin();
   try {
     if (data.type === 'timeline') {
       timeline = data.value ? table(data.value) : undefined;
     } else if (data.type === 'resource') {
-      provide(data).catch(fail);
+      provide(data).catch(failed);
     } else if (data.type === 'fields') {
       fields = immutable(data.fields);
       layers = immutable(Object.fromEntries(data.layers.map(layer => [layer.id, layer])));
     } else if (data.type === 'canvas') {
       canvas = data.canvas; context = canvas.getContext('2d');
-      texts = new Map(); frames = 0;
+      frames = 0;
       ratio = data.ratio || 1; width = data.width; height = data.height;
-      canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio));
-      watch(context);
-      if (program) call('setup', context, {width, height});
+      fit();
+      if (context) words.watch(context, canvas, ratio);
+      call('setup', context, {width, height});
     } else if (data.type === 'release') {
       canvas = undefined; context = undefined;
     } else if (data.type === 'resize') {
+      // A canvas given its size is blank, so one shown as before is left alone.
+      if ((data.ratio || ratio) === ratio && data.width === width && data.height === height) return;
       ratio = data.ratio || ratio; width = data.width; height = data.height;
-      if (canvas) { canvas.width = Math.max(1, Math.round(width * ratio)); canvas.height = Math.max(1, Math.round(height * ratio)); }
+      if (canvas) { fit(); words.resized(ratio); }
     } else if (data.type === 'load') {
-      program = new Function('outlet', 'post', data.code +
-        '\n;return {find(name) { return /^[A-Za-z_$][\\w$]*$/.test(name) ? eval("typeof " + name + " === \\"function\\" ? " + name + " : undefined") : undefined; }};')(outlet, post);
+      send({type: 'loading'});
+      try { program = compile(data.code); } catch (error) { send({type: 'loaded', error: told(error)}); return; }
+      send({type: 'loaded', pointer: !!program.find('pointer')});
       if (context) call('setup', context, {width, height});
-      postMessage({type: 'loaded', pointer: !!program.find('pointer')});
     } else if (data.type === 'params') {
       self.params = Object.freeze({...self.params, ...data.values});
       if (!data.silent) for (const name of Object.keys(data.values)) call('param', name, data.values[name]);
@@ -178,35 +156,35 @@ self.onmessage = ({data}) => {
     } else if (data.type === 'pointer') {
       call('pointer', immutable(data.event));
     } else if (data.type === 'message') {
-      const named = data.selector === 'int' ? 'msg_int' : data.selector === 'float' ? 'msg_float' : data.selector;
-      const direct = program && program.find(named);
-      if (direct) direct(...data.values);
+      if (!program) return;
+      const {selector, values} = data;
+      const direct = handler(selector === 'int' ? 'msg_int' : selector === 'float' ? 'msg_float' : selector);
+      const anything = program.find('anything');
+      if (direct) run(direct, ...values);
       // One text sent alone arrives as symbol <text>: it is the word it is, as a message typed in a box is.
-      else if (data.selector === 'symbol' && typeof data.values[0] === 'string') {
-        if (!program) return;
-        const own = program.find(data.values[0]);
-        if (own) own(); else if (program.find('anything')) call('anything', data.values[0]); else postMessage({type: 'ignored', selector: data.selector, values: data.values});
-      } else if (program && program.find('anything')) call('anything', data.selector, ...data.values);
-      else if (program) postMessage({type: 'ignored', selector: data.selector, values: data.values});
+      else if (selector === 'symbol' && typeof values[0] === 'string') {
+        const own = handler(values[0]);
+        if (own) run(own); else if (anything) run(anything, values[0]); else count({type: 'ignored', selector, values});
+      } else if (anything) run(anything, selector, ...values);
+      else count({type: 'ignored', selector, values});
     } else if (data.type === 'read') {
-      const found = canvas ? reading() : null, said = image => postMessage({type: 'read', id: data.id, reading: image ? {...found, image} : found}, image ? [image] : []);
+      const found = canvas ? reading() : null, said = image => send({type: 'read', id: data.id, reading: image ? {...found, image} : found}, image ? [image] : []);
       if (found && data.image && typeof createImageBitmap === 'function') createImageBitmap(canvas).then(said, () => said());
       else said();
     } else if (data.type === 'frame') {
-      const start = now();
-      if (context && program) {
-        context.setTransform(ratio, 0, 0, ratio, 0, 0);
-        frames += 1;
-        call('draw', context, {...data.frame, width, height, params: self.params, layers, data: fields, timeline, resource, bytes});
-      }
-      postMessage({type: 'drawn', drawMs: Math.max(0, now() - start)});
+      const start = now(), drawn = (...errors) => send({type: 'drawn', drawMs: Math.max(0, now() - start), ...(errors.length ? {error: told(errors[0])} : {})});
+      const draw = context && program && program.find('draw');
+      let result;
+      try {
+        if (context && program) { context.setTransform(ratio, 0, 0, ratio, 0, 0); frames += 1; }
+        if (draw) result = draw(context, {...data.frame, width, height, params: self.params, layers, data: fields, timeline, resource, bytes});
+      } catch (error) { drawn(error); return; }
+      // One frame at a time, also of a draw that waits for something.
+      if (result && typeof result.then === 'function') result.then(() => drawn(), drawn); else drawn();
     }
-  } catch (error) {
-    fail(error);
-    if (data.type === 'frame') postMessage({type: 'drawn'});
-  }
+  } catch (error) { failed(error); }
 };
-`;
+`);
 
 /**
  * What `draw` is given each frame, beside `width` and `height` in CSS pixels
@@ -228,13 +206,25 @@ export interface DrawingFrame {
   readonly bpm: number;
 }
 
+/** What `setTimeline` lends a drawing: `frames` values of each named column, `fps` of them a second. */
+interface DrawingTimeline {
+  readonly duration: number;
+  readonly frames: number;
+  readonly fps: number;
+  readonly columns: Readonly<Record<string, Float32Array>>;
+}
+
 /** Options of `Drawing`: the author's code, its natural size, the parameters it declares and where its Worker comes from. */
 export interface DrawingOptions extends GraphModuleOptions {
   /** Small declarative values. Large tables and binary assets are lent separately. */
   readonly data?: JsonValue;
   /** Regions exposed for editing, available by id on each frame. */
   readonly layers?: readonly {readonly id: string; readonly [key: string]: JsonValue}[];
-  /** The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`, `param(name, value)`, `noteEvent(event)`, `pointer(event)` and message handlers. */
+  /**
+   * The author's code: `draw(ctx, frame)`, and optionally `setup(ctx, size)`,
+   * `param(name, value)`, `noteEvent(event)`, `pointer(event)` and message
+   * handlers. It runs with the rights of the page's site: see `ScriptSandbox`.
+   */
   readonly code?: string;
   /** Natural size in CSS pixels. Default 192 × 96. */
   readonly width?: number;
@@ -260,13 +250,8 @@ function draw(ctx, frame) {
 
 const size = (value: unknown, fallback: number) => typeof value === 'number' && Number.isFinite(value) && value >= 16 && value <= 4096 ? Math.round(value) : fallback;
 
-function defaultWorker(source: string): ScriptWorkerLike {
-  if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') throw new Error('A drawing needs Web Workers.');
-  const url = URL.createObjectURL(new Blob([source], {type: 'text/javascript'}));
-  const worker = new Worker(url);
-  URL.revokeObjectURL(url);
-  return worker as unknown as ScriptWorkerLike;
-}
+/** How often a drawing looks whether its Worker has answered, how long it may owe an answer, and how long while newer code waits for it, in milliseconds. */
+const LOOK = 500, LIMIT = 5000, REPLACED = 1000;
 
 /** A canvas as a page hands one over: transferred to the drawing's thread. */
 interface Transferable { transferControlToOffscreen?(): unknown }
@@ -276,7 +261,8 @@ interface Transferable { transferControlToOffscreen?(): unknown }
  * of kind `canvas`, which lends it a canvas and asks for a frame each time
  * the page draws one. Messages into `control` reach the code's handlers;
  * `notes` delivers each typed gate to `noteEvent(event)` as received.
- * `outlet(0, …)` leaves from `out`.
+ * `outlet(0, …)` leaves from `out`. Code that does not answer for five seconds
+ * is stopped and says so in `error`; `setCode` starts it again.
  */
 export class Drawing extends GraphModule {
   static readonly type = 'webmusic.canvas';
@@ -288,13 +274,27 @@ export class Drawing extends GraphModule {
   readonly height: number;
   readonly #handles: readonly ParamHandle[];
   readonly #surface?: ParamSurface;
-  readonly #worker: ScriptWorkerLike;
+  readonly #createWorker?: (source: string) => ScriptWorkerLike;
+  /** The Worker the code runs in; none once it was stopped, until there is new code. */
+  #link?: WorkerLink;
+  /** What the page lends a canvas to: one for each Worker. */
+  #shown!: DrawingSurface;
   readonly #print: (text: string) => void;
   readonly #listeners = new Set<() => void>();
   readonly #releases: (() => void)[] = [];
   readonly #capabilities: ModuleCapabilities;
   #code: string;
   #error?: string;
+  /** The newest code did not run: what draws is the code before it. */
+  #unloaded = false;
+  /** How often this Worker was given code, and how often it has begun with it. */
+  #loads = 0;
+  #begun = 0;
+  /** The answers this Worker owes, and how often the drawing has looked since it last took a message. */
+  #owed = 0;
+  #silent = 0;
+  #looked = 0;
+  #watching?: () => void;
   /** Whether the code has a `pointer` function: only then does the page hand it what is pressed. */
   #pointer = false;
   #attached = false;
@@ -310,6 +310,9 @@ export class Drawing extends GraphModule {
   #fps = 0;
   #drawMs = 0;
   readonly #fields: ModuleOptionsJson;
+  /** What the Worker was given, for the next one. */
+  #timeline?: DrawingTimeline;
+  readonly #resources = new Map<string, {readonly value: JsonValue | Uint8Array | ArrayBuffer | Blob; readonly kind: 'json' | 'binary' | 'image' | 'font'}>();
 
   constructor(options: DrawingOptions = {}) {
     super(Drawing.type, options);
@@ -324,31 +327,17 @@ export class Drawing extends GraphModule {
     this.#handles = publishedParameterDescriptors(options.parameters).map(descriptor => new ParamHandle(descriptor));
     if (this.#handles.length) {
       this.#surface = new ParamSurface(this.#handles);
-      for (const handle of this.#handles) this.#releases.push(handle.subscribe(() => this.#post({type: 'params', values: {[handle.descriptor.id]: handle.snapshot.baseValue}})));
+      for (const handle of this.#handles) this.#releases.push(handle.subscribe(() => { if (!this.disposed) this.#link?.setValues({[handle.descriptor.id]: handle.snapshot.baseValue}); }));
     }
-    this.#worker = (options.createWorker ?? defaultWorker)(DRAWING_PRELUDE);
-    this.#worker.onmessage = event => this.#receive(event.data as Record<string, unknown>);
-    this.#worker.onerror = event => this.#fail(event.message ?? 'Drawing error');
-    this.#post({type: 'fields', fields: options.data ?? {}, layers});
-    this.#post({type: 'params', values: Object.fromEntries(this.#handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])), silent: true});
-    this.#post({type: 'load', code: this.#code});
+    this.#createWorker = options.createWorker;
+    this.#open();
+    const shown = () => this.#shown;
     const control: ModuleControl & {readonly surface: DrawingSurface} = {
       kind: 'canvas',
       snapshot: () => ({width: this.width, height: this.height, ...(this.#pointer ? {pointer: true} : {}), ...(this.#error ? {error: this.#error} : {})}) as JsonValue,
       subscribe: listener => { this.#listeners.add(listener); return () => { this.#listeners.delete(listener); }; },
       interact: value => this.#deliver(value),
-      surface: {
-        attach: (canvas, shown) => this.#attach(canvas, shown), frame: () => this.#frame(), resize: shown => this.#post({type: 'resize', ...shown}),
-        freeze: seconds => {
-          if (seconds !== null && (!Number.isFinite(seconds) || seconds < 0)) throw new RangeError('A reference frame needs a nonnegative position in seconds.');
-          this.#hold = seconds;
-          this.#dirty = true;
-          if (seconds !== null) this.#frame();
-        },
-        read: options => this.read(options),
-        pointer: (event, gesture) => this.#point(event, gesture),
-        statistics: () => ({frames: this.#frames, dropped: this.#dropped, fps: this.#fps, drawMs: this.#drawMs}),
-      },
+      get surface() { return shown(); },
     };
     this.#capabilities = new ModuleCapabilities().with(MODULE_CONTROL, control);
   }
@@ -358,34 +347,54 @@ export class Drawing extends GraphModule {
   get params(): ParamSurface | undefined { return this.#surface; }
   /** The author's code. */
   get code(): string { return this.#code; }
-  /** The last error the code threw, until it draws again without one. */
+  /** The last error the code threw, until a frame is drawn without one, and why it was stopped or did not start. */
   get error(): string | undefined { return this.#error; }
 
-  /** What the canvas shows now (DEC-186): its words, whether its picture changed and, with `image`, that picture. Undefined while it has no canvas. */
+  /**
+   * What the canvas shows now (DEC-186): its words, whether its picture changed
+   * and, with `image`, that picture. Undefined while it has no canvas, and where
+   * the code does not answer: within five seconds.
+   */
   read(options: {readonly image?: boolean} = {}): Promise<DrawingReading | undefined> {
     if (!this.#attached || this.disposed) return Promise.resolve(undefined);
-    return new Promise(resolve => { const id = ++this.#read; this.#reads.set(id, resolve); this.#post({type: 'read', id, ...(options.image ? {image: true} : {})}); });
+    return new Promise(resolve => {
+      const id = ++this.#read;
+      this.#reads.set(id, resolve);
+      this.#ask({type: 'read', id, ...(options.image ? {image: true} : {})});
+    });
   }
 
-  /** Lend a column table to the Worker by structured clone. It stays out of project JSON. */
-  setTimeline(value: {readonly duration: number; readonly frames: number; readonly fps: number; readonly columns: Readonly<Record<string, Float32Array>>} | undefined): void {
+  /** Lend a column table to the Worker by structured clone. It stays out of project JSON; the drawing keeps it, not a copy, for a Worker started again. */
+  setTimeline(value: DrawingTimeline | undefined): void {
     if (value && (!Number.isFinite(value.duration) || value.duration < 0 || !Number.isFinite(value.fps) || value.fps <= 0 ||
       !Number.isSafeInteger(value.frames) || value.frames < 1 || Object.values(value.columns).some(column =>
         !(column instanceof Float32Array) || column.length !== value.frames))) throw new RangeError('Invalid drawing timeline or column length.');
+    this.#timeline = value;
     this.#post({type: 'timeline', value});
   }
 
-  /** Provide a declared resource. The Worker owns its copy and gives the author a fresh copy of binary data on each read. */
+  /**
+   * Provide a declared resource. The Worker owns its copy and gives the author
+   * a fresh copy of binary data on each read; the drawing keeps `value` itself
+   * for a Worker started again, so leave it as it is.
+   */
   setResource(key: string, value: JsonValue | Uint8Array | ArrayBuffer | Blob, kind: 'json' | 'binary' | 'image' | 'font' = 'json'): void {
     if (!key || key.length > 128) throw new TypeError('A resource needs a name of 1 to 128 characters.');
+    this.#resources.set(key, {value, kind});
     this.#post({type: 'resource', key, value, kind});
   }
 
-  /** Replace the code; the next frame draws with it. */
+  /**
+   * Replace the code; the next frame draws with it. Where the code before it
+   * was stopped, or does not return within a second, this one starts in a new
+   * Worker, and the control has a new `surface`, which needs a canvas of its
+   * own.
+   */
   setCode(code: string): void {
     this.#code = code;
     this.#error = undefined;
-    this.#post({type: 'load', code});
+    if (this.#link) { this.#load(); this.#look(); }
+    else this.#reopen();
     this.#changed();
   }
 
@@ -396,13 +405,99 @@ export class Drawing extends GraphModule {
 
   protected override onDispose(): void {
     for (const release of this.#releases.splice(0)) release();
-    this.#worker.onmessage = null;
-    this.#worker.onerror = null;
-    this.#worker.terminate();
-    for (const resolve of this.#reads.values()) resolve(undefined);
-    this.#reads.clear();
+    this.#close();
     for (const handle of this.#handles) handle.dispose();
     this.#listeners.clear();
+    this.#timeline = undefined;
+    this.#resources.clear();
+  }
+
+  /** Start a Worker with the code and all it was given, and a surface for a canvas that is its own. */
+  #open(): void {
+    const link: WorkerLink = this.#link = new WorkerLink({
+      name: 'drawing', source: DRAWING_PRELUDE, createWorker: this.#createWorker,
+      arrived: data => this.#answered(data),
+      take: data => this.#receive(data),
+      fail: error => this.#fail(error.message, error instanceof MessageStackOverflowError ? error : undefined),
+      lost: error => { this.#close(); this.#fail(error.message); },
+    });
+    this.#loads = this.#begun = 0;
+    this.#unloaded = false;
+    const {data = {}, layers = []} = this.#fields;
+    this.#post({type: 'fields', fields: data, layers});
+    link.setValues(Object.fromEntries(this.#handles.map(handle => [handle.descriptor.id, handle.snapshot.baseValue])), {silent: true});
+    if (this.#timeline) this.#post({type: 'timeline', value: this.#timeline});
+    for (const [key, resource] of this.#resources) this.#post({type: 'resource', key, ...resource});
+    this.#load();
+    // Another object, by which whoever shows the drawing sees that it needs another canvas.
+    this.#shown = {
+      attach: (canvas, shown) => this.#attach(canvas, shown),
+      frame: () => this.#frame(),
+      resize: shown => this.#post({type: 'resize', ...shown}),
+      freeze: seconds => {
+        if (seconds !== null && (!Number.isFinite(seconds) || seconds < 0)) throw new RangeError('A reference frame needs a nonnegative position in seconds.');
+        this.#hold = seconds;
+        this.#dirty = true;
+        if (seconds !== null) this.#frame();
+      },
+      read: options => this.read(options),
+      pointer: (event, gesture) => this.#point(event, gesture),
+      statistics: () => ({frames: this.#frames, dropped: this.#dropped, fps: this.#fps, drawMs: this.#drawMs}),
+    };
+  }
+
+  /** Open again, after the Worker before it was ended. */
+  #reopen(): void { try { this.#open(); } catch (error) { this.#fail(error instanceof Error ? error.message : String(error)); } }
+
+  /** End the Worker and what waits for it. */
+  #close(): void {
+    this.#link?.end();
+    this.#link = undefined;
+    this.#watching?.();
+    this.#watching = undefined;
+    this.#owed = this.#silent = 0;
+    this.#attached = this.#drawing = this.#pointer = false;
+    const reads = [...this.#reads.values()];
+    this.#reads.clear();
+    for (const resolve of reads) resolve(undefined);
+  }
+
+  #load(): void {
+    this.#loads++;
+    this.#ask({type: 'load', code: this.#code});
+  }
+
+  /** Post what the Worker answers, and see that the answer comes. */
+  #ask(data: ThreadData): void {
+    this.#owed++;
+    this.#watching ??= wakeEvery(LOOK, () => {
+      // A page that slept, or was busy itself, is called for all it missed at once: that is one look.
+      const now = performance.now();
+      if (now - this.#looked < LOOK / 2) return;
+      this.#looked = now;
+      this.#silent++;
+      this.#look();
+    });
+    this.#post(data);
+  }
+
+  #answered(data: ThreadData): void {
+    this.#silent = 0;
+    if (data.type === 'loading') this.#begun++;
+    else if (data.type === 'loaded' || data.type === 'drawn' || data.type === 'read') this.#owed--;
+  }
+
+  /** End a Worker whose code does not return. Code it was given meanwhile, and has not begun with, is not to blame: that starts at once. */
+  #look(): void {
+    if (!this.#owed) { this.#watching?.(); this.#watching = undefined; this.#silent = 0; return; }
+    const replaced = this.#begun > 0 && this.#begun < this.#loads, limit = replaced ? REPLACED : LIMIT;
+    if (this.#silent * LOOK <= limit) return;
+    this.#close();
+    if (replaced) {
+      this.#reopen();
+      this.fail(new Error('canvas: its code did not return and was stopped. The new code runs instead.'));
+      this.#changed();
+    } else this.#fail(`its code did not return for ${LIMIT / 1000} seconds and was stopped. New code starts the drawing again.`);
   }
 
   #attach(canvas: unknown, shown: {readonly width: number; readonly height: number; readonly ratio?: number}): () => void {
@@ -412,16 +507,20 @@ export class Drawing extends GraphModule {
       this.#fail('This browser cannot draw off the page: it has no OffscreenCanvas.');
       return () => {};
     }
+    const link = this.#link;
+    // Stopped: it shows nothing until it is given new code.
+    if (!link) return () => {};
     const offscreen = target.transferControlToOffscreen();
     this.#attached = true;
     this.#dirty = true;
     this.#start = Date.now();
     this.#sample = this.#frames;
-    this.#worker.postMessage({type: 'canvas', canvas: offscreen, ...shown}, [offscreen]);
+    link.post({type: 'canvas', canvas: offscreen, ...shown}, [offscreen]);
     let released = false;
     return () => {
       if (released) return;
       released = true;
+      if (this.#link !== link) return;
       this.#attached = false;
       this.#drawing = false;
       this.#post({type: 'release'});
@@ -451,7 +550,7 @@ export class Drawing extends GraphModule {
       bpm: tempo?.bpm ?? 120,
     };
     this.#drawing = true;
-    this.#post({type: 'frame', frame});
+    this.#ask({type: 'frame', frame});
   }
 
   /**
@@ -473,7 +572,7 @@ export class Drawing extends GraphModule {
   }
 
   #noteInput(): NoteInputPort {
-    const port = new NoteInputPort({accept: event => this.#post({type: 'note', event})});
+    const port = new NoteInputPort({accept: event => { this.#link?.tell({type: 'note', event}); }});
     this.addPort(port, {id: port.id, label: 'live or scheduled notes for noteEvent(event)', kind: 'note', direction: 'input'});
     return port;
   }
@@ -484,21 +583,22 @@ export class Drawing extends GraphModule {
     let time = 0;
     try { time = gesture ? inputClockFor(this.audio()).timeOfEvent(gesture) : this.clock.now(); }
     catch { try { time = this.clock.now(); } catch { /* A drawing without a clock reads 0. */ } }
-    this.#post({type: 'pointer', event: {...event, time}});
+    this.#link?.tell({type: 'pointer', event: {...event, time}});
   }
 
   #deliver(value: Message): void {
-    this.#post({type: 'message', selector: value.selector, values: value.atoms.map(atom => atom.value)});
+    this.#link?.tell({type: 'message', selector: value.selector, values: value.atoms.map(atom => atom.value)}, value.atoms.length);
   }
 
-  #post(data: Record<string, unknown>): void {
+  /** Post what is more than an event, after which a held frame is drawn again. */
+  #post(data: ThreadData): void {
     if (this.disposed) return;
-    if (data.type !== 'frame' && data.type !== 'message' && data.type !== 'note' && data.type !== 'pointer' && data.type !== 'params') this.#dirty = true;
-    try { this.#worker.postMessage(data); } catch (error) { this.#fail(error instanceof Error ? error.message : String(error)); }
+    if (data.type !== 'frame') this.#dirty = true;
+    try { this.#link?.post(data); } catch (error) { this.#fail(error instanceof Error ? error.message : String(error)); }
   }
 
-  #receive(data: Record<string, unknown>): void {
-    if (this.disposed || !data || typeof data !== 'object') return;
+  #receive(data: ThreadData): void {
+    if (this.disposed) return;
     if (data.type === 'refresh') { this.#dirty = true; return; }
     if (data.type === 'drawn') {
       this.#drawing = false;
@@ -510,12 +610,16 @@ export class Drawing extends GraphModule {
         this.#sample = this.#frames;
         this.#start = now;
       }
+      if (data.error) this.#threw(data.error);
+      else if (this.#error !== undefined && !this.#unloaded) { this.#error = undefined; this.#changed(); }
       return;
     }
     if (data.type === 'loaded') {
+      if (data.error) { this.#unloaded = true; this.#threw(data.error); return; }
       const pointer = data.pointer === true, changed = pointer !== this.#pointer || this.#error !== undefined;
       this.#pointer = pointer;
       this.#error = undefined;
+      this.#unloaded = false;
       if (changed) this.#changed();
       return;
     }
@@ -532,16 +636,22 @@ export class Drawing extends GraphModule {
     }
     if (data.type === 'ignored') {
       const selector = String(data.selector), values = Array.isArray(data.values) ? data.values : [];
-      this.ignored({port: 'control', message: message(selector, values.map(scriptAtom)), takes: scriptHandlerFor(selector, values[0])});
+      this.ignored({port: 'control', message: message(selector, values.map(scriptAtom)), takes: scriptHandlerFor(selector, values[0], CALLED)});
       return;
     }
-    if (data.type === 'error') this.#fail((data.error as {message?: string} | undefined)?.message ?? 'Drawing error');
+    if (data.type === 'error') this.#fail(workerError(data.error, 'Drawing error').message);
   }
 
-  #fail(text: string): void {
+  /** Tell what a frame or the code itself threw: once while it stays the same, frame after frame, and not again what the exchange with the Worker has told. */
+  #threw(thrown: unknown): void {
+    const error = workerError(thrown, 'Drawing error');
+    if (error.message !== this.#error && !(error instanceof MessageStackOverflowError)) this.#fail(error.message);
+  }
+
+  #fail(text: string, error: Error = new Error(`canvas: ${text}`)): void {
     this.#error = text;
     this.#changed();
-    this.fail(new Error(`canvas: ${text}`));
+    this.fail(error);
   }
 
   #changed(): void {

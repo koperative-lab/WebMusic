@@ -79,7 +79,7 @@ describe('a drawing (DEC-146)', () => {
     const cable = drawing.notes.connect(keys);
     const score = drawing.notes.connect(player);
     const first: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 62, cents: -4},
-      velocity: 0.85, axis: 'context', time: 2, epoch: 7};
+      velocity: 0.85, axis: 'audio-context-seconds', time: 2, epoch: 7};
     const second = {...first, sourceId: 'player', time: 2.25};
     const off = {...second, gate: 'off' as const, time: 3.5};
     keys.emit(first);
@@ -102,7 +102,7 @@ describe('a drawing (DEC-146)', () => {
     const drawing = new Drawing({createWorker: drawWorker, print: text => lines.push(text),
       code: 'function anything(selector) { post(selector); }'});
     drawing.notes.accept({gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 60},
-      velocity: 1, axis: 'context', time: 0, epoch: 0});
+      velocity: 1, axis: 'audio-context-seconds', time: 0, epoch: 0});
     drawing.inputs.control.receive(parseMessage('clear'));
     await settle();
     expect(lines).toEqual(['clear']);
