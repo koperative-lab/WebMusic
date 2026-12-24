@@ -103,8 +103,8 @@ export class Metro extends GraphModule {
     const musical = this.musicalTime;
     if (!musical) return;
     this.#lines = new GridReader(musical, () => this.clock.now(), () => String(this.interval));
-    this.#release = musical.subscribe(change => {
-      this.#lines!.changed(change);
+    this.#release = musical.subscribe((change, at) => {
+      this.#lines!.changed(change, at);
       this.#scheduleLocked();
     });
   }

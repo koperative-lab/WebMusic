@@ -9,6 +9,7 @@ import {
   AudioMessageClock, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, ProjectPluginRegistry,
   parseMessage, parseModuleProject, type Message, type NoteEvent, type NoteOutputPort,
 } from '../src/module';
+import type {ModuleSession} from '../src/session';
 import {SessionControl} from '../src/message';
 import {createSequence, type SequenceTrackInit} from '../src/sequence';
 import {createKernelPlugins} from './kernel-plugins';
@@ -33,7 +34,37 @@ export interface SessionRigOptions {
 }
 
 type Port<T> = {subscribe(listener: (value: T) => void): () => void};
+
+/** What an instrument sounds of one note, on the clock: from when, and until when. */
+interface Voice { readonly midi: number; readonly from: number; to: number }
+
+/**
+ * An instrument as the packages' own are: it schedules a note for its time, or
+ * at once where that has passed, takes only notes of the Session's generation
+ * now, and lets go of all it has when a command moves the Session.
+ */
+function instrument(session: ModuleSession, now: () => number) {
+  const voices: Voice[] = [], sounding = new Map<string, Voice>();
+  const end = (id: string, at: number) => { const voice = sounding.get(id); if (voice) voice.to = Math.max(voice.from, at); sounding.delete(id); };
+  session.scheduling.subscribe(event => {
+    if (event.type !== 'invalidate') return;
+    // Also what is to end later is scheduled, and goes.
+    for (const voice of voices) if (voice.to > now()) voice.to = Math.max(voice.from, now());
+    sounding.clear();
+  });
+  const input = new NoteInputPort({accept: (event: NoteEvent) => {
+    if (event.gate === 'cancel') { end(event.occurrenceId, now()); return; }
+    if (event.epoch !== session.scheduling.epoch) return;
+    const at = Math.max(now(), event.time);
+    if (event.gate === 'off') { end(event.occurrenceId, at); return; }
+    const voice = {midi: event.pitch.midi, from: at, to: Infinity};
+    voices.push(voice); sounding.set(event.occurrenceId, voice);
+  }});
+  return {input, voices};
+}
 const round = (value: number) => Math.round(value * 1000) / 1000 || 0;
+/** A time as it is heard: a clock that calls when due calls up to a step late. */
+export const hundredths = (value: number) => Math.round(value * 100) / 100 || 0;
 const rigs: (() => void)[] = [];
 /** End every rig made since the last call: for `afterEach`. */
 export function endRigs(): void { for (const end of rigs.splice(0)) end(); vi.useRealTimers(); }
@@ -83,13 +114,16 @@ export async function sessionRig(options: SessionRigOptions = {}) {
   const notes: {text: string; time: number; at: number}[] = [];
   logs.set('notes', notes);
   new NoteInputPort({accept: (event: NoteEvent) => { notes.push({text: `${event.gate} ${event.pitch.midi}`, time: event.time, at: audio.currentTime}); }}).connect(port<NoteOutputPort>('seq', 'notes'));
+  const synth = instrument(session, () => audio.currentTime);
+  synth.input.connect(port<NoteOutputPort>('seq', 'notes'));
   let origin = 0;
   /** Move time on by `seconds`, as the clock sees it. */
   const step = async (seconds: number) => {
     work.inStep = 0;
     audio.currentTime += seconds;
     if (clock instanceof ManualMessageClock) clock.advance(audio.currentTime); else clock.tick();
-    for (let turn = 0; turn < 4; turn++) await Promise.resolve();
+    // A command to the Session is done by the time the clock goes on, however many turns its promises take.
+    for (let turn = 0; turn < 16; turn++) await Promise.resolve();
   };
   return {
     audio, clock, runtime, session, errors, work, port, listen, step,
@@ -114,5 +148,9 @@ export async function sessionRig(options: SessionRigOptions = {}) {
     exact: (name: string) => logs.get(name)!.map(entry => entry.time - origin),
     /** What was sent, with the clock time it is for and the one it was sent at. */
     raw: (name: string) => logs.get(name)!,
+    /** Let the instrument play what another module sends. */
+    hear: (module: string, id = 'notes') => { synth.input.connect(port<NoteOutputPort>(module, id)); },
+    /** What an instrument sounds of the notes, as `pitch@from-to` in hundredths of a second: nothing of one that was taken back before it began. */
+    heard: () => synth.voices.filter(voice => voice.to > voice.from + 1e-6).map(voice => `${voice.midi}@${hundredths(voice.from - origin)}-${hundredths(voice.to - origin)}`),
   };
 }

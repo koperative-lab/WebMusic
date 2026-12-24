@@ -148,7 +148,7 @@ silently; a bang sends what is held.
 | `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until a gesture made at the end of the widest window, as heard, would have reached the page, then is a miss with the time that window ended (DEC-189); a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1), which a project does not save: it opens with a count that starts. A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
 | `KeySource` | `webmusic.key`; `keys` (codes, `KeyD KeyF KeyJ KeyK` by default), `base` (60), `target` (the document by default) | → note output `notes`, `lane` (`<lane> 1` and `<lane> 0`), timed | The computer keyboard as lanes (DEC-143): each key plays a note `base` + its lane with the time it went down on the audio clock; a key typed into a field, or pressed with Command, Control or Alt, is not a lane's. A key that comes up always ends its lane, whatever is held with it and wherever the focus went; Command coming up and the window losing the keyboard end every lane, so none stays down. `press(lane, down, time?)` does it from code |
 | `LatencyCheck` | `webmusic.latency`; `clicks` (8), `interval` (0.5 s) | `command` (`start`, `keep`, `reset`), `tap` → `offset` (`offset <ms>`) | A latency check (DEC-143): `start()` plays clicks, in place of those of a check still under way; each tap is set against the nearest one; after four, the middle of their errors plus the offset in use is sent and kept as the `offset` parameter, which a project does not save, since it is this device's; `keep()` makes it the device's offset, and `reset` ends the check |
-| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid, once in every pass of a loop; a pause, a seek or another tempo, rate or loop puts what is still to come where it lies then. A command that comes [with a time](#command-the-session-at-a-messages-time) acts at that time. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each pass. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`), `playing` (boolean) and `rate` (0.25–4, `SESSION_CONTROL_RATE`; 1 plays as written): setting one commands the Session, and each follows it. Whether the Session plays is not part of a project: `playing` is neither saved nor read from a file, and a number that arrives at `command` or `playing` while the project opens, as a published parameter sends its own value, moves nothing. A `LoadBang` that sends the word `play` starts it, because its author wrote that. `tempo` is the grid the content is counted on and leaves a score or a recording as fast as it is; `rate` is how fast the Session plays it — its beats come as much sooner, a score keeps its pitches and a recording played from memory sounds higher as it plays faster. `play(when?)`, `pause(when?)`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end)` or `loop(null)`, `setTempo(bpm)`, `setRate(times)`, `playing`, `tempo`, `rate`, `position()` and `phase()` — how far through the beat and the bar, each 0–1, counted through the Session's tempo map from its downbeat as the bar and beat events are. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
+| `SessionControl` | `webmusic.session-control`; in code also `session`, a borrowed `ModuleSession` (the context's by default) | `command`: `play`, `pause`, `stop`, `toggle` (a bang too), a number (0 pauses, any other plays), `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>` → `bar` (the bar that begins), `beat` (the beat of the bar), `start`, `stop`, `end`, `loop` (bangs) | The Session as a module an app or a graph chooses (DEC-141). Each bar and beat is sent with the audio-clock time it sounds, on the content's grid, once in every pass of a loop; a pause, a seek or another tempo, rate or loop puts what is still to come where it lies then. A command that comes [with a time](#command-the-session-at-a-messages-time) is done for that time. `start` carries the time the Session's origin sounds, `end` replaces `stop` when it stopped at its end, and `loop` marks each jump back to the loop's start; a loop set elsewhere, which puts playback in it, makes none. `params` holds `tempo` (bpm, 20–300, `SESSION_CONTROL_TEMPO`), `playing` (boolean) and `rate` (0.25–4, `SESSION_CONTROL_RATE`; 1 plays as written): setting one commands the Session, and each follows it. Whether the Session plays is not part of a project: `playing` is neither saved nor read from a file, and a number that arrives at `command` or `playing` while the project opens, as a published parameter sends its own value, moves nothing. A `LoadBang` that sends the word `play` starts it, because its author wrote that. `tempo` is the grid the content is counted on and leaves a score or a recording as fast as it is; `rate` is how fast the Session plays it — its beats come as much sooner, a score keeps its pitches and a recording played from memory sounds higher as it plays faster. `play(when?)`, `pause(when?)`, `stop()`, `toggle()`, `seek(seconds)`, `loop(start, end, when?)` or `loop(null)`, `setTempo(bpm, when?)`, `setRate(times, when?)`, `playing`, `tempo`, `rate`, `position()` and `phase()` — how far through the beat and the bar, each 0–1, counted through the Session's tempo map from its downbeat as the bar and beat events are. Without a Session it takes commands and does nothing. A position is seconds (`5.5`), two or three whole numbers `bar beat [tick]` or one word `bar.beat.tick` (`5.1.0`; a lone `5.1` is seconds), counted through the Session's tempo map as its bar events are, as `sessionPosition(atoms, tempo?, map?)` reads one |
 | `GamepadSource` | `webmusic.gamepad`: `index` (0) | `trigger` (bang reports all) → `events`: `button i value`, `axis i value` | Polls every 16 ms while active; `report(all?)` |
 | `HidSource` | `webmusic.hid` | `control` (`open`, `close`) → `reports` (`report id bytes…`), `device` | `open()` asks the browser for a device, from a user gesture; `close()` |
 | `OscSource` | `webmusic.osc-in`: `url`, a `ws://` or `wss://` bridge | → `messages` (`/address args…`), `status` | Connects in `activate()` and reconnects every 2 s; a page cannot open UDP, so the application runs the bridge |
@@ -173,8 +173,8 @@ In code, `new GridWait(musicalTime, clock)` does it for anything:
 `add(grid, work, {from?, due?})` calls `work(time)` for the next line of `beat`,
 `bar` or a note value, there or after clock time `from`, and returns what takes
 it back, or `undefined` when there is no line to wait for. The clock calls a
-little ahead of the line, so that sound can be scheduled at it; with `due` it
-calls when the line has come, as a command to the Session needs. A stop that
+little ahead of the line, so that sound can be scheduled at it; with `due`, for
+a command to the Session, it calls a hair before it, at most 25 ms. A stop that
 waited itself leaves what waits for the same line, so a stop and a start given
 together begin again there. `landing(grid, from?)` says when the line comes,
 `size` how many wait, and `clear()` forgets them; `gridSeconds(grid, tempo?)` is
@@ -183,13 +183,25 @@ the length of a grid.
 ### Command the Session at a message's time
 
 A timed message is delivered a little ahead of its time. A command the Session
-is sent with a time therefore waits for it: with `bar` through `select 3` into
+is sent with a time is done for that time: with `bar` through `select 3` into
 `pause`, the Session stands on bar 3 itself, and playing it again goes on past
-the bar without sending it a second time. A `play` is told ahead, for the Session
-arms its start for that time. A command whose time has passed acts at once; when
-it passed within the last tenth of a second, a pause still stands where playback
-was then. `new TimedCommands(clock)` gives commands of your own the same timing:
-`run({run(time?), start?}, time?)`, `size` and `clear()`.
+the bar without sending it a second time. A rate, a tempo or a loop changes on
+the bar, and what begins there plays at the new rate or from the new place.
+
+Such a command waits until a hair before its time, at most 25 ms, so that what
+is for an earlier time goes out first. The Session does it for the [place that
+playback has at the time
+itself](/kernel/api/session/#a-command-for-a-time-of-its-own). Done once the time
+had come, it would let the first notes of the bar sound for a moment, and then
+cut them. A clock that never calls ahead brings it just after its time, for the
+same place.
+
+A `play` is told ahead, for the Session arms its start for that time. A command
+whose time passed within the last tenth of a second is still done for that time;
+one from longer ago acts at once, as one without a time does.
+`new TimedCommands(clock, lead?)` gives commands of your own the same timing:
+`run({run(time?), start?}, time?)`, `size` and `clear()`. With a `lead` of 0 none
+is run before its time.
 
 ## Scripts
 
@@ -599,7 +611,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `Switch` | class | Passes the messages of the one input that is open. |
 | `timingGrade` | function | The grade of an error in seconds, or undefined outside the widest window. |
 | `TimingJudge` | class | A judge (DEC-143): expected notes in — as a score's note stream sends them, ahead of when they sound — and played notes in, with the times they were played; for each, a timed result out, `hit <lane> <ms> <grade>`, `miss <lane>` or `extra <lane>`; and `score`, `combo` and `accuracy` as values. |
-| `TimedCommands` | class | Commands to a Session that come by message (DEC-141): each acts at the time its message is for. |
+| `TimedCommands` | class | Commands to a Session that come by message (DEC-141): each is done for the time its message is for. |
 | `Toggle` | class | An on/off value: a bang flips it, a number sets it. |
 | `toOsc` | function | An OSC message from a message whose selector is an address. |
 | `TransportReadout` | class | On a bang, the Session's position as `bar beat tick`, its tempo, its seconds and whether it plays. |
@@ -628,7 +640,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `FunctionPortSpec` | type | One port of a function module: its ID and the label a host shows. |
 | `GamepadSourceOptions` | type | Options of `GamepadSource`: which gamepad it reads. |
 | `GateOptions` | type | Options of `Gate` and `Switch`: how many outputs or inputs it chooses among, and which one is open. |
-| `GridWaitItemOptions` | type | Options of `GridWait.add`: the clock time it was given, and whether it is done when the line has come. |
+| `GridWaitItemOptions` | type | Options of `GridWait.add`: the clock time it was given, and whether it is a command to the Session, done for the place the line is at. |
 | `KeySourceOptions` | type | Options of `KeySource`: the keys that are lanes, the pitch the first plays and where key presses come from. |
 | `LatencyCheckOptions` | type | Options of `LatencyCheck`: how many clicks it plays and how far apart. |
 | `LineOptions` | type | Options of `Line`: where its ramps start, the milliseconds between their values, and whether it sends floats. |
@@ -657,7 +669,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `SlotOptions` | type | Options of `pack` and `unpack`: the slots, each a type or a type with the value it starts with. |
 | `SlotType` | type | The type of one slot of `pack` or `unpack`: `int`, `float` or `symbol`. |
 | `SpanValueOptions` | type | Options of `SpanValue`: the range either end may take, whether the ends are floats, and where they start. |
-| `TimedCommand` | type | A command to a Session: what it does, at a clock time that has come, or at once. |
+| `TimedCommand` | type | A command to a Session: what it does, for a clock time that comes or passed a moment ago, or at once. |
 | `TimedHit` | type | What was expected, or played, at a time in a lane. |
 | `TimingGrade` | type | How close a hit was: within the perfect, the great or the good window. |
 | `TimingJudgeOptions` | type | Options of `TimingJudge`: its windows, how a played note finds its expected one, and the Session it counts on. |

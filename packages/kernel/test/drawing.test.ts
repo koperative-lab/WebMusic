@@ -192,7 +192,8 @@ describe('a drawing (DEC-146)', () => {
     module.dispose();
   });
 
-  it('gives a frame the end of the pass before while a loop\'s jump is on its way to the ear, and where playback begins until it is heard', async () => {
+  /** A drawing of a Session at an output that is heard a fifth of a second late, and the place it is given at a clock time. */
+  const heard = () => {
     const sent: {type?: string; frame?: DrawingFrame}[] = [];
     const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
     // What leaves the speakers now was scheduled a fifth of a second ago.
@@ -208,6 +209,24 @@ describe('a drawing (DEC-146)', () => {
       worker.onmessage?.({data: {type: 'drawn'}});
       return Math.round(sent.filter(item => item.type === 'frame').at(-1)!.frame!.position * 100) / 100;
     };
+    return {at, session, module};
+  };
+
+  it.each([[11, undefined], [11.02, 11], [10.98, 11]])('gives a frame what was playing until a rate or a loop that moves playback is heard, told at %f s for %s', async (told, when) => {
+    for (const [change, after] of [['rate', [1, 1.02, 1.2]], ['loop', [0.4, 0.41, 0.5]]] as const) {
+      const {at, session, module} = heard();
+      await session.play();
+      expect([10.9, told - 0.01].map(at)).toEqual([0.7, Math.round((told - 10.21) * 100) / 100]);
+      at(told);
+      if (change === 'rate') await session.setRate(2, when); else await session.setLoop({startSeconds: 0, endSeconds: 0.6}, when);
+      expect([told, 11.05, 11.15].map(at)).toEqual([Math.round((told - 10.2) * 100) / 100, 0.85, 0.95]);
+      expect([11.2, 11.21, 11.3].map(at)).toEqual(after);
+      module.dispose(); session.dispose();
+    }
+  });
+
+  it('gives a frame the end of the pass before while a loop\'s jump is on its way to the ear, and where playback begins until it is heard', async () => {
+    const {at, session, module} = heard();
     await session.setLoop({startSeconds: 1, endSeconds: 3});
     await session.seek(1);
     await session.play();

@@ -156,7 +156,7 @@ export class SessionControl extends GraphModule {
 
   /** Start; with `when`, a clock time, no earlier than then. */
   play(when?: number): void { this.#run(session => session.play(when)); }
-  /** Pause; with `when`, a clock time that has passed, where playback was then. */
+  /** Pause; with `when`, a clock time a moment ago or ahead, at the place playback has then. */
   pause(when?: number): void { this.#run(session => session.pause(when)); }
   stop(): void { this.#run(session => session.stop()); }
   toggle(): void { if (this.playing) this.pause(); else this.play(); }
@@ -165,29 +165,29 @@ export class SessionControl extends GraphModule {
     if (!(Number.isFinite(position) && position >= 0)) throw new RangeError('A Session position is a number of seconds from 0.');
     this.#run(session => session.seek(position));
   }
-  /** Loop between two positions in Session seconds, or stop looping with `null`. */
-  loop(start: number | null, end?: number): void {
-    if (start === null) { this.#run(session => session.setLoop(null)); return; }
+  /** Loop between two positions in Session seconds, or stop looping with `null`; `when` is as for `pause`. */
+  loop(start: number | null, end?: number, when?: number): void {
+    if (start === null) { this.#run(session => session.setLoop(null, when)); return; }
     if (!(Number.isFinite(start) && start >= 0 && end !== undefined && Number.isFinite(end) && end > start)) throw new RangeError('A loop runs from a position to a later one.');
-    this.#run(session => session.setLoop({startSeconds: start, endSeconds: end}));
+    this.#run(session => session.setLoop({startSeconds: start, endSeconds: end}, when));
   }
-  /** Set the Session's tempo, where whoever runs the Session lets its modules change it. */
-  setTempo(bpm: number): void {
+  /** Set the Session's tempo, where whoever runs the Session lets its modules change it; `when` is as for `pause`. */
+  setTempo(bpm: number, when?: number): void {
     if (!(Number.isFinite(bpm) && bpm > 0)) throw new RangeError('A tempo is a number of beats per minute above 0.');
-    this.musicalTime?.setTempo?.({bpm});
+    this.musicalTime?.setTempo?.({bpm}, when);
   }
   /**
    * Set how fast the Session plays, from 0.25 to 4 times as written. Every
    * player follows it: a score keeps its pitches, and a recording played from
    * memory is heard higher as it plays faster. The tempo stays what the
-   * content is written in.
+   * content is written in. `when` is as for `pause`.
    */
-  setRate(rate: number): void {
+  setRate(rate: number, when?: number): void {
     const {min, max} = SESSION_CONTROL_RATE;
     if (!(rate >= min && rate <= max)) throw new RangeError(`A playback rate is a number from ${min} to ${max}; 1 plays as written.`);
     this.#run(async session => {
       ++this.#rates;
-      try { await session.setRate(rate); } finally {
+      try { await session.setRate(rate, when); } finally {
         // What the Session says once the last one settled, also when it refused.
         if (--this.#rates === 0) this.#sync(this.#rate, this.#clampRate(session.snapshot.rate));
       }
@@ -206,7 +206,7 @@ export class SessionControl extends GraphModule {
     // A saved dial may say another tempo than the project does: the Session's is the one shown.
     if (musical) this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
     if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm)))));
-    if (this.#time) this.#releases.push(this.#time.subscribe(change => this.guard(() => { this.#steps!.changed(change); this.#schedule(); })));
+    if (this.#time) this.#releases.push(this.#time.subscribe((change, at) => this.guard(() => { this.#steps!.changed(change, at); this.#schedule(); })));
     this.#schedule();
   }
 
@@ -240,21 +240,21 @@ export class SessionControl extends GraphModule {
       }
       case 'loop': {
         const [first] = atoms;
-        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) return {run: () => this.loop(null)};
+        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) return {run: time => this.loop(null, undefined, time)};
         const tempo = this.#musicalTempo(), map = this.musicalTime?.map?.();
         const start = sessionPosition(atoms.slice(0, 1), tempo, map), end = sessionPosition(atoms.slice(1, 2), tempo, map);
         if (start === undefined || end === undefined) throw new TypeError('loop takes a start and an end, or 0 to stop looping.');
-        return {run: () => this.loop(start, end)};
+        return {run: time => this.loop(start, end, time)};
       }
       case 'tempo': {
         const bpm = seconds(atoms[0]);
         if (bpm === undefined) throw new TypeError('tempo takes beats per minute.');
-        return {run: () => this.setTempo(bpm)};
+        return {run: time => this.setTempo(bpm, time)};
       }
       case 'rate': {
         const rate = seconds(atoms[0]);
         if (rate === undefined) throw new TypeError('rate takes a number of times as written, such as 0.5 or 2.');
-        return {run: () => this.setRate(rate)};
+        return {run: time => this.setRate(rate, time)};
       }
       default: {
         // A text sent whole — `seek 0` as one value — arrives as a symbol: say what was sent and how it is written apart.

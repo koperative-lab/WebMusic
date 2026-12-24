@@ -333,10 +333,102 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
+  it('gives the lines of the loop it is put in when it plays on, not only those after the line that paused it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
+    await it.play();
+    await it.run(5);
+    for (const name of ['bar', 'beat', 'fx', 'ticks']) it.log(name);
+    // It stands on bar 3, and a loop set right after the start lets it begin with bar 1.
+    await it.play();
+    await it.session.setLoop({startSeconds: 0, endSeconds: 4});
+    await it.run(0.7);
+    expect([it.log('bar'), it.log('beat'), it.log('fx'), it.times('ticks')]).toEqual([['1@0'], ['1@0', '2@0.5'], ['q0@0', 'q1@0.5'], [0, 0.5]]);
+  });
+
+  it('lets everything before its time go out first', async () => {
+    // An event every 12.5 ms.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: Array.from({length: 120}, (_, index) => ({time: index * 12, value: `${index}`}))}]});
+    await it.play();
+    await it.run(0.5);
+    await it.send('session', 'pause', 1);
+    await it.run(1.2);
+    expect(it.session.position).toBeCloseTo(1, 9);
+    const events = it.log('fx').map(text => Number.parseInt(text));
+    expect(events.filter(event => event < 80)).toEqual(Array.from({length: 80}, (_, index) => index));
+    await it.play();
+    await it.run(0.3);
+    expect([events.includes(80), it.log('fx')[0]]).toEqual(events.includes(80) ? [true, '81@0.012'] : [false, '80@0']);
+  });
+
+  it.each([[0.5, null], [2, null], [0.5, {startSeconds: 4, endSeconds: 6}]])('changes the rate to %f at the bar that says so and loses nothing there, however late the clock calls, with loop %j', async (rate, loop) => {
+    // An event every 12.5 ms and a tick every 62.5 ms, in calls 40 ms apart: most of a call lies past the bar.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: Array.from({length: 400}, (_, index) => ({time: index * 12, value: `${index}`}))}], metro: {interval: '32n'}, ...onThird(`rate ${rate}`)});
+    await it.session.setLoop(loop);
+    await it.play();
+    await it.run(5, 0.04);
+    const at = (place: number) => Math.round((place < 4 ? place : 4 + (place - 4) / rate) * 1000) / 1000, count = (each: number) => Array.from({length: 400}, (_, index) => at(index * each)).filter(time => time < 4.9);
+    const given = (times: number[]) => times.filter(time => time < 4.9);
+    // What a clock that calls ahead gave out before the bar's message stays given, for the time it had.
+    const near = (times: number[], each: number) => { const due = count(each); expect(times).toHaveLength(due.length); for (const [index, time] of times.entries()) expect(Math.abs(time - due[index]!)).toBeLessThan(clock === 'ahead' && time > 4 && time < 4.06 ? 0.03 : 0.0011); };
+    near(given(it.times('fx')), 0.0125);
+    near(given(it.times('ticks')), 0.0625);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('begins each pass with its first event, though its own loop gave that a moment before and the bar says a tempo there', async () => {
+    // One event on every beat of its own, and a loop that ends 50 ms after a beat. With a change of tempo far ahead, each command makes the map anew.
+    const first = onThird('tempo 120'), it = await sessionRig({clock, tempo: {changes: [{at: 60, bpm: 90}]}, tracks: [quarters(1)], length: 480, sequence: {loop: true}, modules: [{...first.modules[0]!, config: {matches: [1]}}, first.modules[1]!], connections: first.connections});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2.05});
+    await it.play();
+    await it.run(4.4);
+    expect(it.log('fx')).toEqual([0, 0.5, 1, 1.5, 2, 2.05, 2.55, 3.05, 3.55, 4.05, 4.1].map(time => `q0@${time}`));
+    expect(it.errors).toEqual([]);
+  });
+
+  it.each([['loop 2.1.0 3.1.0', 2, 0.005], ['loop 2.1.0 3.1.0', 2, 0.09], ['loop 1.3.0 3.3.0', 4, 0.005], ['loop 1.3.0 3.3.0', 4, 0.04], ['loop 1.3.0 3.3.0', 4, 0.09]])('begins right on the bar that says %s with what lies there, in a pass of %i s, though the clock calls only every %f s', async (text, length, step) => {
+    // Playback is at 6 s when the fourth bar begins, and 2 s in either loop: where the one begins, and inside the other. An event every 25 ms.
+    const third = onThird(text), it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: Array.from({length: 400}, (_, index) => ({time: index * 24, value: `${index}`}))}],
+      modules: [{...third.modules[0]!, config: {matches: [4]}}, third.modules[1]!], connections: third.connections});
+    await it.play();
+    await it.run(9.8, step);
+    const from = length === 2 ? 80 : 40, all = it.log('fx').map(entry => entry.split('@').map(Number) as [number, number]), there = all.filter(([event, time]) => event < 230 && time > 5.9);
+    expect(there.filter(([, time]) => time < 9.7)).toEqual(Array.from({length: 148}, (_, index) => [from + (index + 80 - from) % (length * 40), Math.round(6000 + index * 25) / 1000]));
+    const lines = (name: string) => it.times(name).filter(time => time > 5.9 && time < 9.7);
+    expect([lines('ticks'), lines('beat')]).toEqual([1, 2].map(() => [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5]));
+    expect(it.errors).toEqual([]);
+  });
+
+  it('plays on up to its own time when it says a loop that ends a hair before that', async () => {
+    // Bar 3 is at 4 s, and the loop it says ends 10 ms sooner. An event lies between the two.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 3835, value: 'near'}, {time: 4320, value: 'far'}]}], ...onThird('loop 2 3.99')});
+    await it.play();
+    await it.run(4.6);
+    expect([it.log('fx'), it.log('loop')]).toEqual([['near@3.995'], []]);
+    // Playback was a hundredth past that end at its time, and is as far into the loop from then on.
+    expect(it.session.position).toBeCloseTo(2.61, 6);
+    await it.run(6.1);
+    expect(it.log('loop')).toEqual(['bang@5.98']);
+  });
+
+  it('gives a jump, and each line there, once, though the tempo changes between the telling of a command and its time', async () => {
+    // The rate is for the jump at 4 s, and a hand moves the tempo in the 25 ms before it.
+    const it = await sessionRig({clock, tracks: [quarters(20)]});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(3.9);
+    await it.send('session', 'rate 0.5', 4);
+    await it.run(3.985);
+    await it.send('session', 'tempo 119.5');
+    await it.run(4.6);
+    const near = (name: string) => it.log(name).filter(text => Number(text.split('@')[1]) > 3.8);
+    expect([near('loop'), near('bar'), near('beat'), near('ticks'), near('fx')]).toEqual([['bang@4'], ['1@4'], ['1@4'], ['bang@4'], ['q0@4']]);
+    expect(it.errors).toEqual([]);
+  });
+
   it('seeks, loops and changes the tempo when its time has come, each on its own and in the order they came', async () => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('loop 3.1.0 4.1.0, seek 3.3.0, tempo 60')});
     await it.play();
-    await it.run(3.99);
+    await it.run(3.97);
     expect([it.session.snapshot.loop, it.runtime.exportProject().session.tempo?.bpm]).toEqual([null, 120]);
     await it.run(4.02);
     expect(it.session.snapshot.loop).toEqual({startSeconds: 4, endSeconds: 6});
@@ -345,7 +437,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     // One given for later waits longer, though it was given first.
     await it.send('session', 'rate 2', 4.9);
     await it.send('session', 'rate 0.5', 4.6);
-    await it.run(4.59);
+    await it.run(4.57);
     expect(it.session.snapshot.rate).toBe(1);
     await it.run(4.62);
     expect(it.session.snapshot.rate).toBe(0.5);
@@ -375,8 +467,8 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     // Given after a pause that has yet to come, for the same time, it waits for that pause.
     await it.send('session', 'pause', 2);
     await it.send('session', 'play', 2);
-    await it.run(1.99);
-    expect(it.session.position).toBeCloseTo(0.74, 6);
+    await it.run(1.97);
+    expect(it.session.position).toBeCloseTo(0.72, 6);
     await it.run(2.7);
     // It stood at 0.75 s, and began again after the lead-in.
     const [first, ...more] = it.exact('fx');

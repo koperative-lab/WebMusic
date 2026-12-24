@@ -77,8 +77,8 @@ export class Sequencer extends GraphModule {
   readonly #noteSink: ReturnType<typeof createNoteSink>;
   readonly #unsubscribe: () => void;
   readonly #capabilities: ModuleCapabilities;
-  /** The switches of its loop that came by message, until their time. */
-  readonly #loops = new TimedCommands(this.clock);
+  /** The switches of its loop that came by message, until their time and no sooner: the repetition that plays then is the last. */
+  readonly #loops = new TimedCommands(this.clock, 0);
   #running: boolean;
 
   constructor(options: SequencerOptions = {}) {

@@ -102,16 +102,29 @@ application. A document owns no clock, player or view.
   is the one at that position. The clock time of a position comes from the pass
   that reaches it, never from the clock that counts on through the loop: from
   the second pass on that time lies in the past.
-- **Breaks.** Pause, stop, seek, a loop jump and a change of tempo, rate or loop
+- **Breaks.** Pause, stop, seek, a loop jump and a change of rate or loop
   break the timeline: sinks are told through `invalidate(time)` and release what
   they hold, and the player continues from the transport's position. A jump is
   told a moment ahead with its exact time, so that a held note ends on it.
+  Another tempo stops nothing that sounds: `invalidate(time, until)` takes back
+  what is still to begin, and `until` says where each of the others ends now.
   Resuming where it paused repeats nothing. Where a start, a seek or a loop puts
   playback, an event that began up to `catchUp` seconds earlier (0.02 by
   default) still plays, unless it has played; a start asked for at a clock time
-  plays nothing from before that time. An event handed out ahead of a change of
-  tempo, rate or loop is handed out again at its new time to a sink that took it
-  back, and not to one without `invalidate`.
+  plays nothing from before that time. A loop that puts playback somewhere else
+  begins right there, with whatever lies at that place.
+- **What a break takes back.** An event handed out ahead of a change of tempo,
+  rate or loop is handed out again at its new time to a sink that took it back,
+  and not to one without `invalidate`, whose messages are gone. An instrument
+  drops more than that: at every command to the Session it lets go of all it
+  has. What had begun up to `catchUp` before the command, and what began right
+  where a pause was, is therefore handed out again as well, so that a command
+  next to a beat, or on it, leaves no hole.
+- **The time of a change.** The time source says what changed and when,
+  `(change, at)`. A message brings a command a moment ahead of its time, and a
+  clock may call late, so `at` can lie on either side of now. Up to it the
+  sequence plays as it did, also what a clock that was held has not called for
+  yet; from there on it plays the new way.
 - **Another tempo.** The Session keeps its position in seconds, so the events
   move past it. One that a faster tempo passes over by up to 0.1 s plays late;
   further on, playback is somewhere else and goes on from there. One that a

@@ -12,7 +12,7 @@
 
 import type {MessageClock} from '../module/message';
 import type {MusicalTimeSource, TransportChange} from '../module/musical-time';
-import {nextPlace, tempoMapOf, transportPasses, whenDue} from '../module/transport-reader';
+import {COMMAND_LEAD, nextPlace, tempoMapOf, transportPasses, whenDue} from '../module/transport-reader';
 import {DEFAULT_MUSICAL_TEMPO, nextGridTime, timeValueSeconds, timeValueTicks, type MusicalTempo} from '../transport';
 
 /** The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. */
@@ -29,7 +29,7 @@ export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_
 export interface GridWaitItemOptions {
   /** The clock time it was given: its line is there or after it. Default now. */
   readonly from?: number;
-  /** Do it when the line has come, as a command to the Session must be, not a little ahead, as sound is scheduled. Default false. */
+  /** It is a command to the Session, done a hair before the line for the place the line is at, and not as far ahead as sound is scheduled. Default false. */
   readonly due?: boolean;
 }
 
@@ -98,7 +98,7 @@ export class GridWait {
       try { item.work(line); } finally { this.#doing = undefined; }
     };
     item.line = line;
-    item.cancel = item.due ? whenDue(this.#clock, line, act) : this.#clock.schedule(line, act);
+    item.cancel = item.due ? whenDue(this.#clock, line, act, COMMAND_LEAD) : this.#clock.schedule(line, act);
   }
 
   #drop(item: Waiting): void {
@@ -115,8 +115,8 @@ export class GridWait {
     }
     const now = this.#clock.now();
     for (const item of [...this.#waiting]) {
-      // Its line has come, and it is about to be done.
-      if (item.line !== undefined && item.line <= now) continue;
+      // Its line has come, or is the one whose work moved the Session, and it is about to be done.
+      if (item.line !== undefined && (item.line <= now || item.line === this.#doing)) continue;
       item.cancel?.();
       item.line = item.cancel = undefined;
       const line = this.landing(item.grid, Math.max(item.from, now));

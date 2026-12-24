@@ -114,7 +114,7 @@ the one clock event it has pending.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `read()` | required | The sequence to play; read again whenever the player schedules |
-| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, with an optional `map()` for tempo changes and `passes(from)` for the passes of a loop. A Kernel `MusicalTimeSource` is one |
+| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, whose listener is told what changed and the clock time it changed at, with an optional `map()` for tempo changes and `passes(from)` for the passes of a loop. A Kernel `MusicalTimeSource` is one |
 | `clock` | required | `SequenceClock`: `now()` and `schedule(time, callback)`. A Kernel `MessageClock` is one |
 | `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
 | `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well. Switched off later, it ends with the repetition that plays then |
@@ -136,30 +136,45 @@ transport takes the count back as well.
 A Session's loop is played pass by pass (DEC-095). An event that lies at the
 loop's end or after it is not reached in a pass; one at the loop's start plays
 in every pass, exactly at the jump. Pause, stop, seek, a loop's jump and a
-change of tempo, rate or loop break the timeline: each sink's optional
+change of rate or loop break the timeline: each sink's optional
 `invalidate(time)` is called, so a note held across the jump ends there, and the
 player goes on from the transport's position. The jump is told a little ahead
 with its own time, as events are. A tempo map's changes along the way break
 nothing.
 
+Another tempo stops nothing that sounds. `invalidate(time, until)` then takes
+back only what begins at `time` or later. `until(played)` says when an event that
+began before it ends now: `Infinity` for one without a duration, and `undefined`
+where playback is no longer in it, or comes to it again.
+
 Resuming where it paused repeats nothing. An event handed out ahead of a change
 of tempo, rate or loop is handed out again at its new time to a sink that takes
-work back, and not to one without `invalidate`. A Session keeps its position in
-seconds when the tempo changes, so the events move past it: one that a faster
-tempo passes over by up to 0.1 s plays late, and one that a slower tempo puts a
-moment ahead once more — 0.05 to 0.1 s, less than half the way to the next one —
-does not play again. While someone drags the tempo each event so plays once.
+work back, and not to one without `invalidate`. Instruments let go of all they
+have at every command to the Session, so an event that had begun up to `catchUp`
+before one is handed out again as well, and so is one that began right where a
+pause was, when playback goes on: a loop set or a rate changed next to a beat, or
+on it, leaves no hole in the music.
 
-When the clock falls more than 0.1 s behind, the player rejoins the transport
-instead of playing the backlog at once. A loop shorter than a millisecond, the
-sequence's own or the transport's, is not followed.
+A Session keeps its position in seconds when the tempo changes, so the events
+move past it: one that a faster tempo passes over by up to 0.1 s plays late, and
+one that a slower tempo puts a moment ahead once more — 0.05 to 0.1 s, less than
+half the way to the next one — does not play again. While someone drags the
+tempo each event so plays once.
+
+A change is one at the time it is for, which a message brings a moment ahead.
+Until then the sequence plays as it did, also what a page that was held has not
+called for yet. When the clock falls more than 0.1 s behind, the player rejoins
+the transport instead of playing the backlog at once. A loop shorter than a
+millisecond, the sequence's own or the transport's, is not followed.
 
 `createNoteSink({port, clock, sourceId?, epoch?, defaultDuration?, defaultVelocity?})`
 plays `note` tracks on a borrowed `NoteOutputPort`: a note at each event's
 time, released after its duration (`defaultDuration`, 0.1 s, when it has
 none) with `defaultVelocity` (0.8) when the value names none. Invalidating
-releases every note the sink still holds and no other producer's; its
-`dispose()` does the same and stops it. `createMessageSink(send)` plays
+releases every note the sink still holds, withdraws with a `cancel` those that
+have not begun, and touches no other producer's; at another tempo a note that
+sounds goes on to its new end. Its `dispose()` releases them all and stops it.
+`createMessageSink(send)` plays
 `message` tracks: `send(track, message, played)` receives text parsed as a
 message, or a number as a `float`, stamped with the event's time.
 `NoteSinkOptions` is the note sink's options type. Optional `epoch()` supplies

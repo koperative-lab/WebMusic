@@ -72,6 +72,29 @@ describe('the passes of a transport', () => {
     expect(heard).toHaveLength(7);
   });
 
+  it('tells the time a change is for: now, or the moment ahead or ago it came with, and never before the one it follows', async () => {
+    const {at, session} = world(), heard: (string | number)[][] = [];
+    let bpm = 120;
+    const time = createMusicalTimeSource(session, () => createMusicalTempo({bpm}), tempo => { bpm = tempo.bpm!; time.notify(); });
+    time.subscribe((change, when) => heard.push([change!, round(when!)]));
+    await session.play();
+    at.now = 11;
+    await session.pause(10.98);
+    await session.play();
+    at.now = 12;
+    await session.setRate(2, 12.02);
+    at.now = 12.01;
+    // The rate is still to come, and playback goes by it from then on.
+    await session.setLoop({startSeconds: 0, endSeconds: 8});
+    time.setTempo!({bpm: 100});
+    // A seek leaves nothing of what was to come.
+    await session.seek(4);
+    time.setTempo!({bpm: 110}, 12.05);
+    time.setTempo!({bpm: 120}, 11.99);
+    await session.stop();
+    expect(heard).toEqual([['play', 10], ['pause', 10.98], ['play', 11], ['rate', 12.02], ['loop', 12.02], ['tempo', 12.02], ['seek', 12.01], ['tempo', 12.05], ['tempo', 12.01], ['stop', 12.01]]);
+  });
+
   it('reckons one pass without an end for a source that lends none', () => {
     const source = {playing: () => true, position: () => 3, timeAt: (position: number) => 10 + (position - 3) / 2};
     const [pass, ...more] = transportPasses(source, 10);
@@ -291,17 +314,17 @@ describe('waiting for a time to have come', () => {
 });
 
 describe('commands that come with a time (DEC-141)', () => {
-  /** A clock that calls 50 ms ahead, as the audio clock does, and the commands run on it. */
-  function commands() {
+  /** A clock that calls 50 ms ahead, as the audio clock does, or as told, and the commands run on it. */
+  function commands(lead?: number, {lookahead = 0.05, says = false} = {}) {
     const clock = new ManualMessageClock(10), done: string[] = [];
-    const ahead = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time))};
-    const queue = new TimedCommands(ahead);
+    const ahead = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(time - lookahead, () => callback(time)), ...(says ? {lookahead} : {})};
+    const queue = new TimedCommands(ahead, lead);
     const command = (name: string, start = false) => ({start, run: (time?: number) => { done.push(`${name}${time === undefined ? '' : `@${round(time)}`} at ${round(clock.now())}`); }});
     const run = (to: number) => { while (clock.now() < to - 1e-9) clock.advance(Math.min(to, clock.now() + 0.005)); };
-    return {queue, command, run, done};
+    return {queue, command, run, done, ahead};
   }
 
-  it('act when their time has come, in order, and at once where it has passed or there is none', () => {
+  it('act a hair before their time and are told it, in order, and at once where it has passed or there is none', () => {
     const {queue, command, run, done} = commands();
     queue.run(command('now'));
     queue.run(command('a moment ago'), 9.98);
@@ -313,7 +336,25 @@ describe('commands that come with a time (DEC-141)', () => {
     queue.run(command('third'), 10.2);
     expect([done, queue.size]).toEqual([[], 3]);
     run(10.3);
-    expect([done, queue.size]).toEqual([['first@10.1 at 10.1', 'second@10.2 at 10.2', 'third@10.2 at 10.2'], 0]);
+    expect([done, queue.size]).toEqual([['first@10.1 at 10.075', 'second@10.2 at 10.175', 'third@10.2 at 10.175'], 0]);
+  });
+
+  it.each([[0.05, 10.175], [0.01, 10.19], [0, 10.2]])('act no earlier than their clock calls: %f s ahead', (lookahead, at) => {
+    for (const says of [true, false]) {
+      const {queue, command, run, done, ahead} = commands(undefined, {lookahead, says});
+      queue.run(command('pause'), 10.2);
+      // What is for a time before the command goes out before it, also what is only scheduled now.
+      for (const time of [10.198, 10.19, 10.1]) ahead.schedule(time, () => { done.push(`${time}`); });
+      run(10.3);
+      expect(done, `says ${says}`).toEqual(['10.1', '10.19', '10.198', `pause@10.2 at ${at}`]);
+    }
+  });
+
+  it('never act before their time where they are told to wait for it', () => {
+    const {queue, command, run, done} = commands(0);
+    queue.run(command('first'), 10.02);
+    run(10.05);
+    expect(done).toEqual(['first@10.02 at 10.02']);
   });
 
   it('tell a start ahead of its time, but not past what waits, and forget what is cleared', () => {
@@ -323,7 +364,7 @@ describe('commands that come with a time (DEC-141)', () => {
     queue.run(command('stop'), 10.1);
     queue.run(command('start', true), 10.1);
     run(10.15);
-    expect(done.slice(1)).toEqual(['stop@10.1 at 10.1', 'start@10.1 at 10.1']);
+    expect(done.slice(1)).toEqual(['stop@10.1 at 10.075', 'start@10.1 at 10.075']);
     queue.run(command('never'), 10.3);
     queue.clear();
     run(10.5);

@@ -230,7 +230,7 @@ describe.each(['ahead', 'due'] as const)('what waits for a line waits for the li
 });
 
 describe('the work that waits for a line', () => {
-  it('is told ahead of the line, or when the line has come, and is forgotten with the Session\'s end', async () => {
+  it('is told as far ahead of the line as sound is, or a hair before it, and is forgotten with the Session\'s end', async () => {
     const now = {at: 0}, clock = new ManualMessageClock(0);
     // It calls 50 ms ahead, as the audio clock does.
     const early = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time))};
@@ -246,7 +246,7 @@ describe('the work that waits for a line', () => {
     expect([wait.size, wait.landing('bar', 0.2)]).toEqual([3, 2]);
     back!();
     run(1.4);
-    expect(done).toEqual(['sound@0.5 at 0.45', 'command@0.5 at 0.5']);
+    expect(done).toEqual(['sound@0.5 at 0.45', 'command@0.5 at 0.475']);
     // The next bar begins at 4 s, and the Session ends before it.
     wait.add('bar', note('late'), {from: 2.5});
     await Promise.resolve();

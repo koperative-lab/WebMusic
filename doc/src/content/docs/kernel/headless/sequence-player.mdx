@@ -34,7 +34,8 @@ then hands each event to the sink for its track's kind with its exact time:
 `createNoteSink` plays notes on a note port and releases them after their
 duration, `createMessageSink` sends messages. In a Session that loops, every
 pass plays the events inside the loop at their exact times, and a note still
-held at the jump ends there. `Sequencer` takes its musical time from its
+held at the jump ends there; at another tempo it goes on to its new end.
+`Sequencer` takes its musical time from its
 context, plays its `note` tracks on `notes` and sends each event of its message
 tracks from its `events` outlet as `<track> message…`, with a bang from `done`
 when a sequence that does not loop ends.
