@@ -1,10 +1,9 @@
 // ============================================================================
 // Analysis-worker protocol and its worker-global-free request handler.
 //
-// The public API owns the wire contract. A caller may inject a headless
-// incremental-session factory when creating state; the default factory uses
-// the core one-shot runner so importing the API never reaches the stateful
-// headless layer.
+// This file owns the wire contract. A caller may inject an incremental-session
+// factory when creating state; the default factory uses the core one-shot
+// runner, so importing the protocol alone never brings the session in.
 // ============================================================================
 
 import {

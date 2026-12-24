@@ -9,9 +9,8 @@ import {
  * Neutral fakes on an injectable reference clock. The master is built ON a
  * real kernel TransportClock (the required-clock contract); followers model
  * a buffer-engine-like scheduled start whose position parks at the seek
- * offset through the pre-roll. The full behavioral matrix additionally runs
- * through the bridge's ScoreAudioSync suite, which drives this same class
- * behind the domain adapters.
+ * offset through the pre-roll. The Session's suites drive this same class
+ * behind `SessionTransport`, and Bridge's behind Score's and Audio's engines.
  */
 function makeWorld() {
   let t = 0;

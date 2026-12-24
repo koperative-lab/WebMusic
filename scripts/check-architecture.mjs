@@ -1317,31 +1317,30 @@ async function checkElementComposition() {
     }
 
     // The synth panel is a composition root, not a layout/widget factory.
-    // @webmusic/ui/panel owns its section skeleton, macro owns the compound
-    // macro list, and the specialized presenters own every descendant class.
+    // internal/synth-ui (DEC-121) composes its sections, knobs, macros and LFO
+    // from UI Kit objects, and with those objects owns every node below them.
     if (entry.tag === 'score-synth-panel') {
       const sourceText = await readFile(source, 'utf8');
       const forbiddenComposition = [
         ['section/slot DOM creation', /\.createElement(?:NS)?\s*\(/],
         ['presenter-node query', /\.querySelector(?:All)?\s*\(/],
         ['presenter class mutation', /\.classList\s*\./],
-        ['single-macro wrapper composition', /\bmountMacro\s*\(/],
         ['presenter-control mutation', /\.(?:controls|element)\b/],
       ];
       for (const [label, pattern] of forbiddenComposition) {
         if (pattern.test(sourceText)) {
-          errors.push(`<score-synth-panel> contains ${label} in ${entry.source}; published UI compound presenters must own its DOM.`);
+          errors.push(`<score-synth-panel> contains ${label} in ${entry.source}; its composition in internal/synth-ui.ts and the UI Kit objects must own its DOM.`);
         }
       }
     }
 
-    // score-rack-control supplies its own part tokens through MixerOptions. Styling
-    // generic descendants would couple the element to mixer's private markup.
+    // The desk of score-rack-control is composed in internal/rack-desk (DEC-117).
+    // Styling generic descendants would couple the element to that private markup.
     if (entry.tag === 'score-rack-control') {
       const sourceText = await readFile(source, 'utf8');
-      const privateSelector = /(?:\.wui-mixer\s+)?(?:\.fader\b|\.name\b|input\s*\{)/;
+      const privateSelector = /\.fader\b|\.name\b|input\s*\{/;
       if (privateSelector.test(sourceText)) {
-        errors.push(`<score-rack-control> styles mixer-internal selectors in ${entry.source}; use published mixer parts/classNames.`);
+        errors.push(`<score-rack-control> styles private selectors of its desk in ${entry.source}; use the parts of internal/rack-desk.ts.`);
       }
     }
 
