@@ -174,7 +174,7 @@ In code, `new GridWait(musicalTime, clock)` does it for anything:
 `bar` or a note value, there or after clock time `from`, and returns what takes
 it back, or `undefined` when there is no line to wait for. The clock calls a
 little ahead of the line, so that sound can be scheduled at it; with `due`, for
-a command to the Session, it calls a hair before it, at most 25 ms. A stop that
+a command to the Session, it calls a hair before it, at most 40 ms. A stop that
 waited itself leaves what waits for the same line, so a stop and a start given
 together begin again there. `landing(grid, from?)` says when the line comes,
 `size` how many wait, and `clear()` forgets them; `gridSeconds(grid, tempo?)` is
@@ -188,7 +188,7 @@ is sent with a time is done for that time: with `bar` through `select 3` into
 the bar without sending it a second time. A rate, a tempo or a loop changes on
 the bar, and what begins there plays at the new rate or from the new place.
 
-Such a command waits until a hair before its time, at most 25 ms, so that what
+Such a command waits until a hair before its time, at most 40 ms, so that what
 is for an earlier time goes out first. The Session does it for the [place that
 playback has at the time
 itself](/kernel/api/session/#a-command-for-a-time-of-its-own). Done once the time

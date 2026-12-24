@@ -246,7 +246,7 @@ describe('the work that waits for a line', () => {
     expect([wait.size, wait.landing('bar', 0.2)]).toEqual([3, 2]);
     back!();
     run(1.4);
-    expect(done).toEqual(['sound@0.5 at 0.45', 'command@0.5 at 0.475']);
+    expect(done).toEqual(['sound@0.5 at 0.45', 'command@0.5 at 0.46']);
     // The next bar begins at 4 s, and the Session ends before it.
     wait.add('bar', note('late'), {from: 2.5});
     await Promise.resolve();

@@ -15,12 +15,12 @@ export const TRANSPORT_LATE_LIMIT = 0.1;
 export const CATCH_UP = 0.02;
 /**
  * How long before its time, in seconds, a command to the Session is given: a
- * call of the clock and a little more, and no earlier than the clock calls for
- * anything else, for what comes before it goes out first. The Session does it
- * for the place that playback has at the time itself, and what was to begin
- * there is taken back before any of it sounds.
+ * call of the clock before what begins at that time is on its way, and no
+ * earlier than the clock calls for anything else, for what comes before it goes
+ * out first. The Session does it for the place that playback has at the time
+ * itself, and what was to begin there is taken back before any of it sounds.
  */
-export const COMMAND_LEAD = 0.025;
+export const COMMAND_LEAD = 0.04;
 /** Two positions this close, in seconds, are one place: the same place, reckoned in two ways, is never further apart. */
 export const SAME_PLACE = 1e-7;
 /** Two clock times this close, in seconds, are one moment: well under a sample at any rate a context runs at. */

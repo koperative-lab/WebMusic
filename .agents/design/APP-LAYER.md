@@ -178,7 +178,7 @@ code (DEC-097).
    one on a line, or one a timed message asks for — acts for that time and not
    when the message is delivered: after "when bar 3 begins, pause" the Session
    stands on bar 3, and playing on goes past it without beginning bar 3 again.
-   It is told to the Session a hair before its time, at most 25 ms, so that
+   It is told to the Session a hair before its time, at most 40 ms, so that
    what begins on the bar is taken back before it sounds: told once the bar
    has come, the bar's first notes would sound for a moment and be cut. The
    tempo map's next line, found through the loop's passes by Kernel's

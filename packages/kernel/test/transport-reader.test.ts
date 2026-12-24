@@ -336,10 +336,10 @@ describe('commands that come with a time (DEC-141)', () => {
     queue.run(command('third'), 10.2);
     expect([done, queue.size]).toEqual([[], 3]);
     run(10.3);
-    expect([done, queue.size]).toEqual([['first@10.1 at 10.075', 'second@10.2 at 10.175', 'third@10.2 at 10.175'], 0]);
+    expect([done, queue.size]).toEqual([['first@10.1 at 10.06', 'second@10.2 at 10.16', 'third@10.2 at 10.16'], 0]);
   });
 
-  it.each([[0.05, 10.175], [0.01, 10.19], [0, 10.2]])('act no earlier than their clock calls: %f s ahead', (lookahead, at) => {
+  it.each([[0.05, 10.16], [0.01, 10.19], [0, 10.2]])('act no earlier than their clock calls: %f s ahead', (lookahead, at) => {
     for (const says of [true, false]) {
       const {queue, command, run, done, ahead} = commands(undefined, {lookahead, says});
       queue.run(command('pause'), 10.2);
@@ -364,7 +364,7 @@ describe('commands that come with a time (DEC-141)', () => {
     queue.run(command('stop'), 10.1);
     queue.run(command('start', true), 10.1);
     run(10.15);
-    expect(done.slice(1)).toEqual(['stop@10.1 at 10.075', 'start@10.1 at 10.075']);
+    expect(done.slice(1)).toEqual(['stop@10.1 at 10.06', 'start@10.1 at 10.06']);
     queue.run(command('never'), 10.3);
     queue.clear();
     run(10.5);

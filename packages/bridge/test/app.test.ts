@@ -657,7 +657,7 @@ describe('time for interaction on a page (DEC-143)', () => {
     context.currentTime = bar - 1.5 * clock.lookahead;
     clock.tick();
     expect(received).toHaveLength(0);
-    context.currentTime = bar - .8 * clock.lookahead;
+    context.currentTime = bar - .9 * clock.lookahead;
     clock.tick();
     await settled();
     expect(received).toHaveLength(1);
@@ -818,8 +818,8 @@ describe('what an app\'s action waits for (DEC-143)', () => {
 
   it('stops on the bar that stops it, and toggles and starts at the time of the message', async () => {
     const stop = await playing([{id: 'end', on: {event: {module: 'session', port: 'bar'}}, when: {compare: {op: '=', value: 2}}, do: [{session: 'stop'}]}]);
-    await stop.until(1.97);
-    // The bar has been sent, ahead of its time, and the Session plays up to it.
+    await stop.until(1.95);
+    // The bar has been sent, ahead of its time, and the Session plays on until a hair before it.
     expect(stop.session.snapshot.paused).toBe(false);
     await stop.run(0.05);
     expect([stop.session.snapshot.paused, stop.session.position]).toEqual([true, 0]);

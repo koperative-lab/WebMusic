@@ -25,7 +25,7 @@ export class TimedCommands {
   readonly #lead: number;
   readonly #waiting = new Set<() => void>();
 
-  /** `lead` is how many seconds before its time a command is run at the earliest, by a clock that calls that far ahead: 0.025 by default, and with 0 never before. */
+  /** `lead` is how many seconds before its time a command is run at the earliest, by a clock that calls that far ahead: 0.04 by default, and with 0 never before. */
   constructor(clock: MessageClock, lead = COMMAND_LEAD) { this.#clock = clock; this.#lead = lead; }
 
   /** How many wait for their time. */

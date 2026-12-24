@@ -411,7 +411,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
   });
 
   it('gives a jump, and each line there, once, though the tempo changes between the telling of a command and its time', async () => {
-    // The rate is for the jump at 4 s, and a hand moves the tempo in the 25 ms before it.
+    // The rate is for the jump at 4 s, and a hand moves the tempo in the 40 ms before it.
     const it = await sessionRig({clock, tracks: [quarters(20)]});
     await it.session.setLoop({startSeconds: 0, endSeconds: 2});
     await it.play();
@@ -428,7 +428,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
   it('seeks, loops and changes the tempo when its time has come, each on its own and in the order they came', async () => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('loop 3.1.0 4.1.0, seek 3.3.0, tempo 60')});
     await it.play();
-    await it.run(3.97);
+    await it.run(3.95);
     expect([it.session.snapshot.loop, it.runtime.exportProject().session.tempo?.bpm]).toEqual([null, 120]);
     await it.run(4.02);
     expect(it.session.snapshot.loop).toEqual({startSeconds: 4, endSeconds: 6});
@@ -437,7 +437,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     // One given for later waits longer, though it was given first.
     await it.send('session', 'rate 2', 4.9);
     await it.send('session', 'rate 0.5', 4.6);
-    await it.run(4.57);
+    await it.run(4.55);
     expect(it.session.snapshot.rate).toBe(1);
     await it.run(4.62);
     expect(it.session.snapshot.rate).toBe(0.5);
@@ -467,8 +467,8 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     // Given after a pause that has yet to come, for the same time, it waits for that pause.
     await it.send('session', 'pause', 2);
     await it.send('session', 'play', 2);
-    await it.run(1.97);
-    expect(it.session.position).toBeCloseTo(0.72, 6);
+    await it.run(1.95);
+    expect(it.session.position).toBeCloseTo(0.7, 6);
     await it.run(2.7);
     // It stood at 0.75 s, and began again after the lead-in.
     const [first, ...more] = it.exact('fx');
