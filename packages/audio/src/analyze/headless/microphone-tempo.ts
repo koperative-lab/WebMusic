@@ -18,7 +18,7 @@ export type CalibrationSource = 'manual' | 'automatic' | 'restored';
 export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions, 'sampleRate'>, TempoTimingOptions {
   /** Borrow a context. Otherwise start() opens one and stop() closes it. */
   context?: AudioContext;
-  /** Borrow an existing audio stream instead of requesting a microphone. */
+  /** Borrow an existing audio stream instead of requesting a microphone. Its first live audio track is heard. */
   stream?: MediaStream;
   /** Audio-only capture preferences, ignored for borrowed streams. Voice processing stays off unless they ask for it. */
   constraints?: MediaTrackConstraints;
@@ -176,7 +176,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       try {
         const input = await attempt.ready;
         if (active !== run || preparing !== attempt) throw new DOMException('Tempo input superseded.', 'AbortError');
-        const {node, tracks} = input;
+        const {node, track} = input;
         const fail = (error: unknown) => {
           if (run.calibration === route) finish(run, error);
         };
@@ -186,7 +186,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
         node.onprocessorerror = () => fail(new Error('Tempo analysis worklet failed.'));
         node.port.onmessage = ({data}: MessageEvent<TempoWorkletReport | TempoCalibrationReport>) => {
           if (active !== run || run.calibration !== route) return;
-          if (tracks.some(track => track.readyState === 'ended')) return ended();
+          if (track.readyState === 'ended') return ended();
           try {
             if ('type' in data) return route.receive(data);
             if (context.state !== 'running' || suspendedAt !== undefined) checkContext();
@@ -208,7 +208,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
             onUpdate?.(snapshot);
           } catch (error) { fail(error); }
         };
-        for (const track of tracks) track.addEventListener('ended', ended);
+        track.addEventListener('ended', ended);
 
         // Commit only after the new graph is connected. The old port and
         // callbacks cease to own the tracker before their teardown begins.
@@ -217,7 +217,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
         run.calibration = route;
         current = () => {
           route.dispose();
-          for (const track of tracks) track.removeEventListener('ended', ended);
+          track.removeEventListener('ended', ended);
           attempt.dispose();
         };
         previous?.();

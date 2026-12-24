@@ -19,8 +19,8 @@ export function validateInput(input: unknown, streamOnly = false) {
 export interface TempoInput {
   node: AudioWorkletNode;
   borrowed: boolean;
+  /** The one that is heard. Its settings, identity and end are the input's. */
   track: MediaStreamTrack;
-  tracks: MediaStreamTrack[];
   signal: AbortSignal;
   defaults: DeviceDefaults;
 }
@@ -151,14 +151,15 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     const defaults = options.autoRecalibrate || options.persistCalibration ? await readDefaults(signal) : {};
     checkRunning();
     const tracks = stream.getAudioTracks();
-    if (!tracks.length || tracks.some(track => track.readyState === 'ended')) {
-      throw new Error('Tempo tracking requires a live audio track.');
-    }
-    const source = context.createMediaStreamSource(stream);
+    const track = tracks.find(track => track.readyState === 'live');
+    if (!track) throw new Error('Tempo tracking requires a live audio track.');
+    // A source node plays one track. Which one of several differs between
+    // browsers, and can be one that has ended. Leave it no choice.
+    const source = context.createMediaStreamSource(tracks.length === 1 ? stream : new MediaStream([track]));
     releases.push(() => source.disconnect());
     source.connect(node);
     node.connect(options.calibrationOutput ?? context.destination);
-    return {node, borrowed, tracks, track: tracks[0], defaults, signal};
+    return {node, borrowed, track, defaults, signal};
   }
   const ready = Promise.race([prepare(), cancelled]);
   return {ready, dispose};

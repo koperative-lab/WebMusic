@@ -284,6 +284,44 @@ describe('microphone tempo tracking', () => {
     expect(track.stop).not.toHaveBeenCalled();
   });
 
+  it('hears the first live track of a stream and takes delay, identity and end from that one', async () => {
+    const {contexts, nodes} = setup();
+    class Stream {
+      constructor(readonly tracks: unknown[]) {}
+      getTracks() { return this.tracks; }
+      getAudioTracks() { return this.tracks; }
+    }
+    vi.stubGlobal('MediaStream', Stream);
+    const old = microphone().track, heard = microphone().track, other = microphone().track;
+    old.readyState = 'ended';
+    old.getSettings.mockReturnValue({deviceId: 'old', latency: .3});
+    heard.getSettings.mockReturnValue({deviceId: 'heard', latency: .02});
+    other.getSettings.mockReturnValue({deviceId: 'other', latency: .09});
+    const onError = vi.fn();
+    const stream = new Stream([old, heard, other]) as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({stream, onError});
+    await tracker.start();
+    // Browsers choose among several tracks by their own rules, and may choose the ended one.
+    const [[played]] = contexts[0].createMediaStreamSource.mock.calls as unknown as [[Stream]];
+    expect(played.tracks).toEqual([heard]);
+    contexts[0].currentTime = 5.75;
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot!.timing!.inputLatencySeconds).toBe(.02);
+    other.readyState = 'ended';
+    other.dispatchEvent(new Event('ended'));
+    nodes[0].port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: 278400, pulses: []}}));
+    expect(tracker.snapshot!.seconds).toBe(5.8);
+    void tracker.calibrate().catch(() => {});
+    expect(tracker.calibrating).toBe(true);
+    heard.readyState = 'ended';
+    heard.dispatchEvent(new Event('ended'));
+    expect(tracker.state).toBe('idle');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
+    await expect(createMicrophoneTempoTracker({stream: new Stream([old]) as unknown as MediaStream}).start())
+      .rejects.toThrow('Tempo tracking requires a live audio track.');
+    for (const track of [old, heard, other]) expect(track.stop).not.toHaveBeenCalled();
+  });
+
   it('leaves a replacement running if an update callback stops the old input and throws', async () => {
     const {nodes, contexts} = setup();
     let restart: Promise<void> | undefined;

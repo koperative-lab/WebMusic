@@ -170,7 +170,7 @@ export class RouteCalibration {
       return Promise.reject(new DOMException('Audio route changed.', 'AbortError'));
     }
     if (this.pending) return this.pending.ready;
-    if (this.disposed || this.context.state !== 'running' || this.input.tracks.some(t => t.readyState === 'ended')) {
+    if (this.disposed || this.context.state !== 'running' || this.input.track.readyState === 'ended') {
       return Promise.reject(new Error('Calibration requires a running audio input.'));
     }
     if (this.options.inputLatencySeconds !== undefined && this.options.outputLatencySeconds !== undefined) {

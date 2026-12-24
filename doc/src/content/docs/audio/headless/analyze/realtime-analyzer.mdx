@@ -369,7 +369,7 @@ support AudioWorklet and allow loading the processor from a Blob URL.
 | `MicrophoneTempoTrackerOptions` | Behaviour |
 | --- | --- |
 | `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
-| `stream` | Optional borrowed `MediaStream` with live audio. Providing one skips the device request. Its tracks remain caller-owned. |
+| `stream` | Optional borrowed `MediaStream`. Providing one skips the device request. Its tracks remain caller-owned. The tracker listens to the first live track in `getAudioTracks()` and takes the capture delay, the device and the end of the input from that one. Without a live audio track `start()` rejects. |
 | `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
 | `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch. Starting the tracker never emits a probe. |
 | `persistCalibration` | Off by default. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
@@ -482,8 +482,9 @@ before enabling this option. A manual request during the settling interval
 takes its place.
 
 The host selects the output and controls device permissions. Browsers may
-hide hardware changes behind a default device. An ended track stops capture.
-Use a fresh input after device loss and measure again if the acoustic path
+hide hardware changes behind a default device. The end of the track that is
+heard stops capture; other tracks of a borrowed stream may come and go. Use
+a fresh input after device loss and measure again if the acoustic path
 changes without a browser event.
 
 ### Saving a calibration
@@ -518,7 +519,7 @@ estimate. Invalid values reject `start()` before any permission request.
 
 | Option | Default and purpose |
 | --- | --- |
-| `inputLatencySeconds` | The first audio track's reported capture latency, or zero if unavailable. Supply a measured value to fix this side. |
+| `inputLatencySeconds` | The capture latency reported by the track that is heard, or zero if unavailable. Supply a measured value to fix this side. |
 | `outputLatencySeconds` | Estimated from the output timestamp, with the reported output latency where the browser leaves it out of that ([`outputStampOf`](/kernel/api/transport/)), falling back to the sum of available base and output latencies. Use zero for a direct digital path. |
 | `lookaheadSeconds` | Reserve at least 0.02 seconds to schedule a beat after receiving a report. |
 | `playbackClock` | Optional borrowed Kernel `TransportClockReader` or getter returning one or `undefined`. Supply the same `context` used by the player. A getter follows preparation and replacement. |
