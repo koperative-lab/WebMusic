@@ -330,13 +330,14 @@ to failed. Terminal cleanup continues through a throwing asset release, then
 reports the first cleanup error to the caller.
 
 `AudioPlayerTransport` requires seconds/duration/playing, play/pause/stop/seek.
-Optional loading/loadError, waiting, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
+Optional loading/loadError, waiting, ended, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
 preload/scratch and subscribe/onLoad/onEnd/onError ports expose backend
 capabilities without DOM; clip loops are not part of it. A queue also declares
 `onTrackChange(notify)`, `waiting` (asked to play and silent) and `empty` (nothing to
 play). An `AudioPlaylist` implements this contract; use `AudioMixer.transport` for a mix. Backends with
 readiness ports notify their `subscribe` observers whenever that state changes.
-Loading describes the selected input, not unrelated prefetch.
+Loading describes the selected input, not unrelated prefetch. `ended` is true while
+nothing is left to play, so that the next start begins anew.
 An external backend may also declare `timingCapabilities`, `schedulingMode` and `followsSession`,
 and implement `activateScheduling(): Promise<void>` and
 `attachScheduling(binding): ConnectionLease`; these methods carry the same

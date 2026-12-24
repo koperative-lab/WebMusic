@@ -794,3 +794,128 @@ describe('scheduled Session starts', () => {
     session.dispose();
   });
 });
+
+describe('a place where nothing is left to play', () => {
+  /** A follower of `seconds` that is only sampled, as a mix or a media element is: told to play at its end, it begins again. */
+  function sampled(w: ReturnType<typeof world>, seconds: number) {
+    const clock = new TransportClock(w.now), starts: number[] = [];
+    return {
+      starts, clockOf: clock,
+      play: vi.fn((when = w.now()) => {
+        const from = clock.positionAt(w.now());
+        clock.startAt(when, from >= seconds ? 0 : from);
+        starts.push(clock.state.originPosition);
+      }),
+      pause: vi.fn(() => clock.pause(w.now())), stop: vi.fn(() => clock.pause(w.now())),
+      seek: vi.fn((position: number) => clock.seekTo(Math.min(position, seconds), w.now())),
+      setRate: vi.fn((rate: number) => clock.setRate(rate, w.now())),
+      get position() { return Math.min(seconds, clock.positionAt(w.now())); },
+      get running() { return !clock.paused && clock.positionAt(w.now()) < seconds; },
+    };
+  }
+
+  it('leaves a member silent behind its own end, whatever the Session is told, and takes it along again before that', async () => {
+    const w = world(), short = sampled(w, 2), long = w.leaf();
+    w.session.register(short, {axis: 'mix-seconds', durationSeconds: 2, endPolicy: 'position'});
+    w.session.register(long, {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.play();
+    w.advance(3.05);
+    await w.session.pause();
+    await w.session.play();
+    w.advance(1);
+    await w.session.setRate(1.5);
+    await w.session.seek(8);
+    w.advance(1);
+    expect(w.session.checkDrift()).toBeCloseTo(0, 6);
+    expect([short.starts, short.running, short.position]).toEqual([[0], false, 2]);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+    expect(long.position).toBeCloseTo(w.session.position, 6);
+    await w.session.seek(0.5);
+    expect(short.starts).toEqual([0, 0.5]);
+    w.session.dispose();
+  });
+
+  it('lets a member that has drifted ring out where a correction would come behind its end', async () => {
+    const w = world(), short = sampled(w, 2);
+    w.session.register(short, {axis: 'media-seconds', durationSeconds: 2, endPolicy: 'position'});
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.play();
+    w.advance(1.05);
+    short.clockOf.seekTo(0.9, w.now());
+    w.session.checkDrift();
+    await vi.waitFor(() => expect(short.starts).toEqual([0, expect.closeTo(1.05, 6)]));
+    w.advance(0.99);
+    short.clockOf.seekTo(1.85, w.now());
+    const pauses = short.pause.mock.calls.length;
+    w.session.checkDrift();
+    await new Promise(resolve => setTimeout(resolve));
+    w.advance(0.1);
+    w.session.checkDrift();
+    await new Promise(resolve => setTimeout(resolve));
+    expect([short.starts.length, short.pause.mock.calls.length, short.running]).toEqual([2, pauses, true]);
+    w.session.dispose();
+  });
+
+  it('starts a member that does not know its length wherever the Session is', async () => {
+    const w = world(), mix = w.leaf();
+    w.session.register(mix, {axis: 'mix-seconds', durationSeconds: () => 0, endPolicy: 'position'});
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.play();
+    await w.session.seek(5);
+    expect(mix.play).toHaveBeenCalledTimes(2);
+    expect(mix.position).toBe(5);
+    w.session.dispose();
+  });
+
+  it('counts a member that says it has ended as started, whatever its transport tells', async () => {
+    const w = world(), long = w.leaf();
+    const over = {play: vi.fn(), pause: vi.fn(), stop: vi.fn(), seek: vi.fn(), position: 0, running: false};
+    w.session.register(over, {axis: 'queue-entry-seconds', durationSeconds: 1, ended: () => true});
+    w.session.register(long, {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.seek(5);
+    await expect(w.session.play()).resolves.toMatchObject({status: 'committed'});
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+    w.session.dispose();
+  });
+
+  it('is where a play begins anew, also when a seek has put the Session there', async () => {
+    const w = world(), clip = w.leaf(), piece = {over: false};
+    w.session.register(clip, {axis: 'clip-seconds', durationSeconds: 2, endPolicy: 'position'});
+    const queue = w.session.register(w.leaf(), {axis: 'queue-entry-seconds', durationSeconds: 3, ended: () => piece.over});
+    await w.session.seek(3);
+    // One member has more to play than its length tells, such as a queue at the end of an entry.
+    await w.session.play();
+    expect(w.session.position).toBe(3);
+    await w.session.pause();
+    await w.session.seek(3);
+    piece.over = true;
+    await w.session.play();
+    expect([w.session.position, clip.position]).toEqual([0, 0]);
+    // What a member says of its end may be older than the move to another place.
+    await w.session.pause();
+    await w.session.seek(2.5);
+    await w.session.play();
+    expect(w.session.position).toBe(2.5);
+    queue.release();
+    // Nothing is left of the clip here, nor has it anything before 0.
+    await w.session.play();
+    expect(w.session.position).toBe(0);
+    w.session.dispose();
+  });
+
+  it('is the end of a range, of which a play begins at the start, and never the end of a loop', async () => {
+    const w = world(), session = new SessionTransport(w.now, {range: {startSeconds: 2, endSeconds: 4}, tick: {createWorker: () => null}});
+    session.register(w.leaf(), {axis: 'live-seconds', durationSeconds: Infinity});
+    await session.seek(9);
+    expect(session.position).toBe(4);
+    await session.play();
+    expect(session.position).toBe(2);
+    session.dispose();
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 3, endPolicy: 'position'});
+    await w.session.setLoop({startSeconds: 1, endSeconds: 3});
+    await w.session.seek(3);
+    await w.session.play();
+    expect(w.session.position).toBe(1);
+    w.session.dispose();
+  });
+});

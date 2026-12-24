@@ -27,6 +27,9 @@ export type ParticipantTiming = 'shared-anchor' | 'callback' | 'media-follower' 
 
 const timings: readonly ParticipantTiming[] = ['shared-anchor', 'callback', 'media-follower', 'external'];
 
+/** With less than this left, in seconds, a member is at its end: a media element counts its time in steps. */
+const AT_END = 1e-3;
+
 /** Domain adapters name their stable local seconds axis explicitly. */
 export interface SessionParticipantOptions extends FollowerOptions {
   axis: string;
@@ -433,7 +436,9 @@ export class SessionTransport implements ModuleSession {
                 member.scheduling = undefined;
                 throw error;
               }
-            } else this.#group.addFollower(member.proxy, member.options);
+            } else this.#group.addFollower(member.proxy, member.options, {
+              over: position => this.#memberOver(member, position), byPosition: member.options.endPolicy === 'position',
+            });
             member.attached = member.active;
           }
           readyResolve();
@@ -596,7 +601,9 @@ export class SessionTransport implements ModuleSession {
     if (this.#disposed || generation !== this.#generation) return;
     // Playback is held from now on, or from where a command that is still to come has it.
     const time = this.#commanded = this.#clock.paused ? this.#now() : Math.max(this.#now(), this.#commanded);
-    const position = this.#ended ? this.#range?.startSeconds ?? 0 : this.#clock.positionAt(time);
+    const at = this.#clock.positionAt(time);
+    // It has ended, or a seek has put it where nothing is left to play: this start begins anew.
+    const position = this.#ended || this.#finished(at) ? this.#range?.startSeconds ?? 0 : at;
     this.#ended = false;
     const requested = this.#requestedStart;
     this.#requestedStart = undefined;
@@ -604,6 +611,21 @@ export class SessionTransport implements ModuleSession {
     // A queued newer seek/rate/loop command owns the next scheduling commit.
     // The clock may be prepared for it, but old play work must not arm voices.
     if (epoch === this.#scheduling.epoch) this.#scheduling.anchor(time);
+  }
+
+  /** Whether nothing of a member is left to sound at a Session position. A length of 0 is that of a follower that does not know its own. */
+  #memberOver({options}: Member, position: number): boolean {
+    if (options.loop) return false;
+    return options.endPolicy === 'position' ? readDuration(options) !== 0 && behindEnd(options, position) : options.ended?.() === true;
+  }
+
+  /** Whether a start at `position` would find nothing to play. */
+  #finished(position: number): boolean {
+    if (this.#pendingSources.size > 0 || this.#group.loop) return false;
+    if (this.#range) return position >= this.#range.endSeconds;
+    // What a member says of its end may be older than the move to this position.
+    return this.#members.size > 0 && [...this.#members].every(({options}) => !options.loop && behindEnd(options, position)
+      && (options.endPolicy === 'position' || options.ended?.() === true));
   }
 
   #release(member: Member): void {
@@ -728,6 +750,12 @@ export class SessionTransport implements ModuleSession {
   #assertActive(): void {
     if (this.#disposed) throw new Error('SessionTransport has been disposed.');
   }
+}
+
+/** Whether a Session position is at or behind the end a participant's length tells. */
+function behindEnd(options: SessionParticipantOptions, position: number): boolean {
+  const end = readDuration(options);
+  return end !== null && position * (options.positionScale ?? 1) + (options.offsetSeconds ?? 0) >= end - AT_END;
 }
 
 function readDuration(options: SessionParticipantOptions): number | null {

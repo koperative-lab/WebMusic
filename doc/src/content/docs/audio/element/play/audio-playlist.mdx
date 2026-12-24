@@ -92,6 +92,11 @@ running for this list alone pauses. The failure shows as the player's load error
 the next play tries again. Without a link, the playlist shows its own
 transport and joins no Session.
 
+Play at the end of an entry, where the bar can be left, goes on with the next entry;
+at the end of the last one it begins that entry again. A list that is over stays
+silent beside members that go on, also when they are paused and resumed, until a seek
+takes the Session back before the end of the last entry.
+
 A queue can also stop by itself: when new `.entries` no longer hold the current one, or
 at an entry that it can neither play nor skip. Its player then rests at the start of the
 entry that is current, and `play()` begins there. Other members of the Session play on,

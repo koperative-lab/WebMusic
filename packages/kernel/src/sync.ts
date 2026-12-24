@@ -213,6 +213,14 @@ const MAX_CONSECUTIVE_DRIFT_JOINS = 3;
  * quantization gaps as natural stops. */
 const MASTER_RECONCILE_INTERVAL_MS = 250;
 
+/** What a Session knows of a follower's content that its transport cannot say. */
+export interface FollowerReach {
+  /** Whether nothing is left to sound at a master position. */
+  over(position: number): boolean;
+  /** Its end is a position, so it is not started at or behind it. */
+  readonly byPosition: boolean;
+}
+
 interface FollowerRecord {
   transport: SyncFollowerTransport;
   offset: number;
@@ -230,6 +238,7 @@ interface FollowerRecord {
   consecutiveDriftJoins: number;
   /** Set once corrections are proven not to converge; cleared by any command. */
   driftJoinsSuppressed: boolean;
+  reach?: FollowerReach;
 }
 
 /**
@@ -413,7 +422,7 @@ export class TransportGroup {
    * Register a follower. While the group is playing, the follower joins the
    * running timeline on the next scheduled join.
    */
-  addFollower(transport: SyncFollowerTransport, options: FollowerOptions = {}): void {
+  addFollower(transport: SyncFollowerTransport, options: FollowerOptions = {}, reach?: FollowerReach): void {
     this.#assertActive();
     const offset = options.offsetSeconds ?? 0;
     assertFiniteNonNegative('offsetSeconds', offset);
@@ -429,6 +438,7 @@ export class TransportGroup {
       joinAt: 0,
       consecutiveDriftJoins: 0,
       driftJoinsSuppressed: false,
+      reach,
     };
     this.#followers.push(record);
     if (!this.clock.paused) {
@@ -743,6 +753,8 @@ export class TransportGroup {
       // Hold off while a scheduled join is still pending — the follower's
       // position deliberately parks at its offset through the pre-roll.
       if (now < record.joinAt) continue;
+      // What a correction would start again is over by then: a follower rings out, and behind its end it is where it stopped.
+      if (this.#behindEnd(record, this.clock.positionAt(now + this.#leadIn))) continue;
       const expected = this.#localPosition(record, this.clock.positionAt(now));
       // Prefer the follower's own clock over sampling: exact read at `now`,
       // and `paused` is authoritative where the optional `running` getter
@@ -808,9 +820,17 @@ export class TransportGroup {
     return worst;
   }
 
+  #folded(masterPosition: number): number {
+    return this.#master.continuousLoop ? foldLoop(masterPosition, this.#loop) : masterPosition;
+  }
+
   #localPosition(record: FollowerRecord, masterPosition: number): number {
-    if (this.#master.continuousLoop) masterPosition = foldLoop(masterPosition, this.#loop);
-    return foldLoop(record.offset + masterPosition * record.scale, record.loop);
+    return foldLoop(record.offset + this.#folded(masterPosition) * record.scale, record.loop);
+  }
+
+  /** Whether a follower that ends by position has nothing left at `position`: told to play there, it would begin again at 0. */
+  #behindEnd(record: FollowerRecord, position: number): boolean {
+    return record.reach?.byPosition === true && record.reach.over(this.#folded(position));
   }
 
   /**
@@ -849,7 +869,7 @@ export class TransportGroup {
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
         record.transport.seek(this.#localPosition(record, position));
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-        starts.push(record.transport.play(when));
+        if (!this.#behindEnd(record, position)) starts.push(record.transport.play(when));
       } catch (error) {
         starts.push(Promise.reject(error));
         break;
@@ -863,7 +883,8 @@ export class TransportGroup {
     if (failure?.status === 'rejected') throw failure.reason;
     if (strict && this.#isCurrent(generation)) {
       for (const record of members) {
-        if (!this.#followers.includes(record)) continue;
+        // One that has nothing left to play has not failed to start.
+        if (!this.#followers.includes(record) || record.reach?.over(this.#folded(position))) continue;
         const followerClock = record.transport.clock;
         const running = followerClock ? !followerClock.paused : record.transport.running;
         if (running === false) throw new Error('Follower transport did not start.');

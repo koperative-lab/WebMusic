@@ -1028,17 +1028,20 @@ export class AudioPlayerElement extends WebMusicElement {
       // change re-anchors the Session where the entry starts (one committed
       // seek every member follows) without seeking the queue, which is there.
       let reanchoring = false;
-      /** Nothing of the queue is left to hear: it has come to its end, or to rest by itself. */
       let queueEnded = false;
+      /** It has come to rest by itself, at an entry that it cannot play or that has taken the place of the last one. */
+      let queueRested = false;
       /** The Session has started the queue and has not stopped it since. */
       let queueStarted = false;
+      /** The list has told its end, and nothing was added or moved since. */
+      const over = () => queueEnded && queue?.ended !== false;
       if (queue) {
         /** The player's own Session with nothing else in it, which goes where the queue goes. */
         const alone = () => { const own = this.ownedSession; return own === session && own.participantCount === 1 ? own : undefined; };
         /** The Session goes on with its other members, and an own one without any rests where the queue does. */
         const rest = () => {
           queueStarted = false;
-          queueEnded = true;
+          queueRested = true;
           this.participant?.refresh();
           const own = alone(), watch = this.sessionWatch;
           if (!own || !watch) return;
@@ -1054,16 +1057,17 @@ export class AudioPlayerElement extends WebMusicElement {
         };
         /** The queue sounds again in a Session that runs, or takes an own one that rests along. */
         const begin = () => {
-          queueEnded = false;
+          queueEnded = queueRested = false;
           if (!session.clock.paused) { queueStarted = true; this.participant?.refresh(); return; }
           if (!alone() || this.sessionWatch?.starting) return;
           anchor();
           this.sessionCommand(session, (own) => own.play());
         };
         const offTrack = queue.onTrackChange!((stopped) => {
-          if (generation !== this.moduleGeneration) return;
+          // Its last entry is only made ready again, for a start that may be that of the others alone.
+          if (generation !== this.moduleGeneration || queueEnded && queue.ended) return;
           if (stopped) { rest(); return; }
-          queueEnded = false;
+          queueEnded = queueRested = false;
           // The new entry's length is the Session duration now.
           this.participant?.refresh();
           anchor();
@@ -1081,7 +1085,10 @@ export class AudioPlayerElement extends WebMusicElement {
       }
       const transport = {
         play: (when?: number) => {
-          queueEnded = false;
+          if (over()) return;
+          queueEnded = queueRested = false;
+          // Taken to its end, the last entry comes to it by itself and tells so; started there, it would begin again.
+          if (queue?.ended && player.seconds > 0) player.seek(player.duration - 0.002);
           const started = player.play(when);
           queueStarted = true;
           return started;
@@ -1091,6 +1098,8 @@ export class AudioPlayerElement extends WebMusicElement {
         stop: () => { queueStarted = false; (queue ?? player).stop(); },
         seek: (seconds: number) => {
           if (reanchoring) { reanchoring = false; return; }
+          // A list that is over goes on from an earlier place of its last entry.
+          if (seconds < (player.duration || Infinity)) queueEnded = queueRested = false;
           player.seek(seconds);
         },
         setRate: (rate: number) => player.setRate(rate),
@@ -1116,8 +1125,8 @@ export class AudioPlayerElement extends WebMusicElement {
           // Each entry is one pass of the Session timeline; the queue, not the
           // entry length, decides when the Session ends.
           axis: 'queue-entry-seconds', identity: queue,
-          durationSeconds: () => player.duration > 0 ? player.duration : queueEnded || queue.empty ? 0 : null,
-          endPolicy: 'participant', ended: () => queueEnded || queue.empty === true,
+          durationSeconds: () => player.duration > 0 ? player.duration : queueRested || over() || queue.empty ? 0 : null,
+          endPolicy: 'participant', ended: () => queueRested || over() || queue.ended === true || queue.empty === true,
           prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
         } : {
           axis: 'clip-seconds', identity: player,

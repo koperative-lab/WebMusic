@@ -24,6 +24,8 @@ export interface AudioPlayerTransport {
   readonly playing: boolean;
   /** Asked to play and silent: its input is still loaded, prepared or started. */
   readonly waiting?: boolean;
+  /** Whether nothing is left to play, so that the next start begins anew. */
+  readonly ended?: boolean;
   /** Preparation of the selected input, excluding unrelated speculative prefetch. */
   readonly loading?: boolean;
   readonly loadError?: Error;

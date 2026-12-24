@@ -254,7 +254,14 @@ the facade's borrowed transport interface.
   whatever loop is set since. A position within the last frame of a decoded clip,
   or the last millisecond of a media element, reads as the end, so every caller
   can compare `seconds` with `duration`. Resuming after a command inside a running
-  transport is not a start and never goes back to 0.
+  transport is not a start and never goes back to 0. Another entry of a playlist that
+  stands at its end gives way to the one after it instead.
+- A Session makes that choice for its members, so what it does to a follower (pause,
+  seek, start, again at every seek, rate or drift correction) never begins one anew
+  beside others. Kernel does not start a member behind its own end, and begins the
+  whole Session at 0 where nothing is left in it. A queue tells its end itself: its
+  last entry, taken there while it plays, is let run out from the last moment before
+  it, so the end is told as ever.
 - Mixer starts prepare participants before assigning a future context anchor.
   A member at its own end stays silent while others go on, and a group that has
   ended as a whole starts over at 0.

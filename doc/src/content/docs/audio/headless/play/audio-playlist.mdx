@@ -192,7 +192,7 @@ fields into public API.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player and starts over if it played; without the current entry the queue stops at the new first one, which `trackchange` tells. |
-| `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now. The first entry that can be played takes the start. |
+| `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now. The first entry that can be played takes the start. An entry that was left at its end gives way to the next one, as if it had just come there; the last one begins again at 0. |
 | `preload()` | `Promise<void>` | Prepares the start: the player of the selected entry, or of the next one that can be played. Rejects with the failure of the selected entry where none can. |
 | `pause()` | void | Holds current playback. |
 | `stop()` | void | Stops current playback. |
@@ -224,6 +224,7 @@ fields into public API.
 | `playing` | boolean | Current playback state. |
 | `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started. False again once the queue has given up. |
 | `empty` | boolean | Whether the queue has no entry. `play()` does nothing then. |
+| `ended` | boolean | Nothing is left to play: the list has been played to its end, or its last entry stands at its own. The next `play()` begins that entry again. Always false for a list that loops. |
 | `seconds` | number | Position in current clip, not total queue elapsed time. |
 | `duration` | number | Current clip duration. |
 | `progress` | number | Current clip progress. |

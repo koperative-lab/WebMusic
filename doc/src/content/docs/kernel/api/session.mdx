@@ -96,6 +96,21 @@ is null and live/unbounded duration is Infinity. Default completion requires all
 finite members to report ended; a paused member is not inferred to be finished.
 An explicit range or Session loop overrides the default end policy.
 
+## Where nothing is left to play
+
+`play()` goes on from the position. It begins anew, at 0 or at the start of the
+range, once the Session has ended, and also where a seek has put it at a place where
+nothing is left: at or behind the end of every member, or at the end of the range. A
+Session loop has no such place, and neither has a Session with a pending source.
+
+Beside a member that goes on, one with `endPolicy: 'position'` is not started at or
+behind its own end, whatever the Session is told: a pause and a start, a seek, a new
+rate or a drift correction. It is put at its place and rests there, and the first
+command that takes the Session back before its end brings it in again. For the
+Session such a member has started, and so has one whose `ended` says that it is over;
+neither makes a start fail. A length of `null` or 0 tells nothing about the end: that
+member is started wherever the Session is.
+
 ## Pending sources
 
 Before starting an asynchronous source load, take a `SessionPendingSourceLease`

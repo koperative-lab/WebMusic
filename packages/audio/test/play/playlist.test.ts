@@ -948,6 +948,101 @@ describe('AudioPlaylist selection validation and live policies', () => {
   });
 });
 
+describe('AudioPlaylist at the end of an entry', () => {
+  function list(ids: string[], options: AudioPlaylistOptions = {}) {
+    const {context, sources} = fakeContext();
+    const queue = createAudioPlaylist({audioContext: context, entries: ids.map(id => ({id, clip: clip()})), ...options}), told: string[] = [];
+    for (const event of ['trackchange', 'trackend'] as const) queue.on(event, ({id}) => { told.push(`${event} ${id}`); });
+    queue.on('playlistend', () => { told.push('playlistend'); });
+    return {queue, sources, told, starts: () => sources.flatMap(source => source.start.mock.calls)};
+  }
+
+  it('goes on with the next one where it was left there, at the time that was asked for', async () => {
+    const f = list(['a', 'b']);
+    await f.queue.preload();
+    f.queue.seek(1);
+    await f.queue.play(0.3);
+    expect([f.starts(), f.queue.index, f.queue.playing]).toEqual([[[0.3, 0]], 1, true]);
+    expect(f.told).toEqual(['trackchange a', 'trackend a', 'trackchange b']);
+    f.queue.dispose();
+  });
+
+  it('goes on from a pause at that end as well, and in a list that loops from the last one to the first', async () => {
+    const f = list(['a', 'b'], {loop: true});
+    await f.queue.select('b');
+    await f.queue.play();
+    f.queue.pause();
+    f.queue.seek(1);
+    expect(f.queue.ended).toBe(false);
+    await f.queue.play();
+    expect([f.queue.index, f.queue.playing, f.queue.seconds]).toEqual([0, true, 0]);
+    expect(f.told).toEqual(['trackchange b', 'trackchange b', 'trackend b', 'trackchange a']);
+    f.queue.dispose();
+  });
+
+  it('begins the last one again, and tells no end of it for that', async () => {
+    const f = list(['a', 'b']);
+    await f.queue.select('b');
+    await f.queue.preload();
+    f.queue.seek(1);
+    await f.queue.play();
+    expect([f.starts(), f.queue.index, f.queue.playing]).toEqual([[[0, 0]], 1, true]);
+    expect(f.told).toEqual(['trackchange b', 'trackchange b']);
+    f.queue.dispose();
+  });
+
+  it('leaves what follows to a listener that hears of it', async () => {
+    for (const answer of ['pause', 'cut', 'select'] as const) {
+      const f = list(['a', 'b', 'c']);
+      await f.queue.preload();
+      f.queue.on('trackend', () => {
+        if (answer === 'pause') f.queue.pause();
+        else if (answer === 'cut') f.queue.setEntries([f.queue.current!]);
+        else void f.queue.select('c');
+      });
+      f.queue.seek(1);
+      await f.queue.play();
+      await vi.waitFor(() => expect([f.queue.current?.id, f.queue.playing]).toEqual([answer === 'select' ? 'c' : 'a', answer === 'select']));
+      expect(f.starts()).toHaveLength(answer === 'select' ? 1 : 0);
+      expect(f.told.at(-1)).toBe(answer === 'pause' ? 'trackend a' : answer === 'cut' ? 'playlistend' : 'trackchange c');
+      f.queue.dispose();
+    }
+  });
+
+  it('tells whether anything is left of the list', async () => {
+    const f = list(['a', 'b']), {queue} = f;
+    expect(queue.ended).toBe(false);
+    queue.seek(1);
+    expect(queue.ended).toBe(false);
+    await queue.select('b');
+    // Before its player is built as well as with one.
+    queue.seek(1);
+    expect(queue.ended).toBe(true);
+    await queue.preload();
+    expect([queue.ended, queue.seconds]).toEqual([true, 1]);
+    queue.setLoop(true);
+    expect(queue.ended).toBe(false);
+    queue.setLoop(false);
+    await queue.play();
+    expect(queue.ended).toBe(false);
+    const over = async () => {
+      if (!queue.playing) await queue.play();
+      endCurrentTrack(f.sources);
+      await vi.waitFor(() => expect(f.told.at(-1)).toBe('playlistend'));
+      f.told.push('-');
+      expect([queue.ended, queue.playing]).toEqual([true, false]);
+    };
+    await over(); queue.seek(0.5); expect(queue.ended).toBe(false);
+    await over(); queue.stop(); expect(queue.ended).toBe(false);
+    await over(); await queue.select('a'); expect(queue.ended).toBe(false);
+    await queue.select('b');
+    await over(); queue.setEntries([{id: 'b', clip: clip()}]); expect(queue.ended).toBe(false);
+    await over(); await queue.play(); expect([queue.ended, queue.playing]).toEqual([false, true]);
+    queue.dispose();
+    expect(createAudioPlaylist().ended).toBe(false);
+  });
+});
+
 describe('AudioPlaylist in an offline render', () => {
   /** A render of two seconds that stands still every 25 ms, where the browser can stop it at all. */
   function render(options: AudioPlaylistOptions & {stops?: boolean; told?: 'between the steps' | 'in the end'; onStep?: (seconds: number) => void}) {
@@ -1001,11 +1096,13 @@ describe('AudioPlaylist in an offline render', () => {
     f.queue.dispose();
   });
 
-  it('starts an entry over that stands at its end when a step asks for it, and does not take that for its end', async () => {
-    const f = render({entries: entries('a', 'b'), onStep: (seconds) => { if (seconds === 0.5) void f.queue.play(); }});
+  it('leaves an entry that stands at its end once, when a step asks for a start there', async () => {
+    const f = render({entries: entries('a', 'b', 'c'), onStep: (seconds) => { if (seconds === 0.5) void f.queue.play(); }}), ended = vi.fn();
+    f.queue.on('trackend', ({id}) => { ended(id); });
     await f.queue.preload(); f.queue.seek(0.51);
     await f.offline.render();
     expect(f.starts).toEqual([0.5, 1.025]);
+    expect(ended.mock.calls.flat()).toEqual(['a', 'b', 'c']);
     f.queue.dispose();
   });
 

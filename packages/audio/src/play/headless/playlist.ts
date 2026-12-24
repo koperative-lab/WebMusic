@@ -132,6 +132,8 @@ export class AudioPlaylist {
   private readonly failed = new Set<EntryState>();
   /** The failure its player told last; the start that failed with it does not tell it again. */
   private told: unknown;
+  /** Played to the end of the list, until the next start or move. */
+  private over = false;
   /** The ticks of an offline render the queue plays in, while an entry is to come. */
   private renderTicks: TickSource | null = null;
   /** Clip-relative position requested before the selected entry has a player. */
@@ -186,6 +188,7 @@ export class AudioPlaylist {
     // Changed sources replace their player; removed entries stop the queue.
     this.currentIndex = nextIndex >= 0 ? nextIndex : this.states.length > 0 ? 0 : -1;
     this.wantsPlayback = resume;
+    this.over = false;
     this.pendingSeek = null;
     this.teardownPlayer();
     if (generation !== this.generation || this.disposed) return;
@@ -249,6 +252,7 @@ export class AudioPlaylist {
   /**
    * Start the selected entry. `when` is an AudioContext time for a scheduled
    * start, the shared instant a Session arms its members for; omitted starts now.
+   * An entry left at its end gives way to the next one; the last one begins again.
    */
   play(when?: number): Promise<void> {
     this.beginPass();
@@ -259,6 +263,7 @@ export class AudioPlaylist {
   private start(when?: number): Promise<void> {
     if (this.disposed || this.states.length === 0) return Promise.resolve();
     this.wantsPlayback = true;
+    this.over = false;
     if (this.currentIndex < 0) this.currentIndex = 0;
     if (this.playRequest?.generation === this.generation) return this.playRequest.promise;
     let resolve!: () => void;
@@ -333,7 +338,7 @@ export class AudioPlaylist {
 
   stop(): void {
     this.generation++;
-    this.wantsPlayback = false;
+    this.wantsPlayback = this.over = false;
     this.pendingSeek = null;
     this.player?.stop();
     this.notify();
@@ -369,6 +374,7 @@ export class AudioPlaylist {
 
   seek(seconds: number): void {
     if (this.disposed || this.currentIndex < 0) return;
+    this.over = false;
     if (this.player) this.player.seek(seconds);
     else this.pendingSeek = {seconds};
     this.notify();
@@ -376,6 +382,7 @@ export class AudioPlaylist {
 
   seekFraction(fraction: number): void {
     if (this.disposed || this.currentIndex < 0) return;
+    this.over = false;
     if (this.player) this.player.seekFraction(fraction);
     else this.pendingSeek = {fraction: Math.max(0, Math.min(1, fraction))};
     this.notify();
@@ -421,6 +428,15 @@ export class AudioPlaylist {
   /** Asked to play and silent: an entry is still loaded, prepared or started. */
   get waiting(): boolean {
     return this.wantsPlayback && !this.playing;
+  }
+
+  /**
+   * Whether nothing is left to play: the list has been played to its end, or
+   * its last entry stands at its own. The next `play()` begins that entry
+   * again. A list that loops never ends.
+   */
+  get ended(): boolean {
+    return !this.playing && !this.following && (this.over || this.duration > 0 && this.seconds >= this.duration);
   }
 
   get seconds(): number {
@@ -564,7 +580,7 @@ export class AudioPlaylist {
   private followRender(): void {
     const {context} = this;
     if (!context || !isOfflineModuleContext(context)) return;
-    if (!this.wantsPlayback || this.currentIndex >= this.states.length - 1 && !this.loopEnabled) {
+    if (!this.wantsPlayback || !this.following) {
       this.renderTicks?.stop();
       return;
     }
@@ -638,6 +654,8 @@ export class AudioPlaylist {
     while (this.isCurrentPlayback(generation)) {
       const player = await this.findPlayer();
       if (!this.isCurrentPlayback(generation)) return;
+      // Left at its end, an entry has nothing more to play, and the next one takes the start.
+      if (player && this.following && player.duration > 0 && player.seconds >= player.duration) return this.onTrackEnd(when);
       // The first entry that can be played takes the start: at `when`, or now once that has passed.
       if (player && await this.startPlayer(player, generation, when)) return;
       if (!this.isCurrentPlayback(generation)) return;
@@ -654,10 +672,15 @@ export class AudioPlaylist {
     if (this.search?.generation !== generation && this.playRequest?.generation !== generation) this.failed.clear();
   }
 
+  /** The entry behind the selected one. */
+  private get following(): EntryState | undefined {
+    return this.states[this.currentIndex + 1] ?? (this.loopEnabled ? this.states[0] : undefined);
+  }
+
   /** Where playback goes from an entry that failed. */
   private afterFailure(): 'next' | 'end' | 'stop' {
     if (!this.skipFailed) return 'stop';
-    const next = this.states[this.currentIndex + 1] ?? (this.loopEnabled ? this.states[0] : undefined);
+    const next = this.following;
     if (!next) return 'end';
     // Retrying is for a new request, also in a looping queue, rather than an endless chain.
     return this.failed.has(next) ? 'stop' : 'next';
@@ -856,31 +879,25 @@ export class AudioPlaylist {
     }
   }
 
-  private async onTrackEnd(): Promise<void> {
+  /** The selected entry is over; the next one starts at `when`, or now. */
+  private async onTrackEnd(when?: number): Promise<void> {
     const generation = this.generation;
     const state = this.states[this.currentIndex];
     this.failed.clear();
     if (state) this.emit('trackend', {id: state.entry.id, index: this.currentIndex});
-    if (this.isCurrentPlayback(generation) && this.states[this.currentIndex] === state) await this.advance();
+    if (this.isCurrentPlayback(generation) && this.states[this.currentIndex] === state) await this.advance(when);
   }
 
   /** Auto-advance after an end or a failure: next entry, list loop, or stop. */
-  private async advance(): Promise<void> {
-    const nextIndex = this.currentIndex + 1;
-    if (nextIndex < this.states.length) {
-      await this.moveTo(nextIndex);
-      return;
-    }
-    if (this.loopEnabled && this.states.length > 0) {
-      await this.moveTo(0);
-      return;
-    }
+  private async advance(when?: number): Promise<void> {
+    if (this.following) return this.moveTo((this.currentIndex + 1) % this.states.length, when);
     // End the old request before notifying observers; a playlistend listener
     // may explicitly retry now that its loader or source has recovered.
     this.generation++;
     this.wantsPlayback = false;
     this.pendingSeek = null;
     this.teardownPlayer();
+    this.over = true;
     this.emit('playlistend', undefined);
   }
 
@@ -896,11 +913,12 @@ export class AudioPlaylist {
     await this.moveTo(target);
   }
 
-  private async moveTo(target: number): Promise<void> {
+  private async moveTo(target: number, when?: number): Promise<void> {
     const resume = this.wantsPlayback || this.playing;
     const generation = ++this.generation;
     this.currentIndex = target;
     this.wantsPlayback = resume;
+    this.over = false;
     this.pendingSeek = null;
     this.teardownPlayer();
     if (generation !== this.generation || this.disposed) return;
@@ -908,13 +926,13 @@ export class AudioPlaylist {
       this.tellSelection();
       return;
     }
-    await this.start();
+    await this.start(when);
   }
 
   /** Resolve the next entry's clip while the current one plays. */
   private schedulePrefetch(): void {
     if (!this.prefetchEnabled) return;
-    const next = this.states[this.currentIndex + 1] ?? (this.loopEnabled ? this.states[0] : undefined);
+    const next = this.following;
     if (!next || next.clip || next.status === 'loading' || next.status === 'error') return;
     // Best-effort: a prefetch failure is reported through statuschange and is
     // retried when the entry actually becomes current.

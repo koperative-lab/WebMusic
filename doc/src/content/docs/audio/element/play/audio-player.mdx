@@ -380,7 +380,7 @@ button.onclick = () => el.play();            // the element commands its Session
 | `.transport` | readonly property | Currently borrowed AudioPlayerTransport, if any. |
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
 | `.load(input)` | method | Load a non-URL `ArrayBuffer` / `Blob` imperatively. |
-| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. |
+| `.play(when?)` | method | Start playback. Buffer and stretch schedule against the absolute `AudioContext.currentTime` supplied as `when`. The streaming engine waits on a timer before starting its media element. A clip, an editor document or a borrowed queue starts through the player's Session. At the end, also where a seek has left it, playback starts over at 0; beside members that go on, a clip that is over stays silent. |
 | `.pause()` / `.stop()` | method | Transport. `.stop()` dispatches `webaudio:stop`. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |

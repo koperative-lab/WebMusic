@@ -124,7 +124,10 @@ signal; paused does not mean ended. A caller may choose a finite position end
 policy or explicit Session range. The Audio Element adapter explicitly uses
 position-based completion. Sessions with no timed participants, or with live or
 unbounded participants, require stop unless an explicit range applies. A
-source-free root with finite leaf participants can end naturally.
+source-free root with finite leaf participants can end naturally. A start where
+nothing is left to play, after an end or after a seek there, begins at 0 again; a
+short input beside a longer one stays silent behind its own end
+([Session transport](/kernel/api/session/#where-nothing-is-left-to-play)).
 
 Loading leaves reserve source readiness before they have an engine. These
 reservations do not count as transport participants. The Session keeps duration
