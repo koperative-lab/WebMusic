@@ -216,8 +216,9 @@ code (DEC-097).
    judged once each time the music plays it: one played before it was withdrawn
    keeps its result, however much later it comes, and one that had begun is
    expected again when the music goes back to it, as a slower tempo does, since
-   the Session keeps its place in seconds. The judge knows a note by the name
-   its source gives it (`noteId`), as a score and a sequence do.
+   the Session keeps its place in seconds. Where it comes back within the widest
+   window, one press is for both. The judge knows a note by the name its source
+   gives it (`noteId`), as a score and a sequence do.
 5. **A score's notes as a stream.** Score adds a Headless source that emits
    the notes of a score, or of one of its parts, on the Session ahead of their
    time. It feeds a judge's `expected`, a MIDI device and any instrument.

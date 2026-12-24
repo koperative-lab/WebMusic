@@ -519,17 +519,51 @@ describe('a judge follows the music where a change of tempo puts it', () => {
     expect(results).toEqual(['hit', 'hit', 'miss', 'hit']);
   });
 
-  it.each([['before the tempo changes', 0.01, 'hit 10 perfect'], ['after it', 0.111, 'hit 10 perfect'], ['not at all', undefined, 'miss']])(
+  it.each([['a little before it began', -0.03, 'hit -30 perfect'], ['when it began', 0.01, 'hit 10 perfect'], ['when it comes again', 0.111, 'hit 10 perfect'], ['not at all', undefined, 'miss']])(
     'judges a note once that has begun and comes again a moment later, played %s', async (_, played, result) => {
-      const output = new Output(0.03), {runtime, session, judge} = await projectWith(output, {sequence: line(121)});
-      await session.seek(60.2);
+      // Through wireless headphones the page hears of the press when the note has been announced again.
+      for (const delay of [0.03, 0.2]) {
+        const output = new Output(delay), {runtime, session, judge} = await projectWith(output, {sequence: line(121)});
+        await session.seek(60.2);
+        await session.play();
+        const begins = session.clock.timeAt(60.5);
+        if (played !== undefined) press(output, begins + played, judge.played);
+        await until(begins + 0.05);
+        runtime.updateTempo({bpm: 119.8}); // it is a tenth of a second later now
+        await until(begins + 1);
+        expect(judge.results.map(item => item.split(' @')[0]), `${delay}`).toEqual([result]);
+      }
+    });
+
+  it.each([['played already', 1.005], ['not played yet', 1.03], ['never played', undefined]])(
+    'keeps a note where it began that one change of tempo announces again and the next takes back, %s', async (_, played) => {
+      const output = new Output(0.03), {runtime, session, judge} = await projectWith(output, {sequence: line(2)});
       await session.play();
-      const second = session.clock.timeAt(60.5);
-      if (played !== undefined) press(output, second + played, judge.played);
-      await until(second + 0.05);
-      runtime.updateTempo({bpm: 119.8}); // the note is a tenth of a second later now, and 50 ms ahead
-      await until(second + 1);
-      expect(judge.results.map(item => item.split(' @')[0])).toEqual([result]);
+      const start = session.clock.timeAt(0);
+      if (played !== undefined) press(output, start + played, judge.played);
+      await until(start + 1.045);
+      runtime.updateTempo({bpm: 111}); // the note at 1 s comes again at 1.081
+      await until(start + 1.055);
+      runtime.updateTempo({bpm: 102}); // and now at 1.176, which is another time
+      await until(start + 1.5);
+      expect(judge.results.map(item => item.split(' @')[0])).toEqual([played === undefined ? 'miss' : `hit ${Math.round((played - 1) * 1000)} perfect`, 'miss']);
+    });
+
+  it.each([['played', 1.01, 'hit 10 perfect'], ['not played', undefined, 'miss']])(
+    'counts a note that comes again after a pause as another, though the tempo moved it only a moment, %s the first time', async (_, played, result) => {
+      const output = new Output(0.03), {runtime, session, judge} = await projectWith(output, {sequence: line(2)});
+      await session.play();
+      const start = session.clock.timeAt(0);
+      if (played !== undefined) press(output, start + played, judge.played);
+      await until(start + 1.02);
+      runtime.updateTempo({bpm: 111}); // the note at 1 s comes again at 1.081
+      await until(start + 1.05);
+      await session.pause();
+      await until(start + 2);
+      await session.play();
+      press(output, session.clock.timeAt(120 / 111) + 0.02, judge.played);
+      await until(start + 3);
+      expect(judge.results.map(item => item.split(' @')[0])).toEqual([result, 'hit 20 perfect']);
     });
 });
 
@@ -604,6 +638,19 @@ describe('a judge knows a note by the name its source gives it', () => {
     for (const source of ['music', 'another']) announce('third', 4, source);
     await until(start + 5);
     expect(results().slice(2)).toEqual(['miss @4.12', 'miss @4.12']);
+  });
+
+  it('expects it again where it comes too long after it began for one press, whatever was announced between', async () => {
+    const {start, results, announce, press} = await listening();
+    announce('first', 1);
+    press(1.01);
+    await until(start + 1.02);
+    announce('first', 1.07);
+    await until(start + 1.05);
+    announce('first', 1.15);
+    press(1.16);
+    await until(start + 2);
+    expect(results()).toEqual(['hit 10 perfect @1.01', 'hit 10 perfect @1.16']);
   });
 });
 

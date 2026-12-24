@@ -240,7 +240,9 @@ A note is judged once each time the music plays it. The Session keeps its place
 in seconds, so at a slower tempo the music goes back to notes it has played: a
 minute into a piece at 120, one step to 119 goes back half a second. Those that
 had begun are played again, and expected again, as they are in the next pass of
-a loop.
+a loop. One that comes again within the widest window after it began, as at each
+small step of a slider, is one note still: it has one result, and a press counts
+from the nearer of the two.
 
 The judge knows a note that is announced again by the name its source gives it,
 `noteId`: a score player's `scored` and a `Sequencer`'s `notes` name every note.

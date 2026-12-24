@@ -162,6 +162,8 @@ interface ExpectedNote {
   again?: boolean;
   /** It was judged and then taken back before it began, so the music has not played it yet. */
   withdrawn?: boolean;
+  /** Itself where it had begun, when it comes again so soon after that one press is for both. That was heard, even if this one is taken back. */
+  begun?: ExpectedNote | undefined;
   cancel: () => void;
 }
 
@@ -197,8 +199,9 @@ export interface TimingJudgeOptions extends GraphModuleOptions {
  * back and expected again where it comes then; if it was played already it
  * keeps the result it has, however much later that is. One that had begun and
  * that the music goes back to, as it does at a slower tempo, is expected again,
- * as in the next pass of a loop. The judge knows a note by its source's name
- * for it, `noteId`, and one without a name by its pitch and its place.
+ * as in the next pass of a loop, unless it comes so soon after that one press is
+ * for both. The judge knows a note by its source's name for it, `noteId`, and one
+ * without a name by its pitch and its place.
  */
 export class TimingJudge extends GraphModule {
   static readonly type = 'webmusic.judge';
@@ -302,8 +305,10 @@ export class TimingJudge extends GraphModule {
       const passes = length ? Math.round((this.#broken!.place - place) / length) * length : 0;
       for (const note of [...this.#past, ...this.#open]) {
         if (note.place === undefined || note.position === undefined) continue;
-        note.place -= passes;
-        note.again = true;
+        for (let item: ExpectedNote | undefined = note; item; item = item.begun) {
+          if (item.place !== undefined) item.place -= passes;
+          item.again = true;
+        }
         const comes = !snapshot.paused && Math.abs(session.scheduling.positionAt(note.time) - note.position) < 1e-3;
         if (note.place > place && !comes) this.#takeBack(note);
       }
@@ -328,34 +333,46 @@ export class TimingJudge extends GraphModule {
       ...(scheduling && !scheduling.clock.paused ? {place: scheduling.clock.positionAt(time), position: scheduling.positionAt(time)} : {}),
       open: true, cancel: () => {},
     };
-    // Announced again, it takes its own place: with the result it has, or expected where it comes now.
-    const known = this.#known(note);
-    if (known) this.#drop(known);
-    if (known && !known.open) { this.#past.push(Object.assign(note, {open: false, played: known.played})); return; }
-    this.#open.splice(this.#openAt(time, true), 0, note);
+    // Announced again, it takes its own place: with the result it has, or expected where it comes now. If it had begun
+    // before it was announced last, and that time has not come, it is again what it was where it had begun.
+    const now = this.clock.now();
+    let known = this.#known(note);
+    if (known?.begun && known.time > now) { this.#takeBack(known); known = this.#known(note); }
+    if (known) {
+      this.#drop(known);
+      if (!known.withdrawn && known.time <= now && time - known.time <= this.windows.good) note.begun = known;
+      if (!known.open) { this.#past.push(Object.assign(note, {open: false, played: known.played})); return; }
+    }
+    this.#await(note);
     // The first press that waits for a note of its lane takes it, as it would have when it was made.
     const press = this.#early.filter(item => item.lane === note.lane && Math.abs(item.time - time) <= this.windows.good).sort((a, b) => a.time - b.time)[0];
     if (press) {
       this.#answer(press);
       this.#hit(note, press.time);
-    } else note.cancel = this.#when(time + this.windows.good + (this.#listened ? HANDLING : 0), () => this.#heard(), () => this.#miss(note));
+    }
+  }
+
+  /** The note is open until it is played, or until its window ends as heard. */
+  #await(note: ExpectedNote): void {
+    this.#open.splice(this.#openAt(note.time, true), 0, note);
+    note.cancel = this.#when(note.time + this.windows.good + (this.#listened ? HANDLING : 0), () => this.#heard(), () => this.#miss(note));
   }
 
   /**
-   * The note this one is, if the judge was told of it before. A source that names its notes says which it is: it is the
-   * same where it was taken back before it began, wherever it comes in that pass of the Session's loop, and where it
-   * comes so close to where it was that one press would be for both. Further from there the music plays it another time.
-   * Without a name, it is one of its pitch that is where it was when the schedule was remade, or that was taken back
-   * and comes in time for the press it was judged by.
+   * The note this one is, if the judge was told of it before: one that is where it was in the music, as after a pause.
+   * A source that names its notes says which it is elsewhere too. It is the same where it was taken back before it
+   * began, wherever it comes in that pass of the Session's loop, and where it comes so soon that one press would be for
+   * both; later the music plays it another time. Without a name, one of its pitch that was taken back is the same if it
+   * comes in time for the press it was judged by.
    */
   #known(note: ExpectedNote): ExpectedNote | undefined {
-    const {good} = this.windows, {place, position} = note, reach = Math.max(SAME, good * (this.#session?.scheduling.clock.rate ?? 1));
+    const {good} = this.windows, {place, position} = note;
     const same = (item: ExpectedNote): boolean => {
       if (item.key !== note.key) return false;
-      const placed = place !== undefined && item.place !== undefined, moved = placed ? Math.abs(place - item.place!) : Math.abs(note.time - item.time);
-      if (!note.named) return !!item.again && placed && moved < SAME || !!item.withdrawn && Math.abs(note.time - item.played!) <= good;
+      const placed = place !== undefined && item.place !== undefined, stays = placed && Math.abs(place - item.place!) < SAME;
+      if (!note.named) return stays && !!item.again || !!item.withdrawn && Math.abs(note.time - item.played!) <= good;
       const passes = placed ? Math.abs(place - position! - (item.place! - item.position!)) : 0;
-      return !!item.withdrawn && passes < 1e-3 || moved < (placed ? reach : good);
+      return stays || Math.abs(note.time - item.time) <= good || !!item.withdrawn && passes < 1e-3;
     };
     // Of the open notes, one that has begun may come again a pause later; the others are close to their times.
     return [...this.#past, ...this.#open.slice(0, this.#openAt(this.clock.now())), ...this.#near(note.time)].find(same);
@@ -371,10 +388,16 @@ export class TimingJudge extends GraphModule {
     return low;
   }
 
-  /** The open notes a press at `time` could be for, in any lane. */
+  /** The open notes a press at `time` could be for, in any lane. One that comes again began no more than a window before. */
   #near(time: number): ExpectedNote[] {
     const {good} = this.windows;
-    return this.#open.slice(this.#openAt(time - good - 1e-6), this.#openAt(time + good + 1e-6)).filter(note => Math.abs(time - note.time) <= good);
+    return this.#open.slice(this.#openAt(time - good - 1e-6), this.#openAt(time + 2 * good + 1e-6)).filter(note => Math.abs(this.#error(note, time)) <= good);
+  }
+
+  /** How far `time` is from the note: from where it comes, or from where it had begun if that is nearer. */
+  #error({time: comes, begun}: ExpectedNote, time: number): number {
+    const error = time - comes, before = begun ? time - begun.time : error;
+    return Math.abs(before) < Math.abs(error) ? before : error;
   }
 
   /** A source takes a note back before it begins. One that has begun was heard, and stays expected. */
@@ -384,8 +407,17 @@ export class TimingJudge extends GraphModule {
     if (note) this.#takeBack(note);
   }
 
-  /** The note does not come when it was to. If it was judged, that is its result when it is announced again. */
-  #takeBack(note: ExpectedNote): void { if (note.open) this.#drop(note); else note.withdrawn = true; }
+  /**
+   * The note does not come when it was to. If it was judged, that is its result when it is announced again. One that had
+   * begun a moment before is as it was there: expected, or judged for that time.
+   */
+  #takeBack(note: ExpectedNote): void {
+    const {begun, open, played} = note;
+    if (!open && !begun) { note.withdrawn = true; return; }
+    this.#drop(note);
+    if (!begun) return;
+    if (open) this.#await(begun); else this.#past.push(Object.assign(begun, {open, played}));
+  }
 
   #play(event: NoteEvent): void {
     const id = `${event.sourceId} ${event.occurrenceId}`;
@@ -403,7 +435,7 @@ export class TimingJudge extends GraphModule {
     const lane = this.#lane(event);
     let best: ExpectedNote | undefined;
     for (const note of this.#near(time)) {
-      if (note.lane === lane && (!best || Math.abs(time - note.time) < Math.abs(time - best.time))) best = note;
+      if (note.lane === lane && (!best || Math.abs(this.#error(note, time)) < Math.abs(this.#error(best, time)))) best = note;
     }
     if (best) { this.#hit(best, time); return; }
     const press: EarlyPress = {id, lane, time, cancel: () => {}};
@@ -416,7 +448,7 @@ export class TimingJudge extends GraphModule {
   }
 
   #hit(note: ExpectedNote, time: number): void {
-    const error = time - note.time, grade = timingGrade(error, this.windows)!;
+    const error = this.#error(note, time), grade = timingGrade(error, this.windows)!;
     note.played = time;
     this.#close(note);
     this.#count(grade);
@@ -454,10 +486,11 @@ export class TimingJudge extends GraphModule {
    * to be known by, is still to come until its pass of the Session's loop is over.
    */
   #isPast(note: ExpectedNote): boolean {
-    const scheduling = this.#session?.scheduling, now = this.clock.now(), waits = note.withdrawn && note.named, {good} = this.windows;
-    if (!scheduling || note.place === undefined) return !waits && now - note.time > SAME + good;
+    const scheduling = this.#session?.scheduling, now = this.clock.now(), waits = note.withdrawn && note.named;
+    if (now - note.time <= this.windows.good + SAME) return false;
+    if (!scheduling || note.place === undefined) return !waits;
     const place = scheduling.clock.positionAt(now);
-    return waits ? place - scheduling.positionAt(now) > note.place - note.position! + 1e-3 : place - note.place > SAME + Math.max(SAME, good * scheduling.clock.rate);
+    return waits ? place - scheduling.positionAt(now) > note.place - note.position! + 1e-3 : place - note.place > 2 * SAME;
   }
 
   /** Whether somebody listens and plays to the clock's audio: an offline render has no speakers, and a clock of another kind is taken to be exact. */
