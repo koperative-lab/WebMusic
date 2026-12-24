@@ -1,6 +1,8 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createAudioClip} from '../../src/core';
+import {createAudioClip, type AudioClip} from '../../src/core';
 import {AudioPlayer, type AudioPlayerTransport} from '../../src/play/headless/audio-player';
+import type {MediaPlaybackAdapter} from '../../src/play/headless/engines/media-engine';
+import {AudioClipPlayer, type AudioClipPlayerOptions} from '../../src/play/headless/player';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 
 const clip = (seconds = 2) => createAudioClip({sampleRate: 1000, channelData: [new Float32Array(seconds * 1000)]});
@@ -466,6 +468,48 @@ describe('AudioPlayer borrowed transport authority', () => {
     await player.play();
     expect(player.playing).toBe(false);
     expect(vi.getTimerCount()).toBe(0);
+    player.dispose();
+  });
+});
+
+describe('the pitch of a stream whose rate changes', () => {
+  const stream = (name = 'one') => createAudioClip({sampleRate: 1000, length: 8000, numberOfChannels: 1, sourceUrl: `https://example.test/${name}.mp3`});
+  /** Every stream a player opens, with the settings its element was given. */
+  function streams() {
+    const opened: MediaPlaybackAdapter[] = [];
+    const mediaAdapterFactory = () => {
+      const adapter: MediaPlaybackAdapter = {duration: 8, paused: true, ended: false, currentTime: 0, playbackRate: 1,
+        preservesPitch: undefined, loop: false, onended: null, play: vi.fn(), pause: vi.fn(), connect: vi.fn()};
+      opened.push(adapter);
+      return adapter;
+    };
+    return {opened, options: {audioContext: context(), engine: 'media' as const, rate: 1.5, mediaAdapterFactory}};
+  }
+  type Build = (clip: AudioClip, options: AudioClipPlayerOptions) => {play(): Promise<void>; dispose(): void};
+
+  it.each<[string, Build]>([
+    ['AudioClipPlayer', (clip, options) => new AudioClipPlayer(clip, options)],
+    ['AudioPlayer', (clip, options) => new AudioPlayer(clip, options)],
+    ['AudioPlaylist', (clip, options) => new AudioPlaylist({...options, loop: false, entries: [{id: 'one', clip}]})],
+  ])('is kept when nothing is said about it (%s)', async (_name, build) => {
+    const {opened, options} = streams();
+    const player = build(stream(), options);
+    await player.play();
+    expect(opened).toEqual([expect.objectContaining({playbackRate: 1.5, preservesPitch: true})]);
+    player.dispose();
+  });
+
+  it('follows the rate when that is asked for, also in the next clip', async () => {
+    const {opened, options} = streams();
+    const player = new AudioPlayer(stream(), {...options, preservesPitch: false});
+    await player.play();
+    expect(opened[0].preservesPitch).toBe(false);
+    player.setPreservesPitch(true);
+    expect(opened[0].preservesPitch).toBe(true);
+    player.setPreservesPitch(false);
+    player.setClip(stream('two'));
+    await player.play();
+    expect(opened[1]).toMatchObject({playbackRate: 1.5, preservesPitch: false});
     player.dispose();
   });
 });

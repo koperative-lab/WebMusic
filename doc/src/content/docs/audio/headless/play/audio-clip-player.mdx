@@ -57,8 +57,8 @@ Otherwise it selects MediaEngine when a source URL is available, and falls back 
 BufferEngine without one. Both `'buffer'` and `'stretch'` support
 [shared Session scheduling](#shared-session-scheduling). Buffer rate changes
 transpose the sound. Choose `'stretch'` to change speed and pitch independently
-or `'media'` for streaming through a host adapter. The media adapter handles
-its own pitch preservation.
+or `'media'` for streaming through a host adapter, whose element keeps the
+pitch by itself. Both keep it unless `preservesPitch` is `false`.
 
 With decoded buffer or stretch playback, the default `pan: 0` passes
 three or more channels directly to the insert chain. Nonzero pan selects
@@ -434,7 +434,7 @@ when admitting an output to a mixer or adding a side tap.
 | `engine` | option | `'auto'` | See [engine selection](#engine-selection) and [live time stretching](#live-time-stretching). |
 | `effect` | option | none | Lazy Effect recipe inserted in the player graph. |
 | `mediaAdapterFactory` | option | none | Required host adapter when the media engine needs one. |
-| `preservesPitch` | option | engine default | Defaults to true on stretch. Media uses its adapter. Buffer ignores the flag. |
+| `preservesPitch` | option | `true` | Keep the pitch when the rate changes, on the stretch and media engines. With `false` it follows the rate. Buffer playback always transposes and ignores the option. |
 | `pitchSemitones` | option | 0 | Stretch transposition in semitones, from −24 to +24. |
 | `preservesFormants` | option | `false` | Anchor resonances to the recorded voice on stretch playback. |
 | `formantSemitones` | option | 0 | Offset the selected envelope by −12 to +12 semitones, including fractional values. |

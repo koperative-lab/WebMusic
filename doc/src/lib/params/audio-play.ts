@@ -70,8 +70,8 @@ export const AUDIO_PLAY_PARAMS: ElementParamCatalog = {
       {
         name: 'preserves-pitch',
         kind: 'bool',
-        fallback: 'off',
-        note: 'Holds pitch while rate ≠ 1 on the media engine; a documented no-op on the buffer engine. An editor sequence rejects it until the attribute is removed or set false.',
+        fallback: 'on — the stretch and media engines keep the pitch',
+        note: 'Whether the pitch stays while rate ≠ 1 on the stretch and media engines; "false" lets it follow the rate. The buffer engine always transposes. An editor sequence rejects it until the attribute is removed or set false.',
       },
       {
         name: 'volume',

@@ -560,6 +560,19 @@ describe('<audio-player>', () => {
     expect(built.at(-1)?.preservesPitch).toBe(true);
   });
 
+  it.each([[null, true], ['', true], ['false', false]])('streams at another rate with preserves-pitch %j, its pitch kept: %s', async (value, kept) => {
+    // jsdom plays no media: the one element that is started tells what it was given.
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockImplementation(() => !play.mock.calls.length);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockReturnValue(undefined);
+    const element = mount({engine: 'media', rate: '1.5', ...(value === null ? {} : {'preserves-pitch': value})});
+    element.audioContext = Object.assign(new StubAudioContext(), {createMediaElementSource: () => node()}) as unknown as AudioContext;
+    element.clip = createAudioClip({sampleRate: 1_000, length: 4_000, numberOfChannels: 1, sourceUrl: 'https://example.test/stream.mp3'});
+    await element.play();
+    expect(play.mock.contexts[0]).toMatchObject({playbackRate: 1.5, preservesPitch: kept});
+  });
+
   it('applies a preserves-pitch change to the live player', () => {
     const element = mount({'preserves-pitch': ''});
     element.clip = clip();

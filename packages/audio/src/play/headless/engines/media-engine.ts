@@ -36,6 +36,7 @@ export type MediaPlaybackAdapterFactory = (
 export interface MediaEngineOptions {
   loop?: boolean | {start: number; end: number};
   rate?: number;
+  /** Keep the pitch when the rate changes, as a media element does by itself. Default true. */
   preservesPitch?: boolean;
   /** Runtime-specific streaming adapter. Required before playback or seeking. */
   adapterFactory?: MediaPlaybackAdapterFactory;

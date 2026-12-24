@@ -55,7 +55,7 @@ export interface AudioClipPlayerOptions {
   engine?: PlayerEngineKind;
   /** Host bridge used by the streaming media engine. */
   mediaAdapterFactory?: MediaPlaybackAdapterFactory;
-  /** Enabled by default for stretch. Ignored by buffer playback. */
+  /** Keep the pitch when the rate changes. Default true on stretch and media; buffer playback always transposes. */
   preservesPitch?: boolean;
   /** Independent transpose for stretch playback, in fractional semitones from -24 to 24. */
   pitchSemitones?: number;

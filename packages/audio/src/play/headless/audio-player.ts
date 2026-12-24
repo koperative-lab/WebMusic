@@ -172,7 +172,7 @@ export class AudioPlayer {
     this.storedPan = options.pan ?? 0;
     this.storedRate = options.engine === 'stretch' ? stretchRate(options.rate ?? 1) : options.rate ?? 1;
     this.storedLoop = normalizeLoopOption(options.loop ?? false);
-    this.storedPreservesPitch = options.preservesPitch ?? this.pitchDefault;
+    this.storedPreservesPitch = options.preservesPitch ?? true;
     const readInserts = () => this.inserts;
     this.module = {
       id: `audio-player-${++audioPlayerModuleSequence}`,
@@ -684,14 +684,12 @@ export class AudioPlayer {
     this.configured.add('loop');
     this.documentAttachment.recordLoopIntent(accepted);
   }
-  /** What a change of speed does without the option: only the stretch engine keeps the pitch. */
-  private get pitchDefault(): boolean { return this.options.engine === 'stretch'; }
-  /** Keep the pitch when the speed changes, or not. `undefined` leaves it to the engine again, as without the option. */
+  /** Keep the pitch when the speed changes, or not. `undefined` returns to the default, which keeps it. */
   setPreservesPitch(preservesPitch: boolean | undefined): void {
     if (this.disposed) return;
     if (preservesPitch === undefined) {
       this.configured.delete('preservesPitch');
-      this.storedPreservesPitch = this.pitchDefault;
+      this.storedPreservesPitch = true;
       this.engine?.setPreservesPitch(this.storedPreservesPitch);
       return;
     }
