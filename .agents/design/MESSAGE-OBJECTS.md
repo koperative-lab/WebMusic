@@ -67,6 +67,12 @@ anything. Inputs receive in connection order, which a project records, so the
 order is deterministic and saved; `trigger` makes an order explicit, emitting
 its outlets from right to left as in Max.
 
+An edit of a running project keeps to it too: after a cord or a module is added,
+replaced or removed, every output delivers in the order the document lists its
+cords in, as when the file is opened. What stays connected is moved to its
+place and not connected again, so a note that is held and a value that waits
+for its time go on.
+
 Each object follows Max's hot and cold inlets: the left inlet triggers output,
 other inlets store a value for the next trigger.
 
@@ -149,8 +155,9 @@ Kernel `/objects` registers each object as a project plugin
 (`args`) and, for stateful objects, the live `state`, so an edit that rebuilds
 a graph keeps counters, toggles and running timers, and a saved component
 reopens as it was. A plugin's module is activated only after its graph
-commits: `loadbang` fires and timers start then, and a candidate graph that
-never commits never emits.
+commits and the runtime's listeners have heard of it: `loadbang` fires and
+timers start then, so what follows an outlet from that call hears its first
+message, and a candidate graph that never commits never emits.
 
 | Group | Objects |
 |---|---|

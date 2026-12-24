@@ -9,7 +9,8 @@ modules, connections, parameters, macros and a Session — into one running
 graph. `restore(project)` validates it, builds and prepares a muted
 candidate, and commits it only when every part is ready; a failure leaves the
 active graph as it was. Edits to a running graph — a connection, a
-modulation, a layout, a tempo — change only what they touch.
+modulation, a layout, a tempo, or a whole edited document given to
+`update(project)` — change only what they touch.
 
 `ProjectPluginRegistry` is where it finds the factory of each module type, by
 exact ID and version; registering a factory runs nothing.
@@ -36,6 +37,81 @@ are reached by their saved IDs with `getModule(id)`. A module whose plugin is
 missing stays in the project as an unresolved record with a diagnostic, so a
 project saved with it keeps it; `retryMissing()` restores again once its
 plugin is registered.
+
+## Edit a running project
+
+`update(project)` takes an edited document and changes only what the edit
+changed. What it says otherwise than the document it was made from is the edit,
+and everything else stays as it runs: a step set by hand, a dial that was
+turned. The document it was made from is the last whole one the runtime was
+given, by `restore` or `update`, or gave, by `exportProject`, unless `from`
+names another. A snapshot is none, so `snapshot().project` can be read at any
+time; and a project of another `id` is taken as it is written.
+
+A host that keeps no document of its own exports the project, edits it and gives
+it back. Here Arabesque No. 1 plays on while an echo is put behind its player:
+
+```ts
+import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/module';
+
+declare const runtime: ModuleProjectRuntime;
+
+// The module `arabesque` plays midi/Arabesque%20No.1.mid.
+const project = runtime.exportProject();
+const edited: ModuleProject = {
+  ...project,
+  modules: [...project.modules, {id: 'echo', contextId: 'root', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'delay'}}],
+  connections: [...project.connections, {id: 'to-echo', kind: 'audio', from: {moduleId: 'arabesque', port: 'output'}, to: {moduleId: 'echo', port: 'input'}}],
+};
+// An edit of a context, a macro or the Session's rate, loop or tempo needs a new graph.
+if (!await runtime.update(edited)) await runtime.restore(edited, {play: runtime.session?.snapshot.paused === false});
+```
+
+One that keeps its author's document names it. The project may be exported in
+between to save it, and compared with that export the author's document would
+take back what was done by hand. An undo is an edit like any other: `apply` with
+the document of before.
+
+```ts
+import type {ModuleProject, ModuleProjectRuntime} from '@webmusic/kernel/module';
+
+declare const runtime: ModuleProjectRuntime;
+declare let document: ModuleProject; // The one `restore` opened.
+
+async function apply(next: ModuleProject): Promise<void> {
+  // A new graph has the document as it is written, without what was done by hand.
+  if (!await runtime.update(next, {from: document})) await runtime.restore(next, {play: runtime.session?.snapshot.paused === false});
+  document = next;
+}
+```
+
+**One transaction.** What is new is made and loaded beside the running graph,
+where nothing hears it, and takes its place in one step once all of it is
+ready. Modules the edit leaves alone keep their instance, state and voices, and
+the Session keeps its position. What plays on is heard without a gap: a new
+audio route is whole before the one it takes the place of is cut, by two calls
+side by side, and a module in a Rack's context keeps its channel as it is.
+After the step each outlet delivers in the order the document lists its cords
+in, and a module that sends as it loads sends into a project that is whole, as
+when the document is opened. If anything fails, what was made is let go, the
+graph plays on as it was, and `update` rejects with the error of what failed. A
+plugin that is missing or unavailable is no failure: its record stays,
+unresolved.
+
+| While an edit loads | Result |
+| --- | --- |
+| A value is changed: a parameter, or `updateTempo`, `updateMappings`, `updateBindings`, `updateAutomation`, `updateModulationDepth`, `updateModuleLook`, `updatePresentation`, `updateLayout` | It applies at once, and the edit keeps it. |
+| The structure is edited: `update`, `connect`, `disconnect`, `connectModulation`, `disconnectModulation`, `addModule`, `removeModule` | Refused with an error; the first edit goes on. |
+| `restore`, `retryMissing` or `dispose` is called | The edit ends with an `AbortError`, also when the restore then fails. A document that is not a valid project is refused first, and the edit goes on. |
+
+A module that is made again starts with the options and parameters the document
+gives it and with what the project had changed in it itself, as far as the edit
+leaves room for that. A new `label` makes nothing again. What exists only once —
+the Element of a component's box, the samples of a named buffer, the clock sent
+to a MIDI device — stays with the module that plays until the step. A cord at a
+port that comes and goes with another module, as a Rack's `channel:<id>` does
+with a module in it, is connected while the port is there and unresolved while
+it is not.
 
 ## Ownership
 
@@ -64,7 +140,7 @@ only projects you trust](/bridge/components/#mount-only-projects-you-trust).
 | `getModule(id)` | method | The running module saved under `id` in the active graph. |
 | `getMacro(id)` | method | The macro saved under `id` in the active graph. |
 | `snapshot()` | method | The active project as it would be saved, each module's status and ports, and what could not be resolved. |
-| `exportProject()` | method | The active project with its modules' current parameters, configs, macros, modulation depths and Session position. Throws before the first commit. |
+| `exportProject()` | method | The active project with its modules' current parameters, configs, macros, modulation depths and Session position: the document to save, or to edit and give to `update`, which takes it as the one the edit was made from. To look at the project, read `snapshot().project`. Throws before the first commit. |
 | `restore(input, options?)` | method | Build/prepare a private candidate. A failed factory, asset, parameter or route leaves the active graph intact. |
 | `retryMissing(options?)` | method | Restore the active project again, so plugins registered since resolve the modules that were missing. |
 | `cancelRestore()` | method | Abandon the restore in progress; the active graph stays as it is. |
@@ -73,17 +149,19 @@ only projects you trust](/bridge/components/#mount-only-projects-you-trust).
 | `updateModulationDepth(id, depth)` | method | Change how far one modulation carries its parameter (DEC-104), as an editor's depth field does. Nothing is rebuilt: the connected mapping is given the depth, the parameter's observers hear its new range, and the project keeps it. A modulation that is not connected keeps it for when it is. |
 | `updateTempo(tempo)` | method | Change the Session's tempo and meter (DEC-077) without rebuilding; timers that follow musical time adjust. |
 | `updateMappings(mappings)` | method | Replace the control mappings (DEC-076); mappings are data and rebuild nothing. |
-| `updateBindings(bindings)` | method | Replace the parameter bindings (DEC-100); bindings are data and rebuild nothing. Each source is subscribed again, and a binding from a parameter sets its target at once. |
+| `updateAutomation(automation)` | method | Replace the project's automation (DEC-145): each record is validated with the project, the tracks running now are let go and the new ones follow the Session at once. Throws, changing nothing, when a record does not read. A track whose parameter cannot follow is listed in `snapshot().unresolved`, and the others still follow theirs. |
+| `updateBindings(bindings)` | method | Replace the parameter bindings (DEC-100); bindings are data and rebuild nothing. A new or changed binding from a parameter sets its target at once; one that is in the list as it was goes on from where it is. |
 | `bindingStates()` | method | Whether each binding of the active project is applied now, in the project's order. |
 | `control(event)` | method | Hand one device event — a MIDI controller, pitch bend, program change or pressure, or a computer key — to the active project's bindings and mappings (DEC-100), which set the parameters they name. The runtime listens to no device itself: a host that has one calls this. Returns true when the event set at least one parameter. |
 | `updatePresentation(options)` | method | Change module labels and the layout without rebuilding anything. |
-| `connect(connection)` | method | Add one explicit edge without recreating playing modules. The backend still validates context/routing. |
+| `connect(connection)` | method | Add one explicit edge without recreating playing modules. The backend still validates context/routing. A failure leaves the graph as it was. |
 | `disconnect(id)` | method | Remove the connection `id` without recreating playing modules. |
 | `connectModulation(record)` | method | Connect one modulation of a control output to a parameter (DEC-104), without rebuilding. |
 | `disconnectModulation(id)` | method | Remove the modulation `id`; its parameter returns to its base value. |
-| `addModule(record, options?)` | method | Add one module without rebuilding (DEC-094): every other instance, route and voice, and the Session's state, stay as they are. The record joins a context the project already has; `assets` adds the references it names, and `layout` replaces the layout in the same edit, so the new box has its place. A missing plugin leaves the record unresolved, as a restore does. A failure leaves the graph as it was. |
+| `addModule(record, options?)` | method | Add one module without rebuilding (DEC-094): every other instance, route and voice, and the Session's state, stay as they are. The record joins a context the project already has; `assets` adds the references it names, and `layout` replaces the layout in the same edit, so the new box has its place. A missing plugin leaves the record unresolved, as a restore does. The module loads beside the graph, as those of `update` do, and a failure leaves the graph as it was. |
 | `removeModule(id, options?)` | method | Remove one module without rebuilding (DEC-094), with the cords, modulations, automation and mappings that touch it and its place in the layout (a group left with one member is dissolved); `layout` replaces the layout instead. Everything else keeps playing. A module that owns a context, or that a macro targets, is not removed this way: restore the edited project. |
-| `subscribe(listener)` | method | Call `listener` with the snapshot now and after every change; returns the unsubscribe. |
+| `update(project, {from?}?)` | method | Make an edited project the active one by changing only what the edit changed (DEC-186), which is what it says otherwise than `from`, by default the last whole document given to the runtime or exported by it: modules whose options, parameters or assets differ are made again, those that are new are added and those that are gone leave, and what touches them is connected again, in the document's order. Every other instance, its voices and the Session stay. One transaction, as [above](#edit-a-running-project): it resolves with `{snapshot, made, removed}`, or rejects with the graph as it was. `undefined`, with nothing changed, where the edit reaches a context, a macro, the Session's rate, loop or tempo, or a module that owns a context or that a macro turns: `restore` the project then. |
+| `subscribe(listener)` | method | Call `listener` with the snapshot now and after every change; returns the unsubscribe. It is told of a restored project, and of a module an edit adds, before they act and again once they have: what follows their outlets from the first call hears what they send as they start. |
 | `dispose()` | method | Abort a restore in progress, dispose the active graph and every probe. The borrowed audio environment stays open. Repeatable. |
 
 **`ProjectPluginRegistry`** — `new ProjectPluginRegistry()`.

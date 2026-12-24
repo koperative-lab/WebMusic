@@ -1,3 +1,4 @@
+import {same} from './project-merge';
 import type {ParamDescriptor} from './parameter';
 import type {ProjectMappingRecord, ProjectMappingSource, ProjectParamEndpoint} from './project-types';
 
@@ -94,8 +95,13 @@ export class ControlMappings {
   /** The target waiting for its next control event, if any. */
   get learning(): ProjectParamEndpoint | undefined { return this.#learning; }
 
-  /** Replace the list, as when a project opens. */
-  set(mappings: readonly ProjectMappingRecord[]): void { this.#mappings = mappings; this.#keyState.clear(); this.#notify(); }
+  /** Replace the list, as when a project opens. A key that is mapped as it was flips on from the end it is at. */
+  set(mappings: readonly ProjectMappingRecord[]): void {
+    const stays = (id: string) => mappings.some(next => next.id === id && this.#mappings.some(mapping => mapping.id === id && same(mapping, next)));
+    for (const id of [...this.#keyState.keys()]) if (!stays(id)) this.#keyState.delete(id);
+    this.#mappings = mappings;
+    this.#notify();
+  }
 
   /** The next control event maps to `target`, replacing that target's previous mapping. */
   learn(target: ProjectParamEndpoint): void { this.#learning = target; this.#notify(); }

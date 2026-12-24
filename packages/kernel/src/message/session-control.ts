@@ -23,7 +23,7 @@ import {
 } from '../transport';
 import {COMMAND, countWork} from '../module/cascade';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
-import {sentWhileOpening} from '../module/opening';
+import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 
@@ -121,8 +121,9 @@ export class SessionControl extends GraphModule {
   constructor(options: SessionControlOptions = {}) {
     super(SessionControl.type, options);
     this.#session = options.session ?? this.context?.session;
+    // A project holds its tempo and its rate for the Session itself: what a dial of either was saved with commands nothing.
     this.#tempo = new ParamHandle({id: 'tempo', label: 'Tempo', unit: 'bpm', range: {...SESSION_CONTROL_TEMPO}, defaultValue: 120, step: 1},
-      {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing) this.setTempo(bpm); }});
+      {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing && !isGivenSaved()) this.setTempo(bpm); }});
     this.#playing = new ParamHandle({id: 'playing', label: 'Playing', unit: 'value', type: 'boolean', range: {min: 0, max: 1}, defaultValue: 0, saved: false},
       {baseValue: this.playing ? 1 : 0, apply: on => {
         if (this.#syncing) return;
@@ -132,7 +133,7 @@ export class SessionControl extends GraphModule {
       }});
     // Linear, so that a control with a range of its own reads as the rate it sets.
     this.#rate = new ParamHandle({id: 'rate', label: 'Rate', unit: 'ratio', range: {...SESSION_CONTROL_RATE}, defaultValue: 1, step: 0.01},
-      {baseValue: this.#clampRate(this.rate), apply: rate => { if (!this.#syncing) this.setRate(rate); }});
+      {baseValue: this.#clampRate(this.rate), apply: rate => { if (!this.#syncing && !isGivenSaved()) this.setRate(rate); }});
     this.params = new ParamSurface([this.#tempo, this.#playing, this.#rate]);
     this.#wasPaused = this.#session?.snapshot.paused ?? true;
   }

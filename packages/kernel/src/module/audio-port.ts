@@ -1,46 +1,6 @@
+import {connectAudioEdge} from './audio-edges';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import type {PortMultiplicity, PortReadiness} from './port';
-
-// Web Audio coalesces identical connect calls. Shared leases must coalesce too.
-const edges = new WeakMap<AudioNode, Map<AudioNode, number>>();
-const connecting = new WeakSet<AudioNode>();
-
-function connect(source: AudioNode, destination: AudioNode): ConnectionLease {
-  if (connecting.has(source)) throw new Error('Audio connections from the same node cannot re-enter');
-  if (!destination || source.context !== destination.context) {
-    throw new Error('Audio endpoints must use the same context');
-  }
-  if (source === destination) throw new Error('An audio output cannot feed itself');
-  const visited = new Set<AudioNode>();
-  const pending = [destination];
-  while (pending.length) {
-    const node = pending.pop()!;
-    if (node === source) throw new Error('Managed audio connections cannot form a feedback cycle');
-    if (visited.has(node)) continue;
-    visited.add(node);
-    pending.push(...(edges.get(node)?.keys() ?? []));
-  }
-  const outgoing = edges.get(source) ?? new Map<AudioNode, number>();
-  const references = outgoing.get(destination) ?? 0;
-  if (references === 0) {
-    connecting.add(source);
-    try { source.connect(destination); }
-    catch (error) {
-      // A custom backend can connect before reporting failure. Undo only our attempted edge.
-      try { source.disconnect(destination); } catch { /* Preserve the construction failure. */ }
-      throw error;
-    } finally { connecting.delete(source); }
-  }
-  outgoing.set(destination, references + 1);
-  edges.set(source, outgoing);
-  return createConnectionLease(() => {
-    const count = outgoing.get(destination) ?? 0;
-    if (count > 1) { outgoing.set(destination, count - 1); return; }
-    outgoing.delete(destination);
-    if (outgoing.size === 0) edges.delete(source);
-    source.disconnect(destination);
-  });
-}
 
 /**
  * Options of `AudioOutputPort`: its ID, the destination it plays to while nothing
@@ -175,7 +135,7 @@ export class AudioOutputPort {
     this.#editing = true;
   }
   #connect(destination: AudioNode): ConnectionLease {
-    const edge = connect(this.node, destination);
+    const edge = connectAudioEdge(this.node, destination);
     if (this.#disposed) {
       this.#retire(edge);
       throw new Error('AudioOutputPort was disposed during connection');

@@ -124,6 +124,11 @@ ModuleContext explicitly lends audio, routing, registry, target and optional
 Session capabilities. Its browser discovery adapter does not prepare a graph,
 resume audio or transfer close/dispose permission.
 
+ModuleProjectRuntime runs a saved project. An edited one replaces it by
+`update(project)`, which changes only what the edit changed: new modules load
+beside the graph that plays, take their places in one step, and leave everything
+as it was when one of them fails.
+
 ModuleAudioEnvironment lazily creates an audio context only when prepared, or
 borrows one supplied by the caller. It closes only an owned real-time context.
 AudioOutputPort manages a default main route, one replacement claimant and

@@ -200,6 +200,40 @@ describe('ParameterBindings', () => {
     expect(value('b.level')).toBe(0.75);
   });
 
+  it('goes on from where it is when the list or a module is replaced, and applies what says something new', () => {
+    const follow: ProjectBindingRecord = {id: 'follow', source: {kind: 'parameter', moduleId: 'a', param: 'level'}, target: {moduleId: 'b', param: 'level'}};
+    const wave: ProjectBindingRecord = {id: 'wave', source: {kind: 'parameter', moduleId: 'a', param: 'level'}, target: {moduleId: 'b', param: 'wave'}, min: 0, max: 2};
+    const {registry, params, value} = setup([follow]);
+    // Moved by hand since the binding set it: nothing below is a reason to move it back.
+    params.get('b.level')!.setBaseValue(0.1);
+    registry.refresh();
+    registry.set([{...follow}, wave]);
+    expect([value('b.level'), value('b.wave')]).toEqual([0.1, 1]);
+    const again = (key: string, baseValue: number, settled = false) => {
+      const [previous, next] = [params.get(key)!, new ParamHandle(key.endsWith('wave') ? WAVE : LEVEL, {baseValue})];
+      params.set(key, next);
+      registry.refresh(settled ? new Set([next]) : undefined);
+      previous.dispose();
+    };
+    // The source is another one that says the same; then one that says something else.
+    again('a.level', 0.5);
+    expect([value('b.level'), value('b.wave')]).toEqual([0.1, 1]);
+    again('a.level', 1);
+    expect([value('b.level'), value('b.wave')]).toEqual([1, 2]);
+    // The target is another one: it is set, unless it was given the value it is to have.
+    params.get('b.level')!.setBaseValue(0.2);
+    again('b.level', 0.2, true);
+    expect(value('b.level')).toBe(0.2);
+    again('b.level', 0.5);
+    expect([value('b.level'), value('b.wave')]).toEqual([1, 2]);
+    // The binding holds between the ones that are there, and one that says something else is applied.
+    params.get('a.level')!.setBaseValue(0.5);
+    expect(value('b.level')).toBe(0.5);
+    params.get('b.level')!.setBaseValue(0.1);
+    registry.set([{...follow, min: 0, max: 2}, wave]);
+    expect(value('b.level')).toBe(1);
+  });
+
   it('lets two parameters follow each other without running away', () => {
     const {params, value} = setup([
       {id: 'ab', source: {kind: 'parameter', moduleId: 'a', param: 'level'}, target: {moduleId: 'b', param: 'level'}},

@@ -530,7 +530,7 @@ component behaves in a page as it did in its editor.
 | Source | Reads | Applied |
 |---|---|---|
 | `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips its target between the ends on each press, from where the target stands, whoever moved it last | On each event handed to `runtime.control(event)` |
-| `parameter` | Another parameter's base value | When bound and on every change: the target follows, and its own saved value gives way; a target that is running state is set on a change alone |
+| `parameter` | Another parameter's base value | When the project opens and on every change: the target follows, and its own saved value gives way; a target that is running state is set on a change alone. After an edit, when the binding is new or says something else, or its source has another value than it last had |
 | `message` | The first number of each message from a module's message output | On each message, with no cord |
 | `expression` | Up to nine of those, as `$f1`…`$f9`, compiled by `compileExpr` with no `eval` | Whenever an input says something |
 
@@ -555,6 +555,7 @@ it is given.
 | A mapping may name the value a control module holds itself, as `#value` | A plain dial, slider, number box, toggle, menu or tabs holds a value that is no parameter, so no binding can target it; a device mapped onto it in an editor must still move it in the exported component. The depth a `ModulationDepth` sets (DEC-104) is a modulation's and no parameter either, and is named the same way. Only a control of a parameter is left out, by `ModuleControl.ofParameter`: a device on it is a binding of that parameter |
 | A control signal into a parameter stays a `modulations` record | It is summed on the audio thread; a binding sets a base value at the time of its event |
 | A binding that names what is not there is `unresolved`, and binds when it appears | A project opens with a missing plugin, and a module may publish a parameter late |
+| An edit applies a binding again only where the edit says something new to it | A target somebody moved since goes on from there: an edit of something else does not set a dial back |
 | A binding does not run inside its own write | Two parameters bound to each other settle instead of looping |
 | Bindings in a ring make one lap: each applies once for a write, and the ring stops where it began | A ring that no value satisfies is not written without end; what it leaves is the last lap, not a solution |
 | An expression whose result is not a number — a division by zero, a root of a negative — writes nothing (`ExprValue.invalid`) | The target stays where it is, not at the lowest value its range allows |

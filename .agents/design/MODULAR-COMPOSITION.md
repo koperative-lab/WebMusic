@@ -399,6 +399,21 @@ speakers. Restore defaults to paused and can cut retired effects' tails. Layout
 and label/order commands preserve current instances; connection/CV edits manage
 precise leases without rebuilding all modules.
 
+An edit of the running project — `update` with a whole edited document,
+`addModule`, `connect` — is one transaction
+([DEC-186](../DECISIONS.md#dec-186--a-running-graph-is-edited-in-place-a-drawing-is-read-where-it-is-drawn-and-an-offline-render-can-be-played)):
+
+| Rule | What it means |
+|---|---|
+| An edit is a difference | One rule holds for every value: what the document says otherwise than the one it was made from is the edit's, and everything else stays as it runs. `from` names that one; left out, it is the last whole document the host gave (`restore`, `update`) or took (`exportProject`). A snapshot is none, because observers read them all the time, and a project of another `id` is taken as it is written. Where an edit comes from is said, never guessed |
+| What the project changed itself stays | A step set by hand or a dial that was turned is no part of the edit, unless the edit changes the same value. What each module said by itself when it was made is kept with it, so a default nobody chose is not written into a record that leaves it out |
+| New modules are made beside the graph | Their loading is unheard and out of reach: no message, binding, `getModule` or registry finds them. The running graph goes on, and values may be changed in it meanwhile |
+| The step is one | Everything a document or a plugin can refuse is asked first. Then cords, modules, modulations and automation change together, each output delivers in the document's order, and listeners are told, first before the new modules act and again once they have |
+| Sound goes over without a gap | A browser renders 128 samples at a time from the graph as it stands, so work between two changes of it can be heard. What the parameters of a new module follow is attached first. Then the audio routes change in one burst, from the sources down: each new connection is made and the one it takes the place of cut by two calls side by side. A component box that is made again takes over the nodes its Element plays into and listens to, so nothing is cabled there. A module that a Rack admitted hands its channel to the one made in its place, with the channel's order, mix, inserts and output. A scope that admits in a way of its own, also around a Rack's, has the former module leave first |
+| A failure costs nothing | What was made is let go and the graph, its position, its voices and its values are as they were. The error is the one that happened |
+| One structural edit at a time | A second is refused, a `restore` or `dispose` ends the first |
+| What exists once goes over in the step | A component box's Element, a buffer's name, a MIDI device's clock and a Rack channel's place belong to the module that plays until then. A plugin does what reaches beyond its graph in `activate`, and not when it is made |
+
 The Kernel editor binding projects this graph into plain state with
 `connect`, `disconnect` and `moveModule` commands; it owns no graph, Session
 or project storage. Under
@@ -582,7 +597,9 @@ live context instances never appear in serialized state. Applications own asset
 resolution, file/localStorage persistence and undo history.
 
 Restoring a project validates its document before acquiring resources, stages
-the new graph, and releases failed or superseded candidate work. Missing plugins
+the new graph, and releases failed or superseded candidate work. An edit does
+the same with the modules it adds or makes again, beside the graph that plays.
+Missing plugins
 remain explicit unresolved modules with their configuration and connections
 preserved for later recovery. Diagnostics distinguish missing modules/assets,
 incompatible versions and rejected routes. Removing an editor view releases its

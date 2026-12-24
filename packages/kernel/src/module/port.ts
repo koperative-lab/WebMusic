@@ -1,3 +1,5 @@
+import {listenerJoined} from './delivery-order';
+
 /** The signal families a module port can carry (DEC-068; `message` from DEC-075). */
 export type PortFamily = 'audio' | 'note' | 'control' | 'transport' | 'source' | 'message';
 /** Which way a port faces: `input` or `output`. */
@@ -52,6 +54,7 @@ export class PortListeners<T> {
     if (typeof listener !== 'function') throw new TypeError('Listener must be a function');
     const entry = {listener};
     this.#entries.add(entry);
+    listenerJoined(this.#entries, entry);
     return () => { this.#entries.delete(entry); };
   }
 

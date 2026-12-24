@@ -1,4 +1,5 @@
 import {describe, expect, it, vi} from 'vitest';
+import {changeAudioEdges} from '../src/module/audio-edges';
 import {AudioOutputPort} from '../src/module/audio-port';
 import {createConnectionLease, type ConnectionLease} from '../src/module/lease';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, routeModuleOutput, sameModuleScope} from '../src/module/context';
@@ -294,5 +295,99 @@ describe('module scope routing helpers', () => {
     expect(moduleScopeChange(scope, scope.derive({id: 'admitted', admit: () => createConnectionLease(() => {})}))).toBe('scope');
     expect(moduleScopeChange(scope, new ModuleContext({id: 'other', audio: new ModuleAudioEnvironment()}))).toBe('scope');
     expect(moduleScopeChange(undefined, scope)).toBe('scope');
+  });
+});
+
+describe('audio routes that change together', () => {
+  /** Ports whose nodes write down what the browser is told: `+a>b` and `-a>b`. */
+  function routes(...names: string[]) {
+    const context = {state: 'running'} as BaseAudioContext, told: string[] = [], errors: unknown[] = [];
+    const nodes = new Map<unknown, string>();
+    const node = (name: string): TestAudioNode => {
+      const made = new TestAudioNode(context), {connect, disconnect} = made;
+      nodes.set(made, name);
+      made.connect = destination => { told.push(`+${name}>${nodes.get(destination)}`); return connect.call(made, destination); };
+      made.disconnect = destination => { told.push(`-${name}>${nodes.get(destination)}`); disconnect.call(made, destination); };
+      return made;
+    };
+    const all = Object.fromEntries(names.map(name => [name, node(name)]));
+    const ports = Object.fromEntries(names.map(name => [name, new AudioOutputPort(audioNode(all[name]!))]));
+    return {told, errors, all, ports, at: (name: string) => audioNode(all[name]!), change: <T>(edit: (settle: () => void) => T) => changeAudioEdges(edit, error => errors.push(error)),
+      goes: () => names.flatMap(name => [...all[name]!.connections].map(to => `${name}>${nodes.get(to)}`))};
+  }
+
+  it('reach the browser side by side: each new one, then the one it takes the place of, and what only goes at last', () => {
+    const {told, errors, ports, at, change, goes} = routes('piano', 'echo', 'hall', 'out');
+    ports.piano!.setDefault(at('echo'));
+    ports.echo!.setDefault(at('out'));
+    expect(told.splice(0)).toEqual(['+piano>echo', '+echo>out']);
+    const done = change(settle => {
+      ports.piano!.setDefault(at('hall'));
+      ports.echo!.setDefault(undefined);
+      ports.hall!.setDefault(at('out'));
+      expect(told).toEqual([]);
+      settle();
+      expect(told).toEqual(['+piano>hall', '+hall>out', '-echo>out', '-piano>echo']);
+      return 'done';
+    });
+    expect([done, told.length, goes(), errors]).toEqual(['done', 4, ['piano>hall', 'hall>out'], []]);
+    // They count from the moment they are asked for: a circle is refused as ever, and one that is let go is none.
+    change(() => {
+      expect(() => ports.hall!.setDefault(at('piano'))).toThrow('feedback cycle');
+      ports.piano!.setDefault(undefined);
+      ports.hall!.setDefault(at('piano'));
+      expect(() => ports.piano!.setDefault(at('hall'))).toThrow('feedback cycle');
+    });
+    expect([goes(), errors]).toEqual([['hall>piano'], []]);
+  });
+
+  it('leave one alone that is let go and made again, also as part of a larger change', () => {
+    const {told, errors, ports, at, change, goes} = routes('piano', 'echo', 'out');
+    ports.piano!.setDefault(at('out'));
+    told.length = 0;
+    change(() => {
+      ports.piano!.setDefault(undefined);
+      change(settle => { ports.piano!.setDefault(at('out')); settle(); });
+      const tried = ports.piano!.send(at('echo'));
+      tried.release();
+    });
+    expect([told, goes(), errors]).toEqual([[], ['piano>out'], []]);
+    // Afterwards each is told of at once again, and once.
+    const [send, tap] = [ports.piano!.send(at('echo')), ports.piano!.tap(at('echo'))];
+    send.release();
+    expect(told).toEqual(['+piano>echo']);
+    tap.release();
+    ports.piano!.setDefault(undefined);
+    expect([told, goes()]).toEqual([['+piano>echo', '-piano>echo', '-piano>out'], []]);
+  });
+
+  it('are as they were when the browser refuses one and the change is taken back', () => {
+    const {errors, all, ports, at, change, goes} = routes('piano', 'echo', 'hall', 'out');
+    ports.piano!.setDefault(at('echo'));
+    ports.echo!.setDefault(at('out'));
+    all.hall!.failConnect = all.out;
+    const edit = () => change(settle => {
+      const back = () => { ports.piano!.setDefault(at('echo')); ports.echo!.setDefault(at('out')); ports.hall!.setDefault(undefined); };
+      ports.piano!.setDefault(at('hall'));
+      ports.echo!.setDefault(undefined);
+      ports.hall!.setDefault(at('out'));
+      try { settle(); } catch (error) { back(); throw error; }
+    });
+    expect(edit).toThrow('candidate connect failed');
+    expect([goes(), errors]).toEqual([['piano>echo', 'echo>out'], []]);
+    all.hall!.failConnect = undefined;
+    edit();
+    expect([goes(), errors]).toEqual([['piano>hall', 'hall>out'], []]);
+  });
+
+  it('say what cannot be cut, and nothing of what its node has cut already', () => {
+    const {errors, all, ports, at, change, goes} = routes('piano', 'organ', 'out');
+    ports.piano!.setDefault(at('out'));
+    ports.organ!.setDefault(at('out'));
+    all.piano!.disconnect = () => { throw Object.assign(new Error('not connected'), {name: 'InvalidAccessError'}); };
+    all.organ!.disconnect = () => { throw new Error('refused'); };
+    change(() => { ports.piano!.setDefault(undefined); ports.organ!.setDefault(undefined); });
+    expect(errors).toEqual([new Error('refused')]);
+    expect(goes()).toHaveLength(2);
   });
 });

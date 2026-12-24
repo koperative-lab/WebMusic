@@ -180,7 +180,7 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
       if (!source || !target || source.direction !== 'output' || target.direction !== 'input') throw new Error('Choose compatible output and input ports.');
       if (target.accepts && source.kind === 'control' && !target.accepts.includes('control')) throw new Error('This parameter takes no modulation; set it with a message.');
       if (!(target.accepts ?? [target.kind]).includes(source.kind)) throw new Error('Choose compatible output and input ports.');
-      const project = runtime.exportProject();
+      const project = runtime.snapshot().project!;
       let id: string;
       do { id = `patch-${++sequence}`; } while ([...project.connections, ...project.modulations].some(record => record.id === id));
       if (source.kind !== 'audio' && request.mode !== 'connect') throw new Error('This signal requires connect mode.');
@@ -201,8 +201,8 @@ export function createProjectEditorBinding(runtime: ModuleProjectRuntime, option
       else throw new Error('Default routes cannot be removed by the editor.');
     },
     moveModule(id: string, position: {readonly x: number; readonly y: number}): void {
-      const project = runtime.exportProject();
-      if (!project.modules.some(module => module.id === id)) throw new Error(`Unknown module ${id}.`);
+      const {project} = runtime.snapshot();
+      if (!project?.modules.some(module => module.id === id)) throw new Error(`Unknown module ${id}.`);
       const previous = project.layout.modules.find(layout => layout.moduleId === id);
       runtime.updateLayout({modules: [...project.layout.modules.filter(layout => layout.moduleId !== id), {...previous, moduleId: id, ...position}]});
     },

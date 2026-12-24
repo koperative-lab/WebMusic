@@ -276,6 +276,29 @@ describe('a component publishes its parameters', () => {
     expect(runtime.getModule('voice')!.params!.get('cutoff')!.snapshot.baseValue).toBe(900);
   });
 
+  it('has the value its shell was given, whatever the module inside was saved with, and keeps it while an edit is made', async () => {
+    const runtime = setup();
+    const project = (shell: number, voice: object, step = 1) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p',
+      contexts: [{id: 'root'}, {id: 'inner', parentId: 'root', ownerModuleId: 'shell'}],
+      modules: [{id: 'shell', contextId: 'root', plugin: {id: NestedComponent.type, version}, config: {parameters: [CUTOFF]}, params: {cutoff: shell}},
+        ...inside('inner').map(record => record.id === 'voice' ? {...record, ...voice} : {...record, config: {...record.config, step}})]});
+    const cutoffs = () => ['shell', 'voice'].map(id => runtime.getModule(id)!.params!.get('cutoff')!.snapshot.baseValue);
+    // The shell's value was edited in the file; the module inside still says what it was before.
+    await runtime.restore(project(5000, {params: {cutoff: 1000}}));
+    expect(cutoffs()).toEqual([5000, 5000]);
+    // Made again beside the graph with the value it is saved with, the module inside does not turn what plays.
+    const turned: number[] = [], stop = runtime.getModule('shell')!.params!.get('cutoff')!.subscribe(({baseValue}) => turned.push(baseValue));
+    turned.length = 0;
+    expect((await runtime.update(project(5000, {params: {cutoff: 300}, config: {sample: 'grand.wav'}})))?.made).toEqual(['voice']);
+    expect([cutoffs(), turned.filter(value => value !== 5000)]).toEqual([[5000, 5000], []]);
+    // The published parameter itself, made again beside the module it turns.
+    expect((await runtime.update(project(5000, {params: {cutoff: 300}, config: {sample: 'grand.wav'}}, 10)))?.made).toEqual(['publish']);
+    expect([cutoffs(), turned.filter(value => value !== 5000)]).toEqual([[5000, 5000], []]);
+    stop();
+    runtime.getModule('shell')!.params!.get('cutoff')!.setBaseValue(900);
+    expect(cutoffs()).toEqual([900, 900]);
+  });
+
   it('keeps its own value where no shell declares it, saved with the module itself', async () => {
     const runtime = setup();
     await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p', contexts: [{id: 'root'}],

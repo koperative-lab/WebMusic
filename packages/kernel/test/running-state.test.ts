@@ -129,6 +129,27 @@ describe('a project saved while it plays', () => {
     expect(authored.paused()).toBe(false);
   });
 
+  it('goes on playing at its rate and its tempo when an edit makes the module that shows them again', async () => {
+    const {runtime, param, paused, errors} = setup();
+    const file = parseModuleProject({...project([module('session', 'session-control', {}, {tempo: 100, rate: 0.5}), module('words', 'message-box', {text: 'old'})]), session: {positionSeconds: 0, rate: 1, tempo: {bpm: 120, beatsPerBar: 4, beatUnit: 4}}});
+    await runtime.restore(file);
+    await settled();
+    // What a dial of them was saved with commands nothing: the project's own values are the Session's.
+    const now = () => [runtime.session!.snapshot.rate, runtime.snapshot().project!.session.tempo!.bpm, param('session', 'rate').snapshot.baseValue, param('session', 'tempo').snapshot.baseValue];
+    expect([now(), paused()]).toEqual([[1, 120, 1, 120], true]);
+    param('session', 'playing').setBaseValue(1);
+    param('session', 'rate').setBaseValue(0.75);
+    await settled();
+    expect([now(), paused()]).toEqual([[0.75, 120, 0.75, 120], false]);
+    const {session} = runtime, looked = {...file, modules: file.modules.map(record => record.id === 'session' ? {...record, config: {look: {tint: 'warm'}}} : record)};
+    expect((await runtime.update(looked))?.made).toEqual(['session']);
+    await settled();
+    expect([now(), paused(), param('session', 'playing').snapshot.baseValue, runtime.session === session, errors]).toEqual([[0.75, 120, 0.75, 120], false, 1, true, []]);
+    param('session', 'playing').setBaseValue(0);
+    await settled();
+    expect(paused()).toBe(true);
+  });
+
   it('is left as it is by a preset', async () => {
     const {runtime, say, param, paused} = setup();
     await runtime.restore(project([module('presets', 'preset', {count: 4, slots: {2: {'session.playing': 1, 'session.tempo': 90}}}), module('session', 'session-control')]));

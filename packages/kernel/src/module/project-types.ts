@@ -288,8 +288,9 @@ export interface ProjectPortDescriptor {
   readonly direction: 'input' | 'output';
 }
 /**
- * What a plugin factory's `create` receives: the module record, its context, an
- * abort signal, and the module's assets by role.
+ * What a plugin factory's `create` receives: the module record, its context,
+ * the signal that aborts when the graph the module is for is let go, and the
+ * module's assets by role.
  */
 export interface ProjectFactoryRequest {
   readonly record: ProjectModuleRecord;
@@ -298,7 +299,13 @@ export interface ProjectFactoryRequest {
   asset(role: string): ProjectAssetReference | undefined;
   resolveAsset(role: string): Promise<unknown>;
 }
-/** Exclusively owned by one staged graph. Factories must respect context.destination and must not publish externally. */
+/**
+ * Exclusively owned by one staged graph, or by an edit until the graph takes
+ * it in. What it plays reaches `context.destination`, which may not be heard
+ * yet, and what it does beside the graph — to a device, or to anything that
+ * has a name of its own — begins in `activate`: it may never be in a graph
+ * that plays, and the module it is to replace is playing on.
+ */
 export interface ProjectModuleInstance {
   readonly module: ModuleHandle;
   readonly ports?: readonly ProjectPortDescriptor[];
@@ -320,9 +327,11 @@ export interface ProjectModuleInstance {
   /** Capture live serializable configuration such as oscillator waveform. */
   exportConfig?(): ProjectJsonObject;
   /**
-   * Called once after the graph holding this instance commits, before
-   * observers hear of it; a candidate graph that never commits is disposed
-   * without activation. Message modules start timers and send load-time output here.
+   * Called once after the graph holding this instance commits and the
+   * runtime's listeners have heard of it, so what follows its outlets by then
+   * hears its first message; a candidate graph that never commits is disposed
+   * without activation. Message modules start timers and send load-time
+   * output here.
    */
   activate?(): void;
   dispose(): void;
@@ -446,6 +455,15 @@ export interface ProjectRestoreOptions {
 export interface ProjectRestoreResult {
   readonly status: 'committed' | 'cancelled';
   readonly snapshot: ProjectRuntimeSnapshot;
+}
+/** Where an edited document comes from (DEC-186). */
+export interface ProjectUpdateOptions {
+  /**
+   * The document the edit was made from: what the edited one says otherwise is
+   * the edit's. Default: the last whole document the runtime was given, by
+   * `restore` or `update`, or gave, by `exportProject`; a snapshot is none.
+   */
+  readonly from?: ModuleProject;
 }
 /** What an update changed (DEC-186): the modules made or made again, and those that left. */
 export interface ProjectUpdateResult {

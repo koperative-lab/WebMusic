@@ -57,8 +57,9 @@ and a `context` when it makes audio. Message ports are on `inputs` and
 `outputs` by ID. A hot input produces output; the others store a value for
 the next output, and every output carries the time of the message that caused
 it. Timers start and load-time output is sent in `activate()`, which a
-project runtime calls when its graph commits; `Metro.start()` and
-`Sequencer.start()` activate a module that is not yet active.
+project runtime calls once its graph has committed and its listeners have
+heard of it; `Metro.start()` and `Sequencer.start()` activate a module that is
+not yet active.
 
 ## Message functions
 

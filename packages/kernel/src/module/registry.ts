@@ -9,6 +9,7 @@ import type {TransportPort} from './transport-port';
 import type {ModuleCapabilities} from './capability';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import type {ParamSurface} from './parameter';
+import {heldRegistration} from './staged-scope';
 
 /** Ports by family; each family's input and output types. */
 export interface ModulePortMap {
@@ -105,7 +106,10 @@ export class ModuleRegistry {
     if (this.#disposed) throw new Error('ModuleRegistry is disposed');
     assertModuleId(module.id);
     const id = module.id;
-    if (this.#entries.has(id)) throw new Error(`Module is already registered: ${id}`);
+    // A module made beside the one it will replace joins when it takes its place, and nobody is told before the whole edit is there.
+    const held = heldRegistration(this, id);
+    if (held && !held.joining) return held.take(module);
+    if (!held && this.#entries.has(id)) throw new Error(`Module is already registered: ${id}`);
     const lease = createConnectionLease(() => {
       if (this.#entries.get(id)?.lease !== lease) return;
       this.#entries.delete(id);
@@ -114,7 +118,7 @@ export class ModuleRegistry {
     });
     this.#entries.set(id, {module, lease});
     this.#revision++;
-    this.#notify();
+    if (!held) this.#notify();
     return lease;
   }
 

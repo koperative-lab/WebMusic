@@ -233,6 +233,19 @@ describe('control mappings', () => {
     expect(mappings.mappings.map(mapping => mapping.id)).toEqual(['bend']);
   });
 
+  it('flips a key on from the end it is at when the list is replaced and the key is mapped as it was', () => {
+    const {cutoff, mappings} = setupMappings();
+    const key = {id: 'key', source: {kind: 'key', key: 'a'}, target: {moduleId: 'f', param: 'frequency'}} as const, bend = {id: 'bend', source: {kind: 'pitchbend'}, target: {moduleId: 'f', param: 'frequency'}} as const;
+    const press = () => { mappings.handle({kind: 'key', key: 'a', down: true}); return cutoff.snapshot.baseValue; };
+    mappings.set([key]);
+    expect(press()).toBe(1100);
+    mappings.set([bend, {...key}]);
+    expect([press(), press()]).toEqual([100, 1100]);
+    // Between other ends it starts again.
+    mappings.set([{...key, min: 200, max: 400}]);
+    expect(press()).toBe(400);
+  });
+
   it('saves mappings, comments, groups and presentation in a project', () => {
     const project = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'p', contexts: [{id: 'root'}],
       modules: [object('a', 'root', 'toggle'), object('b', 'root', 'number')],

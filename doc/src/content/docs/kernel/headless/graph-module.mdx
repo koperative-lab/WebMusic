@@ -61,7 +61,7 @@ saved by one page runs the same in another.
 | `control` | getter | A control output for modulation, when the module has one. |
 | `ports()` | method | Every port, inputs first, in the order the module declares them. |
 | `describePorts()` | method | Each port's ID, label, kind and direction, in the same order. |
-| `activate()` | method | Start the module: timers begin and load-time output is sent. Call it once the ports are connected; a project runtime calls it when its graph commits. Repeated calls do nothing. |
+| `activate()` | method | Start the module: timers begin and load-time output is sent. Call it once the ports are connected; a project runtime calls it once its graph has committed and its listeners have heard of it. Repeated calls do nothing. |
 | `watch(listener)` | method | Be told after each change of the module's displayed state. Returns the cleanup. |
 | `exportOptions()` | method | The options a project saves: those the module was made with and the state it keeps, so that `new Type(module.exportOptions())` restores it. A value an input merely stored for the next output is not saved. |
 | `dispose()` | method | Release its ports, the clock events it scheduled and what its subclass created; the context stays borrowed. Repeatable. |

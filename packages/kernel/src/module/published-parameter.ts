@@ -264,7 +264,8 @@ export class PublishedParameter extends GraphModule {
     const release = handle.subscribe(snapshot => {
       if (snapshot.disposed || snapshot.baseRevision === revision) return;
       revision = snapshot.baseRevision;
-      if (!this.#applying) this.#reflect(target, handle);
+      // Before the graph is whole the target is only being given its own saved value, or belongs to a graph this module has not joined.
+      if (!this.#applying && this.active) this.#reflect(target, handle);
     });
     this.#watched = {handle, release};
   }

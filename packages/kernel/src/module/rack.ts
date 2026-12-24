@@ -1,11 +1,12 @@
 import {InsertChain, type Effect} from '../effect-chain';
 import {AudioOutputPort} from './audio-port';
 import {createControlPort, type ControlPort} from './control-port';
-import type {ModuleContext} from './context';
+import type {ModuleAdmission, ModuleContext} from './context';
 import {moduleScopeChange, routeModuleOutput} from './context';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {ParamHandle, ParamSurface} from './parameter';
 import {ModuleRegistry, type ModuleHandle, type ModulePort} from './registry';
+import {setScopePlaces, type Succession} from './staged-scope';
 
 let nextRackId = 0;
 
@@ -29,7 +30,9 @@ export interface RackModuleOptions {
 
 interface Channel {
   readonly id: string;
-  readonly module: ModuleHandle;
+  module: ModuleHandle;
+  /** The output it hears. */
+  port: AudioOutputPort;
   readonly fader: GainNode;
   readonly panner: StereoPannerNode | undefined;
   readonly inserts: InsertChain;
@@ -49,7 +52,9 @@ const balance = (value: number) => Math.max(-1, Math.min(1, Number.isFinite(valu
  * admitted module gets one channel keyed by its module ID: fader, pan,
  * post-fader InsertChain and a tappable channel output that sums into a real
  * master bus. The master runs its own InsertChain once on the sum. The Rack
- * borrows admitted modules and never disposes them; it holds no Session.
+ * borrows admitted modules and never disposes them; it holds no Session. When
+ * an edit of a running project makes a module again (DEC-186), the channel
+ * goes over to the new one as it is: its place, mix, inserts and output.
  */
 export class RackModule implements ModuleHandle {
   readonly id: string;
@@ -83,10 +88,9 @@ export class RackModule implements ModuleHandle {
       {apply: (value) => { if (this.#master) this.#master.gain.value = value; }});
     this.#params = new ParamSurface([this.#masterLevel]);
     this.#control = createControlPort(this.#params);
-    this.context = upstream.derive({
-      id: `${this.id}:scope`, registry: this.#registry, target: this,
-      admit: (module, port) => this.admit(module, port),
-    });
+    const admit: ModuleAdmission = (module, port) => this.admit(module, port);
+    setScopePlaces(admit, {succeed: (former, module, port) => this.#handOver(former, module, port), portOf: id => `channel:${id}`});
+    this.context = upstream.derive({id: `${this.id}:scope`, registry: this.#registry, target: this, admit});
     this.#refreshPorts();
     this.#registration = upstream.registry.register(this);
   }
@@ -222,27 +226,8 @@ export class RackModule implements ModuleHandle {
       output = new AudioOutputPort(inserts.output, {id: `channel:${module.id}`, defaultDestination: master, onCleanupError: this.#onError});
       port.setDefault(fader);
       this.#assertActive();
-      const channelFader = fader;
-      const channelPanner = panner;
-      const channelInserts = inserts;
-      const channelOutput = output;
-      channel = {
-        id: module.id, module, fader, panner, inserts, output, volume: 1, pan: 0, muted: false, solo: false,
-        lease: createConnectionLease(() => {
-          if (this.#channels.get(module.id) === channel) this.#channels.delete(module.id);
-          // Retire only this channel, even if cleanup installs a replacement.
-          let failure: unknown;
-          const clean = (callback: () => void) => { try { callback(); } catch (error) { failure ??= error; } };
-          clean(() => { if (!port.disposed && port.defaultDestination === channelFader) port.setDefault(undefined); });
-          clean(() => channelOutput.dispose());
-          clean(() => channelFader.disconnect(channelPanner ?? channelInserts.input));
-          clean(() => channelPanner?.disconnect(channelInserts.input));
-          clean(() => channelInserts.dispose());
-          this.#refreshPorts();
-          this.#applyMix();
-          if (failure !== undefined) throw failure;
-        }),
-      };
+      const made = {id: module.id, module, port, fader, panner, inserts, output, volume: 1, pan: 0, muted: false, solo: false};
+      channel = Object.assign(made, {lease: this.#hold(made, port)});
       this.#channels.set(module.id, channel);
     } catch (error) {
       try {
@@ -261,6 +246,41 @@ export class RackModule implements ModuleHandle {
     this.#refreshPorts();
     this.#applyMix();
     return channel.lease;
+  }
+
+  /** The lease of `port` on a channel, which removes it unless it hears another module by then. */
+  #hold(channel: Omit<Channel, 'lease'>, port: AudioOutputPort): ConnectionLease {
+    return createConnectionLease(() => {
+      if (channel.port !== port) { this.#notify(); return; }
+      const {id, fader, panner, inserts, output} = channel;
+      if (this.#channels.get(id) === channel) this.#channels.delete(id);
+      // Retire only this channel, even if cleanup installs a replacement.
+      let failure: unknown;
+      const clean = (callback: () => void) => { try { callback(); } catch (error) { failure ??= error; } };
+      clean(() => { if (!port.disposed && port.defaultDestination === fader) port.setDefault(undefined); });
+      clean(() => output.dispose());
+      clean(() => fader.disconnect(panner ?? inserts.input));
+      clean(() => panner?.disconnect(inserts.input));
+      clean(() => inserts.dispose());
+      this.#refreshPorts();
+      this.#applyMix();
+      if (failure !== undefined) throw failure;
+    });
+  }
+  /** Let the channel that hears `former` hear `port` of the module an edit made of the same ID, and stay as it is otherwise. A Rack with an `admit` of its own is asked by that. */
+  #handOver(former: AudioOutputPort, module: ModuleHandle, port: AudioOutputPort): Succession | undefined {
+    const channel = this.#channels.get(module.id);
+    if (channel?.port !== former || this.admit !== RackModule.prototype.admit) return undefined;
+    const {module: before, lease} = channel;
+    const hear = (next: Pick<Channel, 'module' | 'port' | 'lease'>) => {
+      const {port: last} = channel;
+      next.port.setDefault(channel.fader);
+      Object.assign(channel, next);
+      last.setDefault(undefined);
+    };
+    const held = this.#hold(channel, port);
+    hear({module, port, lease: held});
+    return {lease: held, undo: () => hear({module: before, port: former, lease})};
   }
 
   subscribe(listener: () => void): () => void {

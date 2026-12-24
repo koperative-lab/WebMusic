@@ -1260,16 +1260,73 @@ describe('updating a project in place (DEC-186)', () => {
     expect(runtime.exportProject().modules.map(record => record.id)).toEqual(['voice', 'extra']);
   });
 
-  it('leaves an edit that reaches the Session to a restore, and brings the whole graph back when a module fails', async () => {
+  it('leaves an edit that reaches further to a restore, and the graph as it runs when a module fails', async () => {
     const {runtime, created} = fixture();
-    await runtime.restore(document());
-    const now = runtime.exportProject();
-    expect(await runtime.update({...now, session: {...now.session, rate: 0.5}})).toBeUndefined();
+    await runtime.restore(document({contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'output'}],
+      macros: [{id: 'macro', value: 0.5, targets: [{moduleId: 'voice', param: 'gain', min: 0, max: 1}]}]}));
+    const now = runtime.exportProject(), voice = runtime.getModule('voice');
+    const marked = (id: string) => now.modules.map(record => record.id === id ? {...record, config: {marked: 1}} : record);
+    const further: Record<string, object> = {
+      'its rate': {session: {...now.session, rate: 0.5}}, 'its loop': {session: {...now.session, loop: {startSeconds: 0, endSeconds: 2}}}, 'its tempo': {session: {...now.session, tempo: {bpm: 90, beatsPerBar: 4, beatUnit: 4}}},
+      'a context': {contexts: [...now.contexts, {id: 'more', parentId: 'root', ownerModuleId: 'output'}]}, 'a macro': {macros: [{...now.macros[0]!, value: 0.7}]},
+      'a module that owns a context': {modules: marked('output')}, 'a module that a macro turns': {modules: marked('voice')},
+    };
+    for (const [what, edit] of Object.entries(further)) expect(await runtime.update({...now, ...edit}), what).toBeUndefined();
     expect(created).toHaveLength(2);
-    await expect(runtime.update({...now, modules: now.modules.map(record => record.id === 'voice' ? {...record, params: {missing: 1}} : record)})).rejects.toThrow(/Unknown saved parameter/);
+    await expect(runtime.update({...now, modules: [...now.modules, {...extra, params: {missing: 1}}]})).rejects.toThrow(/Unknown saved parameter/);
     expect(runtime.exportProject()).toEqual(now);
-    expect(runtime.getModule('voice')).toBeDefined();
+    expect([runtime.getModule('voice'), created.map(({dispose}) => dispose.mock.calls.length)]).toEqual([voice, [0, 0, 1]]);
     runtime.getModule('voice')!.params!.get('gain')!.setBaseValue(0.5);
     expect(runtime.exportProject().modules[0]!.params).toMatchObject({gain: 0.5});
+  });
+
+  it('keeps the modulations and tracks it leaves alone with what was done to them, and connects the others in the document\'s order', async () => {
+    const {runtime} = fixture();
+    const lfo = (id: string, moduleId: string) => ({id, source: {moduleId, port: 'cv'}, target: {moduleId: 'voice', param: 'gain'}, depth: 0.5});
+    const track = (id: string, moduleId: string) => ({id, target: {moduleId, param: 'gain'}, points: [{type: 'set' as const, value: 1, timeSeconds: 0}]});
+    const opened = document({modules: [...document().modules, extra], modulations: [lfo('first', 'output'), lfo('second', 'extra')], automation: [track('ride', 'output'), track('fade', 'extra')]});
+    await runtime.restore(opened);
+    const gain = (id: string) => runtime.getModule(id)!.params!.get('gain')!;
+    const state = () => [gain('voice').modulations.map(({id, depth}) => [id, depth]), runtime.snapshot().project!.automation.map(({id, enabled}) => [id, enabled])];
+    // A dial of how far the second one goes, and a hand on the parameter a track moves.
+    gain('voice').modulations[1]!.setDepth(0.8);
+    gain('output').setBaseValue(0.3);
+    const done = [[['first', 0.5], ['second', 0.8]], [['ride', false], ['fade', true]]];
+    expect(state()).toEqual(done);
+    let edited = opened;
+    // Either source is made again. The first modulation is still the first: a depth dial that names none is of that one.
+    for (const [index, id] of ['extra', 'output', 'voice'].entries()) {
+      edited = {...edited, modules: edited.modules.map(record => record.id === id ? {...record, config: {marked: index}} : record)};
+      expect((await runtime.update(edited))?.made).toEqual([id]);
+      expect(state(), id).toEqual(done);
+      expect([gain('output').snapshot.baseValue, runtime.snapshot().unresolved], id).toEqual([0.3, []]);
+    }
+    // The document's own order and depth hold where it says otherwise.
+    edited = {...edited, modulations: [lfo('second', 'extra'), {...lfo('first', 'output'), depth: 0.2}]};
+    expect((await runtime.update(edited))?.made).toEqual([]);
+    expect(state()[0]).toEqual([['second', 0.8], ['first', 0.2]]);
+  });
+
+  it('gives a module that is made again what its parameters follow before it is heard, and leaves none that stays without', async () => {
+    const {runtime, created} = fixture(), seen: unknown[] = [];
+    const opened = document({modules: [...document().modules, extra]}), gain = (id: string) => runtime.getModule(id)!.params!.get('gain')!;
+    const marked = (project: ModuleProject, id: string, index: number) => ({...project, modules: project.modules.map(record => record.id === id ? {...record, config: {marked: index}} : record)});
+    await runtime.restore(opened);
+    const output = created.find(({request}) => request.record.id === 'output')!.node, connect = vi.spyOn(Node.prototype, 'connect').mockImplementation(function (this: Node, target) {
+      const voice = created.at(-1)!.module.params!.get('gain')!;
+      if (target === output) seen.push([this === created.at(-1)!.node, voice.snapshot.baseValue, voice.modulations.map(({id}) => id)]);
+      this.edges.add(target);
+      return target;
+    });
+    try {
+      const edited = {...marked(opened, 'voice', 1), modulations: [{id: 'sway', source: {moduleId: 'extra', port: 'cv'}, target: {moduleId: 'voice', param: 'gain'}, depth: 0.5}],
+        automation: [{id: 'fade', target: {moduleId: 'voice', param: 'gain'}, points: [{type: 'set' as const, value: 0.25, timeSeconds: 0}]}]};
+      expect((await runtime.update(edited))?.made).toEqual(['voice']);
+      expect([seen.splice(0), runtime.snapshot().unresolved]).toEqual([[[true, 0.25, ['sway']]], []]);
+      // What moves it is made again: the new modulation is there before the former one goes.
+      gain('voice').subscribe(() => seen.push(gain('voice').modulations.length));
+      expect((await runtime.update(marked(edited, 'extra', 2)))?.made).toEqual(['extra']);
+      expect([seen.length > 0, seen.includes(0), gain('voice').modulations.map(({id}) => id)]).toEqual([true, false, ['sway']]);
+    } finally { connect.mockRestore(); }
   });
 });

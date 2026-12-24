@@ -129,11 +129,11 @@ spaces) and `formatMessage(message)` writes it back. `atomsOf(message)` and
 `messageFromAtoms(atoms)` convert between messages and lists as Max does, and
 `numberOf(message)` reads the first number. `new MessageOutputPort({id?,
 onListenerError?})` delivers each `send(message)` synchronously and depth first
-to its inputs in connection order, within
-[limits](#what-one-message-may-set-off) that only a graph feeding back into
-itself reaches. `new MessageInputPort(handler, {id?, multiplicity?})` takes
-`connect(output)`, whose lease stops delivery on release, and
-`receive(message)` for direct input.
+to its inputs in connection order, which in a project is the order it lists its
+cords in, also after an edit, within [limits](#what-one-message-may-set-off)
+that only a graph feeding back into itself reaches. `new
+MessageInputPort(handler, {id?, multiplicity?})` takes `connect(output)`, whose
+lease stops delivery on release, and `receive(message)` for direct input.
 
 Timed message modules schedule on a `MessageClock` (`now()`,
 `schedule(time, callback)` returning a cancel function). `messageClockFor(context)`
@@ -212,7 +212,11 @@ through `routeModuleOutput(upstream, …)`; until then nothing is allocated.
 `channelInserts(id)` and `list()` edit and read the desk. `getPort('master')`
 (aliases `output`, `main`) and `getPort('channel:<id>')` return its outputs;
 `ports()` lists the control port, master and every channel. A child Rack in the
-scope is admitted once as a channel of its parent.
+scope is admitted once as a channel of its parent. When an
+[edit of a running project](/kernel/headless/module-project-runtime/#edit-a-running-project)
+makes an admitted module again, its channel goes over to the new one as it is.
+Only `context.admit` itself does that: a scope whose own admission calls it has
+the former module leave before the new one comes.
 
 `createProviderScope({id, parent, local?, audio?, destination?, registry?, admit?, target?, session?})`
 returns `{context, session, ownedSession?, ownedAudio?, dispose()}`. Without a
@@ -550,7 +554,7 @@ and optionally `inMin`, `inMax`, `min`, `max`, a `curve` above zero and
 | `source.kind` | Reads | Applied |
 | --- | --- | --- |
 | `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, as a mapping's source; a key flips its target between the ends on each press, from where the target stands | On each event handed to `ModuleProjectRuntime.control(event)` |
-| `parameter` (`moduleId`, `param`) | Another parameter's base value | When it is bound and on every change, so the target follows it and its own saved value gives way |
+| `parameter` (`moduleId`, `param`) | Another parameter's base value | When the project opens and on every change, so the target follows it and its own saved value gives way; after an edit, when the binding is new or says something else, or its source has another value than it last had |
 | `message` (`moduleId`, `port`) | The first number of each message a module sends from a message output | On each message, with no cord |
 | `expression` (`expression`, `inputs`) | Up to nine inputs of the kinds above, read as `$f1`…`$f9` and compiled by `compileExpr` | Whenever an input says something; inputs that have said nothing read 0 |
 
@@ -599,6 +603,11 @@ names its fields. `ParameterBindings` is the registry the runtime uses, for a
 host that runs bindings over its own parameters: it takes a
 `ParameterBindingHost` that finds a parameter and a message output by
 endpoint, and offers `set`, `refresh`, `control`, `states` and `dispose`.
+`set(bindings, settled?)` replaces the list: a binding that is in it as it was
+goes on from where it is, so a target somebody moved since is left alone.
+`refresh(settled?)` looks for the endpoints again, and applies a binding from a
+parameter to a target that is newly there, unless that is among `settled`, the
+targets that already have the value they are to have.
 
 | `ModuleProject` field | Contract |
 | --- | --- |
@@ -635,9 +644,19 @@ are `ports`, `getInput(port)`, `getControl(port)`, `childContext(context)`,
 `exportConfig()`, `sourceOutput(port)` — the module a `source` cord from that
 port carries, the instance's own module by default — and
 `connectSource(port, module)`, which accepts a `source` cord itself and
-returns its lease (DEC-089). Child scopes preserve their ID, registry, audio environment
-and Session. Factories route through their context destination/admission and
-must not publish sound externally while being staged.
+returns its lease (DEC-089) — and `activate()`. Child scopes preserve their ID, registry, audio environment
+and Session.
+
+A module is made before anyone may hear it, and may never be heard: the project
+it opens with can fail to open, and the edit that brings it can fail as well,
+while the module it was to replace plays on. So a factory routes what it plays
+through its context's destination and admission, which stay silent until the
+module is there, and leaves everything else that reaches further to
+`activate()`, which the runtime calls once the module is part of the graph that
+plays: a message to a device, the content of a buffer other modules find by its
+name, a timer. `signal` aborts when the graph the module is for is let go, also
+for a module an edit makes, so work it started for that graph may go on for as
+long as the graph is there.
 
 ## Project runtime
 
@@ -664,17 +683,18 @@ creates no UI, storage service, network fetch or device permission request.
 | `restore(input, {signal?, play?}?)` | Validate, build and prepare a muted candidate, then commit it. Returns `ProjectRestoreResult` with `status: 'committed' \| 'cancelled'` and snapshot. Failures reject and preserve the active graph. `play` defaults false. |
 | `cancelRestore()` | Cancel the pending candidate; leave the active graph intact. Late created instances are retired. |
 | `retryMissing(options?)` | Restore the current export against the registry again. This creates a replacement graph and defaults to paused; it is not an in-place plugin hot swap. |
-| `exportProject()` | Capture live parameter bases, supported configuration, macro positions and Session position/rate/loop while retaining unresolved records. |
+| `exportProject()` | Capture live parameter bases, supported configuration, macro positions and Session position/rate/loop while retaining unresolved records: the document to save, or to edit and give to `update`. |
 | `snapshot()` | `ProjectRuntimeSnapshot`: optional current `project`, `revision`, `restoring`, `disposed`, module records with `ready`/`unresolved` status and ports, plus unresolved diagnostics. |
-| `subscribe(listener)` | Immediate snapshot and subsequent configuration/restore notifications; returns unsubscribe. Not a playhead or audio-rate ticker. |
+| `subscribe(listener)` | Immediate snapshot and subsequent configuration/restore notifications; returns unsubscribe. Told of a restored project, and of a module an edit adds, before they act and again once they have, so a listener that follows their outlets from the first call hears what they send as they start. Not a playhead or audio-rate ticker. |
 | `context`, `session`, `resources` | Borrow the active context/Session; undefined before commit or after disposal. Resources also expose `module(id)`. A restore replaces these identities. |
 | `getModule(id)`, `getMacro(id)` | Borrow current handles/controllers; undefined when absent or unresolved. Macro commands may edit the owned macro, but callers must not dispose it. |
-| `connect(record)` | Add one explicit route without recreating players; return the settled snapshot. Validate document and actual backend constraints before committing. |
+| `connect(record)` | Add one explicit route without recreating players; return the settled snapshot. Validate document and actual backend constraints before committing. A failure leaves the graph as it was. |
 | `disconnect(id)` | Release one explicit route and remove its record/diagnostic. A released replacement restores only its current valid default. |
 | `connectModulation(record)` / `disconnectModulation(id)` | Add/remove one native parameter mapping without recreating modules; return the resulting snapshot. |
-| `addModule(record, {assets?, layout?}?)` | Add one module to a context the project has without rebuilding (DEC-094): it is created, prepared with its saved parameters and activated, and every other instance, route, voice and the Session's state stay. `assets` adds the references it names and `layout` replaces the layout in the same edit. A missing plugin leaves the record unresolved; a failure leaves the graph as it was. Resolves to the settled snapshot. |
+| `addModule(record, {assets?, layout?}?)` | Add one module to a context the project has without rebuilding (DEC-094): it is created and prepared with its saved parameters beside the graph, then taken in and activated, and every other instance, route, voice and the Session's state stay. `assets` adds the references it names and `layout` replaces the layout in the same edit. A missing plugin leaves the record unresolved; a failure leaves the graph as it was. Resolves to the settled snapshot. |
 | `removeModule(id, {layout?}?)` | Remove one module without rebuilding (DEC-094), with the connections, modulations, automation and mappings that touch it and its layout entries (a group left with one member is dissolved), unless `layout` replaces the layout. A released replacement restores its source's default. It throws for an unknown module, one that owns a context and one a macro targets: restore the edited project for those. |
-| `update(project)` | Make an edited project active by changing only what the edit changed (DEC-186): modules whose records or assets differ are made again, new ones added, gone ones removed, and what touches them is connected again. Every other instance and the Session stay. Returns `ProjectUpdateResult`, or `undefined` with nothing changed where the edit reaches a context, a macro, the Session's state or a module that owns a context: `restore` the project then. A failure restores what was active and rejects. |
+| `update(project, {from?}?)` | Make an edited project active by changing only what the edit changed (DEC-186), which is what it says otherwise than `from`: modules whose options, parameters or assets differ are made again, new ones added, gone ones removed, and what touches them is connected again, in the document's order. Every other instance and the Session stay. Resolves with `ProjectUpdateResult`, or with `undefined` and nothing changed where the edit reaches a context, a macro, the Session's rate, loop or tempo, or a module that owns a context or that a macro turns: `restore` the project then. One transaction: a failure leaves the graph that plays as it is, with its position and what was changed meanwhile, and rejects with its error. See [Edits of a running project](#edits-of-a-running-project). |
+| `updateMappings(mappings)`, `updateBindings(bindings)`, `updateAutomation(automation)` | Replace one of the project's lists without recreating anything. |
 | `updateLayout(layout)` | Replace presentation coordinates without recreating modules, routes or Session. |
 | `updateModuleLook(moduleId, look)` | Change keys of one module's saved config that only its host reads — how its box looks: its rules, its skin, its style settings (DEC-103) — with `undefined` taking a key out. Nothing is rebuilt: every instance, route, voice and the Session stay, and the module's own instance is neither made again nor told, so a key the module itself reads belongs in `restore`. `exportProject` writes these keys over whatever the instance exports as its config. Throws for an unknown module or a value a project cannot hold, and then changes nothing. |
 | `updateModulationDepth(id, depth)` | Change how far one modulation carries its parameter (DEC-104), as an editor's depth field does. Nothing is rebuilt: the connected mapping is given the depth, the parameter's observers hear its new `modulationRange`, and the project keeps it; a modulation that is not connected keeps it for when it is. Throws for an unknown ID or a depth that is not finite. |
@@ -683,6 +703,29 @@ creates no UI, storage service, network fetch or device permission request.
 | `probeSignal({moduleId, port}, {fftSize?}?)` | A `SignalProbe`: an owned `analyser` that listens to an audio output (as a send) or a control output, reconnected after each rebuild; `connected` and `release()`. |
 | `updateTempo(partial)` | Change `session.tempo` (BPM and meter) without recreating anything; modules locked to the beat re-arm at once (DEC-077). |
 | `dispose()` | Cancel pending work and release owned graphs, Sessions, mappings and leases; never close the borrowed audio environment. |
+
+### Edits of a running project
+
+`update(project, options?)`, `addModule(record)` and `connect(record)` make what is new
+beside the running graph and take it in at once, when all of it is there. While
+one of them is on its way, another edit of the structure is refused, values may
+be changed and stay changed, and `restore`, `retryMissing` and `dispose` end it
+with an `AbortError`. A module `update` or `addModule` adds is found by
+`getModule(id)`, by the registry of its context and in the snapshot from the
+moment it is there, and not before.
+
+What the project given to `update` says otherwise than the document it was made
+from is the edit's, and everything else stays as it runs: a step set by hand, a
+dial that was turned. `from` names that document. Left out, it is the last whole
+one the runtime was given, by `restore` or `update`, or gave, by `exportProject`;
+a snapshot is none, so an edit of `snapshot().project` names it. A project of
+another `id` is taken as it is written, unless `from` names what it was made
+from. A new `label` makes nothing again, nor do another order of the modules,
+the layout, a mapping or a binding.
+
+What exists once cannot be made beside the module that has it. It stays with
+that module until the step, and goes over in it: the Element of a component's
+box, the name of a buffer, a MIDI device's clock.
 
 Live connection edits hold their edit guard during plugin topology and export
 callbacks. Reentrant graph edits reject. A failed candidate snapshot preserves
@@ -735,7 +778,8 @@ still follow theirs. The runtime lends the same to its modules under
 `PROJECT_AUTOMATION`, a `ProjectAutomationAccess`: `records()`,
 `parameters()` — each `AutomatableParameter` `{moduleId, param, label, min,
 max, displayRange?, baseValue?}` a record may name, only parameters scheduled
-on the audio clock — `update(records)` and `subscribe(listener)`. The runtime
+on the audio clock — `update(records)` and `subscribe(listener)`, which also
+tells of the automation an `update` of the project changed. The runtime
 supplies the current base value in parameter units. An arrangement draws and
 edits within `displayRange` when present. Explicit records can use values outside that sweep
 within the legal limits. For a scheduled parameter with a nonzero display
@@ -1333,6 +1377,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `ProjectPreloadOptions` | type | How a runtime preloads its Session. |
 | `ProjectRestoreOptions` | type | Options of `ModuleProjectRuntime.restore`: an abort signal, and whether to play once restored. |
 | `ProjectRestoreResult` | type | What a restore ended in: committed or cancelled, with the snapshot. |
+| `ProjectUpdateOptions` | type | Options of `ModuleProjectRuntime.update`: `from`, the document the edit was made from. |
 | `ProjectUpdateResult` | type | What an update changed (DEC-186): the modules made or made again, those that left, and the snapshot. |
 | `ProjectRuntimeModule` | type | A module as a running project holds it: its record, whether it is ready, its ports, and its audio owner. |
 | `ProjectRuntimeOptions` | type | Options of `ModuleProjectRuntime`: the borrowed audio environment, the plugins, the destination, and how it connects, preloads and resolves assets. |

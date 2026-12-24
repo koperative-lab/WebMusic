@@ -5,6 +5,7 @@ import type {AudioOutputPort} from './audio-port';
 import {ModuleCapabilities} from './capability';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {assertModuleId, ModuleRegistry, type ModuleHandle} from './registry';
+import {openedDestination} from './staged-scope';
 import {createTransportPort, type TransportPort} from './transport-port';
 
 // One lent port per Session, so every consumer of a scope observes the same object.
@@ -222,6 +223,6 @@ export function routeModuleOutput(context: ModuleContext, module: ModuleHandle, 
   const destination = context.destination?.() ?? context.audio.prepare().destination;
   port.setDefault(destination);
   return createConnectionLease(() => {
-    if (!port.disposed && port.defaultDestination === destination) port.setDefault(undefined);
+    if (!port.disposed && (port.defaultDestination === destination || port.defaultDestination === openedDestination(destination))) port.setDefault(undefined);
   });
 }

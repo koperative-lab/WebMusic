@@ -17,6 +17,7 @@ import {compileExpr, type CompiledExpr} from '../message/expr';
 import {controlFraction, sourceMatches, type ControlEvent} from './mapping';
 import {numberOf, type Message, type MessageOutputPort} from './message';
 import type {ParamDescriptor, ParamHandle} from './parameter';
+import {same} from './project-merge';
 import type {ProjectBindingInput, ProjectBindingRecord, ProjectEndpoint, ProjectMappingSource, ProjectParamEndpoint} from './project-types';
 
 /**
@@ -84,8 +85,10 @@ interface Input {
   readonly source: ProjectBindingInput;
   /** The last number the source gave; a device's is its position, and a key's flips on each press. */
   value: number;
-  /** Whether the source has given a number yet. */
+  /** Whether the source is there and has given a number. */
   known: boolean;
+  /** Whether it ever gave one: a source made again that says the same has nothing new to say. */
+  heard: boolean;
   handle?: ParamHandle;
   port?: MessageOutputPort;
   release?: () => void;
@@ -96,6 +99,8 @@ interface Live {
   readonly expression?: CompiledExpr;
   /** Why the binding can never apply as written: a bad expression, or a parameter bound to itself. */
   readonly fault?: string;
+  /** The target it last found: another one has not been given the value yet. */
+  target?: ParamHandle;
   applying: boolean;
 }
 
@@ -122,14 +127,23 @@ export class ParameterBindings {
 
   get bindings(): readonly ProjectBindingRecord[] { return this.#records; }
 
-  /** Replace the list. Every source is subscribed again, and bindings from parameters are applied. */
-  set(bindings: readonly ProjectBindingRecord[]): void {
+  /**
+   * Replace the list. A new binding from a parameter, or one that says
+   * something else than before, is applied; one that stays as it was goes on
+   * from where it is, and a target that was moved since is left alone.
+   * `settled` is as for {@link refresh}.
+   */
+  set(bindings: readonly ProjectBindingRecord[], settled?: ReadonlySet<ParamHandle>): void {
     if (this.#disposed) return;
+    const before = new Map(this.#live.map(live => [live.record.id, live]));
+    // Every source is subscribed again, so that several bindings of one source are applied in the list's order.
     this.#release();
     this.#records = bindings;
     this.#live = bindings.map(record => {
+      const was = before.get(record.id);
+      if (was && same(was.record, record)) return {...was, record};
       const sources = record.source.kind === 'expression' ? record.source.inputs : [record.source];
-      const inputs = sources.map((source): Input => ({source, value: 0, known: false}));
+      const inputs = sources.map((source): Input => ({source, value: 0, known: false, heard: false}));
       let expression: CompiledExpr | undefined, fault: string | undefined;
       if (record.source.kind === 'expression') {
         try { expression = compileExpr(record.source.expression); } catch (error) { fault = error instanceof Error ? error.message : String(error); }
@@ -138,20 +152,22 @@ export class ParameterBindings {
       }
       return {record, inputs, applying: false, ...(expression ? {expression} : {}), ...(fault ? {fault} : {})};
     });
-    this.refresh();
+    this.refresh(settled);
   }
 
   /**
    * Look for every source and target again: a module that was added,
    * replaced or removed, or a parameter published late. A source that is
-   * another object is subscribed in place of the old one, and a binding from
-   * a parameter that is newly there is applied.
+   * another object is subscribed in place of the old one. A binding from a
+   * parameter is applied when a source says something else than it last did,
+   * and to a target that is newly there, unless that is among `settled`: the
+   * targets that have been given the value they are to have.
    */
-  refresh(): void {
+  refresh(settled?: ReadonlySet<ParamHandle>): void {
     if (this.#disposed) return;
     for (const live of this.#live) {
       if (live.fault || live.record.enabled === false) continue;
-      let appeared = false;
+      let spoke = false;
       for (const input of live.inputs) {
         const source = input.source;
         if (source.kind === 'parameter') {
@@ -163,6 +179,8 @@ export class ParameterBindings {
           input.release = undefined;
           input.known = !!handle;
           if (!handle) continue;
+          if (!input.heard || input.value !== handle.snapshot.baseValue) spoke = true;
+          input.heard = true;
           input.value = handle.snapshot.baseValue;
           let revision = handle.snapshot.baseRevision;
           input.release = handle.subscribe(snapshot => {
@@ -174,7 +192,6 @@ export class ParameterBindings {
             input.value = snapshot.baseValue;
             this.#apply(live);
           });
-          appeared = true;
         } else if (source.kind === 'message') {
           const port = this.#host.output({moduleId: source.moduleId, port: source.port});
           if (port === input.port) continue;
@@ -190,7 +207,10 @@ export class ParameterBindings {
           });
         }
       }
-      if (appeared && this.#host.parameter(live.record.target)?.descriptor.saved !== false) this.#apply(live);
+      const target = this.#host.parameter(live.record.target);
+      const met = target === undefined || target === live.target || settled?.has(target) === true;
+      if (target) live.target = target;
+      if ((spoke || !met) && target?.descriptor.saved !== false && live.inputs.some(input => input.handle)) this.#apply(live);
     }
   }
 
