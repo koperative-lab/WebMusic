@@ -261,12 +261,13 @@ type imports must be fixed. Literal MDX code exports receive no placeholders
 and must prepare their own inputs. JavaScript uses `checkJs`; JSX/TSX checks
 component props and imports. Unresolved side-effect imports are errors too.
 
-Prose reaches no compiler, so its names are looked up in the same declarations.
-A name that opens an inline code span fails when a package's module exports it
-and no entry does, or when it is formed as the packages form their functions
-(`create…`, `define…`, `mount…`) and neither the declarations, the browser's nor
-an example on the page has it. A member, a parameter, a single word, and the
-entry a sentence says a name comes from stay with the author.
+Prose reaches no compiler, so its names are looked up in what the built entries
+export. A name that opens an inline code span fails when a package's module
+exports it and no entry does, or when it is formed as the packages form their
+functions (`create…`, `define…`, `mount…`) and neither an entry, the browser nor
+an example on the page has it. A name that a member or a parameter has as well
+passes. Members, parameters, single words, and the entry a sentence says a name
+comes from stay with the author.
 
 This is a constrained scanner, not a complete Markdown/MDX interpreter.
 Import-free fragments, CommonJS `require`, nonliteral dynamic imports,

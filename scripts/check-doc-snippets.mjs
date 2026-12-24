@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compile documented examples against built package declarations. Extraction
 // includes supported fences, inline HTML scripts and literal MDX code exports.
-// A name the prose gives is looked up in the same declarations.
+// A name the prose gives is looked up among what the entries export.
 // See .agents/docs/DOCS-CONVENTIONS.md for selection and fragment-input limitations.
 
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
@@ -16,6 +16,12 @@ const LANGUAGES = new Map([
   ['ts', 'ts'], ['typescript', 'ts'], ['tsx', 'tsx'],
   ['js', 'js'], ['javascript', 'js'], ['jsx', 'jsx'],
 ]);
+/** How the packages' built declarations are read. */
+const DECLARATIONS = {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
+  moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX,
+  lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'], types: [], skipLibCheck: true,
+};
 const MISSING = new Set([2304, 2552, 18004]);
 const NAMED = [
   /Cannot find name '([A-Za-z_$][\w$]*)'/,
@@ -171,23 +177,42 @@ export function unreachableNames(source, page, {known, internal}) {
   return failures;
 }
 
-/** What the packages' built declarations and the browser's have, and what the packages' modules export among themselves. */
-function packageNames() {
+/**
+ * The names a reader can meet: what the packages' built entries export, the members and parameters of what is declared
+ * with it, and the browser's. A type that a declaration only refers to is none of them. And `internal`: what the
+ * packages' modules export among themselves.
+ */
+export function packageNames(packages = PACKAGES) {
   const known = new Set();
-  const visit = (node) => {
-    if (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) known.add(node.text);
-    ts.forEachChild(node, visit);
-  };
   const internal = new Set();
-  const declarations = [join(dirname(ts.getDefaultLibFilePath({})), 'lib.dom.d.ts')];
-  for (const name of readdirSync(PACKAGES)) {
-    declarations.push(...walk(join(PACKAGES, name, 'dist'), /\.d\.ts$/));
-    for (const file of walk(join(PACKAGES, name, 'src'), /\.tsx?$/)) {
+  const entries = [];
+  for (const name of readdirSync(packages)) {
+    const directory = join(packages, name);
+    for (const target of Object.values(JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')).exports)) {
+      const types = target.import?.types ?? target.types;
+      if (types) entries.push(join(directory, types));
+    }
+    for (const file of walk(join(directory, 'src'), /\.tsx?$/)) {
       const exported = /^export\s+(?:(?:abstract|async|declare)\s+)*(?:class|const|enum|function|interface|type)\s+([\w$]+)/gm;
       for (const [, id] of readFileSync(file, 'utf8').matchAll(exported)) internal.add(id);
     }
   }
-  for (const file of declarations) visit(ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest));
+  const program = ts.createProgram(entries, {...DECLARATIONS, noEmit: true});
+  const checker = program.getTypeChecker();
+  for (const entry of entries) {
+    const module = checker.getSymbolAtLocation(program.getSourceFile(entry));
+    for (const {name} of module ? checker.getExportsOfModule(module) : []) known.add(name);
+  }
+  for (const file of program.getSourceFiles()) {
+    const browser = program.isSourceFileDefaultLibrary(file);
+    if (!browser && relative(packages, file.fileName).startsWith('..')) continue;
+    const visit = (node) => {
+      if (ts.isStringLiteralLike(node) || (browser && ts.isIdentifier(node))) known.add(node.text);
+      else if ((ts.isClassElement(node) || ts.isTypeElement(node) || ts.isParameter(node)) && node.name && ts.isIdentifier(node.name)) known.add(node.name.text);
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
   return {known, internal};
 }
 
@@ -209,10 +234,7 @@ export function checkSnippets(snippets, {root = ROOT, compile = compilerDiagnost
   mkdirSync(cache, {recursive: true});
   const work = mkdtempSync(join(cache, 'webmusic-snippets-'));
   const options = {
-    noEmit: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
-    moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.ReactJSX,
-    lib: ['lib.es2022.d.ts', 'lib.dom.d.ts', 'lib.dom.iterable.d.ts'],
-    types: [], skipLibCheck: true, strict: false, allowJs: true, checkJs: true,
+    ...DECLARATIONS, noEmit: true, strict: false, allowJs: true, checkJs: true,
     moduleDetection: ts.ModuleDetectionKind.Force, noUncheckedSideEffectImports: true,
   };
   const files = snippets.map((snippet, index) => join(work, `snippet-${index}.${snippet.extension}`));

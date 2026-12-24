@@ -52,13 +52,13 @@ Every `render*Visualizer` returns a `RenderedAudioVisualizer` — the digital-au
 | `setRegions` | `(regions) => void` | Replace the overlaid regions/markers and repaint the overlay. |
 | `hitTest` | `(x, y) => { seconds, region? }` | Map a pointer position (CSS px relative to the surface) to a time and, when inside one, the region under it. |
 | `setOffset?` | `(startSeconds) => void` | In position mode, scroll so the window starts there, clamped to the clip. Ignored in center mode. |
-| `viewport?` | `() => AudioViewport` | The real clip-time portion currently painted, `{ startSeconds, endSeconds }`; excludes centered-mode blank padding. |
+| `viewport?` | `() => { startSeconds: number; endSeconds: number }` | The real clip-time portion currently painted; excludes centered-mode blank padding. |
 | `onViewportChange?` | `(listener) => () => void` | Observe pan and zoom. Fires for user scrolling and for programmatic `setOffset` / `setZoom` alike, so a bound overview stays in step either way; returns an unsubscribe function. |
 | `dispose` | `() => void` | Release DOM nodes, listeners, and animation frames. Safe to call twice. |
 
 The playhead is a separate, absolutely-positioned overlay moved with `transform: translateX`. Waveform cursor updates also recolor the played portion and history window. Ordinary `redraw` coalesces this painting onto one animation frame; `redrawFrame` paints immediately when a presentation observer already owns that frame. Spectrogram cursor updates reuse its buffered image; following repaints only after the visible window leaves that buffer. Zoom and bare `redraw()` explicitly repaint; spectrogram region updates repaint their separate overlay. A meter has no time axis, so its `setZoom` / `setRegions` / `hitTest` are inert but present to satisfy the contract.
 
-The optional `setPlayheadMode`, `setOffset`, `viewport` and `onViewportChange` members are implemented by the two time-axis renderers, not by the meter. Together they are the **viewport seam**: `<audio-view>` seats its headless `AudioTimeline` on whatever window the renderer reports, so `visibleRange()` and `panTo()` use the numbers the surface is actually drawn from. `AudioViewport` is the shape `{ startSeconds: number; endSeconds: number }`.
+The optional `setPlayheadMode`, `setOffset`, `viewport` and `onViewportChange` members are implemented by the two time-axis renderers, not by the meter. Together they are the **viewport seam**: `<audio-view>` seats its headless `AudioTimeline` on whatever window the renderer reports, so `visibleRange()` and `panTo()` use the numbers the surface is actually drawn from.
 
 In `playheadMode: 'center'`, cursor updates keep the line centered even when
 `redraw(seconds, false)` is used. Zero/end and short clips retain blank padding;
@@ -640,7 +640,7 @@ values of [`/view/headless`](/audio/headless/#view).
 | `pixelToSeconds`, `secondsToPixel`, `clampCanvasBackingSize` | Geometry functions | Convert CSS pixels and time; cap a canvas backing size. |
 | `DEFAULT_BUFFER_SCREENS`, `MAX_CANVAS_DIMENSION` | Constants | Virtualization buffer and canvas dimension cap. |
 | `RGB`, `Colormap`, `ColormapName`, `IndexRange`, `CanvasBackingSize` | Types | Color and geometry contracts. |
-| `AudioViewportSnapshot`, `AudioViewportUpdate`, `AudioViewportSubscriber`, `AudioViewportHandle`, `RenderedAudioVisualizer`, `ViewportAudioVisualizer` | Types | Observable viewport and visualizer contracts. `AudioViewport` is only a structural shape, not an exported type. |
+| `AudioViewportSnapshot`, `AudioViewportUpdate`, `AudioViewportSubscriber`, `AudioViewportHandle`, `RenderedAudioVisualizer`, `ViewportAudioVisualizer` | Types | Observable viewport and visualizer contracts. |
 | `TimelineRenderOptions`, `WaveformRenderOptions`, `SpectrogramRenderOptions`, `SpectrogramData`, `PitchRenderOptions`, `PitchContourData` | Types | Renderer inputs and options. |
 | `ViewPlayerBinding`, `PlayerLike` | Types | Structural player input; `PlayerLike` is the deprecated alias. |
 | `AudioTimelineOptions`, `AudioTimelineSnapshot`, `AudioTimelineHit`, `AudioTimelineGeometryUpdate`, `AudioTimelineSubscriber` | Types | Headless timeline contracts. |

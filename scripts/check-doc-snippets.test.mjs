@@ -4,7 +4,7 @@ import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import test from 'node:test';
 import ts from 'typescript';
-import {checkSnippets, collectSnippets, unreachableNames} from './check-doc-snippets.mjs';
+import {checkSnippets, collectSnippets, packageNames, unreachableNames} from './check-doc-snippets.mjs';
 
 const code = 'import { Player } from "@webmusic/example";\nnew Player().play();';
 const fence = (body, language = 'ts') => `\`\`\`${language}\n${body}\n\`\`\``;
@@ -136,6 +136,24 @@ test('a name the prose gives must be exported, the browser’s or the page’s o
     'page.mdx:6: playerStyle is a name no entry exports',
     'page.mdx:6: mountPlaylist is a name no entry exports',
   ]);
+});
+
+test('the names a reader can meet are what the entries export and the members of it, not every type it refers to', (t) => {
+  const packages = mkdtempSync(join(tmpdir(), 'webmusic-names-test-'));
+  t.after(() => rmSync(packages, {recursive: true, force: true}));
+  const write = (file, text) => { mkdirSync(dirname(join(packages, file)), {recursive: true}); writeFileSync(join(packages, file), text); };
+  const entry = (name) => ({import: {types: `./dist/${name}.d.ts`, default: `./dist/${name}.js`}});
+  write('example/package.json', JSON.stringify({exports: {'.': entry('index'), './view': {types: './dist/view.d.ts', default: './dist/view.js'}, './package.json': './package.json'}}));
+  write('example/src/player.ts', 'export interface PlayerOptions {}\nexport type PlayerState = string;\nexport class ScorePlayer {}\nexport function playheadAt() {}\nexport const playerStyle = 1;\nexport const mountView = 1;\n');
+  // As a build bundles them: a shared file declares all, and says to an entry which of them it exports.
+  write('example/dist/chunk.d.ts', 'interface PlayerOptions { startSeconds: number }\ntype PlayerState = "stoppedNow";\ndeclare class ScorePlayer { constructor(options: PlayerOptions); readonly state: PlayerState; seekTo(playheadAt: number): void }\nexport { ScorePlayer as S, PlayerOptions as P };');
+  write('example/dist/index.d.ts', 'export { S as ScorePlayer, P as PlayerOptions } from "./chunk";');
+  write('example/dist/view.d.ts', 'export declare const mountView: 1;');
+  write('example/dist/unused.d.ts', 'export declare const playerStyle: 1;');
+  const names = packageNames(packages), page = (...given) => given.map((name) => `\`${name}\``).join('\n');
+  assert.deepEqual(unreachableNames(page('ScorePlayer', 'PlayerOptions', 'mountView', 'startSeconds', 'seekTo(4)', 'playheadAt', 'stoppedNow', 'createElement'), 'reached.mdx', names), []);
+  assert.deepEqual(unreachableNames(page('PlayerState', 'playerStyle', 'mountPlayer'), 'page.mdx', names),
+    ['PlayerState', 'playerStyle', 'mountPlayer'].map((name, line) => `page.mdx:${line + 1}: ${name} is a name no entry exports`));
 });
 
 test('reports compiler-level diagnostics and removes temporary files after errors', (t) => {
