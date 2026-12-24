@@ -231,7 +231,8 @@ The judge follows the Session:
 
 | The Session | The judge |
 | --- | --- |
-| pauses, or changes its rate, loop or tempo | A note announced and not begun is taken back without a result, and judged once, when it is announced again. One that was played already, a little early, keeps the result it has, however much later it comes. A note that has begun stays expected until its window ends, and a press that waits goes on waiting: it takes a note announced within its window, and is an `extra` after it |
+| pauses, or changes its rate, loop or tempo | A note announced and not begun is taken back without a result, and judged once, when it is announced again. One that was played already, a little early, keeps the result it has, however much later it comes. A press that waits goes on waiting: it takes a note announced within its window, and is an `extra` after it |
+| is paused | The music stands still, and so does the window of a note that has begun: it is not missed meanwhile, a press for what was heard still counts, and when the music goes on so does the window |
 | seeks | Drops the notes it expects and the presses that wait, without a result, and starts the count again, as `reset()` does |
 | stops | Drops them too, and keeps the count to be read. Playing again starts it again |
 | comes to its end | Judges the last notes and presses to the end of their windows, and keeps the count to be read. Playing again starts it again |
@@ -242,7 +243,9 @@ minute into a piece at 120, one step to 119 goes back half a second. Those that
 had begun are played again, and expected again, as they are in the next pass of
 a loop. One that comes again within the widest window after it began, as at each
 small step of a slider, is one note still: it has one result, and a press counts
-from the nearer of the two.
+from the nearest of its times. A pause between is not counted, so a note that had
+only just begun when the Session paused, and that a score takes up again from its
+beginning, is judged once.
 
 The judge knows a note that is announced again by the name its source gives it,
 `noteId`: a score player's `scored` and a `Sequencer`'s `notes` name every note.

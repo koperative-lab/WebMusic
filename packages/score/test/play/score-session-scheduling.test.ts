@@ -195,6 +195,46 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(results).toEqual(['miss 62', 'miss 62', 'miss 62']);
   });
 
+  it('is judged once a note that had only just begun at a pause and that the score takes up again after it (DEC-143)', async () => {
+    const notes = [{id: 'first', start: 0.5, duration: 0.4, midi: 60}, {id: 'second', start: 1, duration: 0.2, midi: 62}];
+    for (const played of ['before the pause', 'after it', 'never']) for (const pauses of [[1], [0.04], [0.04, 1]]) {
+      const f = fixture({notes, lookahead: 0.1}), {clock, results, run, press} = judging(f), begins: string[] = [];
+      f.module.scored.subscribe(event => { if (event.gate === 'on' && !event.continued) begins.push(event.noteId!); });
+      await f.session.play();
+      run(0, f.session.clock.timeAt(0.505));
+      if (played === 'before the pause') press(60, clock.now());
+      run(clock.now(), f.session.clock.timeAt(0.51));
+      for (const [index, pause] of pauses.entries()) {
+        if (index) run(clock.now(), clock.now() + 0.05); // paused again before the music goes on
+        await f.session.pause();
+        run(clock.now(), clock.now() + pause);
+        expect(results).toEqual(played === 'before the pause' ? ['hit 60'] : []); // the music stands still, and the window with it
+        await f.session.play();
+      }
+      const on = f.session.clock.timeAt(0.51);
+      run(clock.now(), on + 0.03);
+      if (played === 'after it') press(60, on + 0.03);
+      run(clock.now(), f.session.clock.timeAt(0.95));
+      expect(begins, `${played} ${pauses}`).toEqual(['first', ...pauses.map(() => 'first'), 'second']);
+      expect(results, `${played} ${pauses}`).toEqual([played === 'never' ? 'miss 60' : 'hit 60']);
+    }
+  });
+
+  it('is judged once the note a score starts on, where the Session is paused before the music starts (DEC-143)', async () => {
+    const f = fixture({notes: [{start: 0, duration: 0.2, midi: 60}], lookahead: 0.1}), {clock, results, run, press} = judging(f);
+    await f.session.play();
+    run(0, 0.05); // the note is announced for 100 ms after the start was asked for
+    await f.session.pause();
+    run(clock.now(), clock.now() + 1);
+    expect(results).toEqual([]);
+    await f.session.play();
+    const start = f.session.clock.timeAt(0);
+    run(clock.now(), start + 0.02);
+    press(60, start + 0.02);
+    run(clock.now(), start + 0.5);
+    expect(results).toEqual(['hit 60']);
+  });
+
   it('is judged once a note that an edit moves while it plays, for the stream names each by its ID in the score (DEC-143)', async () => {
     const notes = [{id: 'first', start: 0, duration: 0.2, midi: 60}, {id: 'second', start: 0.5, duration: 0.2, midi: 62}, {id: 'third', start: 1.5, duration: 0.2, midi: 62}];
     const f = fixture({notes, lookahead: 0.1}), {clock, results, run, press} = judging(f), document = new Document(score(notes));
