@@ -359,7 +359,7 @@ Object words are Studio's. The Phase column is the dated plan's.
 | Kernel `/transport` | `InputClock`, `inputClockFor`; gesture times on messages | Headless class, API | — | 4 |
 | Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, `setRate` and `setLoop`, a moment ahead or ago. **Target:** `when` on `seek` | Headless classes; Session API | `quantize` | 4 |
 | Kernel `/message` | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
-| Kernel `/message` | `KeySource`: a key of the computer keyboard as timed messages, from the control events a host hands over | Headless class | `key` | 4 |
+| Kernel `/message` | `KeySource`: the keys of the computer keyboard pressed on a target, the page's document by default, as timed messages and notes | Headless class | `key` | 4 |
 | Kernel `/message` | `LatencyCheck`: clicks, taps, an offset. **Target:** a Component for it | Headless class | `latency` | 4 |
 | Kernel `/transport`, `/module` | `TempoMap`: a tempo's anchor and changes; `MusicalTimeSource` over them | API; Session state | `transport`, `metro`, `seq` follow | 5 |
 | Kernel `/sequence` | Clip tracks and their edits | API | — | 7 |

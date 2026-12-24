@@ -134,7 +134,7 @@ runner.
 | ID | State | Open | Owning reference |
 |---|---|---|---|
 | UIKIT-01 | The kit is objects, and the packages' Components are built from them | Group K. `<arrangement-view>` still draws its toolbar, icons and track list itself, which the policy lists as a debt. Audio's and Bridge's own drawings are not listed as Score's are | DEC-110, DEC-136, DEC-156, DEC-176, [`@webmusic/ui`](../doc/src/content/docs/uikit/api.mdx) |
-| STYLE-01 | Every part has a contract; rules, skins, media and a sized stage apply over it | Groups U, W and X. Rules do not reach a shadow root inside another Element's, nor the frame's own layout, nor the boxes the note grid and the staff write inline. The line of a spectrogram's region, and a renderer mounted without an Element, fall back to literal colours. Tokens that do not begin with `--wm-` are in no contract. `<audio-clip>` repaints only on its next change when the colour scheme turns. Text and media lie on the top level alone and may cover a box, and a video has no poster and no pause. Skins fit the dial, the slider, the knob and the fader; a control answers over its whole box; a box cannot refuse its theme's skin; `asset()` is read in rules and not in settings; a font joins the whole document. Hover and focus were never compared with `0.4.0`'s. [Later](design/STYLING.md#later) holds what is put off | [Styling](design/STYLING.md), DEC-101 to DEC-103 |
+| STYLE-01 | Every part has a contract; rules, skins, media and a sized stage apply over it | Groups U, W and X. Rules do not reach a shadow root inside another Element's, nor the frame's own layout, nor the boxes the note grid and the staff write inline. The line of a spectrogram's region, and a renderer mounted without an Element, fall back to literal colours. Tokens that do not begin with `--wm-` are in no contract. `<audio-clip>` repaints only on its next change when the colour scheme turns. Text and media lie on the top level alone and may cover a box, and a video has no poster and no pause. Skins fit the knob, the fader, the slider, the dial, the button, the toggle and the message, and the other controls take none; a control answers over its whole box; a box cannot refuse its theme's skin; `asset()` is read in rules and not in settings; a font joins the whole document. Hover and focus were never compared with `0.4.0`'s. [Later](design/STYLING.md#later) holds what is put off | [Styling](design/STYLING.md), DEC-101 to DEC-103 |
 | VISUAL-01 | Visual design is the default theme, and the check for hand-made controls holds the Components to the kit | The adjustment card — scrim, dialog, close — is built four times: in the kit's menu, `<audio-clip>`, `<score-grid>` and `<arrangement-view>`. One presenter should take its place. By hand: touch, a screen reader and Safari's pinch | [Visual design](design/VISUAL-DESIGN.md), DEC-059 |
 
 ### Documentation
@@ -237,12 +237,38 @@ Building one, or giving it up, is the owner's choice.
 
 - K2: a published value has a name, a label, a unit, a range and choices,
   and no description.
+- K2: the message of an app's action is typed. The words an inlet declares
+  are shown where the inlet is picked, and not offered for the message.
+- K2: `componentPorts` leaves out the description and the words of an
+  official component's ports, which its manifest has.
 - K2: a component's one-line summary stays with Studio's file and is not
   written into what it exports.
+- K3: the bench has one field for a message and no button for each word its
+  inlet declares.
 - K3: the bench offers Arabesque's notes and one key at a time. It takes no
   MIDI device, no computer keyboard and no microphone.
+- K3: the bench feeds a source inlet nothing: neither Arabesque's score nor
+  its recording.
+- K3: the bench has no control for a published value. Its operation sets one.
+- K3: the bench lists what leaves an outlet with its position, and shows no
+  time, no count and not which notes are held.
+- K3: the bench measures the sound of an audio outlet and does not play it.
+- K3: a word sent on the bench carries no time, and a note the time the
+  editor handled it, not the time of the gesture.
 - K3: the App editor lists what a component publishes with its values, and
   not the bench's panel.
+- K5: the clipboard, a MIDI device, a learned controller, a font file and
+  taking back a score's edits have no operation. The test that holds the
+  commands and the operations together names each with its reason.
+- What each editor owns: the two editors share no control of their Session
+  bars.
+- Operations: one that gives several commands leaves several undo steps.
+- Operations: the Console's `patch.*` names, `patch.op` apart, reach the
+  editor's commands and not the operations.
+- Operations: a call from the Console or from the page goes past the
+  gateway, so the record does not have it.
+- Operations: the brief handed to the Component editor becomes the new
+  file's summary, and not the first message of a conversation.
 
 ## Change discipline
 
