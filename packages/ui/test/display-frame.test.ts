@@ -10,9 +10,10 @@ import {
   mountDisplayFrame,
   parseDisplayColor,
 } from '../src/stage';
+import {colorSchemeListeners} from '../../../test/color-scheme';
 import {readTokenChain} from '../../../test/style-contract';
 
-afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
+afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 function host(): {element: HTMLElement; root: ShadowRoot} {
   const element = document.createElement('div');
@@ -124,7 +125,11 @@ describe('the display frame (DEC-168)', () => {
     expect(handle.palette(702, 'mono').theme).toBe('mono');
   });
 
-  it('says that what the canvas is drawn with has changed, and reads the palette again at once', () => {
+  /** Frames come when a test asks for one. */
+  const frames = () => vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']});
+
+  it('says while it is watched that what the canvas is drawn with has changed, and reads the palette again', () => {
+    frames();
     const observers: Array<{notify: () => void; watched: Element[]}> = [];
     vi.stubGlobal('ResizeObserver', class {
       watched: Element[] = [];
@@ -133,21 +138,46 @@ describe('the display frame (DEC-168)', () => {
       disconnect() { this.watched = []; }
     });
     const {root} = host(), drawn: number[][] = [];
-    const handle = mountDisplayFrame(root, {tag: 'score-scale', onChange: () => { drawn.push([...handle.palette(100, 'mono').foreground]); }});
+    const handle = mountDisplayFrame(root, {tag: 'score-scale'});
     handle.probe.style.color = 'rgb(1, 2, 3)';
     handle.palette(100, 'mono');
-    // A colour starts a transition on the probe; nothing is awaited, so no reading in between is drawn with the old one.
+    // What changed while nobody watched is read when somebody does.
+    handle.probe.style.color = 'rgb(2, 3, 4)';
+    const release = handle.watch(() => { drawn.push([...handle.palette(100, 'mono').foreground]); });
+    expect(handle.palette(100, 'mono').foreground).toEqual([2, 3, 4]);
+    // A colour starts a transition on the probe, which is told of before the callbacks of the frame that shows it.
     handle.probe.style.color = 'rgb(4, 5, 6)';
     handle.probe.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    vi.advanceTimersToNextFrame();
     expect(drawn).toEqual([[4, 5, 6]]);
     // A font that has arrived gives the words in it another size.
     expect(observers.map(each => each.watched)).toEqual([[handle.probe]]);
     handle.probe.style.color = 'rgb(7, 8, 9)';
     observers[0]!.notify();
     expect(drawn).toEqual([[4, 5, 6], [7, 8, 9]]);
-    handle.destroy();
+    release();
     handle.probe.dispatchEvent(new Event('transitionrun'));
+    vi.advanceTimersToNextFrame();
     expect([drawn.length, observers[0]!.watched]).toEqual([2, []]);
+  });
+
+  it('is drawn again once for all that changes in a frame', () => {
+    frames();
+    const schemes = colorSchemeListeners(), changed = vi.fn();
+    const handle = mountDisplayFrame(host().root, {tag: 'score-scale'}), release = handle.watch(changed);
+    const dark = () => { for (const listener of schemes) listener(); for (const _ of DISPLAY_ROLES) handle.probe.dispatchEvent(new Event('transitionrun', {bubbles: true})); };
+    dark();
+    expect(changed).not.toHaveBeenCalled();
+    vi.advanceTimersToNextFrame();
+    expect(changed).toHaveBeenCalledTimes(1);
+    dark();
+    vi.advanceTimersToNextFrame();
+    expect(changed).toHaveBeenCalledTimes(2);
+    // One that is let go before its frame comes draws nothing in it.
+    dark();
+    release();
+    vi.advanceTimersToNextFrame();
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it('watches every colour the palette holds', () => {
@@ -157,14 +187,21 @@ describe('the display frame (DEC-168)', () => {
     expect(written).toHaveLength(DISPLAY_ROLES.length + 1);
   });
 
-  it('hears of a change of the system\'s colour scheme by itself, and no more once it is destroyed', () => {
-    const schemes = new Set<() => void>();
-    vi.stubGlobal('matchMedia', (query: string) => ({matches: false, media: query,
-      addEventListener: (_type: string, listener: () => void) => schemes.add(listener), removeEventListener: (_type: string, listener: () => void) => schemes.delete(listener)}));
-    let changes = 0;
-    const handle = mountDisplayFrame(host().root, {tag: 'score-scale', onChange: () => { changes += 1; }});
+  it('hears of a change of the system\'s colour scheme by itself, only while it is watched', () => {
+    frames();
+    const schemes = colorSchemeListeners(), changed = vi.fn();
+    const handle = mountDisplayFrame(host().root, {tag: 'score-scale'});
+    // The page would keep the frame, and the Element round it, as long as it is open.
+    expect(schemes.size).toBe(0);
+    const release = handle.watch(changed);
     for (const listener of schemes) listener();
-    expect(changes).toBe(1);
+    vi.advanceTimersToNextFrame();
+    expect(changed).toHaveBeenCalledTimes(1);
+    release();
+    expect(schemes.size).toBe(0);
+    handle.watch(changed);
+    handle.watch(() => {});
+    expect(schemes.size).toBe(2);
     handle.destroy();
     expect(schemes.size).toBe(0);
   });

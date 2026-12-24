@@ -115,13 +115,6 @@ function chain(names: readonly string[], fallback: string): string {
 export interface DisplayFrameOptions {
   /** The Element's tag, such as `score-chord`: its tokens are `--wm-<tag>-*`, its parts `<tag>-frame` and `<tag>-palette`. */
   readonly tag: string;
-  /**
-   * What the display is drawn with has changed without its data: a colour,
-   * by a token, a style sheet or the system's light and dark, or a font, by
-   * its name or because it has loaded. Draw the canvas again; its palette is
-   * read anew.
-   */
-  readonly onChange?: () => void;
 }
 
 /** The frame's stylesheet for one tag; every rule is at zero specificity (DEC-101). */
@@ -321,7 +314,16 @@ export interface DisplayFrameHandle {
   palette(time: number, theme: DisplayTheme): DisplayPalette;
   /** Read the tokens again on the next {@link palette} call, after a theme or style change. */
   invalidatePalette(): void;
-  /** Remove the frame, its probe and style, and any width it wrote on the host. */
+  /**
+   * Run `changed` whenever what the display is drawn with does without its
+   * data: a colour, by a token, a style sheet or the system's light and dark,
+   * or a font, by its name or because it has loaded. A canvas keeps what it
+   * was drawn with, so draw it again then; the palette is read anew. Returns
+   * the release. An Element watches while it is connected: the page keeps
+   * whatever listens to the system's scheme, with all that hangs on it.
+   */
+  watch(changed: () => void): () => void;
+  /** Remove the frame, its probe and style, and any width it wrote on the host, and end every {@link watch}. */
   destroy(): void;
 }
 
@@ -349,12 +351,7 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
   let cached = defaultDisplayPalette();
   let readAt = -Infinity;
   let dirty = true;
-  // A canvas keeps what it was drawn with: it is drawn again when a colour of the probe changes, and when a font does or has loaded.
-  const changed = () => { dirty = true; options.onChange?.(); };
-  const releaseColors = onColorChange(probe, changed);
-  const Observer = document.defaultView?.ResizeObserver;
-  const observer = Observer && new Observer(changed);
-  observer?.observe(probe);
+  const watches = new Set<() => void>();
   return {
     frame,
     probe,
@@ -398,9 +395,20 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
     invalidatePalette() {
       dirty = true;
     },
+    watch(changed) {
+      const heard = () => { dirty = true; changed(); };
+      // Nobody heard what changed before.
+      dirty = true;
+      const releaseColors = onColorChange(probe, heard);
+      // The probe's words have another size when a font changes or has loaded.
+      const view = document.defaultView, letters = view?.ResizeObserver && new view.ResizeObserver(heard);
+      letters?.observe(probe);
+      const release = () => { releaseColors(); letters?.disconnect(); watches.delete(release); };
+      watches.add(release);
+      return release;
+    },
     destroy() {
-      observer?.disconnect();
-      releaseColors();
+      for (const release of watches) release();
       if (wroteWidth) host.style.removeProperty('width');
       wroteWidth = false;
       style.remove();

@@ -20,6 +20,7 @@ import {beatsText, createRhythmDisplay, RhythmTimeline} from '../../src/analyze/
 import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '../../src/analyze/render/scale-displays';
 import type {DisplayState} from '../../src/analyze/render/types';
 import {figureAndReading, label, musical, shade} from '../../src/analyze/render/draw';
+import {colorSchemeListeners} from '../../../../test/color-scheme';
 
 defineAllScoreAnalyzeElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -114,6 +115,8 @@ function chordSource(score: Score, options: {key?: {tonic: string; mode: 'major'
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe('the reductions the displays draw from', () => {
@@ -532,15 +535,24 @@ describe('the Elements', () => {
     expect(frameOf(host).style.getPropertyValue('--wui-display-aspect')).not.toBe('2.6');
   });
 
-  it('draws an idle canvas again when a colour it is drawn with changes', () => {
-    const {frame: {context}} = recorder();
+  it('draws an idle canvas again when a colour it is drawn with changes, only while it is in the page', () => {
+    const {frame: {context}} = recorder(), schemes = colorSchemeListeners();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
+    vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']});
     for (const tag of ['score-chord', 'score-scale', 'score-interval', 'score-rhythm']) {
       const host = document.createElement(tag) as ScaleAnalysisElement;
-      document.body.append(host);
-      const cleared = context.clearRect = vi.fn();
-      host.shadowRoot!.querySelector(`[part="${tag}-palette"]`)!.dispatchEvent(new Event('transitionrun', {bubbles: true}));
-      expect([tag, cleared.mock.calls.length]).toEqual([tag, 1]);
+      for (const time of ['first', 'again']) {
+        document.body.append(host);
+        const probe = host.shadowRoot!.querySelector(`[part="${tag}-palette"]`)!, cleared = context.clearRect = vi.fn();
+        // Light and dark change every colour at once, and one drawing shows them all.
+        for (const _ of ['color', 'outline-color']) probe.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+        vi.advanceTimersToNextFrame();
+        expect([tag, time, cleared.mock.calls.length]).toEqual([tag, time, 1]);
+        // The page keeps whatever listens to the system's scheme.
+        expect([tag, time, schemes.size]).toEqual([tag, time, 1]);
+        host.remove();
+        expect([tag, time, schemes.size]).toEqual([tag, time, 0]);
+      }
     }
   });
 

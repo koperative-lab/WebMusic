@@ -6,10 +6,11 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {mountAudioClip} from '../../src/view/render/audio-clip';
+import {colorSchemeListeners} from '../../../../test/color-scheme';
 
 const clip = () => createAudioClip({sampleRate: 1000, channelData: [Float32Array.from({length: 2000}, (_, index) => Math.sin(index / 7) * .5)]});
 
-afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); });
+afterEach(() => { document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 /** jsdom's own, kept before any test replaces it. */
 const computed = window.getComputedStyle.bind(window);
@@ -47,16 +48,19 @@ describe('the clip view\'s canvas colours', () => {
   it('draws an idle waveform again when one of them changes, until the view goes', () => {
     const clear = vi.fn(), context = new Proxy({clearRect: clear} as Record<string, unknown>, {get: (target, name) => name in target ? target[name as string] : () => undefined});
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
-    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 1; });
-    const host = document.createElement('div');
+    vi.useFakeTimers({toFake: ['requestAnimationFrame', 'cancelAnimationFrame']});
+    const host = document.createElement('div'), schemes = colorSchemeListeners();
     document.body.append(host);
     const handle = mountAudioClip(host, {clip: clip()}, {pixelsPerSecond: 1000}), canvas = host.querySelector('canvas')!;
     clear.mockClear();
-    canvas.dispatchEvent(new Event('transitionrun'));
-    expect(clear).toHaveBeenCalledTimes(1);
+    for (const _ of ['color', 'text-decoration-color']) canvas.dispatchEvent(new Event('transitionrun'));
+    // Once for both, in the frame that shows them.
+    vi.advanceTimersToNextFrame();
+    expect([clear.mock.calls.length, schemes.size]).toEqual([1, 1]);
     handle.dispose();
     canvas.dispatchEvent(new Event('transitionrun'));
-    expect(clear).toHaveBeenCalledTimes(1);
+    vi.advanceTimersToNextFrame();
+    expect([clear.mock.calls.length, schemes.size]).toEqual([1, 0]);
   });
 
   it('gives the canvas both tokens as standard properties', () => {

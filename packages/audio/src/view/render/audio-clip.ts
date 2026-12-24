@@ -1649,7 +1649,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const view = document.defaultView;
   const observer = view?.ResizeObserver ? new view.ResizeObserver(() => scheduleDraw()) : undefined;
   observer?.observe(viewport);
-  const releaseColors = onColorChange(canvas, scheduleDraw);
+  const releaseColors = onColorChange(canvas, draw);
   syncChrome();
   draw();
 

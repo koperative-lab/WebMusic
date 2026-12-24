@@ -2,6 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {defineAudioLevelAnalyzerElement, type AudioLevelAnalyzerElement} from '../../src/analyze/element/audio-level';
 import {defineAllAudioAnalyzeElements} from '../../src/analyze/element';
+import {colorSchemeListeners} from '../../../../test/color-scheme';
 import {modulePlayerElement} from './module-player-fixture';
 import {recordCanvas, type CanvasRecord} from './canvas-recorder';
 
@@ -33,6 +34,7 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const frameOf = (element: HTMLElement) => element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-level-frame"]')!;
@@ -135,7 +137,25 @@ describe('audio-level', () => {
       document.body.append(element);
       canvas.reset();
       element.shadowRoot!.querySelector(`[part="${tag}-palette"]`)!.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+      vi.advanceTimersToNextFrame();
       expect([tag, canvas.calls.includes('clearRect')]).toEqual([tag, true]);
+    }
+  });
+
+  it('listens to the system\'s light and dark only while it is in the page, as every live tool does', () => {
+    const schemes = colorSchemeListeners();
+    for (const tag of ['audio-level', 'audio-meter', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient']) {
+      const element = document.createElement(tag);
+      for (const time of ['first', 'again']) {
+        document.body.append(element);
+        expect([tag, time, schemes.size]).toEqual([tag, time, 1]);
+        canvas.reset();
+        for (const listener of schemes) listener();
+        vi.advanceTimersToNextFrame();
+        expect([tag, time, canvas.calls.includes('clearRect')]).toEqual([tag, time, true]);
+        element.remove();
+        expect([tag, time, schemes.size]).toEqual([tag, time, 0]);
+      }
     }
   });
 

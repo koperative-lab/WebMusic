@@ -132,7 +132,7 @@ Score and Audio. It is API, not an object.
 | `mountCanvasStage(host, binding, options?)` | function | A canvas sized to its box at the device's pixel ratio; the binding's `draw(frame)` receives the context, the size in CSS pixels, the ratio and the time, once per change or every frame with `animate`, and its `status?()` shows the status part over it. |
 | `mountSurfaceSlider(element, binding, options?)` | function | Makes `element` a slider over a caller's drawing: the binding turns a pointer's place into a value (`valueAt`) and receives it (`commit`, or `preview` and one commit on release); keys step it, and it carries the slider's role and values for assistive technology. |
 | `mountScrollRegion(element, options?)` | function | Makes `element` a focusable box that scrolls — a named region when given a `label` — its bar hidden with `hideScrollbar`. |
-| `colorWatch(...properties)` · `onColorChange(element, changed)` | functions | For a canvas that reads its colours from an element's computed style and keeps them once drawn. Put the declaration `colorWatch('color')` gives into the element's rule, and `onColorChange` calls `changed` whenever one of those colours does, whatever changed it, until its release is called. |
+| `colorWatch(...properties)` · `onColorChange(element, changed)` | functions | For a canvas that reads its colours from an element's computed style and keeps them once drawn. Put the declaration `colorWatch('color')` gives into the element's rule, and `onColorChange` calls `changed` whenever one of those colours does, whatever changed it: once for all that change together, in the frame that shows them. It returns its release. Call that when the element leaves the page, which would keep it in memory: the system's light and dark are told to the page. |
 | `stageStyle` | constant | The stages' stylesheet, for a host that installs it itself. |
 
 Their parts are `stage-root` and `stage-surface`, and `canvas-stage-root`,
@@ -162,7 +162,7 @@ and take tokens alike.
 
 | Export | Kind | Contract |
 | --- | --- | --- |
-| `mountDisplayFrame(root, {tag, onChange?})` | function | Appends the frame (parts `frame` and `<tag>-frame`), its probe (`<tag>-palette`) and their stylesheet to a shadow root; mount the canvas stage in its `frame`. `onChange()` is called when a colour or a font of the palette has changed, by a token, a style sheet or the system's light and dark, or because a font has loaded: a canvas keeps what it was drawn with, so draw it again then. The handle's `setBox(box)` writes the box, `palette(time, theme)` reads the palette (again after half a second, or at once after `invalidatePalette()`), and `destroy()` removes it with any width it wrote on the host. |
+| `mountDisplayFrame(root, {tag})` | function | Appends the frame (parts `frame` and `<tag>-frame`), its probe (`<tag>-palette`) and their stylesheet to a shadow root; mount the canvas stage in its `frame`. The handle's `setBox(box)` writes the box, `palette(time, theme)` reads the palette (again after half a second, or at once after `invalidatePalette()`), and `destroy()` removes it with any width it wrote on the host. `watch(changed)` calls `changed` when a colour or a font of the palette has changed, by a token, a style sheet or the system's light and dark, or because a font has loaded: a canvas keeps what it was drawn with, so draw it again then. It returns its release; an Element watches while it is connected, or the page keeps it in memory. |
 | `displayFrameStyle({tag})` | function | The frame's stylesheet for a tag, every rule at zero specificity. |
 | `displayFrameStyleContract({tag, role?, states?, frameStates?})` | function | The style contract (DEC-101) of a Component drawn in the frame: its three parts, the frame's six tokens and one per colour role, and the style attributes `theme`, `size`, `width` and `height`. |
 | `defaultDisplayPalette(theme?)` | function | The neutral light palette, used where the DOM resolves no colour. |
@@ -203,17 +203,21 @@ import {DISPLAY_FRAME_LEAST, mountCanvasStage, mountDisplayFrame} from '@webmusi
 
 class LevelDial extends HTMLElement {
   static hostFit = {kind: 'attribute', least: DISPLAY_FRAME_LEAST} as const;
+  #display = mountDisplayFrame(this.attachShadow({mode: 'open'}), {tag: 'level-dial'});
+  #leave?: () => void;
   connectedCallback() {
-    const frame = mountDisplayFrame(this.attachShadow({mode: 'open'}), {tag: 'level-dial', onChange: () => stage.redraw()});
-    frame.setBox({aspect: 2, size: 'md'});
-    const stage = mountCanvasStage(frame.frame, {
+    const {frame, palette, setBox, watch} = this.#display;
+    setBox({aspect: 2, size: 'md'});
+    const stage = mountCanvasStage(frame, {
       draw: ({context, width, height, time}) => {
-        const {foreground} = frame.palette(time, 'mono');
-        context.fillStyle = `rgb(${foreground.join(',')})`;
+        context.fillStyle = `rgb(${palette(time, 'mono').foreground.join(',')})`;
         context.fillRect(0, height / 2, width, 1);
       },
     });
+    const release = watch(() => stage.redraw());
+    this.#leave = () => { release(); stage.destroy(); };
   }
+  disconnectedCallback() { this.#leave?.(); }
 }
 ```
 

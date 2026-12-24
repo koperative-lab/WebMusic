@@ -115,9 +115,11 @@ export abstract class AudioAnalyzeDisplayElement<S> extends WebMusicElement {
     const spec = this.displaySpec;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      this.#frame = mountDisplayFrame(this.#shadow, {tag: spec.tag, onChange: () => this.#stage?.redraw()});
+      this.#frame = mountDisplayFrame(this.#shadow, {tag: spec.tag});
     }
     this.own(() => this.#unmountDisplay());
+    // The frame outlives a connection and its watch does not: what it listens to belongs to the page.
+    if (this.#frame) this.own(this.#frame.watch(() => this.#stage?.redraw()));
     this.#mountStage();
   }
 

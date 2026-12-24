@@ -29,15 +29,29 @@ export const colorWatch = (...properties: readonly string[]): string => `transit
  * Run `changed` whenever a colour of `element` does that its rule names with
  * {@link colorWatch}, whatever changed it: a token, a style sheet, or the
  * system's light and dark. A canvas keeps the colours it was drawn with, so
- * one that reads them from an element is drawn again then. Returns the release.
+ * one that reads them from an element is drawn again then: once for all that
+ * change together, in the frame that shows them. Returns the release. Call it
+ * when the element leaves the page: the page tells of the system's scheme, and
+ * keeps whatever listens to it, with all that hangs on it.
  */
 export function onColorChange(element: Element, changed: () => void): () => void {
-  element.addEventListener('transitionrun', changed);
+  const view = element.ownerDocument.defaultView;
+  let asked = false, frame = 0;
+  // Each colour starts a transition of its own. A browser says so before it runs the frame's callbacks, so this one is still in that frame.
+  const heard = () => {
+    if (asked) return;
+    if (!view?.requestAnimationFrame) { changed(); return; }
+    asked = true;
+    frame = view.requestAnimationFrame(() => { asked = false; changed(); });
+  };
+  element.addEventListener('transitionrun', heard);
   // Firefox starts no transition where a script has asked for a style since the system changed.
-  const scheme = element.ownerDocument.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
-  scheme?.addEventListener?.('change', changed);
+  const scheme = view?.matchMedia?.('(prefers-color-scheme: dark)');
+  scheme?.addEventListener?.('change', heard);
   return () => {
-    element.removeEventListener('transitionrun', changed);
-    scheme?.removeEventListener?.('change', changed);
+    element.removeEventListener('transitionrun', heard);
+    scheme?.removeEventListener?.('change', heard);
+    if (asked) view?.cancelAnimationFrame?.(frame);
+    asked = false;
   };
 }

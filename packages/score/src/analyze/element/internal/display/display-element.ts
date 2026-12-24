@@ -71,6 +71,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
   #displayType?: string;
   #label = '';
   #slider?: SurfaceSliderHandle;
+  #unwatch?: () => void;
 
   #source = createScoreSource(this);
   #score?: Score;
@@ -173,6 +174,8 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     this.#slider = undefined;
     this.#stage?.destroy();
     this.#stage = undefined;
+    this.#unwatch?.();
+    this.#unwatch = undefined;
     this.#display = undefined;
     this.#displayType = undefined;
   }
@@ -313,8 +316,11 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     if (typeof document?.createElement !== 'function') return;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      this.#frame = mountDisplayFrame(this.#shadow, {tag: this.displayTag, onChange: () => this.#stage?.redraw()});
+      this.#frame = mountDisplayFrame(this.#shadow, {tag: this.displayTag});
     }
+    // The frame outlives a connection and its watch does not: what it listens to belongs to the page.
+    this.#unwatch?.();
+    this.#unwatch = this.#frame?.watch(() => this.#stage?.redraw());
     this.#mountDisplay();
   }
 

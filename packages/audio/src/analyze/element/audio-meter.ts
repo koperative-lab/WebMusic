@@ -178,6 +178,8 @@ export class AudioMeterElement extends WebMusicElement {
     this.display ??= this.createMeterDisplay(this.displayOptions);
     this.painter ??= this.createMeterPainter();
     this.mountCurrentUI();
+    // The frame outlives a connection and its watch does not: what it listens to belongs to the page.
+    if (this.frame) this.own(this.frame.watch(() => this.presenter?.redraw()));
     this.bindPlayer();
   }
 
@@ -723,7 +725,7 @@ export class AudioMeterElement extends WebMusicElement {
   private ensureFrame(): void {
     const root = this.root;
     if (!root?.ownerDocument || this.frame) return;
-    this.frame = mountDisplayFrame(root, {tag: 'audio-meter', onChange: () => this.presenter?.redraw()});
+    this.frame = mountDisplayFrame(root, {tag: 'audio-meter'});
   }
 
   /** Write the box the attributes ask for: the type's aspect, the preset cap or the explicit height, and the width. */

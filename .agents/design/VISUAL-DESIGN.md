@@ -316,8 +316,10 @@ strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
   value. A canvas also keeps what it was drawn with, so one that stands still
   is drawn again when a colour or a font changes under it — a theme, the
   system's light and dark, a font that has loaded: a display frame says so
-  (`onChange`), and any other canvas hears of its colours through the stage's
-  `colorWatch` and `onColorChange`.
+  to whoever watches it (`watch`), and any other canvas hears of its colours
+  through the stage's `colorWatch` and `onColorChange`. An Element listens
+  while it is connected and lets go when it leaves: the page keeps what
+  listens to the system's scheme, with the player and the audio behind it.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
   rules at zero specificity with `:where()` so application CSS wins. In the
   UI Kit a stylesheet is written with ordinary selectors and passed through
