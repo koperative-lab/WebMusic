@@ -3,7 +3,7 @@ import {AudioClip, BeatGrid} from '../../src/core';
 import {transcribe} from '../../src/analyze/api/transcribe';
 
 /** The samples the engine was given last. */
-const heard = vi.hoisted(() => ({samples: new Float32Array(0)}));
+const heard = vi.hoisted((): {samples: Float32Array} => ({samples: new Float32Array(0)}));
 
 vi.mock('@spotify/basic-pitch', () => ({
   BasicPitch: class {
