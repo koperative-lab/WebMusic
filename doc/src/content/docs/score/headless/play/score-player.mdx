@@ -308,6 +308,13 @@ the clock reports `holding` at the resume position until that time. A past
 `when` starts immediately. Browser timer cadence and backend capabilities
 still affect scheduling; this is not a wall-clock accuracy guarantee.
 
+In an [offline render](/kernel/api/module/#racks-provider-scopes-and-sinks) the
+player schedules in rendered time, also one you made yourself with the context of the
+scope. A synth that takes notes ahead plays them exactly. One that is told when a note
+is due starts and ends it at a step of the render, and a loop of the player's own
+comes back at the first step at or after its end: 25 ms late at most with the default
+`tickSeconds`, with nothing after it shifted. The loop of a Session is exact.
+
 Custom synths opt into audio-clock lookahead through
 `supportsScheduledCancellation: true`, unique non-null handles from
 `noteOn()`, and both `noteOffById()` and `cancelScheduledNote()`. Other

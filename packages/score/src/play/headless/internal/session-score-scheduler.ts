@@ -122,7 +122,7 @@ export class SessionScoreScheduler {
     this.active = snapshot.phase === 'ready' && !snapshot.paused;
     this.lastCursorAt = -Infinity;
     if (this.active) {
-      this.tickSource ??= (this.options.createTickSource ?? ((intervalMs) => createTickSource({intervalMs})))(this.options.schedulerIntervalMs);
+      this.tickSource ??= (this.options.createTickSource ?? ((intervalMs) => createTickSource({intervalMs, context: this.host.getContext()})))(this.options.schedulerIntervalMs);
       this.tickSource.start(() => this.tick());
       this.tick();
     } else this.emitCursor();

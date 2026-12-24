@@ -1,5 +1,6 @@
 import {ProcessorUnavailableError} from '@webmusic/kernel/processor';
 import type {HeadlessSynth} from '../audio-contracts';
+import {holdOfflineRender, isOfflineModuleContext} from '@webmusic/kernel/module';
 import {
   DEFAULT_MAX_SOUNDFONT_BYTES,
   cancelBinaryResponseBody,
@@ -7,11 +8,16 @@ import {
   readBoundedResponse,
 } from '../resource-loading';
 
+/** The time the worklet keeps a note for; without one it plays it at once. */
+interface NoteTime { time: number }
+
 interface SpessaLike {
-  noteOn(channel: number, midi: number, velocity: number): void;
-  noteOff(channel: number, midi: number): void;
+  noteOn(channel: number, midi: number, velocity: number, at?: NoteTime): void;
+  noteOff(channel: number, midi: number, at?: NoteTime): void;
   programChange(channel: number, program: number): void;
   connect(destination: AudioNode): AudioNode;
+  /** Answered by the worklet once it has taken in all that was sent to it before. */
+  getSnapshot?(): Promise<unknown>;
   destroy?(): void;
 }
 
@@ -34,6 +40,8 @@ export class SpessaSoundBackend implements HeadlessSynth {
   private readonly maxSoundFontBytes: number;
   private activeRouteId?: number;
   private nextRouteId = 1;
+  /** In an offline render: keep it from going on until the worklet has what was sent to it. */
+  private awaitWorklet?: () => void;
 
   constructor(
     private readonly source: string | ArrayBuffer,
@@ -74,11 +82,11 @@ export class SpessaSoundBackend implements HeadlessSynth {
   }
 
   noteOn(midi: number, velocity: number, time: number): void {
-    this.schedule(time, () => this.synth?.noteOn(this.channel, midi, velocity));
+    this.schedule(time, (...at) => this.synth?.noteOn(this.channel, midi, velocity, ...at));
   }
 
   noteOff(midi: number, time: number): void {
-    this.schedule(time, () => this.synth?.noteOff(this.channel, midi), true);
+    this.schedule(time, (...at) => this.synth?.noteOff(this.channel, midi, ...at), true);
   }
 
   dispose(): void {
@@ -149,6 +157,7 @@ export class SpessaSoundBackend implements HeadlessSynth {
         return;
       }
       this.synth = synth;
+      this.awaitWorklet = isOfflineModuleContext(context) ? renderHoldFor(context, synth) : undefined;
     } catch (error) {
       if (!this.isRouteActive(routeId)) {
         this.destroySynth(synth);
@@ -215,10 +224,16 @@ export class SpessaSoundBackend implements HeadlessSynth {
     }
   }
 
-  private schedule(time: number, callback: () => void, release = false): void {
+  private schedule(time: number, callback: (...at: [] | [NoteTime]) => void, release = false): void {
     const context = this.context;
     const routeId = this.activeRouteId;
     if (!context || routeId == null) return;
+    if (isOfflineModuleContext(context)) {
+      // A render runs ahead of the page's timers. The worklet has a clock of its own and keeps the note until its time.
+      callback({time});
+      this.awaitWorklet?.();
+      return;
+    }
     const delay = !(release && time <= context.currentTime) && context.state && context.state !== 'running'
       ? 50
       : Math.max(0, (time - context.currentTime) * 1000);
@@ -233,6 +248,21 @@ export class SpessaSoundBackend implements HeadlessSynth {
     }, delay);
     this.timers.add(timer);
   }
+}
+
+/** Holds the offline render of a context, whenever it is called, until the worklet of `synth` has what was sent to it. */
+function renderHoldFor(context: BaseAudioContext, synth: SpessaLike): () => void {
+  let sent = false, asking = false;
+  const ask = async (): Promise<void> => {
+    // One question for all that is sent in a turn, and one at a time: the synthesizer keeps a single answer of a kind.
+    try { do { await null; sent = false; await synth.getSnapshot?.(); } while (sent); } finally { asking = false; }
+  };
+  return () => {
+    sent = true;
+    if (asking) return;
+    asking = true;
+    holdOfflineRender(context, ask());
+  };
 }
 
 async function ensureSpessasynthWorklet(

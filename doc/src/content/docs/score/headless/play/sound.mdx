@@ -97,6 +97,16 @@ pending sends and attempts every sounding release. MIDI 1.0 device behavior
 for overlapping equal pitches is device-dependent; the adapter preserves the
 matching message count but cannot assign a hardware voice id.
 
+An [offline render](/kernel/api/module/#racks-provider-scopes-and-sinks) runs
+ahead of every timer of the page. `soundfont2()` gives each note to its worklet at
+once there, with its time, and the render waits until the worklet has it: the note
+starts and ends at the first block of 128 frames at or after its time. In
+[`renderScoreToBuffer()`](/score/api/play/#export--render-to-audio-offline) that is
+its time in the score. A player tells such a backend of a note when it is due, in a
+render at the first step at or after that: 25 ms late at most with the default
+`tickSeconds`, and the same in every render. `midiOut()` sends in real time and takes
+no part in a render.
+
 ## Shared instrument parameters
 
 `HeadlessSynth.params` optionally exposes a borrowed `ParamSurface`. Every `Sound`

@@ -62,6 +62,9 @@ time by itself. Audio attacks use the context clock plus `lookaheadSeconds`.
 Automatic releases also wait for that audio clock; suspension does not consume
 a note's gate. Explicit releases remain immediate. Each occurrence owns its
 release, so a note started inside release feedback keeps its own timer.
+In an [offline render](/kernel/api/module/#racks-provider-scopes-and-sinks) you
+play it from `onStep`; a note whose synth does not end it by itself is released at the
+first step at or after its end.
 
 The player owns its graph, voice routes, source indexes and recording state.
 An injected context or destination is borrowed; supplying both requires

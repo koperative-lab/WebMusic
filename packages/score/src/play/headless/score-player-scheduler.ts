@@ -1,4 +1,4 @@
-import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
+import {createConnectionLease, isOfflineModuleContext, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import {SessionScoreScheduler, scoreSchedulingCapabilities} from './internal/session-score-scheduler';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
@@ -27,6 +27,8 @@ interface CommittedRecord {
   end: number;
   /** The synth has already received an absolute, future AudioContext time. */
   clockScheduled?: boolean;
+  /** That synth ends the voice at `end` without being told again. */
+  endsItself?: boolean;
   /**
    * Absolute AudioContext time the attack belongs at. The per-record timer is
    * the fine-grained trigger; this lets the throttle-resistant tick sweep pick
@@ -555,10 +557,7 @@ export class ScorePlayerScheduler {
       if (record.end <= scorePosition) {
         this.cancelRecord(record, true, now);
       } else {
-        this.retimeVoice(
-          record.voiceId,
-          now + (record.end - scorePosition) / this.transport.rate,
-        );
+        this.retimeVoice(record, now + (record.end - scorePosition) / this.transport.rate);
         if (revision !== this.transportRevision) return;
         this.scheduleOff(record, now, scorePosition);
       }
@@ -622,7 +621,7 @@ export class ScorePlayerScheduler {
       if (record.end <= resumeNominal) {
         this.cancelRecord(record, true, now);
       } else {
-        this.retimeVoice(record.voiceId, now + (record.end - resumeNominal) / this.transport.rate);
+        this.retimeVoice(record, now + (record.end - resumeNominal) / this.transport.rate);
         if (revision !== this.transportRevision) return;
         this.scheduleOff(record, now, resumeNominal);
       }
@@ -636,6 +635,12 @@ export class ScorePlayerScheduler {
     const context = this.host.getContext();
     if (!this.playing || !context) return;
     const now = context.currentTime;
+
+    if (this.offline) {
+      this.endDueRecords(now);
+      // Whoever hears of the end of a note may have paused or stopped the player.
+      if (!this.playing) return;
+    }
 
     if (this.loopEndNominal != null && this.transport.positionAt(now) >= this.loopEndNominal) {
       this.wrapLoop(now);
@@ -705,15 +710,31 @@ export class ScorePlayerScheduler {
    *
    * The margin keeps the timer the primary trigger: only a record whose onset
    * passed a whole tick ago is late enough to prove its timer did not fire, so
-   * ordinary foreground scheduling keeps its existing timing exactly.
+   * ordinary foreground scheduling keeps its existing timing exactly. An
+   * offline render has no such timer: every tick starts what is due by then.
    */
   private startDueRecords(now: number): void {
     const revision = this.transportRevision;
-    const lateBy = now - this.options.schedulerIntervalMs / 1000;
+    const lateBy = this.offline ? now : now - this.options.schedulerIntervalMs / 1000;
     for (const record of [...this.records]) {
       if (record.started || record.audioStart == null) continue;
       if (record.audioStart <= lateBy) this.startRecord(record);
       if (revision !== this.transportRevision) return;
+    }
+  }
+
+  /**
+   * End what is over at a tick of an offline render, which arms no timer for
+   * it, before a pitch that is played again starts. A voice that was given its
+   * length has ended by itself, exactly, and is not told a second time.
+   */
+  private endDueRecords(now: number): void {
+    const revision = this.transportRevision;
+    for (const record of [...this.records]) {
+      if (!record.started || record.end > this.nominalNow()) continue;
+      if (record.endsItself) this.activeVoices.delete(record.voiceId!);
+      this.cancelRecord(record, true, now);
+      if (!this.playing || revision !== this.transportRevision) return;
     }
   }
 
@@ -805,12 +826,14 @@ export class ScorePlayerScheduler {
       record.start = actualStart;
       record.end = end;
       record.clockScheduled = true;
+      record.endsItself = synth.supportsScheduledDuration === true;
       const voiceId = this.nextVoiceId++;
       record.voiceId = voiceId;
       this.activeVoices.set(voiceId, {midi: record.entry.midi, handle, synth});
     }
 
     record.audioStart = audioStart;
+    if (this.offline) return;
     const timer = setTimeout(() => {
       if (record.on === timer) record.on = undefined;
       this.startRecord(record);
@@ -931,6 +954,7 @@ export class ScorePlayerScheduler {
       this.cancelRecord(record, true, now);
       return;
     }
+    if (this.offline) return;
     const timer = setTimeout(() => {
       if (record.off === timer) record.off = undefined;
       this.releaseWhenDue(record, now + remainingSeconds);
@@ -1055,9 +1079,16 @@ export class ScorePlayerScheduler {
     return this.loopStartNominal + ((nominal - this.loopStartNominal) % span);
   }
 
+  /**
+   * Whether the notes are rendered offline. Such a render runs ahead of every
+   * timer of the page, so none is armed for it: its ticks, which come in
+   * rendered time, start and end what is due.
+   */
+  private get offline(): boolean { return isOfflineModuleContext(this.host.getContext()); }
+
   private ensureTickSource(): TickSource {
     this.tickSource ??= (
-      this.options.createTickSource ?? ((intervalMs) => createTickSource({intervalMs}))
+      this.options.createTickSource ?? ((intervalMs) => createTickSource({intervalMs, context: this.host.getContext()}))
     )(this.options.schedulerIntervalMs);
     return this.tickSource;
   }
@@ -1075,7 +1106,7 @@ export class ScorePlayerScheduler {
    */
   private armBoundaryTimer(now: number): void {
     this.clearSchedulerTimer();
-    if (this.loopEndNominal == null) return;
+    if (this.loopEndNominal == null || this.offline) return;
     // A paused clock maps no reference time to a position (timeAt throws),
     // and a pause can arrive re-entrantly from any host notification in this
     // tick. Nothing to arm against a frozen transport anyway.
@@ -1221,14 +1252,10 @@ export class ScorePlayerScheduler {
     return false;
   }
 
-  private retimeVoice(voiceId: number | undefined, time: number): void {
-    if (voiceId == null) return;
-    const voice = this.activeVoices.get(voiceId);
-    if (!voice || voice.handle == null) return;
-    if (voice.synth.retimeScheduledNote) {
-      this.tryBackendCall('retimeScheduledNote', () => {
-        voice.synth.retimeScheduledNote!(voice.handle, time);
-      });
-    }
+  private retimeVoice(record: CommittedRecord, time: number): void {
+    const voice = record.voiceId == null ? undefined : this.activeVoices.get(record.voiceId);
+    const retimed = voice?.handle != null && voice.synth.retimeScheduledNote !== undefined &&
+      this.tryBackendCall('retimeScheduledNote', () => voice.synth.retimeScheduledNote!(voice.handle, time));
+    if (!retimed) record.endsItself = false;
   }
 }

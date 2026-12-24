@@ -261,7 +261,8 @@ exactly as they do live, and `isOfflineModuleContext(context)` lets engines that
 require a live context accept it. The environment's `createTickSource` is a
 driver the render advances in rendered time: it suspends the context every
 `tickSeconds` (default 0.025, rounded to the 128-frame render quantum), ticks
-every running lookahead scheduler, then resumes. A Score module's scheduler, an
+every running lookahead scheduler, then resumes. The scheduler of a Score player
+(in a module, or a player you made with the context of the scope), an
 Audio `AudioPlayer`'s document-sequence scheduler (an editor document
 played with a `moduleContext`), a clip in a Session loop that is longer than
 it, Session automation and a `SessionLFO` therefore keep scheduling past their
@@ -277,7 +278,8 @@ Timed messages follow the rendered time too.
 
 What runs in an audio worklet gets its notes and commands as messages, and a
 message takes real time. The render waits for those of the
-[stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching)
+[stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching),
+of a [SoundFont](/score/headless/play/sound/#time-and-environment)
 and of [authored processors](/kernel/api/processor/#processor-modules): it
 starts, and goes on after a step, once the worklet has answered that they are
 there, so what they bring falls on its frame however fast the machine renders.
@@ -308,7 +310,9 @@ clip in a longer Session loop, and in a browser that cannot stop the render also
 the whole of an editor document. Both therefore render whole in Firefox too. A
 `tickSeconds` of your own must stay below the shortest lookahead in the graph,
 or what falls between two steps is missing: a Score player looks 0.1 s ahead, an
-editor document 0.2 s, automation and a `SessionLFO` 0.25 s. An
+editor document 0.2 s, automation and a `SessionLFO` 0.25 s. A synth that has to
+be told when a note is due, such as a SoundFont in a Score player, starts and ends
+it at the first step at or after its time: a smaller `tickSeconds` brings it closer. An
 [`AudioPlaylist`](/audio/headless/play/audio-playlist/#time-ownership-and-contract-source)
 starts each further entry at the first step after the end of the one before.
 

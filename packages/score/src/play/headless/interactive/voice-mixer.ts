@@ -1,3 +1,5 @@
+import {isOfflineModuleContext} from '@webmusic/kernel/module';
+import {createTickSource} from '@webmusic/kernel/tick';
 import {insertEffect, resolveEffect, type Effect, type EffectNode} from '../effects';
 import {assertLiveAudioContext, resolveAudioGraphContext} from '../audio-utils';
 import {reportPlaybackOperationFailure} from '../playback-events';
@@ -7,8 +9,6 @@ import type {
   InteractivePlayerEvents,
   InteractivePlayerOptions,
 } from './contracts';
-
-type Timer = ReturnType<typeof setTimeout>;
 
 interface InteractiveVoice {
   id: string;
@@ -37,7 +37,8 @@ interface ActiveInteractiveNote {
   releasing?: boolean;
   voice: InteractiveVoice;
   onsetTime: number;
-  offTimer?: Timer;
+  /** Take back the release that is armed for its end. */
+  disarm?: () => void;
 }
 
 export interface InteractiveVoiceMixerCallbacks {
@@ -61,7 +62,6 @@ export class InteractiveVoiceMixer {
   private effectDispose?: () => void;
   private readonly voices = new Map<string, InteractiveVoice>();
   private voiceOrder: string[] = [];
-  private readonly offTimers = new Set<Timer>();
   private readonly activeNotes = new Map<number, ActiveInteractiveNote>();
   private nextActiveNoteId = 1;
   private voiceGeneration = 0;
@@ -355,13 +355,24 @@ export class InteractiveVoiceMixer {
   private armRelease(note: ActiveInteractiveNote, offTime: number): void {
     if (!this.activeNotes.has(note.id)) return;
     const context = this.currentAudio()?.context;
+    if (isOfflineModuleContext(context)) {
+      // An offline render runs ahead of the page's timers, so a note is over at one of its steps. A synth that was
+      // given its length has ended it exactly: a browser that cannot stop a render is not asked to do so for that.
+      const ended = note.voice.synth.supportsScheduledDuration === true;
+      if (ended && typeof context!.suspend !== 'function') return;
+      const steps = createTickSource({context});
+      note.disarm = () => steps.dispose();
+      steps.start(() => {
+        const now = context!.currentTime;
+        if (now >= offTime) this.releaseNote(note, now, offTime, true, ended);
+      });
+      return;
+    }
     const delay = context && context.state !== 'running'
       ? 50
       : Math.max(0, (offTime - (context?.currentTime ?? offTime)) * 1000);
     const timer = setTimeout(() => {
-      this.offTimers.delete(timer);
-      if (note.offTimer !== timer) return;
-      note.offTimer = undefined;
+      note.disarm = undefined;
       const current = this.currentAudio()?.context;
       if (current && current.state !== 'closed' && current.currentTime < offTime) {
         this.armRelease(note, offTime);
@@ -369,8 +380,7 @@ export class InteractiveVoiceMixer {
       }
       this.releaseNote(note, current?.currentTime ?? offTime, offTime);
     }, delay);
-    note.offTimer = timer;
-    this.offTimers.add(timer);
+    note.disarm = () => clearTimeout(timer);
   }
 
   dispose(): Promise<void> | undefined {
@@ -559,24 +569,23 @@ export class InteractiveVoiceMixer {
     synthTime: number,
     eventTime = synthTime,
     emitEvent = true,
+    ended = false,
   ): boolean {
     if (!this.activeNotes.has(note.id)) return true;
     if (note.releasing) return false;
     note.releasing = true;
     try {
-      if (note.offTimer) {
-        clearTimeout(note.offTimer);
-        this.offTimers.delete(note.offTimer);
-        note.offTimer = undefined;
-      }
+      note.disarm?.();
+      note.disarm = undefined;
 
       const voice = note.voice;
       const sameMidiStillActive = [...this.activeNotes.values()].some(
         (active) => active.id !== note.id && active.voice === voice && active.midi === note.midi,
       );
-      let released = false;
+      let released = ended;
       let releaseAttempted = false;
       if (
+        !released &&
         synthTime <= note.onsetTime &&
         note.handle != null &&
         voice.synth.supportsScheduledCancellation === true &&

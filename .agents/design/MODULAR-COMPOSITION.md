@@ -565,8 +565,10 @@ backed by that Rack; without one it is a module Rack.
   rendering and ticks lookahead schedulers in rendered time — Score schedulers,
   Audio document sequences and looped clips, Session automation and Session
   LFOs alike: each names its context to `createTickSource` or takes the
-  environment's. A browser that cannot stop a render (Firefox has no
-  `OfflineAudioContext.suspend`) refuses one that needs it. Bridge
+  environment's. No player arms a timer of the page there: a Score player starts
+  and ends at a tick what its synth has to be told of, and a SoundFont's worklet
+  gets each note at once with its time. A browser that cannot stop a render
+  (Firefox has no `OfflineAudioContext.suspend`) refuses one that needs it. Bridge
   `registerAudioParticipant` activates Session scheduling only for engines
   that report `sharedSessionClock`. Audio needs no ticks where none come: a
   looped clip is always scheduled whole before the render, and a document
@@ -576,7 +578,7 @@ backed by that Rack; without one it is a module Rack.
   runs on the same ticks, so its end falls in rendered time. What runs in an
   audio worklet gets its notes and commands as messages, which take real time:
   the render waits for them (`holdOfflineRender`) before it starts and at each
-  tick, for authored processors and the stretch engine alike.
+  tick, for authored processors, the stretch engine and SoundFonts alike.
 
 ## Acceptance
 

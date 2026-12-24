@@ -397,6 +397,10 @@ preview is disabled by default.
 
 > Self-routing synths (Tone / Spessa) route to their own destination and aren't captured — use a `Sound` or a `HeadlessSynth` with `connect()` (oscillator / soundfont / sfz).
 
+A SoundFont of [`Sound.soundfont2()`](/score/headless/play/sound/#time-and-environment)
+plays in an audio worklet. It gets every note with its time and starts it at the
+first block of 128 frames from then on; the render waits until the notes are there.
+
 ## File input → Score
 
 Players take a `Score`, not a file. Conversion lives in one place, so the same parsed `Score` feeds a player, a [visualizer](/score/api/view/), and an [analyzer](/score/api/analyze/). Each format has a parser and serializer (`parseMIDI` / `serializeMIDI`, `parseMusicXML` / `serializeMusicXML`, `parseMXL` / `serializeMXL`, `parseABC` / `serializeABC`).
