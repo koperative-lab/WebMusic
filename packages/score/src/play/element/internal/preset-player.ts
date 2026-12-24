@@ -332,7 +332,9 @@ export function mountPresetPlayer(
 
   const play = async () => {
     if (unavailableError !== undefined) throw unavailableError;
-    if (destroyed || starting || running()) return;
+    if (destroyed || starting) return;
+    // Its end event can ask for it again before the Session has found that everything is over.
+    if (running() && (player.isPlaying() || !await follower?.over() || destroyed || playing())) return;
     clearReset();
     displayProgress = undefined;
     const generation = ++playGeneration;

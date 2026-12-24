@@ -1,4 +1,4 @@
-import type {ModuleSession, SessionTransportEvent} from '@webmusic/kernel/session';
+import type {ModuleSession, SessionTransportEvent, SessionTransportSnapshot} from '@webmusic/kernel/session';
 import type {ScorePlayerModule} from '../../headless/score-module';
 import {mountPlayerStrip, type PlayerStripBinding} from './player-strip';
 import type {PresetPlayerHandle, TimeControl, VolumeControl} from './preset-player';
@@ -31,7 +31,20 @@ function cancelFrame(handle: number): void {
 export interface SessionFollower {
   /** It runs, or a start is still being prepared, whoever asked for it: a pause gives either up. */
   readonly playing: boolean;
+  /**
+   * Whether a Session that runs is in its last moment, told once that is over.
+   * False at once where more is left to play, and as soon as somebody pauses it
+   * or takes it elsewhere.
+   */
+  over(): Promise<boolean>;
   release(): void;
+}
+
+/** The last moment of a Session, in seconds: its members tell their ends one after the other, and a stream may be shorter than it told. */
+const LAST_MOMENT_SECONDS = 0.25;
+
+function inLastMoment({paused, disposed, loop, position, durationSeconds}: SessionTransportSnapshot): boolean {
+  return !paused && !disposed && !loop && durationSeconds !== null && position >= durationSeconds - LAST_MOMENT_SECONDS;
 }
 
 /**
@@ -43,6 +56,12 @@ export function followSession(session: ModuleSession, notify: (event?: SessionTr
   let frame: number | undefined;
   let closed = false;
   let starting = session.snapshot.pending;
+  let waiting: Array<(ended: boolean) => void> = [];
+  const settle = (ended: boolean) => {
+    const settled = waiting;
+    waiting = [];
+    for (const tell of settled) tell(ended);
+  };
   const schedule = () => {
     if (!frames || closed || frame !== undefined) return;
     const state = session.snapshot;
@@ -60,15 +79,18 @@ export function followSession(session: ModuleSession, notify: (event?: SessionTr
     // A start may go on under a later seek or rate; only a pause or a stop gives it up.
     if (event.type === 'invalidate' && event.command.type === 'play') starting = true;
     else if (!paused || !pending || isPause(event)) starting = false;
+    if (!inLastMoment(event.snapshot)) settle(event.snapshot.ended);
     notify(event);
     schedule();
   });
   schedule();
   return {
     get playing() { return starting || !session.snapshot.paused; },
+    over: () => closed || !inLastMoment(session.snapshot) ? Promise.resolve(false) : new Promise(resolve => { waiting.push(resolve); }),
     release() {
       closed = true;
       unsubscribe();
+      settle(false);
       if (frame !== undefined) cancelFrame(frame);
       frame = undefined;
     },
@@ -87,7 +109,8 @@ export function mountModuleTransport(
   module: ScorePlayerModule | undefined,
   options: {visible: boolean; time: TimeControl; volume: VolumeControl; getVolume(): number; onVolumeChange(value: number): void; onError(error: unknown): void},
 ): PresetPlayerHandle {
-  const play = async () => { await session.play(); };
+  // A Session that runs goes on as it is; asked in its last moment, as from an end event, it begins anew after that.
+  const play = async () => { if (session.snapshot.paused || await follower?.over() && !follower?.playing) await session.play(); };
   const seek = async (seconds: number) => { await session.seek(seconds); };
   const seekFraction = async (value: number) => {
     const duration = session.snapshot.durationSeconds;

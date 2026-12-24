@@ -48,13 +48,15 @@ const strip = (player: HTMLElement) => {
     get clock() { return root.querySelector('[part~="score-player-elapsed"]')!.textContent; },
   };
 };
-/** Another member of the Session, such as a nested recording of six seconds. */
+/** Another member of the Session, such as a nested recording of six seconds; returns the places it was started at. */
 const join = (session: ModuleSession, options: Partial<SessionParticipantOptions> = {}) => {
-  let running = false;
+  const starts: number[] = [];
+  let running = false, at = 0;
   session.register({
-    play: async () => { running = true; }, pause: () => { running = false; }, stop: () => { running = false; }, seek: () => {},
-    get running() { return running; }, position: 0,
+    play: async () => { running = true; starts.push(at); }, pause: () => { running = false; }, stop: () => { running = false; }, seek: (position) => { at = position; },
+    get running() { return running; }, get position() { return session.position; },
   }, {axis: 'recording-seconds', durationSeconds: () => 6, endPolicy: 'position', ...options});
+  return starts;
 };
 async function player(setup?: (element: ScorePlayerElement) => void) {
   const element = document.createElement('score-player') as ScorePlayerElement;
@@ -183,6 +185,23 @@ describe('the strip of a <score-player> without a score of its own', () => {
     await runTo(1);
     expect([shown.button, session.snapshot.paused]).toEqual(['Play', true]);
   });
+
+  it('goes on as it is when it is asked to play while it runs, and begins anew when it is asked in its last moment', async () => {
+    const element = await player((element) => { element.setAttribute('session', 'conduct'); });
+    const session = element.sessionTransport!, starts = join(session);
+    await element.play();
+    for (const seconds of [2, 4]) {
+      await runTo(seconds);
+      await element.play();
+      expect([session.position, starts]).toEqual([expect.closeTo(seconds - 0.06, 6), [0]]);
+    }
+    await runTo(5.9);
+    const again = element.play();
+    await runTo(7);
+    await again;
+    expect([starts, session.snapshot.paused]).toEqual([[0, 0], false]);
+    expect(session.position).toBeLessThan(1);
+  });
 });
 
 describe('a <score-player> whose bar is taken to the end of its piece', () => {
@@ -213,5 +232,39 @@ describe('a <score-player> whose bar is taken to the end of its piece', () => {
     await shown.press(); await runTo(1.7);
     expect([shown.button, ends.mock.calls.length]).toEqual(['Pause', 1]);
     expect(session.position).toBeCloseTo(0.4, 1);
+  });
+});
+
+describe('a <score-player> that its end event asks to play again', () => {
+  /** A score of two seconds that repeats from its end event, three times in all, beside a member of `seconds`. */
+  const repeating = async (seconds: number, ask: (element: ScorePlayerElement) => void = (element) => { void element.play(); }) => {
+    const element = await player((element) => { element.score = score(); });
+    const starts = join(element.sessionTransport!, {durationSeconds: () => seconds}), ends: number[] = [], noteOn = vi.mocked((element.sound as HeadlessSynth).noteOn!);
+    element.addEventListener('webscore:end', () => { ends.push(noteOn.mock.calls.length); if (ends.length < 3) ask(element); });
+    await strip(element).press();
+    return {element, session: element.sessionTransport!, starts, ends};
+  };
+
+  it.each([1, 2, 2.004, 2.03, 2.2])('begins anew with a member of %s s once both are over', async (seconds) => {
+    const {element, session, starts, ends} = await repeating(seconds);
+    await runTo(8);
+    expect([ends, starts, strip(element).button, session.snapshot.ended]).toEqual([[1, 2, 3], [0, 0, 0], 'Play', true]);
+  });
+
+  it('leaves the Session alone where that plays on', async () => {
+    const {session, starts, ends} = await repeating(6);
+    await runTo(4);
+    expect(session.position).toBeCloseTo(3.9, 1);
+    expect([ends, starts]).toEqual([[1], [0]]);
+  });
+
+  it.each([
+    ['paused', (session: ModuleSession) => { void session.pause(); }, [true, 2]],
+    ['taken back', (session: ModuleSession) => { void session.seek(0.5); }, [false, 0.7]],
+  ] as const)('does not when the Session is %s in its last moment', async (_what, command, [paused, position]) => {
+    const {session, ends} = await repeating(2.2, (element) => { void element.play(); command(element.sessionTransport!); });
+    await runTo(2.4);
+    expect([ends, session.snapshot.paused]).toEqual([[1], paused]);
+    expect(session.position).toBeCloseTo(position, 1);
   });
 });

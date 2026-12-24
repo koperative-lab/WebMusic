@@ -150,6 +150,13 @@ being prepared counts as playing, whoever asked for it: a second press gives it
 up. The position and the length on the strip are the piece's own, which stands
 at its end while the others play on.
 
+A start asked for by the strip or the Element while the Session runs does nothing:
+the Session would begin again where it is, with a gap for everybody, and the piece
+would tell its end once more. Asked for in the last moment, as a host does that
+repeats a piece from its end event, it waits for the end of the Session and begins
+anew then. Members tell their ends one after the other, and the Session finds its
+own a tick after the last one.
+
 A start at the end of the piece begins again at 0, on the player's own transport
 and in a Session with nothing left to play. A seek there while it plays only goes
 on, so it finishes the piece. A Rack is one timeline: a member whose part is over
