@@ -21,9 +21,19 @@ import {createScaleDisplay, keyDistance, scaleReference, spelledDegree} from '..
 import type {DisplayState} from '../../src/analyze/render/types';
 import {figureAndReading, label, musical, shade} from '../../src/analyze/render/draw';
 import {colorSchemeListeners} from '../../../../test/color-scheme';
+import {parseBeatGroups} from '../../src/analyze/element/internal/display/settings';
 
 defineAllScoreAnalyzeElements();
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe('beat groups written as text', () => {
+  it('reads one grouping per numerator, however they are spaced, in as long as the text is', () => {
+    expect([null, '', ' 2 + 3 ', '2+3 2+2+3', '2\t+\n3,  2 +2+ 3;'].map(parseBeatGroups)).toEqual([undefined, undefined, [[2, 3]], [[2, 3], [2, 2, 3]], [[2, 3], [2, 2, 3]]]);
+    const started = performance.now();
+    expect(parseBeatGroups(`2${' '.repeat(50_000)}3`)).toEqual([[2], [3]]);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
 
 /** C, F, G7, C: one chord a quarter, then a melody over the last bar. */
 function cadence(): Score {

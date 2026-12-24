@@ -5,7 +5,7 @@ import type {BeatGroups, Key} from '../../../core';
 /** `2+3` or `2+3 2+2+3`: one grouping per irregular meter numerator. */
 export function parseBeatGroups(raw: string | null): BeatGroups | undefined {
   if (raw === null) return undefined;
-  const lists = raw.trim().replace(/\s*\+\s*/g, '+').split(/[\s,;]+/).filter(Boolean)
+  const lists = raw.trim().replace(/\s+/g, ' ').replace(/ ?\+ ?/g, '+').split(/[ ,;]+/).filter(Boolean)
     .map((list) => list.split('+').map((value) => Number(value.trim())));
   return lists.length === 0 ? undefined : lists;
 }

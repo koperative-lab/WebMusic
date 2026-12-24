@@ -11,7 +11,8 @@ export function parseLoopAttr(raw: string | null): boolean | {start: number; end
   const trimmed = raw.trim();
   if (trimmed === '' || trimmed === 'true' || trimmed === 'loop') return true;
   if (trimmed === 'false') return false;
-  const match = trimmed.match(/^(-?\d*\.?\d+)\s*[-:,]\s*(-?\d*\.?\d+)$/);
+  // A number is written so that its digits can be read in one way only: in several, a long row of them takes minutes.
+  const match = trimmed.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))\s*[-:,]\s*(-?(?:\d+(?:\.\d+)?|\.\d+))$/);
   if (match) {
     const start = Number(match[1]);
     const end = Number(match[2]);

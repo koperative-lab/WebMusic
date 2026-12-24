@@ -16,6 +16,15 @@ describe('ABC parser resource limits', () => {
     expect(() => parseABC(`${HEADER}z16`, { maxDurationQuarters: 32, maxMeasures: 3 })).toThrow(/maxMeasures/);
   });
 
+  it('reads past accidentals without a letter, also a long row of them, as quickly as the source is long', () => {
+    const midis = (body: string) => scoreNotes(parseABC(`${HEADER}${body}`)).map((note) => noteMidi(note));
+    // They leave no mark: the next letter has its own, and a barline between them still ends those before it.
+    expect(midis('^C ^^ C _ | = C ^D')).toEqual([61, 61, 60, 63]);
+    const started = performance.now();
+    expect(midis(`C ${'^'.repeat(100_000)} D`)).toEqual([60, 62]);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
   it('allows a trusted caller to raise a limit explicitly', () => {
     const score = parseABC(`${HEADER}C64`, {
       maxDurationQuarters: 64,

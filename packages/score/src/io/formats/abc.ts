@@ -152,13 +152,16 @@ export function parseABCDetailed(abc: string, options: ABCParseOptions = {}): Sc
   // `/` halves the unit, `//` quarters it, and a leading multiplier still
   // applies (`C3/` = 3/2 units, `C3//` = 3/4 units). Keep the slash run and
   // optional explicit divisor separate so all of those forms are interpreted
-  // before the cursor advances.
-  const tokenRe = /([_=^]*)([A-Ga-gz])([',]*)(\d+)?(\/+)?(\d+)?/g;
+  // before the cursor advances. A row of accidentals without a letter is
+  // taken whole as well, and dropped: looked at from each of its signs, a long
+  // one takes minutes.
+  const tokenRe = /([_=^]*)([A-Ga-gz])([',]*)(\d+)?(\/+)?(\d+)?|[_=^]+/g;
   let tokenCount = 0;
   let previousTokenEnd = 0;
   const barAccidentals = new Map<string, string>();
   for (const match of body.matchAll(tokenRe)) {
     const [, accidentals, letter, octaveMarks, mult, slashes, divisor] = match;
+    if (letter === undefined) continue;
     if (body.slice(previousTokenEnd, match.index).includes('|')) barAccidentals.clear();
     previousTokenEnd = match.index! + match[0].length;
     tokenCount += 1;

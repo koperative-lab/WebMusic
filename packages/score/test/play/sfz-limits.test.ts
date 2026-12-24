@@ -258,6 +258,14 @@ describe('SFZ parse resource limits', () => {
     expect(() => parseSfz('<region> <region>', {maxRegions: 1})).toThrow(/maxRegions/);
   });
 
+  it('reads past words without a value, also a long one, as quickly as the source is long', () => {
+    const source = '<region> curves sample=My Grand Piano.wav key= 61 $x=1 curves lokey=48 hikey=a=b <group> hikey=c4 curves <region> curves';
+    expect(parseSfz(source)).toEqual([{sample: 'My', lokey: 48}, {hikey: 60}]);
+    const started = performance.now();
+    expect(parseSfz(`<region> sample=a.wav ${'a'.repeat(100_000)}`)).toEqual([{sample: 'a.wav'}]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('applies the same cap when resolving caller-supplied regions', () => {
     expect(() => resolveSfzZones([
       {sample: 'a.wav'},

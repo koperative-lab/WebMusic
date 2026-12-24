@@ -49,5 +49,15 @@ describe('parseLoopAttr', () => {
   it('rejects malformed windows', () => {
     expect(parseLoopAttr('abc')).toBe(false);
     expect(parseLoopAttr('1-')).toBe(false);
+    for (const raw of ['1.-2', '1-2.', '.-2', '1..5-2', '--1-2', '1 2']) expect(parseLoopAttr(raw)).toBe(false);
+  });
+
+  it('reads a number written any way, and a long row of digits as quickly as it is long', () => {
+    expect(parseLoopAttr('.5-1.25')).toEqual({start: 0.5, end: 1.25});
+    expect(parseLoopAttr('-1.5--.5')).toEqual({start: -1.5, end: -0.5});
+    expect(parseLoopAttr('007 : 08.10')).toEqual({start: 7, end: 8.1});
+    const started = performance.now();
+    for (const raw of ['1'.repeat(20_000) + 'x', '1-' + '1'.repeat(20_000) + 'x', `1${' '.repeat(20_000)}x`]) expect(parseLoopAttr(raw)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(400);
   });
 });

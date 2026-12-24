@@ -17,6 +17,22 @@ describe('message values', () => {
     for (const text of ['3', '3.', '1 2.5 foo', 'set 3 4.5', 'bang', '"two words"', '-0.25 "3"']) expect(formatMessage(parseMessage(text))).toBe(text);
   });
 
+  it('tells a number from a word by its whole form', () => {
+    for (const [text, value] of [['+4', 4], ['-12', -12]] as const) expect(parseMessage(text)).toEqual({selector: 'int', atoms: [intAtom(value)]});
+    for (const [text, value] of [['.5', 0.5], ['-.5', -0.5], ['1e3', 1000], ['1.e3', 1000], ['1.5E-3', 0.0015], ['-2.25e+2', -225]] as const) {
+      expect(parseMessage(text)).toEqual({selector: 'float', atoms: [floatAtom(value)]});
+    }
+    for (const text of ['1e', 'e3', '1.2.3', '1x', '1.x', '1e3x', '-', '.', '.5e3']) expect(parseMessage(text)).toEqual({selector: text, atoms: []});
+  });
+
+  it('reads a word in a time that grows with its length, whatever it is made of', () => {
+    const digits = '1'.repeat(60_000);
+    const started = performance.now();
+    for (const word of [`${digits}x`, `${digits}.${digits}x`, `${digits}e${digits}x`, `-.${digits}x`, `"${digits}`, `"${'\\'.repeat(60_000)}`]) expect(atomsOf(parseMessage(word)).length).toBeGreaterThan(0);
+    // Two runs of digits side by side in one expression would try every place to part them: seconds for one such word.
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('turns messages into atoms and atoms into messages as Max does', () => {
     expect(atomsOf(bang())).toEqual([]);
     expect(atomsOf(parseMessage('set 3'))).toEqual([symbolAtom('set'), intAtom(3)]);

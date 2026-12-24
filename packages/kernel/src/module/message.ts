@@ -114,7 +114,8 @@ export const isNumberAtom = (atom: Atom | undefined): atom is Extract<Atom, {typ
 /** Parse one word of message-box text into an atom. */
 export function parseAtom(word: string): Atom {
   if (/^[-+]?\d+$/.test(word)) return intAtom(Number(word));
-  if (/^[-+]?(\d+\.\d*|\.\d+|\d+\.?\d*[eE][-+]?\d+)$/.test(word)) return floatAtom(Number(word));
+  // Each run of digits ends at a point, an exponent or the end: two that could share one would try every place to part them.
+  if (/^[-+]?(\d+\.\d*|\.\d+|\d+(?:\.\d*)?[eE][-+]?\d+)$/.test(word)) return floatAtom(Number(word));
   return symbolAtom(word);
 }
 

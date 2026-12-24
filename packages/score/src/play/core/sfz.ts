@@ -72,7 +72,8 @@ export function parseSfz(text: string, options: SfzParseOptions = {}): SfzRegion
   }
   // Strip comments, then split into a stream of `<header>` / `opcode=value` tokens.
   const cleaned = text.replace(/\/\/[^\n]*/g, ' ').replace(/\r/g, ' ');
-  const tokens = cleaned.match(/<\w+>|[\w$]+=\S+/g) ?? [];
+  // A word without a value is taken whole as well: looked for from each of its letters, a long one takes minutes.
+  const tokens = cleaned.match(/<\w+>|[\w$]+(?:=\S+)?/g) ?? [];
 
   const regions: SfzRegion[] = [];
   let global: SfzRegion = {};
@@ -156,6 +157,7 @@ export function parseSfz(text: string, options: SfzParseOptions = {}): SfzRegion
     }
 
     const eq = token.indexOf('=');
+    if (eq < 0) continue;
     const key = token.slice(0, eq);
     const value = token.slice(eq + 1);
     const target = scope === 'global' ? global : scope === 'group' ? group : current;
