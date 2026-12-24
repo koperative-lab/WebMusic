@@ -17,6 +17,7 @@ import {
   visibleTimeRange,
 } from '../core/windowing';
 import type {AudioViewport, TimelineRenderOptions, ViewportAudioVisualizer} from '../core/types';
+import {hiddenScrollbarStyle, hideScrollbar} from './scroller';
 
 /** What a surface needs beyond the shared timeline options. */
 export interface TimeRasterOptions extends TimelineRenderOptions {
@@ -548,24 +549,6 @@ export function mountTimeRaster(
       wrapper.remove();
     },
   };
-}
-
-/** Marks the native scroller whose scrollbar the scoped rule below hides. */
-const HIDDEN_SCROLLBAR_ATTRIBUTE = 'data-wm-hidden-scrollbar';
-
-/** Hide the scroller's scrollbar while keeping wheel, trackpad and keyboard scrolling. */
-function hideScrollbar(scroller: HTMLElement): void {
-  scroller.setAttribute(HIDDEN_SCROLLBAR_ATTRIBUTE, '');
-  scroller.style.setProperty('scrollbar-width', 'none');
-}
-
-/** The WebKit half of {@link hideScrollbar}, mounted inside the renderer's own box. */
-function hiddenScrollbarStyle(document: Document): HTMLStyleElement {
-  const style = document.createElement('style');
-  style.textContent =
-    `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}]) { scrollbar-width: none; }\n` +
-    `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}])::-webkit-scrollbar { display: none; }`;
-  return style;
 }
 
 function sameViewport(left: AudioViewport, right: AudioViewport): boolean {

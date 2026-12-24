@@ -84,7 +84,7 @@ import {
   numAttr,
   upgradeProperties,
 } from './internal/base';
-import {applyAudioPresenterSurface, prepareAudioViewHost} from './internal/surface';
+import {applyAudioPresenterSurface, outlineAudioViewHost, prepareAudioViewHost} from './internal/surface';
 import {
   mountStage,
   mountSurfaceSlider,
@@ -365,6 +365,7 @@ export class AudioViewElement extends WebMusicElement {
     // Register rollback before the property upgrade below can build a stage.
     this.own(() => this.teardown());
     prepareAudioViewHost(this);
+    outlineAudioViewHost(this);
     upgradeProperties(this, PROPS);
     this.syncBusyState();
     this.applyWidth();

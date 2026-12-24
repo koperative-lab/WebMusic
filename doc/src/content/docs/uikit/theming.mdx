@@ -86,12 +86,13 @@ by `<score-recorder>` and `<audio-recorder>`.
 
 Whatever has the keyboard focus is outlined. `--wm-focus` is the colour of that line, which is
 two pixels wide and `--wm-foreground` by default; `--wm-focus-ring` replaces the line whole, as
-`3px dashed #146dcc` does. It is drawn inside the edge of a control, and round a slider and a
-handle. On an inverted cell, whose fill is the ink itself, it stands further in, and its
-default is the colour written there; it stands as far in on a mapping target, whose frame is
-ink. An envelope and an EQ are outlined whole, and the filled handle says which value has the
-focus. Where the line lies on a plot that you may invert, as in an editor mounted with `fill`
-and on a trace whose cursor is set, it stands as far in and takes the colour of the curve.
+`3px dashed #146dcc` does. It is drawn inside the edge of a control, a list, a toolbar and a
+view, and round a slider and a handle. On an inverted cell, whose fill is the ink itself, it
+stands further in, and its default is the colour written there; it stands as far in on a
+mapping target, whose frame is ink. An envelope and an EQ are outlined whole, and the filled
+handle says which value has the focus. Where the line lies on a plot that you may invert, as in
+an editor mounted with `fill` and on a trace whose cursor is set, it stands as far in and takes
+the colour of the curve.
 
 A background is never a text colour, so a transparent surface erases no label. The musical
 palettes (`--wm-degree-*`, `--wm-progression-tone-*`), the black keys of a keyboard

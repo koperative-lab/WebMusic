@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../../test/declared-style';
 import type {
   SpectrogramData,
   ViewportAudioVisualizer,
@@ -216,6 +217,19 @@ describe('renderSpectrogramVisualizer viewport', () => {
     expect(rendered.viewport()).toEqual({startSeconds: 8, endSeconds: 10});
     expect((wrapper.children[2] as HTMLElement).style.transform).toBe('translateX(200px)');
     expect(context.putImageData).toHaveBeenCalledOnce();
+    rendered.dispose();
+  });
+
+  it('shows over the drawing that its scroller has the focus, with the page\'s line', () => {
+    const {rendered, scroller} = renderHarness({durationSeconds: 100, pixelsPerSecond: 100});
+    const ring = () => declaredStyle(scroller.parentElement!, 'outline', '::after');
+    expect(ring()).toBeUndefined();
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    scroller.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    scroller.focus();
+    expect(ring()).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(scroller, 'outline')).toBe('none');
     rendered.dispose();
   });
 

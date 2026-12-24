@@ -563,7 +563,8 @@ The element already owns the shared neutral outer surface (`--wm-component-backg
 onto an inner canvas. Its default palette follows the public waveform, pitch and playhead tokens
 below, so Score and Audio can share one theme. Render attributes or camelCase `.options` fields
 supply explicit paint overrides; `.options` takes precedence over attributes. Sizes and zoom remain
-render attributes or options.
+render attributes or options. While the element has the keyboard focus it is outlined inside its
+edge: `--wm-focus` is the colour of the line and `--wm-focus-ring` replaces it whole.
 
 The shared surface applies the same padding on all four sides; the waveform adds
 no extra vertical inset. `height` sets the drawing area, while `amplitude` scales

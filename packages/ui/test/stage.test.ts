@@ -11,6 +11,7 @@ import {
   type SurfaceSliderHandle,
   type SurfaceSliderPoint,
 } from '../src';
+import {declaredStyle} from '../../../test/declared-style';
 
 const context = {
   setTransform: vi.fn(),
@@ -822,5 +823,17 @@ describe('stage scrolling', () => {
     const handle = mountStage(host, {render: () => {}}, {overflow: 'auto'});
     expect(handle.element.style.getPropertyValue('--wm-stage-overflow')).toBe('auto');
     handle.destroy();
+  });
+
+  it('outlines a stage that has the focus itself with the page\'s line, over what it shows', () => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const {element} = mountStage(host, {render: () => {}}, {overflow: 'auto'});
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    element.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    element.focus();
+    expect(declaredStyle(element, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(element, 'outline-offset')).toBe('-2px');
+    expect([declaredStyle(element, 'isolation'), declaredStyle(element.querySelector('.wui-stage__surface')!, 'z-index')]).toEqual(['isolate', '-1']);
   });
 });

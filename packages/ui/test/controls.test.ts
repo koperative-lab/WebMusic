@@ -509,6 +509,17 @@ describe('single-value controls', () => {
     expect(state.get().index).toBe(0);
   });
 
+  it('outlines a list too long for its place while it has the focus itself', () => {
+    const {element} = mountList(host(), {snapshot: () => ({items: ['Opening', 'Theme', 'Coda'], index: 1}), select: () => undefined});
+    expect(authored(element, 'outline')).toBe('');
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    element.tabIndex = 0;
+    key(document.body, 'Tab');
+    element.focus();
+    expect(authored(element, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(authored(element, 'outline-offset')).toBe('-2px');
+  });
+
   it('list is a listbox: one row selected, arrows, Home and End choose, a disabled list takes nothing', () => {
     const state = store({items: ['Opening', 'Theme', 'Coda'], index: 1, disabled: false});
     const select = vi.fn((index: number) => state.set({...state.get(), index}));

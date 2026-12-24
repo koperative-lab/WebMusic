@@ -26,6 +26,7 @@ vi.mock('../../src/io', () => ({loadClipFromUrl: mocks.loadClip}));
 
 import {AudioViewElement, defineAudioViewElement} from '../../src/view/element/audio-view';
 import {computeClipPeaks, peaksDuration} from '../../src/view/core/peaks';
+import {declaredStyle} from '../../../../test/declared-style';
 
 beforeAll(() => defineAudioViewElement('probe-audio-view'));
 
@@ -483,6 +484,20 @@ describe('<audio-view> properties', () => {
 
     view.setAttribute('interactive', 'off');
     expect(view.interactive).toBe(false);
+  });
+});
+
+describe('<audio-view> with the keyboard focus', () => {
+  it('is outlined with the page\'s line, inside its edge and over its stage, at any tag', () => {
+    const view = mount();
+    view.clip = toneClip(4);
+    expect(declaredStyle(view, 'outline')).toBeUndefined();
+    view.interactive = true;
+    view.focus();
+    expect(document.activeElement).toBe(view);
+    expect(declaredStyle(view, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(view, 'outline-offset')).toBe('-2px');
+    expect([declaredStyle(view, 'isolation'), declaredStyle(view.querySelector('.wui-stage')!, 'z-index')]).toEqual(['isolate', '-1']);
   });
 });
 

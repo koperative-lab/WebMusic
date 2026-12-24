@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../../test/declared-style';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type ScoreEditOperation} from '../../src/core';
 import {createScoreEditor, createScoreViewEditing, type ScoreEditor} from '../../src/view/headless';
 import {SCORE_GRID_FEATURES, mountScoreGrid, parseScoreGridFeatures, type ScoreGridFeature} from '../../src/view/render/score-grid';
@@ -105,6 +106,17 @@ describe('score grid rendering', () => {
     expect(view.getAttribute('data-editable-state')).toBe('readonly');
     expect(part('grid').dataset.editState).toBe('readonly');
     expect(part('toolbar').hidden).toBe(true);
+  });
+
+  it('outlines a toolbar too long for its place while it has the focus itself', () => {
+    const toolbar = grid().part('toolbar');
+    expect(declaredStyle(toolbar, 'outline')).toBeUndefined();
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    toolbar.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    toolbar.focus();
+    expect(declaredStyle(toolbar, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(toolbar, 'outline-offset')).toBe('-2px');
   });
 
   it('falls back to select when an initial draw tool is not offered', () => {

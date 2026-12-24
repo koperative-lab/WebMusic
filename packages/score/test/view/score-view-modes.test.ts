@@ -4,6 +4,7 @@ import {Duration, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../.
 import {ScoreViewElement, type ScoreViewElementType} from '../../src/view/element/score-view';
 import {createScoreView} from '../../src/view/headless/score-view';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
+import {declaredStyle} from '../../../../test/declared-style';
 
 const io = vi.hoisted(() => ({load: vi.fn()}));
 vi.mock('../../src/io/load', () => ({loadScoreFromUrl: io.load}));
@@ -169,6 +170,20 @@ describe('score-view type switching', () => {
     expect(previous!.isConnected).toBe(false);
     expect(previous!.hasAttribute('tabindex')).toBe(false);
     expect(view.querySelector('[aria-label="Score time window"]')).toBeNull();
+  });
+
+  it.each(['staff', 'piano-roll', 'waterfall', 'tab'] as const)('outlines a %s that has the focus with the page\'s line, over what stays in place', async (type) => {
+    const view = await mount(type, {}, music());
+    const scroller = view.querySelector<HTMLElement>('[data-webscore-scrollbar="hidden"]')!;
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    scroller.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    scroller.focus();
+    const line = declaredStyle(scroller, 'outline');
+    expect(line).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(scroller, 'outline-offset')).toBe('-2px');
+    // The clef and the names of the strings lie over their scroller: the box that holds both draws the line after them.
+    expect(declaredStyle(scroller.parentElement!, 'outline', '::after')).toBe(type === 'staff' || type === 'tab' ? line : undefined);
   });
 
   it('discovers late owners and clears invalid or ambiguous selections without fetching their src', async () => {

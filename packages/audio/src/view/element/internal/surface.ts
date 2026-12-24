@@ -12,6 +12,16 @@ export function prepareAudioViewHost(host: HTMLElement): void {
 }
 
 /**
+ * Outline a view that takes the focus itself with the page's line, inside its
+ * edge as on every control. Its stage lies under the line.
+ */
+export function outlineAudioViewHost(host: HTMLElement): void {
+  adoptHostRule(host, 'focus', (tag) => `:where(${tag}) { isolation: isolate; }
+:where(${tag} > [part~="stage-root"]) { z-index: -1; }
+:where(${tag}:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)))); outline-offset: -2px; }`);
+}
+
+/**
  * Route an Audio element's public surface tokens onto the UI presenter's
  * framed outer root. The stage keeps its coordinate-sensitive viewport inside
  * that root, so the host remains transparent and there is one frame.

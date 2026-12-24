@@ -201,6 +201,18 @@ describe('mountAudioClip', () => {
     expect(pcm(editor)[10]).toBeCloseTo(-before, 6);
   });
 
+  it('outlines a toolbar too long for its place while it has the focus itself', () => {
+    const {host} = mount();
+    const toolbar = host.querySelector<HTMLElement>('[part~="toolbar"]')!;
+    expect(declaredStyle(toolbar, 'outline')).toBeUndefined();
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    toolbar.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    toolbar.focus();
+    expect(declaredStyle(toolbar, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(toolbar, 'outline-offset')).toBe('-2px');
+  });
+
   it('makes every control of its toolbar, cards and HUD from the UI Kit\'s objects (DEC-110, DEC-132)', () => {
     const {host, editing} = mount({}, {processors: [createAudioRangeProcessor('reverse')]});
     editing.select({startFrame: 0, endFrame: 1000});

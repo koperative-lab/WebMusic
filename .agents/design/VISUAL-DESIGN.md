@@ -110,7 +110,7 @@ is ink, not colour.
 | Primary action | Ink fill, on-ink caption | — | — | 30% opacity |
 | Field (input, select) | 1px line, surface fill, mono value | — | — | — |
 
-- Focus is a 2px ink outline drawn inside the control; `--wm-focus` is its
+- Focus is a 2px ink outline drawn inside the control or view; `--wm-focus` is its
   colour and `--wm-focus-ring` replaces it whole. A handle filled with ink is
   outlined on its outside. On an inverted face the outline is drawn in the
   colour written there, two pixels further in, so that ink shows on both sides
@@ -281,7 +281,9 @@ window:
   scrolls: it fits its box.
 - Scrolling regions inside a component hide their scrollbars
   (`scrollbar-width: none` and the WebKit equivalent) and stay operable by
-  wheel, trackpad, keyboard and gestures.
+  wheel, trackpad, keyboard and gestures. Some browsers let the keyboard reach
+  whatever scrolls, so each such region has the outline of the focus, drawn over
+  its sticky layers.
 - Rulers, keys, headers and lanes that label a scrolling surface are sticky
   layers, so they never move or redraw while the content scrolls.
 

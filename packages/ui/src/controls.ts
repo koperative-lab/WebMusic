@@ -371,6 +371,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
    surface (DEC-099): past --wm-list-height, or past its host's height with fill, it scrolls with no bar. */
 :where(.wui-control--list) { flex-direction: column; width: 100%; max-height: var(--wm-list-height, none); overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 :where(.wui-control--list)::-webkit-scrollbar { display: none; }
+/* Some browsers let the keyboard reach whatever scrolls. */
+:where(.wui-control--list:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
 :where(.wui-control--list .wui-control__cell) { flex: none; justify-content: flex-start; width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
 :where(.wui-control--list .wui-control__cell + .wui-control__cell) { border-top-width: 0; }
 :where(.wui-control--list[data-fill="true"]) { max-height: none; }

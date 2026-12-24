@@ -153,6 +153,9 @@ export class PianoRollCanvasVisualizer extends BaseVisualizer {
     stage.style.setProperty('left', '0');
     stage.style.setProperty('top', '0');
     stage.style.setProperty('overflow', 'hidden');
+    // Under the outline of its window, which some browsers let the keyboard reach.
+    viewport.style.setProperty('isolation', 'isolate');
+    stage.style.setProperty('z-index', '-1');
     viewport.insertBefore(stage, this.canvas);
     stage.appendChild(this.canvas);
     this.canvas.style.setProperty('position', 'absolute');

@@ -41,6 +41,7 @@ import type {
   ViewportAudioVisualizer,
   WaveformRenderOptions,
 } from '../core/types';
+import {hiddenScrollbarStyle, hideScrollbar} from './scroller';
 
 const DEFAULTS = {
   pixelsPerSecond: 100,
@@ -763,28 +764,6 @@ export function renderWaveformVisualizer(
       outer.remove();
     },
   };
-}
-
-/** Marks a renderer's native scroller; its scrollbar is hidden by {@link hiddenScrollbarStyle}. */
-const HIDDEN_SCROLLBAR_ATTRIBUTE = 'data-wm-hidden-scrollbar';
-
-/**
- * Hide a scrolling layer's scrollbar while keeping wheel, trackpad and keyboard
- * scrolling (Visual design: scrolling surfaces). The standard property is
- * inline; the WebKit pseudo-element needs the scoped rule below.
- */
-function hideScrollbar(scroller: HTMLElement): void {
-  scroller.setAttribute(HIDDEN_SCROLLBAR_ATTRIBUTE, '');
-  scroller.style.setProperty('scrollbar-width', 'none');
-}
-
-/** The scoped stylesheet behind {@link hideScrollbar}, mounted inside the renderer's own box. */
-function hiddenScrollbarStyle(document: Document): HTMLStyleElement {
-  const style = document.createElement('style');
-  style.textContent =
-    `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}]) { scrollbar-width: none; }\n` +
-    `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}])::-webkit-scrollbar { display: none; }`;
-  return style;
 }
 
 function sameViewport(left: AudioViewport, right: AudioViewport): boolean {

@@ -189,6 +189,8 @@ const STYLE = `
 .wmc__stage[data-sized] { overflow: hidden; max-width: 100%; }
 .wmc__extent { pointer-events: none; }
 .wmc__stage::-webkit-scrollbar { display: none; }
+/* Some browsers let the keyboard reach whatever scrolls. The boxes reach the edge of the stage, so the line is round it. */
+:where(.wmc__stage:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)))); }
 .wmc__item { position: absolute; box-sizing: border-box; }
 /* A nested component's contents sit inside its cell, framed as Studio frames them. */
 /* The frame's rule is one pixel in componentFrame's arithmetic too (DEC-098), so it reads no line width. */

@@ -141,6 +141,8 @@ const GRID_STYLE = `
 :where([height] > [data-score-grid] [part~="viewport"]) { max-height: none; min-height: 0; }
 :where([height] > [data-score-grid] [part~="toolbar"]) { flex: none; }
 :where([data-score-grid] [part~="toolbar"], [data-score-grid] [part~="viewport"], [data-score-grid] [part~="card"])::-webkit-scrollbar { display: none; }
+/* Some browsers let the keyboard reach whatever scrolls. */
+:where([data-score-grid] [part~="toolbar"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--sg-ink))); outline-offset: -2px; }
 :where([data-score-grid] [data-grid-group]) { display: flex; align-items: stretch; flex: none; }
 :where([data-score-grid] [data-grid-divider]) { flex: none; width: 1px; background: var(--sg-line); }
 :where([data-score-grid] [data-grid-spacer]) { flex: 1 1 auto; min-width: 0; }

@@ -165,6 +165,8 @@ const STYLE = `
   overflow-x: auto; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--ac-line);
 }
 :where([data-audio-clip] [part~="toolbar"])::-webkit-scrollbar, :where([data-audio-clip] [part~="viewport"])::-webkit-scrollbar { display: none; }
+/* Some browsers let the keyboard reach whatever scrolls. */
+:where([data-audio-clip] [part~="toolbar"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--ac-ink))); outline-offset: -2px; }
 :where([data-audio-clip] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ac-line); }
 :where([data-audio-clip] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
 :where([data-audio-clip] [part~="toolbar"] [part~="tool"]) {

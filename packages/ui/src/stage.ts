@@ -3,6 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {finitePositive, addClassNames, setParts, partTokens} from './internal/dom';
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
+import {focusRing} from './internal/control';
 import {hiddenScrollbarCss} from './internal/icons';
 export {colorWatch, onColorChange} from './internal/canvas-ink';
 export {
@@ -272,10 +273,11 @@ const mountedCanvasStages = new WeakMap<StageHost, CanvasStageHandle>();
 const mountedSurfaceSliders = new WeakMap<HTMLElement, SurfaceSliderHandle>();
 const mountedScrollRegions = new WeakMap<HTMLElement, ScrollRegionHandle>();
 
-const scrollRegionStyle = /* @__PURE__ */ zeroSpecificity(`.wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
+const scrollRegionStyle = /* @__PURE__ */ zeroSpecificity(`.wui-scroll-region:focus-visible { outline: ${focusRing()}; outline-offset: -2px; }
+.wui-scroll-region--hidden-scrollbar { scrollbar-width: none; }
 .wui-scroll-region--hidden-scrollbar::-webkit-scrollbar { display: none; }`);
 
-/** Add keyboard access to an existing native scroll viewport without slider semantics. */
+/** Add keyboard access to an existing native scroll viewport without slider semantics, and the page's outline while it has the focus. */
 export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOptions = {}): ScrollRegionHandle {
   mountedScrollRegions.get(element)?.destroy();
   const attributes = new Map<string, string>();
@@ -289,11 +291,11 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
     assignMissing('role', 'region');
     if (!element.hasAttribute('aria-labelledby')) assignMissing('aria-label', options.label);
   }
-  const className = 'wui-scroll-region--hidden-scrollbar';
-  const ownsClass = options.hideScrollbar === true && !element.classList.contains(className);
-  const style = options.hideScrollbar ? installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle) : undefined;
-  if (ownsClass) element.classList.add(className);
-  if (style) element.append(style);
+  const classes = ['wui-scroll-region', ...(options.hideScrollbar ? ['wui-scroll-region--hidden-scrollbar'] : [])]
+    .filter((name) => !element.classList.contains(name));
+  const style = installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle);
+  element.classList.add(...classes);
+  element.append(style);
   let destroyed = false;
   const handle: ScrollRegionHandle = {
     element,
@@ -301,8 +303,8 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
       if (destroyed) return;
       destroyed = true;
       for (const [name, value] of attributes) if (element.getAttribute(name) === value) element.removeAttribute(name);
-      if (ownsClass) element.classList.remove(className);
-      style?.remove();
+      element.classList.remove(...classes);
+      style.remove();
       if (mountedScrollRegions.get(element) === handle) mountedScrollRegions.delete(element);
     },
   };
@@ -332,13 +334,17 @@ ${componentSurfaceCss('stage')}
 }
 /* Retained renderers expose the root as their scroll viewport. The drawing
    can be wider than it (for example a readable sheet on a narrow host). Its
-   scrollbar stays hidden; wheel, trackpad and keyboard scrolling remain. */
+   scrollbar stays hidden; wheel, trackpad and keyboard scrolling remain. Some
+   browsers let the keyboard reach whatever scrolls, so the drawing lies under
+   the outline of the root. */
 .wui-stage:not(.wui-stage--canvas) {
+  isolation: isolate;
   overflow: var(--wm-stage-overflow, hidden);
   background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111)))));
 }
 ${hiddenScrollbarCss('.wui-stage:not(.wui-stage--canvas)')}
-.wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; }
+.wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; z-index: -1; }
+.wui-stage:not(.wui-stage--canvas):focus-visible { outline: ${focusRing()}; outline-offset: -2px; }
 .wui-stage--fill { height: 100%; }
 .wui-stage--fill > .wui-stage__surface { height: 100%; }
 .wui-stage--canvas { height: 100%; }

@@ -120,6 +120,12 @@ describe('PianoRollCanvasVisualizer layering', () => {
     expect(spacer!.style.props.width).toBe('187500px');
   });
 
+  it('lies under the outline of its window', () => {
+    const {viewport} = makeVisualizer(3);
+    const stage = viewport.children.find((child) => child.classList.contains('webscore-piano-roll-canvas-stage'))!;
+    expect([viewport.style.props.isolation, stage.style.props['z-index']]).toEqual(['isolate', '-1']);
+  });
+
   it('initial static draw paints only the visible window of notes', () => {
     const {canvas} = makeVisualizer(50_000, 800);
     // 800 px visible = 26.6 s ≈ 214 notes — not 50 000.

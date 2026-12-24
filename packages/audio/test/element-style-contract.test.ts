@@ -65,6 +65,7 @@ const SOURCES: Readonly<Record<string, readonly string[]>> = {
     'packages/audio/src/view/element/internal/surface.ts',
     'packages/audio/src/view/render/binding.ts',
     'packages/audio/src/view/render/pitch-view.ts',
+    'packages/audio/src/view/render/scroller.ts',
     'packages/audio/src/view/render/spectrogram-view.ts',
     'packages/audio/src/view/render/time-raster.ts',
     'packages/audio/src/view/render/waveform.ts',

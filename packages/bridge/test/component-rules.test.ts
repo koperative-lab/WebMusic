@@ -14,6 +14,7 @@ import {
   controlStyleContract, defineComponentElement, defineComponentElements, isRuleDeclaration, mountComponent, styleContract, styleContractsOf, styleRules,
   type ComponentHandle,
 } from '../src/component/element';
+import {declaredStyle} from '../../../test/declared-style';
 import {FakeAudioContext} from '../../../test/web-audio';
 
 const handles: ComponentHandle[] = [];
@@ -257,6 +258,18 @@ describe('a mounted component\'s rules (DEC-101)', () => {
     {part: 'knob-arc', declarations: {display: 'grid'}},
   ];
   const own: Record<string, {rules: ProjectStyleRule[]}> = {cutoff: {rules: [{part: 'knob-arc', declarations: {stroke: 'crimson'}}, {part: 'toggle-cell', declarations: {background: 'red'}}]}};
+
+  it('outlines a stage too large for its place while it has the focus itself, round what is placed on it', async () => {
+    const {host} = await mount(project());
+    const stage = host.querySelector<HTMLElement>('[part~="component-stage"]')!;
+    expect(declaredStyle(stage, 'outline')).toBeUndefined();
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    stage.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    stage.focus();
+    expect(declaredStyle(stage, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(stage, 'outline-offset')).toBeUndefined();
+  });
 
   it('names the frame, its stage and each box as parts and gives them the component\'s scope', async () => {
     const {host} = await mount(project());

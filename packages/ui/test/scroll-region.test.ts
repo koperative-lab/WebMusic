@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it} from 'vitest';
 import {mountScrollRegion} from '../src/stage';
+import {declaredStyle} from '../../../test/declared-style';
 
 afterEach(() => document.body.replaceChildren());
 
@@ -29,6 +30,21 @@ describe('native scroll region ownership', () => {
     expect(viewport.scrollTop).toBe(120); expect(viewport.scrollLeft).toBe(45);
   });
 
+  it('outlines the region that has the focus with the page\'s line, inside its edge', () => {
+    for (const hideScrollbar of [false, true]) {
+      const viewport = document.createElement('div');
+      document.body.append(viewport);
+      const handle = mountScrollRegion(viewport, {label: 'Score time window', hideScrollbar});
+      expect(declaredStyle(viewport, 'outline')).toBeUndefined();
+      viewport.focus();
+      expect(declaredStyle(viewport, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+      expect(declaredStyle(viewport, 'outline-offset')).toBe('-2px');
+      expect(declaredStyle(viewport, 'scrollbar-width')).toBe(hideScrollbar ? 'none' : undefined);
+      handle.destroy();
+      expect(declaredStyle(viewport, 'outline')).toBeUndefined();
+    }
+  });
+
   it('preserves authored focus and naming, including changes while mounted', () => {
     const viewport = document.createElement('div');
     viewport.setAttribute('tabindex', '-1'); viewport.setAttribute('role', 'group');
@@ -37,8 +53,9 @@ describe('native scroll region ownership', () => {
     expect(viewport.getAttribute('tabindex')).toBe('-1');
     expect(viewport.getAttribute('role')).toBe('group');
     expect(viewport.hasAttribute('aria-label')).toBe(false);
-    expect(viewport.querySelector('style')).toBeNull();
+    expect(viewport.className).toBe('wui-scroll-region');
     handle.destroy();
+    expect(viewport.querySelector('style')).toBeNull();
     expect(viewport.getAttribute('aria-labelledby')).toBe('track-heading');
     expect(viewport.getAttribute('tabindex')).toBe('-1');
     viewport.removeAttribute('tabindex'); viewport.removeAttribute('role');
@@ -53,7 +70,8 @@ describe('native scroll region ownership', () => {
     const viewport = document.createElement('div');
     const first = mountScrollRegion(viewport, {label: 'First', hideScrollbar: true});
     const second = mountScrollRegion(viewport, {label: 'Second'});
-    expect(viewport.querySelector('style')).toBeNull();
+    expect(viewport.className).toBe('wui-scroll-region');
+    expect(viewport.querySelectorAll('style')).toHaveLength(1);
     expect(viewport.getAttribute('aria-label')).toBe('Second');
     first.destroy();
     expect(viewport.getAttribute('tabindex')).toBe('0');

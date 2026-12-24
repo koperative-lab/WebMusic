@@ -169,6 +169,8 @@ const SHEET_STYLE = `
   overflow-x: auto; scrollbar-width: none; border-bottom: var(--wm-line-width, 1px) solid var(--ss-line);
 }
 :where([data-score-sheet] [part~="toolbar"])::-webkit-scrollbar, :where([data-score-sheet] [part~="viewport"])::-webkit-scrollbar { display: none; }
+/* Some browsers let the keyboard reach whatever scrolls. */
+:where([data-score-sheet] [part~="toolbar"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--ss-ink))); outline-offset: -2px; }
 :where([data-score-sheet] [part~="toolbar-group"]) { display: flex; flex: none; border-right: var(--wm-line-width, 1px) solid var(--ss-line); }
 :where([data-score-sheet] [part~="toolbar-spacer"]) { flex: 1 1 auto; }
 :where([data-score-sheet] [data-sheet-action]) {

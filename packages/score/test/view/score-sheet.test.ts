@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../../test/declared-style';
 import {Duration, MeasureId, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score} from '../../src/core';
 import {scoreToNoteSequence} from '../../src/view/core/note-sequence';
 import {projectStaffNotation} from '../../src/view/core/staff-notation';
@@ -137,6 +138,18 @@ describe('mountScoreSheet', () => {
     expect((host.querySelector('[data-sheet-action="undo"]')!.closest('[part~="toolbar-group"]') as HTMLElement).hidden).toBe(false);
     expect((host.querySelector('[data-sheet-action="input"]')!.closest('[part~="toolbar-group"]') as HTMLElement).hidden).toBe(true);
     expect(host.querySelector('[part~="viewport"]')!.getAttribute('tabindex')).toBe('0');
+  });
+
+  it('outlines a toolbar too long for its place while it has the focus itself', () => {
+    const {host} = mount(fixture(), {}, true);
+    const toolbar = host.querySelector<HTMLElement>('[part~="toolbar"]')!;
+    expect(declaredStyle(toolbar, 'outline')).toBeUndefined();
+    // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
+    toolbar.tabIndex = 0;
+    document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
+    toolbar.focus();
+    expect(declaredStyle(toolbar, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
+    expect(declaredStyle(toolbar, 'outline-offset')).toBe('-2px');
   });
 
   it('makes every control of its toolbar from the UI Kit\'s objects, the note value a menu of glyphs (DEC-110, DEC-135)', () => {
