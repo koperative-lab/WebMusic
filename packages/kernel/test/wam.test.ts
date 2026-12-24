@@ -67,6 +67,29 @@ describe('wamPlugin', () => {
     expect(node.destroyed).toBe(true);
   });
 
+  it('plays a note scheduled on the Session at its time, and none while the Session is paused (DEC-192)', async () => {
+    let node!: FakeWamNode;
+    const {audio, runtime} = setup(async () => ({async createInstance(_group, context) {
+      node = new FakeWamNode(context as unknown as FakeContext, 'wam');
+      return {audioNode: node as never, descriptor: {hasMidiInput: true}};
+    }}));
+    await runtime.restore(project(record('synth', 'https://plugins.example/synth/index.js')));
+    const notes = runtime.getModule('synth')!.ports!()[0] as NoteInputPort;
+    const note = {occurrenceId: 'a', sourceId: 'k', pitch: {midi: 60}, velocity: 1, axis: 'session-seconds', time: 0.5, epoch: 0} as const;
+    notes.accept({...note, gate: 'on'});
+    expect(node.scheduled).toEqual([]);
+    await runtime.session!.play();
+    audio.currentTime = 1.2;
+    notes.accept({...note, gate: 'on'});
+    notes.accept({...note, gate: 'off', time: 0.75});
+    const start = runtime.session!.clock.timeAt(0);
+    expect(node.scheduled).toEqual([{type: 'wam-midi', time: start + 0.5, data: {bytes: [0x90, 60, 127]}}, {type: 'wam-midi', time: start + 0.75, data: {bytes: [0x80, 60, 0]}}]);
+    // A note is always let go, also when the Session has stopped under it.
+    await runtime.session!.pause();
+    notes.accept({...note, gate: 'off', time: 0.75});
+    expect(node.scheduled.at(-1)).toMatchObject({time: 1.2, data: {bytes: [0x80, 60, 0]}});
+  });
+
   it('leaves a module unresolved when the WAM fails to load or its URL is refused', async () => {
     const {runtime} = setup(async () => { throw new Error('404'); });
     await runtime.restore(project(record('a', 'https://plugins.example/missing.js'), record('b', 'javascript:alert(1)'), record('c', '')));

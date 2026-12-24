@@ -104,8 +104,10 @@ application. A document owns no clock, player or view.
   the second pass on that time lies in the past.
 - **Breaks.** Pause, stop, seek, a loop jump and a change of rate or loop
   break the timeline: sinks are told through `invalidate(time)` and release what
-  they hold, and the player continues from the transport's position. A jump is
-  told a moment ahead with its exact time, so that a held note ends on it.
+  they hold — a note that sounds ends (`off`), one handed out that has not begun
+  is taken back (`cancel`) — and the player continues from the transport's
+  position. A jump is told a moment ahead with its exact time, so that a held
+  note ends on it.
   Another tempo stops nothing that sounds: a sink asks `until`, which comes with
   `invalidate(time, until)`, of everything it holds, and lets go of what has no
   end to go on to, for playback comes to it again or has left it.

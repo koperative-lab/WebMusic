@@ -32,7 +32,8 @@ recording, take playback and MIDI / MusicXML export.
 ## Ports and composition
 
 `<score-note-input>` is a note **Source**. Its `.module` lists one port, a
-`notes` note output carrying every press and release, so a
+`notes` note output carrying every press and release with the time of its
+gesture (a [live note event](/kernel/api/module/#port-families)), so a
 [`<score-recorder input="#keys">`](/score/element/play/score-recorder/), a MIDI
 sink or a project edge consumes it without DOM events. It provides no module
 context; it plays the instrument of one module through that module's

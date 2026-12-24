@@ -109,6 +109,8 @@ export class NoteInputElement extends HTMLElementBase {
   private octaveShift = 0;
   private renderRevision = 0;
   private dispatching = false;
+  /** The gesture under way: a note is as old as what played it, however late the page came to that. */
+  private gesture?: Event;
   private readonly noteQueue: Array<{detail: NoteInputDetail & {id: string}; on: boolean}> = [];
   private readonly held = new Map<number, NoteInputDetail & {id: string}>();
   private readonly controller = new NoteInputController({onError: error => this.reportError(error)});
@@ -144,7 +146,11 @@ export class NoteInputElement extends HTMLElementBase {
 
   connectedCallback(): void {
     upgradeProperties(this, ['onNote', 'chords', 'pads', 'moduleTarget', 'routing']);
-    if (!this.root) this.root = this.attachShadow({mode: 'open'});
+    if (!this.root) {
+      this.root = this.attachShadow({mode: 'open'});
+      const hear = (event: Event): void => { this.gesture = event; };
+      for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'focusout']) this.root.addEventListener(type, hear, true);
+    }
     this.render();
     this.bind();
   }
@@ -371,7 +377,7 @@ export class NoteInputElement extends HTMLElementBase {
   }
 
   private emitNote(detail: NoteInputDetail & {id: string}, on: boolean): void {
-    const time = (globalThis.performance?.now() ?? Date.now()) / 1000;
+    const time = (this.gesture?.eventPhase ? this.gesture.timeStamp : globalThis.performance?.now() ?? Date.now()) / 1000;
     this.noteOutput.emit({
       occurrenceId: detail.id, sourceId: this.noteModule.id, pitch: {midi: detail.midi},
       velocity: Math.max(0, Math.min(1, detail.velocity / 127)), gate: on ? 'on' : 'off',

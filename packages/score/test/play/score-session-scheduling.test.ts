@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleContext, type NoteEvent} from '@webmusic/kernel/module';
+import {TimingJudge} from '@webmusic/kernel/message';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, type NoteEvent} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScoreDocumentSnapshot, type ScoreDocumentSource} from '../../src/core';
 import {ScorePlayer} from '../../src/play/headless/score-player';
@@ -105,6 +106,75 @@ describe('Score consumes one Session scheduling authority', () => {
     f.at(0.3);
     expect(audio.createOscillator).toHaveBeenCalledTimes(2);
     expect(failures).toEqual([]);
+  });
+
+  it('says which notes it takes up in their middle: after a pause, a seek, and at each pass of a loop that begins inside one', async () => {
+    const f = fixture({notes: [{start: 0, duration: 1, midi: 60}, {start: 0.4, duration: 0.3, midi: 62}], lookahead: 0.05, retiming: false});
+    const heard: string[] = [];
+    f.module.scored.subscribe(event => { if (event.gate === 'on') heard.push(`${event.pitch.midi}${event.continued ? ' goes on' : ''}`); });
+    await f.session.play();
+    for (const time of [0.1, 0.3, 0.5]) f.at(time);
+    expect(heard).toEqual(['60', '62']);
+    f.at(0.52); // 20 ms into the second note, which has as good as only begun
+    await f.session.pause();
+    f.at(0.7);
+    await f.session.play();
+    f.at(0.78);
+    expect(heard.slice(2)).toEqual(['60 goes on', '62']);
+    f.at(0.805);
+    await f.session.setRate(0.5);
+    expect(heard.slice(4)).toEqual(['60 goes on', '62']);
+    await f.session.seek(0.6);
+    f.at(0.9);
+    expect(heard.slice(6)).toEqual(['60 goes on', '62 goes on']);
+    await f.session.setRate(1);
+    await f.session.setLoop({startSeconds: 0.2, endSeconds: 0.5});
+    f.at(1);
+    heard.length = 0;
+    for (let time = 1; time < 2.4; time += 0.02) f.at(time);
+    expect(heard.length).toBeGreaterThan(6);
+    expect(heard).toEqual(heard.map((_, index) => index % 2 ? '62' : '60 goes on'));
+  });
+
+  it('is judged once a note, whether the Session pauses just before one, changes its rate or plays through a loop (DEC-143)', async () => {
+    const notes = [{start: 0, duration: 0.9, midi: 60}, {start: 0.5, duration: 0.2, midi: 62}, {start: 1, duration: 0.2, midi: 64}];
+    const f = fixture({notes, lookahead: 0.1});
+    const clock = new ManualMessageClock(0);
+    const judge = new TimingJudge({clock, session: f.session, match: 'pitch'});
+    judge.activate();
+    cleanups.push(() => judge.dispose());
+    judge.expected.connect(f.module.scored);
+    const results: string[] = [];
+    judge.outputs.result.subscribe((value: {selector: string; atoms: readonly {value: unknown}[]}) => results.push(value.atoms.map(atom => atom.value).slice(0, 1).concat(value.selector).reverse().join(' ')));
+    const run = (from: number, to: number) => { for (let time = from; time < to - 1e-9; time += 0.01) { f.at(time); clock.advance(time); } f.at(to); clock.advance(to); };
+    const press = (midi: number, time: number) => judge.played.accept({occurrenceId: `${time}`, sourceId: 'keys', pitch: {midi}, velocity: 1, gate: 'on', axis: 'audio-context-seconds', time, epoch: 0});
+    await f.session.play();
+    const start = f.session.clock.timeAt(0);
+    run(0, start);
+    press(60, start);
+    run(start, start + 0.48); // the second note is announced, and played already
+    press(62, start + 0.48);
+    await f.session.pause();
+    run(start + 0.48, start + 3);
+    expect(results).toEqual(['hit 60', 'hit 62']);
+    await f.session.play();
+    run(start + 3, f.session.clock.timeAt(0.95)); // the third is announced, and not played
+    await f.session.setRate(0.8);
+    await f.session.setRate(0.6);
+    const third = f.session.clock.timeAt(1);
+    run(clock.now(), third);
+    press(64, third + 0.02);
+    run(third, third + 0.3);
+    expect(results).toEqual(['hit 60', 'hit 62', 'hit 64']);
+    expect(judge.params.get('accuracy')!.snapshot.baseValue).toBe(1);
+    // A loop that begins inside the first note expects the second alone, once a pass.
+    results.length = 0;
+    await f.session.setRate(1);
+    await f.session.seek(0.3);
+    await f.session.setLoop({startSeconds: 0.3, endSeconds: 0.8});
+    const loop = clock.now();
+    run(loop, loop + 1.9);
+    expect(results).toEqual(['miss 62', 'miss 62', 'miss 62']);
   });
 
   it('maps non-unit rate and offset into one shared reference origin and rejects participant writes', async () => {

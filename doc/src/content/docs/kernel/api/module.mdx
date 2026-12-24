@@ -93,7 +93,20 @@ route through `replace()`, `'send'` adds a branch. A second producer on a
 
 A `NoteEvent` carries `occurrenceId`, `sourceId`, `pitch` (`midi` 0–127 and
 optional `cents`), `velocity` 0–1, `gate` (`on`, `off`, `cancel`), a named
-`axis`, `time` and scheduling `epoch`. `NoteOutputPort.emit(event)` validates it,
+`axis`, `time` and scheduling `epoch`; an `on` that takes a note up in its
+middle, as a player does after a seek into it, says `continued: true`.
+
+The axis says which clock `time` is on (DEC-192), and one number is another
+moment on each. A consumer that needs the time places it by its axis, and
+refuses an axis it cannot place:
+
+| `axis` | `time` | Who sends it |
+| --- | --- | --- |
+| `audio-context-seconds` | Seconds of the AudioContext's clock | A scheduled note: a score player, a `Sequencer` |
+| `session-seconds` | Seconds of the Session's own clock, which counts on through a loop's passes; `session.clock.timeAt(time)` is when it sounds | A note scheduled on the Session |
+| `performance-seconds` | Seconds of the page's performance clock: the `timeStamp` of the gesture, divided by 1000. [`inputClockFor(context)`](/kernel/api/transport/) places it on the audio clock | A live gesture: a MIDI keyboard, the computer's keyboard, a key on the screen. A sound plays it at once and holds it until its `off`, whatever the Session does |
+
+`NoteOutputPort.emit(event)` validates an event,
 tracks held occurrences and rejects `off`/`cancel` for an occurrence that is not
 held. `subscribe(listener, onDispose?)` returns one cleanup for both callbacks;
 the optional terminal callback runs after held notes are cancelled.
@@ -141,7 +154,11 @@ returns the shared `AudioMessageClock` of an AudioContext, which delivers
 events in time order up to `lookahead` (50 ms) early while it has any. One that
 has fallen behind works for 100 ms at a time and then leaves the page 25 ms.
 `ManualMessageClock` runs due events on `advance(time)` for tests and offline
-work. Both can `hold()` scheduled events (the event being delivered finishes
+work. A clock says how early it calls as `lookahead`, and which audio it keeps
+time for as `context`: a judge waits for gestures made to what is heard by
+them. A host that wraps a clock, to hold or to log it, passes both on; a clock
+without them is taken to call at the time itself, with nothing heard later
+than it. Both can `hold()` scheduled events (the event being delivered finishes
 first; untimed messages still flow), `resume()` them shifted later by the time
 held, and `step()` one held event now; `held` reports it (DEC-078). A project connection of kind `message` joins two message ports; to a
 `param:<id>` endpoint it sets that parameter's base value from each message's
@@ -1069,8 +1086,9 @@ API structurally. A record names its plugin in `config.url`; `hostGroup(context)
 supplies the group ID from `initializeWamHost` of `@webaudiomodules/sdk`, once
 per AudioContext; `load(url)` defaults to a dynamic import and `allow(url)` to
 http(s) and same-site paths. The module has `input` and `output` when the WAM
-declares audio, a `notes` input when it takes MIDI (sent as `wam-midi` events at
-each note's time), one parameter per WAM parameter — an `exponent` of 1 is a
+declares audio, a `notes` input when it takes MIDI (sent as `wam-midi` events:
+a note scheduled on the audio clock or the Session at its time, a live one at
+once), one parameter per WAM parameter — an `exponent` of 1 is a
 straight line, and a curved one is shown by ratio where the range is above
 zero — and lends `WAM_MODULE`
 (`instance`, `name`, `createGui()`, `destroyGui(gui)`). `config.state` is passed to

@@ -22,8 +22,9 @@ export interface NoteEvent {
   readonly gate: 'on' | 'off' | 'cancel';
   /**
    * Named time axis of `time`. The packages use `audio-context-seconds` (scheduled on the audio clock),
-   * `session-seconds` (scheduled on the Session) and `performance-seconds` (a live gesture, played at once).
-   * A consumer may refuse any other name.
+   * `session-seconds` (scheduled on the Session's clock, which counts on through a loop's passes) and
+   * `performance-seconds` (a live gesture, on the page's performance clock, played at once). One number is
+   * another moment on each: a consumer that needs the time places it by its axis, and refuses a name it cannot place.
    */
   readonly axis: string;
   readonly time: number;
@@ -32,6 +33,11 @@ export interface NoteEvent {
    * in a Session gives that Session's `scheduling.epoch`; without a Session it is 0.
    */
   readonly epoch: number;
+  /**
+   * An `on` that takes a note up in its middle — after a seek into it, a pause, or where a loop starts inside it —
+   * so that it sounds on; the note itself began earlier. Absent for a note that begins at `time`.
+   */
+  readonly continued?: boolean;
 }
 
 function nonempty(value: unknown, name: string): void {
@@ -51,6 +57,7 @@ export function assertNoteEvent(event: NoteEvent): void {
   if (event.gate !== 'on' && event.gate !== 'off' && event.gate !== 'cancel') throw new TypeError(`Unknown note gate: ${String(event.gate)}`);
   if (!Number.isFinite(event.time)) throw new RangeError('time must be finite');
   if (!Number.isInteger(event.epoch) || event.epoch < 0) throw new RangeError('epoch must be a nonnegative integer');
+  if (event.continued !== undefined && typeof event.continued !== 'boolean') throw new TypeError('continued must be a boolean');
 }
 
 /** Options of `NoteOutputPort`: its ID, and where a listener's failure goes. */

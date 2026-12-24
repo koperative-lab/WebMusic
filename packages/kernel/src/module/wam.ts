@@ -3,6 +3,7 @@ import {createCapabilityKey, ModuleCapabilities, type CapabilityKey} from './cap
 import {routeModuleOutput} from './context';
 import type {ConnectionLease} from './lease';
 import {NoteInputPort, type NoteEvent} from './note-port';
+import {noteAudioTime} from './note-time';
 import {ParamHandle, ParamSurface} from './parameter';
 import type {ModuleHandle} from './registry';
 import {
@@ -148,9 +149,13 @@ export function wamPlugin(options: WamPluginOptions): ProjectPluginFactory {
         const descriptor = instance.descriptor ?? {};
         const output = descriptor.hasAudioOutput === false ? undefined : new AudioOutputPort(node, {id: 'output'});
         const notes = descriptor.hasMidiInput ? new NoteInputPort({accept: (event: NoteEvent) => {
-          const time = event.axis === MIDI_AXIS ? Math.max(audio.currentTime, event.time) : audio.currentTime;
           const pitch = Math.max(0, Math.min(127, Math.round(event.pitch.midi)));
           const on = event.gate === 'on';
+          // A scheduled note plays at its time and any other at once; one the Session does not come to never begins.
+          const scheduled = event.axis === MIDI_AXIS || event.axis === 'session-seconds' && context.session !== undefined;
+          const at = scheduled ? noteAudioTime(event, {session: context.session, audio: () => audio}) : audio.currentTime;
+          if (at === undefined && on) return;
+          const time = Math.max(audio.currentTime, at ?? 0);
           node.scheduleEvents({type: 'wam-midi', time, data: {bytes: on ? [0x90, pitch, Math.max(1, Math.round(event.velocity * 127))] : [0x80, pitch, 0]}});
         }}, {id: 'notes'}) : undefined;
         const lend: WamModule = Object.freeze({

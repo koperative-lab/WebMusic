@@ -7,24 +7,32 @@
 // expected notes arrive ahead of when they sound, played notes with the time
 // they were played — and sends a timed result for each, keeping score, combo
 // and accuracy as values. A `KeySource` turns chosen keys into notes and
-// messages with the time each was pressed, on the audio clock.
+// messages with the time each was pressed.
 //
 // Ownership: each module borrows the Session, the clock and the page's
 // keyboard; it owns its ports, parameters, scheduled events and listeners,
 // and releases them on dispose.
 
 import type {ModuleSession} from '../session';
+import type {SessionSchedulingEvent, SessionSchedulingSnapshot} from '../session-scheduling';
 import {inputClockFor, writeInputOffset} from '../input-clock';
 import {isTyping} from '../typing';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
-import {AudioMessageClock, floatAtom, intAtom, message, messageClockFor, symbolAtom, type Message, type MessageClock} from '../module/message';
+import {floatAtom, intAtom, message, symbolAtom, type Message} from '../module/message';
 import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../module/note-port';
+import {noteAudioTime, type NoteTimeSource} from '../module/note-time';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import {GridWait, gridSeconds} from './grid-wait';
 import {musicalTimeOf} from './session-time';
 
-/** How long after a gesture a page may hear of it, in seconds: a judge waits this much past a window before it calls a miss. */
+/** How long after a gesture a page may hear of it, in seconds: a judge waits this much more before it calls a miss or an extra. */
 const HANDLING = 0.03;
+
+/**
+ * How far from itself, in seconds of the music, a note announced again may be: after a break a sequence goes back a
+ * little for what it may have missed, and a score takes a note that has only just begun up as if it began there.
+ */
+const SAME = 0.031;
 
 /** Options of `Quantizer`: the grid it waits for and the Session it reads. */
 export interface QuantizerOptions extends GraphModuleOptions {
@@ -128,7 +136,31 @@ export function judgeTiming(expected: readonly TimedHit[], played: readonly Time
 }
 
 const POINTS: Readonly<Record<TimingGrade, number>> = {perfect: 300, great: 200, good: 100};
-interface Pending { readonly time: number; readonly lane: number; cancel: () => void }
+
+/** A note a judge was told of: open until it is played or its window ends, and remembered until the music is past it, so that it is judged once however often it is announced. */
+interface ExpectedNote {
+  /** Its occurrence, which a `cancel` names. */
+  id: string;
+  /** Its source and its pitch: what it has in common with itself announced again. */
+  readonly source: string;
+  readonly lane: number;
+  /** When it is due, on the audio clock. */
+  time: number;
+  /** Where the Session's clock is then, which counts a loop's passes on, and where in the music that is. Neither while the Session does not play. */
+  place?: number | undefined;
+  position?: number | undefined;
+  open: boolean;
+  /** When the press that was graded for it was made. */
+  played?: number;
+  /** The Session's schedule was remade after it was announced: its source may announce it again. */
+  again?: boolean;
+  /** Its source took it back after it was judged. */
+  withdrawn?: boolean;
+  cancel: () => void;
+}
+
+/** A press no note was known for: it waits until none can be announced for it any more. */
+interface EarlyPress { readonly id: string; readonly lane: number; readonly time: number; cancel: () => void }
 
 /** Options of `TimingJudge`: its windows, how a played note finds its expected one, and the Session it counts on. */
 export interface TimingJudgeOptions extends GraphModuleOptions {
@@ -137,7 +169,7 @@ export interface TimingJudgeOptions extends GraphModuleOptions {
   /** How a played note finds its expected one: by `pitch` (default), by `lane` (its pitch modulo `lanes`), or `any`. */
   readonly match?: 'pitch' | 'lane' | 'any';
   readonly lanes?: number;
-  /** Borrowed. Defaults to the Session the context lends; a seek on it starts the count again. */
+  /** Borrowed. Defaults to the Session the context lends; a seek on it starts the count again, and so does playing from its start after a stop or its end. */
   readonly session?: ModuleSession;
 }
 
@@ -147,6 +179,14 @@ export interface TimingJudgeOptions extends GraphModuleOptions {
  * were played; for each, a timed result out, `hit <lane> <ms> <grade>`,
  * `miss <lane>` or `extra <lane>`; and `score`, `combo` and `accuracy` as
  * values. `reset` starts the count again, and so does a seek of the Session.
+ *
+ * A press is graded at once against the nearest note of its lane announced
+ * by then. One that comes before its note is announced waits for it, and is an
+ * extra when no note can be announced for it any more: the widest window after
+ * it. A miss is called when a press made at the end of its window, as heard,
+ * would have reached the page. A note announced before the Session pauses,
+ * changes its rate or its tempo, and not begun, is withdrawn and judged when it
+ * is announced again — once, though it was played already.
  */
 export class TimingJudge extends GraphModule {
   static readonly type = 'webmusic.judge';
@@ -164,8 +204,14 @@ export class TimingJudge extends GraphModule {
   readonly #combo: ParamHandle;
   readonly #accuracy: ParamHandle;
   readonly #session?: ModuleSession;
-  readonly #lent?: MessageClock;
-  readonly #pending: Pending[] = [];
+  /** What places a note given on another axis than the audio clock's. */
+  readonly #placing: NoteTimeSource;
+  readonly #notes: ExpectedNote[] = [];
+  readonly #early: EarlyPress[] = [];
+  /** Where the Session's clock was when its schedule was broken, and the loop it played. */
+  #broken?: {readonly place: number; readonly loop: SessionSchedulingSnapshot['loop']};
+  /** The music was stopped: playing it again starts the count again. */
+  #over = false;
   #stopSession?: () => void;
   #judged = 0;
   #earned = 0;
@@ -188,7 +234,7 @@ export class TimingJudge extends GraphModule {
     this.#accuracy = new ParamHandle({id: 'accuracy', label: 'Accuracy', unit: 'value', range: {min: 0, max: 1}, defaultValue: 1, saved: false}, {baseValue: 1});
     this.params = new ParamSurface([this.#score, this.#combo, this.#accuracy]);
     this.#session = options.session ?? this.context?.session;
-    this.#lent = options.clock;
+    this.#placing = {session: this.#session, audio: () => this.clock.context ?? this.audio()};
   }
 
   exportOptions(): ModuleOptionsJson {
@@ -197,9 +243,10 @@ export class TimingJudge extends GraphModule {
     return {...(changed ? {windows} : {}), ...(this.match !== 'pitch' ? {match: this.match} : {}), ...(this.match === 'lane' && this.lanes !== 4 ? {lanes: this.lanes} : {})};
   }
 
-  /** Start the count again: nothing expected, score, combo and accuracy back to their start. */
+  /** Start the count again: nothing expected and no press waiting, score, combo and accuracy back to their start. */
   reset(): void {
-    for (const item of this.#pending.splice(0)) item.cancel();
+    this.#clear();
+    this.#over = false;
     this.#judged = 0;
     this.#earned = 0;
     this.#score.setBaseValue(0);
@@ -209,14 +256,43 @@ export class TimingJudge extends GraphModule {
   }
 
   protected override onActivate(): void {
-    // A seek takes back what was expected: the count starts again from where the music is.
-    this.#stopSession = this.#session?.subscribe(event => {
-      if (event.type === 'invalidate' && event.command.type === 'seek') this.guard(() => this.reset());
-    });
+    this.#stopSession = this.#session?.scheduling.subscribe(event => this.guard(() => this.#follow(event)));
   }
   protected override onDispose(): void {
     this.#stopSession?.();
-    for (const item of this.#pending.splice(0)) item.cancel();
+    this.#clear();
+  }
+
+  #clear(): void {
+    for (const note of this.#notes.splice(0)) { note.cancel(); note.open = false; }
+    for (const press of this.#early.splice(0)) press.cancel();
+  }
+
+  /**
+   * The Session's schedule is remade. A seek puts the music elsewhere, and so
+   * does playing it again after a stop or its end: the count starts again.
+   * Otherwise it goes on from where it is, and its sources announce again what
+   * has not begun: such a note is withdrawn, unless it still comes when it was
+   * to, and whatever is announced again is the note it was.
+   */
+  #follow({type, cause, snapshot}: SessionSchedulingEvent): void {
+    const session = this.#session!, place = session.scheduling.clock.positionAt(snapshot.referenceTime);
+    if (type === 'invalidate') {
+      this.#broken = {place, loop: snapshot.loop};
+      if (cause === 'seek' || cause === 'play' && (this.#over || session.snapshot.ended)) this.reset();
+      else if (cause === 'stop') { this.#clear(); this.#over = true; }
+    } else if (type === 'anchor') {
+      // The Session's clock counts the passes of a loop, and starts over when the loop goes or moves.
+      const loop = this.#broken?.loop, length = loop ? loop.endSeconds - loop.startSeconds : 0;
+      const passes = length ? Math.round((this.#broken!.place - place) / length) * length : 0;
+      for (const note of [...this.#notes]) {
+        if (note.place === undefined || note.position === undefined) continue;
+        note.place -= passes;
+        note.again = true;
+        const comes = !snapshot.paused && Math.abs(session.scheduling.positionAt(note.time) - note.position) < 1e-3;
+        if (note.open && note.place > place && !comes) this.#drop(note);
+      }
+    }
   }
 
   #lane(event: NoteEvent): number {
@@ -225,57 +301,129 @@ export class TimingJudge extends GraphModule {
   }
 
   #expect(event: NoteEvent): void {
-    if (event.gate !== 'on') return;
-    const item: Pending = {time: event.time, lane: this.#lane(event), cancel: () => {}};
-    const end = event.time + this.windows.good;
-    const miss = (at: number) => {
-      const index = this.#pending.indexOf(item);
-      if (index < 0) return;
-      this.#pending.splice(index, 1);
-      this.#count(undefined);
-      this.outputs.result.send(message('miss', [intAtom(item.lane)], at));
-    };
-    // Not played by the end of the widest window: a miss, with that time. The clock says so ahead of it,
-    // and what is heard then was sent to the speakers before it: the rest of the window is waited out.
-    const close = (at: number) => {
-      const left = this.#left(end);
-      if (left <= 0.001) { miss(at); return; }
-      item.cancel = this.clock.schedule(this.clock.now() + (this.#audioClock()?.lookahead ?? 0) + left, () => close(at));
-    };
-    item.cancel = this.clock.schedule(end, close);
-    this.#pending.push(item);
+    const id = `${event.sourceId} ${event.occurrenceId}`;
+    if (event.gate === 'cancel') { this.#withdraw(id); return; }
+    // A note taken up in its middle does not begin here: nobody is to play it.
+    if (event.gate !== 'on' || event.continued) return;
+    const time = noteAudioTime(event, this.#placing);
+    if (time === undefined) return;
+    this.#forget();
+    const scheduling = this.#session?.scheduling, plays = scheduling !== undefined && !scheduling.clock.paused;
+    const place = plays ? scheduling.clock.positionAt(time) : undefined, position = plays ? scheduling.positionAt(time) : undefined;
+    const source = `${event.sourceId} ${event.pitch.midi}`;
+    const known = this.#notes.find(note => note.source === source && (note.again && place !== undefined && Math.abs(place - note.place!) < SAME
+      || note.withdrawn && Math.abs(time - note.played!) <= this.windows.good));
+    if (known) {
+      Object.assign(known, {id, again: false, withdrawn: false}, known.open ? {} : {time, place, position});
+      return;
+    }
+    const note: ExpectedNote = {id, source, lane: this.#lane(event), time, place, position, open: true, cancel: () => {}};
+    this.#notes.push(note);
+    // The first press that waits for a note of its lane takes it, as it would have when it was made.
+    const press = this.#early.filter(item => item.lane === note.lane && Math.abs(item.time - time) <= this.windows.good).sort((a, b) => a.time - b.time)[0];
+    if (press) {
+      this.#answer(press);
+      this.#hit(note, press.time);
+    } else note.cancel = this.#when(time + this.windows.good + (this.#listened ? HANDLING : 0), () => this.#heard(), () => this.#miss(note));
   }
 
-  /** The audio clock it keeps time by, which delivers early; none on another clock a host lends, which is taken to be exact. */
-  #audioClock(): AudioMessageClock | undefined {
-    const clock = this.#lent ?? messageClockFor(this.audio());
-    return clock instanceof AudioMessageClock ? clock : undefined;
-  }
-
-  /** Seconds until a gesture made at `end`, as heard, has reached the page. */
-  #left(end: number): number {
-    const context = this.#audioClock()?.context;
-    if (!context) return 0;
-    // An offline render has no speakers and nobody playing to them.
-    if (typeof (context as {getOutputTimestamp?: unknown}).getOutputTimestamp !== 'function') return end - context.currentTime;
-    return end + HANDLING - Math.min(context.currentTime, inputClockFor(context).now());
+  /** A source takes a note back before it begins. One that was judged already is that note when it is announced again; one that has begun was heard, and stays expected. */
+  #withdraw(id: string): void {
+    const note = this.#notes.find(item => item.id === id && item.time > this.clock.now());
+    if (note?.open) this.#drop(note);
+    else if (note) note.withdrawn = true;
   }
 
   #play(event: NoteEvent): void {
-    if (event.gate !== 'on') return;
-    const lane = this.#lane(event), time = event.time;
-    let best: Pending | undefined;
-    for (const item of this.#pending) {
-      if (item.lane !== lane || Math.abs(time - item.time) > this.windows.good) continue;
-      if (!best || Math.abs(time - item.time) < Math.abs(time - best.time)) best = item;
+    const id = `${event.sourceId} ${event.occurrenceId}`;
+    if (event.gate === 'cancel') {
+      // One sent ahead of its time may be taken back; what was played was played.
+      const press = this.#early.find(item => item.id === id && item.time > this.clock.now());
+      if (press) this.#answer(press);
     }
-    if (!best) { this.outputs.result.send(message('extra', [intAtom(lane)], time)); return; }
-    this.#pending.splice(this.#pending.indexOf(best), 1);
-    best.cancel();
-    const error = time - best.time;
-    const grade = timingGrade(error, this.windows)!;
+    if (event.gate !== 'on') return;
+    const time = noteAudioTime(event, this.#placing);
+    if (time === undefined) return;
+    // What nobody played in time comes before what is played after it, so a combo counts in the order of the music.
+    const until = Math.min(time, this.#heard());
+    for (const note of this.#notes.filter(item => item.open && item.time + this.windows.good < until)) if (note.open) this.#miss(note);
+    const lane = this.#lane(event);
+    let best: ExpectedNote | undefined;
+    for (const note of this.#notes) {
+      if (!note.open || note.lane !== lane || Math.abs(time - note.time) > this.windows.good) continue;
+      if (!best || Math.abs(time - note.time) < Math.abs(time - best.time)) best = note;
+    }
+    if (best) { this.#hit(best, time); return; }
+    const press: EarlyPress = {id, lane, time, cancel: () => {}};
+    this.#early.push(press);
+    // A note is announced before its time, so none comes for this press once the clock is past its window.
+    press.cancel = this.#when(Math.max(time + this.windows.good, this.clock.now()) + (this.#listened ? HANDLING : 1e-6), () => this.clock.now(), () => {
+      this.#answer(press);
+      this.outputs.result.send(message('extra', [intAtom(lane)], time));
+    });
+  }
+
+  #hit(note: ExpectedNote, time: number): void {
+    const error = time - note.time, grade = timingGrade(error, this.windows)!;
+    note.cancel();
+    note.open = false;
+    note.played = time;
     this.#count(grade);
-    this.outputs.result.send(message('hit', [intAtom(lane), floatAtom(Math.round(error * 10000) / 10), symbolAtom(grade)], time));
+    this.outputs.result.send(message('hit', [intAtom(note.lane), floatAtom(Math.round(error * 10000) / 10), symbolAtom(grade)], time));
+  }
+
+  /** Not played by the end of the widest window: a miss, with that time. */
+  #miss(note: ExpectedNote): void {
+    note.cancel();
+    note.open = false;
+    this.#count(undefined);
+    this.outputs.result.send(message('miss', [intAtom(note.lane)], note.time + this.windows.good));
+  }
+
+  #answer(press: EarlyPress): void {
+    press.cancel();
+    this.#early.splice(this.#early.indexOf(press), 1);
+  }
+
+  #drop(note: ExpectedNote): void {
+    note.cancel();
+    this.#notes.splice(this.#notes.indexOf(note), 1);
+  }
+
+  /** Forget what was judged once the music is past it. While the Session is paused the music stands, and what it had just played is remembered. */
+  #forget(): void {
+    const clock = this.#session?.scheduling.clock, now = this.clock.now();
+    for (const note of this.#notes.filter(item => !item.open)) {
+      if (clock && note.place !== undefined ? clock.positionAt(now) - note.place > SAME + this.windows.good * clock.rate : now - note.time > this.windows.good) this.#drop(note);
+    }
+  }
+
+  /** Whether somebody listens and plays to the clock's audio: an offline render has no speakers, and a clock of another kind is taken to be exact. */
+  get #listened(): boolean { return typeof (this.clock.context as {getOutputTimestamp?: unknown} | undefined)?.getOutputTimestamp === 'function'; }
+
+  /** What is heard now, on the audio clock: what was rendered is still on its way to the speakers. */
+  #heard(): number {
+    const now = this.clock.now();
+    return this.#listened ? Math.min(now, inputClockFor(this.clock.context!).now()) : now;
+  }
+
+  /**
+   * Call `work` once `read()` has come to `time`. The clock calls ahead of what it is asked for, and what is heard is
+   * behind it: the rest is waited out. A page that was held up has gestures and notes to hear of first, and gets one
+   * more turn.
+   */
+  #when(time: number, read: () => number, work: () => void): () => void {
+    let stop = () => {}, held = false;
+    const wait = (until: number) => {
+      stop = this.clock.schedule(until + this.clock.now() - read() + (this.clock.lookahead ?? 0), () => {
+        const late = read() - time;
+        if (late < -0.001) wait(time);
+        else if (late > HANDLING && this.#listened && !held) { held = true; wait(read() + HANDLING); }
+        else work();
+      });
+    };
+    wait(time);
+    return () => stop();
   }
 
   #count(grade: TimingGrade | undefined): void {
@@ -301,10 +449,13 @@ export interface KeySourceOptions extends GraphModuleOptions {
 /**
  * The computer keyboard as lanes (DEC-143): each chosen key, pressed, plays
  * a note — pitch `base` plus its lane — and sends `<lane> 1`, and released
- * ends it and sends `<lane> 0`, each with the time it was pressed on the
- * audio clock. A key typed into a field, or pressed with Command, Control
- * or Alt, is not a lane's; a key that comes up always ends its lane, and
- * Command coming up or the window losing the keyboard ends every lane.
+ * ends it and sends `<lane> 0`. Its notes are live gestures, on the page's
+ * performance clock as a MIDI keyboard's are: a sound plays one at once and
+ * holds it for as long as the key is down, whatever the Session does. Its
+ * messages carry the time of the press on the audio clock, as heard. A key
+ * typed into a field, or pressed with Command, Control or Alt, is not a
+ * lane's; a key that comes up always ends its lane, and Command coming up or
+ * the window losing the keyboard ends every lane.
  */
 export class KeySource extends GraphModule {
   static readonly type = 'webmusic.key';
@@ -332,23 +483,24 @@ export class KeySource extends GraphModule {
     return {...(standard ? {} : {keys: [...this.keys]}), ...(this.base !== 60 ? {base: this.base} : {})};
   }
 
-  /** Press or release lane `lane` at audio-clock `time` (now by default), as its key would. */
-  press(lane: number, down: boolean, time = this.clock.now()): void {
+  /** Press or release lane `lane` as its key would, at a time of the page's clock in milliseconds, as an event's `timeStamp` gives it (now by default). */
+  press(lane: number, down: boolean, at = performance.now()): void {
     if (!(lane >= 0 && lane < this.keys.length)) return;
     const held = this.#held.get(lane);
     if (down === !!held) return;
     const occurrenceId = held ?? `${this.type}:${++this.#count}`;
     if (down) this.#held.set(lane, occurrenceId); else this.#held.delete(lane);
-    this.notes.emit({occurrenceId, sourceId: KeySource.type, pitch: {midi: this.base + lane}, velocity: 0.8, gate: down ? 'on' : 'off', axis: 'audio-context-seconds', time,
-      epoch: this.context?.session?.scheduling.epoch ?? 0});
-    this.outputs.lane.send(message('list', [intAtom(lane), intAtom(down ? 1 : 0)], time));
+    this.notes.emit({occurrenceId, sourceId: KeySource.type, pitch: {midi: this.base + lane}, velocity: 0.8, gate: down ? 'on' : 'off', axis: 'performance-seconds', time: at / 1000, epoch: 0});
+    this.outputs.lane.send(message('list', [intAtom(lane), intAtom(down ? 1 : 0)], this.#heardAt(at)));
   }
+
+  /** What was heard at a time of the page's clock; the clock's now where no audio says so. */
+  #heardAt(at: number): number { try { return inputClockFor(this.audio()).audioTimeOf(at); } catch { return this.clock.now(); } }
 
   protected override onActivate(): void {
     const target = this.#target ?? (typeof document !== 'undefined' ? document : undefined);
     if (!target) return;
-    const timeOf = (event: Event): number => { try { return inputClockFor(this.audio()).timeOfEvent(event); } catch { return this.clock.now(); } };
-    const releaseAll = (event: Event) => this.guard(() => { const time = timeOf(event); for (const lane of [...this.#held.keys()]) this.press(lane, false, time); });
+    const releaseAll = (event: Event) => this.guard(() => { for (const lane of [...this.#held.keys()]) this.press(lane, false, event.timeStamp); });
     const listener = (event: Event) => this.guard(() => {
       const key = event as KeyboardEvent;
       const down = key.type === 'keydown';
@@ -361,7 +513,7 @@ export class KeySource extends GraphModule {
       if (down) {
         if (key.repeat || key.metaKey || key.ctrlKey || key.altKey || isTyping(key)) return;
       }
-      this.press(lane, down, timeOf(key));
+      this.press(lane, down, key.timeStamp);
     });
     // A window that loses the keyboard hears no key come up: its lanes end there.
     const view = (target as {defaultView?: EventTarget | null}).defaultView ?? (typeof window !== 'undefined' ? window : undefined);
@@ -397,7 +549,7 @@ export class LatencyCheck extends GraphModule {
   static readonly type = 'webmusic.latency';
   readonly inputs = {
     command: this.input('command', 'start plays the clicks, keep keeps the offset, reset ends the check and forgets its taps', value => this.#command(value)),
-    tap: this.input('tap', 'a tap, with the time of its gesture', value => this.tap(this.timeOf(value))),
+    tap: this.input('tap', 'a tap, with the time of its gesture', value => this.tap(value.time ?? this.#heard())),
   };
   readonly outputs = {offset: this.output('offset', 'offset <ms>: what the taps say the device adds')};
   readonly params: ParamSurface;
@@ -417,6 +569,9 @@ export class LatencyCheck extends GraphModule {
   }
 
   exportOptions(): ModuleOptionsJson { return {...(this.clicks !== 8 ? {clicks: this.clicks} : {}), ...(this.interval !== 0.5 ? {interval: this.interval} : {})}; }
+
+  /** What is heard now, which a tap that names no time was made to; the clock's now where no audio says so. */
+  #heard(): number { try { return inputClockFor(this.audio()).now(); } catch { return this.clock.now(); } }
 
   /** The clicks of the check under way, on the audio clock. */
   get times(): readonly number[] { return this.#times; }

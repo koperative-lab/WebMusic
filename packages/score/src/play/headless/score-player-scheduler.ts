@@ -80,10 +80,12 @@ export interface ScorePlayerSchedulerHost {
   onNoteOff(note: Note, occurrence: {id: number; entry: ScheduledScoreNote}): void;
   /**
    * A note handed to the synth ahead of when it sounds (DEC-143): its
-   * audio-clock start and its gate in seconds. Called once per sounding,
-   * at commitment, so a judge or a lane view knows what is coming.
+   * audio-clock start, its gate in seconds and the nominal position it
+   * sounds from, which is past its start when it is taken up in its middle.
+   * Called once per sounding, at commitment, so a judge or a lane view knows
+   * what is coming.
    */
-  onScheduled?(entry: ScheduledScoreNote, time: number, duration: number): void;
+  onScheduled?(entry: ScheduledScoreNote, time: number, duration: number, position: number): void;
   onEnd(): void;
   /** Route contained backend failures through the owning public player. */
   onOperationError?(operation: string, error: unknown): void;
@@ -772,7 +774,7 @@ export class ScorePlayerScheduler {
         this.cancelRecord(record, false, context.currentTime);
         return;
       }
-      this.announce(record.entry, audioStart, durationSeconds);
+      this.announce(record.entry, audioStart, durationSeconds, actualStart);
 
       // noteOn() is third-party code and may synchronously stop/dispose the
       // player. Never publish or retain a voice after its record/synth owner
@@ -882,7 +884,7 @@ export class ScorePlayerScheduler {
     let handle: unknown;
     try {
       handle = synth.noteOn(record.entry.midi, record.entry.velocity, audioStart, durationSeconds);
-      this.announce(record.entry, audioStart, durationSeconds);
+      this.announce(record.entry, audioStart, durationSeconds, actualStart);
     } catch (error) {
       this.reportOperationError('noteOn', error);
       // A third-party synth must not leave the transport permanently playing.
@@ -914,8 +916,8 @@ export class ScorePlayerScheduler {
   }
 
   /** Tell the host a note is committed to sound; a host that throws stops nothing. */
-  private announce(entry: ScheduledScoreNote, time: number, duration: number): void {
-    try { this.host.onScheduled?.(entry, time, duration); } catch (error) { this.reportOperationError('onScheduled', error); }
+  private announce(entry: ScheduledScoreNote, time: number, duration: number, position: number): void {
+    try { this.host.onScheduled?.(entry, time, duration, position); } catch (error) { this.reportOperationError('onScheduled', error); }
   }
 
   private scheduleOff(record: CommittedRecord, now: number, nominalNow: number): void {

@@ -17,6 +17,8 @@ import {
 } from './message';
 import {MUSICAL_TIME, type MusicalTimeSource} from './musical-time';
 import {whileOpening} from './opening';
+import type {NoteEvent} from './note-port';
+import {noteAudioTime} from './note-time';
 import type {ControlSignal} from './param-audio';
 import type {ProjectJsonObject, ProjectPortDescriptor, ProjectSignalKind} from './project-types';
 import {assertModuleId, type ModuleHandle, type ModulePort} from './registry';
@@ -184,11 +186,20 @@ export abstract class GraphModule implements ModuleHandle {
         this.#scheduled.add(stop);
         return stop;
       },
+      get lookahead() { return clock().lookahead; },
+      get context() { return clock().context; },
     };
   }
 
   /** The time of a message, or now for an untimed one. */
   protected timeOf(value: Message): number { return value.time ?? this.clock.now(); }
+
+  /** A note as code that knows the audio clock alone reads it: on that clock, or as it came when its axis cannot be placed there. */
+  protected noteOnClock(event: NoteEvent): NoteEvent {
+    let time: number | undefined;
+    try { time = noteAudioTime(event, {session: this.context?.session, audio: () => this.clock.context ?? this.audio()}); } catch { /* An axis of the producer's own. */ }
+    return time === undefined ? event : {...event, axis: 'audio-context-seconds', time};
+  }
 
   /** Declare a message input. Its handler runs guarded and never after dispose, and returns `false` for a message it has no use for. */
   protected input(id: string, label: string, handler: (value: Message) => void | false): MessageInputPort {

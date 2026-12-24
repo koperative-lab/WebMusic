@@ -113,7 +113,7 @@ export class ScorePlayerModule implements ModuleHandle {
       const velocity = Math.min(1, Math.max(0, note.velocity > 1 ? note.velocity / 127 : note.velocity));
       const base = {occurrenceId, sourceId: this.id, pitch: {midi: note.midi}, velocity, axis: 'audio-context-seconds',
         epoch: this.context.session?.scheduling.epoch ?? 0} as const;
-      this.scored.emit({...base, gate: 'on', time: note.time});
+      this.scored.emit({...base, gate: 'on', time: note.time, ...(note.continued ? {continued: true} : {})});
       this.scored.emit({...base, gate: 'off', time: note.time + note.duration});
     });
     this.source.ready(this.player.playback);

@@ -4,6 +4,7 @@ import {
   NoteOutputPort, getModulePort, createConnectionLease,
   type NoteEvent, type NoteInputPort, type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance,
 } from '@webmusic/kernel/module';
+import {KeySource} from '@webmusic/kernel/message';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {Sound, SoundModule, soundModulePlugin} from '../../src/play/headless';
 import {FakeAudioContext} from '../../../../test/web-audio';
@@ -139,6 +140,28 @@ describe('a wavetable sound module in a project', () => {
     expect(speakers()).toHaveLength(0);
     cable.release();
     expect(speakers()).toHaveLength(1);
+  });
+
+  it('holds a computer key\'s note for as long as the key is down, whatever the Session does, as it holds a MIDI key\'s (DEC-192)', async () => {
+    const {audio, context, notes, session} = await instrument();
+    const target = new EventTarget(), keys = new KeySource({context, target});
+    keys.activate();
+    cleanups.push(() => keys.dispose());
+    notes.connect(keys.notes);
+    const press = (type: string) => target.dispatchEvent(Object.assign(new Event(type), {code: 'KeyD', key: 'd'}));
+    await session.play();
+    press('keydown');
+    const [voice] = audio.createOscillator.mock.results.map(result => result.value);
+    await session.seek(4);
+    await session.setRate(0.9);
+    await session.setLoop({startSeconds: 0, endSeconds: 2});
+    await session.pause();
+    await session.play();
+    expect(voice.stop).not.toHaveBeenCalled();
+    audio.currentTime = 1;
+    press('keyup');
+    expect(voice.stop).toHaveBeenCalledTimes(1);
+    expect(audio.createOscillator).toHaveBeenCalledTimes(1);
   });
 
   it('uses audio times and withdraws scheduled voices on Session invalidation while retaining live input', async () => {

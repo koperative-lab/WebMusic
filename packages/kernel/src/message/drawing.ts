@@ -570,7 +570,7 @@ export class Drawing extends GraphModule {
   }
 
   #noteInput(): NoteInputPort {
-    const port = new NoteInputPort({accept: event => { this.#link?.tell({type: 'note', event}); }});
+    const port = new NoteInputPort({accept: event => { this.#link?.tell({type: 'note', event: this.noteOnClock(event)}); }});
     this.addPort(port, {id: port.id, label: 'live or scheduled notes for noteEvent(event)', kind: 'note', direction: 'input'});
     return port;
   }

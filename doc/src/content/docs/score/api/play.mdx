@@ -605,7 +605,9 @@ const inputs = (await midi.devices()).filter(device => device.direction === 'inp
 `new SoundModule(sound, {context, id?, soundOwnership?, signal?})` is any
 `Sound` as an instrument in a graph (DEC-097), with a note input `notes` and
 an audio `output`. It owns no player and no timeline: notes on the
-`performance-seconds` axis play now, and notes on `audio-context-seconds` or
+`performance-seconds` axis — a key held on a MIDI keyboard, the computer's
+keyboard or the screen — play now and sound until their own `off`, whatever
+the Session does (DEC-192), and notes on `audio-context-seconds` or
 `session-seconds` are scheduled through the context's Session — ignored when
 their epoch is stale or the Session is paused, and withdrawn when a seek, a
 rate change or a pause invalidates the schedule. A producer that disconnects

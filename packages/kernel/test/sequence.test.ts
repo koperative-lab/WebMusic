@@ -407,6 +407,11 @@ describe('sequence sinks', () => {
     expect(port.held).toEqual([]);
     clock.advance(10);
     expect(heard).toHaveLength(4);
+    // One handed out ahead of its time that has not begun is taken back, not ended.
+    play('d', 65, 10.05, 1);
+    sink.invalidate!(10.01);
+    expect(heard.slice(4).map(event => [event.gate, event.pitch.midi, event.time])).toEqual([['on', 65, 10.05], ['cancel', 65, 10.05]]);
+    expect(port.held).toEqual([]);
     sink.dispose();
   });
 

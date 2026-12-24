@@ -106,7 +106,12 @@ export interface ScoreScheduledNote {
   readonly time: number;
   /** Seconds it sounds for, at the playing rate. */
   readonly duration: number;
+  /** Whether it is taken up in its middle, after a seek into it, a pause or where a loop begins inside it: it began before `time`. */
+  readonly continued: boolean;
 }
+
+/** How far into a note, in nominal seconds, playing may begin for the note to count as begun there rather than taken up in its middle. */
+const ONSET_SECONDS = 0.03;
 
 /**
  * Autonomous push-clock playback engine. It exposes transport state, owns the
@@ -226,10 +231,10 @@ export class ScorePlayer {
           this.playbackPublisher.notify();
           if (this.activeNotes.has(id)) this.emit('noteOn', note);
         },
-        onScheduled: (entry, time, duration) => {
+        onScheduled: (entry, time, duration, position) => {
           if (!this.scheduledListeners.size) return;
           const note: ScoreScheduledNote = Object.freeze({noteId: entry.note.id, partId: entry.partId, midi: entry.midi, velocity: Math.min(1, Math.max(0, entry.velocity > 1 ? entry.velocity / 127 : entry.velocity)),
-            nominalStartSeconds: entry.start, nominalEndSeconds: entry.end, time, duration});
+            nominalStartSeconds: entry.start, nominalEndSeconds: entry.end, time, duration, continued: position - entry.start > ONSET_SECONDS});
           for (const listener of [...this.scheduledListeners]) { try { listener(note); } catch (error) { this.reportOperationError('scheduled note listener', error); } }
         },
         onNoteOff: (note, {id}) => {

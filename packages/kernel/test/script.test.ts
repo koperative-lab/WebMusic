@@ -1,6 +1,6 @@
 import vm from 'node:vm';
 import {afterEach, describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {ScriptModule, ScriptSandbox, scriptMessage, type ScriptWorkerLike} from '../src/message';
 import {moduleRecord} from '../../../test/module-text';
 import {createKernelPlugins} from './kernel-plugins';
@@ -68,6 +68,21 @@ describe('ScriptSandbox', () => {
     const deaf = new ScriptModule({createWorker: vmWorker, code: 'function bang() {}'});
     expect(() => deaf.notes.accept(on)).not.toThrow();
     deaf.dispose();
+  });
+
+  it('gives a script a live note on the audio clock, as heard, beside its scheduled ones (DEC-192)', async () => {
+    const heard: unknown[] = [];
+    // The speakers played 9.97 s at performance time 5000 ms.
+    const audio = new ModuleAudioEnvironment({context: {currentTime: 10, getOutputTimestamp: () => ({contextTime: 9.97, performanceTime: 5000})} as unknown as BaseAudioContext});
+    const script = new ScriptModule({createWorker: vmWorker, context: new ModuleContext({id: 'root', audio}), print: text => heard.push(JSON.parse(text)),
+      code: 'function noteEvent(event) { post([event.occurrenceId, event.axis, event.time, messagetime].map(value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value)); }'});
+    const note: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'midi', pitch: {midi: 62}, velocity: 0.8, axis: 'performance-seconds', time: 4.98, epoch: 0};
+    script.notes.accept(note);
+    script.notes.accept({...note, occurrenceId: 'score', axis: 'audio-context-seconds', time: 10.1});
+    script.notes.accept({...note, occurrenceId: 'other', axis: 'beats', time: 4});
+    await settle();
+    expect(heard).toEqual([['midi', 'audio-context-seconds', 9.95, 9.95], ['score', 'audio-context-seconds', 10.1, 10.1], ['other', 'beats', 4, 10]]);
+    script.dispose(); audio.dispose();
   });
 
   it('turns outlet values into messages', () => {

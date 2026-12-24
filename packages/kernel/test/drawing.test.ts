@@ -98,6 +98,21 @@ describe('a drawing (DEC-146)', () => {
     player.dispose();
   });
 
+  it('gives a live note its time on the audio clock, where `frame.time` is, as a pointer has it (DEC-192)', async () => {
+    const heard: unknown[] = [];
+    // The speakers played 9.97 s at performance time 5000 ms.
+    const audio = new ModuleAudioEnvironment({context: {currentTime: 10, getOutputTimestamp: () => ({contextTime: 9.97, performanceTime: 5000})} as unknown as BaseAudioContext});
+    const drawing = new Drawing({createWorker: drawWorker, context: new ModuleContext({id: 'root', audio}), print: text => heard.push(JSON.parse(text)),
+      code: `function noteEvent(e) { post([e.axis, Math.round(e.time * 1000) / 1000]); }
+      function pointer(e) { post(['pointer', Math.round(e.time * 1000) / 1000]); }`});
+    await settle();
+    drawing.notes.accept({gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 60}, velocity: 1, axis: 'performance-seconds', time: 4.98, epoch: 0});
+    moduleControlOf(drawing)!.surface!.pointer!({type: 'down', id: 1, x: 0, y: 0, pressed: true, pressure: 0.5, kind: 'mouse', shift: false}, {timeStamp: 4980});
+    await settle();
+    expect(heard).toEqual([['audio-context-seconds', 9.95], ['pointer', 9.95]]);
+    drawing.dispose(); audio.dispose();
+  });
+
   it('keeps note traffic separate from a drawing with only a message handler', async () => {
     const lines: string[] = [];
     const drawing = new Drawing({createWorker: drawWorker, print: text => lines.push(text),

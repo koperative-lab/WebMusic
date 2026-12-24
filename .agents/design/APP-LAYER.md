@@ -204,7 +204,15 @@ code (DEC-097).
    note input `played`; a timed `result` output (`hit`, `miss` or `extra`, the
    lane, the error in milliseconds, the grade); and `score`, `combo` and
    `accuracy` as values. Windows, grades and the match by pitch or by lane are
-   options.
+   options. A press is graded at once against the nearest note announced by
+   then. The early half of the widest window is longer than any source
+   announces ahead, so a press that finds no note waits until none can be
+   announced for it, and only then is an extra. The clock of the messages
+   itself says how early it calls and which audio it keeps time for
+   (`MessageClock.lookahead`, `context`), so a judge a project makes on a
+   wrapped clock closes a window when one made in code does. What was
+   announced and has not begun is withdrawn when the Session's schedule is
+   remade, and each note is judged once.
 5. **A score's notes as a stream.** Score adds a Headless source that emits
    the notes of a score, or of one of its parts, on the Session ahead of their
    time. It feeds a judge's `expected`, a MIDI device and any instrument.
@@ -349,7 +357,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A5 | A page with a value that loads, a style outside the list or an unknown node kind is refused or cleaned as today | 2 |
 | APPS-A6 | A scene change keeps the Session's position and every sounding note; the address follows the scene | 3 |
 | APPS-A7 | A gesture's time on the audio clock is within one render quantum of a stand-in truth, with and without an offset | 4 |
-| APPS-A8 | `judgeTiming` grades early, late, doubled and missing gestures; `TimingJudge` matches by pitch and by lane and resets on a seek | 4 |
+| APPS-A8 | `judgeTiming` grades early, late, doubled and missing gestures; `TimingJudge` matches by pitch and by lane, resets on a seek, and gives the same presses the same grades from the earliest to the latest of the window, made in code, by a project or in a mounted component, with a MIDI key, a computer key or a key on the screen; a pause or a change of rate before a note judges it once | 4 |
 | APPS-A9 | A command sent `at 1n` takes effect on the next bar line of the Session, not when it was handled, and a seek, another tempo or a pause before the line moves it with the line; nothing that begins on a line which pauses the Session sounds before it plays on | 4 |
 | APPS-A10 | Timers, sequences and the metronome stay on the beats of a tempo with changes, across a seek and in every pass of a loop | 5 |
 | APPS-A11 | An analyzer's output is timed and bounded in rate; an offline analysis reports once and is cancelled with its module | 6 |

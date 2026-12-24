@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type ModuleHandle} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type ModuleHandle, type NoteEvent, type NoteOutputPort} from '@webmusic/kernel/module';
 import {notifyModuleChange, notifyModuleContext, provideModuleContext} from '@webmusic/kernel/element';
 import {NoteInputElement} from '../../src/play/element/score-note-input';
 import {NoteInputController, SCORE_NOTE_INPUT} from '../../src/play/headless/note-input';
@@ -161,6 +161,22 @@ describe('modular note input routing', () => {
     const id = target.noteOn.mock.calls[0][0].id;
     key(host, false);
     expect(target.noteOff).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('dates a note by its gesture, however late the page came to it, and one let go by code by now (DEC-192)', () => {
+    const host = input(document.body);
+    const heard: NoteEvent[] = [];
+    (host.module.ports!()[0] as NoteOutputPort).subscribe(event => heard.push(event));
+    const root = host.shadowRoot!.querySelector('[part~="score-note-input-root"]')!;
+    const gesture = (type: string, at: number) => root.dispatchEvent(Object.defineProperty(new KeyboardEvent(type, {code: 'KeyA', bubbles: true}), 'timeStamp', {value: at}));
+    gesture('keydown', 1234);
+    gesture('keyup', 1500);
+    gesture('keydown', 1600);
+    const before = performance.now() / 1000;
+    host.releaseHeld();
+    expect(heard.map(event => [event.gate, event.axis])).toEqual(['on', 'off', 'on', 'off'].map(gate => [gate, 'performance-seconds']));
+    expect(heard.slice(0, 3).map(event => event.time)).toEqual([1.234, 1.5, 1.6]);
+    expect(heard[3]!.time).toBeGreaterThanOrEqual(before);
   });
 
   it('keeps manual routes event-only and explicit missing targets unresolved', async () => {

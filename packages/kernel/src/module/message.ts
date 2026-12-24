@@ -290,6 +290,10 @@ export interface MessageClock {
   now(): number;
   /** Call `callback(time)` once, no later than `time` and at most the clock's lookahead early. Returns a cancel function. */
   schedule(time: number, callback: (time: number) => void): () => void;
+  /** How early it may call, in seconds. A clock that names none calls at the time itself. */
+  readonly lookahead?: number | undefined;
+  /** The audio context whose `currentTime` it reads, so that what it schedules can be set against what is heard; none on a clock of another kind. */
+  readonly context?: BaseAudioContext | undefined;
 }
 
 interface ScheduledEvent { time: number; readonly order: number; readonly callback: (time: number) => void; readonly origin?: CascadeOrigin; over: boolean }

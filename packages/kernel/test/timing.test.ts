@@ -93,14 +93,17 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
     const judge = new TimingJudge({clock, match: 'lane', lanes: 4});
     const heard: string[] = [];
     judge.outputs.result.subscribe?.((value: Message) => heard.push(`${value.selector} ${value.atoms.map(atom => atom.value).join(' ')}@${value.time}`));
-    const note = (pitch: number, time: number, gate: 'on' | 'off' = 'on'): NoteEvent => ({occurrenceId: `${pitch}-${time}`, sourceId: 'test', pitch: {midi: pitch}, velocity: 0.8, gate, axis: 'context', time, epoch: 0});
+    const note = (pitch: number, time: number, gate: 'on' | 'off' = 'on'): NoteEvent => ({occurrenceId: `${pitch}-${time}`, sourceId: 'test', pitch: {midi: pitch}, velocity: 0.8, gate, axis: 'audio-context-seconds', time, epoch: 0});
     judge.activate?.();
     judge.expected.accept(note(60, 1));
     judge.expected.accept(note(61, 2));
     judge.played.accept(note(64, 1.01)); // lane 0
     clock.advance(1.5);
     clock.advance(2.2); // lane 1 was not played: a miss at the end of its window
-    judge.played.accept(note(62, 2.5)); // lane 2, nothing expected
+    judge.played.accept(note(62, 2.5)); // lane 2, and nothing was expected of it by the end of its window
+    clock.advance(2.61);
+    expect(heard).toHaveLength(2);
+    clock.advance(2.63);
     expect(heard).toEqual(['hit 0 10 perfect@1.01', 'miss 1@2.12', 'extra 2@2.5']);
     expect([judge.params.get('score')!.snapshot.baseValue, judge.params.get('combo')!.snapshot.baseValue, judge.params.get('accuracy')!.snapshot.baseValue]).toEqual([300, 0, 0.5]);
     judge.inputs.command.receive(parseMessage('reset'));
@@ -118,7 +121,7 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
       const heard: string[] = [];
       let now = 0;
       judge.outputs.result.subscribe?.((value: Message) => heard.push(`${value.selector} ${value.atoms.slice(1).map(atom => atom.value).join(' ')}@${value.time?.toFixed(2)} at ${now.toFixed(2)}`));
-      const note = (time: number): NoteEvent => ({occurrenceId: `${time}`, sourceId: 'test', pitch: {midi: 60}, velocity: 0.8, gate: 'on', axis: 'context', time, epoch: 0});
+      const note = (time: number): NoteEvent => ({occurrenceId: `${time}`, sourceId: 'test', pitch: {midi: 60}, velocity: 0.8, gate: 'on', axis: 'audio-context-seconds', time, epoch: 0});
       judge.activate?.();
       judge.expected.accept(note(1));
       judge.expected.accept(note(2));
@@ -356,18 +359,22 @@ describe('keys are lanes (DEC-143)', () => {
     expect(notes.slice(-2)).toEqual(['on 48', 'off 48']);
   });
 
-  it('places its notes on the audio clock, in the Session\'s epoch, so a sound module takes them (DEC-192)', async () => {
-    const session = new SessionTransport(() => 3), audio = new ModuleAudioEnvironment({context: {} as AudioContext});
+  it('plays live gestures: its notes are on the page\'s clock, as a MIDI keyboard\'s are, and its lanes say what was heard (DEC-192)', async () => {
+    // The speakers played 9.97 s at performance time 5000 ms.
+    const context = {currentTime: 10, getOutputTimestamp: () => ({contextTime: 9.97, performanceTime: 5000})} as unknown as AudioContext;
+    const session = new SessionTransport(() => 10), audio = new ModuleAudioEnvironment({context});
     await session.seek(1);
-    const keys = new KeySource({clock: new ManualMessageClock(3), context: new ModuleContext({id: 'root', audio, session}), target: new EventTarget()});
-    const heard: NoteEvent[] = [];
-    keys.notes.subscribe(event => heard.push(event));
-    keys.press(0, true, 3.5);
+    const target = new EventTarget();
+    const keys = new KeySource({context: new ModuleContext({id: 'root', audio, session}), target});
+    const notes: NoteEvent[] = [], lanes: (number | undefined)[] = [];
+    keys.notes.subscribe(event => notes.push(event));
+    keys.outputs.lane.subscribe?.((value: Message) => lanes.push(value.time));
+    keys.activate();
+    target.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', {code: 'KeyD'}), 'timeStamp', {value: 4980}));
     await session.seek(2);
-    keys.press(0, false, 4);
-    expect(heard.map(event => event.axis)).toEqual(['audio-context-seconds', 'audio-context-seconds']);
-    expect(heard[0]!.epoch).toBeGreaterThan(0);
-    expect(heard[1]!.epoch).toBe(session.scheduling.epoch);
+    keys.press(0, false, 5010);
+    expect(notes.map(event => [event.gate, event.axis, event.time])).toEqual([['on', 'performance-seconds', 4.98], ['off', 'performance-seconds', 5.01]]);
+    expect(lanes).toEqual([expect.closeTo(9.95, 6), expect.closeTo(9.98, 6)]);
     keys.dispose(); session.dispose(); audio.dispose();
   });
 

@@ -50,7 +50,10 @@ export function moduleBaseOptions(request: ProjectFactoryRequest, environment: M
   return {
     id: record.id,
     context,
-    clock: {now: () => clock().now(), schedule: (time, callback) => clock().schedule(time, callback)},
+    clock: {
+      now: () => clock().now(), schedule: (time, callback) => clock().schedule(time, callback),
+      get lookahead() { return clock().lookahead; }, get context() { return clock().context; },
+    },
     ...(environment.onError ? {onError: (error: unknown) => environment.onError!(error, record.id)} : {}),
     ...(environment.onIgnored ? {onIgnored: (ignored: IgnoredMessage) => environment.onIgnored!(ignored, record.id)} : {}),
   };

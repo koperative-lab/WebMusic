@@ -93,7 +93,7 @@ export class ScriptModule extends GraphModule {
     if (this.#handles.length) this.#surface = new ParamSurface(this.#handles);
     const inputs = Array.from({length: this.#counts.inputs}, (_, index) =>
       this.input(numberedPort('in', index), `messages to the script, inlet ${index}`, value => this.deliver(index, value)));
-    this.notes = new NoteInputPort({accept: event => this.#sandbox?.deliverNote(event, this.#now())});
+    this.notes = new NoteInputPort({accept: event => this.#sandbox?.deliverNote(this.noteOnClock(event), this.#now())});
     this.addPort(this.notes, {id: this.notes.id, label: 'notes for noteEvent(event)', kind: 'note', direction: 'input'});
     const outputs = Array.from({length: this.#counts.outputs}, (_, index) => this.output(numberedPort('out', index), `outlet ${index}`));
     this.inputs = Object.freeze(Object.fromEntries(inputs.map(port => [port.id, port])));
