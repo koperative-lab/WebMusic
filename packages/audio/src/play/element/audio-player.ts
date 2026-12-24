@@ -993,8 +993,11 @@ export class AudioPlayerElement extends WebMusicElement {
         // A command given before another one is carried out would take its place.
         if (this.setsSession('loop') && this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
         this.followPlayback();
-        if (event.snapshot.paused && !event.snapshot.waiting) this.roundEnd = undefined;
-        else if (this.roundEnd && !this.comesRound && event.type !== 'invalidate') this.endSource(this.roundEnd);
+        if (this.roundEnd && event.type !== 'invalidate') {
+          // The loop that was to take it back has gone, and the Session may have ended with that.
+          if (!this.comesRound) this.endSource(this.roundEnd);
+          else if (event.snapshot.paused && !event.snapshot.waiting) this.roundEnd = undefined;
+        }
         this.notifyUI(); this.scheduleRender();
       });
       if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
@@ -1081,9 +1084,8 @@ export class AudioPlayerElement extends WebMusicElement {
       if (generation !== this.moduleGeneration || !this.isConnected || !clip || !context.session) return;
       const session = context.session;
       // Queue source: Session time is the selected entry's time. An entry
-      // change re-anchors the Session where the entry starts (one committed
-      // seek every member follows) without seeking the queue, which is there.
-      let reanchoring = false;
+      // change re-anchors the Session where the entry begins: one committed
+      // seek that every member follows, the queue with them.
       this.queueEnd = undefined;
       /** It has come to rest by itself, at an entry that it cannot play or that has taken the place of the last one. */
       let queueRested = false;
@@ -1108,12 +1110,10 @@ export class AudioPlayerElement extends WebMusicElement {
           }
           this.participant?.refresh();
         };
-        /** Put the Session where the queue is, at 0 or where a seek has put it. The first entry's start is already its origin. */
-        const anchor = () => {
+        /** Put the Session where the queue is, at 0 or where a seek has put it, if that is due. The first entry's start is already its origin. */
+        const anchor = (due = (start: number) => Math.abs(session.position - start) >= 0.05) => {
           const start = player.seconds;
-          if (Math.abs(session.position - start) < 0.05) return;
-          reanchoring = true;
-          void session.seek(start).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
+          return due(start) ? session.seek(start).catch((error) => this.onPlayerError(error)) : undefined;
         };
         /** The queue sounds again in a Session that runs, or takes an own one that rests along. */
         const begin = () => {
@@ -1121,28 +1121,31 @@ export class AudioPlayerElement extends WebMusicElement {
           queueRested = false;
           if (!session.clock.paused) { queueStarted = true; this.participant?.refresh(); return; }
           if (!alone() || this.sessionWatch?.starting) return;
-          anchor();
+          void anchor();
           this.sessionCommand(session, (own) => own.play());
         };
-        const offTrack = queue.onTrackChange!((stopped) => {
-          // Its last entry is only made ready again, for a start that may be that of the others alone.
-          if (generation !== this.moduleGeneration || this.queueEnd !== undefined && queue.ended) return;
-          if (stopped) { rest(); return; }
-          this.queueEnd = undefined;
-          queueRested = false;
-          // The new entry's length is the Session duration now.
-          this.participant?.refresh();
-          anchor();
-        });
-        // It stops by itself at an entry that it cannot play, and it can be told directly to stop and to start.
-        const offState = queue.subscribe?.(() => {
-          if (generation !== this.moduleGeneration || player.transport !== queue) return;
-          if (queue.playing) { if (!queueStarted) begin(); return; }
-          if (!queueStarted || queue.waiting !== false || session.clock.paused && !session.snapshot.waiting) return;
-          // The Session notices an end itself where it knows the length of the last entry.
-          if (this.queueEnd !== undefined && player.duration > 0) queueStarted = false; else rest();
-        });
-        this.queueRelease = () => { offTrack(); offState?.(); };
+        const releases = [
+          queue.onTrackChange!((stopped) => {
+            if (generation !== this.moduleGeneration) return;
+            if (stopped) { rest(); return; }
+            this.queueEnd = undefined;
+            queueRested = false;
+            // The new entry's length is the Session duration now. While it has no data everybody stands where it begins.
+            this.participant?.refresh();
+            void anchor();
+          }),
+          // Where they stood nobody has been heard yet: all begin with it, from one origin. Alone, it starts by itself.
+          queue.onTrackReady?.(() => generation === this.moduleGeneration ? anchor(() => session.snapshot.waiting === true) : undefined),
+          // It stops by itself at an entry that it cannot play, and it can be told directly to stop and to start.
+          queue.subscribe?.(() => {
+            if (generation !== this.moduleGeneration || player.transport !== queue) return;
+            if (queue.playing) { if (!queueStarted) begin(); return; }
+            if (!queueStarted || queue.waiting !== false || session.clock.paused && !session.snapshot.waiting) return;
+            // The Session notices an end itself where it knows the length of the last entry.
+            if (this.queueEnd !== undefined && player.duration > 0) queueStarted = false; else rest();
+          }),
+        ];
+        this.queueRelease = () => { for (const release of releases) release?.(); };
       }
       // A media element is not scheduled: the Session follows it, and waits while it has no data. Nobody waits for that of the next engine, which is not heard yet.
       const stream = !queue && player.timingCapabilities.engine === 'media';
@@ -1163,11 +1166,11 @@ export class AudioPlayerElement extends WebMusicElement {
         pause: () => { queueStarted = false; (queue ?? player).pause(); },
         stop: () => { queueStarted = false; (queue ?? player).stop(); },
         seek: (seconds: number) => {
-          if (reanchoring) { reanchoring = false; return; }
-          // A list that is over goes on from an earlier place of its last entry.
+          // A list that is over goes on from an earlier place of its last entry only.
           if (seconds >= (endedAt() ?? Infinity)) return;
-          if (seconds < (player.durationSeconds || Infinity)) { this.queueEnd = undefined; queueRested = false; }
           player.seek(seconds);
+          // It knows best where that has ended.
+          if (seconds < (player.durationSeconds || Infinity) && queue?.ended !== true) { this.queueEnd = undefined; queueRested = false; }
         },
         setRate: (rate: number) => player.setRate(rate),
         // A queue without entries keeps nobody waiting: it is wherever the Session is. A list that is over stands at its end.

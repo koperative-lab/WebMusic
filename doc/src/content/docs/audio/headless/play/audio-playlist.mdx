@@ -54,9 +54,12 @@ const dispose = () => playlist.dispose();
 Session participant of its own. Every entry plays into one queue bus, so the
 queue has one stable output: `outputPort` (an `AudioOutputPort` with ID
 `output`, prepared on first read) and `peekOutputPort()` (without preparing).
-`onTrackChange(notify)` is the queue capability a borrowing player reads: `notify(stopped)`
-is called when another entry becomes current or none is left, with `stopped` true when
-`setEntries` took the last one away, which stops the queue.
+Two queue capabilities serve a borrowing player. `onTrackChange(notify)` calls
+`notify(stopped)` when another entry becomes current or none is left, with `stopped`
+true when `setEntries` took the last one away, which stops the queue.
+`onTrackReady(notify)` says that an entry the queue goes on to by itself can be heard.
+That entry starts once what `notify` returns has settled, so who keeps time with the
+queue can begin together with it.
 `preload()` loads the selected entry, builds its player and prepares that until it can
 play, without a start. An entry that fails gives way to the next as it does at a start;
 where none can be played, the selected one stays selected and `preload()` rejects with
@@ -70,8 +73,9 @@ facade borrows the queue with `setTransport(queue)`; that facade's `.module`
 then lists the queue's output as its own `output` (alias `main`) for taps,
 without rerouting it. `<audio-playlist>` attaches to the enclosing
 `<audio-player>` or to the one named by `input`; that player registers the queue
-once as a Session queue source on the `queue-entry-seconds` axis, re-anchoring
-the Session at 0 at each entry change.
+once as a Session queue source on the `queue-entry-seconds` axis. Each entry change
+is one seek of the Session to where the entry begins, and everybody
+[begins there with it](/audio/element/play/audio-playlist/#ports-and-composition).
 
 ## Loading is injected
 
@@ -122,6 +126,11 @@ than on the players: a looping *player* never emits `end`, so forwarding the
 setting downward would stall the queue forever. This is also why the events
 are distinct names — `trackchange` and `playlistend` rather than an overloaded
 `end`, which already means "one clip finished".
+
+Without `loop` the queue has played out with its last entry: it tells
+`playlistend`, and `ended` is true. `preload()` and a `seek` behind that end then do
+nothing, so a Session that goes on without the queue opens nothing again. `play()`
+begins the last entry anew, and a `seek` before its end prepares that place.
 
 ## Live queue policies and selection
 
@@ -203,14 +212,14 @@ fields into public API.
 | --- | --- | --- |
 | `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player and starts over if it played; without the current entry the queue stops at the new first one, which `trackchange` tells. |
 | `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now. The first entry that can be played takes the start. An entry that was left at its end gives way to the next one, as if it had just come there; the last one begins again at 0. |
-| `preload()` | `Promise<void>` | Prepares the start: the player of the selected entry, or of the next one that can be played. Rejects with the failure of the selected entry where none can. |
+| `preload()` | `Promise<void>` | Prepares the start: the player of the selected entry, or of the next one that can be played. Rejects with the failure of the selected entry where none can. Does nothing once the list has played out, until it is asked for something again. |
 | `pause()` | void | Holds current playback, and gives up a start that still waits. Paused exactly at an entry's end, the queue goes on with the next entry; at the end of the last one the list is over. |
 | `stop()` | void | Stops current playback. |
 | `toggle()` | `Promise<void>` | Pause while it plays or waits to be heard, which gives a start up; play otherwise. |
 | `next()` | `Promise<void>` | Select next entry. |
 | `previous()` | `Promise<void>` | Select previous entry. |
 | `select(idOrIndex)` | `Promise<void>` | Select by existing id or integer index; invalid inputs reject with RangeError without changing state. |
-| `seek(seconds)` | void | Seek within current entry, in seconds. |
+| `seek(seconds)` | void | Seek within current entry, in seconds. A list that has played out goes on from an earlier place of its last entry only. |
 | `seekFraction(fraction)` | void | Seek within current entry by normalized fraction; above 0 only when its length is known. |
 | `unlock()` | void | Ask for sound inside the user's press when the start comes later; starts nothing. |
 | `setVolume(volume)` | void | Retain/apply entry-player volume. |
@@ -232,7 +241,7 @@ fields into public API.
 | `loading` | boolean | Selected entry fetch/decode is pending; excludes background prefetch. |
 | `loadError` | Error or undefined | Why the selected entry could not be loaded or played, cleared on retry, source replacement or disposal. |
 | `activePlayer` | AudioClipPlayer or undefined | Current player; caller may inspect but must not dispose it. |
-| `playing` | boolean | The selected entry plays. True too while its stream waits for data, false while the entry still loads. |
+| `playing` | boolean | The selected entry plays. True too while its stream waits for data, and at its end until the queue goes on; false while the entry still loads. |
 | `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started, or its stream has run out of data. False again once the queue has given up. |
 | `empty` | boolean | Whether the queue has no entry. `play()` does nothing then. |
 | `ended` | boolean | Nothing is left to play: the list has been played to its end, or its last entry stands at its own. The next `play()` begins that entry again. Always false for a list that loops. |

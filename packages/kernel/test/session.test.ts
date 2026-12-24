@@ -890,6 +890,22 @@ describe('a place where nothing is left to play', () => {
     w.session.dispose();
   });
 
+  it('lets a list come to the end of its part by itself as well, and starts it there where it does not play', async () => {
+    const w = world(), list = sampled(w, 2);
+    w.session.register(list, {axis: 'queue-entry-seconds', durationSeconds: 2, endPolicy: 'participant', ended: () => false});
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.play();
+    w.advance(0.5);
+    const pauses = list.pause.mock.calls.length;
+    await w.session.seek(3);
+    expect([list.starts, list.ended.mock.calls.length, list.pause.mock.calls.length]).toEqual([[0], 1, pauses]);
+    // Told to play there it goes on with its next part.
+    await w.session.pause();
+    await w.session.play();
+    expect([list.starts.length, list.ended.mock.calls.length, w.session.snapshot.paused]).toEqual([2, 1, false]);
+    w.session.dispose();
+  });
+
   it('lets a member that has drifted ring out where a correction would come behind its end', async () => {
     const w = world(), short = sampled(w, 2);
     w.session.register(short, {axis: 'media-seconds', durationSeconds: 2, endPolicy: 'position'});

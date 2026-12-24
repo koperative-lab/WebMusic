@@ -265,6 +265,8 @@ export interface FollowerReach {
   over(position: number): boolean;
   /** Whether a master position lies behind the length that it told. */
   behind(position: number): boolean;
+  /** Whether it lies behind that length also where this is the length of a part, after which there may be more. */
+  behindPart(position: number): boolean;
 }
 
 /** What was read of a stream since it last started or moved. */
@@ -1428,6 +1430,11 @@ export class TransportGroup {
     return reach?.behind(this.#folded(position)) === true;
   }
 
+  /** Whether a follower that plays comes to the end of its part when it is moved to a master position: a list, which goes on from there by itself, or is over. */
+  #endsPart({transport, reach}: FollowerRecord, position: number): boolean {
+    return transport.running === true && !transport.waiting && !isStream(transport) && reach?.behindPart(this.#folded(position)) === true;
+  }
+
   /**
    * Whether nothing of a follower is left at a master position, or `played`
    * seconds after it: by its length, or by its own word. Taken back from its end
@@ -1502,7 +1509,7 @@ export class TransportGroup {
     const members = [...targets], moving = command === 'play' || command === 'seek';
     // One that has nothing left there is not paused for it: moved there while it plays, it ends by itself, and tells so.
     const soon = this.clock.positionAt(this.#joinTime(members, moving));
-    const ending = new Set(this.clock.paused ? [] : members.filter((record) => this.#behindEnd(record, soon)));
+    const ending = new Set(this.clock.paused ? [] : members.filter((record) => this.#behindEnd(record, soon) || this.#endsPart(record, soon)));
     for (const record of members) {
       if (!this.#isCurrent(generation)) return;
       if (this.#followers.includes(record) && !this.#plays(record) && !ending.has(record)) record.transport.pause();
@@ -1525,7 +1532,7 @@ export class TransportGroup {
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
         // A rate takes the timeline nowhere else, so what one reading says of the stream then is no reason to move it.
         if (command === 'rate' && this.#plays(record)) { this.#readFrom(record, Math.max(when, record.joinAt), record.stream.moved); continue; }
-        if (over) { record.rests = true; this.#put(record, this.#localPosition(record, position)); continue; }
+        if (over) { record.rests = this.#behindEnd(record, position); this.#put(record, this.#localPosition(record, position)); continue; }
         if (this.#plays(record)) {
           if (!this.#standsFor(record, when) && this.#follow(record, when, command === 'seek' ? STREAM_PLACEMENT : STREAM_TOLERANCE)) continue;
           // Its time is another one: it stands until then, and starts like one that did not play.

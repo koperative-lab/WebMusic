@@ -83,15 +83,16 @@ or alone on a page, the queue keeps its own context as described above.
 
 In a Session the linked queue is one **queue source**: the player registers it
 once (axis `queue-entry-seconds`), not once per entry. Session time is the
-selected entry's time; an entry change re-anchors the Session at 0 in one
-committed seek that every member follows, and the Session ends when the queue
-ends, not at each entry's end. A list that skips prepares the
-first entry it can play, and the Session starts with that one. Where the list must
-not skip a failed entry, or can play none, the Session stays paused; one that was
-running for this list alone pauses. The failure shows as the player's load error, and
-the next play tries again. While an entry loads, or streams and has no data, the
-Session waits with it. Without a link, the playlist shows its own transport and joins
-no Session.
+selected entry's time. An entry change is one committed seek of the Session to
+where the entry begins, as soon as it can be heard: every member begins there
+together with it, and until then the Session waits there. The Session ends when the
+queue ends, not at each entry's end, and goes on without it for a longer member.
+A list that skips prepares the first entry it can play, and the Session starts with
+that one. Where the list must not skip a failed entry, or can play none, the Session
+stays paused; one that was running for this list alone pauses. The failure shows as
+the player's load error, and the next play tries again. While an entry loads, or
+streams and has no data, the Session waits with it. Without a link, the playlist shows
+its own transport and joins no Session.
 
 One press plays the whole list. The browser grants sound only in the press, so
 `play()` asks there also for the streamed entries that come later, and the queue
@@ -99,8 +100,8 @@ goes from entry to entry without another press.
 
 Play at the end of an entry, where the bar can be left, goes on with the next entry;
 at the end of the last one it begins that entry again. A list that is over stays
-silent beside members that go on, also when they are paused and resumed, until a seek
-takes the Session back before the end of the last entry.
+silent beside members that go on, whatever the Session is told, until a seek takes that
+back before the end of the last entry. Then the entry plays on from there.
 
 A queue can also stop by itself: when new `.entries` no longer hold the current one, or
 at an entry that it can neither play nor skip. Its player then rests at the start of the

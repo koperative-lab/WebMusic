@@ -45,6 +45,8 @@ export interface AudioPlayerTransport {
    * which stops it, be it about to play.
    */
   onTrackChange?(notify: (stopped?: boolean) => void): () => void;
+  /** Queue capability: an entry that the queue goes on to by itself can be heard, and starts once what `notify` returns has settled. A Session begins together with it. */
+  onTrackReady?(notify: () => unknown): () => void;
   /** Queue capability: it has no entry, and nothing to play. */
   readonly empty?: boolean;
   /** Play in a scope's AudioContext so the group and its Session share one clock. */

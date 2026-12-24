@@ -90,7 +90,7 @@ async function mounted(source: {kind: Kind} | {entries: AudioPlaylistEntry[]}) {
   element.addEventListener('webaudio:error', event => errors.push((event as CustomEvent<Error>).detail.message));
   element.addEventListener('webaudio:end', () => ends.push('over'));
   element.audioContext = made.ctx;
-  const queue = 'entries' in source ? createAudioPlaylist({audioContext: made.ctx, entries: source.entries}) : undefined;
+  const queue = 'entries' in source ? createAudioPlaylist({audioContext: made.ctx, entries: source.entries, mediaAdapterFactory: (_, url) => made.stream(url)}) : undefined;
   queue?.on('trackend', ({id}) => ends.push(id));
   if ('kind' in source) { element.setAttribute('engine', source.kind); element.clip = source.kind === 'media' ? streamed(1.2) : clip(1.2); }
   document.body.append(element);
@@ -190,6 +190,23 @@ describe('an <audio-player> with a queue that stands at the end of an entry', ()
     f.starts.length = 0;
     await f.play(0.56);
     expect([f.starts, f.state()]).toEqual([[['b', expect.any(Number), 0]], [false, false, 0.5]]);
+  });
+
+  it.each<Kind>(['buffer', 'media'])('tells its end where the Session goes behind it while it plays, beside a member that goes on, and is not heard for that, %s', async (kind) => {
+    for (const go of [
+      (f: Awaited<ReturnType<typeof mounted>>) => f.session.seek(1),
+      (f: Awaited<ReturnType<typeof mounted>>) => f.session.seek(8),
+      async (f: Awaited<ReturnType<typeof mounted>>) => { await f.session.setLoop({startSeconds: 1.2, endSeconds: 1.5}); await f.session.seek(1.3); },
+    ]) {
+      const f = await mounted({entries: [{id: 'b', clip: kind === 'media' ? streamed(1) : clip(1)}]});
+      f.beside();
+      await f.play(0.56);
+      f.starts.length = 0;
+      await f.passing(0.5, go(f));
+      expect([f.starts, f.ends, f.errors, f.session.snapshot.paused, f.queue.ended]).toEqual([[], ['b', 'over'], [], false, true]);
+      await f.run(1);
+      expect([f.starts, f.ends]).toEqual([[], ['b', 'over']]);
+    }
   });
 
   it('is silent beside a member that goes on once the list is over, whatever the Session is told, and tells no further end', async () => {

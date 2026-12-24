@@ -676,6 +676,128 @@ describe('<audio-player> over a queue of streams', () => {
   });
 });
 
+describe('<audio-player> over a list beside other members', () => {
+  /** A list and a clip nested in one player's Session, which is kept prepared as <score-player> and a mounted component keep theirs. */
+  async function beside(entries: AudioClip[], seconds = 40, {loop = false, opened}: {loop?: boolean; opened?: (stream: StreamFixture) => void} = {}) {
+    const w = world({}, opened);
+    const [list, other] = [0, 1].map(() => w.element.appendChild(document.createElement('audio-player') as AudioPlayerElement)) as [AudioPlayerElement, AudioPlayerElement];
+    const queue = new AudioPlaylist({entries: entries.map((clip, index) => ({id: 'abc'[index]!, clip})), loop,
+      audioContext: w.context as unknown as AudioContext, mediaAdapterFactory: media.open as never});
+    const long = decoded(seconds), told: string[] = [];
+    list.setTransport(queue);
+    other.clip = long;
+    list.addEventListener('webaudio:end', () => told.push('end'));
+    queue.on('trackchange', ({id}) => told.push(id));
+    const session = w.element.sessionTransport!;
+    session.subscribe((event) => {
+      if (event.type === 'participants') queueMicrotask(() => { void session.preload().catch(() => {}); });
+      if (event.type === 'commit') told.push(`${event.commit.command.type} ${+event.snapshot.position.toFixed(2)}`);
+    });
+    await w.settle();
+    const sources = () => w.context.sources as Array<{starts: number[][]; stop: {mock: {calls: unknown[]}}; onended: (() => void) | null; buffer: {duration: number}; over?: boolean}>;
+    /** Time passes, and a source that has played out says so, as in a browser. */
+    const advance = async (time: number) => {
+      for (let ticks = Math.round(time / TICK); ticks > 0; ticks--) {
+        await w.advance(TICK);
+        for (const source of sources()) {
+          const [when = Infinity, offset = 0] = source.starts[0] ?? [];
+          if (source.over || source.stop.mock.calls.length || w.context.currentTime < when + source.buffer.duration - offset) continue;
+          source.over = true;
+          source.onended?.();
+        }
+        for (const stream of w.streams) if (!stream.paused && stream.ended) stream.finish();
+        await w.settle();
+      }
+    };
+    /** The starts of the clip and of the list's entries: the time and the place each was started at. */
+    const starts = (clip: boolean) => sources().filter(({buffer}) => (buffer.duration === seconds) === clip).map(({starts: [start]}) => start!.slice(0, 2).map((value) => +value.toFixed(3)));
+    /** A command, and half a second in which it is carried out: a stream takes its time. */
+    const after = async (command: Promise<unknown> | undefined) => { await advance(0.5); await command; };
+    await after(w.element.play());
+    return {...w, list, queue, session, told, advance, starts, after};
+  }
+  const kinds: Array<[string, AudioClip[], number]> = [['decoded', [decoded(2)], 0], ['streamed', [streamedClip('/a.mp3')], 1]];
+  const two = (stream: StreamFixture) => { stream.duration = 2; };
+
+  it.each(kinds)('leaves them alone when it has played out, and opens nothing again (%s)', async (_kind, entries, streams) => {
+    const w = await beside(entries, 40, {opened: two});
+    await w.advance(5.5);
+    expect(w.told).toEqual(['a', 'play 0', 'end']);
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false, ended: false});
+    expect(w.session.position).toBeCloseTo(6, 0);
+    expect([w.starts(true).length, w.streams.length]).toEqual([1, streams]);
+    w.queue.dispose();
+  });
+
+  it.each(kinds)('is the end of the Session when it ends last, once, and begins anew with the next play (%s)', async (_kind, entries) => {
+    const w = await beside(entries, 1, {opened: two});
+    await w.advance(3.5);
+    expect(w.told).toEqual(['a', 'play 0', 'end', 'pause 2']);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: false, ended: true, position: 2, durationSeconds: 2});
+    await w.after(w.element.play());
+    await w.advance(0.5);
+    expect(w.told.slice(4)).toEqual(['a', 'play 0']);
+    expect([w.session.position, w.queue.seconds]).toEqual([1, 1].map((value) => expect.closeTo(value, 0)));
+    w.queue.dispose();
+  });
+
+  it.each(kinds)('stays silent behind its end, whatever its Session is told, and goes on from an earlier place (%s)', async (_kind, entries) => {
+    const w = await beside(entries, 40, {opened: two});
+    await w.advance(3.5);
+    expect(w.told.splice(0)).toEqual(['a', 'play 0', 'end']);
+    const {session} = w;
+    await w.after(session.seek(8));
+    await w.after(session.setRate(1.5));
+    await w.after(session.setRate(1));
+    await w.after(session.play());
+    await session.pause();
+    await w.after(session.play());
+    expect(w.told.map((entry) => entry.split(' ')[0])).toEqual(['seek', 'rate', 'rate', 'play', 'pause', 'play']);
+    expect([w.queue.ended, w.queue.playing, session.position]).toEqual([true, false, expect.closeTo(10.5, 0)]);
+    w.told.length = 0;
+    await w.after(session.seek(1));
+    expect([w.queue.playing, w.queue.seconds, session.position]).toEqual([true, expect.closeTo(1.45, 1), expect.closeTo(1.45, 1)]);
+    await w.advance(1.5);
+    expect(w.told).toEqual(['a', 'seek 1', 'end']);
+    w.queue.dispose();
+  });
+
+  it.each([false, true])('begins every entry together with them, from one origin (one entry, looped: %s)', async (loop) => {
+    const w = await beside(loop ? [decoded(2)] : [decoded(2), decoded(2), decoded(2)], 40, {loop});
+    await w.advance(4.5);
+    expect(w.told).toEqual(loop ? ['a', 'play 0', 'a', 'seek 0', 'a', 'seek 0'] : ['a', 'play 0', 'b', 'seek 0', 'c', 'seek 0']);
+    // The clip is heard from its beginning with every entry, at the sample at which the entry begins.
+    expect(w.starts(true)).toEqual([0, 1, 2].map(() => [expect.any(Number), 0]));
+    expect(w.starts(false)).toEqual(w.starts(true));
+    expect(w.session.position).toBeCloseTo(w.queue.seconds, 2);
+    w.queue.dispose();
+  });
+
+  it('lets a streamed entry begin together with them once it has data, and none of them misses its first moment', async () => {
+    let entries = 0;
+    const w = await beside(['/a.mp3', '/b.mp3', '/c.mp3'].map(streamedClip), 40, {opened: (stream) => { two(stream); stream.latency = 0.1; if (entries++ > 0) stream.data = 0; }});
+    await w.advance(2.5);
+    // The second entry has none yet: everybody stands at its beginning.
+    expect(w.told).toEqual(['a', 'play 0', 'b']);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, position: 0});
+    expect(w.starts(true)).toHaveLength(1);
+    w.streams[1]!.load();
+    await w.advance(1);
+    const [, [when, from]] = w.starts(true) as [number[], [number, number]];
+    expect([from, w.streams[1]!.plays, w.streams[1]!.moves]).toEqual([0, 1, []]);
+    expect(w.streams[1]!.currentTime).toBeCloseTo(w.context.currentTime - when, 1);
+    expect(w.session.position).toBeCloseTo(w.streams[1]!.currentTime, 1);
+    // One that cannot be played has nothing to begin with: the clip goes on without the list.
+    await w.advance(1.5);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, position: 0});
+    w.streams[2]!.fail();
+    await w.advance(1);
+    expect(w.told.slice(4)).toEqual(['c', 'end']);
+    expect([w.session.snapshot, w.starts(true).length]).toMatchObject([{paused: false, waiting: false, position: expect.closeTo(0.95, 1)}, 3]);
+    w.queue.dispose();
+  });
+});
+
 describe('<audio-playlist> by itself', () => {
   function list(entries: Array<{id: string; clip?: AudioClip; src?: string}>, attributes: Record<string, string> = {}, opened?: (stream: StreamFixture) => void) {
     const context = new StubContext();

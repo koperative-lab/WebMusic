@@ -484,7 +484,9 @@ describe.each(['inside', 'beside'])('a start of an <audio-playlist> %s its <audi
     list.entries = entries(3);
     player.seek(1);
     await page.pass(1.06);
-    expect(page.heard()).toEqual([{clip: 3, from: 1, seconds: 1}]);
+    // Told to start before it had anything to prepare, the list sounds as soon as it can, as a stream does, and the timeline goes by it.
+    expect(page.heard()).toEqual([{clip: 3, from: 1, seconds: 1.05}]);
+    expect(player.sessionTransport!.position).toBeCloseTo(player.seconds, 2);
     list.entries = [];
     void start(player, list);
     player.pause();

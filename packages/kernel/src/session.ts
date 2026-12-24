@@ -476,6 +476,7 @@ export class SessionTransport implements ModuleSession {
               // A follower whose length is 0 does not know its own.
               over: position => (member.options.endPolicy !== 'position' || readDuration(member.options) !== 0) && this.#memberOver(member, position),
               behind: position => readDuration(member.options) !== 0 && this.#memberBehind(member, position),
+              behindPart: position => !member.options.loop && readDuration(member.options) !== 0 && behindEnd(member.options, position, AT_END),
             });
             member.attached = member.active;
             member.lost = false;

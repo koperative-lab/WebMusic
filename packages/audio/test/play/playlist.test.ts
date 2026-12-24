@@ -1216,6 +1216,93 @@ describe('AudioPlaylist starts, waits and ends', () => {
     expect(told).toEqual(['a', 'b', 'b', 'The audio stream cannot be played.']);
   });
 
+  it('has nothing to prepare once it has played out, until it is asked for something again', async () => {
+    for (const [entries, finish] of [
+      [[{id: 'a', clip: clip(2)}], (w: ReturnType<typeof stage>) => endCurrentTrack(w.sources)],
+      [streamed('a'), (w: ReturnType<typeof stage>) => w.streams.at(-1)!.finish()],
+    ] as const) {
+      const w = stage([...entries], {}, (stream) => { stream.duration = 2; }), {queue, told, time} = w;
+      const begun = () => w.sources.length + w.streams.length;
+      expect(queue.ended).toBe(false);
+      await queue.play();
+      await time(2);
+      finish(w);
+      await time(2);
+      expect([told, queue.ended, queue.waiting, queue.durationSeconds]).toEqual([['a', 'end a', 'over'], true, false, 2]);
+      // Kept ready it opens nothing and announces nothing: nobody has asked for the entry again.
+      await queue.preload();
+      // Behind its end is nothing to go to either.
+      queue.seek(5);
+      queue.seekFraction(1);
+      await queue.preload();
+      expect([told.length, begun(), queue.ended, queue.seconds]).toEqual([3, 1, true, 0]);
+      queue.seek(0.5);
+      expect([queue.ended, queue.seconds]).toEqual([false, 0.5]);
+      await queue.preload();
+      await queue.play();
+      await time(3);
+      expect([told.slice(3), queue.playing, queue.seconds]).toEqual([['a'], true, 1.5]);
+      await time(4);
+      finish(w);
+      await time(4);
+      expect(queue.ended).toBe(true);
+      // A play begins the last entry anew.
+      const playing = queue.play();
+      expect([queue.ended, queue.waiting]).toEqual([false, true]);
+      await playing;
+      expect([queue.playing, queue.seconds]).toEqual([true, 0]);
+      queue.dispose();
+    }
+  });
+
+  it('tells who keeps time with it when an entry it goes on to can be heard, and leaves the start to them', async () => {
+    let data = Infinity;
+    const {queue, streams, told, time} = stage(streamed('a', 'b', 'c', 'd'), {}, (stream) => { stream.data = data; });
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+    let takeOver = false;
+    const release = queue.onTrackReady(() => { told.push(`ready ${queue.current!.id}`); if (takeOver) queue.pause(); });
+    // Not of one that it was told to play.
+    await queue.play();
+    data = 0;
+    streams[0]!.finish();
+    await settle();
+    expect([told.splice(0), queue.waiting, streams[1]!.plays]).toEqual([['a', 'end a', 'b'], true, 0]);
+    streams[1]!.load();
+    await settle();
+    expect([told.splice(0), queue.playing, streams[1]!.plays]).toEqual([['ready b'], true, 1]);
+    // One that cannot be played is passed over without a word to them.
+    takeOver = true;
+    streams[1]!.finish();
+    await settle();
+    streams[2]!.fail('no decoder');
+    await settle();
+    streams[3]!.load();
+    await settle();
+    expect([told.splice(0), queue.playing, streams[3]!.plays]).toEqual([['end b', 'c', 'no decoder', 'd', 'ready d'], false, 0]);
+    const playing = queue.play(1.5);
+    await time(2);
+    await playing;
+    expect([told, queue.playing, streams[3]!.plays]).toEqual([[], true, 1]);
+    release();
+  });
+
+  it('goes on past an entry that breaks while somebody keeps it prepared', async () => {
+    let data = Infinity;
+    const {queue, streams, told} = stage(streamed('a', 'b', 'c'), {}, (stream) => { stream.data = data; });
+    await queue.play();
+    data = 0;
+    streams[0]!.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    const prepared = queue.preload();
+    streams[1]!.fail('no decoder');
+    await vi.advanceTimersByTimeAsync(0);
+    streams[2]!.load();
+    // It is prepared once an entry is that can be played.
+    await prepared;
+    await vi.advanceTimersByTimeAsync(0);
+    expect([told, queue.current!.id, queue.playing]).toEqual([['a', 'end a', 'b', 'no decoder', 'c'], 'c', true]);
+  });
+
   it('tells an end that a pause finds before the browser does, and goes on with the next entry', async () => {
     const {queue, sources, told, time} = stage([{id: 'a', clip: clip()}, {id: 'b', clip: clip()}]);
     await queue.play();

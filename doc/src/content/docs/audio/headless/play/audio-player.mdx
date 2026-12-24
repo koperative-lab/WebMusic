@@ -339,9 +339,11 @@ reports the first cleanup error to the caller.
 Optional loading/loadError, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
 durationSeconds, waiting, ended, startLatencySeconds and unlock for what streams, and
 preload/scratch and subscribe/onLoad/onEnd/onError ports expose backend
-capabilities without DOM; clip loops are not part of it. A queue also declares
-`onTrackChange(notify)`, `waiting` (asked to play and silent) and `empty` (nothing to
-play). An `AudioPlaylist` implements this contract; use `AudioMixer.transport` for a mix. Backends with
+capabilities without DOM; clip loops are not part of it. A queue adds
+[`onTrackChange` and `onTrackReady`](/audio/headless/play/audio-playlist/#ports-and-composition),
+by which a Session goes with it from entry to entry, `waiting` (asked to play and
+silent) and `empty` (nothing to play). An `AudioPlaylist`
+implements this contract; use `AudioMixer.transport` for a mix. Backends with
 readiness ports notify their `subscribe` observers whenever that state changes.
 Loading describes the selected input, not unrelated prefetch. `ended` is true while
 nothing is left to play, so that the next start begins anew.
