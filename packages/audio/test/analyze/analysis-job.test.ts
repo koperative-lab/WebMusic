@@ -4,7 +4,7 @@
 import {describe, expect, it} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage, type Message} from '@webmusic/kernel/module';
 import {AnalysisJob} from '../../src/analyze/headless/job';
-import {ANALYSIS_KINDS, analysisItems, analysisMessage} from '../../src/analyze/core/analysis-messages';
+import {ANALYSIS_KINDS, analysisFrame, analysisItems, analysisMessage, type AnalysisResult} from '../../src/analyze/core/analysis-messages';
 import {beatFixture} from './beat-fixture';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
@@ -55,6 +55,60 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
       }
     }
     module.dispose();
+  });
+
+  /** An hour of one kind's frames, spaced as its estimator spaces them, each holding its own number. */
+  interface Hour {step: number; count: number; report: unknown; read?: (atoms: Message['atoms']) => number}
+  const hour = (rate: number): Record<'stereo' | 'pitch' | 'spectrogram' | 'features' | 'bands' | 'parts' | 'peaks', Hour> => {
+    const frames = (step: number, first = 0) => {
+      const count = Math.floor((3600 - first) / step);
+      return {step, count, times: Float32Array.from({length: count}, (_, frame) => first + frame * step), numbers: Float32Array.from({length: count}, (_, frame) => frame)};
+    };
+    const stereo = frames(.1, .2), pitch = frames(512 / rate, 1024 / rate), features = frames(512 / rate, 256 / rate), bands = frames(Math.round(.02 * rate) / rate, 1024 / rate), parts = frames(.1);
+    const peaks = {step: 256 / rate, count: Math.ceil(3600 * rate / 256)};
+    const data = new Int8Array(peaks.count * 4);
+    for (let frame = 0; frame < peaks.count; frame++) for (let digit = 0; digit < 4; digit++) data[frame * 4 + digit] = (frame >> 7 * digit) & 127;
+    return {
+      stereo: {...stereo, report: {stereo: {times: stereo.times, correlation: stereo.numbers, width: stereo.numbers, balance: stereo.numbers}}},
+      pitch: {...pitch, report: {pitchTrack: {times: pitch.times, frequencies: pitch.numbers, confidences: pitch.numbers}}},
+      spectrogram: {...pitch, report: {spectrogram: {times: pitch.times, magnitudes: pitch.numbers, binsPerFrame: 1}}},
+      features: {...features, report: {features: {times: features.times, featureNames: ['rms'], features: {rms: features.numbers}}}},
+      bands: {...bands, report: {bands: {times: bands.times, levels: bands.numbers, bands: [[20, 200]]}}},
+      parts: {...parts, report: {parts: {times: parts.times, activity: parts.numbers, parts: ['kick']}}},
+      peaks: {...peaks, report: {peaks: {sampleRate: rate, channels: 2, levels: [{samplesPerPeak: 256, data}]}},
+        read: ([, a, b, c, d]) => [d, c, b, a].reduce((sum, digit) => sum * 128 + (digit!.value as number) * 128, 0)},
+    };
+  };
+
+  it.each([44100, 48000])('answers a time between two frames with the one before it, and the time that reply names with the same frame, at %i Hz', rate => {
+    for (const [kind, frames] of Object.entries(hour(rate))) {
+      const {step, count, report, read = atoms => atoms[1]!.value as number}: Hour = frames;
+      const every = count > 200_000 ? 7 : 1; // The kinds with a frame every few milliseconds share the search of the others.
+      const result = {kind, report} as AnalysisResult;
+      const ask = (seconds: number) => {
+        const {atoms} = analysisFrame(result, seconds, 0)!;
+        return {time: atoms[0]!.value as number, frame: read(atoms)};
+      };
+      const first = ask(0).time;
+      let wrong = 0, example = '';
+      for (let frame = 0; frame < count; frame += every) {
+        const asked = first + (frame + .5) * step, reply = ask(asked), again = ask(reply.time);
+        // Within the step of a Float32, which is 0.24 ms at the end of the hour.
+        if (reply.frame === frame && again.frame === frame && Math.abs(reply.time - (first + frame * step)) < 2.5e-4) continue;
+        example ||= `asked ${asked}: frame ${reply.frame} at ${reply.time}, asked ${reply.time}: frame ${again.frame} at ${again.time}`;
+        wrong++;
+      }
+      expect(`${kind}: ${wrong} of ${count} ${example}`).toBe(`${kind}: 0 of ${count} `);
+    }
+  });
+
+  it('names a frame time as a person writes it', () => {
+    const {stereo, parts} = hour(48000);
+    for (const seconds of [.3, .7, 2.1, 59.9, 3599.9]) {
+      for (const [kind, report] of [['stereo', stereo.report], ['parts', parts.report]] as const) {
+        expect(analysisFrame({kind, report} as AnalysisResult, seconds, 0)!.atoms[0]!.value).toBe(seconds);
+      }
+    }
   });
 
   it('reports a silent recording without sending nonfinite message atoms', async () => {

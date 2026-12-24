@@ -1339,7 +1339,9 @@ The last four kinds and the seven dense analyses below keep an
 `at <seconds>` after completion to read a single frame from `found`.
 The reply begins with the kind and the actual frame time in seconds, followed
 by the values below. The job picks the frame at or before the request, clamping
-at the ends. An empty report has no frame to send.
+at the ends, and a reply's own time gives the same frame again. Times are
+compared as the Float32 the reports store, to a quarter of a millisecond at
+one hour. An empty report has no frame to send.
 
 | Summary on `result` | Values after the timestamp on `found` |
 | --- | --- |

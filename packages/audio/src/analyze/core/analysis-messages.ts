@@ -63,42 +63,64 @@ export function analysisItems(result: AnalysisResult, time?: number): Message[] 
   return [];
 }
 
-/** @internal Query dense reports on demand. Each message starts with the
- * source frame's position. Its logical delivery time is on the graph clock. */
+/** The shortest number that reads back as this Float32: what a message says of a time a host may send back. */
+function shortest(value: number): number {
+  for (let digits = 1; digits < 13; digits++) {
+    const short = round(value, digits);
+    if (Math.fround(short) === value) return short;
+  }
+  return value;
+}
+
+/** @internal Query dense reports on demand: the frame at or before `seconds`.
+ * Each message starts with the frame's position, which asked again gives the
+ * same frame. Its logical delivery time is on the graph clock. */
 export function analysisFrame(result: AnalysisResult, seconds: number, time: number): Message | undefined {
   if (!('report' in result) || !Number.isFinite(seconds)) return undefined;
   const {kind, report} = result;
-  const send = (at: number, values: ArrayLike<number>) => message(kind, [
-    floatAtom(round(at, 6)), ...Array.from(values, value => floatAtom(Number.isFinite(value) ? value : 0)),
-  ], time);
-  if (kind === 'peaks') {
-    const {levels, channels, sampleRate} = report.peaks;
-    const finest = levels[0];
-    if (!finest?.data.length) return undefined;
-    const width = channels * 2;
-    const index = Math.min(finest.data.length / width - 1, Math.max(0, Math.floor(seconds * sampleRate / finest.samplesPerPeak)));
-    const values = finest.data.subarray(index * width, (index + 1) * width);
-    return send(index * finest.samplesPerPeak / sampleRate, Array.from(values, n => n / 128));
-  }
-  if (kind === 'drums' || kind === 'downbeats' || kind === 'chords' || kind === 'sections') return undefined;
-  const times = (kind === 'pitch' ? report.pitchTrack : report[kind])?.times;
-  if (!times?.length) return undefined;
-  let i = 0, end = times.length;
-  while (i + 1 < end) {
-    const pivot = Math.floor((i + end) / 2);
-    if (times[pivot] <= seconds) i = pivot;
-    else end = pivot;
-  }
-  const slice = (values: Float32Array, width: number) => values.subarray(i * width, (i + 1) * width);
+  // Reports keep their frame times in Float32, 0.3 as 0.300000012, so a
+  // request is compared as one too: as a double it would miss that frame.
+  const asked = Math.fround(seconds);
+  const send = (count: number, secondsAt: (index: number) => number, valuesAt: (index: number) => ArrayLike<number>) => {
+    if (!count) return undefined;
+    let i = 0, end = count;
+    while (i + 1 < end) {
+      const pivot = Math.floor((i + end) / 2);
+      if (secondsAt(pivot) <= asked) i = pivot;
+      else end = pivot;
+    }
+    return message(kind, [
+      floatAtom(shortest(secondsAt(i))), ...Array.from(valuesAt(i), value => floatAtom(Number.isFinite(value) ? value : 0)),
+    ], time);
+  };
+  const sendRows = (times: Float32Array, values: Float32Array, width: number) =>
+    send(times.length, i => times[i], i => values.subarray(i * width, (i + 1) * width));
   switch (kind) {
-    case 'stereo': return send(times[i], [report.stereo!.correlation[i], report.stereo!.width[i], report.stereo!.balance[i]]);
-    case 'pitch': return send(times[i], [report.pitchTrack!.frequencies[i], report.pitchTrack!.confidences[i]]);
-    case 'parts': return send(times[i], slice(report.parts!.activity, report.parts!.parts.length));
-    case 'bands': return send(times[i], slice(report.bands!.levels, report.bands!.bands.length));
-    case 'spectrogram': return send(times[i], slice(report.spectrogram!.magnitudes, report.spectrogram!.binsPerFrame));
-    case 'features': return send(times[i], report.features!.featureNames.flatMap(name => {
-      const value = report.features!.features[name][i];
-      return typeof value === 'number' ? [value] : Array.from(value);
-    }));
+    case 'peaks': {
+      const {levels: [finest], channels, sampleRate} = report.peaks;
+      if (!finest) return undefined;
+      const {data, samplesPerPeak} = finest, width = channels * 2;
+      return send(data.length / width, i => Math.fround(i * samplesPerPeak / sampleRate),
+        i => Array.from(data.subarray(i * width, (i + 1) * width), value => value / 128));
+    }
+    case 'stereo': {
+      const {times, correlation, width, balance} = report.stereo!;
+      return send(times.length, i => times[i], i => [correlation[i], width[i], balance[i]]);
+    }
+    case 'pitch': {
+      const {times, frequencies, confidences} = report.pitchTrack!;
+      return send(times.length, i => times[i], i => [frequencies[i], confidences[i]]);
+    }
+    case 'features': {
+      const {times, featureNames, features} = report.features!;
+      return send(times.length, i => times[i], i => featureNames.flatMap(name => {
+        const value = features[name][i];
+        return typeof value === 'number' ? [value] : Array.from(value);
+      }));
+    }
+    case 'parts': return sendRows(report.parts!.times, report.parts!.activity, report.parts!.parts.length);
+    case 'bands': return sendRows(report.bands!.times, report.bands!.levels, report.bands!.bands.length);
+    case 'spectrogram': return sendRows(report.spectrogram!.times, report.spectrogram!.magnitudes, report.spectrogram!.binsPerFrame);
+    default: return undefined; // Drums, downbeats, chords and sections have sent every item.
   }
 }
