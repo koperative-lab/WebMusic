@@ -9,9 +9,10 @@ export function stretchSource(clip: AudioClip, samples = clip.channels(), plan?:
   if (!samples) throw new TypeError('Stretch playback requires decoded PCM.');
   const {sampleRate} = clip;
   const {hits, width, masks, cores, lags, quietFrames} = plan ?? stretchPlan(samples, sampleRate);
-  // Each attack is kept as recorded, with a margin on either side for the
-  // fades and for the filter of a transposed read.
-  const margin = Math.round(width / 10), stride = width + 2 * margin, half = Math.floor(width / 2);
+  // Each attack is kept as recorded, with 5 ms more on either side for the
+  // fades and for the filter of a transposed read. A held bass is elsewhere in
+  // its cycle when the attack comes, and would click in a shorter fade.
+  const margin = Math.round(width / 4), stride = width + 2 * margin, half = Math.floor(width / 2);
   const attacks = samples.map((data, c) => {
     const packed = new Float32Array(stride * hits.length);
     hits.forEach((frame, i) => {

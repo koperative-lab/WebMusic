@@ -115,11 +115,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   fades over to there. The audio thread hears of a command a few milliseconds
   after its time. The next grain then starts where the new speed or loop has
   led, and an attack passed in the meantime sounds once, a little late. An
-  attack that is due within about 2 ms still sounds, even if the command leads
-  past it. Direct resampling catches up within about 0.2 s, which bends the
-  pitch briefly. It fades over within 8 ms instead where that would bend the
-  pitch by more than half, or where a new loop leaves out what it plays. The
-  same holds for a speed or a loop that a Session sets.
+  attack that is due within about 5 ms, or 10 ms an octave lower, still sounds
+  even if the command leads past it. Direct resampling catches up within about
+  0.2 s, which bends the pitch briefly. It fades over within 8 ms instead where
+  that would bend the pitch by more than half, or where a new loop leaves out
+  what it plays. The same holds for a speed or a loop that a Session sets.
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band
@@ -136,12 +136,13 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   At the recording's own speed and pitch, and in direct resampling, every pass
   is the recording itself, together with a click that its cut may have.
 - Each separated attack sounds once, at its recorded level, in the channels
-  that have it. Nothing of it is heard early at any speed or pitch. A sound
-  underneath that has a clear period goes on, and the attack is added to it if
-  the sum stays within 1 dB of the louder of the two. Any other background
-  pauses until just after the onset, usually for 10 ms, and then fades in
-  again. Attacks that follow each other within a few milliseconds, as in a
-  flam or a strum, leave no gap.
+  that have it. Nothing of it is heard early at any speed or pitch. 
+- A sound underneath an attack that has a clear period goes on, and the attack
+  is added to it if the sum stays within 1 dB of the louder of the two. Any
+  other background fades out over the 5 ms before the attack, pauses until just
+  after the onset, usually for 10 ms, and then fades in again. Attacks that
+  follow each other within a few milliseconds, as in a flam or a strum, leave
+  no gap.
 - Call `setPreservesFormants(true)` to keep vocal resonances near their
   original frequencies. The default is `false`, so they follow the pitch.
   `setFormantSemitones(value)` shifts resonances relative to that choice,

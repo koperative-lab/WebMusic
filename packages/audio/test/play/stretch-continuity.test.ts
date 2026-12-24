@@ -367,14 +367,14 @@ describe('controls during stretched playback', () => {
     } finally { player.dispose(); }
   });
 
-  // From two milliseconds before a stroke on, the sound leads into it.
+  // From five milliseconds before a stroke on, the sound leads into it.
   it.each<[string, (player: AudioClipPlayer, at: number) => void, Passage?]>([
     ['a new loop ends before it', (player, at) => player.setLoop({start: .2, end: at + .0002})],
     ['a new loop is far away from it', player => player.setLoop({start: .2, end: .7})],
     ['the loop that it opens is switched off', player => player.setLoop(false), {start: 1, end: 1.6}],
     ['the loop that it opens ends later', player => player.setLoop({start: 1, end: 1.7}), {start: 1, end: 1.6}],
   ])('goes on into a stroke that is about to come when %s', async (_name, act, loop) => {
-    for (const hz of [130, 220, 440]) for (const ahead of [8, 20, 32]) {
+    for (const hz of [130, 220, 440]) for (const ahead of [8, 32, 100]) {
       const {context, nodes} = stretchContext(sr), level = .3;
       const data = Float32Array.from({length: 2 * sr}, (_, i) => level * Math.sin(2 * Math.PI * hz * i / sr));
       for (let i = 0; i < .01 * sr; i++) data[sr + i] += .65 * Math.exp(-i / (.001 * sr));

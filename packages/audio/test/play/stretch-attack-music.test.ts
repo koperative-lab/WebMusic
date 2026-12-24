@@ -105,6 +105,19 @@ describe('attacks of stretched music', () => {
     }
   });
 
+  // Some of these strokes are too loud to be added to the bass. They replace it,
+  // so the sound moves to where the bass is in the recording.
+  it.each([.5, .75, .9, 1.25])('come softly over a held bass without a click before them at %f×', rate => {
+    const random = noise(7), strokes = Array.from({length: 20}, (_, k) => Math.round((.3 + .171 * k) * sr));
+    const data = Float32Array.from({length: 4 * sr}, (_, i) => .5 * Math.sin(2 * Math.PI * 41.2 * i / sr)), own = largestStep(data);
+    for (const first of strokes) for (let i = 0; i < .02 * sr; i++) data[first + i] += .2 * random() * Math.exp(-i / (.003 * sr));
+    const {output: [output]} = stretched([data], sr, 3.7 / rate, {rate});
+    for (const first of strokes) {
+      const at = Math.round(first / rate);
+      expect(largestStep(output, at - 480, at - 4), `${first / sr} s`).toBeLessThan(2.2 * own);
+    }
+  });
+
   it('are the recording itself at its own speed and pitch', () => {
     const drums = groove(sr, 3, 15), held = chord(sr, 3);
     const data = [drums.map((x, i) => x + held[i]), held, drums];
