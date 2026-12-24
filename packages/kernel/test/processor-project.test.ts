@@ -172,7 +172,7 @@ describe('a processor restored from a project (DEC-100, PARAM-A11)', () => {
     expect(runtime.snapshot().unresolved).toEqual([]);
     // The curve, sent, is posted to the processor as a list.
     moduleControlOf(runtime.getModule('shape'))!.interact(parseMessage('0 0 0 0.25 1 0 1 0 0'));
-    expect(nodes[0]!.posted.at(-1)).toEqual({type: 'config', data: {selector: 'list', values: [0, 0, 0, 0.25, 1, 0, 1, 0, 0]}});
+    expect(nodes[0]!.posted.at(-1)).toMatchObject({type: 'config', data: {selector: 'list', values: [0, 0, 0, 0.25, 1, 0, 1, 0, 0]}});
     // What the processor made of it comes back as a table, and the control shows that table from then on.
     nodes[0]!.receive({type: 'data', data: {selector: 'frames', values: [0, 2, 0, 1, 0, -1, 1, 1, -1, -1]}});
     expect((moduleControlOf(runtime.getModule('wave'))!.snapshot() as {frames: number[][]}).frames).toEqual([[0, 1, 0, -1], [1, 1, -1, -1]]);

@@ -83,6 +83,16 @@ is sent from `reports` as a message, whole numbers as ints; any other report
 reaches only `onReport`, which hears every one. `isProcessorGraphMessage`
 tells the shape. A processor that has failed takes no more messages.
 
+The page and the audio thread do not wait for each other either, so what may
+wait between them is bounded as [a script's messages
+are](/kernel/api/message/#scripts): `MAX_WAITING_MESSAGES` (100,000) of the
+graph's messages, and as many reports. When more wait, as with a processor that
+reports without end or a graph that feeds back into itself through one, what
+waits is dropped and `onCleanupError` receives one `MessageStackOverflowError`;
+the next message passes. An insert effect and an instrument drop such reports
+without a word, for their `onError` means that the processor stopped. A report
+at each block is far within the limit.
+
 A definition with `noteInput: true` gives the module a `notes` input port
 (`module.notes`). Connect any note producer to it, or call `accept()` directly.
 Each event is placed on the audio clock by `noteTime`: the default takes
@@ -239,7 +249,9 @@ missing or fails to load, or whose worklet registers another name than
 `id@version` stays unresolved with the reason and keeps everything it holds,
 so `retryMissing()` recovers it. A processor whose `process` throws on the
 audio thread stays in the graph, silent; `options.onError(error, moduleId)`
-is told once for that instance, as it is on `processorPlugin`.
+is told once for that instance, as it is on `processorPlugin`. It is told as
+well what an instance goes on after: a `MessageStackOverflowError` when its
+messages feed back into themselves, and a release that failed.
 `processorSourceVersion(text)` gives a
 version from a source text — the same text the same version, any change
 another — because a processor is registered once in an audio context and
@@ -359,6 +371,8 @@ Every value and type `@webmusic/kernel/processor` exports, from its barrel, with
 | `ProcessorDefinition` | type | Serializable description of one authored DSP processor. |
 | `ProcessorEffectOptions` | type | Options of `processorEffect`: its caption, the configuration each realization receives, and how its node is made. |
 | `ProcessorErrorReport` | type | The processor threw; Web Audio has stopped calling it. |
+| `ProcessorFlowMessage` | type | The page's part in keeping the queue between the two from filling: `taken` tells the `amount` of the processor's reports it has taken since it last said so, and `drain`, after too much waited on either side, that both begin again. |
+| `ProcessorFlowReport` | type | The processor's part in keeping the queue between the two from filling: `handled` tells the `amount` of the graph's messages it has taken since it last said so, `full` that too many of its reports wait and no more follow, and `drained` that it begins again. |
 | `ProcessorFlushMessage` | type | The Session invalidated its schedule (seek, pause, stop, loop or rate change): withdraw every queued scheduled onset and cancel every sounding scheduled note. |
 | `ProcessorGraphMessage` | type | A message of a graph as it crosses to and from a processor (DEC-109): its selector — `list`, `float`, `bang` or a word — and the values of its atoms in order. |
 | `ProcessorInstrumentOptions` | type | Options of `createProcessorInstrument`: borrowed parameter handles that outlive one node, and how the node is made. |

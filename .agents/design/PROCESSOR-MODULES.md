@@ -346,6 +346,7 @@ is sent on as a message, and every report still reaches `onReport`.
 | Messages are not placed on the audio clock | A table or a name is not an event at a frame; what must be exact is a note or a parameter |
 | The two flags are outside `processorSignature` | The class the worklet registers is the same with or without them: only the module's ports differ |
 | A failed processor takes no messages | Web Audio has stopped calling it; a post would be kept by nothing |
+| Messages and reports that wait are counted, up to `MAX_WAITING_MESSAGES` on either side | The threads do not wait for each other: a graph that fed back through a processor, or one that reported without end, held the page for good. The page says in the node's options that it counts, so a processor built with an earlier kit, or a page that uses one, works as before |
 | The worklet entry exports the curve functions | A processor that is sent a curve must read it as the module that drew it does, and the functions are pure |
 
 [Parameters](PARAMETERS.md#messages-into-a-processor) has the use of it

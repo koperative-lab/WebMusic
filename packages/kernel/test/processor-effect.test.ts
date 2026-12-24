@@ -89,7 +89,7 @@ describe('processorEffect', () => {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
       channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'speakers',
       parameterData: {drive: 1, curve: 0},
-      processorOptions: {protocol: PROCESSOR_PROTOCOL_VERSION, name: 'test.soft-clip@1.0.0', config: {oversample: 2}},
+      processorOptions: {protocol: PROCESSOR_PROTOCOL_VERSION, name: 'test.soft-clip@1.0.0', config: {oversample: 2}, waiting: 100_000},
     });
     expect(Object.keys(first.params!)).toEqual(['drive', 'curve']);
     expect(first.params!.drive).toBe(nodes[0].parameters.get('drive'));

@@ -34,10 +34,15 @@ export interface ProcessorPluginOptions {
   /**
    * A processor that stopped on the audio thread — its `process` threw — with
    * its module ID, once for each instance. The module stays in the graph,
-   * silent, and its `state` is `error`.
+   * silent, and its `state` is `error`. Also what an instance goes on after: a
+   * `MessageStackOverflowError` when its messages feed back into themselves.
    */
   readonly onError?: (error: Error, moduleId: string) => void;
 }
+
+/** Tell `report` what goes wrong beside the processor of the module `id`. */
+const reportTo = (report: ((error: Error, moduleId: string) => void) | undefined, id: string) =>
+  report && ((error: unknown) => report(error instanceof Error ? error : new Error(String(error)), id));
 
 /** Tell `report` once when `module` fails on the audio thread. The module's `dispose` ends the subscription. */
 function reportFailure(module: ReturnType<typeof createProcessorModule>, id: string, report: ((error: Error, moduleId: string) => void) | undefined): void {
@@ -93,6 +98,7 @@ export function processorPlugin(
         config: record.config,
         createNode: options.createNode,
         onReport: options.onReport ? data => options.onReport!(record.id, data) : undefined,
+        onCleanupError: reportTo(options.onError, record.id),
       });
       reportFailure(module, record.id, options.onError);
       return {
@@ -120,7 +126,7 @@ export interface ProjectProcessorPluginOptions {
   readonly createNode?: ProcessorNodeFactory;
   /** Author-defined observations from any instance, with its module ID. */
   readonly onReport?: (moduleId: string, data: unknown) => void;
-  /** A processor that stopped on the audio thread, with its module ID, once for each instance; see `ProcessorPluginOptions.onError`. */
+  /** A processor that stopped on the audio thread, once for each instance, and messages that feed back into themselves, with the module ID; see `ProcessorPluginOptions.onError`. */
   readonly onError?: (error: Error, moduleId: string) => void;
   /**
    * Turn a worklet module's source text into a URL `audioWorklet.addModule`
@@ -224,6 +230,7 @@ export function projectProcessorPlugin(options: ProjectProcessorPluginOptions = 
           config: config !== null && typeof config === 'object' && !Array.isArray(config) ? config : {},
           createNode: options.createNode,
           onReport: options.onReport ? data => options.onReport!(record.id, data) : undefined,
+          onCleanupError: reportTo(options.onError, record.id),
         });
       } catch (error) {
         // The worklet loaded and registered something else, or nothing: the name a node is made by is not there.

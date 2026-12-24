@@ -19,12 +19,32 @@ export interface ProcessorNodeOptions {
   readonly wasm?: WebAssembly.Module;
   /** This node's shared ring, when the definition requests one and memory can be shared. */
   readonly ring?: SharedArrayBuffer;
+  /**
+   * How many of its reports may wait for the page. A page that says so also
+   * says what it has taken ({@link ProcessorFlowMessage}); without it nothing
+   * is counted.
+   */
+  readonly waiting?: number;
 }
 
 /** Author-defined configuration; never used for per-block control. */
 export interface ProcessorConfigMessage {
   readonly type: 'config';
   readonly data: unknown;
+  /** Given with a message of a graph: how much it counts among what waits for the processor. */
+  readonly cost?: number;
+  /** Given with a message of a graph: the number of the message it descends from. */
+  readonly from?: number;
+}
+
+/**
+ * The page's part in keeping the queue between the two from filling: `taken`
+ * tells the `amount` of the processor's reports it has taken since it last said
+ * so, and `drain`, after too much waited on either side, that both begin again.
+ */
+export interface ProcessorFlowMessage {
+  readonly type: 'taken' | 'drain';
+  readonly amount?: number;
 }
 
 /**
@@ -95,7 +115,7 @@ export function isProcessorGraphMessage(data: unknown): data is ProcessorGraphMe
 }
 
 /** Everything the main thread can post to a processor. */
-export type ProcessorMessage = ProcessorConfigMessage | ProcessorNoteMessage | ProcessorTransportMessage | ProcessorFlushMessage | ProcessorCloseMessage;
+export type ProcessorMessage = ProcessorConfigMessage | ProcessorNoteMessage | ProcessorTransportMessage | ProcessorFlushMessage | ProcessorFlowMessage | ProcessorCloseMessage;
 
 /** The processor threw; Web Audio has stopped calling it. Sent once. */
 export interface ProcessorErrorReport {
@@ -113,7 +133,22 @@ export interface ProcessorLateReport {
 export interface ProcessorDataReport {
   readonly type: 'data';
   readonly data: unknown;
+  /** Given when the page said how many may wait: how much it counts among them. */
+  readonly cost?: number;
+  /** Given with what is sent while a message is handled: that message's `from`. */
+  readonly from?: number;
+}
+
+/**
+ * The processor's part in keeping the queue between the two from filling:
+ * `handled` tells the `amount` of the graph's messages it has taken since it
+ * last said so, `full` that too many of its reports wait and no more follow,
+ * and `drained` that it begins again.
+ */
+export interface ProcessorFlowReport {
+  readonly type: 'handled' | 'full' | 'drained';
+  readonly amount?: number;
 }
 
 /** Everything a processor can post to the main thread. */
-export type ProcessorReport = ProcessorErrorReport | ProcessorLateReport | ProcessorDataReport;
+export type ProcessorReport = ProcessorErrorReport | ProcessorLateReport | ProcessorDataReport | ProcessorFlowReport;

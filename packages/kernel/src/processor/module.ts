@@ -9,7 +9,7 @@ import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as grap
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {bindProcessorParams, createProcessorNode, listenToProcessor, processorRingOf, type ProcessorNodeFactory} from './node';
+import {bindProcessorParams, createProcessorNode, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '../session-scheduling';
@@ -50,6 +50,12 @@ export interface ProcessorModuleOptions {
   readonly session?: 'context' | 'none';
   /** Author-defined observations the processor posts through `setup.report`. */
   readonly onReport?: (data: unknown) => void;
+  /**
+   * What went wrong beside the processor itself: a release or a listener that
+   * threw, and a `MessageStackOverflowError` when its messages feed back into
+   * themselves or come faster than they are taken. What waited is then dropped
+   * and the next message passes.
+   */
   readonly onCleanupError?: (error: unknown) => void;
 }
 
@@ -192,6 +198,7 @@ export class ProcessorModule implements ModuleHandle {
   readonly #inputs: readonly AudioInputPort[];
   readonly #outputs: readonly AudioOutputPort[];
   readonly #ports: readonly ModulePort[];
+  readonly #link: ProcessorLink;
   readonly #cleanups: (() => void)[];
   readonly #listeners: PortListeners<void>;
   readonly #onCleanupError?: (error: unknown) => void;
@@ -204,6 +211,7 @@ export class ProcessorModule implements ModuleHandle {
     id: string;
     definition: ResolvedProcessorDefinition;
     node: AudioWorkletNode;
+    link: ProcessorLink;
     params: ParamSurface;
     latencySeconds: number;
     inputs: readonly AudioInputPort[];
@@ -218,6 +226,7 @@ export class ProcessorModule implements ModuleHandle {
     this.id = parts.id;
     this.definition = parts.definition;
     this.node = parts.node;
+    this.#link = parts.link;
     this.params = parts.params;
     this.latencySeconds = parts.latencySeconds;
     this.#inputs = parts.inputs;
@@ -251,8 +260,7 @@ export class ProcessorModule implements ModuleHandle {
   /** Post configuration to the processor's `message` callback. Not for per-block control; use parameters. */
   configure(data: unknown): void {
     if (this.#state === 'detached') throw new Error('Processor module is disposed.');
-    const message: ProcessorMessage = {type: 'config', data};
-    this.node.port.postMessage(message);
+    this.#link.post({type: 'config', data});
   }
 
   /** Called after a state change and after a late-note report. */
@@ -365,7 +373,7 @@ export function createProcessorModule(
     // What the processor reports as a graph message leaves by `reports` (DEC-109); every report still reaches `onReport`.
     const reports = resolved.messageOutput ? new MessageOutputPort({id: 'reports', onListenerError: options.onCleanupError}) : undefined;
     if (reports) cleanups.push(() => reports.dispose());
-    cleanups.push(listenToProcessor(node, {
+    const link = new ProcessorLink(node, {
       fail: message => owner.module?.fail(message), late: count => owner.module?.late(count),
       data: reports || options.onReport ? data => {
         if (reports && isProcessorGraphMessage(data)) {
@@ -374,14 +382,15 @@ export function createProcessorModule(
         options.onReport?.(data);
       } : undefined,
       report: options.onCleanupError,
-    }));
+    });
+    cleanups.push(() => link.end());
     // A message of the graph is posted as it is, off the audio thread's clock: configuration, not per-block control.
     let messages: MessageInputPort | undefined;
     if (resolved.messageInput) {
       const port = new MessageInputPort(value => {
         if (owner.module?.state !== 'ready') return;
         const data: ProcessorGraphMessage = {selector: value.selector, values: value.atoms.flatMap(atom => atom.type === 'dict' || atom.type === 'array' ? [] : [atom.value])};
-        owner.module.configure(data);
+        link.tell({type: 'config', data}, data.values.length);
       }, {id: 'messages'});
       cleanups.push(() => port.dispose());
       messages = port;
@@ -425,7 +434,7 @@ export function createProcessorModule(
     if (binding) cleanups.push(followSession(binding, node, audio, resolved, bridge));
     const params = new ParamSurface(handles);
     const created = new ProcessorModule({
-      id: options.id, definition: resolved, node, params, latencySeconds, inputs, outputs,
+      id: options.id, definition: resolved, node, link, params, latencySeconds, inputs, outputs,
       control: handles.length ? createControlPort(params) : undefined,
       notes, messages, reports, cleanups, onCleanupError: options.onCleanupError,
     });

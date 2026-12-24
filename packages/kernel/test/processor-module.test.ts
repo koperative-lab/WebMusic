@@ -51,7 +51,7 @@ describe('createProcessorModule', () => {
       numberOfOutputs: 2,
       outputChannelCount: [2, 1],
       parameterData: {gain: 1.5, smooth: 0.01, mode: 0},
-      processorOptions: {protocol: PROCESSOR_PROTOCOL_VERSION, name: 'test.stereo-gain@1.0.0', config: {curve: 'soft'}},
+      processorOptions: {protocol: PROCESSOR_PROTOCOL_VERSION, name: 'test.stereo-gain@1.0.0', config: {curve: 'soft'}, waiting: 100_000},
     });
     expect(module.state).toBe('ready');
     expect(module.node).toBe(node);
@@ -152,9 +152,9 @@ describe('createProcessorModule', () => {
     module.messages!.receive(parseMessage('table 2 saw'));
     module.messages!.receive(parseMessage('bang'));
     expect(nodes[0].posted).toEqual([
-      {type: 'config', data: {selector: 'list', values: [0, 0.5, 0, 1, 1, 0]}},
-      {type: 'config', data: {selector: 'table', values: [2, 'saw']}},
-      {type: 'config', data: {selector: 'bang', values: []}}]);
+      {type: 'config', cost: 1, data: {selector: 'list', values: [0, 0.5, 0, 1, 1, 0]}},
+      {type: 'config', cost: 1, data: {selector: 'table', values: [2, 'saw']}},
+      {type: 'config', cost: 1, data: {selector: 'bang', values: []}}]);
     // What the processor reports in that shape is a message of the graph; anything else is only a report.
     const sent = vi.fn();
     module.reports!.subscribe(sent);

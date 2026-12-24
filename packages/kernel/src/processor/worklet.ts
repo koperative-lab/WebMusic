@@ -4,7 +4,7 @@ import {
 } from './definition';
 import {
   PROCESSOR_IMMEDIATE_FRAME, PROCESSOR_PROTOCOL_VERSION,
-  type ProcessorMessage, type ProcessorNodeOptions, type ProcessorNoteMessage, type ProcessorReport,
+  type ProcessorConfigMessage, type ProcessorMessage, type ProcessorNodeOptions, type ProcessorNoteMessage, type ProcessorReport,
   type ProcessorTransportMessage,
 } from './protocol';
 import {ProcessorRing} from './ring';
@@ -199,6 +199,54 @@ class NoteQueue {
   }
 }
 
+/** Each end says what it has taken after so much of it; a report counts as one more for each so many values. */
+const STEP = 250, LONG = 64;
+
+/**
+ * The processor's end of its exchange with the page: what `thread-link.ts` says
+ * of a thread. Nothing here throws, so a report that finds no room is dropped.
+ */
+class PageLink {
+  readonly #post: (report: ProcessorReport) => void;
+  readonly #most: number | undefined;
+  #sent = 0;
+  #handled = 0;
+  #full = false;
+  /** What the message being handled descends from: a report sent in answer is of the same. */
+  #from: number | undefined;
+
+  constructor(post: (report: ProcessorReport) => void, most: number | undefined) {
+    this.#post = post;
+    this.#most = most;
+  }
+
+  report(data: unknown): void {
+    if (this.#most === undefined) { this.#post({type: 'data', data}); return; }
+    if (this.#full) return;
+    if (this.#sent >= this.#most) { this.#full = true; this.#post({type: 'full'}); return; }
+    const values = (data as {values?: unknown} | null | undefined)?.values, cost = 1 + (Array.isArray(values) ? Math.floor(values.length / LONG) : 0);
+    this.#post(this.#from === undefined ? {type: 'data', data, cost} : {type: 'data', data, cost, from: this.#from});
+    this.#sent += cost;
+  }
+
+  /** Run `work`, by which the author's code handles `message`. */
+  answering(message: ProcessorConfigMessage, work: () => void): void {
+    this.#from = message.from;
+    try { work(); } finally { this.#from = undefined; }
+  }
+
+  /** Take note of a message from the page; true when it was about the exchange alone. */
+  take(message: ProcessorMessage): boolean {
+    if (message.type === 'taken') { this.#sent -= message.amount ?? 0; return true; }
+    if (message.type === 'drain') { this.#sent = this.#handled = 0; this.#full = false; this.#post({type: 'drained'}); return true; }
+    if (message.type === 'config' && message.cost) {
+      this.#handled += message.cost;
+      if (this.#handled >= STEP) { this.#post({type: 'handled', amount: this.#handled}); this.#handled = 0; }
+    }
+    return false;
+  }
+}
+
 /** What one definition's subclass hands the shared processor class. */
 interface ProcessorSpec {
   readonly resolved: ResolvedProcessorDefinition;
@@ -240,7 +288,7 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
       this.#spec = spec;
       const {resolved, implementation} = spec;
       const node = options?.processorOptions;
-      const post = (report: ProcessorReport): void => this.port.postMessage(report);
+      const page = new PageLink(report => this.port.postMessage(report), node?.waiting);
       try {
         if (node && node.protocol !== PROCESSOR_PROTOCOL_VERSION) {
           throw new Error(`Processor ${resolved.name} speaks protocol ${PROCESSOR_PROTOCOL_VERSION}; its module sent ${node.protocol}.`);
@@ -249,14 +297,14 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
           definition: resolved,
           sampleRate: scope.sampleRate,
           config: node?.config,
-          report: data => post({type: 'data', data}),
+          report: data => page.report(data),
           ...(node?.wasm && {wasm: node.wasm}),
           ...(node?.ring && {ring: new ProcessorRing(node.ring)}),
         });
       } catch (error) { this.#fail(error); }
       this.port.onmessage = event => {
         const message = event.data as ProcessorMessage | undefined;
-        if (this.#failed || !message) return;
+        if (this.#failed || !message || page.take(message)) return;
         if (message.type === 'note') {
           if (resolved.noteInput) this.#notes.admit(message, this.#active);
         } else if (message.type === 'flush') {
@@ -266,7 +314,7 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
         } else if (message.type === 'close') {
           this.#closed = true;
         } else if (message.type === 'config' && implementation.message) {
-          try { implementation.message(this.#state, message.data); } catch (error) { this.#fail(error); }
+          try { page.answering(message, () => implementation.message!(this.#state, message.data)); } catch (error) { this.#fail(error); }
         }
       };
     }

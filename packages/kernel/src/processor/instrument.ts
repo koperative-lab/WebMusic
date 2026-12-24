@@ -1,6 +1,6 @@
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {bindProcessorParams, createProcessorNode, listenToProcessor, processorRingOf, type ProcessorNodeFactory} from './node';
+import {bindProcessorParams, createProcessorNode, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import {PROCESSOR_IMMEDIATE_FRAME, type ProcessorNoteMessage} from './protocol';
@@ -191,11 +191,12 @@ export function createProcessorInstrument(
     });
     cleanups.push(() => node.disconnect());
     const owner: {instrument?: ProcessorInstrument} = {};
-    cleanups.push(listenToProcessor(node, {
+    const link = new ProcessorLink(node, {
       fail: message => { if (owner.instrument?.fail(message)) options.onError?.(message); },
       late: count => { if (owner.instrument?.late(count)) options.onLateNotes?.(count); },
       data: options.onReport,
-    }));
+    });
+    cleanups.push(() => link.end());
     bindProcessorParams(audio, node, resolved, handles, cleanups);
     const instrument = new ProcessorInstrument({
       audio, definition: resolved, node, cleanups,

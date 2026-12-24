@@ -1,6 +1,6 @@
 import type {Effect, EffectNodes} from '../effect-chain';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {createProcessorNode, listenToProcessor, processorParam, type ProcessorNodeFactory} from './node';
+import {createProcessorNode, ProcessorLink, processorParam, type ProcessorNodeFactory} from './node';
 import {isProcessorPrepared} from './prepare';
 
 /** Options of `processorEffect`: its caption, the configuration each realization receives, and how its node is made. */
@@ -57,10 +57,10 @@ export function processorEffect(
         // No owner could read an insert's ring, so it gets none.
         ring: false,
       });
-      let stop: (() => void) | undefined;
+      let link: ProcessorLink | undefined;
       try {
         let failed = false;
-        stop = listenToProcessor(node, {
+        link = new ProcessorLink(node, {
           fail: message => {
             if (failed) return;
             failed = true;
@@ -79,12 +79,12 @@ export function processorEffect(
             disposed = true;
             let failure: unknown;
             try { node.disconnect(); } catch (error) { failure = error; }
-            try { stop?.(); } catch (error) { failure ??= error; }
+            try { link?.end(); } catch (error) { failure ??= error; }
             if (failure !== undefined) throw failure;
           },
         };
       } catch (error) {
-        try { stop?.(); } catch { /* Preserve the construction failure. */ }
+        try { link?.end(); } catch { /* Preserve the construction failure. */ }
         try { node.disconnect(); } catch { /* Preserve the construction failure. */ }
         throw error;
       }

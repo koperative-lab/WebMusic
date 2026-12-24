@@ -1,4 +1,6 @@
+import {MAX_WAITING_MESSAGES} from '../module/cascade';
 import type {ParamDescriptor, ParamHandle} from '../module/parameter';
+import {ThreadLink, type ThreadPort} from '../thread-link';
 import type {ResolvedProcessorDefinition} from './definition';
 import {preparedWasm, ProcessorUnavailableError} from './prepare';
 import {processorCapabilities, ProcessorRing} from './ring';
@@ -31,7 +33,7 @@ export function createProcessorNode(
   const ring = definition.sharedRing && options.ring !== false && processorCapabilities().sharedMemory
     ? ProcessorRing.create(definition.sharedRing.capacity) : undefined;
   const processorOptions: ProcessorNodeOptions = {
-    protocol: PROCESSOR_PROTOCOL_VERSION, name: definition.name, config: options.config,
+    protocol: PROCESSOR_PROTOCOL_VERSION, name: definition.name, config: options.config, waiting: MAX_WAITING_MESSAGES,
     ...(wasm && {wasm}), ...(ring && {ring: ring.buffer}),
   };
   const node = (options.createNode ?? defaultNodeFactory)(audio, definition.name, {
@@ -53,35 +55,39 @@ const rings = new WeakMap<AudioWorkletNode, ProcessorRing>();
 /** @internal The reader side of the node's shared ring, if it has one. */
 export function processorRingOf(node: AudioWorkletNode): ProcessorRing | undefined { return rings.get(node); }
 
-/** @internal Route the processor's reports; returns the cleanup that detaches and closes its port. */
-export function listenToProcessor(
-  node: AudioWorkletNode,
-  handlers: {
+/** @internal The page's end of a processor: takes its reports, and hands it what a graph sends, until `end` stops it. */
+export class ProcessorLink extends ThreadLink {
+  readonly #node: AudioWorkletNode;
+
+  constructor(node: AudioWorkletNode, handlers: {
     readonly fail: (message: string) => void;
     readonly data?: (data: unknown) => void;
     readonly late?: (count: number) => void;
+    /** Told what a handler of the data threw, and that too much waited on either side. */
     readonly report?: (error: unknown) => void;
-  },
-): () => void {
-  node.port.onmessage = event => {
-    const message = event.data as ProcessorReport | undefined;
-    if (message?.type === 'error') handlers.fail(String(message.message));
-    else if (message?.type === 'late') handlers.late?.(Number(message.count) || 0);
-    else if (message?.type === 'data' && handlers.data) {
-      try { handlers.data(message.data); } catch (error) {
-        try { handlers.report?.(error); } catch { /* A diagnostic cannot stop delivery. */ }
-      }
-    }
-  };
-  node.onprocessorerror = () => handlers.fail('The processor stopped with an uncaught error.');
-  return () => {
-    // Stop the processor now; a disconnected node otherwise keeps rendering until it is collected.
-    const close: ProcessorMessage = {type: 'close'};
+  }) {
+    const report = (error: unknown) => { try { handlers.report?.(error); } catch { /* A diagnostic cannot stop delivery. */ } };
+    super({
+      name: 'processor', port: node.port as unknown as ThreadPort, fail: report,
+      take: said => {
+        const message = said as unknown as ProcessorReport;
+        if (message.type === 'error') handlers.fail(String(message.message));
+        else if (message.type === 'late') handlers.late?.(Number(message.count) || 0);
+        else if (message.type === 'data' && handlers.data) try { handlers.data(message.data); } catch (error) { report(error); }
+      },
+    });
+    this.#node = node;
+    node.onprocessorerror = () => handlers.fail('The processor stopped with an uncaught error.');
+  }
+
+  /** Stop the processor now: a disconnected node otherwise keeps rendering until it is collected. */
+  override end(): void {
+    super.end();
+    const node = this.#node, close: ProcessorMessage = {type: 'close'};
     node.port.postMessage(close);
-    node.port.onmessage = null;
     node.onprocessorerror = null;
     node.port.close();
-  };
+  }
 }
 
 /** @internal The node's AudioParam for a declared parameter, or a clear mismatch error. */
