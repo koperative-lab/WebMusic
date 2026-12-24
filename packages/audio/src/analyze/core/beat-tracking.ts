@@ -563,8 +563,8 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
         - .7 * support(p / 4) - .35 * support(p / 6)
       : regular - (mixed && p / 2 >= shortest - PERIOD_TOLERANCE ? .45 : .28) * half
         - (mixed && p / 3 >= shortest - PERIOD_TOLERANCE ? .2 : .12) * third;
-    // A prior from an established clock or the section before a rest
-    // breaks close ties without overriding a clear tempo change.
+    // An established clock breaks close ties without overriding a clear
+    // tempo change.
     const continuity = prior?.period ? 1 + .25 * Math.max(0, 1 - Math.abs(p / prior.period - 1) / .15) : 1;
     // A whole tonal passage supplies its own evidence. On shorter runs
     // use a soft tie-breaker. Bound its influence on a live layered line
@@ -585,11 +585,7 @@ function lagCandidate(pulses: Pulse[], minBpm: number, maxBpm: number, prior?: P
   const spacing = (pulses[pulses.length - 1].time - pulses[0].time) / (pulses.length - 1);
   const beyondEdge = spacing < shortest - PERIOD_TOLERANCE && spacing > .8 * shortest && pulses.every((p, i) =>
     !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .15);
-  // After a rest an even triplet line accented in pairs supports a second
-  // metre as well. Leave that tie to the outgoing pulse in the lag search.
-  const triplets = prior?.period && !prior.live && Math.abs(3 * spacing / prior.period - 1) < .06 &&
-    pulses.every((p, i) => !i || Math.abs((p.time - pulses[i - 1].time) / spacing - 1) < .08);
-  const pattern = triplets ? undefined : observedPattern(pulses, shortest, longest, prior?.period);
+  const pattern = observedPattern(pulses, shortest, longest, prior?.period);
   if (pattern) {
     period = pattern.period;
   } else if (spacing >= shortest - PERIOD_TOLERANCE &&
