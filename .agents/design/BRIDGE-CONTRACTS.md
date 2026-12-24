@@ -77,10 +77,13 @@ the only command authority: play, pause, stop, seek, rate and loop go to
 `registerAudioParticipant(session, player, options)` registers any Headless
 Audio engine on the `clip-seconds` axis, the same axis `<audio-player>` uses,
 so a Score mapping and an Audio mapping agree. Buffer and stretch clips and
-editor documents attach to and activate the Session's shared scheduling anchor;
-a media stream or a borrowed queue is commanded by the Session without
-activation. The Session follows a media stream: it waits while the stream has no
-data and ends with it ([waiting, streams and ends](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends)).
+editor documents attach to the Session's shared scheduling anchor; a media stream, a
+borrowed queue or a mix is commanded by the Session. Whatever plays, no start is
+anchored before the context it is heard in runs: until the browser allows that, the
+Session waits. The Session follows a media stream, also in a queue or a mix: it waits
+while the stream has no data. It ends with a stream of its own
+([waiting, streams and ends](SHARED-CLOCK-INJECTION.md#waiting-streams-and-ends)); a
+borrowed queue takes part as its selected entry, and ends with that.
 The player's `unlock` is called inside every play, while the browser still knows
 the user's press. `prepare` loads and routes the player before the Session anchors
 a start.

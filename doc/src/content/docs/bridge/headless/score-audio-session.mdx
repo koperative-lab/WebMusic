@@ -89,14 +89,19 @@ returns the `SessionParticipantLease`. `player` is any `AudioParticipantPlayer`
 Stretch playback requires a mapped rate of 0.25–4. After an edit that changes a
 document's length, call `refresh()` on the lease.
 
-The Session commands media streams and borrowed queues instead, as under
-`<audio-player>`. It [follows a stream](/kernel/api/session/#streams): it waits
-while the stream has no data, and goes by the stream's own end, whatever length
-it told. A borrowed queue takes part as its selected entry, and the Session ends
-with that entry; link the queue to an `<audio-player>` to play the whole list in a
-Session. A player of your own may leave out `durationSeconds`, `waiting`, `ended`,
-`startLatencySeconds` and `unlock`; a stream that says nothing of itself is then
-sampled, and its length of 0 counts as unknown.
+The Session commands media streams, borrowed queues and mixes instead, as under
+`<audio-player>`. No start is anchored before the context of the player runs:
+where the browser has not granted sound the Session
+[waits](/kernel/api/session/#starting-and-waiting), whatever plays.
+It [follows a stream](/kernel/api/session/#streams), also in a queue or a mix: it
+waits while the stream has no data. For a stream of its own it goes by the
+stream's own end, whatever length it told. A borrowed
+queue takes part as its selected entry, and the Session ends with that entry;
+link the queue to an `<audio-player>` to play the whole list in a Session. A
+player of your own may leave out `durationSeconds`, `waiting`, `ended`,
+`startLatencySeconds`, `unlock` and `peekAudioContext`; a stream that says nothing
+of itself is then sampled, its length of 0 counts as unknown, and no start waits
+for its context.
 
 </details>
 
