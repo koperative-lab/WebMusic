@@ -568,8 +568,11 @@ note as `pitch.cents`. `MidiControlSource` also reports channel pressure (a
 `stop`, `continue`, `position sixteenths`, `beat n` and `tempo bpm` messages on
 `clock`; `MidiClockSink(output, transport)` sends Start or Continue, Stop, Song
 Position and clock pulses from any `MidiClockTransport` (`tempo()`, `playing()`,
-`position()`, `subscribe()`), which the Kernel's `MusicalTimeSource` satisfies;
-its pulses come from a main-thread timer and jitter by about its period.
+`position()`, `subscribe()`, and `map()` for a tempo that changes), which the
+Kernel's `MusicalTimeSource` satisfies. The first pulse is where it starts, and
+where a loop jumps the device gets Stop, Song Position and Continue, so it plays
+the loop as well. Pulses come from a main-thread timer and jitter by about its
+period.
 `MidiMessageSink(output)` sends `cc`, `bend`, `program`, `note`, `pressure`,
 `sysex` and byte-list messages from its `midi` port; `midiBytes(message)` and
 `sendSysex(output, bytes)` are its parts. Channels are 0–15 throughout.

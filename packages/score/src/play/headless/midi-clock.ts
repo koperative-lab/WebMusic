@@ -91,11 +91,14 @@ export class MidiClockSource implements ModuleHandle {
   }
 }
 
-/** What a clock sink follows: a tempo, whether it plays, and its position in seconds. */
+/** What a clock sink follows: a tempo, whether it plays, and its position in seconds. A Session's musical time is one. */
 export interface MidiClockTransport {
   tempo(): {bpm: number};
   playing(): boolean;
+  /** The position now. One that goes back while it plays has jumped to the start of its loop. */
   position(): number;
+  /** The tempo map through which quarter notes are counted, from the downbeat of bar 1; without it, one tempo from position 0. */
+  map?(): {quarterAt(position: number): number};
   subscribe(listener: () => void): () => void;
 }
 
@@ -106,9 +109,10 @@ export interface MidiClockSinkOptions {
 
 /**
  * Drive a Web MIDI output's clock from a transport: Start or Continue when it
- * plays, Stop when it pauses, Song Position on a jump, and 24 pulses per
- * quarter note while it plays. Pulses go out on a main-thread timer, so they
- * jitter by about one polling period.
+ * plays, Stop when it pauses, and 24 pulses per quarter note while it plays,
+ * the first of them where it starts. Wherever it jumps, at the end of its loop
+ * as well, the device is told: Stop, Song Position and Continue. Pulses go out
+ * on a main-thread timer, so they jitter by about one polling period.
  */
 export class MidiClockSink {
   readonly #output: MidiOutputLike;
@@ -116,7 +120,10 @@ export class MidiClockSink {
   readonly #release: () => void;
   readonly #timer: ReturnType<typeof setInterval>;
   #playing = false;
-  #sent = 0;
+  /** The position read last. */
+  #position = 0;
+  /** The next pulse to send, counted from the downbeat of bar 1, which is pulse 0. */
+  #next = 0;
   #disposed = false;
 
   constructor(output: MidiOutputLike, transport: MidiClockTransport, options: MidiClockSinkOptions = {}) {
@@ -127,38 +134,44 @@ export class MidiClockSink {
     this.#sync();
   }
 
-  /** Pulses due since the start of the song at the transport's position. */
-  #due(): number {
-    const seconds = Math.max(0, this.#transport.position());
-    return Math.floor(seconds * this.#transport.tempo().bpm / 60 * MIDI_CLOCK_PPQ + 1e-6);
+  /** The last pulse up to a position; negative before the downbeat of bar 1. */
+  #pulseAt(position: number): number {
+    const transport = this.#transport, quarter = transport.map?.().quarterAt(position) ?? position * transport.tempo().bpm / 60;
+    return Math.floor(quarter * MIDI_CLOCK_PPQ + 1e-6);
   }
 
+  /** Something changed the transport: tell the device whether it plays, and where. */
   #sync(): void {
     if (this.#disposed) return;
-    const playing = this.#transport.playing();
-    const due = this.#due();
-    if (playing && !this.#playing) {
-      const sixteenths = Math.floor(due / (MIDI_CLOCK_PPQ / 4));
-      this.#send([0xf2, sixteenths & 0x7f, (sixteenths >> 7) & 0x7f]);
-      this.#send([due === 0 ? 0xfa : 0xfb]);
-      this.#sent = sixteenths * (MIDI_CLOCK_PPQ / 4);
-    } else if (!playing && this.#playing) this.#send([0xfc]);
-    else if (playing && Math.abs(due - this.#sent) > MIDI_CLOCK_PPQ) {
-      // A jump: tell the device where the song is now.
-      const sixteenths = Math.floor(due / (MIDI_CLOCK_PPQ / 4));
-      this.#send([0xfc]); this.#send([0xf2, sixteenths & 0x7f, (sixteenths >> 7) & 0x7f]); this.#send([0xfb]);
-      this.#sent = sixteenths * (MIDI_CLOCK_PPQ / 4);
-    }
+    const playing = this.#transport.playing(), position = this.#transport.position(), pulse = this.#pulseAt(position);
+    if (playing && !this.#playing) { this.#locate(pulse); this.#send([pulse > 0 ? 0xfb : 0xfa]); }
+    else if (!playing && this.#playing) this.#send([0xfc]);
+    // The pulse sent last is the one it is at, or a beat from it at most: then it waits, or catches up.
+    else if (playing && Math.abs(pulse + 1 - this.#next) > MIDI_CLOCK_PPQ) this.#jump(pulse);
     this.#playing = playing;
+    this.#position = position;
   }
 
   #pulse(): void {
     if (this.#disposed || !this.#playing) return;
-    const due = this.#due();
-    // Never burst more than a beat's pulses after a stall.
-    if (due - this.#sent > MIDI_CLOCK_PPQ) this.#sent = due - 1;
-    while (this.#sent < due) { this.#send([0xf8]); this.#sent++; }
+    const position = this.#transport.position();
+    // Where a start is still to come, the transport holds its position; the first pulse is the start.
+    if (position === this.#position) return;
+    const pulse = this.#pulseAt(position);
+    // A loop began again, or the page slept for more than a beat, which is not made up for in a burst.
+    if (position < this.#position || pulse - this.#next > MIDI_CLOCK_PPQ) this.#jump(pulse);
+    this.#position = position;
+    for (; this.#next <= pulse; this.#next++) this.#send([0xf8]);
   }
+
+  /** Song Position counts sixteenths: the pulses from that one on bring the device to its place. */
+  #locate(pulse: number): void {
+    const sixteenths = Math.max(0, Math.floor(pulse / (MIDI_CLOCK_PPQ / 4)));
+    this.#send([0xf2, sixteenths & 0x7f, (sixteenths >> 7) & 0x7f]);
+    this.#next = sixteenths * (MIDI_CLOCK_PPQ / 4);
+  }
+
+  #jump(pulse: number): void { this.#send([0xfc]); this.#locate(pulse); this.#send([0xfb]); }
 
   #send(bytes: number[]): void { try { this.#output.send(bytes); } catch { /* A closed port stops sending. */ } }
 
@@ -170,8 +183,6 @@ export class MidiClockSink {
     this.#release();
   }
 }
-
-
 
 /** A Web MIDI output as a message sink: each message on its `midi` port goes out as the bytes it names. */
 export class MidiMessageSink implements ModuleHandle {

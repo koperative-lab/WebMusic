@@ -1,5 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
-import {MessageInputPort, formatMessage, type ControlEvent} from '@webmusic/kernel/module';
+import {MessageInputPort, createMusicalTimeSource, formatMessage, type ControlEvent} from '@webmusic/kernel/module';
+import {SessionTransport} from '@webmusic/kernel/session';
+import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapOptions} from '@webmusic/kernel/transport';
 import {MidiControlSource} from '../src/play/headless';
 
 describe('MidiControlSource', () => {
@@ -93,13 +95,85 @@ describe('MIDI completion', () => {
       const sink = new MidiClockSink({send: data => sent.push([...data])}, {tempo: () => ({bpm: 120}), playing: () => playing, position: () => position,
         subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener); }}, {interval: 5});
       playing = true; listeners.forEach(listener => listener());
-      position = 0.5; vi.advanceTimersByTime(10);
-      expect(sent.slice(0, 2)).toEqual([[0xf2, 0, 0], [0xfa]]);
+      // The start may be a moment ahead: its own pulse is the first, and goes out with it.
+      vi.advanceTimersByTime(10);
+      expect(sent).toEqual([[0xf2, 0, 0], [0xfa]]);
+      position = 0.499; vi.advanceTimersByTime(10);
       expect(sent.filter(bytes => bytes[0] === 0xf8)).toHaveLength(24);
       playing = false; listeners.forEach(listener => listener());
       expect(sent.at(-1)).toEqual([0xfc]);
       sink.dispose();
     } finally { vi.useRealTimers(); }
+  });
+
+  /** A clock output on a real Session with a tempo map, looked at every 5 ms; what it sent, as `position`, `start`, `continue`, `stop` and a count of pulses. */
+  function clocked(options: TempoMapOptions = {}, tempo: Partial<MusicalTempo> = {}) {
+    vi.useFakeTimers();
+    let now = 0;
+    const sent: string[] = [], pulses: number[] = [];
+    const session = new SessionTransport(() => now, {driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+    const state = {map: new TempoMap(createMusicalTempo({bpm: 120, ...tempo}), options)};
+    const source = createMusicalTimeSource(session, () => state.map.tempo, undefined, () => state.map);
+    const sink = new MidiClockSink({send: ([status, low = 0, high = 0]) => {
+      if (status !== 0xf8) sent.push(status === 0xf2 ? `position ${high << 7 | low}` : ({0xfa: 'start', 0xfb: 'continue', 0xfc: 'stop'} as Record<number, string>)[status!]!);
+      else { pulses.push(now); if (Number(sent[sent.length - 1]) >= 0) sent.push(String(Number(sent.pop()) + 1)); else sent.push('1'); }
+    }}, source);
+    const run = async (seconds: number, by = 0.005) => { for (let step = Math.round(seconds / by); step > 0; step--) { now += by; vi.advanceTimersByTime(by * 1000); await Promise.resolve(); } };
+    return {session, source, state, sent, pulses, run, end() { sink.dispose(); session.dispose(); vi.useRealTimers(); }};
+  }
+
+  it('sends the clock through every pass of a loop, and says where each begins', async () => {
+    const it = clocked();
+    // Four quarters: 96 pulses a pass, and none lost or late at the seam.
+    await it.session.setLoop({startSeconds: 2, endSeconds: 4});
+    await it.session.seek(2);
+    await it.session.play();
+    await it.run(5.06);
+    expect(it.sent).toEqual(['position 16', 'continue', '96', 'stop', 'position 16', 'continue', '96', 'stop', 'position 16', 'continue', expect.stringMatching(/^(48|49)$/)]);
+    const gaps = it.pulses.slice(1).map((time, index) => time - it.pulses[index]!);
+    expect(Math.min(...gaps)).toBeGreaterThan(0.014);
+    expect(Math.max(...gaps)).toBeLessThan(0.027);
+    it.end();
+  });
+
+  it('goes on in a loop that is shorter than a beat, and begins beside a sixteenth', async () => {
+    const it = clocked();
+    // From 0.55 s, pulse 26.4, to 0.8 s, pulse 38.4: the device is told sixteenth 4, pulse 24, and brought on from there.
+    await it.session.setLoop({startSeconds: 0.55, endSeconds: 0.8});
+    await it.session.seek(0.55);
+    await it.session.play();
+    await it.run(0.06 + 0.7);
+    expect(it.sent).toEqual(['position 4', 'continue', '15', 'stop', 'position 4', 'continue', '15', 'stop', 'position 4', 'continue', expect.stringMatching(/^1[23]$/)]);
+    it.end();
+  });
+
+  it('counts through a tempo map, from the downbeat of bar 1 on', async () => {
+    // The downbeat is at 1 s; 120 until 2 s, then 60: two quarters, and one more.
+    const it = clocked({anchor: 1, changes: [{at: 2, bpm: 60}]});
+    await it.session.play();
+    await it.run(1.05);
+    expect(it.sent).toEqual(['position 0', 'start']);
+    await it.run(2);
+    expect(it.sent).toEqual(['position 0', 'start', '72']);
+    // A seek to where the device already is says nothing; 3 s is quarter 3. One that goes elsewhere is told, and a pause.
+    await it.session.seek(3);
+    await it.run(0.05);
+    expect(it.sent.slice(3)).toEqual([]);
+    await it.session.seek(1.5);
+    expect(it.sent.slice(3)).toEqual(['stop', 'position 4', 'continue']);
+    await it.session.pause();
+    expect(it.sent[it.sent.length - 1]).toBe('stop');
+    it.end();
+  });
+
+  it('tells the device where the song is when the page has slept', async () => {
+    const it = clocked();
+    await it.session.play();
+    await it.run(0.3);
+    await it.run(1.5, 1.5);
+    // 1.74 s is pulse 83, in sixteenth 13.
+    expect(it.sent.slice(3)).toEqual(['stop', 'position 13', 'continue', '6']);
+    it.end();
   });
 
   it('sends messages as MIDI bytes and checks system exclusive', () => {

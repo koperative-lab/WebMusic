@@ -92,8 +92,9 @@ Score's MIDI classes now cover:
   `position sixteenths`, `beat n` and `tempo bpm` messages on `clock`.
 - `MidiClockSink(output, transport)`: Start or Continue, Stop, Song Position
   and 24 pulses per quarter from any `MidiClockTransport`, which a
-  `MusicalTimeSource` satisfies. Pulses go out on a main-thread timer and
-  jitter by about its period.
+  `MusicalTimeSource` satisfies, counted through its tempo map from the
+  downbeat of bar 1. A loop's jump is a Stop, a Song Position and a Continue.
+  Pulses go out on a main-thread timer and jitter by about its period.
 - `MidiMessageSink`: `cc`, `bend`, `program`, `note`, `pressure`, `sysex` and
   byte lists on its `midi` port, sent with `midiBytes` and `sendSysex`.
 
