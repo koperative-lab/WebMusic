@@ -381,7 +381,7 @@ whose `cause` is the browser's own error.
 | `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
 | `constraints` | Audio-only `MediaTrackConstraints` for the device request. Whatever they leave out, the tracker asks for no echo cancellation, noise suppression or automatic gain control, which are made for speech and distort music. Set one of the three to `true` to turn it on. |
 | `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
-| `onUpdate(snapshot)` | Receives `MicrophoneTempoTrackerSnapshot` on attacks, about 30 times a second during quiet passages and when suspension, a sink change or calibration withdraws timing. A channel change or a discontinuity in the worklet frame clock restarts analysis at zero. |
+| `onUpdate(snapshot)` | Receives `MicrophoneTempoTrackerSnapshot` on attacks, about 30 times a second during quiet passages and when suspension, a sink change or calibration withdraws timing. Another channel count or a gap in the worklet frame clock restarts analysis at zero. What lasts for less than 20 ms, as when the browser connects another source, does not. |
 | `onError(error)` | Receives runtime failures after cleanup, including device loss, a closed context, a failed processor or a thrown update callback. |
 
 `MicrophoneTempoTracker.state` moves from `'idle'` through `'starting'` to

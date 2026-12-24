@@ -294,7 +294,7 @@ describe('streaming tempo worklet', () => {
     expect(render([])).toBe(false);
   });
 
-  it('counts silent frames, resets on a channel change and stops on close', async () => {
+  it('counts silent frames, resets once a channel change lasts and stops on close', async () => {
     const start = 2 ** 32;
     const {context, port, reports, render} = harness(start);
     await createTempoNode(context);
@@ -309,8 +309,10 @@ describe('streaming tempo worklet', () => {
     expect(reports.every(report => !report.reset && !report.pulses.length)).toBe(true);
     expect(reports.every(report => report.originFrame === originFrame)).toBe(true);
     expect(reports.at(-1)!.frames).toBeGreaterThan(sampleRate * .96);
+    for (let i = 0; i < 960; i += 64) render([block], 64);
+    expect(reports.some(report => report.reset)).toBe(false);
     render([block], 64);
-    expect(reports.at(-1)).toEqual({originFrame: originFrame + sampleRate, frames: 64, pulses: [], reset: true});
+    expect(reports.at(-1)).toEqual({originFrame: originFrame + sampleRate + 960, frames: 64, pulses: [], reset: true});
     const before = reports.length;
     port.onmessage!({data: {type: 'close'}});
     expect(port.close).toHaveBeenCalledOnce();
@@ -318,17 +320,41 @@ describe('streaming tempo worklet', () => {
     expect(reports).toHaveLength(before);
   });
 
-  it.each([4096, -256])('restarts after a %i frame discontinuity and drops pending attacks', async jump => {
+  // When a page connects another source WebKit gives a mono input two silent channels for a quantum, and Chromium can
+  // leave out one or two quanta.
+  it.each([
+    ['two channels for a quantum', 1, 2, 0], ['one channel for a quantum', 2, 1, 0],
+    ['a gap of one quantum', 1, 1, 128], ['a gap of two quanta', 2, 2, 256],
+  ])('goes on through %s and keeps the dates of the attacks around it', async (_, channels, shown, gap) => {
+    const {context, reports, render} = harness(sampleRate);
+    await createTempoNode(context);
+    const block = new Float32Array(128), attacks: number[] = [];
+    let at = 0;
+    for (let i = 0; i < 1500; i++, at += block.length) {
+      // Some come soon after an attack, which is not told of before, and one in the very quantum of an attack.
+      const seam = i % 40 === 5 || i === 600;
+      if (seam) at += gap;
+      block[0] = i % 200 ? 0 : 1;
+      if (block[0]) attacks.push(at);
+      render(Array.from({length: seam ? shown : channels}, () => block), block.length, sampleRate + at);
+    }
+    expect(reports.every(r => !r.reset && r.originFrame === sampleRate)).toBe(true);
+    expect(at - reports.at(-1)!.frames).toBeLessThan(sampleRate / 30 + block.length);
+    expect(reports.flatMap(r => r.pulses.map(p => Math.round(p.time * sampleRate)))).toEqual(attacks);
+  });
+
+  it.each([1024, 4096, -256])('restarts after a %i frame discontinuity and drops pending attacks', async jump => {
     const {context, reports, render} = harness(sampleRate);
     await createTempoNode(context);
     const block = new Float32Array(128);
     block[0] = 1;
     render([block]);
     block.fill(0);
-    for (let i = 1; i < 16; i++) render([block]);
+    // A short gap goes by. It belongs to this run alone.
+    for (let i = 1; i < 16; i++) render([block], block.length, sampleRate + (i < 9 ? i : i + 1) * block.length);
     // The first attack is still inside the onset confirmation window.
     expect(reports.at(-1)).toMatchObject({originFrame: sampleRate, pulses: [], reset: false});
-    const originFrame = sampleRate + 16 * block.length + jump;
+    const originFrame = sampleRate + 17 * block.length + jump;
     const half = block.subarray(0, 64);
     render([half], half.length, originFrame);
     expect(reports.at(-1)).toEqual({originFrame, frames: 64, pulses: [], reset: true});

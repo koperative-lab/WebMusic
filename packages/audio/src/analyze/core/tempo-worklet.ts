@@ -7,6 +7,9 @@ export const tempoDefinition = {
   audioOutputs: [{id: 'probe', channels: 1}],
 };
 
+/** A browser that connects another source leaves out some quanta, or gives them other channels. For so long it is the same input. */
+const SEAM_SECONDS = .02;
+
 /** Measure the way back to the input. One without channels counts as silent after `patienceSeconds`. */
 export interface TempoCalibrationRequest {type: 'calibrate'; id: number; patienceSeconds: number}
 
@@ -42,10 +45,19 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
   if (registered.has(name)) return;
   class Processor extends scope.AudioWorkletProcessor {
     private readonly report: TempoWorkletReport = {originFrame: 0, frames: 0, pulses: []};
-    private readonly emit = (pulse: Pulse) => { this.report.pulses.push(pulse); };
+    /** How many frames the analysis had got at each gap, and how many of the run had been left out by then. */
+    private gaps = [{after: 0, left: 0}];
+    private readonly emit = (pulse: Pulse) => {
+      // An attack is told of late. A gap since then does not move it.
+      const {gaps} = this, at = pulse.time * scope.sampleRate;
+      while (gaps.length > 1 && gaps[1].after <= at) gaps.shift();
+      this.report.pulses.push({...pulse, time: pulse.time + gaps[0].left / scope.sampleRate});
+    };
     private readonly channels: Float32Array[] = [];
     private onsets?: StreamingTempoOnsets;
     private layout = 0;
+    /** For how many frames the input has had other channels. */
+    private other = 0;
     private elapsed = 0;
     private shown = -1;
     private due = 0;
@@ -139,21 +151,29 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       }
       // Ignore any quanta before the microphone is granted and connected.
       // A later temporary disconnection is silence on the same clock.
-      const layout = Math.min(2, input.length) || this.layout;
+      let layout = Math.min(2, input.length) || this.layout;
       if (!layout) return true;
-      const {report, channels} = this;
+      const {report, channels} = this, seam = SEAM_SECONDS * scope.sampleRate;
+      const gap = start - report.originFrame - report.frames;
+      this.other = layout === this.layout ? 0 : this.other + output.length;
+      if (this.onsets && this.other <= seam) layout = this.layout;
       // Anchor the first rendered sample, independent of permission wait,
-      // FFT lookahead or message delivery. A gap invalidates pending attacks.
-      if (!this.onsets || this.layout !== layout || start !== report.originFrame + report.frames) {
+      // FFT lookahead or message delivery. A longer gap invalidates pending attacks.
+      if (!this.onsets || this.layout !== layout || gap < 0 || gap > seam) {
         report.reset = report.reset || this.layout !== 0;
         this.layout = layout;
         this.onsets = new StreamingTempoOnsets(scope.sampleRate, layout, this.emit);
+        this.gaps = [{after: 0, left: 0}];
         report.originFrame = start;
-        report.frames = this.elapsed = 0;
+        report.frames = this.elapsed = this.other = 0;
+      } else if (gap) {
+        const {left} = this.gaps[this.gaps.length - 1];
+        this.gaps.push({after: report.frames - left, left: left + gap});
+        report.frames += gap;
       }
       if (layout === input.length) this.onsets.push(input);
       else {
-        for (let c = 0; c < layout; c++) channels[c] = input[c] ?? output;
+        for (let c = 0; c < layout; c++) channels[c] = input[c] ?? input[0] ?? output;
         this.onsets.push(channels);
         channels.length = 0;
       }
