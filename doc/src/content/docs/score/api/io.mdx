@@ -203,8 +203,10 @@ error classes used by the in-process path. Other remote failures reject with
 `ParserWorkerRemoteError`, which exposes stable `code`, `operation`, and
 `retryable` fields.
 
-A malformed diagnostic location also retires the Worker and rejects pending
-requests. If a custom factory disposes the client before returning its Worker,
+A score the Worker cannot send, because it is too large to copy, rejects its
+own request with a `ParserWorkerRemoteError`. A Worker that fails, or sends
+what the page cannot read, is retired and rejects pending requests; a malformed
+diagnostic location does the same. If a custom factory disposes the client before returning its Worker,
 that late Worker is terminated and receives no request. A cancelled request
 cannot activate a later result; synchronous parser work may still finish in its
 Worker. `parse` / `parseDetailed` / `loadFromUrl` / `loadFromUrlDetailed` accept

@@ -7,6 +7,7 @@ import {
 } from '../../src/io/worker-client';
 import {DECODE_WORKER_PROTOCOL, DECODE_WORKER_PROTOCOL_VERSION, handleDecodeRequest, transferablesOf, type DecodeRequest, type DecodeResponse} from '../../src/io/worker-protocol';
 import {serializeWav} from '../../src/io/wav';
+import {TestWorker, outcome} from '../../../../test/worker';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -328,6 +329,29 @@ describe('createDecoderWorker', () => {
     await assertion;
     expect(terminate).toHaveBeenCalledTimes(1);
     expect(removeEventListener).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('a decode Worker that cannot answer', () => {
+  const run = () => TestWorker.run(() => import('../../src/io/worker'));
+  const wav = () => serializeWav([new Float32Array([0, 0.5])], 44100, 16);
+
+  it('rejects the request whose samples it cannot post, with the reason, and answers the next', async () => {
+    const worker = await run(), decoder = createDecoderWorker(worker, {requestTimeoutMs: 0});
+    worker.refusals.push(new DOMException('Data cannot be cloned, out of memory.', 'DataCloneError'));
+    expect(await outcome(decoder.decode(wav()))).toBe('Data cannot be cloned, out of memory.');
+    expect(await outcome(decoder.decode(wav()))).toBe('answered');
+    decoder.dispose();
+  });
+
+  it('rejects what waits when the page cannot read an answer, and decodes on this thread from then on', async () => {
+    const worker = await run(), decoder = createDecoderWorker(worker, {requestTimeoutMs: 0});
+    const asked = [decoder.decode(wav()), decoder.decode(wav())].map(outcome);
+    worker.emit('messageerror');
+    expect(await Promise.all(asked)).toEqual(Array(2).fill('Decoder worker failed: the worker sent an answer that cannot be read'));
+    expect(['message', 'error', 'messageerror'].map((type) => worker.listening(type))).toEqual([0, 0, 0]);
+    expect((await decoder.decode(wav())).channelData[0]).toHaveLength(2);
+    decoder.dispose();
   });
 });
 

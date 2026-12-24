@@ -17,7 +17,7 @@ import {
   type DecodeResponse,
   type DecodeWorkerFormat,
 } from './worker-protocol';
-import {createRequestTracker, type RequestTracker, type WorkerLike} from '@webmusic/kernel/worker';
+import {createRequestTracker, onWorkerFailure, type RequestTracker, type WorkerLike} from '@webmusic/kernel/worker';
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   assertDecodedSize,
@@ -178,7 +178,7 @@ export function createDecoderWorker(
   /** Whether we already tried (and failed) to get a worker this session. */
   let fallback = false;
   let messageHandler: ((event: MessageEvent) => void) | null = null;
-  let errorHandler: ((event: ErrorEvent) => void) | null = null;
+  let stopHearingFailure: (() => void) | undefined;
 
   function obtainWorker(): WorkerLike | undefined {
     if (disposed || fallback || worker) return worker;
@@ -199,13 +199,12 @@ export function createDecoderWorker(
       if (response.ok) tracker.resolve(response.id, response);
       else tracker.reject(response.id, new Error(response.error));
     };
-    errorHandler = (event: ErrorEvent) => {
-      tracker.rejectAll(new Error(`Decoder worker failed: ${event.message ?? 'unknown error'}`));
+    worker.addEventListener('message', messageHandler);
+    stopHearingFailure = onWorkerFailure(worker, (reason) => {
+      tracker.rejectAll(new Error(`Decoder worker failed: ${reason}`));
       releaseWorker(true);
       fallback = true;
-    };
-    worker.addEventListener('message', messageHandler);
-    worker.addEventListener('error', errorHandler);
+    });
     return worker;
   }
 
@@ -310,11 +309,11 @@ export function createDecoderWorker(
   function releaseWorker(terminate: boolean): void {
     const current = worker as
       | (WorkerLike & {
-          removeEventListener?: (type: 'message' | 'error', listener: (event: never) => void) => void;
+          removeEventListener?: (type: 'message', listener: (event: never) => void) => void;
         })
       | undefined;
     if (current && messageHandler) current.removeEventListener?.('message', messageHandler as (event: never) => void);
-    if (current && errorHandler) current.removeEventListener?.('error', errorHandler as (event: never) => void);
+    stopHearingFailure?.();
     try {
       if (terminate) current?.terminate();
     } catch {
@@ -323,7 +322,7 @@ export function createDecoderWorker(
     } finally {
       worker = undefined;
       messageHandler = null;
-      errorHandler = null;
+      stopHearingFailure = undefined;
     }
   }
 

@@ -11,14 +11,14 @@
 // not through the package export map.
 // ============================================================================
 
-import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
-import {handleDecodeRequest, transferablesOf, type DecodeRequest} from './worker-protocol';
+import {dedicatedWorkerScope, postAnswer} from '@webmusic/kernel/worker';
+import {handleDecodeRequest, transferablesOf, type DecodeRequest, type DecodeResponse} from './worker-protocol';
 
 const scope = dedicatedWorkerScope();
 if (scope) {
   scope.addEventListener('message', (event) => {
     void handleDecodeRequest(event.data as DecodeRequest).then((response) => {
-      scope.postMessage(response, transferablesOf(response));
+      postAnswer(scope, () => ({message: response, transfer: transferablesOf(response)}), ({message}): DecodeResponse => ({id: response.id, ok: false, error: message}));
     });
   });
 }

@@ -8,12 +8,12 @@
 // ============================================================================
 
 import {
-  applyOp,
   clipFromJSON,
   type AudioClip,
   type AudioClipJSON,
   type ClipEditDescriptor,
 } from "../../core";
+import { applyClipEdits } from "../../core/model/ClipEditSession";
 import {
   analyzeAudioClip,
   type AudioAnalysisOptions,
@@ -147,18 +147,6 @@ export function createAnalysisWorkerState(
 /** Rebuild an AudioClip from its JSON and registered channel arrays. */
 function reviveClip(json: AudioClipJSON, channels: Float32Array[]): AudioClip {
   return clipFromJSON(json, channels);
-}
-
-/** Apply serializable edit descriptors to a registered clip. */
-function applyEdits(clip: AudioClip, edits: ClipEditDescriptor[]): AudioClip {
-  const channels = clip.channels();
-  if (!channels) return clip;
-  let result = channels;
-  for (const edit of edits) result = applyOp(result, clip.sampleRate, edit);
-  return clipFromJSON(
-    { ...clip.toJSON(), length: result[0]?.length ?? 0 },
-    result,
-  );
 }
 
 /**
@@ -297,7 +285,7 @@ async function handleAnalyzeRequestNow(
         const entry = state.clips.get(message.clipId);
         if (!entry)
           throw new Error(`No clip registered for id "${message.clipId}"`);
-        const edited = applyEdits(entry.clip, message.edits);
+        const edited = applyClipEdits(entry.clip, message.edits);
         if (!entry.session) {
           const sessionFactory =
             sessionFactories.get(state) ?? createOneShotSession;

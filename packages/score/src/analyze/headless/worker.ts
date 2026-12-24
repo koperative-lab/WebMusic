@@ -1,4 +1,4 @@
-import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
+import {dedicatedWorkerScope, postAnswer} from '@webmusic/kernel/worker';
 import {ScoreJSONError, scoreFromJSON, type Part, type Score} from '../../core';
 import {createScoreAnalysisSession, type ScoreAnalysisSession} from './session';
 import {
@@ -189,7 +189,9 @@ const scope = dedicatedWorkerScope();
 if (scope) {
   const state = createAnalysisWorkerState();
   scope.addEventListener('message', (event) => {
-    scope.postMessage(handleAnalyzeRequest(state, event.data));
+    const message = handleAnalyzeRequest(state, event.data);
+    postAnswer(scope, () => ({message}), (reason) =>
+      failure(message.id, 'analysis-failed', (event.data as AnalysisWorkerRequest).action, reason.message));
   });
 }
 

@@ -9,11 +9,12 @@
 // or let `createParserWorker()` from `@webmusic/score/io/worker-client` do it for you.
 // ============================================================================
 
-import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
+import {dedicatedWorkerScope, postAnswer} from '@webmusic/kernel/worker';
 import {
   PARSE_WORKER_PROTOCOL,
   PARSE_WORKER_PROTOCOL_VERSION,
   handleParseRequest,
+  type ParseResponse,
   type ParseWorkerRequest,
 } from './worker-protocol';
 
@@ -45,7 +46,15 @@ if (scope) {
     void handleParseRequest(request, operation.controller.signal).then((response) => {
       if (active.get(response.id) !== operation) return;
       active.delete(response.id);
-      if (!operation.cancelled) scope.postMessage(response);
+      if (operation.cancelled) return;
+      postAnswer(scope, () => ({message: response}), ({name, message}): ParseResponse => ({
+        protocol: PARSE_WORKER_PROTOCOL,
+        protocolVersion: PARSE_WORKER_PROTOCOL_VERSION,
+        id: response.id,
+        ok: false,
+        error: message,
+        errorDetail: {version: 1, name, message, code: 'parse-failed', operation: 'parse', retryable: false},
+      }));
     });
   });
 }

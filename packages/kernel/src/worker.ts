@@ -1,10 +1,9 @@
 // ============================================================================
 // Worker plumbing shared by every family's worker clients: the minimal
-// structural Worker surface and the pending-request correlation tracker.
-// Extracted verbatim from @webscore/io's worker-client (the copies in
-// score/io, audio/play and audio/analyze were byte-identical). Family-specific
-// policy — protocol versioning, cancellation, restart, error mapping — stays
-// in each package by design.
+// structural Worker surface, the pending-request correlation tracker and what
+// keeps a request from waiting for ever when a worker or an answer fails.
+// Family-specific policy — protocol versioning, cancellation, restart, error
+// mapping — stays in each package by design.
 // ============================================================================
 
 /** Minimal Worker surface the client needs (a real `Worker` satisfies it). */
@@ -64,6 +63,32 @@ export function createRequestTracker<T>(): RequestTracker<T> {
       return pending.size;
     },
   };
+}
+
+/**
+ * Hear a worker fail in either of its ways: an error it did not catch, or an
+ * answer the page cannot read, which does not say whose it was. Returns the
+ * removal of both listeners.
+ */
+export function onWorkerFailure(
+  worker: {addEventListener(type: 'error', listener: (event: {message?: string}) => void): void},
+  listener: (reason: string) => void,
+): () => void {
+  type Hear = (event: {message?: string}) => void;
+  const target = worker as {addEventListener(type: string, hear: Hear): void; removeEventListener?(type: string, hear: Hear): void};
+  const listeners = Object.entries<Hear>({
+    error: (event) => listener(event?.message || 'unknown error'),
+    // A stand-in that is no EventTarget may refuse an event WorkerLike does not name.
+    ...('dispatchEvent' in worker ? {messageerror: () => listener('the worker sent an answer that cannot be read')} : {}),
+  });
+  const stop = () => { for (const [type, hear] of listeners) target.removeEventListener?.(type, hear); };
+  try {
+    for (const [type, hear] of listeners) target.addEventListener(type, hear);
+  } catch (error) {
+    stop();
+    throw error;
+  }
+  return stop;
 }
 
 // ---------------------------------------------------------------------------
@@ -134,4 +159,25 @@ export function dedicatedWorkerScope(
     return undefined;
   }
   return candidate as DedicatedWorkerScope;
+}
+
+/**
+ * Post a worker's answer. One that cannot be made or posted, such as a result
+ * too large to copy, is answered with `refusal(reason)` instead, so that its
+ * caller does not wait for ever; if not even that can be posted, the worker
+ * fails and its client hears it.
+ */
+export function postAnswer(
+  scope: Pick<DedicatedWorkerScope, 'postMessage'>,
+  answer: () => {message: unknown; transfer?: Transferable[]},
+  refusal: (reason: Error) => unknown,
+): void {
+  try {
+    const {message, transfer = []} = answer();
+    scope.postMessage(message, transfer);
+  } catch (error) {
+    const reason = error instanceof Error ? error : new Error(String(error));
+    // Out of the promise this may run in, which would keep a second failure to itself.
+    queueMicrotask(() => scope.postMessage(refusal(reason)));
+  }
 }

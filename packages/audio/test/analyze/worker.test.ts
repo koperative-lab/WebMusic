@@ -25,6 +25,7 @@ import {
 } from "../../src/analyze/worker-client";
 import { createAudioAnalysisSession } from "../../src/analyze/headless/session";
 import { sine, clickTrain } from "./signals";
+import { TestWorker, outcome } from "../../../../test/worker";
 
 function makeClip(seconds = 0.5, sr = 22050): AudioClip {
   return createAudioClip({
@@ -434,7 +435,96 @@ describe("createAnalysisWorker in-process fallback", () => {
   });
 });
 
+describe.each([
+  ["in a Worker", async () => createAnalysisWorker(await TestWorker.run(() => import("../../src/analyze/worker")))],
+  ["without one", async () => createAnalysisWorker()],
+] as const)("a clip given to the client, %s", (_name, create) => {
+  const quieter: ClipEditDescriptor[] = [{ op: "gain", factor: 0.1 }];
+  const options = { tasks: ["loudness"] } as const;
+  const level = ({ loudness }: { loudness: { samplePeakDb: number } }) => Math.round(loudness.samplePeakDb) + 0; // No -0.
+
+  it("keeps every edit until it is released", async () => {
+    const client = await create(), clip = makeClip();
+    const heard = [
+      await client.analyze(clip, options),
+      await client.update(clip, quieter),
+      await client.analyze(clip, options),
+      await client.update(clip, quieter),
+      await client.analyze(clip, options),
+    ].map(level);
+    client.release(clip);
+    await expect(client.update(clip, quieter)).rejects.toThrow(/never analyzed/);
+    heard.push(level(await client.analyze(clip, options)));
+    expect(heard).toEqual([0, -20, -20, -40, -40, 0]);
+    client.dispose();
+  });
+
+  it("is read in the order of the calls, however soon they follow each other", async () => {
+    const client = await create(), clip = makeClip();
+    const asked = [client.analyze(clip, options), client.update(clip, quieter), client.analyze(clip, options)];
+    client.release(clip);
+    asked.push(client.analyze(clip, options), client.update(clip, quieter));
+    expect((await Promise.all(asked)).map(level)).toEqual([0, -20, -20, 0, -20]);
+    client.dispose();
+  });
+
+  it("is left as it was by an edit or an analysis that fails", async () => {
+    const client = await create(), clip = makeClip();
+    await client.analyze(clip, options);
+    await expect(client.update(clip, [...quieter, { op: "gain", factor: NaN }])).rejects.toThrow("gain factor must be finite");
+    await expect(client.analyze(clip, { tasks: ["key"], key: { fftSize: 7 } })).rejects.toThrow(/FFT size/);
+    await expect(client.update(clip, quieter)).rejects.toThrow(/FFT size/);
+    expect(level(await client.analyze(clip, options))).toBe(0);
+    client.dispose();
+  });
+
+  it("is not answered after the client is disposed", async () => {
+    const client = await create(), clip = makeClip();
+    const asked = [client.analyze(clip, options), client.update(clip, quieter)].map(outcome);
+    client.dispose();
+    expect(await Promise.all(asked)).toEqual(Array(2).fill("AnalysisWorkerClient is disposed"));
+  });
+});
+
+describe("an analysis Worker that cannot answer", () => {
+  const run = () => TestWorker.run(() => import("../../src/analyze/worker"));
+
+  it.each([
+    ["post", () => new DOMException("Data cannot be cloned, out of memory.", "DataCloneError")],
+    ["copy", () => new RangeError("Array buffer allocation failed")],
+  ])("rejects the request whose result it cannot %s, with the reason, and answers the next", async (step, failure) => {
+    const worker = await run(), client = createAnalysisWorker(worker), clip = makeClip();
+    await client.analyze(clip, { tasks: ["peaks"] });
+    const reason = failure();
+    const slice = step === "copy" ? vi.spyOn(Int8Array.prototype, "slice").mockImplementationOnce(() => { throw reason; }) : undefined;
+    if (!slice) worker.refusals.push(reason);
+    expect(await outcome(client.analyze(clip, { tasks: ["peaks"] }))).toBe(reason.message);
+    expect(await outcome(client.analyze(clip, { tasks: ["peaks"] }))).toBe("answered");
+    slice?.mockRestore();
+    client.dispose();
+  });
+
+  it("rejects what waits when the page cannot read an answer, and stops listening", async () => {
+    const worker = await run(), client = createAnalysisWorker(() => worker);
+    const asked = [client.analyze(makeClip()), client.analyze(makeClip())].map(outcome);
+    worker.emit("messageerror");
+    expect(await Promise.all(asked)).toEqual(Array(2).fill("Analysis worker failed: the worker sent an answer that cannot be read"));
+    expect(worker.terminated).toBe(true);
+    client.dispose();
+    expect(["message", "error", "messageerror"].map((type) => worker.listening(type))).toEqual([0, 0, 0]);
+  });
+});
+
 describe("analysis worker client lifecycle", () => {
+  it.each([
+    ["throws", () => { throw new ReferenceError("Worker is not defined"); }],
+    ["makes nothing", () => undefined as never],
+  ])("analyzes on this thread when the caller's factory %s", async (_name, factory) => {
+    const client = createAnalysisWorker(factory);
+    expect((await client.analyze(makeClip(), { tasks: ["loudness"] })).loudness.samplePeakDb).toBeCloseTo(0, 1);
+    client.dispose();
+  });
+
   it("resolves the worker beside each emitted entry format", () => {
     expect(
       resolveAnalysisWorkerUrl("https://cdn.test/pkg/dist/api/worker-client.js")

@@ -3,8 +3,8 @@
 // peaks / loudness / STFT / tempo off the main thread: register a clip's samples
 // once (transferred zero-copy), then `analyze` / `update` by clipId. Where
 // Workers don't exist (Node, SSR, very old browsers) — or constructing one
-// throws — the client transparently falls back to synchronous in-process
-// analysis behind the same Promise API.
+// throws — the client falls back to analysis on this thread behind the same
+// Promise API, with the same samples kept for a clip.
 // ============================================================================
 
 import { BeatGrid, type AudioClip, type BeatGridData, type ClipEditDescriptor } from "../../core";
@@ -21,6 +21,7 @@ import {
 } from "./worker-protocol";
 import {
   createRequestTracker,
+  onWorkerFailure,
   type RequestTracker,
   type WorkerLike as AnalysisWorkerLike,
 } from "@webmusic/kernel/worker";
@@ -39,19 +40,23 @@ export interface AnalyzeCallOptions extends Omit<
   tasks?: readonly AudioAnalysisTask[];
 }
 
-/** Handle returned by {@link createAnalysisWorker}. */
+/**
+ * Handle returned by {@link createAnalysisWorker}. It takes a clip's samples
+ * the first time it sees its id and keeps them, with every edit since, until
+ * `release`. Calls for one clip are answered in the order they were made.
+ */
 export interface AnalysisWorkerClient {
-  /** Register + analyze a clip; subsequent `update`s reuse the registered samples. */
+  /** Analyze a clip: its own samples the first time, and after an `update` the edited ones. */
   analyze(
     clip: AudioClip,
     options?: AnalyzeCallOptions,
   ): Promise<AudioAnalysisResult>;
-  /** Incrementally re-analyze a registered clip after a list of edits. */
+  /** Edit the samples kept for a clip and re-analyze them incrementally. An edit whose analysis fails is not kept. */
   update(
     clip: AudioClip,
     edits: ClipEditDescriptor[],
   ): Promise<AudioAnalysisResult>;
-  /** Drop a clip's cached samples in the worker. */
+  /** Forget the samples and edits kept for a clip; the next `analyze` takes it anew. */
   release(clip: AudioClip): void;
   /** Terminate the worker; in-flight requests reject. Idempotent. */
   dispose(): void;
@@ -164,6 +169,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
   readonly #ownsWorker: boolean;
   readonly #tracker = createRequestTracker<AudioAnalysisResult>();
   readonly #registered = new Set<string>();
+  readonly #stopHearingFailure: () => void;
   #disposed = false;
   #failure: Error | null = null;
   #terminated = false;
@@ -189,17 +195,13 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     }
   };
 
-  readonly #onError = (event: ErrorEvent): void => {
-    this.#fail(
-      new Error(`Analysis worker failed: ${event.message ?? "unknown error"}`),
-    );
-  };
-
   constructor(worker: AnalysisWorkerLike, ownsWorker: boolean) {
     this.#worker = worker;
     this.#ownsWorker = ownsWorker;
     worker.addEventListener("message", this.#onMessage);
-    worker.addEventListener("error", this.#onError);
+    this.#stopHearingFailure = onWorkerFailure(worker, (reason) =>
+      this.#fail(new Error(`Analysis worker failed: ${reason}`)),
+    );
   }
 
   #ensureRegistered(clip: AudioClip): void {
@@ -311,13 +313,9 @@ class WorkerBackedClient implements AnalysisWorkerClient {
         type: "message",
         listener: (event: MessageEvent) => void,
       ): void;
-      removeEventListener?(
-        type: "error",
-        listener: (event: ErrorEvent) => void,
-      ): void;
     };
     removable.removeEventListener?.("message", this.#onMessage);
-    removable.removeEventListener?.("error", this.#onError);
+    this.#stopHearingFailure();
     this.#terminateOwnedWorker();
   }
 
@@ -345,77 +343,74 @@ class WorkerBackedClient implements AnalysisWorkerClient {
   }
 }
 
-/** In-process fallback: same Promise API, runs synchronously on this thread. */
+/** What the client keeps of a clip on this thread: its samples with every edit since, and the options `update` repeats. */
+interface KeptClip {
+  clip: AudioClip;
+  options: AnalyzeCallOptions;
+  last: Promise<unknown>;
+}
+
+/** Fallback on this thread, for a page or a server without Workers. It keeps clips and orders calls as the Worker does. */
 class InProcessClient implements AnalysisWorkerClient {
-  readonly #entries = new Map<
-    string,
-    { clip: AudioClip; options: AnalyzeCallOptions }
-  >();
+  readonly #kept = new Map<string, KeptClip>();
   #disposed = false;
 
   async analyze(
     clip: AudioClip,
     options: AnalyzeCallOptions = {},
   ): Promise<AudioAnalysisResult> {
-    if (this.#disposed) throw new Error("AnalysisWorkerClient is disposed");
-    this.#entries.set(clip.id, { clip, options });
-    return analyzeAudioClip(clip, options);
+    this.#assertOpen();
+    const kept = this.#kept.get(clip.id) ?? { clip, options, last: Promise.resolve() };
+    this.#kept.set(clip.id, kept);
+    return this.#next(kept, () => {
+      kept.options = options;
+      return analyzeAudioClip(kept.clip, options);
+    });
   }
 
   async update(
     clip: AudioClip,
     edits: ClipEditDescriptor[],
   ): Promise<AudioAnalysisResult> {
-    if (this.#disposed) throw new Error("AnalysisWorkerClient is disposed");
-    const entry = this.#entries.get(clip.id);
-    if (!entry)
+    this.#assertOpen();
+    const kept = this.#kept.get(clip.id);
+    if (!kept)
       throw new Error(
         `Clip "${clip.id}" was never analyzed; call analyze() first`,
       );
-    // Keep the optional editor import local to in-process edits.
-    const { createClipEditSession } = await import("../../core/model/ClipEditSession");
-    const editSession = createClipEditSession(entry.clip);
-    for (const edit of edits) applyEditDescriptor(editSession, edit);
-    const edited = editSession.apply();
-    entry.clip = edited;
-    return analyzeAudioClip(edited, entry.options);
+    return this.#next(kept, async () => {
+      // Keep the optional editor import local to edits on this thread.
+      const { applyClipEdits } = await import("../../core/model/ClipEditSession");
+      const edited = applyClipEdits(kept.clip, edits);
+      const result = await analyzeAudioClip(edited, kept.options);
+      kept.clip = edited;
+      return result;
+    });
   }
 
   release(clip: AudioClip): void {
-    this.#entries.delete(clip.id);
+    // Calls already made still hold what was kept.
+    this.#kept.delete(clip.id);
   }
 
   dispose(): void {
     this.#disposed = true;
-    this.#entries.clear();
+    this.#kept.clear();
   }
-}
 
-/** Replay one serializable edit descriptor onto a ClipEditSession. */
-function applyEditDescriptor(
-  session: ReturnType<typeof import("../../core").createClipEditSession>,
-  edit: ClipEditDescriptor,
-): void {
-  switch (edit.op) {
-    case "cut":
-      session.cut(edit.startSeconds, edit.endSeconds);
-      break;
-    case "gain":
-      session.gain(edit.factor, edit.startSeconds, edit.endSeconds);
-      break;
-    case "fade":
-      if (edit.direction === "in") session.fadeIn(edit.seconds, edit.curve);
-      else session.fadeOut(edit.seconds, edit.curve);
-      break;
-    case "normalize":
-      session.normalize(edit.targetPeak);
-      break;
-    case "reverse":
-      session.reverse();
-      break;
-    case "insertSilence":
-      session.insertSilence(edit.atSeconds, edit.seconds);
-      break;
+  async #next(kept: KeptClip, run: () => Promise<AudioAnalysisResult>): Promise<AudioAnalysisResult> {
+    const result = kept.last.then(() => {
+      this.#assertOpen();
+      return run();
+    });
+    kept.last = result.catch(() => undefined);
+    const value = await result;
+    this.#assertOpen();
+    return value;
+  }
+
+  #assertOpen(): void {
+    if (this.#disposed) throw new Error("AnalysisWorkerClient is disposed");
   }
 }
 
@@ -426,24 +421,21 @@ function applyEditDescriptor(
  *   (`new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})`).
  * - `createAnalysisWorker(worker)` / `createAnalysisWorker(() => worker)` uses a
  *   caller-supplied Worker (custom bundlers, tests).
- * - When `Worker` is unavailable (Node, SSR) and none was supplied, the client
- *   transparently falls back to in-process analysis behind the same Promise API.
+ * - When no Worker can be made — there is none (Node, SSR), or the page's
+ *   policy or the factory throws — the client analyzes on this thread behind
+ *   the same Promise API.
  */
 export function createAnalysisWorker(
   workerOrFactory?: AnalysisWorkerLike | AnalysisWorkerFactory,
 ): AnalysisWorkerClient {
-  if (typeof workerOrFactory === "function") {
-    return new WorkerBackedClient(workerOrFactory(), true);
-  }
-  if (workerOrFactory) {
+  if (workerOrFactory && typeof workerOrFactory !== "function") {
     return new WorkerBackedClient(workerOrFactory, false);
   }
-  if (typeof Worker !== "undefined") {
-    try {
-      return new WorkerBackedClient(defaultWorkerFactory(), true);
-    } catch {
-      // Fall through to in-process.
-    }
+  let worker: AnalysisWorkerLike | undefined;
+  try {
+    worker = (workerOrFactory ?? defaultWorkerFactory)();
+  } catch {
+    // No Worker can be made here.
   }
-  return new InProcessClient();
+  return worker ? new WorkerBackedClient(worker, true) : new InProcessClient();
 }

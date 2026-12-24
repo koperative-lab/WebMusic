@@ -31,6 +31,7 @@ import {
   createAnalysisWorker,
   type AnalysisWorkerLike,
 } from '../../src/analyze/worker-client';
+import {TestWorker, outcome} from '../../../../test/worker';
 
 /** Deterministic mulberry32 PRNG so failures are reproducible. */
 function rng(seed: number): () => number {
@@ -706,6 +707,30 @@ describe('createAnalysisWorker (worker-backed, latest-wins updates)', () => {
     await expect(client.analyze(score)).rejects.toThrow('worker exploded');
     await expect(client.update(score)).rejects.toThrow('worker exploded');
     expect(fake.posted).toHaveLength(1);
+  });
+
+  it('rejects the request whose result the worker cannot post, with the reason, and answers the next', async () => {
+    const worker = await TestWorker.run(() => import('../../src/analyze/worker'));
+    const client = createAnalysisWorker(worker);
+    const score = buildScore(10, 1, 1, 1);
+    await client.analyze(score);
+    worker.refusals.push(new DOMException('Data cannot be cloned, out of memory.', 'DataCloneError'));
+    const refused = client.update(score);
+    expect(await outcome(refused)).toBe('Data cannot be cloned, out of memory.');
+    await expect(refused).rejects.toMatchObject({code: 'analysis-failed', operation: 'update'});
+    expect(await outcome(client.update(score))).toBe('answered');
+    client.dispose();
+  });
+
+  it('rejects what waits when the page cannot read an answer, and stops listening', async () => {
+    const worker = await TestWorker.run(() => import('../../src/analyze/worker'));
+    const client = createAnalysisWorker(() => worker);
+    const score = buildScore(10, 1, 1, 1);
+    const asked = [client.analyze(score), client.update(score)].map(outcome);
+    worker.emit('messageerror');
+    expect(await Promise.all(asked)).toEqual(Array(2).fill('the worker sent an answer that cannot be read'));
+    expect(worker.terminated).toBe(true);
+    expect(['message', 'error', 'messageerror'].map((type) => worker.listening(type))).toEqual([0, 0, 0]);
   });
 
   it('a factory-created worker is owned by the client and terminated on dispose', () => {

@@ -90,7 +90,7 @@ its main objects have [Headless pages](../../doc/src/content/docs/kernel/headles
 | `@webmusic/kernel` | Every entry below except `/react`, from one import |
 | `@webmusic/kernel/events` | Hardened typed `EventEmitter` |
 | `@webmusic/kernel/element` | `WebMusicElement` connected-lifetime cleanup, SSR-safe helpers and scoped modular context/target discovery |
-| `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
+| `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()`, and `postAnswer()` with `onWorkerFailure()`, which settle a request whose answer fails |
 | `@webmusic/kernel/audio-context` | SSR-safe AudioContext construction |
 | `@webmusic/kernel/player` | `PlayerLike` playback control contract, capability tiers + guards |
 | `@webmusic/kernel/drivers` | Browser scroll, pointer, orientation and value drivers over a structural `PlaybackTransport`; Score's and Audio's `/play/drivers` carry them |

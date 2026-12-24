@@ -11,12 +11,13 @@
 // package export lookup.
 // ============================================================================
 
-import {dedicatedWorkerScope} from '@webmusic/kernel/worker';
+import {dedicatedWorkerScope, postAnswer} from '@webmusic/kernel/worker';
 import {
   createAnalysisWorkerState,
   handleAnalyzeRequest,
   prepareResponseForPost,
   type AnalyzeWorkerRequest,
+  type AnalyzeWorkerResponse,
 } from "./headless/worker-protocol";
 import { createAudioAnalysisSession } from "./headless/session";
 
@@ -25,10 +26,8 @@ if (scope) {
   const state = createAnalysisWorkerState(createAudioAnalysisSession);
   scope.addEventListener("message", (event) => {
     void handleAnalyzeRequest(state, event.data as AnalyzeWorkerRequest).then((response) => {
-      if (response) {
-        const { message, transfer } = prepareResponseForPost(response);
-        scope.postMessage(message, transfer);
-      }
+      if (!response) return;
+      postAnswer(scope, () => prepareResponseForPost(response), ({ message }): AnalyzeWorkerResponse => ({ type: "error", id: response.id, message }));
     });
   });
 }

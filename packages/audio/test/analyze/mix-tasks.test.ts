@@ -3,40 +3,9 @@ import {BeatGrid, createAudioClip, createClipEditSession} from '../../src/core';
 import {analyzeAudioClip} from '../../src/analyze/core/analyze-clip';
 import {createAudioAnalysisSession} from '../../src/analyze/headless/session';
 import {createAnalysisWorker} from '../../src/analyze/worker-client';
-import {
-  createAnalysisWorkerState,
-  handleAnalyzeRequest,
-  prepareResponseForPost,
-  type AnalyzeWorkerRequest,
-} from '../../src/analyze/headless/worker-protocol';
+import {TestWorker} from '../../../../test/worker';
 import {beatFixture, matchTimes} from './beat-fixture';
 import {midiToHz, whiteNoise} from './signals';
-
-/**
- * A Worker in miniature: every message is structured-cloned on the way in and
- * on the way out, as `postMessage` does, and handled by the worker's own
- * protocol handler.
- */
-class LoopbackWorker {
-  readonly #state = createAnalysisWorkerState();
-  readonly #listeners = new Set<(event: MessageEvent) => void>();
-  postMessage(message: unknown): void {
-    const request = structuredClone(message) as AnalyzeWorkerRequest;
-    void handleAnalyzeRequest(this.#state, request).then((response) => {
-      if (!response) return;
-      const {message: prepared, transfer} = prepareResponseForPost(response);
-      const data = structuredClone(prepared, {transfer});
-      for (const listener of this.#listeners) listener({data} as MessageEvent);
-    });
-  }
-  addEventListener(type: 'message' | 'error', listener: (event: never) => void): void {
-    if (type === 'message') this.#listeners.add(listener as (event: MessageEvent) => void);
-  }
-  removeEventListener(type: 'message' | 'error', listener: (event: never) => void): void {
-    if (type === 'message') this.#listeners.delete(listener as (event: MessageEvent) => void);
-  }
-  terminate(): void {}
-}
 
 describe('a recording without a pulse', () => {
   const sampleRate = 22050;
@@ -142,7 +111,7 @@ describe('the tasks that read a mix', () => {
   }, 30000);
 
   it('come back from a Worker with beat grids that still answer', async () => {
-    const client = createAnalysisWorker(new LoopbackWorker());
+    const client = createAnalysisWorker(await TestWorker.run(() => import('../../src/analyze/worker')));
     const result = await client.analyze(clip, {tasks: ['tempo', 'downbeats', 'drums', 'sections', 'bands', 'parts'], sections: {minSectionSeconds: 3}});
     // Structured cloning drops a class; the client restores it.
     expect(result.tempo!.grid).toBeInstanceOf(BeatGrid);

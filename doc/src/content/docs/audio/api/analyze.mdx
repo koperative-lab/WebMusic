@@ -1364,7 +1364,7 @@ one hour. An empty report has no frame to send.
 
 ## Analysis in a Worker
 
-Even incrementally, the session runs on the calling thread. To move peaks / loudness / STFT / tempo off the main thread, `createAnalysisWorker` spawns the bundled module worker (`@webmusic/audio/analyze/worker`), which hosts a worker-resident session and exposes the same results behind a Promise API. The worker is **stateful**: `analyze` first makes defensive channel copies, then transfers those copies without another copy. Later `update` calls re-analyze by `clipId` from a serializable list of edits — the big sample arrays do not cross the boundary again. `release` drops a clip's cache.
+Even incrementally, the session runs on the calling thread. To move peaks / loudness / STFT / tempo off the main thread, `createAnalysisWorker` spawns the bundled module worker (`@webmusic/audio/analyze/worker`), which hosts a worker-resident session and exposes the same results behind a Promise API. The worker is **stateful**: it keeps a clip's samples from the first `analyze` until `release`, so the big arrays cross the boundary once and each `update` sends only a serializable list of edits.
 
 ```ts
 import {createAnalysisWorker} from '@webmusic/audio/analyze/headless';
@@ -1376,14 +1376,16 @@ const updated = await client.update(clip, [
   {op: 'gain', factor: 0.5, startSeconds: 1, endSeconds: 2},
 ]);                                        // incremental, off-thread, replayed in the worker
 
-client.release(clip);                      // drop the worker-side cache for this clip
+client.release(clip);                      // forget its samples and edits; analyze takes the clip anew
 client.dispose();                          // terminate the worker; in-flight requests reject
 ```
 
-- **Register once, analyze by id.** `analyze` registers defensive copies of the clip's channels the first time it sees a `clipId`; later `update` calls ship only the `ClipEditDescriptor[]` and the worker replays them onto the cached samples, so the session's incremental caches still apply.
+- **Register once, analyze by id.** `analyze` registers defensive copies of the clip's channels the first time it sees a clip's `id`; later `update` calls ship only the `ClipEditDescriptor[]` and the worker replays them onto the cached samples, so the session's incremental caches still apply.
+- **Edits stay.** Each `update` edits what the one before it left, and an `analyze` after it, for other tasks say, reads the edited samples too. The `AudioClip` you hold does not change; `release` it to analyze its own samples again. Calls for one clip are answered in the order you made them, and an edit whose analysis fails is not kept.
 - **Tasks that read a mix.** `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` run the functions [above](#read-a-mix) and fill the result fields of the same name; `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` in the options override each one's defaults. `downbeats` computes the tempo grid and `notes` the pitch track (configured by `pitch`) when the task list does not, and returns them too. Chords and sections follow the best grid the analysis computed: the one with downbeats, else the beats, else fixed windows. A tempo without confidence has no grid to follow: chords and sections then use fixed windows, and `downbeats.confidence` is 0. After an `update` they are recomputed in full.
 - **Beat grids keep their methods.** On both `analyze` and `update`, the client restores `tempo.grid` and `downbeats.grid` as `BeatGrid` instances after the Worker copies the marker data.
-- **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
+- **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws, in this package or in your own factory — the client analyzes on the calling thread instead, behind the same Promise API and with the same samples, edits and order.
+- **Failures reject.** A task that throws, or a result too large for the worker to send, rejects its own promise with the reason; later calls still work. When the worker itself fails, or sends what the page cannot read, every waiting and later call rejects: make another client.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.
 
 The client is stateful, so it is Headless — `@webmusic/audio/analyze/headless`, or the `@webmusic/audio/analyze/worker-client` entry — as Score's is (DEC-172). The wire protocol is its own entry, `@webmusic/audio/analyze/worker-protocol`: `handleAnalyzeRequest(state, message)` is the pure, worker-global-free message handler (paired with `createAnalysisWorkerState()`), and the request/response shapes (`AnalyzeWorkerRequest`, `AnalyzeWorkerResponse`, and the per-message `RegisterRequest` / `AnalyzeRequest` / `UpdateRequest` / `ReleaseRequest`) describe the `@webmusic/audio/analyze/worker` boundary.

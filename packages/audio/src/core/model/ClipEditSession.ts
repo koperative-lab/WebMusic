@@ -6,7 +6,7 @@ import {Region} from './Region';
 /**
  * Serializable description of one edit. The ordered list is the input to
  * incremental re-analysis (@webmusic/audio/analyze) and to the worker sync protocol,
- * mirroring how WebScore's ScoreEditSession buffers operations.
+ * mirroring how Score's edit sessions buffer operations.
  */
 export type ClipEditDescriptor =
   | {op: 'cut'; startSeconds: number; endSeconds: number}
@@ -91,34 +91,39 @@ export class ClipEditSession {
 
   /** Execute the buffered ops; returns a new clip (the base is untouched). */
   apply(): AudioClip {
-    const sr = this.base.sampleRate;
-    let channels = this.base.channels();
-    invariant(channels, 'unreachable: base has samples');
-
-    let timeline: TimelineState = {
-      duration: this.base.duration,
-      regions: this.base.regions,
-      beatGrid: this.base.beatGrid,
-    };
-
-    for (const op of this.ops) {
-      const beforeLength = channels[0]?.length ?? 0;
-      channels = applyOp(channels, sr, op);
-      timeline = applyTimelineOp(timeline, sr, beforeLength, channels[0]?.length ?? 0, op);
-    }
-
-    return createAudioClipFromOwnedChannels({
-      sampleRate: sr,
-      channelData: channels,
-      metadata: this.base.metadata,
-      regions: timeline.regions,
-      ...(timeline.beatGrid ? {beatGrid: timeline.beatGrid} : {}),
-    });
+    return applyClipEdits(this.base, this.ops);
   }
 }
 
 export function createClipEditSession(clip: AudioClip): ClipEditSession {
   return new ClipEditSession(clip);
+}
+
+/** @internal Apply an edit chain, as a session's `apply()` does; a Worker receives the chain alone. */
+export function applyClipEdits(base: AudioClip, edits: readonly ClipEditDescriptor[]): AudioClip {
+  const sr = base.sampleRate;
+  let channels = base.channels();
+  invariant(channels, 'Edits need a clip with decoded samples');
+
+  let timeline: TimelineState = {
+    duration: base.duration,
+    regions: base.regions,
+    beatGrid: base.beatGrid,
+  };
+
+  for (const op of edits) {
+    const beforeLength = channels[0]?.length ?? 0;
+    channels = applyOp(channels, sr, op);
+    timeline = applyTimelineOp(timeline, sr, beforeLength, channels[0]?.length ?? 0, op);
+  }
+
+  return createAudioClipFromOwnedChannels({
+    sampleRate: sr,
+    channelData: channels,
+    metadata: base.metadata,
+    regions: timeline.regions,
+    ...(timeline.beatGrid ? {beatGrid: timeline.beatGrid} : {}),
+  });
 }
 
 // ---------------------------------------------------------------------------

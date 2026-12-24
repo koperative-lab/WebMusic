@@ -161,6 +161,8 @@ const { sampleRate, channelData } = await worker.decode(bytes);
 worker.dispose(); // terminate the worker; in-flight requests reject
 ```
 
+Samples too large for the worker to send reject their own request with the reason. When the worker itself fails, or sends what the page cannot read, the waiting requests reject and later ones are decoded in process.
+
 By default the worker is spawned with the bundler-friendly `new Worker(new URL('./decoder-worker.js', import.meta.url), { type: 'module' })`; the build emits that worker asset beside the spawn site. For a custom host, pass a `Worker` instance or factory. Make a local worker entry that imports the published **`@webmusic/audio/io/worker`** subpath:
 
 ```ts

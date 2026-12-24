@@ -753,8 +753,10 @@ interface AnalysisWorkerErrorDetails {
 The client validates response identity/version, correlated id, the complete
 `ScoreAnalysisResult` wire shape, discriminant, and structured error fields before
 settling a call. A malformed, mis-correlated, or incompatible response is
-terminal: all pending promises reject, listeners are detached when the Worker
-supports `removeEventListener`, and an owned Worker is terminated.
+terminal, and so is one the page cannot read: all pending promises reject,
+listeners are detached when the Worker supports `removeEventListener`, and an
+owned Worker is terminated. A result the Worker cannot send rejects its own
+call as `analysis-failed`.
 The error operation is a closed v1 set and `causeCode`, when present, must be a
 string; the error-code string is deliberately open for forward compatibility.
 A valid remote failure rejects with `AnalysisWorkerRemoteError`; treat unknown

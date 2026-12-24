@@ -1,3 +1,4 @@
+import {onWorkerFailure} from '@webmusic/kernel/worker';
 import type {Score} from '../../core';
 import {spawnDefaultAnalysisWorker} from '../worker-url';
 import {
@@ -127,11 +128,9 @@ class WorkerBackedClient implements AnalysisWorkerClient {
   /** Newest score queued behind an update or analysis (older ones dropped). */
   #queuedUpdate: ScoreJSON | null = null;
   #listenersAttached = true;
+  #stopHearingFailure: (() => void) | undefined;
   readonly #onWorkerMessage = (event: AnalysisWorkerEventLike): void => {
     this.#onMessage(event.data);
-  };
-  readonly #onWorkerError = (event: AnalysisWorkerEventLike): void => {
-    this.#failWorker(new Error(event?.message ?? 'Analysis worker error'));
   };
 
   constructor(worker: AnalysisWorkerLike, ownsWorker: boolean) {
@@ -139,7 +138,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     this.#ownsWorker = ownsWorker;
     try {
       worker.addEventListener('message', this.#onWorkerMessage);
-      worker.addEventListener('error', this.#onWorkerError);
+      this.#stopHearingFailure = onWorkerFailure(worker, (reason) => this.#failWorker(new Error(reason)));
     } catch (error) {
       this.#disposed = true;
       this.#detachWorkerListeners();
@@ -363,7 +362,7 @@ class WorkerBackedClient implements AnalysisWorkerClient {
     if (!this.#listenersAttached) return;
     this.#listenersAttached = false;
     try { this.#worker.removeEventListener?.('message', this.#onWorkerMessage); } catch { /* Continue cleanup. */ }
-    try { this.#worker.removeEventListener?.('error', this.#onWorkerError); } catch { /* Continue cleanup. */ }
+    try { this.#stopHearingFailure?.(); } catch { /* Continue cleanup. */ }
   }
 }
 

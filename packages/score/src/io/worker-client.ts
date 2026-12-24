@@ -19,7 +19,7 @@ import {ABCParseLimitError} from './formats/abc';
 import {MIDIParseLimitError} from './formats/midi';
 import {MusicXMLParseLimitError} from './formats/musicxml';
 import {MXLParseLimitError} from './formats/mxl';
-import {createRequestTracker, type WorkerLike} from '@webmusic/kernel/worker';
+import {createRequestTracker, onWorkerFailure, type WorkerLike} from '@webmusic/kernel/worker';
 import {
   assertScoreInputByteLength,
   formatFromExtension,
@@ -218,9 +218,9 @@ export function createParserWorker(workerOrFactory?: WorkerLike | (() => WorkerL
         retireWorker(new Error(`Parser worker returned unknown request id ${response.id}`));
       }
     });
-    attachedWorker.addEventListener('error', (event: ErrorEvent) => {
+    onWorkerFailure(attachedWorker, (reason) => {
       if (worker !== attachedWorker || disposed) return;
-      retireWorker(new Error(`Parser worker failed: ${event.message ?? 'unknown error'}`));
+      retireWorker(new Error(`Parser worker failed: ${reason}`));
     });
     return attachedWorker;
   }

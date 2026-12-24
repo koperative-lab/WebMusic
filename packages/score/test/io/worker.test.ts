@@ -14,6 +14,7 @@ import {
   type ParseResponse,
   type ParseWorkerRequest,
 } from '../../src/io/worker-protocol';
+import {TestWorker, outcome} from '../../../../test/worker';
 
 function sampleScore() {
   const builder = new ScoreBuilder();
@@ -574,6 +575,32 @@ describe('createParserWorker', () => {
     // in-process path rather than posting to a dead worker indefinitely.
     const score = await parser.parse('X:1\nK:C\nD', 'abc');
     expect(scoreNotes(score)).toHaveLength(1);
+    parser.dispose();
+  });
+
+  it('rejects the request whose score the worker cannot post, with the reason, and answers the next', async () => {
+    const worker = await TestWorker.run(() => import('../../src/io/worker'));
+    const parser = createParserWorker(worker);
+    worker.refusals.push(new DOMException('Data cannot be cloned, out of memory.', 'DataCloneError'));
+    const refused = parser.parse('X:1\nK:C\nC', 'abc');
+    expect(await outcome(refused)).toBe('Data cannot be cloned, out of memory.');
+    await expect(refused).rejects.toMatchObject({name: 'DataCloneError', code: 'parse-failed', operation: 'parse'});
+    expect(await outcome(parser.parse('X:1\nK:C\nD', 'abc'))).toBe('answered');
+    parser.dispose();
+  });
+
+  it('rejects what waits when the page cannot read an answer, and starts another worker', async () => {
+    const workers = [await TestWorker.run(() => import('../../src/io/worker')), await TestWorker.run(() => import('../../src/io/worker'))];
+    let made = 0;
+    const parser = createParserWorker(() => workers[made++]!);
+    const asked = [parser.parse('X:1\nK:C\nC', 'abc'), parser.parse('X:1\nK:C\nD', 'abc')].map(outcome);
+    // The client hears the worker once it has one, a microtask after the call.
+    await vi.waitFor(() => expect(workers[0]!.listening('message')).toBe(1));
+    workers[0]!.emit('messageerror');
+    expect(await Promise.all(asked)).toEqual(Array(2).fill('Parser worker failed: the worker sent an answer that cannot be read'));
+    expect(workers[0]!.terminated).toBe(true);
+    expect(await outcome(parser.parse('X:1\nK:C\nD', 'abc'))).toBe('answered');
+    expect(made).toBe(2);
     parser.dispose();
   });
 
