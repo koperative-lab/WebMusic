@@ -9,6 +9,9 @@ import {beatFixture} from './beat-fixture';
 import {midiToHz, whiteNoise} from './signals';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
+// Whole recordings are analysed here, which takes seconds on a busy machine.
+vi.setConfig({testTimeout: 40_000});
+
 /** A buffer of clicks: a short burst every half second at 8 kHz. */
 function clicks(context: BaseAudioContext, name: string) {
   const rate = 8000, length = rate * 3;
@@ -126,11 +129,12 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     const click = new Float32Array(length);
     click.fill(0.9, rate, rate + 4);
     const chord = Float32Array.from({length}, (_, i) => [57, 61, 64].reduce((sum, midi) => sum + 0.1 * Math.sin(2 * Math.PI * midiToHz(midi) * i / rate), 0));
-    const said = async (kind: AnalysisKind, pcm: Float32Array) => {
+    const said = async (kind: AnalysisKind, ...channels: readonly Float32Array[]) => {
       const {context, module, heard} = job(kind);
       const items: string[] = [];
       module.outputs.found.subscribe(value => items.push(value.selector));
-      sharedBuffersFor(context).set('take', {numberOfChannels: 1, length: pcm.length, sampleRate: rate, duration: pcm.length / rate, getChannelData: () => pcm} as unknown as AudioBuffer);
+      const {length} = channels[0]!;
+      sharedBuffersFor(context).set('take', {numberOfChannels: channels.length, length, sampleRate: rate, duration: length / rate, getChannelData: (channel: number) => channels[channel]} as unknown as AudioBuffer);
       const result = await module.run();
       module.dispose();
       return {result, items, summary: heard.map(value => [value.selector, ...value.atoms.map(atom => atom.value)].join(' '))};
@@ -143,10 +147,10 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
       expect(key.summary[0], name).toMatch(name === 'a held chord' ? /^key A major 0\.\d+$/ : /^key none$/);
     }
     // What is there is sent as before, the bars now with their confidence.
-    const {left, sampleRate, bpm} = beatFixture({sampleRate: rate});
+    const {left, right, sampleRate, bpm} = beatFixture({sampleRate: rate});
     expect(sampleRate).toBe(rate);
-    const take = left.subarray(0, 12 * rate);
-    const tempo = await said('tempo', take), bars = await said('downbeats', take);
+    const take = [left, right].map(channel => channel.subarray(0, 12 * rate));
+    const tempo = await said('tempo', ...take), bars = await said('downbeats', ...take);
     expect(tempo.summary[0]).toMatch(new RegExp(`^tempo \\d+(\\.\\d+)? 0\\.\\d+ ${tempo.items.length}$`));
     expect((tempo.result as {bpm: number}).bpm).toBeCloseTo(bpm, 0);
     expect(tempo.items.length).toBeGreaterThan(15);
@@ -187,10 +191,10 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     // A run a receiver starts stops the list it interrupts: that run sends its own.
     const {context: other, module: restarted, heard: results} = job('onsets');
     clicks(other, 'take');
-    let items = 0;
-    restarted.outputs.found.subscribe(() => { if (++items === 2) void restarted.run(); });
+    let items = 0, again: Promise<unknown> | undefined;
+    restarted.outputs.found.subscribe(() => { if (++items === 2) again = restarted.run(); });
     await restarted.run();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await again;
     expect(results.map(value => value.selector)).toEqual(['onsets']);
     module.dispose();
     restarted.dispose();

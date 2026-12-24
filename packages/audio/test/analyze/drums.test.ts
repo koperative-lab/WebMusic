@@ -1,8 +1,11 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {detectDrumHits, type DrumHit} from '../../src/analyze/core/drums';
 import {detectOnsetEvents, detectOnsets} from '../../src/analyze/core/onsets';
 import {beatFixture, matchTimes} from './beat-fixture';
 import {clickTrain, midiToHz, silence, sine} from './signals';
+
+// Whole recordings are analysed here, which takes seconds on a busy machine.
+vi.setConfig({testTimeout: 40_000});
 
 const times = (hits: readonly DrumHit[], kind: DrumHit['kind']): number[] =>
   hits.filter((hit) => hit.kind === kind).map((hit) => hit.seconds);

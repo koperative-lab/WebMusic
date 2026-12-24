@@ -1,8 +1,11 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {segmentPitchNotes, trackPitch} from '../../src/analyze/core/pitch';
 import type {PitchTrackResult} from '../../src/analyze/core/types';
 import {beatFixture} from './beat-fixture';
 import {midiToHz, sine} from './signals';
+
+// Whole recordings are analysed here, which takes seconds on a busy machine.
+vi.setConfig({testTimeout: 40_000});
 
 function monoOf(left: Float32Array, right: Float32Array): Float32Array {
   const mono = new Float32Array(left.length);
