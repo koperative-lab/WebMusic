@@ -2,7 +2,7 @@ import type {Effect} from '../headless/effects';
 import {EFFECT_ATTRIBUTES, EFFECT_TYPES, effectFromAttributes, type EffectInstance, type EffectType, type InsertChain} from '@webmusic/kernel/effect';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {notifyModuleChange, observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
-import {WebMusicElement, upgradeProperties} from './internal/base';
+import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 let declarationSequence = 0;
@@ -209,8 +209,7 @@ function declaredEffect(host: Element) {
   return effectFromAttributes((name) => host.getAttribute(name), 'audio-effect');
 }
 
+/** Register `<audio-effect>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineAudioEffectElement(tag = 'audio-effect'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, AudioEffectElement);
-  }
+  defineOnce(tag, AudioEffectElement);
 }

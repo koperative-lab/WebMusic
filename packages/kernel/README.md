@@ -199,7 +199,9 @@ correct, not to decide what the axis means.
 
 **SSR-safe at import.** `HTMLElementBase` resolves to `HTMLElement` where it
 exists and a plain class elsewhere, so an element module can be imported in
-Node without a `ReferenceError`; `defineOnce` is a no-op outside a browser;
+Node without a `ReferenceError`; `defineOnce` is a no-op outside a browser
+and gives a class a second tag as a subclass of itself, since a browser takes a
+class once;
 `getAudioContextConstructor()` returns `undefined` rather than throwing;
 `dedicatedWorkerScope()` returns `undefined` outside a real dedicated worker,
 so a worker runtime's registration is inert when the same module is imported

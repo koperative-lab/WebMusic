@@ -9,8 +9,7 @@ import type {HeadlessSynth} from '../headless/audio-contracts';
 import {ScorePlayer} from '../headless/score-player';
 import {InteractivePlayer} from '../headless/interactive-player';
 import {Sound} from '../headless/sound';
-import {numAttr} from './internal/base';
-import {HTMLElementBase, upgradeProperties} from './internal/base';
+import {HTMLElementBase, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {downloadScoreRecorderTake} from './internal/score-recorder-export';
 import {ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
 import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
@@ -571,11 +570,9 @@ export class ScoreRecorderElement extends HTMLElementBase {
   }
 }
 
-/** Register `<score-recorder>`. Call once in the browser. */
+/** Register `<score-recorder>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineScoreRecorderElement(tag = 'score-recorder'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, ScoreRecorderElement);
-  }
+  defineOnce(tag, ScoreRecorderElement);
 }
 
 /** A frozen module handle whose ID follows the element's DOM id (DEC-068). */

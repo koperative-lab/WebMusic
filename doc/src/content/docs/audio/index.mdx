@@ -62,14 +62,14 @@ The package imports each optional engine by its name only when the feature runs,
 
 ## Drop-in Components
 
-The fastest way to get audio on a page — no build step. Each capability's `/auto` entry registers its ready-to-use custom elements, and `/element` exports the classes with explicit registration; the capability roots (`@webmusic/audio/play`, `/view`, `/analyze`) are programming APIs and register nothing. Play provides the central player, playlist, mixer and recorder; View adds `<audio-view>`, the `<audio-clip>` waveform editor and `<audio-live>`; Analyze adds five live tools, including `<audio-meter>`. Every tag and its owning page is on the [Components page](/audio/element/).
+The fastest way to get audio on a page — no build step. Each capability's `/auto` entry registers its ready-to-use custom elements, and `/element` exports the classes with explicit registration; the capability roots (`@webmusic/audio/play`, `/view`, `/analyze`) are programming APIs and register nothing. Play provides the central player with a playlist, mixer, recorder, microphone, effects and a parameter panel; View adds `<audio-view>`, the `<audio-clip>` waveform editor and `<audio-live>`; Analyze adds five live tools, including `<audio-meter>`. Every tag and its owning page is on the [Components page](/audio/element/).
 
 ### From a CDN
 
 The fastest path: load a prebuilt capability IIFE from a CDN and **every element in that capability registers itself**. No `npm`, no bundler, no `define*` calls — just put the tags on the page.
 
 ```html
-<!-- registers <audio-player>, <audio-playlist>, <audio-mixer>, <audio-recorder> -->
+<!-- registers <audio-player> and the other Play tags -->
 <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/play/auto.global.js"></script>
 
 <script src="https://cdn.jsdelivr.net/npm/@webmusic/audio/dist/analyze/auto.global.js"></script>
@@ -124,6 +124,17 @@ import {defineAudioMeterElement} from "@webmusic/audio/analyze/element";
 defineAudioPlayerElement(); // registers <audio-player>
 defineAudioMeterElement("vu-meter"); // …or register under a custom tag
 ```
+
+A tag of your own works beside the default one, whichever is registered first — by you, by an `/auto` entry or by a mounted component. A browser takes a class under one tag only, so a further tag gets a subclass of it, and `instanceof AudioMeterElement` holds for both. A page that keeps the tag of an earlier release registers it the same way:
+
+```ts
+import {defineAudioLevelAnalyzerElement} from "@webmusic/audio/analyze/element";
+import "@webmusic/audio/analyze/auto"; // <audio-level> and the other Analyze tags
+
+defineAudioLevelAnalyzerElement("audio-level-analyzer"); // …and the tag it had in 0.4.0
+```
+
+Style sheets and `querySelector` go by the tag on the page, so a rule for `audio-level` does not reach `<audio-level-analyzer>`.
 
 Every capability also exports a register-all function from its `/element` subpath — `defineAllAudioPlayElements()`, `defineAllAudioViewElements()` and `defineAllAudioAnalyzeElements()`, exactly what each `/auto` entry calls for you:
 

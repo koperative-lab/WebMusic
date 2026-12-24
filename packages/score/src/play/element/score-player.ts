@@ -26,8 +26,8 @@ import {
 } from './internal/preset-player';
 import type {Rack} from '../headless/rack';
 import type {Effect} from '../headless/effects';
-import {boolAttr, numAttr, WebMusicElement, upgradeProperties} from './internal/base';
-import {RACK_DESK_TAG, RACK_SHARE_EVENT} from './internal/rack-part';
+import {boolAttr, defineOnce, numAttr, WebMusicElement, upgradeProperties} from './internal/base';
+import {RACK_DESK_TAG, RACK_SHARE_EVENT, isRackDesk} from './internal/rack-part';
 import {observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, type ModuleHandle} from '@webmusic/kernel/module';
 import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
@@ -172,6 +172,8 @@ export class ScorePlayerElement extends WebMusicElement {
   private volumeValue = 1;
   /** The rack announced by a `<score-rack-control>` written inside this element. */
   private composedRack?: Rack;
+  /** A desk at a tag of the page's own: here when this mounted, or announced since. */
+  private namedDesk?: Element;
   private rackObserver?: MutationObserver;
   /** Where a rack transport is mounted, so it cannot replace the desk below it. */
   private rackHost?: HTMLElement;
@@ -291,6 +293,7 @@ export class ScorePlayerElement extends WebMusicElement {
     this.addEventListener(RACK_SHARE_EVENT, this.onRackShared);
     this.own(() => this.removeEventListener(RACK_SHARE_EVENT, this.onRackShared));
     this.own(() => { this.rackHost?.remove(); this.rackHost = undefined; });
+    this.namedDesk = [...this.querySelectorAll('*')].find(isRackDesk);
     this.adoptComposedRack();
     if (typeof MutationObserver !== 'undefined') {
       this.rackObserver = new MutationObserver(() => {
@@ -1014,8 +1017,16 @@ export class ScorePlayerElement extends WebMusicElement {
     }
   }
 
+  /** The desk below this player: the first at the official tag, else the one a page registered at its own. */
+  private composedDesk(): Element | undefined {
+    if (this.namedDesk && !this.contains(this.namedDesk)) this.namedDesk = undefined;
+    return this.querySelector(RACK_DESK_TAG) ?? this.namedDesk;
+  }
+
   private readonly onRackShared = (event: Event): void => {
-    if (event.target !== this.querySelector(RACK_DESK_TAG)) return;
+    const target = event.target as Element;
+    if (!this.composedDesk() && isRackDesk(target)) this.namedDesk = target;
+    if (target !== this.composedDesk()) return;
     if (this.adoptComposedRack() && this.isConnected && !this.explicitRack && !this.externalController) this.requestRender();
   };
 
@@ -1023,8 +1034,7 @@ export class ScorePlayerElement extends WebMusicElement {
   private adoptComposedRack(): boolean {
     // Only a desk backed by a borrowed Headless Rack is adopted; a module desk
     // joins this player's Session through the module scope instead.
-    const desk = this.querySelector(RACK_DESK_TAG);
-    const rack = (desk as {rack?: Rack} | null)?.rack;
+    const rack = (this.composedDesk() as {rack?: Rack} | undefined)?.rack;
     if (rack === this.composedRack) return false;
     this.composedRack = rack;
     return true;
@@ -1748,9 +1758,7 @@ function blockDisplay(element: Element): void {
   adoptHostRule(element, 'block', (tag) => `:where(${tag}:not([hidden])) { display: block; }`);
 }
 
-/** Register `<score-player>` without creating a global side effect on import. */
+/** Register `<score-player>` (or a custom tag), with no side effect on import. Idempotent and SSR-safe. */
 export function defineScorePlayerElement(tag = 'score-player'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, ScorePlayerElement);
-  }
+  defineOnce(tag, ScorePlayerElement);
 }

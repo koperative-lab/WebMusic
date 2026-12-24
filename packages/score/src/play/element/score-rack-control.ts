@@ -8,7 +8,7 @@ import {
   type RackPartElementLike,
   type RackShareDetail,
 } from "./internal/rack-part";
-import {boolAttr, numAttr, WebMusicElement, upgradeProperties} from "./internal/base";
+import {boolAttr, defineOnce, numAttr, WebMusicElement, upgradeProperties} from "./internal/base";
 import {mixerSoloAttr, observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, sameModuleScope, type ModuleHandle} from '@webmusic/kernel/module';
 import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
@@ -640,6 +640,7 @@ export class RackControlElement extends WebMusicElement {
   }
 }
 
+/** Register `<score-rack-control>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineRackControlElement(tag = "score-rack-control"): void {
-  if (typeof customElements !== "undefined" && !customElements.get(tag)) customElements.define(tag, RackControlElement);
+  defineOnce(tag, RackControlElement);
 }

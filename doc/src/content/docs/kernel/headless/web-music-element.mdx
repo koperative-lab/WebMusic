@@ -13,7 +13,8 @@ exactly what its last connection made.
 
 It extends `HTMLElementBase`, which is `HTMLElement` in a browser and an empty
 class elsewhere, so a module that defines an Element imports in Node, workers
-and SSR; `defineOnce(tag, ctor)` registers it only where a registry exists.
+and SSR; `defineOnce(tag, ctor)` registers it only where a registry exists,
+and may give one class several tags.
 
 ## Import
 

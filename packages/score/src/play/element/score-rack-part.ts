@@ -9,7 +9,7 @@ import {
   type RackPartDeclaration,
   type ModuleRackPartHost,
 } from './internal/rack-part';
-import {WebMusicElement, upgradeProperties} from './internal/base';
+import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {notifyModuleContext, observeModuleContext, provideModuleContext, requestModuleContext} from '@webmusic/kernel/element';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import type {ModuleSession} from '@webmusic/kernel/session';
@@ -309,8 +309,7 @@ export class RackPartElement extends WebMusicElement {
   }
 }
 
+/** Register `<score-rack-part>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineRackPartElement(tag = 'score-rack-part'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, RackPartElement);
-  }
+  defineOnce(tag, RackPartElement);
 }

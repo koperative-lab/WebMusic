@@ -124,6 +124,22 @@ custom names. See the [Play](/score/element/#play),
 [Analyze](/score/element/#analyze) and [View](/score/element/#view) registration
 references.
 
+A tag of your own works beside the default one, whichever is registered first:
+by you, by an `/auto` entry or by a mounted component. A browser takes a class
+under one tag only, so a further tag gets a subclass of it, and `instanceof`
+holds for both. A page that keeps the tag of an earlier release registers it
+the same way:
+
+```ts
+import {defineSheetViewElement} from '@webmusic/score/view/element';
+import '@webmusic/score/view/auto'; // <score-sheet> and the other View tags
+
+defineSheetViewElement('score-sheet-view'); // …and the tag it had in 0.4.0
+```
+
+Style sheets and `querySelector` go by the tag on the page, so a rule for
+`score-sheet` does not reach `<score-sheet-view>`.
+
 ### From a CDN
 
 Play, View and Analyze each provide a prebuilt browser IIFE, as Audio's

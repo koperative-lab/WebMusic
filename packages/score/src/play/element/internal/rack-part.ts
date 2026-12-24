@@ -21,7 +21,7 @@ import type {ModuleHandle} from '@webmusic/kernel/module';
  * first, and neither half is guaranteed to be the one that lands.
  */
 
-/** Tag a player looks for below it. */
+/** Tag a player looks for below it; a desk at a tag of the page's is known by {@link isRackDesk}. */
 export const RACK_DESK_TAG = 'score-rack-control';
 
 /** Bubbles from a desk when its rack changes. */

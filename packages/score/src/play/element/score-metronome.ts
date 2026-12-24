@@ -26,7 +26,7 @@ import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountSteps, type SignalHandle} from '@webmusic/ui/signal';
 import {appendTap, tapTempo} from '../core/tempo';
-import {WebMusicElement, numAttr} from './internal/base';
+import {WebMusicElement, defineOnce, numAttr} from './internal/base';
 import {SCORE_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -385,5 +385,5 @@ export class ScoreMetronomeElement extends WebMusicElement {
 
 /** Register <score-metronome> (or a custom tag). Idempotent and SSR-safe. */
 export function defineScoreMetronomeElement(tag = 'score-metronome'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, ScoreMetronomeElement);
+  defineOnce(tag, ScoreMetronomeElement);
 }

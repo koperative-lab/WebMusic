@@ -841,6 +841,10 @@ function checkUiDomainVocabulary(name, pkg) {
  * `internal/base.ts` seam, so a private copy is never the shorter path — it is
  * just a copy that will not receive the next hardening. Two byte-identical
  * `defineOnce`s had already drifted out into the demo elements.
+ *
+ * An Element is registered through `defineOnce` too: a browser takes a class
+ * under one tag, and only that function gives it a second. Bridge's
+ * `defineComponentElement` makes a class for each tag, so it registers it itself.
  */
 function checkKernelPrimitiveOwnership(name, pkg) {
   if (name === '@webmusic/kernel') return;
@@ -860,6 +864,9 @@ function checkKernelPrimitiveOwnership(name, pkg) {
           `${relativeToRoot(file)} defines ${primitive}; @webmusic/kernel/element owns it, and this package's element internal/base.ts already re-exports it.`,
         );
       }
+    }
+    if (relativeToRoot(file) !== 'packages/bridge/src/component/mount.ts' && /^(?!\s*(?:\*|\/\/)).*\bcustomElements\.define\(/m.test(text)) {
+      errors.push(`${relativeToRoot(file)} calls customElements.define; defineOnce of @webmusic/kernel/element registers an Element, also at a second tag.`);
     }
   }
 }

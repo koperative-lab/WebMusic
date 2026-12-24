@@ -18,7 +18,7 @@ import {panelParameterOf, type ModuleHandle, type ParamHandle} from '@webmusic/k
 import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {mountAudioParameterDials, type AudioParameterDialsHandle, type AudioParameterItem} from './internal/parameter-dials';
 import {parameterGroupsOf, watchParameterGroups, type ParameterGroup} from '../headless/parameter-groups';
-import {WebMusicElement, upgradeProperties} from './internal/base';
+import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 
@@ -134,5 +134,5 @@ export class AudioPanelElement extends WebMusicElement {
 
 /** Register <audio-panel> (or a custom tag). Idempotent and SSR-safe. */
 export function defineAudioPanelElement(tag = 'audio-panel'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AudioPanelElement);
+  defineOnce(tag, AudioPanelElement);
 }

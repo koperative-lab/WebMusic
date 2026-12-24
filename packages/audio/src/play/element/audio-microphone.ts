@@ -25,7 +25,7 @@ import {mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountLevel, type SignalHandle} from '@webmusic/ui/signal';
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 import {MicrophoneInput} from '../headless/buffers';
-import {WebMusicElement} from './internal/base';
+import {WebMusicElement, defineOnce} from './internal/base';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
 
 /**
@@ -269,5 +269,5 @@ export class AudioMicrophoneElement extends WebMusicElement {
 
 /** Register <audio-microphone> (or a custom tag). Idempotent and SSR-safe. */
 export function defineAudioMicrophoneElement(tag = 'audio-microphone'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, AudioMicrophoneElement);
+  defineOnce(tag, AudioMicrophoneElement);
 }

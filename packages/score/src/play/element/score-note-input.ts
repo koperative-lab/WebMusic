@@ -8,8 +8,7 @@
 // `webscore:noteon` / `webscore:noteoff` with `{id, midi, velocity, routed}`.
 // ============================================================================
 
-import {numAttr} from './internal/base';
-import {HTMLElementBase, upgradeProperties} from './internal/base';
+import {HTMLElementBase, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {NoteOutputPort, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
 import {gestureTime} from '@webmusic/kernel/transport';
@@ -439,11 +438,9 @@ export class NoteInputElement extends HTMLElementBase {
   }
 }
 
-/** Register `<score-note-input>`. Call once in the browser. */
+/** Register `<score-note-input>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineNoteInputElement(tag = 'score-note-input'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, NoteInputElement);
-  }
+  defineOnce(tag, NoteInputElement);
 }
 
 /** A frozen module handle whose ID follows the element's DOM id (DEC-068). */

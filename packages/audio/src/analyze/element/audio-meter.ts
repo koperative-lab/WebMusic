@@ -48,7 +48,7 @@ import {
   type AudioMeterPainter,
   type AudioMeterTheme,
 } from '../render/meter-display';
-import {WebMusicElement, boolAttr, cssSizeAttr, numAttr, upgradeProperties} from './internal/base';
+import {WebMusicElement, boolAttr, cssSizeAttr, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import {bindModuleAudioInput} from '../../play/element/internal/module-input';
 import {observeCompanionTarget} from '../../play/element/internal/companion-target';
@@ -746,9 +746,7 @@ function nowMs(): number {
     : Date.now();
 }
 
-/** Register `<audio-meter>`. Call once in the browser. */
+/** Register `<audio-meter>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineAudioMeterElement(tag = 'audio-meter'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) {
-    customElements.define(tag, AudioMeterElement);
-  }
+  defineOnce(tag, AudioMeterElement);
 }

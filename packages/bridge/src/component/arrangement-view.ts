@@ -16,7 +16,7 @@
 // that scope's Session; alone it makes a scope of its own, which it closes
 // when it disconnects.
 
-import {notifyModuleChange, observeModuleContext, WebMusicElement} from '@webmusic/kernel/element';
+import {defineOnce, notifyModuleChange, observeModuleContext, WebMusicElement} from '@webmusic/kernel/element';
 import {PROJECT_AUTOMATION, createProviderScope, type ModuleContext, type ProjectAutomationAccess, type ProjectAutomationRecord, type ProviderScope} from '@webmusic/kernel/module';
 import {parseSequence, sequenceEnd, type Sequence, type SequenceTrack} from '@webmusic/kernel/sequence';
 import {TempoMap, type TempoChange} from '@webmusic/kernel/transport';
@@ -765,5 +765,5 @@ export class ArrangementViewElement extends WebMusicElement {
 
 /** Register `<arrangement-view>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineArrangementViewElement(tag = 'arrangement-view'): void {
-  if (typeof customElements !== 'undefined' && !customElements.get(tag)) customElements.define(tag, ArrangementViewElement);
+  defineOnce(tag, ArrangementViewElement);
 }

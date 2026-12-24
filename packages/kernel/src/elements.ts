@@ -305,10 +305,23 @@ export function cssSizeAttr(el: Element, name: string): string | undefined {
   return /^-?\d+(\.\d+)?$/.test(raw) ? `${raw}px` : raw;
 }
 
-/** Register `ctor` at `tag` once; a no-op outside the browser or if taken. */
+/**
+ * Register `ctor` at `tag`; a no-op outside the browser or where the tag is
+ * taken. A browser takes a class under one tag only, so a class that has one
+ * already is registered at a further tag as a subclass of itself: the same
+ * Element at both, by `instanceof`, static members and behavior.
+ */
 export function defineOnce(tag: string, ctor: CustomElementConstructor): void {
-  if (typeof customElements !== "undefined" && !customElements.get(tag))
+  if (typeof customElements === "undefined" || customElements.get(tag)) return;
+  try {
     customElements.define(tag, ctor);
+  } catch (error) {
+    // The tag is free, so this is the class: it has a tag, given here or by the page itself.
+    if ((error as {name?: unknown} | null)?.name !== "NotSupportedError") throw error;
+    const further = class extends ctor {};
+    Object.defineProperty(further, "name", {value: ctor.name});
+    customElements.define(tag, further);
+  }
 }
 
 export {observeElementTarget, type ElementTargetState} from './element-target';

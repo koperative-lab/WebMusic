@@ -359,6 +359,17 @@ describe('<audio-clip>', () => {
     view.remove();
   });
 
+  it('has a box of its own at any tag, and none while hidden', () => {
+    for (const tag of ['audio-clip', 'page-clip']) {
+      defineAudioClipElement(tag);
+      const element = document.createElement(tag) as AudioClipElement;
+      document.body.append(element);
+      expect(getComputedStyle(element).display, tag).toBe('block');
+      element.hidden = true;
+      expect(getComputedStyle(element).display, tag).toBe('none');
+    }
+  });
+
   it('draws an assigned clip read-only and rejects a conflicting editor', () => {
     const view = element(); view.clip = clip(); document.body.append(view);
     expect(view.querySelector('[data-audio-clip]')).not.toBeNull();

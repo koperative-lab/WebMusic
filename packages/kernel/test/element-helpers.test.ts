@@ -26,6 +26,52 @@ describe('element helpers', () => {
     expect(customElements.get('kernel-property-upgrade-test')).toBe(TestElement);
   });
 
+  it('registers one class under several names, each an instance of that class', () => {
+    class Meter extends HTMLElement {
+      static readonly observedAttributes = ['label'];
+      static readonly contract = {name: 'meter'};
+      labels: Array<string | null> = [];
+      attributeChangedCallback(_name: string, _old: string | null, value: string | null) { this.labels.push(value); }
+    }
+    // Written in a page before its name is known, as a tag an earlier release used may be.
+    document.body.innerHTML = '<kernel-name-third label="waiting"></kernel-name-third>';
+    const tags = ['kernel-name-first', 'kernel-name-second', 'kernel-name-third'];
+    for (const tag of tags) defineOnce(tag, Meter);
+
+    // One name alone is the class itself, so a page that names its own tag still constructs it.
+    expect(customElements.get('kernel-name-first')).toBe(Meter);
+    expect(new Meter().localName).toBe('kernel-name-first');
+    for (const tag of tags) {
+      const registered = customElements.get(tag) as typeof Meter;
+      expect(registered.name, tag).toBe('Meter');
+      expect(registered.contract, tag).toBe(Meter.contract);
+      expect(registered.observedAttributes, tag).toBe(Meter.observedAttributes);
+      const element = document.createElement(tag) as Meter;
+      expect(element, tag).toBeInstanceOf(Meter);
+      element.setAttribute('label', tag);
+      expect(element.labels, tag).toEqual([tag]);
+    }
+    expect((document.body.firstElementChild as Meter).labels).toEqual(['waiting']);
+
+    const registered = tags.map(tag => customElements.get(tag));
+    for (const tag of tags) defineOnce(tag, Meter);
+    expect(tags.map(tag => customElements.get(tag))).toEqual(registered);
+  });
+
+  it('gives a class the page registered itself the name it is asked for', () => {
+    class Own extends HTMLElement {}
+    customElements.define('kernel-page-name', Own);
+    defineOnce('kernel-package-name', Own);
+    expect(document.createElement('kernel-package-name')).toBeInstanceOf(Own);
+    expect(customElements.get('kernel-page-name')).toBe(Own);
+  });
+
+  it('reports what the browser refuses for another reason than a second name', () => {
+    expect(() => defineOnce('kernelname', class extends HTMLElement {})).toThrow(expect.objectContaining({name: 'SyntaxError'}));
+    expect(() => defineOnce('kernel-not-a-class', (() => {}) as never)).toThrow(TypeError);
+    expect(customElements.get('kernel-not-a-class')).toBeUndefined();
+  });
+
   it('keeps zero valid and prevents malformed numeric attributes entering geometry', () => {
     const element = document.createElement('div');
     expect(numAttr(element, 'amount', 12)).toBe(12);

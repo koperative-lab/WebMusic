@@ -1,0 +1,31 @@
+// @vitest-environment jsdom
+
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import * as analyze from '../src/analyze/element/index';
+import * as play from '../src/play/element/index';
+import * as view from '../src/view/element/index';
+import {expectSameElement, namedElements} from '../../../test/element-names';
+
+/** The tags 0.4.0 used, which a page may keep. */
+const FORMER: Readonly<Record<string, string>> = {
+  'score-chord': 'score-chord-analysis', 'score-interval': 'score-interval-analysis', 'score-scale': 'score-scale-analysis',
+  'score-rhythm': 'score-rhythm-analysis', 'score-grid': 'score-grid-view', 'score-pitch': 'score-pitch-view', 'score-sheet': 'score-sheet-view',
+};
+const elements = [analyze, play, view].flatMap(namedElements);
+const before = (tag: string) => FORMER[tag] ?? `page-${tag}`;
+
+afterEach(() => { vi.restoreAllMocks(); document.body.replaceChildren(); });
+
+describe('Score Elements under a tag of the page\'s', () => {
+  it('registers every family beside the tags a page registered first', async () => {
+    for (const {tag, define} of elements) define(before(tag));
+    await Promise.all([import('../src/analyze/element/auto'), import('../src/play/element/auto'), import('../src/view/element/auto')]);
+    for (const {tag, type} of elements) expect(document.createElement(tag), tag).toBeInstanceOf(type);
+  });
+
+  it.each(elements)('draws <$tag> the same under a tag registered before the family and one after it', async (element) => {
+    element.define(`later-${element.tag}`);
+    await expectSameElement(element, before(element.tag));
+    await expectSameElement(element, `later-${element.tag}`);
+  });
+});

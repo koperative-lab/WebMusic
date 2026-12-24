@@ -3,7 +3,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import {ScorePlayerElement} from '../../src/play/element/score-player';
-import {RackControlElement} from '../../src/play/element/score-rack-control';
+import {RackControlElement, defineRackControlElement} from '../../src/play/element/score-rack-control';
 import {RackPartElement} from '../../src/play/element/score-rack-part';
 import {PlayerController} from '../../src/play/headless/controller';
 import {ScorePlayer} from '../../src/play/headless/score-player';
@@ -275,6 +275,28 @@ describe('score-player lifecycle with real transport owners', () => {
     host.seek(100);
     expect(long.seconds).toBe(2);
     expect(short.seconds).toBe(1);
+    host.remove();
+    rack.dispose();
+  });
+
+  it.each(['with', 'into'])('drives the borrowed Rack of a desk at a tag of the page\'s, written %s the player', async (place) => {
+    defineRackControlElement('page-desk');
+    const rack = new Rack({audioContext: audioContext()});
+    rack.add({id: 'piano', score: score(), sound: synth()});
+    await rack.preload();
+    const host = element();
+    const desk = document.createElement('page-desk') as RackControlElement;
+    desk.rack = rack;
+    if (place === 'with') host.append(desk);
+    document.body.append(host);
+    await flush();
+    if (place === 'into') { host.append(desk); await flush(); }
+    expect(host.duration).toBe(2);
+    host.seek(1.5);
+    expect((rack.get('piano')!.player as ScorePlayer).seconds).toBe(1.5);
+    desk.remove();
+    await flush();
+    expect(host.duration).toBe(0);
     host.remove();
     rack.dispose();
   });

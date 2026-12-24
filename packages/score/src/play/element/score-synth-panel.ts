@@ -70,7 +70,7 @@ import {
   type LfoControllerState,
   type LfoTarget,
 } from "../headless/lfo";
-import { WebMusicElement, upgradeProperties } from "./internal/base";
+import { WebMusicElement, defineOnce, upgradeProperties } from "./internal/base";
 import { emitEnvelopeChange } from "./internal/envelope-emit";
 import {SynthPanelAudioGraph} from '../headless/synth-panel-audio';
 import {
@@ -1682,9 +1682,7 @@ export class SynthPanelElement extends WebMusicElement {
   }
 }
 
-/** Register `<score-synth-panel>`. Call once in the browser. */
+/** Register `<score-synth-panel>` (or a custom tag). Idempotent and SSR-safe. */
 export function defineSynthPanelElement(tag = "score-synth-panel"): void {
-  if (typeof customElements !== "undefined" && !customElements.get(tag)) {
-    customElements.define(tag, SynthPanelElement);
-  }
+  defineOnce(tag, SynthPanelElement);
 }

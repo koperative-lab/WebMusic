@@ -7,8 +7,10 @@ The drop-in custom elements of `@webmusic/score` — place a tag on the page, no
 JavaScript wiring required. Each capability ships its elements from its
 `/element` subpath, so the capability root tree-shakes free of DOM code. To load
 and register them — via a CDN script, a bundler, or individual `define*` calls —
-see [Score setup](/score/#drop-in-components). The `define*` functions are
-listed in the sections below.
+see [Score setup](/score/#drop-in-components). Play, Analyze and View each
+publish `/auto` and `/global`, which register their own tags at the default
+names; the `define*` functions in the sections below register one tag, or
+[a name of your own](/score/#custom-registration).
 
 | Capability | Elements |
 | --- | --- |

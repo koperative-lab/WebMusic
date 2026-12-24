@@ -1,6 +1,6 @@
 import type {ModuleHandle, SourcePort} from '@webmusic/kernel/module';
 import {companionPlayer, observeCompanionSource} from '../../play/element/internal/companion-target';
-import {observeElementSource} from '@webmusic/kernel/element';
+import {adoptHostRule, observeElementSource} from '@webmusic/kernel/element';
 import {mountStatus, mountStatusOver, type StatusHandle, type StatusKind} from '@webmusic/ui/status';
 import {tempoGridJump} from '@webmusic/kernel/transport';
 import {audioSequenceTempoGrid, createAudioClip, isAudioClipEditorPort, type AudioClip, type AudioClipEditorPort, type AudioDocumentPlaybackBinding,
@@ -425,9 +425,9 @@ export class AudioClipElement extends HTMLElementBase {
     this.disposePresentation();
     const owner = (this as {ownerDocument?: Document}).ownerDocument;
     if (!owner) return;
-    const style = owner.createElement('style');
-    style.textContent = ':where(audio-clip) { position: relative; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }';
-    this.append(style);
+    // The host's box for whichever tag it is registered at (DEC-094): `hidden`, a page's rule and an inline style still win.
+    adoptHostRule(this, 'clip', (tag) => `:where(${tag}) { position: relative; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
+:where(${tag}:not([hidden])) { display: block; }`);
     if (this.hasEditorIntent()) {
       const blocked = this.getAttribute('data-editor-state');
       if (!this.editing?.state.available) {

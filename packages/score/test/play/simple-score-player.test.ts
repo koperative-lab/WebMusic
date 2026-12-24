@@ -179,6 +179,7 @@ function mount(
   element.removeEventListener = vi.fn();
   element.closest = (selector: string) => (options.desk && selector === 'score-rack-control' ? options.desk : null);
   element.querySelector = () => options.nestedDesk ?? null;
+  element.querySelectorAll = (() => []) as unknown as typeof element.querySelectorAll;
   element.insertBefore = vi.fn(<T>(node: T) => node) as unknown as typeof element.insertBefore;
   Object.defineProperty(element, 'firstChild', {configurable: true, value: null});
   Object.defineProperty(element, 'ownerDocument', {
