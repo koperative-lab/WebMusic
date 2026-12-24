@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '@webmusic/audio';
 import {Duration, MeasureId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {createScoreAudioSession, registerAudioParticipant} from '../src';
@@ -61,6 +61,80 @@ describe('createScoreAudioSession', () => {
     expect(calls).toEqual(['prepare', 'play']);
     expect(session.snapshot.paused).toBe(false);
     lease.release();
+    session.dispose();
+  });
+});
+
+describe('a media stream in a Session', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  /** A player over a media element, on a clock that the test moves: it has data up to `data` and ends at `end`. */
+  const world = (options: {data?: number; end?: number} = {}) => {
+    vi.useFakeTimers();
+    let now = 0;
+    const calls: string[] = [];
+    const player = {
+      data: options.data ?? Infinity, end: options.end ?? 30, playing: false, since: 0,
+      play() { calls.push('play'); player.playing = true; player.since = now; return Promise.resolve(); },
+      pause() { calls.push('pause'); player.playing = false; }, stop() { player.playing = false; },
+      seek(seconds: number) { calls.push(`seek ${seconds}`); }, setRate() {},
+      get seconds() { return Math.min(player.data, player.end, now - player.since); },
+      get waiting() { return player.playing && !player.ended && player.seconds >= player.data; },
+      get ended() { return player.seconds >= player.end; },
+      duration: 0, durationSeconds: null as number | null | undefined, startLatencySeconds: 0, clock: undefined,
+      unlock() { calls.push('unlock'); },
+      activateScheduling: async () => {}, attachScheduling: () => { throw new Error('A media element cannot be scheduled.'); },
+      timingCapabilities: {engine: 'media', sharedSessionClock: false},
+    };
+    const session = new SessionTransport(() => now);
+    const advance = async (seconds: number) => {
+      for (let ticks = Math.round(seconds / .025); ticks > 0; ticks--) { now += .025; await vi.advanceTimersByTimeAsync(25); }
+    };
+    return {player, session, calls, advance};
+  };
+
+  it('is asked for sound inside the call to play, before it is prepared', async () => {
+    const {player, session, calls} = world();
+    registerAudioParticipant(session, player as never, {prepare: () => { calls.push('prepare'); }});
+    void session.play();
+    expect(calls).toEqual(['unlock', 'prepare']);
+    session.dispose();
+  });
+
+  it('is waited for where its data ends, never moved, and ends the Session when it ends', async () => {
+    const {player, session, calls, advance} = world({data: 0, end: 8});
+    registerAudioParticipant(session, player as never, {prepare: () => {}});
+    const started = session.play();
+    await advance(2);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: true, position: 0, durationSeconds: null});
+    player.since += 2;
+    player.data = 5;
+    await advance(4);
+    await started;
+    expect(session.snapshot).toMatchObject({paused: false, waiting: false, ended: false});
+    expect(session.position).toBeCloseTo(player.seconds, 1);
+    await advance(3);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: true, ended: false});
+    expect(session.position).toBeCloseTo(5, 5);
+    player.since += 2;
+    player.data = Infinity;
+    await advance(4);
+    expect(session.snapshot).toMatchObject({paused: true, waiting: false, ended: true});
+    expect(session.position).toBeCloseTo(8, 1);
+    expect(calls.filter(call => call !== 'unlock')).toEqual(['play', 'pause']);
+    session.dispose();
+  });
+
+  it('has no end that a host\'s own player of an unknown length could be taken to have', async () => {
+    const {player, session, advance} = world();
+    // Such a player says how long it is and nothing else, and 0 for what it does not know.
+    const {play, pause, stop, seek, setRate, activateScheduling, attachScheduling, timingCapabilities} = player;
+    const older = {play, pause, stop, seek, setRate, activateScheduling, attachScheduling, timingCapabilities, duration: 0, clock: undefined,
+      get seconds() { return player.seconds; }, get playing() { return player.playing; }};
+    registerAudioParticipant(session, older as never, {prepare: () => {}});
+    await session.play();
+    await advance(3);
+    expect(session.snapshot).toMatchObject({paused: false, ended: false, durationSeconds: null});
+    expect(session.position).toBeGreaterThan(2.8);
     session.dispose();
   });
 });

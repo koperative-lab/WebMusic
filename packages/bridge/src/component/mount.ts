@@ -25,6 +25,7 @@ import {MidiAccessSource} from '@webmusic/score/play/headless';
 import {isTyping} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {mountModuleControl, type ModuleControlView} from './controls';
 import {COMPONENT_FRAME, componentContents, componentFrame, componentStage, controlCaption, controlKindOf, controlSize, type ComponentContent} from './layout';
 import {PRESS_EVENTS, isPress, listenToMidiControls, projectFollowsMidi} from './devices';
@@ -374,8 +375,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   if (!placing) host.append(root);
 
   const resume = () => {
-    const context = audio.peek() as AudioContext | undefined;
-    if (context?.state === 'suspended' && typeof context.resume === 'function') void context.resume();
+    const context = audio.peek();
+    if (context) void resumeAudioContext(context).catch(() => {});
   };
   const releases: (() => void)[] = [];
   const press = (event: Event) => {
@@ -704,6 +705,8 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   // A component starts at the beginning unless its host keeps the saved position (DEC-094).
   const ready = runtime.restore(options.keepPosition ? project : {...project, session: {...project.session, positionSeconds: 0}}).then(() => { refresh(); if (!destroyed) spreadRules(); });
   ready.catch(report);
+  /** Counts the plays asked for: a pause calls off one that still waits for the project. */
+  let plays = 0;
   const handle: ComponentHandle = {
     runtime, ready,
     get params() { return publishedParameters(); },
@@ -732,15 +735,15 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       return runtime.exportProject();
     },
     async play() {
-      await ready;
-      const context = audio.prepare() as AudioContext;
-      if (context.state === 'suspended' && typeof context.resume === 'function') await context.resume();
-      const session = runtime.session;
-      if (!session) return;
-      if (session.snapshot.ended) await session.seek(0);
-      await session.play();
+      // Asked for in the press itself: a browser forgets it while the component is still being restored.
+      const running = resumeAudioContext(audio.prepare());
+      running.catch(() => {});
+      const turn = ++plays;
+      if (!runtime.session) await ready;
+      if (turn !== plays) return;
+      await Promise.all([runtime.session?.play(), running]);
     },
-    async pause() { await runtime.session?.pause(); },
+    async pause() { ++plays; await runtime.session?.pause(); },
     destroy() {
       if (destroyed) return;
       destroyed = true;

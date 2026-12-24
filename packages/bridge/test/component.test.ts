@@ -409,6 +409,27 @@ describe('mountComponent', () => {
     } finally { vi.useRealTimers(); vi.unstubAllGlobals(); }
   });
 
+  it('asks for sound in the press itself, also while the project is still being restored, and gives a start up with a pause', async () => {
+    const context = new Context(), host = document.createElement('div');
+    document.body.append(host);
+    context.state = 'suspended';
+    let granted!: () => void;
+    context.resume.mockImplementation(() => new Promise<void>((resolve) => { granted = () => { context.state = 'running'; resolve(); }; }));
+    const handle = mountComponent(host, project(), {audio: new ModuleAudioEnvironment({context: context as unknown as BaseAudioContext}), onError: () => {}});
+    handles.push(handle);
+    expect(handle.runtime.session).toBeUndefined();
+    const first = handle.play();
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    await handle.pause();
+    granted();
+    await first;
+    await handle.ready;
+    expect(handle.runtime.session!.snapshot.paused).toBe(true);
+    const second = handle.play();
+    await second;
+    expect(handle.runtime.session!.snapshot.paused).toBe(false);
+  });
+
   it('defines an element that mounts while connected', async () => {
     const audio = new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext});
     const Element = defineComponentElement('arabesque-test', project(), {audio, onError: () => {}});

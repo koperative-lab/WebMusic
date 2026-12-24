@@ -122,11 +122,12 @@ determine duration; unknown data reports `null`, and live/unbounded input report
 `Infinity`. The default end policy needs every finite member's actual ended
 signal; paused does not mean ended. A caller may choose a finite position end
 policy or explicit Session range. The Audio Element adapter explicitly uses
-position-based completion. Sessions with no timed participants, or with live or
-unbounded participants, require stop unless an explicit range applies. A
-source-free root with finite leaf participants can end naturally. A start where
-nothing is left to play, after an end or after a seek there, begins at 0 again; a
-short input beside a longer one stays silent behind its own end
+position-based completion, and a stream's own end where it streams. Sessions with
+no timed participants require stop unless an explicit range applies, and so does a
+live or unbounded participant until it says that it has ended. A source-free root
+with finite leaf participants can end naturally. A start where nothing is left to
+play, after an end or after a seek there, begins at 0 again; a short input beside a
+longer one stays silent behind its own end
 ([Session transport](/kernel/api/session/#where-nothing-is-left-to-play)).
 
 Loading leaves reserve source readiness before they have an engine. These
@@ -143,8 +144,9 @@ buffer loops stay on the audio clock. The
 [stretch worklet](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
 reads the same anchor and handles loop boundaries in audio frames.
 Media/external participants retain
-approximate coordination, and lookahead work can underrun after a long scheduling
-stall. Shared timing does not compensate output-device or plugin latency.
+approximate coordination; [a stream](/kernel/api/session/#streams) sets the time when
+it plays alone, and the whole Session waits while it has no data. Lookahead work can
+underrun after a long scheduling stall. Shared timing does not compensate output-device or plugin latency.
 
 Removing a member unregisters it and cancels only its future work. Borrowed
 engines are never disposed by the Session. An in-flight start retains its engine

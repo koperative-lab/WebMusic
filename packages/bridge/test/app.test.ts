@@ -194,6 +194,66 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     expect(given).toBeGreaterThan(before);
   });
 
+  it('shows a start that still waits as playing and gives it up with a toggle, unless the browser waits for that press', async () => {
+    const context = new FakeAudioContext();
+    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: []}), {component: {audio: new ModuleAudioEnvironment({context: context as unknown as BaseAudioContext})}});
+    const session = handle.component.runtime.session!, playing = () => handle.read({session: 'playing'});
+    const loading = session.holdPendingSource();
+    handle.act({session: 'toggle'});
+    await settled();
+    expect([playing(), session.snapshot.waiting]).toEqual([1, true]);
+    handle.act({session: 'toggle'});
+    await settled();
+    expect([playing(), session.snapshot.waiting]).toEqual([0, false]);
+    // Refused at first, the context is asked for again inside the next press.
+    context.state = 'suspended';
+    context.resume.mockImplementation(() => new Promise<void>(() => {}));
+    handle.act({session: 'toggle'});
+    await settled();
+    context.resume.mockReset().mockImplementation(async () => { context.state = 'running'; });
+    handle.act({session: 'toggle'});
+    expect(context.resume).toHaveBeenCalled();
+    loading.release();
+    await settled();
+    expect([playing(), session.snapshot.paused]).toEqual([1, false]);
+    // After its end it begins anew inside the press as well.
+    const seek = vi.spyOn(session, 'seek');
+    handle.act({session: 'pause'});
+    await settled();
+    handle.act({session: 'play'});
+    expect(session.snapshot).toMatchObject({waiting: true});
+    expect(seek).not.toHaveBeenCalled();
+  });
+
+  it('takes a press on Play while the app still loads: it starts when it can, and the next press gives it up', async () => {
+    const load = () => {
+      const context = new FakeAudioContext(), host = document.createElement('div');
+      context.state = 'suspended';
+      context.resume.mockImplementation(async () => { context.state = 'running'; });
+      document.body.append(host);
+      const handle = mountApp(host, app({id: 'page', type: 'box', version: 2, children: []}), {component: {audio: new ModuleAudioEnvironment({context: context as unknown as BaseAudioContext})}});
+      handles.push(handle);
+      return {context, handle, playing: () => handle.read({session: 'playing'}), paused: () => handle.component.runtime.session?.snapshot.paused};
+    };
+    const first = load(), second = load();
+    expect([first.playing(), first.paused()]).toEqual([undefined, undefined]);
+    for (const {handle} of [first, second]) handle.act({session: 'toggle'});
+    expect([first.context.resume.mock.calls.length, first.playing()]).toEqual([1, 1]);
+    second.handle.act({session: 'toggle'});
+    for (const {handle} of [first, second]) await handle.ready;
+    await settled();
+    expect([first.playing(), first.paused(), second.playing(), second.paused()]).toEqual([1, false, 0, true]);
+  });
+
+  it('starts by itself for a bang that its project sends as it starts', async () => {
+    const project = app({id: 'page', type: 'box', version: 2, children: [], interactions: [{id: 'go', on: {event: {module: 'open', port: 'bang'}}, do: [{session: 'toggle'}]}]});
+    const {handle} = await mount(parseModuleProject({...project, modules: [...project.modules, {id: 'open', contextId: 'root', plugin: {id: 'webmusic.load-bang', version: '1.0.0'}, config: {}}]}));
+    expect([handle.read({session: 'playing'}), handle.component.runtime.session!.snapshot.paused]).toEqual([1, false]);
+    handle.act({session: 'toggle'});
+    await settled();
+    expect([handle.read({session: 'playing'}), handle.component.runtime.session!.snapshot.paused]).toEqual([0, true]);
+  });
+
   it('delivers each indexed level even when that outlet also changes a parameter', async () => {
     const event = {module: 'session', port: 'beat'};
     const project = app({id: 'page', type: 'box', version: 2, children: [
@@ -906,6 +966,48 @@ describe('what an app\'s action waits for (DEC-143)', () => {
     (start.runtime.getModule('count')!.ports!().find(port => port.id === 'trigger') as unknown as {receive(value: Message): void}).receive({...parseMessage('bang'), time});
     await start.run(0.3);
     expect(start.session.scheduling.snapshot.originTime).toBeCloseTo(time, 9);
+  });
+
+  it('gives up a start that still waits at the time of the message that toggles it', async () => {
+    const it = await playing([{id: 'halt', on: {event: {module: 'count', port: 'count'}}, do: [{session: 'toggle'}]}]);
+    await it.session.pause();
+    const loading = it.session.holdPendingSource();
+    it.handle.act({session: 'play'});
+    await settled();
+    expect(it.session.snapshot).toMatchObject({paused: true, waiting: true});
+    (it.runtime.getModule('count')!.ports!().find(port => port.id === 'trigger') as unknown as {receive(value: Message): void}).receive({...parseMessage('bang'), time: it.context.currentTime + 0.25});
+    await it.run(0.15);
+    expect(it.session.snapshot.waiting).toBe(true);
+    await it.run(0.15);
+    expect(it.session.snapshot).toMatchObject({paused: true, waiting: false});
+    loading.release();
+    await settled();
+    expect(it.session.snapshot.paused).toBe(true);
+  });
+
+  it('is held while the Session stands still for a stream, and comes on its line once the music goes on', async () => {
+    const it = await playing(), {session, context} = it;
+    /** A stream that has data up to 1 s, and says that it waits there. */
+    const stream = {data: 1, from: 0, since: undefined as number | undefined,
+      play() { this.since ??= context.currentTime; }, pause() { this.from = this.position; this.since = undefined; }, stop() { this.pause(); }, seek(place: number) { this.from = place; if (this.since !== undefined) this.since = context.currentTime; }, setRate() {},
+      get position() { return Math.min(this.data, this.from + (this.since === undefined ? 0 : context.currentTime - this.since)); },
+      get running() { return this.since !== undefined; }, get waiting() { return this.running && this.position >= this.data; }};
+    const lease = session.register(stream, {axis: 'clip-seconds', identity: stream, prepare: () => {}, durationSeconds: () => 60});
+    const watched = async (seconds: number) => { for (let steps = Math.round(seconds / 0.05); steps > 0; steps--) { await it.run(0.05); lease.refresh(); } };
+    await lease.ready;
+    await watched(0.4);
+    it.handle.act({session: 'pause', at: 'bar'});
+    it.bang('bar');
+    await watched(4);
+    expect([session.snapshot.waiting, it.sent, it.handle.read({session: 'playing'})]).toEqual([true, [], 1]);
+    expect(session.position).toBeCloseTo(1, 1);
+    // The server sends on.
+    stream.seek(stream.position);
+    stream.data = Infinity;
+    await watched(0.5);
+    expect([session.snapshot.paused, it.sent]).toEqual([false, []]);
+    await watched(3);
+    expect([session.snapshot.paused, session.snapshot.waiting, session.position, it.sent, it.handle.read({session: 'playing'})]).toEqual([true, false, expect.closeTo(2, 9), [2], 0]);
   });
 });
 

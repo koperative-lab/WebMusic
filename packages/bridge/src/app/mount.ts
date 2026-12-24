@@ -20,6 +20,7 @@
 // taps while it exports.
 
 import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {isTyping} from '@webmusic/kernel/element';
 import {inputClockFor} from '@webmusic/kernel/transport';
 import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, parseModuleProject} from '@webmusic/kernel/module';
@@ -34,7 +35,7 @@ import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
   isImageSource, isNodeStyle, nodeLabel, pageCssProblem, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
-  type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
+  type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSessionCommand, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {strayRule} from './css';
 import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, AppDocumentError, base64ToBytes, bytesToBase64, downloadFile, fromJson, parseAppDocument, reasonOf, type AppDocument, type AppDocumentStore} from './document';
@@ -503,6 +504,10 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   const tempo = () => musical()?.tempo() ?? {bpm: 120, beatsPerBar: 4, beatUnit: 4};
   // Bars and beats count through the Session's tempo map, as the Session bar and its bar events count them.
   const timeline = () => musical()?.map?.() ?? new TempoMap(tempo());
+  /** Whether the project has started, and what its modules sent as they did has been heard. Until then a press on Play waits for it, and `early` remembers the press. */
+  let started = false, early = false;
+  /** Whether the Session plays, or was asked to and waits until it can be heard: from the press on a page shows it as playing. */
+  const asked = () => { const {paused = true, waiting} = runtime.session?.snapshot ?? {}; return early || !paused || waiting === true; };
   /** A source now: a number, a word, or undefined while it has said nothing. */
   const read = (source: AppSource): number | string | undefined => {
     if ('value' in source) {
@@ -518,10 +523,10 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
     }
     if ('scene' in source) return currentScene;
     const session = runtime.session;
+    if (source.session === 'playing' && (session || early)) return asked() ? 1 : 0;
     if (!session) return undefined;
     const position = session.position;
     if (source.session === 'position') return position;
-    if (source.session === 'playing') return session.snapshot.paused ? 0 : 1;
     const map = timeline();
     const meter = map.tempoAt(position);
     const at = map.barsBeatsTicksAt(position);
@@ -674,15 +679,28 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   }
 
   // --- actions ------------------------------------------------------------------------------------
+  /** Whether `command` asks the Session to play. A toggle pauses one that was asked to already, unless that start waits for the browser's permission alone: it gets that with this press. */
+  const asksToPlay = (command: AppSessionCommand): boolean => {
+    const refused = runtime.session?.snapshot.waiting === true && (runtime.context?.audio.peek() as AudioContext | undefined)?.state !== 'running';
+    return command === 'play' || command === 'toggle' && (!asked() || refused);
+  };
   /** Command the Session: a start no earlier than clock time `time`, and none where it plays by then; a pause at the place playback has at `time`, a moment ahead or ago. */
-  const sessionCommand = (command: 'play' | 'pause' | 'stop' | 'toggle', time?: number) => {
+  const sessionCommand = (command: AppSessionCommand, time?: number) => {
+    const play = asksToPlay(command);
+    if (!started) {
+      early = play;
+      draw();
+      // Why an app never stands, `ready` has told already.
+      void (play ? component.play() : component.pause()).catch(error => component.ready.then(() => report(error), () => {}));
+      return;
+    }
     const session = runtime.session;
     if (!session) return;
-    const run = command === 'toggle' ? (session.snapshot.paused ? 'play' : 'pause') : command;
-    if (run === 'play' && time !== undefined && playsBy(session, time)) return;
-    const done = run === 'play' ? (session.snapshot.ended ? session.seek(0).then(() => session.play(time)) : session.play(time))
-      : run === 'pause' ? session.pause(time) : session.stop();
-    void done.catch(report);
+    if (play && time !== undefined && playsBy(session, time)) return;
+    // Asked for in the press itself, before anything is awaited: a browser forgets it while the Session gets ready.
+    const context = play ? audioContext() : undefined;
+    if (context) resumeAudioContext(context).catch(() => {});
+    void (play ? session.play(time) : command === 'stop' ? session.stop() : session.pause(time)).catch(report);
   };
   const clamp = (handle: ParamHandle, value: number) => Math.min(handle.descriptor.range.max, Math.max(handle.descriptor.range.min, value));
   // --- time (DEC-143): a gesture's time on the audio clock, and an action landed on the grid ----------
@@ -762,14 +780,12 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
         const run = (when?: number) => { if (runtime.session === session) sessionCommand(command, when); };
         if (lands(at, time, true, run)) return;
         // Whether a toggle starts or pauses is the Session's state when it acts.
-        const start = command === 'play' || command === 'toggle' && !!runtime.session?.snapshot.paused, wait = told ? waiting() : undefined;
+        const start = asksToPlay(command), wait = told ? waiting() : undefined;
         if (wait) wait.commands.run({start, run}, time); else run();
       } else if ('scene' in action) setScene(action.scene);
       else if ('document' in action) whenLifted(() => options.inTurn([action]));
     } catch (error) { report(error); }
   };
-  /** Whether the project has started, and what its modules sent as they did has been heard. */
-  let started = false;
   const run = (interaction: AppInteraction, message?: Message, time?: number) => {
     if (!passesFilter(message, interaction.when)) return;
     const at = time ?? message?.time, told = time === undefined && message?.time !== undefined, asks = interaction.do.findIndex(action => 'document' in action);
@@ -893,7 +909,7 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   releases.push(runtime.subscribe(() => { if (!destroyed && runtime.session) wire(); }));
   const ready = component.ready.then(() => {
     if (destroyed) return;
-    started = true;
+    started = true; early = false;
     wire();
     if (everyFrame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(loop);
   });
@@ -1044,7 +1060,8 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     if (action === 'new') return (await open(() => given)).status === 'committed';
     if (action === 'export-audio') {
       // Named for the app it plays, which another document may have replaced by the time it ends.
-      const name = nameOf((await standingApp()).project), played = await exportAudio();
+      let name!: string;
+      const played = await exportAudio({}, app => { name = nameOf(app.project); });
       if (!destroyed) downloadFile(played, `${name}.wav`, 'audio/wav', host.ownerDocument);
       return true;
     }
@@ -1086,19 +1103,22 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   const settings: PageOptions = {...options, onError: report, inTurn,
     component: {...options.component, audio, destination, ...(options.component?.onError ? {onError: later(options.component.onError)} : {})}};
 
-  const exportAudio = async (choice: AppExportOptions = {}): Promise<ArrayBuffer> => {
+  /** Export what the app plays; `begins` is told which app that is. */
+  const exportAudio = async (choice: AppExportOptions = {}, begins: (app: MountedApp) => void = () => {}): Promise<ArrayBuffer> => {
     if (exporting) throw new Error('An export is already under way.');
     exporting = true;
     try {
+      // Asked for in the press itself: a browser forgets it while the app is still being made ready.
+      const context = audio.prepare() as AudioContext, running = resumeAudioContext(context);
+      running.catch(() => {});
       let app: MountedApp;
-      do { app = await standingApp(); await app.ready; } while (app !== current);
+      do { app = await standingApp(); await app.ready; await running; } while (app !== current);
       if (destroyed) throw new Error('The app is destroyed.');
+      begins(app);
       /** Whether the app that plays has gone, with the page or for another document: what it played until then is kept. */
       const gone = () => destroyed || current !== app;
-      const context = audio.prepare() as AudioContext;
       const session = app.component.runtime.session;
       if (!session) throw new Error('The app has no Session to play.');
-      if (context.state === 'suspended') await context.resume?.();
       const from = Math.max(0, choice.from ?? 0);
       const seconds = Math.max(0.05, choice.seconds ?? exportLength(app.component.runtime.exportProject()));
       const frames = Math.max(1, Math.round(seconds * context.sampleRate));
@@ -1365,7 +1385,7 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
       return parseAppDocument({schema: APP_DOCUMENT_SCHEMA, version: APP_DOCUMENT_VERSION, project, takes});
     }),
     load: next => open(() => readWhole(next)),
-    exportAudio,
+    exportAudio: choice => exportAudio(choice),
     destroy() {
       if (destroyed) return;
       destroyed = true;

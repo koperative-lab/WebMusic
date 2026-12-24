@@ -86,10 +86,17 @@ returns the `SessionParticipantLease`. `player` is any `AudioParticipantPlayer`
 (`AudioPlayer` or `AudioClipPlayer`). Buffer and stretch clips and
 [editor documents](/audio/headless/play/audio-player/#shared-session-scheduling) use the
 [shared scheduling anchor](/audio/headless/play/audio-clip-player/#shared-session-scheduling).
-Stretch playback requires a mapped rate of 0.25–4. The Session coordinates media
-streams and borrowed queues through transport commands without asking them to
-activate, as under `<audio-player>`. After an edit that changes a document's
-length, call `refresh()` on the lease.
+Stretch playback requires a mapped rate of 0.25–4. After an edit that changes a
+document's length, call `refresh()` on the lease.
+
+The Session commands media streams and borrowed queues instead, as under
+`<audio-player>`. It [follows a stream](/kernel/api/session/#streams): it waits
+while the stream has no data, and goes by the stream's own end, whatever length
+it told. A borrowed queue takes part as its selected entry, and the Session ends
+with that entry; link the queue to an `<audio-player>` to play the whole list in a
+Session. A player of your own may leave out `durationSeconds`, `waiting`, `ended`,
+`startLatencySeconds` and `unlock`; a stream that says nothing of itself is then
+sampled, and its length of 0 counts as unknown.
 
 </details>
 

@@ -100,7 +100,7 @@ events with their exact time and commands by message.
 |---|---|
 | Commands (message input) | `play`, `pause`, `stop`, `toggle`, `seek <position>`, `loop <start> <end>` or `loop 0`, `tempo <bpm>`, `rate <times>`. A `Quantizer` before the message, or a page's action, waits for the grid (P7.2). **Target:** each takes `at <time value>` |
 | Events (message outputs, timed) | `beat`, `bar`, `start`, `stop`, `end`, `loop` |
-| Values | `tempo`, `playing`, `rate` (how fast the Session plays, 1 as written) |
+| Values | `tempo`, `playing` (true from the press on, also while a start still waits), `rate` (how fast the Session plays, 1 as written) |
 | Readings | The position, and the phase of the beat and of the bar as ramps from 0 to 1 for a picture to follow: `position()` and `phase()` in code, a source of the page's fields and motion. **Target:** as values, which a binding can follow |
 
 An app's project holds one, as it holds the speakers; the page does not place

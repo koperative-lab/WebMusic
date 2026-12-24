@@ -261,10 +261,11 @@ Session provider instead (see "Session root and standalone players").
 The aggregate root uses a named Session-seconds axis and never chooses the
 first DOM child as a hidden master. Duration follows mapped member ranges;
 unloaded/live/unbounded members produce pending/unknown duration or an explicit
-Session range. By default finite members all ending ends the Session; live or
-unbounded members require stop. Explicit Session range/loop policy overrides
-that default. A start where nothing is left to play begins anew, and no start,
-seek or correction begins a member behind its own end beside the others. An externally supplied master must declare its axis and removal
+Session range. By default all members ending ends the Session; a live or
+unbounded member ends when it says so, and requires stop until then. Explicit
+Session range/loop policy overrides that default. A start where nothing is left
+to play begins anew, and no start, seek or correction begins a member behind its
+own end beside the others. An externally supplied master must declare its axis and removal
 behavior; losing it pauses/reconfigures rather than silently electing another.
 
 Commands extend DEC-018 and existing TransportGroup outcomes: committed,
