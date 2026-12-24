@@ -31,6 +31,10 @@ const spectrum = meter.readSpectrum(28);
 const display = createAudioMeterDisplay({type: 'vu', referenceDbfs: -18});
 const snapshot = display.capture(meter, performance.now()); // {type: 'vu', vu, deflection, ...}
 
+// Some displays read more than the analyser's own mono window.
+if (display.wantsStereo) meter.attachStereo();
+if (display.wantsLongWindow) meter.attachLongWindow(); // the tuner's, for low notes
+
 meter.dispose(); // the borrowed analyser stays connected
 ```
 
@@ -57,7 +61,7 @@ this for the module named by `input` or assigned to `.inputModule`.
 | `analyser`, `input`, `output` | Read-only active analyser and owned splice ports. Borrowed mode has no input/output ports. |
 | `ownsGraph` | Whether this controller owns a transparent tap. |
 | `sampleRate`, `frequencyInfo` | Read-only sample rate of the active analyser's context, and `{sampleRate, frequencyBinCount, minDecibels, maxDecibels}`; both `undefined` without an analyser. |
-| `stereo` | Whether the stereo branch is attached. |
+| `stereo`, `longWindow` | Whether the stereo branch, and the long window, are attached. |
 
 `AudioMeterControllerOptions`, `AudioMeterConfiguration`,
 `AudioMeterLevelFrame`, `AudioMeterStereoFrame` and `AudioMeterFrequencyInfo`
@@ -77,9 +81,12 @@ replacement means constructing a new controller.
 | `attachStereo()` | Attaches the stereo branch: the analyser fans out through a two-channel gain into a `ChannelSplitterNode` and two owned analysers. Adds exactly one output edge to the read analyser, including a borrowed one; a mono input is up-mixed to both channels. Idempotent; returns whether a branch exists, `false` without an analyser; throws after rolling back a partially built branch. |
 | `releaseStereo()` | Removes that one edge with `disconnect(branch)` and disconnects the owned nodes. An already detached analyser is tolerated; failures on owned nodes are rethrown after every node was attempted. |
 | `readStereo()` | Returns `{left, right}` float windows from the branch, or `undefined` when none is attached. |
-| `dispose()` | Releases the stereo branch and every owned node, even if one disconnect fails, then rethrows the first error. Repeated disposal is safe. |
+| `attachLongWindow()` | Attaches a second, owned analyser behind the one read, whose own window may be too short for a low note. It holds at least 80 ms at every sample rate: 4096 samples at 44.1 and 48 kHz, 8192 at 96 kHz. Adds one output edge; idempotent; returns whether it exists, `false` without an analyser. |
+| `releaseLongWindow()` | Removes that edge and the analyser, as `releaseStereo()` does its own. |
+| `readLongWindow()` | Returns the long mono window, or `undefined` when none is attached. |
+| `dispose()` | Releases both branches and every owned node, even if one disconnect fails, then rethrows the first error. Repeated disposal is safe. |
 
-The three window reads and `readStereo()` return scratch buffers that the next
+The window reads and `readStereo()` return scratch buffers that the next
 call of the same method overwrites; copy a frame to retain it. A sample that is
 NaN or infinite reads as silence in them, so a broken moment of the signal
 costs the windows it stands in and no reading after them.
@@ -102,11 +109,12 @@ pure calls.
 `AudioMeterDisplaySnapshot` discriminated by `type`; the typed arrays inside
 stay valid until the next capture. `source` is any `AudioMeterDisplaySource`:
 `frequencyInfo`, `readTimeDomain()`, `readFrequency()`,
-`readFrequencyDecibels()` and `readStereo()`, which `AudioMeterController`
-satisfies. `configure(options)` changes options in place; a new `type` or
+`readFrequencyDecibels()`, `readStereo()` and, optionally,
+`readLongWindow()`, which `AudioMeterController` satisfies. `configure(options)` changes options in place; a new `type` or
 `windowSeconds` clears accumulated state, other fields do not. `clear()` drops history, holds, ballistics and smoothing, for
 example on source replacement. `wantsStereo` reports whether the current type
-reads the stereo branch (`stereometer`, `ppm`, `peak`, `loudness` and `history`);
+reads the stereo branch (`stereometer`, `ppm`, `peak`, `loudness` and `history`),
+`wantsLongWindow` whether it reads the long window (`tuner`);
 `history` exposes the current `LiveScrollBuffer` of the types that keep one.
 
 | Option | Default | Used by |
@@ -128,7 +136,7 @@ reads the stereo branch (`stereometer`, `ppm`, `peak`, `loudness` and `history`)
 | `AudioMeterPpmSnapshot` | `channels` of `AudioMeterPpmChannel` (`label` `L`, `R` or `M`, `dbfs` the quasi-peak reading — an attack that brings a 10 ms burst within 2 dB, a return of 24 dB in 2.8 s — and `deflection`, 0 at rest to 1 at mark 7), `referenceDbfs`, `stereo`. |
 | `AudioMeterRtaSnapshot` | `resolution` (`third` or `octave`), `centers` (ISO 266 nominal centres up to Nyquist), `levels` (each band's bin power in dB, averaged over 125 ms), `holds` (the highest of the last 1.5 s, then falling 12 dB/s), `ceilingDb` (the analyser's `maxDecibels` plus 10) and `floorDb` (60 dB under it). |
 | `AudioMeterStereometerSnapshot` | `left`, `right` (equal for a mono-only source), `stereo`, `correlation` (250 ms smoothed, 0 for silence), `gain`, `hue`, and — optional for snapshots built by hand — `balance` (-1 left … +1 right, from the channels' RMS), `width` (side over mid plus side energy: 0 mono, about 0.5 uncorrelated, 1 out of phase) and `history` with rows `[correlation, balance]`. |
-| `AudioMeterTunerSnapshot` | `hz` (the fundamental by the McLeod pitch method, clarity at least 0.85, 27.5 Hz to 4.2 kHz, held 400 ms after the voice stops), `note` and `midi` (nearest equal-tempered note), `cents` (-50..50, smoothed over 60 ms, snapping on a new note), `clarity`, `live` (from the latest window rather than the hold). |
+| `AudioMeterTunerSnapshot` | `hz` (the fundamental by the McLeod pitch method, clarity at least 0.85, A0 to C8 — 27.5 Hz to 4.2 kHz — with the long window, held 400 ms after the voice stops), `note` and `midi` (nearest equal-tempered note), `cents` (-50..50, smoothed over 60 ms, snapping on a new note), `clarity`, `live` (from the latest window rather than the hold). |
 
 The loudness reduction applies BS.1770 K-weighting as a power ratio of each
 window's own decibel spectrum (`kWeightingRatio`) and averages the windows
@@ -139,7 +147,10 @@ range with `LoudnessHistogram`, which keeps them on a 0.1 LU grid so a
 programme of any length is gated in bounded memory. Both are meter-grade
 estimates from windows polled on animation frames, not gapless or certified
 EBU R128 measurements. The tuner names one voice; chords and polyphonic
-material give no steady reading.
+material give no steady reading. It reads ordinary notes from the last 40 ms
+and low ones, under about 70 Hz, from the whole long window. Without that
+window it hears only what `readTimeDomain()` can hold: with the default 1024
+samples, nothing under about 50 Hz.
 
 ### Helpers
 
@@ -163,8 +174,8 @@ maximum for wide cells and interpolation for narrow ones), `peakFrequency`
 The controller emits no events and schedules no frames. A caller chooses the
 read cadence and rebuilds on source replacement; several monitors may borrow the
 same analyser. A context is borrowed even when its tap nodes are owned: disposal
-never closes it. The stereo branch is the one change the controller makes to
-a borrowed analyser, and it is confined to one added output edge. The values
+never closes it. The stereo branch and the long window are the only changes the
+controller makes to a borrowed analyser, each confined to one added output edge. The values
 are normalized or meter-grade display readings, not calibrated dBFS, LUFS or
 true-peak measurements. Holds decay per read or capture, not by elapsed time.
 

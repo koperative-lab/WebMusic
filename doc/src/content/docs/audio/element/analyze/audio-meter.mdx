@@ -82,7 +82,7 @@ output can be tapped, including a neutral Score output.
 | `history` | Short-term loudness in ink over momentary loudness, newest at the right on a 0 to -50 LUFS scale, with the integrated loudness as a line across and the readings — integrated large, then loudness range, momentary and short-term — beside or above the plot (DEC-164) | K-weighted 400 ms and 3 s windows over `window-seconds`; integrated loudness gated as BS.1770-4 and loudness range as EBU Tech 3342 since the type was chosen or the source replaced |
 | `rta` | A bar per band — thirds of an octave from 25 Hz to 20 kHz, or octaves from 31.5 Hz to 16 kHz with `bands="octave"` — with its held level, on a 60 dB scale under the analyser's ceiling, the band centres under it (DEC-165) | The power of the FFT bins in each band, averaged over 125 ms, the highest of the last 1.5 s held and then falling 12 dB/s |
 | `stereometer` | Goniometer point cloud in a diamond frame. In a wide frame the stereo field fills the rest: correlation, balance and width bars and, room permitting, the correlation over `window-seconds`; near square, an upright correlation bar centred with the diamond; in a tall frame, correlation and balance bars under it (DEC-164) | Left and right windows from the stereo branch, scaled by `level-scale`; a mono source draws the vertical axis. Balance from the channels' RMS, width from side over mid plus side energy, both smoothed over 250 ms as the correlation is |
-| `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-164) | One voice's fundamental by the McLeod pitch method from the analyser window, held 400 ms after it stops; chords give no steady reading |
+| `tuner` | The note large in the middle over a -50 to +50 cents scale whose middle ±5 cents is the in-tune zone, a needle at the reading and the frequency under it; a held reading draws the needle muted, nothing heard draws a dash (DEC-164) | One voice's fundamental by the McLeod pitch method, from A0 to C8 (27.5 Hz to 4.2 kHz) whatever `fft-size` says, held 400 ms after it stops; chords give no steady reading |
 
 ### The meter and the Analyze tools
 
@@ -207,19 +207,27 @@ sourceNode.connect(input);
 output.connect(context.destination);
 ```
 
-### Stereo branch
+### Branches
 
-An `AnalyserNode` analyses a mono down-mix, so the `stereometer` and
-`loudness` types attach a stereo branch while selected: the analyser being
-read fans out through a two-channel gain into a `ChannelSplitterNode` and two
-owned analysers, one per channel. This adds exactly one output edge to that
-analyser, including a borrowed one; it never changes or removes the
-connections the owner made. Selecting another type, replacing the source or
-disconnecting removes that edge with `disconnect(branch)` and releases the
-owned nodes. A mono input is up-mixed to both channels, so a mono source
-reads as a centred signal. When the branch cannot be built, the meter
-reports `webaudio:error` and the display falls back to the mono window, with
-`snapshot.stereo` false.
+Some types need more than the mono window of the analyser being read, and
+attach a branch behind it while selected:
+
+- **Both channels.** An `AnalyserNode` analyses a mono down-mix, so the `ppm`,
+  `peak`, `loudness`, `history` and `stereometer` types fan the signal out
+  through a two-channel gain into a `ChannelSplitterNode` and two owned
+  analysers, one per channel. A mono input is up-mixed to both, so a mono
+  source reads as a centred signal.
+- **A longer window.** The `tuner` adds one owned analyser that holds at least
+  80 ms at every sample rate, because the 1024 or 2048 samples of the analyser
+  itself are too short for a bass string. Ordinary notes are still read from
+  the last 40 ms, so a change of note shows at once.
+
+A branch adds exactly one output edge to that analyser, including a borrowed
+one; it never changes or removes the connections the owner made. Selecting
+another type, replacing the source or disconnecting removes the edge with
+`disconnect(branch)` and releases the owned nodes. When a branch cannot be
+built, the meter reports `webaudio:error` and reads the mono window alone,
+with `snapshot.stereo` false or a tuner that misses the lowest notes.
 
 ## Measurement limits
 
@@ -256,20 +264,20 @@ windows, close to a Type IIa meter's ballistics but not a certified one.
 | `window-seconds` | attribute | History of `history` and of the stereometer's correlation, in seconds; default `4`, minimum `0.5`; changing it clears the history. |
 | `loudness-mode` | attribute | `momentary` (default, K-weighted 400 ms, LUFS), `short-term` (K-weighted 3 s, LUFS), `rms-fast` (300 ms, dBFS) or `rms-slow` (1 s, dBFS). |
 | `reference-dbfs` | attribute | Sine level in dBFS peak that reads 0 VU and PPM mark 4; default `-18`. |
-| `fft-size` | attribute | Owned tap analyser FFT size, power of two from `32` to `32768`; default `1024`. Does not retune a borrowed analyser. The stereo branch follows the summed window length. |
+| `fft-size` | attribute | Owned tap analyser FFT size, power of two from `32` to `32768`; default `1024`. Does not retune a borrowed analyser. The stereo branch follows the summed window length; the tuner's long window does not. |
 | `smoothing-time-constant` | attribute | Owned tap analyser smoothing in `0..1`; default `0.8`. Does not retune a borrowed analyser. |
 | `level-scale` | attribute | Non-negative display gain for `readLevel()` on the underlying controller and the stereometer points; default `1.8`. |
 | `peak-decay` | attribute | Non-negative per-frame decrement of the VU hold tick and the loudness peak hold, in normalized scale units; default `0.012`. |
 | `.inputModule` | property | `ModuleHandle` preferred over `input`; `null` unbinds and `undefined` restores selector or containment discovery. The module's owner, found through any relays, gives the meter its source readiness (DEC-094). |
 | `.player` | property | Borrow an `AudioMeterPlayer`; takes precedence over module input. Clearing it returns to module input. |
-| `.analyser` | property | Borrow an existing `AnalyserNode`; the getter exposes the current analyser, if any. The meter adds at most one output edge to it for the stereo branch and removes only that edge. |
+| `.analyser` | property | Borrow an existing `AnalyserNode`; the getter exposes the current analyser, if any. The meter adds at most one output edge to it, for the [branch](#branches) its type reads, and removes only that edge. |
 | `.context` | property | Caller-supplied `BaseAudioContext` used to build an owned transparent tap. |
 | `.input`, `.output` | read-only properties | Stable tap splice points when using `.context`; absent for a borrowed analyser. |
 | `.type`, `.theme`, `.size`, `.frozen` | properties | Reflect the `type`, `theme`, `size` and `frozen` attributes. |
 | `.width`, `.height` | properties | Reflect the `width` and `height` attributes as CSS lengths; assigning `undefined` removes the attribute. |
 | `.snapshot` | read-only property | The latest painted reduction, an `AudioMeterDisplaySnapshot` discriminated by `type`; `undefined` without a source. Its typed arrays are valid until the next frame. |
 | `resetHold()` | method | Lets go of every held reading — the VU and peak holds, the peak and clip lamps, each channel's peak hold and the band maxima — so each starts again from the level now. History, smoothing and loudness integration go on. |
-| `webaudio:error` | event | The thrown error value is passed directly as `detail` for tuning, read, stereo-branch or cleanup failures; bubbles and is composed. |
+| `webaudio:error` | event | The thrown error value is passed directly as `detail` for tuning, read, branch or cleanup failures; bubbles and is composed. |
 
 `AudioMeterPlayer` exposes an optional `analyser`, optional `loading` and `loadError`
 readiness, and optional `on('sourcechange' | 'load', listener)` subscriptions.

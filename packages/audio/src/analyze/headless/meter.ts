@@ -9,10 +9,11 @@
 // The tap and the byte-domain arithmetic are the kernel's shared analyser
 // meter. Analyze owns Audio's PCM-sample level helper, the published frame
 // shapes, the bar aggregation re-exported under Audio's option names, the
-// float-precision window reads the display types need, and the optional
-// stereo side-branch (`analyser -> fan-out -> splitter -> two analysers`)
-// that a stereometer or channel-summed loudness reading requires. That branch
-// only ever ADDS an output edge to the analyser it reads from; it never
+// float-precision window reads the display types need, and two optional
+// side-branches: the stereo one (`analyser -> fan-out -> splitter -> two
+// analysers`) that a stereometer or channel-summed loudness reading requires,
+// and the long window (`analyser -> analyser`) a tuner needs for low notes.
+// Each only ever ADDS an output edge to the analyser it reads from; neither
 // disconnects a borrowed node's existing connections.
 // ============================================================================
 
@@ -59,6 +60,15 @@ export interface AudioMeterFrequencyInfo {
 }
 
 /**
+ * @internal Samples of the long window: the power of two that holds at least
+ * 80 ms, two periods and more of A0. A tuner reads ordinary notes from its
+ * last half.
+ */
+export function longWindowSize(sampleRate: number): number {
+  return Math.min(32_768, 2 ** Math.ceil(Math.log2(0.08 * sampleRate)));
+}
+
+/**
  * DOM-free live meter source.
  *
  * Supplying `context` creates an owned pass-through tap. Supplying `analyser`
@@ -79,6 +89,7 @@ export class AudioMeterController {
     leftFrame: Float32Array<ArrayBuffer>;
     rightFrame: Float32Array<ArrayBuffer>;
   };
+  #long?: {analyser: AnalyserNode; frame: Float32Array<ArrayBuffer>};
 
   constructor(options: AudioMeterControllerOptions = {}) {
     if (options.context && options.analyser) {
@@ -268,23 +279,7 @@ export class AudioMeterController {
     const stereo = this.#stereo;
     if (!stereo) return;
     this.#stereo = undefined;
-    let firstError: unknown;
-    let failed = false;
-    try {
-      this.#meter.analyser?.disconnect(stereo.fanOut);
-    } catch {
-      // The edge is already gone (the caller detached its node first). The
-      // branch is released either way; only failures on owned nodes surface.
-    }
-    for (const node of [stereo.fanOut, stereo.splitter, stereo.left, stereo.right]) {
-      try {
-        node.disconnect();
-      } catch (error) {
-        if (!failed) firstError = error;
-        failed = true;
-      }
-    }
-    if (failed) throw firstError;
+    this.#releaseBranch([stereo.fanOut, stereo.splitter, stereo.left, stereo.right]);
   }
 
   /**
@@ -305,6 +300,74 @@ export class AudioMeterController {
     return {left: silenceBroken(stereo.leftFrame), right: silenceBroken(stereo.rightFrame)};
   }
 
+  /** Whether the long window is attached and readable. */
+  get longWindow(): boolean {
+    return this.#long !== undefined;
+  }
+
+  /**
+   * Attach a longer window behind the analyser, whose own may be too short for
+   * a low note, so {@link readLongWindow} can return at least the last 80 ms:
+   * 4096 samples at 44.1 and 48 kHz, 8192 at 96 kHz. A branch of its own, like
+   * the stereo one: owned here, one added output edge, removed with
+   * `analyser.disconnect(branch)`. Idempotent; returns whether it exists
+   * afterwards.
+   */
+  attachLongWindow(): boolean {
+    if (this.#long) return true;
+    const analyser = this.#meter.analyser;
+    const context = analyser?.context;
+    if (!analyser || !context) return false;
+    const branch = context.createAnalyser();
+    try {
+      branch.fftSize = longWindowSize(this.sampleRate ?? 48_000);
+      analyser.connect(branch);
+    } catch (error) {
+      try { this.#releaseBranch([branch]); } catch { /* preserve the construction failure */ }
+      throw error;
+    }
+    this.#long = {analyser: branch, frame: new Float32Array(new ArrayBuffer(branch.fftSize * 4))};
+    return true;
+  }
+
+  /** Remove the long window. The read analyser keeps every other connection. */
+  releaseLongWindow(): void {
+    const long = this.#long;
+    if (!long) return;
+    this.#long = undefined;
+    this.#releaseBranch([long.analyser]);
+  }
+
+  /** Read the long window, or `undefined` when it is not attached. Scratch buffer; copy to retain. */
+  readLongWindow(): Float32Array | undefined {
+    const long = this.#long;
+    if (!long) return undefined;
+    this.#assertAnalyser();
+    long.analyser.getFloatTimeDomainData(long.frame);
+    return silenceBroken(long.frame);
+  }
+
+  /** Take away the edge to a branch's first node and disconnect the nodes, all of them before the first failure is thrown. */
+  #releaseBranch(nodes: readonly AudioNode[]): void {
+    let firstError: unknown;
+    let failed = false;
+    try {
+      this.#meter.analyser?.disconnect(nodes[0]!);
+    } catch {
+      // The edge is already gone (the caller detached its node first). The
+      // branch is released either way; only failures on owned nodes surface.
+    }
+    for (const node of nodes) {
+      try {
+        node.disconnect();
+      } catch (error) {
+        if (!failed) firstError = error;
+        failed = true;
+      }
+    }
+    if (failed) throw firstError;
+  }
+
   /**
    * Release an owned graph. Borrowed analysers are never disconnected.
    *
@@ -315,22 +378,18 @@ export class AudioMeterController {
   dispose(): void {
     let firstError: unknown;
     let failed = false;
-    try {
-      this.releaseStereo();
-    } catch (error) {
-      firstError = error;
-      failed = true;
+    for (const release of [() => this.releaseStereo(), () => this.releaseLongWindow(), () => this.#meter.dispose()]) {
+      try {
+        release();
+      } catch (error) {
+        if (!failed) firstError = error;
+        failed = true;
+      }
     }
     this.#timeDomain = undefined;
     this.#frequency = undefined;
     this.#frequencyBytes = undefined;
     this.#frequencyDecibels = undefined;
-    try {
-      this.#meter.dispose();
-    } catch (error) {
-      if (!failed) firstError = error;
-      failed = true;
-    }
     if (failed) throw firstError;
   }
 

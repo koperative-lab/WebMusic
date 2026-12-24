@@ -493,6 +493,66 @@ describe('<audio-meter> live attributes', () => {
   });
 });
 
+describe('<audio-meter> tuner', () => {
+  /** Every analyser of the context hears the same string, each through its own window. */
+  function hear(analysers: FakeAnalyser[], hz: number): void {
+    for (const analyser of analysers) {
+      analyser.getFloatTimeDomainData.mockImplementation((buffer: Float32Array) => {
+        for (let i = 0; i < buffer.length; i++) {
+          const t = 2 * Math.PI * hz * (i - buffer.length) / 48_000;
+          buffer[i] = 0.2 * (Math.sin(t) + 1.3 * Math.sin(2 * t + 1) + 0.5 * Math.sin(3 * t + 2));
+        }
+      });
+    }
+  }
+
+  it.each(['context', 'analyser'] as const)('names the strings of a bass with its default settings from .%s, and gives the window back', (route) => {
+    stubFrames();
+    const fixture = ownedContext(0.25);
+    const borrowed = route === 'analyser' ? fixture.context.createAnalyser() as unknown as FakeAnalyser : undefined;
+    if (borrowed) borrowed.fftSize = 1_024;
+    const element = document.createElement('test-audio-meter') as AudioMeterElement;
+    element.setAttribute('type', 'tuner');
+    if (borrowed) element.analyser = borrowed as unknown as AnalyserNode;
+    else element.context = fixture.context;
+    document.body.append(element);
+    const [read, branch] = fixture.analysers;
+    expect(fixture.analysers).toHaveLength(2);
+    expect([read!.fftSize, branch!.fftSize]).toEqual([1_024, 4_096]);
+    for (const [hz, note] of [[30.868, 'B0'], [41.203, 'E1'], [55, 'A1'], [73.416, 'D2'], [97.999, 'G2']] as const) {
+      hear(fixture.analysers, hz);
+      element.resetHold(); // Paints a frame.
+      expect(element.snapshot, note).toMatchObject({type: 'tuner', note, live: true});
+    }
+    element.setAttribute('fft-size', '256'); // The window of the other displays; the tuner keeps its own.
+    expect(branch!.fftSize).toBe(4_096);
+    element.setAttribute('type', 'vu');
+    expect(read!.disconnect.mock.calls).toEqual([[branch]]);
+    expect(branch!.disconnect).toHaveBeenCalledOnce();
+    element.setAttribute('type', 'tuner');
+    expect(fixture.analysers).toHaveLength(3);
+    element.remove();
+    expect(fixture.analysers[2]!.disconnect).toHaveBeenCalledOnce();
+    if (borrowed) expect(borrowed.disconnect.mock.calls.every((call) => call.length === 1)).toBe(true);
+  });
+
+  it('reports a long window it cannot build and reads the analyser as it is', () => {
+    stubFrames();
+    const fixture = ownedContext(0.25);
+    const element = document.createElement('test-audio-meter') as AudioMeterElement;
+    const errors: unknown[] = [];
+    element.addEventListener('webaudio:error', (event) => errors.push((event as CustomEvent).detail));
+    element.context = fixture.context;
+    document.body.append(element);
+    vi.mocked(fixture.context.createAnalyser).mockImplementationOnce(() => { throw new Error('no analyser'); });
+    element.setAttribute('type', 'tuner');
+    expect(errors).toMatchObject([{message: 'no analyser'}]);
+    hear(fixture.analysers, 220);
+    element.resetHold();
+    expect(element.snapshot).toMatchObject({type: 'tuner', note: 'A3', live: true});
+  });
+});
+
 describe('<audio-meter> display types', () => {
   it('maps a legacy mode onto a type until type is set, and reflects type and theme properties', () => {
     stubFrames();

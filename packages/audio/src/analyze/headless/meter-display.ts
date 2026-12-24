@@ -30,7 +30,7 @@ import {
 } from '../core/meter-math';
 
 export type {AudioMeterBandResolution, AudioMeterDisplayType, AudioMeterFrequencyScale, AudioMeterLoudnessMode, AudioMeterTrigger} from '../core/meter-math';
-import type {AudioMeterFrequencyInfo, AudioMeterStereoFrame} from './meter';
+import {longWindowSize, type AudioMeterFrequencyInfo, type AudioMeterStereoFrame} from './meter';
 
 export interface AudioMeterDisplayOptions {
   /** Which reduction to run. Default `vu`. */
@@ -58,6 +58,12 @@ export interface AudioMeterDisplaySource {
   readFrequency(): Float32Array;
   readFrequencyDecibels(): Float32Array;
   readStereo(): AudioMeterStereoFrame | undefined;
+  /**
+   * At least the last 80 ms of the signal, in which the `tuner` hears low
+   * notes. Without it the tuner reads `readTimeDomain()`, and only the notes
+   * that window can hold.
+   */
+  readLongWindow?(): Float32Array | undefined;
 }
 
 interface SnapshotBase {
@@ -227,8 +233,11 @@ const ABSOLUTE_GATE_LUFS = -70;
 const TUNER_CLARITY = 0.85;
 const TUNER_HOLD_MS = 400;
 const TUNER_TIME_CONSTANT_MS = 60;
-const TUNER_MIN_HZ = 27.5;
-const TUNER_MAX_HZ = 4_200;
+/** A0 to C8, each as flat and as sharp as it can be. */
+const TUNER_MIN_HZ = 27.5 * 2 ** (-0.5 / 12);
+const TUNER_MAX_HZ = 4_186 * 2 ** (0.5 / 12);
+/** Fewer periods than this in the last 40 ms are too few to be sure of a note. */
+const TUNER_PERIODS = 3;
 /** PPM (EBU/BBC Type IIa): an attack that brings a 10 ms burst within 2 dB, and a return of 24 dB in 2.8 s. */
 const PPM_ATTACK_SECONDS = 0.0025;
 const PPM_RETURN_DB_PER_SECOND = 24 / 2.8;
@@ -455,7 +464,8 @@ export class AudioMeterDisplay {
   #blocks = new LoudnessHistogram();
   #shortTerms = new LoudnessHistogram();
   #blockAt?: number;
-  #pitch?: {size: number; sampleRate: number; detector: FundamentalTracker};
+  /** The tuner's two readings: of the last 40 ms, and of the long window. */
+  #pitch: {size: number; sampleRate: number; detector: FundamentalTracker}[] = [];
   #tuner: {hz: number | undefined; midi: number; cents: number; clarity: number; at: number | undefined; heardAt: number} =
     {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
 
@@ -503,6 +513,11 @@ export class AudioMeterDisplay {
   /** Whether the current type reads the stereo branch when one is attached. */
   get wantsStereo(): boolean {
     return this.#type === 'stereometer' || this.#type === 'loudness' || this.#type === 'peak' || this.#type === 'history' || this.#type === 'ppm';
+  }
+
+  /** Whether the current type reads the long window when one is attached. */
+  get wantsLongWindow(): boolean {
+    return this.#type === 'tuner';
   }
 
   /** The current history ring, when the type keeps one. */
@@ -585,7 +600,7 @@ export class AudioMeterDisplay {
     this.#blocks.clear();
     this.#shortTerms.clear();
     this.#blockAt = undefined;
-    this.#pitch = undefined;
+    this.#pitch = [];
     this.#tuner = {hz: undefined, midi: Number.NaN, cents: 0, clarity: 0, at: undefined, heardAt: -Infinity};
   }
 
@@ -754,34 +769,30 @@ export class AudioMeterDisplay {
   }
 
   #captureTuner(source: AudioMeterDisplaySource, time: number): AudioMeterTunerSnapshot {
-    const samples = source.readTimeDomain();
     const sampleRate = source.frequencyInfo?.sampleRate ?? 0;
-    const {peak} = windowLevel(samples);
+    const window = source.readLongWindow?.() ?? source.readTimeDomain();
+    const latest = sampleRate > 0 ? window.subarray(-longWindowSize(sampleRate) / 2) : window;
+    const {peak} = windowLevel(latest);
     const tuner = this.#tuner;
-    let live = false;
-    if (sampleRate > 0 && samples.length >= 64 && peak >= SILENCE_FLOOR * 10) {
-      if (!this.#pitch || this.#pitch.size !== samples.length || this.#pitch.sampleRate !== sampleRate) {
-        this.#pitch = {size: samples.length, sampleRate, detector: new FundamentalTracker(samples.length)};
-      }
-      const {frequency: hz, clarity} = this.#pitch.detector.detect(samples, sampleRate);
-      if (clarity >= TUNER_CLARITY && hz >= TUNER_MIN_HZ && hz <= TUNER_MAX_HZ) {
-        const exact = 69 + 12 * Math.log2(hz / 440);
-        const midi = Math.round(exact);
-        const cents = (exact - midi) * 100;
-        const elapsed = tuner.at === undefined ? Infinity : Math.max(0, time - tuner.at);
-        // A new note snaps the needle; the same note glides to its reading.
-        const alpha = midi !== tuner.midi || elapsed === Infinity ? 1 : 1 - Math.exp(-elapsed / TUNER_TIME_CONSTANT_MS);
-        tuner.cents += (cents - tuner.cents) * alpha;
-        tuner.midi = midi;
-        tuner.hz = hz;
-        tuner.clarity = clarity;
-        tuner.heardAt = time;
-        live = true;
-      }
+    const heard = sampleRate > 0 && latest.length >= 64 && peak >= SILENCE_FLOOR * 10
+      ? this.#hear(window, latest, sampleRate) : undefined;
+    if (heard) {
+      const {hz, clarity} = heard;
+      const exact = 69 + 12 * Math.log2(hz / 440);
+      const midi = Math.round(exact);
+      const cents = (exact - midi) * 100;
+      const elapsed = tuner.at === undefined ? Infinity : Math.max(0, time - tuner.at);
+      // A new note snaps the needle; the same note glides to its reading.
+      const alpha = midi !== tuner.midi || elapsed === Infinity ? 1 : 1 - Math.exp(-elapsed / TUNER_TIME_CONSTANT_MS);
+      tuner.cents += (cents - tuner.cents) * alpha;
+      tuner.midi = midi;
+      tuner.hz = hz;
+      tuner.clarity = clarity;
+      tuner.heardAt = time;
     }
     tuner.at = time;
-    if (!live && time - tuner.heardAt > TUNER_HOLD_MS) {
-      if (peak < SILENCE_FLOOR * 10) this.#pitch = undefined;
+    if (!heard && time - tuner.heardAt > TUNER_HOLD_MS) {
+      if (peak < SILENCE_FLOOR * 10) this.#pitch = [];
       tuner.hz = undefined;
       tuner.midi = Number.NaN;
       tuner.cents = 0;
@@ -796,8 +807,30 @@ export class AudioMeterDisplay {
       midi: tuner.midi,
       cents: clamp(tuner.cents, -50, 50),
       clarity: tuner.clarity,
-      live,
+      live: heard !== undefined,
     };
+  }
+
+  /**
+   * The note sounding at the end of a window. Its last 40 ms show a change of
+   * note at once. Of a low note they hold fewer than three periods, too few to
+   * be sure, so the whole window decides there, and they only bridge the
+   * moment it takes to fill.
+   */
+  #hear(window: Float32Array, latest: Float32Array, sampleRate: number): {hz: number; clarity: number} | undefined {
+    const read = (index: 0 | 1, samples: Float32Array) => {
+      let pitch = this.#pitch[index];
+      if (pitch?.size !== samples.length || pitch.sampleRate !== sampleRate) {
+        pitch = this.#pitch[index] = {size: samples.length, sampleRate, detector: new FundamentalTracker(samples.length)};
+      }
+      const {frequency: hz, clarity} = pitch.detector.detect(samples, sampleRate);
+      return clarity >= TUNER_CLARITY && hz >= TUNER_MIN_HZ && hz <= TUNER_MAX_HZ ? {hz, clarity} : undefined;
+    };
+    const periods = (hz: number) => hz * latest.length / sampleRate;
+    const quick = read(0, latest);
+    if (window.length <= latest.length || (quick && periods(quick.hz) >= TUNER_PERIODS)) return quick;
+    const sure = read(1, window.subarray(-2 * latest.length));
+    return sure && periods(sure.hz) < 1.1 * TUNER_PERIODS ? sure : quick;
   }
 
   #capturePpm(source: AudioMeterDisplaySource, time: number): AudioMeterPpmSnapshot {

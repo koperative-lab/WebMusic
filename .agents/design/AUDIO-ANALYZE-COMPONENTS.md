@@ -122,9 +122,11 @@ onset timing; those remain API/Headless tasks over decoded audio.
 Every tool owns its sampler or analyzer, short-lived UI state, subscriptions
 and presenter. It releases those on rebind/disconnect and invalidates callbacks
 from older sources. The meter alone may own its documented transparent tap and,
-for its stereometer and loudness displays, a stereo branch fanned out from the
-analyser it reads: one added output edge, removed selectively, never a change
-to the owner's connections or tuning. All other borrowed graph resources
+for the display selected, one branch behind the analyser it reads: the two
+channels for the PPM, peak, loudness, history and stereometer displays, or a
+window of at least 80 ms for the tuner, whose lowest notes the analyser's own
+window cannot hold. A branch is one added output edge, removed selectively,
+never a change to the owner's connections or tuning. All other borrowed graph resources
 remain caller-owned. A frozen display never
 becomes a second signal authority; the current player retains data, sound and
 transport ownership. Each visible Element owns one neutral outer component
@@ -198,7 +200,8 @@ Assert exactly the five Analyze tool registrations and the absence of tuner and
 other retired Audio Analyze tags in canonical exports, policy, catalogs and
 navigation. Test the meter's legacy View import/auto-registration as one
 idempotent compatibility path, not a second tag. Cover one-player binding,
-explicit-analyser precedence, meter tap and stereo-branch ownership, the seven
+explicit-analyser precedence, meter tap and branch ownership, the tuner's range
+from A0 at every sample rate, the seven
 display types in both themes and the legacy mode alias, late/replaced sources,
 pause/seek/end, graph loss, frozen/held-state reset, threshold, each tool's
 chart and readout, spectrum peak hold, oscilloscope trigger/timebase,

@@ -267,6 +267,64 @@ describe('AudioMeterController float reads and stereo branch', () => {
     expect(controller.stereo).toBe(false);
   });
 
+  it.each([[8_000, 1_024], [22_050, 2_048], [44_100, 4_096], [48_000, 4_096], [96_000, 8_192], [192_000, 16_384]])(
+    'keeps 80 ms and more behind an analyser of any length at %i Hz, over one edge it takes away again', (sampleRate, length) => {
+      const fixture = stereoFixture();
+      Object.assign(fixture.context, {sampleRate});
+      const controller = new AudioMeterController({analyser: fixture.analyser as unknown as AnalyserNode});
+      expect(controller.longWindow).toBe(false);
+      expect(controller.readLongWindow()).toBeUndefined();
+      expect(controller.attachLongWindow()).toBe(true);
+      expect(controller.attachLongWindow()).toBe(true);
+      expect(controller.longWindow).toBe(true);
+      expect(fixture.analysers).toHaveLength(1);
+      const [branch] = fixture.analysers;
+      expect(branch!.fftSize).toBe(length);
+      expect(length / sampleRate).toBeGreaterThan(2.2 / 27.5); // Two periods and more of the lowest note.
+      expect(fixture.analyser.connect.mock.calls).toEqual([[branch]]);
+      expect(fixture.analyser.fftSize).toBe(8); // The borrowed analyser keeps its own.
+
+      branch!.getFloatTimeDomainData.mockImplementation((buffer: Float32Array) => buffer.fill(0.25).set([NaN, 0.5]));
+      const window = controller.readLongWindow()!;
+      expect(window).toHaveLength(length);
+      expect(Array.from(window.subarray(0, 3))).toEqual([0, 0.5, 0.25]);
+      expect(controller.readLongWindow()).toBe(window);
+
+      controller.releaseLongWindow();
+      controller.releaseLongWindow();
+      expect(controller.longWindow).toBe(false);
+      expect(controller.readLongWindow()).toBeUndefined();
+      expect(fixture.analyser.disconnect.mock.calls).toEqual([[branch]]);
+      expect(branch!.disconnect).toHaveBeenCalledOnce();
+
+      // Both branches at once, taken away together.
+      controller.attachStereo();
+      controller.attachLongWindow();
+      controller.dispose();
+      expect(fixture.analyser.disconnect).toHaveBeenCalledTimes(3);
+      expect(fixture.analyser.disconnect.mock.calls.every((call) => call.length === 1)).toBe(true);
+      expect([controller.stereo, controller.longWindow]).toEqual([false, false]);
+      expect(new AudioMeterController().attachLongWindow()).toBe(false);
+    });
+
+  it('leaves no edge behind when the long window cannot be built, and releases it from a detached analyser', () => {
+    const fixture = stereoFixture();
+    const controller = new AudioMeterController({analyser: fixture.analyser as unknown as AnalyserNode});
+    fixture.analyser.connect.mockImplementationOnce(() => { throw new Error('closed'); });
+    expect(() => controller.attachLongWindow()).toThrow('closed');
+    expect(controller.longWindow).toBe(false);
+    expect(fixture.analysers[0]!.disconnect).toHaveBeenCalledOnce();
+    controller.attachLongWindow();
+    fixture.analyser.disconnect.mockImplementationOnce(() => { throw new Error('not connected'); });
+    expect(() => controller.releaseLongWindow()).not.toThrow();
+    // An owned node that will not let go is reported once everything was tried.
+    controller.attachLongWindow();
+    controller.attachStereo();
+    fixture.analysers.at(-3)!.disconnect.mockImplementationOnce(() => { throw new Error('stuck'); });
+    expect(() => controller.dispose()).toThrow('stuck');
+    expect([controller.stereo, controller.longWindow, controller.analyser]).toEqual([false, false, undefined]);
+  });
+
   it('keeps the owned channel analysers at the summed window length while tuning', () => {
     const fixture = stereoFixture();
     const owned = analyser();

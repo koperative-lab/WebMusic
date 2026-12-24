@@ -206,7 +206,7 @@ export class AudioMeterElement extends WebMusicElement {
       this.applyDisplayOptions();
       this.applyFrameSize();
       this.presenter?.updateLabel(this.accessibleName);
-      this.syncStereo();
+      this.syncBranches();
       this.presenter?.redraw();
       return;
     }
@@ -554,15 +554,16 @@ export class AudioMeterElement extends WebMusicElement {
     }
   }
 
-  /** Attach the stereo branch for the types that read it; release it otherwise. */
-  private syncStereo(): void {
+  /** Attach the branches the type reads, the two channels or the long window, and release the others. */
+  private syncBranches(): void {
     const controller = this.meter;
     if (!controller) return;
-    try {
-      if (this.display?.wantsStereo && controller.analyser) controller.attachStereo();
-      else controller.releaseStereo();
-    } catch (error) {
-      this.onMeterError(error);
+    const {wantsStereo = false, wantsLongWindow = false} = this.display ?? {};
+    for (const sync of [
+      () => wantsStereo && controller.analyser ? controller.attachStereo() : controller.releaseStereo(),
+      () => wantsLongWindow && controller.analyser ? controller.attachLongWindow() : controller.releaseLongWindow(),
+    ]) {
+      try { sync(); } catch (error) { this.onMeterError(error); }
     }
   }
 
@@ -708,9 +709,9 @@ export class AudioMeterElement extends WebMusicElement {
     // The ownerDocument guard keeps DOM-free lifecycle harnesses and SSR class
     // declaration tests useful; a real open ShadowRoot always owns a document.
     if (!this.isConnected || !this.root || !('ownerDocument' in this.root)) return;
-    // The branch belongs to the controller being shown, so it is settled
-    // before the stage's first synchronous paint reads it.
-    this.syncStereo();
+    // The branches belong to the controller being shown, so they are settled
+    // before the stage's first synchronous paint reads them.
+    this.syncBranches();
     this.ensureFrame();
     this.applyFrameSize();
     this.frame!.invalidatePalette();

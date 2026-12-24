@@ -126,9 +126,10 @@ selects it and clears those direct inputs.
 
 The controller owns no player, clock or read scheduler. The UI canvas stage
 owns frame observation; disconnect/rebind releases subscriptions, owned tap
-nodes and the owned stereo branch, never the borrowed player/analyser/context.
-The stereo branch is the one permitted touch on a borrowed analyser: a single
-added output edge into owned nodes, removed with a selective disconnect. Owned input/output ports remain
+nodes and the owned branch, never the borrowed player/analyser/context.
+A branch, for both channels or for the tuner's longer window, is the one
+permitted touch on a borrowed analyser: a single added output edge into owned
+nodes, removed with a selective disconnect. Owned input/output ports remain
 stable during valid tuning; invalid tuning retains the prior graph. Source
 replacement is a separate resource lifetime.
 

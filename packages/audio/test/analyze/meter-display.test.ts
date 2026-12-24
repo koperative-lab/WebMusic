@@ -435,6 +435,68 @@ describe('the meter types DEC-164 adds', () => {
     expect([snapshot.note, snapshot.hz]).toEqual(['', undefined]);
   });
 
+  /** A plucked string whose second partial is its strongest: a short window mistakes it for the octave above. */
+  function string(hz: number, seconds: number, sampleRate: number): Float32Array {
+    const out = new Float32Array(Math.round(seconds * sampleRate));
+    for (let partial = 1; partial <= 6 && partial * hz < sampleRate / 2; partial++) {
+      const turn = 2 * Math.PI * partial * hz / sampleRate, level = 0.15 * (partial === 2 ? 1.4 : 1 / partial);
+      for (let i = 0; i < out.length; i++) out[i]! += level * Math.sin(turn * i + partial) * Math.min(1, i / sampleRate * 500);
+    }
+    return out;
+  }
+
+  /** Read a stream 60 times a second: the note of each frame, or a dash. The analyser holds 1024 samples, as a meter's own tap does. */
+  function tune(stream: Float32Array, sampleRate: number, long: number | undefined): string[] {
+    const display = new AudioMeterDisplay({type: 'tuner'});
+    const heard = new Float32Array(8_192 + stream.length); // After a silence as long as any window.
+    heard.set(stream, 8_192);
+    const at = (end: number, length: number) => heard.subarray(8_192 + end - length, 8_192 + end);
+    const notes: string[] = [];
+    for (let frame = 1; frame * sampleRate / 60 <= stream.length; frame++) {
+      const end = Math.round(frame * sampleRate / 60);
+      const read = {...source({time: at(end, 1_024)}), frequencyInfo: {sampleRate, frequencyBinCount: 512, minDecibels: -100, maxDecibels: -30}};
+      const snapshot = display.capture(long ? {...read, readLongWindow: () => at(end, long)} : read, frame * 1_000 / 60);
+      if (snapshot.type !== 'tuner') throw new Error('tuner');
+      notes.push(snapshot.live ? snapshot.note : '—');
+    }
+    return notes;
+  }
+
+  it.each([[44_100, 4_096, 3], [48_000, 4_096, 1], [96_000, 8_192, 3]])(
+    'names the notes from A0 to C8 at %i Hz from the long window, whatever the analyser holds', (sampleRate, long, step) => {
+      expect(new AudioMeterDisplay({type: 'tuner'}).wantsLongWindow).toBe(true);
+      expect(new AudioMeterDisplay({type: 'vu'}).wantsLongWindow).toBe(false);
+      const missed: string[] = [];
+      for (let midi = 21; midi <= 108; midi += step) {
+        const hz = 440 * 2 ** ((midi - 69) / 12), {note} = describeFrequency(hz);
+        const notes = tune(string(hz, 0.2, sampleRate), sampleRate, long);
+        // A tenth of a second after the attack it is there, and it stays.
+        for (const [frame, read] of notes.entries()) if (frame > 6 && read !== note) missed.push(`${note} frame ${frame}: ${read}`);
+      }
+      expect(missed).toEqual([]);
+    });
+
+  it('shows a change to an ordinary note at once and to a low one within a tenth of a second, and nothing in between', () => {
+    const sampleRate = 48_000, step = Math.round(0.4 * sampleRate);
+    for (const [notes, least] of [[[45, 52, 57, 64, 71], 4], [[28, 23, 33, 26, 45], 7]] as const) {
+      const stream = new Float32Array(notes.length * step);
+      notes.forEach((midi, index) => stream.set(string(440 * 2 ** ((midi - 69) / 12), 0.4, sampleRate), index * step));
+      const read = tune(stream, sampleRate, 4_096);
+      notes.forEach((midi, index) => {
+        const {note} = describeFrequency(440 * 2 ** ((midi - 69) / 12)), frames = read.slice(index * 24, (index + 1) * 24);
+        expect(frames.indexOf(note), `${note}: ${frames.join(' ')}`).toBeLessThanOrEqual(least);
+        expect(new Set(frames.slice(least)), note).toEqual(new Set([note]));
+      });
+    }
+  });
+
+  it('reads what it can from a source without a long window', () => {
+    // 0.4.0's source shape. Half of a longer analyser window serves the ordinary notes.
+    expect(new Set(tune(string(110, 0.3, 48_000), 48_000, undefined).slice(5))).toEqual(new Set(['A2']));
+    const low = new AudioMeterDisplay({type: 'tuner'}), stream = string(41.2, 0.4, 48_000);
+    expect(low.capture(source({time: stream.subarray(stream.length - 8_192)}), 0)).toMatchObject({note: 'E1', live: true});
+  });
+
   it('forgets the previous octave on source replacement and after silence', () => {
     const high = sine(440, 2_048, 0.5);
     const ambiguous = sine(220, 2_048, 0.025).map((sample, i) => sample + high[i]!);
