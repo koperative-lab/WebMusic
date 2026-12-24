@@ -1,7 +1,7 @@
 import type {TempoCalibrationReport} from '../core/tempo-worklet';
 import {createCalibrationStore, type CalibrationStore} from './calibration-store';
 import type {MicrophoneTempoTrackerOptions, CalibrationSource} from './microphone-tempo';
-import {inputRoute, readDefaults, type TempoInput} from './tempo-input';
+import {inputRoute, readDefaults, type DeviceDefaults, type TempoInput} from './tempo-input';
 import {TempoLatency, type MicrophoneLatencyCalibration} from './tempo-latency';
 
 interface Probe {
@@ -78,31 +78,40 @@ export class RouteCalibration {
     catch (error) { this.fail(error); }
   }
 
+  /** Take the route as it presents itself now for the one in force. */
+  private adopt() {
+    const route = inputRoute(this.context, this.input, this.options);
+    this.identity = this.seen = JSON.stringify(route);
+    this.inputId = route.inputId;
+    this.store = createCalibrationStore(this.options.persistCalibration, route);
+  }
+
+  private restore() {
+    const cached = this.store?.load();
+    // The storage may be the caller's, and have acted on the tracker.
+    if (!cached || this.disposed || this.invalidated || this.clearedAt === this.revision) return;
+    this.notify(this.latency.apply(cached), 'restored');
+  }
+
   activate(changed: boolean, cleared = false) {
     this.invalidated = false;
-    const route = inputRoute(this.context, this.input, this.options);
-    const previous = this.identity;
-    this.identity = this.seen = JSON.stringify(route);
+    const {identity, inputId} = this;
+    this.adopt();
     // The same opaque ID after a sinkchange can denote different hardware.
     // Never restore the measurement that this event just retired. A route
     // that was left and is back under its name keeps its measurement.
-    const retired = this.renewed && previous === this.identity;
+    const retired = this.renewed && identity === this.identity;
     this.renewed = false;
-    const changedInput = this.inputId !== undefined && this.inputId !== route.inputId;
-    this.inputId = route.inputId;
-    this.store = createCalibrationStore(this.options.persistCalibration, route);
-    if (changedInput) this.withdraw('interruption');
+    if (inputId !== undefined && inputId !== this.inputId) this.withdraw('interruption');
     if (this.disposed || this.invalidated) return;
     if (cleared || retired) this.store?.clear();
-    if (cleared) return;
-    const cached = retired ? undefined : this.store?.load();
-    if (this.disposed || this.invalidated || this.clearedAt === this.revision) return;
+    if (cleared || this.clearedAt === this.revision) return;
     if (changed && this.options.autoRecalibrate) {
       this.retryOnGap = true;
       this.waiting = true;
       this.resume();
     }
-    if (cached) this.notify(this.latency.apply(cached), 'restored');
+    if (!retired) this.restore();
   }
 
   private invalidate() {
@@ -119,19 +128,44 @@ export class RouteCalibration {
     this.seen = route;
     if (sinkChanged || this.routeChanged()) this.invalidate();
     if (this.disposed) return;
-    if (this.options.persistCalibration || this.options.autoRecalibrate) {
+    // Without a store or automatic probes the default devices matter only
+    // to a measurement that was made on them.
+    if (this.options.persistCalibration || this.options.autoRecalibrate || this.latency.calibration || this.pending) {
       const defaults = await readDefaults(this.input.signal);
       if (this.disposed || revision !== this.revision) return;
-      this.input.defaults = defaults;
+      this.learn(defaults);
     }
     if (this.disposed) return;
     // A devicechange can supersede an outstanding sinkchange enumeration
     // even when the new sink has exactly the same opaque identifier.
     if (!this.invalidated) {
-      if (!this.routeChanged()) return;
+      if (!this.routeChanged()) {
+        // A list that came too late for the start has just named the route.
+        if (!this.latency.calibration && !this.pending) this.restore();
+        return;
+      }
       this.invalidate();
     }
     if (!this.disposed && revision === this.revision) this.activate(true, this.clearedAt === revision);
+  }
+
+  // A list the browser hides or never finishes says nothing about the
+  // defaults, and learning the name of one for the first time is no change.
+  private learn(next: DeviceDefaults) {
+    const {input, output} = this.input.defaults, unchanged = !this.invalidated && !this.routeChanged();
+    this.input.defaults = {input: input ?? next.input, output: output ?? next.output};
+    if (unchanged) this.adopt();
+    this.input.defaults = {input: next.input ?? input, output: next.output ?? output};
+  }
+
+  /** Note the default devices a measurement begins on. No event tells of a change that nobody was watching for. */
+  private async noteDefaults() {
+    const {revision} = this;
+    const {input, output} = await readDefaults(this.input.signal);
+    if (this.disposed || this.invalidated || revision !== this.revision || this.routeChanged()) return;
+    const {defaults} = this.input;
+    this.input.defaults = {input: input ?? defaults.input, output: output ?? defaults.output};
+    this.adopt();
   }
 
   private describe() { return JSON.stringify(inputRoute(this.context, this.input, this.options)); }
@@ -203,6 +237,7 @@ export class RouteCalibration {
         reject(error);
       },
     };
+    void this.noteDefaults();
     try {
       node.port.postMessage({type: 'calibrate', id});
       this.withdraw('restart');

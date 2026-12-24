@@ -25,7 +25,7 @@ export interface TempoInput {
   defaults: DeviceDefaults;
 }
 
-interface DeviceDefaults {input?: string; output?: string}
+export interface DeviceDefaults {input?: string; output?: string}
 
 function alias(id: string) {
   return !id || id === 'default' || id === 'communications';

@@ -470,21 +470,25 @@ stream without a device ID or with a dedicated calibration return is treated
 as a digital source that pauses with the context.
 
 The tracker watches `sinkchange`, compares device settings on `devicechange`
-and checks track settings during analysis. A route change cancels pending
-probes, withdraws old timing and drops the previous delay estimate. A changed
-input device ID also clears earlier beat evidence, keeping the input frame
-axis intact. An output-only switch preserves the pulse. A matching
-saved measurement can apply immediately. If `autoRecalibrate` is enabled, the
+and checks track settings during analysis. A measurement also notes the
+default devices it was made on, and a `devicechange` that finds others in
+their place is a change of route too. A route change cancels pending probes,
+withdraws old timing and drops the previous delay estimate. A changed input
+device ID also clears earlier beat evidence, keeping the input frame axis
+intact. An output-only switch preserves the pulse. A matching saved
+measurement can apply immediately. If `autoRecalibrate` is enabled, the
 tracker measures the new path after 350 ms of settling and replaces that
 estimate on success. An automatic measurement waits for a running context
 and can retry once after a gap in the input. Tell listeners about the sweeps
 before enabling this option. A manual request during the settling interval
 takes its place.
 
-The host selects the output and controls device permissions. Browsers may
-hide hardware changes behind a default device. The end of the track that is
-heard stops capture; other tracks of a borrowed stream may come and go. Use
-a fresh input after device loss and measure again if the acoustic path
+The host selects the output and controls device permissions. Only the list
+of devices tells that another one has become the default. Not every browser
+lists its outputs, and a page without microphone permission may see no
+devices at all: such a change then goes unnoticed. The end of the track that
+is heard stops capture; other tracks of a borrowed stream may come and go.
+Use a fresh input after device loss and measure again if the acoustic path
 changes without a browser event.
 
 ### Saving a calibration

@@ -792,6 +792,7 @@ describe('active latency calibration', () => {
       const retry = tracker.calibrate();
       nodes[0].port.onmessage!(reply(2));
       expect((await retry).measurements).toBe(4);
+      await vi.advanceTimersByTimeAsync(0);
       expect(vi.getTimerCount()).toBe(0);
     } finally { tracker.stop(); vi.useRealTimers(); }
   });
@@ -1284,6 +1285,87 @@ describe('device routes and automatic calibration', () => {
     expect(tracker.state).toBe('running');
     expect(tracker.calibrating).toBe(false);
     tracker.stop();
+  });
+
+  it.each([{}, {autoRecalibrate: true}, {persistCalibration: {storage: memory()}}])(
+    'notices a change of the default devices under a manual calibration with %o', async options => {
+      const {Context, nodes, devices, track, stream} = setup();
+      const ctx = new Context();
+      ctx.sinkId = '';
+      track.getSettings.mockReturnValue({deviceId: 'default', latency: .01});
+      const device = (kind: MediaDeviceKind, deviceId: string) => ({kind, deviceId, groupId: deviceId}) as MediaDeviceInfo;
+      const present = (input: string, output: string, ...more: string[]) => devices.enumerateDevices.mockResolvedValue([
+        device('audioinput', input), device('audiooutput', output), ...more.map(id => device('audiooutput', id))]);
+      const onUpdate = vi.fn();
+      const tracker = createMicrophoneTempoTracker({context: ctx as unknown as AudioContext, stream, onUpdate, ...options});
+      const change = async () => {
+        devices.dispatchEvent(new Event('devicechange'));
+        await new Promise(resolve => setTimeout(resolve));
+      };
+      const calibrate = async () => {
+        const pending = tracker.calibrate();
+        await new Promise(resolve => setTimeout(resolve));
+        measured(nodes[0], .1, nodes[0].port.postMessage.mock.calls.filter(([m]) => m.type === 'calibrate').length);
+        return pending;
+      };
+      present('desk', 'speakers');
+      await tracker.start();
+      const result = await calibrate();
+      nodes[0].port.onmessage!(beats());
+      // Another device comes, and a list that the browser hides says nothing.
+      present('desk', 'speakers', 'dock');
+      await change();
+      devices.enumerateDevices.mockResolvedValue([]);
+      await change();
+      devices.enumerateDevices.mockRejectedValueOnce(new Error('hidden'));
+      await change();
+      expect(tracker.calibration).toBe(result);
+      expect(tracker.snapshot!.timing).toBeDefined();
+      present('desk', 'headset', 'speakers');
+      await change();
+      expect(tracker.calibration).toBeUndefined();
+      expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({status: 'tracking', timing: undefined}));
+      // The pulse was heard by the same microphone, until that changes as well.
+      await calibrate();
+      nodes[0].port.onmessage!(beats());
+      present('headset mic', 'headset');
+      await change();
+      expect(tracker.calibration).toBeUndefined();
+      expect(tracker.snapshot).toMatchObject({status: 'listening', bpm: 0});
+      const refused = expect(tracker.calibrate()).rejects.toMatchObject({name: 'AbortError'});
+      present('desk', 'speakers');
+      await change();
+      await refused;
+      tracker.stop();
+    });
+
+  it('restores a record once a device list that came too late names the devices', async () => {
+    const {Context, nodes, devices, track, stream} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'default'});
+    const storage = memory(), onCalibration = vi.fn();
+    const known = [{kind: 'audioinput', deviceId: 'desk'}, {kind: 'audiooutput', deviceId: 'speakers'}] as MediaDeviceInfo[];
+    devices.enumerateDevices.mockResolvedValue(known);
+    const open = async () => {
+      const context = new Context();
+      context.sinkId = '';
+      const tracker = createMicrophoneTempoTracker({
+        context: context as unknown as AudioContext, stream, persistCalibration: {storage}, onCalibration,
+      });
+      await tracker.start();
+      return tracker;
+    };
+    const first = await open(), pending = first.calibrate();
+    measured(nodes[0], .1);
+    await pending;
+    first.stop();
+    devices.enumerateDevices.mockResolvedValueOnce([]);
+    const second = await open();
+    expect(second.calibration).toBeUndefined();
+    devices.dispatchEvent(new Event('devicechange'));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(second.calibration?.roundTripSeconds).toBe(.1);
+    expect(onCalibration).toHaveBeenLastCalledWith(second.calibration, 'restored');
+    second.stop();
   });
 
   it('replaces the input atomically, rejects a failed switch and never stops borrowed tracks', async () => {
