@@ -337,7 +337,11 @@ is playing, and writes no transport itself. Step 3 adopts the candidate in the
 Session's scheduler at the Session's own position, which is not mapped through
 the edit, and has the member read again for its length. `play()` on the
 player still belongs to the Session. Without a member's requests the revision
-is adopted without a pause.
+is adopted without a pause. An Audio document follows the same rule: its engine
+lays the revision out where the Session stands, silent while it is prepared, and
+`<audio-player>` pauses the Session, its own or a shared one, as soon as a revision
+is requested or fails, or the document is disposed of. A Headless host does so
+itself at `documentstatechange`.
 
 The existing native single-ScorePlayer gains paused timeline adoption, preserving
 player, publisher, scheduler/clock reader, synth and graph identity. Scope preload

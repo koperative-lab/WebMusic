@@ -83,11 +83,13 @@ until the Session prepares or plays.
 
 **`registerAudioParticipant(session, player, {prepare, offsetSeconds?, positionScale?})`**
 returns the `SessionParticipantLease`. `player` is any `AudioParticipantPlayer`
-(`AudioPlayer` or `AudioClipPlayer`). Buffer and stretch playback use the
+(`AudioPlayer` or `AudioClipPlayer`). Buffer and stretch clips and
+[editor documents](/audio/headless/play/audio-player/#shared-session-scheduling) use the
 [shared scheduling anchor](/audio/headless/play/audio-clip-player/#shared-session-scheduling).
-Stretch playback requires a mapped rate of 0.25–4. The Session coordinates
-editor documents, media streams and borrowed queues through transport commands
-without asking them to activate, as under `<audio-player>`.
+Stretch playback requires a mapped rate of 0.25–4. The Session coordinates media
+streams and borrowed queues through transport commands without asking them to
+activate, as under `<audio-player>`. After an edit that changes a document's
+length, call `refresh()` on the lease.
 
 </details>
 

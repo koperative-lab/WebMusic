@@ -21,7 +21,7 @@ const LOOKAHEAD_SECONDS = 0.2;
 
 /** Declared engine guarantees, independent of UI or device output latency. */
 export interface PlaybackTimingCapabilities {
-  readonly engine: 'buffer' | 'media' | 'stretch' | 'external';
+  readonly engine: 'buffer' | 'media' | 'stretch' | 'sequence' | 'external';
   readonly sharedSessionClock: boolean;
   readonly futureStart: boolean;
   readonly nativeLoop: boolean;

@@ -210,6 +210,14 @@ available and retry is explicit. Superseded work cannot publish an applied
 revision or resume playback. Position maps compose from the last applied revision,
 including skipped commits and undo; later transport commands retain authority.
 
+Under a Session a document is a member like a clip: its engine lays the frames
+out on the Session's anchor, at its rate and in every pass of its loop, instead
+of being played, paused and sought by it. A transport of its own beside the
+Session's came late into each pass and never heard of a loop shorter than the
+document. The position and the loop are then the Session's, so neither is mapped
+through an edit, and the pause for a revision is a command to the Session
+([Editing](EDIT-COMPONENTS.md)).
+
 Audio source observation distinguishes an empty source, an AudioClip and a
 document sequence. Applying a new document revision notifies observers even when
 the transport object is unchanged. A sequence exposes no fabricated single clip:

@@ -64,7 +64,7 @@ nearest Session, through layout wrappers and mixer scopes, unless
 editor document registers its engine once as a participant on the
 `clip-seconds` axis. A borrowed `.player` joins the same way. Buffer and
 [stretch playback](/audio/headless/play/audio-clip-player/#shared-session-scheduling)
-report `shared-anchor` timing. Media playback and document sequences report
+and editor documents report `shared-anchor` timing. Media playback reports
 `media-follower`. A source-free outer player conducts its nested members. A player
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
@@ -273,8 +273,13 @@ attachment are errors: `.documentBinding.status` is `error` and
 status, and is removed when `.editor` is undefined. The host emits
 `webaudio:documentstatechange` for every binding change.
 
-Each edit pauses and applies a new revision without creating an AudioContext.
-Playback resumes only after an explicit play command. `.source` names the applied
+Each edit pauses the Session the document plays in, also one it shares, and
+applies a new revision without creating an AudioContext. The playhead stays
+where that Session stands, also when the edit has moved what was heard there.
+Playback resumes only after an explicit play command. A revision that cannot be
+applied, or an editor that is disposed of, pauses the Session too. A change that
+sounds the same, such as a marker, does not. `rate` and `loop` are those of the
+Session, as for a clip, and can change while it plays. `.source` names the applied
 sequence while `.documentBinding` distinguishes requested and applied revisions.
 The waveform uses that distinction to hide stale playback overlays. `engine`
 controls standalone clips; a document always uses bounded sequence playback.

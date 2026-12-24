@@ -21,9 +21,10 @@ export interface AudioParticipantOptions {
 /**
  * Register a Headless Audio engine with a Session on the `clip-seconds` axis —
  * the same axis `<audio-player>` uses, so Score and Audio mappings agree
- * (DEC-068). Buffer and stretch playback borrow the shared scheduling
- * anchor. The Session coordinates document sequences, media streams and
- * borrowed queues through transport commands without activation.
+ * (DEC-068). Buffer and stretch clips and editor documents borrow the shared
+ * scheduling anchor. The Session coordinates media streams and borrowed queues
+ * through transport commands without activation. After an edit that changes a
+ * document's length, call `refresh()` on the lease.
  */
 export function registerAudioParticipant(
   session: ModuleSession,

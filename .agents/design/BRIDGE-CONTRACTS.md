@@ -76,8 +76,8 @@ the only command authority: play, pause, stop, seek, rate and loop go to
 
 `registerAudioParticipant(session, player, options)` registers any Headless
 Audio engine on the `clip-seconds` axis, the same axis `<audio-player>` uses,
-so a Score mapping and an Audio mapping agree. Native buffer playback attaches
-to and activates the Session's shared scheduling anchor; a document sequence,
+so a Score mapping and an Audio mapping agree. Buffer and stretch clips and
+editor documents attach to and activate the Session's shared scheduling anchor;
 a media stream or a borrowed queue is commanded by the Session without
 activation. `prepare` loads and routes the player before the Session anchors a
 start.

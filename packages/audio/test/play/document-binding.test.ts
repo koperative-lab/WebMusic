@@ -300,7 +300,7 @@ describe('document playback application', () => {
     player.setDocumentSource(doc.source); await wait(player, doc.source); await player.play();
     expect(sources.length).toBeGreaterThan(0); doc.publish(audible(doc.content)); const pending = wait(player, doc.source);
     player.setDocumentSource(undefined); expect((await pending).status).toBe('superseded');
-    expect(player.source.kind).toBe('empty'); expect(sources[0].stop).toHaveBeenCalled(); expect(doc.listeners.size).toBe(0);
+    expect(player.source.kind).toBe('empty'); expect(sources[0].stop).toHaveBeenLastCalledWith(); expect(doc.listeners.size).toBe(0);
     expect(doc.assets.getStats().leases).toBe(1); expect(ctx.close).not.toHaveBeenCalled(); player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('rejects independent sources atomically and cancels a pending resume on edit', async () => {
@@ -361,15 +361,15 @@ describe('bounded sequence scheduling', () => {
     const ended = vi.fn(); player.on('end', ended); const started = sources.length;
     player.seek(player.duration);
     expect(player.playing).toBe(false); expect(player.seconds).toBe(1); expect(ended).toHaveBeenCalledOnce();
-    expect(sources).toHaveLength(started); expect(sources[0].stop).toHaveBeenCalled();
-    await player.play(); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0, 1]);
+    expect(sources).toHaveLength(started); expect(sources[0].stop).toHaveBeenLastCalledWith();
+    await player.play(); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0]); expect(sources.at(-1)!.stop).toHaveBeenCalledExactlyOnceWith(1);
     player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('starts an ended document over at 0 when a loop has been set since', async () => {
     const doc = document(); const {ctx, sources, advance} = context();
     const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
     engine.seek(1); engine.setLoop({start: 0.5, end: 1});
-    await engine.play(); expect(sources[0].starts[0]).toEqual([0, 0, 1]);
+    await engine.play(); expect(sources[0].starts[0]).toEqual([0, 0]); expect(sources[0].stop).toHaveBeenCalledExactlyOnceWith(1);
     // A pause inside the loop is not the end: it goes on there.
     advance(1.2); expect(engine.seconds).toBeCloseTo(0.7); engine.pause();
     const started = sources.length; await engine.play();
@@ -472,7 +472,7 @@ describe('bounded sequence scheduling', () => {
     await engine.play();
     sources.forEach((source, index) => {
       expect(source.starts[0][0]).toBeCloseTo(index * 0.01);
-      expect(source.starts[0][2]).toBe(0.01);
+      expect(source.stop).toHaveBeenCalledExactlyOnceWith(expect.closeTo((index + 1) * 0.01, 10));
     });
     advance(100.005); expect(engine.seconds).toBeCloseTo(0.005, 10);
     engine.pause(); engine.setLoop({start: 0.0201, end: 0.0304});
@@ -503,7 +503,7 @@ describe('bounded sequence scheduling', () => {
     const engine = new AudioSequenceEngine(() => ctx);
     engine.adopt(doc.content, doc.assets, 0, false); await engine.play(); fail = true;
     expect(() => engine.dispose()).toThrow('lease cleanup');
-    expect(sources[0].stop).toHaveBeenCalled(); expect(sources[0].disconnect).toHaveBeenCalled();
+    expect(sources[0].stop).toHaveBeenLastCalledWith(); expect(sources[0].disconnect).toHaveBeenCalled();
     for (const create of [ctx.createGain, ctx.createStereoPanner, ctx.createAnalyser]) {
       expect(vi.mocked(create).mock.results[0].value.disconnect).toHaveBeenCalled();
     }

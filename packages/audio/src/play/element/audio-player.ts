@@ -480,8 +480,10 @@ export class AudioPlayerElement extends WebMusicElement {
   private hasEditorSource(): boolean { return this.explicitEditor !== undefined; }
   private hasIndependentSource(): boolean {
     return this.hasAttribute('src') || this._clip !== undefined || Boolean(this._player && !this.ownsPlayer) ||
-      Boolean(this._player?.transport && !this._player.documentSource);
+      Boolean(this.borrowedGroup);
   }
+  /** A queue or mix the player borrows. A document plays through a transport too, but is a source like a clip. */
+  private get borrowedGroup(): AudioPlayerTransport | undefined { return this._player?.documentSource ? undefined : this._player?.transport; }
   private sourceConflict(): AudioDocumentApplicationError {
     return new AudioDocumentApplicationError('source-conflict', 'An editor cannot be combined with src, clip, player or transport');
   }
@@ -533,7 +535,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.documentFault = conflict || state === 'invalid' || state === 'ambiguous';
       if (error) {
         // A caller-owned player keeps its own source and playback state.
-        if (this.ownsPlayer) { this._player?.pause(); this._player?.setDocumentSource(undefined); }
+        if (this.ownsPlayer) this._player?.setDocumentSource(undefined);
         if (generation !== this.editorGeneration) return;
         this.setAttribute('data-editor-state', conflict ? 'source-conflict' : state);
         this.dispatch('documentstatechange', this.documentBinding);
@@ -745,7 +747,7 @@ export class AudioPlayerElement extends WebMusicElement {
     const session = this.moduleContext?.session;
     // An attached document's sequence engine is this player's own source, a
     // Session participant like a clip, not a borrowed group (MOD-14).
-    const transport = this._player?.documentSource ? undefined : this._player?.transport;
+    const transport = this.borrowedGroup;
     if (!session || (transport && !(transport.onTrackChange && this.inSession))) return false;
     // A nested player always commands the shared Session it borrows.
     return !this.ownedSession || this.inSession || this.aggregate;
@@ -1748,6 +1750,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.offFns.push(player.on('documentstatechange', (detail) => {
       if (this._player !== player) return;
       if (!this.documentError) this.setAttribute('data-editor-state', detail.status);
+      this.followDocument(detail);
       this.dispatch('documentstatechange', this.documentBinding); this.notifyUI();
       // Sequence preload needs applied content, so it waits for the attachment's first ready revision.
       if (this._player === player && detail.status === 'ready' && this.documentPreloadPending) { this.documentPreloadPending = false; this.applyPreload(); }
@@ -1825,6 +1828,18 @@ export class AudioPlayerElement extends WebMusicElement {
     this.paint();
   }
 
+  /**
+   * A revision pauses what plays it (DEC-053), and that is the Session the
+   * document is a member of (DEC-086). Its new length counts there from then on.
+   */
+  private followDocument({status, applied}: AudioDocumentPlaybackBinding): void {
+    const session = this.moduleContext?.session;
+    if (!session || !this.participant?.active) return;
+    if (status === 'ready') this.participant.refresh();
+    // Without an applied revision nothing fell silent: a first document, or another one, is still on its way.
+    else if (applied && !session.snapshot.paused) this.sessionCommand(session, (member) => member.pause());
+  }
+
   private releaseListeners(): void {
     for (const off of this.offFns) off();
     this.offFns = [];
@@ -1885,7 +1900,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** Rate and loop are Session state. A borrowed mix keeps its own of both, and a queue, whose entries are a pass each, its own loop. */
   private setsSession(name: string): boolean {
-    const transport = this._player?.transport;
+    const transport = this.borrowedGroup;
     return name === 'rate' ? !transport || !!transport.onTrackChange : name === 'loop' && !transport;
   }
 

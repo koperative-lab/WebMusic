@@ -387,7 +387,7 @@ The `schedulingMode` property identifies the active backend.
 | --- | --- |
 | `independent` | Ordinary player-owned transport. |
 | `session-native` | The stretch worklet schedules from absolute audio frames and folds loops in software; an offline module render waits until it has each command. Buffer sources start at the shared absolute origin and can loop natively when the mapped loop fits the clip. |
-| `session-lookahead` | The buffer engine uses bounded sources for negative mapped positions or loops extending outside the clip. A 25 ms worker-backed tick fills a 200 ms scheduling horizon. Already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. An offline module render has every pass scheduled before it starts. |
+| `session-lookahead` | The buffer engine uses bounded sources for negative mapped positions or loops extending outside the clip. A 25 ms worker-backed tick fills a 200 ms scheduling horizon. Already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. An offline module render has every pass scheduled before it starts. The [documents of `AudioPlayer`](/audio/headless/play/audio-player/#shared-session-scheduling) are always laid out this way. |
 | `approximate-media` | HTML media playback has no native future-start primitive or shared sample clock. Use the Session's legacy transport participant coordination; `attachScheduling` rejects this backend. |
 
 Seek, pause, rate and loop changes invalidate queued work before the Session
@@ -513,7 +513,7 @@ when admitting an output to a mixer or adding a side tap.
 | `dispose()` | void | Idempotent; invalidates pending work, stops timers, releases graph/listeners, and closes only its own context. Release failures may throw after cleanup attempts. |
 | `PlayerEngineKind` | type | `'auto'`, `'buffer'`, `'stretch'` or `'media'`. |
 | `PlaybackSchedulingMode` | type | `'independent'`, `'session-native'`, `'session-lookahead'` or `'approximate-media'`. Exported from `/play/headless` and `/play`. |
-| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch declares shared clock and future start, with `nativeLoop: false` for its software loops. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
+| `PlaybackTimingCapabilities` | type | Readonly `{engine: 'buffer' \| 'media' \| 'stretch' \| 'sequence' \| 'external', sharedSessionClock: boolean, futureStart: boolean, nativeLoop: boolean}`. Buffer declares all three guarantees. Stretch, and `sequence` for a document in `AudioPlayer`, declare shared clock and future start, with `nativeLoop: false` for their software loops. Media and undeclared external transports declare none. Native-loop capability does not imply every mapped loop fits the clip. |
 | `PlayerTimeUpdate` | type | Numeric seconds, duration and progress fields. |
 | `AudioClipPlayerEvents` | type | Payload map listed above. |
 | `PlayerLike` | type | Shared structural control contract; optional capabilities must be checked before use. |

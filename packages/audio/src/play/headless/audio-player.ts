@@ -187,7 +187,7 @@ export class AudioPlayer {
       },
     };
     this.documentAttachment = new AudioDocumentBinding({
-      pause: () => { this.sequenceEngine?.pause(); this.engine?.pause(); this.publishState(); },
+      pause: () => { this.sequenceEngine?.suspend(); this.engine?.pause(); this.publishState(); },
       transport: () => ({sampleRate: this.appliedDocument?.content.sampleRate ?? 1,
         seconds: this.seconds, loop: this.sequenceEngine?.loopOption ?? this.storedLoop}),
       adopt: (snapshot, seconds, loop) => {
@@ -318,7 +318,7 @@ export class AudioPlayer {
   }
   get volume(): number { return this.storedVolume; }
   get pan(): number { return this.storedPan; }
-  get rate(): number { return this.engine?.playbackRate ?? this.storedRate; }
+  get rate(): number { return (this.engine ?? this.sequenceEngine)?.playbackRate ?? this.storedRate; }
   get timingCapabilities(): PlaybackTimingCapabilities {
     if (this.borrowed) return this.borrowed.timingCapabilities ?? EXTERNAL_TIMING_CAPABILITIES;
     if (this.engine) return this.engine.timingCapabilities;
@@ -338,6 +338,10 @@ export class AudioPlayer {
     const generation = this.generation;
     const target = this.borrowed ?? this.ensureEngine();
     if (!target?.activateScheduling) throw new Error('The selected transport cannot activate shared Session scheduling.');
+    // A Session prepares its members before it starts: a revision on its way is waited for, one that failed refuses the start.
+    const {status, requested} = this.documentBinding;
+    if (status === 'preparing' && requested) await this.waitForDocumentRevision(requested);
+    this.documentAttachment.assertPlayable();
     await target.activateScheduling();
     if (this.disposed || generation !== this.generation) throw new Error('AudioPlayer activation was cancelled');
   }
@@ -577,6 +581,7 @@ export class AudioPlayer {
   stop(): void {
     if (this.disposed) return;
     const generation = this.generation;
+    this.sequenceEngine?.assertLocalAuthority();
     this.documentAttachment.recordPositionIntent(0, true);
     (this.borrowed ?? this.engine)?.stop();
     if (!this.disposed && generation === this.generation) this.publishState();
@@ -585,6 +590,7 @@ export class AudioPlayer {
     if (this.disposed) return;
     if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
     const generation = this.generation;
+    this.sequenceEngine?.assertLocalAuthority();
     this.documentAttachment.recordPositionIntent(seconds);
     (this.borrowed ?? this.ensureEngine())?.seek(seconds);
     if (!this.disposed && generation === this.generation) this.publishState();
