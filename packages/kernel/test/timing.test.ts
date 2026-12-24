@@ -98,6 +98,22 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
     expect(new InputClock(late, {now: () => 30000}).now()).toBeCloseTo(3.992, 6);
   });
 
+  it('takes what a context says is heard for the time it is asked, where it gives no page time with it', () => {
+    let stamp: {contextTime?: number; performanceTime?: number} = {contextTime: 9.94};
+    const context = {currentTime: 10, baseLatency: 0.01, outputLatency: 0.02, getOutputTimestamp: () => stamp};
+    const clock = new InputClock(context, {now: () => 30000});
+    for (const performanceTime of [undefined, 0, Number.NaN]) {
+      stamp = {contextTime: 9.94, ...(performanceTime === undefined ? {} : {performanceTime})};
+      expect(outputStampOf(context, () => 30000)).toEqual({contextTime: 9.94, performanceTime: 30000});
+      expect(clock.audioTimeOf(29990)).toBeCloseTo(9.93, 6);
+    }
+    // What was rendered last is still to be heard there too, and nothing at all is said by an empty stamp.
+    stamp = {contextTime: 9.999};
+    expect(clock.now()).toBeCloseTo(9.979, 6);
+    stamp = {};
+    expect(outputStampOf(context, () => 30000)).toBeUndefined();
+  });
+
   it('takes now for an event that another clock dated: a time to come, one longer ago than a page holds an event back, or none', () => {
     expect([29990, 30001, 21000].map(timeStamp => gestureTime({timeStamp}, 30000))).toEqual([29990, 30000, 21000]);
     expect([8.2e11, 15000, 0, Number.NaN, undefined].map(timeStamp => gestureTime({timeStamp}, 30000))).toEqual([30000, 30000, 30000, 30000, 30000]);

@@ -109,7 +109,12 @@ describe('live stretch timing', () => {
     expect(clock.audibleSeconds).toBeCloseTo(1.02);
     audible = 1.03;
     expect(clock.audibleSeconds).toBeCloseTo(6.01);
+    // The pause is heard when the output has come to it, and the position stands from there.
+    audio.currentTime = 1.07;
     audible = 1.04;
+    expect(clock.audibleSeconds).toBeCloseTo(6.02);
+    audio.currentTime = 1.2;
+    audible = 1.17;
     expect(clock.audibleSeconds).toBeCloseTo(6.02);
   });
 

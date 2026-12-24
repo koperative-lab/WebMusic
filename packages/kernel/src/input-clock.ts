@@ -48,7 +48,7 @@ export interface InputOffsetStore {
 }
 
 const performanceNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
-const seconds = (value: number | undefined): number => value !== undefined && Number.isFinite(value) && value > 0 ? value : 0;
+const positive = (value: number | undefined): number => value !== undefined && Number.isFinite(value) && value > 0 ? value : 0;
 
 /**
  * When a gesture was made, on the page's performance clock in milliseconds:
@@ -66,7 +66,7 @@ export function gestureTime(event: {readonly timeStamp?: number | undefined}, no
 export interface OutputStamp { readonly contextTime: number; readonly performanceTime: number }
 
 /** The delay a context reports between rendering a sound and its being heard, in seconds: `baseLatency` and `outputLatency`, each counted where the browser gives it. */
-export function reportedOutputDelay(context: InputClockContext): number { return seconds(context.baseLatency) + seconds(context.outputLatency); }
+export function reportedOutputDelay(context: InputClockContext): number { return positive(context.baseLatency) + positive(context.outputLatency); }
 
 /** For a context whose time stands still while the page works: the time read last and, in this stretch of two seconds and in the one before, the most it was ahead of the page's clock; in milliseconds. */
 const reached = new WeakMap<InputClockContext, {readonly time: number; readonly from: number; readonly ahead: number; readonly before: number}>();
@@ -94,20 +94,22 @@ function reachedAt(context: InputClockContext, now: number): number {
  * same in every browser. Chromium counts the device's output latency into its
  * pair; Firefox moves both times back by it and WebKit leaves it out, so there
  * the pair says that a sound is heard as it is rendered: the `outputLatency`
- * the context reports is counted in. Undefined where the context gives no
- * pair, as before its first output.
+ * the context reports is counted in. A context that gives the context time
+ * alone says what is heard as it is asked. Undefined where it gives none, as
+ * before its first output.
  */
 export function outputStampOf(context: InputClockContext, now: () => number = performanceNow): OutputStamp | undefined {
   let stamp: {contextTime?: number; performanceTime?: number} | undefined;
   try { stamp = typeof context.getOutputTimestamp === 'function' ? context.getOutputTimestamp() : undefined; } catch { return undefined; }
-  const contextTime = stamp?.contextTime, performanceTime = stamp?.performanceTime;
-  if (contextTime === undefined || performanceTime === undefined || !Number.isFinite(contextTime) || !Number.isFinite(performanceTime) || performanceTime <= 0) return undefined;
-  const output = seconds(context.outputLatency), behind = context.currentTime - contextTime, asked = now();
+  const contextTime = stamp?.contextTime, given = positive(stamp?.performanceTime);
+  // Before the first output both are 0.
+  if (contextTime === undefined || !Number.isFinite(contextTime) || contextTime <= 0 && !given) return undefined;
+  const output = positive(context.outputLatency), behind = context.currentTime - contextTime, asked = now(), performanceTime = given || asked;
   if (output > 0 && contextTime > 0) {
     // WebKit's pair is what was rendered last: the output is still to come.
     if (behind < output / 2) return {contextTime: contextTime - output, performanceTime};
     // Firefox's is what is heard as the last is rendered, with the time of asking moved back as far.
-    if (Math.abs(behind - output) < 1e-6 && Math.abs(asked - performanceTime - output * 1000) < 10) return {contextTime, performanceTime: reachedAt(context, asked)};
+    if (given && Math.abs(behind - output) < 1e-6 && Math.abs(asked - given - output * 1000) < 10) return {contextTime, performanceTime: reachedAt(context, asked)};
   }
   return {contextTime, performanceTime};
 }
