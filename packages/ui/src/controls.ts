@@ -1762,13 +1762,15 @@ export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: Docu
     const type = () => { typing = true; entered++; };
     area.addEventListener('compositionstart', type);
     area.addEventListener('input', type);
-    area.addEventListener('blur', () => {
-      if (!typing) return;
+    const leave = () => {
       typing = false;
       // An area ends its lines with \n, whatever ended them in the text it was given.
       if (area.value !== told.replace(/\r\n?/g, '\n')) tell(area.value);
       paint();
-    });
+    };
+    // A text typed back to what it was is left without a change, and an extension that writes one makes a change without leaving.
+    area.addEventListener('change', leave);
+    area.addEventListener('blur', leave);
     open.addEventListener('click', () => { file.value = ''; file.click(); });
     file.addEventListener('change', () => {
       const chosen = file.files?.[0];

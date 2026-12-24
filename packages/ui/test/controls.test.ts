@@ -1586,6 +1586,15 @@ describe('a document field (DEC-186)', () => {
     expect([area.value, told]).toEqual(['again', ['first and more']]);
   });
 
+  it('tells a text that an extension of the browser writes, which is a change and no leaving', () => {
+    const {state, told, area} = field('first');
+    area.value = 'corrected';
+    area.dispatchEvent(new Event('change'));
+    expect(told).toEqual(['corrected']);
+    state.set({text: 'from elsewhere'});
+    expect(area.value).toBe('from elsewhere');
+  });
+
   it('keeps the line ends of a text that was not changed', () => {
     const {told, area, type, leave} = field('a\r\nb');
     type('a\nb!');
