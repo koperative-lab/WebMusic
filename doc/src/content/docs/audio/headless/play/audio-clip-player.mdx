@@ -117,7 +117,8 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   led, and an attack passed in the meantime sounds once, a little late. Direct
   resampling catches up within about 0.2 s, which bends the pitch briefly. It
   fades over within 8 ms instead where that would bend the pitch by more than
-  half. The same holds for a speed or a loop that a Session sets.
+  half, or where a new loop leaves out what it plays. The same holds for a
+  speed or a loop that a Session sets.
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band

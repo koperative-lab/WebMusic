@@ -44,6 +44,17 @@ describe('stretched loops', () => {
     }
   });
 
+  // There the filter that reads between two frames must hear what came before the loop, and not its end.
+  it.each([
+    [1, true, sr], [1, true, 22050], [1, true, 44100], [.8, true, sr], [.5, false, sr], [1, false, 22050], [2, false, sr],
+  ])('are entered without a step by a sound from before them (%f×, pitch kept: %s, at %i Hz)', (rate, preservesPitch, outputRate) => {
+    for (let k = 0; k < 6; k++) {
+      const loop = {start: .3 + k * .00037, end: .5 + k * .00091}, setting = {rate, preservesPitch, position: .2, loop, outputRate};
+      const {output} = stretched([tone(330, 1)], sr, .15 / rate, setting), pitch = preservesPitch ? 1 : rate;
+      expect(largestStep(output[0], 24)).toBeLessThan(1.1 * pitch * slope(330) * sr / outputRate);
+    }
+  });
+
   // Such a loop is cut at the nearest frame, which moves the sound by half a frame at most.
   it.each([.5, .8, 1.25, 2])('go round without a click in direct resampling at %f× when they end between two frames', rate => {
     for (const cycles of [5, 12, 31]) for (const share of [-.475, -.25, .25, .425, .475]) {
@@ -125,6 +136,20 @@ describe('stretched loops', () => {
         frame += count;
         renderer.update(control = {...control, ...settings[k % settings.length], revision: k + 2, reset: false});
       }
+    }
+  });
+
+  // The sound comes from before the loop, which ends between two frames.
+  it('read nothing from outside in direct resampling once it has gone round', () => {
+    for (const offset of [0, 1500]) for (const share of [.2, .45]) for (const rate of [.25, .5, .8]) {
+      const first = strokes[2] + offset, last = first + 480, source = stretchSource(cut), renderer = new StretchRenderer(source, sr);
+      const anchor = {time: 0, position: (first - 240) / sr, rate, playing: true, loop: {start: first / sr, end: (last + share) / sr}};
+      renderer.update({anchor, preservesPitch: false, revision: 1, reset: true});
+      renderer.render([new Float32Array(480 / rate), new Float32Array(480 / rate)], 0);
+      seal(source, first, last);
+      const output = [new Float32Array(1200 / rate), new Float32Array(1200 / rate)];
+      renderer.render(output, 480 / rate);
+      expect(quiet(output), `${offset}, ${share} at ${rate}×`).toBe(true);
     }
   });
 

@@ -52,6 +52,12 @@ interface Voice {
   high: number;
 }
 
+/** A direct read, which follows the transport at its speed. */
+interface Direct extends Grain {
+  /** Source frames per output frame. */
+  step: number;
+}
+
 const grain = (at = 0): Grain => ({at, low: 0, high: 0, loop: -1});
 
 // The processor is a decoded source. All its reads can look ahead without
@@ -75,7 +81,7 @@ export class StretchRenderer {
   private readonly formants: FormantFilter;
   private readonly onset: Float32Array;
 
-  /** Source frames per output frame at the original pitch, now, and at the end of a glide. */
+  /** Source frames per output frame at the original pitch, and those of the grains now and at the end of a glide. */
   private readonly step: number;
   private increment: number;
   private targetStep: number;
@@ -107,9 +113,9 @@ export class StretchRenderer {
   private straight = false;
   /** Frames for which a former sound is still heard: the direct read in `former`, or the grains if that stands before 0. */
   private parting = 0;
-  private readonly former = grain(-1);
-  /** Where a direct read goes on, before 0 after the grains, and how far it still is from the transport. */
-  private readonly onward = grain(-1);
+  private readonly former: Direct = {...grain(-1), step: 0};
+  /** The direct read, before 0 if the grains came last, and how far it still is from the transport. */
+  private readonly onward: Direct = {...grain(-1), step: 0};
   private lag = 0;
   /** Whether the grains start where a direct read has got to. */
   private resumes = false;
@@ -200,7 +206,7 @@ export class StretchRenderer {
     this.pending = this.parked = undefined;
     this.changed = true;
     if (starts) {
-      this.pass = -1;
+      this.pass = this.onward.at = -1;
       this.parting = 0;
       this.resumes = false;
     } else if (kept !== preservesPitch) this.turn(preservesPitch);
@@ -250,11 +256,13 @@ export class StretchRenderer {
     }
   }
 
-  // The sound of a direct read goes on for a moment while another one begins.
+  // The sound of a direct read goes on for a moment while another one begins. It
+  // takes the place of a sound that is more than half gone. Return whether it does.
   private cross() {
-    if (this.parting) return;
-    this.parting = 2 * this.glide;
+    if (this.parting > this.glide) return false;
+    this.parting = 2 * this.glide - this.parting;
     Object.assign(this.former, this.onward);
+    return true;
   }
 
   // Session positions already map to source seconds.
@@ -523,6 +531,32 @@ export class StretchRenderer {
     Object.assign(this.outgoing, incoming);
   }
 
+  // Start the grains where a direct read has got to. If that is far from the
+  // transport, or if a new loop leaves it out, start on the transport instead
+  // and fade over from there.
+  private recover(wraps: boolean) {
+    const {onward, source: {sampleRate}} = this, at = fold(onward, onward.at), apart = Math.abs(at - this.position);
+    if (apart < 1e-3) return this.restart();
+    if (!wraps && apart < .05 * sampleRate && at >= this.lower && at < this.end) return this.restart(at);
+    this.cross();
+    // The transport can still be in a pass before the one that was heard.
+    if (this.position < this.lower - 1) this.skip(-Math.ceil((this.lower - 1 - this.position) / this.span));
+    this.restart();
+  }
+
+  // The length of the loop as the transport counts it.
+  private get span() {
+    const {start, end} = this.control!.anchor.loop!;
+    return (end - start) * this.source.sampleRate;
+  }
+
+  // Count the position from a later pass, or from an earlier one.
+  private skip(passes: number) {
+    const frames = passes * this.span;
+    this.pass += frames;
+    this.position -= frames;
+  }
+
   // The transport goes back to the start of the loop. The sound does not: the
   // grains cross the seam where they fit together.
   private wrap() {
@@ -538,9 +572,7 @@ export class StretchRenderer {
   // Begin the next pass with an attack that keeps its frame, although a slower
   // speed has put off the wrap.
   private enter() {
-    const {start, end} = this.control!.anchor.loop!, span = (end - start) * this.source.sampleRate;
-    this.pass += span;
-    this.position -= span;
+    this.skip(1);
     this.start = this.lower = this.loopStart;
     this.wrap();
   }
@@ -767,6 +799,17 @@ export class StretchRenderer {
     return Math.abs(value) < 1e-12 ? 0 : value;
   }
 
+  // Read at the read's own speed. What fades out meanwhile keeps that of its own.
+  private direct(c: number, {at, low, high, loop, step}: Direct, next: number) {
+    const {increment, filterMix} = this;
+    this.increment = step;
+    this.filterMix = Math.abs(step - 1) < 1e-6 ? 0 : 1;
+    const value = this.recorded(c, at, next, low, high, loop);
+    this.increment = increment;
+    this.filterMix = filterMix;
+    return value;
+  }
+
   private rise(phase: number) {
     const at = Math.max(0, Math.min(1, phase)) * this.hop, i = Math.floor(at);
     return this.window[i] + (at - i) * (this.window[i + 1] - this.window[i]);
@@ -776,11 +819,11 @@ export class StretchRenderer {
   // sound fades past it there, or only what the onset adds to a sound that
   // goes on. Return whether there is anything to restore behind the filter.
   private mix(output: Float32Array[], i: number) {
-    const {source: {samples, sampleRate, hits, width, quietFrames}, outgoing, incoming, position, advance, former} = this;
+    const {source: {samples, sampleRate, hits, width, quietFrames}, outgoing, incoming, position, advance, former, onward} = this;
     const {preservesPitch} = this.control!, channels = samples.length;
     const shaped = this.formants.active, plain = this.straight || !preservesPitch;
-    const parting = this.parting ? this.rise(this.parting / (2 * this.glide)) : 0, direct = former.at >= 0 ? parting : 0;
-    const share = preservesPitch ? 1 - direct : parting - direct, grains = !plain || share > 0 && !preservesPitch;
+    const parting = this.parting ? this.rise(this.parting / (2 * this.glide)) : 0, parted = former.at >= 0 ? parting : 0;
+    const share = preservesPitch ? 1 - parted : parting - parted, grains = !plain || share > 0 && !preservesPitch;
     const gain = this.rise(1 - this.left * this.pace);
     const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance);
     const near = this.due - this.now, coming = this.lead && near <= this.lead ? this.mask(this.hit) : 0;
@@ -816,10 +859,11 @@ export class StretchRenderer {
         value += lifts * (this.replaces ? before - value : before);
       }
       if (plain) {
-        const x = this.recorded(c, position, this.nextHit, this.lower, this.end, this.loopStart);
+        const x = preservesPitch ? this.recorded(c, position, this.nextHit, this.start, this.end, this.loopStart)
+          : this.direct(c, onward, this.nextHit);
         value = grains ? x + parting * (value - x) : x;
       }
-      if (direct) value += direct * (this.recorded(c, former.at, this.after(former.at), former.low, former.high, former.loop) - value);
+      if (parted) value += parted * (this.direct(c, former, this.after(former.at)) - value);
       let bare = bypass * (adds ? attack : value);
       if (shaped) bare += lifts * (this.replaces ? value - bare : before);
       if (share < 1) bare *= share;
@@ -834,10 +878,10 @@ export class StretchRenderer {
   private tick() {
     const {voices, former, onward, source: {hits, width}} = this;
     if (this.control!.preservesPitch) onward.at = -1;
-    else this.range(onward, this.position + this.increment, this.lower, this.end, this.loopStart);
+    else onward.at += onward.step;
     if (this.parting) {
       this.parting--;
-      if (former.at >= 0) former.at += this.travel(1);
+      if (former.at >= 0) former.at += former.step;
     }
     this.advance += this.increment;
     this.left--;
@@ -861,10 +905,8 @@ export class StretchRenderer {
   // Bring the grains and attacks up to the transport.
   private schedule(starts: boolean, wraps: boolean, changed: boolean, far: boolean) {
     if (starts || wraps && (this.loopStart < 0 || this.straight)) this.restart();
-    else if (this.resumes) {
-      if (far) this.cross();
-      this.restart(far || wraps || Math.abs(this.onward.at - this.position) < 1e-3 ? this.position : this.onward.at);
-    } else {
+    else if (this.resumes) this.recover(wraps);
+    else {
       if (wraps) this.wrap();
       if (changed) this.follow(far);
     }
@@ -885,24 +927,35 @@ export class StretchRenderer {
   // Direct reads follow the transport itself, including its local BeatGrid
   // slope. The pitch control is dormant here. A command arrives a little after
   // its time, so the read slides to where the new speed has led. Where that
-  // would bend the pitch by more than half, the sound crosses over instead.
-  private release(lag: number) {
-    const {end, loopStart, rate, start} = this, span = loopStart < 0 ? 0 : end - loopStart;
-    this.increment = this.travel(1);
-    this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
-    this.ramp = 0;
+  // would bend the pitch by more than half, or where a new loop leaves out the
+  // read, the sound crosses over instead.
+  private release(changed: boolean) {
+    const {onward, end, loopStart, rate} = this, {at, high, loop} = onward, span = loopStart < 0 ? 0 : end - loopStart;
+    const transport = this.position, step = this.travel(1);
+    let lag = at < 0 ? 0 : changed ? at - transport : this.lag;
+    // The read can be a little ahead of the transport or behind it, and then
+    // goes round the loop before it or after it.
     if (span) lag -= span * Math.round(lag / span);
+    let position = transport + lag, low = this.start;
+    if (span && position >= end) {
+      position -= span;
+      low = loopStart;
+    } else if (lag && position < loopStart && at - position > span / 2) position += span;
+    const jumps = changed && at >= 0 && (high !== end || loop !== loopStart) && Math.abs(position - at) > 1e-3;
     let slide = 20 * lag / rate;
-    if (Math.abs(slide) > this.increment / 2) {
-      if (!this.parting) lag = 0;
-      this.cross();
+    if (jumps || Math.abs(slide) > step / 2) {
+      if (this.cross() || jumps) {
+        position = transport;
+        lag = 0;
+        low = this.start = this.lower;
+      }
       slide = 0;
     }
-    this.position += lag;
-    if (span && this.position >= end) this.position -= span;
-    else if (span && this.position < start) this.position += span;
+    this.position = position;
     this.lag = Math.abs(lag) < 1e-4 ? 0 : lag - slide;
-    this.nextHit = this.after(this.position + this.tolerance(this.now, this.pass));
+    this.range(onward, position, low, end, loopStart);
+    onward.step = step;
+    this.nextHit = this.after(position + this.tolerance(this.now, this.pass));
     // The grains are still heard.
     if (this.parting && this.former.at < 0) return;
     this.straight = false;
@@ -951,21 +1004,22 @@ export class StretchRenderer {
       // A new loop counts its passes anew. A command arrives a little after its
       // time. Meanwhile the playhead may have gone round, or a slower speed may
       // lead back to before the seam. The sound stays in the pass it has begun.
-      const span = anchor.loop && !this.relooped ? (anchor.loop.end - anchor.loop.start) * sampleRate : Infinity;
+      const span = anchor.loop && !this.relooped ? this.span : Infinity;
       const turns = changed && !starts ? Math.round(moved / span) : 0, round = turns && turns * span;
       if (changed && !starts) this.pass = pass + Math.max(0, round);
       const wraps = !starts && (turns < 0 || pass > this.pass + tolerance), far = changed && Math.abs(moved - round) > .05 * sampleRate;
       this.changed = false;
       this.pass = Math.max(0, this.pass, pass);
-      this.position = this.pass > pass + tolerance ? p + pass - this.pass : p;
-      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - tolerance;
+      this.position = preservesPitch && this.pass > pass + tolerance ? p + pass - this.pass : p;
+      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - tolerance, first = inLoop ? Math.max(0, this.loopStart) : 0;
       // A seek may land partway into an attack. Do not borrow samples
       // before it for the first pass. Subsequent passes use the whole loop.
-      if (starts) this.start = Math.min(this.end - 1, Math.floor(p + tolerance));
-      else if (wraps || changed && p < this.start) this.start = inLoop ? Math.max(0, this.loopStart) : Math.floor(p);
-      this.lower = inLoop ? Math.max(this.start, this.loopStart) : this.start;
+      if (starts || wraps || changed && p < this.start) {
+        this.start = inLoop && !starts ? first : Math.max(first, Math.min(this.end - 1, Math.floor(p + tolerance)));
+      }
+      this.lower = Math.max(this.start, first);
       if (preservesPitch) this.schedule(starts, wraps, changed, far);
-      else this.release(starts || this.onward.at < 0 ? 0 : changed ? this.onward.at - this.position : this.lag);
+      else this.release(changed);
 
       const dry = this.mix(output, i), ahead = this.formants.lookaheadFrames;
       let centre = p;

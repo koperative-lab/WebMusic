@@ -91,18 +91,22 @@ describe('controls during stretched playback', () => {
     ['speed and pitch fall together', {rate: 1.25, follows: true}, {rate: .8, follows: true}],
     ['speed and pitch rise far', {rate: 1, follows: true}, {rate: 3.5, follows: true}],
     ['speed and pitch fall far', {rate: 4, follows: true}, {rate: .25, follows: true}],
+    ['the pitch follows the speed and the end of a loop is put 5 ms ahead', {rate: .8, ahead: 1, follows: true}, {rate: .8, ahead: .005, follows: true}],
+    ['the pitch follows the speed again and the end of a loop is put 5 ms ahead', {rate: .8, ahead: 1}, {rate: .8, ahead: .005, follows: true}],
+    ['the pitch is kept again and the speed rises to 4×', {rate: .5, follows: true}, {rate: 4}],
+    ['the pitch is kept again, the speed falls and the end of a loop is put 5 ms ahead', {rate: 2, ahead: 1, follows: true}, {rate: .25, ahead: .005}],
   ])('goes on when %s and the message takes 16 ms', async (_name, before, after) => {
     const turn = 1.5 * sr, wave = (frame: number) => amplitude * Math.sin(2 * Math.PI * hz / sr * (frame < turn ? frame : 2 * frame - turn));
     const data = Float32Array.from({length: 5 * sr}, (_, i) => wave(i));
     for (let k = 0; k < 3; k++) {
       const {context, nodes} = stretchContext(sr), at = 1.2 + k * .0007;
       const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch'});
-      const set = ({rate, ahead}: Setting) => {
+      const set = ({rate, ahead, follows}: Setting) => {
+        player.setPreservesPitch(!follows);
         player.setRate(rate);
         player.setLoop(ahead ? {start: .2, end: at + ahead} : false);
       };
       try {
-        player.setPreservesPitch(!after.follows);
         set(before);
         player.seek(at - .1);
         await player.play();
@@ -119,6 +123,36 @@ describe('controls during stretched playback', () => {
         let cycles = 0;
         for (let i = last - .1 * sr; i < last; i++) if (next[i] < 0 && next[i + 1] >= 0) cycles++;
         expect(cycles / .1 / hz).toBeCloseTo(position < turn ? 1 : 2, 0);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Direct sound has begun the next pass already when it hears that the
+  // transport is still in the one before, far from there.
+  it.each([
+    [1, .35, true], [.25, .35, true], [1, .3507, true], [.25, .3507, true], [1, .35, false], [.25, .3507, false],
+  ])('goes on round a loop when the speed falls from 4× to %f× and the message takes 21 ms (loop end %f s, pitch kept again: %s)', async (rate, end, keeps) => {
+    for (const left of [.03, .045, .06, .075]) {
+      const {context, nodes} = stretchContext(sr);
+      const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: 4});
+      try {
+        player.setLoop({start: .1, end});
+        player.seek(.2);
+        await player.play();
+        nodes[0].render(256);
+        player.setPreservesPitch(false);
+        nodes[0].render(Math.round((end - left - player.seconds) / 4 * sr));
+        nodes[0].delay = 4;
+        player.setRate(rate);
+        player.setPreservesPitch(keeps);
+        const all = nodes[0].render(.4 * sr), period = Math.ceil(sr / hz / (keeps ? 1 : rate));
+        // The other loop has a seam of its own, which direct sound keeps.
+        if (end === .35) expect(largestStep(all)).toBeLessThan(4.2 * own);
+        // The two sounds change over in the first 8 ms after the message.
+        for (let i = 512 + .008 * sr; i + period < all.length; i += period) {
+          expect(Math.max(...all.subarray(i, i + period)), `${left} s before the end, at ${i}`).toBeGreaterThan(.4);
+        }
       } finally { player.dispose(); }
       vi.unstubAllGlobals();
     }

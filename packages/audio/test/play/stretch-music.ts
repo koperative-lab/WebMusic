@@ -56,18 +56,19 @@ interface Setting {
   formantSemitones?: number;
   position?: number;
   loop?: {start: number; end: number};
+  outputRate?: number;
 }
 
-/** The live stretch of some channels, in blocks of 128 frames at their own sample rate. */
+/** The live stretch of some channels, in blocks of 128 frames, at their own sample rate or another one. */
 export function stretched(channels: Float32Array[], sampleRate: number, seconds: number, setting: Setting) {
-  const {rate = 1, preservesPitch = true, pitchSemitones = 0, formantSemitones = 0, position = 0, loop = null} = setting;
+  const {rate = 1, preservesPitch = true, pitchSemitones = 0, formantSemitones = 0, position = 0, loop = null, outputRate = sampleRate} = setting;
   const source = stretchSource(createAudioClip({sampleRate, channelData: channels.map(data => data.slice())}));
-  const renderer = new StretchRenderer(source, sampleRate);
+  const renderer = new StretchRenderer(source, outputRate);
   renderer.update({
     anchor: {time: 0, position, rate, playing: true, loop},
     preservesPitch, pitchSemitones, formantSemitones, revision: 1, reset: true,
   });
-  const output = channels.map(() => new Float32Array(Math.round(seconds * sampleRate)));
+  const output = channels.map(() => new Float32Array(Math.round(seconds * outputRate)));
   for (let i = 0; i < output[0].length; i += 128) renderer.render(output.map(data => data.subarray(i, i + 128)), i);
   return {output, hits: [...source.hits]};
 }
