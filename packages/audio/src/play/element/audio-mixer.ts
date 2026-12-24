@@ -28,6 +28,7 @@ import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {FailureLog} from './internal/failure-log';
 import {SessionWatch} from './internal/session-watch';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, createConnectionLease, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {mixerSoloAttr, provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease} from '@webmusic/kernel/session';
@@ -606,7 +607,7 @@ export class AudioMixerElement extends WebMusicElement {
     const settling = this.mixSettling?.mixer === mixer ? this.mixSettling.lease : undefined;
     if (settling && settling.cancellationError === undefined) {
       // The Session refuses a mixer that it still settles, and waits for it meanwhile.
-      const hold = session.holdPendingSource();
+      const hold = session.holdPendingSource({unlock: () => mixer.unlock()});
       void settling.settled.then(() => {
         if (this._mixer === mixer) this.registerMixParticipant();
         hold.release();
@@ -616,10 +617,12 @@ export class AudioMixerElement extends WebMusicElement {
     this.mixJoined = {mixer, session};
     try {
       this.mixParticipant = session.register({
-        play: () => this.playMix(mixer), pause: () => mixer.pause(), stop: () => mixer.stop(),
+        play: (when) => this.playMix(mixer, when), pause: () => mixer.pause(), stop: () => mixer.stop(),
         seek: (seconds) => mixer.seek(seconds),
-        get position() { return mixer.seconds; }, get running() { return mixer.playing; },
-      }, {axis: 'mix-seconds', identity: mixer, durationSeconds: () => mixer.duration, endPolicy: 'position', timing: 'media-follower'});
+        get position() { return mixer.seconds; }, get running() { return mixer.playing || mixer.waiting === true; },
+        get clock() { return mixer.clock; }, get waiting() { return mixer.waiting; }, get latency() { return mixer.startLatencySeconds; },
+      }, {axis: 'mix-seconds', identity: mixer, durationSeconds: () => mixer.durationSeconds, endPolicy: 'position', timing: 'media-follower',
+        prepare: () => mixer.preload(), unlock: () => mixer.unlock(), activate: () => resumeAudioContext(mixer.audioContext)});
     } catch (error) { this.onMixerError(error); }
   }
 
@@ -634,9 +637,9 @@ export class AudioMixerElement extends WebMusicElement {
 
   // A desk with declared members may have no child module or tap to
   // prepare its master. Admit the bus before starting any member.
-  private async playMix(mixer: AudioMixer): Promise<void> {
+  private async playMix(mixer: AudioMixer, when?: number): Promise<void> {
     if (this.modular && this.ownsMixer && this._mixer === mixer) this.prepareModuleMixer();
-    if (this._mixer === mixer) await mixer.play();
+    if (this._mixer === mixer) await mixer.play(when);
   }
 
   private attachPlayer(player: AudioPlayer | undefined): void {
@@ -733,7 +736,7 @@ export class AudioMixerElement extends WebMusicElement {
 
   /** Build the mix anew, after a `change` of what it is made of. It goes on as the last one did. */
   private replaceMixer(change?: () => void): void {
-    const sounded = this.ownsMixer && this._mixer!.playing || this.sessionWatch?.starting;
+    const last = this.ownsMixer ? this._mixer : undefined, sounded = last?.playing || last?.waiting || this.sessionWatch?.starting;
     if (!this.modular) this.keepPlace();
     this.detach();
     change?.();

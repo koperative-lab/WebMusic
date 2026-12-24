@@ -1,8 +1,479 @@
 // @vitest-environment jsdom
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {browserMediaAdapterFactory} from '../../src/play/element/internal/browser-media-adapter';
 
-afterEach(() => vi.restoreAllMocks());
+/** What the browser allows at the moment: sound at all, as inside a press. */
+let pressed = false;
+const elements: Media[] = [];
+
+/** An `<audio>` that loads and plays only what a test says. */
+class Media extends EventTarget {
+  crossOrigin = ''; preload = ''; loop = false; playbackRate = 1; preservesPitch = true;
+  duration = NaN; readyState = 0; networkState = 2; paused = true; ended = false; seeking = false;
+  error: {code: number; message: string} | null = null;
+  onended: (() => void) | null = null;
+  src = '';
+  plays = 0;
+  private granted = false;
+  private place = 0;
+  /** A place asked for before anything is known: the element begins there, also with the next file it is given. */
+  private begins = 0;
+  readonly moves: number[] = [];
+  get currentTime() { return this.begins || this.place; }
+  set currentTime(value: number) { if (this.readyState === 0) this.begins = value; else this.place = value; this.moves.push(value); }
+  /** The clock goes on by itself. */
+  run(to: number) { this.begins = 0; this.place = to; }
+  removeAttribute(name: string) { if (name === 'src') this.src = ''; }
+  load() { Object.assign(this, {readyState: 0, error: null}); this.place = 0; }
+  play(): Promise<void> {
+    this.granted ||= pressed;
+    if (!this.granted) return Promise.reject(Object.assign(new Error('not allowed'), {name: 'NotAllowedError'}));
+    this.paused = false;
+    return Promise.resolve().then(() => { if (this.paused) throw Object.assign(new Error('interrupted'), {name: 'AbortError'}); this.plays++; });
+  }
+  pause() { this.paused = true; }
+  say(type: string, state: Partial<Media> = {}) {
+    Object.assign(this, state);
+    if (this.begins && this.readyState > 0) { this.place = this.begins; this.begins = 0; }
+    this.dispatchEvent(new Event(type));
+  }
+}
+
+const context = () => {
+  const node = {connect: vi.fn(), disconnect: vi.fn()};
+  return Object.assign(new EventTarget(), {currentTime: 5, state: 'running', node, createMediaElementSource: vi.fn(() => node)}) as unknown as BaseAudioContext & {
+    currentTime: number; state: string; node: typeof node; createMediaElementSource: ReturnType<typeof vi.fn>};
+};
+const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+beforeEach(() => {
+  pressed = false;
+  elements.length = 0;
+  const create = document.createElement.bind(document);
+  vi.spyOn(document, 'createElement').mockImplementation(((name: string) => {
+    if (name !== 'audio') return create(name);
+    const media = new Media();
+    elements.push(media);
+    return media;
+  }) as typeof document.createElement);
+});
+/** What tells one browser from the others. */
+const browser = (mark: 'webkitShowPlaybackTargetPicker' | 'webkitAudioDecodedByteCount') => { Object.defineProperty(HTMLMediaElement.prototype, mark, {configurable: true, value: 0}); };
+afterEach(() => {
+  vi.restoreAllMocks();
+  for (const mark of ['webkitShowPlaybackTargetPicker', 'webkitAudioDecodedByteCount']) Reflect.deleteProperty(HTMLMediaElement.prototype, mark);
+});
+
+describe('the browser adapter of a streamed clip', () => {
+  it('is prepared once it can play, at once when it can already, and not after a browser stopped loading', async () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+    let prepared = 0;
+    const prepare = () => void adapter.prepare!().then(() => { prepared++; });
+    prepare();
+    media.say('loadedmetadata', {readyState: 1, duration: 40});
+    media.say('stalled');
+    await settle();
+    expect(prepared).toBe(0);
+    media.say('canplay', {readyState: 3});
+    await settle();
+    expect(prepared).toBe(1);
+    prepare();
+    await settle();
+    expect(prepared).toBe(2);
+    adapter.dispose!();
+  });
+
+  it('is prepared where the browser loads nothing before the start, not where it has only finished loading', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+      let prepared = 0;
+      const prepare = () => void adapter.prepare!().then(() => { prepared++; });
+      prepare();
+      media.say('suspend', {networkState: 1});
+      await vi.advanceTimersByTimeAsync(900);
+      expect(prepared).toBe(0);
+      media.say('canplay', {readyState: 3});
+      await settle();
+      expect(prepared).toBe(1);
+      // Idle, and silent about what it can play.
+      media.readyState = 0;
+      prepare();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(prepared).toBe(2);
+      // It loads again: that is worth waiting for.
+      prepare();
+      media.networkState = 2;
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(prepared).toBe(2);
+      adapter.dispose!();
+      await settle();
+      expect([prepared, vi.getTimerCount()]).toEqual([3, 0]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says why a stream cannot be played, before and while it plays', async () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, onerror = vi.fn();
+    adapter.onerror = onerror;
+    const refused = expect(adapter.prepare!()).rejects.toThrow('The audio stream cannot be played.');
+    media.say('error', {error: {code: 4, message: ''}});
+    await refused;
+    await expect(adapter.prepare!()).rejects.toThrow('cannot be played');
+    expect(onerror).toHaveBeenCalledOnce();
+    media.say('error', {error: {code: 3, message: 'broken data'}});
+    expect(onerror).toHaveBeenLastCalledWith(new Error('broken data'));
+    // Nothing is said, and nothing waited for, once it is let go.
+    media.error = null;
+    const waiting = adapter.prepare!();
+    adapter.dispose!();
+    await waiting;
+    media.say('error', {error: {code: 3, message: ''}});
+    expect(onerror).toHaveBeenCalledTimes(2);
+  });
+
+  it('plays what has come of a stream whose connection breaks off, and says so where that ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const at = context(), adapter = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!, onerror = vi.fn();
+      const go = async (seconds: number, moves = true) => {
+        for (let ticks = Math.round(seconds * 40); ticks > 0; ticks--) {
+          at.currentTime += 0.025;
+          if (moves && !media.paused) media.run(media.currentTime + 0.025);
+          await vi.advanceTimersByTimeAsync(25);
+        }
+      };
+      adapter.onerror = onerror;
+      pressed = true;
+      // It can play what it has, which one browser says only behind the error.
+      const prepared = adapter.prepare!();
+      media.say('error', {readyState: 1, duration: 40, error: {code: 2, message: ''}});
+      await go(0.2);
+      media.say('canplay', {readyState: 3});
+      await prepared;
+      await adapter.play();
+      await go(4);
+      expect(onerror).not.toHaveBeenCalled();
+      // A pause is no end, however long.
+      adapter.pause();
+      await go(5);
+      expect([onerror.mock.calls.length, vi.getTimerCount()]).toEqual([0, 0]);
+      await adapter.play();
+      await go(1);
+      expect([onerror.mock.calls.length, media.currentTime]).toEqual([0, expect.closeTo(5, 1)]);
+      await go(0.6, false);
+      expect(onerror.mock.calls).toEqual([[new Error('The audio stream broke off.')]]);
+      expect(vi.getTimerCount()).toBe(0);
+      // Nothing has come that it could play.
+      const next = browserMediaAdapterFactory(at, '/b.mp3');
+      const refused = expect(next.prepare!()).rejects.toThrow('The audio stream broke off.');
+      elements.at(-1)!.say('error', {readyState: 1, error: {code: 2, message: ''}});
+      await vi.advanceTimersByTimeAsync(1500);
+      await refused;
+      adapter.dispose!();
+      next.dispose!();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([
+    {told: 40, heard: 4.9, ends: false}, {told: Infinity, heard: 4.9, ends: false}, {told: 40, heard: 39.8, ends: true},
+  ])('takes no end for one that a browser tells of a stream that broke off ($heard of $told s heard)', async ({told, heard, ends}) => {
+    vi.useFakeTimers();
+    try {
+      const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, onended = vi.fn(), onerror = vi.fn();
+      Object.assign(adapter, {onended, onerror});
+      pressed = true;
+      media.say('canplay', {readyState: 4, duration: told});
+      await adapter.play();
+      media.say('error', {error: {code: 2, message: ''}});
+      media.run(heard);
+      expect(adapter.position).toBe(heard);
+      // It puts its clock at the length that it was told, or makes one up.
+      const length = Number.isFinite(told) ? told : heard;
+      media.run(length);
+      Object.assign(media, {ended: true, paused: true, duration: length});
+      media.onended!();
+      expect([onended.mock.calls.length, onerror.mock.calls, adapter.ended, adapter.position])
+        .toEqual(ends ? [1, [], true, length] : [0, [[new Error('The audio stream broke off.')]], false, heard]);
+      adapter.dispose!();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('waits only without data, and not in the moment a start takes', async () => {
+    const at = context(), adapter = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!;
+    pressed = true;
+    expect(adapter.waiting).toBe(false);
+    void adapter.play();
+    media.readyState = 1;
+    at.currentTime = 5.2;
+    expect(adapter.waiting).toBe(false);
+    at.currentTime = 5.3;
+    expect(adapter.waiting).toBe(true);
+    // Its data came: the clock goes.
+    media.readyState = 4;
+    media.run(0.1);
+    expect(adapter.waiting).toBe(false);
+    // The element does not say that it has run dry, but its clock stands.
+    at.currentTime = 5.6;
+    expect(adapter.waiting).toBe(false);
+    at.currentTime = 5.7;
+    expect(adapter.waiting).toBe(true);
+    // A context that stands still stops the clock as well, and nothing is waited for.
+    media.run(0.2);
+    expect(adapter.waiting).toBe(false);
+    adapter.pause();
+    at.currentTime = 9;
+    expect(adapter.waiting).toBe(false);
+    adapter.dispose!();
+  });
+
+  it('stands where its context stops, unheard, and goes on from there with it', async () => {
+    const at = context(), adapter = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!;
+    const becomes = async (state: string) => { Object.assign(at, {state}); at.dispatchEvent(new Event('statechange')); await settle(); };
+    const told = () => [adapter.paused, adapter.waiting, adapter.position, media.paused, media.plays];
+    pressed = true;
+    media.say('canplay', {readyState: 4, duration: 40});
+    await adapter.play();
+    media.run(2);
+    await becomes('interrupted');
+    expect(told()).toEqual([false, true, 2, true, 1]);
+    // It sounds without another press.
+    pressed = false;
+    await becomes('running');
+    expect(told()).toEqual([false, false, 2, false, 2]);
+    // Moved meanwhile it goes on from the new place, and paused meanwhile it stays silent.
+    await becomes('suspended');
+    adapter.currentTime = 10;
+    expect(told()).toEqual([false, true, 10, true, 2]);
+    await becomes('running');
+    expect(told()).toEqual([false, false, 10, false, 3]);
+    await becomes('suspended');
+    adapter.pause();
+    await becomes('running');
+    expect(told()).toEqual([true, false, 10, true, 3]);
+    // Told to play while its context stands it begins with it.
+    await becomes('suspended');
+    void adapter.play();
+    expect(told()).toEqual([false, true, 10, true, 3]);
+    await becomes('running');
+    expect(told()).toEqual([false, false, 10, false, 4]);
+    // A closed one never goes on.
+    await becomes('suspended');
+    await becomes('closed');
+    expect(told()).toEqual([true, false, 10, true, 4]);
+    await becomes('running');
+    await adapter.play();
+    await becomes('suspended');
+    adapter.dispose!();
+    await becomes('running');
+    expect([media.paused, media.plays]).toEqual([true, 5]);
+  });
+
+  it('is granted its sound in the press also where its context does not run yet', async () => {
+    const at = context(), adapter = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!;
+    media.say('canplay', {readyState: 4, duration: 40});
+    Object.assign(at, {state: 'suspended'});
+    pressed = true;
+    void adapter.play();
+    pressed = false;
+    await settle();
+    expect([media.paused, media.plays, adapter.waiting]).toEqual([true, 0, true]);
+    Object.assign(at, {state: 'running'});
+    at.dispatchEvent(new Event('statechange'));
+    await settle();
+    expect([media.paused, media.plays, adapter.waiting]).toEqual([false, 1, false]);
+    adapter.dispose!();
+  });
+
+  it('tells the place that is heard where the clock of the element is ahead of it', () => {
+    browser('webkitAudioDecodedByteCount');
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+    pressed = true;
+    media.say('canplay', {readyState: 4, duration: 40});
+    adapter.currentTime = 20;
+    void adapter.play();
+    media.run(20.01);
+    expect(adapter.position).toBe(20);
+    media.run(23);
+    expect(adapter.position).toBeCloseTo(22.978, 6);
+    adapter.playbackRate = 2;
+    expect(adapter.position).toBeCloseTo(22.956, 6);
+    adapter.playbackRate = 1;
+    // It stands where it was heard last and goes on from there: the element is not moved for it.
+    adapter.pause();
+    expect(adapter.position).toBeCloseTo(22.978, 6);
+    void adapter.play();
+    expect(adapter.position).toBeCloseTo(22.978, 6);
+    media.run(23.5);
+    expect([adapter.position, media.moves]).toEqual([expect.closeTo(23.478, 6), [20]]);
+    // Its own loop brings it before the place it was started at.
+    media.run(0.01);
+    expect(adapter.position).toBe(0);
+    media.run(3);
+    expect(adapter.position).toBeCloseTo(2.978, 6);
+    // Its end is its end.
+    media.run(40);
+    media.pause();
+    expect(adapter.position).toBe(40);
+    adapter.dispose!();
+  });
+
+  it.each([['Chromium', 'webkitAudioDecodedByteCount', [0.05, 0.05, 0, 0.05, 0.05]], ['Firefox', undefined, [0.05, 0.05, 0, 0.05, 0.05]],
+    ['WebKit', 'webkitShowPlaybackTargetPicker', [0.25, 0.25, 0.25, 0.25, 0.25]]] as const)('is late in %s after a start and a move, and after a pause only where its data are thrown away', (_, mark, late) => {
+    if (mark) browser(mark);
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, told = [adapter.latency];
+    pressed = true;
+    media.say('canplay', {readyState: 4, duration: 40});
+    void adapter.play();
+    media.run(3);
+    told.push(adapter.latency);
+    adapter.pause();
+    told.push(adapter.latency);
+    adapter.currentTime = 20;
+    told.push(adapter.latency);
+    // Taken back before anything was heard from there, it has nothing at hand either.
+    void adapter.play();
+    adapter.pause();
+    told.push(adapter.latency);
+    expect(told).toEqual(late);
+    adapter.dispose!();
+  });
+
+  it('tells the place that is heard where the clock of the element jumps and falls behind', () => {
+    browser('webkitShowPlaybackTargetPicker');
+    const at = context(), adapter = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!;
+    pressed = true;
+    adapter.currentTime = 20;
+    void adapter.play();
+    media.readyState = 4;
+    expect([adapter.position, adapter.latency]).toEqual([20, 0.25]);
+    // The clock begins to move before anything is heard, stops while the sound catches up, and is behind it from then on.
+    at.currentTime = 5.1;
+    media.run(20.01);
+    expect(adapter.position).toBe(20);
+    at.currentTime = 5.4;
+    media.run(20.37);
+    expect(adapter.position).toBeCloseTo(20.12);
+    at.currentTime = 5.7;
+    expect([adapter.waiting, adapter.position]).toEqual([false, expect.closeTo(20.42, 5)]);
+    at.currentTime = 7;
+    media.run(21.625);
+    expect(adapter.position).toBeCloseTo(21.72);
+    // A pause keeps what was heard, and the next start begins there.
+    adapter.pause();
+    at.currentTime = 9;
+    expect(adapter.position).toBeCloseTo(21.72);
+    void adapter.play();
+    expect(media.currentTime).toBeCloseTo(21.72);
+    adapter.dispose!();
+  });
+
+  it('lets a stream sound that was not known in the press, and the ones after it', async () => {
+    const at = context();
+    pressed = true;
+    browserMediaAdapterFactory.unlock!(at);
+    browserMediaAdapterFactory.unlock!(at);
+    pressed = false;
+    await settle();
+    // Taken back at once it was not heard.
+    expect(elements.map(({paused, plays}) => ({paused, plays}))).toEqual([{paused: true, plays: 0}]);
+    const first = browserMediaAdapterFactory(at, '/a.mp3'), second = browserMediaAdapterFactory(at, '/b.mp3');
+    await first.play();
+    await expect(second.play()).rejects.toThrow('not allowed');
+    first.connect({} as AudioNode);
+    first.dispose!();
+    second.dispose!();
+    const third = browserMediaAdapterFactory(at, '/c.mp3');
+    third.connect({} as AudioNode);
+    await third.play();
+    expect(elements.map(({src, plays}) => ({src, plays}))).toEqual([{src: '/c.mp3', plays: 2}, {src: '', plays: 0}]);
+    // An element is connected to a graph once in its life.
+    expect(at.createMediaElementSource).toHaveBeenCalledOnce();
+    // What still comes for the stream before leaves this one alone.
+    first.pause();
+    void first.play();
+    expect(elements[0]!.paused).toBe(false);
+    third.dispose!();
+    // Another context has its own.
+    browserMediaAdapterFactory(context(), '/d.mp3').dispose!();
+    expect(elements).toHaveLength(3);
+  });
+
+  it('tells WebKit again to play where its clock stands, which loses a start right behind a pause', async () => {
+    vi.useFakeTimers();
+    try {
+      browser('webkitShowPlaybackTargetPicker');
+      const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, told = vi.spyOn(media, 'play');
+      pressed = true;
+      media.say('canplay', {readyState: 4, duration: 40});
+      adapter.unlock!();
+      await adapter.play();
+      expect(told).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(100);
+      expect([told.mock.calls.length, media.paused]).toEqual([4, false]);
+      media.run(0.02);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect([told.mock.calls.length, vi.getTimerCount()]).toEqual([4, 0]);
+      // Without data it goes on by itself when some comes, and a pause is a pause.
+      adapter.pause();
+      media.readyState = 2;
+      await adapter.play();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(told).toHaveBeenCalledTimes(5);
+      media.readyState = 4;
+      adapter.pause();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect([told.mock.calls.length, media.paused, vi.getTimerCount()]).toEqual([5, true, 0]);
+      // It is not told for ever, and not once it is let go.
+      await adapter.play();
+      await vi.advanceTimersByTimeAsync(9000);
+      const tries = told.mock.calls.length;
+      expect(tries).toBeLessThan(30);
+      expect(vi.getTimerCount()).toBe(0);
+      await adapter.play();
+      adapter.dispose!();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('begins at its start in an element that another stream was to begin elsewhere in', async () => {
+    const at = context();
+    pressed = true;
+    browserMediaAdapterFactory.unlock!(at);
+    await settle();
+    const first = browserMediaAdapterFactory(at, '/a.mp3'), media = elements[0]!;
+    first.currentTime = 12;
+    expect(first.currentTime).toBe(12);
+    first.dispose!();
+    const second = browserMediaAdapterFactory(at, '/b.mp3');
+    media.say('loadedmetadata', {readyState: 1, duration: 40});
+    expect([elements.length, second.currentTime, second.position]).toEqual([1, 0, 0]);
+    // A place of its own is kept.
+    second.dispose!();
+    const third = browserMediaAdapterFactory(at, '/c.mp3');
+    third.currentTime = 7;
+    media.say('loadedmetadata', {readyState: 1, duration: 40});
+    expect(third.currentTime).toBe(7);
+    third.dispose!();
+  });
+
+  it('asks for the grant of its own element in the press, once and only while it is silent', async () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!;
+    adapter.unlock!();
+    await settle();
+    await expect(adapter.play()).rejects.toThrow('not allowed');
+    pressed = true;
+    adapter.unlock!();
+    pressed = false;
+    await settle();
+    await adapter.play();
+    const plays = vi.spyOn(media, 'play'), pauses = vi.spyOn(media, 'pause');
+    adapter.unlock!();
+    expect([plays.mock.calls.length, pauses.mock.calls.length, media.plays]).toEqual([0, 0, 1]);
+    adapter.dispose!();
+  });
+});
 
 /** The adapter over a real element whose playback a test tells apart: jsdom plays and seeks nothing itself. */
 function adapterOver(state: {ended: boolean; seeking: boolean}) {
@@ -29,6 +500,23 @@ function adapterOver(state: {ended: boolean; seeking: boolean}) {
 }
 
 describe('browser media adapter', () => {
+  it('tells no end that it has left before the browser says so', () => {
+    const adapter = browserMediaAdapterFactory(context(), '/a.mp3'), media = elements[0]!, onended = vi.fn();
+    adapter.onended = onended;
+    media.say('canplay', {readyState: 4, duration: 40});
+    media.run(40);
+    Object.assign(media, {ended: true, paused: true});
+    adapter.currentTime = 3;
+    media.ended = false;
+    media.onended!();
+    expect(onended).not.toHaveBeenCalled();
+    media.run(40);
+    media.ended = true;
+    media.onended!();
+    expect(onended).toHaveBeenCalledOnce();
+    adapter.dispose!();
+  });
+
   it('leaves the end of a file before it plays on, however many places it is given', async () => {
     const {adapter, calls, report} = adapterOver({ended: true, seeking: false});
     adapter.currentTime = 0;

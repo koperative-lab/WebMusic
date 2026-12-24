@@ -9,6 +9,7 @@
 
 import type {ModuleSession, SessionParticipantLease} from '@webmusic/kernel/session';
 import type {AudioPlayer} from '../../headless/audio-player';
+import {plays} from './session-watch';
 import {UnheardStream} from './unheard-stream';
 
 /** Milliseconds between two looks at the engines. */
@@ -24,9 +25,9 @@ const STEADY_SECONDS = 1;
 /** Seconds until a stream that is not in its place is put there again, twice as many each time: a server may send a file from the start only, and a place in it can be had once it has come so far. */
 const RETRY_SECONDS = 0.02;
 
-/** Whether `player`, a member of `session`, sounds or is about to: that runs, and the clip is not over. A stream halts for a moment when it is put in step. */
-export const soundsIn = (session: ModuleSession, player: AudioPlayer): boolean =>
-  !session.clock.paused && (player.playing || session.position < player.duration);
+/** Whether `player`, a member of `session`, has to go on: that plays, and the clip is not over. A stream halts for a moment when it is put in step. */
+export const playsIn = (session: ModuleSession, player: AudioPlayer): boolean =>
+  plays(session) && (player.playing || session.position < player.duration);
 
 /** What a change of engine needs of the Element that makes it. */
 export interface EngineChangeHost {
@@ -103,9 +104,10 @@ export class EngineChange {
     this.host.failed(error);
   }
 
-  /** There is something to keep going. */
+  /** There is something to keep going. While the Session stands still for a stream nothing is, and the next engine can take over at once. */
   private get sounding(): boolean {
-    return !this.ended && soundsIn(this.host.session, this.last);
+    const {session} = this.host;
+    return !this.ended && !session.clock.paused && playsIn(session, this.last);
   }
 
   /** The context is its host's to stop. A player that starts, joins or takes over resumes it, so all of that waits until the host does. */

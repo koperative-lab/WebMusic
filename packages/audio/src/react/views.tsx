@@ -262,8 +262,9 @@ export function AudioPlayerControls({className}: {className?: string}): ReactEle
   // During a replacement, old state can survive until the ownership effect
   // runs: render from the replacement, and tag each asynchronous update.
   const playing = playbackState.player === player ? playbackState.playing : player.playing;
-  const transportDuration = Math.max(cursor.duration || player.duration, 0.001);
-  const progress = Math.max(0, Math.min(1, cursor.seconds / transportDuration));
+  // 0 while it is unknown, and for a live stream: there is no part of it to show or to seek to.
+  const transportDuration = cursor.duration || player.duration;
+  const progress = transportDuration > 0 ? Math.max(0, Math.min(1, cursor.seconds / transportDuration)) : 0;
 
   React.useEffect(() => {
     playerOwnership.active = true;
@@ -322,7 +323,7 @@ export function AudioPlayerControls({className}: {className?: string}): ReactEle
         subscribe,
       }, {...common, glyph: 'play', labels: {off: 'Play', on: 'Pause'}}));
       handles.push(mountSlider(seekHost.current!, {
-        snapshot: () => ({value: latest.current.progress, min: 0, max: 1, float: true}),
+        snapshot: () => ({value: latest.current.progress, min: 0, max: 1, float: true, disabled: !(latest.current.transportDuration > 0)}),
         setValue: (value) => latest.current.seekFraction(Math.max(0, Math.min(1, value))),
         subscribe,
       }, {

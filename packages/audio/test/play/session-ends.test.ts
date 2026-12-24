@@ -73,6 +73,8 @@ function context() {
 }
 
 type Kind = 'buffer' | 'media';
+/** Where the Session is, to a tenth, 0.56 seconds after Play: a clip is started a lead-in ahead, and by a stream that sounds alone the timeline goes at once. */
+const PLAYED = {buffer: 0.5, media: 0.6};
 class Player extends AudioPlayerElement {
   static streams: (url: string) => MediaPlaybackAdapter;
   protected override createPlayer(source: AudioClip | undefined, options: AudioPlayerOptions): AudioPlayer {
@@ -114,7 +116,7 @@ describe('an <audio-player> whose clip has nothing left to play', () => {
     f.starts.length = 0;
     await f.play(0.56);
     expect(f.starts).toEqual([['a', expect.closeTo(0.72, 1), 0]]);
-    expect([f.state(), f.errors, f.ends]).toEqual([[false, false, 0.5], [], []]);
+    expect([f.state(), f.errors, f.ends]).toEqual([[false, false, PLAYED[kind]], [], []]);
     await f.run(1);
     expect([f.starts.length, f.state(), f.ends]).toEqual([1, [true, true, 1.2], ['over']]);
   });
@@ -125,7 +127,7 @@ describe('an <audio-player> whose clip has nothing left to play', () => {
     f.element.seek(f.element.duration); await f.run(0.5);
     expect([f.starts.length, f.state(), f.ends, f.errors]).toEqual([1, [true, true, 1.2], ['over'], []]);
     await f.play(0.56);
-    expect([f.starts.length, f.starts[1]![2], f.state()]).toEqual([2, 0, [false, false, 0.5]]);
+    expect([f.starts.length, f.starts[1]![2], f.state()]).toEqual([2, 0, [false, false, PLAYED[kind]]]);
   });
 
   it.each<Kind>(['buffer', 'media'])('is silent beside a member that goes on, whatever the Session is told, until that is before its end again, %s', async (kind) => {
@@ -205,6 +207,16 @@ describe('an <audio-player> with a queue that stands at the end of an entry', ()
     await f.passing(0.3, f.session.seek(0.4));
     expect(f.starts).toEqual([['b', expect.any(Number), 0.4]]);
     expect(f.state()).toEqual([false, false, 0.6]);
+  });
+
+  it('goes on with the others where the Session is taken back to its very start once the list is over', async () => {
+    const f = await mounted({entries: [{id: 'b', clip: clip(1)}]});
+    f.beside();
+    await f.play(1.56);
+    expect([f.ends, f.starts.length]).toEqual([['b', 'over'], 1]);
+    await f.passing(0.3, f.session.seek(0));
+    expect(f.starts.slice(1)).toEqual([['b', expect.any(Number), 0]]);
+    expect([f.element.playing, f.state()]).toEqual([true, [false, false, 0.2]]);
   });
 
   it('has something to play again once an entry is added to a list that is over', async () => {

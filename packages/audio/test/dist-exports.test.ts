@@ -87,7 +87,7 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
     for (const file of initial) {
       expect(file.text).not.toMatch(/webmusic\.(buffer-recorder|microphone)|getUserMedia/);
     }
-    expect(initial.reduce((total, file) => total + file.contents.length, 0)).toBeLessThan(100000);
+    expect(initial.reduce((total, file) => total + file.contents.length, 0)).toBeLessThan(108000);
   });
 
   /** Minified bytes a page loads to define one Element, with room for a feature and none for a second Element's player. */

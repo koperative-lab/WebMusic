@@ -62,7 +62,9 @@ way (DEC-084).
 
 An outermost desk owns the Session its children join; a desk inside a player or
 another provider borrows that Session. Members declared through `.members` play
-as one `media-follower` participant on a `mix-seconds` axis. The first
+as one `media-follower` participant on a `mix-seconds` axis. When one of them
+streams and runs out of data, the whole mix waits with it, and so does the
+[Session](/kernel/api/session/#streams). The first
 `.add()` on an empty owned desk joins the Session too. Starting the mix
 prepares the master route even without a nested player or analyser. A provider's new
 default destination moves only the master route, keeping channel levels, mutes

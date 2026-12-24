@@ -9,11 +9,15 @@ import {formatTime} from '../../core/format';
 
 /** What the strip shows: the binding's state, read again on each notification. */
 export interface AudioPlayerStripState {
+  /** Whether the toggle offers Pause: while it plays, and from the press on that asked for it. */
   playing: boolean;
   /** Played part of the clip, `0…1`. */
   progress: number;
   seconds?: number;
+  /** Seconds; left out while the length is unknown, and for a live stream, which has none. */
   duration?: number;
+  /** Whether the seek slider can be moved. A source without a known length has no places to choose from. Default true. */
+  seekable?: boolean;
   disabled?: boolean;
   /** Linear volume for the volume control. */
   volume?: number;
@@ -211,14 +215,15 @@ export function mountAudioPlayerStrip(
     }, {...common, glyph: 'play', labels: {off: 'Play', on: 'Pause'}});
     handles.push(toggle);
     const seek = mountSlider(seekHost, {
-      snapshot: () => { const state = read(); return {value: clamp(state.progress), min: 0, max: 1, float: true, disabled: state.disabled === true}; },
+      snapshot: () => { const state = read(); return {value: clamp(state.progress), min: 0, max: 1, float: true, disabled: state.disabled === true || state.seekable === false}; },
       setValue: (value) => binding.seekFraction(clamp(value)),
       subscribe,
     }, {
       ...common, label: `${label} seek`, orientation: 'horizontal', commit: 'release',
       valueText: (fraction) => {
-        const duration = Math.max(0, Number(read().duration) || 0);
-        return duration > 0 ? `${clock(fraction * duration)} of ${clock(duration)}` : `${Math.round(fraction * 100)}%`;
+        const state = read(), duration = Math.max(0, Number(state.duration) || 0);
+        if (duration > 0) return `${clock(fraction * duration)} of ${clock(duration)}`;
+        return state.seekable === false ? clock(state.seconds) : `${Math.round(fraction * 100)}%`;
       },
     });
     handles.push(seek);
@@ -248,7 +253,7 @@ export function mountAudioPlayerStrip(
       const state = read();
       const duration = Math.max(0, Number(state.duration) || 0);
       const now = clock(state.seconds ?? clamp(state.progress) * duration);
-      const length = `/ ${clock(duration)}`;
+      const length = `/ ${state.duration === undefined && state.seekable === false ? '—' : clock(duration)}`;
       if (elapsed.textContent !== now) elapsed.textContent = now;
       if (total.textContent !== length) total.textContent = length;
     };
