@@ -411,14 +411,20 @@ A message never calls what the drawing calls itself: `setup`, `draw`, `param`,
 `noteEvent`, `pointer` or `resourceReady`. Such a word goes to `anything`.
 
 The module exposes `code`, `setCode(code)`, `error`, `read({image?})`, `params`,
-`width` and `height`. `read()` resolves with what the canvas shows now: the words
-of which a part is visible and where each was written, how many frames were
-drawn, and a number that stays the same while the picture does. A word is
-visible where it is on the canvas, inside the clip it was written in, and
-neither cleared nor painted over since. The natural size defaults to 192 × 96
-CSS pixels. `DEFAULT_DRAWING` is the initial program and `DRAWING_PRELUDE` is
-the source the Worker runs first. `ScriptWorkerLike.postMessage(data,
-transfer?)` accepts a transfer list for resources such as the canvas.
+`width` and `height`. The natural size defaults to 192 × 96 CSS pixels.
+`DEFAULT_DRAWING` is the initial program and `DRAWING_PRELUDE` is the source the
+Worker runs first. `ScriptWorkerLike.postMessage(data, transfer?)` accepts a
+transfer list for resources such as the canvas.
+
+`read()` resolves with what the canvas shows now: the words of which a part is
+visible and where each was written, how many frames were drawn, and a number that
+stays the same while the picture does. A word is visible where it is on the
+canvas, inside the clip it was written in, and neither cleared nor painted over
+since. Where more than 400 are visible, the last 400 are given. A rectangle, a
+filled path and an opaque image hide what is under them, a faint one in the
+frames it needs for that. A stroke, a filled `Path2D` and a filled path of more
+than 100 steps, such as a waveform, are taken to hide nothing.
+
 `exportOptions()` saves `{code, width, height, parameters?, data?, layers?}`.
 Use `data` for small JSON values and `layers` for up to 512 JSON records
 with distinct, nonempty string IDs of at most 128 characters. Invalid

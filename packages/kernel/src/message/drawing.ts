@@ -121,7 +121,6 @@ const called = new Set(${JSON.stringify([...CALLED])});
 const handler = name => called.has(name) ? undefined : program.find(name);
 self.onmessage = ({data}) => {
   if (taken(data)) return;
-  words.begin();
   try {
     if (data.type === 'timeline') {
       timeline = data.value ? table(data.value) : undefined;

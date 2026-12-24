@@ -103,7 +103,7 @@ export interface DrawingReading {
   /**
    * The words that show on it: each text of which a part is on the canvas, in
    * the clip it was written in, and neither cleared nor painted over since, and
-   * where it was written, in CSS pixels. At most 400.
+   * where it was written, in CSS pixels. Where more than 400 do, the last ones.
    */
   readonly texts: readonly {readonly text: string; readonly x: number; readonly y: number}[];
   /** How many frames it has drawn. */
