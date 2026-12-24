@@ -391,6 +391,27 @@ describe('decoded worklet playback', () => {
     } finally { player.dispose(); }
   });
 
+  it('takes its own pitch setting back, now or for the next engine', async () => {
+    for (const plays of [true, false]) {
+      const {ctx, nodes} = context();
+      const player = new AudioPlayer(tone(), {audioContext: ctx, engine: 'stretch', rate: 1.5, preservesPitch: false});
+      const editor = createAudioClipEditor(source());
+      try {
+        if (plays) await player.play();
+        player.setPreservesPitch(undefined);
+        await player.play();
+        expectTone(nodes[0].render(0, .4 * sr), 220);
+        // A document transposes: it refuses a pitch the caller asks for, not the default of an engine it does not use.
+        player.setClip(undefined);
+        player.setPreservesPitch(true);
+        expect(() => player.setDocumentSource(editor)).toThrow(/pitch preservation/);
+        player.setPreservesPitch(undefined);
+        player.setDocumentSource(editor);
+        expect(player.documentSource).toBe(editor);
+      } finally { player.dispose(); editor.dispose(); }
+    }
+  });
+
   it('retains pitch for the next owned clip and leaves a borrowed transport alone', async () => {
     const {ctx, nodes} = context();
     const options = {audioContext: ctx, engine: 'stretch' as const};

@@ -1585,7 +1585,7 @@ export class AudioPlayerElement extends WebMusicElement {
       else if (name === 'rate') player.setRate(this.rate);
       else if (name === 'pan') player.setPan(this.pan);
       else if (name === 'loop') player.setLoop(this.loopSetting());
-      else if (name === 'preserves-pitch') player.setPreservesPitch(boolAttr(this, 'preserves-pitch'));
+      else if (name === 'preserves-pitch') player.setPreservesPitch(this.hasAttribute(name) ? boolAttr(this, name) : undefined);
     } catch (error) {
       this.onPlayerError(error);
     }

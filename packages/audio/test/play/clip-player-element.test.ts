@@ -570,6 +570,30 @@ describe('<audio-player>', () => {
     expect(setPreservesPitch).toHaveBeenCalledWith(false);
   });
 
+  it('gives the pitch back to the engine when preserves-pitch is removed', async () => {
+    const told: boolean[] = [];
+    vi.stubGlobal('AudioWorkletNode', class {
+      port = {onmessage: undefined as undefined | ((event: {data: unknown}) => void), close: vi.fn(),
+        postMessage: (data: object) => {
+          if ('preservesPitch' in data) told.push(data.preservesPitch as boolean);
+          else if ('samples' in data) this.port.onmessage?.({data: 'ready'});
+        }};
+      connect = vi.fn();
+      disconnect = vi.fn();
+    });
+    const element = mount({engine: 'stretch', rate: '1.5', preload: 'none', 'preserves-pitch': 'false'});
+    element.audioContext = Object.assign(new StubAudioContext(), {sampleRate: 1_000, audioWorklet: {addModule: vi.fn(async () => {})}}) as unknown as AudioContext;
+    element.clip = clip(4);
+    await element.play();
+    expect(told.at(-1)).toBe(false);
+    element.removeAttribute('preserves-pitch');
+    // As the same markup sounds that never had the attribute.
+    expect(told.at(-1)).toBe(true);
+    element.setAttribute('preserves-pitch', '');
+    element.setAttribute('preserves-pitch', 'false');
+    expect(told.at(-1)).toBe(false);
+  });
+
   it('hides and shows the transport without remounting it', () => {
     const element = mount({controls: ''});
     const transport = transportOf(element);

@@ -273,7 +273,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `volume-control` | attribute | `off` (default), or a horizontal `fader` or a rotary `knob` in the strip. Either moves the same setting `volume` does, without pinning it; swapping shapes replaces only the control. |
 | `loop` | attribute | `loop` (whole clip) or `loop="a,b"` (an A–B region in seconds). Applied **live** — changing it keeps the playhead instead of rebuilding the player. |
 | `engine` | attribute | `auto` (default) / `buffer` (decoded) / `stretch` ([decoded worklet](/audio/headless/play/audio-clip-player/#live-time-stretching) with shared Session timing and software loops) / `media` (streamed `<audio>`). |
-| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on media and stretch, enabled by default on stretch. Buffer playback ignores it. |
+| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. Live on media and stretch, enabled by default on stretch. `"false"` turns it off; removing the attribute returns to the engine's default. Buffer playback ignores it. |
 | `volume` | attribute / property | Master volume (linear, `0`–`4`, default `1`); applies live. |
 | `rate` | attribute / property | Playback rate (`0.25`–`4`, default `1`); applies live. |
 | `pan` | attribute / property | Stereo position, `-1`–`1`; applies live. |
