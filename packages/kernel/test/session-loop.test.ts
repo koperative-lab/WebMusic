@@ -316,10 +316,10 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
   it('sends the last event of a turn and the first of the next where a pass begins between them', async () => {
     // Without a length of its own the sequence ends with its last event, where the next turn begins.
     const it = await sessionRig({clock, tracks: [quarters(3)], sequence: {loop: true}});
-    await it.session.setLoop({startSeconds: 1, endSeconds: 2});
+    await it.session.setLoop({startSeconds: 1, endSeconds: 2.5});
     await it.play();
-    await it.run(4.9);
-    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', ...passes([['q2', 0], ['q0', 0], ['q1', 0.5]], 1, 1, 0, 3)]);
+    await it.run(6.9);
+    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', ...passes([['q2', 0], ['q0', 0], ['q1', 0.5], ['q2', 1], ['q0', 1]], 1, 1.5, 0, 3)]);
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 

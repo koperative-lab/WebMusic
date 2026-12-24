@@ -137,22 +137,24 @@ describe('an arrangement (DEC-145, APPS-A12)', () => {
   });
 
   it('goes on from where playback is when the loop changes in a later pass, and lets a tempo change pass by', async () => {
-    const it = looped();
-    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
-    await it.session.play();
-    it.run(5);
-    it.started();
-    // A second into the third pass; without a loop the region goes on to its own end.
-    await it.session.setLoop(null);
-    expect(it.started()).toEqual([[5, 0.5, 2]]);
-    await it.session.setLoop({startSeconds: 0.75, endSeconds: 1.25});
-    it.run(5.3);
-    // The loop's end is a quarter of a second ahead: half a second of the recording is played again from there on.
-    expect(it.started().slice(0, 3)).toEqual([[5, 0.5, 0.25], [5.25, 0.25, 0.5], [5.75, 0.25, 0.5]]);
-    const {sounding} = it.arrangement;
-    it.musical.notify();
-    expect([it.started(), it.arrangement.sounding]).toEqual([[], sounding]);
-    it.end();
+    for (const lent of [false, true]) {
+      const it = looped({lent}), alone = `lent alone: ${lent}`;
+      await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+      await it.session.play();
+      it.run(5);
+      it.started();
+      // A second into the third pass; without a loop the region goes on to its own end.
+      await it.session.setLoop(null);
+      expect(it.started(), alone).toEqual([[5, 0.5, 2]]);
+      await it.session.setLoop({startSeconds: 0.75, endSeconds: 1.25});
+      it.run(5.3);
+      // The loop's end is a quarter of a second ahead: half a second of the recording is played again from there on.
+      expect(it.started().slice(0, 3), alone).toEqual([[5, 0.5, 0.25], [5.25, 0.25, 0.5], [5.75, 0.25, 0.5]]);
+      const {sounding} = it.arrangement;
+      it.musical.notify();
+      expect([it.started(), it.arrangement.sounding], alone).toEqual([[], sounding]);
+      it.end();
+    }
   });
 
   it('starts a region once in each pass of a loop shorter than the time it looks ahead, and does not follow one too short to hear', async () => {

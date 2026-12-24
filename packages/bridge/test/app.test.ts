@@ -790,12 +790,14 @@ describe('what an app\'s action waits for (DEC-143)', () => {
     expect(it.session.snapshot.paused).toBe(true);
   });
 
-  it('starts over on the next bar, for a stop and a start that wait for it together', async () => {
+  it('starts over on the next bar, for a stop and a start that wait for it together, also where a seek brings that bar nearer', async () => {
     const it = await playing();
     await it.until(0.4);
     for (const session of ['stop', 'play'] as const) it.handle.act({session, at: 'bar'});
-    await it.until(1.9);
-    expect(it.session.position).toBeCloseTo(1.9, 1);
+    // A second before the bar at 12 s, and no longer 1.6 s before the one at 2 s.
+    await it.session.seek(11);
+    await it.until(11.9);
+    expect(it.session.position).toBeCloseTo(11.9, 1);
     await it.run(0.3);
     expect([it.session.snapshot.paused, it.session.position < 0.3]).toEqual([false, true]);
   });
