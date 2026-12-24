@@ -228,7 +228,7 @@ describe('a document that follows a Session', () => {
     await f.session.setRate(2); await f.run(0.85);
     f.lease.release();
     expect([f.player.playing, f.player.followsSession, f.player.rate, f.player.seconds, states]).toEqual([false, false, 2, expect.closeTo(1, 6), [true, false]]);
-    f.player.setRate(1); await f.player.play(); await f.run(2.35); f.player.pause();
+    f.player.setRate(1); await f.player.play(f.time()); await f.run(2.35); f.player.pause();
     // Its own loop counts again.
     expect(f.heard()).toEqual([[0.1, 0, 0.5], [0.6, 0.5, 1], [0.85, 1, 2], [1.85, 1, 1.5]]);
   });

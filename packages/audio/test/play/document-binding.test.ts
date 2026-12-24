@@ -65,7 +65,7 @@ describe('document playback application', () => {
     const player = new AudioPlayer(undefined, {audioContext: ctx});
     player.setDocumentSource(doc.source); await wait(player, doc.source);
     expect(player.tempoGrid).toBeUndefined(); expect(player.tempoClock).toBeUndefined();
-    await player.play();
+    await player.play(0);
     expect(player.playing).toBe(true);
     const buffers = (ctx.createBuffer as ReturnType<typeof vi.fn>).mock.calls.length;
     doc.publish(createAudioSequence({...doc.content, beatGrid: {bpm: 120, anchorFrame: 100, beatsPerBar: 4}}));
@@ -329,7 +329,7 @@ describe('bounded sequence scheduling', () => {
       {kind: 'silence', id: 'silence', length: 100},
     ]});
     const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: 1200, volume: 0.3, pan: 0.2});
-    engine.adopt(content, doc.assets, 0, {start: 0.1, end: 0.3}); await engine.play();
+    engine.adopt(content, doc.assets, 0, {start: 0.1, end: 0.3}); await engine.play(0);
     expect(buffers[0].getChannelData(0)[0]).toBe(0);
     expect(buffers[0].getChannelData(0)[50]).toBeCloseTo(0.15 * 0.5 * 0.25);
     expect(buffers[1].getChannelData(0)[0]).toBeCloseTo(0.2 * 0.5 * 0.5);
@@ -362,14 +362,29 @@ describe('bounded sequence scheduling', () => {
     player.seek(player.duration);
     expect(player.playing).toBe(false); expect(player.seconds).toBe(1); expect(ended).toHaveBeenCalledOnce();
     expect(sources).toHaveLength(started); expect(sources[0].stop).toHaveBeenLastCalledWith();
-    await player.play(); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0]); expect(sources.at(-1)!.stop).toHaveBeenCalledExactlyOnceWith(1);
+    await player.play(0); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0]); expect(sources.at(-1)!.stop).toHaveBeenCalledExactlyOnceWith(1);
     player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
+  it('gives its first piece time to come, so that the second one meets it', async () => {
+    const doc = document(); const {ctx, sources, advance} = context(); advance(2);
+    const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100}); engine.adopt(doc.content, doc.assets, 0, false);
+    // Browsers begin a source that is given for this very moment up to some 16 ms late, and the next one in time.
+    await engine.play();
+    expect(sources.slice(0, 2).map(({starts}) => starts[0][0])).toEqual([expect.closeTo(2.03, 9), expect.closeTo(2.13, 9)]);
+    expect([engine.playing, engine.seconds]).toEqual([true, 0]);
+    advance(2.53); expect(engine.seconds).toBeCloseTo(0.5, 9);
+    // A moment that was asked for is kept, and one that has passed is now.
+    for (const [asked, begins] of [[2.54, 2.54], [1, 2.53]]) {
+      engine.stop(); const before = sources.length;
+      await engine.play(asked); expect(sources[before].starts[0]).toEqual([begins, 0]);
+    }
+    engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('starts an ended document over at 0 when a loop has been set since', async () => {
     const doc = document(); const {ctx, sources, advance} = context();
     const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
     engine.seek(1); engine.setLoop({start: 0.5, end: 1});
-    await engine.play(); expect(sources[0].starts[0]).toEqual([0, 0]); expect(sources[0].stop).toHaveBeenCalledExactlyOnceWith(1);
+    await engine.play(0); expect(sources[0].starts[0]).toEqual([0, 0]); expect(sources[0].stop).toHaveBeenCalledExactlyOnceWith(1);
     // A pause inside the loop is not the end: it goes on there.
     advance(1.2); expect(engine.seconds).toBeCloseTo(0.7); engine.pause();
     const started = sources.length; await engine.play();
@@ -380,7 +395,7 @@ describe('bounded sequence scheduling', () => {
     vi.useFakeTimers(); const doc = document(); const {ctx, sources, advance} = context();
     const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
     const ended = vi.fn(); engine.onEnd(ended);
-    await engine.play(); const started = sources.length;
+    await engine.play(0); const started = sources.length;
     advance(1.01); // The next lookahead tick, which would report the end, is still due.
     if (setting === 'rate') engine.setRate(2); else engine.setLoop(false);
     await vi.advanceTimersByTimeAsync(50);
@@ -451,7 +466,7 @@ describe('bounded sequence scheduling', () => {
     // Two frames crossing frame 100 need two voices per pass: 800 voices in one 200 ms lookahead at rate 4.
     expect(() => engine.setLoop({start: 0.099, end: 0.101})).toThrow(/per lookahead window/);
     expect(engine.loopOption).toBe(false);
-    engine.setLoop({start: 0.098, end: 0.1}); await engine.play();
+    engine.setLoop({start: 0.098, end: 0.1}); await engine.play(0);
     expect(engine.playing).toBe(true); expect(sources.length).toBeGreaterThan(300); expect(sources.length).toBeLessThanOrEqual(512);
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
@@ -469,7 +484,7 @@ describe('bounded sequence scheduling', () => {
     const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100});
     engine.adopt(doc.content, doc.assets, 0, {start: 0, end: 0.01001});
     expect(engine.loopOption).toEqual({start: 0, end: 0.01});
-    await engine.play();
+    await engine.play(0);
     sources.forEach((source, index) => {
       expect(source.starts[0][0]).toBeCloseTo(index * 0.01);
       expect(source.stop).toHaveBeenCalledExactlyOnceWith(expect.closeTo((index + 1) * 0.01, 10));

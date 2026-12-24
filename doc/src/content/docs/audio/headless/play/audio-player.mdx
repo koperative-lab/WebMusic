@@ -274,7 +274,7 @@ unavailable.
 
 | Member | Contract |
 | --- | --- |
-| `play(when?)` | Go on from the current position, or start over at 0 from the end. Promise resolves after start/preparation, not at natural completion. `when` is absolute AudioContext seconds, supported according to the selected backend. Empty/disposed instances do nothing. |
+| `play(when?)` | Go on from the current position, or start over at 0 from the end. Promise resolves after start/preparation, not at natural completion. `when` is absolute AudioContext seconds, supported according to the selected backend; without it a document begins 30 ms later, so that its first piece is in time for the second. Empty/disposed instances do nothing. |
 | `pause()` / `stop()` | Delegate to the current backend. Pause retains position; stop resets according to that backend. |
 | `seek(seconds)` / `seekFraction(fraction)` / `scrub(deltaSeconds)` | Delegate seeks on the selected content axis. Nonfinite `seconds` throw `RangeError` before any backend command or document position intent. A `NaN` fraction throws; other fractions, including `±Infinity`, clamp to 0–1. Scrub is a relative seek, not scratch audio. |
 | `preload()` | Prepare the selected backend without starting sound, when supported. Owned stretch clips share [attack analysis](/audio/headless/play/audio-clip-player/#live-time-stretching) across players using the same clip instance. |

@@ -227,7 +227,11 @@ The sequence engine schedules bounded asset ranges without rendering the whole
 document on commit, seek or undo. Playback caches and initial decode have separate
 budgets; asset leases keep data alive while playback still uses it. The default
 chunk size is 16,384 frames, with a 64 MiB combined active/inactive cache budget,
-200 ms lookahead and a 512-voice scheduling cap. Very short loops reject
+200 ms lookahead and a 512-voice scheduling cap. By itself a document begins
+30 ms after `play()`, because its pieces are laid out from one moment: browsers
+start a source that is given for this very moment up to some 16 ms late, and the
+second piece would then cut the first one off. A named time is kept, and a
+Session has its own lead-in. Very short loops reject
 explicitly. So does tuning that only a clip's engine gives: a player that was
 asked to keep the pitch, transpose or control formants refuses the document
 instead of playing it without, and its getters tell the tuning of what plays.

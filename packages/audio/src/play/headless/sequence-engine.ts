@@ -1,6 +1,6 @@
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
-import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
+import {createConnectionLease, isOfflineModuleContext, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '@webmusic/kernel/session';
 import {
   AudioDocumentApplicationError, readAudioSequenceRange, retainAudioSequence, sameAudioTimeline,
@@ -15,6 +15,8 @@ import {unstoppableRenderEnd} from './engines/offline';
 const SEQUENCE_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
   engine: 'sequence', sharedSessionClock: true, futureStart: true, nativeLoop: false,
 });
+/** How long ahead a start for no named time is laid out: a source given for this very moment comes some 10 ms late in a browser, and the next piece would cut that off. */
+const START_SECONDS = 0.03;
 type Loop = boolean | {start: number; end: number};
 interface Chunk {buffer: AudioBuffer; bytes: number; pins: number; used: number}
 interface Voice {source: AudioBufferSourceNode; chunk: Chunk; end: number}
@@ -169,8 +171,8 @@ export class AudioSequenceEngine {
     if (this.disposed || generation !== this.generation) return;
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
-    const position = this.wrap(place ?? (this.seconds >= this.duration ? 0 : this.seconds));
-    const time = Math.max(when ?? 0, this.now());
+    const position = this.wrap(place ?? (this.seconds >= this.duration ? 0 : this.seconds)), now = this.now();
+    const time = Math.max(when ?? now + (isOfflineModuleContext(this.context) ? 0 : START_SECONDS), now);
     this.transport.startAt(time, position);
     this.run({time, position, rate: this.transport.rate, loop: this.loop ? this.bounds() : undefined});
     if (!this.disposed && generation === this.generation) this.notify();
