@@ -311,9 +311,34 @@ optional `pitch.cents`, normalized `velocity` (0–1), `gate`, `axis`, `time`
 and `epoch`. Notes bypass the message handlers, including `anything`.
 
 An `on` and its `off` can arrive together ahead of playback. Keep the pair
-by source and occurrence, using the producer's time axis. For a player
-using `context`, compare each gate's time with `frame.time` in audio
-context seconds. Ignore stale scheduling epochs. On `cancel`, withdraw
+by source and occurrence, and read each gate's `time` by its `axis`:
+
+| `event.axis` | Whose notes | When to draw a gate |
+| --- | --- | --- |
+| `audio-context-seconds` | Players, sequences, key sources and note makers, scheduled on the audio clock | Once `frame.time` has reached its time |
+| `session-seconds` | A producer of your own that schedules on the Session | Once `frame.position` has reached its time |
+| `performance-seconds` | A live gesture, such as a MIDI keyboard's | As it arrives |
+
+```js
+const notes = new Map();
+function noteEvent(event) {
+  const key = event.sourceId + event.occurrenceId;
+  if (event.gate === 'on') notes.set(key, {on: event});
+  else if (event.gate === 'cancel') notes.delete(key);
+  else if (notes.has(key)) notes.get(key).off = event;
+}
+function draw(ctx, frame) {
+  const now = {'audio-context-seconds': frame.time, 'session-seconds': frame.position};
+  const due = gate => gate.time <= (now[gate.axis] ?? Infinity);
+  ctx.clearRect(0, 0, frame.width, frame.height);
+  for (const [key, {on, off}] of notes) {
+    if (off && due(off)) notes.delete(key);
+    else if (due(on)) ctx.fillRect((on.pitch.midi - 21) / 88 * frame.width, 0, frame.width / 88, frame.height);
+  }
+}
+```
+
+Ignore stale scheduling epochs. On `cancel`, withdraw
 that occurrence immediately. Releasing the connection cancels the notes
 it still holds. The program owns any history it retains, including pairs
 whose `off` has already arrived. Seeking or freezing a frame does not
@@ -331,12 +356,12 @@ place may lie outside. A drawing without the function takes nothing, and a
 touch on it scrolls the page.
 
 ```js
-let held = 0;
+let held;
 function pointer(event) {
-  if (event.type === 'down') held = event.id;
+  if (event.type === 'down') { held = event.id; outlet(0, 'gate', 1); }
   if (event.id !== held) return;
-  outlet(0, 'gate', event.pressed ? 1 : 0);
   if (event.pressed) outlet(0, 'place', event.x, event.y);
+  else { held = undefined; outlet(0, 'gate', 0); }
 }
 ```
 
