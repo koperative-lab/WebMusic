@@ -972,6 +972,7 @@ export class ModuleProjectRuntime {
       this.#stage = undefined;
 
       // From here the edit is there: what fails now is reported, and does not undo it.
+      this.#takeOver(graph, fresh.map(({id}) => id));
       for (const {place} of fresh) this.#cleanup(() => place?.join());
       // A parameter that stays is never without what moves it: the new modulation is there, then the former one goes.
       for (const record of modulations) if (!follows.has(record)) { this.#openModulations([record], graph); this.#retire(modulated.get(record.id)); }
@@ -1579,23 +1580,32 @@ export class ModuleProjectRuntime {
       throw error;
     } finally { this.#committing = false; }
     if (document) this.#document = document;
+    const ids = [...candidate.instances.keys()];
+    this.#takeOver(candidate, ids);
     if (previous) this.#disposeGraph(previous);
     for (const probe of this.#signalProbes) this.#wireProbe(probe);
     this.#notify(committed.revision, committed);
-    this.#start(candidate, [...candidate.instances.keys()]);
+    this.#start(candidate, ids);
     this.#notify(committed.revision, committed);
     return committed;
   }
+  /**
+   * Have new modules of the active graph take what exists only once from those
+   * that had it. These are still there, so nobody who looks finds it gone.
+   */
+  #takeOver(graph: Graph, ids: readonly string[]): void { this.#each(graph, ids, instance => instance.takeOver?.()); }
   /**
    * Start modules of the active graph, in the order given. Only a committed
    * one acts, and only once listeners have heard of it: one that follows its
    * outlets from that call also hears what it sends as it starts.
    */
-  #start(graph: Graph, ids: readonly string[]): void {
+  #start(graph: Graph, ids: readonly string[]): void { this.#each(graph, ids, instance => instance.activate?.()); }
+  /** Call modules of the active graph in turn, for as long as it is that. */
+  #each(graph: Graph, ids: readonly string[], call: (instance: ProjectModuleInstance) => void): void {
     for (const id of ids) {
       if (this.#graph !== graph) return;
       const instance = graph.instances.get(id);
-      if (instance?.activate) this.#cleanup(() => instance.activate!());
+      if (instance) this.#cleanup(() => call(instance));
     }
   }
   #disposeGraph(graph: Graph): void {

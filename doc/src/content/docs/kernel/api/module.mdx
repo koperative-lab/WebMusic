@@ -729,19 +729,22 @@ are `ports`, `getInput(port)`, `getControl(port)`, `childContext(context)`,
 `exportConfig()`, `sourceOutput(port)` — the module a `source` cord from that
 port carries, the instance's own module by default — and
 `connectSource(port, module)`, which accepts a `source` cord itself and
-returns its lease (DEC-089) — and `activate()`. Child scopes preserve their ID, registry, audio environment
+returns its lease (DEC-089) —, `takeOver()` and `activate()`. Child scopes preserve their ID, registry, audio environment
 and Session.
 
 A module is made before anyone may hear it, and may never be heard: the project
 it opens with can fail to open, and the edit that brings it can fail as well,
 while the module it was to replace plays on. So a factory routes what it plays
 through its context's destination and admission, which stay silent until the
-module is there, and leaves everything else that reaches further to
-`activate()`, which the runtime calls once the module is part of the graph that
-plays: a message to a device, the content of a buffer other modules find by its
-name, a timer. `signal` aborts when the graph the module is for is let go, also
-for a module an edit makes, so work it started for that graph may go on for as
-long as the graph is there.
+module is there, and leaves everything else that reaches further to two calls,
+which the runtime makes once the module is part of the graph that plays.
+`takeOver()` comes first, for every new module while those they replace are
+still there: a module takes there what exists only once and others find by its
+name, as a buffer takes its name. `activate()` follows, for each in turn, with
+every name in new hands wherever the document lists its module: a message to a
+device, a timer, what a load bang sends. `signal` aborts when the graph the
+module is for is let go, also for a module an edit makes, so work it started for
+that graph may go on for as long as the graph is there.
 
 ## Project runtime
 
@@ -1114,7 +1117,7 @@ a target takes.
 one module type: it gives `create` the record's `config` merged with
 `moduleBaseOptions(request, environment)` (`id`, `context`, a lazily made
 clock, `onError` and `onIgnored`), returns the instance's ports, `exportOptions()` merged
-over the record's other keys, `activate` and `dispose`, and leaves the module
+over the record's other keys, `takeOver` when the class has one, `activate` and `dispose`, and leaves the module
 unresolved with the reason when `create` throws a `TypeError`, `RangeError`
 or `SyntaxError`. A key the module has written once is the module's own: when
 it leaves that key out later, the project no longer has it, so what was cleared

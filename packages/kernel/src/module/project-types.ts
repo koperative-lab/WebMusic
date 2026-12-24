@@ -327,6 +327,14 @@ export interface ProjectModuleInstance {
   /** Capture live serializable configuration such as oscillator waveform. */
   exportConfig?(): ProjectJsonObject;
   /**
+   * Take what exists only once and others find by its name, such as a shared
+   * buffer. Called once, when the graph holding this instance commits, for
+   * each of its new instances in turn: those it replaces are still there, and
+   * nothing of the graph has acted yet. Before that the name belongs to
+   * whoever has it, because an instance may be made for nothing.
+   */
+  takeOver?(): void;
+  /**
    * Called once after the graph holding this instance commits and the
    * runtime's listeners have heard of it, so what follows its outlets by then
    * hears its first message; a candidate graph that never commits is disposed

@@ -75,6 +75,31 @@ describe('an arrangement (DEC-145, APPS-A12)', () => {
     expect(sources()[1]!.stop).toHaveBeenCalled();
   });
 
+  it('goes on with the new samples where a project declares a buffer anew, and with the old ones where one is recorded into', () => {
+    const {audio, clock, context, take, play, sources} = setup();
+    const store = sharedBuffersFor(audio.native), samples = (seconds: number) => fakeAudioBuffer(1, 48_000 * seconds, 48_000) as unknown as AudioBuffer;
+    const [drums, other, recorded] = [samples(8), samples(4), samples(4)], graph = {};
+    store.set('other', other!);
+    const arrangement = new Arrangement({context, clock});
+    arrangement.place(arrangement.addTrack(), {source: {buffer: 'other'}, start: 0, duration: 4});
+    arrangement.place('track1', {source: {buffer: 'take'}, start: 0, duration: 4});
+    play(0);
+    expect(sources().map(({buffer}) => buffer)).toEqual([take, other]);
+    clock.advance(1);
+    // As the graph of a project that is opened already playing: it takes the name when its Session runs.
+    store.claim('take', graph, 'drums.wav', () => drums!);
+    expect(sources().map(({stop}) => stop.mock.calls.length)).toEqual([1, 0, 0]);
+    expect([sources()[2]!.buffer, ...sources()[2]!.start.mock.calls]).toEqual([drums, [1, 1, 3]]);
+    // What is recorded, or a name that is let go of, is for the next time a region starts.
+    store.set('take', recorded!);
+    store.release('take', graph);
+    clock.advance(3);
+    expect([sources().length, arrangement.sounding]).toEqual([3, 2]);
+    arrangement.dispose();
+    store.claim('take', {}, 'late.wav', () => samples(1));
+    expect(sources()).toHaveLength(3);
+  });
+
   it('plays the next pass of a loop from the loop\'s start at the moment it wraps, so the loop has no gap', async () => {
     const audio = new FakeAudioContext();
     const clock = new ManualMessageClock(0);

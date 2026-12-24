@@ -10,6 +10,8 @@
 // end. A seek, a play, a pause, another rate or loop and every edit let go of
 // what was scheduled and schedule again from where the Session is. Edits
 // change the sequence only: a region's buffer, asset or score is never touched.
+// A buffer a project declares anew is played on from there too; one recorded
+// into is heard the next time a region of it starts.
 //
 // It is a module in a graph (`webmusic.arrangement`): its `output` plays the
 // mix through its context's destination; with `outputs` set, each clip track
@@ -91,7 +93,9 @@ export class Arrangement implements ModuleHandle {
   readonly #ports = new Map<string, AudioOutputPort>();
   readonly #gains = new Map<string, GainNode>();
   readonly #synths = new Map<string, OscillatorSynth>();
-  readonly #sounding = new Map<string, {readonly end: number; readonly stop: () => void}>();
+  readonly #sounding = new Map<string, {readonly end: number; readonly stop: () => void; readonly source: ClipRegion['source']}>();
+  /** The named buffers its regions have played: it hears when they are declared anew. */
+  readonly #heard = new Set<string>();
   readonly #listeners = new Set<() => void>();
   readonly #releases: (() => void)[] = [];
   readonly #lookahead: number;
@@ -243,9 +247,10 @@ export class Arrangement implements ModuleHandle {
     return synth;
   }
 
-  #restart(): void {
+  /** Schedule again from where the Session is: all of it, or the regions of the buffer `name`. */
+  #restart(name?: string): void {
     if (this.#disposed) return;
-    this.#stopAll();
+    this.#stopAll(name);
     this.#cancelPump?.();
     this.#cancelPump = undefined;
     if (this.#musical.playing()) this.#pump();
@@ -275,7 +280,7 @@ export class Arrangement implements ModuleHandle {
         const when = passTimeAt(pass, begin);
         try {
           const stop = this.#start(found.track, found.region, {when, from: begin - found.start, duration: end - found.start, rate});
-          if (stop) this.#sounding.set(key, {end: when + (end - begin) / rate, stop});
+          if (stop) this.#sounding.set(key, {end: when + (end - begin) / rate, stop, source: found.region.source});
         } catch (error) { this.#report(error); }
       }
     }
@@ -288,13 +293,26 @@ export class Arrangement implements ModuleHandle {
       const score = this.#options.scores?.(source.score);
       return score ? playScoreRegion(this.#synthFor(track), score, {...at, offset: region.offset, gain: region.gain}) : undefined;
     }
-    const buffer = 'buffer' in source ? sharedBuffersFor(this.#audio).get(source.buffer) : this.#options.clips?.(source.asset);
+    const buffer = 'buffer' in source ? this.#named(source.buffer) : this.#options.clips?.(source.asset);
     return buffer ? playBufferRegion(this.#audio, this.#trackNode(track), buffer, {...at, offset: region.offset, gain: region.gain, fadeIn: region.fadeIn, fadeOut: region.fadeOut}) : undefined;
   }
 
-  #stopAll(): void {
-    for (const sound of this.#sounding.values()) { try { sound.stop(); } catch (error) { this.#report(error); } }
-    this.#sounding.clear();
+  /** The samples of a named buffer. A project that is opened already playing takes its names once it plays: what has started with others starts again. */
+  #named(name: string): AudioBuffer | undefined {
+    const store = sharedBuffersFor(this.#audio);
+    if (!this.#heard.has(name)) {
+      this.#heard.add(name);
+      this.#releases.push(store.subscribe(name, () => { if (store.get(name) && !store.edited(name)) this.#restart(name); }));
+    }
+    return store.get(name);
+  }
+
+  #stopAll(name?: string): void {
+    for (const [key, {stop, source}] of this.#sounding) {
+      if (name !== undefined && !('buffer' in source && source.buffer === name)) continue;
+      this.#sounding.delete(key);
+      try { stop(); } catch (error) { this.#report(error); }
+    }
   }
 
   #notify(): void {

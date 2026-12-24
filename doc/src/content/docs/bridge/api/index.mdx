@@ -274,7 +274,10 @@ regions, and plays each at the clock time of its place — Audio's
 of the Session's loop, so the next pass starts at the loop's start without a
 gap and a region crossing the loop's end is cut there. A play, pause, seek,
 another rate or loop, and every edit, let go of what was scheduled and
-schedule again; edits never touch a recording or a score.
+schedule again; edits never touch a recording or a score. When a project
+declares a named buffer anew, the regions that play it go on with the new
+samples from where they are. A recording into the buffer is heard the next time
+a region of it starts.
 
 `new Arrangement({context, sequence?, outputs?, scores?, clips?,
 historyLimit?, lookahead?, onError?, clock?})` takes a borrowed

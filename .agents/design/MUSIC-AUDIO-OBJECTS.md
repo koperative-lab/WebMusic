@@ -169,8 +169,9 @@ keeps the samples, so a rebuilt graph keeps a recording; writes from `record`
 or an editor keep the owners. One declared another way covers what the name
 held, a host's own buffer or the samples of another `buffer`, and gives it
 back as it goes; a recording made meanwhile stays for a `buffer` that still
-declares the name. One whose project is given up before it plays lets go of
-the name at once. `groove` starts and stops at the message's time.
+declares the name. It takes the name when its graph becomes the one that plays,
+before any object of it acts, and lets go of it at once when its project is
+given up before that. `groove` starts and stops at the message's time.
 `record` captures with a ScriptProcessor, as the Audio recorder does. `adc`
 shares one microphone stream per AudioContext, stops it with its last user,
 and never follows the default route, which would feed back. Restoring a project

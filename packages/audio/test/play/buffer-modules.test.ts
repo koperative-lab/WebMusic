@@ -41,8 +41,7 @@ class Context extends EventTarget {
 const runtimes: ModuleProjectRuntime[] = [];
 afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); vi.useRealTimers(); });
 
-function setup() {
-  const audio = new Context();
+function setup(audio = new Context()) {
   const clock = new ManualMessageClock(0);
   const printed: string[] = [];
   const plugins = new ProjectPluginRegistry();
@@ -309,6 +308,43 @@ describe('a buffer an edit declares anew', () => {
     end();
     await changed;
     expect([store.get('keep')?.length, store.edited('keep')]).toEqual([200, false]);
+  });
+});
+
+describe('a module that plays a buffer as its project starts', () => {
+  // The buffers are listed last, so what plays them acts before they do.
+  const project = (buffers: readonly string[], tag = '') => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'k', contexts: [{id: 'root'}],
+    modules: [object('load', 'loadbang', '', {config: {tag}}), object('play', 'groove', 'take'), ...buffers.map((args, index) => object(`buf${index}`, 'buffer', args))], connections: [cord('c', 'load', 'play')]});
+  const played = (audio: Context) => audio.nodes.filter(({kind}) => kind === 'source').map(({buffer}) => (buffer as FakeBuffer).length);
+
+  it.each(['restore', 'update'] as const)('plays the samples of that project where the one before had others under the name (%s)', async way => {
+    const {audio, runtime} = setup(), store = sharedBuffersFor(audio as unknown as BaseAudioContext);
+    await runtime.restore(project(['take 0.5']));
+    const held: (number | undefined)[] = [];
+    store.subscribe('take', () => held.push(store.get('take')?.length));
+    await runtime[way](project(['take 2'], 'again'));
+    expect(played(audio)).toEqual([50, 200]);
+    // Who shows the buffer hears of one change, and never of a name that holds nothing.
+    expect(held).toEqual([200]);
+    runtime.dispose();
+    expect(store.names()).toEqual([]);
+  });
+
+  it('plays them also where another project of the page goes on having the name', async () => {
+    const one = setup(), other = setup(one.audio);
+    await one.runtime.restore(project(['take 0.5']));
+    await other.runtime.restore(project(['take 2']));
+    expect(played(one.audio)).toEqual([50, 200]);
+  });
+
+  it.each(['restore', 'update'] as const)('plays the last of two that declare one name, whatever the name held before (%s)', async way => {
+    for (const before of ['take 0.5', 'take 1', 'take 2']) {
+      const {audio, runtime} = setup();
+      await runtime.restore(project([before]));
+      await runtime[way](project(['take 0.5', 'take 2'], 'again'));
+      expect(played(audio).at(-1), before).toBe(200);
+      expect(sharedBuffersFor(audio as unknown as BaseAudioContext).get('take')?.length, before).toBe(200);
+    }
   });
 });
 

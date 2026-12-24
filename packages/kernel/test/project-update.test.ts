@@ -4,9 +4,10 @@
 // else.
 import {afterEach, describe, expect, it} from 'vitest';
 import {
-  AudioOutputPort, ManualMessageClock, MessageInputPort, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, PROJECT_AUTOMATION, ParamHandle, ParamSurface, ProjectPluginRegistry,
-  RackModule, createConnectionLease, moduleControlOf, parseMessage, parseModuleProject, routeModuleOutput, serializeModuleProject,
+  AudioOutputPort, GraphModule, ManualMessageClock, MessageInputPort, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, PROJECT_AUTOMATION, ParamHandle, ParamSurface, ProjectPluginRegistry,
+  RackModule, createConnectionLease, moduleControlOf, modulePlugin, parseMessage, parseModuleProject, routeModuleOutput, serializeModuleProject,
   type ConnectionLease, type Message, type MessageOutputPort, type ModuleAdmission, type ModuleProject, type NoteEvent, type ProjectConnectionRecord, type ProjectModuleRecord, type ProjectRuntimeOptions, type ProjectSignalKind, type RackChannel,
+  type RestoredOptions,
 } from '../src/module';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext, FakeNode} from './processor-fakes';
@@ -493,6 +494,55 @@ describe('what a module sends as it loads', () => {
     g.runtime.subscribe(snapshot => { if (snapshot.project && !snapshot.disposed) g.runtime.dispose(); });
     await g.runtime.restore(project([module('load', 'load-bang'), module('log', 'print')], [cord('a', 'load:bang', 'log:value')]));
     expect([g.runtime.snapshot().disposed, g.printed, g.errors]).toEqual([true, [], []]);
+  });
+});
+
+describe('what exists only once and is found by a name', () => {
+  // Each takes the one name there is, and says who has it whenever something happens to it.
+  const holder = (id: string, size: number, more: object = {}) => module(id, 'holder', {size, ...more});
+  const withHolders = () => {
+    const h = setup(), log: string[] = [];
+    let has = 'nobody';
+    class Holder extends GraphModule {
+      readonly name: string;
+      readonly #fails: boolean;
+      constructor(readonly config: RestoredOptions<{size: number; fails?: boolean}>) { super('webmusic.holder', config); this.name = `${this.id}${config.size}`; this.#fails = config.fails === true; }
+      takeOver() { log.push(`${this.name} takes over from ${has}`); if (this.#fails) throw new Error('It cannot be had.'); has = this.name; }
+      exportOptions() { return {size: this.config.size, ...(this.#fails ? {fails: true} : {})}; }
+      protected override onActivate() { log.push(`${this.name} acts, ${has} has it`); }
+      protected override onDispose() { log.push(`${this.name} goes, ${has} has it`); }
+    }
+    h.plugins.register(modulePlugin<{size: number; fails?: boolean}>('webmusic.holder', options => new Holder(options)));
+    return {...h, log};
+  };
+
+  it('goes over while those that had it are there, and before anything of the graph acts', async () => {
+    for (const way of ['restore', 'update'] as const) {
+      const h = withHolders();
+      await h.runtime.restore(project([holder('a', 1), holder('b', 1)]));
+      expect(h.log, way).toEqual(['a1 takes over from nobody', 'b1 takes over from a1', 'a1 acts, b1 has it', 'b1 acts, b1 has it']);
+      const stop = h.runtime.subscribe(() => h.log.push('told'));
+      h.log.length = 0;
+      await h.runtime[way](project([holder('a', 2), holder('b', 2)]));
+      expect(h.log.filter((what, index) => what !== 'told' || h.log[index - 1] !== 'told').slice(way === 'restore' ? 1 : 0), way).toEqual(['a2 takes over from b1', 'b2 takes over from a2', 'b1 goes, b2 has it', 'a1 goes, b2 has it',
+        'told', 'a2 acts, b2 has it', 'b2 acts, b2 has it', 'told']);
+      stop();
+    }
+  });
+
+  it('stays with the module that plays when the new one is made for nothing, and an edit is there also where it cannot be had', async () => {
+    const h = withHolders(), before = project([holder('a', 1)]);
+    await h.runtime.restore(before);
+    for (const change of [() => h.runtime.update(project([holder('a', 2), voiceOf('strings', 'slow.wav')])), () => h.runtime.restore(project([holder('a', 2), voiceOf('strings', 'slow.wav')]))]) {
+      h.log.length = 0;
+      const changing = change();
+      await h.load('slow.wav', new Error('404'));
+      await expect(changing).rejects.toThrow('404');
+      expect(h.log).toEqual(['a2 goes, a1 has it']);
+    }
+    h.log.length = 0;
+    expect((await h.runtime.update(project([holder('a', 3, {fails: true})]), {from: before}))?.made).toEqual(['a']);
+    expect([h.log, h.errors.map(String)]).toEqual([['a3 takes over from a1', 'a1 goes, a1 has it', 'a3 acts, a1 has it'], ['Error: It cannot be had.']]);
   });
 });
 

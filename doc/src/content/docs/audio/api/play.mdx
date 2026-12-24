@@ -407,7 +407,7 @@ borrowed `context` and is used through its members or its ports:
 
 | Class | Module type and options | Ports | Members |
 | --- | --- | --- | --- |
-| `BufferModule` | `webmusic.buffer`: `name` (required), `seconds` (1; at most 3600, an hour), `clip` — an `AudioClip` to start with, `contentKey`, and in code `deferred` — wait for `activate()` before new samples take a name that has others (`false`) | `control` (`size seconds`, `clear`, bang) → `info`: `name seconds channels` | `buffer`, `resize(seconds)`, `clear()`; a control of kind `buffer`: `{name, seconds, channels, revision}` |
+| `BufferModule` | `webmusic.buffer`: `name` (required), `seconds` (1; at most 3600, an hour), `clip` — an `AudioClip` to start with, `contentKey` | `control` (`size seconds`, `clear`, bang) → `info`: `name seconds channels` | `buffer`, `resize(seconds)`, `clear()`; a control of kind `buffer`: `{name, seconds, channels, revision}` |
 | `BufferPlayer` | `webmusic.buffer-player`: `name` | `control` (a number starts at that many seconds; `play`, `stop`, `loop start end`, `looping 0/1`, `rate r`) → audio `output`, `done` | `play(offset?, time?)`, `stop(time?)`, `setLoop(start, end?)`, `looping`, `setRate(rate, time?)`, `prepare()` for the default route |
 | `BufferRecorder` | `webmusic.buffer-recorder`: `name` | audio `input`; `control` (`start` or 1, `stop` or 0) → `done` | `start()`, `stop(time?)`, `recording`; the buffer is replaced when it stops |
 | `MicrophoneInput` | `webmusic.microphone` | audio `output` | Closed until `connect()`, which asks for the microphone, shared per AudioContext, and may be called again after a refusal; `open`. Never on the default route |
@@ -433,8 +433,10 @@ player.dispose(); buffer.dispose();
 `createBufferPlugins(environment?, options?)` returns their restore registrations. A
 buffer record loads the recording of its `source` asset when it has one; one
 made the same way across a rebuild keeps its samples, so a recording survives
-graph edits. One with other content gives its name the new samples once its
-graph is the one that plays, and none when that fails to open. A player starts and stops at the message's time. A recorder
+graph edits. One with other content gives its name the new samples when its
+graph becomes the one that plays, before any module of it acts, and none when
+that fails to open: a player that starts with its project plays them wherever
+the document lists the buffer. A player starts and stops at the message's time. A recorder
 captures with a ScriptProcessor, as the recorder Element does. A microphone is
 asked for without echo cancellation, noise suppression or gain control.
 

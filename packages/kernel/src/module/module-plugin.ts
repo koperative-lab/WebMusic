@@ -39,6 +39,7 @@ export interface ModuleProjectHooks {
   childContext?(context: ModuleContext): ModuleContext;
   sourceOutput?(port: string): ModuleHandle | undefined;
   connectSource?(port: string, module: ModuleHandle): ConnectionLease | undefined;
+  takeOver?(): void;
 }
 
 /** The base options a registration gives the class it constructs. */
@@ -119,6 +120,7 @@ export function modulePlugin<Options extends object>(
           const options = exported();
           return {...Object.fromEntries(Object.entries(record.config).filter(([key]) => !own.has(key))), ...options};
         },
+        ...(module.takeOver ? {takeOver: () => module.takeOver!()} : {}),
         activate: () => { exported(); module.activate(); },
         dispose: () => module.dispose(),
       };
