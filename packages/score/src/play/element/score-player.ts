@@ -1,3 +1,4 @@
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {adoptHostRule, observeElementSource, playerControlsAttr, timeControlAttr, volumeControlAttr, type ElementSourceResolution} from '@webmusic/kernel/element';
 import {isScoreDocumentSource, ScoreDocumentApplicationError, noteMidi, noteOnsetSeconds,
   type Note, type Score, type ScoreDocumentSource, type ScoreDocumentRevision,
@@ -1182,7 +1183,7 @@ export class ScorePlayerElement extends WebMusicElement {
     const controller = new AbortController();
     this.loadController = controller;
     // A declared source holds the Session's start until this player registers.
-    const pending = !editor && !this.explicitScore && this.getAttribute('src') ? context.session.holdPendingSource() : undefined;
+    const pending = !editor && !this.explicitScore && this.getAttribute('src') ? context.session.holdPendingSource({unlock: () => resumeAudioContext(context.audio.prepare())}) : undefined;
     this.modulePendingSource = pending;
     this.showStatus('loading', 'Loading score');
     let score: Score | undefined;

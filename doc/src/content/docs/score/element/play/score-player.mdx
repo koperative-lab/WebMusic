@@ -73,9 +73,8 @@ scopes. A player with a source registers its actual engine once as a
 participant; its transport bar sends play, pause, stop and seek to the Session.
 The button says what the Session does: it stays on Pause while another member
 plays on after this player's own piece has ended, and it turns to Pause as soon
-as anybody asks for a start, which a second press gives up while it is still
-being prepared. The bar and the clock are those of its own piece, and stand at
-its end meanwhile.
+as anybody asks for a start. The bar and the clock are those of its own piece,
+and stand at its end meanwhile.
 A source-free outer player conducts its nested members. `session="local"`
 creates an independent boundary. `session="conduct"` makes a player with no
 score the transport of the Session it borrows or owns from the start: its
@@ -95,6 +94,14 @@ alike (DEC-171).
 These controls do not register another participant. `.sessionTransport` exposes
 the borrowed/owned authority and `.module` exposes the local capability handle;
 a source-free root has no fabricated audio output.
+
+A press on Play asks the browser for sound at once, also while the score, its
+samples or another member still load. A Session that
+[waits](/kernel/api/session/#starting-and-waiting), for these or for a stream
+beside the score that has run out of data, shows as playing on every control
+view of it, whoever asked for the start, and Pause gives it up. When a page
+calls `play()` without a press and the browser refuses sound, press Pause and
+then Play, or let the page call `play()` again in a press of its own.
 
 Play/pause/stop/seek/rate commands delegate to the Session. Seek is
 on **Session seconds**; a module leaf adapter maps its own stable seconds axis.
@@ -370,7 +377,7 @@ native note/state/navigation events are non-composed.
 | `webscore:statechange` | `ScorePlayerPlaybackSnapshot` | A native engine mounts, changes playback state/settings, or receives explicit navigation. |
 | `webscore:seek` | none | A non-controller `seek`, `seekNominal` or `seekFraction` command is issued, or the native seek bar commits pointer/keyboard navigation; read the current snapshot for units and position. |
 | `webscore:stop` | none | A non-controller stop command is issued. |
-| `webscore:end` | — | The piece finished playing. When nothing else in the Session goes on, that is over by then too, and `.play()` begins again at 0. |
+| `webscore:end` | — | The piece finished playing, once per start that reaches its end: a move, a speed or a resume behind the end tells it no second time. When nothing else in the Session goes on, that is over by then too, and `.play()` begins again at 0. |
 | `webscore:error` | `{operation: 'seek' \| 'playback', error}` | `seek` reports asynchronous native failures and declaration source errors from void seek commands; `playback` reports mounted playback/controller errors, including Rack transport failures, and editor source conflicts. A pending editor is not an error. |
 
 **Subclassing.** `ScorePlayerElement` is exported from `/element` without registering a tag, and exposes protected seams for the two things a custom player usually needs to change: which UI is mounted (`mountScore()`, `mountRack()`, `mountController()`, and `replaceHandle()` to swap one safely) and where the music comes from (`resolveScore()`, `buildSynth()`). `render()` and `teardown()` bracket the whole lifecycle if you need to wrap it.

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {provideModuleContext} from '@webmusic/kernel/element';
 import {AudioOutputPort, ModuleAudioEnvironment, ModuleContext, ParamHandle, ParamSurface, type ModuleHandle} from '@webmusic/kernel/module';
 import {ScoreBuilder} from '../../src/core';
 import {ScorePlayerModule} from '../../src/play/headless/score-module';
@@ -426,6 +427,29 @@ describe('attached LFO preparation before parameter discovery', () => {
     expect(element.lfo).toMatchObject({running: true, rate: 2, depth: 0.5});
     expect(context.createOscillator).toHaveBeenCalledOnce();
     expect(module.player.isPlaying()).toBe(false);
+  });
+
+  it('asks for sound inside the press that runs one, before its instrument is prepared', async () => {
+    const {module, context} = lazyDefaultModule();
+    const resume = vi.fn(async () => {});
+    Object.assign(context, {state: 'suspended', resume});
+    let loaded!: () => void;
+    const loading = new Promise<void>((resolve) => { loaded = resolve; }), prepare = module.prepare.bind(module);
+    vi.spyOn(module, 'prepare').mockImplementation(async () => { await loading; await prepare(); });
+    const audio = new ModuleAudioEnvironment({context}), host = document.createElement('div');
+    lazyModuleCleanups.push(() => audio.dispose(), provideModuleContext(host, () => new ModuleContext({id: 'panel', audio, target: module})));
+    const element = document.createElement('shared-modulation-panel-test') as SynthPanelElement;
+    element.sections = ['lfo'];
+    host.append(element);
+    document.body.append(host);
+    element.lfo = {rate: 2};
+    expect(resume).not.toHaveBeenCalled();
+    element.lfo = {running: true};
+    // A browser that waits for the samples first has forgotten the press by then.
+    expect([resume.mock.calls.length, module.params]).toEqual([1, undefined]);
+    loaded();
+    await settleLazyLfo();
+    expect(element.lfo.running).toBe(true);
   });
 
   it.each(['stop', 'unmount', 'target replacement', 'parameter selection'] as const)(

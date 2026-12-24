@@ -220,6 +220,33 @@ describe('Score consumes one Session scheduling authority', () => {
     }
   });
 
+  it('is judged once a note in which the music stands still for a stream beside the score, and that goes on with it (DEC-143)', async () => {
+    const notes = [{id: 'first', start: 0.5, duration: 0.4, midi: 60}, {id: 'second', start: 1, duration: 0.2, midi: 62}];
+    for (const played of [true, false]) {
+      const f = fixture({notes, lookahead: 0.1}), {clock, results, run, press} = judging(f), begins: string[] = [];
+      f.module.scored.subscribe(event => { if (event.gate === 'on') begins.push(`${event.noteId}${event.continued ? ' goes on' : ''}`); });
+      let from = 0, since = 0, asked = false, waiting = false;
+      const heard = () => from + (asked && !waiting ? clock.now() - since : 0), put = (position: number) => { from = position; since = clock.now(); };
+      const lease = f.session.register({play: async () => { put(heard()); asked = true; }, pause: () => { put(heard()); asked = false; }, stop: () => { put(0); asked = false; }, seek: put,
+        get running() { return asked; }, get waiting() { return waiting; }, get position() { return heard(); }}, {axis: 'stream', durationSeconds: 10, ended: () => false});
+      await f.session.play();
+      run(0, f.session.clock.timeAt(0.51));
+      if (played) press(60, clock.now());
+      put(heard()); waiting = true; lease.refresh();
+      expect(f.session.snapshot).toMatchObject({paused: true, waiting: true});
+      run(clock.now(), clock.now() + 1);
+      expect(results).toEqual(played ? ['hit 60'] : []); // the music stands still, and the window with it
+      put(from); waiting = false;
+      run(clock.now(), clock.now() + 0.05); // it sounds again, and everything goes on with it
+      lease.refresh();
+      await flush();
+      expect(f.session.snapshot).toMatchObject({paused: false, waiting: false});
+      run(clock.now(), f.session.clock.timeAt(0.95));
+      expect(begins).toEqual(['first', 'first goes on', 'second']);
+      expect(results).toEqual([played ? 'hit 60' : 'miss 60']);
+    }
+  });
+
   it('is judged once the note a score starts on, where the Session is paused before the music starts (DEC-143)', async () => {
     const f = fixture({notes: [{start: 0, duration: 0.2, midi: 60}], lookahead: 0.1}), {clock, results, run, press} = judging(f);
     await f.session.play();

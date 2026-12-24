@@ -59,7 +59,8 @@ import {
   type ParameterRackHandle,
   type SynthSectionsHandle,
 } from "./internal/synth-ui";
-import {panelParameterOf, parameterGroupsOf, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
+import {panelParameterOf, parameterGroupsOf, type ModuleContext, type ModuleHandle, type ParamHandle} from '@webmusic/kernel/module';
 import {
   observeModuleContext,
   observeModuleTarget,
@@ -296,6 +297,8 @@ export class SynthPanelElement extends WebMusicElement {
   private ctx?: AudioContext;
   private explicitModuleTarget?: ModuleHandle | null;
   private attachedTarget?: ModuleHandle;
+  /** The audio of the scope the target was found in. */
+  private attachedAudio?: ModuleContext['audio'];
   private attachedMode = false;
   private attachmentStarting = false;
   private attachmentRelease?: () => void;
@@ -562,6 +565,7 @@ export class SynthPanelElement extends WebMusicElement {
     this.releaseModuleBinding();
     const generation = this.moduleBindingGeneration;
     this.attachmentStarting = true;
+    this.attachedAudio = undefined;
     const bind = (target: ModuleHandle | undefined, attached: boolean): void => {
       if (generation !== this.moduleBindingGeneration || !this.active) return;
       this.targetRelease?.();
@@ -606,6 +610,7 @@ export class SynthPanelElement extends WebMusicElement {
       ownResolution(observeModuleContext(this, (context, state) => {
         if (generation !== this.moduleBindingGeneration || !this.active) return;
         const previouslyAttached = this.attachedMode;
+        this.attachedAudio = context?.audio;
         bind(context?.target, state !== 'missing');
         if (!this.attachmentStarting) this.updateOwnershipMode(previouslyAttached);
       }));
@@ -1314,6 +1319,12 @@ export class SynthPanelElement extends WebMusicElement {
     return getParamLfoController(target, context);
   }
 
+  /** Prepare the target for an LFO that is to run. A browser grants sound only in the user's press and forgets it while the target loads, so it is asked first. */
+  private prepareForLfo(target: ModuleHandle): Promise<unknown> {
+    if (this.attachedAudio) void resumeAudioContext(this.attachedAudio.prepare()).catch(() => {});
+    return Promise.resolve(target.prepare!());
+  }
+
   private configureAttachedLfo(config: ParamLfoConfig): void {
     const target = this.attachedTarget;
     const generation = this.moduleBindingGeneration;
@@ -1329,7 +1340,7 @@ export class SynthPanelElement extends WebMusicElement {
         const isCurrent = () => this.active && this.attachedTarget === target &&
           generation === this.moduleBindingGeneration && runRevision === this.attachedLfoRunRevision;
         try {
-          void Promise.resolve(target.prepare()).then(() => {
+          void this.prepareForLfo(target).then(() => {
             if (!isCurrent()) return;
             if (!target.params) throw new Error('The prepared module does not expose LFO parameters.');
             // Resolve the newly available handle and retain any newer settings
@@ -1378,7 +1389,7 @@ export class SynthPanelElement extends WebMusicElement {
       };
       this.queueAttachedLfo({...config, running: undefined});
       if (config.running && target?.prepare) {
-        void Promise.resolve(target.prepare()).then(commit).catch((error) => {
+        void this.prepareForLfo(target).then(commit).catch((error) => {
           if (isCurrent()) this.reportLfoError(error);
         });
       } else if (config.running) throw new Error('The selected parameter is unavailable or cannot be prepared.');

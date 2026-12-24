@@ -244,7 +244,7 @@ export class ScorePlayer {
         },
         onEnd: () => {
           this.playbackState = 'ended';
-          this.activeNotes.clear();
+          if (!this.scheduler.isPlaying) this.activeNotes.clear();
           // The Session learns it first, so that a listener finds it over as well when nothing else goes on.
           this.refreshSession();
           this.playbackPublisher.notify();

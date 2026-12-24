@@ -4,6 +4,7 @@
 // calculations live in focused `rack/*` modules.
 // ============================================================================
 
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {EventEmitter} from '../../core';
 import {Effect, insertEffect, type EffectNode} from './effects';
 import {assertLiveAudioContext, resolveAudioGraphContext} from './audio-utils';
@@ -363,7 +364,11 @@ export class Rack {
 
   play(): Promise<void> {
     this.wantsPlayback = true;
-    if (this.startPromise) return this.startPromise;
+    if (this.startPromise) {
+      // Asked again while it still waits: in this press the browser may grant what it refused before.
+      if (this._context) void resumeAudioContext(this._context).catch(() => {});
+      return this.startPromise;
+    }
     const generation = ++this.startGeneration;
     const promise = this.beginPlay(generation);
     // A synchronous graph hook may have re-entered pause()/stop() before
@@ -958,7 +963,7 @@ function effectNodesOverlap(previous: EffectNode | undefined, replacement: Effec
 
 async function ensureContextRunning(context: AudioContext, label: string): Promise<void> {
   assertLiveAudioContext(context, label);
-  if (context.state !== 'running') await context.resume();
+  if (context.state !== 'running') await resumeAudioContext(context);
   assertLiveAudioContext(context, label);
   if (context.state !== 'running') {
     throw new Error(`${label} is ${context.state} and cannot drive live playback.`);

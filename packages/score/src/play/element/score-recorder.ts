@@ -14,6 +14,7 @@ import {downloadScoreRecorderTake} from './internal/score-recorder-export';
 import {PortPresses, ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
 import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
 import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
 import {
   AudioOutputPort,
@@ -473,6 +474,8 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.playbackPending = true;
     this.refresh();
     const audition = this.auditionModule;
+    // Asked for in the press itself: a browser forgets it while the take's sound still loads.
+    if (scope && audition) void resumeAudioContext(scope.audio.prepare()).catch(() => {});
     void (audition ? audition.prepare().then(() => playback.play()) : playback.play()).then(() => {
       if (this.playback !== playback || generation !== this.playbackGeneration) return;
       this.playbackPending = false;

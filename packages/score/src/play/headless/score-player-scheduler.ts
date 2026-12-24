@@ -1,3 +1,4 @@
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {createConnectionLease, isOfflineModuleContext, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import {SessionScoreScheduler, scoreSchedulingCapabilities} from './internal/session-score-scheduler';
@@ -168,7 +169,7 @@ export class ScorePlayerScheduler {
     if (!this.host.getContext() || !this.host.getSynth()) throw new Error('Preload ScorePlayer before attaching Session scheduling.');
     this.pause();
     if (this.sessionScheduler || !this.host.getContext() || !this.host.getSynth()) throw new Error('Session scheduling attachment was superseded.');
-    const scheduler = new SessionScoreScheduler(binding, this.timeline, this.host, this.options, () => { ++this.transportRevision; });
+    const scheduler = new SessionScoreScheduler(binding, this.timeline, this.host, this.options, () => { ++this.transportRevision; }, () => lease.release());
     this.sessionScheduler = scheduler;
     const lease = createConnectionLease(() => {
       if (this.sessionScheduler !== scheduler) return;
@@ -247,8 +248,9 @@ export class ScorePlayerScheduler {
    * sample-accurate `play(when)`. A `when` already in the past (the context
    * resume or a sample preload consumed the headroom) clamps to an immediate
    * start rather than skipping material. Concurrent calls coalesce onto the
-   * first pending start, including its `when`. At the end of the piece, where
-   * a seek may have left it, playback begins again at 0.
+   * first pending start, including its `when`; each asks the browser for sound
+   * again, which it grants only in the user's press. At the end of the piece,
+   * where a seek may have left it, playback begins again at 0.
    */
   play(when?: number): Promise<void> {
     if (this.sessionScheduler) return Promise.reject(new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.'));
@@ -258,7 +260,12 @@ export class ScorePlayerScheduler {
   }
 
   private start(when?: number): Promise<void> {
-    if (this.startPromise) return this.startPromise;
+    if (this.startPromise) {
+      // Asked again while it still waits: in this press the browser may grant what it refused before.
+      const context = this.host.getContext();
+      if (context) void resumeAudioContext(context).catch(() => {});
+      return this.startPromise;
+    }
 
     const generation = ++this.startGeneration;
     const promise = this.beginPlay(generation, when);
@@ -454,7 +461,7 @@ export class ScorePlayerScheduler {
     // WebKit may expose the non-standard live `interrupted` state. Treat every
     // non-running, non-closed live state as resumable, matching Rack and
     // InteractivePlayer rather than rejecting a recoverable user gesture.
-    if (context.state !== 'running') await context.resume();
+    if (context.state !== 'running') await resumeAudioContext(context);
     // A pause, stop or document revision during the resume supersedes this
     // start; never report the newer transport state as this start's failure.
     if (generation !== this.startGeneration || this.playing) return;
@@ -476,7 +483,7 @@ export class ScorePlayerScheduler {
     assertLiveAudioContext(context);
     const stateAfterPreparation = context.state as AudioContextState;
     if (stateAfterPreparation !== 'running') {
-      await context.resume();
+      await resumeAudioContext(context);
       if (generation !== this.startGeneration || this.playing) return;
       assertLiveAudioContext(context);
     }

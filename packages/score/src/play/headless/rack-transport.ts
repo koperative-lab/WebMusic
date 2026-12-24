@@ -61,6 +61,8 @@ export class RackTransportController {
   private readonly cancelFrame: (handle: number) => void;
   private readonly rackUnsubscribes: Array<() => void> = [];
   private playingValue = false;
+  /** Whether the rack was asked to play and has not begun yet. */
+  private starting = false;
   private playGeneration = 0;
   private frame: number | undefined;
   private destroyed = false;
@@ -92,15 +94,21 @@ export class RackTransportController {
   }
 
   async play(): Promise<void> {
-    if (this.destroyed || this.playingValue) return;
+    if (this.destroyed) return;
+    if (this.playingValue) {
+      // Asked again while it still waits: in this press the browser may grant what it refused before.
+      if (this.starting) await this.rack.play();
+      return;
+    }
     const generation = ++this.playGeneration;
     this.playingValue = true;
     this.emit('transportchange', this.snapshot);
     // A synchronous subscriber may issue a newer pause/stop/destroy command.
     // Only the last command is allowed to reach the borrowed Rack backend.
     if (generation !== this.playGeneration || !this.playingValue || this.destroyed) return;
+    this.starting = true;
     try {
-      await this.rack.play();
+      try { await this.rack.play(); } finally { if (generation === this.playGeneration) this.starting = false; }
       if (generation !== this.playGeneration || this.destroyed) {
         if (!this.playingValue) this.pauseStaleStart();
         return;

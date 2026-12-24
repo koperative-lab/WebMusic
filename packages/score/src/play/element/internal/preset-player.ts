@@ -7,7 +7,7 @@ import {reportPlaybackOperationFailure} from '../../headless/playback-events';
 import type {Rack} from '../../headless/rack';
 import {RackTransportController} from '../../headless/rack-transport';
 import {ScorePlayer} from '../../headless/score-player';
-import {followSession, isPause, type SessionFollower} from './module-transport';
+import {followSession, isPause, plays, type SessionFollower} from './module-transport';
 import {mountPlayerStrip, type PlayerStrip, type PlayerStripBinding} from './player-strip';
 
 /**
@@ -64,8 +64,8 @@ export interface PresetPlayerOptions {
 export interface PresetTransportCommands {
   /**
    * The Session these commands go to. The strip reads there whether it plays,
-   * for others of it can play on when this piece has ended. Without it the
-   * engine answers.
+   * or waits until it can be heard, for anybody can ask it to, and others of it
+   * can play on when this piece has ended. Without it the engine answers.
    */
   readonly session?: ModuleSession;
   play(): Promise<void>;
@@ -256,8 +256,8 @@ export function mountPresetPlayer(
   let follower: SessionFollower | undefined;
   /** Whether what this strip commands runs: its Session, which can outlast this piece, or the engine. */
   const running = () => session ? !session.snapshot.paused : player.isPlaying();
-  /** The same, or a start is on its way: what a pause gives up. */
-  const playing = () => starting || (follower?.playing ?? running());
+  /** The same, or a start is on its way, or the sound has stopped to wait: what a pause gives up. */
+  const playing = () => starting || (session ? plays(session.snapshot) : player.isPlaying());
   // The engine has no volume read-back, so the chrome's slider position is
   // tracked here and seeded from whatever the owner already applied.
   let volumeState = Math.max(0, options.volume ?? 1);
@@ -332,9 +332,11 @@ export function mountPresetPlayer(
 
   const play = async () => {
     if (unavailableError !== undefined) throw unavailableError;
-    if (destroyed || starting) return;
+    if (destroyed) return;
     // Its end event can ask for it again before the Session has found that everything is over.
     if (running() && (player.isPlaying() || !await follower?.over() || destroyed || playing())) return;
+    // Asked again while a start still waits: in this press the browser may grant what it refused before.
+    const again = starting;
     clearReset();
     displayProgress = undefined;
     const generation = ++playGeneration;
@@ -343,7 +345,7 @@ export function mountPresetPlayer(
     starting = true;
     notify();
     try {
-      options.onPlay?.();
+      if (!again) options.onPlay?.();
       // onPlay is application code and may synchronously pause, stop or destroy
       // this facade. Do not start a fresh backend after that newer command.
       if (generation !== playGeneration || destroyed || !starting) return;
@@ -486,8 +488,9 @@ export function mountPresetPlayer(
     update: () => transport.update(),
     setUnavailable: (error) => {
       unavailableError = error;
-      // Others of the Session play on when this piece had already ended.
-      if (error !== undefined && (starting || player.isPlaying())) pause();
+      // Others of the Session play on, or are still to be heard, when this piece had already ended.
+      const sounds = starting || player.isPlaying() || session?.snapshot.waiting === true && player.progress < 1;
+      if (error !== undefined && sounds) pause();
       notify();
     },
     player,
@@ -578,14 +581,15 @@ export function mountRackPlayer(
   );
 
   const play = async () => {
-    if (destroyed || starting || controller.playing) return;
+    if (destroyed || !starting && controller.playing) return;
+    const again = starting;
     clearReset();
     displayProgress = undefined;
     lastControllerError = undefined;
     const generation = ++playGeneration;
     starting = true;
     try {
-      options.onPlay?.();
+      if (!again) options.onPlay?.();
       if (generation !== playGeneration || destroyed || !starting) return;
       await controller.play();
     } catch (error) {

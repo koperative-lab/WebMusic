@@ -10,6 +10,7 @@ import {
   type ModuleRackPartHost,
 } from './internal/rack-part';
 import {WebMusicElement, defineOnce, upgradeProperties} from './internal/base';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {notifyModuleContext, observeModuleContext, provideModuleContext, requestModuleContext} from '@webmusic/kernel/element';
 import type {ModuleHandle} from '@webmusic/kernel/module';
 import type {ModuleSession} from '@webmusic/kernel/session';
@@ -106,7 +107,7 @@ export class RackPartElement extends WebMusicElement {
     {
       let firstReady = true;
       this.own(observeModuleContext(this, (context, state) => {
-        this.reservePendingSource(context?.session);
+        this.reservePendingSource(context);
         // A pending provider boundary decides later; outside any desk the
         // declaration still resolves, it just has nobody to play it.
         if (state === 'pending') return;
@@ -234,7 +235,7 @@ export class RackPartElement extends WebMusicElement {
     if (!this.parentElement || !isRackDesk(this.parentElement)) return;
     const controller = new AbortController();
     this.loadController = controller;
-    this.reservePendingSource(requestModuleContext(this)?.session);
+    this.reservePendingSource(requestModuleContext(this));
     this.announce();
     try {
       const {loadScoreFromUrl} = await import('../../io/load');
@@ -280,13 +281,14 @@ export class RackPartElement extends WebMusicElement {
   }
 
   /** A fetch can survive a layout move, but its readiness belongs to the current Session. */
-  private reservePendingSource(session: ModuleSession | undefined): void {
+  private reservePendingSource(scope: ModuleContext | undefined): void {
+    const session = scope?.session;
     if (session === this.pendingSession && this.pendingSource?.active) return;
     this.pendingSource?.release();
     this.pendingSource = undefined;
     this.pendingSession = undefined;
     if (!session || (!this.loadController && !this.sourceLoadFailed)) return;
-    const pending = session.holdPendingSource();
+    const pending = session.holdPendingSource({unlock: () => resumeAudioContext(scope.audio.prepare())});
     this.pendingSession = session;
     this.pendingSource = pending;
     if (this.sourceLoadFailed) pending.reject(this.sourceLoadError);
