@@ -70,31 +70,24 @@ describe.each(['audio-player', 'audio-mixer'])('an <%s> with players inside', (t
     expect(page.heard()).toEqual([{clip: 5, from: 0, seconds: 1}]);
   });
 
-  it('takes no place along of players that have left when it is moved', async () => {
-    const last = nested(clipOf(4)), owner = await mount(last);
-    press(owner, 'Play');
-    await page.pass(1.06);
-    press(owner, 'Pause');
-    last.remove();
-    document.body.appendChild(document.createElement('section')).append(owner);
-    await settle();
-    expect(owner.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
-  });
-
-  it('goes on with one that takes the place of the last in the same turn, and with those that stay', async () => {
-    const first = nested(clipOf(4)), second = nested(clipOf(5)), owner = await mount(first);
+  it('goes on with one that takes the place of the last in the same turn, and with one that stays, until there is none', async () => {
+    const [first, second, third] = [4, 5, 6].map((seconds) => nested(clipOf(seconds))), owner = await mount(first!);
     press(owner, 'Play');
     await page.pass(1.06);
     page.heard();
-    first.remove();
-    owner.append(second);
+    first!.remove();
+    owner.append(second!);
     await page.pass(1);
     expect(page.heard()).toEqual([{clip: 5, from: 1, seconds: 1}]);
-    owner.append(nested(clipOf(6)));
+    owner.append(third!);
     await page.pass(.5);
     page.heard();
-    second.remove();
+    second!.remove();
     await page.pass(1);
     expect(page.heard()).toEqual([expect.objectContaining({clip: 6, seconds: 1})]);
+    third!.remove();
+    await page.pass(1);
+    page.heard();
+    expect(owner.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
   });
 });

@@ -146,31 +146,23 @@ describe.each(['inside', 'beside'])('an <audio-player> with an <audio-playlist> 
     expect(player.transport).toBeUndefined();
   });
 
-  it('plays the queue again when that is moved, or comes back after a clip', async () => {
+  it('plays the queue again once an entry is selected, and when it is linked to a player that has a clip', async () => {
     const {player, list} = await pair(where), {parentNode} = list;
-    void player.play();
-    await page.pass(.5);
-    await list.next();
-    await page.pass(.5);
-    expect(player.clip?.duration).toBe(3);
-    page.heard();
-    document.body.appendChild(document.createElement('section')).append(player);
-    await settle();
-    expect(player.transport).toBe(list.playlist);
-    list.stop();
-    await list.select(0);
-    void player.play();
-    await page.pass(1.06);
-    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    const move = async () => { document.body.appendChild(document.createElement('section')).append(player); await settle(); };
+    const listen = async () => { page.heard(); void player.play(); await page.pass(1.06); player.stop(); return page.heard(); };
+    await move();
+    expect(await listen()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    player.clip = clipOf(5);
+    await move();
+    expect(await listen()).toEqual([{clip: 5, from: 0, seconds: 1}]);
+    await list.select(1);
+    expect(await listen()).toEqual([{clip: 3, from: 0, seconds: 1}]);
     list.remove();
     player.clip = clipOf(5);
     await settle();
     (where === 'inside' ? player : parentNode)!.append(list);
     await settle();
-    void player.play();
-    page.heard();
-    await page.pass(1.06);
-    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    expect(await listen()).toEqual([{clip: 4, from: 0, seconds: 1}]);
   });
 });
 

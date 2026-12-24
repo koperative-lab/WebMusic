@@ -396,6 +396,18 @@ describe('an <audio-mixer> that is moved or given another context or destination
     expect(strips(desk)[0]!.volume).toBe(.5);
   });
 
+  it('takes no place along of a player that has left it', async () => {
+    const desk = mount(), nested = player(clipOf(4));
+    desk.append(nested);
+    await settle();
+    await sound(desk);
+    press(desk, 'Pause');
+    nested.remove();
+    document.body.appendChild(document.createElement('section')).append(desk);
+    await settle();
+    expect(desk.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
+  });
+
   it('starts over after a move when it had come to its end', async () => {
     const desk = mount();
     desk.members = members(.5);
