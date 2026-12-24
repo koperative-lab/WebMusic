@@ -49,6 +49,8 @@ export interface InputOffsetStore {
 
 const performanceNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
 const positive = (value: number | undefined): number => value !== undefined && Number.isFinite(value) && value > 0 ? value : 0;
+/** A latency as a context reports it, in seconds. WebKit gives one of days for the first moments of a new context: what no output takes is not reported. */
+const latency = (value: number | undefined): number => { const seconds = positive(value); return seconds < 10 ? seconds : 0; };
 
 /**
  * When a gesture was made, on the page's performance clock in milliseconds:
@@ -66,7 +68,7 @@ export function gestureTime(event: {readonly timeStamp?: number | undefined}, no
 export interface OutputStamp { readonly contextTime: number; readonly performanceTime: number }
 
 /** The delay a context reports between rendering a sound and its being heard, in seconds: `baseLatency` and `outputLatency`, each counted where the browser gives it. */
-export function reportedOutputDelay(context: InputClockContext): number { return positive(context.baseLatency) + positive(context.outputLatency); }
+export function reportedOutputDelay(context: InputClockContext): number { return latency(context.baseLatency) + latency(context.outputLatency); }
 
 /** For a context whose time stands still while the page works: the time read last and, in this stretch of two seconds and in the one before, the most it was ahead of the page's clock; in milliseconds. */
 const reached = new WeakMap<InputClockContext, {readonly time: number; readonly from: number; readonly ahead: number; readonly before: number}>();
@@ -104,7 +106,7 @@ export function outputStampOf(context: InputClockContext, now: () => number = pe
   const contextTime = stamp?.contextTime, given = positive(stamp?.performanceTime);
   // Before the first output both are 0.
   if (contextTime === undefined || !Number.isFinite(contextTime) || contextTime <= 0 && !given) return undefined;
-  const output = positive(context.outputLatency), behind = context.currentTime - contextTime, asked = now(), performanceTime = given || asked;
+  const output = latency(context.outputLatency), behind = context.currentTime - contextTime, asked = now(), performanceTime = given || asked;
   if (output > 0 && contextTime > 0) {
     // WebKit's pair is what was rendered last: the output is still to come.
     if (behind < output / 2) return {contextTime: contextTime - output, performanceTime};

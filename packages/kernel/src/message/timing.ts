@@ -227,6 +227,8 @@ export class TimingJudge extends GraphModule {
   readonly #session?: ModuleSession;
   /** What places a note given on another axis than the audio clock's. */
   readonly #placing: NoteTimeSource;
+  /** Who sends notes under each source's label, since two may use the same: a port has the place of one that has gone, as a module made again has. */
+  readonly #senders = new Map<string, (NoteOutputPort | undefined)[]>();
   /** The notes that are open, in the order of their times. */
   readonly #open: ExpectedNote[] = [];
   /** Those that have their result, for as long as their sources may announce them again. */
@@ -249,8 +251,12 @@ export class TimingJudge extends GraphModule {
     this.windows = Object.freeze({perfect, great, good});
     this.match = options.match === 'lane' || options.match === 'any' ? options.match : 'pitch';
     this.lanes = Math.max(1, Math.min(16, Math.trunc(options.lanes ?? 4)));
-    this.expected = new NoteInputPort({accept: event => this.guard(() => this.#expect(event))}, {id: 'expected'});
-    this.played = new NoteInputPort({accept: event => this.guard(() => this.#play(event))}, {id: 'played'});
+    const input = (id: string, take: (event: NoteEvent, source: string) => void) => new NoteInputPort({
+      accept: (event, producer) => this.guard(() => take(event, this.#source(id, event, producer))),
+      disconnect: producer => { for (const senders of this.#senders.values()) if (senders.includes(producer)) senders[senders.indexOf(producer)] = undefined; },
+    }, {id});
+    this.expected = input('expected', (event, source) => this.#expect(event, source));
+    this.played = input('played', (event, source) => this.#play(event, source));
     this.addPort(this.expected, {id: 'expected', label: 'the notes expected, ahead of their time', kind: 'note', direction: 'input'});
     this.addPort(this.played, {id: 'played', label: 'the notes played, with the time they were played', kind: 'note', direction: 'input'});
     this.#score = new ParamHandle({id: 'score', label: 'Score', unit: 'value', type: 'integer', range: {min: 0, max: 1e7}, defaultValue: 0, saved: false}, {baseValue: 0});
@@ -288,7 +294,8 @@ export class TimingJudge extends GraphModule {
   }
 
   #clear(): void {
-    for (const note of this.#open.splice(0)) note.cancel();
+    // A listener to a result may start the count again while the rest of a chord is gone through.
+    for (const note of this.#open.splice(0)) { note.open = false; note.cancel(); }
     this.#past = [];
     for (const press of this.#early.splice(0)) press.cancel();
   }
@@ -323,7 +330,7 @@ export class TimingJudge extends GraphModule {
         if (note.time > now && !comes && !stays) this.#takeBack(note);
       }
       for (const note of [...this.#open]) {
-        if (note.place === undefined || note.time > now || note.ends <= now) continue;
+        if (!note.open || note.place === undefined || note.time > now || note.ends <= now) continue;
         const come = note.times.filter(time => time <= now);
         if (paused && !session.snapshot.ended) {
           note.times = come;
@@ -344,8 +351,20 @@ export class TimingJudge extends GraphModule {
     return this.match === 'any' ? 0 : this.match === 'lane' ? ((pitch % this.lanes) + this.lanes) % this.lanes : pitch;
   }
 
-  #expect(event: NoteEvent): void {
-    const id = `${event.sourceId} ${event.occurrenceId}`;
+  /** A name for who sends a note to an input: its label and, of the ports that use that one, which. What comes from no port is of one sender. */
+  #source(input: string, {sourceId}: NoteEvent, producer: NoteOutputPort | undefined): string {
+    const label = JSON.stringify([input, sourceId]), senders = this.#senders.get(label) ?? [];
+    this.#senders.set(label, senders);
+    let place = producer ? senders.indexOf(producer) : -1;
+    if (producer && place < 0) {
+      const free = senders.indexOf(undefined);
+      senders[place = free < 0 ? senders.length : free] = producer;
+    }
+    return `${label} ${place}`;
+  }
+
+  #expect(event: NoteEvent, source: string): void {
+    const id = `${source} ${event.occurrenceId}`;
     if (event.gate === 'cancel') { this.#withdraw(id); return; }
     // A note taken up in its middle does not begin here: nobody is to play it.
     if (event.gate !== 'on' || event.continued) return;
@@ -353,7 +372,7 @@ export class TimingJudge extends GraphModule {
     if (time === undefined) return;
     const scheduling = this.#session?.scheduling;
     const note: ExpectedNote = {
-      id, key: JSON.stringify([event.sourceId, event.noteId ?? event.pitch.midi]), named: event.noteId !== undefined, follows: event.follows === true, lane: this.#lane(event), time,
+      id, key: JSON.stringify([source, event.noteId ?? event.pitch.midi]), named: event.noteId !== undefined, follows: event.follows === true, lane: this.#lane(event), time,
       ...(scheduling && !scheduling.clock.paused ? {place: scheduling.clock.positionAt(time), position: scheduling.positionAt(time)} : {}),
       times: [time], ends: time + this.windows.good, open: true, cancel: () => {},
     };
@@ -456,8 +475,8 @@ export class TimingJudge extends GraphModule {
     if (open) this.#await(begun); else this.#past.push(Object.assign(begun, {open, played}));
   }
 
-  #play(event: NoteEvent): void {
-    const id = `${event.sourceId} ${event.occurrenceId}`;
+  #play(event: NoteEvent, source: string): void {
+    const id = `${source} ${event.occurrenceId}`;
     if (event.gate === 'cancel') {
       // One sent ahead of its time may be taken back; what was played was played.
       const press = this.#early.find(item => item.id === id && item.time > this.clock.now());
@@ -468,7 +487,7 @@ export class TimingJudge extends GraphModule {
     if (time === undefined) return;
     // What nobody played in time comes before what is played after it, so a combo counts in the order of the music.
     const {good} = this.windows, until = Math.min(time, this.#heard());
-    for (const note of this.#open.slice(0, this.#openAt(until - good))) if (note.ends < until) this.#miss(note);
+    for (const note of this.#open.slice(0, this.#openAt(until - good))) if (note.open && note.ends < until) this.#miss(note);
     const lane = this.#lane(event), distance = (note: ExpectedNote) => Math.abs(this.#error(note, time));
     let best: ExpectedNote | undefined;
     for (const note of this.#about(time)) {

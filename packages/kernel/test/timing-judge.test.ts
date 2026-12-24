@@ -4,7 +4,7 @@
 // ahead, gestures on their own axis, and a Session that pauses, turns and moves.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {
-  AudioMessageClock, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, parseMessage, parseModuleProject,
+  AudioMessageClock, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject,
   type Message, type ModuleEnvironment, type NoteEvent, type NoteInputPort,
 } from '../src/module';
 import {KeySource, LatencyCheck, TimingJudge, judgeTiming, type TimingJudgeOptions, type TimingResult} from '../src/message';
@@ -814,6 +814,87 @@ describe('a note its source takes back or takes up', () => {
     expect(judge.results).toEqual(['miss @1.170']);
     expect(() => judge.expected.accept(note(1.05, 60, {continued: 'yes' as never}))).toThrow(/continued must be a boolean/);
     expect(() => judge.expected.accept(note(1.05, 60, {noteId: ''}))).toThrow(/noteId/);
+  });
+});
+
+describe('a judge of several sources, on a page that listens', () => {
+  it('tells sources apart that use one name for themselves and for their notes, as two sequences made in code do', async () => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), context = contextOf(output, session);
+    const judge = judgeInCode({context}), musicalTime = createMusicalTimeSource(session, () => ({bpm: 120, beatsPerBar: 4, beatUnit: 4}));
+    for (const pitch of [48, 72]) {
+      const music = new Sequencer({context, musicalTime, sequence: createSequence({length: 3840, tracks: [{id: 'line', kind: 'note', events: [1, 2, 3].map(beat => ({time: beat * 480, duration: 120, value: pitch}))}]})});
+      disposals.push(() => music.dispose());
+      music.activate();
+      (judge.expected as NoteInputPort).connect(music.notes);
+    }
+    await session.play();
+    for (const beat of [1, 2, 3]) for (const pitch of [48, 72]) press(output, session.clock.timeAt(beat * 0.5) + 0.01, judge.played, pitch);
+    await until(session.clock.timeAt(2));
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(Array(6).fill('hit 10 perfect'));
+    expect([judge.value('combo'), judge.value('accuracy')]).toEqual([6, 1]);
+  });
+
+  it('takes back a note, or a press, of the source that says so, and not of another under its name', async () => {
+    const output = new Output(0.03), judge = judgeInCode({context: contextOf(output)}), same = {occurrenceId: 'one', sourceId: 'notes', noteId: 'e1'};
+    const ports = [60, 72].map(pitch => ({pitch, notes: new NoteOutputPort(), keys: new NoteOutputPort()}));
+    for (const {pitch, notes, keys} of ports) {
+      (judge.expected as NoteInputPort).connect(notes);
+      (judge.played as NoteInputPort).connect(keys);
+      notes.emit(note(1.05, pitch, same));
+      keys.emit(note(1.06, pitch + 1, same));
+    }
+    await until(1.02);
+    ports[1]!.notes.emit(note(1.05, 72, {...same, gate: 'cancel'}));
+    ports[1]!.keys.emit(note(1.06, 73, {...same, gate: 'cancel'}));
+    await until(2);
+    expect(judge.results).toEqual(['extra @1.060', 'miss @1.170']);
+  });
+
+  it('knows the notes again of a sequence that an edit made anew: one played already keeps its result', async () => {
+    const output = new Output(0.03), {runtime, session, judge, errors} = await projectWith(output, {sequence: line(1, 2, 3)});
+    await session.play();
+    press(output, session.clock.timeAt(0.5), judge.played);
+    press(output, session.clock.timeAt(1) - 0.045, judge.played);
+    await until(session.clock.timeAt(1) - 0.005);
+    const project = runtime.exportProject();
+    await runtime.update({...project, modules: project.modules.map(module => module.id === 'line' ? {...module, config: {...module.config, sequence: line(1, 2, 3, 4)}} : module)});
+    press(output, session.clock.timeAt(1.5), judge.played);
+    await until(session.clock.timeAt(3));
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 0 perfect', 'hit -45 great', 'hit 0 perfect', 'miss']);
+    expect(errors).toEqual([]);
+  });
+
+  it.each([['a game that is over', false], ['a phrase to be played again', true]])('counts nothing more of a chord once a listener starts the count again at one of its misses: %s', async (_, again) => {
+    const output = new Output(0.03), module = new TimingJudge({context: contextOf(output)});
+    module.activate();
+    disposals.push(() => module.dispose());
+    const judge = judged(module.ports(), name => module.params.get(name)!.snapshot.baseValue);
+    let lives = 3;
+    module.outputs.result.subscribe(({selector}) => {
+      if (selector !== 'miss' || --lives) return;
+      judge.reset();
+      if (again) for (const time of [2.5, 2.75, 3]) judge.expected.accept(note(time));
+    });
+    for (const pitch of [60, 64, 67, 70, 73]) judge.expected.accept(note(2, pitch));
+    // After the window of the chord, and before the judge has called it: what was missed comes first.
+    press(output, 2.125, judge.played, 90);
+    if (!again) at(2.4, () => judge.expected.accept(note(2.5)));
+    for (const time of again ? [2.5, 2.75, 3] : [2.5]) press(output, time, judge.played);
+    await until(4);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['miss', 'miss', 'miss', 'extra', ...Array(again ? 3 : 1).fill('hit 0 perfect')]);
+    expect([judge.value('score'), judge.value('accuracy')]).toEqual([again ? 900 : 300, 1]);
+  });
+
+  it('calls what nobody plays though its browser reports a nonsense of days for the output at first, as WebKit does', async () => {
+    const output = new Output(0.03), began = now(), starts = () => now() - began < 0.04;
+    Object.defineProperties(output, {
+      outputLatency: {get: () => starts() ? 94724.2825 : 0.015},
+      getOutputTimestamp: {value: () => starts() ? {contextTime: 0, performanceTime: 0} : {contextTime: output.currentTime, performanceTime: performance.now()}},
+    });
+    const judge = judgeInCode({context: contextOf(output)});
+    for (const beat of [0.3, 0.55, 0.8]) judge.expected.accept(note(began + beat));
+    await until(began + 3);
+    expect(judge.results).toEqual([0.42, 0.67, 0.92].map(time => `miss @${(began + time).toFixed(3)}`));
   });
 });
 

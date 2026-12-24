@@ -264,6 +264,8 @@ beginning, is judged once.
 
 The judge knows a note that is announced again by the name its source gives it,
 `noteId`: a score player's `scored` and a `Sequencer`'s `notes` name every note.
+Two sources may use the same names, as two sequences made in code without an ID
+do: the port a note comes from tells them apart.
 A note without a name it knows by its pitch and its place. One that was played
 early and that a change of tempo then moves further from its press than the
 widest window is taken for another note, and judged again.
