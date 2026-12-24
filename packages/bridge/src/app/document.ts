@@ -29,28 +29,59 @@ export interface AppDocument {
   readonly takes: readonly AppDocumentTake[];
 }
 
+/**
+ * What a person asked of an app's document and did not get: one that does not
+ * read, or cannot be opened, saved, started or exported. Its message says why,
+ * in sentences to show them; `cause` is the error behind it, when there is one.
+ */
+export class AppDocumentError extends Error {
+  /** Stable across releases, as the families' error codes are (DEC-174). */
+  readonly code = 'bridge-app-document';
+  /** The underlying failure, when there is one. */
+  readonly cause?: unknown;
+  constructor(message: string, options: {readonly cause?: unknown} = {}) {
+    super(message);
+    this.name = 'AppDocumentError';
+    this.cause = options.cause;
+  }
+}
+
+/** What an error says, whatever was thrown and in whichever window. */
+export const reasonOf = (error: unknown): string => {
+  const message = (error as {message?: unknown} | null | undefined)?.message;
+  return typeof message === 'string' && message ? message : String(error);
+};
+
+/** What was given, read when it is JSON text, as a file holds it. */
+export const fromJson = (input: unknown): unknown => {
+  if (typeof input !== 'string') return input;
+  try { return JSON.parse(input) as unknown; } catch (cause) { throw new AppDocumentError('It is not an app document: it does not read as JSON.', {cause}); }
+};
+
 const NAME = /^[\w.-]{1,128}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /**
- * Read a document from untrusted data: its project as `parseModuleProject`
- * reads one, and each take's name and bytes. Throws a readable error and
- * never returns part of one.
+ * Read a document from untrusted data, or from its JSON text: its project as
+ * `parseModuleProject` reads one, and each take's name and bytes. Throws an
+ * `AppDocumentError` that says what is wrong and never returns part of one.
  */
 export function parseAppDocument(input: unknown): AppDocument {
-  const value = typeof input === 'string' ? JSON.parse(input) as unknown : input;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('An app document must be an object.');
+  const value = fromJson(input);
+  if (!value || typeof value !== 'object' || Array.isArray(value) || (value as Record<string, unknown>).schema !== APP_DOCUMENT_SCHEMA) {
+    throw new AppDocumentError(`It is not an app document: its schema is not ${APP_DOCUMENT_SCHEMA}.`);
+  }
   const item = value as Record<string, unknown>;
-  if (item.schema !== APP_DOCUMENT_SCHEMA) throw new TypeError(`An app document's schema must be ${APP_DOCUMENT_SCHEMA}.`);
-  if (item.version !== APP_DOCUMENT_VERSION) throw new RangeError(`App document version ${String(item.version)} is not supported; this build reads version ${APP_DOCUMENT_VERSION}.`);
-  const project = parseModuleProject(item.project);
-  if (item.takes !== undefined && !Array.isArray(item.takes)) throw new TypeError('An app document\'s takes must be a list.');
+  if (item.version !== APP_DOCUMENT_VERSION) throw new AppDocumentError(`It is an app document of version ${String(item.version)}, and version ${APP_DOCUMENT_VERSION} is the one read here.`);
+  let project: ModuleProject;
+  try { project = parseModuleProject(item.project); } catch (cause) { throw new AppDocumentError(`The document's project does not read: ${reasonOf(cause)}`, {cause}); }
+  if (item.takes !== undefined && !Array.isArray(item.takes)) throw new AppDocumentError('The document\'s takes are not a list.');
   const seen = new Set<string>();
   const takes = ((item.takes as unknown[] | undefined) ?? []).map((take, index) => {
     const entry = take as Record<string, unknown> | null;
-    if (!entry || typeof entry.name !== 'string' || !NAME.test(entry.name)) throw new TypeError(`Take ${index} needs a buffer name.`);
-    if (typeof entry.wav !== 'string' || !BASE64.test(entry.wav)) throw new TypeError(`Take ${entry.name} must hold its WAV bytes in base64.`);
-    if (seen.has(entry.name)) throw new Error(`The document has two takes named ${entry.name}.`);
+    if (!entry || typeof entry.name !== 'string' || !NAME.test(entry.name)) throw new AppDocumentError(`Take ${index} in the document has no buffer name.`);
+    if (typeof entry.wav !== 'string' || !BASE64.test(entry.wav)) throw new AppDocumentError(`Take ${entry.name} in the document does not hold its WAV bytes in base64.`);
+    if (seen.has(entry.name)) throw new AppDocumentError(`The document has two takes named ${entry.name}.`);
     seen.add(entry.name);
     return Object.freeze({name: entry.name, wav: entry.wav});
   });
@@ -73,7 +104,7 @@ export function base64ToBytes(text: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
-/** Where a document is kept. */
+/** Where a document is kept. One that cannot be kept or opened rejects, best with an `AppDocumentError`, whose message a page shows. */
 export interface AppDocumentStore {
   /** Keep `document` under `name`. */
   save(document: AppDocument, name: string): Promise<void>;
@@ -86,19 +117,20 @@ export const BROWSER_DOCUMENT_LIMIT = 4_000_000;
 
 /**
  * A store in the browser's storage under `key`: one document, small enough
- * for it (`BROWSER_DOCUMENT_LIMIT`). A larger one is refused with a message
- * that says to keep it as a file.
+ * for it (`BROWSER_DOCUMENT_LIMIT`). A larger one, or one the browser has no
+ * room for, is refused with a message that says to keep it as a file.
  */
 export function browserDocumentStore(key: string, storage: Pick<Storage, 'getItem' | 'setItem'> = globalThis.localStorage): AppDocumentStore {
   return {
     async save(document) {
       const text = JSON.stringify(document);
-      if (text.length > BROWSER_DOCUMENT_LIMIT) throw new RangeError('This document is too large for the browser\'s storage: keep it as a file.');
-      storage.setItem(key, text);
+      if (text.length > BROWSER_DOCUMENT_LIMIT) throw new AppDocumentError('This document is too large for the browser\'s storage: keep it as a file.');
+      try { storage.setItem(key, text); } catch (cause) { throw new AppDocumentError(`The browser's storage does not take this document: keep it as a file. ${reasonOf(cause)}`, {cause}); }
     },
     async open() {
       const text = storage.getItem(key);
-      return text === null ? undefined : parseAppDocument(text);
+      if (text === null) return undefined;
+      try { return parseAppDocument(text); } catch (cause) { throw new AppDocumentError(`The document kept in this browser cannot be opened. ${reasonOf(cause)}`, {cause}); }
     },
   };
 }
@@ -119,33 +151,37 @@ export function downloadFile(bytes: BlobPart, name: string, type: string, docume
 
 /**
  * A store of files: `save` offers the document as `<name>.webmusic.json`,
- * `open` asks for one with the browser's file picker. Any size.
+ * `open` asks for one with the browser's file picker. Any size. A file that
+ * is not a document rejects with an `AppDocumentError` that names it. A
+ * choice the person cancels resolves to undefined, as does one still open
+ * when the next is asked for. Call it from a gesture: with none, a browser
+ * opens no picker, and `open` rejects.
  */
 export function fileDocumentStore(options: {readonly document?: Document} = {}): AppDocumentStore {
   const document = options.document ?? globalThis.document;
+  /** Ends the choice asked for last, if the browser has not said what became of it. */
+  let dismiss = () => {};
   return {
     async save(saved, name) {
       downloadFile(JSON.stringify(saved), `${name.replace(/[^\w.-]+/g, '-') || 'document'}.webmusic.json`, 'application/json', document);
     },
-    open() {
+    async open() {
+      dismiss();
+      // Asked with no gesture behind it, a browser opens no picker and says nothing.
+      if (document.defaultView?.navigator.userActivation?.isActive === false) throw new AppDocumentError('The browser opens a file dialog for a press or a key alone.');
       return new Promise<AppDocument | undefined>((resolve, reject) => {
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = '.json,application/json';
         input.hidden = true;
-        let settled = false;
-        const finish = (value: AppDocument | undefined, error?: unknown) => {
-          if (settled) return;
-          settled = true;
-          input.remove();
-          if (error) reject(error); else resolve(value);
-        };
+        const cancel = dismiss = () => { input.remove(); resolve(undefined); };
+        input.addEventListener('cancel', cancel);
         input.addEventListener('change', () => {
           const file = input.files?.[0];
-          if (!file) { finish(undefined); return; }
-          file.text().then(text => finish(parseAppDocument(text)), error => finish(undefined, error));
+          if (!file) { cancel(); return; }
+          input.remove();
+          file.text().then(parseAppDocument).then(resolve, cause => { reject(new AppDocumentError(`${file.name} cannot be opened. ${reasonOf(cause)}`, {cause})); });
         });
-        input.addEventListener('cancel', () => finish(undefined));
         document.body.append(input);
         input.click();
       });

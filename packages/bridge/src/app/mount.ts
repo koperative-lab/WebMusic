@@ -22,10 +22,10 @@
 import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
 import {isTyping} from '@webmusic/kernel/element';
 import {inputClockFor} from '@webmusic/kernel/transport';
-import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, parseModuleProject} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
 import {parseWav, serializeWav} from '@webmusic/audio/io';
-import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {sharedBuffersFor, type SharedBuffers} from '@webmusic/audio/play/headless';
 import {TempoMap, barsBeatsTicksAt, ticksPerBar, ticksPerBeat, type BarsBeatsTicks, type MusicalTempo} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
 import {readComponentProject} from '../component/saved-form';
@@ -36,7 +36,7 @@ import {
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {strayRule} from './css';
-import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, base64ToBytes, bytesToBase64, downloadFile, parseAppDocument, type AppDocument, type AppDocumentStore} from './document';
+import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, AppDocumentError, base64ToBytes, bytesToBase64, downloadFile, fromJson, parseAppDocument, reasonOf, type AppDocument, type AppDocumentStore} from './document';
 
 /**
  * The rules every app page needs, in an editor and in an exported page alike.
@@ -241,7 +241,11 @@ export function passesFilter(message: Message | undefined, filter: AppInteractio
 
 /** Options of `mountApp`: how its project is mounted, the scene it starts on and whether the address follows it, who does the page's document actions or the store that keeps its document and the name it is kept under, and where errors go. */
 export interface MountAppOptions {
-  /** How the app's project is mounted (its assets, audio, plugins); `place` is the app's own. */
+  /**
+   * How the app's project is mounted (its assets, audio, plugins); `place` is
+   * the app's own. An audio environment lent here stays the host's: `destroy()`
+   * leaves it open, and the takes in its buffers.
+   */
   readonly component?: Omit<MountComponentOptions, 'place'>;
   /** Follow and write the scene in the address fragment (`#scene=name`). Default true. */
   readonly address?: boolean;
@@ -252,10 +256,15 @@ export interface MountAppOptions {
    * starts anew or renders. Without it, the app does them itself with `store`.
    */
   readonly document?: (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => unknown;
-  /** Where the page's `save` keeps the document and `open` finds one (DEC-146); without it and `document`, those actions do nothing. */
+  /** Where the page's `save` keeps the document and `open` finds one (DEC-146); without it and `document`, those actions fail. */
   readonly store?: AppDocumentStore;
   /** The name a saved document and an exported recording are given; the project's ID by default. */
   readonly name?: string;
+  /**
+   * Where errors go; the console by default. A document action the app does
+   * itself and cannot is an {@link AppDocumentError}, whose message is
+   * written for the person who asked for it: show it to them.
+   */
   readonly onError?: (error: unknown) => void;
 }
 
@@ -270,6 +279,9 @@ export interface AppExportOptions {
   /** Stops it early; what was played until then is kept. */
   readonly signal?: AbortSignal;
 }
+
+/** What became of a document `load()` was given: `committed` once it is mounted and ready, `superseded` when a newer one, or `destroy()`, came before that. */
+export interface AppLoadResult { readonly status: 'committed' | 'superseded' }
 
 /** A running app: its mounted component, its page and scene, presses and actions, what a source reads, its project and document saved and loaded, its output as audio, and `destroy`. */
 export interface AppHandle {
@@ -299,14 +311,23 @@ export interface AppHandle {
   save(): Promise<ModuleProject>;
   /** What its user made (DEC-146): the project as it stands and the takes recorded into its named buffers. */
   document(): Promise<AppDocument>;
-  /** Mount a document, or a project, in place of what is mounted: its page, its project and its takes. */
-  load(document: AppDocument | unknown): Promise<void>;
+  /**
+   * Mount a document, a project, or the JSON text of either, in place of what
+   * is mounted: its page, its project and its takes. It is read whole first,
+   * so one that does not read rejects and leaves the app as it was, its sound
+   * and what was made in it included. One that reads and does not become
+   * ready rejects too, and the app that stood before it comes back. Of two
+   * loads at once the newer one stands.
+   */
+  load(document: AppDocument | unknown): Promise<AppLoadResult>;
   /**
    * Play the app from a position in real time and give what it played (DEC-146):
    * its whole output — players, arrangements, a microphone as it was heard —
    * as 16-bit WAV bytes. The file begins at the frame the app played at that
    * position: each frame stands where it sounded, however late the browser
-   * hands it over. Rejects while another export is under way.
+   * hands it over. One whose app goes meanwhile, with `destroy()` or for
+   * another document, keeps what was played until then. Rejects while another
+   * export is under way.
    */
   exportAudio(options?: AppExportOptions): Promise<ArrayBuffer>;
   /** End the app and give its host back what stood there before. Repeatable. */
@@ -377,8 +398,9 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const document = host.ownerDocument;
   const project = readComponentProject(input);
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
+  const given = (project as {layout?: {page?: unknown}}).layout?.page;
   let page: AppPage;
-  try { page = parseAppPage((project as {layout?: {page?: unknown}}).layout?.page); } catch {
+  try { page = parseAppPage(given); } catch {
     // No page: the app's components in a column (DEC-092), as an editor makes a first page.
     const modules = ((project as {modules?: readonly ProjectModuleRecord[]}).modules ?? []).filter(record => componentPorts(record) !== undefined).map(record => record.id);
     page = {id: 'page', type: 'box', children: modules.map(module => ({id: `c-${module.replace(/[^\w-]/g, '-')}`, type: 'component' as const, module}))};
@@ -663,6 +685,24 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const wait = at && waiting(), now = wait ? audioContext()!.currentTime : 0;
     return !!wait && !!wait.grid.add(at, time => { if (!destroyed) { try { work(time); } catch (error) { report(error); } } }, {from: Math.max(from ?? now, now), due});
   };
+  // A browser opens a file dialog, and starts sound, for a gesture, and a finger's counts as it lifts, since its start
+  // may be a scroll's: a document action asked for by one that has only gone down waits for that.
+  const fingers = new Set<number>(), lifted: (() => void)[] = [];
+  const whenLifted = (work: () => void) => {
+    if (fingers.size && !document.defaultView?.navigator.userActivation?.isActive) lifted.push(work); else work();
+  };
+  if (interactions.some(item => item.do.some(action => 'document' in action))) {
+    const touched = (event: PointerEvent) => {
+      if (event.type === 'pointerdown') { if (event.pointerType === 'touch' || event.pointerType === 'pen') fingers.add(event.pointerId); return; }
+      if (!fingers.delete(event.pointerId)) return;
+      if (event.type === 'pointerup') for (const work of lifted.splice(0)) work();
+      else if (!fingers.size) lifted.length = 0;
+    };
+    for (const type of ['pointerdown', 'pointerup', 'pointercancel'] as const) {
+      document.addEventListener(type, touched, true);
+      releases.push(() => document.removeEventListener(type, touched, true));
+    }
+  }
   /** Do an action, for clock time `time`: a gesture's, or, with `told`, the one of the message that asked for it. */
   const act = (action: AppAction, time?: number, told = false): void => {
     try {
@@ -693,7 +733,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
         const start = command === 'play' || command === 'toggle' && !!runtime.session?.snapshot.paused, wait = told ? waiting() : undefined;
         if (wait) wait.commands.run({start, run}, time); else run();
       } else if ('scene' in action) setScene(action.scene);
-      else if ('document' in action) void Promise.resolve(options.document?.(action.document, outer)).catch(report);
+      else if ('document' in action) whenLifted(() => { (async () => options.document?.(action.document, outer))().catch(report); });
     } catch (error) { report(error); }
   };
   const run = (interaction: AppInteraction, message?: Message, time?: number) => {
@@ -814,7 +854,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     wire();
     if (everyFrame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(loop);
   });
-  ready.catch(report);
+  // Of a project that is not ready its component has told already, and here unless the host gave its errors a place of their own.
+  ready.catch(error => component.ready.then(() => report(error), () => { if (options.component?.onError) report(error); }));
 
   const handle: MountedApp = {
     component, ready, page, project, root,
@@ -822,7 +863,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     setScene, press, release, act, read,
     async save() {
       const saved = await component.save();
-      return {...saved, layout: {...saved.layout, page: project.layout.page ?? (page as never)}};
+      return {...saved, layout: {...saved.layout, page: (given ?? page) as never}};
     },
     destroy() {
       if (destroyed) return;
@@ -835,6 +876,16 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   };
   return handle;
 }
+
+type Takes = ReadonlyMap<string, AudioBuffer>;
+/** What an app is mounted from: a project and its takes. One that comes back has the scene it was on, and its Session stands where it stood. */
+interface Mounting { readonly project: unknown; readonly takes: Takes; readonly scene?: string; readonly back?: boolean }
+
+type DocumentAction = Extract<AppAction, {document: unknown}>['document'];
+/** What a document action that fails is told as, before the reason. */
+const DOCUMENT_FAILS: Readonly<Record<DocumentAction, string>> = {
+  save: 'The document cannot be saved', open: 'The document cannot be opened', new: 'A new document cannot be started', 'export-audio': 'The app cannot be exported as audio',
+};
 
 /** Undo what was done, the last of it first. */
 function undo(releases: (() => void)[], report: (error: unknown) => void): void {
@@ -859,15 +910,18 @@ function exportLength(project: ModuleProject): number {
 
 /**
  * Mount an app's page over its project (DEC-092, DEC-142) and keep what its
- * user makes (DEC-146): see {@link AppHandle}. `input` is the project, its
- * page in `layout.page`; without one its components stand in a column.
+ * user makes (DEC-146): see {@link AppHandle}. `project` is the project or
+ * its JSON text, its page in `layout.page`; without one its components stand
+ * in a column.
  *
  * Mount only projects you trust. The page and its style sheet are read as
  * untrusted data, but the project's scripts, drawings and processors are code,
  * which runs with the rights of your site. Show a stranger's in a sandboxed
  * frame of another origin.
  */
-export function mountApp(host: HTMLElement, input: unknown, options: MountAppOptions = {}): AppHandle {
+export function mountApp(host: HTMLElement, project: unknown, options: MountAppOptions = {}): AppHandle {
+  /** The app as it was given: what a new document is, and what comes back while none has been ready. */
+  const given: Mounting = {project: fromJson(project), takes: new Map()};
   // One audio environment for every document mounted here: takes stay valid, and no new context waits for a gesture.
   const lent = options.component?.audio;
   const audio = lent ?? new ModuleAudioEnvironment();
@@ -884,23 +938,58 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
   let exporting = false;
   let destroyed = false;
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
+
+  // --- takes ----------------------------------------------------------------------------------------
   // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
   // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
-  let found = new Map<string, number>();
+  let found = new Map<string, {readonly revision: number; readonly buffer: AudioBuffer}>();
   const takeStore = () => { const context = audio.peek(); return context ? sharedBuffersFor(context) : undefined; };
-  const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, store!.revision(item)])); };
+  /** The names written since the document was mounted. */
+  const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && store.revision(item) !== found.get(item)?.revision);
+  const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, {revision: store!.revision(item), buffer: store!.get(item)!}])); };
   const forgetTakes = () => {
     const store = takeStore();
-    for (const item of store?.names() ?? []) if (store!.edited(item) && store!.revision(item) !== found.get(item)) store!.forget(item);
+    if (store) for (const item of takenNames(store)) {
+      const own = found.get(item);
+      if (own) store.set(item, own.buffer); else store.forget(item);
+    }
   };
+  /** Ends the watch over the takes of the document that is being mounted. */
+  let holdTakes = () => {};
+  /**
+   * Put a document's takes into their buffers before its project is built.
+   * A module that declares one makes samples of its own as it is created, so
+   * the take is put back then, and is there before anything acts.
+   */
+  const putTakes = (takes: Takes) => {
+    if (!takes.size) return;
+    const store = sharedBuffersFor(audio.prepare());
+    const stops = [...takes].map(([item, buffer]) => {
+      store.set(item, buffer);
+      return store.subscribe(item, () => { if (store.get(item) && !store.edited(item)) store.set(item, buffer); });
+    });
+    holdTakes = () => { for (const stop of stops.splice(0)) stop(); };
+  };
+
   const name = () => options.name ?? current.project.id ?? 'app';
   // Without a host's own handling, the page's document actions are the app's (DEC-146).
-  const handleDocument = async (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => {
-    if (action === 'new') { await app.load(input); return; }
-    if (action === 'export-audio') { downloadFile(await app.exportAudio(), `${name()}.wav`, 'audio/wav', host.ownerDocument); return; }
+  const runDocument = async (action: DocumentAction, app: AppHandle) => {
+    if (action === 'new') { await app.load(given.project); return; }
+    if (action === 'export-audio') {
+      const played = await app.exportAudio();
+      if (!destroyed) downloadFile(played, `${name()}.wav`, 'audio/wav', host.ownerDocument);
+      return;
+    }
     if (!options.store) throw new Error(`The page asks to ${action} a document, and the app was given no store.`);
-    if (action === 'save') await options.store.save(await app.document(), name());
-    else { const opened = await options.store.open(); if (opened) await app.load(opened); }
+    if (action === 'save') { await options.store.save(await app.document(), name()); return; }
+    const opened = await options.store.open();
+    if (opened && !destroyed) await app.load(opened);
+  };
+  // One that fails says so in words for the person who asked for it.
+  const handleDocument = async (action: DocumentAction, app: AppHandle) => {
+    try { await runDocument(action, app); } catch (error) {
+      throw error instanceof AppDocumentError ? error : new AppDocumentError(`${DOCUMENT_FAILS[action]}. ${reasonOf(error)}`, {cause: error});
+    }
   };
   const settings: MountAppOptions = {...options, document: options.document ?? handleDocument, component: {...options.component, audio, destination}};
 
@@ -908,13 +997,16 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     if (exporting) throw new Error('An export is already under way.');
     exporting = true;
     try {
-      await current.ready;
+      let app: MountedApp;
+      do { app = await standingApp(); await app.ready; } while (app !== current);
+      /** Whether the app that plays has gone, with the page or for another document: what it played until then is kept. */
+      const gone = () => destroyed || current !== app;
       const context = audio.prepare() as AudioContext;
-      if (context.state === 'suspended') await context.resume?.();
-      const session = current.component.runtime.session;
+      const session = app.component.runtime.session;
       if (!session) throw new Error('The app has no Session to play.');
+      if (context.state === 'suspended') await context.resume?.();
       const from = Math.max(0, choice.from ?? 0);
-      const seconds = Math.max(0.05, choice.seconds ?? exportLength(current.component.runtime.exportProject()));
+      const seconds = Math.max(0.05, choice.seconds ?? exportLength(app.component.runtime.exportProject()));
       const frames = Math.max(1, Math.round(seconds * context.sampleRate));
       const channels = [new Float32Array(frames), new Float32Array(frames)];
       const rate = context.sampleRate;
@@ -984,6 +1076,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       tap.connect(silent).connect(context.destination);
       mark.start(markAt);
       try {
+        // One that goes takes its Session along: what is still asked of it then fails, and ends the export as well.
         await session.pause();
         await session.seek(from);
         await session.play();
@@ -995,12 +1088,14 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
             const done = context.currentTime - start!;
             choice.onProgress?.(Math.min(seconds, Math.max(0, done)));
             // Done once every frame has been handed over; a tap that stopped handing them over is not waited for.
-            if (destroyed || choice.signal?.aborted || (written >= frames && done >= seconds) || done >= seconds + EXPORT_GRACE) resolve();
+            if (gone() || choice.signal?.aborted || (written >= frames && done >= seconds) || done >= seconds + EXPORT_GRACE) resolve();
             else setTimeout(check, 100);
           };
           check();
         });
         await session.pause();
+      } catch (error) {
+        if (!gone()) throw error;
       } finally {
         tap.onaudioprocess = null;
         try { mark.stop(); } catch { /* Never started. */ }
@@ -1010,16 +1105,18 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
         tap.disconnect();
         silent.disconnect();
       }
-      const kept = choice.signal?.aborted || destroyed ? Math.max(1, written) : frames;
+      const kept = choice.signal?.aborted || gone() ? Math.max(1, written) : frames;
       return serializeWav(channels.map(channel => channel.subarray(0, kept)), context.sampleRate);
     } finally { exporting = false; }
   };
 
+  // --- what is mounted, and what takes its place ------------------------------------------------------
   /** The node after the app in its host, before which the next page goes. */
   let following: ChildNode | null = null;
-  /** Mount `project` in place of what is mounted. One that throws leaves nothing of itself. */
-  const mount = (project: unknown) => {
+  /** Mount `next` in place of what is mounted. One that throws leaves nothing of itself. */
+  const mount = (next: Mounting) => {
     const first = !current;
+    holdTakes();
     if (current) {
       if (current.root.parentNode === host) following = current.root.nextSibling;
       current.destroy();
@@ -1029,9 +1126,94 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     }
     markTakes();
     const releases: (() => void)[] = [];
-    try { current = mountPage(host, project, settings, outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases); } catch (error) {
+    try {
+      putTakes(next.takes);
+      current = mountPage(host, next.project, next.back ? {...settings, scene: next.scene ?? settings.scene, component: {...settings.component, keepPosition: true}} : settings,
+        outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases);
+    } catch (error) {
+      holdTakes();
       undo(releases, report);
       throw error;
+    }
+  };
+  /** Read a document, or a project, whole: its project, its page and every take decoded. Throws what is wrong with it, before anything is let go. */
+  const readWhole = (input: unknown): Mounting => {
+    const next = fromJson(input);
+    const document = (next as {schema?: unknown} | null | undefined)?.schema === APP_DOCUMENT_SCHEMA ? parseAppDocument(next) : undefined;
+    let project: ModuleProject;
+    try {
+      project = document?.project ?? parseModuleProject(next);
+      if (project.layout.page !== undefined) parseAppPage(project.layout.page);
+    } catch (error) { throw new AppDocumentError(`${document ? 'The document\'s page' : 'The project'} does not read: ${reasonOf(error)}`, {cause: error}); }
+    const takes = new Map((document?.takes ?? []).map(take => {
+      try {
+        const {channelData, sampleRate} = parseWav(base64ToBytes(take.wav).buffer);
+        const buffer = audio.prepare().createBuffer(Math.max(1, channelData.length), Math.max(1, channelData[0]?.length ?? 1), sampleRate);
+        channelData.forEach((data, channel) => buffer.copyToChannel(new Float32Array(data), channel));
+        return [take.name, buffer] as const;
+      } catch (error) { throw new AppDocumentError(`The recording ${take.name} in the document does not read: ${reasonOf(error)}`, {cause: error}); }
+    }));
+    return {project, takes};
+  };
+  /** Ends the load under way as superseded: a newer one, or `destroy()`, has come. */
+  let overtake = () => {};
+  /** Settles, and never rejects, once the load under way has ended. */
+  let loading: Promise<unknown> = Promise.resolve();
+  /** Whether `current` became ready, so that it is what comes back when the document that takes its place does not. */
+  let stands = false;
+  /** The last app that was ready, as it stood when another took its place. It and its takes are kept until one is ready again. */
+  let standing = given;
+  /** `current` is ready. */
+  const stand = () => { holdTakes(); standing = given; stands = true; };
+  /** The app as it stands. One whose state cannot be saved comes back as it was given. */
+  const asItStands = async (): Promise<Mounting> => {
+    const app = current;
+    const project = await app.save().catch(() => app.project);
+    const store = takeStore();
+    return {project, takes: new Map(store ? takenNames(store).map(item => [item, store.get(item)!] as const) : []), scene: app.scene, back: true};
+  };
+  const replace = async (next: Mounting): Promise<AppLoadResult> => {
+    overtake();
+    let late = false;
+    const overtaken = new Promise<undefined>(resolve => { overtake = () => { late = true; resolve(undefined); }; });
+    const superseded: AppLoadResult = Object.freeze({status: 'superseded'});
+    if (stands) {
+      const state = await Promise.race([asItStands(), overtaken]);
+      if (late || !state) return superseded;
+      standing = state;
+      stands = false;
+    }
+    try {
+      mount(next);
+      await Promise.race([current.ready, overtaken]);
+    } catch (error) {
+      if (late) return superseded;
+      // It read, and did not become ready: the last app that was comes back. When that does not either, its page says so.
+      try { mount(standing); } catch (failure) { report(failure); throw error; }
+      const back = await Promise.race([current.ready.then(() => true, () => false), overtaken]);
+      if (back && !late) stand();
+      throw error;
+    }
+    if (late) return superseded;
+    stand();
+    return Object.freeze({status: 'committed'});
+  };
+  /** The app that stands, once no load is under way. */
+  const standingApp = async (): Promise<MountedApp> => {
+    for (let load = loading; ; load = loading) {
+      await load;
+      if (destroyed) throw new Error('The app is destroyed.');
+      if (load === loading) return current;
+    }
+  };
+  /** `read` given the project of the app that stands, so that what it reads beside the project is of the same app. */
+  const ofStanding = async <T>(read: (project: ModuleProject) => T): Promise<T> => {
+    for (;;) {
+      const app = await standingApp(), load = loading;
+      try {
+        const project = await app.save();
+        if (!destroyed && app === current) return read(project);
+      } catch (error) { if (!destroyed && load === loading) throw error; }
     }
   };
 
@@ -1045,45 +1227,36 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     release: node => current.release(node),
     act: action => current.act(action),
     read: source => current.read('event' in source ? readSource(source) : source),
-    save: () => current.save(),
-    async document() {
-      const project = await current.save();
+    save: () => ofStanding(project => project),
+    document: () => ofStanding(project => {
       // A take is a named buffer recorded or written since it was made; one loaded from an asset is in the project already.
-      const context = audio.peek();
-      const store = context ? sharedBuffersFor(context) : undefined;
+      const store = takeStore();
       const takes = store ? store.names().filter(item => store.edited(item)).map(item => {
         const buffer = store.get(item)!;
         const data = Array.from({length: buffer.numberOfChannels}, (_, channel) => buffer.getChannelData(channel));
         return {name: item, wav: bytesToBase64(serializeWav(data, buffer.sampleRate))};
       }) : [];
       return parseAppDocument({schema: APP_DOCUMENT_SCHEMA, version: APP_DOCUMENT_VERSION, project, takes});
-    },
+    }),
     async load(next) {
       if (destroyed) throw new Error('The app is destroyed.');
-      const document = (next as {schema?: unknown} | null)?.schema === APP_DOCUMENT_SCHEMA ? parseAppDocument(next) : undefined;
-      const project = document?.project ?? next;
-      // Read before anything is let go: a document that does not read leaves the app as it was.
-      parseAppPage((project as {layout?: {page?: unknown}}).layout?.page ?? {id: 'page', type: 'box', children: []});
-      mount(project);
-      await current.ready;
-      if (!document?.takes.length) return;
-      const context = audio.prepare();
-      const store = sharedBuffersFor(context);
-      for (const take of document.takes) {
-        const decoded = parseWav(base64ToBytes(take.wav).buffer);
-        const buffer = context.createBuffer(Math.max(1, decoded.channelData.length), Math.max(1, decoded.channelData[0]?.length ?? 1), decoded.sampleRate);
-        decoded.channelData.forEach((data, channel) => buffer.copyToChannel(new Float32Array(data), channel));
-        store.set(take.name, buffer);
-      }
+      const work = replace(readWhole(next));
+      loading = work.catch(() => {});
+      return work;
     },
     exportAudio,
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      overtake();
+      holdTakes();
+      standing = given;
       current.destroy();
       leaveAudio();
     },
   };
-  try { mount(input); } catch (error) { leaveAudio(); throw error; }
+  try { mount(standing); } catch (error) { leaveAudio(); throw error; }
+  const first = current;
+  first.ready.then(() => { if (first === current) stand(); }, () => { /* Reported by the page. */ });
   return outer;
 }

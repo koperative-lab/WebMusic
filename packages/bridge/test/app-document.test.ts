@@ -8,7 +8,7 @@ import {ModuleAudioEnvironment, PublishedParameter, parseModuleProject, type Mod
 import {SessionControl} from '@webmusic/kernel/message';
 import {parseWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {BROWSER_DOCUMENT_LIMIT, browserDocumentStore, mountApp, parseAppDocument, type AppHandle} from '../src/app';
+import {BROWSER_DOCUMENT_LIMIT, browserDocumentStore, mountApp, parseAppDocument, type AppHandle, AppDocumentError, fileDocumentStore} from '../src/app';
 import {mountComponent} from '../src/component/element';
 import {FakeAudioContext, fakeAudioBuffer} from '../../../test/web-audio';
 
@@ -123,6 +123,27 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     }
   });
 
+  it('says what is wrong with a document in words for the person who asked for it', async () => {
+    const storage = memory();
+    for (const [text, reason] of [
+      ['not a document', 'It is not an app document: it does not read as JSON.'],
+      ['[]', 'It is not an app document: its schema is not webmusic.app-document.'],
+      [JSON.stringify(app()), 'It is not an app document: its schema is not webmusic.app-document.'],
+      [JSON.stringify({schema: 'webmusic.app-document', version: 7, project: app()}), 'It is an app document of version 7, and version 1 is the one read here.'],
+      [JSON.stringify({schema: 'webmusic.app-document', version: 1, project: {...app(), contexts: []}}), 'The document\'s project does not read: A project requires exactly one root context.'],
+    ] as const) {
+      storage.setItem('kept', text);
+      const refused = await browserDocumentStore('kept', storage).open().then(() => undefined, (error: unknown) => error as AppDocumentError);
+      expect(refused).toBeInstanceOf(AppDocumentError);
+      expect([refused!.name, refused!.code, refused!.message]).toEqual(['AppDocumentError', 'bridge-app-document', `The document kept in this browser cannot be opened. ${reason}`]);
+      expect(refused!.cause).toBeInstanceOf(AppDocumentError);
+    }
+    // A storage with no room left says what to do instead, and keeps the browser's own error.
+    const full = new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    const store = browserDocumentStore('kept', {getItem: () => null, setItem: () => { throw full; }});
+    await expect(store.save(parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app()}), 'kept')).rejects.toMatchObject({name: 'AppDocumentError', message: expect.stringMatching(/keep it as a file/), cause: full});
+  });
+
   it('leaves the takes of one document out of the next: a new one starts without them, and one opened holds only its own', async () => {
     // A buffer that was in the context before the app is the host's, not a take of any document mounted here.
     const context = new FakeAudioContext();
@@ -187,5 +208,117 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     }
     expect(handle.component.runtime.session!.snapshot.paused).toBe(true);
     expect(progress.at(-1)).toBe(0.1);
+  });
+});
+
+describe('a document kept as a file (DEC-146)', () => {
+  const picker = () => document.querySelector<HTMLInputElement>('input[type="file"]');
+  /** What the browser does when a person chooses `file` in the open picker. */
+  const choose = (name: string, text: () => Promise<string>) => {
+    const input = picker()!;
+    Object.defineProperty(input, 'files', {value: [{name, text}]});
+    input.dispatchEvent(new Event('change'));
+  };
+
+  it('opens the file chosen, and refuses one that is not a document with its name and the reason', async () => {
+    const store = fileDocumentStore();
+    const saved = parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app()});
+    const opened = store.open();
+    choose('study.webmusic.json', async () => JSON.stringify(saved));
+    expect(await opened).toEqual(saved);
+    for (const [name, text, reason] of [
+      ['holiday.jpg', async () => '\u0089PNG', 'holiday.jpg cannot be opened. It is not an app document: it does not read as JSON.'],
+      ['notes.json', async () => '{"notes": []}', 'notes.json cannot be opened. It is not an app document: its schema is not webmusic.app-document.'],
+      ['gone.json', async () => { throw new DOMException('The file could not be read.', 'NotReadableError'); }, 'gone.json cannot be opened. The file could not be read.'],
+    ] as const) {
+      const refused = store.open().then(() => undefined, (error: unknown) => error as AppDocumentError);
+      choose(name, text);
+      expect(await refused).toBeInstanceOf(AppDocumentError);
+      expect([(await refused)!.message, picker()]).toEqual([reason, null]);
+    }
+  });
+
+  it('has nothing to open when the choice is cancelled, or is still open when the next is asked for', async () => {
+    const store = fileDocumentStore();
+    const cancelled = store.open();
+    picker()!.dispatchEvent(new Event('cancel'));
+    expect([await cancelled, picker()]).toEqual([undefined, null]);
+    // A browser that never says a choice was cancelled leaves it open: the next one ends it.
+    const first = store.open(), second = store.open();
+    expect([await first, document.querySelectorAll('input[type="file"]').length]).toEqual([undefined, 1]);
+    choose('study.webmusic.json', async () => JSON.stringify({schema: 'webmusic.app-document', version: 1, project: app()}));
+    expect((await second)!.project.id).toBe('workstation');
+  });
+
+  it('says so when no gesture asks and the browser would open no picker, instead of waiting for a choice', async () => {
+    Object.defineProperty(navigator, 'userActivation', {value: {isActive: false}, configurable: true});
+    try {
+      await expect(fileDocumentStore().open()).rejects.toMatchObject({name: 'AppDocumentError', message: 'The browser opens a file dialog for a press or a key alone.'});
+      expect(picker()).toBeNull();
+    } finally { delete (navigator as {userActivation?: unknown}).userActivation; }
+  });
+
+  it('asks as a finger lifts, when a browser takes it for a gesture, and not for one that scrolls', async () => {
+    const activation = {isActive: false};
+    Object.defineProperty(navigator, 'userActivation', {value: activation, configurable: true});
+    try {
+      const project = app(), layout = project.layout.page as {children: object[]; interactions: object[]};
+      const asked: string[] = [];
+      const host = document.body.appendChild(document.createElement('div'));
+      const handle = mountApp(host, {...project, layout: {...project.layout, page: {...layout, interactions: [{id: 'tap', on: {press: 'title'}, do: [{document: 'open'}, {step: {module: 'score', param: 'score'}, by: 1}]}]}}},
+        {document: action => { asked.push(`${action} ${activation.isActive}`); if (asked.length > 2) throw new Error('No room.'); }, onError: error => asked.push(String(error)), component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})}});
+      handles.push(handle);
+      await handle.ready;
+      const node = host.querySelector('[data-node="title"]')!;
+      const pointer = (type: string, pointerType: string, active: boolean, pointerId = 1) => { activation.isActive = active; node.dispatchEvent(new PointerEvent(type, {button: 0, pointerId, pointerType, bubbles: true})); };
+      pointer('pointerdown', 'touch', false);
+      // What is not the document's is done at once.
+      expect([asked, title(host)]).toEqual([[], 'Score 1']);
+      pointer('pointerup', 'touch', true);
+      expect(asked).toEqual(['open true']);
+      // A scroll takes the finger: nothing is opened, then or by the next finger that lifts.
+      pointer('pointerdown', 'touch', false); pointer('pointercancel', 'touch', false);
+      activation.isActive = true;
+      document.dispatchEvent(new PointerEvent('pointerup', {pointerId: 9, pointerType: 'touch'}));
+      expect(asked).toEqual(['open true']);
+      // A mouse, a key and a script ask at once.
+      pointer('pointerdown', 'mouse', true); pointer('pointerup', 'mouse', true);
+      expect(asked).toEqual(['open true', 'open true']);
+      activation.isActive = false;
+      handle.act({document: 'open'});
+      await settled();
+      expect(asked).toEqual(['open true', 'open true', 'open false', 'Error: No room.']);
+    } finally { delete (navigator as {userActivation?: unknown}).userActivation; }
+  });
+
+  it('tells the page what a document action could not do, and leaves the app as it was', async () => {
+    const errors: unknown[] = [];
+    const {host, handle} = await mount({store: fileDocumentStore(), onError: error => errors.push(error)});
+    key('KeyA');
+    const component = handle.component;
+    key('KeyO');
+    choose('holiday.jpg', async () => 'JFIF');
+    await settled();
+    const shown: unknown[] = [handle.component === component, title(host)];
+    // A project that reads and cannot run is the person's to know about as well.
+    const broken = {...app(), modules: [...app().modules, {id: 'extra', contextId: 'root', plugin: {id: 'test.broken', version: '1.0.0'}, config: {}}]};
+    const other = await mount({store: fileDocumentStore(), onError: error => errors.push(error), component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native}),
+      extra: [{id: 'test.broken', version: '1.0.0', create: async () => { throw new Error('No sounds were found.'); }}]}});
+    handle.destroy();
+    key('KeyO');
+    choose('study.json', async () => JSON.stringify({schema: 'webmusic.app-document', version: 1, project: broken}));
+    await settled(5);
+    shown.push(title(other.host));
+    other.handle.destroy();
+    const none = await mount({onError: error => errors.push(error)});
+    key('KeyS');
+    await settled();
+    const told = errors.filter((error): error is AppDocumentError => error instanceof AppDocumentError).map(error => error.message);
+    expect(told).toEqual([
+      'holiday.jpg cannot be opened. It is not an app document: it does not read as JSON.',
+      'The document cannot be opened. No sounds were found.',
+      'The document cannot be saved. The page asks to save a document, and the app was given no store.',
+    ]);
+    expect([shown, title(none.host)]).toEqual([[true, 'Score 1', 'Score 0'], 'Score 0']);
   });
 });

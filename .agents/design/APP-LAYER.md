@@ -272,7 +272,7 @@ region at the Session position where it began.
 ### P10. An app keeps a document
 
 What the user of an exported app makes — edited scores and sequences, takes,
-values — is the app's document. `AppHandle.save()` returns it; `mountApp`
+values — is the app's document. `AppHandle.document()` returns it; `mountApp`
 takes a store (the browser's storage for small documents, files for any), and
 the page's actions gain `save`, `open`, `new` and `export audio`, which
 plays the app from its start in real time and records its whole output to a
@@ -286,6 +286,17 @@ document; a buffer that was in the context before the app is the host's and
 stays. Whether the music played, a judge's count and a measured latency are
 running state, not the document's: a document opens paused, also one saved
 while it played.
+
+Opening a document is a transaction. Its project, its page and every take are
+read before anything is let go, so one that does not read leaves the app
+playing, with what was made in it. One that reads and does not become ready
+gives way to the app that stood before, as it stood, paused. The newer of two
+loads stands, with its own takes alone; the older one reports that it was
+superseded, and so does a load whose app is destroyed meanwhile. What a person
+asked of a document and did not get — a file that is no document, a full
+storage — is an `AppDocumentError`, whose message is written for them: a host
+shows it, and an exported page does so itself. A choice of a file that is
+cancelled changes nothing.
 
 ### P11. A picture drawn by code
 
@@ -373,6 +384,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
 | APPS-A13 | A saved document reopens to the same sound and values; a render matches a recording of the same pass within the declared limits | 8 |
 | APPS-A14 | The names of its keyframes and font faces apart, nothing in a page's style sheet or node styles changes a computed style outside its app, covers, moves or scrolls what stands round it, stops the transitions of its site or styles the app's root, in Chromium, Firefox and WebKit | 2 |
+| APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes | 8 |
 
 Unit tests use stand-in clocks. Heard timing, a real device's latency, touch,
 a screen reader and a throttled page are the runner's manual checks.

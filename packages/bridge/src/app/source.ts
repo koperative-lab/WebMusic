@@ -1,8 +1,9 @@
 // An app as a web page (DEC-092, DEC-142): its page written out as plain
 // markup with its styles inline, so it reads without a script, and one
 // module script that mounts the app's project into that markup with
-// `mountApp`, whose page saves and opens its document as a file (DEC-146).
-// The page needs nothing but the published packages.
+// `mountApp`, whose page saves and opens its document as a file (DEC-146) and
+// tells the visitor what of that could not be done. The page needs nothing
+// but the published packages.
 //
 // Pure: plain data in, a string out.
 
@@ -34,13 +35,13 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
   let page: AppPage | undefined;
   try { page = parseAppPage(project.layout.page); } catch { page = undefined; }
   const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/app/+esm`;
-  let script = `<script type="module">\nimport {fileDocumentStore, mountApp} from ${scriptSafe(JSON.stringify(moduleUrl))};`;
+  let script = `<script type="module">\nimport {AppDocumentError, fileDocumentStore, mountApp} from ${scriptSafe(JSON.stringify(moduleUrl))};`;
   let base = options.assetBase === undefined ? '' : `component: {base: ${JSON.stringify(options.assetBase)}}`;
   if (options.standalone) {
     const {runtime, embedded, settings, carried} = carriedResources(project, options.standalone);
     const missing = project.assets.find(asset => !asset.uri.startsWith('data:') && !(asset.uri in embedded));
     if (missing) throw new TypeError(`The standalone page needs the bytes of ${missing.uri}.`);
-    script = `<script>\n${inlineScript(runtime)}\n</script>\n<script type="module">\nconst {fileDocumentStore, mountApp} = WebMusicComponent;\n${scriptSafe(carried)}`;
+    script = `<script>\n${inlineScript(runtime)}\n</script>\n<script type="module">\nconst {AppDocumentError, fileDocumentStore, mountApp} = WebMusicComponent;\n${scriptSafe(carried)}`;
     base = `component: {${settings.join(', ')}}`;
   }
   return `<!doctype html>
@@ -52,6 +53,8 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
 <style>
   :root { color-scheme: light dark; }
   body { margin: 0; background: light-dark(#fff, #111); color: light-dark(#111, #eee); font: 16px/1.5 system-ui, sans-serif; }
+  #notice { inset: auto 1rem 1rem; max-width: 40rem; padding: 0.75rem 1rem; border: 1px solid; }
+  #notice:empty { display: none; }
   ${APP_PAGE_CSS.split('\n').join('\n  ')}
   /* The app is the whole page: what it places fixed is placed in the window. */
   [data-wm-app] { contain: none; }
@@ -62,9 +65,17 @@ ${page ? pageRules(page, WRITTEN_PAGE) : ''}
 <main id="app">
 ${page ? appPageMarkup(page) : ''}
 </main>
+<p id="notice" role="alert" popover></p>
 ${script}
 const project = ${scriptSafe(JSON.stringify(project, null, 2))};
-mountApp(document.getElementById('app'), project, {store: fileDocumentStore()${base ? `, ${scriptSafe(base)}` : ''}});
+const notice = document.getElementById('notice');
+mountApp(document.getElementById('app'), project, {store: fileDocumentStore()${base ? `, ${scriptSafe(base)}` : ''}, onError(error) {
+  console.error(error);
+  // What a visitor asked for and did not get, such as a file that is no document of an app, is said on the page.
+  if (!(error instanceof AppDocumentError)) return;
+  notice.textContent = error.message;
+  notice.togglePopover?.(true);
+}});
 </script>
 </body>
 </html>

@@ -1,16 +1,22 @@
 // @vitest-environment jsdom
-// What takes an app's place, and what it leaves (DEC-146): an exported page
-// opens a document of another page, and a host gets back what stood in it.
-import {afterEach, describe, expect, it} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, type JsonValue} from '@webmusic/kernel/module';
+// What takes an app's place, and what it leaves (DEC-146): a document is read
+// whole before anything is let go, one that does not become ready gives the
+// app back, the newer of two loads stands, an exported page opens a document
+// of another page, and a host gets back what stood in it.
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {ModuleAudioEnvironment, PublishedParameter, type JsonValue, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
-import {appPageMarkup, mountApp, parseAppPage, type AppHandle} from '../src/app';
-import {FakeAudioContext} from '../../../test/web-audio';
+import {serializeWav} from '@webmusic/audio/io';
+import {sharedBuffersFor} from '@webmusic/audio/play/headless';
+import {AppDocumentError, appPageMarkup, bytesToBase64, mountApp, parseAppPage, type AppHandle, type MountAppOptions} from '../src/app';
+import {FakeAudioContext, fakeAudioBuffer} from '../../../test/web-audio';
 
 const handles: AppHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); history.replaceState(null, '', '#'); });
+const settled = async (times = 3) => { for (let index = 0; index < times; index++) await new Promise(resolve => setTimeout(resolve, 0)); };
 
 const module = (id: string, type: string, config: Record<string, JsonValue> = {}) => ({id, contextId: 'root', plugin: {id: type, version: '1.0.0'}, config});
+const cord = (id: string, from: readonly [string, string], to: readonly [string, string]) => ({id, kind: 'message', from: {moduleId: from[0], port: from[1]}, to: {moduleId: to[0], port: to[1]}});
 /** An app of two scenes with one value of its own, whose page is named for `id`. */
 function app(id: string, more: {readonly modules?: readonly object[]; readonly connections?: readonly object[]; readonly children?: readonly object[]} = {}) {
   return {schema: 'webmusic.module-project', version: 1, id, contexts: [{id: 'root'}],
@@ -21,7 +27,206 @@ function app(id: string, more: {readonly modules?: readonly object[]; readonly c
       {id: 'first', type: 'box', children: []}, {id: 'second', type: 'box', children: []}, ...(more.children ?? []),
     ]}}};
 }
-const documentOf = (project: unknown) => ({schema: 'webmusic.app-document', version: 1, project});
+const wav = (value: number, frames = 480) => bytesToBase64(serializeWav([new Float32Array(frames).fill(value)], 48_000));
+const documentOf = (project: unknown, takes: readonly {readonly name: string; readonly wav: string}[] = []) => ({schema: 'webmusic.app-document', version: 1, project, takes});
+const samples = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
+
+/** Module types of the tests: `test.silent` never says it is ready, `test.broken` fails to be. */
+const extra: readonly ProjectPluginFactory[] = [
+  {id: 'test.silent', version: '1.0.0', create: () => new Promise(() => {})},
+  {id: 'test.broken', version: '1.0.0', create: async () => { await settled(1); throw new Error('No sounds were found.'); }},
+];
+async function mount(project: unknown = app('Study'), options: MountAppOptions = {}) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const context = new FakeAudioContext(), errors: unknown[] = [];
+  const handle = mountApp(host, project, {address: false, onError: error => errors.push(error), ...options, component: {audio: new ModuleAudioEnvironment({context: context.native}), extra, ...options.component}});
+  handles.push(handle);
+  await handle.ready;
+  await settled();
+  return {host, handle, errors, store: sharedBuffersFor(context.native), title: () => host.querySelector('[data-node="title"]')?.textContent};
+}
+const points = {module: 'score', param: 'score'};
+/** What a promise came to: what it gave, or what it was refused with. */
+const outcome = (promise: Promise<unknown>) => promise.then(value => value, (error: unknown) => error);
+
+describe('a document in place of the app that stands (DEC-146)', () => {
+  it('leaves the app as it was when it does not read: its music, its values and its takes', async () => {
+    const {handle, host, store, title} = await mount();
+    handle.act({set: points, to: 7});
+    handle.setScene('second');
+    store.set('loop', samples(0.25));
+    handle.act({session: 'play'});
+    await settled();
+    const before = await handle.document(), component = handle.component, heading = host.querySelector('h1');
+    const page = app('Other').layout.page;
+    for (const [wrong, reason] of [
+      [{...app('Other'), contexts: []}, /exactly one root context/],
+      [{...app('Other'), layout: {modules: [], page: {...page, version: 9}}}, /version 9/],
+      [documentOf({...app('Other'), contexts: []}), /exactly one root context/],
+      [documentOf({...app('Other'), layout: {modules: [], page: {...page, children: [{id: 'x', type: 'script'}]}}}), /cannot be of the type script/],
+      [documentOf(app('Other'), [{name: 'fine', wav: wav(0.5)}, {name: 'noise', wav: 'AAAA'}]), /recording noise/],
+      [documentOf(app('Other'), [{name: 'noise', wav: 'A'}]), /recording noise/],
+      [{...documentOf(app('Other')), version: 2}, /version 2/],
+      [null, /./], ['text', /./], [undefined, /./],
+    ] as const) {
+      const refused = await outcome(handle.load(wrong));
+      expect([handle.component === component, host.querySelector('h1') === heading, title(), handle.scene, handle.component.runtime.session?.snapshot.paused, store.names()])
+        .toEqual([true, true, 'Study 7', 'second', false, ['loop']]);
+      expect(refused).toBeInstanceOf(AppDocumentError);
+      expect((refused as Error).message).toMatch(reason);
+    }
+    expect((await handle.document()).takes).toEqual(before.takes);
+    expect((await handle.document()).project.modules).toEqual(before.project.modules);
+  });
+
+  it('brings the app back as it stood when one that reads does not become ready', async () => {
+    const {handle, host, store, title} = await mount();
+    host.append(document.createElement('footer'));
+    handle.act({set: points, to: 7});
+    handle.setScene('second');
+    store.set('loop', samples(0.25));
+    await handle.component.runtime.session!.seek(12);
+    const refused = await outcome(handle.load(documentOf(app('Other', {modules: [module('sounds', 'test.broken')]}), [{name: 'other', wav: wav(0.5)}])));
+    expect((refused as Error).message).toBe('No sounds were found.');
+    expect([title(), handle.scene, handle.component.runtime.session?.position, store.names(), store.get('loop')?.getChannelData(0)[9]]).toEqual(['Study 7', 'second', 12, ['loop'], 0.25]);
+    expect([...host.children].map(element => element.localName)).toEqual(['div', 'footer']);
+    // It works on, and another document still opens.
+    handle.act({step: points, by: 1});
+    expect(title()).toBe('Study 8');
+    expect((await handle.document()).takes.map(take => take.name)).toEqual(['loop']);
+    await expect(handle.load(app('Third'))).resolves.toEqual({status: 'committed'});
+    expect([title(), store.names()]).toEqual(['Third 0', []]);
+  });
+
+  it('keeps what was made in an app whose project names no layout', async () => {
+    const bare: Record<string, unknown> = {...app('Bare')};
+    delete bare.layout;
+    const {handle, errors} = await mount(bare);
+    handle.act({set: points, to: 7});
+    // Shown as a column of its components, it is saved with that column as its page.
+    expect((await handle.document()).project.layout.page).toEqual({id: 'page', type: 'box', children: []});
+    await outcome(handle.load(app('Other', {modules: [module('sounds', 'test.broken')]})));
+    expect([handle.read({value: points}), errors]).toEqual([7, [expect.objectContaining({message: 'No sounds were found.'})]]);
+  });
+
+  it('reads a project or a document from its JSON text, as a file holds it', async () => {
+    const {handle, title} = await mount(JSON.stringify(app('Study')));
+    expect(title()).toBe('Study 0');
+    expect((await handle.document()).project.id).toBe('Study');
+    for (const [text, shown] of [[documentOf(app('Document')), 'Document 0'], [app('Project'), 'Project 0']] as const) {
+      expect(await outcome(handle.load(JSON.stringify(text)))).toEqual({status: 'committed'});
+      expect(title()).toBe(shown);
+    }
+    const refused = await outcome(handle.load('{"schema": '));
+    expect([refused instanceof AppDocumentError, (refused as Error).message, title()]).toEqual([true, 'It is not an app document: it does not read as JSON.', 'Project 0']);
+  });
+
+  it('gives two loads at once one winner, the newer, with its own takes alone', async () => {
+    const {handle, host, errors, store, title} = await mount();
+    const a = handle.load(documentOf(app('A'), [{name: 'take-a', wav: wav(0.1)}]));
+    const b = handle.load(documentOf(app('B'), [{name: 'take-b', wav: wav(0.2)}]));
+    // What is asked of the app meanwhile is answered by the one that stands.
+    const saved = handle.document();
+    expect(await Promise.all([a, b])).toEqual([{status: 'superseded'}, {status: 'committed'}]);
+    expect([title(), store.names(), host.querySelectorAll('[data-node="title"]').length, errors]).toEqual(['B 0', ['take-b'], 1, []]);
+    expect([(await saved).project.id, (await saved).takes.map(take => take.name)]).toEqual(['B', ['take-b']]);
+    // One that is slow to be ready, and one that never is, are both overtaken.
+    for (const type of ['test.broken', 'test.silent']) {
+      const slow = handle.load(documentOf(app('Slow', {modules: [module('sounds', type)]}), [{name: 'slow', wav: wav(0.3)}]));
+      await settled(1);
+      const next = handle.load(app('Next'));
+      expect(await Promise.all([slow, next])).toEqual([{status: 'superseded'}, {status: 'committed'}]);
+      expect([title(), store.names(), errors]).toEqual(['Next 0', [], []]);
+    }
+    // One that does not read takes nobody's place.
+    const good = handle.load(app('Good')), bad = outcome(handle.load({...app('Bad'), contexts: []}));
+    expect(await good).toEqual({status: 'committed'});
+    expect(await bad).toBeInstanceOf(AppDocumentError);
+    expect(title()).toBe('Good 0');
+  });
+
+  it('tells a host once of a project that does not become ready, also one that has another place for its component\'s errors', async () => {
+    for (const apart of [false, true]) {
+      const host = document.body.appendChild(document.createElement('div')), told: string[] = [];
+      const handle = mountApp(host, app('Broken', {modules: [module('sounds', 'test.broken')]}), {address: false, onError: error => told.push(`app: ${(error as Error).message}`),
+        component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native}), extra, ...(apart ? {onError: (error: unknown) => { told.push(`component: ${(error as Error).message}`); }} : {})}});
+      handles.push(handle);
+      await outcome(handle.ready);
+      await settled();
+      expect(told).toEqual([...(apart ? ['component: No sounds were found.'] : []), 'app: No sounds were found.']);
+    }
+  });
+
+  it('ends a load when the app is destroyed, and writes nothing afterwards', async () => {
+    const {handle, host, errors, store} = await mount();
+    store.set('loop', samples(0.25));
+    const loading = handle.load(documentOf(app('A', {modules: [module('sounds', 'test.silent')]}), [{name: 'late', wav: wav(0.1)}]));
+    const early = outcome(handle.document());
+    handle.destroy();
+    expect(await loading).toEqual({status: 'superseded'});
+    expect(((await early) as Error).message).toBe('The app is destroyed.');
+    await settled();
+    expect([host.innerHTML, store.names(), errors]).toEqual(['', ['loop'], []]);
+    await expect(handle.load(app('B'))).rejects.toThrow('The app is destroyed.');
+    // Its own audio goes with it: nothing asks for it again.
+    const own = document.body.appendChild(document.createElement('div'));
+    vi.stubGlobal('AudioContext', FakeAudioContext);
+    try {
+      const other = mountApp(own, app('Own'), {onError: error => errors.push(error)});
+      await other.ready;
+      const work = other.load(documentOf(app('A'), [{name: 'late', wav: wav(0.1)}]));
+      other.destroy();
+      expect([await work, errors]).toEqual([{status: 'superseded'}, []]);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('puts a take into its buffer before anything in the document acts', async () => {
+    const {handle, store} = await mount();
+    const project = app('Loop', {
+      modules: [module('buffer', 'webmusic.buffer', {name: 'loop', seconds: 2}), module('go', 'webmusic.load-bang')],
+      connections: [cord('ask', ['go', 'bang'], ['buffer', 'control'])],
+      children: [{id: 'length', type: 'text', as: 'p', text: '{seconds}', fields: [{key: 'seconds', from: {event: {module: 'buffer', port: 'info', index: 1}}, format: {decimals: 2}}]}],
+    });
+    await handle.load(documentOf(project, [{name: 'loop', wav: wav(0.5, 24_000)}]));
+    expect([store.get('loop')!.duration, handle.read({event: {module: 'buffer', port: 'info', index: 1}})]).toEqual([0.5, 0.5]);
+    expect(document.querySelector('[data-node="length"]')!.textContent).toBe('0.50');
+    // Loaded once, it is that document's: written over, it is saved as it is now.
+    store.set('loop', samples(0.75));
+    expect((await handle.document()).takes).toEqual([{name: 'loop', wav: expect.stringMatching(/^UklGR/)}]);
+    expect(store.get('loop')!.getChannelData(0)[9]).toBe(0.75);
+  });
+
+  it('gives a host its own samples back when a document that wrote over them goes', async () => {
+    const context = new FakeAudioContext(), store = sharedBuffersFor(context.native);
+    store.set('drums', samples(0.1));
+    const {handle} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+    await handle.load(documentOf(app('A'), [{name: 'drums', wav: wav(0.5)}]));
+    expect(store.get('drums')!.getChannelData(0)[9]).toBeCloseTo(0.5, 3);
+    await handle.load(app('B'));
+    expect(store.get('drums')!.getChannelData(0)[9]).toBeCloseTo(0.1, 6);
+  });
+});
+
+describe('an export and the app it plays', () => {
+  it.each(['another document', 'destroy()'])('keeps what was played until the app went, for %s', async how => {
+    const context = new FakeAudioContext(), browser = context as unknown as Record<string, unknown>;
+    browser.createScriptProcessor = () => Object.assign(context.createGain(), {onaudioprocess: null});
+    browser.createChannelSplitter = browser.createChannelMerger = () => context.createGain();
+    const {handle} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+    const exported = outcome(handle.exportAudio({seconds: 60}));
+    await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
+    if (how === 'destroy()') handle.destroy(); else await handle.load(app('Next'));
+    expect(new TextDecoder().decode(new Uint8Array(await exported as ArrayBuffer, 0, 4))).toBe('RIFF');
+    // The next one is not told that one is under way.
+    if (how !== 'destroy()') {
+      const next = outcome(handle.exportAudio({seconds: 60}));
+      await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
+      handle.destroy();
+      expect(await next).toBeInstanceOf(ArrayBuffer);
+    }
+  });
+});
 
 describe('the host and the markup in it (DEC-142)', () => {
   const written = (project: ReturnType<typeof app>) => `<!-- ours -->\n${appPageMarkup(parseAppPage(project.layout.page))}\n<footer>Ours</footer>`;
