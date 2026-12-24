@@ -73,12 +73,14 @@ export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
     push(input) {
       if (ended) throw new Error('Reset the tempo tracker before pushing more audio after flush().');
       const channels = input instanceof Float32Array ? [input] : input;
-      if (!Array.isArray(channels) || !channels.length || (channelCount && channelCount !== channels.length)) {
+      // Reject the entire block before advancing any channel or analysis window.
+      if (!Array.isArray(channels) || channels.some(data => !(data instanceof Float32Array))) {
+        throw new TypeError('Expected Float32Array PCM.');
+      }
+      if (!channels.length || (channelCount && channelCount !== channels.length)) {
         throw new RangeError('Expected one or more channels with the same layout until reset().');
       }
-      // Reject the entire block before advancing any channel or analysis window.
       for (const data of channels) {
-        if (!(data instanceof Float32Array)) throw new TypeError('Expected Float32Array PCM.');
         if (data.length !== channels[0].length) throw new RangeError('All channels must be the same length.');
       }
       if (!channels[0].length) return snapshot;

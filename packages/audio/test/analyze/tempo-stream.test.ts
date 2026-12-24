@@ -249,4 +249,19 @@ describe('streaming tempo and beat tracking', () => {
     expect(stream.snapshot).toEqual(before);
     expect(stream.push(pcm.subarray(cut))).toEqual(control.push(pcm));
   });
+
+  it('tells a wrong kind of input from a wrong layout or value', () => {
+    const tracker = createTempoTracker({sampleRate}), pcm = silence(1, sampleRate);
+    const push = (input: unknown) => () => tracker.push(input as Float32Array);
+    for (const input of [null, undefined, 'pcm', 0, [0, .1], new ArrayBuffer(32), new Float64Array(8), new Int16Array(8),
+      {numberOfChannels: 1, getChannelData: () => pcm}, [new Float64Array(8)], [[0, .1]], [pcm, null], [null]]) {
+      expect(push(input)).toThrow(TypeError);
+    }
+    for (const input of [[], [pcm, pcm.subarray(1)], Float32Array.of(0, NaN), [pcm, new Float32Array(pcm.length).fill(Infinity)]]) {
+      expect(push(input)).toThrow(RangeError);
+    }
+    tracker.push(pcm);
+    expect(push([pcm, pcm])).toThrow(RangeError);
+    expect(tracker.snapshot.seconds).toBe(1);
+  });
 });
