@@ -23,7 +23,7 @@ import {createModuleHandle, getModulePort, ModuleRegistry, type ModuleHandle} fr
 import {arrangeListeners, noteListeners, ownListeners} from './delivery-order';
 import {giveSaved, isGivenSaved} from './opening';
 import {chosenProject, creationOrder, defaultsOf, mergeProject, only, own, remade, same, stableText, withoutModule, type CarriedKeys, type ProjectMerge, type ProjectModuleState} from './project-merge';
-import {parseModuleProject} from './project-schema';
+import {joinModuleProject, parseModuleProject} from './project-schema';
 import {scopePlaces, stageScope, type StagedScope} from './staged-scope';
 import type {
   ProjectSessionState, ModuleProject, ProjectAssetReference, ProjectJson, ProjectJsonObject, ProjectConnectionRecord, ProjectContextRecord, ProjectDiagnostic, ProjectEndpoint, ProjectModuleRecord,
@@ -80,8 +80,9 @@ interface Graph {
   /** What each module said by itself when it was made, under the names its record left out: a value it says otherwise since was chosen (DEC-186). */
   readonly defaults: Map<string, ProjectModuleState>;
 }
-/** A graph as an edit will leave it, and which of its cords, modulations and lanes are the ones that run. */
+/** A graph as an edit will leave it, with the modules that leave, and which of its cords, modulations and lanes are the ones that run. */
 interface NextGraph extends Graph {
+  readonly removed: readonly string[];
   readonly stays: {readonly connections: ReadonlySet<string>; readonly modulations: ReadonlySet<string>; readonly automation: ReadonlySet<string>};
 }
 /** A module that was made. It is its maker's until a graph takes it. */
@@ -705,10 +706,10 @@ export class ModuleProjectRuntime {
    * failure leaves the graph as it was.
    */
   async addModule(record: ProjectModuleRecord, options: {readonly assets?: readonly ProjectAssetReference[]; readonly layout?: ProjectLayout} = {}): Promise<ProjectRuntimeSnapshot> {
-    const graph = this.#requireEditable(), from = this.#chosen(graph);
-    const next = parseModuleProject({...from, modules: [...from.modules, record],
-      ...(options.assets ? {assets: [...from.assets, ...options.assets]} : {}), ...(options.layout ? {layout: options.layout} : {})});
-    return (await this.#transact(graph, from, next, false))!.snapshot;
+    const graph = this.#requireEditable(), now = this.#chosen(graph);
+    const next = parseModuleProject({...now, modules: [...now.modules, record],
+      ...(options.assets ? {assets: [...now.assets, ...options.assets]} : {}), ...(options.layout ? {layout: options.layout} : {})});
+    return (await this.#transact(graph, now, now, next, false))!.snapshot;
   }
   /**
    * Remove one module without rebuilding (DEC-094), with the cords,
@@ -728,7 +729,7 @@ export class ModuleProjectRuntime {
       if (current.contexts.some(context => context.ownerModuleId === id)) throw new Error(`Module ${id} owns a context: restore the edited project to remove it.`);
       if (current.macros.some(macro => macro.targets.some(target => target.moduleId === id))) throw new Error(`A macro targets module ${id}: restore the edited project to remove it.`);
       const next = parseModuleProject({...withoutModule(current, id), ...(options.layout ? {layout: options.layout} : {})});
-      const gone = (items: readonly {readonly id: string}[], kept: readonly {readonly id: string}[]) => new Set(items.map(item => item.id).filter(item => !kept.some(other => other.id === item)));
+      const gone = (items: readonly {readonly id: string}[], kept: readonly {readonly id: string}[]) => { const left = new Set(items.map(item => item.id)); for (const item of kept) left.delete(item.id); return left; };
       const connections = gone(current.connections, next.connections), modulations = gone(current.modulations, next.modulations), automation = gone(current.automation, next.automation);
       // Releasing its cords gives each source its default route back: check the graph without the module.
       const remaining = new Map(graph.instances);
@@ -786,20 +787,20 @@ export class ModuleProjectRuntime {
    * owns a context or that a macro turns: `restore` the project then.
    */
   async update(input: unknown, options: ProjectUpdateOptions = {}): Promise<ProjectUpdateResult | undefined> {
-    const graph = this.#requireEditable(), last = this.#document, next = parseModuleProject(input);
-    const from = options.from !== undefined ? parseModuleProject(options.from) : last?.id === next.id ? last : this.#chosen(graph);
+    const graph = this.#requireEditable(), last = this.#document, next = parseModuleProject(input), now = this.#chosen(graph);
+    const from = options.from !== undefined ? parseModuleProject(options.from) : last?.id === next.id ? last : now;
     // One the host takes while this one loads is a later one.
-    return this.#transact(graph, from, next, true, () => { if (this.#document === last) this.#document = next; });
+    return this.#transact(graph, from, now, next, true, () => { if (this.#document === last) this.#document = next; });
   }
 
   /**
-   * Take the graph to what `next` changes of the document `from`: make the
-   * new modules beside it, then let it take them in at once and say it is
-   * `there`. Undefined for an edit only a restore can make; `placed` says one
-   * that has a module where the graph has no context is such an edit, and not
-   * a module that stays unresolved.
+   * Take the graph, which is at `now`, to what `next` changes of the document
+   * `from`: make the new modules beside it, then let it take them in at once
+   * and say it is `there`. Undefined for an edit only a restore can make;
+   * `placed` says one that has a module where the graph has no context is such
+   * an edit, and not a module that stays unresolved.
    */
-  async #transact(graph: Graph, from: ModuleProject, next: ModuleProject, placed: boolean, there?: () => void): Promise<ProjectUpdateResult | undefined> {
+  async #transact(graph: Graph, from: ModuleProject, now: ModuleProject, next: ModuleProject, placed: boolean, there?: () => void): Promise<ProjectUpdateResult | undefined> {
     const stage = this.#beginStage(), {signal} = stage.controller;
     const transient = (id: string, param: string) => graph.instances.get(id)?.module.params?.get(param)?.descriptor.saved === false;
     try {
@@ -807,7 +808,8 @@ export class ModuleProjectRuntime {
       // now, and the graph takes the edit in once a round had nothing to wait for.
       for (let round = 0; ; round++) {
         this.#assertStage(graph, stage);
-        const now = this.#chosen(graph), merge = mergeProject(from, now, graph.defaults, next, transient);
+        if (round) now = this.#chosen(graph);
+        const merge = mergeProject(from, now, graph.defaults, next, transient);
         if (!merge) return undefined;
         const asked = new Map(creationOrder(merge.project).filter(({id}) => merge.made.has(id)).map(record => [record.id, record]));
         if (placed && [...asked.values()].some(record => !graph.contexts.has(record.contextId))) return undefined;
@@ -818,7 +820,7 @@ export class ModuleProjectRuntime {
           this.#letGo(made);
         }
         if ([...asked.keys()].some(id => !stage.modules.has(id))) {
-          const project = parseModuleProject(merge.project), assets = new Map(project.assets.map(asset => [asset.id, asset])), authored = new Map(next.modules.map(record => [record.id, record]));
+          const project = joinModuleProject(merge.project), assets = new Map(project.assets.map(asset => [asset.id, asset])), authored = new Map(next.modules.map(record => [record.id, record]));
           for (const record of creationOrder(project)) {
             if (!asked.has(record.id) || stage.modules.has(record.id)) continue;
             stage.modules.set(record.id, await this.#stageModule(graph, record, authored.get(record.id) ?? record, merge.carried.get(record.id), assets, signal));
@@ -879,9 +881,9 @@ export class ModuleProjectRuntime {
 
   /** The graph as the edit leaves it, with nothing connected yet that is not connected now. */
   #nextGraph(graph: Graph, stage: Stage, merge: ProjectMerge, now: ModuleProject): NextGraph {
-    const {made, removed} = merge, touched = (id: string) => made.has(id) || removed.includes(id);
+    const {made, removed} = merge, gone = new Set(removed), touched = (id: string) => made.has(id) || gone.has(id);
     const looks: Graph['looks'] = new Map([...graph.looks].filter(([id]) => !touched(id)));
-    const project = parseModuleProject({...merge.project, modules: merge.project.modules.map(record => {
+    const project = joinModuleProject({...merge.project, modules: merge.project.modules.map(record => {
       const fresh = stage.modules.get(record.id);
       if (!fresh?.instance) return record;
       // How its host has the box look may have changed while the module loaded: that is written over what the module says, as ever.
@@ -914,7 +916,7 @@ export class ModuleProjectRuntime {
     };
     const leased = <T>(leases: ReadonlyMap<string, T>, ids: ReadonlySet<string>) => new Map([...leases].filter(([id]) => ids.has(id)));
     const reasons = project.modules.flatMap(({id}): ProjectDiagnostic[] => { const reason = made.has(id) ? stage.modules.get(id)?.reason : undefined; return reason === undefined ? [] : [{kind: 'module', id, reason}]; });
-    return {...graph, project, instances, handles, moduleLeases, stays, connectionLeases: leased(graph.connectionLeases, stays.connections),
+    return {...graph, project, instances, handles, moduleLeases, removed, stays, connectionLeases: leased(graph.connectionLeases, stays.connections),
       modulationLeases: leased(graph.modulationLeases, stays.modulations), automationLeases: leased(graph.automationLeases, stays.automation),
       looks,
       diagnostics: [...graph.diagnostics.filter(({kind, id}) => kind === 'module' ? !touched(id) : kind === 'connection' ? stays.connections.has(id)
@@ -928,7 +930,7 @@ export class ModuleProjectRuntime {
    * after that puts the old ones back.
    */
   #takeIn(graph: Graph, stage: Stage, view: NextGraph, now: ModuleProject, there?: () => void): ProjectUpdateResult {
-    const {project, stays} = view;
+    const {project, removed, stays} = view;
     const cords = new Map(project.connections.flatMap(record => { const cord = this.#cordOf(view, record); return cord ? [[record.id, cord] as const] : []; }));
     const leaving = now.connections.filter(({id}) => !stays.connections.has(id));
     // The cords of ports alone can be put back: one a module or the host made is let go once the new one is there.
@@ -948,7 +950,7 @@ export class ModuleProjectRuntime {
     const arriving = project.connections.filter(({id}) => !stays.connections.has(id)).sort((a, b) => depth(a) - depth(b));
     this.#validateCords(project, cords, stays.connections, new Set(between.flatMap(({cord}) => cord.claims ?? [])));
 
-    const result = {made: project.modules.filter(({id}) => stage.modules.has(id)).map(({id}) => id), removed: now.modules.filter(({id}) => !project.modules.some(record => record.id === id)).map(({id}) => id)};
+    const result = {made: project.modules.filter(({id}) => stage.modules.has(id)).map(({id}) => id), removed};
     const drawn = !same(now.automation, project.automation);
     const modulations = project.modulations.filter(({id}) => !stays.modulations.has(id)), lanes = project.automation.filter(({id}) => !stays.automation.has(id));
     const follows = new Set([...modulations, ...lanes].filter(({target}) => stage.modules.has(target.moduleId)));

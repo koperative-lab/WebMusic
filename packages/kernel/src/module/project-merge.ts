@@ -6,7 +6,7 @@
 // runs.
 
 import type {
-  ModuleProject, ProjectAutomationRecord, ProjectBindingRecord, ProjectContextRecord, ProjectLayout, ProjectModuleRecord, ProjectSessionState,
+  ModuleProject, ProjectAutomationRecord, ProjectBindingRecord, ProjectLayout, ProjectModuleRecord, ProjectSessionState,
 } from './project-types';
 
 /** A module's saved config and parameters. */
@@ -18,7 +18,7 @@ export interface CarriedKeys { readonly config: ReadonlySet<string>; readonly pa
 
 /** The project an edit leads to, and what it asks of the graph that runs. */
 export interface ProjectMerge {
-  /** Not read yet: `parseModuleProject` says whether it is one. */
+  /** Put together of read ones: `joinModuleProject` says whether it is one. */
   readonly project: ModuleProject;
   /** The modules to make: new ones, and those the edit changed. */
   readonly made: ReadonlySet<string>;
@@ -49,11 +49,16 @@ export function same(first: unknown, second: unknown): boolean {
   return Object.keys(one).every(key => same(one[key], own(other, key))) && Object.keys(other).every(key => other[key] === undefined || own(one, key) !== undefined);
 }
 
+/** The items under what `of` says of each, in their order. */
+function grouped<T, K>(items: readonly T[], of: (item: T) => K): Map<K, T[]> {
+  const groups = new Map<K, T[]>();
+  for (const item of items) { const key = of(item), group = groups.get(key); if (group) group.push(item); else groups.set(key, [item]); }
+  return groups;
+}
+
 /** The modules of `project` in the order a graph makes them: each context's in document order, then those of the contexts inside it. */
 export function creationOrder(project: Pick<ModuleProject, 'contexts' | 'modules'>): ProjectModuleRecord[] {
-  const inside = new Map<string, ProjectModuleRecord[]>(), children = new Map<string, ProjectContextRecord[]>();
-  for (const record of project.modules) inside.set(record.contextId, [...inside.get(record.contextId) ?? [], record]);
-  for (const context of project.contexts) if (context.parentId) children.set(context.parentId, [...children.get(context.parentId) ?? [], context]);
+  const inside = grouped(project.modules, record => record.contextId), children = grouped(project.contexts, context => context.parentId);
   const order: ProjectModuleRecord[] = [];
   const visit = (id: string): void => {
     order.push(...inside.get(id) ?? []);
@@ -109,6 +114,8 @@ function mergeValues<T>(from: Values<T> = {}, now: Values<T> = {}, defaults: Val
 
 /** The same rule for the fields of a record. */
 function mergeFields<T extends object>(from: Partial<T>, now: T, next: T): T {
+  if (same(from, next)) return now;
+  if (same(from, now)) return next;
   const [before, running, given] = [from, now, next] as unknown as [Values<unknown>, Values<unknown>, Values<unknown>];
   return Object.fromEntries([...keysOf(given, running)].flatMap(key => {
     const value = same(own(before, key), own(given, key)) ? own(running, key) : own(given, key);
@@ -239,13 +246,12 @@ export function mergeProject(from: ModuleProject, now: ModuleProject, defaults: 
  * port that follows its newest cord follows the same one.
  */
 export function remade<T extends {readonly id: string}>(running: readonly T[], next: readonly T[], changed: (item: T) => boolean, group: (item: T) => string): Set<string> {
-  const listed = new Set(next.map(item => item.id)), order = new Map<string, string[]>();
-  for (const item of running) if (listed.has(item.id)) order.set(group(item), [...order.get(group(item)) ?? [], item.id]);
+  const listed = new Set(next.map(item => item.id)), order = grouped(running.filter(item => listed.has(item.id)), group);
   const again = new Set<string>(), broken = new Set<string>(), at = new Map<string, number>();
   for (const item of next) {
     const key = group(item), index = at.get(key) ?? 0;
     at.set(key, index + 1);
-    if (!broken.has(key) && !changed(item) && order.get(key)?.[index] === item.id) continue;
+    if (!broken.has(key) && !changed(item) && order.get(key)?.[index]?.id === item.id) continue;
     broken.add(key);
     again.add(item.id);
   }

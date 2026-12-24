@@ -55,6 +55,13 @@ export function copyProjectJson(input: unknown): ProjectJson {
   return copy(input, 0);
 }
 
+/** Freeze records read out of such a copy. What they hold of the copy itself is frozen already. */
+function sealed<T>(value: T): T {
+  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) return value;
+  for (const item of Object.values(value)) sealed(item);
+  return Object.freeze(value);
+}
+
 type Data = Record<string, unknown>;
 function object(value: unknown, path: string): Data {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError(`${path} must be an object.`);
@@ -446,8 +453,15 @@ export function parseModuleProject(input: unknown): ModuleProject {
   if (mapped) (project as {mappings?: ProjectMappingRecord[]}).mappings = mapped;
   const bound = bindings(data.bindings);
   if (bound) (project as {bindings?: ProjectBindingRecord[]}).bindings = bound;
+  return joinModuleProject(project);
+}
+/**
+ * One project of the parts of read ones: what is left to check is what they
+ * say of each other. Whether it is not too large is known when it is exported.
+ */
+export function joinModuleProject(project: ModuleProject): ModuleProject {
   validateReferences(project);
-  return copyProjectJson(project) as unknown as ModuleProject;
+  return sealed(project);
 }
 
 function validateReferences(project: ModuleProject): void {

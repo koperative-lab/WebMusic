@@ -872,6 +872,35 @@ describe('what the project changed itself', () => {
     expect([s.runtime.snapshot().project!.connections.map(({id}) => id), holds(s)]).toEqual([['a'], {...asWritten, text: 'typed', calc: '$f1 * 2'}]);
   });
 
+  it('is asked for once before an edit loads, once after, and once for the step', async () => {
+    const h = setup(), asked = {steady: 0};
+    h.plugins.register({id: 'steady', version: '1', create: ({record}) => ({module: {id: record.id}, exportConfig: () => { asked.steady++; return {}; }, dispose: () => {}})});
+    const steady = {id: 'steady', contextId: 'root', plugin: {id: 'steady', version: '1'}, config: {}};
+    const document = project([steady, voiceOf('piano')]), counts: Record<string, number> = {};
+    await h.runtime.restore(document);
+    for (const [what, edit] of [
+      ['update', () => h.runtime.update(edited(document, 'piano', {sample: 'grand.wav'}))],
+      ['addModule', () => h.runtime.addModule(voiceOf('organ'))],
+      ['removeModule', () => h.runtime.removeModule('organ')],
+    ] as const) { asked.steady = 0; await edit(); counts[what] = asked.steady; }
+    // A module that goes needs nothing loaded.
+    expect(counts).toEqual({update: 3, addModule: 3, removeModule: 1});
+  });
+
+  it('is refused with the edit that does not go with it, before anything is made', async () => {
+    const h = setup(), voices = ['piano', 'left', 'right'].map(id => voiceOf(id)), document = project(voices);
+    await h.runtime.restore(document);
+    await h.runtime.connect(cord('mine', 'piano:out', 'left:in', 'audio'));
+    const before = h.runtime.snapshot().project, made = h.voices.length;
+    // The same output would have two main routes.
+    const other = project([...voices, voiceOf('new')], [cord('other', 'piano:out', 'right:in', 'audio')]);
+    await expect(h.runtime.update(other)).rejects.toThrow('An audio output can have only one replacement connection.');
+    expect([h.runtime.snapshot().project, h.voices.length, h.errors]).toEqual([before, made, []]);
+    h.runtime.disconnect('mine');
+    expect((await h.runtime.update(other))?.made).toEqual(['new']);
+    expect(Object.isFrozen(h.runtime.snapshot().modules[3]!.record.config)).toBe(true);
+  });
+
   it('is not in a project of another ID, which is taken as it is written', async () => {
     const h = await opened();
     played(h);

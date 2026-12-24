@@ -48,7 +48,7 @@ export * from './module/param-audio';
 export * from './module/control';
 export * from './module/param-macro';
 export * from './module/project-types';
-export * from './module/project-schema';
+export {copyProjectJson, parseModuleProject, serializeModuleProject} from './module/project-schema';
 export * from './module/project-registry';
 export * from './module/project-runtime';
 export * from './module/project-editor';
