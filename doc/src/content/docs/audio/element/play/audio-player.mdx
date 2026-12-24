@@ -192,7 +192,8 @@ wheel.addEventListener('pointerdown', (press) => {
   if (!scratch) return;
   wheel.setPointerCapture(press.pointerId);
   // 100 px are a second of the clip.
-  const turn = (move: PointerEvent) => scratch.moveToSeconds(player.seconds + move.movementX / 100);
+  const from = player.seconds;
+  const turn = (move: PointerEvent) => scratch.moveToSeconds(from + (move.clientX - press.clientX) / 100);
   wheel.addEventListener('pointermove', turn);
   wheel.addEventListener('lostpointercapture', () => {
     wheel.removeEventListener('pointermove', turn);
@@ -200,6 +201,9 @@ wheel.addEventListener('pointerdown', (press) => {
   }, { once: true });
 });
 ```
+
+On a touch screen such a control needs `touch-action: none` in its style, or the page
+scrolls instead.
 
 The gesture holds the player's Session: it is paused, follows each movement and
 plays on afterwards, so every view and readout goes along. That needs the samples
