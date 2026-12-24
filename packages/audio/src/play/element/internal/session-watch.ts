@@ -5,11 +5,18 @@
 
 import type {SessionTransport, SessionTransportEvent} from '@webmusic/kernel/session';
 
+type Loop = {readonly startSeconds: number; readonly endSeconds: number} | null | undefined;
+
+/** Where `seconds` lie once a Session with this `loop` has them: past its end they are in one of its passes. */
+export const foldIntoLoop = (seconds: number, loop: Loop): number => loop && seconds >= loop.endSeconds
+  ? loop.startSeconds + (seconds - loop.startSeconds) % (loop.endSeconds - loop.startSeconds) : seconds;
+
 export class SessionWatch {
   /** The start that is under way, by its revision. */
   start?: number;
   private readonly starts = new Set<number>();
   private move?: {readonly revision: number; readonly seconds: number};
+  private region?: {readonly revision: number; readonly loop: Loop};
   /** Its last source has come to the end, and nothing was started or moved since. */
   over = false;
   /** So has its only one, but the Session runs on because the next one is still to come. */
@@ -27,8 +34,11 @@ export class SessionWatch {
   /** Whether it plays, or is about to. */
   get sounds(): boolean { return this.starting || !this.session.clock.paused && !this.over; }
 
-  /** Where it stands, once a seek that waits has had its turn. The end is its start again. */
-  get place(): number { return this.over || this.idle ? 0 : this.move?.seconds ?? this.session.position; }
+  /** Its loop, once one that waits has had its turn. */
+  get loop(): Loop { return this.region ? this.region.loop : this.session.snapshot.loop; }
+
+  /** Where it stands, once a seek and a loop that wait have had their turn. The end is its start again. */
+  get place(): number { return this.over || this.idle ? 0 : foldIntoLoop(this.move?.seconds ?? this.session.position, this.loop); }
 
   /** Nothing plays in the Session, nor is it about to come. */
   get empty(): boolean { return !this.session.participantCount && !this.session.snapshot.pendingSourceCount; }
@@ -55,6 +65,7 @@ export class SessionWatch {
       if (type === 'play') { this.start = revision; this.starts.add(revision); }
       else if (type === 'pause' || type === 'stop') this.start = undefined;
       else if (type === 'seek') this.move = {revision, seconds: command.position};
+      else if (type === 'loop') this.region = {revision, loop: command.loop};
       // A stop comes after a seek that still waits, and leaves nothing of it.
       if (type === 'stop' && this.move) this.move = {...this.move, seconds: 0};
       if (type === 'play' || type === 'stop' || type === 'seek') this.over = this.idle = false;
@@ -66,6 +77,7 @@ export class SessionWatch {
       if (settled !== undefined) this.starts.delete(settled);
       if (settled === this.start) this.start = undefined;
       if (settled === this.move?.revision) this.move = undefined;
+      if (settled === this.region?.revision) this.region = undefined;
     }
   }
 

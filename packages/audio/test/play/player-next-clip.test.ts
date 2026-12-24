@@ -1014,6 +1014,57 @@ describe('the place of an <audio-player> that keeps its clip', () => {
     }
   });
 
+  it.each<[string, Record<string, string>]>([
+    ['its rate', {rate: '1.5'}],
+    ['its loop region', {loop: '1,8'}],
+    ['nothing', {}],
+  ])('survives several changes in one turn, before its Session has carried out %s', async (_what, attributes) => {
+    const twice = (change: (element: AudioPlayerElement) => void) => (element: AudioPlayerElement) => { change(element); change(element); };
+    for (const [how, change] of Object.entries<(element: AudioPlayerElement) => void>({
+      'moved twice': twice((element) => { elsewhere().append(element); }),
+      'its section moved twice': twice((element) => { elsewhere().append(element.parentElement!); }),
+      'moved and given its context again': (element) => { elsewhere().append(element); element.audioContext = undefined; element.audioContext = page.audio; },
+      'its session attribute set and removed': (element) => { element.setAttribute('session', 'local'); element.removeAttribute('session'); },
+    })) {
+      const element = create(attributes);
+      elsewhere().append(element);
+      element.clip = clipOf(9);
+      element.seek(4);
+      await page.pass(.1);
+      change(element);
+      expect(element.seconds, how).toBe(4);
+      await page.pass(.1);
+      expect(element.seconds, how).toBe(4);
+      void element.play();
+      await page.pass(.5);
+      expect(page.heard(), how).toEqual([expect.objectContaining({clip: 9, from: 4})]);
+      element.remove();
+    }
+  });
+
+  it.each<[string, (element: AudioPlayerElement) => void, number]>([
+    ['seek(2) and seek(5)', (element) => { element.seek(2); element.seek(5); }, 5],
+    ['a rate and seek(5)', (element) => { element.rate = 1.5; element.seek(5); }, 5],
+    ['seek(5) and stop()', (element) => { element.seek(5); element.stop(); }, 0],
+    ['stop() and seek(5)', (element) => { element.stop(); element.seek(5); }, 5],
+    ['a loop region and a seek beyond it', (element) => { element.setAttribute('loop', '1,4'); element.seek(5); }, 2],
+  ])('is where it was told to go in the turn of a move: %s', async (_name, tell, to) => {
+    for (const plays of [false, true]) {
+      const element = mount();
+      element.clip = clipOf(9);
+      if (plays) await element.play();
+      await page.pass(1.06);
+      page.heard();
+      tell(element);
+      elsewhere().append(element);
+      expect(element.seconds).toBe(to);
+      void element.play();
+      await page.pass(.5);
+      expect(page.heard()).toEqual([expect.objectContaining({clip: 9, from: to})]);
+      element.remove();
+    }
+  });
+
   it('is kept for the members of a container that is moved', async () => {
     const element = mount();
     for (const seconds of [4, 5]) {

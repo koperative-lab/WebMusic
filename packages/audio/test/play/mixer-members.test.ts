@@ -400,6 +400,23 @@ describe('an <audio-mixer> that is moved or given another context or destination
     expect(errors).toEqual([]);
   });
 
+  it.each(['a move in the page', 'another context'])('is where it was told to go in the turn of %s', async (change) => {
+    const desk = mount();
+    desk.members = members(6, 7);
+    await settle();
+    await sound(desk);
+    press(desk, 'Pause');
+    page.heard();
+    desk.seek(2);
+    desk.seek(5);
+    changes[change]!(desk);
+    changes[change]!(desk);
+    await settle();
+    expect(desk.sessionTransport!.position).toBe(5);
+    await sound(desk);
+    expect(page.heard()).toEqual([6, 7].map((clip) => ({clip, from: 5, seconds: 1})));
+  });
+
   it.each(['another destination', 'a move in the page'])('keeps the place of the mix that a player plays over %s', async (change) => {
     const owner = player(undefined, {id: 'owner'}), desk = create({input: '#owner'});
     document.body.append(owner, desk);

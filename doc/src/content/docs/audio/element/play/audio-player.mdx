@@ -223,7 +223,7 @@ for a stream without samples, a document, a queue or a mix, `beginScratch()`
 returns `undefined`. The view then moves the position only, and what plays goes on.
 
 `play()`, `pause()`, `stop()` and `seek()` end the gesture and are carried out at
-the place that is heard; such a command to the player's Session ends it too. Another
+the place that is heard, also when the player's Session is told instead. Another
 source also ends it and [starts at zero](#the-next-clip): it plays on if the last one
 had been let go and played on, and waits otherwise. A `src` that begins to load under
 the hand is waited for once the hand lets go, as with `play()`. The rate and the loop

@@ -63,7 +63,7 @@ import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeCh
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
 import {EngineChange, soundsIn} from './internal/engine-change';
 import {FailureLog} from './internal/failure-log';
-import {SessionWatch} from './internal/session-watch';
+import {foldIntoLoop, SessionWatch} from './internal/session-watch';
 import {SessionScratch} from './internal/session-scratch';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
@@ -645,11 +645,7 @@ export class AudioPlayerElement extends WebMusicElement {
       // A paused player that does not follow Session scheduling yet shows the
       // new position at once; the Session commit applies it as well.
       if (this.inSession && this._player && !this._player.followsSession && !this._player.playing) {
-        // Fold into the Session loop exactly as the Session will.
-        const loop = this.moduleContext?.session?.snapshot.loop;
-        const folded = loop && seconds >= loop.endSeconds
-          ? loop.startSeconds + ((seconds - loop.startSeconds) % (loop.endSeconds - loop.startSeconds)) : seconds;
-        this._player.seek(folded);
+        this._player.seek(foldIntoLoop(seconds, (this.sessionWatch ?? this.moduleContext?.session?.snapshot)?.loop));
       }
       this.sessionCommand(this.moduleContext?.session, (session) => session.seek(seconds));
     } else this._player?.seek(seconds);
@@ -733,7 +729,7 @@ export class AudioPlayerElement extends WebMusicElement {
     // A clip or a document that does not follow its paused Session yet starts
     // where that stands, not at its own zero: after a move, say.
     return !seconds && player && (player.documentSource || player.clip && !player.transport) && this.inSession &&
-      !player.followsSession && session?.clock.paused ? Math.min(player.duration, session.position) : seconds;
+      !player.followsSession && session?.clock.paused ? Math.min(player.duration, this.sessionWatch?.place ?? session.position) : seconds;
   }
 
   /**
@@ -1293,9 +1289,10 @@ export class AudioPlayerElement extends WebMusicElement {
     const watch = this.sessionWatch!, {place, starting, idle} = watch, load = this.loadController;
     watch.hear(event);
     if (event.type === 'commit' || event.type === 'error') this.releaseFailedLoad();
+    if (event.type === 'commit') this.scratch?.settled(event);
     if (event.type !== 'invalidate') return;
     const {command} = event, {type} = command;
-    const scratched = type !== 'rate' && type !== 'loop' && this.scratch?.commanded();
+    const scratched = type !== 'rate' && type !== 'loop' && this.scratch?.commanded(event);
     if (this.putting) return;
     if (type === 'stop') this.givenPlace = this.lent = undefined;
     if (type !== 'play' && type !== 'seek' || scratched || !load || !this.timelineSource || this.loadsSameSong) return;
@@ -1316,9 +1313,9 @@ export class AudioPlayerElement extends WebMusicElement {
     // Without a source it is that of the members, or of a `src` that loads: it
     // begins again, a load() input does not.
     if (!player || !source && (!this.aggregate || this.timelineSource && !this.loadingSrc)) return;
-    const seconds = lent?.seconds ?? (own ? own.position : player.seconds);
+    const seconds = lent?.seconds ?? watch?.place ?? player.seconds;
     const end = own?.durationSeconds ?? (own && !(source && own.participantCount === 1) ? Infinity : player.duration);
-    this.keptPlace = {source, seconds: watch?.over || seconds >= end ? 0 : seconds};
+    this.keptPlace = {source, seconds: seconds >= end ? 0 : seconds};
   }
 
   private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {

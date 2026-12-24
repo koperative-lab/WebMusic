@@ -464,7 +464,7 @@ export class AudioMixerElement extends WebMusicElement {
   private keepPlace(): void {
     const session = this.moduleContext?.session, mixer = !this.modular && this.ownsMixer ? this._mixer : undefined;
     if (!session && !mixer) return;
-    const seconds = session?.position ?? mixer!.seconds, end = session ? session.snapshot.durationSeconds : mixer!.duration;
+    const seconds = this.sessionWatch?.place ?? session?.position ?? mixer!.seconds, end = session ? session.snapshot.durationSeconds : mixer!.duration;
     this.keptSeconds = seconds < (end ?? Infinity) && !this.sessionWatch?.empty ? seconds : 0;
   }
 

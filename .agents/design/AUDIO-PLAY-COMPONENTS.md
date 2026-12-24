@@ -121,6 +121,8 @@ that reads the Session sees another position than the one that is heard. A Sessi
 starts its members later than a gesture ends, so the Element starts it as the coast
 begins, muted and ahead by as much as the coast lasts, and the engine fades in where
 the scratch goes out. Commands the Session gets from elsewhere end the gesture first.
+By then it stands where the coast will end, so after a play or a pause the Element
+puts it where the scratch was heard.
 Other members would have to be scratched too, so with them there is none. An engine
 change waits until the clip has been let go.
 

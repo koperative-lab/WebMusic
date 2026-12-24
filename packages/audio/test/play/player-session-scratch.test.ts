@@ -5,6 +5,7 @@
 // sounds at once.
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import type {ModuleSession} from '@webmusic/kernel/session';
 import {BeatGrid, type AudioClip} from '../../src/core';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
@@ -275,12 +276,12 @@ describe('a clip that rests, taken hold of', () => {
 });
 
 describe('a command from elsewhere', () => {
-  const held = async () => {
+  const held = async (rate = 3) => {
     const element = await playing({}, 20);
     element.seek(8);
     await page.pass(.2);
     const scratch = element.beginScratch()!;
-    await drag(scratch, element, 3);
+    await drag(scratch, element, rate);
     return {element, scratch, session: element.sessionTransport!, place: element.seconds};
   };
   const phases = [
@@ -335,13 +336,45 @@ describe('a command from elsewhere', () => {
     }
   });
 
-  it('ends it too when it is given to the Session', async () => {
-    const {scratch, session, place} = await held();
-    void session.play();
-    expect(scratch.active).toBe(false);
-    page.heard();
-    await page.pass(.56);
-    expect(page.heard()).toEqual([{clip: 20, from: Math.round(place * 20) / 20, seconds: .5}]);
+  it.each(phases)('ends it there too when it is given to the Session, $phase', async ({until}) => {
+    // From seven times its speed the run-out leads half a second further.
+    for (const command of ['pause', 'play'] as const) {
+      const {element, scratch, session} = await held(7);
+      await until(scratch);
+      const place = element.seconds;
+      page.heard();
+      void session[command]();
+      expect(scratch.active).toBe(false);
+      await settle();
+      expect(element.seconds, command).toBeCloseTo(place, 1);
+      await page.pass(.6);
+      expect(page.heard(), command).toEqual(command === 'play' ? [expect.objectContaining({clip: 20, from: expect.closeTo(place, 1)})] : []);
+      expect(element.playing).toBe(command === 'play');
+      if (command === 'pause') expect(session.position).toBeCloseTo(place, 5);
+      // What is told next has its own place.
+      void session.pause();
+      void session.seek(3);
+      await page.pass(.1);
+      expect(session.position).toBe(3);
+      element.remove();
+    }
+  });
+
+  it('leaves the Session where that is told to go, though it was let go a moment ago', async () => {
+    for (const [what, command, expected] of [
+      ['a seek', (session: ModuleSession) => { void session.seek(12); }, 12],
+      ['a pause and a seek', (session: ModuleSession) => { void session.pause(); void session.seek(12); }, 12],
+      ['a stop', (session: ModuleSession) => { void session.stop(); }, 0],
+    ] as const) {
+      const {element, scratch, session} = await held(7);
+      void scratch.end();
+      await page.pass(.15);
+      command(session);
+      void session.pause();
+      await page.pass(.3);
+      expect(session.position, what).toBeCloseTo(expected, 1);
+      element.remove();
+    }
   });
 
   it('for the rate or the loop leaves the hand on it', async () => {
