@@ -429,6 +429,8 @@ read-only clock mapped into clip seconds. They report `shared-anchor`.
 The buffer engine schedules sources with `source.start(when)`, and the
 stretch worklet computes position from the same anchor at each audio frame.
 The Session invalidates old work before a seek, rate change or new loop.
+The stretch engine plays on through a new rate or loop until the new anchor
+arrives, for 0.1 s at most.
 The media engine follows commands and reports `media-follower`.
 Shared scheduling does not compensate device or effect latency.
 
