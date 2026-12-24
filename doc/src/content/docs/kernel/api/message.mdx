@@ -144,7 +144,7 @@ silently; a bang sends what is held.
 | `ControlSource` | `webmusic.control-source`: `value` (0) | `value` → control output `output` | Drives a `ConstantSourceNode` with `setValueAtTime`, so the output changes on the message's sample; `set(value, time?)`, `value`, `control`. Needs a context |
 | `ControlRamp` | `webmusic.control-ramp`: `value` (0) | `target` (a target, or target and ms pairs; `stop`) → `done`, control output `output` | `ramp(pairs, time?)`, `stop(time?)`, `value`, `control`. Needs a context |
 | `TransportReadout` | `webmusic.transport-readout` | `trigger` → `position` (`bar beat tick`), `tempo`, `seconds`, `playing` | `report(time?)`: the readings of now, or of the time of the message that asked, which comes a little ahead of it; silent without a Session's musical time |
-| `Quantizer` | `webmusic.quantize`; `grid` (`beat` by default, `bar` or a note value such as `8n`), `session` | `message` (anything), `grid` (a new grid) → `message`, timed | Passes a message on at the Session's next grid line, with that time (DEC-143); while the Session does not play it passes at once. `landing(time?)` says when one would land; `gridSeconds(grid, tempo?)` and `nextGridLine(segments, time, grid)` are the same steps on their own |
+| `Quantizer` | `webmusic.quantize`; `grid` (`beat` by default, `bar` or a note value such as `8n`), `session` | `message` (anything), `grid` (a new grid) → `message`, timed | Passes a message on at the Session's next grid line, with that time (DEC-143). It [waits for the line](#wait-for-a-line), wherever the Session is moved until then; while the Session does not play it passes at once. `landing(time?)` says when one would land |
 | `TimingJudge` | `webmusic.judge`; `windows` (`perfect`, `great`, `good` in ms; 35, 70 and 120), `match` (`pitch`, `lane` with `lanes`, or `any`), `session` | `command` (`reset`), note inputs `expected` and `played` → `result`: `hit <lane> <ms> <grade>`, `miss <lane>`, `extra <lane>`, each timed | A judge (DEC-143): an expected note waits until a gesture made at the end of the widest window, as heard, would have reached the page, then is a miss with the time that window ended (DEC-189); a played note takes the nearest expected one of its lane inside the windows. `params`: `score` (300, 200 or 100 a hit), `combo` and `accuracy` (0–1), which a project does not save: it opens with a count that starts. A seek of the Session or `reset()` starts the count again. `judgeTiming(expected, played, windows?)` grades two lists of `TimedHit` the same way, `timingGrade(error, windows?)` one error, with `DEFAULT_TIMING_WINDOWS` |
 | `KeySource` | `webmusic.key`; `keys` (codes, `KeyD KeyF KeyJ KeyK` by default), `base` (60), `target` (the document by default) | → note output `notes`, `lane` (`<lane> 1` and `<lane> 0`), timed | The computer keyboard as lanes (DEC-143): each key plays a note `base` + its lane with the time it went down on the audio clock; a key typed into a field, or pressed with Command, Control or Alt, is not a lane's. A key that comes up always ends its lane, whatever is held with it and wherever the focus went; Command coming up and the window losing the keyboard end every lane, so none stays down. `press(lane, down, time?)` does it from code |
 | `LatencyCheck` | `webmusic.latency`; `clicks` (8), `interval` (0.5 s) | `command` (`start`, `keep`, `reset`), `tap` → `offset` (`offset <ms>`) | A latency check (DEC-143): `start()` plays clicks, in place of those of a check still under way; each tap is set against the nearest one; after four, the middle of their errors plus the offset in use is sent and kept as the `offset` parameter, which a project does not save, since it is this device's; `keep()` makes it the device's offset, and `reset` ends the check |
@@ -158,6 +158,27 @@ Connect a control output to a parameter as a modulation. A message cord to a
 parameter applies on the main thread, accurate to a scheduler period.
 `fromOsc(packet)` and `toOsc(message)` convert between OSC packets and
 messages whose selector is an address.
+
+### Wait for a line
+
+What waits for the next beat or bar waits for the line, not for a clock time
+reckoned when it was given. A seek, another tempo or rate, or a loop that is set
+or cleared puts it on the next line from the new place. A pause holds it until
+playback goes on and reaches a line; a stop, or the Session's end, drops it. A
+line at a loop's end is the one the next pass begins on. While the Session does
+not play, or loops where no such line lies, there is nothing to wait for.
+
+`Quantizer` does this for messages and an app's page for its actions with `at`.
+In code, `new GridWait(musicalTime, clock)` does it for anything:
+`add(grid, work, {from?, due?})` calls `work(time)` for the next line of `beat`,
+`bar` or a note value, there or after clock time `from`, and returns what takes
+it back, or `undefined` when there is no line to wait for. The clock calls a
+little ahead of the line, so that sound can be scheduled at it; with `due` it
+calls when the line has come, as a command to the Session needs. A stop that
+waited itself leaves what waits for the same line, so a stop and a start given
+together begin again there. `landing(grid, from?)` says when the line comes,
+`size` how many wait, and `clear()` forgets them; `gridSeconds(grid, tempo?)` is
+the length of a grid.
 
 ### Command the Session at a message's time
 
@@ -535,6 +556,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `GamepadSource` | class | While active, each change of a gamepad's button or axis as `button i value` or `axis i value`. |
 | `Gate` | class | Passes messages to the one output that is open. |
 | `gridSeconds` | function | The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. |
+| `GridWait` | class | Holds what waits for a line of the Session's grid, through whatever moves the Session until the line comes. |
 | `HidSource` | class | A HID device the user chooses: each input report as `report id bytes…`. |
 | `judgeTiming` | function | Grade what was played against what was expected (DEC-143). |
 | `KeySource` | class | The computer keyboard as lanes (DEC-143): each chosen key, pressed, plays a note — pitch `base` plus its lane — and sends `<lane> 1`, and released ends it and sends `<lane> 0`, each with the time it was pressed on the audio clock. |
@@ -545,7 +567,6 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `MESSAGE_FUNCTIONS` | constant | Every message function, for a host that registers or lists them. |
 | `MessageBox` | class | A message kept as text and sent when triggered. |
 | `Metro` | class | A metronome. |
-| `nextGridLine` | function | The first grid line at or after audio-clock `time` in a stretch of the Session's schedule: its audio-clock time and its Session position. |
 | `numberMessage` | function | A number message of the right type. |
 | `NumberValue` | class | A number within a range, shown as a number box, a slider or a dial. |
 | `OscSink` | class | While active, sends each message named by an address through a bridge as OSC. |
@@ -607,6 +628,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `FunctionPortSpec` | type | One port of a function module: its ID and the label a host shows. |
 | `GamepadSourceOptions` | type | Options of `GamepadSource`: which gamepad it reads. |
 | `GateOptions` | type | Options of `Gate` and `Switch`: how many outputs or inputs it chooses among, and which one is open. |
+| `GridWaitItemOptions` | type | Options of `GridWait.add`: the clock time it was given, and whether it is done when the line has come. |
 | `KeySourceOptions` | type | Options of `KeySource`: the keys that are lanes, the pitch the first plays and where key presses come from. |
 | `LatencyCheckOptions` | type | Options of `LatencyCheck`: how many clicks it plays and how far apart. |
 | `LineOptions` | type | Options of `Line`: where its ramps start, the milliseconds between their values, and whether it sends floats. |

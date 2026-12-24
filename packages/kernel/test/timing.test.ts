@@ -2,12 +2,13 @@
 // Time for interaction (DEC-143): a gesture's time on the audio clock, a
 // message landed on the Session's grid, a judge's grades, and keys as lanes.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
-import {KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade} from '../src/message';
+import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {GridWait, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, timingGrade} from '../src/message';
 import {SessionTransport} from '../src/session';
-import {InputClock, readInputOffset, writeInputOffset} from '../src/transport';
+import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset} from '../src/transport';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
+import {endRigs, sessionRig, type SessionRigOptions} from './session-rig';
 
 const runtimes: ModuleProjectRuntime[] = [];
 afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
@@ -102,12 +103,9 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
 });
 
 describe('commands land on the grid (DEC-143)', () => {
-  it('finds the next grid line through the Session\'s schedule, and a quantizer sends on it with its time', async () => {
+  it('knows how long a grid is, and a quantizer sends on its next line with the line\'s time', async () => {
     expect([gridSeconds('beat'), gridSeconds('bar'), gridSeconds('8n')]).toEqual([0.5, 2, 0.25]);
     expect(() => gridSeconds('soon')).toThrow();
-    const segment = {epoch: 0, iteration: 0, referenceStart: 10, referenceEnd: 14, positionStart: 0.2, positionEnd: 4.2, rate: 1};
-    expect(nextGridLine([segment], 10, 0.5)).toEqual({time: 10.3, position: 0.5});
-    expect(nextGridLine([segment], 10.3, 2)).toEqual({time: 11.8, position: 2});
 
     const audio = new FakeContext();
     audio.state = 'running';
@@ -135,6 +133,131 @@ describe('commands land on the grid (DEC-143)', () => {
     for (let at = clock.now(); at < start + 2.1;) { at += 0.005; audio.currentTime = at; clock.advance(at); }
     expect(heard).toHaveLength(2);
     expect(Math.abs(heard[1]!.time! - (start + 2))).toBeLessThan(1e-6);
+  });
+});
+
+describe.each(['ahead', 'due'] as const)('what waits for a line waits for the line and not for a time (DEC-143), on a clock that calls %s', clock => {
+  afterEach(endRigs);
+  /** A project at 120, four beats a bar, playing, with a message given to a quantizer at 0.3 s. */
+  async function waiting(grid = 'bar', options: SessionRigOptions = {}) {
+    const it = await sessionRig({clock, ...options, modules: [{id: 'quantize', contextId: 'root', plugin: {id: Quantizer.type, version: '1.0.0'}, config: {grid}}]});
+    it.listen('quantize', 'message', 'landed');
+    await it.play();
+    await it.run(0.3);
+    await it.send('quantize', 'go', 0.3);
+    expect(it.log('landed')).toEqual([]);
+    /** The time from the start at which the Session's anchor lies. */
+    const origin = () => Math.round((it.session.scheduling.snapshot.originTime - it.audio.currentTime + it.now()) * 1000) / 1000;
+    return {...it, origin};
+  }
+
+  it('comes on the next line from where a seek puts playback', async () => {
+    const it = await waiting();
+    await it.session.seek(5);
+    const at = it.origin() + 1;
+    await it.run(4);
+    expect(it.log('landed')).toEqual([`go@${Math.round(at * 1000) / 1000}`]);
+  });
+
+  it('comes on the line where another tempo or rate puts it', async () => {
+    const slow = await waiting();
+    await slow.send('session', 'tempo 60');
+    await slow.run(5);
+    expect(slow.log('landed')).toEqual(['go@4']);
+    const fast = await waiting();
+    await fast.run(1);
+    await fast.session.setRate(2);
+    await fast.run(3);
+    expect(fast.log('landed')).toEqual(['go@1.5']);
+  });
+
+  it('waits while playback is paused, and comes when it goes on to the line', async () => {
+    const it = await waiting();
+    await it.run(1.5);
+    await it.session.pause();
+    await it.step(3);
+    expect(it.log('landed')).toEqual([]);
+    await it.session.play();
+    const at = it.origin() + 0.5;
+    await it.run(at + 1);
+    expect(it.log('landed')).toEqual([`go@${Math.round(at * 1000) / 1000}`]);
+  });
+
+  it('comes where the loop begins again when its line is the loop\'s end, or lies past it', async () => {
+    const it = await waiting();
+    // Bar 2 at 2 s is the end of this loop: it is bar 1 of the next pass.
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.run(3.2);
+    expect(it.log('landed')).toEqual(['go@2']);
+    // In the second pass, for a loop whose only bar line is where it begins.
+    await it.send('quantize', 'again', 3.2);
+    await it.session.setLoop({startSeconds: 0, endSeconds: 1.5});
+    await it.run(5);
+    expect(it.log('landed')).toEqual(['again@3.5']);
+  });
+
+  it('is dropped by a stop, and passes at once where no line will come', async () => {
+    const it = await waiting();
+    await it.session.stop();
+    await it.session.play();
+    await it.run(it.origin() + 2.5);
+    expect(it.log('landed')).toEqual([]);
+    // Bars begin at whole numbers of two seconds: this loop has none.
+    await it.session.setLoop({startSeconds: 0.5, endSeconds: 1.5});
+    await it.send('quantize', 'now', it.now());
+    expect(it.log('landed').map(text => text.split('@')[0])).toEqual(['now']);
+  });
+
+  it('stops and starts again on one line, for a stop and a start that waited for it together', async () => {
+    const it = await waiting();
+    await it.session.setLoop({startSeconds: 0, endSeconds: 8});
+    const other: string[] = [], wait = new GridWait(it.runtime.context!.capabilities.get(MUSICAL_TIME)!, it.clock);
+    wait.add('bar', () => { void it.session.stop(); }, {due: true});
+    wait.add('bar', time => { void it.session.play(time); }, {due: true});
+    wait.add('bar', time => other.push(`later@${time}`), {from: it.audio.currentTime + 2});
+    await it.run(2.2);
+    // Nothing else outlives the stop: not what waited for the bar after.
+    expect([it.session.snapshot.paused, it.session.position < 0.2, wait.size, other]).toEqual([false, true, 0, []]);
+    expect(it.origin()).toBeGreaterThanOrEqual(2);
+  });
+
+  it('counts a grid that is a length of time from the start of the Session, whatever the tempo', async () => {
+    const it = await waiting('250ms');
+    await it.send('session', 'tempo 97');
+    await it.run(1);
+    expect(it.log('landed')).toEqual(['go@0.5']);
+  });
+});
+
+describe('the work that waits for a line', () => {
+  it('is told ahead of the line, or when the line has come, and is forgotten with the Session\'s end', async () => {
+    const now = {at: 0}, clock = new ManualMessageClock(0);
+    // It calls 50 ms ahead, as the audio clock does.
+    const early = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time))};
+    const session = new SessionTransport(() => now.at, {range: {startSeconds: 0, endSeconds: 3.2}, leadInSeconds: 0, driftCheckIntervalMs: 0});
+    const run = (to: number) => { while (now.at < to - 1e-9) { now.at = Math.min(to, now.at + 0.005); clock.advance(now.at); session.checkDrift(); } };
+    const wait = new GridWait(createMusicalTimeSource(session, () => createMusicalTempo({bpm: 120})), early), done: string[] = [];
+    const note = (name: string) => (time: number) => done.push(`${name}@${time} at ${Math.round(now.at * 1000) / 1000}`);
+    expect(wait.add('beat', note('paused'))).toBeUndefined();
+    await session.play();
+    wait.add('beat', note('sound'), {from: 0.2});
+    wait.add('beat', note('command'), {from: 0.2, due: true});
+    const back = wait.add('beat', note('taken back'));
+    expect([wait.size, wait.landing('bar', 0.2)]).toEqual([3, 2]);
+    back!();
+    run(1.4);
+    expect(done).toEqual(['sound@0.5 at 0.45', 'command@0.5 at 0.5']);
+    // The next bar begins at 4 s, and the Session ends before it.
+    wait.add('bar', note('late'), {from: 2.5});
+    await Promise.resolve();
+    run(3.4);
+    await Promise.resolve();
+    expect([session.snapshot.ended, wait.size]).toEqual([true, 0]);
+    await session.play();
+    run(6);
+    expect(done).toHaveLength(2);
+    wait.clear();
+    session.dispose();
   });
 });
 

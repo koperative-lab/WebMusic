@@ -2,7 +2,7 @@
 // graded against what was expected, and the computer keyboard as lanes.
 //
 // `Quantizer` passes a message on at the Session's next grid line, with that
-// time. `judgeTiming` grades played times against expected ones; the
+// time, through whatever moves the Session until then. `judgeTiming` grades played times against expected ones; the
 // `TimingJudge` module does it live — expected notes arrive ahead of when
 // they sound, played notes with the time they were played — and sends a
 // timed result for each, keeping score, combo and accuracy as values. A
@@ -14,44 +14,16 @@
 // and releases them on dispose.
 
 import type {ModuleSession} from '../session';
-import type {SessionScheduleSegment} from '../session-scheduling';
-import {DEFAULT_MUSICAL_TEMPO, timeValueSeconds, type MusicalTempo} from '../transport';
 import {inputClockFor, writeInputOffset} from '../input-clock';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {AudioMessageClock, floatAtom, intAtom, message, messageClockFor, symbolAtom, type Message, type MessageClock} from '../module/message';
 import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
-
-const EPSILON = 1e-9;
+import {GridWait, gridSeconds} from './grid-wait';
+import {musicalTimeOf} from './session-time';
 
 /** How long after a gesture a page may hear of it, in seconds: a judge waits this much past a window before it calls a miss. */
 const HANDLING = 0.03;
-
-/** The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. */
-export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO): number {
-  const beat = 60 / tempo.bpm * 4 / tempo.beatUnit;
-  if (grid === 'beat') return beat;
-  if (grid === 'bar') return beat * tempo.beatsPerBar;
-  const seconds = timeValueSeconds(grid, tempo);
-  if (!(Number.isFinite(seconds) && seconds > 0)) throw new RangeError(`${grid} is not a grid: say beat, bar or a note value such as 8n.`);
-  return seconds;
-}
-
-/**
- * The first grid line at or after audio-clock `time` in a stretch of the
- * Session's schedule: its audio-clock time and its Session position.
- * Undefined when the stretch has none.
- */
-export function nextGridLine(segments: readonly SessionScheduleSegment[], time: number, grid: number | ((position: number) => number)): {time: number; position: number} | undefined {
-  for (const segment of segments) {
-    if (segment.referenceEnd <= time) continue;
-    const from = segment.positionStart + Math.max(0, time - segment.referenceStart) * segment.rate;
-    // A grid in seconds is even from position 0; a function finds the line itself, as a tempo map does (DEC-143).
-    const line = typeof grid === 'number' ? Math.ceil(from / grid - EPSILON) * grid : grid(from);
-    if (line < segment.positionEnd - EPSILON) return {time: segment.referenceStart + (line - segment.positionStart) / segment.rate, position: line};
-  }
-  return undefined;
-}
 
 /** Options of `Quantizer`: the grid it waits for and the Session it reads. */
 export interface QuantizerOptions extends GraphModuleOptions {
@@ -63,8 +35,11 @@ export interface QuantizerOptions extends GraphModuleOptions {
 
 /**
  * Pass a message on at the Session's next grid line, with that time
- * (DEC-143): a press becomes a start on the next bar. While the Session does
- * not play, a message passes at once.
+ * (DEC-143): a press becomes a start on the next bar. It waits for the line,
+ * not for a time: a seek, a loop, another tempo or rate puts it on the next
+ * line from the new place, a pause holds it until playback goes on, and a stop
+ * or the Session's end drops it. While the Session does not play, or loops
+ * where no line lies, a message passes at once.
  */
 export class Quantizer extends GraphModule {
   static readonly type = 'webmusic.quantize';
@@ -73,32 +48,27 @@ export class Quantizer extends GraphModule {
     grid: this.input('grid', 'beat, bar or a note value such as 8n: the grid from now on', value => this.#setGrid(value)),
   };
   readonly outputs = {message: this.output('message', 'what came in, on the grid, with the time it lands')};
-  readonly #session?: ModuleSession;
+  readonly #wait?: GridWait;
   #grid: string;
 
   constructor(options: QuantizerOptions = {}) {
     super(Quantizer.type, options);
-    this.#session = options.session ?? this.context?.session;
+    const session = options.session ?? this.context?.session;
+    if (session) this.#wait = new GridWait(musicalTimeOf(session, this.musicalTime, this.context), this.clock);
     this.#grid = 'beat';
     if (options.grid !== undefined) { gridSeconds(options.grid); this.#grid = options.grid; }
   }
 
   get grid(): string { return this.#grid; }
   exportOptions(): ModuleOptionsJson { return {grid: this.#grid}; }
+  protected override onDispose(): void { this.#wait?.clear(); }
 
-  /** When a message given now, or at `time`, would land. Undefined while the Session does not play. */
-  landing(time = this.clock.now()): number | undefined {
-    const session = this.#session;
-    if (!session || session.snapshot.paused) return undefined;
-    const map = this.musicalTime?.map?.();
-    const grid = gridSeconds(this.#grid, this.musicalTime?.tempo() ?? DEFAULT_MUSICAL_TEMPO);
-    return nextGridLine(session.scheduling.segments(time, time + grid * 4 + 1), time, map ? (position: number) => map.nextLine(position, this.#grid) : grid)?.time;
-  }
+  /** When a message given now, or at `time`, would land. Undefined while the Session does not play, or when its loop has no line. */
+  landing(time = this.clock.now()): number | undefined { return this.#wait?.landing(this.#grid, time); }
 
   #take(value: Message): void {
-    const at = this.landing(this.timeOf(value));
-    if (at === undefined) { this.outputs.message.send(value); return; }
-    this.clock.schedule(at, () => this.outputs.message.send({...value, time: at}));
+    const waits = this.#wait?.add(this.#grid, time => this.outputs.message.send({...value, time}), {from: this.timeOf(value)});
+    if (!waits) this.outputs.message.send(value);
   }
 
   #setGrid(value: Message): void {

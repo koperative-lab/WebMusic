@@ -30,8 +30,9 @@ export {createFigureGeometry} from './message/figures';
 export {DEFAULT_DRAWING, DRAWING_PRELUDE, Drawing, type DrawingFrame, type DrawingOptions} from './message/drawing';
 export {SESSION_CONTROL_RATE, SESSION_CONTROL_TEMPO, SessionControl, sessionPosition, type SessionControlOptions} from './message/session-control';
 export {
-  DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade,
+  DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, judgeTiming, timingGrade,
   type KeySourceOptions, type LatencyCheckOptions, type QuantizerOptions, type TimedHit, type TimingGrade, type TimingJudgeOptions, type TimingResult, type TimingWindows,
 } from './message/timing';
+export {GridWait, gridSeconds, type GridWaitItemOptions} from './message/grid-wait';
 export {TimedCommands, type TimedCommand} from './message/timed-commands';
 export {createMessagePlugins} from './message/plugins';

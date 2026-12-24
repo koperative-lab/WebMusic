@@ -4,10 +4,10 @@
 // scenes, the page's schema read from untrusted data, and an exported page
 // adopted by its own script.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageInputPort, type MessageOutputPort, type ModuleProject} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, PublishedParameter, messageClockFor, parseModuleProject, type Message, type MessageInputPort, type MessageOutputPort, type ModuleProject, MUSICAL_TIME} from '@webmusic/kernel/module';
 import {MessageBox, SessionControl} from '@webmusic/kernel/message';
 import {TempoMap, createMusicalTempo} from '@webmusic/kernel/transport';
-import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppHandle} from '../src/app';
+import {appPageMarkup, appPageSource, formatAppValue, mountApp, onsetsSequence, pageCssProblem, pageStyleSheet, parseAppPage, passesFilter, readSource, scoreTempoMap, tempoFromBeats, type AppGrid, type AppHandle} from '../src/app';
 import {Duration, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {parseMessage} from '@webmusic/kernel/module';
 import {FakeAudioContext} from '../../../test/web-audio';
@@ -699,6 +699,139 @@ describe('time for interaction on a page (DEC-143)', () => {
       handle.destroy();
       expect(cancels.map(cancel => cancel.mock.calls.length)).toEqual([0, 0, 0, 1]);
     } finally { spy.mockRestore(); }
+  });
+});
+
+describe('what an app\'s action waits for (DEC-143)', () => {
+  /** An app playing from 0 at 120, four beats a bar, with interactions of its own, on a context whose time the test moves. */
+  async function playing(interactions: readonly object[] = []) {
+    const context = new FakeAudioContext() as unknown as BaseAudioContext & {currentTime: number}, clock = messageClockFor(context);
+    const project = app({id: 'page', type: 'box', version: 2, children: [], interactions});
+    const {handle} = await mount(parseModuleProject({...project, modules: [...project.modules,
+      {id: 'count', contextId: 'root', plugin: {id: 'webmusic.counter', version: '1.0.0'}, config: {}},
+    ]}), {component: {audio: new ModuleAudioEnvironment({context})}});
+    const {runtime} = handle.component, session = runtime.session!;
+    /** Let time go on by so many seconds, 5 ms at a time. */
+    const run = async (seconds: number) => {
+      for (let steps = Math.round(seconds / 0.005); steps > 0; steps--) { context.currentTime += 0.005; clock.tick(); for (let turn = 0; turn < 4; turn++) await Promise.resolve(); }
+    };
+    /** Let time go on until the Session has played `seconds` more, or stands. */
+    const until = async (position: number) => { for (let steps = 0; steps < 4000 && !session.snapshot.paused && session.position < position; steps++) await run(0.005); };
+    const sent: number[] = [];
+    (runtime.getModule('count')!.ports!().find(port => port.id === 'count') as MessageOutputPort).subscribe(value => sent.push(Math.round((session.scheduling.positionAt(value.time!)) * 1000) / 1000));
+    /** Press Play, and wait for playback to begin. */
+    const play = async () => { handle.act({session: 'play'}); await settled(); await run(0.06); };
+    await play();
+    const bang = (at: AppGrid) => handle.act({send: {module: 'count', port: 'trigger', text: 'bang'}, at});
+    return {handle, runtime, session, context, clock, run, until, play, sent, bang};
+  }
+
+  it('waits for the line, not for a time: a seek, another tempo and another rate put it on the next line from there', async () => {
+    const seek = await playing();
+    await seek.until(0.3);
+    seek.handle.act({session: 'pause', at: 'bar'});
+    seek.bang('bar');
+    await seek.session.seek(10.4);
+    await seek.until(20);
+    expect([seek.session.snapshot.paused, seek.session.position, seek.sent]).toEqual([true, expect.closeTo(12, 9), [12]]);
+
+    const tempo = await playing();
+    await tempo.until(0.3);
+    tempo.handle.act({session: 'pause', at: 'bar'});
+    tempo.runtime.context!.capabilities.get(MUSICAL_TIME)!.setTempo!({bpm: 60});
+    await tempo.until(20);
+    expect(tempo.session.position).toBeCloseTo(4, 9);
+
+    const rate = await playing();
+    await rate.until(0.3);
+    rate.handle.act({session: 'pause', at: 'bar'});
+    await rate.session.setRate(0.5);
+    await rate.until(20);
+    expect(rate.session.position).toBeCloseTo(2, 9);
+  });
+
+  it('is held by a pause and dropped by a stop', async () => {
+    const it = await playing();
+    await it.until(0.3);
+    it.handle.act({session: 'pause', at: 'bar'});
+    it.bang('beat');
+    await it.session.pause();
+    await it.run(3);
+    expect(it.sent).toEqual([]);
+    await it.play();
+    await it.until(20);
+    expect([it.session.position, it.sent]).toEqual([expect.closeTo(2, 9), [0.5]]);
+
+    await it.play();
+    it.handle.act({session: 'pause', at: 'bar'});
+    it.handle.act({session: 'stop'});
+    await settled();
+    expect([it.session.snapshot.paused, it.session.position]).toEqual([true, 0]);
+    await it.play();
+    await it.until(3);
+    expect([it.session.snapshot.paused, it.session.position > 2.9]).toEqual([false, true]);
+  });
+
+  it('takes a loop\'s end for the line the loop begins on, in any pass, and acts at once where the loop has none', async () => {
+    const it = await playing();
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    // In the third pass.
+    await it.run(5);
+    it.handle.act({session: 'pause', at: 'bar'});
+    it.bang('bar');
+    await it.run(3);
+    expect([it.session.snapshot.paused, it.session.position, it.sent]).toEqual([true, expect.closeTo(0, 9), [0]]);
+
+    await it.session.setLoop({startSeconds: 0.5, endSeconds: 1.5});
+    await it.play();
+    await it.run(0.3);
+    expect(it.session.snapshot.paused).toBe(false);
+    it.handle.act({session: 'pause', at: 'bar'});
+    expect(it.session.snapshot.paused).toBe(true);
+  });
+
+  it('starts over on the next bar, for a stop and a start that wait for it together', async () => {
+    const it = await playing();
+    await it.until(0.4);
+    for (const session of ['stop', 'play'] as const) it.handle.act({session, at: 'bar'});
+    await it.until(1.9);
+    expect(it.session.position).toBeCloseTo(1.9, 1);
+    await it.run(0.3);
+    expect([it.session.snapshot.paused, it.session.position < 0.3]).toEqual([false, true]);
+  });
+
+  it('stands on the very bar that paused it, and plays on past it', async () => {
+    const it = await playing([{id: 'halt', on: {event: {module: 'session', port: 'bar'}}, when: {compare: {op: '=', value: 3}}, do: [{session: 'pause'}]}]);
+    await it.until(20);
+    expect([it.session.snapshot.paused, it.session.position]).toEqual([true, expect.closeTo(4, 9)]);
+    await it.play();
+    await it.until(6.5);
+    expect([it.session.snapshot.paused, it.session.position > 6.4]).toEqual([false, true]);
+    // A seek back puts the bar ahead again.
+    await it.session.seek(3.5);
+    await it.until(20);
+    expect(it.session.position).toBeCloseTo(4, 9);
+  });
+
+  it('stops on the bar that stops it, and toggles and starts at the time of the message', async () => {
+    const stop = await playing([{id: 'end', on: {event: {module: 'session', port: 'bar'}}, when: {compare: {op: '=', value: 2}}, do: [{session: 'stop'}]}]);
+    await stop.until(1.97);
+    // The bar has been sent, ahead of its time, and the Session plays up to it.
+    expect(stop.session.snapshot.paused).toBe(false);
+    await stop.run(0.05);
+    expect([stop.session.snapshot.paused, stop.session.position]).toEqual([true, 0]);
+
+    const toggle = await playing([{id: 'halt', on: {event: {module: 'session', port: 'beat'}}, when: {compare: {op: '=', value: 4}}, do: [{session: 'toggle'}]}]);
+    await toggle.until(20);
+    expect(toggle.session.position).toBeCloseTo(1.5, 9);
+
+    // A message for a quarter of a second from now starts it then, neither sooner nor a start's lead later.
+    const start = await playing([{id: 'go', on: {event: {module: 'count', port: 'count'}}, do: [{session: 'play'}]}]);
+    await start.session.pause();
+    const time = start.context.currentTime + 0.25;
+    (start.runtime.getModule('count')!.ports!().find(port => port.id === 'trigger') as unknown as {receive(value: Message): void}).receive({...parseMessage('bang'), time});
+    await start.run(0.3);
+    expect(start.session.scheduling.snapshot.originTime).toBeCloseTo(time, 9);
   });
 });
 

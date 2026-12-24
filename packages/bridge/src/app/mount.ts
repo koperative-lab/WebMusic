@@ -18,9 +18,9 @@
 // owns the audio environment unless the host lent one, and the node the
 // app's output passes through, which it taps while it exports.
 
-import {gridSeconds, nextGridLine} from '@webmusic/kernel/message';
+import {GridWait, TimedCommands} from '@webmusic/kernel/message';
 import {inputClockFor} from '@webmusic/kernel/transport';
-import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
 import {parseWav, serializeWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
@@ -540,13 +540,14 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   }
 
   // --- actions ------------------------------------------------------------------------------------
-  const sessionCommand = (command: 'play' | 'pause' | 'stop' | 'toggle') => {
+  /** Command the Session: a start no earlier than clock time `time`, a pause where playback was at a `time` that has passed. */
+  const sessionCommand = (command: 'play' | 'pause' | 'stop' | 'toggle', time?: number) => {
     const session = runtime.session;
     if (!session) return;
     const run = command === 'toggle' ? (session.snapshot.paused ? 'play' : 'pause') : command;
-    const done = run === 'play' ? (session.snapshot.ended ? session.seek(0).then(() => session.play()) : session.play())
-      : run === 'pause' ? session.pause() : session.pause().then(() => session.seek(0));
-    void Promise.resolve(done).catch(report);
+    const done = run === 'play' ? (session.snapshot.ended ? session.seek(0).then(() => session.play(time)) : session.play(time))
+      : run === 'pause' ? session.pause(time) : session.stop();
+    void done.catch(report);
   };
   const clamp = (handle: ParamHandle, value: number) => Math.min(handle.descriptor.range.max, Math.max(handle.descriptor.range.min, value));
   // --- time (DEC-143): a gesture's time on the audio clock, and an action landed on the grid ----------
@@ -555,46 +556,40 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const context = event ? audioContext() : undefined;
     return context && event ? inputClockFor(context).timeOfEvent(event) : undefined;
   };
-  /** Where an action with `at` lands: the Session's next grid line after `time`; undefined while it does not play. */
-  const landing = (at: AppGrid | undefined, time?: number): number | undefined => {
-    const session = runtime.session, context = audioContext();
-    if (!at || !session || session.snapshot.paused || !context) return undefined;
-    const from = Math.max(time ?? context.currentTime, context.currentTime);
-    const musical = runtime.context?.capabilities.get(MUSICAL_TIME);
-    const grid = gridSeconds(at, musical?.tempo());
-    // Through the tempo map's changes when the Session has one (DEC-143).
-    const map = musical?.map?.();
-    return nextGridLine(session.scheduling.segments(from, from + grid * 4 + 1), from, map && !map.simple ? (position: number) => map.nextLine(position, at) : grid)?.time;
-  };
-  /** What was scheduled and has not run yet: each leaves as it runs, so the page holds only what it would still have to call off. */
-  const waiting = new Set<() => void>();
-  releases.push(() => { for (const cancel of [...waiting]) cancel(); waiting.clear(); });
-  // The message clock delivers a lookahead before the timestamp. A port
-  // gets that timestamp and can schedule sound. Pause, stop and toggle
-  // take effect on delivery, so keep them queued until the grid line.
-  const when = (time: number | undefined, kind: 'send' | 'session', work: () => void) => {
-    const context = audioContext();
-    if (time === undefined || !context) { work(); return; }
-    const scheduled: {cancel?: () => void; ran: boolean} = {ran: false};
+  /**
+   * What waits: an action with `at`, for the next line of the Session's grid, wherever the Session is moved until then,
+   * and a Session command that a message brought, for the message's time, which it is delivered a little ahead of.
+   */
+  let waits: {readonly time: MusicalTimeSource; readonly grid: GridWait; readonly commands: TimedCommands} | undefined;
+  const letGo = () => { waits?.grid.clear(); waits?.commands.clear(); waits = undefined; };
+  releases.push(letGo);
+  const waiting = () => {
+    const context = audioContext(), time = musical();
+    if (waits && waits.time === time) return waits;
+    // Another Session took its place, with its project: nothing of the old one waits.
+    letGo();
+    if (!context || !time) return undefined;
     const clock = messageClockFor(context);
-    const due = kind === 'session' ? time + clock.lookahead : time;
-    scheduled.cancel = clock.schedule(due, () => {
-      scheduled.ran = true;
-      if (scheduled.cancel) waiting.delete(scheduled.cancel);
-      if (!destroyed) { try { work(); } catch (error) { report(error); } }
-    });
-    if (!scheduled.ran) waiting.add(scheduled.cancel);
+    return waits = {time, grid: new GridWait(time, clock), commands: new TimedCommands(clock)};
   };
-  const act = (action: AppAction, time?: number): void => {
+  /**
+   * Do `work` on the next line of `at`, there or after clock time `from`, with the line's time: a little ahead of it, so
+   * that sound can be scheduled, or, for a command to the Session, when it has come. False where nothing is to be waited
+   * for: without `at`, while the Session does not play, and in a loop without such a line.
+   */
+  const lands = (at: AppGrid | undefined, from: number | undefined, due: boolean, work: (time: number) => void): boolean => {
+    const wait = at && waiting(), now = wait ? audioContext()!.currentTime : 0;
+    return !!wait && !!wait.grid.add(at, time => { if (!destroyed) { try { work(time); } catch (error) { report(error); } } }, {from: Math.max(from ?? now, now), due});
+  };
+  /** Do an action, for clock time `time`: a gesture's, or, with `told`, the one of the message that asked for it. */
+  const act = (action: AppAction, time?: number, told = false): void => {
     try {
       if ('send' in action) {
         const port = runtime.getModule(action.send.module)?.ports?.().find(item => item.id === action.send.port) as unknown as {receive?(value: Message): void} | undefined;
         if (!port?.receive) throw new Error(`${action.send.module} has no inlet ${action.send.port}.`);
         const parsed = parseMessage(action.send.text);
         // What a gesture sends carries the gesture's time; one landed on the grid, the grid line's.
-        const at = landing(action.at, time);
-        if (at !== undefined) when(at, 'send', () => port.receive!({...parsed, time: at}));
-        else port.receive(time !== undefined ? {...parsed, time} : parsed);
+        if (!lands(action.at, time, false, line => port.receive!({...parsed, time: line}))) port.receive(time !== undefined ? {...parsed, time} : parsed);
       } else if ('set' in action) {
         const handle = param(action.set.module, action.set.param);
         if (handle) handle.setBaseValue(clamp(handle, action.to));
@@ -607,15 +602,21 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
           const {min, max} = handle.descriptor.displayRange ?? handle.descriptor.range;
           handle.setBaseValue(handle.snapshot.baseValue > min ? min : max);
         }
-      } else if ('session' in action) when(landing(action.at, time), 'session', () => sessionCommand(action.session));
-      else if ('scene' in action) setScene(action.scene);
+      } else if ('session' in action) {
+        const {session: command, at} = action, session = runtime.session;
+        // What waits is for the Session it was asked of, not for one that takes its place.
+        const run = (when?: number) => { if (runtime.session === session) sessionCommand(command, when); };
+        if (lands(at, time, true, run)) return;
+        // Whether a toggle starts or pauses is the Session's state when it acts.
+        const start = command === 'play' || command === 'toggle' && !!runtime.session?.snapshot.paused, wait = told ? waiting() : undefined;
+        if (wait) wait.commands.run({start, run}, time); else run();
+      } else if ('scene' in action) setScene(action.scene);
       else if ('document' in action) void Promise.resolve(options.document?.(action.document, outer)).catch(report);
     } catch (error) { report(error); }
   };
   const run = (interaction: AppInteraction, message?: Message, time?: number) => {
     if (!passesFilter(message, interaction.when)) return;
-    const at = time ?? message?.time;
-    for (const action of interaction.do) act(action, at);
+    for (const action of interaction.do) act(action, time ?? message?.time, time === undefined && message?.time !== undefined);
   };
 
   // --- gestures and keys --------------------------------------------------------------------------
@@ -901,8 +902,8 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
         await session.pause();
         await session.seek(from);
         await session.play();
-        start = session.clock.timeAt(from);
-        if (!Number.isFinite(start)) start = context.currentTime;
+        // Where playback begins on the clock is the Session's to say: a position in a loop comes again and again.
+        start = session.snapshot.paused ? context.currentTime : session.scheduling.snapshot.originTime;
         settle();
         await new Promise<void>(resolve => {
           const check = () => {

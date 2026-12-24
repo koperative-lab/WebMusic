@@ -2,8 +2,8 @@
 // and grid lines through tempo and meter changes, and the beats a Session
 // sends, a timer's ticks and a quantized message staying on them.
 import {afterEach, describe, expect, it} from 'vitest';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
-import {SessionControl} from '../src/message';
+import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {Quantizer, SessionControl} from '../src/message';
 import {SessionTransport} from '../src/session';
 import {TempoMap, barsBeatsTicksAt, createMusicalTempo} from '../src/transport';
 import {createSequence} from '../src/sequence';
@@ -92,21 +92,50 @@ describe('the Session follows a tempo map (DEC-143, APPS-A10)', () => {
       modules: [
         {id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}},
         {id: 'metro', contextId: 'root', plugin: {id: 'webmusic.metro', version: '1.0.0'}, config: {interval: '4n', running: true}},
+        {id: 'quantize', contextId: 'root', plugin: {id: Quantizer.type, version: '1.0.0'}, config: {grid: 'bar'}},
       ]}));
-    const heard: string[] = [];
-    const subscribe = (module: string, port: string, label: string) => (runtime.getModule(module)!.ports!().find(item => item.id === port) as unknown as {subscribe(listener: (value: Message) => void): () => void})
-      .subscribe(value => heard.push(`${label}@${Math.round((value.time! - origin()) * 1000) / 1000}`));
-    let start: number | undefined;
-    const origin = () => start ??= runtime.session!.clock.timeAt(0);
-    subscribe('session', 'beat', 'beat');
-    subscribe('metro', 'ticks', 'tick');
-    await runtime.session!.play();
-    run(origin() + 4.05);
-    // Two beats a second up to 2 s, then one a second: the timer ticks with them.
-    expect(heard.filter(item => item.startsWith('beat'))).toEqual(['beat@0', 'beat@0.5', 'beat@1', 'beat@1.5', 'beat@2', 'beat@3', 'beat@4']);
-    expect(heard.filter(item => item.startsWith('tick'))).toEqual(['tick@0', 'tick@0.5', 'tick@1', 'tick@1.5', 'tick@2', 'tick@3', 'tick@4']);
-    expect(runtime.context!.capabilities.get((await import('../src/module')).MUSICAL_TIME)!.tempo().bpm).toBe(60);
-    void parseMessage;
+    const session = runtime.session!, heard: string[] = [];
+    const port = <T>(module: string, id: string, direction = 'output') => runtime.getModule(module)!.ports!().find(item => item.id === id && item.direction === direction) as unknown as T;
+    // Every time counts from where playback last began, and stands beside the position it is for.
+    let start = 0, from = 0;
+    const subscribe = (module: string, id: string, label: string) => port<{subscribe(listener: (value: Message) => void): () => void}>(module, id)
+      .subscribe(value => heard.push(`${label}@${Math.round((value.time! - start + from) * 1000) / 1000}`));
+    subscribe('session', 'beat', 'beat'); subscribe('metro', 'ticks', 'tick'); subscribe('quantize', 'message', 'go');
+    const begun = () => { start = session.scheduling.snapshot.originTime; from = session.scheduling.snapshot.originPosition; };
+    const give = (at: number) => port<{receive(value: Message): void}>('quantize', 'message', 'input').receive({...parseMessage('go'), time: start + at - from});
+    const of = (label: string) => heard.filter(item => item.startsWith(label)).map(item => Number(item.split('@')[1]));
+    await session.play();
+    begun();
+    run(start + 0.7);
+    give(0.7);
+    run(start + 4.05);
+    // Two beats a second up to 2 s, then one a second: the timer ticks with them, and bar 2 begins at 1 s.
+    expect(of('beat')).toEqual([0, 0.5, 1, 1.5, 2, 3, 4]);
+    expect(of('tick')).toEqual([0, 0.5, 1, 1.5, 2, 3, 4]);
+    expect(of('go')).toEqual([1]);
+    expect(runtime.context!.capabilities.get(MUSICAL_TIME)!.tempo().bpm).toBe(60);
+
+    // Back before the change: from there on, the same lines.
+    heard.length = 0;
+    await session.seek(1.2);
+    begun();
+    run(start + 0.5);
+    give(1.7);
+    run(start + 1.9);
+    expect(of('beat')).toEqual([1.5, 2, 3]);
+    expect(of('tick')).toEqual([1.5, 2, 3]);
+    expect(of('go')).toEqual([2]);
+
+    // From 3.1 s, a loop from 1.5 s to 4 s, with the change in it: beats at 1.5, 2 and 3 in each pass, two and a half seconds long.
+    heard.length = 0;
+    await session.setLoop({startSeconds: 1.5, endSeconds: 4});
+    // The bar after bar 3 begins at 4 s, where the loop ends: the next bar line of the loop is bar 3 again, at 2 s.
+    give(3.2);
+    run(start + 8.2);
+    const passes = [4, 4.5, 5.5, 6.5, 7, 8, 9];
+    expect(of('beat')).toEqual(passes);
+    expect(of('tick')).toEqual(passes);
+    expect(of('go')).toEqual([4.5]);
   });
 
   it('seeks and loops to bars counted through the map, as its bar events count them', async () => {
