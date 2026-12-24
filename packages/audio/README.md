@@ -144,8 +144,11 @@ to save and restore route-specific results. Automatic sides track observable
 drift during playback. Both streaming paths compare
 bass accents and subdivisions before locking to the pulse. The microphone
 snapshot's `timing` maps beats onto the AudioContext clock, compensates for
-capture and output delay and skips late deadlines. To follow the input with
-a playing stretch clip, share its context, supply `playbackClock: () => player.clock`
+capture and output delay and skips late deadlines. After a suspension an
+attack has to confirm the beat before it is predicted again.
+
+To follow the input with a playing stretch clip, share its context, supply
+`playbackClock: () => player.clock`
 and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
 from `onUpdate`.
 

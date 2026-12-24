@@ -393,9 +393,10 @@ Browsers run an `AudioContext` only after a user gesture, and the system can
 suspend one later. `start()` is safe to call on every click. If the browser
 has kept the first call waiting for a gesture, the next one inside a gesture
 completes it. If the context of a running tracker is suspended or
-interrupted, `start()` resumes it and resolves once it runs. The input, its
-history and the options stay as they are. A browser that refuses rejects
-that call with its own error and leaves the run in place.
+interrupted, `start()` resumes it and resolves once it runs. The run goes on
+with its input and options, and
+[the beat follows with the next attack](#suspended-audio). A browser that
+refuses rejects that call with its own error and leaves the run in place.
 
 Concurrent `start()` calls share one promise. Permission denial, invalid
 options, unavailable input and worklet setup failures reject it and return
@@ -494,14 +495,6 @@ options. If the context is suspended while the browser is granting access or
 listing devices, setup rejects and releases any newly acquired tracks.
 Resume the context and retry the operation from a user gesture.
 
-Suspension withdraws scheduling deadlines. On resume, microphone tracking
-discards its old pulse if the pause exhausted the three-beat forecast. Before
-lock, the limit is six seconds, or three periods at an explicit `minBpm`.
-Elapsed wall time only tests
-for an interruption. Beat timestamps still come from audio frames. A borrowed
-stream without a device ID or with a dedicated calibration return is treated
-as a digital source that pauses with the context.
-
 The tracker watches `sinkchange`, compares device settings on `devicechange`
 and checks track settings during analysis. A measurement also notes the
 default devices it was made on, and a `devicechange` that finds others in
@@ -523,6 +516,31 @@ devices at all: such a change then goes unnoticed. The end of the track that
 is heard stops capture; other tracks of a borrowed stream may come and go.
 Use a fresh input after device loss and measure again if the acoustic path
 changes without a browser event.
+
+### Suspended audio
+
+Another application, a phone call or the page itself can suspend the
+context. The tracker then hears nothing, while a performer plays on.
+`timing` is withdrawn, `confidence` falls to zero, and `nextBeat` and
+`phase` are absent. `bpm` and `grid` stay. After the resume the tempo tells
+where the beat has got to, and an attack has to confirm it before it is
+predicted again. Schedule nothing from a snapshot without `nextBeat`.
+Elapsed wall time only serves to find the beat again. The dates of beats
+always come from audio frames.
+
+If the pause outlasts the three-beat forecast, the pulse of a live input is
+discarded and the tracker listens anew on the same input clock. Before lock,
+the limit is six seconds, or three periods at an explicit `minBpm`.
+
+A borrowed stream without a device ID or with a dedicated calibration return
+can be a digital loop, which stands still with its context, or come from a
+player that goes on. The tracker keeps its pulse however long the pause is,
+hears a whole beat after the resume and goes by the strongest attack in it.
+
+An input that begins or comes back sets in at once, which looks like an
+attack. The first 150 ms after `start()`, a switch, a calibration or a
+resume therefore do not count. A pause of less than 40 ms, as a browser
+makes to change the speakers, leaves pulse and confidence alone.
 
 ### Saving a calibration
 
@@ -573,7 +591,7 @@ scheduling lead without moving recorded beats.
 | `inputLatencySeconds`, `outputLatencySeconds` | The two estimates or overrides used for this report. Device and external acoustic delays can differ from browser estimates. |
 | `driftPpm`, `bpm` | Signed change in total observed delay in parts per million and compensated scheduling tempo. A growing delay gives positive drift. Tempo is zero without a lock. The outer snapshot's `bpm` stays on the input axis. |
 | `contextGrid` | Rolling BeatGrid in compensated context seconds while tracking. Early markers can precede context zero. |
-| `nextBeatTime`, `scheduleTime` | Predicted audible beat in context seconds and the earlier render deadline after subtracting output latency. The tracker skips deadlines within the requested lead. Both fields are absent when no safe beat remains within three predictions or the context is suspended. |
+| `nextBeatTime`, `scheduleTime` | Predicted audible beat in context seconds and the earlier render deadline after subtracting output latency. The tracker skips deadlines within the requested lead. Both fields are absent when no safe beat remains within three predictions, while the context is suspended and until an attack has [confirmed the beat](#suspended-audio) after that. |
 | `playbackGrid`, `nextBeatPosition` | The clock's unwrapped source positions at output-compensated marker times and at `scheduleTime`. Nominal grid BPM divides compensated BPM by the playback rate. The markers preserve downbeats and follow irregular intervals and loops. |
 
 Automatic sides track changes relative to the calibrated delay. The tracker
@@ -587,12 +605,12 @@ retained markers. Constant or missing device reports can yield zero drift
 even when hardware clocks differ. Playback also follows phase errors from
 successive beats.
 
-Playback fields require a safe prediction and a running clock past its start.
-Only beats since the current clock anchor can appear in `playbackGrid`.
-After a seek or rate change, the next position can be available before
-the first new marker. Suspension withdraws timing until another report.
-Use a fresh snapshot after transport changes. Reading a clock leaves the
-player untouched. To adjust playback, opt into
+Playback fields require a safe prediction and a running clock past its
+start. Only beats since the current clock anchor can appear in
+`playbackGrid`. After a seek or rate change, the next position can be
+available before the first new marker. Use a fresh snapshot after transport
+changes. Reading a clock leaves the player untouched. To adjust playback,
+opt into
 [live beat following](/audio/headless/play/audio-clip-player/#following-live-beats).
 
 ## Time, ownership and contract source

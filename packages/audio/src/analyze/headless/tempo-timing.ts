@@ -1,7 +1,7 @@
 import type {TransportClockReader} from '@webmusic/kernel/transport';
 import {BeatGrid} from '../../core/time/BeatGrid';
 import type {TempoLatency} from './tempo-latency';
-import type {StreamingBeats} from '../core/streaming-beats';
+import type {InputBeats} from './input-beats';
 import type {TempoWorkletReport} from '../core/tempo-worklet';
 import type {TempoTrackerSnapshot} from './tempo-tracker';
 
@@ -78,7 +78,7 @@ export function createTempoTiming(context: AudioContext, latency: TempoLatency, 
   // Retain only the active grid's dates. New delay estimates must not move
   // previously captured beats, especially at the far end of a long history.
   let markers = new Map<number, {captured: number; scheduled: number}>();
-  return (report: TempoWorkletReport, state: TempoTrackerSnapshot, follower: StreamingBeats): TempoTiming => {
+  return (report: TempoWorkletReport, state: TempoTrackerSnapshot, follower: InputBeats): TempoTiming => {
     const origin = report.originFrame / context.sampleRate;
     const end = origin + state.seconds;
     const contextTime = Math.max(end, context.currentTime);

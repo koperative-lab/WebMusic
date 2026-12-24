@@ -111,7 +111,8 @@ describe('streaming tempo worklet', () => {
       expect(resumed.bpm).toBeCloseTo(100);
       expect(resumed.grid!.beats[0]).toBeCloseTo(8);
       expect(resumed.timing!.contextGrid!.beats[0]).toBeCloseTo(18);
-      expect(first.grid!.beats).toHaveLength(12);
+      // The click at the very begin of the input is not counted.
+      expect(first.grid!.beats).toHaveLength(11);
     } finally {
       tracker.stop();
     }
@@ -285,7 +286,8 @@ describe('streaming tempo worklet', () => {
     }
     expect(reports.flatMap(r => r.pulses.map(p => p.time))).toEqual(Array.from({length: 10}, (_, i) => i / 2));
     expect(tracker.snapshot).toMatchObject({status: 'tracking', bpm: 120, seconds: previous / sampleRate});
-    expect(tracker.snapshot!.grid!.beats).toHaveLength(10);
+    // The one at the very begin is not told from the input setting in.
+    expect(tracker.snapshot!.grid!.beats).toHaveLength(9);
     for (let i = 0; i < 500; i++) render([]);
     expect(tracker.snapshot!.status).toBe('lost');
     tracker.stop();

@@ -5,9 +5,11 @@ import {validatePersistence, type CalibrationPersistenceOptions} from './calibra
 import {RouteCalibration} from './route-calibration';
 import type {TempoCalibrationReport} from '../core/tempo-worklet';
 import type {MicrophoneLatencyCalibration} from './tempo-latency';
+import {InputBeats} from './input-beats';
 import {beatFollowerFactory, type TempoTrackerOptions, type TempoTrackerSnapshot} from './tempo-tracker';
 import {createTempoTiming, validateTiming, type TempoTiming, type TempoTimingOptions} from './tempo-timing';
 
+/** After a suspension `confidence` is zero and `nextBeat` absent until an attack has confirmed the beat. */
 export interface MicrophoneTempoTrackerSnapshot extends TempoTrackerSnapshot {
   /** Available after a connected worklet report. Withdrawn on suspension. */
   readonly timing?: TempoTiming;
@@ -126,25 +128,38 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     if (!stream && !devices?.getUserMedia) throw new Error('Microphone input requires getUserMedia in a secure context.');
     const context = run.context = borrowed ?? createWebAudioContext('Microphone tempo tracking requires Web Audio.');
     if (!borrowed) run.cleanups.push(() => { void context.close().catch(() => {}); });
-    const createFollower = beatFollowerFactory({...settings, sampleRate: context.sampleRate});
+    const createBeats = beatFollowerFactory({...settings, sampleRate: context.sampleRate});
+    const createFollower = (begin?: number) => new InputBeats(createBeats(), begin);
     let follower = createFollower();
-    let suspendedAt: number | undefined;
+    let suspended = false;
     let firstFrame = 0, lastFrame = 0;
+    // The input clock starts with the first report of each processor.
+    let originFrame: number | undefined;
     const boundary = () => Math.max(lastFrame, Math.round(context.currentTime * context.sampleRate));
+    const firstSecond = () => originFrame === undefined ? 0 : (firstFrame - originFrame) / context.sampleRate;
+    const lead = () => performance.now() / 1000 - context.currentTime;
     // Notify consumers immediately. There may be no normal reports while
     // suspended or probing, and the previous deadline is no longer usable.
     const withdraw = (reason: 'timing' | 'restart' | 'interruption' = 'timing', from?: number) => {
-      if (active !== run || !snapshot || (reason === 'timing' && !snapshot.timing)) return;
-      const notify = !!snapshot.timing || (reason === 'interruption' && snapshot.status !== 'listening');
-      if (reason === 'timing') snapshot = Object.freeze({...snapshot, timing: undefined});
-      else {
+      if (active !== run || !snapshot) return;
+      const {timing, status, confidence, seconds} = snapshot;
+      let notify = !!timing;
+      if (reason === 'timing') {
+        const state = follower.read(seconds);
+        notify ||= state.confidence !== confidence;
+        if (notify) snapshot = Object.freeze({...state, timing: undefined});
+      } else {
         // A worklet restart creates a new timeline. A change of physical
         // input invalidates the evidence but keeps the existing frame axis.
         const interrupted = reason === 'interruption';
+        notify ||= interrupted && status !== 'listening';
         firstFrame = interrupted ? from ?? boundary() : 0;
-        if (!interrupted) lastFrame = 0;
-        follower = createFollower();
-        snapshot = Object.freeze(follower.read(interrupted ? snapshot.seconds : 0));
+        if (!interrupted) {
+          lastFrame = 0;
+          originFrame = undefined;
+        }
+        follower = createFollower(firstSecond());
+        snapshot = Object.freeze(follower.read(interrupted ? seconds : 0));
       }
       if (!notify) return;
       try { onUpdate?.(snapshot); }
@@ -154,20 +169,19 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     const checkContext = () => {
       if (context.state === 'closed') finish(run, new Error('Tempo tracking context closed.'));
       else if (run === active && context.state !== 'running') {
-        if (suspendedAt === undefined) {
-          suspendedAt = performance.now();
+        if (!suspended) {
+          suspended = true;
           firstFrame = boundary();
+          follower.suspend(firstSecond());
         }
         run.calibration?.suspend();
         withdraw();
-      } else if (run === active && suspendedAt !== undefined) {
-        // Only test for an expired forecast. Wall time never advances the
-        // sample clock or dates a beat. Before lock, discard long interruptions.
-        const gap = (performance.now() - suspendedAt) / 1000;
-        suspendedAt = undefined;
-        if (snapshot && run.calibration?.liveInput && (snapshot.status === 'tracking'
-          ? follower.predictAfter(snapshot.seconds + gap) === undefined
-          : gap >= (settings.minBpm ? 180 / settings.minBpm : 6))) withdraw('interruption', firstFrame);
+      } else if (run === active && suspended) {
+        // Wall time tells how long a performer went on unheard. It never
+        // advances the sample clock and never dates a beat.
+        suspended = false;
+        const live = !!run.calibration?.liveInput;
+        if (!follower.resume(live, lead(), settings.minBpm ? 180 / settings.minBpm : 6)) withdraw('interruption', firstFrame);
         run.calibration?.resume();
       }
     };
@@ -214,7 +228,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
           if (track.readyState === 'ended') return ended();
           try {
             if ('type' in data) return route.receive(data);
-            if (context.state !== 'running' || suspendedAt !== undefined) checkContext();
+            if (context.state !== 'running' || suspended) checkContext();
             if (context.state !== 'running' || !route.acceptsReports) return;
             route.check(context.currentTime);
             if (active !== run || run.calibration !== route || !route.acceptsReports) return;
@@ -222,7 +236,9 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
             // to samples from the old device even after a new block arrives.
             if (data.originFrame + data.frames <= firstFrame) return;
             lastFrame = data.originFrame + data.frames;
+            originFrame = data.originFrame;
             if (data.reset) follower = createFollower();
+            follower.sync(lead());
             for (const pulse of data.pulses) {
               if (data.originFrame + pulse.time * context.sampleRate >= firstFrame) follower.accept(pulse);
             }
