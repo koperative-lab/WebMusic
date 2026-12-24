@@ -135,6 +135,24 @@ export function selectorsOf(list: string): readonly string[] {
   return selectors.map(trimCss);
 }
 
+/** Two combinators in a row, or anything but a state after a pseudo-element. Its older names take one colon, and a comment may stand before a name. */
+const FAILS = /[>+~][ \t\n]*[>+~]|(?:::[ \t\n]*|:(?=(?:before|after|first-line|first-letter)(?![\w\-\u0080-\uffff])))[^ \t\n>+~]+[ \t\n>+~]+[^ \t\n>+~]/i;
+/**
+ * Whether a selector fails halfway. Browsers pass over its rule, but WebKit
+ * reads on from there, as from the rule round it: `.a + ~ p` as `& ~ p`,
+ * `::before p + b` as `& + b`, which are the app's siblings. What stands in
+ * brackets is read apart.
+ */
+export function isHalfRead(selector: string): boolean {
+  let depth = 0, outside = '';
+  for (const character of selector) {
+    if (character === ')' || character === ']') depth--;
+    else if (!depth) outside += character;
+    if (character === '(' || character === '[') depth++;
+  }
+  return FAILS.test(outside);
+}
+
 /**
  * Properties whose effect no root keeps inside its app, each with why. An
  * anchor's name is the document's too, and is not among them: the app's root

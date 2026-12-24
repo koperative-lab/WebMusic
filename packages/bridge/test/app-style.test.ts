@@ -101,6 +101,15 @@ describe('a page\'s style sheet, read as a browser reads it (DEC-155)', () => {
   it('lets a rule nested in a page\'s own rule reach its siblings, and nothing reach the app\'s', () => {
     expect(pageCssProblem('.a { + .b { color: red } > .c { color: red } @media all { ~ .d { color: red } } }')).toBeUndefined();
     for (const css of ['+ .b { color: red }', '@media all { /* */ ~ .d { color: red } }', '.a, || td { color: red }']) refused(css, /begin with/);
+    // Where a selector fails, Safari reads the rest of it from the rule round it: here `& ~ p` and `& + .b`, the app's siblings.
+    for (const css of [
+      '.a + ~ p { color: red }', '.a>~.b { color: red }', '.c, .a + /* */ + .b { color: red }', '.a ++.b { color: red }', '@media all { .a\n~\f~ * { color: red } }', '.a + [data-x] ~ ~ .b { color: red }',
+      '::before p + .b { color: red }', '.a::AFTER > .b ~ .c { color: red }', '.c, .a:first-line .b + p { color: red }', '::slotted(*) .a + .b { color: red }', '.a::part(x):hover + .b ~ p { color: red }', '.a { .b > + .c { color: red } }',
+    ]) refused(css, /no browser reads it whole/);
+    for (const css of [
+      '.a + .b ~ .c > .d:nth-child(2n + 1):has(+ .e), .a[title~="+ ~"][title="::before > + ~"] { color: red }', '.a::before, .b + .c::part(x):hover, .d:first-child ~ p /* last */ { color: red }',
+      '.a:is(.b > .c, .d + .e) + p { color: red }', '.a:before { color: red }', '.a::/* in */before { color: red }', '.before + .first-line ~ p { color: red }',
+    ]) expect(pageCssProblem(css), css).toBeUndefined();
   });
 
   it('refuses what no root keeps inside its app: the names of transitions, timelines and printed pages, a scroll marker, and what scrolls the page or drags the window round it', () => {
@@ -244,8 +253,8 @@ describe('what an app holds stays in it (DEC-155)', () => {
     // Such a browser leaves the element without a sheet. It may still take the nodes' own styles, `position: fixed` among them.
     class Sheet { readonly cssRules: unknown[] = []; text = ''; replaceSync(text: string) { this.text = text; } }
     const view = document.defaultView!, own = Object.getOwnPropertyDescriptor(view, 'CSSStyleSheet')!;
-    const given = {text: 'the site\'s own'}, tree = document as Document & {adoptedStyleSheets?: unknown[]};
-    const texts = () => tree.adoptedStyleSheets!.map(sheet => (sheet as Sheet).text);
+    const given = {text: 'the site\'s own'}, tree = document as unknown as {adoptedStyleSheets?: {readonly text: string}[]};
+    const texts = () => tree.adoptedStyleSheets!.map(sheet => sheet.text);
     vi.stubGlobal('CSSStyleSheet', Sheet);
     Object.defineProperty(view, 'CSSStyleSheet', {value: Sheet, configurable: true});
     Object.defineProperty(document, 'adoptedStyleSheets', {value: [given], writable: true, configurable: true});

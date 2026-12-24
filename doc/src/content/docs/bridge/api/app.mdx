@@ -94,13 +94,15 @@ passes over them; or anything that would take a rule out of the app. Since
 the sheet is nested in the app's root, that is the nesting selector `&`,
 which stands for the root wherever a selector puts it (`body:has(&)`,
 `& ~ *`); a selector outside every rule that begins with `+` or `~`, which
-reaches the root's siblings; a declaration outside every rule, in an `@media`
-as at the top of the sheet, which would style the root itself; and
-`@property`, `@layer` and `@scope`, which act on the whole document. Write
-`.card:hover`, not `.card { &:hover }`, and style the page's own first box in
-place of the root. What reaches the page round the app from any rule is
-refused as well: `view-transition-name` and its like, which could stop that
-page's transitions; a name for a timeline (`scroll-timeline`,
+reaches the root's siblings; one that fails halfway, with two of `>`, `+` and
+`~` in a row or more than a state after a pseudo-element, since Safari reads
+the rest of it as a selector that begins there; a declaration outside every
+rule, in an `@media` as at the top of the sheet, which would style the root
+itself; and `@property`, `@layer` and `@scope`, which act on the whole
+document. Write `.card:hover`, not `.card { &:hover }`, and style the page's
+own first box in place of the root. What reaches the page round the app from
+any rule is refused as well: `view-transition-name` and its like, which could
+stop that page's transitions; a name for a timeline (`scroll-timeline`,
 `view-timeline`), in place of which an animation follows `scroll()` or
 `view()`; `scroll-initial-target`, which would scroll that page; `page`,
 which would break it in print; `app-region`, which says where its window is

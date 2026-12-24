@@ -14,7 +14,7 @@
 //
 // Pure: plain data in, plain data out. No DOM, no audio.
 
-import {leavesApp, readCss, SCROLL_MARKER, selectorsOf, trimCss, type CssSheet, type CssStatement} from './css';
+import {isHalfRead, leavesApp, readCss, SCROLL_MARKER, selectorsOf, trimCss, type CssSheet, type CssStatement} from './css';
 
 /** A value of a module: a parameter a component, the Session or the app publishes. */
 export interface AppValueRef { readonly module: string; readonly param: string }
@@ -287,10 +287,12 @@ function statementsProblem(statements: readonly CssStatement[], within: string |
         : !block && !ended ? 'The style sheet ends outside a rule: a declaration stands inside one.'
           : 'A declaration in the style sheet stands inside a rule: outside every rule it would style the app itself.';
     } else if (block) {
-      problem = within !== undefined && selectorsOf(prelude).some(selector => /^(?:[+~]|\|\|)/.test(selector))
+      const selectors = selectorsOf(prelude);
+      problem = within !== undefined && selectors.some(selector => /^(?:[+~]|\|\|)/.test(selector))
         ? 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.'
         : SCROLL_MARKER.test(prelude) ? 'A style sheet cannot style ::scroll-marker: a browser draws one beside the box that scrolls round its element, and that box may stand outside the app.'
-          : statementsProblem(block, undefined);
+          : selectors.some(isHalfRead) ? 'A selector in the style sheet has two of > + ~ in a row, or goes on after a pseudo-element: no browser reads it whole, and one may read the rest as a selector that reaches outside the app.'
+            : statementsProblem(block, undefined);
     } else {
       const colon = Math.max(0, prelude.indexOf(':')), property = trimCss(prelude.slice(0, colon)).toLowerCase(), reason = leavesApp(property, trimCss(prelude.slice(colon + 1)));
       if (reason !== undefined) problem = `A style sheet cannot set ${property}: ${reason}.`;
@@ -324,8 +326,10 @@ function readPageCss(css: string): CssSheet {
  * nested in the app's root, so what would let a rule out of it is refused:
  * the nesting selector `&`, which stands for that root wherever a selector
  * puts it (`body:has(&)`, `& ~ *`); a selector outside every rule that begins
- * with `+` or `~`, which reaches the root's siblings; a declaration outside
- * every rule, in a media query as at the top, which would be the root's own;
+ * with `+` or `~`, which reaches the root's siblings, and one that fails
+ * halfway, of which WebKit reads the rest as such a selector; a declaration
+ * outside every rule, in a media query as at the top, which would be the
+ * root's own;
  * `@property`, `@layer` and `@scope`, which act on the whole document; a
  * property no root holds back: the name of a view transition, a timeline or a
  * printed page, `scroll-initial-target`, which scrolls the page round the app,
