@@ -894,6 +894,111 @@ describe('device routes and automatic calibration', () => {
     empty.stop();
   });
 
+  // What a device says about its output, by the age of its context in seconds: the position that has been heard, whether
+  // the stamp carries a wall time yet, and the reported latencies.
+  const outputs = {
+    'a latency that appears after the start': (age: number) => ({
+      heard: age < .09 ? 0 : age - .033, stamped: age > .04, baseLatency: .005, outputLatency: age < .09 ? 0 : .028}),
+    'a slow output': (age: number) => ({
+      heard: Math.max(0, age - .2), stamped: age > .04, baseLatency: .005, outputLatency: age < .2 ? 0 : .195}),
+    'an output that wakes up after two seconds': (age: number) => ({
+      heard: age < 2 ? 0 : age - .15, stamped: false, baseLatency: 0, outputLatency: age < 2 ? 0 : .15}),
+    'a stamp without the latency reported beside it': (age: number) => ({
+      heard: age < .06 ? 0 : age, stamped: age >= .06, baseLatency: .003, outputLatency: .016}),
+  };
+  it.each(Object.entries(outputs))('restores the measured round trip behind %s', async (_, output) => {
+    const {nodes, track, stream, Context} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a', latency: .01});
+    const storage = memory();
+    const open = async (age: number) => {
+      const ctx = new Context();
+      const at = (seconds: number) => {
+        const {heard, stamped, baseLatency, outputLatency} = output(seconds);
+        Object.assign(ctx, {currentTime: seconds, baseLatency, outputLatency});
+        ctx.getOutputTimestamp.mockReturnValue({contextTime: heard, performanceTime: stamped ? 1000 * seconds : 0});
+      };
+      at(age);
+      const tracker = createMicrophoneTempoTracker({
+        context: ctx as unknown as AudioContext, stream, persistCalibration: {storage},
+      });
+      await tracker.start();
+      const run = (from: number, to: number) => {
+        const sums: number[] = [];
+        for (let i = Math.round(from * 30); i <= to * 30; i++) {
+          at(i / 30);
+          nodes.at(-1)!.port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: i * 1600, pulses: []}}));
+          const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
+          sums.push(inputLatencySeconds + outputLatencySeconds);
+        }
+        return sums;
+      };
+      return {tracker, ctx, run};
+    };
+    const first = await open(10);
+    const measuring = first.tracker.calibrate();
+    measured(nodes[0], .26);
+    const saved = await measuring;
+    first.tracker.stop();
+    // The microphone of the next run opens before the device has said anything.
+    const {tracker, ctx, run} = await open(.005);
+    expect(tracker.calibrationSource).toBe('restored');
+    for (const sum of run(.1, 6)) expect(sum).toBeCloseTo(.26, 9);
+    const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
+    expect(outputLatencySeconds).toBeCloseTo(saved.outputLatencySeconds, 9);
+    expect(tracker.calibration!.roundTripSeconds).toBe(.26);
+    expect(tracker.calibration!.inputLatencySeconds).toBeCloseTo(inputLatencySeconds, 9);
+    expect(tracker.calibration!.outputLatencySeconds).toBeCloseTo(outputLatencySeconds, 9);
+    // Once the output is known, a deeper buffer still lengthens the path it was measured on.
+    const depth = ctx.getOutputTimestamp;
+    for (let i = 181; i <= 240; i++) {
+      const at = i / 30, {heard, outputLatency} = output(at);
+      Object.assign(ctx, {currentTime: at, outputLatency: outputLatency + .04});
+      depth.mockReturnValue({contextTime: heard - .04, performanceTime: 1000 * at});
+      nodes.at(-1)!.port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: i * 1600, pulses: []}}));
+    }
+    expect(tracker.snapshot!.timing!.outputLatencySeconds).toBeCloseTo(outputLatencySeconds + .04, 9);
+    expect(tracker.snapshot!.timing!.inputLatencySeconds).toBeCloseTo(inputLatencySeconds, 9);
+    tracker.stop();
+  });
+
+  it('keeps the measured round trip of a known output while a switch to it settles', async () => {
+    const {nodes, track, contexts} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const storage = memory();
+    const tracker = createMicrophoneTempoTracker({persistCalibration: {storage}});
+    await tracker.start();
+    const ctx = contexts[0], send = nodes[0].port.onmessage!;
+    ctx.outputLatency = .03;
+    const pending = tracker.calibrate();
+    measured(nodes[0], .1);
+    await pending;
+    const play = (from: number, to: number) => {
+      for (let i = from; i <= to; i++) {
+        ctx.currentTime = i / 30;
+        send(new MessageEvent('message', {data: {originFrame: 0, frames: i * 1600, pulses: []}}));
+      }
+      const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
+      return inputLatencySeconds + outputLatencySeconds;
+    };
+    ctx.sinkId = 'speaker-b';
+    ctx.outputLatency = .09;
+    ctx.dispatchEvent(new Event('sinkchange'));
+    expect(tracker.calibration).toBeUndefined();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(play(1, 60)).toBeCloseTo(.09);
+    // Back at the first output, whose latency the browser gives only once it plays.
+    ctx.sinkId = 'speaker-a';
+    ctx.outputLatency = 0;
+    ctx.dispatchEvent(new Event('sinkchange'));
+    await vi.waitFor(() => expect(tracker.calibrationSource).toBe('restored'));
+    expect(play(61, 64)).toBeCloseTo(.1);
+    ctx.outputLatency = .03;
+    expect(play(65, 180)).toBeCloseTo(.1);
+    expect(tracker.snapshot!.timing!.outputLatencySeconds).toBeCloseTo(.03);
+    expect(tracker.calibration!.outputLatencySeconds).toBeCloseTo(.03);
+    tracker.stop();
+  });
+
   it('restores a keyed digital loop even when each borrowed stream receives a fresh virtual ID', async () => {
     const {nodes, track, stream, Context} = setup();
     const context = new Context() as unknown as AudioContext;

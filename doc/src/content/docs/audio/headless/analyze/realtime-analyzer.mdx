@@ -429,13 +429,19 @@ tracker applies it to subsequent reports in the same run.
 | `contextTime` | AudioContext time when the host received the measurement, in seconds. |
 
 The tracker exposes the last successful result as `calibration`. A single
-loop cannot independently identify both one-way delays. If both sides are
-fixed, calibration rejects before emitting sound. Other failures include a
-fixed side longer than the measured path, sample rates below 8 kHz,
-inconsistent returns, changed input during the sweeps and an eight-second
-timeout. A failed repeat keeps the last good result on that route.
-`calibrationSource` reports its origin. Suspension cancels an active probe.
-`stop()` clears the active result and releases device listeners and timers.
+loop cannot independently identify both one-way delays. A context that has
+just started or changed its output does not know the output delay yet. Until
+one second after the browser first reports it, the two sides always add up
+to the measured total and only the split follows. `tracker.calibration`
+holds the split in use.
+
+If both sides are fixed, calibration rejects before emitting sound. Other
+failures include a fixed side longer than the measured path, sample rates
+below 8 kHz, inconsistent returns, changed input during the sweeps and an
+eight-second timeout. A failed repeat keeps the last good result on that
+route. `calibrationSource` reports its origin. Suspension cancels an active
+probe. `stop()` clears the active result and releases device listeners and
+timers.
 
 ### Changing audio devices
 
@@ -493,10 +499,11 @@ non-cryptographic route hash, a save time and numeric calibration data.
 It contains no raw device IDs, labels or audio samples. Storage can be
 unavailable, blocked or full. Invalid, expired or mismatched entries are
 ignored and tracking continues. Restoration uses the current context time
-and re-estimates the one-way split from the measured round trip. It emits
-no probe. Call `tracker.clearCalibration()` while running to cancel pending
-probes, reset the active estimate and remove that route's saved entry if
-storage permits.
+and re-estimates the one-way split from the measured round trip, which stays
+the sum of both delays while [the output settles](#latency-calibration). It
+emits no probe. Call `tracker.clearCalibration()` while running to cancel
+pending probes, reset the active estimate and remove that route's saved
+entry if storage permits.
 
 ### Microphone timing
 
@@ -526,8 +533,9 @@ scheduling lead without moving recorded beats.
 | `playbackGrid`, `nextBeatPosition` | The clock's unwrapped source positions at output-compensated marker times and at `scheduleTime`. Nominal grid BPM divides compensated BPM by the playback rate. The markers preserve downbeats and follow irregular intervals and loops. |
 
 Automatic sides track changes relative to the calibrated delay. The tracker
-samples device estimates at most twice a second and fits a slope after
-eight seconds of evidence, keeping at most 49 observations per side.
+reads device estimates with every report while the output settles and at
+most twice a second from then on. It fits a slope after eight seconds of
+evidence, keeping at most 49 observations per side.
 It rejects unsupported trends and rates beyond 1,000 ppm per side. Repeated
 timestamps hold the last usable delay. Buffer changes can establish a new
 baseline. New estimates affect future deadlines and preserve the dates of
