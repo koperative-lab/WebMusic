@@ -32,7 +32,7 @@ const SIZE = /^(?:xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large
  * `font` after the size.
  */
 function withFamilies(value: string, to: (family: string) => string | undefined): string {
-  return value.replace(/"([^"]*)"|'([^']*)'|![^]*|[^,()"'!]+\(?/g, (text: string, double?: string, single?: string) => {
+  return value.replace(/"((?:[^"\\]+|\\[^])*)"?|'((?:[^'\\]+|\\[^])*)'?|![^]*|[^,()"'!]+\(?/g, (text: string, double?: string, single?: string) => {
     const quoted = double ?? single;
     if (quoted !== undefined) return to(quoted) ?? text;
     if (text.startsWith('!') || text.endsWith('(')) return text;     // `!important`, or a function's name
@@ -59,15 +59,24 @@ const withFields = <T>(value: T, change: Readonly<Record<string, (item: unknown)
   isFields(value) ? {...value, ...Object.fromEntries(Object.entries(change).flatMap(([key, to]) => key in value ? [[key, to(value[key])]] : []))} : value;
 const each = (change: (item: unknown) => unknown) => (value: unknown) => Array.isArray(value) ? value.map(change) : value;
 
+/**
+ * What stands between the names of a sheet: a comment, a string, an address
+ * without quotation marks, an escape, and what ends a statement. A string
+ * that is not closed ends with its line, and each of them with the text; so
+ * none is looked for twice, and a text is read in time that grows with it.
+ */
+const PARTS = /\/\*(?:[^]*?\*\/|[^]*$)|"(?:[^"\\\n\r\f]+|\\[^])*"?|'(?:[^'\\\n\r\f]+|\\[^])*'?|\burl\((?:[^"'()\\]+|\\[^])*\)?|\\[^]|[;{}]/gi;
+
 /** A style sheet's text with each declaration's value changed. Its selectors, at-rules and strings stay; a comment is a space, as a browser reads it. */
 function inSheet(css: string, change: Change): string {
   let out = '', statement = '', from = 0;
-  const declaration = () => statement.replace(/^(\s*([\w-]+)\s*:)([^]*)$/, (_all, head: string, property: string, value: string) => head + change(property.toLowerCase(), value));
-  for (const {0: token, index = 0} of css.matchAll(/\/\*(?:[^]*?\*\/|[^]*$)|"[^"]*"|'[^']*'|[;{}]/g)) {
+  // A property of an author's own is told from another by its case, and is spelt in any letters.
+  const declaration = () => statement.replace(/^(\s*([^\s:]+)\s*:)([^]*)$/, (_all, head: string, property: string, value: string) => head + change(property.startsWith('--') ? property : property.toLowerCase(), value));
+  for (const {0: token, index = 0} of css.matchAll(PARTS)) {
     statement += css.slice(from, index);
     from = index + token.length;
     if (token.startsWith('/*')) statement += ' ';
-    else if (token.length > 1) statement += token;
+    else if (!';{}'.includes(token)) statement += token;
     else { out += (token === '{' ? statement : declaration()) + token; statement = ''; }
   }
   statement += css.slice(from);
@@ -92,10 +101,25 @@ function inStyles(project: ModuleProject, change: Change): ModuleProject {
 
 const isFont = (property: string) => property === 'font-family' || property === 'font';
 
+/** The tokens that carry a font: those `known` to, and each that one of these, `font-family` or `font` reads in a declaration `inEach` shows. */
+function carriersOf(known: Iterable<string>, inEach: (look: Change) => unknown): ReadonlySet<string> {
+  const carriers = new Set(known), reads = new Map<string, Set<string>>();
+  inEach((property, value) => {
+    for (const [, token] of value.matchAll(/var\(\s*(--[^\s,()]+)/gi)) {
+      if (isFont(property)) carriers.add(token!);
+      else reads.set(property, (reads.get(property) ?? new Set()).add(token!));
+    }
+    return value;
+  });
+  // Reading a set goes on to what is added to it meanwhile, so a token a carrier reads is asked what it reads in turn.
+  for (const token of carriers) for (const read of reads.get(token) ?? []) carriers.add(read);
+  return carriers;
+}
+
 /** A project as a page draws it, and what the page's own text says to be drawn with one of its fonts. */
 export interface FontNames {
   readonly project: ModuleProject;
-  /** A style sheet, or the declarations of a `style`, with the project's fonts by the names they have on the page. */
+  /** A style sheet, or the declarations of a `style`, with the project's fonts by the names they have on the page: also in a token of its own that it reads for a font. */
   css(text: string): string;
 }
 
@@ -109,16 +133,7 @@ export function fontNames(project: ModuleProject, name: (family: string) => stri
   // A browser compares families without regard to case.
   const families = new Map(styleFonts(project.layout.fonts, project.assets).map(({family}) => [family.toLowerCase(), name(family)]));
   if (!families.size) return {project, css: text => text};
-  const carriers = new Set(tokens), reads = new Map<string, Set<string>>();
-  inStyles(project, (property, value) => {
-    for (const [, token] of value.matchAll(/var\(\s*(--[\w-]+)/gi)) {
-      if (isFont(property)) carriers.add(token!);
-      else reads.set(property, (reads.get(property) ?? new Set()).add(token!));
-    }
-    return value;
-  });
-  // Reading a set goes on to what is added to it meanwhile, so a token a carrier reads is asked what it reads in turn.
-  for (const token of carriers) for (const read of reads.get(token) ?? []) carriers.add(read);
-  const change: Change = (property, value) => isFont(property) || carriers.has(property) ? withFamilies(value, family => families.get(family.toLowerCase())) : value;
-  return {project: inStyles(project, change), css: text => inSheet(text, change)};
+  const named = (carriers: ReadonlySet<string>): Change => (property, value) => isFont(property) || carriers.has(property) ? withFamilies(value, family => families.get(family.toLowerCase())) : value;
+  const carriers = carriersOf(tokens, look => inStyles(project, look));
+  return {project: inStyles(project, named(carriers)), css: text => inSheet(text, named(carriersOf(carriers, look => inSheet(text, look))))};
 }

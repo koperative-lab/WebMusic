@@ -497,6 +497,40 @@ describe('a page laid out and styled as a web page (DEC-155)', () => {
     } finally { delete (document as {fonts?: unknown}).fonts; vi.unstubAllGlobals(); }
   });
 
+  it('sets the text of markup it adopts in the project\'s fonts each time one is mounted on it, and leaves the author\'s words there', async () => {
+    const faces = new Set<{family: string}>();
+    vi.stubGlobal('FontFace', class { constructor(readonly family: string) {} load() { return Promise.resolve(this); } });
+    Object.defineProperty(document, 'fonts', {value: faces, configurable: true});
+    try {
+      const layout = {id: 'page', type: 'box', version: 2, children: [{id: 'title', type: 'text', as: 'h1', text: 'Practice', style: {'font-family': 'Plate Mono, serif'}}]};
+      const made = parseModuleProject({...app(layout), assets: [{id: 'face', uri: 'https://example.test/plate.woff2'}], layout: {modules: [], page: layout, fonts: [{family: 'Plate Mono', asset: 'face'}]}});
+      const host = document.createElement('div'), text = () => host.querySelector('[data-node="title"]')!.getAttribute('style');
+      document.body.append(host);
+      host.innerHTML = appPageMarkup(parseAppPage(layout));
+      const written = text(), named = () => `font-family: ${[...faces].map(face => face.family).join()}, serif`;
+      expect(written).toBe('font-family: Plate Mono, serif');
+      // One after the other: each document's fonts have names of their own, and only those of the one shown are on the page.
+      const handle = mountApp(host, made, {component: {audio: environment()}});
+      handles.push(handle);
+      const names = [named()];
+      expect(text()).toBe(names[0]);
+      for (let time = 0; time < 2; time++) {
+        await handle.load(made);
+        expect(faces.size).toBe(1);
+        expect(text()).toBe(named());
+        names.push(named());
+      }
+      expect(new Set(names).size).toBe(3);
+      handle.destroy();
+      expect(text()).toBe(written);
+      const next = mountApp(host, made, {component: {audio: environment()}});
+      handles.push(next);
+      expect(text()).toBe(named());
+      next.destroy();
+      expect(text()).toBe(written);
+    } finally { delete (document as {fonts?: unknown}).fonts; vi.unstubAllGlobals(); }
+  });
+
   it('keeps a style sheet inside the app: no rule of it can name the app itself, its siblings or what holds it', () => {
     // The sheet is nested in the app's root, and each of these would take a rule out of it.
     for (const [bad, problem] of [

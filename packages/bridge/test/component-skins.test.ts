@@ -372,6 +372,29 @@ describe('the fonts of a theme (DEC-101, STYLE-A8)', () => {
     expect(loader.css('color: black; font: 1em "Plate Mono"')).toBe(`color: black; font: 1em ${mono}`);
   });
 
+  it('are named so in a sheet as a browser reads it: any name a property of its own has, and nothing in a string, a comment or an address', () => {
+    const {page} = pageWithFaces(), loader = loadStyleFonts(page), fonts = [{family: 'Plate Mono', asset: 'face'}], mono = 'wm-font-1-1';
+    const named = (css: string) => css.replaceAll('"Plate Mono"', mono);
+    // A property of an author's own is told from another by the case of its letters, which may be any language's.
+    const own = ['--titleFont', '--TITLE', '--schriftgröße-titel', '--标题字体', '--_'].map(name => `.t { ${name}: "Plate Mono"; } .t p { font-family: var(${name}), Georgia; }`);
+    for (const css of [
+      ...own, '.t { --a: "Plate Mono"; --B: var( --a ,serif); FONT: 12px VAR(--B) }',
+      // A quotation mark that is escaped ends no string, an address holds no comment, and a string that is not closed ends with its line.
+      '.t::before { content: "\\""; } .t { font-family: "Plate Mono"; } .t::after { content: "\\""; }', ".t::before { content: '\\''; } .t { font-family: \"Plate Mono\"; } .t::after { content: '\\''; }",
+      '.t { background: url(https://example.test/*.png); font-family: "Plate Mono"; }', '.t { background: URL( data:image/png;base64,/*AA ); font-family: "Plate Mono"; }',
+      '.t { content: "open;\n} .u { font-family: "Plate Mono"; }', '.md\\:t\\{\\} { font-family: "Plate Mono"; }', '.t { font-family: "Plate Mono"',
+    ]) {
+      // As the page's own sheet, which its project holds, and as one a host asks the names for.
+      const drawn = loader.named(project({fonts, page: {id: 'page', type: 'box', version: 2, css, children: []}}));
+      expect((drawn.layout.page as {css: string}).css).toBe(named(css));
+      loader.named(project({fonts}));
+      expect(loader.css(css)).toBe(named(css));
+    }
+    for (const css of ['.t { --titlefont: "Plate Mono"; font-family: var(--titleFont) }', '.t { content: "font-family: Plate Mono;"; background: url(x;font-family:Plate Mono) }', '.t { --title: "Plate Mono"; content: var(--title) }']) {
+      expect(loader.css(css)).toBe(css);
+    }
+  });
+
   it('leave a project without any as it is, and every name that is not theirs', () => {
     const {page} = pageWithFaces(), loader = loadStyleFonts(page), plain = project({style: {'--wm-font-mono': '"Plate Mono"'}});
     expect(loader.named(plain)).toBe(plain);
@@ -385,7 +408,9 @@ describe('the fonts of a theme (DEC-101, STYLE-A8)', () => {
     const {page} = pageWithFaces(), loader = loadStyleFonts(page), many = 100_000;
     loader.named(project({fonts: [{family: 'Plate Mono', asset: 'face'}]}));
     const hostile = [' '.repeat(many), '('.repeat(many), '"'.repeat(many), '/*'.repeat(many), 'a{'.repeat(many), 'font:'.repeat(many), `font:${' '.repeat(many)}x`, `font: ${'a '.repeat(many)}`,
-      `font: ${'1 '.repeat(many)}`, `font:${','.repeat(many)}`, `font:${'var(--a,'.repeat(many)}`, `font: ${'!'.repeat(many)}`, `${'-'.repeat(many)}:x`, `font:"${'\\"'.repeat(many)}`];
+      `font: ${'1 '.repeat(many)}`, `font:${','.repeat(many)}`, `font:${'var(--a,'.repeat(many)}`, `font: ${'!'.repeat(many)}`, `${'-'.repeat(many)}:x`, `font:"${'\\"'.repeat(many)}`,
+      `font:${'"\\'.repeat(many)}`, '\\'.repeat(many), 'url('.repeat(many), `url(${'\\)'.repeat(many)}`, `${'"\n'.repeat(many)}`, `${'a'.repeat(many)} x`, `font:${'var(--'.repeat(many)}`,
+      Array.from({length: many / 10}, (_, index) => `--a${index}:var(--a${index + 1});`).join('') + 'font:var(--a0)'];
     for (const text of hostile) {
       const start = performance.now();
       loader.css(text);
