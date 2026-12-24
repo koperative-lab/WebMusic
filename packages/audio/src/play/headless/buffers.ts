@@ -19,7 +19,8 @@ import {
 import {AudioClip} from '../../core';
 
 // Keep module IDs on the class. Lowered static field assignments pull the
-// recording and microphone graph into consumers of the shared clip clock.
+// recording and microphone graph into consumers of the shared clip clock, and
+// so does a lowered private method: what asks for the microphone is a field.
 
 /**
  * Named AudioBuffers of one AudioContext. An entry has owners, the BufferModule
@@ -423,7 +424,7 @@ export class MicrophoneInput extends GraphModule {
     this.#release();
   }
 
-  async #open(): Promise<void> {
+  readonly #open = async (): Promise<void> => {
     const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
     if (!media?.getUserMedia) throw new Error('This browser gives no microphone access.');
     const audio = this.#audio;
@@ -444,16 +445,16 @@ export class MicrophoneInput extends GraphModule {
       if (microphones.get(audio) === shared) microphones.delete(audio);
       throw error;
     }
-  }
+  };
   /** Leave the shared stream, which stops with the last to leave it: at once, or as it arrives when they left before. */
-  #release(): void {
+  readonly #release = (): void => {
     const shared = this.#shared;
     if (!shared) return;
     this.#shared = undefined;
     if (--shared.users > 0) return;
     if (microphones.get(this.#audio) === shared) microphones.delete(this.#audio);
     if (shared.stream) stopStream(shared.stream); else shared.asked.then(stopStream, () => { /* None was given. */ });
-  }
+  };
 }
 
 /** What `createBufferPlugins` asks of a host beside the environment of its modules. */
