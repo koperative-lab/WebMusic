@@ -967,6 +967,32 @@ describe('a next source that does not come', () => {
     }
   });
 
+  it.each([undefined, 2])('is tried again where its player is moved to when it has failed, beside the clip %s', async (last) => {
+    for (const comes of [true, false]) {
+      const element = mount();
+      if (last) element.clip = clipOf(last);
+      await settle();
+      element.setAttribute('src', 'next.wav');
+      element.seek(1);
+      await settle();
+      loads.at(-1)!.reject(new Error('404'));
+      await settle();
+      await expect(element.play()).rejects.toThrow('404');
+      page.heard();
+      document.body.appendChild(document.createElement('section')).append(element);
+      await settle();
+      const started = Promise.allSettled([element.play()]);
+      await page.pass(.3);
+      expect(page.heard()).toEqual([]);
+      if (comes) loads.at(-1)!.resolve(clipOf(3)); else loads.at(-1)!.reject(new Error('404 again'));
+      await page.pass(.5);
+      expect(await started).toEqual([comes ? expect.objectContaining({status: 'fulfilled'}) : {status: 'rejected', reason: new Error('404 again')}]);
+      // What the first attempt was told went with it.
+      expect(page.heard()).toEqual(comes ? [expect.objectContaining({clip: 3, from: 0})] : []);
+      element.remove();
+    }
+  });
+
   it.each(['nothing', 'play()'])('lets the last one play on to its end when it has failed, whatever it was told: %s', async (command) => {
     const element = mount();
     const ends = vi.fn();

@@ -156,7 +156,7 @@ itself. After a failure, `play()` rejects with it until another source is set or
 `src` is removed; with that goes a clip that an earlier `src` had brought. A `src`
 that still loads when its player is moved in the page, or gets another
 `.audioContext` or `session`, is loaded there again and keeps the place it was
-given. A `load()` input is given up with the move.
+given. A move also tries a `src` again that has failed, and gives up a `load()` input.
 
 The same clip in another [`engine`](#another-engine) or `format` keeps its place.
 So does a clip whose player is moved in the page or gets another `.audioContext`

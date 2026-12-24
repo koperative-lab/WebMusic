@@ -166,9 +166,9 @@ export class AudioPlayerElement extends WebMusicElement {
   private playsOn?: {readonly start: number | undefined; readonly done: Promise<unknown>};
   /** This element puts its own Session somewhere, which is no command for a source that loads. */
   private putting = false;
-  /** The `src` whose load an unmount has broken off, and where it was to start. */
+  /** The `src` to load again at the next mount, because an unmount has broken off its load or it had failed, and where it is to start. */
   private interrupted?: {readonly src: string; readonly seconds: number};
-  private pendingLoadFailure?: {error: unknown};
+  private pendingLoadFailure?: {readonly error: unknown; readonly src: string | undefined};
   /** Created lazily, shared by decoding and playback, closed on unmount. */
   private ownedContext?: AudioContext;
   /** A context handed in by the page. Never closed here — it is not ours. */
@@ -1444,9 +1444,10 @@ export class AudioPlayerElement extends WebMusicElement {
     this.editorGeneration++;
     this.releaseEditorDiscovery?.(); this.releaseEditorDiscovery = undefined;
     this.selectedEditor = undefined; this.documentError = undefined; this.documentFault = false; this.attachFailed = false; this.documentPreloadPending = false;
-    const {loadingSrc: src, givenPlace, interrupted} = this;
+    // In its next place the player loads what it was loading, and tries again what has failed.
+    const {loadingSrc, pendingLoadFailure: failed, givenPlace, interrupted} = this, src = loadingSrc ?? failed?.src;
     this.cancelLoad();
-    this.interrupted = src === undefined ? interrupted : {src, seconds: givenPlace?.seconds ?? 0};
+    this.interrupted = src === undefined ? interrupted : {src, seconds: failed ? 0 : givenPlace?.seconds ?? 0};
     this.cancelScheduledRender();
     this.releasePlayer();
     this.statusHandle?.destroy();
@@ -1499,9 +1500,9 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** The load has failed, and so does every start that waits for it. A source that stays has its Session back. */
   private failLoad(error: unknown): void {
+    this.pendingLoadFailure = {error, src: this.loadingSrc};
     this.loadController = null;
     this.loadingSrc = undefined;
-    this.pendingLoadFailure = {error};
     this.pendingLoad?.reject(error);
     this.returnTimeline(this.lent, true);
     this.releaseFailedLoad();
