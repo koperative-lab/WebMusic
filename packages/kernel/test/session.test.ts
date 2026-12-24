@@ -977,6 +977,22 @@ describe('a place where nothing is left to play', () => {
     w.session.dispose();
   });
 
+  it.each([['0', 0], ['null', null]] as const)('goes on from the place that was chosen while a length of %s tells nothing about the end', async (_, unknown) => {
+    // A stream says how long it is once it has begun to load, which may be at the first play only.
+    const w = world(), stream = w.leaf(); let length: number | null = unknown;
+    w.session.register(stream, {axis: 'media-seconds', durationSeconds: () => length, endPolicy: 'position'});
+    await w.session.seek(5);
+    await w.session.play();
+    w.advance(1.05);
+    expect([w.session.position, stream.position]).toEqual([expect.closeTo(6, 6), expect.closeTo(6, 6)]);
+    // Known, it counts like any other.
+    await w.session.pause();
+    length = 4;
+    await w.session.play();
+    expect(w.session.position).toBe(0);
+    w.session.dispose();
+  });
+
   it('counts a member that says it has ended as started, whatever its transport tells', async () => {
     const w = world(), long = w.leaf();
     const over = {play: vi.fn(), pause: vi.fn(), stop: vi.fn(), seek: vi.fn(), position: 0, running: false};

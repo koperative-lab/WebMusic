@@ -12,6 +12,8 @@ import {AudioPlayerElement} from '../../src/play/element/audio-player';
 const RATE = 1000, NAMES: Record<number, string> = {1200: 'a', 1000: 'b', 800: 'c'};
 const clip = (seconds: number): AudioClip => createAudioClip({sampleRate: RATE, channelData: [new Float32Array(seconds * RATE)]});
 const streamed = (seconds: number): AudioClip => createAudioClip({sampleRate: RATE, length: seconds * RATE, numberOfChannels: 1, sourceUrl: `/${seconds}.mp3`});
+/** A stream that nothing is known of before it plays, as with `preload="none"`. */
+const unknown = (seconds: number): AudioClip => createAudioClip({sampleRate: RATE, length: 0, numberOfChannels: 1, sourceUrl: `/${seconds}.mp3?late`});
 
 const releases: (() => void)[] = [];
 beforeEach(() => { vi.useFakeTimers(); });
@@ -45,18 +47,19 @@ function context() {
     },
   } as unknown as AudioContext;
   Object.defineProperties(ctx, {currentTime: {get: () => now}, destination: {value: node()}});
-  /** A media element: told to play at its end it begins again, and it plays on by itself until it is there. */
+  /** A media element: told to play at its end it begins again, and it plays on by itself until it is there. One that loads late has no length before it plays. */
   class Stream implements MediaPlaybackAdapter {
-    readonly duration: number; paused = true; playbackRate = 1; loop = false; onended: (() => void) | null = null;
-    private from = 0; private since = 0;
+    paused = true; playbackRate = 1; loop = false; onended: (() => void) | null = null;
+    private readonly length: number; private loaded: boolean; private from = 0; private since = 0;
     constructor(url: string) {
-      this.duration = parseFloat(url.slice(1));
+      this.length = parseFloat(url.slice(1)); this.loaded = !url.endsWith('?late');
       running.add(() => { if (!this.paused && this.ended) { this.pause(); this.onended?.(); } });
     }
-    get currentTime() { return Math.min(this.duration, this.paused ? this.from : this.from + (now - this.since) * this.playbackRate); }
+    get duration() { return this.loaded ? this.length : NaN; }
+    get currentTime() { return Math.min(this.length, this.paused ? this.from : this.from + (now - this.since) * this.playbackRate); }
     set currentTime(to: number) { this.from = to; this.since = now; }
-    get ended() { return this.currentTime >= this.duration; }
-    async play() { if (this.ended) this.from = 0; this.paused = false; this.since = now; starts.push([NAMES[Math.round(this.duration * RATE)]!, round(now), round(this.from)]); }
+    get ended() { return this.currentTime >= this.length; }
+    async play() { this.loaded = true; if (this.ended) this.from = 0; this.paused = false; this.since = now; starts.push([NAMES[Math.round(this.length * RATE)]!, round(now), round(this.from)]); }
     pause() { this.from = this.currentTime; this.paused = true; }
     connect() {}
   }
@@ -82,7 +85,7 @@ class Player extends AudioPlayerElement {
 customElements.define('ends-player', Player);
 
 /** An `<audio-player>` with a clip or a queue, and what it tells. */
-async function mounted(source: {kind: Kind} | {entries: AudioPlaylistEntry[]}) {
+async function mounted(source: {kind: Kind; clip?: AudioClip} | {entries: AudioPlaylistEntry[]}) {
   const made = context(), element = document.createElement('ends-player') as Player, errors: string[] = [], ends: string[] = [];
   Player.streams = made.stream;
   element.addEventListener('webaudio:error', event => errors.push((event as CustomEvent<Error>).detail.message));
@@ -90,7 +93,7 @@ async function mounted(source: {kind: Kind} | {entries: AudioPlaylistEntry[]}) {
   element.audioContext = made.ctx;
   const queue = 'entries' in source ? createAudioPlaylist({audioContext: made.ctx, entries: source.entries}) : undefined;
   queue?.on('trackend', ({id}) => ends.push(id));
-  if ('kind' in source) { element.setAttribute('engine', source.kind); element.clip = source.kind === 'media' ? streamed(1.2) : clip(1.2); }
+  if ('kind' in source) { element.setAttribute('engine', source.kind); element.clip = source.clip ?? (source.kind === 'media' ? streamed(1.2) : clip(1.2)); }
   document.body.append(element);
   if (queue) element.setTransport(queue);
   releases.push(() => { element.remove(); queue?.dispose(); });
@@ -139,6 +142,18 @@ describe('an <audio-player> whose clip has nothing left to play', () => {
     expect(f.state()).toEqual([false, false, 8.7]);
     await f.passing(0.2, f.session.seek(0.5));
     expect(f.starts.slice(1)).toEqual([['a', expect.any(Number), expect.closeTo(0.5, 2)]]);
+  });
+});
+
+describe('an <audio-player> whose stream has not said how long it is', () => {
+  it('plays from the place that was chosen before the first Play', async () => {
+    const f = await mounted({kind: 'media', clip: unknown(1.2)});
+    expect(f.element.duration).toBe(0);
+    f.element.seek(0.6); await f.run(0.05);
+    await f.play(0.36);
+    expect([f.starts, f.element.duration, f.state()]).toEqual([[['a', expect.closeTo(0.11, 1), 0.6]], 1.2, [false, false, 0.9]]);
+    await f.run(0.8);
+    expect([f.state(), f.ends, f.errors]).toEqual([[true, true, 1.2], ['over'], []]);
   });
 });
 

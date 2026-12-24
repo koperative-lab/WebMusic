@@ -603,10 +603,10 @@ export class SessionTransport implements ModuleSession {
     if (epoch === this.#scheduling.epoch) this.#scheduling.anchor(time);
   }
 
-  /** Whether nothing of a member is left to sound at a Session position. A length of 0 is that of a follower that does not know its own. */
+  /** Whether nothing of a member is left to sound at a Session position. */
   #memberOver({options}: Member, position: number): boolean {
     if (options.loop) return false;
-    return options.endPolicy === 'position' ? readDuration(options) !== 0 && behindEnd(options, position) : options.ended?.() === true;
+    return options.endPolicy === 'position' ? behindEnd(options, position) : options.ended?.() === true;
   }
 
   /** Whether a start at `position` would find nothing to play. */
@@ -771,10 +771,10 @@ export class SessionTransport implements ModuleSession {
   }
 }
 
-/** Whether a Session position is at or behind the end a participant's length tells. */
+/** Whether a Session position is at or behind the end a participant's length tells. A length of 0 tells none: a stream does not know its own before it loads. */
 function behindEnd(options: SessionParticipantOptions, position: number): boolean {
   const end = readDuration(options);
-  return end !== null && position * (options.positionScale ?? 1) + (options.offsetSeconds ?? 0) >= end - AT_END;
+  return end !== null && end > 0 && position * (options.positionScale ?? 1) + (options.offsetSeconds ?? 0) >= end - AT_END;
 }
 
 function readDuration(options: SessionParticipantOptions): number | null {

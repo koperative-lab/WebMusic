@@ -737,8 +737,10 @@ export class TransportGroup {
   /**
    * One drift check: every follower is measured against the master clock,
    * and each one out of tolerance is re-joined on the shared clock (the
-   * same scheduled-start dance as {@link play}). Returns the largest
-   * absolute drift observed (0 with no followers or while holding off).
+   * same scheduled-start dance as {@link play}). A follower that ends by
+   * position is left out where a re-join would come at or behind its end.
+   * Returns the largest absolute drift observed (0 with no followers or
+   * while holding off).
    */
   checkDrift(): number {
     this.#assertActive();
@@ -773,9 +775,10 @@ export class TransportGroup {
         localDrift = ((localDrift + period / 2) % period + period) % period - period / 2;
       }
       const drift = localDrift / record.scale;
-      // Drift is REPORTED for every member, running or not — a follower whose
-      // clock reports paused (ended, torn down) is a real divergence a caller
-      // may want to see. It is simply never corrected into a re-join thrash.
+      // Drift is REPORTED for every member measured here, running or not — a
+      // follower whose clock reports paused (halted, torn down) before its end
+      // is a real divergence a caller may want to see. It is simply never
+      // corrected into a re-join thrash.
       if (Math.abs(drift) > Math.abs(worst)) worst = drift;
       if (!followerRunning) continue;
       // A slope mismatch counts as divergence in its own right: re-joining on
