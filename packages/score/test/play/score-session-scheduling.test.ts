@@ -217,6 +217,13 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(results).toEqual(['hit 60', 'hit 62', 'miss 62']);
   });
 
+  it('sends a note whose ID is blank as well, without a name', async () => {
+    const f = fixture({notes: [{id: ' ', start: 0, duration: 0.2, midi: 60}, {id: 'second', start: 0.1, duration: 0.2, midi: 62}]}), heard: unknown[] = [];
+    f.module.scored.subscribe(event => { if (event.gate === 'on') heard.push([event.pitch.midi, event.noteId]); });
+    await f.session.play();
+    expect(heard).toEqual([[60, undefined], [62, 'second']]);
+  });
+
   it('maps non-unit rate and offset into one shared reference origin and rejects participant writes', async () => {
     const f = fixture({offset: 0.25, scale: 2});
     await f.session.setRate(1.5);
