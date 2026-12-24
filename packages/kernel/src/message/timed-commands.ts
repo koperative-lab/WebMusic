@@ -1,5 +1,12 @@
 import type {MessageClock} from '../module/message';
-import {COMMAND_LEAD, TRANSPORT_LATE_LIMIT, lookaheadOf, whenDue} from '../module/transport-reader';
+import {COMMAND_LEAD, SAME_MOMENT, TRANSPORT_LATE_LIMIT, lookaheadOf, whenDue} from '../module/transport-reader';
+import type {ModuleSession} from '../session';
+
+/** Whether a Session plays by clock time `time`: a start for then has nothing to do, and would only hold playback for a moment. */
+export function playsBy({snapshot, scheduling}: Pick<ModuleSession, 'snapshot' | 'scheduling'>, time: number): boolean {
+  const {holding, originTime} = scheduling.snapshot;
+  return !snapshot.paused && (!holding || originTime <= time + SAME_MOMENT);
+}
 
 /** A command to a Session: what it does, for a clock time that comes or passed a moment ago, or at once. */
 export interface TimedCommand {

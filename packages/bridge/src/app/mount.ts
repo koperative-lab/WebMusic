@@ -18,7 +18,7 @@
 // owns the audio environment unless the host lent one, and the node the
 // app's output passes through, which it taps while it exports.
 
-import {GridWait, TimedCommands} from '@webmusic/kernel/message';
+import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
 import {inputClockFor} from '@webmusic/kernel/transport';
 import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
@@ -540,11 +540,12 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   }
 
   // --- actions ------------------------------------------------------------------------------------
-  /** Command the Session: a start no earlier than clock time `time`, a pause at the place playback has at `time`, a moment ahead or ago. */
+  /** Command the Session: a start no earlier than clock time `time`, and none where it plays by then; a pause at the place playback has at `time`, a moment ahead or ago. */
   const sessionCommand = (command: 'play' | 'pause' | 'stop' | 'toggle', time?: number) => {
     const session = runtime.session;
     if (!session) return;
     const run = command === 'toggle' ? (session.snapshot.paused ? 'play' : 'pause') : command;
+    if (run === 'play' && time !== undefined && playsBy(session, time)) return;
     const done = run === 'play' ? (session.snapshot.ended ? session.seek(0).then(() => session.play(time)) : session.play(time))
       : run === 'pause' ? session.pause(time) : session.stop();
     void done.catch(report);

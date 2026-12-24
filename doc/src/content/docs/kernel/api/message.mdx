@@ -197,12 +197,14 @@ cut them. Instruments let go of what sounds as the command is given, so a note
 held up to the bar that pauses the Session ends that much before it. A clock that
 never calls ahead brings a command just after its time, for the same place.
 
-A `play` is told ahead, for the Session arms its start for that time. A command
-whose time passed within the last tenth of a second is still done for that time;
-one from longer ago acts at once, as one without a time does.
+A `play` is told ahead, for the Session arms its start for that time; where the
+Session plays by then, it changes nothing. A command whose time passed within the
+last tenth of a second is still done for that time; one from longer ago acts at
+once, as one without a time does.
 `new TimedCommands(clock, lead?)` gives commands of your own the same timing:
 `run({run(time?), start?}, time?)`, `size` and `clear()`. With a `lead` of 0 none
-is run before its time.
+is run before its time. `playsBy(session, time)` says whether a Session plays by a
+clock time.
 
 ## Scripts
 
@@ -586,6 +588,7 @@ Every value and type `@webmusic/kernel/message` exports, from its barrel, with t
 | `OscSource` | class | While active, each OSC message arriving through a bridge, as a message named by its address. |
 | `pack` | function | A list of `values`, each made the type of its slot; a slot with no value keeps its own. |
 | `Pipe` | class | Sends every value it receives a time later, each on its own. |
+| `playsBy` | function | Whether a Session plays by a clock time: a start for then has nothing to do. |
 | `Plot` | class | A list of numbers drawn (DEC-144): a level over time, an analysis's bands, a table a script made. |
 | `TextField` | class | A text a person types, pastes or opens from a file, and a file they may save (DEC-186): data into a graph and out of it. |
 | `PLOT_MOST` | constant | The most values a plot keeps. |

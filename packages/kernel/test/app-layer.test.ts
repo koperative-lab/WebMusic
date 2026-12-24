@@ -334,6 +334,28 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
+  it('plays on where a bar says `play` and it plays already, and stands on the bar where that says `pause` as well', async () => {
+    const on = await sessionRig({clock, tracks: [quarters(20)], ...onThird('play')});
+    await on.play();
+    await on.run(5.2);
+    expect(on.session.position).toBeCloseTo(5.2, 6);
+    expect(on.log('fx').slice(7)).toEqual(['q7@3.5', 'q8@4', 'q9@4.5', 'q10@5']);
+
+    const both = await sessionRig({clock, tracks: [quarters(20)], ...onThird('play', 'pause')});
+    await both.play();
+    await both.run(5);
+    expect([both.session.snapshot.paused, both.session.position]).toEqual([true, expect.closeTo(4, 9)]);
+    await both.play();
+    await both.run(1.2);
+    expect([both.session.snapshot.paused, both.session.position]).toEqual([false, expect.closeTo(5.2, 6)]);
+
+    // In the other order it pauses, and starts again from there.
+    const again = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause', 'play')});
+    await again.play();
+    await again.run(5);
+    expect([again.session.snapshot.paused, again.session.position > 4.9, again.log('bar')]).toEqual([false, true, ['1@0', '2@2', '3@4']]);
+  });
+
   it.each([-0.1, 0, 0.03, 0.08])('is not paused by that bar again when the tempo is slowed %f s after it plays on', async after => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
     await it.play();

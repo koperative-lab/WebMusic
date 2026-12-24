@@ -816,6 +816,16 @@ describe('what an app\'s action waits for (DEC-143)', () => {
     expect(it.session.position).toBeCloseTo(4, 9);
   });
 
+  it('plays on where a bar, or an action that waits for one, says `play` and it plays already', async () => {
+    const it = await playing([{id: 'go', on: {event: {module: 'session', port: 'bar'}}, when: {compare: {op: '=', value: 2}}, do: [{session: 'play'}]}]);
+    const began = it.context.currentTime - it.session.position;
+    await it.until(2.3);
+    expect(it.context.currentTime - it.session.position).toBeCloseTo(began, 9);
+    it.handle.act({session: 'play', at: 'bar'});
+    await it.until(4.3);
+    expect(it.context.currentTime - it.session.position).toBeCloseTo(began, 9);
+  });
+
   it('stops on the bar that stops it, and toggles and starts at the time of the message', async () => {
     const stop = await playing([{id: 'end', on: {event: {module: 'session', port: 'bar'}}, when: {compare: {op: '=', value: 2}}, do: [{session: 'stop'}]}]);
     await stop.until(1.95);

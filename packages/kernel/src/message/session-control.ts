@@ -27,7 +27,7 @@ import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {MusicalTimeSource} from '../module/musical-time';
 import {GridReader, type GridLine, type PlaceAhead} from '../module/transport-reader';
 import {musicalTimeOf} from './session-time';
-import {TimedCommands, type TimedCommand} from './timed-commands';
+import {TimedCommands, playsBy, type TimedCommand} from './timed-commands';
 
 /** A text as an error quotes it: a long one by its beginning. */
 const beginning = (text: string): string => text.length > 60 ? `${text.slice(0, 60)}…` : text;
@@ -154,8 +154,8 @@ export class SessionControl extends GraphModule {
     return Object.freeze({beat: inBeat - Math.floor(inBeat), bar: inBar - Math.floor(inBar)});
   }
 
-  /** Start; with `when`, a clock time, no earlier than then. */
-  play(when?: number): void { this.#run(session => session.play(when)); }
+  /** Start; with `when`, a clock time, no earlier than then, and not where it plays by then already. */
+  play(when?: number): void { this.#run(async session => { if (when === undefined || !playsBy(session, when)) await session.play(when); }); }
   /** Pause; with `when`, a clock time a moment ago or ahead, at the place playback has then. */
   pause(when?: number): void { this.#run(session => session.pause(when)); }
   stop(): void { this.#run(session => session.stop()); }

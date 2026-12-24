@@ -34,5 +34,5 @@ export {
   type KeySourceOptions, type LatencyCheckOptions, type QuantizerOptions, type TimedHit, type TimingGrade, type TimingJudgeOptions, type TimingResult, type TimingWindows,
 } from './message/timing';
 export {GridWait, gridSeconds, type GridWaitItemOptions} from './message/grid-wait';
-export {TimedCommands, type TimedCommand} from './message/timed-commands';
+export {TimedCommands, playsBy, type TimedCommand} from './message/timed-commands';
 export {createMessagePlugins} from './message/plugins';
