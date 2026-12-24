@@ -60,26 +60,37 @@ describe('stretched loops', () => {
     }
   });
 
+  // Any sample from beyond the ends would be far too loud.
+  const stays = (first: number, last: number, settings: number[][], name: string) => {
+    const source = stretchSource(cut), inside = (at: number) => at >= first && at < last;
+    source.samples[0].forEach((_, i, samples) => { if (!inside(i)) samples[i] = 100; });
+    const margin = source.margin ?? 0, stride = source.width + 2 * margin;
+    source.attacks[0].forEach((_, i, attacks) => {
+      if (!inside(strokes[Math.floor(i / stride)] + i % stride - margin)) attacks[i] = 100;
+    });
+    for (const [rate, pitchSemitones] of settings) {
+      const renderer = new StretchRenderer(source, sr), output = new Float32Array(Math.max(.25 * sr, Math.ceil(2.2 * (last - first) / rate)));
+      const anchor = {time: 0, position: first / sr, rate, playing: true, loop: {start: first / sr, end: last / sr}};
+      renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
+      renderer.render([output], 0);
+      expect(output.every(x => Math.abs(x) < 1.5), `${name} at ${rate}× and ${pitchSemitones} semitones`).toBe(true);
+    }
+  };
+  const pad = chord(sr, 2);
+  const cut = createAudioClip({sampleRate: sr, channelData: [groove(sr, 2, 8).map((x, i) => x + pad[i])]}), strokes = [...stretchSource(cut).hits];
+
   it('read nothing from outside, whatever they cut through', () => {
-    const held = chord(sr, 2), data = groove(sr, 2, 8).map((x, i) => x + held[i]);
-    const clip = createAudioClip({sampleRate: sr, channelData: [data]}), {hits} = stretchSource(clip);
-    expect(hits.length).toBeGreaterThan(4);
+    expect(strokes.length).toBeGreaterThan(4);
     for (const offset of [-24, 0, 96, 300]) for (const length of [.003, .012, .03, .15, .5]) {
-      const first = hits[2] + offset, last = first + Math.round(length * sr);
-      // Any sample from beyond the ends would be far too loud.
-      const source = stretchSource(clip), inside = (at: number) => at >= first && at < last;
-      source.samples[0].forEach((_, i, samples) => { if (!inside(i)) samples[i] = 100; });
-      const margin = source.margin ?? 0, stride = source.width + 2 * margin;
-      source.attacks[0].forEach((_, i, attacks) => {
-        if (!inside(hits[Math.floor(i / stride)] + i % stride - margin)) attacks[i] = 100;
-      });
-      for (const [rate, pitchSemitones] of [[.5, 0], [1, 0], [1.25, 3], [4, -12], [1, 24]]) {
-        const renderer = new StretchRenderer(source, sr), output = new Float32Array(.25 * sr);
-        const anchor = {time: 0, position: first / sr, rate, playing: true, loop: {start: first / sr, end: last / sr}};
-        renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
-        renderer.render([output], 0);
-        expect(output.every(x => Math.abs(x) < 1.5), `${offset}, ${length} s at ${rate}× and ${pitchSemitones} semitones`).toBe(true);
-      }
+      const first = strokes[2] + offset;
+      stays(first, first + Math.round(length * sr), [[.5, 0], [1, 0], [1.25, 3], [4, -12], [1, 24]], `${offset}, ${length} s`);
+    }
+  });
+
+  it('read nothing from outside between an attack near the end and one near the start', () => {
+    for (const early of [.004, .006, .008]) for (const late of [.012, .014, .02, .026]) {
+      const first = strokes[2] - Math.round(early * sr), last = strokes[3] + Math.round(late * sr);
+      stays(first, last, [[1, 24], [.8, 24], [1.25, 12]], `${early} s and ${late} s`);
     }
   });
 });

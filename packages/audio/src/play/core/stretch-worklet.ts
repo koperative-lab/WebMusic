@@ -576,6 +576,10 @@ export class StretchRenderer {
     if (last < low) {
       // Too little is left even for those. Turn round within it, on one side
       // of the seam, or go on as before.
+      if (seamless && low < loopStart) {
+        low += span;
+        high += span;
+      }
       if (seamless && high > end) {
         if (low >= end || high - end > end - low) {
           low = Math.max(low - span, loopStart);
