@@ -27,9 +27,12 @@ const STANDING_SECONDS = 0.35;
  * A media clock and the sound that it sends into an audio graph go apart, in
  * seconds, as measured. WebKit's runs ahead of the sound by LEAD after a start or
  * a move, stops until the sound has passed it, and is BEHIND it from then on.
+ * Where it had to load first it can stand for a second and more while the stream
+ * is heard: it then goes on with a JUMP, and does not lead. More than ASTRAY ahead
+ * of the time since its start, it has not played from there at all.
  * Chromium's is ahead all the time, and Firefox's goes with the sound.
  */
-const WEBKIT = {LATENCY: 0.25, LEAD: 0.18, SETTLING: 0.65, BEHIND: 0.095};
+const WEBKIT = {LATENCY: 0.25, LEAD: 0.18, SETTLING: 0.65, BEHIND: 0.095, JUMP: 0.05, ASTRAY: 1};
 const CHROMIUM_AHEAD = 0.022;
 /** How often WebKit is told to play again while its clock stands, and after how many milliseconds each. */
 const INSIST = {TIMES: 20, MS: 50};
@@ -99,8 +102,10 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   let held = false;
   const paused = () => media.paused && !held && starting !== command;
 
-  // Where and when the last start or move put it, and its clock's last new reading.
-  let from = 0, since = 0, movedAt: number | undefined, seen = 0, seenAt = 0;
+  // Where and when the last start or move put it, its clock's last new reading, and when it was last read.
+  let from = 0, since = 0, movedAt: number | undefined, seen = 0, seenAt = 0, readAt = 0;
+  /** Whether it was put there again, because it had gone astray. */
+  let again = false;
   /** What was heard when it paused, which its clock does not say. */
   let heard: number | undefined;
   /** The length that it told when its connection broke. */
@@ -108,18 +113,30 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = Object.as
   /** Firefox ends a stream that broke off, at the length that it told, as if all of it had been played. */
   const cut = () => media.ended && !!media.error && !(told - seen < WHOLE_SECONDS);
   const now = () => context.currentTime;
-  const begin = (place: number) => {
+  const begin = (place: number, repeated = false) => {
     from = seen = place;
-    since = seenAt = now();
+    since = seenAt = readAt = now();
     movedAt = undefined;
+    again = repeated;
   };
   const read = () => {
-    const time = cut() ? seen : media.currentTime;
+    const time = cut() ? seen : media.currentTime, at = now();
     if (time !== seen) {
+      if (movedAt === undefined && time > from) {
+        const seconds = (time - from) / media.playbackRate;
+        if (webkit && !again && seconds > at - since + WEBKIT.ASTRAY) {
+          // Its page stood still for seconds, and WebKit let a stream run on that was told to pause.
+          begin(media.currentTime = from, true);
+          return from;
+        }
+        // Further on than it can have come by itself since it was last read, or past the moment in which it leads.
+        const jumped = webkit && seconds > Math.min(at - readAt + WEBKIT.JUMP, WEBKIT.SETTLING - WEBKIT.LEAD - WEBKIT.BEHIND);
+        movedAt = jumped ? -Infinity : at;
+      }
       seen = time;
-      seenAt = now();
-      if (movedAt === undefined && time > from) movedAt = seenAt;
+      seenAt = at;
     }
+    readAt = at;
     return time;
   };
   let insisting: ReturnType<typeof setTimeout> | undefined;

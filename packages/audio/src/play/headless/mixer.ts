@@ -22,8 +22,12 @@ import type {TransportClockReader} from '@webmusic/kernel/transport';
  * target. Actual alignment depends on each player and backend.
  */
 const MIXER_START_LEAD_SECONDS = 0.06;
-/** A stream is less than this away from the members it was started with, in seconds; one that is further away was put there. */
-const STREAM_OFF_SECONDS = 0.5;
+/** A stream is less than this away from the members it was started with, in seconds: as long as its offset is not known, and from then on. One that is further away was put there. */
+const STREAM_STARTED_OFF_SECONDS = 1.5, STREAM_OFF_SECONDS = 0.5;
+/** A stream this far from the members it was started with, in seconds, is really apart; less is what its clock leaves open. */
+const STREAM_APART_SECONDS = 0.05;
+/** How long a stream is read, in seconds, and how often at least, before its offset is known. */
+const STREAM_READING_SECONDS = 0.6, STREAM_READINGS = 5;
 
 export interface AudioMixerOptions {
   audioContext?: AudioContext;
@@ -80,8 +84,24 @@ interface MixerMember {
   run: number;
   from: number;
   at: number;
+  /** What was read of its stream since it last started or moved, until its offset is known. */
+  reading?: StreamReading | undefined;
+  /** Seconds that a move of its stream takes beyond the latency it tells, as found. */
+  late: number;
   sourceRevision: number;
   audio?: ConnectionLease;
+}
+
+interface StreamReading {
+  /** Past this place, from this time on, it is heard. */
+  readonly from: number;
+  readonly at: number;
+  since?: number;
+  /** The furthest it was read ahead of the others, and in how many readings. */
+  ahead: number;
+  count: number;
+  /** The offset that its last move was to take away. */
+  readonly corrects?: number;
 }
 
 /** What a member's player may offer besides the control surface, as the players of this package do. */
@@ -160,9 +180,12 @@ export class AudioMixer {
     };
   })();
 
-  /** Content seconds of the furthest timed member; no second clock is introduced. */
+  /** Content seconds of the furthest member; no second clock is introduced. A stream counts where those stand that it was started with: its own clock moves in steps, and is apart from them for a moment after a start. */
   get seconds(): number {
-    return Math.max(0, ...[...this.members.values()].map(({player}) => player.seconds ?? 0));
+    return Math.max(0, ...[...this.members.values()].map((member) => {
+      const {player: {seconds = 0}, from} = member, beside = this.beside(member), due = beside ? from + passed(beside) : seconds;
+      return Math.abs(seconds - due) < STREAM_STARTED_OFF_SECONDS ? due : seconds;
+    }));
   }
   get duration(): number {
     return Math.max(0, ...[...this.members.values()].map(({player}) => player.duration ?? 0));
@@ -377,6 +400,7 @@ export class AudioMixer {
       run: 0,
       from: 0,
       at: 0,
+      late: 0,
       sourceRevision: 0,
     };
     let channel: AudioChannel | undefined;
@@ -503,10 +527,11 @@ export class AudioMixer {
       if (this.members.get(member.id) === member) member.player.pause();
     }
     // Nothing schedules a stream, so it stops a little before or after the others. Resumed from there, they would be further apart each time.
+    const most = stream?.reading ? STREAM_STARTED_OFF_SECONDS : STREAM_OFF_SECONDS;
     if (stream) for (const member of stopped) {
       const {player, run} = member, off = passed(stream) - passed(member);
       if (!this.isCurrentCommand(command)) return;
-      if (member === stream || run !== stream.run || player.seconds === undefined || Math.abs(off) > STREAM_OFF_SECONDS) continue;
+      if (member === stream || run !== stream.run || player.seconds === undefined || Math.abs(off) > most) continue;
       player.seek(Math.max(0, player.seconds + off));
     }
     if (this.isCurrentCommand(command)) this.emitChange();
@@ -581,12 +606,49 @@ export class AudioMixer {
     member.sounding = present && player.playing === true;
     if (held?.stream !== member) {
       if (member.sounding && player.waiting) this.hold(member);
+      else if (member.sounding) this.align(member);
       return;
     }
     const {seconds = 0} = player;
     if (seconds < held.from) held.from = seconds;
     // It sounds again, or there is nothing to wait for any more.
     if (!member.sounding || (!player.waiting && seconds > held.from)) this.goOn(held);
+  }
+
+  /**
+   * Nothing schedules a stream: it is heard before or after its time by what
+   * the browser takes. Its clock moves in steps, so it reads late and never
+   * early, and the furthest of several readings is the true one. Where that is
+   * apart from the others the stream is moved, once after each start: a move
+   * costs sound.
+   */
+  private align(member: MixerMember): void {
+    const {player, reading, from}: MixerMember & {player: StreamingPlayer} = member, beside = this.beside(member);
+    if (!reading || !beside || this.starting === this.generation) return;
+    const now = this.ensureContext().currentTime, {seconds = 0, playbackRate: rate = 1} = player;
+    if (now < reading.at || seconds <= reading.from) return;
+    reading.since ??= now;
+    reading.ahead = Math.max(reading.ahead, passed(member) - passed(beside));
+    if (++reading.count < STREAM_READINGS || now - reading.since < STREAM_READING_SECONDS) return;
+    const {ahead, corrects} = reading, tolerance = STREAM_APART_SECONDS * rate;
+    member.reading = undefined;
+    if (Math.abs(ahead) < tolerance || Math.abs(ahead) > STREAM_STARTED_OFF_SECONDS) return;
+    if (corrects !== undefined) {
+      // The move did not help: so much longer than it says does this stream need. Its next one begins earlier.
+      if (Math.abs(ahead - corrects) < tolerance) member.late -= ahead / rate;
+      return;
+    }
+    const wait = Math.max(0, (player.startLatencySeconds ?? 0) + member.late), place = from + passed(beside) + wait * rate;
+    if (!reaches(player, place)) return;
+    member.reading = {from: place, at: now + wait, ahead: -Infinity, count: 0, corrects: ahead};
+    player.seek(place);
+  }
+
+  /** The member that keeps to the audio clock beside a stream since they were started together, if there is one. */
+  private beside({player, run}: MixerMember & {player: StreamingPlayer}): MixerMember | undefined {
+    if (run === 0 || player.playing !== true || !streams(player)) return undefined;
+    return [...this.members.values()].find((other: MixerMember & {player: StreamingPlayer}) => other.run === run
+      && other.player.playing === true && other.player.clock !== undefined && (other.player.playbackRate ?? 1) === (player.playbackRate ?? 1));
   }
 
   /**
@@ -778,7 +840,8 @@ export class AudioMixer {
       if (joined) {
         const {player}: {player: StreamingPlayer} = joined;
         const place = (player.seconds ?? 0) + (when - now) * (player.playbackRate ?? 1);
-        Object.assign(joined, {run: generation, from: place, at: when});
+        // The move that was to bring it to the others may have made it wait: it is not moved once more.
+        begins(joined, generation, place, when, joined.reading?.corrects === undefined);
         for (const {player} of targets) player.seek(place);
         if (!this.isCurrent(generation)) return;
       }
@@ -791,11 +854,13 @@ export class AudioMixer {
         this.endedIds.delete(member.id);
         // One that stands for a later start begins with the others.
         if (member.at > now && member.player.playing === true) member.player.pause();
-        Object.assign(member, {run: generation, from: startsOver ? 0 : member.player.seconds ?? 0, at: when});
+        begins(member, generation, startsOver ? 0 : member.player.seconds ?? 0, when);
       }
       // The end of the last start may have been told since this one was asked for.
       if (starting.length) this.intent = 'playing';
-      const starts = starting.map(async (m) => {
+      // The start of a stream may hold up the page for a moment: those who keep to the clock are scheduled by then.
+      const inOrder = [...starting].sort((a, b) => Number(streams(a.player)) - Number(streams(b.player)));
+      const starts = inOrder.map(async (m) => {
         // A member removed or replaced while warming no longer belongs to
         // this start. Recheck per member because play may call host listeners.
         if (!this.isCurrent(generation) || this.members.get(m.id) !== m) return;
@@ -992,6 +1057,11 @@ export function createAudioMixer(options?: AudioMixerOptions): AudioMixer {
 /** Whether a player plays a stream: it tells when it waits for data, and has no clock. */
 function streams(player: StreamingPlayer): boolean {
   return player.waiting !== undefined && !player.clock;
+}
+
+/** Note a common start: which one it is, and the place and the time at which a member is part of it. Its stream is `read` from there on. */
+function begins(member: MixerMember, run: number, from: number, at: number, read = true): void {
+  Object.assign(member, {run, from, at, reading: read ? {from, at, ahead: -Infinity, count: 0} : undefined});
 }
 
 /** How far a member has come since its last start. */

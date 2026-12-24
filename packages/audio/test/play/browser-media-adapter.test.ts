@@ -369,6 +369,54 @@ describe('the browser adapter of a streamed clip', () => {
     adapter.dispose!();
   });
 
+  // Seconds, on the clock of the context: the last look at a clock that stands, the look that finds it further on, and where it is then.
+  it.each([['stood while the stream was heard', 6.4, 6.425, 21.3], ['stood only a moment for that', 5.3, 5.325, 20.12], ['was not looked at while the page was busy', 5.05, 14, 28.7]])(
+    'tells the place that is heard at once where the clock of WebKit %s', (_, stood, found, clock) => {
+      browser('webkitShowPlaybackTargetPicker');
+      const at = context(), adapter = browserMediaAdapterFactory(at, '/a.wav'), media = elements[0]!;
+      pressed = true;
+      media.say('canplay', {readyState: 4, duration: 40});
+      adapter.currentTime = 20;
+      void adapter.play();
+      media.seeking = true;
+      for (let time = 5; time < stood; time += 0.025) { at.currentTime = time; expect(adapter.position).toBe(20); }
+      at.currentTime = found;
+      media.say('seeked', {seeking: false});
+      media.run(clock);
+      expect([adapter.position, adapter.waiting]).toEqual([expect.closeTo(clock + 0.095, 5), false]);
+      at.currentTime = found + 0.3;
+      media.run(clock + 0.3);
+      expect(adapter.position).toBeCloseTo(clock + 0.395, 5);
+      adapter.dispose!();
+    });
+
+  it('puts a stream of WebKit back where it was told to begin when it ran on in a pause, once for each start', () => {
+    browser('webkitShowPlaybackTargetPicker');
+    const at = context(), adapter = browserMediaAdapterFactory(at, '/a.wav'), media = elements[0]!;
+    pressed = true;
+    media.say('canplay', {readyState: 4, duration: 40});
+    adapter.currentTime = 20;
+    void adapter.play();
+    adapter.pause();
+    // The page stands still for nine seconds, and the element tells only behind the next start how far it is.
+    at.currentTime = 14;
+    void adapter.play();
+    media.run(29);
+    expect([adapter.position, media.currentTime, media.moves]).toEqual([20, 20, [20, 20]]);
+    at.currentTime = 14.1;
+    media.run(20.05);
+    at.currentTime = 15;
+    media.run(20.7);
+    expect(adapter.position).toBeCloseTo(20.795, 5);
+    // One that goes on doing so is left there.
+    adapter.currentTime = 3;
+    media.run(12);
+    expect(adapter.position).toBe(3);
+    media.run(12.1);
+    expect([adapter.position, media.moves]).toEqual([expect.closeTo(12.195, 5), [20, 20, 3, 3]]);
+    adapter.dispose!();
+  });
+
   it('lets a stream sound that was not known in the press, and the ones after it', async () => {
     const at = context();
     pressed = true;

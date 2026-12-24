@@ -186,6 +186,10 @@ The numbers are constants beside the group in
 [sync.ts](../../packages/kernel/src/sync.ts). They come from recordings of
 Chromium, Firefox and WebKit: a media element is heard 0.03 to 0.4 s after a start
 and 0.1 to 0.3 s after a move, and its clock is up to 0.1 s away from its sound.
+The browser adapter of the audio Elements knows these distances and tells the place
+that is heard. WebKit's clock can also stand for a second and more after a move to a
+place that has not loaded, while the stream is heard there; nothing tells of that
+until the clock goes on with a jump, which the adapter takes for the true place.
 
 ## Automation, modulation, latency and tails
 
