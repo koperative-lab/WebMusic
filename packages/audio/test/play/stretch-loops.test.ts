@@ -125,9 +125,9 @@ describe('stretched loops', () => {
     }
   });
 
-  it('read nothing from outside when the pitch changes', () => {
+  it.each([.25, .8, 1, 2])('read nothing from outside when the pitch changes at %f×', rate => {
     const settings: Partial<StretchControl>[] = [{pitchSemitones: 12}, {pitchSemitones: 0}, {preservesPitch: false}, {preservesPitch: true}, {pitchSemitones: 24}, {pitchSemitones: 0}];
-    for (const offset of [0, 216, 1500]) for (const length of [.0034, .0098, .0131, .08]) for (const rate of [.25, .8, 1, 2]) {
+    for (const offset of [0, 216, 1500]) for (const length of [.0034, .0098, .0131, .08]) {
       const first = strokes[2] + offset, last = first + Math.round(length * sr), source = stretchSource(cut), renderer = new StretchRenderer(source, sr);
       seal(source, first, last);
       const anchor = {time: 0, position: first / sr, rate, playing: true, loop: {start: first / sr, end: last / sr}};
@@ -138,7 +138,7 @@ describe('stretched loops', () => {
       for (let k = 0; k < 60; k++) {
         const count = 128 * (k % 6 === 3 ? 1 : 4 + k % 5), output = [new Float32Array(count), new Float32Array(count)];
         renderer.render(output, frame);
-        expect(quiet(output), `${offset}, ${length} s at ${rate}×, change ${k}`).toBe(true);
+        expect(quiet(output), `${offset}, ${length} s, change ${k}`).toBe(true);
         frame += count;
         renderer.update(control = {...control, ...settings[k % settings.length], revision: k + 2, reset: false});
       }
