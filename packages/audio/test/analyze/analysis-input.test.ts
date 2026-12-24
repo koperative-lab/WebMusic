@@ -54,6 +54,7 @@ describe('a sample no recording can hold', () => {
     detectOnsetEvents: channels => analyze.detectOnsetEvents(channels, RATE),
     detectNoteOnsets: channels => analyze.detectNoteOnsets(channels[0]!, RATE),
     detectDrumHits: channels => analyze.detectDrumHits(channels, RATE),
+    detectTempo: channels => analyze.detectTempo(channels, RATE),
     detectDownbeats: channels => analyze.detectDownbeats(channels, RATE, grid),
     detectAudioKey: channels => analyze.detectAudioKey(channels, RATE),
     'detectAudioKey of the mix': channels => analyze.detectAudioKey(channels, RATE, {channelMode: 'mix'}),

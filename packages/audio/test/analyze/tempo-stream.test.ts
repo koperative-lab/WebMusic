@@ -1,7 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {BeatGrid} from '../../src/core';
-import {createTempoTracker} from '../../src/analyze/headless';
-import {clickTrain, silence, sine} from './signals';
+import {StreamingTempoOnsets, type Pulse} from '../../src/analyze/core/tempo-onsets';
+import {createTempoTracker, type TempoTrackerSnapshot} from '../../src/analyze/headless';
+import {clickTrain, silence, sine, whiteNoise} from './signals';
 
 const sampleRate = 16000;
 
@@ -207,6 +208,30 @@ describe('streaming tempo and beat tracking', () => {
     expect(tracker.flush().bpm).toBe(0);
   });
 
+  it('counts a broken sample as silence, and the beats and the noise after it as they are', () => {
+    const music = clickTrain(120, 9, sampleRate), noise = whiteNoise(9, sampleRate, .3);
+    const at = Math.round(2.2 * sampleRate);
+    const follow = (signal: Float32Array, sample: number) => {
+      const tracker = createTempoTracker({sampleRate}), heard: Pulse[] = [], states: TempoTrackerSnapshot[] = [];
+      const onsets = new StreamingTempoOnsets(sampleRate, 1, pulse => heard.push(pulse));
+      const damaged = signal.slice(), given = damaged.fill(sample, at, at + 1).slice();
+      for (let i = 0; i < damaged.length; i += 1600) {
+        const block = damaged.subarray(i, i + 1600);
+        onsets.push([block]);
+        states.push(tracker.push(block));
+      }
+      expect(damaged).toEqual(given);
+      return {heard, states};
+    };
+    for (const broken of [NaN, Infinity, 1e30]) {
+      const beats = follow(music, broken);
+      expect(beats, String(broken)).toEqual(follow(music, 0));
+      expect(beats.states.at(-1)!).toMatchObject({status: 'tracking', bpm: expect.closeTo(120, 0)});
+      // Steady noise has no attacks, and has none after the broken sample either.
+      expect(follow(noise, broken).heard.filter(({time}) => time > 3), String(broken)).toEqual([]);
+    }
+  });
+
   it('rejects malformed input before changing the sample clock or pending analysis', () => {
     for (const options of [{sampleRate: 0}, {sampleRate: NaN}, {historySize: 7}, {historySize: 4097},
       {minBpm: 130, maxBpm: 110}, {maxBpm: Infinity}, {beatsPerBar: 2.5}]) {
@@ -220,7 +245,6 @@ describe('streaming tempo and beat tracking', () => {
     expect(() => stream.push([pcm, pcm.subarray(1)])).toThrow();
     const before = stream.push(pcm.subarray(0, cut));
     expect(() => stream.push([pcm, pcm])).toThrow();
-    expect(() => stream.push(Float32Array.of(1, NaN))).toThrow();
     expect(() => stream.reset(NaN)).toThrow();
     expect(stream.snapshot).toEqual(before);
     expect(stream.push(pcm.subarray(cut))).toEqual(control.push(pcm));

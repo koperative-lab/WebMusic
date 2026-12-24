@@ -319,9 +319,12 @@ remain under the caller's control.
 | `flush()` | Finish a partial analysis window without advancing time. Repeated calls return the final snapshot. Further pushes throw until reset. |
 | `reset(startSeconds = 0)` | Clear history, channel layout and pending samples. Use after seeking or dropping samples. The next block starts at the given nonnegative, sample-addressable time. Create a new tracker for a different sample rate. |
 
-Invalid options, offsets, layouts or nonfinite samples throw `RangeError`.
+Invalid options, offsets or layouts throw `RangeError`.
 Invalid channel types throw `TypeError`. Rejected blocks leave the clock and
-analysis state unchanged. Release the tracker by dropping its reference.
+analysis state unchanged. A
+[broken sample](/audio/api/analyze/#broken-samples-and-low-sample-rates) counts
+as silence, as in the detection of a whole recording. Release the tracker by
+dropping its reference.
 The contract lives in `packages/audio/src/analyze/headless/tempo-tracker.ts`.
 For a complete recording see [offline tempo detection](/audio/api/analyze/#tempo).
 

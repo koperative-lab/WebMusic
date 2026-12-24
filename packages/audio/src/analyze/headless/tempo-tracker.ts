@@ -35,7 +35,7 @@ export interface TempoTrackerSnapshot {
 
 export interface TempoTracker {
   readonly snapshot: TempoTrackerSnapshot;
-  /** Append contiguous PCM once per sample, with a fixed channel count. */
+  /** Append contiguous PCM once per sample, with a fixed channel count. A broken sample counts as silence. */
   push(input: Float32Array | readonly Float32Array[]): TempoTrackerSnapshot;
   /** Finish the partial analysis window and close this stream until reset. */
   flush(): TempoTrackerSnapshot;
@@ -80,9 +80,6 @@ export function createTempoTracker(options: TempoTrackerOptions): TempoTracker {
       for (const data of channels) {
         if (!(data instanceof Float32Array)) throw new TypeError('Expected Float32Array PCM.');
         if (data.length !== channels[0].length) throw new RangeError('All channels must be the same length.');
-        for (let i = 0; i < data.length; i++) {
-          if (!Number.isFinite(data[i])) throw new RangeError('Tempo tracker requires finite PCM samples.');
-        }
       }
       if (!channels[0].length) return snapshot;
       if (!onsets) {

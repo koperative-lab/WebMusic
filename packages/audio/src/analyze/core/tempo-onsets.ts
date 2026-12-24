@@ -1,4 +1,5 @@
-import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
+import {createFFT, hannWindow, isSample} from '@webmusic/kernel/processor-worklet';
+import {readable} from '../../core/dsp/analysis-input';
 
 export interface Pulse {
   time: number;
@@ -154,6 +155,7 @@ export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pu
   const half = 2 * hop, frames = Math.ceil(channels[0].length / hop);
   const flux = new Float32Array(frames), low = new Float32Array(frames), spreadBins = new Float32Array(frames);
   let maximum = 0;
+  channels = channels.map(readable);
   for (let f = 0; f < frames; f++) {
     measure(channels, f * hop, flux, low, spreadBins, f);
     maximum = Math.max(maximum, flux[f]);
@@ -236,7 +238,9 @@ export class StreamingTempoOnsets {
       const count = Math.min(this.missing, length - i);
       for (let c = 0; c < channels.length; c++) {
         const src = channels[c], dst = this.pcm[c], start = dst.length - this.missing;
-        for (let j = 0; j < count; j++) dst[start + j] = src[i + j];
+        // A broken sample is silence, as in every analysis. In the running
+        // averages it would open the noise gate for the rest of the stream.
+        for (let j = 0; j < count; j++) dst[start + j] = isSample(src[i + j]) ? src[i + j] : 0;
       }
       this.samples += count;
       this.missing -= count;
