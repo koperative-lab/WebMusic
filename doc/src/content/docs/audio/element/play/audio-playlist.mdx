@@ -121,7 +121,7 @@ transport and joins no Session.
 | `webaudio:playlistend` | event | The last entry ended and the list is not looping. |
 | `webaudio:timeupdate` | event | `detail = { seconds, duration, progress }` for the current entry. |
 | `webaudio:seek` | event | `detail = { seconds, progress }` when the user drags the seek bar. |
-| `webaudio:error` | event | A load or playback failure. A failed entry is marked in the list and skipped. |
+| `webaudio:error` | event | A load or playback failure, once for each entry and start. A failed entry is marked in the list and skipped. A linked player tells its own listeners as well. |
 | `webaudio:loadstatechange` | event | `{loading, error}` when the selected entry's load state changes, including selection and retry. |
 | `webaudio:sourcechange` | event | `{clip, revision}` when the selected clip identity changes, including already decoded entry selection. Revision increases before listeners run. |
 | `webaudio:playerchange` | event | `{player}` when the selected entry's low-level player is created or replaced; observers can re-read `.analyser` without treating source data as graph readiness. |

@@ -26,6 +26,7 @@ import {AudioMixer, type AudioMixerOptions} from '../headless/mixer';
 import type {PlayerLike} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
+import {FailureLog} from './internal/failure-log';
 import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {mixerSoloAttr, provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease} from '@webmusic/kernel/session';
@@ -87,6 +88,7 @@ export class AudioMixerElement extends WebMusicElement {
   private contextRef?: AudioContext;
   private destinationRef?: AudioNode;
   private readonly subscribers = new Set<() => void>();
+  private readonly failures = new FailureLog();
   private modular = false;
   private parentModuleContext?: ModuleContext;
   private moduleContext?: ModuleContext;
@@ -106,6 +108,7 @@ export class AudioMixerElement extends WebMusicElement {
   protected override onMount(): void {
     // Register rollback before lazy-property setters can rebuild resources.
     this.own(() => { this.connection.disconnect(); this.teardown(); });
+    this.own(this.failures.hear(this));
     upgradeProperties(this, PROPS);
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     // A mixer explicitly linked to a player (`input=` or `.player`) is that
@@ -329,6 +332,7 @@ export class AudioMixerElement extends WebMusicElement {
       // transport of its own.
       ...(this.ownedSession ? {
         play: async () => {
+          this.failures.renew();
           await (this.directTransport ? mixer : this.ownedSession)?.play();
           this.notifyUI();
         },
@@ -343,7 +347,7 @@ export class AudioMixerElement extends WebMusicElement {
           this.notifyUI();
         },
       } : !this.modular && !this.connection.requested ? {
-        play: async () => { await mixer?.play(); this.notifyUI(); },
+        play: async () => { this.failures.renew(); await mixer?.play(); this.notifyUI(); },
         pause: () => { mixer?.pause(); this.notifyUI(); },
         stop: () => { mixer?.stop(); this.notifyUI(); },
       } : {}),
@@ -369,12 +373,13 @@ export class AudioMixerElement extends WebMusicElement {
   }
 
   /**
-   * The desk's one observable failure channel. It deliberately does NOT notify
-   * the presenter: this also handles a snapshot that threw, and repainting
-   * from here would loop that failure forever.
+   * The desk's one observable failure channel; a failure that arrives on
+   * several ways is one event. It deliberately does NOT notify the presenter:
+   * this also handles a snapshot that threw, and repainting from here would
+   * loop that failure forever.
    */
   protected onMixerError(error: unknown): void {
-    this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
+    if (this.failures.isNews(error)) this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
   }
 
   private mountModules(): void {
@@ -676,6 +681,7 @@ export class AudioMixerElement extends WebMusicElement {
   private startAutoplay(): void {
     const mixer = this._mixer;
     if (!mixer || (!this.owner && this.connection.requested)) return;
+    this.failures.renew();
     void (this.owner ? this.owner.play() : this.playMix(mixer)).then(
       () => this.notifyUI(),
       (error: unknown) => this.onMixerError(error),

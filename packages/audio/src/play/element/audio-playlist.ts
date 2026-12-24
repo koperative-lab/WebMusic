@@ -20,6 +20,7 @@ import {
 import type {AudioClipPlayer, PlayerEngineKind} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AUDIO_PLAYER_OWNER, AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
+import {FailureLog} from './internal/failure-log';
 import {observeModuleContext} from '@webmusic/kernel/element';
 import {loadClipFromUrl} from '../../io/load';
 import {formatTime} from '../core/format';
@@ -107,12 +108,13 @@ export class AudioPlaylistElement extends WebMusicElement {
   private queue?: AudioPlaylist;
   private owner?: AudioPlayer;
   private readonly connection = new AudioPlayerConnection(
-    this, (player) => this.attachPlayer(player), (error) => this.dispatch('error', error),
+    this, (player) => this.attachPlayer(player), (error) => this.report(error),
   );
   private ui?: AudioPlaylistQueueHandle;
   private explicitEntries?: readonly AudioPlaylistEntry[];
   private compatibilityStyle?: HTMLStyleElement;
   private readonly subscribers = new Set<() => void>();
+  private readonly failures = new FailureLog();
   private offFns: Array<() => void> = [];
   private announcedLoading = false;
   private announcedLoadError?: Error;
@@ -227,6 +229,7 @@ export class AudioPlaylistElement extends WebMusicElement {
 
   async play(): Promise<void> {
     if (!this.owner && this.connection.requested) return;
+    this.failures.renew();
     this.activateQueue();
     if (this.owner) await this.owner.play();
     else await this.queue?.play();
@@ -313,7 +316,7 @@ export class AudioPlaylistElement extends WebMusicElement {
         this.dispatch('timeupdate', data);
       }),
       queue.on('statuschange', () => this.notifyUI()),
-      queue.on('error', (error) => this.dispatch('error', error)),
+      queue.on('error', (error) => this.report(error)),
     ];
 
     this.activateQueue();
@@ -334,9 +337,7 @@ export class AudioPlaylistElement extends WebMusicElement {
   }
 
   private startAutoplay(): void {
-    void this.play().catch((error: unknown) => {
-      this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
-    });
+    void this.play().catch((error: unknown) => this.report(error));
   }
 
   private resolveEntries(): AudioPlaylistEntry[] {
@@ -374,7 +375,7 @@ export class AudioPlaylistElement extends WebMusicElement {
           return () => this.subscribers.delete(notify);
         },
       },
-      {transport: !this.connection.requested, onError: (error) => this.dispatch('error', error)},
+      {transport: !this.connection.requested, onError: (error) => this.report(error)},
     );
     this.appendCompatibilityStyle();
   }
@@ -447,7 +448,7 @@ export class AudioPlaylistElement extends WebMusicElement {
     try {
       this.queue?.dispose();
     } catch (error) {
-      this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
+      this.report(error);
     }
     this.queue = undefined;
   }
@@ -471,6 +472,11 @@ export class AudioPlaylistElement extends WebMusicElement {
       this.dispatch('loadstatechange', {loading, error});
     }
     for (const notify of this.subscribers) notify();
+  }
+
+  /** A failure that arrives on several ways, as a queue's event and as the rejection of its start, is one event. */
+  private report(error: unknown): void {
+    if (this.failures.isNews(error)) this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
   }
 
   private dispatch(type: string, detail: unknown): void {

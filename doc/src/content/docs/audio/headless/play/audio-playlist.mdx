@@ -206,7 +206,7 @@ fields into public API.
 | `playlistend` | void payload | Final entry ends without list looping. |
 | `timeupdate` | object | `{seconds, duration, progress}` for the active entry. |
 | `statuschange` | object | `{id, status}` when load state changes. |
-| `error` | Error | Entry loading or playback failure. |
+| `error` | Error | Entry loading or playback failure, once for each entry and start. |
 
 **Lifecycle and types**
 

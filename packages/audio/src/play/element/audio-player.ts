@@ -61,6 +61,7 @@ import type {TempoClock, TempoGrid, TransportClockReader} from '@webmusic/kernel
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeChange, routeModuleOutput, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
+import {FailureLog} from './internal/failure-log';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {mountAudioPlayerStrip, type AudioPlayerStripBinding, type AudioPlayerStripHandle} from './internal/player-strip';
@@ -176,6 +177,9 @@ export class AudioPlayerElement extends WebMusicElement {
   private announcedLoadError?: Error;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly uiSubscribers = new Set<() => void>();
+  private readonly failures = new FailureLog();
+  /** The borrowed queue has reported a failure since the last start. */
+  private queueFailed = false;
   private modular = false;
   private moduleContext?: ModuleContext;
   private parentModuleContext?: ModuleContext;
@@ -214,6 +218,7 @@ export class AudioPlayerElement extends WebMusicElement {
   protected override onMount(): void {
     // Register rollback before lazy-property setters can rebuild resources.
     this.own(() => this.teardown());
+    this.own(this.failures.hear(this));
     this.mounted = true;
     // Every player is a module provider (DEC-068): the outermost one owns the
     // Session, nested ones borrow it.
@@ -533,14 +538,16 @@ export class AudioPlayerElement extends WebMusicElement {
    * (or a player and a score) line up on one downbeat. Omitted starts now.
    */
   async play(when?: number): Promise<void> {
+    this.failures.renew();
+    this.queueFailed = false;
     this.assertSourceAvailable();
     this.cueStart();
     if (this.sessionDriven) {
       try { await this.moduleContext!.session!.play(when); } catch (error) {
-        // A queue entry that failed to load is shown as the player's load
-        // error, as a direct queue start reports it; the Session stays paused.
+        // A queue tells which entry failed, and a direct start of it resolves;
+        // that the Session then stays paused is no failure of its own.
         const queue = this._player?.transport;
-        if (!queue?.onTrackChange || !queue.loadError) throw error;
+        if (!queue?.onTrackChange || !queue.loadError && !this.queueFailed) throw error;
       }
     } else await this._player?.play(when);
     this.notifyUI();
@@ -782,10 +789,11 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /**
    * The element's one observable failure channel: a failed load, an engine
-   * error and a presenter read/scheduling failure all arrive here.
+   * error and a presenter read/scheduling failure all arrive here, and one
+   * that arrives on several ways is one event.
    */
   protected onPlayerError(error: unknown): void {
-    this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
+    if (this.failures.isNews(error)) this.dispatch('error', error instanceof Error ? error : new Error(String(error)));
   }
 
   /**
@@ -1499,7 +1507,10 @@ export class AudioPlayerElement extends WebMusicElement {
         this.paint();
       }),
     );
-    this.offFns.push(player.on('error', (err) => this.onPlayerError(err)));
+    this.offFns.push(player.on('error', (err) => {
+      this.queueFailed ||= !!player.transport?.onTrackChange;
+      this.onPlayerError(err);
+    }));
     this.applyPreload();
     this.paint();
   }

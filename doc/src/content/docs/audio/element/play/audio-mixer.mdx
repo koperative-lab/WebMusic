@@ -121,7 +121,7 @@ document.querySelector<AudioMixerElement>('audio-mixer')!.members = [
 | `.add(spec)` / `.remove(id)` | method | Add or remove a member live. `remove()` with no argument is still the DOM's own detach. |
 | `webaudio:end` | event | The whole ensemble finished (every member ended). |
 | `webaudio:memberend` | event | `detail = { id }` when one member's clip finishes. |
-| `webaudio:error` | event | An engine failure — a failed seek-restart, or a member spec carrying neither `clip` nor `player`. |
+| `webaudio:error` | event | An engine failure — a failed start or seek-restart, or a member spec carrying neither `clip` nor `player`. One failure is one event; one that a nested member has told is not told again. |
 
 The Headless mixer owns the mix state. The desk reads its frozen `snapshot()` and subscribes to `change`, so initial borrowed settings, direct mixer commands, membership edits and multiple desks sharing one mixer stay consistent. Assigning `.mixer` preserves that mix unless explicit `master-volume` or `solo` attributes override it. Removing the solo member through either API clears solo and restores other members' requested gains and mute flags.
 

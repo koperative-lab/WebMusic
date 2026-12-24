@@ -268,7 +268,7 @@ describe('the next clip of an <audio-player>', () => {
       expect(page.heard()).toEqual([]);
       expect(element.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
       expect(element.playing).toBe(false);
-      expect(errors).toContain('refused');
+      expect(errors).toEqual(['refused']);
       element.remove();
     }
   });

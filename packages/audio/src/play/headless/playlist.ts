@@ -117,6 +117,8 @@ export class AudioPlaylist {
   private skipFailed: boolean;
   /** Invalidates async work that resumes after the queue moved on. */
   private generation = 0;
+  /** The failure told last: an entry's player reports a failed start and rejects it with the same error. */
+  private told?: unknown;
   private playRequest: {generation: number; promise: Promise<void>} | null = null;
   /** Clip-relative position requested before the selected entry has a player. */
   private pendingSeek: {seconds: number} | {fraction: number} | null = null;
@@ -543,6 +545,7 @@ export class AudioPlaylist {
     // explicit new play request, rather than an endless microtask chain.
     let remaining = this.states.length;
     while (remaining-- > 0 && this.isCurrentPlayback(generation)) {
+      this.told = undefined;
       const player = await this.ensurePlayer();
       if (!this.isCurrentPlayback(generation)) return;
       if (player && player === this.player) {
@@ -723,6 +726,8 @@ export class AudioPlaylist {
   }
 
   private emitError(error: unknown): void {
+    if (error !== undefined && error === this.told) return;
+    this.told = error;
     const normalized = error instanceof Error ? error : new Error(String(error));
     try {
       this.emitter.emit('error', normalized);

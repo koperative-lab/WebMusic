@@ -315,7 +315,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `webaudio:end` | event | `detail` is the finished `AudioClip`, or undefined for a group with no single clip. |
 | `webaudio:regionenter` / `webaudio:regionleave` | event | `detail` is the `Region` the playhead crossed. |
 | `webaudio:beat` | event | `detail = { index, seconds }` on each beat-grid crossing (when the clip carries a beat grid). |
-| `webaudio:error` | event | `detail` is the `Error` from a failed load, an unusable or conflicting editor binding, the playback engine or a presenter. |
+| `webaudio:error` | event | `detail` is the `Error` from a failed load, an unusable or conflicting editor binding, the playback engine or a presenter. One failure is one event, whether the preload, the button or `play()` met it; one that a nested member has told is not told again by the player around it. A new start that fails is a new failure. |
 
 Compressed sources use native `decodeAudioData` when the supplied or lazily
 created context supports their format; optional decoders provide other paths.
