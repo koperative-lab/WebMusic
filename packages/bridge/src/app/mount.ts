@@ -554,7 +554,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const clamp = (handle: ParamHandle, value: number) => Math.min(handle.descriptor.range.max, Math.max(handle.descriptor.range.min, value));
   // --- time (DEC-143): a gesture's time on the audio clock, and an action landed on the grid ----------
   const audioContext = (): BaseAudioContext | undefined => { try { return runtime.context?.audio.prepare(); } catch { return undefined; } };
-  const gestureTime = (event?: Event): number | undefined => {
+  const audioTimeOfGesture = (event?: Event): number | undefined => {
     const context = event ? audioContext() : undefined;
     return context && event ? inputClockFor(context).timeOfEvent(event) : undefined;
   };
@@ -646,15 +646,15 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
           ['button', 'slider', 'switch', 'checkbox', 'combobox', 'spinbutton', 'textbox'].includes(target.getAttribute('role') ?? '')) return;
       }
       pointers.add(event.pointerId);
-      press(id, gestureTime(event));
+      press(id, audioTimeOfGesture(event));
     };
-    const up = (event: PointerEvent) => { if (event.button === 0 && pointers.delete(event.pointerId)) release(id, gestureTime(event)); };
+    const up = (event: PointerEvent) => { if (event.button === 0 && pointers.delete(event.pointerId)) release(id, audioTimeOfGesture(event)); };
     // A pointer let go off the node, or taken by the browser for a scroll, releases what it pressed.
-    const away = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(id, gestureTime(event)); };
-    const keyDown = (event: KeyboardEvent) => { if (event.composedPath()[0] === element && (event.key === 'Enter' || event.key === ' ') && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); keyHeld = true; press(id, gestureTime(event)); } };
-    const keyUp = (event: KeyboardEvent) => { if (keyHeld && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); keyHeld = false; release(id, gestureTime(event)); } };
+    const away = (event: PointerEvent) => { if (pointers.delete(event.pointerId)) release(id, audioTimeOfGesture(event)); };
+    const keyDown = (event: KeyboardEvent) => { if (event.composedPath()[0] === element && (event.key === 'Enter' || event.key === ' ') && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) { event.preventDefault(); keyHeld = true; press(id, audioTimeOfGesture(event)); } };
+    const keyUp = (event: KeyboardEvent) => { if (keyHeld && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); keyHeld = false; release(id, audioTimeOfGesture(event)); } };
     // A node that loses the focus with its key down hears no key come up.
-    const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, gestureTime(event)); } };
+    const blur = (event: FocusEvent) => { if (keyHeld) { keyHeld = false; release(id, audioTimeOfGesture(event)); } };
     element.addEventListener('pointerdown', down); element.addEventListener('pointerup', up);
     document.addEventListener('pointerup', away); document.addEventListener('pointercancel', away);
     element.addEventListener('keydown', keyDown); element.addEventListener('keyup', keyUp); element.addEventListener('blur', blur);
@@ -673,7 +673,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();
-      const time = gestureTime(event);
+      const time = audioTimeOfGesture(event);
       for (const item of matched) run(item, undefined, time);
     };
     document.addEventListener('keydown', onKey);
