@@ -397,6 +397,25 @@ describe.each(['inside', 'beside'])('an <audio-player> whose <audio-playlist> %s
     expect(state(player)).toEqual({playing: true, paused: false, at: 1, seconds: 1});
   });
 
+  it('takes them along as well when the Session was paused since, and starts with the player', async () => {
+    const {player, list} = await pair(where), other = make().player;
+    other.id = 'other';
+    other.clip = clipOf(8);
+    player.append(other);
+    await settle();
+    void player.play();
+    await page.pass(1.06);
+    list.entries = entries(3, 2);
+    await page.pass(1);
+    player.pause();
+    await page.pass(.5);
+    page.heard();
+    void player.play();
+    await page.pass(1.06);
+    expect(page.heard().filter(({seconds}) => seconds > .05)).toEqual([{clip: 3, from: 0, seconds: 1}, {clip: 8, from: 0, seconds: 1}]);
+    expect(state(player)).toEqual({playing: true, paused: false, at: 1, seconds: 1});
+  });
+
   it('tells its end once, as ever', async () => {
     const {player, list, told} = await playing(), ended = vi.fn();
     player.addEventListener('webaudio:end', ended);

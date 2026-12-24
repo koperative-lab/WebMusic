@@ -1033,6 +1033,8 @@ export class AudioPlayerElement extends WebMusicElement {
       let queueRested = false;
       /** The Session has started the queue and has not stopped it since. */
       let queueStarted = false;
+      /** It rests at an entry that the Session has not gone to: that was selected as the last one was taken away. */
+      let queueMoved = false;
       /** The list has told its end, and nothing was added or moved since. */
       const over = () => queueEnded && queue?.ended !== false;
       if (queue) {
@@ -1068,8 +1070,8 @@ export class AudioPlayerElement extends WebMusicElement {
         const offTrack = queue.onTrackChange!((stopped) => {
           // Its last entry is only made ready again, for a start that may be that of the others alone.
           if (generation !== this.moduleGeneration || queueEnded && queue.ended) return;
-          if (stopped) { rest(); return; }
-          queueEnded = queueRested = false;
+          if (stopped) { queueMoved = true; rest(); return; }
+          queueEnded = queueRested = queueMoved = false;
           // The new entry's length is the Session duration now.
           this.participant?.refresh();
           anchor();
@@ -1078,7 +1080,12 @@ export class AudioPlayerElement extends WebMusicElement {
         // It stops by itself at an entry that it cannot play, and it can be told directly to stop and to start.
         const offState = queue.subscribe?.(() => {
           if (generation !== this.moduleGeneration || player.transport !== queue) return;
-          if (queue.playing) { if (!queueStarted) begin(); return; }
+          if (queue.playing) {
+            if (!queueStarted) begin();
+            // Heard for the first time, it is a change of entry like any other.
+            if (queueMoved) { queueMoved = false; anchor(); }
+            return;
+          }
           if (!queueStarted || session.clock.paused || queue.waiting !== false) return;
           // The Session notices an end itself where it knows the length of the last entry.
           if (queueEnded && player.duration > 0) queueStarted = false; else rest();
@@ -1100,6 +1107,9 @@ export class AudioPlayerElement extends WebMusicElement {
         stop: () => { queueStarted = false; (queue ?? player).stop(); },
         seek: (seconds: number) => {
           if (reanchoring) { reanchoring = false; return; }
+          // A Session that runs comes to the start of that entry, and does not take it to where the last one would be by now.
+          if (queueMoved && !session.clock.paused) return;
+          queueMoved = false;
           // A list that is over goes on from an earlier place of its last entry.
           if (seconds < (player.duration || Infinity)) queueEnded = queueRested = false;
           player.seek(seconds);
