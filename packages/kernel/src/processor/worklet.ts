@@ -286,6 +286,9 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
     readonly #event: ProcessorNoteEvent = {gate: 'on', occurrence: 0, midi: 0, cents: 0, velocity: 0, frameOffset: 0, epoch: 0};
     #late = 0;
     #lateReported = -Infinity;
+    /** The frame that the browser gave the last block, and the one that the next block begins with. */
+    #given = -1;
+    #next = 0;
 
     constructor(options?: {processorOptions?: ProcessorNodeOptions}) {
       super();
@@ -334,10 +337,14 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
       block.inputs = inputs;
       block.outputs = outputs;
       block.params = parameters;
-      block.frame = scope.currentFrame;
+      const length = outputs[0]?.[0]?.length ?? QUANTUM, given = scope.currentFrame;
+      // While a page changes its audio graph, Chromium can give a block the frame of the one before it.
+      block.frame = given === this.#given ? this.#next : given;
+      this.#given = given;
+      this.#next = block.frame + length;
       if (resolved.transport) block.transport = this.#readTransport(block.frame);
       try {
-        if (resolved.noteInput) this.#dispatch(block.frame, outputs[0]?.[0]?.length ?? QUANTUM);
+        if (resolved.noteInput) this.#dispatch(block.frame, length);
         implementation.process(this.#state, block);
       } catch (error) {
         for (const port of outputs) for (const channel of port) channel.fill(0);

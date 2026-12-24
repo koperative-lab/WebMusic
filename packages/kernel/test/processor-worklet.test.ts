@@ -223,6 +223,15 @@ describe('defineProcessor note queue', () => {
     expect(seen.at(-1)).toMatchObject({gate: 'on', occurrence: 2, frameOffset: 44});
   });
 
+  it('counts on through a block that comes with the frame of the one before, as in Chromium while a page changes its graph', () => {
+    const {seen, posted, note, render} = instrument();
+    note('on', 1, 130);
+    note('on', 2, 300);
+    for (const frame of [0, 0, 256]) render(frame);
+    expect(seen.map(event => [event.occurrence, event.frameOffset])).toEqual([[1, 2], [2, 44]]);
+    expect(posted).toEqual([]);
+  });
+
   it('keeps arrival order at equal frames and never lets a release overtake its onset', () => {
     const {seen, note, render} = instrument();
     note('on', 1, 10);
@@ -450,6 +459,13 @@ describe('defineProcessor transport', () => {
       {playing: true, position: 10, epoch: 1},
       {playing: true, position: 11, epoch: 1},
     ]);
+  });
+
+  it('goes on through a block that comes with the frame of the one before', () => {
+    const {seen, anchor, render} = follow();
+    anchor({});
+    for (const block of [0, 1, 1, 3]) render(block * 128);
+    expect(seen.map(entry => Math.round(entry.position * 48000 / 128))).toEqual([0, 1, 2, 3]);
   });
 
   it('folds the position into the loop', () => {
