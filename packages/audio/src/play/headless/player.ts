@@ -117,6 +117,8 @@ const HOST_LEAD_SECONDS = 0.08;
 const HAND_OVER_LEAD_SECONDS = 0.03;
 /** An engine told to stop may sound so long still: less than a host needs for its next start. */
 const TAIL_SECONDS = 0.05;
+/** A loop starts at the beat this little before it: its start may be given by the millisecond, or reckoned in another way than the grid. */
+const LOOP_BEAT_SECONDS = 0.001;
 /** A start that puts the playhead back by more than this begins anew; less is how exactly an engine tells its position. */
 const RESTART_SECONDS = 0.01;
 
@@ -1229,7 +1231,7 @@ export class AudioClipPlayer {
     const index = Math.floor(grid.secondsToBeat(seconds)), again = last.due || pass > last.pass;
     this.lastBeat = {index, pass, seconds, due: false};
     // Of a beat that began before the loop, a new pass brings only the rest.
-    if (index < 0 || (again ? grid.beatToSeconds(index) < loopStart : index === last.index)) return;
+    if (index < 0 || (again ? grid.beatToSeconds(index) < loopStart - LOOP_BEAT_SECONDS : index === last.index)) return;
     this.emitter.emit('beat', {index, seconds: grid.beatToSeconds(index)});
   }
 

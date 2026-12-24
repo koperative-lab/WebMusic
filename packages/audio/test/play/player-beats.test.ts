@@ -118,6 +118,14 @@ describe.each(['buffer', 'stretch', 'media'] as const)('beats of a clip on the %
     expect(run(0.75)).toEqual([1]);
   });
 
+  // The third beat of 61 a minute lies at 3 * (60 / 61) seconds in the grid, a hair before 3 * 60 / 61.
+  it.each([['reckoned in another way', 0.5 + 1e-15], ['rounded to a millisecond', 0.5005]])(
+    'bring back the one a loop starts at where that start is %s', async (_, start) => {
+      const {player, run} = setup(engine, 4, {loop: {start, end: 1.5}});
+      await player.play();
+      expect(run(3.3)).toEqual([0, 1, 2, 1, 2, 1, 2]);
+    });
+
   it('come again from the start after a stop, and from the end', async () => {
     const {player, run} = setup(engine, 0.5);
     await player.play();
