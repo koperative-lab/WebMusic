@@ -86,6 +86,24 @@ describe('score-recorder in a module scope (DEC-068)', () => {
     expect(take.stop()!.parts[0]!.notes.map((note) => note.pitch.midi)).toEqual([64]);
   });
 
+  it('takes back only the press that a source cancels, and those of the input that goes away', () => {
+    const notes = new NoteOutputPort({id: 'notes'}), pads = new NoteOutputPort({id: 'notes'});
+    const take = recorder();
+    take.inputModule = {id: 'source', ports: () => [notes]};
+    document.body.append(take);
+    (getModulePort(take.module, 'notes', 'note', 'input') as NoteInputPort).connect(pads);
+    take.record();
+    pads.emit(event('a', 'on', 48));
+    notes.emit(event('a', 'on', 60));
+    notes.emit(event('b', 'on', 62));
+    notes.emit(event('b', 'cancel', 62));
+    notes.emit(event('a', 'off', 60));
+    notes.emit(event('c', 'on', 64));
+    take.inputModule = null;
+    pads.emit(event('a', 'off', 48));
+    expect(take.stop()!.parts[0]!.notes.map((note) => note.pitch.midi).sort()).toEqual([48, 60]);
+  });
+
   it('is a note Sink whose input port captures delivered events while armed', () => {
     const take = recorder();
     document.body.append(take);

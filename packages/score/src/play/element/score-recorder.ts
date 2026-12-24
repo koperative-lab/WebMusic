@@ -11,7 +11,7 @@ import {InteractivePlayer} from '../headless/interactive-player';
 import {Sound} from '../headless/sound';
 import {HTMLElementBase, defineOnce, numAttr, upgradeProperties} from './internal/base';
 import {downloadScoreRecorderTake} from './internal/score-recorder-export';
-import {ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
+import {PortPresses, ScoreRecorderSession, type ScoreRecorderRecordedDetail} from '../headless/recorder';
 import {recordedNotesToScore, SCORE_RECORDER_VOICE} from '../core/record';
 import {mountScoreRecorderStrip, type ScoreRecorderStripHandle} from './internal/recorder-strip';
 import {observeModuleContext, observeModuleInput} from '@webmusic/kernel/element';
@@ -64,7 +64,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private static nextModuleId = 0;
   private readonly moduleId = `score-recorder-${++ScoreRecorderElement.nextModuleId}`;
   /** Note sink: events delivered to this port are captured while armed. */
-  private readonly noteInput = new NoteInputPort({accept: (event) => this.captureNote(event)}, {id: 'notes', multiplicity: 'sum'});
+  private readonly noteInput = new NoteInputPort({accept: (event, producer) => this.captureNote(event, producer)}, {id: 'notes', multiplicity: 'sum'});
   private readonly recorderModule: ModuleHandle = createModuleFacade(() => this.id || this.moduleId, () => this.output
     ? Object.freeze([this.noteInput, this.output.port]) : Object.freeze([this.noteInput]));
   /**
@@ -73,7 +73,6 @@ export class ScoreRecorderElement extends HTMLElementBase {
    * land on one Rack channel (DEC-068).
    */
   private output?: {bus: GainNode; port: AudioOutputPort; route: ConnectionLease};
-  private readonly portNotes = new Map<string, number>();
   private scope?: ModuleContext;
   private stopScope?: () => void;
   private stopInput?: () => void;
@@ -86,6 +85,7 @@ export class ScoreRecorderElement extends HTMLElementBase {
   private ui?: ScoreRecorderStripHandle;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly session = new ScoreRecorderSession();
+  private readonly portPresses = new PortPresses(this.session);
   private live?: InteractivePlayer;
   private soundRef?: HeadlessSynth;
   private explicitContext?: AudioContext;
@@ -230,9 +230,11 @@ export class ScoreRecorderElement extends HTMLElementBase {
     this.stopInput = observeModuleInput(this, {family: 'note', direction: 'output', port: 'notes', assigned}, (state) => {
       this.stopInputNotes?.();
       this.stopInputNotes = undefined;
-      this.releasePortNotes();
       const port = state.port as NoteOutputPort | undefined;
-      if (port) this.stopInputNotes = port.subscribe((event) => this.captureNote(event));
+      if (!port) return;
+      const stop = port.subscribe((event) => this.captureNote(event, port));
+      // An input that goes away mid-take must not leave a press open.
+      this.stopInputNotes = () => { stop(); this.portPresses.release(port); };
     });
   }
 
@@ -241,30 +243,10 @@ export class ScoreRecorderElement extends HTMLElementBase {
     const input = this.stopInput;
     this.stopInputNotes = this.stopInput = undefined;
     try { notes?.(); } finally { input?.(); }
-    this.releasePortNotes();
   }
 
-  private releasePortNotes(): void {
-    // An input that goes away mid-take must not leave a press open.
-    if (this.portNotes.size === 0) return;
-    this.portNotes.clear();
-    this.session.discardPending();
-  }
-
-  private captureNote(event: NoteEvent): void {
-    const midi = Math.round(event.pitch.midi);
-    if (event.gate === 'on') {
-      this.portNotes.set(event.occurrenceId, midi);
-      if (this.session.capture(midi, Math.max(1, Math.round(event.velocity * 127)), true)) this.refresh();
-      return;
-    }
-    if (!this.portNotes.has(event.occurrenceId)) return;
-    this.portNotes.delete(event.occurrenceId);
-    if (event.gate === 'cancel') {
-      this.session.discardPending();
-      return;
-    }
-    if (this.session.capture(midi, 0, false)) this.refresh();
+  private captureNote(event: NoteEvent, port?: NoteOutputPort): void {
+    if (this.portPresses.accept(event, port)) this.refresh();
   }
 
   /** The AudioContext and route monitoring uses: explicit, else the scope's output bus. */

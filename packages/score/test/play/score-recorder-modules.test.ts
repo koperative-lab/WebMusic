@@ -60,6 +60,23 @@ describe('score-recorder module boundaries', () => {
     expect(session.finish()).toBeNull();
   });
 
+  it('ends or takes back a press by the name it was given, whatever else is held', () => {
+    let time = 0;
+    const session = new ScoreRecorderSession(() => time);
+    session.start();
+    session.capture(60, 100, true, 'first');
+    time = 1;
+    session.capture(60, 90, true, 'second');
+    session.capture(60, 80, true);
+    time = 2;
+    expect(session.capture(60, 0, false, 'second')).toBe(true);
+    expect([session.withdraw('first'), session.withdraw('first')]).toEqual([true, false]);
+    expect(session.capture(60, 0, false, 'first')).toBe(false);
+    time = 3;
+    expect(session.capture(60, 0, false)).toBe(true);
+    expect(session.finish()!.map(({velocity, onsetSec, durationSec}) => [velocity, onsetSec, durationSec])).toEqual([[90, 1, 1], [80, 1, 2]]);
+  });
+
   it('drops unmatched held notes when a take finishes or is cancelled', () => {
     let time = 0;
     const session = new ScoreRecorderSession(() => time);

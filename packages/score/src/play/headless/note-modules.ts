@@ -10,7 +10,7 @@ import {
 } from '@webmusic/kernel/module';
 import type {MidiInputLike} from './inputs';
 import type {MidiOutputLike} from './sounds/contracts';
-import type {ScoreRecorderSession} from './recorder';
+import {PortPresses, type ScoreRecorderSession} from './recorder';
 
 const MIDI_AXIS = 'performance-seconds';
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
@@ -193,24 +193,14 @@ export class MidiNoteSink extends NoteModule {
 
 /**
  * Capture a note source into a recorder take. Each occurrence pairs its own
- * on and off. A `cancel` (a disconnect or a disposed source) discards the
- * take's unmatched presses, as {@link ScoreRecorderSession.discardPending}
- * does. Releasing the lease stops capturing without finishing the take.
+ * on and off, and a `cancel` takes back that one alone: a sequence withdraws a
+ * note it had given ahead, and a source that goes cancels all it holds.
+ * Releasing the lease stops capturing without finishing the take; what is held
+ * then is not recorded.
  */
 export function recordNoteOutput(recorder: ScoreRecorderSession, notes: NoteOutputPort): ConnectionLease {
-  const open = new Map<string, number>();
+  const presses = new PortPresses(recorder);
   let active = true;
-  const stop = notes.subscribe((event) => {
-    if (!active) return;
-    const midi = Math.round(event.pitch.midi);
-    if (event.gate === 'on') {
-      open.set(event.occurrenceId, midi);
-      recorder.capture(midi, Math.max(1, Math.round(event.velocity * 127)), true);
-      return;
-    }
-    if (!open.delete(event.occurrenceId)) return;
-    if (event.gate === 'off') recorder.capture(midi, 0, false);
-    else recorder.discardPending();
-  });
-  return createConnectionLease(() => { active = false; open.clear(); stop(); });
+  const stop = notes.subscribe((event) => { if (active) presses.accept(event, notes); });
+  return createConnectionLease(() => { active = false; presses.release(notes); stop(); });
 }

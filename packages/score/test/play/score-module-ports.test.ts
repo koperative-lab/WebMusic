@@ -188,4 +188,25 @@ describe('MIDI note modules', () => {
     expect(notes).toHaveLength(1);
     expect(notes[0]).toMatchObject({midi: 60, onsetSec: 0, durationSec: 0.5});
   });
+
+  it('takes back of a take the note that its source cancels, and those of a source that is let go, and no other', () => {
+    let time = 0;
+    const recorder = new ScoreRecorderSession(() => time), keys = new NoteOutputPort(), pads = new NoteOutputPort();
+    recorder.start();
+    const event = (occurrenceId: string, gate: 'on' | 'off' | 'cancel', midi: number) => ({occurrenceId, gate, pitch: {midi}, sourceId: 'keys', velocity: 0.5, axis: 'performance-seconds', time: 0, epoch: 0});
+    const lease = recordNoteOutput(recorder, keys);
+    recordNoteOutput(recorder, pads);
+    // Two sources may name their occurrences alike, and hold the same key.
+    keys.emit(event('a', 'on', 48));
+    pads.emit(event('a', 'on', 48));
+    keys.emit(event('b', 'on', 60));
+    keys.emit(event('b', 'cancel', 60));
+    time = 1;
+    keys.emit(event('a', 'off', 48));
+    keys.emit(event('c', 'on', 48));
+    lease.release();
+    time = 2;
+    pads.emit(event('a', 'off', 48));
+    expect(recorder.finish()!.map(({midi, onsetSec, durationSec}) => [midi, onsetSec, durationSec])).toEqual([[48, 0, 1], [48, 0, 2]]);
+  });
 });

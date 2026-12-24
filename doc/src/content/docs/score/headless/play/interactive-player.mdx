@@ -180,7 +180,10 @@ session testable, and what lets a recording share a timebase with a player
 instead of drifting against it.
 
 Same-pitch presses are queued: each release completes the earliest unmatched
-attack, preserving its original onset and velocity. Durations have a minimum
+attack, preserving its original onset and velocity. A source that names its
+notes, as a note port does, can give the name along as `occurrence`: the release
+with the same name then ends that press, and `withdraw(occurrence)` takes it
+back, whatever else is held. Durations have a minimum
 of 0.02 seconds. `finish()` returns only completed notes and drops unmatched
 presses. When changing an input source during a take, call `discardPending()`
 to drop those presses while retaining completed notes and the original start
@@ -211,7 +214,8 @@ const score = notes ? recordedNotesToScore(notes, {bpm: 100, quantize: 0.25}) : 
 | Member | Kind | Description |
 | --- | --- | --- |
 | `start()` | command | Begins a take, discarding any previous one. |
-| `capture(midi, velocity, on)` | command | Queues a press or completes the earliest unmatched press of that pitch; returns whether it completed a recorded note. |
+| `capture(midi, velocity, on, occurrence?)` | command | Queues a press or completes the earliest unmatched press of that pitch, or the one with the same `occurrence` (a `string` or `symbol`); returns whether it completed a recorded note. |
+| `withdraw(occurrence)` | command | Takes back the held press of that name alone; returns whether there was one. |
 | `discardPending()` | command | Discards unmatched presses without changing completed notes, the recording start time or active state. |
 | `finish()` | command | Ends the take, drops unmatched presses, and returns completed `RecordedNote[]`, or `null` when the session was not armed. |
 | `cancel()` | command | Ends it and discards. |
@@ -220,10 +224,8 @@ const score = notes ? recordedNotesToScore(notes, {bpm: 100, quantize: 0.25}) : 
 | `recorderNow()` | helper (`@webmusic/score/play`) | The default monotonic seconds clock, SSR-safe. |
 | `SCORE_RECORDER_VOICE` | constant (`@webmusic/score/play`) | The voice id captured notes are written to (`'rec'`). |
 
-The recorder retains one press per MIDI pitch: another press of the same
-pitch replaces its pending onset. A completed note stores `midi`, `velocity`,
-`voice`, `onsetSec` and `durationSec`; release duration has a 0.02-second
-minimum. `noteCount` counts completed notes, not currently held presses.
+A completed note stores `midi`, `velocity`, `voice`, `onsetSec` and
+`durationSec`. `noteCount` counts completed notes, not currently held presses.
 `ScoreRecorderNotationOptions` requires `bpm` and `quantize`; `title`
 defaults to `'Recording'`. `ScoreRecorderRecordedDetail` is the element's
 `{score: Score}` payload type, not an event emitter on this session.

@@ -172,7 +172,10 @@ input's previous handler. `new MidiNoteSink(output, {id?, channel?})` sends the
 events connected to its `notes` input port to a Web MIDI output and releases held
 notes on disposal; device timing stays external to any Session.
 `recordNoteOutput(recorder, notes)` captures a note output into a
-`ScoreRecorderSession` take and returns a lease that stops capturing.
+`ScoreRecorderSession` take and returns a lease that stops capturing. Each note
+ends with its own `off`. A `cancel` takes back that note alone, for a sequence
+withdraws a note it had given ahead where a command moves it; what else is held
+stays in the take. What is held when the lease is released is not recorded.
 
 `new MidiControlSource(input, {id?, channel?})` (DEC-076) turns control change,
 pitch bend and program change into Kernel `ControlEvent`s for listeners added

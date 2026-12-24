@@ -69,7 +69,9 @@ auditioning a take leave the scope's transport alone.
 
 An `input` that is missing or ambiguous records nothing and never falls back.
 An input that changes or disappears mid-take discards its unmatched presses and
-keeps completed notes. Use one path per source: a note surface nested inside the
+keeps completed notes. A note that a source takes back with a `cancel`, as a
+sequence does with one it had given ahead of a command, is not recorded; what
+else is held stays in the take. Use one path per source: a note surface nested inside the
 recorder and also named by `input` is captured twice.
 
 Inside a provider (a `<score-player>`, a Rack part or a desk), live monitoring

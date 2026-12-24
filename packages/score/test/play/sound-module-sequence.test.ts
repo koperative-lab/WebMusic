@@ -4,9 +4,9 @@ import {
   getModulePort, parseMessage, type MessageInputPort, type NoteEvent, type NoteOutputPort,
 } from '@webmusic/kernel/module';
 import {createStructurePlugins} from '@webmusic/kernel/module';
-import {createSequence, sequencerPlugin} from '@webmusic/kernel/sequence';
+import {createSequence, sequencerPlugin, type Sequence} from '@webmusic/kernel/sequence';
 import type {ModuleSession} from '@webmusic/kernel/session';
-import {MidiNoteSink, soundModulePlugin} from '../../src/play/headless';
+import {MidiNoteSink, recordNoteOutput, ScoreRecorderSession, soundModulePlugin} from '../../src/play/headless';
 import {FakeAudioContext} from '../../../../test/web-audio';
 
 const runtimes: ModuleProjectRuntime[] = [];
@@ -14,8 +14,8 @@ afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); }
 
 const TYPES = {seq: 'webmusic.sequencer', makenote: 'webmusic.note-maker'};
 
-/** The producer's note is one of `duration` seconds at `at`; its clock calls `ahead` seconds early. */
-async function setup(producer: 'seq' | 'makenote', {at = 0, duration = 1, ahead = 0} = {}) {
+/** The producer's note is one of `duration` seconds at `at`, or it plays `sequence`; its clock calls `ahead` seconds early. */
+async function setup(producer: 'seq' | 'makenote', {at = 0, duration = 1, ahead = 0, sequence}: {at?: number; duration?: number; ahead?: number; sequence?: Sequence} = {}) {
   const audio = new FakeAudioContext();
   const clock = new ManualMessageClock(0);
   const plugins = new ProjectPluginRegistry();
@@ -25,7 +25,7 @@ async function setup(producer: 'seq' | 'makenote', {at = 0, duration = 1, ahead 
   for (const factory of [...createStructurePlugins(environment), sequencerPlugin(environment), soundModulePlugin()]) plugins.register(factory);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio.native}), plugins});
   runtimes.push(runtime);
-  const config = producer === 'seq' ? {sequence: createSequence({unit: 'seconds', length: 2,
+  const config = producer === 'seq' ? {sequence: sequence ?? createSequence({unit: 'seconds', length: 2,
     tracks: [{id: 'lead', kind: 'note', events: [{time: at, duration, value: 60}]}]})} : {velocity: 100, duration: duration * 1000};
   await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'timed-wave', contexts: [{id: 'root'}], modules: [
     {id: 'producer', contextId: 'root', plugin: {id: TYPES[producer], version: '1.0.0'}, config},
@@ -109,5 +109,34 @@ describe.each(['seq', 'makenote'] as const)('a scheduled note of a %s in a MIDI 
     run(start + 1.3);
     expect(sent).toEqual(['on', 'off']);
     sink.dispose();
+  });
+});
+
+describe('a take of a sequence', () => {
+  // A pad of four seconds under a melody of quarters, at 120 beats a minute.
+  const sequence = createSequence({unit: 'ticks', length: 3840, tracks: [
+    {id: 'pad', kind: 'note', events: [{time: 0, duration: 3840, value: 48}]},
+    {id: 'lead', kind: 'note', events: Array.from({length: 8}, (_, index) => ({time: index * 480, duration: 240, value: 60 + index}))},
+  ]});
+  it.each([
+    ['another tempo', (runtime: ModuleProjectRuntime) => runtime.updateTempo({bpm: 116}), 4.14],
+    ['another rate', (runtime: ModuleProjectRuntime) => runtime.session!.setRate(0.5), 6.54],
+    ['a loop', (runtime: ModuleProjectRuntime) => runtime.session!.setLoop({startSeconds: 0, endSeconds: 8}), 4],
+  ])('keeps the note that is held where %s comes a moment before another note', async (_, command, end) => {
+    const {audio, runtime, notes, heard, errors, run} = await setup('seq', {ahead: 0.05, sequence}), recorder = new ScoreRecorderSession(() => audio.currentTime);
+    recordNoteOutput(recorder, notes);
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    recorder.start();
+    run(start + 1.455);
+    // The note at 1.5 s has been given, and is taken back where the change moves it far.
+    expect(heard.filter(event => event.gate === 'on').map(event => event.pitch.midi)).toEqual([48, 60, 61, 62, 63]);
+    command(runtime);
+    run(start + end);
+    const taken = recorder.finish()!, pad = taken.filter(note => note.midi === 48);
+    expect(pad).toHaveLength(1);
+    expect(pad[0]!.durationSec).toBeCloseTo(end, 1);
+    expect(taken.map(note => note.midi).sort()).toEqual([48, 60, 61, 62, 63, 64, 65, 66, 67]);
+    expect(errors).toEqual([]);
   });
 });
