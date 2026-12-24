@@ -10,7 +10,7 @@ import {
   acquireAudioTimeline, AnalysisJob, createAudioAnalysisSession, createAudioFrameReader, createAudioMeterController,
   createAudioMeterDisplay, createRealtimeAnalyzer, type AudioMeterDisplaySource, type RealtimeFrame,
 } from '../../src/analyze/headless';
-import {AUDIO_METER_DISPLAY_TYPES} from '../../src/analyze/core/meter-math';
+import {AUDIO_METER_DISPLAY_TYPES, calculateLevelMeter} from '../../src/analyze/core/meter-math';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 import {trackPitchFrames} from '../../src/core/dsp/pitch';
 
@@ -157,6 +157,12 @@ describe('a broken sample in a live signal', () => {
     const read = controller.readTimeDomain();
     expect([read[2], read[3], read[9]]).toEqual([.25, 0, 0]);
     controller.dispose();
+  });
+
+  it('lets the peak hold of a level meter recover, whatever the host handed back', () => {
+    const held = calculateLevelMeter([.25, NaN, -Infinity], {previousPeak: .5, peakDecay: .5});
+    expect(held).toMatchObject({peak: .25, peakHold: .25});
+    expect(calculateLevelMeter([.25], {previousPeak: NaN}).peakHold).toBe(.25);
   });
 
   it('costs each meter display one capture, whatever source it reads', () => {

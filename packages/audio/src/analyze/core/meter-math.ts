@@ -403,7 +403,8 @@ export function calculateLevelMeter(
   }
   const rms = samples.length > 0 ? Math.sqrt(sumSquares / samples.length) : 0;
   const decay = clamp(options.peakDecay ?? 0.96, 0, 1);
-  const held = Math.max(0, options.previousPeak ?? 0) * decay;
+  const previous = options.previousPeak ?? 0;
+  const held = isSample(previous) ? Math.max(0, previous) * decay : 0;
   return {rms, peak, peakHold: Math.max(peak, held)};
 }
 
