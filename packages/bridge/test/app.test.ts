@@ -612,7 +612,7 @@ describe('a page laid out and styled as a web page (DEC-155)', () => {
     expect([root.className, caption.className, caption.style.position, caption.style.zIndex]).toEqual(['night', 'caption', 'absolute', '2']);
     const sheet = host.querySelector('style')!.textContent!;
     expect(sheet).toContain('@keyframes rise');
-    expect(sheet).toContain('[data-wm-app] {\n.caption');
+    expect(sheet).toMatch(/\[data-wm-app="[^"]+"\] \{\n\.caption/);
     const back = host.querySelector<HTMLElement>('[data-node="back"]')!;
     expect(back.dataset.fit).toBe('fill');
     const face = back.querySelector<HTMLElement>(':scope > .wmc__placed')!;

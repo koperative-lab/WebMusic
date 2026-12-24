@@ -14,6 +14,8 @@
 //
 // Pure: plain data in, plain data out. No DOM, no audio.
 
+import {leavesApp, readCss, selectorsOf, trimCss, type CssSheet, type CssStatement} from './css';
+
 /** A value of a module: a parameter a component, the Session or the app publishes. */
 export interface AppValueRef { readonly module: string; readonly param: string }
 /** A message output of a module: an event a component or the Session sends. */
@@ -148,7 +150,7 @@ export interface BoxNode extends NodeBase {
   readonly stage?: Readonly<{width: number; height: number}>;
   readonly children: readonly PageNode[];
 }
-/** Text on the page, at a level, with the fields whose sources fill it. */
+/** Text on the page, at a level, with the fields whose sources fill it. A line break in it is one on the page. */
 export interface TextNode extends NodeBase { readonly type: 'text'; readonly as: TextLevel; readonly text: string; readonly fields?: readonly AppField[] }
 /** An image on the page, from an address or one of the project's image assets. */
 export interface ImageNode extends NodeBase {
@@ -218,9 +220,14 @@ const FETCHES = /(?:url|image-set|image|cross-fade|element|paint|expression|src)
  */
 const UNSAFE = new RegExp(`[;{}<>\\\\]|${FETCHES.source}`, 'i');
 
-/** True for a property and value a node may carry: a listed property or a `--wm-` token, with a value that stays put, holds no escape and loads nothing. */
+/**
+ * True for a property and value a node may carry: a listed property or a
+ * `--wm-` token, with a value that stays put, holds no escape and loads
+ * nothing. A string, a comment or a bracket it opens it also closes: what
+ * a value leaves open runs on into what is written after it.
+ */
 export function isNodeStyle(name: string, value: unknown): value is string {
-  return (PROPERTIES.has(name) || TOKEN.test(name)) && typeof value === 'string' && value.trim() !== '' && value.length <= 256 && !UNSAFE.test(value);
+  return (PROPERTIES.has(name) || TOKEN.test(name)) && typeof value === 'string' && value.trim() !== '' && value.length <= 256 && !UNSAFE.test(value) && !readCss(value).problem;
 }
 
 /** True for an address an image may show: a web address, a path of the site, or an image kept in the document itself. */
@@ -247,19 +254,60 @@ const DOCUMENT_WIDE: Readonly<Record<string, string>> = {
   layer: 'the layers it names, and their order, are the whole document\'s',
   scope: 'it names its own root, which may be anywhere in the document',
 };
+/** The first at-rule a block holds, however deep. */
+const atRuleIn = (block: readonly CssStatement[]): string | undefined => {
+  for (const item of block) { const name = item.at ?? (item.block && atRuleIn(item.block)); if (name !== undefined) return name; }
+  return undefined;
+};
+/** What stands before a block and is no selector: a custom property, whose value a block may be, or a property whose value is all block. */
+const DECLARES = /^--|:$/;
 
-/** The selectors of a list, parted at the commas that stand outside brackets. */
-function selectorsOf(list: string): string[] {
-  const selectors: string[] = [];
-  let depth = 0, from = 0;
-  for (let index = 0; index < list.length; index++) {
-    const character = list[index]!;
-    if (character === '(' || character === '[') depth++;
-    else if (character === ')' || character === ']') depth--;
-    else if (character === ',' && depth === 0) { selectors.push(list.slice(from, index)); from = index + 1; }
+/**
+ * What is wrong with the statements of one block. `within` is the at-rule
+ * they stand in, or an empty string at the top, while nothing but at-rules
+ * holds them: a declaration there would be the app's own, and a selector is
+ * the app's to be read from. It is undefined inside a rule.
+ */
+function statementsProblem(statements: readonly CssStatement[], within: string | undefined): string | undefined {
+  for (const {at, head, block, ended} of statements) {
+    const prelude = trimCss(head);
+    let problem: string | undefined;
+    if (at !== undefined) {
+      if (DOCUMENT_WIDE[at]) problem = `A style sheet cannot hold @${at}: ${DOCUMENT_WIDE[at]}.`;
+      else if (!HOISTED.includes(at) && !NESTED.includes(at)) problem = `A style sheet cannot hold @${at}.`;
+      else if (!block) problem = `@${at} in the style sheet has no { } of its own.`;
+      else if (NESTED.includes(at)) problem = statementsProblem(block, within === undefined ? undefined : `@${at}`);
+      else if (within === undefined) problem = `@${at} stands inside a rule of the style sheet, where a browser passes over it: write it outside every rule.`;
+      else {
+        const inner = atRuleIn(block);
+        problem = inner !== undefined ? `@${inner} cannot stand inside @${at}.` : statementsProblem(block, undefined);
+      }
+    } else if (within !== undefined && (!block || DECLARES.test(prelude))) {
+      problem = within ? `A declaration in the style sheet stands inside a rule: straight inside ${within} it would style the app itself.`
+        : !block && !ended ? 'The style sheet ends outside a rule: a declaration stands inside one.'
+          : 'A declaration in the style sheet stands inside a rule: outside every rule it would style the app itself.';
+    } else if (block) {
+      problem = within !== undefined && selectorsOf(prelude).some(selector => /^(?:[+~]|\|\|)/.test(selector))
+        ? 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.' : statementsProblem(block, undefined);
+    } else {
+      const property = trimCss(prelude.slice(0, Math.max(0, prelude.indexOf(':')))).toLowerCase(), reason = leavesApp(property);
+      if (reason !== undefined) problem = `A style sheet cannot set ${property}: ${reason}.`;
+    }
+    if (problem) return problem;
   }
-  selectors.push(list.slice(from));
-  return selectors.map(selector => selector.trim());
+  return undefined;
+}
+
+/** A page's style sheet as it was read, with what is wrong with it: the one reading its check and what is written of it share. */
+function readPageCss(css: string): CssSheet {
+  const wrong = (problem: string): CssSheet => ({text: '', statements: [], problem});
+  if (css.length > PAGE_CSS_LIMIT) return wrong(`A style sheet holds at most ${PAGE_CSS_LIMIT} characters.`);
+  if (/[<\\]/.test(css)) return wrong('A style sheet holds no < and no \\ escape.');
+  const sheet = readCss(css);
+  const fetches = FETCHES.exec(sheet.text);
+  if (fetches) return wrong(`A style sheet loads nothing: ${fetches[0].trim()} is not allowed.`);
+  const problem = sheet.problem ?? statementsProblem(sheet.statements, '');
+  return problem ? wrong(problem) : sheet;
 }
 
 /**
@@ -267,113 +315,52 @@ function selectorsOf(list: string): string[] {
  * may be used: it is at most {@link PAGE_CSS_LIMIT} characters; it holds no
  * `<` and no escape, which could hide what follows them; nothing in it fetches
  * or imports (`url()`, `image-set()`, `src()`, `@import` and the like), so a
- * font is one the device has, by `local()`; its strings and comments end and
- * its braces pair; its at-rules are among keyframes, font faces, media,
- * supports and container; and it stays inside the app. The sheet is written
+ * font is one the device has, by `local()`; its strings end on their line, as
+ * a browser counts lines, its comments end and every bracket pairs; its
+ * at-rules are among keyframes, font faces, media, supports and container,
+ * each with a block; and it stays inside the app. The sheet is written
  * nested in the app's root, so what would let a rule out of it is refused:
  * the nesting selector `&`, which stands for that root wherever a selector
- * puts it (`body:has(&)`, `& ~ *`); a selector that begins with `+` or `~`,
- * which reaches the root's siblings; a declaration outside every rule, which
- * would be the root's own; and `@property`, `@layer` and `@scope`, which act
- * on the whole document. The names of its keyframes and font faces are still
- * the document's, as CSS has them: a page names its own (`flower-rise`, not
- * `fade`), since one a host also uses would replace the host's.
+ * puts it (`body:has(&)`, `& ~ *`); a selector outside every rule that begins
+ * with `+` or `~`, which reaches the root's siblings; a declaration outside
+ * every rule, in a media query as at the top, which would be the root's own;
+ * `@property`, `@layer` and `@scope`, which act on the whole document; and a
+ * property no root holds back: the name of a view transition or a timeline,
+ * and `scroll-initial-target`, which scrolls the page round the app.
+ * Keyframes and font faces stand outside every rule, as a browser wants them.
+ * Their names are still the document's, as CSS has them: a page names its own
+ * (`flower-rise`, not `fade`), since one a host also uses would replace the
+ * host's.
  */
 export function pageCssProblem(css: unknown): string | undefined {
-  if (typeof css !== 'string') return 'A style sheet is text.';
-  if (css.length > PAGE_CSS_LIMIT) return `A style sheet holds at most ${PAGE_CSS_LIMIT} characters.`;
-  if (/[<\\]/.test(css)) return 'A style sheet holds no < and no \\ escape.';
-  const fetches = FETCHES.exec(css);
-  if (fetches) return `A style sheet loads nothing: ${fetches[0].trim()} is not allowed.`;
-  let depth = 0;
-  // The statement under way, since the last `{`, `}` or `;`, with its comments left out and its strings emptied.
-  let statement = '';
-  for (let index = 0; index < css.length; index++) {
-    const character = css[index]!;
-    if (character === '/' && css[index + 1] === '*') {
-      const end = css.indexOf('*/', index + 2);
-      if (end < 0) return 'A comment in the style sheet does not end.';
-      index = end + 1;
-      statement += ' ';
-    } else if (character === '"' || character === "'") {
-      const end = css.indexOf(character, index + 1);
-      if (end < 0 || css.slice(index, end).includes('\n')) return 'A string in the style sheet does not end on its line.';
-      index = end;
-      statement += '""';
-    } else if (character === '{') {
-      const prelude = statement.trim();
-      // A rule's selectors; an at-rule's own words are checked where its `@` stands.
-      if (!prelude.startsWith('@') && selectorsOf(prelude).some(selector => /^[+~]/.test(selector))) {
-        return 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.';
-      }
-      depth++;
-      statement = '';
-    } else if (character === '}') {
-      if (--depth < 0) return 'A } in the style sheet closes nothing.';
-      statement = '';
-    } else if (character === ';') {
-      const text = statement.trim();
-      if (depth === 0 && text && !text.startsWith('@')) return 'A declaration in the style sheet stands inside a rule: outside every rule it would style the app itself.';
-      statement = '';
-    } else if (character === '&') {
-      return 'A style sheet holds no & nesting selector: it stands for the app itself, and a rule could leave the app through it.';
-    } else {
-      if (character === '@') {
-        const name = /^@([\w-]+)/.exec(css.slice(index))?.[1]?.toLowerCase() ?? '';
-        if (DOCUMENT_WIDE[name]) return `A style sheet cannot hold @${name}: ${DOCUMENT_WIDE[name]}.`;
-        if (!HOISTED.includes(name) && !NESTED.includes(name)) return `A style sheet cannot hold @${name}.`;
-      }
-      statement += character;
-    }
-  }
-  if (depth !== 0) return 'A { in the style sheet is not closed.';
-  // What is left after the last rule is a declaration without its `;`, or half a rule.
-  return statement.trim() ? 'The style sheet ends outside a rule: a declaration stands inside one.' : undefined;
+  return typeof css === 'string' ? readPageCss(css).problem : 'A style sheet is text.';
 }
 
 /**
  * A page's style sheet as it is written into the page (DEC-155): its rules
  * nested inside the app's root, so they reach nothing outside it, and its
- * keyframes and font faces, which cannot be nested, before them. Empty for a
- * page with none.
+ * keyframes and font faces, which cannot be nested, before them, each in the
+ * media and supports conditions it stands in. Empty for a page with none, and
+ * for a sheet {@link pageCssProblem} refuses.
  */
 export function pageStyleSheet(page: Pick<AppPage, 'css'>, scope = '[data-wm-app]'): string {
-  const css = page.css;
-  if (!css || pageCssProblem(css)) return '';
-  const hoisted: string[] = [];
-  let rest = '';
-  let index = 0;
-  while (index < css.length) {
-    const at = /^\s*@([\w-]+)/.exec(css.slice(index));
-    if (at && HOISTED.includes(at[1]!.toLowerCase())) {
-      // The whole at-rule, to the brace that closes it.
-      let depth = 0, end = index;
-      for (; end < css.length; end++) {
-        const character = css[end]!;
-        if (character === '"' || character === "'") end = css.indexOf(character, end + 1);
-        else if (character === '/' && css[end + 1] === '*') end = css.indexOf('*/', end + 2) + 1;
-        else if (character === '{') depth++;
-        else if (character === '}' && --depth === 0) break;
-      }
-      hoisted.push(css.slice(index, end + 1).trim());
-      index = end + 1;
-      continue;
+  const {text, statements} = readPageCss(page.css ?? '');
+  /** What stays inside the app: the text, with what is taken out of it to the top. */
+  let rest = '', from = 0;
+  const lift = (level: readonly CssStatement[]): string[] => level.flatMap(statement => {
+    const {at = '', open, block} = statement;
+    if (HOISTED.includes(at)) {
+      rest += text.slice(from, statement.from).trimEnd();
+      from = statement.to;
+      return [text.slice(statement.from, statement.to)];
     }
-    // Up to the end of the next top-level rule or statement.
-    let depth = 0, end = index;
-    for (; end < css.length; end++) {
-      const character = css[end]!;
-      if (character === '"' || character === "'") end = css.indexOf(character, end + 1);
-      else if (character === '/' && css[end + 1] === '*') end = css.indexOf('*/', end + 2) + 1;
-      else if (character === '{') depth++;
-      else if (character === '}' && --depth === 0) break;
-      else if (character === ';' && depth === 0) break;
-    }
-    rest += css.slice(index, end + 1);
-    index = end + 1;
-  }
-  const nested = rest.trim();
-  return [...hoisted, ...(nested ? [`${scope} {\n${nested}\n}`] : [])].join('\n');
+    const lifted = NESTED.includes(at) && block ? lift(block) : [];
+    // A container's size says nothing about which names there are, so they stand without it; the other conditions hold for them.
+    return !lifted.length || at === 'container' ? lifted : [`${trimCss(text.slice(statement.from, open))} {\n${lifted.join('\n')}\n}`];
+  });
+  const lifted = lift(statements);
+  const nested = trimCss(rest + text.slice(from));
+  return [...lifted, ...(nested ? [`${scope} {\n${nested}\n}`] : [])].join('\n');
 }
 
 /** Class names a node may carry: up to eight, each a letter then letters, digits, `_` and `-`. */
@@ -536,7 +523,8 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
       return [{key: field.key, from: readSource(field.from, `Field ${field.key}`), ...(format ? {format} : {})}];
     }) : undefined;
     return {...base, type: 'text', as: TEXT_LEVELS.includes(node.as as TextLevel) ? node.as as TextLevel : 'p',
-      text: typeof node.text === 'string' ? node.text.slice(0, 20000) : '', ...(fields?.length ? {fields} : {})};
+      // Every line break is one character, the one the page's markup keeps.
+      text: typeof node.text === 'string' ? node.text.replace(/\r\n?/g, '\n').slice(0, 20000) : '', ...(fields?.length ? {fields} : {})};
   }
   if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : '',
     ...(typeof node.asset === 'string' && ID.test(node.asset) ? {asset: node.asset} : {})};

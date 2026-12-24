@@ -125,13 +125,15 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 
 | Addition | Contract |
 |---|---|
-| Value fields in text | A field shows a value or a reading of the last event. Fields, conditions and motion may select a zero-based event argument by `index` (DEC-183). A field has a format: decimals, a unit, an enum's choice, or a position as `bar.beat` or `m:ss`. Text stays text; a field writes no markup. The page follows its outlets before anything in the project acts, so what is sent as it loads is shown and answered |
+| Value fields in text | A field shows a value or a reading of the last event. Fields, conditions and motion may select a zero-based event argument by `index` (DEC-183). A field has a format: decimals, a unit, an enum's choice, or a position as `bar.beat` or `m:ss`. Text stays text; a field writes no markup, and a line break in a text is one on the page, before its script runs and after. The page follows its outlets before anything in the project acts, so what is sent as it loads is shown and answered |
 | Gestures | Any node may be pressed. `press` and `release` are events with the gesture's time on the audio clock (P7.1). The page may also name keys of the computer keyboard as events. A pressable node is a button to assistive technology, takes focus and answers Enter and Space. Every press has its release, wherever the pointer is let go and when the browser takes the pointer or the focus; a key held with Command, Control or Alt stays the browser's shortcut |
 | Actions | What a `when` does, in order: send a message to a component's inlet; set, step or toggle a value; command the Session; go to a scene. An action may wait for the next beat or bar (P7.2). A `when` may filter by the event's word or compare its first number; it holds no other logic |
 | Shown while | A node is shown while a value is in a state. A hidden node's components keep running: nothing is rebuilt and nothing that sounds stops |
 | Scenes | The page's first-level boxes may be scenes. One is shown at a time, by the app's `scene` value; the address fragment follows it. A scene change keeps the Session where it is |
 | Motion from a value | Opacity, scale, rotation, translation, text and background hue, width, height, blur, stroke width, inset clipping and numeric `--wm-` tokens may follow a reading through a range and curve. Event readings can select fields or array items, map values, apply a threshold, invert or smooth the transition (DEC-184). `prefers-reduced-motion` turns motion off |
 | Layout | A box lays out as a row, a column, a grid of columns, or a stack whose children are layers. A box may pin to an edge of what scrolls, or be a stage of a fixed proportion scaled to fit. A node's style may have a second set for a narrow page |
+| A style sheet of its own (DEC-155) | Rules over the page's nodes, nested in the app's root so they reach nothing outside it, with its keyframes and font faces before them, each in the conditions it stands in; the names of both are the document's, and the names of anchors the app's. One reader, which ends strings, comments and blocks where a browser does, serves the check and what is written, so the two cannot differ; a sheet it cannot place with certainty is refused, one with a declaration outside every rule included, or with a property no root holds back: the name of a view transition or a timeline, or the place the page round the app first scrolls to. Before a sheet is used, the rules the browser itself reads in it are looked at as well: if any would leave the app, the sheet is left out and reported |
+| Containment (DEC-155) | The app's root contains its layout and its paint: a node placed `fixed` or `absolute` is placed in the app and drawn inside it, so a page anyone made covers nothing of the site that shows it. A pinned box still follows the window. A page that is nothing but the app, as an exported one is, lifts the containment with one rule of its own |
 
 ### P6. The page is a public contract: `mountApp`
 
@@ -143,7 +145,7 @@ entry `@webmusic/bridge/app`.
 | Member | Role |
 |---|---|
 | `parseAppPage(value)` | Reads untrusted page data: the node kinds, the style list and the limits the private editor enforces today, with a `version` |
-| `mountApp(container, project, options?)` | Draws the page, mounts the project through `mountComponent`'s `place`, and runs fields, gestures, interactions, conditions, scenes and motion. Returns an `AppHandle`: the component handle, `scene`, `values`, `save()` and `destroy()` |
+| `mountApp(container, project, options?)` | Draws the page, mounts the project through `mountComponent`'s `place`, and runs fields, gestures, interactions, conditions, scenes and motion. Returns an `AppHandle`: the component handle, `scene`, `values`, `save()` and `destroy()`. The container is given back as it was found, by `destroy()` and by a project that does not read. Markup an export wrote is adopted for the page it was written for, and by its first mount alone: any other page is drawn anew |
 | `appPageSource`, `appStandalonePageSource` | The exported page, as `componentStandalonePageSource` writes a component |
 
 The App editor's Preview and its export use `mountApp`, so what is previewed
@@ -370,6 +372,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A11 | An analyzer's output is timed and bounded in rate; an offline analysis reports once and is cancelled with its module | 6 |
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
 | APPS-A13 | A saved document reopens to the same sound and values; a render matches a recording of the same pass within the declared limits | 8 |
+| APPS-A14 | The names of its keyframes and font faces apart, nothing in a page's style sheet or node styles changes a computed style outside its app, covers, moves or scrolls what stands round it, stops the transitions of its site or styles the app's root, in Chromium, Firefox and WebKit | 2 |
 
 Unit tests use stand-in clocks. Heard timing, a real device's latency, touch,
 a screen reader and a throttled page are the runner's manual checks.
@@ -378,6 +381,7 @@ a screen reader and a throttled page are the runner's manual checks.
 
 Collaboration and accounts in exported apps; several users on one Session
 over a network; text values and forms; one undo history for a whole app;
-arbitrary HTML, CSS or script in an app; native plugin formats; video; staff
-notation editing; graph-wide delay compensation, which stays open in STATUS
-SEQ-01 and is named here only as what a later workstation phase needs.
+arbitrary HTML or script in an app, and styles beyond a page's own (DEC-155);
+native plugin formats; video; staff notation editing; graph-wide delay
+compensation, which stays open in STATUS SEQ-01 and is named here only as what
+a later workstation phase needs.

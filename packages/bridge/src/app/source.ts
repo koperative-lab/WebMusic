@@ -9,8 +9,8 @@
 import type {ModuleProject} from '@webmusic/kernel/module';
 import {BRIDGE_VERSION} from '../version';
 import {carriedResources, inlineScript, type ComponentStandaloneOptions} from '../component/export';
-import {APP_PAGE_CSS, appPageMarkup} from './mount';
-import {pageStyleSheet, parseAppPage, type AppPage} from './page';
+import {APP_PAGE_CSS, WRITTEN_PAGE, appPageMarkup, pageRules} from './mount';
+import {parseAppPage, type AppPage} from './page';
 
 /** Options of `appPageSource`: the page's title, where `/app` loads from, and the base its asset addresses resolve against. */
 export interface AppPageOptions {
@@ -53,7 +53,9 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
   :root { color-scheme: light dark; }
   body { margin: 0; background: light-dark(#fff, #111); color: light-dark(#111, #eee); font: 16px/1.5 system-ui, sans-serif; }
   ${APP_PAGE_CSS.split('\n').join('\n  ')}
-${page ? pageStyleSheet(page) : ''}
+  /* The app is the whole page: what it places fixed is placed in the window. */
+  [data-wm-app] { contain: none; }
+${page ? pageRules(page, WRITTEN_PAGE) : ''}
 </style>
 </head>
 <body>

@@ -14,9 +14,10 @@
 //
 // Ownership: the handle owns the elements it made, the component it mounted,
 // every subscription and listener and its frame loop, and releases them in
-// `destroy()`, which is repeatable. Markup it adopted is left in place. It
-// owns the audio environment unless the host lent one, and the node the
-// app's output passes through, which it taps while it exports.
+// `destroy()`, which is repeatable; the host then has what stood in it before,
+// an exported page's markup included. It owns the audio environment unless
+// the host lent one, and the node the app's output passes through, which it
+// taps while it exports.
 
 import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
 import {isTyping} from '@webmusic/kernel/element';
@@ -34,10 +35,19 @@ import {
   isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
+import {strayRule} from './css';
 import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, base64ToBytes, bytesToBase64, downloadFile, parseAppDocument, type AppDocument, type AppDocumentStore} from './document';
 
-/** The rules every app page needs, in an editor and in an exported page alike. */
-export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; }
+/**
+ * The rules every app page needs, in an editor and in an exported page alike.
+ * An app holds what it lays out (DEC-155): a box placed `fixed` or `absolute`
+ * is placed in the app and drawn inside it, as `contain` has it, and the
+ * names of its anchors are its own. That rule has no weight of its own, so a
+ * page that is nothing but the app lifts it with
+ * `[data-wm-app] { contain: none; }`, and `fixed` is then the window's.
+ */
+export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width: 100%; }
+:where([data-wm-app]) { contain: layout paint style; anchor-scope: all; }
 [data-wm-box] { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; }
 [data-wm-box][data-layout="row"] { flex-direction: row; }
 [data-wm-box][data-layout="grid"] { display: grid; grid-template-columns: repeat(var(--wm-app-columns, 2), minmax(0, 1fr)); }
@@ -53,32 +63,60 @@ export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; }
 [data-wm-component] { box-sizing: border-box; min-width: 0; }
 [data-wm-component][data-fit="fill"] { position: relative; }
 [data-node][role="button"] { cursor: pointer; }
-[data-node][role="button"]:focus-visible { outline: 2px solid var(--wm-foreground, currentColor); outline-offset: 2px; }
+[data-node][role="button"]:focus-visible { outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, currentColor)); outline-offset: -2px; }
 [data-wm-app] [hidden] { display: none !important; }`;
+
+/** The element a node is, the same in markup and in the DOM `mountApp` makes. */
+const nodeTag = (node: PageNode) => node.type === 'text' ? node.as : node.type === 'image' ? 'img' : 'div';
 
 /** A page as plain markup: what `appPageSource` writes and `mountApp` adopts. Text fields are written as their keys until the script runs. */
 export function appPageMarkup(page: AppPage): string {
   const text = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const attribute = (value: string) => text(value).replace(/"/g, '&quot;');
   const write = (node: PageNode, depth: number): string => {
-    const pad = '  '.repeat(depth);
-    const attributes = Object.entries(nodeAttributes(node)).map(([name, value]) => ` ${name}="${attribute(value)}"`).join('');
-    const style = styleText(node);
-    const styled = style ? ` style="${attribute(style)}"` : '';
-    if (node.type === 'text') return `${pad}<${node.as}${attributes}${styled}>${text(node.text).replace(/\n/g, '<br>')}</${node.as}>`;
-    // A picture kept as an asset is given its address when the script runs.
-    if (node.type === 'image') return node.asset ? `${pad}<img alt="${attribute(node.alt)}" data-asset="${attribute(node.asset)}"${attributes}${styled}>`
-      : isImageSource(node.src) ? `${pad}<img src="${attribute(node.src)}" alt="${attribute(node.alt)}"${attributes}${styled}>` : '';
-    if (node.type === 'component') return `${pad}<div${attributes}${styled}></div>`;
-    const children = node.children.map(child => write(child, depth + 1)).filter(Boolean);
-    return children.length ? `${pad}<div${attributes}${styled}>\n${children.join('\n')}\n${pad}</div>` : `${pad}<div${attributes}${styled}></div>`;
+    const pad = '  '.repeat(depth), tag = nodeTag(node);
+    const open = `${pad}<${tag}${Object.entries(nodeAttributes(node)).map(([name, value]) => ` ${name}="${attribute(value)}"`).join('')}>`;
+    if (node.type === 'image') return open;
+    const inner = node.type === 'text' ? text(node.text).replace(/\n/g, '<br>')
+      : node.type === 'box' && node.children.length ? `\n${node.children.map(child => write(child, depth + 1)).join('\n')}\n${pad}` : '';
+    return `${open}${inner}</${tag}>`;
   };
   return `<div data-wm-app>\n${write(page, 1)}\n</div>`;
 }
 
-/** The attributes that say what a node is, the same in markup and in the DOM `mountApp` makes. */
+/** A page's elements, as its markup writes them. */
+function pageElement(node: PageNode, document: Document): HTMLElement {
+  const element = document.createElement(nodeTag(node));
+  for (const [name, value] of Object.entries(nodeAttributes(node))) element.setAttribute(name, value);
+  if (node.type === 'text') writeText(element, node.text);
+  if (node.type === 'box') element.append(...node.children.map(child => pageElement(child, document)));
+  return element;
+}
+
+/** Write a text with its line breaks, as the page's markup has them. */
+function writeText(element: HTMLElement, text: string): void {
+  element.replaceChildren(...text.split('\n').flatMap((line, index) => index ? [element.ownerDocument.createElement('br'), line] : [line]));
+}
+
+/** Whether written markup is what `made` is: the same elements, attributes and text. The space between the nodes of a box is the markup's own. */
+function isWrittenAs(written: Element, made: Element): boolean {
+  if (written.localName !== made.localName || written.attributes.length !== made.attributes.length || written.childElementCount !== made.childElementCount) return false;
+  if (Array.from(made.attributes).some(({name, value}) => written.getAttribute(name) !== value)) return false;
+  if (!made.hasAttribute('data-wm-box')) return written.innerHTML === made.innerHTML;
+  return Array.from(written.childNodes).every(node => node.nodeType === 1 || !node.nodeValue?.trim())
+    && Array.from(made.children).every((child, index) => isWrittenAs(written.children[index]!, child));
+}
+
+/** The attributes that say what a node is and how it looks, the same in markup and in the DOM `mountApp` makes. */
 function nodeAttributes(node: PageNode): Record<string, string> {
-  const attributes: Record<string, string> = {'data-node': node.id};
+  const attributes: Record<string, string> = {};
+  if (node.type === 'image') {
+    // A picture kept as an asset is given its address when the script runs.
+    if (isImageSource(node.src)) attributes.src = node.src;
+    attributes.alt = node.alt;
+    if (node.asset) attributes['data-asset'] = node.asset;
+  }
+  attributes['data-node'] = node.id;
   if (node.class) attributes.class = node.class;
   if (node.type === 'box') {
     attributes['data-wm-box'] = '';
@@ -90,6 +128,8 @@ function nodeAttributes(node: PageNode): Record<string, string> {
     attributes['data-wm-component'] = node.module;
     if (node.fit) attributes['data-fit'] = node.fit;
   }
+  const style = styleText(node);
+  if (style) attributes.style = style;
   return attributes;
 }
 
@@ -102,12 +142,64 @@ function styleText(node: PageNode): string {
 }
 
 /** The rules a page's own nodes add: the style each takes on a narrow page (DEC-142). */
-function narrowRules(page: AppPage): string {
+function narrowRules(page: AppPage, scope: string): string {
   const rules = pageNodes(page).flatMap(node => {
     const entries = Object.entries(node.narrow ?? {}).filter(([name, value]) => isNodeStyle(name, value));
-    return entries.length ? [`[data-wm-app] [data-node="${node.id}"] { ${entries.map(([name, value]) => `${name}: ${value} !important`).join('; ')} }`] : [];
+    return entries.length ? [`${scope} [data-node="${node.id}"] { ${entries.map(([name, value]) => `${name}: ${value} !important`).join('; ')} }`] : [];
   });
   return rules.length ? `@container (max-width: 640px) {\n${rules.join('\n')}\n}` : '';
+}
+
+/** The rules a page brings itself, for the app whose root `scope` selects: its nodes' styles on a narrow page and its style sheet, last, so its rules win (DEC-155). */
+export const pageRules = (page: AppPage, scope: string): string => [narrowRules(page, scope), pageStyleSheet(page, scope)].filter(Boolean).join('\n');
+
+/**
+ * `pageRules` as the browser reads them, once before they are used, in a
+ * sheet that is on no page: a rule that would leave the app leaves all of
+ * them out, and is reported.
+ */
+function checkedRules(page: AppPage, scope: string, report: (error: unknown) => void): string {
+  const rules = pageRules(page, scope);
+  const Sheet = (globalThis as {CSSStyleSheet?: typeof CSSStyleSheet}).CSSStyleSheet;
+  // A browser that makes no sheet of its own reads no nested rules either: it takes none of the page's.
+  if (!rules || typeof Sheet?.prototype.replaceSync !== 'function') return rules;
+  const sheet = new Sheet();
+  sheet.replaceSync(rules);
+  const stray = strayRule(sheet.cssRules, scope);
+  if (stray === undefined) return rules;
+  report(new Error(`The page's style sheet was left out: the browser reads ${stray} in it, which would leave the app.`));
+  return '';
+}
+
+/** The selector of a page as an export wrote it, whose `data-wm-app` is empty: no script has mounted it yet. */
+export const WRITTEN_PAGE = '[data-wm-app=""]';
+/** How many apps were mounted here: each root carries a name of its own, and its page's rules speak of that one alone. */
+let appCount = 0;
+
+/** Where a page is drawn: the app's root in its host, the selector that names it, and how the host gets back what stood there. */
+interface PageRoot { readonly root: HTMLElement; readonly scope: string; leave(): void }
+/**
+ * Put a page into its host. Markup an export wrote there is adopted where it
+ * stands when `adopt` is set and it is this very page; another page's gives
+ * its place to this one's. Either way the host gets it back from `leave`, as
+ * it was found.
+ */
+function placePage(host: HTMLElement, page: AppPage, adopt: boolean, before: Node | null): PageRoot {
+  const document = host.ownerDocument;
+  const made = pageElement(page, document);
+  const written = host.querySelector<HTMLElement>(`:scope > ${WRITTEN_PAGE}`);
+  const adopted = adopt && written?.childElementCount === 1 && isWrittenAs(written.firstElementChild!, made);
+  const root = adopted ? written! : document.createElement('div');
+  const found = adopted ? root.cloneNode(true) as HTMLElement : written;
+  let scope: string;
+  // Another copy of this library counts its own: what is in the page, and in the host's own tree, is looked at.
+  do { appCount += 1; scope = `[data-wm-app="a${appCount}"]`; } while ([document, host.getRootNode() as ParentNode].some(tree => tree.querySelector(scope)));
+  root.setAttribute('data-wm-app', `a${appCount}`);
+  if (!adopted) {
+    root.append(made);
+    if (written) written.replaceWith(root); else host.insertBefore(root, before);
+  }
+  return {root, scope, leave() { if (found) root.replaceWith(found); else root.remove(); }};
 }
 
 /**
@@ -217,11 +309,14 @@ export interface AppHandle {
    * hands it over. Rejects while another export is under way.
    */
   exportAudio(options?: AppExportOptions): Promise<ArrayBuffer>;
+  /** End the app and give its host back what stood there before. Repeatable. */
   destroy(): void;
 }
 
 /** What one mounted page is; the handle keeps the one mounted now. */
 type MountedApp = Omit<AppHandle, 'document' | 'load' | 'exportAudio'> & {readonly project: ModuleProject; readonly root: HTMLElement};
+/** Where a page goes in its host: whether it may adopt markup that stands there, and the node it is put before when there is none. */
+interface PagePlace { readonly adopt: boolean; readonly before: Node | null }
 
 /** A message as a person reads it: its words and numbers, without a selector that only says what kind it is. */
 const eventText = (message: Message | undefined): string => {
@@ -275,9 +370,10 @@ const motionProperty = ({property}: AppMotion) => {
 /**
  * Mount an app (DEC-142): `input` is its project, whose `layout.page` is the
  * page. A project with no page, or one that does not read, is shown as a
- * column of its components.
+ * column of its components. What it adds, listens to and mounts it says in
+ * `releases` as it does so, so the caller of one that throws can undo it.
  */
-function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle): MountedApp {
+function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle, place: PagePlace, releases: (() => void)[]): MountedApp {
   const document = host.ownerDocument;
   const project = readComponentProject(input);
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
@@ -288,32 +384,12 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     page = {id: 'page', type: 'box', children: modules.map(module => ({id: `c-${module.replace(/[^\w-]/g, '-')}`, type: 'component' as const, module}))};
   }
 
-  // The page: adopted when its markup is already here, made otherwise.
-  const adopted = host.querySelector<HTMLElement>(':scope > [data-wm-app]');
-  const root = adopted ?? document.createElement('div');
-  if (!adopted) { root.setAttribute('data-wm-app', ''); host.append(root); }
+  const {root, scope, leave} = placePage(host, page, place.adopt, place.before);
+  releases.push(leave);
   const style = document.createElement('style');
-  // The page's own style sheet comes last, so its rules win over the base ones (DEC-155).
-  style.textContent = [APP_PAGE_CSS, narrowRules(page), pageStyleSheet(page)].filter(Boolean).join('\n');
+  style.textContent = [APP_PAGE_CSS, checkedRules(page, scope, report)].filter(Boolean).join('\n');
   root.prepend(style);
-  const elements = new Map<string, HTMLElement>();
-  const made: HTMLElement[] = [];
-  const build = (node: PageNode, parent: HTMLElement): void => {
-    let element = root.querySelector<HTMLElement>(`[data-node="${node.id}"]`);
-    if (!element) {
-      element = document.createElement(node.type === 'text' ? node.as : node.type === 'image' ? 'img' : 'div');
-      for (const [name, value] of Object.entries(nodeAttributes(node))) element.setAttribute(name, value);
-      const text = styleText(node);
-      if (text) element.setAttribute('style', text);
-      if (node.type === 'text') element.textContent = node.text;
-      if (node.type === 'image' && isImageSource(node.src)) { (element as HTMLImageElement).src = node.src; (element as HTMLImageElement).alt = node.alt; }
-      parent.append(element);
-      made.push(element);
-    }
-    elements.set(node.id, element);
-    if (node.type === 'box') for (const child of node.children) build(child, element);
-  };
-  build(page, root);
+  const elements = new Map(pageNodes(page).map(node => [node.id, root.querySelector<HTMLElement>(`[data-node="${node.id}"]`)!] as const));
   const places = new Map(pageNodes(page).flatMap(node => node.type === 'component' ? [[node.module, elements.get(node.id)!] as const] : []));
   // Every component of the app runs on its Session (DEC-155): one the page does not show still plays and
   // computes, in a holder that is not shown. The page chooses what is seen, not what runs.
@@ -321,9 +397,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   unplaced.hidden = true;
   unplaced.setAttribute('data-wm-unplaced', '');
   root.append(unplaced);
-  made.push(unplaced);
   const component = mountComponent(root, project, {...options.component, place: record => places.get(record.id) ?? unplaced, onError: options.component?.onError ?? report});
-  const releases: (() => void)[] = [];
+  releases.push(() => component.destroy());
   // A project's fonts go by names of the component's own on a page (DEC-101): what this page sets in one says that name.
   if (project.layout?.fonts?.length) {
     style.textContent = component.withFonts(style.textContent!);
@@ -351,6 +426,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     ...(options.component?.embedded ? {embedded: options.component.embedded} : {}),
     onChange: showPictures, onError: report,
   });
+  releases.push(() => assets.release());
   showPictures();
 
   let destroyed = false;
@@ -427,14 +503,17 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     }
     return {node, element, originals};
   });
+  /** What each text shows. */
+  const drawn = new Map<string, string>();
   const drawTexts = () => {
     for (const node of texts) {
-      const element = elements.get(node.id)!;
       let value = node.text;
       // Without an index, an event written as a word is the whole message.
       for (const field of node.fields ?? []) value = value.split(`{${field.key}}`).join('event' in field.from && wholeEvent(field.from.event) && field.format?.as === 'word'
         ? eventText(lastEvents.get(eventKey(field.from.event.module, field.from.event.port))) : formatAppValue(read(field.from), field.format, timeline()));
-      if (element.textContent !== value) element.textContent = value;
+      if (drawn.get(node.id) === value) continue;
+      drawn.set(node.id, value);
+      writeText(elements.get(node.id)!, value);
     }
   };
   const drawConditions = () => {
@@ -749,17 +828,17 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
       if (destroyed) return;
       destroyed = true;
       if (frame && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame);
-      const stops = Array.from(wired.values(), subscription => subscription.stop);
+      for (const {stop} of [...wired.values()]) { try { stop(); } catch (error) { report(error); } }
       wired.clear();
-      for (const release of [...stops, ...releases.splice(0)]) { try { release(); } catch (error) { report(error); } }
-      component.destroy();
-      assets.release();
-      style.remove();
-      for (const element of made.reverse()) element.remove();
-      if (!adopted) root.remove();
+      undo(releases, report);
     },
   };
   return handle;
+}
+
+/** Undo what was done, the last of it first. */
+function undo(releases: (() => void)[], report: (error: unknown) => void): void {
+  for (const release of releases.splice(0).reverse()) { try { release(); } catch (error) { report(error); } }
 }
 
 /** The frames an export's tap is handed at a time. */
@@ -799,9 +878,12 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     if (!master) { master = context.createGain(); master.connect(options.component?.destination?.() ?? context.destination); }
     return master;
   };
+  /** Let go of the audio: the node the app's output passed, and the environment when it is the app's own. */
+  const leaveAudio = () => { master?.disconnect(); if (!lent) audio.dispose(); };
   let current!: MountedApp;
   let exporting = false;
   let destroyed = false;
+  const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
   // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
   // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
   let found = new Map<string, number>();
@@ -933,6 +1015,26 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
     } finally { exporting = false; }
   };
 
+  /** The node after the app in its host, before which the next page goes. */
+  let following: ChildNode | null = null;
+  /** Mount `project` in place of what is mounted. One that throws leaves nothing of itself. */
+  const mount = (project: unknown) => {
+    const first = !current;
+    if (current) {
+      if (current.root.parentNode === host) following = current.root.nextSibling;
+      current.destroy();
+      // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
+      // saved with, the document that takes its place.
+      forgetTakes();
+    }
+    markTakes();
+    const releases: (() => void)[] = [];
+    try { current = mountPage(host, project, settings, outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases); } catch (error) {
+      undo(releases, report);
+      throw error;
+    }
+  };
+
   const outer: AppHandle = {
     get component() { return current.component; },
     get ready() { return current.ready; },
@@ -962,12 +1064,7 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       const project = document?.project ?? next;
       // Read before anything is let go: a document that does not read leaves the app as it was.
       parseAppPage((project as {layout?: {page?: unknown}}).layout?.page ?? {id: 'page', type: 'box', children: []});
-      current.destroy();
-      // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
-      // saved with, the document that takes its place.
-      forgetTakes();
-      markTakes();
-      current = mountPage(host, project, settings, outer);
+      mount(project);
       await current.ready;
       if (!document?.takes.length) return;
       const context = audio.prepare();
@@ -984,11 +1081,9 @@ export function mountApp(host: HTMLElement, input: unknown, options: MountAppOpt
       if (destroyed) return;
       destroyed = true;
       current.destroy();
-      master?.disconnect();
-      if (!lent) audio.dispose();
+      leaveAudio();
     },
   };
-  markTakes();
-  current = mountPage(host, input, settings, outer);
+  try { mount(input); } catch (error) { leaveAudio(); throw error; }
   return outer;
 }
