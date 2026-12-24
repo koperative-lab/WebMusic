@@ -372,4 +372,19 @@ describe('AudioRecorder as a module source', () => {
     expect(recorder.outputPort).toBeUndefined();
     expect(shared.close).not.toHaveBeenCalled();
   });
+
+  it('asks a borrowed context for sound inside the press, before the microphone is asked for', async () => {
+    installAudioContext();
+    const shared = new (globalThis as unknown as {AudioContext: new () => AudioContext & {state: string}}).AudioContext();
+    shared.state = 'suspended';
+    const order: string[] = [];
+    vi.mocked(shared.resume).mockImplementation(async () => { order.push('resume'); shared.state = 'running'; });
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => { order.push('microphone'); return fakeStream(); })}});
+    const recorder = new AudioRecorder({audioContext: shared});
+    const started = recorder.start();
+    expect(order[0]).toBe('resume');
+    await started;
+    expect(recorder.isRecording).toBe(true);
+    recorder.dispose();
+  });
 });

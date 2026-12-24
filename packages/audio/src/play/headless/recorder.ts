@@ -8,7 +8,7 @@
 // ============================================================================
 
 import {EventEmitter, createAudioClip, type AudioClip} from '../../core';
-import {createWebAudioContext} from '@webmusic/kernel/audio-context';
+import {createWebAudioContext, resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {AudioOutputPort, type ModuleHandle} from '@webmusic/kernel/module';
 
 let recorderModuleSequence = 0;
@@ -153,13 +153,16 @@ export class AudioRecorder {
     let processor: ScriptProcessorNode | null = null;
     let committed = false;
     try {
+      const borrowed = this.options.audioContext;
+      context = (typeof borrowed === 'function' ? borrowed() : borrowed) ?? null;
+      // The browser grants sound in the press itself, which the question for the microphone can outlast.
+      if (context) void resumeAudioContext(context).catch(() => {});
       stream = await md.getUserMedia(constraints);
       if (this.state !== 'starting' || generation !== this.lifecycleGeneration) {
         throw new Error('AudioRecorder start was cancelled');
       }
 
-      const borrowed = this.options.audioContext;
-      context = borrowed ? (typeof borrowed === 'function' ? borrowed() : borrowed) : createWebAudioContext(
+      context ??= createWebAudioContext(
         'AudioContext is not available in this environment',
         this.options.sampleRate ? {sampleRate: this.options.sampleRate} : undefined,
       );

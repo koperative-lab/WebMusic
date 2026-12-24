@@ -161,6 +161,23 @@ The public barrel and `packages/audio/src/play/headless/engines/{buffer-engine,m
 contracts described below. The reference does not turn private implementation
 fields into public API.
 
+## What a streaming adapter tells
+
+`MediaPlaybackAdapter` is shaped like a media element, and an adapter with those
+members alone works. The optional members let the engine, and a Session above it,
+tell what a stream does that a decoded clip does not: arrive late (`prepare`), run
+dry (`waiting`), be heard later than it was asked (`latency`, `position`), need the
+user's press (`unlock`) and fail in the middle (`onerror`). `<audio-player>` brings
+an adapter over an `<audio>` element that has them all, corrects the media clock by
+what each browser is known to be away from its sound, and stops the element with its
+context, where most browsers would let it play on unheard.
+
+A media element's own clock stands or jumps for up to half a second after a start,
+and every move costs sound. The engine therefore moves it only when it has to, and
+leaves it to a Session to follow the stream instead of correcting it. The Web Audio
+graph does not make it more exact: a start is accurate to some 0.05 s, a loop over a
+stream has a gap of 0.1 to 0.3 s, and Safari plays a stream unevenly at any rate but 1. Use a decoded engine where that matters.
+
 <details class="component-section">
 <summary>API</summary>
 
@@ -197,8 +214,8 @@ fields into public API.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `output` | AudioNode | Owned engine output for caller routing; no engine setVolume method. |
-| `currentTime` | number | Clip position in seconds; exactly `duration` at the end, and 0 before media readiness. |
-| `duration` | number | Clip duration, or valid media metadata once available. |
+| `currentTime` | number | Clip position in seconds; exactly `duration` at the end, and 0 before media readiness. On MediaEngine the place that is heard, bounded only by a known length. |
+| `duration` | number | Clip duration, or valid media metadata once available; 0 while a stream tells none. |
 | `playing` | boolean | Engine running state. |
 | `play(offsetSeconds?, when?)` | void or `Promise<void>` | Start at an offset in clip seconds. Without one, go on from the current position, or start over at 0 from the end. Optional absolute reference time; no-op while running. |
 | `pause()` | void | Hold position and stop sounding. |
@@ -206,9 +223,14 @@ fields into public API.
 | `seek(seconds)` | void | Relocate a paused or running playhead; BufferEngine preserves an armed future start. |
 | `setRate(rate)` | void | Change playback multiplier; implementations clamp normal finite rates to 0.25–4. |
 | `setLoop(loop)` | void | Change full/range looping live; invalid range edits throw before replacing the accepted range. |
-| `onEnded(callback)` | void | Register the natural-end callback; this is not an EventEmitter subscription API. |
-| `onError(callback)` | optional void method | BufferEngine reports asynchronous lookahead scheduling failure here after cancelling its sources. Synchronous attachment failures throw. |
-| `prepare()` | void or `Promise<void>` | Optional in PlaybackEngine, implemented by both engines; creates needed resources without playing. |
+| `onEnded(callback)` | void | Register the natural-end callback, called once for each start that plays to its end; this is not an EventEmitter subscription API. |
+| `onError(callback)` | optional void method | BufferEngine reports asynchronous lookahead scheduling failure here after cancelling its sources and giving up its scheduling lease. MediaEngine reports a stream that breaks off while it plays. Synchronous attachment failures throw. |
+| `prepare()` | void or `Promise<void>` | Optional in PlaybackEngine, implemented by both engines; creates needed resources without playing. MediaEngine settles once its adapter can play, and rejects when it never can. |
+| `unlock()` | optional void method | Called inside the user's press for a start that comes later. MediaEngine forwards it to its adapter. |
+| `durationSeconds` | optional number or null | The length as a Session reads it: `null` while unknown, `Infinity` for a live stream. MediaEngine provides it. |
+| `waiting` | optional boolean | Asked to play and out of data. MediaEngine provides it. |
+| `ended` | optional boolean | It stands at its end. MediaEngine provides it. |
+| `startLatencySeconds` | optional number | Seconds from a start or a move until it is heard; the adapter's `latency`. |
 | `dispose()` | void | Terminal and idempotent; releases owned source/adapter/output and loop work without closing the borrowed context. |
 | `clock` | optional TransportClockReader | BufferEngine provides it; MediaEngine omits it. |
 | `attachScheduling(binding)` | optional ConnectionLease method | BufferEngine borrows one Session scheduling binding; MediaEngine omits it. The caller owns the release lease. |
@@ -220,8 +242,8 @@ fields into public API.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `MediaPlaybackAdapterFactory(context, sourceUrl)` | function type | Returns the host adapter; host code owns DOM integration outside Headless. |
-| `duration` | readonly number | Media duration in seconds. |
+| `MediaPlaybackAdapterFactory(context, sourceUrl)` | function type | Returns the host adapter; host code owns DOM integration outside Headless. Its optional `unlock(context)` is called inside the user's press for streams that are not known yet. |
+| `duration` | readonly number | Media duration in seconds; `Infinity` for a live stream, `NaN` or 0 while it is unknown. |
 | `paused` | readonly boolean | Paused state. |
 | `ended` | readonly boolean | Natural-end state. |
 | `currentTime` | number | Readable/writable media seconds. |
@@ -229,6 +251,12 @@ fields into public API.
 | `preservesPitch` | optional boolean | Host pitch-preservation switch. |
 | `loop` | boolean | Native full-stream loop switch. |
 | `onended` | callback or null | End callback slot assigned by engine. |
+| `onerror` | optional callback or null | Failure callback slot assigned by engine: call it when an open stream can go on no longer. The engine drops the adapter and asks the factory for another at the next preparation or start. |
+| `position` | optional readonly number | The place that is heard, where the adapter can tell it better than `currentTime` does. |
+| `waiting` | optional readonly boolean | Asked to play and out of data. Without it the engine goes by `currentTime` standing still for half a second. |
+| `latency` | optional readonly number | Seconds from `play` or a move until that place is heard. Default 0. |
+| `prepare()` | optional `Promise<void>` method | Settle once it can play from `currentTime` without waiting for data; reject when it never will. |
+| `unlock()` | optional void method | Called inside the user's press for a start that comes later: ask for what the browser grants only there. |
 | `play()` | void or `Promise<void>` | Start the host media. |
 | `pause()` | void | Pause host media. |
 | `connect(destination)` | void | Route host audio into the engine output. |

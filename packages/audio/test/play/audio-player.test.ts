@@ -4,6 +4,7 @@ import {AudioPlayer, type AudioPlayerTransport} from '../../src/play/headless/au
 import type {MediaPlaybackAdapter} from '../../src/play/headless/engines/media-engine';
 import {AudioClipPlayer, type AudioClipPlayerOptions} from '../../src/play/headless/player';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
+import {streamFixtures, streamedClip} from './stream-fixture';
 
 const clip = (seconds = 2) => createAudioClip({sampleRate: 1000, channelData: [new Float32Array(seconds * 1000)]});
 const node = () => ({connect: vi.fn(), disconnect: vi.fn()});
@@ -520,5 +521,92 @@ describe('the pitch of a stream whose rate changes', () => {
     await player.play();
     expect(opened[1]).toMatchObject({playbackRate: 1.5, preservesPitch: false});
     player.dispose();
+  });
+});
+
+describe('AudioPlayer before and between sounds', () => {
+  it('tells an unknown length as null, a live one as endless and never as no length', async () => {
+    const ctx = context();
+    const {factory, streams} = streamFixtures(() => ctx.currentTime, (stream) => { stream.duration = NaN; });
+    const player = new AudioPlayer(undefined, {audioContext: ctx, mediaAdapterFactory: factory});
+    expect([player.duration, player.durationSeconds]).toEqual([0, null]);
+    player.setClip(clip());
+    expect([player.duration, player.durationSeconds]).toEqual([2, 2]);
+    player.setClip(streamedClip('/live.mp3'));
+    expect([player.duration, player.durationSeconds]).toEqual([0, null]);
+    await player.play();
+    (ctx as {currentTime: number}).currentTime = 7;
+    expect([player.duration, player.durationSeconds, player.seconds]).toEqual([0, null, 7]);
+    streams[0]!.duration = Infinity;
+    expect([player.duration, player.durationSeconds, player.seconds]).toEqual([0, Infinity, 7]);
+    streams[0]!.duration = 9;
+    expect([player.duration, player.durationSeconds]).toEqual([9, 9]);
+    // A host's own group that has no length yet says 0.
+    const {source} = transport();
+    player.setTransport(source);
+    expect(player.durationSeconds).toBe(4);
+    source.duration = 0;
+    expect(player.durationSeconds).toBeNull();
+    player.dispose();
+  });
+
+  it('goes to no part of a length that is not known', async () => {
+    const ctx = context();
+    for (const facade of [true, false]) {
+      (ctx as {currentTime: number}).currentTime = 0;
+      const {factory, streams} = streamFixtures(() => ctx.currentTime, (stream) => { stream.duration = Infinity; });
+      const options = {audioContext: ctx, mediaAdapterFactory: factory}, live = streamedClip('/live.mp3');
+      const player = facade ? new AudioPlayer(live, options) : new AudioClipPlayer(live, options);
+      await player.play();
+      (ctx as {currentTime: number}).currentTime = 7;
+      player.seekFraction(0.5);
+      expect([player.seconds, streams[0]!.moves]).toEqual([7, []]);
+      player.seekFraction(0);
+      expect([player.seconds, streams[0]!.moves]).toEqual([0, [0]]);
+      streams[0]!.duration = 20;
+      player.seekFraction(0.5);
+      expect(player.seconds).toBe(10);
+      player.dispose();
+    }
+  });
+
+  it('waits where its stream has no data, and has ended where that stands at its end', async () => {
+    const ctx = context(), clock = ctx as {currentTime: number};
+    const {factory, streams} = streamFixtures(() => clock.currentTime, (stream) => { stream.data = 3; stream.latency = 0.3; });
+    const player = new AudioPlayer(streamedClip('/song.mp3'), {audioContext: ctx, mediaAdapterFactory: factory});
+    expect([player.waiting, player.ended, player.startLatencySeconds]).toEqual([false, false, 0]);
+    await player.play();
+    clock.currentTime = 5;
+    expect([player.playing, player.waiting, player.seconds, player.startLatencySeconds]).toEqual([true, true, 3, 0.3]);
+    streams[0]!.load();
+    clock.currentTime = 40;
+    expect([player.waiting, player.seconds, player.ended]).toEqual([false, 30, true]);
+    const end = vi.fn();
+    player.on('end', end);
+    streams[0]!.finish();
+    expect([end.mock.calls.length, player.playing, player.ended]).toEqual([1, false, true]);
+    player.dispose();
+  });
+
+  it('asks in the press for what the selected source will need', () => {
+    const ctx = context();
+    const {factory, streams, unlock} = streamFixtures(() => 0);
+    (ctx as {state: string}).state = 'suspended';
+    const player = new AudioPlayer(clip(), {audioContext: ctx, mediaAdapterFactory: factory});
+    player.unlock();
+    expect([vi.mocked(ctx.resume).mock.calls.length, unlock.mock.calls.length]).toEqual([1, 0]);
+    // A stream that is not open yet: its element is asked for ahead of it.
+    player.setClip(streamedClip('/song.mp3'));
+    player.unlock();
+    expect([vi.mocked(ctx.resume).mock.calls.length, unlock.mock.calls.length, streams.length]).toEqual([2, 1, 0]);
+    void player.preload();
+    player.unlock();
+    expect([streams[0]!.unlock.mock.calls.length, streams[0]!.plays]).toEqual([1, 0]);
+    const {source} = transport(), group = Object.assign(source, {unlock: vi.fn()});
+    player.setTransport(group);
+    player.unlock();
+    expect([group.unlock.mock.calls.length, group.play.mock.calls.length]).toEqual([1, 0]);
+    player.dispose();
+    expect(() => player.unlock()).not.toThrow();
   });
 });

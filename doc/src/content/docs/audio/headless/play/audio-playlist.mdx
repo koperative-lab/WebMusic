@@ -57,11 +57,12 @@ queue has one stable output: `outputPort` (an `AudioOutputPort` with ID
 `onTrackChange(notify)` is the queue capability a borrowing player reads: `notify(stopped)`
 is called when another entry becomes current or none is left, with `stopped` true when
 `setEntries` took the last one away, which stops the queue.
-`preload()` loads the selected entry, builds its player and warms it without a
-start. An entry that fails gives way to the next as it does at a start; where none
-can be played, the selected one stays selected and `preload()` rejects with its
-failure. `adoptAudioContext(context)` makes the queue play in a borrowed context
-before it builds audio. An `AudioPlayer` with a `moduleContext` calls both while it
+`preload()` loads the selected entry, builds its player and prepares that until it can
+play, without a start. An entry that fails gives way to the next as it does at a start;
+where none can be played, the selected one stays selected and `preload()` rejects with
+its failure. `unlock()` asks for sound in the user's press when the start comes later.
+`adoptAudioContext(context)` makes the queue play in a borrowed context
+before it builds audio. An `AudioPlayer` with a `moduleContext` adopts and preloads while it
 prepares, so the queue shares the scope's clock.
 
 An [`AudioPlayer`](/audio/headless/play/audio-player/#ports-and-composition)
@@ -83,14 +84,24 @@ a ready `clip` needs no loader at all.
 dominant cost — but not its audio graph, which is still built when that entry
 starts.
 
+## Waiting to be heard
+
+`play()` asks for sound inside the call, before it loads anything, also for the
+streamed entries that come later: a browser grants each media element its own
+permission, only in the user's press. So one press plays the whole list. Until the
+selected entry is heard, and while its stream has run out of data, `waiting` is true
+and the position stands still. `pause()` gives the start up.
+
 ## Entries that fail
 
 An entry fails when it does not load, when the browser cannot play what was loaded
 (a sample rate it has no buffer for, a stream it cannot read), or when its sound
-breaks off in the middle, as it does when a stretch processor dies. Its status
+breaks off in the middle, as it does when the connection of a stream is lost or a
+stretch processor dies. An entry that waits for data has not failed. Its status
 becomes `error`, `loadError` gives the reason while the entry is selected, and
-`error` is emitted once. `trackchange` announces an entry when it is ready to start,
-so an entry that fails before that is not announced.
+`error` is emitted once. `trackchange` announces a decoded entry when it is ready to
+start, so one that fails before that is not announced. A stream may take long until
+it has data, so it is announced as soon as it has its player.
 
 The queue then goes on with the next entry. A start that was asked for a later time
 applies to that one, a position that was sought in the failed entry does not. After
@@ -102,8 +113,7 @@ requests share the same pending start.
 
 Some refusals are the fault of no entry: the browser wants a press before it plays a
 stream, or the context was closed. The queue emits that once, marks no entry and
-waits for the next `play()`. Call `play()` in the user's press: it asks for a
-suspended context there, before it loads anything.
+waits for the next `play()`, at the entry and the position where it stands.
 
 ## List loop, not track loop
 
@@ -194,14 +204,15 @@ fields into public API.
 | `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player and starts over if it played; without the current entry the queue stops at the new first one, which `trackchange` tells. |
 | `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now. The first entry that can be played takes the start. An entry that was left at its end gives way to the next one, as if it had just come there; the last one begins again at 0. |
 | `preload()` | `Promise<void>` | Prepares the start: the player of the selected entry, or of the next one that can be played. Rejects with the failure of the selected entry where none can. |
-| `pause()` | void | Holds current playback. |
+| `pause()` | void | Holds current playback, and gives up a start that still waits. Paused exactly at an entry's end, the queue goes on with the next entry; at the end of the last one the list is over. |
 | `stop()` | void | Stops current playback. |
-| `toggle()` | `Promise<void>` | Pause or play according to current state. |
+| `toggle()` | `Promise<void>` | Pause while it plays or waits to be heard, which gives a start up; play otherwise. |
 | `next()` | `Promise<void>` | Select next entry. |
 | `previous()` | `Promise<void>` | Select previous entry. |
 | `select(idOrIndex)` | `Promise<void>` | Select by existing id or integer index; invalid inputs reject with RangeError without changing state. |
 | `seek(seconds)` | void | Seek within current entry, in seconds. |
-| `seekFraction(fraction)` | void | Seek within current entry by normalized fraction. |
+| `seekFraction(fraction)` | void | Seek within current entry by normalized fraction; above 0 only when its length is known. |
+| `unlock()` | void | Ask for sound inside the user's press when the start comes later; starts nothing. |
 | `setVolume(volume)` | void | Retain/apply entry-player volume. |
 | `setRate(rate)` | void | Retain/apply entry-player rate. |
 | `setLoop(loop)` | void | Change list-loop policy without resetting selection or playback. |
@@ -221,12 +232,14 @@ fields into public API.
 | `loading` | boolean | Selected entry fetch/decode is pending; excludes background prefetch. |
 | `loadError` | Error or undefined | Why the selected entry could not be loaded or played, cleared on retry, source replacement or disposal. |
 | `activePlayer` | AudioClipPlayer or undefined | Current player; caller may inspect but must not dispose it. |
-| `playing` | boolean | Current playback state. |
-| `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started. False again once the queue has given up. |
+| `playing` | boolean | The selected entry plays. True too while its stream waits for data, false while the entry still loads. |
+| `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started, or its stream has run out of data. False again once the queue has given up. |
 | `empty` | boolean | Whether the queue has no entry. `play()` does nothing then. |
 | `ended` | boolean | Nothing is left to play: the list has been played to its end, or its last entry stands at its own. The next `play()` begins that entry again. Always false for a list that loops. |
 | `seconds` | number | Position in current clip, not total queue elapsed time. |
-| `duration` | number | Current clip duration. |
+| `duration` | number | Current clip duration; 0 while it is unknown. |
+| `durationSeconds` | number or null | The same as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. |
+| `startLatencySeconds` | number | Seconds from a start or a move until the selected entry is heard. |
 | `progress` | number | Current clip progress. |
 
 **Events**
@@ -235,8 +248,8 @@ fields into public API.
 | --- | --- | --- |
 | `on(event, listener)` | unsubscribe function | Typed subscription; this class has no once method. |
 | `off(event, listener)` | void | Remove the matching listener. |
-| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and once the entry that starts is ready to start. |
-| `trackend` | object | `{id, index}` at natural end before advancement. |
+| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and once the entry that starts is ready to start, or is a stream that is being prepared. |
+| `trackend` | object | `{id, index}` at natural end before advancement, once for each start. Behind a pause that finds the end, if that is where it falls. |
 | `playlistend` | void payload | Final entry ends, or fails and is skipped, without list looping. |
 | `timeupdate` | object | `{seconds, duration, progress}` for the active entry. |
 | `statuschange` | object | `{id, status}` when load state changes. |

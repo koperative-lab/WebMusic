@@ -242,10 +242,13 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   waiting player also cancels a queued scan or terminates its Worker.
   A borrowed context stays open.
 - A running processor failure stops cursor polling, releases the failed node
-  and emits `error`. An independent player pauses its clock. Call `play()` to
-  retry from the retained position on a fresh node. An attached player keeps
-  its Session subscription and leaves the shared clock running. Retry through
-  the Session so all players use its next anchor.
+  and emits `error`. The player pauses. Call `play()` to
+  retry from the retained position on a fresh node. An attached player gives up
+  its place on the Session's schedule, so `followsSession` is false. It is silent
+  and in nobody's way: the others play on, and every command of the Session goes
+  through. The Session prepares it again with its next `play()`, or in the
+  background with a seek, a change of rate or a loop, and it joins them at the next
+  anchor. When it was the only one that sounded, the Session pauses.
   Closing the audio context releases the playback
   graph and rejects pending or later starts. Use a new player with an open
   context in that case. Suspending a context keeps its graph intact.
@@ -291,6 +294,47 @@ below 0.2, duplicate, expired or mismatched projections, out-of-range tempos
 and inactive, scratching or externally scheduled players. The same applies
 without a stretch engine and grid. Call the returned cleanup to stop input.
 The player keeps its last rate until changed. Dispose it separately.
+
+## Starting inside the user's press
+
+A browser grants sound only inside the user's press or for a few seconds after it,
+and gives a streamed clip's media element a permission of its own. `play()` asks
+for both in the call itself, before it prepares anything. When the start comes
+later, after a download or an analysis, call `unlock()` in the press. It asks for
+the context and the element and starts nothing:
+
+```ts
+import type {AudioClipPlayer} from '@webmusic/audio/play/headless';
+
+export function startWhenReady(player: AudioClipPlayer, ready: Promise<unknown>) {
+  player.unlock();                     // in the click handler
+  return ready.then(() => player.play());
+}
+```
+
+A start that the browser refused stays open until a later press grants it. Call
+`play()` or `unlock()` in that press; `pause()` gives the start up.
+
+## Streamed clips
+
+A clip with a `sourceUrl` on the media engine arrives while it plays.
+
+- `waiting` is true while it was asked to play and has no data. `seconds` stands
+  still, `playing` stays true, and it goes on by itself.
+- `duration` is 0 while the stream tells no length. `durationSeconds` tells that
+  apart: `null` is unknown, `Infinity` is live. `seekFraction()` above 0 does
+  nothing then. A stream that has played to its end has a length from then on.
+- `preload()` settles once the clip can play from its place without waiting, and
+  rejects when its address cannot be played.
+- `startLatencySeconds` is the time from a start or a move until it is heard, 0
+  for a decoded clip. A scheduled `play(when)` starts the element earlier by it.
+- An end is reported when the stream itself ends, not at the length it told. When
+  it breaks off, the player emits `error` and pauses; the next `preload()` or
+  `play()` opens it again at the place where it was.
+
+See the [media engine](/audio/headless/play/engines/#what-a-streaming-adapter-tells) for the adapter
+behind it, and [Streams](/kernel/api/session/#streams) for what a Session does with
+such a clip.
 
 ## Ownership and the tap
 
@@ -385,6 +429,7 @@ fields into public API.
 Buffer and stretch playback can borrow a read-only
 [Session scheduling binding](/kernel/api/session/).
 Register `prepare: () => player.preload()`,
+`unlock: () => player.unlock()`,
 `activate: () => player.activateScheduling()` and
 `attachScheduling: binding => player.attachScheduling(binding)` on the Session
 participant. Preparation constructs decoded resources without resuming a suspended
@@ -488,7 +533,7 @@ when admitting an output to a mixer or adding a side tap.
 | `pause()` | void | Holds position and invalidates a pending start. |
 | `stop()` | void | Stops and returns to the start. |
 | `seek(seconds)` | void | Clip-second position; clamped/wrapped by the selected engine. Buffer and stretch pre-roll retain its scheduled start. |
-| `seekFraction(fraction)` | void | Clamps the fraction to 0–1 and seeks within duration. |
+| `seekFraction(fraction)` | void | Clamps the fraction to 0–1 and seeks within duration. Above 0 it does nothing while a streamed clip's length is unknown. |
 | `scrub(deltaSeconds)` | void | Seeks relative to current clip seconds; does not start audible scratching. |
 | `beginScratch()` | AudioScratchSession or undefined | Begin the optional decoded-PCM gesture session described [above](#scratch-sessions); unsupported clips leave playback untouched. |
 | `setTempo(bpm)` | void | Follow the supplied BeatGrid on an independent stretch engine. Throws while attached to a Session. |
@@ -501,7 +546,8 @@ when admitting an output to a mixer or adding a side tap.
 | `setPan(pan)` | void | Clamps to −1…1; pass a finite value. |
 | `setLoop(loop)` | void | Validates/stores before readiness and updates an existing engine; rejected ranges leave the accepted option intact. |
 | `setPreservesPitch(flag)` | void | Stores before readiness; changes the stretch or media engine when active. |
-| `preload()` | `Promise<void>` | Builds/prepares the graph without starting sound or bypassing later resume/readiness requirements. |
+| `preload()` | `Promise<void>` | Builds/prepares the graph without starting sound or bypassing later resume/readiness requirements. Settles for a streamed clip once that can play, and rejects when it never can. |
+| `unlock()` | void | Asks for sound [inside the user's press](#starting-inside-the-users-press) when the start comes later. Starts nothing. |
 | `activateScheduling()` | `Promise<void>` | Resumes the selected context for Session admission; does not start playback or mutate any transport clock. Register as the participant's activation callback. |
 | `attachScheduling(binding)` | ConnectionLease | Borrow a Session scheduling binding for buffer or prepared stretch playback. Rejects a second active attachment. Release cancels this player's work without changing the Session. |
 
@@ -516,9 +562,13 @@ when admitting an output to a mixer or adding a side tap.
 | `pitchSemitones` | number | Configured shift, including while direct resampling is active. |
 | `preservesFormants` / `formantSemitones` | boolean / number | Configured protection and offset, retained during direct resampling. |
 | `seconds` | number | Engine clip position; 0 before an engine exists. |
-| `duration` | number | Engine duration or input clip duration, in seconds. |
+| `duration` | number | Engine duration or input clip duration, in seconds; 0 while a stream tells none. |
+| `durationSeconds` | number or null | The length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. |
 | `progress` | number | seconds / duration, or 0 for zero duration. |
-| `playing` | boolean | Ordinary engine running state; false before readiness and while a scratch session suspends it. |
+| `playing` | boolean | Ordinary engine running state; false before readiness and while a scratch session suspends it. True while a stream waits for data. |
+| `waiting` | boolean | A streamed clip was asked to play and has no data: the position stands still. Never for a decoded one. |
+| `ended` | boolean | Whether it stands at its end, played to it or put there. |
+| `startLatencySeconds` | number | Seconds from a start or a move until it is heard; 0 for a decoded clip. |
 | `scratching` | readonly boolean | Whether an exclusive scratch session currently owns audible playback, including readiness and release inertia. |
 | `clock` | TransportClockReader or undefined | Buffer and stretch after graph creation. Reads unwrapped source seconds while looping. |
 | `timingCapabilities` | PlaybackTimingCapabilities | Resource-free declaration for the selected backend: engine kind and shared-clock, future-start and native-loop support. |
@@ -535,12 +585,12 @@ when admitting an output to a mixer or adding a side tap.
 | `once(event, listener)` | unsubscribe function | One delivery. |
 | `off(event, listener)` | void | Remove the matching listener. |
 | `timeupdate` | PlayerTimeUpdate | `{seconds, duration, progress}` at cursor polling cadence and applicable transport changes. |
-| `end` | AudioClip | Natural end of the input clip. |
+| `end` | AudioClip | Natural end of the input clip, once for each start that reaches it, also when a pause, a stop or a Session's end comes before the browser's own word. A start at the very end tells none, and neither does a Session that is moved, resumed or changed past the clip's end. |
 | `regionenter` | Region | Entered a clip annotation. |
 | `regionleave` | Region | Left a clip annotation. |
 | `beat` | object | `{index, seconds}` once each time playback reaches a beat of the clip's BeatGrid, observed at cursor polling intervals. A new pass of a loop reaches its beats again, also when the loop is no longer than one, and so does a start after `stop()` or from the end. A pause, a seek inside the beat, a new rate or a new loop does not. There are none before a scheduled start sounds or outside the clip. Use the audio clock for scheduling. |
 | `load` | object | `{duration}` when graph setup completes. |
-| `error` | Error | Playback failure; await operations to handle their Promise failures too. |
+| `error` | Error | Playback failure, a stream that breaks off included; await operations to handle their Promise failures too. |
 
 **Lifecycle and related types**
 

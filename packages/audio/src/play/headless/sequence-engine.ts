@@ -1,4 +1,5 @@
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
+import {resumeAudioContext} from '@webmusic/kernel/audio-context';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {createConnectionLease, isOfflineModuleContext, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '@webmusic/kernel/session';
@@ -93,6 +94,8 @@ export class AudioSequenceEngine {
   get sequence(): AudioSequence | undefined { return this.content; }
   get assetReader(): AudioAssetReader | undefined { return this.assets; }
   get duration(): number { return this.content ? this.content.length / this.content.sampleRate : 0; }
+  /** The length as a Session reads it: a document of no length is over as it begins, and before one is adopted there is none to tell. */
+  get durationSeconds(): number | null { return this.content ? this.duration : null; }
   get seconds(): number {
     const {paused, position} = this.transport, {duration} = this, binding = this.session?.binding;
     // An ended document stands at its end, whatever loop is set since.
@@ -167,7 +170,7 @@ export class AudioSequenceEngine {
     const generation = ++this.generation;
     this.context ??= this.getContext();
     if (this.disposed || generation !== this.generation) return;
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (this.context.state !== 'running') await resumeAudioContext(this.context);
     if (this.disposed || generation !== this.generation) return;
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
@@ -177,7 +180,14 @@ export class AudioSequenceEngine {
     this.run({time, position, rate: this.transport.rate, loop: this.loop ? this.bounds() : undefined});
     if (!this.disposed && generation === this.generation) this.notify();
   }
-  pause(): void { this.assertLocalAuthority(); this.halt(); }
+  pause(): void {
+    this.assertLocalAuthority();
+    const over = this.playedOut;
+    this.halt();
+    if (over) this.reportEnd();
+  }
+  /** It has played out since the last tick, which would have found it. */
+  private get playedOut(): boolean { return this.now() >= this.endsAt; }
   /** Nothing sounds or is laid out any more. The document stands where it is, unless a Session counts on. */
   private halt(): void {
     this.generation++;
@@ -242,6 +252,10 @@ export class AudioSequenceEngine {
     if (this.disposed || generation !== this.generation) return;
     this.chunk(Math.min(this.content.length - 1, Math.floor(this.seconds * this.content.sampleRate)));
   }
+  /** Ask for the context inside the user's press, for a start that comes later. */
+  unlock(): void {
+    if (!this.disposed) void resumeAudioContext(this.context ??= this.getContext()).catch(() => {});
+  }
   /** Refuse a command that only the Session can give. */
   assertLocalAuthority(): void {
     if (this.session) throw new Error('The Session owns this transport; send commands to the Session.');
@@ -250,14 +264,13 @@ export class AudioSequenceEngine {
   async activateScheduling(): Promise<void> {
     if (this.disposed) throw new Error('Sequence engine is disposed');
     this.context ??= this.getContext();
-    if (this.context.state === 'suspended') await this.context.resume();
+    if (this.context.state !== 'running') await resumeAudioContext(this.context);
     if (this.disposed) throw new Error('Sequence activation was cancelled');
   }
   /** Follow a Session until the lease is released: sound from where it stands, at its rate and in its loop. */
   attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
     if (this.disposed) throw new Error('Sequence engine is disposed');
-    if (this.session) throw new Error('The document already follows a Session.');
-    this.halt();
+    this.pause();
     let unsubscribe: (() => void) | undefined;
     const lease = createConnectionLease(() => {
       // The document stays where the Session leaves it, at its rate.
@@ -275,8 +288,7 @@ export class AudioSequenceEngine {
   }
   /** The Session takes its last anchor back, gives a new one or lets go. */
   private follow({type}: SessionSchedulingEvent): void {
-    // It may have played out since the last tick.
-    if (this.sounding && this.now() >= this.endsAt) this.reportEnd();
+    if (this.playedOut) this.reportEnd();
     this.halt();
     if (type === 'dispose') this.session!.lease.release();
     else if (type === 'anchor') { try { this.join(); } finally { this.notify(); } }

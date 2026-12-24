@@ -11,7 +11,13 @@ import type {AudioClip} from '../../../core';
 import {normalizeLoopOption, type PlaybackEngine} from './buffer-engine';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 
+/**
+ * What the engine needs of a streaming source, shaped like a media element.
+ * The optional members let it tell what a stream does that a decoded clip
+ * does not: arrive late, run dry, be heard later than it was asked, fail.
+ */
 export interface MediaPlaybackAdapter {
+  /** Seconds; `Infinity` for a live stream, `NaN` or 0 while the length is unknown. */
   readonly duration: number;
   readonly paused: boolean;
   readonly ended: boolean;
@@ -20,6 +26,18 @@ export interface MediaPlaybackAdapter {
   preservesPitch?: boolean;
   loop: boolean;
   onended: (() => void) | null;
+  /** Called when a stream that was open can go on no longer. The engine drops the adapter and asks its factory for another at the next start. */
+  onerror?: ((error: unknown) => void) | null;
+  /** The place that is heard, on the axis of `currentTime`, where the adapter can tell it better than `currentTime` does. */
+  readonly position?: number;
+  /** Asked to play and out of data. Without it the engine goes by `currentTime` standing still. */
+  readonly waiting?: boolean;
+  /** Seconds from `play` or a move until that place is heard. Default 0. */
+  readonly latency?: number;
+  /** Settles once it can play from `currentTime` without waiting for data; rejects when it never will. */
+  prepare?(): Promise<void>;
+  /** Called inside the user's press, before the start: ask the browser for what it grants only there. */
+  unlock?(): void;
   play(): void | Promise<void>;
   pause(): void;
   /** Connect the adapter's audio output to the engine output. */
@@ -28,10 +46,12 @@ export interface MediaPlaybackAdapter {
   dispose?(): void;
 }
 
-export type MediaPlaybackAdapterFactory = (
-  context: BaseAudioContext,
-  sourceUrl: string,
-) => MediaPlaybackAdapter;
+/** Opens a streaming source for one engine in the context it plays in. */
+export interface MediaPlaybackAdapterFactory {
+  (context: BaseAudioContext, sourceUrl: string): MediaPlaybackAdapter;
+  /** Called inside the user's press for a stream that is not known yet, so that an adapter made later may still sound. */
+  unlock?(context: BaseAudioContext): void;
+}
 
 export interface MediaEngineOptions {
   loop?: boolean | {start: number; end: number};
@@ -42,11 +62,16 @@ export interface MediaEngineOptions {
   adapterFactory?: MediaPlaybackAdapterFactory;
 }
 
+/** How long, in seconds, an adapter that cannot say that it waits may stand still before it counts as out of data. */
+const STANDING_SECONDS = 0.5;
+
 /**
  * How far short of the end of a file a place at that end is set. Firefox never
  * finishes a seek to the very end, nor any seek after it.
  */
 const SHORT_OF_END_SECONDS = 5e-4;
+/** With less than this left, a stream that stands is at its end: an element counts its time in steps. */
+const AT_END_SECONDS = 1e-3;
 
 export class MediaEngine implements PlaybackEngine {
   readonly output: GainNode;
@@ -58,6 +83,7 @@ export class MediaEngine implements PlaybackEngine {
   private loop: boolean | {start: number; end: number};
   private preservesPitch: boolean;
   private endedCb: (() => void) | null = null;
+  private errorCb?: (error: unknown) => void;
   /**
    * Range-loop watcher. Worker-backed where the platform allows: a main-thread
    * interval is clamped to >=1s in a hidden tab (and to once a minute under
@@ -71,7 +97,22 @@ export class MediaEngine implements PlaybackEngine {
   private readonly boundedSource: boolean;
   private playbackGeneration = 0;
   private wantsPlayback = false;
+  /** A start is waiting out its time. */
+  private arming = false;
+  /** It stands at its end, played to it or put there. */
+  private finished = false;
+  /** Where the stream came to its end, in clip seconds: from then on one that told no length has one. */
+  private playedOutAt?: number;
+  /** Where a stream that failed was; the next one begins there. */
+  private parked = 0;
+  /** Ends a start whose adapter fails without answering it. */
+  private failStart?: (error: unknown) => void;
+  /** The last new reading of an adapter that cannot say that it waits, and its time. */
+  private reading = {position: NaN, at: 0};
   private disposed = false;
+  private giveUp!: () => void;
+  /** A stream that is given up keeps nobody waiting, whatever its adapter does. */
+  private readonly givenUp = new Promise<void>((resolve) => { this.giveUp = resolve; });
 
   constructor(context: BaseAudioContext, clip: AudioClip, options: MediaEngineOptions = {}) {
     if (!clip.sourceUrl) throw new Error('MediaEngine requires a clip with a sourceUrl');
@@ -89,25 +130,55 @@ export class MediaEngine implements PlaybackEngine {
 
   get duration(): number {
     const real = this.adapter?.duration;
-    if (!real || !Number.isFinite(real)) return this.declaredDuration;
+    if (!real || !Number.isFinite(real)) return this.declaredDuration || (this.playedOutAt ?? 0);
     const available = Math.max(0, real - this.sourceOffset);
     return this.boundedSource ? Math.min(this.declaredDuration, available) : available;
   }
 
-  get playing(): boolean {
-    return !!this.adapter && !this.adapter.paused && !this.adapter.ended;
+  /** The length as a Session reads it: `null` while it is unknown, `Infinity` for a live stream. */
+  get durationSeconds(): number | null {
+    const {duration} = this;
+    if (duration > 0 || this.boundedSource) return duration;
+    return this.adapter?.duration === Infinity ? Infinity : null;
   }
 
+  /** Asked to play and not at its end, whether or not it has data at the moment. */
+  get playing(): boolean {
+    return !!this.adapter && !this.adapter.ended && (this.arming || !this.adapter.paused);
+  }
+
+  /** Asked to play and out of data: the position stands still until more has arrived. */
+  get waiting(): boolean {
+    const {adapter} = this;
+    if (!adapter || !this.wantsPlayback || adapter.paused || adapter.ended) return false;
+    if (adapter.waiting !== undefined) return adapter.waiting;
+    const position = adapter.currentTime, at = this.context.currentTime;
+    if (position !== this.reading.position) this.reading = {position, at};
+    return at - this.reading.at > STANDING_SECONDS;
+  }
+
+  get ended(): boolean {
+    return this.finished || this.reachedEnd || (this.adapter !== null && !this.wantsPlayback && this.currentTime >= (this.durationSeconds ?? Infinity));
+  }
+
+  get startLatencySeconds(): number {
+    return this.adapter?.latency ?? 0;
+  }
+
+  /** The place that is heard. Only a known length bounds it: a stream that tells none plays on. */
   get currentTime(): number {
-    if (!this.adapter) return 0;
-    if (this.atEnd(this.adapter)) return this.duration;
-    return Math.max(0, Math.min(this.duration, this.adapter.currentTime - this.sourceOffset));
+    const {adapter} = this;
+    if (!adapter) return this.parked;
+    const length = this.durationSeconds ?? Infinity, place = Math.max(0, (adapter.position ?? adapter.currentTime) - this.sourceOffset);
+    if (this.finished && Number.isFinite(length)) return length;
+    return !this.wantsPlayback && length - place < AT_END_SECONDS ? length : Math.min(length, place);
   }
 
   /**
    * Start the stream. A media element cannot be scheduled on the audio clock,
    * so a future `when` (a Session's shared start instant) is waited out on a
-   * timer before the element starts; a past or omitted one starts now.
+   * timer, less what the element needs to be heard; a past or omitted one
+   * starts now.
    */
   async play(offsetSeconds?: number, when?: number): Promise<void> {
     if (this.disposed) return;
@@ -117,21 +188,28 @@ export class MediaEngine implements PlaybackEngine {
     // treat `play(offset)` as a live seek, so the same call relocated audio on
     // the media engine and did nothing on the buffer engine. `seek()` is the
     // operation that moves a running playhead, and both engines honour it.
-    if (this.playing) return;
+    if (this.playing && !this.arming) return;
     const generation = ++this.playbackGeneration;
     this.wantsPlayback = true;
-    // A media element rewinds a whole file by itself, but not a slice, and a
-    // host's adapter need not do either.
-    const from = offsetSeconds ?? (this.atEnd(adapter) ? 0 : undefined);
-    if (from !== undefined) adapter.currentTime = this.sourceTime(from);
-    const wait = when === undefined ? 0 : (when - this.context.currentTime) * 1000;
-    if (wait > 1) {
+    // A media element rewinds a whole file by itself, but not a slice, and a host's adapter need not do either.
+    const from = offsetSeconds ?? (this.ended ? 0 : undefined);
+    this.finished = false;
+    if (from !== undefined) this.move(adapter, this.sourceTime(from));
+    const wait = when === undefined ? 0 : (when - this.context.currentTime - this.startLatencySeconds) * 1000;
+    this.arming = wait > 1;
+    if (this.arming) {
       await new Promise<void>((resolve) => setTimeout(resolve, wait));
-      // A pause, stop or newer play during the wait owns the outcome.
+      // A pause, stop or newer play during the wait owns the outcome, and so does a stream that failed meanwhile.
       if (generation !== this.playbackGeneration || this.disposed || !this.wantsPlayback) return;
+      this.arming = false;
     }
+    this.reading = {position: NaN, at: this.context.currentTime};
+    let failStart: ((error: unknown) => void) | undefined;
     try {
-      await adapter.play();
+      await new Promise<void>((resolve, reject) => {
+        this.failStart = failStart = reject;
+        Promise.resolve(adapter.play()).then(resolve, reject);
+      });
     } catch (error) {
       // A pause/stop/dispose may abort a pending HTMLMediaElement.play().
       // The newer command owns the outcome; only an active start reports a
@@ -145,6 +223,8 @@ export class MediaEngine implements PlaybackEngine {
         /* preserve the start failure */
       }
       throw error;
+    } finally {
+      if (this.failStart === failStart) this.failStart = undefined;
     }
     if (generation !== this.playbackGeneration || this.disposed) {
       // Some adapters begin output only when their play promise settles. A
@@ -163,24 +243,105 @@ export class MediaEngine implements PlaybackEngine {
   }
 
   pause(): void {
-    this.playbackGeneration++;
-    this.wantsPlayback = false;
-    this.clearLoopTimer();
+    const reachedEnd = this.reachedEnd;
+    this.halt();
     this.adapter?.pause();
+    if (!reachedEnd) return;
+    this.playedOut();
+    this.reportEnd();
   }
 
   stop(): void {
-    this.playbackGeneration++;
-    this.wantsPlayback = false;
-    this.clearLoopTimer();
-    if (!this.adapter) return;
-    this.adapter.pause();
-    this.adapter.currentTime = this.sourceOffset;
+    const reachedEnd = this.reachedEnd;
+    this.halt();
+    if (reachedEnd) this.playedOut();
+    this.finished = false;
+    this.parked = 0;
+    if (this.adapter) {
+      this.adapter.pause();
+      this.move(this.adapter, this.sourceOffset);
+    }
+    if (reachedEnd) this.reportEnd();
   }
 
   seek(seconds: number): void {
     if (this.disposed) return;
-    this.ensureAdapter().currentTime = this.sourceTime(seconds);
+    const adapter = this.ensureAdapter();
+    const over = seconds >= Math.min(this.durationSeconds ?? Infinity, this.playedOutAt ?? Infinity), ends = over && this.wantsPlayback && !this.loops;
+    // Between its end and the browser's word for that it goes on from the place it is given, as a decoded clip does.
+    if (!over && this.wantsPlayback && !this.arming && adapter.ended) {
+      void this.play(seconds).catch((error: unknown) => this.errorCb?.(error));
+      return;
+    }
+    // Moved to its end it has nothing left to play. Not every browser says so by itself.
+    if (ends) {
+      this.halt();
+      adapter.pause();
+    }
+    this.finished = over && !this.wantsPlayback;
+    this.move(adapter, this.sourceTime(seconds));
+    if (ends) this.reportEnd();
+  }
+
+  /** A move costs a stream its data and a moment of sound: none is made to where it is. */
+  private move(adapter: MediaPlaybackAdapter, target: number): void {
+    if (adapter.currentTime !== target || adapter.ended) adapter.currentTime = target;
+  }
+
+  /** Give up playing; what ran on a timer or was asked before no longer counts. */
+  private halt(): void {
+    this.playbackGeneration++;
+    this.wantsPlayback = false;
+    this.arming = false;
+    this.clearLoopTimer();
+  }
+
+  /** Whether it comes round again instead of ending. */
+  private get loops(): boolean { return (this.loop === true && !this.boundedSource) || this.loopBounds() !== null; }
+
+  /** Whether it played out, which its adapter reports only a moment later. */
+  private get reachedEnd(): boolean {
+    if (!this.wantsPlayback || !this.adapter || this.loops) return false;
+    return this.adapter.ended || (this.boundedSource && this.playing && this.currentTime >= this.duration);
+  }
+
+  private playedOut(): void {
+    this.finished = true;
+    this.playedOutAt = Math.max(0, (this.adapter?.currentTime ?? 0) - this.sourceOffset);
+  }
+
+  /** The end of one start, reported once. */
+  private finish(): void {
+    this.wantsPlayback = false;
+    this.playedOut();
+    this.clearLoopTimer();
+    this.endedCb?.();
+  }
+
+  /** The end that a command found before the adapter told it: reported behind that command, as an event is. */
+  private reportEnd(): void {
+    queueMicrotask(() => this.endedCb?.());
+  }
+
+  /** The stream can go on no longer. It is opened anew, where it was, at the next preparation or start. */
+  private fail(adapter: MediaPlaybackAdapter, error: unknown): void {
+    if (this.adapter !== adapter || this.disposed) return;
+    const wanted = this.wantsPlayback, {failStart} = this;
+    this.drop(adapter);
+    // A start that waits for the adapter reports it to its caller, who reports it once.
+    if (failStart) failStart(error);
+    else if (wanted) this.errorCb?.(error);
+  }
+
+  private drop(adapter: MediaPlaybackAdapter): void {
+    if (this.adapter !== adapter) return;
+    this.parked = this.currentTime;
+    this.playedOutAt = undefined;
+    this.wantsPlayback = false;
+    this.arming = false;
+    this.clearLoopTimer();
+    this.adapter = null;
+    releaseAdapter(adapter);
   }
 
   setRate(rate: number): void {
@@ -221,19 +382,31 @@ export class MediaEngine implements PlaybackEngine {
   onEnded(cb: () => void): void {
     if (!this.disposed) this.endedCb = cb;
   }
+  onError(cb: (error: unknown) => void): void { if (!this.disposed) this.errorCb = cb; }
+
+  /** Ask for what the browser grants only inside the user's press, for a start that comes later. */
+  unlock(): void {
+    if (!this.disposed) this.ensureAdapter().unlock?.();
+  }
 
   /**
-   * Build the media element and let it start buffering (the browser adapter
-   * asks for `preload="auto"`). Without this, a streaming entry begins its
-   * network fetch only at `play()`.
+   * Open the stream (the browser adapter asks for `preload="auto"`), and settle
+   * once it can play from its position without waiting for data. Without
+   * this, a streaming entry begins its network fetch only at `play()`.
    */
-  prepare(): void {
+  prepare(): Promise<void> | void {
     if (this.disposed) return;
-    this.ensureAdapter();
+    const adapter = this.ensureAdapter();
+    const ready = adapter.prepare?.().catch((error: unknown) => {
+      this.drop(adapter);
+      if (!this.disposed) throw error;
+    });
+    return ready && Promise.race([ready, this.givenUp]);
   }
 
   dispose(): void {
     this.disposed = true;
+    this.giveUp();
     this.playbackGeneration++;
     this.wantsPlayback = false;
     this.clearLoopTimer();
@@ -242,6 +415,7 @@ export class MediaEngine implements PlaybackEngine {
     // idempotent even when an adapter cleanup hook throws.
     this.adapter = null;
     this.endedCb = null;
+    this.errorCb = undefined;
     if (adapter) releaseAdapter(adapter);
     try {
       this.output.disconnect();
@@ -261,6 +435,7 @@ export class MediaEngine implements PlaybackEngine {
     try {
       adapter.playbackRate = this.rate;
       adapter.preservesPitch = this.preservesPitch;
+      if ('onerror' in adapter) adapter.onerror = (error) => this.fail(adapter, error);
       adapter.onended = () => {
         if (!this.wantsPlayback || this.disposed) return;
         if (this.loopBounds()) {
@@ -272,13 +447,11 @@ export class MediaEngine implements PlaybackEngine {
         if (this.loop !== true || this.boundedSource) {
           // Metadata can make a configured range empty. It must then finish
           // normally instead of suppressing both replay and the end event.
-          this.wantsPlayback = false;
-          this.clearLoopTimer();
-          this.endedCb?.();
+          this.finish();
         }
       };
       adapter.connect(this.output);
-      if (this.sourceOffset > 0) adapter.currentTime = this.sourceOffset;
+      if (this.sourceOffset + this.parked > 0) adapter.currentTime = this.sourceOffset + this.parked;
     } catch (error) {
       // The adapter may have allocated a streaming source before its graph
       // connection failed. It is not installed on the engine yet, so release
@@ -326,13 +499,11 @@ export class MediaEngine implements PlaybackEngine {
     if (bounds && this.adapter.ended) this.wrapAtNaturalEnd();
     else if (bounds) this.adapter.currentTime = this.sourceTime(bounds.start);
     else {
-      this.wantsPlayback = false;
-      this.clearLoopTimer();
       this.adapter.pause();
       // Stand at the end itself: the tick comes late, and a paused element can
       // report a place just before the one it had reached.
       this.adapter.currentTime = this.sourceTime(this.duration);
-      this.endedCb?.();
+      this.finish();
     }
   }
 
@@ -361,12 +532,6 @@ export class MediaEngine implements PlaybackEngine {
     }
   }
 
-  /** Whether playback stands at the end of a known length, or within the millisecond before it. */
-  private atEnd(adapter: MediaPlaybackAdapter): boolean {
-    const length = this.boundedSource ? this.duration : adapter.duration;
-    return Number.isFinite(length) && length > 0 && length - (adapter.currentTime - this.sourceOffset) < 1e-3;
-  }
-
   private sourceTime(clipSeconds: number): number {
     const position = Math.max(0, clipSeconds);
     const time = this.sourceOffset + (this.boundedSource ? Math.min(position, this.duration) : position);
@@ -381,6 +546,7 @@ function releaseAdapter(adapter: MediaPlaybackAdapter): void {
     () => adapter.pause(),
     () => {
       adapter.onended = null;
+      if ('onerror' in adapter) adapter.onerror = null;
     },
     () => adapter.disconnect?.(),
     () => adapter.dispose?.(),

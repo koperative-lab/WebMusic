@@ -7,6 +7,7 @@ import {
   type AudioPlaylistEntry,
   type AudioPlaylistOptions,
 } from '../../src/play/headless/playlist';
+import {StreamFixture, streamFixtures, streamedClip} from './stream-fixture';
 
 
 // ---------------------------------------------------------------------------
@@ -1126,5 +1127,170 @@ describe('AudioPlaylist in an offline render', () => {
     expect(await outcome(queue => { queue.setEntries(entries('a')); })).toBe('rendered');
     expect(await outcome(queue => { queue.pause(); })).toBe('rendered');
     expect(await outcome(queue => { queue.dispose(); })).toBe('rendered');
+  });
+});
+
+describe('AudioPlaylist starts, waits and ends', () => {
+  const cleanups: Array<() => void> = [];
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    vi.useRealTimers();
+  });
+  function stage(entries: AudioPlaylistEntry[], options: AudioPlaylistOptions = {}, opened?: (stream: StreamFixture) => void) {
+    const {context, sources} = fakeContext();
+    const clock = context as {currentTime: number; state: string};
+    const {factory, streams, unlock} = streamFixtures(() => clock.currentTime, opened);
+    const queue = createAudioPlaylist({audioContext: context, mediaAdapterFactory: factory, prefetch: false, entries, ...options});
+    cleanups.push(() => queue.dispose());
+    const told: string[] = [];
+    queue.on('trackend', ({id}) => told.push(`end ${id}`));
+    queue.on('trackchange', ({id}) => told.push(id));
+    queue.on('playlistend', () => told.push('over'));
+    queue.on('error', ({message}) => told.push(message));
+    return {context, clock, sources, queue, streams, unlock, told,
+      time: async (value: number) => { clock.currentTime = value; await vi.advanceTimersByTimeAsync(0); }};
+  }
+  const streamed = (...ids: string[]) => ids.map((id) => ({id, clip: streamedClip(`/${id}.mp3`)}));
+
+  it('asks for the context and for streams that are not known yet inside the call, before anything is loaded', async () => {
+    let load!: (value: AudioClip) => void;
+    const {context, clock, queue, streams, unlock} = stage([{id: 'a', src: '/a.mp3'}], {loadEntry: () => new Promise((resolve) => { load = resolve; })});
+    clock.state = 'suspended';
+    let allow!: () => void;
+    vi.mocked(context.resume).mockImplementation(() => new Promise((resolve) => { allow = () => { clock.state = 'running'; resolve(); }; }));
+    const start = queue.play();
+    expect([vi.mocked(context.resume).mock.calls.length, unlock.mock.calls.length, queue.waiting, queue.playing]).toEqual([1, 1, true, false]);
+    // A second press repairs what the first one was not granted.
+    void queue.play();
+    expect(unlock).toHaveBeenCalledTimes(2);
+    allow();
+    await vi.advanceTimersByTimeAsync(0);
+    load(streamedClip('/a.mp3'));
+    await start;
+    expect([streams[0]!.plays, queue.waiting, queue.playing]).toEqual([1, false, true]);
+  });
+
+  it('waits while an entry loads and while its stream has no data', async () => {
+    const {queue, streams, time} = stage(streamed('a'), {}, (stream) => { stream.data = 4; });
+    expect([queue.waiting, queue.durationSeconds]).toEqual([false, null]);
+    await queue.play();
+    expect([queue.waiting, queue.durationSeconds]).toEqual([false, 30]);
+    await time(5);
+    expect([queue.playing, queue.waiting, queue.seconds]).toEqual([true, true, 4]);
+    streams[0]!.load();
+    await time(6);
+    expect([queue.waiting, queue.seconds]).toEqual([false, 5]);
+    queue.pause();
+    expect(queue.waiting).toBe(false);
+  });
+
+  it('is paused by a toggle also while it waits, which gives the start up', async () => {
+    let load!: (value: AudioClip) => void;
+    const {queue, streams} = stage([{id: 'a', src: '/a.mp3'}], {loadEntry: () => new Promise((resolve) => { load = resolve; })});
+    void queue.toggle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([queue.waiting, queue.playing]).toEqual([true, false]);
+    await queue.toggle();
+    load(streamedClip('/a.mp3'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([queue.waiting, queue.playing, streams.length]).toEqual([false, false, 0]);
+    await queue.toggle();
+    expect([queue.waiting, queue.playing, streams[0]!.plays]).toEqual([false, true, 1]);
+  });
+
+  it('is prepared once the stream can play, and rejects for one that never can', async () => {
+    const {queue, streams, told} = stage(streamed('a', 'b'), {}, (stream) => { stream.data = 0; });
+    let prepared = false;
+    const waiting = queue.preload().then(() => { prepared = true; });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(prepared).toBe(false);
+    streams[0]!.load();
+    await waiting;
+    await queue.select(1);
+    const refused = expect(queue.preload()).rejects.toThrow('cannot be played');
+    await vi.advanceTimersByTimeAsync(0);
+    streams[1]!.fail('The audio stream cannot be played.');
+    await refused;
+    expect(queue.statusOf('b')).toBe('error');
+    expect(told).toEqual(['a', 'b', 'b', 'The audio stream cannot be played.']);
+  });
+
+  it('tells an end that a pause finds before the browser does, and goes on with the next entry', async () => {
+    const {queue, sources, told, time} = stage([{id: 'a', clip: clip()}, {id: 'b', clip: clip()}]);
+    await queue.play();
+    await time(2);
+    queue.pause();
+    await time(2);
+    expect([told, queue.index, queue.playing]).toEqual([['a', 'end a'], 0, false]);
+    await queue.play();
+    expect([told, queue.playing, sources.length]).toEqual([['a', 'end a', 'b'], true, 2]);
+    // Back at its beginning the entry is played again.
+    await time(4);
+    queue.pause();
+    await time(4);
+    queue.seek(0);
+    await queue.play();
+    expect([queue.index, queue.playing, sources.length]).toEqual([1, true, 3]);
+  });
+
+  it('is over once a pause finds the end of its last entry, unless it was asked to play again meanwhile', async () => {
+    const {queue, sources, told, time} = stage([{id: 'a', clip: clip()}]);
+    await queue.play();
+    await time(2);
+    queue.pause();
+    expect(told).toEqual(['a']);
+    await time(2);
+    expect([told, queue.ended, queue.playing, queue.waiting]).toEqual([['a', 'end a', 'over'], true, false, false]);
+    // The next start begins it anew.
+    await queue.play();
+    expect([queue.ended, queue.playing, queue.seconds, sources.length]).toEqual([false, true, 0, 2]);
+    told.length = 0;
+    await time(4);
+    queue.pause();
+    void queue.play();
+    await time(4);
+    expect([told, queue.playing, sources.length]).toEqual([['end a'], true, 3]);
+  });
+
+  it('goes on without an entry whose stream breaks off or never starts', async () => {
+    const {queue, streams, told, time} = stage([...streamed('a', 'b', 'c'), {id: 'd', clip: clip()}]);
+    await queue.play();
+    await time(3);
+    streams[0]!.fail();
+    await time(3);
+    expect([queue.index, queue.playing, queue.statusOf('a')]).toEqual([1, true, 'error']);
+    streams[1]!.finish();
+    await time(3);
+    const refusal = vi.spyOn(streams[2]!, 'play').mockRejectedValue(new Error('no decoder'));
+    refusal.mockClear();
+    queue.pause();
+    await queue.play();
+    expect([queue.index, queue.playing, queue.statusOf('c')]).toEqual([3, true, 'error']);
+    expect(told).toEqual(['a', 'The audio stream broke off.', 'b', 'end b', 'c', 'no decoder', 'd']);
+  });
+
+  it('stops at such an entry where the queue is told not to skip', async () => {
+    const {queue, streams, told, time} = stage(streamed('a', 'b'), {skipFailed: false});
+    await queue.play();
+    await time(3);
+    streams[0]!.fail();
+    await time(3);
+    expect([queue.index, queue.playing, queue.waiting, queue.loadError?.message]).toEqual([0, false, false, 'The audio stream broke off.']);
+    await queue.play();
+    expect([told, queue.playing, queue.loadError]).toEqual([['a', 'The audio stream broke off.', 'a'], true, undefined]);
+  });
+
+  it('waits for another press where the browser allows no sound, and then plays the same entry', async () => {
+    const {queue, streams, told} = stage(streamed('a', 'b'), {}, (stream) => { stream.refused = true; });
+    await queue.play();
+    expect([queue.index, queue.playing, queue.waiting, told]).toEqual([0, false, false, ['a', 'not allowed']]);
+    // It keeps its element, which the next press asks for, and the place it was given meanwhile.
+    streams[0]!.refused = false;
+    queue.seek(12);
+    const asked = streams[0]!.unlock.mock.calls.length, start = queue.play();
+    expect(streams[0]!.unlock).toHaveBeenCalledTimes(asked + 1);
+    await start;
+    expect([queue.index, queue.playing, queue.seconds, streams.length]).toEqual([0, true, 12, 1]);
   });
 });

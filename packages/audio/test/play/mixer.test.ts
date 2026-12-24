@@ -847,3 +847,275 @@ describe('AudioMixer stems that stand at their own end', () => {
     mixer.dispose();
   });
 });
+
+describe('AudioMixer starts, waits and ends', () => {
+  const cleanups: Array<() => void> = [];
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    vi.useRealTimers();
+  });
+
+  /** A context whose clock the test moves, and a stream that is heard 0.3 s after it is told and runs dry when the test says so. */
+  function stage(state = 'running') {
+    const {ctx, starts} = driftingContext();
+    const {createBufferSource} = ctx as any, places: number[] = [];
+    (ctx as any).createBufferSource = () => {
+      const source = createBufferSource(), {start} = source;
+      return Object.assign(source, {start: (when: number, place: number, length?: number) => { places.push(place); start(when, place, length); }});
+    };
+    let now = 0;
+    Object.defineProperty(ctx, 'currentTime', {get: () => now});
+    Object.defineProperty(ctx, 'state', {get: () => state});
+    const data = {ready: deferred()};
+    const stream = {
+      duration: 30, paused: true, ended: false, playbackRate: 1, loop: false, onended: null, latency: 0.3, waiting: false,
+      onerror: null as ((error: unknown) => void) | null,
+      from: 0, at: 0, moves: [] as number[], unlock: vi.fn(), prepare: () => data.ready.promise,
+      get currentTime() { return this.paused || this.waiting ? this.from : this.from + Math.max(0, now - this.at); },
+      set currentTime(value: number) { this.from = value; this.at = now; this.moves.push(value); },
+      play: vi.fn(function (this: {paused: boolean; at: number}) { this.paused = false; this.at = now + 0.3; }),
+      pause() { this.from = this.currentTime; this.paused = true; }, connect: () => {},
+      /** Its data ends where it is, and has come again. */
+      dry() { this.from = this.currentTime; this.waiting = true; },
+      flow() { this.at = now; this.waiting = false; },
+      fail(error: Error) { this.pause(); this.waiting = false; this.onerror?.(error); },
+    };
+    const mixer = new AudioMixer({audioContext: ctx, mediaAdapterFactory: () => stream});
+    cleanups.push(() => mixer.dispose());
+    const ends: string[] = [];
+    mixer.on('memberEnd', ({id}) => ends.push(id));
+    mixer.on('end', () => ends.push('all'));
+    return {ctx, starts, places, mixer, stream, ends, data,
+      add: (id: string, seconds: number) => mixer.add({id, clip: createAudioClip({sampleRate: 1000, channelData: [new Float32Array(seconds * 1000)]})}),
+      addStream: () => mixer.add({id: 'stream', clip: createAudioClip({sampleRate: 1000, length: 0, numberOfChannels: 1, sourceUrl: '/song.mp3'})}),
+      run: (value: number) => { state = value ? 'running' : 'suspended'; },
+      time: async (value: number, step = 0) => { now = value; await vi.advanceTimersByTimeAsync(step); }};
+  }
+
+  it('asks for the context and for every stream inside the call, before it waits for any', async () => {
+    const {ctx, mixer, stream, starts, add, addStream, run, data} = stage('suspended');
+    add('decoded', 4);
+    addStream();
+    const allowed = deferred();
+    vi.mocked(ctx.resume).mockImplementation(() => allowed.promise.then(() => run(1)));
+    const start = mixer.play();
+    expect(ctx.resume).toHaveBeenCalled();
+    expect(stream.unlock).toHaveBeenCalledOnce();
+    expect(mixer.waiting).toBe(true);
+    allowed.resolve();
+    data.ready.resolve();
+    await vi.advanceTimersByTimeAsync(400);
+    await start;
+    expect(starts).toEqual([0.3]);
+    expect(stream.play).toHaveBeenCalledOnce();
+    expect(mixer.waiting).toBe(false);
+  });
+
+  it('asks for every stream inside the call also where the context runs already', async () => {
+    const {ctx, mixer, stream, addStream, data} = stage();
+    addStream();
+    const start = mixer.play();
+    expect([stream.unlock.mock.calls.length, vi.mocked(ctx.resume).mock.calls.length, stream.play.mock.calls.length]).toEqual([1, 0, 0]);
+    data.ready.resolve();
+    await vi.advanceTimersByTimeAsync(400);
+    await start;
+    expect(stream.play).toHaveBeenCalledOnce();
+  });
+
+  it('waits with every member for a stream that has run out of data, and goes on with it', async () => {
+    const {mixer, stream, starts, places, data, ends, add, addStream, time} = stage();
+    add('decoded', 30);
+    addStream();
+    data.ready.resolve();
+    void mixer.play();
+    await time(0);
+    await time(0.3, 400);
+    expect(mixer.clock).toBeUndefined();
+    await time(5, 50);
+    stream.dry();
+    await time(5.2, 50);
+    expect(mixer.waiting).toBe(true);
+    expect(mixer.seconds).toBeCloseTo(4.7);
+    await time(9, 1000);
+    expect(starts).toEqual([0.3]);
+    stream.flow();
+    await time(9.1, 50);
+    expect(mixer.waiting).toBe(false);
+    expect(starts).toEqual([0.3, expect.closeTo(9.16)]);
+    expect(places[1]).toBeCloseTo(4.86);
+    // It goes on by itself: a start or a move would cost it its data.
+    expect([stream.play.mock.calls.length, stream.moves]).toEqual([1, []]);
+    expect(ends).toEqual([]);
+  });
+
+  it('goes on from one place after a pause, however far a stream was off', async () => {
+    const {mixer, stream, starts, places, data, add, addStream, time} = stage();
+    add('decoded', 30);
+    addStream();
+    data.ready.resolve();
+    let now = 0;
+    for (let round = 0; round < 6; round++) {
+      void mixer.play();
+      await time(now, 0);
+      stream.at += 0.1;
+      await time(now += 2, 0);
+      mixer.pause();
+    }
+    // Each time it was heard 0.1 s after the others, which go back to its place.
+    expect(starts).toHaveLength(6);
+    expect(places.map((place) => +place.toFixed(2))).toEqual([0, 1.6, 3.2, 4.8, 6.4, 8]);
+    expect(stream.currentTime).toBeCloseTo(9.6);
+    expect(stream.moves).toEqual([]);
+  });
+
+  it('is silent for as long as a stream stands, also where the browser takes it for ready', async () => {
+    const {mixer, stream, starts, data, add, addStream, time} = stage();
+    add('decoded', 30);
+    addStream();
+    data.ready.resolve();
+    stream.dry();
+    void mixer.play();
+    await time(0);
+    for (let now = 0.3; now < 8; now += 0.05) await time(now, 50);
+    expect([starts, mixer.waiting, mixer.seconds]).toEqual([[0.3], true, 0]);
+    stream.flow();
+    await time(8.2, 50);
+    expect([starts.length, mixer.waiting]).toEqual([2, false]);
+  });
+
+  it('takes a move, a pause and a start while everybody waits', async () => {
+    const {mixer, stream, starts, places, data, add, addStream, time} = stage();
+    add('decoded', 30);
+    addStream();
+    data.ready.resolve();
+    void mixer.play();
+    await time(0);
+    await time(2, 400);
+    stream.dry();
+    await time(2.2, 50);
+    mixer.seek(12);
+    stream.flow();
+    await time(2.2, 50);
+    expect([starts.length, places[1], stream.moves]).toEqual([2, 12, [12]]);
+    await time(4.5, 50);
+    stream.dry();
+    await time(4.7, 50);
+    mixer.pause();
+    expect([mixer.waiting, mixer.playing]).toEqual([false, false]);
+    stream.flow();
+    await time(6, 200);
+    expect(starts).toHaveLength(2);
+    void mixer.play();
+    await time(6, 50);
+    // Where the stream stood, everybody goes on.
+    expect([starts.length, places[2]]).toEqual([3, expect.closeTo(stream.from)]);
+  });
+
+  it.each(['removed', 'paused by itself', 'broken off'] as const)('goes on without a stream that is %s while everybody waits', async (how) => {
+    const {mixer, stream, starts, places, ends, data, add, addStream, time} = stage();
+    const errors: string[] = [];
+    mixer.on('error', ({message}) => errors.push(message));
+    add('decoded', 5);
+    addStream();
+    data.ready.resolve();
+    void mixer.play();
+    await time(0);
+    await time(2, 400);
+    stream.dry();
+    await time(2.2, 50);
+    expect(starts).toHaveLength(1);
+    if (how === 'removed') mixer.remove('stream');
+    else if (how === 'paused by itself') stream.pause();
+    else stream.fail(new Error('The audio stream broke off.'));
+    await time(2.3, 50);
+    expect([starts.length, places[1], mixer.waiting]).toEqual([2, expect.closeTo(1.7), false]);
+    expect(errors).toEqual(how === 'broken off' ? ['The audio stream broke off.'] : []);
+    await time(6, 50);
+    mixer.pause();
+    await time(6, 0);
+    // One that the host paused has not ended.
+    expect(ends).toEqual(how === 'paused by itself' ? ['decoded'] : ['decoded', 'all']);
+  });
+
+  it('starts at the time it is given, or as soon as it can', async () => {
+    const {mixer, starts, add, time} = stage();
+    add('decoded', 4);
+    await mixer.play(2);
+    mixer.pause();
+    await time(3);
+    await mixer.play(2);
+    expect(starts).toEqual([2, 3.06]);
+    expect(mixer.clock?.state.originTime).toBe(3.06);
+  });
+
+  it('begins with a play before the time its start was scheduled for, all members together', async () => {
+    const {mixer, stream, starts, data, add, addStream, time} = stage();
+    add('decoded', 30);
+    addStream();
+    data.ready.resolve();
+    void mixer.play(5);
+    await time(1);
+    const start = mixer.play();
+    await time(1, 50);
+    await start;
+    expect(starts).toEqual([5, 1.3]);
+    expect([stream.play.mock.calls.length, stream.at]).toEqual([1, 1.3]);
+    expect(mixer.playing).toBe(true);
+  });
+
+  it('tells the ends that a pause finds before the browser does, once', async () => {
+    const {mixer, starts, ends, add, time} = stage();
+    add('first', 1).add({id: 'second', clip: createAudioClip({sampleRate: 1000, channelData: [new Float32Array(1000)]})});
+    await mixer.play();
+    await time(2);
+    mixer.pause();
+    await time(2);
+    expect(ends).toEqual(['first', 'second', 'all']);
+    // Given in the same turn as the next start, the end belongs to the last one.
+    mixer.seek(0);
+    await mixer.play();
+    await time(4);
+    mixer.pause();
+    mixer.seek(0);
+    await mixer.play();
+    expect(ends).toEqual(['first', 'second', 'all', 'first', 'second', 'all']);
+    expect(starts).toHaveLength(6);
+    await time(4.5);
+    mixer.seek(0.1);
+    await time(4.5);
+    expect(starts).toHaveLength(8);
+  });
+
+  it('leaves a member silent whose end lies behind the place, and tells an end again only after a new start', async () => {
+    const {mixer, starts, ends, add, time} = stage();
+    add('short', 1);
+    add('long', 9);
+    await mixer.play();
+    await time(1.5);
+    mixer.pause();
+    await mixer.play();
+    mixer.seek(2);
+    await time(1.6);
+    expect(starts).toHaveLength(4);
+    expect(ends).toEqual(['short']);
+    mixer.seek(0.5);
+    await time(1.6);
+    expect(starts).toHaveLength(6);
+    mixer.seek(3);
+    await time(1.6);
+    expect(starts).toHaveLength(7);
+    expect(ends).toEqual(['short', 'short']);
+    mixer.seek(9);
+    await time(1.6);
+    expect(starts).toHaveLength(7);
+    expect(ends).toEqual(['short', 'short', 'long', 'all']);
+  });
+
+  it('says nothing about waiting for players that do not tell it', () => {
+    const mixer = new AudioMixer();
+    mixer.add({id: 'custom', player: fakePlayer()});
+    expect(mixer.waiting).toBeUndefined();
+    expect(mixer.clock).toBeUndefined();
+  });
+});

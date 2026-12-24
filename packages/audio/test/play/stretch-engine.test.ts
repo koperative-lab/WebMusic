@@ -821,14 +821,14 @@ describe('stretch on a shared Kernel Session', () => {
       audio.currentTime = .625;
       const stale = nodes[0].onprocessorerror!;
       stale();
-      expect(player.playing).toBe(false);
-      expect(player.followsSession).toBe(true);
+      // Off the schedule it is in nobody's way until it is prepared again.
+      expect([player.playing, player.followsSession]).toEqual([false, false]);
       expect(error).toHaveBeenCalledOnce();
       expect(nodes[0].disconnect).toHaveBeenCalledOnce();
       await session.pause();
       await session.play();
       expect(nodes).toHaveLength(2);
-      expect(player.playing).toBe(true);
+      expect([player.playing, player.followsSession]).toEqual([true, true]);
       stale();
       expect(error).toHaveBeenCalledOnce();
       expectTone(nodes[1].render(.75 * sr, .5 * sr), 220);
@@ -839,6 +839,94 @@ describe('stretch on a shared Kernel Session', () => {
       expect(player.followsSession).toBe(false);
       expect(session.clock.state).toEqual(before);
       expect(nodes[1].render(1.25 * sr, 256).every(v => v === 0)).toBe(true);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  /** Something longer that sounds as well. */
+  const beside = (session: SessionTransport) => session.register({
+    running: false, position: 0, clock: session.clock,
+    play() { this.running = true; }, pause() { this.running = false; }, stop() { this.running = false; }, seek() {},
+  } as Parameters<SessionTransport['register']>[0] & {running: boolean}, {axis: 'other-seconds', durationSeconds: 60, endPolicy: 'position'});
+
+  it('is in the way of no command after its processor failed, and comes back with the next one', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    const error = vi.fn();
+    player.on('error', error);
+    beside(session);
+    join(session, player);
+    try {
+      await session.play();
+      audio.currentTime = .625;
+      nodes[0].onprocessorerror!();
+      await expect(session.seek(.25)).resolves.toMatchObject({snapshot: {paused: false}});
+      expect(error).toHaveBeenCalledOnce();
+      await vi.waitFor(() => expect(player.playing).toBe(true));
+      expect(nodes).toHaveLength(2);
+      expectTone(nodes[1].render(.625 * sr, .5 * sr), 220);
+      nodes[1].onprocessorerror!();
+      await session.setRate(1.25);
+      await session.setLoop({startSeconds: 0, endSeconds: 1});
+      expect(session.snapshot.paused).toBe(false);
+      await vi.waitFor(() => expect(player.playing).toBe(true));
+      expect(error).toHaveBeenCalledTimes(2);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('pauses a Session in which nothing else sounds when its processor fails', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    const member = join(session, player);
+    // As a host does that learns of it first.
+    player.on('error', () => member.refresh());
+    try {
+      await session.play();
+      audio.currentTime = .625;
+      nodes[0].onprocessorerror!();
+      expect([session.snapshot.paused, session.snapshot.ended, session.snapshot.position]).toEqual([true, false, .5]);
+      await session.play();
+      expect([player.playing, session.snapshot.paused, nodes.length]).toEqual([true, false, 2]);
+      expect(player.seconds).toBeCloseTo(.5, 9);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
+  it('tells the end of each start once, whoever finds it first, and starts nothing behind it', async () => {
+    const {ctx, audio, nodes} = context();
+    const session = new SessionTransport(() => ctx.currentTime, {leadInSeconds: .125});
+    const player = new AudioClipPlayer(tone(), {audioContext: ctx, engine: 'stretch'});
+    const end = vi.fn();
+    player.on('end', end);
+    beside(session);
+    join(session, player);
+    try {
+      await session.play();
+      // The processor renders the end and says so.
+      nodes[0].render(0, 2.25 * sr);
+      expect([end.mock.calls.length, player.playing]).toEqual([1, false]);
+      const sent = vi.spyOn(nodes[0].port, 'postMessage');
+      await session.seek(10);
+      await session.setRate(1.5);
+      await session.pause();
+      await session.play();
+      expect([end.mock.calls.length, player.playing]).toEqual([1, false]);
+      expect(sent.mock.calls.some(([control]) => (control as {anchor?: {playing: boolean}}).anchor?.playing)).toBe(false);
+      await session.setRate(1);
+      await session.seek(1);
+      expect(player.playing).toBe(true);
+      // Its time is over, but the processor has not said so yet.
+      audio.currentTime += 1.2;
+      await session.pause();
+      expect([end.mock.calls.length, player.playing]).toEqual([2, false]);
+      nodes[0].render(audio.currentTime * sr, .25 * sr);
+      expect(end).toHaveBeenCalledTimes(2);
+      // In a loop behind it the clip plays out, and is not said to play on.
+      await session.seek(1);
+      await session.setLoop({startSeconds: 4, endSeconds: 6});
+      await session.play();
+      nodes[0].render(Math.round(audio.currentTime * sr), 1.25 * sr);
+      expect([end.mock.calls.length, player.playing]).toEqual([3, false]);
     } finally { session.dispose(); player.dispose(); }
   });
 
