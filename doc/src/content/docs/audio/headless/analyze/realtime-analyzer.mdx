@@ -507,7 +507,7 @@ estimate. Invalid values reject `start()` before any permission request.
 | Option | Default and purpose |
 | --- | --- |
 | `inputLatencySeconds` | The first audio track's reported capture latency, or zero if unavailable. Supply a measured value to fix this side. |
-| `outputLatencySeconds` | Estimated from the output timestamp, falling back to the sum of available base and output latencies. Use zero for a direct digital path. |
+| `outputLatencySeconds` | Estimated from the output timestamp, with the reported output latency where the browser leaves it out of that ([`outputStampOf`](/kernel/api/transport/)), falling back to the sum of available base and output latencies. Use zero for a direct digital path. |
 | `lookaheadSeconds` | Reserve at least 0.02 seconds to schedule a beat after receiving a report. |
 | `playbackClock` | Optional borrowed Kernel `TransportClockReader` or getter returning one or `undefined`. Supply the same `context` used by the player. A getter follows preparation and replacement. |
 

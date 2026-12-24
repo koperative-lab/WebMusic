@@ -1,24 +1,13 @@
-function latency(value: number): number {
-  return Number.isFinite(value) && value > 0 ? value : 0;
-}
+// What a player is heard to play and when, behind what is rendered. What the
+// browser says of its output is read by Kernel's `outputStampOf`, as the input
+// clock reads it, so a player's position and a gesture's time agree.
 
-/** Context position of the sample that has reached the output device. */
+import {outputStampOf, reportedOutputDelay} from '@webmusic/kernel/transport';
+
+/** The context time that has reached the output device; undefined where the context cannot say. */
 function outputTime(context: BaseAudioContext, now: number): number | undefined {
-  const device = context as AudioContext;
-  try {
-    const stamp = device.getOutputTimestamp?.();
-    const at = stamp?.contextTime;
-    // Before the first render some devices return an all-zero timestamp.
-    if (at !== undefined && at >= 0 && at <= now && (at > 0 || (stamp.performanceTime ?? 0) > 0)) return at;
-  } catch {
-    // The estimate is also useful while the output device is changing.
-  }
-  return undefined;
-}
-
-function reportedOutputLatency(context: BaseAudioContext): number {
-  const device = context as AudioContext;
-  return latency(device.baseLatency) + latency(device.outputLatency);
+  const at = outputStampOf(context as AudioContext)?.contextTime;
+  return at !== undefined && at <= now ? at : undefined;
 }
 
 // One observation per live context. Store only the uncalibrated device
@@ -36,15 +25,15 @@ export function deviceLatency(context: BaseAudioContext, now: number): number {
     last.delay = undefined;
   }
   const at = outputTime(context, now);
-  if (at === undefined) return reportedOutputLatency(context);
+  if (at === undefined) return reportedOutputDelay(context as AudioContext);
   // A frozen or regressing stamp carries no new information about delay.
   // Keep advancing on the render clock, including across suspend/resume.
-  if (last && at <= last.at) return last.delay ?? reportedOutputLatency(context);
+  if (last && at <= last.at) return last.delay ?? reportedOutputDelay(context as AudioContext);
   const delay = now - at;
   // A first read may already be stale. Allow unusually long output paths
   // when the device also reports a correspondingly large buffer.
   if (delay > 1) {
-    const reported = reportedOutputLatency(context);
+    const reported = reportedOutputDelay(context as AudioContext);
     if (delay > 2 * reported) return reported;
   }
   if (last) {

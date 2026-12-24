@@ -158,9 +158,15 @@ code (DEC-097).
 1. **A gesture has a time.** Kernel adds an input clock: it maps
    `performance.now()` and an event's `timeStamp` to the audio clock through
    `AudioContext.getOutputTimestamp()`, so a gesture is placed where it was
-   heard, and holds one calibration offset for the device. Messages from UI
-   Kit controls and page gestures carry that time; a consumer of
-   `performance-seconds` notes can ask for their audio time. The offset is
+   heard, and holds one calibration offset for the device. The browsers do
+   not mean the same by that timestamp — Firefox moves both of its times back
+   by the output latency and WebKit leaves the latency out — so Kernel reads
+   it in one place (`outputStampOf`), for this clock and for the position
+   Audio's player is heard at. Messages from UI
+   Kit controls and page gestures carry that time. A live note — a key of a
+   MIDI keyboard, of the computer's keyboard or on the screen — is on
+   `performance-seconds`, with the time of its gesture, and whoever compares
+   it with the music places it through this clock (DEC-192). The offset is
    device data a host keeps; it is not project data. An official component
    measures it: clicks on the Session, taps from the user, the offset as a
    result.
@@ -326,7 +332,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | Risk | Answer |
 |---|---|
 | Message clocks run on the main thread with a 50 ms lookahead | Judging uses the times events carry, not when they are handled; what must sound on a gesture is scheduled by its time |
-| Browsers report output latency unevenly | The calibration offset is measured by the user and kept for the device; the phase's acceptance is on a device |
+| Browsers report output latency unevenly | One reading of each browser's report in Kernel; the calibration offset, for what no browser reports, is measured by the user and kept for the device; the phase's acceptance is on a device |
 | A tempo with changes touches every scheduler | Its own phase, behind tests of every consumer, with one tempo as the unchanged default |
 | An app-level logic system grows beside the graph | A `when` has a filter and actions, nothing else; the test for a new feature is whether it is a pick from a list |
 | An export takes as long as the music, since it records the app playing in real time (phase 8) | It plays from the start to the end of the longest arrangement by default, reports its progress, and stops early on request with what was played |

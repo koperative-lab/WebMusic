@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {GridWait, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, timingGrade} from '../src/message';
 import {SessionTransport} from '../src/session';
-import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset} from '../src/transport';
+import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset, outputStampOf, reportedOutputDelay} from '../src/transport';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
 import {endRigs, sessionRig, type SessionRigOptions} from './session-rig';
@@ -31,6 +31,38 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
     const older = {currentTime: 10, outputLatency: 0.04} as unknown as BaseAudioContext;
     const fallback = new InputClock(older, {now: () => 5000});
     expect(Math.abs(fallback.audioTimeOf(4900) - (10 - 0.1 - 0.04))).toBeLessThan(QUANTUM);
+  });
+
+  // What each browser gives for a context that has run for ten seconds of a page's thirty, sample for sample as measured: the
+  // time rendered, the pair of `getOutputTimestamp()`, and the latencies it reports.
+  const outputs = {
+    // Chromium's pair counts the device in: 33.4 ms behind what is rendered, read 3.7 ms ago.
+    chromium: {currentTime: 10, baseLatency: 0.0053, outputLatency: 0.032, stamp: {contextTime: 9.9666, performanceTime: 29996.3}, delay: 0.0297, rendered: 0.0334},
+    // Firefox moves both halves back by the output latency, and has no base latency.
+    firefox: {currentTime: 10, baseLatency: 0, outputLatency: 0.0227, stamp: {contextTime: 9.9773, performanceTime: 29977.3}, delay: 0.0227, rendered: 0.0227},
+    // WebKit gives what it has just rendered, and leaves the output latency to be added.
+    webkit: {currentTime: 10, baseLatency: 0.0027, outputLatency: 0.0158, stamp: {contextTime: 9.9973, performanceTime: 29998}, delay: 0.0165, rendered: 0.0185},
+  };
+  it.each(Object.entries(outputs))('counts the delay of the output into a gesture\'s time, as %s reports it', (_, output) => {
+    const context = {currentTime: output.currentTime, baseLatency: output.baseLatency, outputLatency: output.outputLatency, getOutputTimestamp: () => output.stamp};
+    const clock = new InputClock(context, {now: () => 30000});
+    expect(clock.now()).toBeCloseTo(10 - output.delay, 4);
+    expect(clock.audioTimeOf(29900)).toBeCloseTo(9.9 - output.delay, 4);
+    // What the pair says is leaving the speakers, for whoever reckons from what was rendered.
+    const stamp = outputStampOf(context, () => 30000)!;
+    expect(context.currentTime - stamp.contextTime).toBeCloseTo(output.rendered, 4);
+    expect(stamp.contextTime + (30 - stamp.performanceTime / 1000)).toBeCloseTo(10 - output.delay, 4);
+  });
+
+  it('reckons with the latencies a context reports where it has no pair yet, and hears a context that stands still no further than it has come', () => {
+    const context = {currentTime: 0.01, baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 0, performanceTime: 0})};
+    expect(reportedOutputDelay(context)).toBeCloseTo(0.035);
+    expect(reportedOutputDelay({currentTime: 1})).toBe(0);
+    expect(outputStampOf(context, () => 30000)).toBeUndefined();
+    expect(new InputClock(context, {now: () => 30000}).now()).toBeCloseTo(-0.025);
+    // Interrupted at 4 s: a press two seconds into the silence is no later than what had been sent out.
+    const still = {currentTime: 4, baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 3.97, performanceTime: 28000})};
+    expect(new InputClock(still, {now: () => 30000}).audioTimeOf(29990)).toBe(4);
   });
 
   it('keeps a device\'s offset, and refuses one that is not an offset', () => {

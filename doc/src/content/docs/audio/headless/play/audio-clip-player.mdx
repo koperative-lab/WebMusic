@@ -171,6 +171,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   The former looks up the transport state at the device output timestamp,
   including earlier rates and seeks still in the output queue. Repeated or
   regressing timestamps retain the last usable delay for this output.
+  The timestamp is read as Kernel's [`outputStampOf`](/kernel/api/transport/)
+  reads it, which counts in the `outputLatency` that Firefox and WebKit report
+  beside it, so the cursor and a gesture's time agree in every browser.
   Missing timestamps and detected output changes without a new timestamp
   use `baseLatency` plus `outputLatency`, with missing values counted as zero.
   `latencySeconds` reports the estimated delay in context seconds.

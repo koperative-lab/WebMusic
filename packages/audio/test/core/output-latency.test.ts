@@ -79,6 +79,28 @@ describe('device output timing', () => {
     expect(clock.latencySeconds).toBeCloseTo(.03);
   });
 
+  // As each browser gives them for a context at 5 s: the pair, what it reports, and what is heard behind what is rendered.
+  it.each([
+    ['chromium', {baseLatency: .0053, outputLatency: .032, contextTime: 4.9666, ago: .0037}, .0334],
+    ['firefox', {baseLatency: 0, outputLatency: .0227, contextTime: 4.9773, ago: .0227}, .0227],
+    // What it has just rendered: the output latency is still to come, and was left out of a take's place and of a readout.
+    ['webkit', {baseLatency: .0027, outputLatency: .0158, contextTime: 4.9973, ago: .001}, .0185],
+  ])('hears a player as late as the output plays it, as %s reports it', (_, output, delay) => {
+    const device = {
+      state: 'running', currentTime: 0, sinkId: '', baseLatency: output.baseLatency, outputLatency: output.outputLatency,
+      getOutputTimestamp() { return this.currentTime ? {contextTime: output.contextTime, performanceTime: performance.now() - output.ago * 1000} : {contextTime: 0, performanceTime: 0}; },
+    };
+    const context = device as unknown as AudioContext;
+    const clock = new StretchClock(context, 10);
+    clock.commit({time: 0, position: 0, rate: 1, playing: true, loop: null});
+    device.currentTime = 5;
+    expect(clock.latencySeconds).toBeCloseTo(delay, 4);
+    expect(clock.audibleSeconds).toBeCloseTo(5 - delay, 4);
+    const tracker = new TempoLatency(context, {} as MediaStreamTrack, {});
+    tracker.update(5);
+    expect(tracker.output.at(5)).toBeCloseTo(delay, 4);
+  });
+
   it('rejects an old first stamp and recovers once the output catches up', () => {
     const {device, clock} = fixture();
     device.currentTime = 5;
