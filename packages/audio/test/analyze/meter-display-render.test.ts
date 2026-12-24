@@ -282,19 +282,21 @@ describe('compact VU dial', () => {
         .filter((text) => /^\d+$/.test(text));
     };
     const full = labelsAt(144);
-    const compact = labelsAt(72);
+    const compact = labelsAt(90);
     // Twelve dial marks plus six percentage marks, then seven plus six.
     expect(full).toHaveLength(18);
     expect(compact).toHaveLength(13);
     expect(compact).toContain('20');
     expect(compact).toContain('3');
     expect(compact.filter((text) => text === '4')).toHaveLength(0);
+    // Lower still the percentages would run into each other: the dial takes their room, and is large enough for its twelve marks.
+    expect(labelsAt(72).map(Number).sort((a, b) => a - b)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 5, 7, 10, 20]);
     const ticks = (height: number): number => {
       const context = fakeContext();
       paintAudioMeterDisplay({context, width: 320, height}, vu(), mono);
       return context.calls.filter((call) => call.name === 'moveTo').length;
     };
-    expect(ticks(72)).toBe(ticks(144));
+    expect(ticks(90)).toBe(ticks(144));
   });
 });
 

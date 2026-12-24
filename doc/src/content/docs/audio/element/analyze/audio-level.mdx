@@ -146,7 +146,9 @@ instead of filling the container. Both take CSS lengths, a bare number being
 pixels. Every display lays itself out in the frame it gets: the readouts
 stand side by side in a wide frame and one above another in a tall one, the
 scale's labels stay inside the frame and the ones that would touch are left
-out, and labels scale with the frame's height within a legible band.
+out, and labels scale with the frame's height within a legible band. A narrow
+readout writes `Hold` for the held peak, and one too small for all three
+readings keeps the first.
 
 `theme="mono"` (default) draws with the page's ink, greys and lines, re-read
 about twice a second, so it follows a light or dark palette. `theme="color"`

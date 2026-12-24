@@ -70,7 +70,7 @@ export const LEVEL_DISPLAYS: Record<LevelDisplayType, AnalyzeDisplay<LevelDispla
       paintReadouts(frame, [
         {term: 'RMS', value: formatDb(sample?.rmsDbfs), unit: 'dB', sample: '-00.0',
           ...(sample && palette.theme === 'color' ? {color: css(zoneColor(palette, sample.rmsDbfs))} : {})},
-        {term: 'Peak hold', value: formatDb(state.heldPeakDbfs), unit: 'dB', sample: '-00.0',
+        {term: 'Peak hold', short: 'Hold', value: formatDb(state.heldPeakDbfs), unit: 'dB', sample: '-00.0',
           lamp: {lit: over, on: palette.theme === 'color' ? palette.danger : palette.foreground},
           ...(state.heldPeakDbfs !== undefined && palette.theme === 'color' ? {color: css(zoneColor(palette, state.heldPeakDbfs))} : {})},
         {term: 'Crest', value: formatDb(sample ? sample.peakDbfs - sample.rmsDbfs : undefined), unit: 'dB', sample: '00.0'},

@@ -122,11 +122,12 @@ stops growing at the preset. The presets are the UI kit's surface tiers:
 `sm` caps at `--wm-surface-sm` (72px), `md` (default) at `--wm-surface-md`
 (144px) and `lg` at `--wm-surface-lg` (216px); retheming a tier re-sizes
 every meter that uses it. A `min-height` of 3rem keeps the narrowest column
-readable unless `height` fixes a smaller frame. Labels scale with the frame
-height within a legible band. A frame of 32px gives its vertical padding to
+readable unless `height` fixes a smaller frame. Labels scale with the frame's
+shorter side within a legible band. A frame of 32px gives its vertical padding to
 the drawing unless a style supplies its own padding.
-Compact displays prioritise the reading and omit secondary labels when
-space runs out. The frame, its box and its palette are the UI
+Nothing is cut off and nothing overlaps at any size: a display writes its
+reading first, then what names it, then the figures of its scale, and leaves
+out what has no clear place. The frame, its box and its palette are the UI
 Kit's display frame, which the four Analyze tools and Score's Analyze
 components draw in too (DEC-167, DEC-168).
 
@@ -134,9 +135,11 @@ Every display lays itself out in the frame it gets (DEC-163): nothing sits
 in a corner of a frame larger than it needs. The VU dial grows until the
 frame's height or width stops it and stays in the middle both ways, dropping
 its inner percentage scale when it is small; the loudness bars run across a
-frame wider than it is tall and stand upright in one taller than it is wide,
-leaving out any scale label that would touch its neighbour; the band levels keep
-their centres in a strip of their own; the stereometer's diamond and
+frame wider than it is tall, beside the reading or, in a host narrower than
+about 230px, under it, and stand upright in a frame taller than it is wide;
+the loudness history gives its readings the width or the lines they need and
+the plot the rest; the band levels keep their centres in a strip of their own,
+each octave or every second one labelled; the stereometer's diamond and
 correlation bar are one group in the middle.
 
 For a custom box, set `width` and `height` as CSS lengths (a bare number is

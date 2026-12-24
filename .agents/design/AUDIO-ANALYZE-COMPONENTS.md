@@ -146,6 +146,14 @@ surface tier that caps an aspect-kept height, and `width`/`height` a fixed
 box. Each tool has a chart and a readout. A chart labels only its scale,
 inside the frame, dropping labels that would touch; a readout draws names,
 numbers and units, side by side in a wide frame and stacked in a tall one.
+The meters and the readouts write every word through `frameText` in
+[`render/draw.ts`](../../packages/audio/src/analyze/render/draw.ts), the most
+important first: a word is drawn where it is whole inside the frame and clear
+of those before it, and left out where it is not. So a small frame loses words
+from the end of that order — the figures of a scale, then names, then units —
+and never cuts one or prints one over another, whatever its size and the
+length of a value. Bars that a frame makes too short to read beside their
+reading stand under it.
 Nothing in a frame is a control: no toggle, button, slider, tab or pointer
 probe, and no explanatory text. Freeze, holds, thresholds, triggers and
 sensitivity are attributes, properties and methods a page binds to its own

@@ -26,3 +26,57 @@ export function recordCanvas(): CanvasRecord {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
   return {texts, calls, reset() { texts.length = 0; calls.length = 0; }};
 }
+
+/** One string a painter wrote and the box its ink takes. */
+export interface PaintedWord {
+  text: string;
+  px: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** What a painter left on its frame: the words, and the boxes it filled. */
+export interface PaintedFrame {
+  words: PaintedWord[];
+  fills: {x: number; y: number; width: number; height: number}[];
+}
+
+/** How much of an em stands over the point a text is written at. */
+const ABOVE: Record<string, number> = {top: -0.1, middle: 0.4, bottom: 0.9, alphabetic: 0.75};
+
+/** Paint into a context that keeps the place of what is drawn, in a mono font as browsers have it: 0.6 em across, four fifths of an em high. */
+export function paintedFrame(paint: (context: CanvasRenderingContext2D) => void): PaintedFrame {
+  const painted: PaintedFrame = {words: [], fills: []};
+  const state: Record<string, unknown> = {font: '10px mono', textAlign: 'start', textBaseline: 'alphabetic'};
+  const px = (): number => Number(/([\d.]+)px/.exec(String(state.font))![1]);
+  paint(new Proxy(state, {
+    get(target, key) {
+      if (key === 'measureText') return (text: string) => ({width: text.length * px() * 0.6});
+      if (key === 'createLinearGradient') return () => ({addColorStop: () => {}});
+      if (key === 'fillRect') return (x: number, y: number, width: number, height: number) => { painted.fills.push({x, y, width, height}); };
+      if (key === 'fillText') {
+        return (text: string, x: number, y: number) => {
+          const width = text.length * px() * 0.6;
+          const left = target.textAlign === 'center' ? x - width / 2 : target.textAlign === 'right' ? x - width : x;
+          const top = y - px() * ABOVE[String(target.textBaseline)]!;
+          painted.words.push({text, px: px(), left, right: left + width, top, bottom: top + px() * 0.8});
+        };
+      }
+      return target[key as string] ?? (() => {});
+    },
+    set(target, key, value) { target[key as string] = value; return true; },
+  }) as unknown as CanvasRenderingContext2D);
+  return painted;
+}
+
+/** Every word that the frame cuts, and every two that run into each other, to a pixel. */
+export function cutWords({words}: PaintedFrame, width: number, height: number): string[] {
+  return words.flatMap((word, index) => [
+    ...(word.left < -1 || word.right > width + 1 || word.top < -1 || word.bottom > height + 1 ? [`"${word.text}" is cut`] : []),
+    ...words.slice(index + 1)
+      .filter((other) => Math.min(word.right, other.right) - Math.max(word.left, other.left) > 1 && Math.min(word.bottom, other.bottom) - Math.max(word.top, other.top) > 1)
+      .map((other) => `"${word.text}" and "${other.text}" meet`),
+  ]);
+}

@@ -196,8 +196,8 @@ export const OSCILLOSCOPE_DISPLAYS: Record<OscilloscopeDisplayType, AnalyzeDispl
       const frequency = formatHz(reading?.frequencyHz);
       const amount = (value: number | undefined): string => (value === undefined || !Number.isFinite(value) ? '—' : value.toFixed(2));
       paintReadouts(frame, [
-        {term: 'Frequency', value: frequency.value, unit: frequency.unit, sample: '00.00'},
-        {term: 'Peak to peak', value: amount(reading?.peakToPeak), sample: '0.00'},
+        {term: 'Frequency', short: 'Freq', value: frequency.value, unit: frequency.unit, sample: '00.00'},
+        {term: 'Peak to peak', short: 'P-P', value: amount(reading?.peakToPeak), sample: '0.00'},
         {term: 'RMS', value: amount(reading?.rms), sample: '0.00'},
       ], palette);
     },

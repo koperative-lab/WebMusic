@@ -1,9 +1,10 @@
 // What the live Audio Analyze displays draw alike — <audio-meter>'s and the
-// four tools' (DEC-166, DEC-167): the inset and the type sizes (DEC-163), a
-// row or a column of readouts, a history of columns with its scale and
-// threshold, and a lamp. Each display fits its frame, keeps its labels inside
-// it and centres what it groups. The grids, columns, rungs and squares are the
-// UI Kit's plot marks, as its signal objects draw them (DEC-182).
+// four tools' (DEC-166, DEC-167): the inset and the type sizes (DEC-163), the
+// words and figures of a frame, a row or a column of readouts, a history of
+// columns with its scale and threshold, and a lamp. Each display fits its
+// frame, keeps its labels inside it and centres what it groups. The grids,
+// columns, rungs and squares are the UI Kit's plot marks, as its signal objects
+// draw them (DEC-182).
 
 import {drawPlotColumn, drawPlotGrid, drawPlotHead, drawPlotRungs, type PlotLine} from '@webmusic/ui/stage';
 import {css, type AnalyzePalette, type AudioMeterPalette, type RGB} from './palette';
@@ -17,20 +18,91 @@ export interface AnalyzePaintFrame {
 
 /**
  * Label size for a frame: `size` is the pixel size at the kit's medium surface
- * tier (144 px); smaller and larger frames scale it within 0.85..1.25.
+ * tier (144 px); smaller and larger frames scale it within 0.85..1.25. A tall
+ * frame is as large as it is wide.
  */
-export function fontPx(size: number, height = 144): number {
-  const factor = Math.max(0.85, Math.min(1.25, (Number.isFinite(height) && height > 0 ? height : 144) / 144));
+export function fontPx(size: number, extent = 144): number {
+  const factor = Math.max(0.85, Math.min(1.25, (Number.isFinite(extent) && extent > 0 ? extent : 144) / 144));
   return Math.round(size * factor);
 }
 
-export function font(palette: AudioMeterPalette, size: number, height = 144, weight = 400): string {
-  return `${weight === 400 ? '' : `${weight} `}${fontPx(size, height)}px ${palette.mono}`;
+/** The inset a display keeps from its frame, in proportion to the frame's height, or to its shorter side where the display also stands tall. */
+export function insetOf(extent: number): number {
+  return Math.max(4, Math.min(12, Math.round(extent * 0.07)));
 }
 
-/** The inset every display keeps from its frame, in proportion to its height. */
-export function insetOf(height: number): number {
-  return Math.max(4, Math.min(12, Math.round(height * 0.07)));
+/** The width of a text at `px` in the context's font; estimated where a canvas measures nothing. */
+export function textWidth(context: CanvasRenderingContext2D, text: string, px: number): number {
+  const measured = context.measureText(text)?.width;
+  return Number.isFinite(measured) && measured > 0 ? measured : text.length * px * 0.6;
+}
+
+/** How a text is set: its size, the side of `x` it stands on, what `y` is to it, and its colour. */
+export interface TextSetting {
+  px: number;
+  weight?: number;
+  align?: 'left' | 'center' | 'right';
+  baseline?: 'top' | 'middle' | 'bottom' | 'alphabetic';
+  /** A canvas colour; the muted role when absent. */
+  color?: string;
+  /** Room kept free at its sides, in its own size. Default 0.6, a space. */
+  gap?: number;
+}
+
+/**
+ * The words and figures of one frame. A painter writes what matters most
+ * first: each is written where it is whole and clear of those before it, and
+ * left out where it is not, so that nothing is cut off and nothing overlaps
+ * (DEC-163).
+ */
+export interface FrameText {
+  /** The width of a text in pixels. */
+  width(text: string, px: number, weight?: number): number;
+  /** The largest size up to `px` at which a text is no wider than `room`. */
+  fit(text: string, room: number, px: number): number;
+  /** Whether a text would be written there. */
+  fits(text: string, x: number, y: number, setting: TextSetting): boolean;
+  /** Write a text; false when it is left out. */
+  write(text: string, x: number, y: number, setting: TextSetting): boolean;
+  /** Keep a box free of text. */
+  keep(x: number, y: number, width: number, height: number): void;
+}
+
+/** The text of one frame, in the palette's mono font. */
+export function frameText({context, width: frameWidth, height: frameHeight}: AnalyzePaintFrame, palette: AnalyzePalette): FrameText {
+  const taken: {left: number; top: number; right: number; bottom: number}[] = [];
+  const width = (text: string, px: number, weight?: number): number => {
+    context.font = `${weight ? `${weight} ` : ''}${px}px ${palette.mono}`;
+    return textWidth(context, text, px);
+  };
+  // The ink of a line of capitals and figures: four fifths of its size.
+  const above = {top: -0.1, middle: 0.4, bottom: 0.9, alphabetic: 0.75} as const;
+  const boxOf = (text: string, x: number, y: number, {px, weight, align = 'left', baseline = 'top'}: TextSetting) => {
+    const wide = width(text, px, weight);
+    const left = align === 'left' ? x : align === 'right' ? x - wide : x - wide / 2;
+    const top = y - px * above[baseline];
+    return {left, top, right: left + wide, bottom: top + px * 0.8};
+  };
+  const clear = (box: ReturnType<typeof boxOf>, {px, gap = 0.6}: TextSetting): boolean =>
+    box.left >= -0.5 && box.top >= -0.5 && box.right <= frameWidth + 0.5 && box.bottom <= frameHeight + 0.5
+    && taken.every((other) => box.left >= other.right + gap * px || box.right <= other.left - gap * px
+      || box.top >= other.bottom + px * 0.15 || box.bottom <= other.top - px * 0.15);
+  return {
+    width,
+    fit: (text, room, px) => Math.max(1, Math.min(px, Math.floor((room / width(text, 100)) * 100))),
+    fits: (text, x, y, setting) => clear(boxOf(text, x, y, setting), setting),
+    write(text, x, y, setting) {
+      const box = boxOf(text, x, y, setting);
+      if (!clear(box, setting)) return false;
+      taken.push(box);
+      context.fillStyle = setting.color ?? css(palette.muted);
+      context.textAlign = setting.align ?? 'left';
+      context.textBaseline = setting.baseline ?? 'top';
+      context.fillText(text, x, y);
+      return true;
+    },
+    keep: (x, y, wide, tall) => { taken.push({left: x, top: y, right: x + wide, bottom: y + tall}); },
+  };
 }
 
 export const clamp01 = (value: number): number => (Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0);
@@ -82,61 +154,95 @@ export function paintLadder(
 /** One readout: its term, its value with the unit after it, and an optional lamp beside the term. */
 export interface ReadoutCell {
   term: string;
+  /** The term where the whole of it is wider than its cell. */
+  short?: string;
   value: string;
   unit?: string;
-  /** The widest value it shows, so the type size holds while the value changes. */
+  /** The widest value it usually shows, so the type size holds while the value changes. */
   sample: string;
   /** The value's colour as canvas text; the ink when absent. */
   color?: string;
   lamp?: {lit: boolean; on: RGB};
 }
 
+/** The unit is drawn at a third of its value. */
+const UNIT = 0.36;
+/** Room kept free at either side of a cell. */
+const CELL_GAP = 2;
+
 /**
  * Paint readouts as one centred group: side by side in a wide frame, stacked
  * in a tall one, whichever gives the value the larger type, each cell
- * separated from the next by a hairline. The term stands above its value.
+ * separated from the next by a hairline. The term stands above its value, and
+ * before it in a frame too low for two lines. Cells too narrow for equal
+ * shares get what each needs, and a frame too small to read them all in keeps
+ * the first.
  */
 export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutCell[], palette: AnalyzePalette): void {
   const {context, width, height} = frame;
   if (!(width > 0) || !(height > 0) || cells.length === 0) return;
   context.clearRect(0, 0, width, height);
-  const pad = insetOf(height);
-  const count = cells.length;
-  const least = fontPx(9, height);
-  const measure = (text: string, px: number, weight = 600): number => {
-    context.font = `${weight} ${px}px ${palette.mono}`;
-    const measured = context.measureText(text).width;
-    return Number.isFinite(measured) && measured > 0 ? measured : text.length * px * 0.6;
-  };
-  // Widths at 100 px, so a size follows from a cell's width by proportion:
-  // the widest sample and its unit, which is drawn at a third of the value.
-  const UNIT = 0.36;
-  const widest = Math.max(1, ...cells.map((cell) => measure(cell.sample, 100) + (cell.unit ? measure(` ${cell.unit}`, 100, 400) * UNIT : 0)));
-  const termOf = (value: number): number => Math.max(least, Math.min(fontPx(13, height), Math.round(value * 0.2)));
-  // The value's size in one cell: no wider than most of the cell, and no
-  // taller than half of it with the term above.
-  const sizeIn = (cellWidth: number, cellHeight: number): number => {
-    const wide = (cellWidth * 0.84 / widest) * 100;
-    let value = Math.min(wide, cellHeight * 0.5, 64);
-    value = Math.min(value, (cellHeight - termOf(value) * 1.8) * 0.8);
-    return Math.max(6, value);
-  };
+  const text = frameText(frame, palette);
+  const extent = Math.min(width, height);
+  const pad = insetOf(extent);
   const innerWidth = width - pad * 2;
   const innerHeight = height - pad * 2;
-  const across = sizeIn(innerWidth / count, innerHeight);
-  const down = sizeIn(innerWidth, innerHeight / count);
+  const least = fontPx(8, extent);
+  const termOf = (value: number): number => Math.max(fontPx(9, extent), Math.min(fontPx(13, extent), Math.round(value * 0.2)));
+  const unitOf = (value: number): number => Math.max(least, Math.round(value * UNIT));
+  // Widths at 100 px, so those at any size follow by proportion. A value wider than its sample is not cut.
+  const measured = cells.map((cell) => ({
+    term: text.width((cell.short ?? cell.term).toUpperCase(), 100) + (cell.lamp ? 130 : 0),
+    value: Math.max(text.width(cell.sample, 100, 600), text.width(cell.value, 100, 600)),
+    unit: cell.unit ? text.width(` ${cell.unit}`, 100) : 0,
+  }));
+  const low = innerHeight < termOf(least) * 1.15 + least;
+  const needsOf = (count: number, value: number): number[] => measured.slice(0, count).map((cell) => {
+    const term = cell.term * termOf(value);
+    const reading = cell.value * value + cell.unit * unitOf(value);
+    return (low ? term + 60 * termOf(value) + reading : Math.max(term, reading)) / 100 + 2 * CELL_GAP;
+  });
+  const widest = Math.max(...measured.map((cell) => cell.value + cell.unit * UNIT)) / 100;
+  // The size of the values with `count` cells in a row or in a column, 0 where they cannot be read: no wider than
+  // most of a cell and no taller than half of it with the term above, but small type may take all there is.
+  const sizeOf = (count: number, row: boolean): number => {
+    const cellWidth = row ? innerWidth / count : innerWidth;
+    const cellHeight = row ? innerHeight : innerHeight / count;
+    for (let value = 64; value >= least; value -= 1) {
+      const needs = needsOf(count, value);
+      const equal = needs.every((need) => need <= cellWidth);
+      if (low) {
+        if (row && value <= innerHeight && needs.reduce((sum, need) => sum + need) <= innerWidth) return value;
+      } else if (equal && widest * value <= cellWidth * 0.84 && value <= Math.min(cellHeight * 0.5, (cellHeight - termOf(value) * 1.8) * 0.8)
+        || value <= 11 && value <= cellHeight - termOf(value) * 1.15 && (equal || row && needs.reduce((sum, need) => sum + need) <= innerWidth)) return value;
+    }
+    return 0;
+  };
+  let count = cells.length;
+  while (count > 1 && !sizeOf(count, true) && !sizeOf(count, false)) count -= 1;
+  const across = sizeOf(count, true);
+  const down = sizeOf(count, false);
   const row = across >= down;
-  const valuePx = Math.floor(row ? across : down);
+  const valuePx = row ? across : down;
+  if (!valuePx) {
+    // No room for a name with it: the first reading alone.
+    const {value, color = css(palette.foreground)} = cells[0]!;
+    text.write(value, width / 2, height / 2, {px: Math.min(text.fit(value, innerWidth, 11), innerHeight), align: 'center', baseline: 'middle', color});
+    return;
+  }
   const termPx = termOf(valuePx);
-  const unitPx = Math.max(least, Math.round(valuePx * UNIT));
-  const cellWidth = row ? innerWidth / count : innerWidth;
+  const unitPx = unitOf(valuePx);
   const cellHeight = row ? innerHeight : innerHeight / count;
+  const needs = needsOf(count, valuePx);
+  const share = innerWidth / count;
+  const spare = row && needs.some((need) => need > share) ? (innerWidth - needs.reduce((sum, need) => sum + need)) / count : undefined;
   // The block a cell's content takes, centred in the cell.
-  const block = termPx * 1.5 + valuePx;
-  context.textBaseline = 'alphabetic';
+  const lead = low ? 0 : Math.min(1.5, (cellHeight - valuePx) / termPx);
+  const block = termPx * lead + valuePx;
+  let left = pad;
   for (let index = 0; index < count; index += 1) {
     const cell = cells[index]!;
-    const left = pad + (row ? index * cellWidth : 0);
+    const cellWidth = row ? spare === undefined ? share : needs[index]! + spare : innerWidth;
     const top = pad + (row ? 0 : index * cellHeight);
     if (index > 0) {
       context.strokeStyle = css(palette.line);
@@ -153,34 +259,29 @@ export function paintReadouts(frame: AnalyzePaintFrame, cells: readonly ReadoutC
       }
       context.stroke();
     }
+    const lamp = cell.lamp ? Math.max(6, Math.round(termPx * 0.8)) : 0;
+    const lampWidth = lamp ? lamp + termPx * 0.5 : 0;
+    const unit = cell.unit ? ` ${cell.unit}` : '';
+    const valueWidth = text.width(cell.value, valuePx, 600);
+    const readingWidth = valueWidth + (unit ? text.width(unit, unitPx) : 0);
+    const roomForTerm = cellWidth - 2 * CELL_GAP - lampWidth - (low ? termPx * 0.6 + readingWidth : 0);
+    const whole = cell.term.toUpperCase();
+    const term = cell.short && text.width(whole, termPx) > roomForTerm ? cell.short.toUpperCase() : whole;
+    const termWidth = lampWidth + text.width(term, termPx);
     const centre = left + cellWidth / 2;
     const blockTop = top + Math.max(0, (cellHeight - block) / 2);
+    const baseline = blockTop + termPx * lead + valuePx * 0.86;
+    const start = centre - (termWidth + termPx * 0.6 + readingWidth) / 2;
     // The term, with its lamp before it.
-    context.font = `${termPx}px ${palette.mono}`;
-    context.fillStyle = css(palette.muted);
-    const term = cell.term.toUpperCase();
-    const termWidth = measure(term, termPx, 400);
-    const lamp = cell.lamp ? Math.max(6, Math.round(termPx * 0.8)) : 0;
-    const termLeft = centre - (termWidth + (lamp ? lamp + termPx * 0.5 : 0)) / 2;
-    if (cell.lamp) paintLamp(context, palette, Math.round(termLeft), Math.round(blockTop + termPx * 0.15), lamp, cell.lamp.lit, cell.lamp.on);
-    context.font = `${termPx}px ${palette.mono}`;
-    context.fillStyle = css(palette.muted);
-    context.textAlign = 'left';
-    context.fillText(term, termLeft + (lamp ? lamp + termPx * 0.5 : 0), blockTop + termPx);
+    const termLeft = low ? start : centre - termWidth / 2;
+    const termBase = low ? baseline : blockTop + termPx;
+    if (cell.lamp) paintLamp(context, palette, Math.round(termLeft), Math.round(termBase - termPx * 0.85), lamp, cell.lamp.lit, cell.lamp.on);
+    text.write(term, termLeft + lampWidth, termBase, {px: termPx, baseline: 'alphabetic', gap: 0});
     // The value and its unit, centred together on the cell.
-    const valueWidth = measure(cell.value, valuePx);
-    const unitText = cell.unit ? ` ${cell.unit}` : '';
-    const unitWidth = unitText ? measure(unitText, unitPx, 400) : 0;
-    const valueLeft = centre - (valueWidth + unitWidth) / 2;
-    const baseline = blockTop + termPx * 1.5 + valuePx * 0.86;
-    context.font = `600 ${valuePx}px ${palette.mono}`;
-    context.fillStyle = cell.color ?? css(palette.foreground);
-    context.fillText(cell.value, valueLeft, baseline);
-    if (unitText) {
-      context.font = `${unitPx}px ${palette.mono}`;
-      context.fillStyle = css(palette.muted);
-      context.fillText(unitText, valueLeft + valueWidth, baseline);
-    }
+    const valueLeft = low ? start + termWidth + termPx * 0.6 : centre - readingWidth / 2;
+    text.write(cell.value, valueLeft, baseline, {px: valuePx, weight: 600, baseline: 'alphabetic', color: cell.color ?? css(palette.foreground), gap: 0});
+    if (unit) text.write(unit, valueLeft + valueWidth, baseline, {px: unitPx, baseline: 'alphabetic', gap: 0});
+    if (row) left += cellWidth;
   }
 }
 
