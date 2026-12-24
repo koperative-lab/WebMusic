@@ -123,14 +123,12 @@ export class InputClock {
   constructor(context: InputClockContext, options: InputClockOptions = {}) {
     this.#context = context;
     this.#now = options.now ?? performanceNow;
-    this.#offset = InputClock.#clamp(options.offset ?? 0);
+    this.#offset = clamp(options.offset ?? 0);
   }
-
-  static #clamp(seconds: number): number { return Number.isFinite(seconds) ? Math.max(-LIMIT, Math.min(LIMIT, seconds)) : 0; }
 
   /** The device's offset in seconds, between -0.5 and 0.5. */
   get offset(): number { return this.#offset; }
-  setOffset(seconds: number): void { this.#offset = InputClock.#clamp(seconds); }
+  setOffset(seconds: number): void { this.#offset = clamp(seconds); }
 
   /**
    * The audio-clock time a performance time (in milliseconds, as
@@ -153,6 +151,9 @@ export class InputClock {
   /** The audio-clock time of now, as heard. */
   now(): number { return this.audioTimeOf(this.#now()); }
 }
+
+/** Not a static member of the class: a private one keeps all of it in every page that imports anything beside it. */
+function clamp(seconds: number): number { return Number.isFinite(seconds) ? Math.max(-LIMIT, Math.min(LIMIT, seconds)) : 0; }
 
 const clocks = new WeakMap<InputClockContext, InputClock>();
 
