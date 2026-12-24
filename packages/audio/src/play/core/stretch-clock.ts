@@ -46,6 +46,14 @@ export function stretchPosition(anchor: StretchAnchor, time: number, grid?: Beat
   return grid.beatToSeconds(local) + count * (loop.end - loop.start);
 }
 
+/** The context time at which the transport reaches unwrapped source seconds. The inverse of `stretchPosition`. */
+export function stretchTime(anchor: StretchAnchor, position: number, grid?: BeatGrid): number {
+  const {loop, rate, time} = anchor;
+  const seconds = !grid || anchor.session ? position - anchor.position
+    : (beatAt(position, grid, loop) - beatAt(anchor.position, grid, loop)) * grid.secondsPerBeat();
+  return time + seconds / rate;
+}
+
 /**
  * The Kernel clock runs in nominal seconds (beat index × nominal beat length).
  * The reader translates those units to source seconds. Device delay affects

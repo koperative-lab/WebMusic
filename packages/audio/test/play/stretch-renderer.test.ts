@@ -30,6 +30,18 @@ function pitch(samples: Float32Array, rate: number, from: number, to: number) {
   return rate * (crossings.length - 1) / (crossings[crossings.length - 1] - crossings[0]);
 }
 
+// A second channel with one impulse, which marks a place in the source.
+function mark(pcm: StretchSource, frame: number) {
+  const attack = new Float32Array(pcm.width);
+  attack[0] = 1;
+  pcm.samples[1] = new Float32Array(pcm.samples[0].length);
+  Object.assign(pcm, {hits: Uint32Array.of(frame), attacks: [new Float32Array(pcm.width), attack], masks: Uint32Array.of(2)});
+}
+
+function loudest(samples: Float32Array) {
+  return samples.reduce((best, x, i) => Math.abs(x) > Math.abs(samples[best]) ? i : best, 0);
+}
+
 function largestStep(samples: Float32Array) {
   return samples.subarray(1).reduce((max, x, i) => Math.max(max, Math.abs(x - samples[i])), 0);
 }
@@ -469,17 +481,20 @@ describe('live stretch renderer', () => {
     }
     const pcm = source(sr, data);
     pcm.grid = {bpm: 120, beats: [loop.start, .5, loop.end]};
+    mark(pcm, .5 * sr);
     const renderer = new StretchRenderer(pcm, sr);
     const anchor = {time: 0, position: loop.start, rate: 1.25, playing: true, loop};
     renderer.update({anchor, pitchSemitones: 12, preservesPitch: true, revision: 1, reset: true});
     const pass = .8 * sr;
     const output = pcm.samples.map(() => new Float32Array(3 * pass));
     render(renderer, output, 0, 3 * pass, [129, 31, 128]);
-    const [left] = output;
+    const [left, right] = output;
     expect(left.every(x => Math.abs(x) < .51)).toBe(true);
+    // The tone goes on across the seam, at any phase. The beat is on time.
+    expect(largestStep(left)).toBeLessThan(1.1 * Math.PI * 448 / sr);
     for (const start of [0, pass, 2 * pass]) {
       const segment = left.subarray(start, start + pass);
-      expect(segment[0]).toBeCloseTo(.5, 2);
+      expect(loudest(right.subarray(start, start + pass))).toBe(.4 * sr);
       expect(Math.abs(pitch(segment, sr, .08, .32) - 448)).toBeLessThan(.4);
       expect(Math.abs(pitch(segment, sr, .48, .72) - 448)).toBeLessThan(.4);
     }
@@ -576,8 +591,10 @@ describe('live stretch renderer', () => {
     render(renderer, output, 0, 3 * pass, [31, 128, 333]);
     const [left, right] = output;
     expect(left.every((x, i) => Math.abs(x) <= .5 && x === -right[i])).toBe(true);
+    expect(largestStep(left)).toBeLessThan(1.1 * Math.PI * 220 / sr);
     for (const offset of [0, pass, 2 * pass]) {
-      expect(left[offset]).toBeCloseTo(.5, 5);
+      // Whole cycles of the tone fill a pass, so its phase returns with the beat.
+      expect(left[offset]).toBeCloseTo(.5, 3);
       const segment = left.subarray(offset, offset + pass);
       expect(Math.abs(pitch(segment, sr, .05, .35) - 220)).toBeLessThan(.1);
       expect(Math.abs(pitch(segment, sr, .45, .75) - 220)).toBeLessThan(.1);

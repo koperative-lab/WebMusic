@@ -1,4 +1,4 @@
-export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '10'};
+export const stretchDefinition = {id: 'webmusic.audio.stretch', version: '11'};
 
 /** Pitch is measured in equal-tempered semitones, independent of transport rate. */
 export function pitchRatio(semitones: number): number {

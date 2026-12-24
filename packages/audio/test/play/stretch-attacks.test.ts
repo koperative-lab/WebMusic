@@ -64,8 +64,9 @@ describe('stretch attack separation', () => {
     const source = stretchSource(createAudioClip({sampleRate, channelData: [tone, click, partner]}));
     expect([...source.hits]).toEqual([frame]);
     expect(source.samples[0].every((x, i) => x === tone[i])).toBe(true);
-    expect(source.attacks[1][0]).toBe(click[frame]);
-    expect(source.attacks[2][9]).toBe(partner[frame + 9]);
+    // The packed frames start a margin before the hit.
+    expect(source.attacks[1][source.margin!]).toBe(click[frame]);
+    expect(source.attacks[2][source.margin! + 9]).toBe(partner[frame + 9]);
   });
 
   it('finds the next quiet onset after silent windows and keeps alternating tracks separate', () => {

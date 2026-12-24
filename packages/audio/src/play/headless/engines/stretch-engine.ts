@@ -320,8 +320,7 @@ export class StretchEngine implements PlaybackEngine {
   setPreservesPitch(value: boolean) {
     if (this.preservesPitch === value) return;
     this.preservesPitch = value;
-    if (this.scheduling) this.send(true);
-    else this.commit({});
+    this.send(false);
   }
   setLoop(value: boolean | {start: number; end: number}) {
     const loop = loopFor(value, this.duration), position = this.currentTime;

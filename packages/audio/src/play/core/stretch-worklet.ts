@@ -2,18 +2,30 @@ import {hannWindow} from '@webmusic/kernel/processor-worklet';
 import {BeatGrid, type BeatGridData} from '../../core/time/BeatGrid';
 import {FormantFilter, onsetWeight, restoreOnset} from './formants';
 import {PitchSampler} from './pitch-resample';
-import {stretchPosition, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
+import {stretchPosition, stretchTime, wrapStretchPosition, type StretchAnchor} from './stretch-clock';
 import {formantRatio, pitchRatio, stretchDefinition} from './stretch-config';
+import {fold, GrainMatch, joins, reflect, type Grain} from './stretch-grains';
 
+/** PCM whose attacks are kept apart, so that each sounds once and on time at any speed. */
 export interface StretchSource {
   sampleRate: number;
   grid?: BeatGridData;
+  /** The background. The sound before an attack goes on underneath it, or turns back at it. */
   samples: Float32Array[];
+  /** The first source frame of each attack. */
   hits: Uint32Array;
+  /** The recorded `width` frames from each attack on, packed per channel, with `margin` more on either side. */
   attacks: Float32Array[];
+  /** Bits of the channels that have an attack. Every channel by default. */
+  masks?: Uint32Array;
+  /** How many frames of an attack sound alone, to just after its last onset. Half of `width` by default. */
+  cores?: Uint32Array;
+  /** The period of the sound that goes on underneath an attack, or 0 if the attack replaces it. It goes on by default. */
+  lags?: Uint32Array;
   /** Preceding silence or low noise floor per hit and channel, in source frames. */
   quietFrames?: Uint32Array;
   width: number;
+  margin?: number;
 }
 
 export interface StretchControl {
@@ -30,80 +42,129 @@ export interface StretchControl {
 
 type Command = StretchSource | StretchControl | 'dispose';
 
-/**
- * One of the two overlapping reads. It keeps the range it began with, so a
- * loop that moves meanwhile shapes only the grains that follow.
- */
-interface Grain {
+/** The attack that a channel plays. */
+interface Voice {
+  hit: number;
+  /** Its position, from the first frame of the attack. */
   at: number;
-  /** The first frame that the read and its filter may use. */
+  /** The frames of the recording that it may use. */
   low: number;
-  /** The frame before which it turns round, or goes on from `loop`. */
   high: number;
-  /** Where a circular range starts, or −1. */
-  loop: number;
 }
 
-// The processor is a decoded source. Both halves of an overlap can read
-// ahead without delaying the output bus or waiting for an input quantum.
+const grain = (): Grain => ({at: 0, low: 0, high: 0, loop: -1});
+
+// The processor is a decoded source. All its reads can look ahead without
+// delaying the output bus or waiting for an input quantum.
+//
+// Grains of the background overlap, and each finds the phase of the last one
+// near the transport. An attack is a read of the recording that starts on its
+// own output frame, in the channels that have it. Until that frame no grain
+// may play what follows the attack, and after it none plays the onset again.
+// Reads keep the range they began with, so a loop that moves meanwhile shapes
+// only those that follow.
 export class StretchRenderer {
   private readonly grid?: BeatGrid;
-  private readonly step: number;
-  private readonly sampler: PitchSampler;
-  private readonly matchChannels: Float32Array[];
-  private readonly matchOffsets: Uint32Array;
-  private readonly reference: Float32Array;
-  private readonly reach: number;
+  private readonly length: number;
+  private readonly half: number;
+  /** How each attack is packed: its frames before the first one, and all of them. */
+  private readonly margin: number;
+  private readonly stride: number;
+  /** The bits of all channels. */
+  private readonly every: number;
   private readonly formants: FormantFilter;
   private readonly onset: Float32Array;
+
+  /** Source frames per output frame at the original pitch, now, and at the end of a glide. */
+  private readonly step: number;
   private increment: number;
   private targetStep: number;
-  private filterMix = 0;
   private ramp = 0;
-  private advance = 0;
-  private readonly hop: number;
-  private readonly window: Float32Array;
-  private readonly length: number;
+  /** How many output frames a new pitch takes. */
+  private readonly glide: number;
+  private readonly sampler: PitchSampler;
+  private filterMix = 0;
+
   private control?: StretchControl;
   private pending?: StretchControl;
   private parked?: StretchControl;
   private patience = 0;
-  private index = 0;
-  private readonly outgoing: Grain = {at: 0, low: 0, high: 0, loop: -1};
-  private readonly incoming: Grain = {at: 0, low: 0, high: 0, loop: -1};
-  private lastPassOffset = -1;
   private changed = false;
+  private relooped = false;
+  /** The output frame, and where the transport stands: in all, in this pass, and what earlier passes add. */
+  private now = 0;
+  private unwrapped = 0;
   private position = 0;
-  private nextHit = 0;
-  private attack = 0;
+  private pass = -1;
+  /** The first frame that this pass may use, and that a grain may use now. */
   private start = 0;
+  private lower = 0;
   private end: number;
   private loopStart = -1;
-  private finalFrame = Infinity;
+  /** Whether grains may read across the end of the loop into its start. */
+  private seamless = false;
+  /** Whether the output is the recording at the transport's own position. */
+  private straight = false;
+  /** Frames for which the grains are still heard after the pitch was let go. */
+  private parting = 0;
+
+  private readonly hop: number;
+  private readonly shortest: number;
+  private readonly window: Float32Array;
+  private readonly match: GrainMatch;
+  private readonly outgoing = grain();
+  private readonly incoming = grain();
+  /** Source frames since the last grain began, and output frames to the end of the overlap. */
+  private advance = 0;
+  private left = 0;
+  private pace = 0;
+  private spliced = 0;
+
+  /** The next attack of this pass, and the one that a loop opens with. */
+  private nextHit = 0;
+  private opening = -1;
+  /** The attack to come, its first frame to play, and whether a wrap precedes it. */
+  private hit = -1;
+  private entry = 0;
+  private ahead = false;
+  /** Whether the loop starts with it, within a quarter of a millisecond. */
+  private opens = false;
+  /** Whether it silences the background, or adds to it. */
+  private replaces = false;
+  /** Its output frame, and the length of the fade towards it. */
+  private due = Infinity;
+  private lead = 0;
+  private struck = 0;
+  /** From here on the background has all of the last attack's sound, and from `floor` on none of its onset. */
+  private clear = 0;
+  private floor = 0;
+  /** Bits of the channels with an attack, and of those where it adds to the background or fades into it. */
+  private readonly voices: Voice[];
+  private sounding = 0;
+  private layered = 0;
+  private fading = 0;
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
+    const {samples, sampleRate, width, margin = 0} = source, channels = samples.length;
     this.grid = source.grid && new BeatGrid(source.grid);
-    this.matchChannels = source.samples.slice(0, 2);
-    this.formants = new FormantFilter(source.samples, source.sampleRate, rate);
-    this.onset = new Float32Array(source.samples.length);
-    this.length = this.end = source.samples[0].length;
-    this.increment = this.targetStep = this.step = source.sampleRate / rate;
+    this.length = this.end = samples[0].length;
+    this.half = Math.floor(width / 2);
+    this.margin = margin;
+    this.stride = width + 2 * margin;
+    this.every = channels < 32 ? (1 << channels) - 1 : -1;
+    this.voices = samples.map(() => ({hit: 0, at: 0, low: 0, high: 0}));
+    this.formants = new FormantFilter(samples, sampleRate, rate);
+    this.onset = new Float32Array(channels);
+    this.increment = this.targetStep = this.step = sampleRate / rate;
+    this.glide = Math.max(1, Math.round(rate * .004));
     // Pitch and speed each top out at 4×. Only irregular grid intervals
     // can drive direct reads faster and need the full filter capacity.
     this.sampler = new PitchSampler(this.grid ? undefined : 4 * this.step);
     // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
     this.hop = Math.max(16, Math.min(Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
+    this.shortest = Math.min(this.hop, Math.round(rate * .002));
     this.window = hannWindow(2 * this.hop);
-    // Stagger the comparison points within their strides. Uniform
-    // decimation can miss an entire tone when its period divides the stride.
-    const span = Math.ceil(this.hop * this.step);
-    const stride = Math.max(1, Math.floor(span / 48));
-    this.matchOffsets = Uint32Array.from({length: Math.ceil(span / stride)},
-      (_, i) => Math.min(span - 1, i * stride + i % stride));
-    this.reference = new Float32Array(2 * this.matchOffsets.length);
-    // The lowest note of a piano repeats every 36.4 ms. Only a search over a
-    // whole cycle finds its phase again, however long the overlap is.
-    this.reach = Math.ceil(source.sampleRate * .0185);
+    this.match = new GrainMatch(samples, sampleRate, this.hop, this.step);
   }
 
   update(control: StretchControl) {
@@ -126,171 +187,397 @@ export class StretchRenderer {
   }
 
   private apply(control: StretchControl) {
-    this.pending = undefined;
-    if (control.reset || control.preservesPitch !== this.control?.preservesPitch) this.lastPassOffset = -1;
+    const kept = this.control?.preservesPitch, {preservesPitch, anchor: {loop}} = control;
+    this.pending = this.parked = undefined;
     this.changed = true;
-    const pitch = control.preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1;
-    const envelope = control.preservesPitch
-      ? (control.preservesFormants ? 1 : pitch) * formantRatio(control.formantSemitones ?? 0)
-      : 1;
-    this.formants.configure(pitch, envelope, this.lastPassOffset < 0);
+    if (control.reset || preservesPitch && !kept) this.pass = -1;
+    if (this.pass < 0) this.parting = 0;
+    else if (kept && !preservesPitch) this.parting = 2 * this.glide;
+    const pitch = preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1;
+    const envelope = preservesPitch ? (control.preservesFormants ? 1 : pitch) * formantRatio(control.formantSemitones ?? 0) : 1;
+    this.formants.configure(pitch, envelope, this.pass < 0);
     const target = this.step * pitch;
-    if (this.lastPassOffset < 0) {
+    if (this.pass < 0) {
       this.increment = target;
       this.filterMix = this.step === 1 && target === 1 ? 0 : 1;
       this.ramp = 0;
     } else if (target !== this.targetStep) {
-      this.ramp = Math.max(1, Math.round(this.rate * .004));
+      this.ramp = this.glide;
     }
     this.targetStep = target;
     this.control = control;
-    const {anchor} = control;
-    const {sampleRate} = this.source;
-    this.end = anchor.loop ? Math.max(1, Math.min(this.length, Math.round(anchor.loop.end * sampleRate))) : this.length;
+
+    const {source: {sampleRate, hits, samples}, end, loopStart} = this;
+    this.end = loop ? Math.max(1, Math.min(this.length, Math.round(loop.end * sampleRate))) : this.length;
     // Fold on the complete mapped interval. Only a loop entirely inside
     // the clip may read across its seam. Other passes have silent margins.
-    this.loopStart = anchor.loop && anchor.loop.start >= 0 && anchor.loop.end <= this.length / sampleRate
-      ? Math.min(this.end - 1, Math.round(anchor.loop.start * sampleRate)) : -1;
-    // An attack in the final partial step has no following output frame.
-    // Compute its last playable position once on the transport's own axis.
-    const until = Math.min(this.length / sampleRate, anchor.loop?.end ?? Infinity);
-    const delta = anchor.rate / this.rate;
-    this.finalFrame = (this.grid && !anchor.session
-      ? this.grid.beatToSeconds(this.grid.secondsToBeat(until) - delta / this.grid.secondsPerBeat())
-      : until - delta) * sampleRate;
+    this.loopStart = loop && loop.start >= 0 && loop.end <= this.length / sampleRate
+      ? Math.min(this.end - 1, Math.round(loop.start * sampleRate)) : -1;
+    this.relooped ||= end !== this.end || loopStart !== this.loopStart;
+    // A loop too short for grains of its own repeats as it does at native speed.
+    this.seamless = this.loopStart >= 0
+      && (this.end - this.loopStart < 3 * this.shortest * target || joins(samples, this.loopStart, this.end));
+    this.opening = -1;
+    if (this.loopStart < 0) return;
+    const next = this.after(this.loopStart);
+    if (next && this.loopStart < hits[next - 1] + this.gap(next - 1)) this.opening = next - 1;
+    else if (next < hits.length && hits[next] < this.end) this.opening = next;
   }
 
-  // Rank channels once per overlap by local AC energy. A silent front
-  // pair or a DC offset must not steer the shared WSOLA lag. Keep the
-  // expensive candidate search bounded to two channels for any layout.
-  private selectMatchChannels(reference: number) {
-    const channels = this.source.samples;
-    if (channels.length <= 2) return;
-    let first = 0, second = 0;
-    let high = 0, low = 0;
-    for (let c = 0; c < channels.length; c++) {
-      const data = channels[c];
-      let sum = 0, squares = 0, count = 0;
-      for (let i = 0; i < this.matchOffsets.length; i++) {
-        const at = reference + this.matchOffsets[i];
-        if (at >= this.end) break;
-        const x = data[at];
-        sum += x;
-        squares += x * x;
-        count++;
-      }
-      const energy = count * squares - sum * sum;
-      if (energy > high) {
-        second = first;
-        low = high;
-        first = c;
-        high = energy;
-      } else if (energy > low) {
-        second = c;
-        low = energy;
-      }
-    }
-    this.matchChannels[0] = channels[first];
-    this.matchChannels[1] = channels[low ? second : first];
+  // Session positions already map to source seconds.
+  private get warp() { return this.control!.anchor.session ? undefined : this.grid; }
+
+  // Allow for rounding a future start (e.g. 0.1 + 0.2) and subtracting
+  // large context timestamps. The same pass can also differ by a few ulps
+  // after converting unwrapped seconds to source frames. All of this stays
+  // far below a sample.
+  private tolerance(frame: number, pass: number) {
+    const time = Math.max(1e-7, 4 * Number.EPSILON * frame) / this.rate;
+    return Math.max(1e-6, time * this.source.sampleRate * this.control!.anchor.rate, 8 * Number.EPSILON * pass);
   }
 
-  // Keep the points of the running read together. Hundreds of candidates are
-  // compared with them for each grain.
-  private listen(from: number) {
-    const {matchChannels, matchOffsets, reference} = this, points = matchOffsets.length;
-    let energy = 0;
-    for (let c = 0; c < matchChannels.length; c++) {
-      for (let i = 0; i < points; i++) {
-        const at = from + matchOffsets[i];
-        const x = at < this.end ? matchChannels[c][at] : 0;
-        reference[c * points + i] = x;
-        energy += x * x;
-      }
-    }
-    return energy;
+  // Whether the transport has got to a position of a pass by an output frame.
+  // An attack in the final partial step of a pass has no following frame, so
+  // it is taken into the last one.
+  private reached(frame: number, at: number, pass: number) {
+    const {anchor} = this.control!, {sampleRate} = this.source;
+    const now = stretchPosition(anchor, frame / this.rate, this.warp);
+    const p = wrapStretchPosition(now, anchor.loop) * sampleRate, offset = now * sampleRate - p;
+    const tolerance = this.tolerance(frame, offset);
+    if (Math.abs(offset - pass) > tolerance) return offset > pass;
+    if (p + tolerance >= at) return true;
+    const next = stretchPosition(anchor, (frame + 1) / this.rate, this.warp);
+    const q = wrapStretchPosition(next, anchor.loop) * sampleRate;
+    return q >= this.length - tolerance || next * sampleRate - q > offset + tolerance;
   }
 
-  private score(candidate: number, count: number, energy: number): number {
-    let dot = 0, own = 0;
-    const {matchChannels, matchOffsets, reference} = this, points = matchOffsets.length;
-    for (let c = 0; c < matchChannels.length; c++) {
-      const data = matchChannels[c], first = c * points;
-      for (let i = 0; i < count; i++) {
-        const x = data[candidate + matchOffsets[i]];
-        dot += reference[first + i] * x;
-        own += x * x;
-      }
-    }
-    return energy ? 2 * dot / (energy + own) : 0;
+  // The first output frame, from `frame` on, on which that is so. The rounding
+  // of the clock itself decides between neighbours.
+  private arrival(at: number, pass: number, frame: number) {
+    const time = stretchTime(this.control!.anchor, (pass + at) / this.source.sampleRate, this.warp);
+    const due = Math.max(frame, Math.ceil(time * this.rate - 1e-6));
+    if (due > frame && this.reached(due - 1, at, pass)) return due - 1;
+    return this.reached(due, at, pass) ? due : due + 1;
   }
 
-  private match(reference: number, target: number, lower: number, upper: number): number {
-    const ref = Math.round(reference);
-    // A straight read can use a partial last grain unchanged. Otherwise
-    // both halves of the matched grain must fit before the end of the clip.
-    if (Math.abs(reference - target) < .0001) return reference;
-    target = Math.min(upper, target);
-    const {reach, matchOffsets} = this, span = Math.max(1, Math.round(this.hop * this.step));
-    if (ref < 0 || ref >= this.end || target + span > this.end) return target;
-    this.selectMatchChannels(ref);
-    // A running read near the end has fewer points to compare.
-    let count = matchOffsets.length;
-    while (count > 1 && ref + matchOffsets[count - 1] >= this.end) count--;
-    const energy = this.listen(ref);
-    const centre = Math.round(target), last = Math.min(upper, this.end - span);
-    // Where a boundary cuts the search short, look further on its other side.
-    let hi = Math.min(last, Math.max(centre, lower + reach) + reach);
-    const lo = Math.max(lower, Math.min(centre, hi - reach) - reach);
-    hi = Math.max(lo, hi);
-    // Among equally good cycles take the one nearest the transport.
-    const near = .006 / span;
-    let best = centre, score = this.score(centre, count, energy);
-    const step = Math.max(1, Math.floor(span / 96));
-    for (let p = lo; p <= hi; p += step) {
-      const candidate = this.score(p, count, energy) - near * Math.abs(p - centre);
-      if (candidate > score) { best = p; score = candidate; }
-    }
-    // Within that cycle only the waveform counts.
-    const left = Math.max(lo, best - step), right = Math.min(hi, best + step);
-    score = this.score(best, count, energy);
-    for (let p = left; p <= right; p++) {
-      const candidate = this.score(p, count, energy);
-      if (candidate > score) { best = p; score = candidate; }
-    }
-    // Interpolate the correlation peak. Rounding each successive match
-    // to a whole source frame would accumulate as a small pitch shift.
-    if (best > lo && best < hi) {
-      const l = this.score(best - 1, count, energy), r = this.score(best + 1, count, energy);
-      const curvature = 2 * score - l - r;
-      if (curvature > 0) {
-        const offset = Math.max(-.5, Math.min(.5, .5 * (r - l) / curvature));
-        return best + offset + (reference - ref);
-      }
-    }
-    return best;
+  // The source frames that the transport covers in the next output frames.
+  private travel(frames: number) {
+    const {anchor} = this.control!;
+    if (!this.warp) return frames * this.step * anchor.rate;
+    return (stretchPosition(anchor, (this.now + frames) / this.rate, this.warp) - this.unwrapped) * this.source.sampleRate;
   }
 
-  private range(grain: Grain, at: number, low: number) {
-    grain.at = at;
-    grain.low = low;
-    grain.high = this.end;
-    grain.loop = this.loopStart;
+  // Whether a read that starts at the transport stays with it. A loop whose
+  // seam clicks is repeated like that at its own speed and pitch alone.
+  private keeps(frames: number) {
+    return (this.loopStart < 0 || this.seamless || this.targetStep === this.step)
+      && Math.abs(this.travel(frames) - frames * this.targetStep) < 1e-4;
   }
 
-  private restart(position: number, low: number) {
-    this.advance = 0;
-    this.index = 0;
-    this.range(this.outgoing, position, low);
-    this.range(this.incoming, position, low);
-    const {hits, width} = this.source;
+  // The first attack beyond a source position.
+  private after(position: number) {
+    const {hits} = this.source;
     let lo = 0, hi = hits.length;
     while (lo < hi) {
       const mid = (hi + lo) >>> 1;
       if (hits[mid] <= position) lo = mid + 1;
       else hi = mid;
     }
-    this.nextHit = lo;
-    this.attack = lo ? position - hits[lo - 1] : width;
+    return lo;
+  }
+
+  private mask(hit: number) { return this.every & (this.source.masks?.[hit] ?? -1); }
+  private core(hit: number) { return this.source.cores?.[hit] ?? this.half; }
+  // How far the background lacks the sound of an attack.
+  private gap(hit: number) { return this.source.lags?.[hit] === 0 ? this.half : this.source.width; }
+  // Where an attack is packed.
+  private base(hit: number) { return hit * this.stride + this.margin; }
+
+  // Whether a loop or a seek leaves too little of an attack for a fade.
+  private brief({hit, low, high}: Voice) {
+    const {hits, width} = this.source;
+    return high - Math.max(low, hits[hit]) < width / 10;
+  }
+
+  // How long an attack stays alone. When a loop ends sooner, half of the rest
+  // is for the fade.
+  private solo(voice: Voice) {
+    const {hit, low, high} = voice, first = this.source.hits[hit], rest = high - first;
+    return this.brief(voice) ? rest : Math.min(this.core(hit), Math.max(low - first, rest / 2));
+  }
+
+  // Find the attack to come, in this pass or at the start of the next one.
+  private aim() {
+    const {source: {hits, lags, sampleRate}, now, end, loopStart, nextHit, margin} = this;
+    this.due = Infinity;
+    this.lead = 0;
+    this.opens = false;
+    this.ahead = nextHit >= hits.length || hits[nextHit] >= end;
+    this.hit = this.ahead ? this.opening : nextHit;
+    if (this.hit < 0) return;
+    let pass = this.pass, at = this.entry = hits[this.hit];
+    if (this.ahead) {
+      const loop = this.control!.anchor.loop!;
+      pass += (loop.end - loop.start) * sampleRate;
+      // A loop can open partway into an attack. The pass starts with the rest.
+      if (at <= loop.start * sampleRate) {
+        at = loop.start * sampleRate;
+        this.entry = loopStart;
+      }
+      this.opens = this.entry - loopStart < sampleRate / 4000;
+    }
+    this.due = this.arrival(at, pass, this.ahead ? now + 1 : now);
+    // Fade to the sound just before the attack, so that its edge comes out as
+    // recorded. A loop that opens with the attack leads into it from its end.
+    const before = this.opens ? end - this.clear : this.entry - (this.ahead ? loopStart : this.lower);
+    const lead = Math.min(Math.floor(Math.min(margin, before) / this.targetStep), Math.floor((this.due - this.struck) / 2));
+    this.lead = Math.max(0, Math.min(lead, this.due - now));
+    // What an attack adds to a held sound grows over the whole margin.
+    this.replaces = lags?.[this.hit] === 0 || this.opens || before < margin;
+  }
+
+  // Take up a new speed or loop. An attack that has begun its lead keeps its frame.
+  private follow() {
+    const {now, position, lower, hit, due, lead, replaces} = this;
+    if (this.relooped) {
+      this.nextHit = this.after(position - 1e-3);
+      // The last attack is behind the playhead, or no longer matters.
+      if (position < this.clear - this.source.width) this.clear = this.floor = lower;
+      this.clear = Math.max(lower, this.clear);
+      this.floor = Math.max(lower, this.floor);
+    }
+    this.aim();
+    // A straight read has no overlap to finish.
+    if (this.straight) this.left = 0;
+    if (hit !== this.hit || due < now || due - now > lead) return;
+    this.due = due;
+    this.lead = lead;
+    this.replaces = replaces;
+  }
+
+  // Up to where grains may read before the attack to come is due: a little
+  // underneath it, if that is made of frames from `lower` on.
+  private wall(lower: number) {
+    const {source: {hits, lags}, half} = this, first = hits[this.hit], lag = lags?.[this.hit];
+    let under = half;
+    if (lag === 0) under = Math.min(half, first - lower);
+    else if (lag && first - lag < lower) under = 0;
+    return Math.max(this.entry, first + under);
+  }
+
+  // Decide on the attack to come, some frames before it. It replaces the
+  // background if another one still sounds there, or if the sum of both would
+  // come out more than 1 dB louder than each of them.
+  private settle(frames: number) {
+    const {hit, source: {hits, samples, attacks}, half, incoming} = this, mask = this.mask(hit);
+    this.replaces ||= (this.sounding & mask) !== 0;
+    const skip = Math.round(this.entry - hits[hit]), packed = this.base(hit) + skip, first = hits[hit] + skip;
+    const from = Math.round(incoming.at + this.advance + frames * this.increment);
+    for (let c = 0; c < samples.length && !this.replaces; c++) {
+      if (!(mask >>> c & 1)) continue;
+      let loud = 0, sum = 0;
+      for (let i = 0; i < half - skip; i++) {
+        const x = attacks[c][packed + i], held = samples[c][fold(incoming, from + i)];
+        loud = Math.max(loud, Math.abs(x), Math.abs(held));
+        sum = Math.max(sum, Math.abs(x + held - samples[c][first + i]));
+      }
+      this.replaces = sum > 1.12 * loud;
+    }
+  }
+
+  // Start an attack in its channels. The running overlap ends when the attack
+  // no longer has to sound alone.
+  private strike() {
+    const {hit, end, lower, source: {hits}, voices} = this, first = hits[hit], mask = this.mask(hit);
+    if (!this.lead) this.settle(0);
+    let left = 1;
+    for (let c = 0; c < voices.length; c++) {
+      if (!(mask >>> c & 1)) continue;
+      const voice = voices[c];
+      voice.hit = hit;
+      voice.at = Math.max(0, (this.straight ? this.position : this.entry) - first);
+      voice.low = lower;
+      voice.high = end;
+      left = Math.max(left, Math.ceil((this.solo(voice) - voice.at) / this.increment));
+    }
+    this.sounding |= mask;
+    this.fading &= ~mask;
+    this.layered = this.replaces ? this.layered & ~mask : this.layered | mask;
+    this.pace *= this.left / left;
+    this.left = left;
+    this.struck = this.now;
+    this.clear = Math.min(end, first + this.gap(hit));
+    this.floor = Math.min(end, Math.max(this.clear, first + this.core(hit)));
+    this.nextHit = hit + 1;
+    if (!this.replaces) return;
+    // Grains that would have turned round before the attack may go on.
+    for (const read of [this.outgoing, this.incoming]) {
+      if (read.loop < 0 && read.at + this.advance < read.high - 1) read.high = Math.max(read.high, end);
+    }
+  }
+
+  private range(read: Grain, at: number, low: number, high: number, loop: number) {
+    read.at = at;
+    read.low = low;
+    read.high = high;
+    read.loop = loop;
+  }
+
+  // Go on for some frames, with a new overlap or without one.
+  private overlap(frames: number, fades = true) {
+    this.left = frames;
+    this.pace = fades ? 1 / frames : 0;
+    if (!fades) this.fading = 0;
+  }
+
+  // Start on the transport's own position, possibly partway into an attack.
+  private restart() {
+    const {hop, now, position, lower, end, loopStart, incoming} = this, {hits, lags} = this.source;
+    this.advance = this.sounding = this.layered = this.fading = 0;
+    this.struck = this.spliced = now;
+    this.clear = this.floor = lower;
+    this.straight = this.keeps(hop);
+    this.range(incoming, position, lower, end, this.straight || this.seamless ? loopStart : -1);
+    // Near the end of a loop the next grain is needed at once.
+    this.overlap(incoming.loop < 0 ? Math.max(1, Math.min(hop, Math.floor((end - position) / this.increment) - hop)) : hop);
+    this.nextHit = this.after(position);
+    const last = this.nextHit - 1;
+    if (last >= 0 && position < hits[last] + this.gap(last)) {
+      this.hit = last;
+      this.entry = position;
+      this.lead = 0;
+      this.replaces = lags?.[last] === 0;
+      this.strike();
+    }
+    this.aim();
+    // A slow start must not run on into the attack before it is due.
+    if (!this.straight && this.due > now && this.due < Infinity && !this.ahead) {
+      this.range(incoming, position, lower, Math.min(end, this.wall(lower)), -1);
+    }
+    Object.assign(this.outgoing, incoming);
+  }
+
+  // The transport goes back to the start of the loop. The sound does not: the
+  // grains cross the seam where they fit together.
+  private wrap() {
+    const {source: {hits}, loopStart, end, seamless, opening} = this, span = end - loopStart;
+    this.clear = seamless ? this.clear - span : loopStart;
+    this.floor = seamless ? this.floor - span : loopStart;
+    this.nextHit = opening < 0 ? hits.length : opening;
+    if (!this.ahead || opening < 0) return this.aim();
+    this.ahead = false;
+    if (this.entry === loopStart) this.due = Math.min(this.due, this.now);
+  }
+
+  // Collect what every channel would go on to play, for the search. Return how
+  // far that is beyond whole frames in the channel that counts most.
+  private listen() {
+    const {source: {samples, attacks, hits, width}, voices, outgoing, match: {points, reference}} = this;
+    const from = Math.round(outgoing.at);
+    for (let c = 0; c < voices.length; c++) {
+      const data = samples[c], voice = voices[c], {hit} = voice, first = hits[hit], base = this.base(hit);
+      const bit = 1 << c, sounds = this.sounding & bit, adds = this.layered & bit, own = Math.round(voice.at);
+      for (let i = 0; i < points.length; i++) {
+        let x = 0;
+        if (!sounds || adds) x = data[fold(outgoing, from + points[i])];
+        if (sounds) {
+          const at = turned(voice, first, own + points[i]);
+          if (!adds) x = at < width ? attacks[c][base + at] : data[first + at];
+          else if (own + points[i] < Math.min(width, voice.high - first)) x += attacks[c][base + at] - data[first + at];
+        }
+        reference[c * points.length + i] = x;
+      }
+    }
+    const c = this.match.rank(), {at} = this.sounding & ~this.layered & 1 << c ? voices[c] : outgoing;
+    return at - Math.round(at);
+  }
+
+  // Start the next grain. It takes over from what every channel plays now.
+  private splice() {
+    const {source: {hits, lags, width}, hop, shortest, half, lower, end, loopStart, seamless, outgoing, incoming, voices} = this;
+    const step = this.targetStep, span = end - loopStart, until = this.due - this.now;
+    this.sounding &= ~this.fading;
+    this.fading = 0;
+    incoming.at += this.advance;
+    this.advance = 0;
+    Object.assign(outgoing, incoming);
+    // No new grain is worth its overlap right before an attack.
+    if (!this.left && until <= shortest) return this.overlap(until, false);
+
+    const background = outgoing.loop < 0 && outgoing.at >= outgoing.high - 1 ? NaN : fold(outgoing, outgoing.at);
+    let length = this.left || hop, tied = this.left > 0, onward = NaN, even = true;
+    for (let c = 0; c < voices.length; c++) {
+      const voice = voices[c], first = hits[voice.hit], bit = 1 << c;
+      let at = background;
+      if (this.sounding & this.layered & bit) {
+        // What an attack adds dies away by itself. The new grain rises with it.
+        const rest = Math.ceil((Math.min(width, voice.high - first) - voice.at) / this.increment);
+        if (!this.left) length = tied ? Math.max(length, rest) : rest;
+        tied = true;
+      } else if (this.sounding & bit) {
+        at = first + voice.at;
+        if (at >= voice.high && this.brief(voice)) this.sounding &= ~bit;
+        else if (voice.at + this.increment >= this.solo(voice)) this.fading |= bit;
+        if (at >= voice.high) at = NaN;
+      }
+      onward = c && at !== onward ? NaN : at;
+      even &&= Math.abs(at - this.position) < 1e-3;
+    }
+    this.spliced = this.now;
+    this.straight = even && this.keeps(length);
+    if (this.straight) {
+      this.range(incoming, this.position, lower, end, loopStart);
+      return this.overlap(length);
+    }
+
+    // The sound that the grain may use, and for how long. It ends at the
+    // attack to come or at the end of the loop, whichever is nearer.
+    const wall = until < Infinity ? this.wall(this.ahead ? loopStart : lower) - taps(step) : Infinity;
+    const held = until < Infinity && lags?.[this.hit] ? until + half / step : until;
+    let low = this.floor, high = end, time = Infinity, shift = 0;
+    if (until < Infinity && !this.ahead) {
+      high = Math.min(end, wall);
+      time = held;
+    } else if (seamless) {
+      high = until < Infinity ? Math.min(end, wall) + span : Infinity;
+      time = held;
+    } else if (this.opens) time = until;
+    else if (loopStart < 0) time = this.arrival(end, this.pass, this.now) - this.now;
+    else if (this.position + this.travel(length) > end || end - low < 5 * shortest * step) {
+      // Past the seam the grain belongs to the start of the loop.
+      shift = span;
+      low = loopStart;
+      high = Math.min(end, wall);
+      if (wall < end) time = held;
+    }
+    // Between two close attacks only short grains have room to find a match.
+    const fit = Math.max(shortest, Math.min(hop, Math.floor((high - low) / (4 * step))));
+    const rest = outgoing.loop < 0 ? Math.floor((outgoing.high - outgoing.at) / this.increment) : hop;
+    if (!tied) length = Math.max(shortest, Math.min(fit, rest));
+    const target = this.position + this.travel(length) - length * step - shift;
+    let last = Math.floor(high - Math.min(length + fit + shortest, time) * step);
+    if (last < low) {
+      // Too little is left even for those. Turn round within it, on one side
+      // of the seam, or go on as before.
+      if (seamless && high > end) {
+        if (low >= end || high - end > end - low) {
+          low = Math.max(low - span, loopStart);
+          high -= span;
+        } else high = end;
+      }
+      if (high - low < 2 * shortest * step) return this.overlap(Math.min(until, shortest), false);
+      last = high - 1;
+      this.range(incoming, 0, low, high, -1);
+    } else if (seamless) {
+      this.range(incoming, 0, loopStart, end, loopStart);
+      low = Math.max(low, Math.ceil(target - span / 2));
+      last = Math.min(last, low + span);
+      onward += span * Math.round((target - onward) / span);
+    } else this.range(incoming, 0, low, end, -1);
+    this.match.spread(length * step);
+    const fraction = this.listen();
+    incoming.at = fold(incoming, this.match.find(incoming, target, low, last, onward, step, fraction));
+    this.overlap(length);
   }
 
   // Crossfade the anti-alias filter as well as ramping the read speed.
@@ -310,46 +597,211 @@ export class StretchRenderer {
     return raw + this.filterMix * (filtered - raw);
   }
 
-  // Where a read stands. A seek has no earlier match for its first grain, and
-  // a short tail can end before the overlap does. Reflect it at the boundary
-  // rather than cutting it to silence.
-  private stand(grain: Grain) {
-    const position = Math.max(grain.low, grain.at + this.advance);
-    return grain.loop < 0 ? reflectTail(position, grain.low, grain.high - 1) : position;
+  // A read that has gone round its loop may use what a seek has skipped.
+  private background(c: number, {low, high, loop}: Grain, at: number) {
+    return this.read(this.source.samples[c], at, at < low ? loop : low, high, loop);
+  }
+
+  // Read an attack from its own frames. They can cross the end of a loop well
+  // before the transport does. Bound both the read and its filter taps to the
+  // intersection of the packed frames and the playable range.
+  private packed(c: number, hit: number, at: number, low: number, high: number) {
+    const {attacks, hits, width} = this.source, {margin} = this, base = this.base(hit), first = hits[hit];
+    const from = base + Math.max(-margin, low - first), until = base + Math.min(width + margin, high - first);
+    return this.read(attacks[c], Math.max(from, base + at), from, until);
+  }
+
+  // The background at an attack, read with the taps of its packed frames.
+  private under(c: number, hit: number, at: number, low: number, high: number) {
+    const {hits, samples, width} = this.source, {margin} = this, first = hits[hit];
+    const from = Math.max(low, first - margin), until = Math.min(high, first + width + margin);
+    return this.read(samples[c], Math.max(from, first + at), from, until);
+  }
+
+  // The recording at the transport's position.
+  private recorded(c: number) {
+    const {source: {hits, samples, width}, nextHit, position, lower, end} = this;
+    const hit = nextHit < hits.length && position >= hits[nextHit] - this.margin ? nextHit : nextHit - 1;
+    return hit >= 0 && position < hits[hit] + width && this.mask(hit) >>> c & 1
+      ? this.packed(c, hit, position - hits[hit], lower, end)
+      : this.read(samples[c], Math.max(lower, position), lower, end, this.loopStart);
+  }
+
+  // What the attack in a channel plays now: its recorded sound, or what that
+  // adds to the background.
+  private attack(c: number) {
+    const {source: {hits, samples, width}, half} = this, voice = this.voices[c], {hit, low, high} = voice;
+    const first = hits[hit], at = turned(voice, first, voice.at);
+    if (this.layered >>> c & 1) return this.packed(c, hit, at, low, high) - this.under(c, hit, at, low, high);
+    // Behind the packed frames the background has the same sound.
+    if (at < width || high < first + width) return this.packed(c, hit, at, low, high);
+    return this.read(samples[c], first + at, Math.max(low, first + half), high);
+  }
+
+  // The recorded sound just before the attack to come, or what it adds already.
+  private approach(c: number, frames: number) {
+    const {hit, entry, loopStart, end, source: {hits, samples}} = this, position = entry - frames * this.increment;
+    if (this.opens && position < loopStart) {
+      const last = position + end - loopStart;
+      return this.read(samples[c], last, Math.min(Math.floor(last), this.clear), end);
+    }
+    const at = position - hits[hit], low = this.ahead ? loopStart : this.lower, sound = this.packed(c, hit, at, low, end);
+    return this.replaces ? sound : sound - this.under(c, hit, at, low, end);
+  }
+
+  // Preserve low background noise before an attack on the transport clock.
+  // Bound even the anti-alias taps to the quiet part before the hit.
+  private bed(c: number, rest: number, next: number) {
+    const {source: {samples}, position, lower} = this;
+    if (lower >= next) return 0;
+    const step = this.travel(1);
+    const value = step <= 1 + 1e-6 ? sample(samples[c], Math.max(lower, position), next)
+      : this.sampler.read(samples[c], position, step, Math.max(lower, rest), next);
+    return Math.abs(value) < 1e-12 ? 0 : value;
+  }
+
+  private rise(phase: number) {
+    const at = Math.max(0, Math.min(1, phase)) * this.hop, i = Math.floor(at);
+    return this.window[i] + (at - i) * (this.window[i + 1] - this.window[i]);
+  }
+
+  // Mix one output frame. An onset is kept out of the resonant filter's
+  // history. It returns whether there is one to restore.
+  private mix(output: Float32Array[], i: number) {
+    const {source: {samples, sampleRate, hits, width, quietFrames}, outgoing, incoming, position, advance} = this;
+    const channels = samples.length, shaped = this.formants.active, plain = this.straight || !this.control!.preservesPitch;
+    const parting = plain && this.parting ? this.rise(this.parting / (2 * this.glide)) : 0;
+    const gain = this.rise(1 - this.left * this.pace);
+    const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance);
+    const near = this.due - this.now, coming = this.lead && near <= this.lead ? this.mask(this.hit) : 0;
+    if (coming && near === this.lead) this.settle(near);
+    const lift = coming && this.replaces ? this.rise(1 - near / this.lead) : 1;
+    let dry = false;
+    for (let c = 0; c < output.length; c++) {
+      const bit = 1 << c, sounds = this.sounding & bit, adds = this.layered & bit, fades = this.fading & bit;
+      const bypass = sounds && shaped ? onsetWeight(this.voices[c].at / sampleRate) : 0;
+      let value = 0, bare = 0;
+      if (!plain || parting) {
+        if (!sounds || adds || fades) {
+          value = this.background(c, incoming, b);
+          if (a !== b && gain < 1 && !fades) {
+            const x = this.background(c, outgoing, a);
+            value = x + gain * (value - x);
+          }
+          // Keep the rest before an attack on the transport clock. A short
+          // fade avoids switching an active grain abruptly.
+          const next = hits[this.nextHit], rest = next - (quietFrames?.[this.nextHit * channels + c] || 0);
+          if (rest < next && next < this.end && position >= rest) {
+            const fade = width / 20, from = this.pass ? Math.max(rest, this.loopStart) : rest;
+            const share = from && position < from + fade ? Math.max(0, (position - from) / fade) : 1;
+            value += share * (this.bed(c, rest, next) - value);
+          }
+        }
+        if (sounds) {
+          const attack = this.attack(c);
+          if (adds) value += attack;
+          else value = fades ? attack + gain * (value - attack) : attack;
+          bare = bypass * (adds ? attack : value);
+        }
+        // Fade to the sound just before the attack to come. A rest is there already.
+        if (coming & bit && (this.opens || !quietFrames?.[this.hit * channels + c])) {
+          const before = this.approach(c, near);
+          value += lift * (this.replaces ? before - value : before);
+          if (shaped) bare += lift * (this.replaces ? before - bare : before);
+        }
+      }
+      if (plain) {
+        const x = this.recorded(c);
+        value = x + parting * (value - x);
+        bare = bypass * value;
+      }
+      if (bare) dry = true;
+      this.onset[c] = bare;
+      output[c][i] = value - bare;
+    }
+    return dry;
+  }
+
+  // Go on by one output frame.
+  private tick() {
+    const {voices, source: {hits, width}} = this;
+    this.advance += this.increment;
+    this.left--;
+    for (let c = 0; c < voices.length; c++) {
+      const voice = voices[c], bit = 1 << c;
+      voice.at += this.increment;
+      // What an attack adds is over with its packed frames. One that replaces
+      // the background sounds until a grain has taken over from it.
+      if (this.layered & bit && voice.at >= Math.min(width, voice.high - hits[voice.hit])) {
+        this.sounding &= ~bit;
+        this.layered &= ~bit;
+      }
+    }
+    if (!this.ramp) return;
+    const mix = this.step === 1 && this.targetStep === 1 ? 0 : 1;
+    this.filterMix += (mix - this.filterMix) / this.ramp;
+    this.increment += (this.targetStep - this.increment) / this.ramp;
+    if (--this.ramp === 0) this.increment = this.targetStep;
+  }
+
+  // Bring the grains and attacks up to the transport.
+  private schedule(starts: boolean, wraps: boolean, changed: boolean) {
+    if (starts || wraps && (this.loopStart < 0 || this.straight)) this.restart();
+    else if (wraps) this.wrap();
+    else if (changed) this.follow();
+    this.relooped = false;
+    let late = false;
+    while (this.now >= this.due) {
+      // Attacks in some channels must not hold back the grains of others.
+      late = this.now - this.spliced > 2 * this.hop && this.mask(this.hit) !== this.every;
+      this.strike();
+      this.aim();
+    }
+    // Only the grain centre follows the transport, independent of the
+    // local waveform speed.
+    if (!this.left || late) this.splice();
+  }
+
+  // Direct reads follow the transport itself, including its local BeatGrid
+  // slope. The pitch control is dormant here.
+  private release() {
+    this.increment = this.travel(1);
+    this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
+    this.nextHit = this.after(this.position + this.tolerance(this.now, this.pass));
+    this.ramp = 0;
+    if (this.parting) return void this.parting--;
+    this.straight = false;
+    this.sounding = 0;
+    this.due = Infinity;
   }
 
   // Return the ending revision exactly once. Blocks have no assumed size.
   render(output: Float32Array[], frame: number): number | undefined {
-    if (this.parked && output.length && (this.patience -= output[0].length) < 0) this.apply(this.parked);
-    let control = this.control;
-    if (!control?.anchor.playing || !output.length) {
+    if (!this.control?.anchor.playing || !output.length) {
       // Adjacent rate invalidation and re-arm messages can keep their
       // overlap. A real gap between them must start a new grain.
-      this.lastPassOffset = -1;
+      this.pass = -1;
       return;
     }
-    let {anchor} = control;
-    const {samples, sampleRate, hits, width, attacks, quietFrames} = this.source;
-    const grid = anchor.session ? undefined : this.grid;
-    // Allow for rounding a future start (e.g. 0.1 + 0.2) and subtracting
-    // large context timestamps. Keep the tolerance far below a sample.
+    const {sampleRate} = this.source;
     const timeEpsilon = Math.max(1e-7, 4 * Number.EPSILON * frame) / this.rate;
-    const frameEpsilon = Math.max(1e-7, timeEpsilon * sampleRate * anchor.rate);
     for (let i = 0; i < output[0].length; i++) {
-      const t = (frame + i) / this.rate;
-      if (this.pending && t + timeEpsilon >= this.pending.anchor.time) {
-        control = this.pending;
-        this.apply(control);
-        anchor = control.anchor;
+      const now = this.now = frame + i, t = now / this.rate;
+      if (this.parked && !this.patience--) {
+        this.apply(this.parked);
+        this.pass = -1;
+        return;
       }
+      if (this.pending && t + timeEpsilon >= this.pending.anchor.time) this.apply(this.pending);
+      const {control} = this, {anchor, preservesPitch} = control;
       if (t + timeEpsilon < anchor.time) continue;
-      const {preservesPitch} = control, {loopStart} = this;
-      const unwrapped = stretchPosition(anchor, t, grid);
+      const frameEpsilon = Math.max(1e-7, timeEpsilon * sampleRate * anchor.rate);
+      const unwrapped = this.unwrapped = stretchPosition(anchor, t, this.warp);
       const position = wrapStretchPosition(unwrapped, anchor.loop) * sampleRate;
       const p = Math.abs(position) < frameEpsilon ? 0 : position;
       if (p < 0 || (anchor.loop && (anchor.loop.end <= 0 || p >= this.length - frameEpsilon))) {
-        if (this.lastPassOffset >= 0) {
-          this.lastPassOffset = -1;
+        if (this.pass >= 0) {
+          this.pass = -1;
           this.apply(control);
         }
         continue;
@@ -360,175 +812,52 @@ export class StretchRenderer {
         return control.revision;
       }
       // A late slowdown can put the target slightly behind the preceding
-      // sample. Only a real loop crossing or explicit reset starts a grain.
-      const passOffset = unwrapped * sampleRate - p;
-      // The same pass can differ by a few ulps after converting unwrapped
-      // seconds to source frames. Allow for both clocks' precision, including
-      // when a new anchor retains a large number of completed passes.
-      const tolerance = Math.max(1e-6, frameEpsilon, 8 * Number.EPSILON * passOffset);
-      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - tolerance;
+      // sample. Only a real loop crossing or explicit reset starts a pass.
+      const pass = unwrapped * sampleRate - p, tolerance = this.tolerance(now, pass);
       // A new loop counts its passes anew. The sound goes on as long as the
       // playhead does, give or take the time that the message took.
-      if (this.changed && this.lastPassOffset >= 0) {
-        this.lastPassOffset = Math.abs(p - this.position) < .05 * sampleRate ? passOffset : -1;
-      }
+      const {changed} = this;
+      if (changed && this.pass >= 0) this.pass = Math.abs(p - this.position) < .05 * sampleRate ? pass : -1;
+      const starts = this.pass < 0, wraps = !starts && pass > this.pass + tolerance;
       this.changed = false;
       this.position = p;
-      if (this.lastPassOffset < 0 || passOffset > this.lastPassOffset + tolerance) {
-        // A seek may land partway into an attack. Do not borrow samples
-        // before it for the first pass. Subsequent passes use the whole loop.
-        this.start = this.lastPassOffset < 0 ? Math.min(this.end - 1, Math.floor(p + tolerance)) : Math.max(0, loopStart);
-        this.restart(p, inLoop ? Math.max(this.start, loopStart) : this.start);
-      }
-      this.lastPassOffset = Math.max(0, passOffset);
-      const lower = inLoop ? Math.max(this.start, loopStart) : this.start;
-      if (this.index === this.hop) {
-        // Integrate both reads through a retune. Only the grain centre
-        // follows the transport, independent of the local waveform speed.
-        Object.assign(this.outgoing, this.incoming);
-        this.outgoing.at += this.advance;
-        this.advance = 0;
-        const future = stretchPosition(anchor, t + this.hop / this.rate, grid);
-        const centre = p + (future - unwrapped) * sampleRate;
-        const upper = anchor.loop ? this.end : Math.max(lower, Math.floor(this.end - 2 * this.hop * this.targetStep));
-        const target = Math.max(lower, centre - this.hop * this.targetStep);
-        this.range(this.incoming, preservesPitch ? this.match(this.outgoing.at, target, lower, upper) : p, lower);
-        this.index = 0;
-      }
-      let through = p + tolerance;
-      if (preservesPitch && p + 1 >= this.finalFrame && this.nextHit < hits.length && hits[this.nextHit] < this.end) {
-        // Let the clock's own loop rounding decide if this is the final
-        // playable sample. Only project ahead for a pending terminal hit.
-        const next = stretchPosition(anchor, (frame + i + 1) / this.rate, grid);
-        const local = wrapStretchPosition(next, anchor.loop) * sampleRate;
-        if (local >= this.length - frameEpsilon || next * sampleRate - local > passOffset + tolerance) {
-          through = this.end - 1;
-        }
-      }
-      while (this.nextHit < hits.length && hits[this.nextHit] <= through) {
-        this.nextHit++;
-        this.attack = 0;
-      }
-      const gain = this.window[this.index];
-      // A fractional loop boundary still selects whole PCM frames. Read
-      // across the seam inside the loop, including interpolation's neighbour.
-      const {outgoing, incoming} = this;
-      if (!preservesPitch) {
-        this.range(outgoing, p, lower);
-        this.range(incoming, p, lower);
-        this.advance = 0;
-      }
-      const a = preservesPitch ? this.stand(outgoing) : Math.max(lower, p);
-      const b = preservesPitch ? this.stand(incoming) : a;
-      // Residuals advance at pitch speed and may cross the end of a loop
-      // well before the transport. Bound both the read and its filter taps
-      // to the intersection of the packed grain and the playable range.
-      const hit = this.nextHit ? hits[this.nextHit - 1] : 0;
-      const offset = preservesPitch ? this.attack : Math.max(0, p - hit);
-      const active = this.nextHit && offset < width && Math.round(hit + offset) >= lower && hit + offset < this.end;
-      // Keep the isolated onset out of the resonant filter's history.
-      const protect = active && this.formants.active ? onsetWeight(offset / sampleRate) : 0;
-      // Direct reads follow the transport itself, including its local
-      // BeatGrid slope. Use unwrapped seconds so a loop seam cannot look
-      // like a huge backwards read. The pitch control is dormant here.
-      if (!preservesPitch) {
-        this.increment = grid
-          ? (stretchPosition(anchor, t + 1 / this.rate, grid) - unwrapped) * sampleRate
-          : this.step * anchor.rate;
-        this.filterMix = Math.abs(this.increment - 1) < 1e-6 ? 0 : 1;
-      }
-      // A stretched loop can contain a fractional number of periods,
-      // including a tempo-only change at the original sample rate.
-      // Blend into a read aligned with the seam, leaving the restart and
-      // attack times on the original beat grid.
-      let seamMix = 0, seam = 0;
-      if (preservesPitch && anchor.loop && loopStart >= 0 && inLoop) {
-        const remaining = grid
-          ? (grid.secondsToBeat(anchor.loop.end) - grid.secondsToBeat(p / sampleRate)) * grid.secondsPerBeat()
-          : anchor.loop.end - p / sampleRate;
-        const frames = Math.max(0, remaining * this.rate / anchor.rate);
-        const span = this.end - loopStart;
-        const fade = Math.min(this.rate * .004, span / (2 * this.increment));
-        if (frames < fade) {
-          seam = this.end - frames * this.increment;
-          seamMix = 1 - frames / fade;
-        }
-      }
-      for (let c = 0; c < output.length; c++) {
-        const x = this.read(samples[c], a, outgoing.low, outgoing.high, outgoing.loop);
-        const y = a === b ? x : this.read(samples[c], b, incoming.low, incoming.high, incoming.loop);
-        let value = x + gain * (y - x);
-        if (seamMix) value += seamMix * (this.read(samples[c], seam, lower, this.end, loopStart) - value);
-        // An upward shift can read past a future attack into the sustained
-        // note. Keep the preceding rest on the transport clock. A short
-        // fade at either edge avoids switching an active grain abruptly.
-        if (preservesPitch && quietFrames) {
-          const slot = this.nextHit * samples.length + c;
-          const fade = width / 20;
-          if (this.nextHit < hits.length && hits[this.nextHit] < this.end && quietFrames[slot]) {
-            const next = hits[this.nextHit], rest = next - quietFrames[slot];
-            if (p >= rest) {
-              // Preserve low background noise on the transport clock. Bound
-              // even the anti-alias taps to the quiet part before the hit.
-              let bed = 0;
-              if (lower < next) {
-                const step = grid
-                  ? (stretchPosition(anchor, t + 1 / this.rate, grid) - unwrapped) * sampleRate
-                  : this.step * anchor.rate;
-                bed = step <= 1 + 1e-6
-                  ? sample(samples[c], Math.max(lower, p), next)
-                  : this.sampler.read(samples[c], p, step, Math.max(lower, rest), next);
-                if (Math.abs(bed) < 1e-12) bed = 0;
-              }
-              value = rest && p < rest + fade ? value + (bed - value) * ((p - rest) / fade) : bed;
-            }
-          }
-          // The first half of an isolated residual already contains the
-          // entire onset. Reintroduce the bed just before its release.
-          if (active && offset < width / 2 && quietFrames[slot - samples.length]) {
-            value *= Math.max(0, 1 - (width / 2 - offset) / fade);
-          }
-        }
-        if (active) {
-          const packed = (this.nextHit - 1) * width;
-          const from = packed + Math.max(0, lower - hit);
-          const until = packed + Math.min(width, this.end - hit);
-          const residual = this.read(attacks[c], Math.max(from, packed + offset), from, until);
-          if (protect) this.onset[c] = residual * protect;
-          value += residual * (1 - protect);
-        }
-        output[c][i] = value;
-      }
-      const lookahead = this.formants.lookaheadFrames;
+      this.pass = Math.max(0, pass);
+      // A seek may land partway into an attack. Do not borrow samples
+      // before it for the first pass. Subsequent passes use the whole loop.
+      if (starts) this.start = Math.min(this.end - 1, Math.floor(p + tolerance));
+      else if (wraps) this.start = Math.max(0, this.loopStart);
+      const inLoop = anchor.loop && p >= anchor.loop.start * sampleRate - tolerance;
+      this.lower = inLoop ? Math.max(this.start, this.loopStart) : this.start;
+      if (preservesPitch) this.schedule(starts, wraps, changed);
+      else this.release();
+
+      const dry = this.mix(output, i), ahead = this.formants.lookaheadFrames;
       let centre = p;
-      if (lookahead) {
-        const future = stretchPosition(anchor, (frame + i + lookahead) / this.rate, grid);
-        centre = loopStart < 0
-          ? p + (future - unwrapped) * sampleRate
-          : wrapStretchPosition(future, anchor.loop) * sampleRate;
+      if (ahead) {
+        const future = stretchPosition(anchor, (now + ahead) / this.rate, this.warp);
+        centre = this.loopStart < 0 ? p + (future - unwrapped) * sampleRate : wrapStretchPosition(future, anchor.loop) * sampleRate;
       }
-      this.formants.process(output, i, centre, lower, this.end, loopStart);
-      if (protect) restoreOnset(output, i, this.onset);
-      this.attack += this.increment;
-      this.advance += this.increment;
-      if (this.ramp) {
-        const mix = this.step === 1 && this.targetStep === 1 ? 0 : 1;
-        this.filterMix += (mix - this.filterMix) / this.ramp;
-        this.increment += (this.targetStep - this.increment) / this.ramp;
-        if (--this.ramp === 0) this.increment = this.targetStep;
-      }
-      this.index++;
+      this.formants.process(output, i, centre, this.lower, this.end, this.loopStart);
+      if (dry) restoreOnset(output, i, this.onset);
+      this.tick();
     }
   }
 }
 
-function reflectTail(position: number, start: number, last: number) {
-  if (position <= last) return position;
-  const span = last - start;
-  return span ? last - Math.abs(span - (position - start) % (2 * span)) : last;
+// How far the anti-alias filter looks to either side.
+function taps(step: number) { return Math.ceil(12 * Math.max(1, step)); }
+
+// An attack that outlasts its loop turns round in the second half of what
+// there is of it, so that its onset cannot sound twice.
+function turned({low, high}: Voice, first: number, at: number) {
+  const rest = high - first;
+  return reflect(at, Math.max(low - first, rest >> 1), rest - 1);
 }
 
 function sample(data: Float32Array, p: number, end: number, loopStart = -1): number {
+  // The clock rounds. A position beside a frame is that frame.
+  const whole = Math.round(p);
+  if (Math.abs(p - whole) <= 1e-6) p = whole;
   if (p >= end) {
     if (loopStart < 0) return 0;
     p = loopStart + (p - end) % (end - loopStart);

@@ -44,7 +44,11 @@ describe('controls during stretched playback', () => {
     ['there was no loop to switch off', player => player.setLoop(false)],
     ['the same loop is set again', player => player.setLoop({start: .1, end: 3}), player => player.setLoop({start: .1, end: 3})],
     ['the loop start is put 5 ms back', (player, at) => player.setLoop({start: at - .005, end: 3}), player => player.setLoop({start: .1, end: 3})],
+    ['the loop end is put 25 ms ahead', (player, at) => player.setLoop({start: .1, end: at + .025}), player => player.setLoop({start: .1, end: 3})],
+    ['the loop and the speed change together', player => { player.setLoop({start: .1, end: 3}); player.setRate(.9); }],
     ['the same pitch setting is made again', player => player.setPreservesPitch(true)],
+    ['the pitch follows the speed again', player => player.setPreservesPitch(false)],
+    ['the pitch follows the speed no longer', player => player.setPreservesPitch(true), player => player.setPreservesPitch(false)],
   ])('goes on through a held tone when %s', async (_name, act, before) => {
     expect(await change(act, before)).toBeLessThan(1.2 * own);
   });

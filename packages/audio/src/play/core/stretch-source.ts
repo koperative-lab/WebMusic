@@ -8,28 +8,44 @@ import type {StretchSource} from './stretch-worklet';
 export function stretchSource(clip: AudioClip, samples = clip.channels(), plan?: StretchPlan): StretchSource {
   if (!samples) throw new TypeError('Stretch playback requires decoded PCM.');
   const {sampleRate} = clip;
-  const {hits, width, masks, lags, quietFrames} = plan ?? stretchPlan(samples, sampleRate);
-  const attacks = samples.map(() => new Float32Array(width * hits.length));
-  const fall = hannWindow(width);
-  const half = Math.floor(width / 2);
-  for (let i = 0; i < hits.length; i++) {
-    const frame = hits[i], lag = lags[i];
-    const count = Math.min(width, clip.length - frame);
-    const clean = i ? hits[i - 1] + width : 0;
-    for (let c = 0; c < samples.length; c++) {
-      if (!(masks[i] & (1 << c))) continue;
-      const data = samples[c];
-      // At slow speeds both overlap reads can cross the attack before its
-      // residual is due. When a chord has no reliable period, reflect its
-      // preceding tail under the attack. Never reflect a rest or another hit.
-      const reflect = !lag && frame - clean >= width && !quietFrames?.[i * samples.length + c];
-      for (let j = 0; j < count; j++) {
-        const prediction = lag ? data[frame + j - lag] : reflect ? data[frame - 1 - j] : 0;
-        const residual = (data[frame + j] - prediction) * (j < half ? 1 : fall[j]);
-        attacks[c][i * width + j] = residual;
-        data[frame + j] -= residual;
+  const {hits, width, masks, cores, lags, quietFrames} = plan ?? stretchPlan(samples, sampleRate);
+  // Each attack is kept as recorded, with a margin on either side for the
+  // fades and for the filter of a transposed read.
+  const margin = Math.round(width / 10), stride = width + 2 * margin, half = Math.floor(width / 2);
+  const attacks = samples.map((data, c) => {
+    const packed = new Float32Array(stride * hits.length);
+    hits.forEach((frame, i) => {
+      if (!(masks[i] >>> c & 1)) return;
+      const from = Math.max(0, frame - margin);
+      packed.set(data.subarray(from, frame + width + margin), i * stride + from - frame + margin);
+    });
+    return packed;
+  });
+  const rise = hannWindow(2 * margin), fall = hannWindow(width);
+  hits.forEach((frame, i) => {
+    const lag = lags[i], count = Math.min(width, clip.length - frame);
+    samples.forEach((data, c) => {
+      if (!(masks[i] >>> c & 1)) return;
+      // At slow speeds the overlapping reads can cross the attack before it
+      // is due. A sound with a clear period goes on underneath it.
+      if (lag) {
+        for (let j = -margin; j < count; j++) {
+          const x = data[frame + j], share = j < 0 ? rise[margin + j] : j < half ? 1 : fall[j];
+          data[frame + j] = x - share * (x - data[frame + j - lag]);
+        }
+        return;
       }
-    }
-  }
-  return {sampleRate, samples, hits: hits.slice(), attacks, quietFrames: quietFrames?.slice(), width, grid: clip.beatGrid?.toJSON()};
+      // Any other sound turns back at the attack. Never turn back into what
+      // was heard before a rest.
+      const back = quietFrames?.[i * samples.length + c] ? 0 : frame;
+      for (let j = 0; j < Math.min(half, count); j++) {
+        const from = j % (2 * back || 1);
+        data[frame + j] = back && data[from < back ? back - 1 - from : from - back];
+      }
+    });
+  });
+  return {
+    sampleRate, samples, hits: hits.slice(), attacks, masks, cores, lags, quietFrames: quietFrames?.slice(), width, margin,
+    grid: clip.beatGrid?.toJSON(),
+  };
 }

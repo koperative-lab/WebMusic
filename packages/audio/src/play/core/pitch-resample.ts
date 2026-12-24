@@ -102,17 +102,19 @@ class TapSet {
   }
 }
 
-/** Cache both overlapping grains' filter phases across channels and
- * integer-rate reads. Allocate only at preparation on the audio thread. */
+/** Cache the filter phases of all reads that can overlap (two grains, an
+ * attack and the lead into the next one) across channels and integer-rate
+ * reads. Allocate only at preparation on the audio thread. */
 export class PitchSampler {
   private readonly table = sharedWindow ??= kernel(10);
+  private readonly sets: TapSet[];
   private current: TapSet;
-  private previous: TapSet;
+  private oldest = 0;
 
   constructor(peakStep = maxStep) {
     const radius = Math.ceil(10 / Math.min(1, .84 / Math.min(maxStep, peakStep)));
-    this.current = new TapSet(radius);
-    this.previous = new TapSet(radius);
+    this.sets = Array.from({length: 4}, () => new TapSet(radius));
+    this.current = this.sets[0];
   }
 
   read(data: Float32Array, position: number, step: number, start: number, end: number, loopStart = -1): number {
@@ -125,6 +127,18 @@ export class PitchSampler {
     return this.interpolate(data, position, 1, start, end, -1);
   }
 
+  private select(phase: number, cutoff: number) {
+    for (const set of this.sets) {
+      if (set.phase === phase && set.cutoff === cutoff) {
+        this.current = set;
+        return;
+      }
+    }
+    this.oldest = (this.oldest + 1) % this.sets.length;
+    this.current = this.sets[this.oldest];
+    this.current.prepare(this.table, phase, cutoff);
+  }
+
   private interpolate(data: Float32Array, position: number, cutoff: number, start: number, end: number, loopStart: number): number {
     const span = end - loopStart;
     if (position >= end) {
@@ -132,12 +146,7 @@ export class PitchSampler {
       position = loopStart + (position - end) % span;
     }
     const centre = Math.floor(position), phase = position - centre;
-    if (phase !== this.current.phase || cutoff !== this.current.cutoff) {
-      const old = this.current;
-      this.current = this.previous;
-      this.previous = old;
-      if (phase !== this.current.phase || cutoff !== this.current.cutoff) this.current.prepare(this.table, phase, cutoff);
-    }
+    if (phase !== this.current.phase || cutoff !== this.current.cutoff) this.select(phase, cutoff);
     const {count, weights, norm} = this.current;
     const first = centre + this.current.first;
     let value = 0;

@@ -1,0 +1,68 @@
+import {describe, expect, it} from 'vitest';
+import {largestStep} from './stretch-context';
+import {chord, groove, level, noise, stretched} from './stretch-music';
+
+const sr = 48000;
+const settings = [[.25, 0], [.5, 0], [.8, 0], [.9, 0], [1.25, 0], [1, 3], [1, -5], [.75, 7]];
+
+// The quietest four milliseconds in a stretch of sound.
+function quietest(data: Float32Array, from: number, to: number) {
+  let least = Infinity;
+  for (let i = Math.round(from); i + 192 < to; i += 24) least = Math.min(least, level([data], i, i + 192));
+  return least;
+}
+
+describe('attacks of stretched music', () => {
+  it.each(settings)('leave no hole between two strokes over a chord at %f× and %i semitones', (rate, pitchSemitones) => {
+    for (const gap of [12, 22, 26, 30, 35, 39, 45, 60]) {
+      const data = chord(sr, 1), random = noise(7), strokes = [.4, .4 + gap / 1000].map(time => Math.round(time * sr));
+      for (const first of strokes) for (let i = 0; i < .012 * sr; i++) data[first + i] += .5 * random() * Math.exp(-i / (.003 * sr));
+      const [output] = stretched([data], sr, .7 / rate, {rate, pitchSemitones}).output;
+      const own = quietest(data, .3 * sr, .6 * sr);
+      expect(quietest(output, .37 * sr / rate, .55 * sr / rate), `${gap} ms`).toBeGreaterThan(own - 6);
+      for (const first of strokes) {
+        const at = first / rate;
+        expect(largestStep(output, Math.round(at) - 48, Math.round(at) + 96), `${gap} ms`)
+          .toBeLessThan(1.3 * largestStep(data, first - 48, first + 96));
+      }
+    }
+  });
+
+  it.each(settings)('let a hat come shortly after a kick without a click at %f× and %i semitones', (rate, pitchSemitones) => {
+    for (const gap of [12, 24, 30, 40, 60]) {
+      const data = new Float32Array(sr), random = noise(3), kick = .3 * sr, hat = kick + gap * sr / 1000;
+      for (let i = 0; i < .35 * sr; i++) {
+        const t = i / sr;
+        data[kick + i] += .8 * Math.sin(2 * Math.PI * (55 * t + 2.2 * (1 - Math.exp(-t / .02)))) * Math.exp(-t / .12) * Math.min(1, i / 24);
+      }
+      for (let i = 0; i < .03 * sr; i++) data[hat + i] += .12 * random() * Math.exp(-i / (.006 * sr));
+      const [output] = stretched([data], sr, .7 / rate, {rate, pitchSemitones}).output, at = Math.round(hat / rate);
+      expect(largestStep(output, at - 48, at + 96), `${gap} ms`).toBeLessThan(1.7 * largestStep(data, hat - 48, hat + 96));
+    }
+  });
+
+  // A drum hit replaces a sound that has no period. It is not added to one.
+  it.each([[.5, 0], [.75, 0], [.9, 0], [1.1, 0], [1.25, 0], [1, -3], [1, 2]])(
+    'are as loud as recorded and stay within full scale at %f× and %i semitones', (rate, pitchSemitones) => {
+      const drums = groove(sr, 6, 15, 1.35), room = noise(5);
+      let low = 0;
+      const bed = drums.map(() => low += .2 * (room() - low));
+      const data = [drums.map((x, i) => x + .25 * bed[i]), drums.map((x, i) => x + .25 * bed[bed.length - 1 - i])];
+      expect(Math.max(...data.map(channel => channel.reduce((max, x) => Math.max(max, Math.abs(x)), 0)))).toBeGreaterThan(.85);
+      const {output, hits} = stretched(data, sr, 5.8 / rate, {rate, pitchSemitones}), length = .01 * sr;
+      const changes = hits.filter(hit => hit < 5.4 * sr).map(hit =>
+        Math.abs(level(output, hit / rate, hit / rate + length / 2 ** (pitchSemitones / 12)) - level(data, hit, hit + length))).sort((a, b) => a - b);
+      expect(changes.length).toBeGreaterThan(15);
+      expect(changes[changes.length >> 1]).toBeLessThan(1);
+      expect(changes[Math.floor(.9 * changes.length)]).toBeLessThan(2);
+      expect(output.every(channel => channel.every(x => Math.abs(x) <= 1))).toBe(true);
+    });
+
+  it('are the recording itself at its own speed and pitch', () => {
+    const drums = groove(sr, 3, 15), held = chord(sr, 3);
+    const data = [drums.map((x, i) => x + held[i]), held, drums];
+    const {output, hits} = stretched(data, sr, 2.9, {});
+    expect(hits.length).toBeGreaterThan(8);
+    expect(output.every((channel, c) => channel.every((x, i) => x === data[c][i]))).toBe(true);
+  });
+});

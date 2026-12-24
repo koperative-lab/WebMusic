@@ -39,6 +39,36 @@ export function attackWidth(sampleRate: number) {
   return Math.max(8, Math.min(4096, Math.round(sampleRate * .02)));
 }
 
+// The steepest step between two samples.
+function edge(samples: Float32Array, from: number, until: number) {
+  let steepest = 0;
+  for (let i = Math.max(1, from); i < Math.min(until, samples.length); i++) {
+    steepest = Math.max(steepest, Math.abs(samples[i] - samples[i - 1]));
+  }
+  return steepest;
+}
+
+/**
+ * How much of an attack must sound as recorded: half of its width, or as far
+ * as the last onset inside it and a little more. The scan reports the strokes
+ * of a flam as one attack when they are closer than a width.
+ */
+export function attackCore(channels: readonly Float32Array[], frame: number, width: number) {
+  const step = width >> 3;
+  let core = Math.floor(width / 2);
+  for (const samples of channels) {
+    let before = edge(samples, frame + step, frame + 2 * step);
+    let last = edge(samples, frame + 2 * step, frame + 3 * step);
+    for (let from = 3 * step; from < width; from += step) {
+      const next = edge(samples, frame + from, frame + from + step);
+      if (next > 1.5 * Math.max(before, last)) core = Math.max(core, from + 2 * step);
+      before = last;
+      last = next;
+    }
+  }
+  return core;
+}
+
 /**
  * Offline attack anchors in source frames. Keep one previous spectrum per
  * channel so a louder channel cannot mask a quieter one. A shared anchor
