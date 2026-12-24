@@ -756,7 +756,9 @@ project an outside (DEC-100) — a `ComponentBoundary` its top-level inlet and
 outlet modules reach, as a nested component's reach its shell, for a host
 that is itself a plugin — `resolveAsset(asset, signal)`
 supplies assets, `connect(request)` adapts explicitly supported domain signals,
-and `onCleanupError(error)` reports retirement failures. `preload` (`true`, or
+and `onCleanupError(error)` reports what failed without failing the call: a
+module that could not be let go or started, and one that an edit made again
+without what the project had changed in it, because it refused that. `preload` (`true`, or
 `{transient?, onError?}`) has the runtime preload the active graph's Session as
 members join and after a rebuild, as a Session's owner does (DEC-069,
 DEC-094); `keepProjectSessionPreloaded(runtime, options?)` does the same for a

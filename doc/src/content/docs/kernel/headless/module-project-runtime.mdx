@@ -105,12 +105,14 @@ unresolved.
 | `restore`, `retryMissing` or `dispose` is called | The edit ends with an `AbortError`, also when the restore then fails. A document that is not a valid project is refused first, and the edit goes on. |
 
 A module that is made again starts with the options and parameters the document
-gives it and with what the project had changed in it itself, as far as the edit
-leaves room for that. A new `label` makes nothing again. What exists only once —
-the Element of a component's box, the samples of a named buffer, the clock sent
-to a MIDI device — stays with the module that plays until the step. In the step
-the buffers change hands before anything new acts, so a player that starts at
-once plays the new samples. A cord at a
+gives it and with what the project had changed in it itself. When it refuses
+that, because the edit leaves no room for it, it starts as the document says and
+`onCleanupError` is told why. A file that cannot be loaded is no reason to give
+anything up: the edit fails. A new `label` makes nothing again. What exists only
+once — the Element of a component's box, the samples of a named buffer, the
+clock sent to a MIDI device — stays with the module that plays until the step.
+In the step the buffers change hands before anything new acts, so a player that
+starts at once plays the new samples. A cord at a
 port that comes and goes with another module, as a Rack's `channel:<id>` does
 with a module in it, is connected while the port is there and unresolved while
 it is not.

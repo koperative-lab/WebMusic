@@ -5,7 +5,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   AudioOutputPort, GraphModule, ManualMessageClock, MessageInputPort, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, NoteOutputPort, PROJECT_AUTOMATION, ParamHandle, ParamSurface, ProjectPluginRegistry,
-  RackModule, createConnectionLease, moduleControlOf, modulePlugin, parseMessage, parseModuleProject, routeModuleOutput, serializeModuleProject,
+  ProjectModuleUnavailableError, RackModule, createConnectionLease, moduleControlOf, modulePlugin, parseMessage, parseModuleProject, routeModuleOutput, serializeModuleProject,
   type ConnectionLease, type Message, type MessageOutputPort, type ModuleAdmission, type ModuleProject, type NoteEvent, type ProjectConnectionRecord, type ProjectModuleRecord, type ProjectRuntimeOptions, type ProjectSignalKind, type RackChannel,
   type RestoredOptions,
 } from '../src/module';
@@ -747,12 +747,14 @@ describe('what the project changed itself', () => {
   // Which of the things it has is picked; it refuses one more than it has. They are counted in its config or in its file.
   const picker = (id: string, size: number | undefined, more: object = {}) =>
     ({id, contextId: 'root', plugin: {id: 'picker', version: '1'}, config: {...(size === undefined ? {} : {size}), ...more}, ...(size === undefined ? {assets: {list: 'list'}} : {})}) as ProjectModuleRecord;
-  const withPickers = () => {
-    const h = setup({resolveAsset: async ({uri}) => uri.length});
+  const withPickers = (read = async (uri: string): Promise<unknown> => uri.length) => {
+    const h = setup({resolveAsset: ({uri}) => read(uri)});
     h.plugins.register({id: 'picker', version: '1', create: async ({record, resolveAsset}) => {
-      const size = record.assets ? Number(await resolveAsset('list')) : Number(record.config.size);
-      let picked = Number(record.config.picked ?? 0);
-      if (picked >= size) throw new RangeError('Nothing there to pick.');
+      const {size: written, picked: chosen = 0, soft} = record.config;
+      const refuse = (error: Error) => soft ? new ProjectModuleUnavailableError(error.message, {cause: error}) : error;
+      const size = record.assets ? Number(await resolveAsset('list').catch(error => { throw refuse(error); })) : Number(written);
+      let picked = Number(chosen);
+      if (picked >= size) throw refuse(new RangeError('Nothing there to pick.'));
       return {module: {id: record.id, pick: (index: number) => { picked = index; }}, exportConfig: () => ({...record.config, picked}), dispose: () => {}};
     }});
     // `getModule` lends a view, so the hand goes to the module itself.
@@ -768,7 +770,11 @@ describe('what the project changed itself', () => {
     h.gain('organ').setBaseValue(1.5);
     const smaller = {...document, modules: [picker('picker', 2), voiceOf('piano', 'piano.wav', {config: {sample: 'piano.wav', most: 1}}), voiceOf('organ', 'piano.wav', {config: {sample: 'piano.wav', bare: true}})]} as unknown as ModuleProject;
     expect((await h.runtime.update(smaller))?.made).toEqual(['picker', 'piano', 'organ']);
-    expect([h.config('picker'), h.gain('piano').snapshot.baseValue, h.runtime.getModule('organ')!.params, h.errors]).toEqual([{size: 2, picked: 0}, 1, undefined, []]);
+    expect([h.config('picker'), h.gain('piano').snapshot.baseValue, h.runtime.getModule('organ')!.params]).toEqual([{size: 2, picked: 0}, 1, undefined]);
+    // It is said why, once that is so.
+    expect(h.errors.map(String)).toEqual(['Error: Module picker starts as the document says, without what was changed in it since: Nothing there to pick.']);
+    expect((h.errors[0] as {cause?: unknown}).cause).toBeInstanceOf(RangeError);
+    h.errors.length = 0;
     // What the author writes himself is not adjusted: it is refused, and nothing changes.
     for (const [what, wrong] of [[/Nothing there to pick/, {...smaller, modules: [picker('picker', 1, {picked: 1}), ...smaller.modules.slice(1)]}],
       [/Unknown saved parameter organ\.gain/, edited(smaller, 'organ', {}, {gain: 1})], [/outside|range/i, edited(smaller, 'piano', {}, {gain: 1.5})]] as const) {
@@ -776,6 +782,33 @@ describe('what the project changed itself', () => {
       await expect(h.runtime.update(wrong), String(what)).rejects.toThrow(what);
       expect(h.runtime.exportProject()).toEqual(before);
     }
+    expect(h.errors).toEqual([]);
+  });
+
+  it('is not given up for a file that cannot be read, which is asked for once', async () => {
+    const asked: string[] = [];
+    let fails = 0;
+    const h = withPickers(async uri => { asked.push(uri); if (fails-- > 0) throw new Error(`${uri} is not there, answer ${asked.length}.`); return uri === 'empty' ? 0 : uri.length; });
+    const files = (uri: string) => ({assets: [{id: 'list', uri}]});
+    const document = project([picker('hard', undefined), voiceOf('piano')], [], files('four')), soft = project([picker('soft', undefined, {soft: true})], [], files('four'));
+    await h.runtime.restore(document);
+    h.pick('hard', 3);
+    asked.length = 0; fails = 1;
+    await expect(h.runtime.update({...document, ...files('eleven')})).rejects.toThrow('eleven is not there, answer 1.');
+    expect([asked, h.config('hard').picked, h.errors]).toEqual([['eleven'], 3, []]);
+    expect((await h.runtime.update({...document, ...files('eleven')}))?.made).toEqual(['hard']);
+    expect([asked, h.config('hard').picked, h.errors]).toEqual([['eleven', 'eleven'], 3, []]);
+    // Nor by a module that is unresolved without its file: it has what was picked when it is found again.
+    await h.runtime.restore(soft);
+    h.pick('soft', 2);
+    asked.length = 0; fails = 1;
+    expect((await h.runtime.update({...soft, ...files('eleven')}))?.snapshot.unresolved).toEqual([{kind: 'module', id: 'soft', reason: 'eleven is not there, answer 1.'}]);
+    expect([asked, h.config('soft').picked, h.errors]).toEqual([['eleven'], 2, []]);
+    await h.runtime.retryMissing();
+    expect([h.runtime.snapshot().unresolved, h.config('soft').picked]).toEqual([[], 2]);
+    // Nor for nothing, by one that cannot be made without it either.
+    expect((await h.runtime.update({...soft, ...files('empty')}))?.snapshot.unresolved).toEqual([{kind: 'module', id: 'soft', reason: 'Nothing there to pick.'}]);
+    expect([h.config('soft').picked, h.errors]).toEqual([2, []]);
   });
 
   it('stays in a module that is made again for the file it names, as far as that has room for it', async () => {

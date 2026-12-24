@@ -93,6 +93,8 @@ interface MadeModule {
   readonly handle?: ModuleHandle;
   /** Why it is unresolved. */
   readonly reason?: string;
+  /** What its plugin said when it would not make it. */
+  readonly refused?: unknown;
   readonly leases: readonly ConnectionLease[];
 }
 /** A module made beside the graph that runs, in a place of its own. */
@@ -100,6 +102,8 @@ interface StagedModule extends MadeModule {
   readonly place?: StagedScope;
   /** What it was asked to be: the project may change what the module keeps of it before it takes its place. */
   readonly asked: ProjectModuleRecord;
+  /** Why it has none of what was changed in the one before. */
+  readonly gaveUp?: Error;
 }
 /** What came of a cord: its lease, and the reason when it is unresolved. */
 interface MadeCord { readonly lease?: ConnectionLease; readonly reason?: string }
@@ -767,6 +771,8 @@ export class ModuleProjectRuntime {
    * turned. Without `from` that is the last whole document this runtime was
    * given, by {@link restore} or here, or gave, by {@link exportProject}; a
    * snapshot is none. A project of another `id` is taken as it is written.
+   * A module made again that refuses what was changed in it starts as the
+   * document says, and `onCleanupError` is told.
    *
    * It is one transaction. What is new is made and loaded beside the graph
    * that runs, unheard, and takes its place in one step once all of it is
@@ -826,7 +832,11 @@ export class ModuleProjectRuntime {
           const cord = stage.cords.get(record.id), {from, to} = ends(record);
           return cord !== undefined && same(cord.record, record) && cord.from === from && cord.to === to;
         });
-        if (ready) return this.#takeIn(graph, stage, view, now, there);
+        if (ready) {
+          const lost = [...stage.modules.values()].flatMap(({gaveUp}) => gaveUp ?? []), result = this.#takeIn(graph, stage, view, now, there);
+          for (const error of lost) this.#report(error);
+          return result;
+        }
         // All of them again, so that an input that follows its newest cord ends with the document's last.
         for (const cord of [...stage.cords.values()].reverse()) this.#retire(cord.lease);
         stage.cords.clear();
@@ -841,23 +851,30 @@ export class ModuleProjectRuntime {
   }
 
   /**
-   * Make one module beside the graph. When it cannot be made with what it
-   * keeps of the project that runs, it is made as its author wrote it: a
-   * pattern set by hand gives way to an edit that leaves no room for it.
+   * Make one module beside the graph. When it refuses what it keeps of the
+   * project that runs, it is made as its author wrote it: a pattern set by
+   * hand gives way to an edit that leaves no room for it, and the host is told
+   * once that is so. For a file that cannot be read nothing is given up.
    */
   async #stageModule(graph: Graph, record: ProjectModuleRecord, authored: ProjectModuleRecord, carried: CarriedKeys | undefined,
     assets: ReadonlyMap<string, ProjectAssetReference>, signal: AbortSignal): Promise<StagedModule> {
     const scope = graph.contexts.get(record.contextId);
+    let unread = false;
     const make = async (from: ProjectModuleRecord): Promise<StagedModule> => {
       const place = scope && stageScope(scope, record.id);
-      return {...await this.#createModule(graph, from, scope, signal, assets, place, carried?.params), ...(place ? {place} : {}), asked: record};
+      return {...await this.#createModule(graph, from, scope, signal, assets, place, carried?.params, () => { unread = true; }), ...(place ? {place} : {}), asked: record};
     };
-    if (!carried?.config.size) return make(record);
+    if (!carried?.config.size || authored === record) return make(record);
+    let kept: StagedModule | undefined, refused: unknown;
     try {
-      const made = await make(record);
-      if (made.instance) return made;
-    } catch (error) { if (signal.aborted) throw error; }
-    return make({...record, config: authored.config});
+      kept = await make(record);
+      if (unread || kept.refused === undefined) return kept;
+      ({refused} = kept);
+    } catch (error) { if (unread || signal.aborted) throw error; refused = error; }
+    const made = await make({...record, config: authored.config});
+    if (kept && !made.instance) return kept;
+    const why = refused instanceof Error ? refused.message : String(refused);
+    return {...made, gaveUp: Object.assign(new Error(`Module ${record.id} starts as the document says, without what was changed in it since: ${why}`), {cause: refused})};
   }
 
   /** The graph as the edit leaves it, with nothing connected yet that is not connected now. */
@@ -1297,10 +1314,11 @@ export class ModuleProjectRuntime {
    * parameters: in the graph that is being built, or in a `place` beside the
    * one that runs, with the parameters it has `kept` from that. An absent
    * scope, a missing plugin or an unavailable module leaves the record
-   * unresolved, with the reason. A failure lets go of what was made.
+   * unresolved, with the reason. A failure lets go of what was made, and
+   * `unread` is told of one to read a file.
    */
   async #createModule(graph: Graph, record: ProjectModuleRecord, scope: ModuleContext | undefined, signal: AbortSignal,
-    assets: ReadonlyMap<string, ProjectAssetReference>, place?: StagedScope, kept?: ReadonlySet<string>): Promise<MadeModule> {
+    assets: ReadonlyMap<string, ProjectAssetReference>, place?: StagedScope, kept?: ReadonlySet<string>, unread?: () => void): Promise<MadeModule> {
     assertSignal(signal);
     const {id, plugin} = record;
     const factory = this.#options.plugins.get(plugin.id, plugin.version);
@@ -1319,7 +1337,8 @@ export class ModuleProjectRuntime {
           const reference = asset(role);
           if (!reference) throw new Error(`Missing asset role ${role} for ${id}.`);
           if (!this.#options.resolveAsset) throw new Error('No project asset resolver was supplied.');
-          return abortable(Promise.resolve(this.#options.resolveAsset(reference, life)), life);
+          try { return await abortable(Promise.resolve(this.#options.resolveAsset(reference, life)), life); }
+          catch (error) { unread?.(); throw error; }
         },
       }));
       const made = await abortable(value, signal, late => { if (!this.#ownedInstances.has(late)) this.#disposeInstance(late); });
@@ -1329,7 +1348,7 @@ export class ModuleProjectRuntime {
       ownListeners(made, joined);
     } catch (error) {
       // An unavailable module stays a retained, unresolved record, like a missing plugin.
-      if (!signal.aborted && isProjectModuleUnavailable(error)) return unresolved(error.message);
+      if (!signal.aborted && isProjectModuleUnavailable(error)) return {...unresolved(error.message), refused: error};
       this.#letGo({leases});
       throw error;
     }

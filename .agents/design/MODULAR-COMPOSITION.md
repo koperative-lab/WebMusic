@@ -415,6 +415,7 @@ An edit of the running project — `update` with a whole edited document,
 | A failure costs nothing | What was made is let go and the graph, its position, its voices and its values are as they were. The error is the one that happened |
 | One structural edit at a time | A second is refused, a `restore` or `dispose` ends the first |
 | What exists once goes over in the step | A component box's Element, a buffer's name, a MIDI device's clock and a Rack channel's place belong to the module that plays until then. A plugin takes what others find by its name in `takeOver`: every new module is asked for that before the former ones leave and before any of them acts, so who plays which samples does not depend on the order of the document. It does what else reaches beyond its graph in `activate`, and nothing of it when it is made |
+| A file is not a refusal | A module that will not have what the project changed in it, since the edit leaves no room for it, is made as the document says, and the host is told what was given up and why. When a file cannot be loaded nothing is given up: the edit fails, and the file is asked for once |
 
 The Kernel editor binding projects this graph into plain state with
 `connect`, `disconnect` and `moveModule` commands; it owns no graph, Session

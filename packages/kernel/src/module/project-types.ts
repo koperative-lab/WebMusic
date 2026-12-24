@@ -408,6 +408,11 @@ export interface ProjectRuntimeOptions {
   readonly boundary?: ComponentBoundary;
   readonly resolveAsset?: (asset: ProjectAssetReference, signal: AbortSignal) => unknown | Promise<unknown>;
   readonly connect?: ProjectConnector;
+  /**
+   * Told what failed without failing the call: a module or route that could
+   * not be let go or started, and a module an edit made again without what
+   * the project had changed in it, because it refused that.
+   */
   readonly onCleanupError?: (error: unknown) => void;
   /**
    * Preload the active graph's Session as members join it (DEC-069,
