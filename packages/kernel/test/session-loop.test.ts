@@ -544,6 +544,19 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 
+  it.each([[2, ['1@2'], ['2@2', '1@2'], ['1@2']], [1, ['1@1'], ['1@1'], ['3@1', '1@1']]] as const)('says which bar begins and which beat it is where a loop is set a moment before its end, at %f s', async (end, due, bars, beats) => {
+    const it = await sessionRig({clock});
+    await it.play();
+    // On a clock that calls ahead, the beat that was to come there has been sent.
+    await it.run(end - 0.03);
+    await it.session.setLoop({startSeconds: 0, endSeconds: end});
+    await it.run(end + 0.2);
+    const at = (name: string) => it.log(name).filter(text => text.endsWith(`@${end}`));
+    expect([at('bar'), at('beat'), at('loop'), it.times('ticks').filter(time => time === end)]).toEqual([clock === 'ahead' ? bars : due, clock === 'ahead' ? beats : due, [`bang@${end}`], [end]]);
+    await it.run(end * 2 + 0.2);
+    expect([it.log('bar'), it.errors]).toEqual([[`1@${end * 2}`], []]);
+  });
+
   it('plays what lies before a place that the loop there was and the one there is reach at the same time', async () => {
     // Quarters, and one event a hair before the loop's start at 0.75 s.
     const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 0, value: 'first'}, {time: 708, value: 'near'}, {time: 960, value: 'after'}]}]});

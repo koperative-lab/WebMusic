@@ -427,6 +427,17 @@ export class GivenOut<Item extends PlaceAhead> {
 /** How far a reader has read: up to a line it gave out, or up to a place whose own line is still to come. With the quarter it is at, for another tempo moves that. */
 interface ReadMark extends PlaceAhead { readonly line?: true; readonly quarter: number }
 
+/** Options of a `GridReader`. */
+export interface GridReaderOptions<Line> {
+  /** Read the loop's jumps as well, each before the line it lands on. Default false. */
+  readonly jumps?: boolean;
+  /**
+   * Whether a line given out for the very moment at which another loop now has playback reach a different one stands for that one:
+   * one tick does for both, as it does by default, and a beat that says its number does not.
+   */
+  readonly stands?: (given: Partial<GridLine>, line: Line) => boolean;
+}
+
 /**
  * Reads the lines of a grid as playback reaches them, each once in every pass:
  * a timer's ticks, a metronome's clicks, the beats a Session sends. `next` says
@@ -443,6 +454,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
   readonly #now: () => number;
   readonly #grid: () => string;
   readonly #jumps: boolean;
+  readonly #stands: (given: Partial<GridLine>, line: Line) => boolean;
   readonly #out = new GivenOut<ReadMark>();
   /** What moved the transport since it was read, `unknown` from a source that does not say, and the clock time at which it did. */
   #changed?: TransportChange | 'unknown';
@@ -457,11 +469,10 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
 
   /**
    * `now` reads the clock the times are on, and `grid` is asked at each line:
-   * `beat`, `bar` or a note value such as `8n`. With `jumps`, the loop's jumps
-   * are read as well, each before the line it lands on.
+   * `beat`, `bar` or a note value such as `8n`.
    */
-  constructor(time: GridTime, now: () => number, grid: () => string, jumps = false) {
-    this.#time = time; this.#now = now; this.#grid = grid; this.#jumps = jumps;
+  constructor(time: GridTime, now: () => number, grid: () => string, {jumps = false, stands = () => true}: GridReaderOptions<Line> = {}) {
+    this.#time = time; this.#now = now; this.#grid = grid; this.#jumps = jumps; this.#stands = stands;
   }
 
   /** Read from clock time `from` on, now by default and at most a tenth of a second ago, whatever was given out before. */
@@ -563,7 +574,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
         // It fell behind: go on from now.
         const [pass = here?.pass ?? first] = transportPasses(time, now, now - CATCH_UP);
         out.read(markAt(pass), now);
-      } else if (out.known(line, mark => given(mark) && (line.jump === true || Math.abs(mark.quarter - line.quarter!) < 1e-6), halfPass(here?.next, line.position), given)) {
+      } else if (out.known(line, mark => given(mark) && (line.jump === true || Math.abs(mark.quarter - line.quarter!) < 1e-6), halfPass(here?.next, line.position), mark => given(mark) && (line.jump === true || this.#stands(mark, line)))) {
         out.read(this.#mark(line, map), now);
       } else return line;
     }

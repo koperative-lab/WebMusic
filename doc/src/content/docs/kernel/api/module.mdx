@@ -868,8 +868,11 @@ somewhere else begins with whatever lies at the new place. Playback paused on a
 line goes on after it, and what came just before a pause does not come again
 because the tempo is slowed a little in it. A reader woken more than a tenth of a second late
 goes on from now, without what it missed; `late(line)` says so of a line.
-`start(from?)` begins anew, at a clock time ahead or up to 0.1 s ago, and a fourth
-argument, `jumps`, gives the loop's jumps as well.
+`start(from?)` begins anew, at a clock time ahead or up to 0.1 s ago. A fourth
+argument takes options: `jumps` gives the loop's jumps as well, and
+`stands(given, line)` says whether a line given out for the very moment at which
+another loop now has a different one stands for it too. One tick does for both, so
+it does unless told otherwise; a beat that says its number does not.
 
 A reader that schedules sound, and can silence it, calls `back()` after
 `changed`: what was given for a time still to come is taken back, and comes again
@@ -1326,6 +1329,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
 | `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
 | `GridLine` | type | A line of a grid as playback reaches it, with the bar and beat it is. |
+| `GridReaderOptions` | type | Options of a `GridReader`: whether it reads the loop's jumps, and which line stands for another at the same moment. |
 | `GridTime` | type | What the reader of a grid needs: the tempo its lines follow as well. |
 | `IgnoredMessage` | type | A message an input had no use for (DEC-190): its `port`, the `message`, and `takes`, what the input takes in words. |
 | `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |

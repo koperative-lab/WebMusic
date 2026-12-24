@@ -25,7 +25,7 @@ import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {MusicalTimeSource} from '../module/musical-time';
-import {GridReader, type GridLine, type PlaceAhead} from '../module/transport-reader';
+import {GridReader, SAME_MOMENT, type GridLine, type PlaceAhead} from '../module/transport-reader';
 import {musicalTimeOf} from './session-time';
 import {TimedCommands, playsBy, type TimedCommand} from './timed-commands';
 
@@ -106,6 +106,8 @@ export class SessionControl extends GraphModule {
   readonly #steps?: GridReader<PlaceAhead & Partial<GridLine>>;
   /** What takes back the event scheduled next. */
   #cancel?: () => void;
+  /** The beat sent last. */
+  #sent?: PlaceAhead & Partial<GridLine>;
   readonly #commands = new TimedCommands(this.clock);
 
   constructor(options: SessionControlOptions = {}) {
@@ -113,7 +115,7 @@ export class SessionControl extends GraphModule {
     this.#session = options.session ?? this.context?.session;
     if (this.#session) {
       this.#time = musicalTimeOf(this.#session, this.musicalTime, this.context);
-      this.#steps = new GridReader(this.#time, () => this.clock.now(), () => 'beat', true);
+      this.#steps = new GridReader(this.#time, () => this.clock.now(), () => 'beat', {jumps: true, stands: (given, line) => given.beat === line.beat && (line.beat !== 1 || given.bar === line.bar)});
     }
     // A project holds its tempo and its rate for the Session itself: what a dial of either was saved with commands nothing.
     this.#tempo = new ParamHandle({id: 'tempo', label: 'Tempo', unit: 'bpm', range: {...SESSION_CONTROL_TEMPO}, defaultValue: 120, step: 1},
@@ -311,8 +313,11 @@ export class SessionControl extends GraphModule {
         const time = Math.min(at, step.time);
         if (step.jump) this.outputs.loop.send(bang(time));
         else {
-          if (step.beat === 1) this.outputs.bar.send(intMessage(step.bar!, time));
-          this.outputs.beat.send(intMessage(step.beat!, time));
+          // Another loop may begin where a beat was sent for already: only what says something else is sent as well.
+          const sent = this.#sent && Math.abs(this.#sent.time - step.time) < SAME_MOMENT ? this.#sent : undefined;
+          this.#sent = step;
+          if (step.beat === 1 && (sent?.beat !== 1 || sent.bar !== step.bar)) this.outputs.bar.send(intMessage(step.bar!, time));
+          if (step.beat !== sent?.beat) this.outputs.beat.send(intMessage(step.beat!, time));
         }
       }
       this.#schedule();

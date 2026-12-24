@@ -138,7 +138,7 @@ describe('a grid read ahead of time', () => {
   /** Reads what comes up to `ahead` seconds from now, as something that schedules sound does. */
   function reading(time: MusicalTimeSource, now: () => number, ahead: number, jumps = false) {
     const heard: string[] = [];
-    const reader = new GridReader<GridLine>(time, now, () => 'beat', jumps);
+    const reader = new GridReader<GridLine>(time, now, () => 'beat', {jumps});
     reader.start();
     const read = () => {
       for (let line = reader.next(); line && line.time < now() + ahead; line = reader.next()) {
@@ -201,7 +201,7 @@ describe('a grid read ahead of time', () => {
     for (const period of [0.7, 1 / 3, 1.1]) for (const rate of [1, 0.7, 1.3]) for (const pass of [1, 2, 5, 9]) for (const before of [0, 1e-12, 1e-9, 5e-8, 2e-6]) for (const change of ['tempo', 'rate', 'loop']) {
       const {at, session, time, tempo} = world(), heard: string[] = [];
       tempo(300);
-      const reader = new GridReader<GridLine>(time, () => at.now, () => '16n', true);
+      const reader = new GridReader<GridLine>(time, () => at.now, () => '16n', {jumps: true});
       const read = () => { for (let line = reader.next(); line && line.time < at.now + 0.05; line = reader.next()) { reader.take(line); if (line.jump) heard.push(`${line.pass.iteration}`); } };
       time.subscribe(kind => { reader.changed(kind); read(); });
       reader.start();
