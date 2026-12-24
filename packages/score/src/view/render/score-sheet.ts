@@ -1100,19 +1100,19 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     if (result.status === 'preview') options.onPreview?.(result);
   });
 
-  const letGo = () => { drag = undefined; pages.style.cursor = ''; };
-  const endDrag = (event: PointerEvent, commit: boolean) => {
-    if (!drag || drag.pointerId !== event.pointerId || !editing) return;
+  const endDrag = (commit: boolean) => {
+    if (!drag || !editing) return;
     const {steps} = drag;
-    letGo();
+    drag = undefined;
+    pages.style.cursor = '';
     if (!commit || steps === 0 || !editing.state.interaction.draft) { editing.cancel(); return; }
     const result = editing.commit('Move pitch');
     if (result.status === 'failed') fail(result.error);
     else if (result.status === 'committed') { flash(''); options.onCommit?.(result); }
   };
-  pages.addEventListener('pointerup', (event) => endDrag(event, true));
-  pages.addEventListener('pointercancel', (event) => endDrag(event, false));
-  pages.addEventListener('lostpointercapture', (event) => endDrag(event as PointerEvent, false));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+    pages.addEventListener(type, (event) => { if (drag?.pointerId === event.pointerId) endDrag(type === 'pointerup'); });
+  }
 
   // ---- keyboard
   viewport.addEventListener('wheel', (event) => {
@@ -1148,7 +1148,8 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       if (command && (key === '=' || key === '+')) { if (has('zoom')) zoomBy(ZOOM_STEP); return true; }
       if (command && key === '-') { if (has('zoom')) zoomBy(1 / ZOOM_STEP); return true; }
       if (key === 'Escape') {
-        if (settings.inputMode) setSetting('inputMode', false);
+        if (drag) endDrag(false);
+        else if (settings.inputMode) setSetting('inputMode', false);
         else select([]);
         return true;
       }
@@ -1180,6 +1181,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   // ---- lifecycle
   const unsubscribe = editing?.subscribe(() => {
     if (disposed) return;
+    if (drag && (drag.revision !== editing.state.document.documentRevision || !canEdit())) endDrag(false);
     if (score() !== engraved) update();
     else paintSelection();
     syncChrome();
@@ -1220,12 +1222,13 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       paintPlayback(followPlayback);
     },
     cancel() {
-      letGo();
+      endDrag(false);
       if (editing?.state.available && editing.state.interaction.draft) editing.cancel();
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      endDrag(false);
       observer?.disconnect();
       view?.cancelAnimationFrame(frame);
       if (settleTimer !== undefined) clearTimeout(settleTimer);

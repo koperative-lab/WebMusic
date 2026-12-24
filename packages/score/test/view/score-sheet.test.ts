@@ -213,6 +213,37 @@ describe('mountScoreSheet', () => {
     expect(['n0-0', 'n0-2'].map((id) => editor!.score.getNote(NoteId(id))!.pitch.toString())).toEqual(['G#4', 'G#4']);
   });
 
+  it('gives a drag up on Escape, when the score changes under it and when the sheet is disposed', () => {
+    const {host, editor, editing} = mount(fixture(), {}, true);
+    const pages = host.querySelector('[part~="pages"]')!;
+    const pointer = (target: Element, type: string, clientY: number) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientY, button: 0});
+      Object.defineProperties(event, {pointerId: {value: 1}, isPrimary: {value: true}});
+      target.dispatchEvent(event);
+    };
+    const drag = () => {
+      pointer(host.querySelector('[data-note-id="n0-0"]')!, 'pointerdown', 100);
+      pointer(pages, 'pointermove', 93);
+      expect(editing!.state.interaction.draft).toBeDefined();
+    };
+    const pitches = () => ['n0-0', 'n0-1'].map((id) => editor!.score.getNote(NoteId(id))!.pitch.toString());
+    const [first, second] = pitches();
+    drag();
+    key(host, 'Escape');
+    expect([editing!.state.interaction.draft, editing!.state.interaction.selectedNoteIds]).toEqual([undefined, ['n0-0']]);
+    pointer(pages, 'pointermove', 80);
+    pointer(pages, 'pointerup', 80);
+    expect(pitches()).toEqual([first, second]);
+    drag();
+    editing!.execute('From elsewhere', [{type: 'set-pitches', changes: [{noteId: NoteId('n0-1'), pitch: {step: 'C', alter: 0, octave: 5}}]}]);
+    pointer(pages, 'pointermove', 80);
+    pointer(pages, 'pointerup', 80);
+    expect(pitches()).toEqual([first, 'C5']);
+    drag();
+    handle!.dispose();
+    expect(editing!.state.interaction.draft).toBeUndefined();
+  });
+
   it('walks between events with Left and Right', () => {
     const {host, editing} = mount(fixture(), {}, true);
     editing!.select([NoteId('n0-1')]);
