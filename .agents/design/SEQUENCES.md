@@ -135,7 +135,8 @@ application. A document owns no clock, player or view.
   slower tempo puts ahead once more has played if it is still the same beat to
   the ear: less than half the way to the next one, and never more than 0.1 s nor
   less than 0.05 s. Events closer together than that, the notes of a strum, come
-  again together or not at all. So each event plays once while a tempo is
+  again together or not at all. What lies behind playback still has played,
+  however near it is, and sounds on. So each event plays once while a tempo is
   dragged, and a tempo that takes the music back by a beat plays that beat again.
   This holds through a pause: else a bar whose message pauses the Session would
   pause it again as soon as someone slows the tempo a little and plays on.

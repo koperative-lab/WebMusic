@@ -178,14 +178,17 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     expect(it.heard()).toEqual([...whole.slice(0, 3), ...heard]);
   });
 
-  it('are never heard over themselves, where a slower tempo goes back to one that sounds', async () => {
+  // The third beat, at 1 s, lies at 1.5 s at the slower tempo.
+  it.each([
+    ['before a note that sounds: it is ended, and begins again', 1.49, ['62@1-1.49', '62@1.5-3']],
+    ['into a note that sounds: it sounds on', 1.51, ['62@1-3', '63@1.5-1.51']],
+  ])('are never heard over themselves, where a slower tempo goes back to a moment %s', async (_, at, heard) => {
     const it = await sessionRig({clock, tracks: [scale(16, 960)]});
     await it.play();
-    await it.run(1.51, step);
+    await it.run(at, step);
     await it.send('session', 'tempo 80');
     await it.run(3.1, step);
-    // The third beat was half a second ago, and at the slower tempo it is now.
-    expect(it.heard().filter(voice => /^6[23]/.test(voice))).toEqual(['62@1-1.51', '63@1.5-1.51', '62@1.51-3', expect.stringMatching(/^63@2\.25-/)]);
+    expect(it.heard().filter(voice => /^6[23]/.test(voice))).toEqual([...heard, expect.stringMatching(/^63@2\.25-/)]);
   });
 
   it('sound on where a loop of its own goes twice as fast from the beat on, and are not begun again', async () => {

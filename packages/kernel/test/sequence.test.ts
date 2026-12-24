@@ -325,6 +325,18 @@ describe('SequencePlayer', () => {
     expect(log()).toEqual([['e2', 2]]);
   });
 
+  it('gives nothing again that a slower tempo leaves behind playback, a moment back, where it puts what came after it ahead again', () => {
+    // Beats 11 and 11.2: at the slower tempo playback is 10 ms past the first, and 94 ms before the second.
+    const {time, player, log, run} = rig(notes([{time: 4800, value: 60}, {time: 4896, value: 62}]));
+    player.start();
+    time.play();
+    run(5.2);
+    expect(log()).toEqual([['e1', 5], ['e2', 5.1]]);
+    time.setTempo(600 / 5.19);
+    run(6);
+    expect(log()).toEqual([['e2', 5.2938]]);
+  });
+
   it.each([
     // It lets go of all it has.
     ['takes a time alone', 0.5042, {}],

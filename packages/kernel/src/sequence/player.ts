@@ -460,12 +460,13 @@ export class SequencePlayer {
         for (let next = last && layout.from(position, turns); next && next.position < before; next = layout.after(next, next.position, turns)) {
           if (next.units === last!.units) { position = next.position; group = next; }
         }
-      } else {
-        // What another tempo passes over by no more than a moment is late, as if the clock were. Further on, or back, playback is somewhere else.
-        const {units, scale, map} = come!, on = read < here + SAME_PLACE, passed = here - layout.at({own: 0, units: units + (map ? (map.quarterAt(here) - map.quarterAt(come!.position)) * TICKS_PER_QUARTER : (here - come!.position) / scale)});
-        position = Math.max(on && passed < TRANSPORT_LATE_LIMIT * first.rate ? here - this.#late * first.rate : least, pass, on ? read : Number.NEGATIVE_INFINITY);
-        if (on && near(position, read)) group = given;
+      } else if (read < here + SAME_PLACE) {
+        // What another tempo passes over by no more than a moment is late, as if the clock were. Further on, playback is somewhere else.
+        const {units, scale, map} = come!, passed = here - layout.at({own: 0, units: units + (map ? (map.quarterAt(here) - map.quarterAt(come!.position)) * TICKS_PER_QUARTER : (here - come!.position) / scale)});
+        position = Math.max(passed < TRANSPORT_LATE_LIMIT * first.rate ? here - this.#late * first.rate : least, pass, read);
+        if (near(position, read)) group = given;
       }
+      // Where another tempo puts playback back, what lies behind it still was read before, and only what lies ahead comes again.
     }
     const ended = (course ?? (moved ? undefined : come))?.ended === true && layout.over(turns) < here + SAME_PLACE;
     const mark = markAt(layout, first, position, {turns, ended, group});
