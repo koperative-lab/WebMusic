@@ -635,6 +635,69 @@ describe('single-value controls', () => {
     expect(calls.at(-1)).toBe('release');
   });
 
+  describe('button that is held', () => {
+    /** One that writes down what it tells. */
+    function held() {
+      const state = store<{active?: boolean; disabled?: boolean}>({}), calls: string[] = [];
+      const handle = mountButton(host(), {snapshot: state.get, subscribe: state.subscribe, press: () => calls.push('press'), release: () => calls.push('release')}, {label: 'Pad A1'});
+      const button = handle.element.querySelector('button')!;
+      const finger = (type: string, on: Element = button) => on.dispatchEvent(new PointerEvent(type, {pointerId: 1, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true}));
+      const lift = (name: string) => button.dispatchEvent(new KeyboardEvent('keyup', {key: name, bubbles: true}));
+      return {state, handle, button, finger, lift, take: () => [...calls.splice(0), button.getAttribute('aria-pressed')]};
+    }
+
+    it('is pressed by the first and let go by the last of what holds it', () => {
+      const {button, finger, lift, take} = held();
+      finger('pointerdown');
+      key(button, ' ');
+      finger('pointerup');
+      key(button, 'Enter');
+      lift(' ');
+      expect(take()).toEqual(['press', 'true']);
+      lift('Enter');
+      expect(take()).toEqual(['release', 'false']);
+    });
+
+    it('is let go when it is disabled, when the focus leaves its key and when it goes', () => {
+      const {state, handle, button, finger, lift, take} = held();
+      finger('pointerdown');
+      key(button, ' ');
+      state.set({disabled: true});
+      expect(take()).toEqual(['press', 'release', 'false']);
+      finger('pointerup');
+      lift(' ');
+      key(button, ' ');
+      button.dispatchEvent(new MouseEvent('click'));
+      expect(take()).toEqual(['false']);
+      state.set({});
+      key(button, 'Enter');
+      button.dispatchEvent(new FocusEvent('blur'));
+      lift('Enter');
+      expect(take()).toEqual(['press', 'release', 'false']);
+      finger('pointerdown');
+      handle.destroy();
+      expect(take().slice(0, 2)).toEqual(['press', 'release']);
+    });
+
+    it('is pressed for a moment by a screen reader, whose press is a click alone', () => {
+      vi.useFakeTimers();
+      const {handle, button, finger, take} = held();
+      button.click();
+      expect(take()).toEqual(['press', 'true']);
+      vi.runAllTimers();
+      expect(take()).toEqual(['release', 'false']);
+      // The click that a finger's press ends with is that press.
+      finger('pointerdown');
+      finger('pointerup');
+      button.dispatchEvent(new PointerEvent('click', {pointerType: 'touch', detail: 1, bubbles: true}));
+      vi.runAllTimers();
+      expect(take()).toEqual(['press', 'release', 'false']);
+      button.click();
+      handle.destroy();
+      expect(take().slice(0, 2)).toEqual(['press', 'release']);
+    });
+  });
+
   it('multislider sets a bar from the keyboard and reports its values', () => {
     const state = store({values: [0, 5, 10], min: 0, max: 10});
     const handle = mountMultislider(host(), {snapshot: () => state.get(), setValues: values => state.set({...state.get(), values: [...values]}), subscribe: state.subscribe});
@@ -1047,6 +1110,19 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
       key(root, 'Enter');
       handle.destroy();
       expect(take()).toEqual(['down 100 50', 'cancel 100 50']);
+    });
+
+    it('hears a finger leave that something else takes, or that lifts after the drawing was moved in the page', () => {
+      const {root, take, heard} = drawing();
+      const finger = (type: string, on: Element = root) => on.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: 'touch', clientX: 40, clientY: 30, bubbles: true}));
+      finger('pointerdown');
+      finger('lostpointercapture');
+      expect(take()).toEqual(['down 40 30', 'cancel 40 30']);
+      finger('pointerdown');
+      document.body.append(root.parentElement!);
+      finger('pointerup', document.body);
+      finger('pointerup', document.body);
+      expect([take(), heard.at(-1)!.pressed]).toEqual([['down 40 30', 'up 40 30'], false]);
     });
 
     it('is held for a moment by a screen reader’s press, which is a click alone, and not by the click of a pointer', () => {

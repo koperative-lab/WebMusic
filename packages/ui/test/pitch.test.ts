@@ -268,6 +268,56 @@ describe('mountKeyboard played (DEC-114)', () => {
     expect(setNote).toHaveBeenCalledTimes(4);
   });
 
+  it('ends a note with the key that typed it', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    press(handle.element, ' ');
+    press(handle.element, 'Enter');
+    lift(handle.element, 'Enter');
+    expect(setNote.mock.calls).toEqual([[62, true]]);
+    lift(handle.element, ' ');
+    expect(setNote.mock.calls).toEqual([[62, true], [62, false]]);
+    handle.destroy();
+  });
+
+  it('plays a key for a moment when a screen reader presses it, which is a click alone', () => {
+    vi.useFakeTimers();
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    handle.key(61)!.click();
+    expect(setNote.mock.calls).toEqual([[61, true]]);
+    // The next one ends it before its moment is over.
+    handle.key(64)!.click();
+    vi.runAllTimers();
+    expect(setNote.mock.calls).toEqual([[61, true], [61, false], [64, true], [64, false]]);
+    // The click a finger's press ends with is that press; between the keys there is nothing to play.
+    handle.key(60)!.dispatchEvent(new PointerEvent('click', {pointerType: 'touch', detail: 1, bubbles: true}));
+    handle.board.click();
+    expect(setNote).toHaveBeenCalledTimes(4);
+    handle.key(60)!.click();
+    handle.release();
+    vi.runAllTimers();
+    expect(setNote.mock.calls.slice(4)).toEqual([[60, true], [60, false]]);
+    handle.destroy();
+  });
+
+  it('lets go of a key whose pointer something else takes, or that only the page hears lift, and plays with the first button alone', () => {
+    const setNote = vi.fn();
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote});
+    Object.defineProperty(document, 'elementFromPoint', {configurable: true, value: () => handle.key(60)});
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    handle.board.dispatchEvent(pointer('lostpointercapture', 1));
+    expect(setNote.mock.calls).toEqual([[60, true], [60, false]]);
+    handle.board.dispatchEvent(pointer('pointerdown', 1));
+    document.body.append(handle.element.parentElement!);
+    document.body.dispatchEvent(pointer('pointerup', 1));
+    expect(setNote.mock.calls.slice(2)).toEqual([[60, true], [60, false]]);
+    // The second button opens the page's menu, under which nobody hears it lift.
+    handle.board.dispatchEvent(new PointerEvent('pointerdown', {pointerId: 1, button: 2, bubbles: true}));
+    expect(setNote).toHaveBeenCalledTimes(4);
+    handle.destroy();
+  });
+
   it('reports a failing setNote and keeps playing', () => {
     const onError = vi.fn();
     const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 62, marks: []}), setNote: () => { throw new Error('no sound'); }}, {onError});

@@ -3,6 +3,8 @@
  * a keyboard that is played (DEC-114).
  */
 
+import {followLift} from './drag';
+
 export interface PointerSurfaceOptions {
   /** Root used for hit-testing; playable nodes are scoped to the attached board. */
   root: () => Document | ShadowRoot | undefined;
@@ -40,8 +42,6 @@ export class PointerSurface {
     this.board = board;
     board.addEventListener("pointerdown", this.onDown);
     board.addEventListener("pointermove", this.onMove);
-    board.addEventListener("pointerup", this.onUp);
-    board.addEventListener("pointercancel", this.onUp);
   }
 
   detach(): void {
@@ -49,8 +49,6 @@ export class PointerSurface {
     if (!board) return;
     board.removeEventListener("pointerdown", this.onDown);
     board.removeEventListener("pointermove", this.onMove);
-    board.removeEventListener("pointerup", this.onUp);
-    board.removeEventListener("pointercancel", this.onUp);
     this.board = undefined;
   }
 
@@ -144,14 +142,20 @@ export class PointerSurface {
   }
 
   private readonly onDown = (event: PointerEvent): void => {
+    const board = this.board;
+    // Another button opens the page's menu, under which nobody hears it lift.
+    if (!board || event.button > 0) return;
     const hit = this.hitAt(event);
     if (!hit) return;
+    // A press whose lift nobody heard ends with the next of the same pointer.
+    this.onUp(event);
     try {
-      this.board?.setPointerCapture?.(event.pointerId);
+      board.setPointerCapture?.(event.pointerId);
     } catch {
       // Synthetic pointer events need not support pointer capture.
     }
     this.pointerKeys.set(event.pointerId, hit);
+    followLift(board, event.pointerId, this.onUp);
     this.press(hit.pitch, hit.element);
   };
 

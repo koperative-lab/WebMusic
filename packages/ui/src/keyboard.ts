@@ -44,6 +44,7 @@ import {
   type PitchMark,
 } from './internal/pitch-surface';
 import {PointerSurface} from './internal/pointer-surface';
+import {followTaps} from './internal/tap';
 import {installStyle, paint} from './internal/style';
 import {embeddedSurfaceDeclarations} from './internal/surface';
 
@@ -235,8 +236,9 @@ function paintHeld(node: HTMLElement, on: boolean, inline: boolean, playable: bo
  * The play layer of a keyboard whose binding has `setNote` (DEC-114). Pointer
  * presses, drags and every outstanding release go through the kit's
  * `PointerSurface`; the keyboard path moves a focused key with the arrow keys,
- * Home and End, and holds it with Space or Enter. A held key says
- * `data-held="true"` and `aria-pressed="true"`.
+ * Home and End, and holds it with Space or Enter. A screen reader's press
+ * holds a key for a moment. A held key says `data-held="true"` and
+ * `aria-pressed="true"`.
  */
 function keyboardPlay(
   root: HTMLElement,
@@ -266,7 +268,8 @@ function keyboardPlay(
   });
   pointer.attach(board);
   let focused: number | undefined;
-  let typed: number | undefined;
+  /** What is held without a pointer: the key, and what holds it, Space, Enter or a screen reader's tap. */
+  let typed: {readonly midi: number; readonly by: string} | undefined;
   const ordered = (): number[] => [...keys.keys()].sort((a, b) => a - b);
   const focus = (midi: number | undefined): void => {
     if (focused !== undefined) {
@@ -278,10 +281,15 @@ function keyboardPlay(
     if (node) setData(node, 'focus', 'true');
     setAttr(root, 'aria-activedescendant', node?.id);
   };
+  const hold = (midi: number, by: string): void => {
+    typed = {midi, by};
+    pointer.press(midi, keys.get(midi)?.root);
+  };
   const lift = (): void => {
-    if (typed === undefined) return;
-    pointer.release(typed, keys.get(typed)?.root);
+    if (!typed) return;
+    const {midi} = typed;
     typed = undefined;
+    pointer.release(midi, keys.get(midi)?.root);
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     const all = ordered();
@@ -298,13 +306,12 @@ function keyboardPlay(
     }
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    if (event.repeat || typed !== undefined) return;
+    if (event.repeat || typed) return;
     if (focused === undefined || !keys.has(focused)) focus(all[Math.floor(all.length / 2)]);
-    typed = focused!;
-    pointer.press(typed, keys.get(typed)?.root);
+    hold(focused!, event.key);
   };
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (event.key === ' ' || event.key === 'Enter') lift();
+    if (event.key === typed?.by) lift();
   };
   const onFocus = (): void => {
     // Start in the middle of the range, where a hand would.
@@ -317,6 +324,12 @@ function keyboardPlay(
   root.addEventListener('keyup', onKeyUp);
   root.addEventListener('focus', onFocus);
   root.addEventListener('blur', lift);
+  const stopTaps = followTaps(board, click => {
+    const midi = Number((click.target as Element).closest<HTMLElement>('.wui-pitch-keyboard__key')?.dataset.midi);
+    if (typed || !keys.has(midi)) return undefined;
+    hold(midi, 'tap');
+    return () => { if (typed?.by === 'tap') lift(); };
+  });
   return {
     holds: (midi) => pointerHeld.has(midi),
     release(): void {
@@ -327,6 +340,7 @@ function keyboardPlay(
       focus(focused !== undefined && keys.has(focused) ? focused : undefined);
     },
     destroy(): void {
+      stopTaps();
       lift();
       pointer.releaseAll();
       pointer.detach();

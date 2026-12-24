@@ -135,13 +135,17 @@ it('each cell of a modulation matrix follows a finger of its own', () => {
   expect(element.querySelector('[data-active]')).toBeNull();
 });
 
-it('a control moved in the page under a finger takes the next one, and lets go with it', () => {
+it('a control moved in the page under a finger lets go when that finger lifts, or with the next one if nobody heard it', () => {
   const said: unknown[] = [];
   const pad = dragged['a pad that is held']!((...what) => { said.push(what); });
+  /** The browser takes the finger from what leaves the page, and tells only the page. */
+  const move = () => { document.body.append(document.body.firstElementChild!); capture.delete(1); };
   finger(1, pad, 'pointerdown', 40, 80);
-  // The browser takes the finger from what leaves the page, and tells only the page.
-  document.body.append(document.body.firstElementChild!);
-  capture.delete(1);
+  move();
+  finger(1, document.body, 'pointerup', 160, 20);
+  expect(said.splice(0)).toEqual([[.2, .2], [true], [false]]);
+  finger(1, pad, 'pointerdown', 40, 80);
+  move();
   finger(3, pad, 'pointerdown', 160, 20);
   finger(3, pad, 'pointerup', 160, 20);
   expect(said).toEqual([[.2, .2], [true], [.8, .8], [false]]);

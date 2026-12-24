@@ -2,7 +2,7 @@ import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
-import {followDrag} from './internal/drag';
+import {followDrag, followLift} from './internal/drag';
 import {followTaps} from './internal/tap';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
@@ -510,9 +510,10 @@ export interface ButtonBinding extends Subscribable {
   /**
    * With it the button is held (DEC-122), as a pad is: `press()` when a
    * pointer goes down on it or Space or Enter is pressed on it, `release()`
-   * when that pointer lifts or is lost, the key is let go or the button loses
-   * focus. It shows pressed while it is held, or while the binding says it is
-   * `active`, and does not flash.
+   * once nothing holds it any more: the pointer lifts or is lost, the key is
+   * let go or the button loses focus. Disabled, it is let go. A screen
+   * reader's press holds it for a moment. It shows pressed while it is held,
+   * or while the binding says it is `active`, and does not flash.
    */
   release?(): unknown;
 }
@@ -573,47 +574,48 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
     }
     // A held button (DEC-122) sounds while it is held; a bang button presses on a click and flashes.
     const holding = typeof binding.release === 'function';
-    let pointer: number | undefined;
-    let key = false;
+    /** What holds it: the pointer, a key by its name, a screen reader's tap. The first of them presses it and the last lets it go. */
+    const held = new Set<string>();
     let active = false;
-    const pressed = () => button.setAttribute('aria-pressed', String(active || pointer !== undefined || key));
-    // A press carries the time of the gesture that made it (DEC-143).
-    const hold = (timeStamp: number): void => { pressed(); draw(); command(report, () => binding.press({timeStamp})); };
-    const let_go = (): void => { pressed(); draw(); command(report, () => binding.release!()); };
+    const pressed = () => button.setAttribute('aria-pressed', String(active || held.size > 0));
+    const hold = (by: string, gesture: {readonly timeStamp: number}): void => {
+      const first = held.size === 0;
+      held.add(by);
+      if (!first) return;
+      pressed(); draw();
+      // A press carries the time of the gesture that made it (DEC-143).
+      command(report, () => binding.press({timeStamp: gesture.timeStamp}));
+    };
+    const lift = (by: string): void => {
+      if (!held.delete(by) || held.size > 0) return;
+      pressed(); draw();
+      command(report, () => binding.release!());
+    };
+    const letGo = (): void => { for (const by of [...held]) lift(by); };
     const cleanups: Array<() => void> = [];
     const listen = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void): void => {
       button.addEventListener(type, listener as EventListener);
       cleanups.push(() => button.removeEventListener(type, listener as EventListener));
     };
     if (holding) {
-      listen('pointerdown', (event) => {
-        if (button.disabled || pointer !== undefined || (event.button !== undefined && event.button !== 0)) return;
-        pointer = event.pointerId;
-        try { button.setPointerCapture?.(event.pointerId); } catch { /* A synthetic pointer has nothing to capture. */ }
-        event.preventDefault();
-        hold(event.timeStamp);
-      });
-      const lift = (event: PointerEvent): void => {
-        if (pointer !== event.pointerId) return;
-        pointer = undefined;
-        try { button.releasePointerCapture?.(event.pointerId); } catch { /* Released already. */ }
-        let_go();
-      };
-      listen('pointerup', lift);
-      listen('pointercancel', lift);
-      listen('lostpointercapture', lift);
+      cleanups.push(followDrag(button, press => {
+        if (button.disabled) return undefined;
+        press.preventDefault();
+        hold('pointer', press);
+        return {end: () => lift('pointer')};
+      }));
       listen('keydown', (event) => {
         if (event.key !== ' ' && event.key !== 'Enter') return;
         event.preventDefault();
-        if (event.repeat || key || button.disabled) return;
-        key = true;
-        hold(event.timeStamp);
+        if (!event.repeat && !button.disabled) hold(event.key, event);
       });
-      const keyUp = (): void => { if (!key) return; key = false; let_go(); };
-      listen('keyup', (event) => { if (event.key === ' ' || event.key === 'Enter') keyUp(); });
-      listen('blur', keyUp);
-      // The press has already sounded; the click a pointer or a key ends with is not another.
-      listen('click', (event) => event.preventDefault());
+      listen('keyup', (event) => lift(event.key));
+      listen('blur', () => { lift(' '); lift('Enter'); });
+      cleanups.push(followTaps(button, click => {
+        if (button.disabled || held.size > 0) return undefined;
+        hold('tap', click);
+        return () => lift('tap');
+      }));
     } else {
       listen('click', (event) => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
     }
@@ -623,14 +625,15 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
         active = state.active === true;
+        // A disabled button loses its key and may hear nothing of its pointer.
+        if (button.disabled) letGo();
         pressed();
         draw();
       },
       destroy: () => {
         if (timer) clearTimeout(timer);
         for (const cleanup of cleanups.splice(0)) cleanup();
-        // Whatever is still held is let go.
-        if (holding && (pointer !== undefined || key)) { pointer = undefined; key = false; command(report, () => binding.release!()); }
+        letGo();
         skinned?.destroy();
       },
     };
@@ -1897,10 +1900,14 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       if (event.button !== 0 || !takes()) return;
       try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
       tell('down', event);
+      followLift(root, event.pointerId, left => {
+        const last = pressed.get(left.pointerId);
+        if (!last) return;
+        // A press that is taken away ends where it last was.
+        if (left.type === 'pointerup') tell('up', left); else say({...last, type: 'cancel'}, left);
+      });
     });
     root.addEventListener('pointermove', event => { if (takes() && (pressed.has(event.pointerId) || event.pointerType !== 'touch')) tell('move', event); });
-    root.addEventListener('pointerup', event => { if (pressed.has(event.pointerId)) tell('up', event); });
-    root.addEventListener('pointercancel', event => { if (pressed.has(event.pointerId)) tell('cancel', event); });
     // The keyboard's point, in parts of the drawing: a mark shows it while the keyboard is on the control.
     const mark = document.createElement('div');
     mark.className = 'wui-control__dot';
@@ -1938,7 +1945,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     });
     root.addEventListener('focus', () => { mark.hidden = root.matches?.(':focus-visible') !== true; });
     root.addEventListener('blur', event => { mark.hidden = true; lift('cancel', event); });
-    /** A press the canvas can no longer follow ends where it last was. */
+    /** Let go of whatever holds the drawing. */
     const letGo = (): void => {
       lift('cancel', now());
       for (const last of [...pressed.values()]) say({...last, type: 'cancel'}, now());

@@ -92,10 +92,11 @@ A button or message box flashes for `flashMs` after a press, and
 `handle.flash()` flashes it when its value arrives from elsewhere, as when a
 graph sends it a bang. A button whose binding has `release()` is held, as a
 pad is (DEC-122): `press()` when a pointer goes down on it or Space or Enter
-is pressed on it, `release()` when that pointer lifts or is lost, the key is
-let go or the button loses focus. It shows pressed while it is held, or while
-its state is `active`, and does not flash. Mounting any object again on the same host destroys
-the previous one.
+is pressed on it, `release()` once nothing holds it any more: the pointer
+lifts or is lost, the key is let go or the button loses focus. Disabled, it is
+let go. A screen reader's press holds it for a moment. It shows pressed while
+it is held, or while its state is `active`, and does not flash. Mounting any
+object again on the same host destroys the previous one.
 
 ## Origins, spans and modulation
 

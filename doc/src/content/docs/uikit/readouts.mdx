@@ -355,13 +355,13 @@ keys.destroy();
 
 With `setNote` the keyboard takes the pointer and focus (DEC-114). A press
 on a key sounds it, a drag slides from key to key, several pointers hold
-several keys, and every hold is released on lift, on cancel and on
+several keys, and every hold ends when its pointer lifts or is lost, and on
 `destroy()`. Without a pointer, focus the keyboard: the arrow keys move a
 marked key — up and right are higher — Home and End go to the ends, and
 Space or Enter holds the marked key until it is let go; moving away or
-leaving the keyboard lets it go. `setNote` is called once when a key is
-first held and once when the last hold on it ends, whichever pointer or key
-held it.
+leaving the keyboard lets it go. A screen reader's press plays a key for a
+moment. `setNote` is called once when a key is first held and once when the
+last hold on it ends, whichever pointer or key held it.
 
 A held key says `data-held="true"` and `aria-pressed="true"` and draws a bar
 along its front edge (`--wm-pitch-key-held`); the marked key is outlined
