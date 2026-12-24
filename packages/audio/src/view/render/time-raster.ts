@@ -104,7 +104,7 @@ export function mountTimeRaster(
   scroller.style.overflowY = 'hidden';
   // Wheel, trackpad and keyboard still pan; the scrollbar would only cover the
   // bottom rows of the image (Visual design: scrolling surfaces).
-  hideScrollbar(scroller);
+  hideScrollbar(wrapper, scroller);
 
   const canvas = document.createElement('canvas');
   canvas.style.position = 'absolute';

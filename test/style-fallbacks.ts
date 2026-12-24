@@ -81,3 +81,24 @@ export function fixedFocusOutlines(directory: string): string[] {
   }
   return found;
 }
+
+/**
+ * Each `:has()` in the sources under `directory` with nothing before it that
+ * names an element, as `file:line text`. A browser asks every element of the
+ * page such a one, whatever changes; with a class or an attribute before it,
+ * it asks the elements that carry that alone.
+ */
+export function unboundHas(directory: string): string[] {
+  const found: string[] = [];
+  for (const file of sources(directory)) {
+    readFileSync(file, 'utf8').split('\n').forEach((line, index) => {
+      if (/^\s*(?:\*|\/\/)/.test(line)) return;
+      for (const match of line.matchAll(/:has\(/g)) {
+        // What it is bound to stands before it, or before the function it stands in: `.a:not(:has(…))`. A name may end in a template's braces.
+        const before = line.slice(0, match.index).replace(/\$\{[^{}]*\}/g, '«»').replace(/(?::(?:where|is|not)\()+$/, '');
+        if (!/[\w\-\])»]$/.test(before)) found.push(`${path.relative(directory, file)}:${index + 1} ${line.slice(match.index, match.index + 60).trim()}`);
+      }
+    });
+  }
+  return found;
+}

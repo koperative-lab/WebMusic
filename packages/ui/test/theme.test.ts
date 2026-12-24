@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {THEME_TOKENS, themeToken} from '../src';
 import {neutralColor} from '../src/internal/palette';
 import {controlBorderFallback} from '../src/internal/surface';
-import {fixedFocusOutlines, isNeutralHex, literalLineWidths, singleSchemeFallbacks} from '../../../test/style-fallbacks';
+import {fixedFocusOutlines, isNeutralHex, literalLineWidths, singleSchemeFallbacks, unboundHas} from '../../../test/style-fallbacks';
 
 describe('the shared roles (DEC-094)', () => {
   it('names each role once, with a kind and a fallback', () => {
@@ -61,5 +61,9 @@ describe('a neutral fallback names both schemes (DEC-094)', () => {
 
   it('draws no outline of the focus a page cannot replace with --wm-focus-ring and colour with --wm-focus', () => {
     expect(fixedFocusOutlines(fileURLToPath(new URL('../src', import.meta.url)))).toEqual([]);
+  });
+
+  it('names an element before every :has(), which a browser otherwise asks the whole page', () => {
+    expect(unboundHas(fileURLToPath(new URL('../src', import.meta.url)))).toEqual([]);
   });
 });

@@ -138,7 +138,7 @@ export function renderWaveformVisualizer(
   // `auto` = user can pan; `hidden` locks the surface (follow can still move it).
   scroller.style.overflowX = scrollable && playheadMode === 'position' ? 'auto' : 'hidden';
   scroller.style.overflowY = 'hidden';
-  hideScrollbar(scroller);
+  hideScrollbar(outer, scroller);
 
   const spacer = document.createElement('div');
   spacer.style.height = '1px';

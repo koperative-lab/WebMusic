@@ -186,6 +186,25 @@ describe('score-view type switching', () => {
     expect(declaredStyle(scroller.parentElement!, 'outline', '::after')).toBe(type === 'staff' || type === 'tab' ? line : undefined);
   });
 
+  it.each(['staff', 'tab', 'waterfall'] as const)('gives a %s in a shadow root its rules there, where the page\'s do not reach', async (type) => {
+    document.head.querySelector('style[data-webscore-scrollbar-rule]')?.remove();
+    const root = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'});
+    const view = root.appendChild(document.createElement('mode-score-view')) as ScoreViewElement;
+    view.type = type; view.score = music();
+    await flush();
+    const scroller = view.querySelector<HTMLElement>('[data-webscore-scrollbar="hidden"]')!;
+    expect(declaredStyle(scroller, 'scrollbar-width')).toBe('none');
+    expect(root.querySelectorAll('style[data-webscore-scrollbar-rule]')).toHaveLength(1);
+    expect(document.head.querySelector('style[data-webscore-scrollbar-rule]')).toBeNull();
+    if (type === 'waterfall') return;
+    // The clef and the names of the strings stay in place over the scroller: its box is marked, and draws the outline.
+    const box = scroller.parentElement!;
+    expect(box.hasAttribute('data-webscore-scroll-box')).toBe(true);
+    view.type = 'piano-roll';
+    expect(root.querySelector('[data-webscore-scroll-box]')).toBeNull();
+    expect(box.hasAttribute('data-webscore-scroll-box')).toBe(false);
+  });
+
   it('discovers late owners and clears invalid or ambiguous selections without fetching their src', async () => {
     const view = await mount('piano-roll', {input: '#player'});
     expect(view.score).toBeUndefined();

@@ -11,7 +11,7 @@ import {secondsToQuarters} from '../../core/note-sequence';
 import {projectStaffNotation, type StaffNotationEvent} from '../../core/staff-notation';
 import {groupStaffBeams} from '../../core/staff-beaming';
 import type {ScoreNoteSequence, ScoreSequenceNote, StaffRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SCROLL_BOX_ATTRIBUTE} from './base';
 import {getStaffOverlap, type StaffInkBounds} from './staff-spacing';
 import {drawStaffDirections} from './staff-directions';
 import {drawStaffBarline} from './staff-barlines';
@@ -237,6 +237,7 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.paints = [];
     this.active.clear();
     this.container.replaceChildren();
+    this.container.removeAttribute(SCROLL_BOX_ATTRIBUTE);
     super.dispose();
   }
   private setActive(element: SVGElement, active: boolean): void {
@@ -275,9 +276,10 @@ export class StaffSVGVisualizer extends BaseVisualizer {
     this.viewport.setAttribute('role', 'region');
     this.viewport.setAttribute('aria-label', 'Staff timeline');
     this.viewport.style.cssText = 'width:100%;min-width:0;position:relative;';
+    this.container.append(this.viewport);
     if (!this.system) makeScrollable(this.viewport, 'x');
     makeClipped(this.viewport, this.system ? 'both' : 'y');
-    this.container.append(this.viewport);
+    this.container.toggleAttribute(SCROLL_BOX_ATTRIBUTE, !this.system);
     this.context = staffContext(this.viewport);
     this.context.setFillStyle(INK).setStrokeStyle(INK);
     this.context.svg.dataset.webscoreStaffDrawing = '';

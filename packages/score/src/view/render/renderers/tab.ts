@@ -8,7 +8,7 @@ import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SVG_NS} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SVG_NS, SCROLL_BOX_ATTRIBUTE} from './base';
 
 export type TabSVGVisualizerConfig = TabRenderOptions;
 
@@ -255,6 +255,7 @@ export class TabSVGVisualizer extends BaseVisualizer {
     this.paints.clear();
     this.active.clear();
     this.container.replaceChildren();
+    this.container.removeAttribute(SCROLL_BOX_ATTRIBUTE);
     super.dispose();
   }
 
@@ -296,9 +297,10 @@ export class TabSVGVisualizer extends BaseVisualizer {
     this.viewport.setAttribute('role', 'region');
     this.viewport.setAttribute('aria-label', 'Guitar tablature timeline');
     this.viewport.style.cssText = 'width:100%;min-width:0;position:relative;';
+    this.container.append(this.viewport);
     makeScrollable(this.viewport, 'x');
     makeClipped(this.viewport, 'y');
-    this.container.append(this.viewport);
+    this.container.setAttribute(SCROLL_BOX_ATTRIBUTE, '');
     this.svg = element(document, 'svg', {viewBox: `0 0 ${width} ${height}`, 'aria-hidden': 'true'});
     this.svg.dataset.webscoreTabDrawing = '';
     setExplicitSize(this.svg, width * scale, height * scale, {fractionalWidth: true, fractionalHeight: true});

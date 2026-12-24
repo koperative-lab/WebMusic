@@ -66,6 +66,8 @@ export function setExplicitStyleSize(element: HTMLElement | SVGElement, width: n
 /** Marks a renderer scroll container whose scrollbar the scoped rule hides. */
 export const HIDDEN_SCROLLBAR_ATTRIBUTE = 'data-webscore-scrollbar';
 const HIDDEN_SCROLLBAR_RULE_ATTRIBUTE = 'data-webscore-scrollbar-rule';
+/** Marks the box of a scroller that something stays in place over: a staff's clef, the names of a tab's strings. */
+export const SCROLL_BOX_ATTRIBUTE = 'data-webscore-scroll-box';
 /** The page's outline of the focus, inside the edge. */
 const FOCUS_LINE = 'outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)))); outline-offset: -2px;';
 /**
@@ -73,18 +75,20 @@ const FOCUS_LINE = 'outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(
  * operable by wheel, trackpad, keyboard and gestures without a visible
  * scrollbar. Zero specificity, so application CSS can bring the bar back.
  * Some browsers let the keyboard reach whatever scrolls, so it is outlined.
- * A staff's clef and the names of a tab's strings stay in place over their
- * scroller, and over its outline: the box that holds both draws the line.
+ * What stays in place over a scroller lies over its outline too: the box that
+ * holds both draws the line. The box is marked, because a browser asks every
+ * element of the page a `:has()` that names none.
  */
 export const HIDDEN_SCROLLBAR_CSS = `:where([${HIDDEN_SCROLLBAR_ATTRIBUTE}="hidden"]) { scrollbar-width: none; }
 :where([${HIDDEN_SCROLLBAR_ATTRIBUTE}="hidden"])::-webkit-scrollbar { display: none; }
 :where([${HIDDEN_SCROLLBAR_ATTRIBUTE}="hidden"]:focus-visible) { ${FOCUS_LINE} }
-:where(:has(> [data-webscore-staff-timeline]:focus-visible, > [data-webscore-tab-timeline]:focus-visible))::after { content: ''; position: absolute; inset: 0; pointer-events: none; ${FOCUS_LINE} }`;
+:where([${SCROLL_BOX_ATTRIBUTE}]:has(> [${HIDDEN_SCROLLBAR_ATTRIBUTE}]:focus-visible))::after { content: ''; position: absolute; inset: 0; pointer-events: none; ${FOCUS_LINE} }`;
 
 /**
  * Hide a scroll container's scrollbar through one scoped stylesheet per
- * document or shadow root. The WebKit pseudo-element cannot be written inline,
- * and an inline `scrollbar-width` would out-rank application CSS.
+ * document or shadow root: the one `element` is in, so attach it first. The
+ * WebKit pseudo-element cannot be written inline, and an inline
+ * `scrollbar-width` would out-rank application CSS.
  */
 export function hideScrollbar(element: HTMLElement): void {
   if (typeof element.setAttribute !== 'function') return;

@@ -319,8 +319,6 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
     this.parentElement.style.boxSizing = 'border-box';
     this.parentElement.style.overflowX = this.horizontal ? 'auto' : 'hidden';
     this.parentElement.style.overflowY = this.horizontal ? 'hidden' : 'auto';
-    // Scrolled by wheel, trackpad and the playhead, without a visible bar.
-    hideScrollbar(this.parentElement);
     this.layoutViewport(this.getViewportHeight());
 
     this.svg = document.createElementNS(SVG_NS, 'svg');
@@ -328,6 +326,8 @@ export class WaterfallSVGVisualizer extends BaseSVGVisualizer {
     this.parentElement.appendChild(this.svg);
     container.innerHTML = '';
     container.appendChild(this.parentElement);
+    // Scrolled by wheel, trackpad and the playhead, without a visible bar.
+    hideScrollbar(this.parentElement);
     makeScrollable(container, this.horizontal ? 'y' : 'x');
   }
 
