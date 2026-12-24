@@ -295,6 +295,13 @@ describe('what an app holds stays in it (DEC-155)', () => {
       await handle.load(project(page({css: '.b { color: blue }'})));
       expect(texts()).toHaveLength(2);
       expect(texts()[1]).toContain('.b { color: blue }');
+      // A project's font goes by its name of the page there too (DEC-101).
+      vi.stubGlobal('FontFace', class { constructor(readonly family: string) {} load() { return Promise.resolve(this); } });
+      Object.defineProperty(document, 'fonts', {value: new Set(), configurable: true});
+      const lettered = project(page({css: '.c { font-family: Plate }'}));
+      await handle.load({...lettered, layout: {...lettered.layout, fonts: [{family: 'Plate', asset: 'plate'}]}, assets: [{id: 'plate', uri: 'data:font/woff2;base64,AAAA', mediaType: 'font/woff2'}]});
+      expect(texts()).toHaveLength(2);
+      expect(texts()[1]).toMatch(/\.c \{ font-family: wm-font-/);
       handle.destroy();
       expect(texts()).toEqual([given.text]);
       // An app mounted before its host stands on the page has them there as it comes, and one in a shadow tree has them in that.
@@ -324,6 +331,8 @@ describe('what an app holds stays in it (DEC-155)', () => {
       blocked.mockRestore();
       Object.defineProperty(view, 'CSSStyleSheet', own);
       delete tree.adoptedStyleSheets;
+      delete (document as {fonts?: unknown}).fonts;
+      vi.unstubAllGlobals();
     }
   });
 });

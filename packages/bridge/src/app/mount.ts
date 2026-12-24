@@ -454,6 +454,7 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   // A project's fonts go by names of the component's own on a page (DEC-101): what this page sets in one says that name.
   if (project.layout?.fonts?.length) {
     style.textContent = component.withFonts(style.textContent!);
+    placed?.update(style.textContent);
     for (const element of elements.values()) {
       const written = element.getAttribute('style'), named = written && component.withFonts(written);
       if (!named || named === written) continue;
