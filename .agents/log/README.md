@@ -13,6 +13,7 @@ than maintaining another member or component inventory.
 
 | Record | Purpose |
 |---|---|
+| [Status history — recorded until 2026-12-23](2026-12-23-status-history.md) | STATUS as it stood when `0.5.0` was prepared: its opening, its capability table and every row of its queue with the evidence each had gathered, and why 21 of the rows are closed. |
 | [Status history — recorded until 2026-11-12](2026-11-12-status-history.md) | Dated checkout-profile, modular-release and retained-evidence narratives moved verbatim out of STATUS so it holds only the current work queue. |
 | [Tonal entrypoint follow-up — 2026-10-28](2026-10-28-tonal-entrypoint-follow-up.md) | Corrected upstream releases, shared lockfile reconciliation, direct package entrypoints and Node 22/24 regression verification. |
 | [Dependabot integration review — 2026-10-27](2026-10-27-dependabot-integration.md) | Three accepted updates, two deferred Tonal publication defects, minimal security patches and Node 22/24 verification. |

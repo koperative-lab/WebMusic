@@ -145,7 +145,7 @@ verify member completeness, state controls, accessibility, styles, or cleanup.
 Element and Headless pages have section-order gates (the `page` and Headless
 leaf shape rows); do not infer equivalent coverage for API pages.
 
-## `check:dev-docs`: inventories, reading routes and repository links
+## `check:dev-docs`: inventories, reading routes, repository links and tables
 
 Implementation: [scripts/docs-catalog.mjs](../../scripts/docs-catalog.mjs).
 `npm run docs:sync` regenerates COMPONENTS and DOCUMENTATION-MAP;
@@ -185,6 +185,14 @@ recognized machine-local absolute paths and `file:` URLs. Code fences are
 excluded. External URLs, same-page fragments, and HTML links are not validated;
 site-absolute routes belong to `check:docs`.
 
+The shape of every table is checked in all indexed documents, the site's pages
+and the dated records included. The header line and each row hold as many cells
+as the line of dashes has columns: a row with too many loses the rest on the
+page, one with too few leaves a column blank, and a header of another width
+makes no table at all. A bar ends a cell even inside a code span, so a union or
+a choice in a table is written with `\|`. The line after a table belongs to it
+unless it is blank or begins another block. What a cell says is not checked.
+
 Historical notes under `.agents/plans/`, `.agents/notes/` and
 `.agents/release/pipeline-archive/` may place a standalone
 `<!-- docs:historical-body -->` marker after their current navigation and
@@ -193,8 +201,8 @@ are checked in full. Archive indexes and `README.md` runbooks, including the
 release-pipeline README, are always checked in full even if they contain a
 marker. Audit reports remain fully checked.
 
-The checker runs focused positive and negative file-link and navigation probes
-before its normal work. To run only those probes without reading or writing generated
+The checker runs focused positive and negative probes of its file-link,
+navigation, decision-index and table rules before its normal work. To run only those probes without reading or writing generated
 inventories, use
 `node --experimental-strip-types --no-warnings scripts/docs-catalog.mjs --self-test`.
 

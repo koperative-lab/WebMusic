@@ -108,12 +108,12 @@ both plans name these by number.
 | C10 | No starting point for a component made for an app | Six templates and five tutorials, each on an instrument, an effect or the editor itself; the starter shows nothing in its interface (0 shown, 6 not shown) | A template and a tutorial with named ports, a published value and the bench; the starter shows its roll and keys | 2 |
 | C11 | Two counts of one thing | The Inspector says 12 cords and the bar 10 for the starter, 11 and 9 after one encapsulation; the cause was not traced | One count | 1 |
 | C12 | Native dialogs | `prompt` names a snippet; `confirm` deletes a project and reverts a score | Adjustment cards | 1 |
-| G1 | A person can and the assistant cannot: place one of the user's own component files, save and place a snippet, edit a skin, add a font, a picture or a video, group, change or remove a comment, seek and loop | The operations above | 1, 2 |
-| G2 | It cannot hear | `debug.signal` | 1 |
-| G3 | Two vocabularies drive the editor: `patch.*` and the operations | The Console calls the operations | 2 |
-| G4 | Nothing outside the page can call an operation | The page interface, behind a development setting | 2 |
-| G5 | The App editor's assistant cannot make the component an app needs | The hand-over | 2 |
-| G6 | New commands need operations | The parity test (K5) | Each phase |
+| G1 | A person can and the assistant cannot: place one of the user's own component files, save and place a snippet, edit a skin, add a font, a picture or a video, group, change or remove a comment, seek and loop | | The operations above | 1, 2 |
+| G2 | It cannot hear | | `debug.signal` | 1 |
+| G3 | Two vocabularies drive the editor: `patch.*` and the operations | | The Console calls the operations | 2 |
+| G4 | Nothing outside the page can call an operation | | The page interface, behind a development setting | 2 |
+| G5 | The App editor's assistant cannot make the component an app needs | | The hand-over | 2 |
+| G6 | New commands need operations | | The parity test (K5) | Each phase |
 
 ## Development sequence
 

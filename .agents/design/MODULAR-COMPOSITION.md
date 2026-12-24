@@ -3,7 +3,7 @@
 Status: accepted single composition model for every Score, Audio, Bridge, UI
 and React surface ([DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model)),
 with shared sound/modulation, Session scheduling and versioned project APIs.
-Current verification and remaining stages belong to [STATUS](../STATUS.md).
+It shipped in `0.4.0`; [STATUS](../STATUS.md) owns what is still open.
 Related decisions: [DEC-063](../DECISIONS.md#dec-063--modular-composition-separates-resources-routing-and-session-authority),
 [DEC-064](../DECISIONS.md#dec-064--session-scheduling-is-a-borrowed-anchor-projects-store-declarative-identity),
 [DEC-065](../DECISIONS.md#dec-065--provider-scope-changes-separate-in-place-re-routing-from-rebinding)
@@ -11,14 +11,15 @@ and DEC-068.
 Layers: neutral Kernel contracts, domain Headless runtimes, structural UI bindings,
 and declarative Elements. Shared public entries are Kernel `/module`, `/session`,
 `/effect` and `/element`; domain runtimes remain in their Play Headless entries.
-Delivery owner: [STATUS](../STATUS.md), MOD-02 through MOD-15; the
-[roadmap](../plans/2026-11-06-unified-modular-composition.md) sequences MOD-15.
+Delivery: complete. The [roadmap](../plans/2026-11-06-unified-modular-composition.md)
+keeps the rounds of the last step, MOD-15, and the
+[audits](../audits/README.md) the evidence.
 
 Delivery state: sections up to "Declarative composition" describe the first
 three deliveries, originally implemented behind the retired
 `composition="modules"` opt-in. The "Single composition model" section replaced
-the opt-in under MOD-15 (rounds 1–9 delivered; round 10 enforces it); every
-instance now composes this way and the reference pages describe that behavior.
+the opt-in under MOD-15, and the architecture check rejects it; every
+instance composes this way and the reference pages describe that behavior.
 
 ## User task and boundary
 
@@ -482,7 +483,7 @@ reentrancy and idempotent cleanup for every module factory in every package.
 | `target="#id"`, `.moduleTarget` | Parameter or insert target for effects and panels |
 | `slot="channel"`, `slot="master"` | Insert placement in a Rack; inside a player or part the default is its own chain |
 | `session="local"` | Independent Session boundary |
-| `controls="auto|show|hide"` | Transport visibility only |
+| `controls="auto\|show\|hide"` | Transport visibility only |
 
 Resolution order stays explicit object, explicit selector, containment, none;
 an invalid explicit input never falls back. A view inside a provider with
@@ -614,12 +615,12 @@ pending/unresolved connections remain inspectable without pretending to carry
 audio.
 
 These are acceptance requirements, not a claim that every browser/device case
-is covered. Each implementation step adds focused evidence; MOD-08 verifies
-the combined first delivery. MC-16–17 cover sound/modulation; MC-18–19 cover
-shared scheduling, explicit switching limits and recoverable project editing.
-MC-20–27 cover the single composition model of DEC-068 under MOD-15.
-[STATUS](../STATUS.md) links dated evidence and its limits; documentation checks
-alone prove neither runtime behavior nor audible precision.
+is covered. Each implementation step adds focused evidence. MC-16–17 cover
+sound/modulation; MC-18–19 cover shared scheduling, explicit switching limits
+and recoverable project editing. MC-20–27 cover the single composition model of
+DEC-068 under MOD-15. The [audits](../audits/README.md) keep the dated evidence
+and its limits; documentation checks alone prove neither runtime behavior nor
+audible precision.
 
 | ID | Scenario and required observation | Evidence |
 |---|---|---|
@@ -653,5 +654,5 @@ alone prove neither runtime behavior nor audible precision.
 
 The first-step exit criterion is a consistent decision, contract, ownership table,
 explained default graph, compatibility boundary and acceptance matrix reachable
-through current documentation navigation. Runtime interfaces and tests are added
-from MOD-02 onward; [STATUS](../STATUS.md) is the only progress ledger.
+through current documentation navigation. The steps after it add runtime
+interfaces and tests; [STATUS](../STATUS.md) is the only list of open work.

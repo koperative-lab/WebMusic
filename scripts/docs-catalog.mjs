@@ -426,6 +426,66 @@ function fileLinkProblems(files, {readFile = read, targetExists = publishableTar
   return failures;
 }
 
+const TABLE_DELIMITER = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
+const BLOCK_START = /^(?:#{1,6}\s|<[/!a-z]|[-+*]\s|\d+[.)]\s|(?:[-*_]\s*){3,}$)/i;
+
+/** How many cells a row holds as GitHub and the site read it: a `|` ends a cell even in a code span, unless a backslash stands before it. */
+function tableCells(line) {
+  const row = line.trim().replace(/^\|/, '');
+  let cells = 1;
+  for (let index = 0; index < row.length; index++) {
+    if (row[index] === '\\') index++;
+    else if (row[index] === '|' && row.slice(index + 1).trim()) cells++;
+  }
+  return cells;
+}
+
+// A table drops the cells a row has too many and leaves blank those it has too
+// few, and with another number of cells in its header it is no table at all.
+function tableProblems(files, {readFile = read} = {}) {
+  const failures = [];
+  for (const file of files) {
+    const lines = withoutFences(readFile(file)).split('\n').map((line) => line.replace(/^\s*(?:>\s?)*/, '').trimEnd());
+    const expect = (index, columns) => {
+      const cells = tableCells(lines[index]);
+      if (cells !== columns) failures.push(`${file}:${index + 1}: ${cells} cells in a table of ${columns} columns; a bar inside a cell is written \\|`);
+    };
+    lines.forEach((line, delimiter) => {
+      if (!line.includes('|') || !TABLE_DELIMITER.test(line)) return;
+      if (!lines[delimiter - 1]) {
+        failures.push(`${file}:${delimiter + 1}: a table without a header row`);
+        return;
+      }
+      const columns = tableCells(line);
+      expect(delimiter - 1, columns);
+      for (let row = delimiter + 1; lines[row] && !BLOCK_START.test(lines[row]); row++) expect(row, columns);
+    });
+  }
+  return failures;
+}
+
+function runTableProbes() {
+  const file = '.agents/probe.md';
+  const wrong = (line, cells, columns) => [`${file}:${line}: ${cells} cells in a table of ${columns} columns; a bar inside a cell is written \\|`];
+  const probes = [
+    {name: 'rows of one width', lines: ['| A | B |', '|---|:-:|', '| 1 | 2 |', '| 3 | |', '', 'After | the table'], expected: []},
+    {name: 'rows without outer bars', lines: ['A | B', '--- | ---', '1 | 2'], expected: []},
+    {name: 'an escaped bar stays in its cell', lines: ['| A | B |', '|---|---|', '| `a\\|b` | 2 |'], expected: []},
+    {name: 'a bar in a code span ends the cell', lines: ['| A | B |', '|---|---|', '| `a|b` | 2 |'], expected: wrong(3, 3, 2)},
+    {name: 'an escaped backslash escapes no bar', lines: ['| A | B |', '|---|---|', '| a\\\\| 2 | 3 |'], expected: wrong(3, 3, 2)},
+    {name: 'a missing cell', lines: ['| A | B |', '|---|---|', '| 1 |'], expected: wrong(3, 1, 2)},
+    {name: 'a header of another width', lines: ['| A | B | C |', '|---|---|', '| 1 | 2 |'], expected: wrong(1, 3, 2)},
+    {name: 'a text on the line after a table is a row of it', lines: ['| A | B |', '|---|---|', '| 1 | 2 |', 'A sentence.'], expected: wrong(4, 1, 2)},
+    {name: 'another block ends a table', lines: ['| A | B |', '|---|---|', '| 1 | 2 |', '</details>', '', '| C |', '|---|', '| 3 |', '## Next'], expected: []},
+    {name: 'a table in a quotation', lines: ['> | A | B |', '> |---|---|', '> | 1 | 2 | 3 |'], expected: wrong(3, 3, 2)},
+    {name: 'a delimiter row alone', lines: ['', '|---|---|', '| 1 | 2 |'], expected: [`${file}:2: a table without a header row`]},
+    {name: 'a table in a code block is text', lines: ['```md', '| A | B |', '|---|---|', '| 1 |', '```'], expected: []},
+    {name: 'a rule and a heading underline are no table', lines: ['Title', '---', '', '- - -'], expected: []},
+  ];
+  for (const probe of probes) assert.deepEqual(tableProblems([file], {readFile: () => probe.lines.join('\n')}), probe.expected, probe.name);
+  return probes.length;
+}
+
 function navigationTargets(source) {
   const definitions = new Map();
   const normalize = (label) => label.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -592,8 +652,9 @@ function runFileLinkProbes() {
 const probeCount = runFileLinkProbes();
 const navigationProbeCount = runDevNavigationProbes();
 const decisionProbeCount = runDecisionIndexProbes();
+const tableProbeCount = runTableProbes();
 if (process.argv.includes('--self-test')) {
-  console.log(`Documentation probes passed: ${probeCount} file-link cases, ${navigationProbeCount} navigation cases, ${decisionProbeCount} decision-index cases.`);
+  console.log(`Documentation probes passed: ${probeCount} file-link cases, ${navigationProbeCount} navigation cases, ${decisionProbeCount} decision-index cases, ${tableProbeCount} table cases.`);
 } else {
   assert(lstatSync(path.join(ROOT, 'AGENTS.md'), {throwIfNoEntry: false})?.isFile(),
     'AGENTS.md must exist as the canonical instruction file.');
@@ -608,9 +669,10 @@ if (process.argv.includes('--self-test')) {
     for (const [file, body] of outputs) if (!exists(file) || read(file) !== body) failures.push(`${file}: stale or missing; run npm run docs:sync`);
     failures.push(...fileLinkProblems(files.filter(exists)));
     failures.push(...devNavigationProblems(files.filter(exists)));
+    failures.push(...tableProblems(files.filter(exists)));
     if (failures.length) {
       console.error(`Development documentation check failed:\n${failures.map((f) => `- ${f}`).join('\n')}`);
       process.exitCode = 1;
-    } else console.log(`Development documentation check passed: ${files.length} documents; generated inventories, local file links and .agents reading routes are consistent.`);
+    } else console.log(`Development documentation check passed: ${files.length} documents; generated inventories, local file links, .agents reading routes and table shapes are consistent.`);
   }
 }

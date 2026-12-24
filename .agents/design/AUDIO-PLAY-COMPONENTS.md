@@ -175,8 +175,9 @@ the facade's borrowed transport interface.
   transport remains usable. Element autoplay changes use the existing queue.
 
 Media scheduling/range looping remain best-effort. Buffer rate changes transpose
-pitch. Queue prefetch does not promise gapless playback or crossfade. Existing
-TIME-01/TIME-02 own further shared-clock and acoustic precision work.
+pitch. Queue prefetch does not promise gapless playback or crossfade.
+[STATUS](../STATUS.md) VERIFY-01 and STRETCH-01 own what a device must still
+show of timing and sound.
 
 ## Recording and measurement
 

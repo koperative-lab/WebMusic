@@ -126,7 +126,8 @@ as well. These commands
 produce local output without deploying.
 
 `docs:sync` regenerates the component and documentation indexes under `.agents/`.
-`check:dev-docs` checks those indexes and maintained local links.
+`check:dev-docs` checks those indexes, maintained local links and the shape of
+every table.
 
 ### Agent Toolkit
 

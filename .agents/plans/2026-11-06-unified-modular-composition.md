@@ -82,9 +82,9 @@ every module factory in every package.
 | containment | Default patch to the nearest provider |
 | `input="#id"` + `port="name"`, `.inputModule` | Explicit signal/source/transport input; replaces `player=` and `source=` |
 | `target="#id"`, `.moduleTarget` | Parameter or insert target for effects and panels |
-| `slot="channel|master|pre|post"` | Insert placement inside a Rack or player |
+| `slot="channel\|master\|pre\|post"` | Insert placement inside a Rack or player |
 | `session="local"` | Independent Session boundary |
-| `controls="auto|show|hide"` | Transport visibility only |
+| `controls="auto\|show\|hide"` | Transport visibility only |
 
 Removed: `composition`, `player=` on companions, descendant-Rack selection,
 `AudioPlayerConnection`, `.rack`/`.controller` on `score-player`.

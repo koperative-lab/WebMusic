@@ -70,7 +70,7 @@ packages are now in `packages/`: read those paths as `packages/kernel` and
 | Choose agent skills or repeatable review procedures | [Project agent toolkit](TOOLKIT.md); its rule map links back to the owners here |
 | Add, combine or change a component | [Component design](design/COMPONENT-DESIGN.md), then the applicable [family contract](design/README.md) |
 | Attach analysis or a view to playback | [Player binding](design/PLAYER-BINDING.md), Architecture and the owning source/reference |
-| Implement nested modules, Rack routing or shared effect controls | [Modular composition](design/MODULAR-COMPOSITION.md), DEC-063 and the MOD work items in STATUS |
+| Implement nested modules, Rack routing or shared effect controls | [Modular composition](design/MODULAR-COMPOSITION.md), DEC-063, DEC-064 and DEC-068 |
 | Style a part, theme a component, skin a control, or continue the styling delivery | [Styling](design/STYLING.md), DEC-101 and STATUS STYLE-01; [Visual design](design/VISUAL-DESIGN.md) for the default theme |
 | Write per-sample DSP as a module, or continue its delivery | [Processor modules](design/PROCESSOR-MODULES.md), DEC-073 and STATUS DSP-01 |
 | Put parameters on controls, publish or bind them, or continue their delivery | [Parameters](design/PARAMETERS.md), DEC-100 and STATUS PARAM-01 |
@@ -92,10 +92,10 @@ packages are now in `packages/`: read those paths as `packages/kernel` and
   versions. Script calls own check coverage. Public leaf pages explain actual
   members, defaults, units, errors and cleanup using the relevant page template.
 - STATUS is the current work queue and stays short: a closed item's
-  verification narrative moves to a dated audit or log record, as the
-  [status history record](log/2026-11-12-status-history.md) did for earlier
-  deliveries. Plans, audits and logs retain dated
-  evidence; their counts and acceptance results describe their stated baseline.
+  verification narrative moves to a dated audit or log record, as the status
+  histories of [2026-11-12](log/2026-11-12-status-history.md) and
+  [2026-12-23](log/2026-12-23-status-history.md) did. Plans, audits and logs
+  retain dated evidence; their counts and acceptance results describe their stated baseline.
   Their directory READMEs remain current navigation. Prototypes demonstrate an
   idea and do not establish implemented behavior.
 - Put new guidance in the group above and link it from that group's README.
