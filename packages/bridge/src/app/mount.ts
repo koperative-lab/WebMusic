@@ -39,16 +39,21 @@ import {
 import {strayRule} from './css';
 import {APP_DOCUMENT_SCHEMA, APP_DOCUMENT_VERSION, AppDocumentError, base64ToBytes, bytesToBase64, downloadFile, fromJson, parseAppDocument, reasonOf, type AppDocument, type AppDocumentStore} from './document';
 
+/** What holds a page in its app's root (DEC-155): its layout and its paint, and the names of its anchors. */
+const HOLDS = Object.entries({contain: 'layout paint style', 'anchor-scope': 'all'});
 /**
  * The rules every app page needs, in an editor and in an exported page alike.
  * An app holds what it lays out (DEC-155): a box placed `fixed` or `absolute`
  * is placed in the app and drawn inside it, as `contain` has it, and the
- * names of its anchors are its own. That rule has no weight of its own, so a
- * page that is nothing but the app lifts it with
- * `[data-wm-app] { contain: none; }`, and `fixed` is then the window's.
+ * names of its anchors are its own. `mountApp` writes that on the root itself
+ * as well, so a page that is nothing but the app lifts it with
+ * `[data-wm-app] { contain: none !important; }`, and `fixed` is then the
+ * window's. The app's own text and ground follow the theme its components do;
+ * without one they are those of what holds the app. The rule for both has no
+ * weight of its own, so a host's wins over it.
  */
 export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width: 100%; }
-:where([data-wm-app]) { contain: layout paint style; anchor-scope: all; }
+:where([data-wm-app]) { ${HOLDS.map(([name, value]) => `${name}: ${value};`).join(' ')} background-color: var(--wm-surface, transparent); color: var(--wm-foreground, inherit); font-family: var(--wm-font-family, inherit); }
 [data-wm-box] { display: flex; flex-direction: column; box-sizing: border-box; min-width: 0; }
 [data-wm-box][data-layout="row"] { flex-direction: row; }
 [data-wm-box][data-layout="grid"] { display: grid; grid-template-columns: repeat(var(--wm-app-columns, 2), minmax(0, 1fr)); }
@@ -196,6 +201,8 @@ function placePage(host: HTMLElement, page: AppPage, adopt: boolean, before: Nod
   // Another copy of this library counts its own: what is in the page, and in the host's own tree, is looked at.
   do { appCount += 1; scope = `[data-wm-app="a${appCount}"]`; } while ([document, host.getRootNode() as ParentNode].some(tree => tree.querySelector(scope)));
   root.setAttribute('data-wm-app', `a${appCount}`);
+  // On the root itself, by script: no policy of the site refuses it, and it stays wherever the root is moved.
+  for (const [name, value] of HOLDS) root.style.setProperty(name, value);
   if (!adopted) {
     root.append(made);
     if (written) written.replaceWith(root); else host.insertBefore(root, before);
@@ -429,10 +436,11 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   const style = document.createElement('style');
   style.textContent = [APP_PAGE_CSS, checkedRules(page, scope, report)].filter(Boolean).join('\n');
   root.prepend(style);
-  // A site's policy may take no style element and yet let through the nodes' own styles, which the root has to hold:
-  // the rules then stand in a sheet made by script, as a component's do.
-  if (root.isConnected && !style.sheet) {
-    const rules = adoptStyleRules(root.getRootNode(), root, style.textContent);
+  // A site's policy may take no style element: the rules then stand in a sheet its script makes, as a component's do.
+  // An element that is on no page yet has no sheet either, and whether it will be taken nobody can say.
+  const tree = [root.getRootNode(), document].find((item): item is Document | ShadowRoot => 'adoptedStyleSheets' in item);
+  if (!style.sheet && tree) {
+    const rules = adoptStyleRules(tree, root, style.textContent);
     releases.push(() => rules.remove());
   }
   const elements = new Map(pageNodes(page).map(node => [node.id, root.querySelector<HTMLElement>(`[data-node="${node.id}"]`)!] as const));

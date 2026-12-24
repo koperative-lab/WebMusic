@@ -10,6 +10,7 @@
 import type {ModuleProject} from '@webmusic/kernel/module';
 import {BRIDGE_VERSION} from '../version';
 import {carriedResources, inlineScript, type ComponentStandaloneOptions} from '../component/export';
+import {styleDeclarations} from '../component/theme';
 import {APP_PAGE_CSS, WRITTEN_PAGE, appPageMarkup, pageRules} from './mount';
 import {parseAppPage, type AppPage} from './page';
 
@@ -34,6 +35,8 @@ const scriptSafe = (value: string) => value.replace(/</g, '\\u003c').replace(/[\
 export function appPageSource(project: ModuleProject, options: AppPageOptions): string {
   let page: AppPage | undefined;
   try { page = parseAppPage(project.layout.page); } catch { page = undefined; }
+  // The app's theme, until the script writes it on the root.
+  const theme = styleDeclarations(project.layout.style);
   const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/app/+esm`;
   let script = `<script type="module">\nimport {AppDocumentError, fileDocumentStore, mountApp} from ${scriptSafe(JSON.stringify(moduleUrl))};`;
   let base = options.assetBase === undefined ? '' : `component: {base: ${JSON.stringify(options.assetBase)}}`;
@@ -56,9 +59,10 @@ export function appPageSource(project: ModuleProject, options: AppPageOptions): 
   #notice { inset: auto 1rem 1rem; max-width: 40rem; padding: 0.75rem 1rem; border: 1px solid; }
   #notice:empty { display: none; }
   ${APP_PAGE_CSS.split('\n').join('\n  ')}
-  /* The app is the whole page: what it places fixed is placed in the window. */
-  [data-wm-app] { contain: none; }
-${page ? pageRules(page, WRITTEN_PAGE) : ''}
+  /* The app is the whole page: what it places fixed is placed in the window, and its ground fills it. */
+  [data-wm-app] { contain: none !important; }
+  @media screen { [data-wm-app] { min-height: 100dvh; } }
+${[theme && `  ${WRITTEN_PAGE} { ${theme} }`, page && pageRules(page, WRITTEN_PAGE)].filter(Boolean).join('\n')}
 </style>
 </head>
 <body>

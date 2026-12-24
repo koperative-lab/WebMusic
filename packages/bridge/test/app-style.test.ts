@@ -233,7 +233,7 @@ describe('what an app holds stays in it (DEC-155)', () => {
     expect(getComputedStyle(host.querySelector('[data-wm-app]')!).width).toBe('100%');
     // A host that is nothing but the app lifts it with a rule of its own, and so does an exported page.
     const lift = document.head.appendChild(document.createElement('style'));
-    lift.textContent = '[data-wm-app] { contain: none; }';
+    lift.textContent = '[data-wm-app] { contain: none !important; }';
     try { expect(contained((await mount(page(nodes))).host)).toBe('none'); } finally { lift.remove(); }
     const exported = new DOMParser().parseFromString(appPageSource(project(page(nodes)), {title: 'Pinned'}), 'text/html');
     const style = document.head.appendChild(document.createElement('style'));
@@ -247,6 +247,24 @@ describe('what an app holds stays in it (DEC-155)', () => {
       await handle.ready;
       expect(contained(written)).toBe('none');
     } finally { style.remove(); }
+  });
+
+  it('holds them on the root itself: it needs no style sheet, on the page or off it, and stays when the root is moved', async () => {
+    const host = document.createElement('div'), app = project(page(nodes));
+    const handle = mountApp(host, app, {address: false, component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})}});
+    handles.push(handle);
+    await handle.ready;
+    // A site's policy may take none of the app's style sheets, and still the nodes' own styles.
+    const held = () => {
+      for (const style of host.querySelectorAll('style')) style.remove();
+      return ['contain', 'anchor-scope'].map(name => getComputedStyle(host.querySelector('[data-wm-app]')!).getPropertyValue(name));
+    };
+    document.body.append(host);
+    expect(held()).toEqual(['layout paint style', 'all']);
+    document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'}).append(host);
+    expect(held()).toEqual(['layout paint style', 'all']);
+    await handle.load(app);
+    expect(held()).toEqual(['layout paint style', 'all']);
   });
 
   it('holds them also on a site whose policy takes no style element, by a sheet its script makes', async () => {
@@ -270,6 +288,25 @@ describe('what an app holds stays in it (DEC-155)', () => {
       expect(texts()[1]).toContain('.b { color: blue }');
       handle.destroy();
       expect(texts()).toEqual([given.text]);
+      // An app mounted before its host stands on the page has them there as it comes, and one in a shadow tree has them in that.
+      const mountIn = async (place: HTMLElement | undefined) => {
+        const holder = document.createElement('div');
+        place?.append(holder);
+        const app = mountApp(holder, project(page({css: '.c { color: green }'})), {address: false, component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})}});
+        handles.push(app);
+        await app.ready;
+        return app;
+      };
+      const off = await mountIn(undefined);
+      expect(texts()).toEqual([given.text, expect.stringContaining('.c { color: green }')]);
+      off.destroy();
+      expect(texts()).toEqual([given.text]);
+      const shadow = document.body.appendChild(document.createElement('div')).attachShadow({mode: 'open'}), inner = shadow as unknown as typeof tree;
+      inner.adoptedStyleSheets = [];
+      const within = await mountIn(shadow.appendChild(document.createElement('div')));
+      expect([texts(), inner.adoptedStyleSheets.map(sheet => sheet.text)]).toEqual([[given.text], [expect.stringContaining('.c { color: green }')]]);
+      within.destroy();
+      expect(inner.adoptedStyleSheets).toEqual([]);
       // Where the element is taken it is all there is.
       blocked.mockRestore();
       await mount(page());
@@ -278,6 +315,40 @@ describe('what an app holds stays in it (DEC-155)', () => {
       blocked.mockRestore();
       Object.defineProperty(view, 'CSSStyleSheet', own);
       delete tree.adoptedStyleSheets;
+    }
+  });
+});
+
+describe('an app\'s own text and ground', () => {
+  const look = (root: Element) => { const {color, backgroundColor, fontFamily} = getComputedStyle(root); return [color, backgroundColor, fontFamily]; };
+  // jsdom gives a var() as it is written. Without the token, colour and font are inherited, and the ground is clear.
+  const followed = ['var(--wm-foreground, inherit)', 'var(--wm-surface, transparent)', 'var(--wm-font-family, inherit)'];
+  const theme = {'--wm-foreground': '#f5e6c8', '--wm-surface': '#221a10', '--wm-font-family': 'Georgia, serif'};
+  const themed = (layout: object = {}) => { const {layout: own, ...more} = project(page(layout)); return parseModuleProject({...more, layout: {...own, style: theme}}); };
+
+  it('follow the theme its components do, or what holds the app without one, and a host\'s rule and a node\'s own style win', async () => {
+    const {host, handle} = await mount(page({style: {color: '#0000ff'}}));
+    const root = () => host.querySelector<HTMLElement>(':scope > [data-wm-app]')!;
+    const tokens = () => Object.keys(theme).map(name => root().style.getPropertyValue(name));
+    expect([look(root()), tokens(), getComputedStyle(host.querySelector('[data-node="page"]')!).color]).toEqual([followed, ['', '', ''], 'rgb(0, 0, 255)']);
+    await handle.load(themed());
+    expect([look(root()), tokens()]).toEqual([followed, Object.values(theme)]);
+    const own = document.head.appendChild(document.createElement('style'));
+    own.textContent = '[data-wm-app] { color: rgb(1, 2, 3); background-color: rgb(4, 5, 6); font-family: serif; }';
+    try { expect(look(root())).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)', 'serif']); } finally { own.remove(); }
+  });
+
+  it('are the theme\'s in an exported page before its script runs, over the window\'s own', () => {
+    const css = (source: string) => new DOMParser().parseFromString(source, 'text/html').querySelector('style')!.textContent!;
+    const window = /body \{ margin: 0; background: light-dark\(#fff, #111\); color: light-dark\(#111, #eee\); font: 16px\/1\.5 system-ui, sans-serif; \}/;
+    expect(css(appPageSource(themed(), {title: 'Themed'}))).toContain('[data-wm-app=""] { --wm-foreground: #f5e6c8; --wm-surface: #221a10; --wm-font-family: Georgia, serif; }');
+    expect(css(appPageSource(project(page()), {title: 'Plain'}))).not.toContain('[data-wm-app=""]');
+    for (const source of [themed(), project(page())]) {
+      const text = css(appPageSource(source, {title: 'Ground'}));
+      expect(text).toMatch(window);
+      expect(text).toContain(followed[1]);
+      // The app's ground is the window's, however little the page holds.
+      expect(text).toContain('[data-wm-app] { min-height: 100dvh; }');
     }
   });
 });
