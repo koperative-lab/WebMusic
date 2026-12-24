@@ -2,7 +2,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, type MusicalTimeSource} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
-import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapOptions} from '@webmusic/kernel/transport';
+import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapInit} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
 import {hiddenDividers, readsItsOwnSetting} from '../../../../test/style-contract';
@@ -214,7 +214,7 @@ describe('<score-metronome> on a Session that loops', () => {
   const round = (value: number) => Math.round(value * 1000) / 1000 || 0;
 
   /** A metronome on a real Session at 120, four beats a bar, or on a tempo map: its clicks are looked at every 25 ms, as in a page. */
-  async function follow({loop, tempo, options = {}, leadIn = 0}: {loop?: {startSeconds: number; endSeconds: number}; tempo?: Partial<MusicalTempo>; options?: TempoMapOptions; leadIn?: number} = {}) {
+  async function follow({loop, tempo, options = {}, leadIn = 0}: {loop?: {startSeconds: number; endSeconds: number}; tempo?: Partial<MusicalTempo>; options?: TempoMapInit; leadIn?: number} = {}) {
     const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: leadIn, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
     sessions.push(session);
     const state = {map: new TempoMap(createMusicalTempo({bpm: 120, ...tempo}), options)};

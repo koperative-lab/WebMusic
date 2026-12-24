@@ -2,12 +2,12 @@
 // graded against what was expected, and the computer keyboard as lanes.
 //
 // `Quantizer` passes a message on at the Session's next grid line, with that
-// time, through whatever moves the Session until then. `judgeTiming` grades played times against expected ones; the
-// `TimingJudge` module does it live — expected notes arrive ahead of when
-// they sound, played notes with the time they were played — and sends a
-// timed result for each, keeping score, combo and accuracy as values. A
-// `KeySource` turns chosen keys into notes and messages with the time each
-// was pressed, on the audio clock.
+// time, through whatever moves the Session until then. `judgeTiming` grades
+// played times against expected ones; the `TimingJudge` module does it live —
+// expected notes arrive ahead of when they sound, played notes with the time
+// they were played — and sends a timed result for each, keeping score, combo
+// and accuracy as values. A `KeySource` turns chosen keys into notes and
+// messages with the time each was pressed, on the audio clock.
 //
 // Ownership: each module borrows the Session, the clock and the page's
 // keyboard; it owns its ports, parameters, scheduled events and listeners,

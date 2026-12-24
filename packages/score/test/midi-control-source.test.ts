@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {MessageInputPort, createMusicalTimeSource, formatMessage, type ControlEvent} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
-import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapOptions} from '@webmusic/kernel/transport';
+import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapInit} from '@webmusic/kernel/transport';
 import {MidiControlSource} from '../src/play/headless';
 
 describe('MidiControlSource', () => {
@@ -107,7 +107,7 @@ describe('MIDI completion', () => {
   });
 
   /** A clock output on a real Session with a tempo map, looked at every 5 ms; what it sent, as `position`, `start`, `continue`, `stop` and a count of pulses. */
-  function clocked(options: TempoMapOptions = {}, tempo: Partial<MusicalTempo> = {}) {
+  function clocked(options: TempoMapInit = {}, tempo: Partial<MusicalTempo> = {}) {
     vi.useFakeTimers();
     let now = 0;
     const sent: string[] = [], pulses: number[] = [];

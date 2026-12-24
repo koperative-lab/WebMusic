@@ -48,14 +48,17 @@ context under `MUSICAL_TIME`:
 | Member | Meaning |
 |---|---|
 | `tempo()` | The current `MusicalTempo` |
-| `playing()`, `position()` | The Session's state and position in seconds |
+| `playing()`, `position()` | The Session's state, and its position in seconds inside its loop |
 | `barsBeatsTicks()` | The position as bar, beat (both from 1) and tick, 480 ticks per quarter note |
-| `timeAt(position)` | The AudioContext time at which the Session reaches `position` |
-| `subscribe(listener)` | Called when the tempo changes, the Session plays, pauses or seeks |
+| `timeAt(position)` | The AudioContext time at which the pass now playing reaches `position`; `undefined` while it is paused |
+| `passes(from)` | What the Session plays from a clock time on, one `TransportPass` for each time round its loop: its clock times, its positions and its rate |
+| `map()` | The tempo map, with a downbeat of its own and changes along the way (DEC-143) |
+| `subscribe(listener)` | Called once for each command that moved the Session, with what it was: `play`, `pause`, `stop`, `seek`, `rate`, `loop`, `end` or `tempo` |
 
 `ModuleProjectRuntime.updateTempo(partial)` changes tempo or meter without a
 rebuild and notifies the source; the export keeps it. Bar 1 beat 1 is Session
-position 0; there is one tempo and one meter per project.
+position 0 unless the tempo has an `anchor`, and tempo and meter hold until a
+change of the map.
 
 Time values, from `timeValueTicks` and `timeValueSeconds` in `/transport`:
 `4n` (a quarter), `8nt` (an eighth triplet), `4nd` (a dotted quarter), `1.2.0`
@@ -63,11 +66,12 @@ Time values, from `timeValueTicks` and `timeValueSeconds` in `/transport`:
 `2s`, and `4hz`. A whole note is `1n`; `nd` multiplies by 1.5 and `nt` by 2/3.
 
 `metro` with a note value schedules on the beat grid: each tick lands on the
-next multiple of the interval from Session position 0, at
-`timeAt(nextGridTime(...))`, only while the Session plays, and re-arms when the
-tempo or the transport changes. A millisecond interval keeps its free-running
-behaviour. `transport` reports on bang: `bar beat tick`, seconds, BPM and
-playing.
+next line of the interval, counted from bar 1, in the pass of the loop that
+reaches it, only while the Session plays, and is found again when the tempo or
+the transport changes. Kernel's `module/transport-reader.ts` finds it, as it does
+for everything that follows the Session. A millisecond interval keeps its
+free-running behaviour. `transport` reports on bang: `bar beat tick`, seconds,
+BPM and playing.
 
 `makenote [velocity] [duration]` turns a pitch (or `pitch velocity duration`)
 into a note-on at the message's time and a note-off after the duration (ms or
