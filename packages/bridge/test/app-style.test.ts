@@ -359,6 +359,12 @@ describe('an app\'s own text and ground', () => {
       // The app's ground is the window's, however little the page holds.
       expect(text).toContain('[data-wm-app] { min-height: 100dvh; }');
     }
+    // A value that leaves something open would take the rules after it along, the page's own among them.
+    const {layout: own, ...more} = project(page({css: '.a { color: red }'}));
+    for (const open of ['red /*', '"Georgia', 'rgb(1, 2, 3']) {
+      const torn = parseModuleProject({...more, layout: {...own, style: {...theme, '--wm-surface': open}}});
+      expect(css(appPageSource(torn, {title: 'Torn'})), open).toContain('[data-wm-app=""] { --wm-foreground: #f5e6c8; --wm-font-family: Georgia, serif; }');
+    }
   });
 });
 

@@ -12,7 +12,7 @@ import {BRIDGE_VERSION} from '../version';
 import {carriedResources, inlineScript, type ComponentStandaloneOptions} from '../component/export';
 import {styleDeclarations} from '../component/theme';
 import {APP_PAGE_CSS, WRITTEN_PAGE, appPageMarkup, pageRules} from './mount';
-import {parseAppPage, type AppPage} from './page';
+import {isNodeStyle, parseAppPage, type AppPage} from './page';
 
 /** Options of `appPageSource`: the page's title, where `/app` loads from, and the base its asset addresses resolve against. */
 export interface AppPageOptions {
@@ -35,8 +35,8 @@ const scriptSafe = (value: string) => value.replace(/</g, '\\u003c').replace(/[\
 export function appPageSource(project: ModuleProject, options: AppPageOptions): string {
   let page: AppPage | undefined;
   try { page = parseAppPage(project.layout.page); } catch { page = undefined; }
-  // The app's theme, until the script writes it on the root.
-  const theme = styleDeclarations(project.layout.style);
+  // The app's theme, until the script writes it on the root. A value that leaves something open would take the rules after it along.
+  const theme = styleDeclarations(Object.fromEntries(Object.entries(project.layout.style ?? {}).filter(([name, value]) => isNodeStyle(name, value))));
   const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/app/+esm`;
   let script = `<script type="module">\nimport {AppDocumentError, fileDocumentStore, mountApp} from ${scriptSafe(JSON.stringify(moduleUrl))};`;
   let base = options.assetBase === undefined ? '' : `component: {base: ${JSON.stringify(options.assetBase)}}`;
