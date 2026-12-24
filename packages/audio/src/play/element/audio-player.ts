@@ -609,6 +609,7 @@ export class AudioPlayerElement extends WebMusicElement {
     } else {
       const started = this._player?.play(when);
       this.followPlayback();
+      this.notifyUI();
       try { await started; } finally { this.followPlayback(); }
     }
     this.notifyUI();

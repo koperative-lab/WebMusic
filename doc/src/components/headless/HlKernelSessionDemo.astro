@@ -43,6 +43,7 @@ import HeadlessTransport from './HeadlessTransport.astro';
       get seconds() { return session.position; },
       get duration() { return session.snapshot.durationSeconds ?? 0; },
       get playing() { return !session.snapshot.paused; },
+      get waiting() { return session.snapshot.waiting; },
     };
     const paint = (): void => {
       const snapshot = session.snapshot;

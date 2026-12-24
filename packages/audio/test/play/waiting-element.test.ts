@@ -6,6 +6,7 @@ import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/eleme
 import {AudioMixerElement, defineAudioMixerElement} from '../../src/play/element/audio-mixer';
 import {AudioPlaylistElement, defineAudioPlaylistElement} from '../../src/play/element/audio-playlist';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
+import {AudioMixer} from '../../src/play/headless/mixer';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 import {streamFixtures, streamedClip, type StreamFixture} from './stream-fixture';
 
@@ -114,6 +115,20 @@ describe('<audio-player> between a press and the first sound', () => {
       w.element.remove();
       await w.settle();
     }
+  });
+
+  it('offers Pause at once for a mix as well, which no Session tells of its start', async () => {
+    const w = world(), mixer = new AudioMixer({audioContext: w.context as unknown as AudioContext});
+    mixer.add({id: 'a', clip: decoded()});
+    w.element.setTransport(mixer.transport);
+    await w.settle();
+    w.context.to('suspended');
+    w.context.allowed = false;
+    w.element.shadowRoot!.querySelector<HTMLButtonElement>('.wap-strip button')!.click();
+    expect([w.offers, w.element.waiting, w.element.playing]).toEqual(['Pause', true, false]);
+    await w.press();
+    expect([w.offers, w.element.waiting]).toEqual(['Play', false]);
+    mixer.dispose();
   });
 
   it('offers Pause at once, shows a wait that lasts as busy, and gives the start up with the second press', async () => {

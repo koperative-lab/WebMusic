@@ -10,7 +10,11 @@ export interface TransportLike {
   readonly seconds: number;
   readonly duration: number;
   readonly playing: boolean;
+  /** Asked to play and not heard yet, or for a moment. The button offers Pause then as well, which gives it up. */
+  readonly waiting?: boolean;
 }
+
+const started = ({playing, waiting}: TransportLike): boolean => playing || waiting === true;
 
 export interface BoundTransport {
   /** Repaint now, after a seek or a source change. */
@@ -30,7 +34,7 @@ export function bindTransport(root: HTMLElement, scope: DemoScope, current: () =
     const target = current();
     if (button) {
       button.disabled = !target;
-      button.textContent = target?.playing ? '⏸ Pause' : '▶ Play';
+      button.textContent = target && started(target) ? '⏸ Pause' : '▶ Play';
     }
     if (!target) return;
     const duration = target.duration || 0;
@@ -41,7 +45,7 @@ export function bindTransport(root: HTMLElement, scope: DemoScope, current: () =
     scope.listen(button, 'click', () => {
       const target = current();
       if (!target) return;
-      if (target.playing) target.pause();
+      if (started(target)) target.pause();
       else scope.run(Promise.resolve(target.play()), paint);
       paint();
     });

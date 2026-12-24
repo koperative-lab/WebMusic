@@ -157,10 +157,12 @@ export function mountBridgeComposition(
   const playback = () => {
     const snapshot = pair?.session.snapshot;
     const seconds = snapshot?.position ?? 0;
+    // A start that is not heard yet counts as playing: the next press gives it up.
+    const waiting = !!snapshot?.waiting;
     return {
-      playing: !!snapshot && !snapshot.paused,
+      playing: waiting || (!!snapshot && !snapshot.paused),
       progress: duration > 0 ? Math.min(1, seconds / duration) : 0,
-      disabled: !pair || loading || !!snapshot?.pending,
+      disabled: !pair || loading || (!!snapshot?.pending && !waiting),
     };
   };
   const subscribe = (observer: () => void) => {

@@ -136,7 +136,7 @@ mountDemos('[data-project-demo]', (root, scope) => {
       return item;
     }));
     const cutoff = runtime.getModule('filter')?.params?.get('frequency')?.snapshot.baseValue;
-    find<HTMLElement>('clock').textContent = `${state.paused ? 'Paused' : 'Playing'} · ${state.participantCount} sources on one Session${cutoff === undefined ? ' · filter unavailable' : ` · filter ${cutoff.toFixed(0)} Hz`} · vibrato follows Session position`;
+    find<HTMLElement>('clock').textContent = `${state.waiting ? 'Waiting' : state.paused ? 'Paused' : 'Playing'} · ${state.participantCount} sources on one Session${cutoff === undefined ? ' · filter unavailable' : ` · filter ${cutoff.toFixed(0)} Hz`} · vibrato follows Session position`;
   };
   const run = async (operation: () => void | Promise<unknown>, success: string) => {
     if (busy) return;
