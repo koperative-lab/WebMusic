@@ -19,7 +19,8 @@ const MIN_RATE = .25, MAX_RATE = 4;
 // A reading that differs by more than this from the last one is a jump and no change of tempo.
 const JUMP = .1;
 // Largest change of the speed for each beat: near the tempo of the input, and more than 5% away from it.
-const STEP = .02, CATCH_UP = .08;
+// Between two deadlines this many beats count, so that the speed does not leap after a gap.
+const STEP = .02, CATCH_UP = .08, MOST_BEATS = 3;
 
 const octaves = (a: number, b: number) => Math.abs(Math.log2(a / b));
 
@@ -85,7 +86,7 @@ export function followBeat(tempo: TempoClock, now: number, time: number, bpm: nu
   rate = Math.max(target * .95, Math.min(target * 1.05, rate));
   const away = Math.abs(current / target - 1) > .05;
   if (steps) {
-    const slew = current * (away ? CATCH_UP : STEP) * steps;
+    const slew = current * (away ? CATCH_UP : STEP) * Math.min(MOST_BEATS, steps);
     rate = Math.max(current - slew, Math.min(current + slew, rate));
   }
   if (!away && Math.abs(rate / current - 1) < (settled ? .00001 : .001)) rate = current;

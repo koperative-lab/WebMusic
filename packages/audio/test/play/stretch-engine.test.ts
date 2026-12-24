@@ -277,6 +277,10 @@ describe('decoded worklet playback', () => {
       expect(player.tempoClock!.effectiveBpm).toBeGreaterThan(142);
       for (let i = 0; i < 30; i++) cue(150);
       expect(player.tempoClock!.effectiveBpm).toBeCloseTo(150, 0);
+      // Five beats of the clip pass between two slow deadlines, but the speed does not leap.
+      const slow = Array.from({length: 8}, () => cue(30));
+      expect(Math.max(...slow.map(Math.abs))).toBeLessThan(.241);
+      expect(player.playbackRate).toBeCloseTo(.75, 1);
     } finally { player.dispose(); }
   });
 
