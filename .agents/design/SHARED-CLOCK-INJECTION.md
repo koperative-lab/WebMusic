@@ -100,10 +100,12 @@ this time mapping.
 
 The decoded stretch player finishes asynchronous preparation before attachment.
 Its AudioWorklet reads the mapped Session anchor at absolute audio frames and
-folds the mapped loop in software, including silence outside the clip. It keeps
-pitch and formant controls local. An independent player can retime individual
-BeatGrid intervals. Under Session scheduling the affine clip axis determines
-playback, and the beat clock reads a constant grid on that axis. See
+folds the mapped loop in software, including silence outside the clip. Through a
+rate or loop change it keeps playing until the new anchor arrives, for 0.1 s at
+most, so that the sound has no gap. It keeps pitch and formant controls local.
+An independent player can retime individual BeatGrid intervals. Under Session
+scheduling the affine clip axis determines playback, and the beat clock reads a
+constant grid on that axis. See
 [stretch timing and limits](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
 
 A loop of the Session is continuous: its clock counts on through the passes, and

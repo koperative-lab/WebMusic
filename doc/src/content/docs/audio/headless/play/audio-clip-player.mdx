@@ -423,7 +423,9 @@ The `schedulingMode` property identifies the active backend.
 | `approximate-media` | HTML media playback has no native future-start primitive or shared sample clock. Use the Session's legacy transport participant coordination; `attachScheduling` rejects this backend. |
 
 Seek, pause, rate and loop changes invalidate queued work before the Session
-commits a new anchor. A frozen AudioContext clock does not advance scheduling.
+commits a new anchor. Through a rate or loop change the stretch worklet keeps
+playing until the new anchor arrives, for 0.1 s at most. A frozen AudioContext
+clock does not advance scheduling.
 Releasing the returned lease cancels only this player's sources and subscriptions.
 The Session continues unchanged. The player keeps its paused local position
 and effective mapped rate within the engine's supported range.

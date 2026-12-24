@@ -260,6 +260,25 @@ describe('controls during stretched playback', () => {
     } finally { session.dispose(); player.dispose(); }
   });
 
+  it('waits a tenth of a second for the new anchor of a Session and then falls silent until it comes', async () => {
+    const {context, nodes} = stretchContext(sr);
+    const session = new SessionTransport(() => context.currentTime, {leadInSeconds: 0});
+    const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch'});
+    joinSession(session, player);
+    try {
+      await session.setRate(.8);
+      await session.play();
+      nodes[0].render(1280);
+      let between = new Float32Array(), messages = 0;
+      nodes[0].delivered = () => { if (++messages === 1) between = nodes[0].render(.3 * sr); };
+      await session.setLoop({startSeconds: .1, endSeconds: 3});
+      const loud = (from: number, to: number) => Math.max(...between.subarray(from * sr, to * sr).map(Math.abs));
+      for (const from of [0, .04, .09]) expect(loud(from, from + .01)).toBeGreaterThan(.45);
+      expect(loud(.11, .3)).toBe(0);
+      expect(Math.max(...nodes[0].render(1280))).toBeGreaterThan(.45);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
   it('falls silent at once when a Session pauses', async () => {
     const {context, nodes} = stretchContext(sr);
     const session = new SessionTransport(() => context.currentTime, {leadInSeconds: 0});
