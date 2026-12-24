@@ -16,8 +16,8 @@ export interface MicrophoneLatencyCalibration {
   /** Number of consistent probe returns. */
   readonly measurements: number;
   /**
-   * Set where the input has been connected anew since, after a suspension or in another run: its
-   * delay can now differ from the measured one by some tens of milliseconds.
+   * Set once a suspension has followed the measurement, and on every result that comes from storage:
+   * the delay can now differ from the measured one by some tens of milliseconds.
    */
   readonly approximate?: true;
 }

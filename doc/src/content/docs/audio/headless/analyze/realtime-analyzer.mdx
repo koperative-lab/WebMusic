@@ -399,16 +399,16 @@ with its input and options, and
 refuses rejects that call with its own error and leaves the run in place.
 
 Concurrent `start()` calls share one promise. Permission denial, invalid
-options, unavailable input and worklet setup failures reject it and return
-to idle. `AbortError` always means that the page itself has cancelled: a
-microphone that does not start rejects with `NotReadableError`, whatever the
-browser calls it. Anything but a `MediaStream` or constraints rejects with a
-`TypeError` before a device is opened. Pass a single track as
-`new MediaStream([track])`. `stop()` is repeatable. It clears the snapshot,
-disconnects the tap and releases owned resources. It rejects pending startup
-with `AbortError` and releases any device granted later. The browser
-controls how long its prompt remains open. A new start begins with empty
-history. The contract lives in
+options, unavailable input and worklet setup failures reject it and return to
+idle. An `AbortError` from `start()` or `switchInput()` always means that the
+page itself has cancelled: a microphone that does not start rejects with
+`NotReadableError`, whatever the browser calls it. Anything but a
+`MediaStream` or constraints rejects with a `TypeError` before a device is
+opened. Pass a single track as `new MediaStream([track])`. `stop()` is
+repeatable. It clears the snapshot, disconnects the tap and releases owned
+resources. It rejects pending startup with `AbortError` and releases any
+device granted later. The browser controls how long its prompt remains open.
+A new start begins with empty history. The contract lives in
 `packages/audio/src/analyze/headless/microphone-tempo.ts`.
 
 ### Latency calibration
@@ -464,7 +464,7 @@ tracker applies it to subsequent reports in the same run.
 | `inputLatencySeconds`, `outputLatencySeconds` | Estimated split of the measured total. A fixed side wins. Otherwise the split uses the reported output delay, then capture metadata. Without either, the entire delay is attributed to input. |
 | `measurements`, `confidence` | Number of consistent returns (3–5) and their combined correlation score divided by five (0–1). |
 | `contextTime` | AudioContext time when the host received the measurement, in seconds. |
-| `approximate` | `true` once the input has been connected anew since the measurement, by a [suspension](#suspended-audio) or in [another run](#saving-a-calibration). Its delay can then differ by some tens of milliseconds. Absent from a measurement of the present connection. |
+| `approximate` | `true` once a [suspension](#suspended-audio) has followed the measurement, and on every result that comes from [storage](#saving-a-calibration), also within one run. The delay can then differ by some tens of milliseconds. Absent from a result that has just been measured. |
 
 The tracker exposes the last successful result as `calibration`. A single
 loop cannot independently identify both one-way delays. A context that has
@@ -477,9 +477,12 @@ If both sides are fixed, calibration rejects before emitting sound. Other
 failures include a fixed side longer than the measured path, sample rates
 below 8 kHz, inconsistent returns, changed input during the sweeps and an
 eight-second timeout. A failed repeat keeps the last good result on that
-route. `calibrationSource` reports its origin. Suspension cancels an active
-probe. `stop()` clears the active result and releases device listeners and
-timers.
+route. `calibrationSource` reports its origin. `stop()` clears the active
+result and releases device listeners and timers.
+
+A suspension and a change of the [audio route](#changing-audio-devices) cancel
+an active probe. `calibrate()` then rejects with `AbortError`, as it does when
+the page itself cancels it. Offer the measurement again.
 
 ### Changing audio devices
 
@@ -565,7 +568,8 @@ export function trackPrecisely(offerCalibration: (offer: boolean) => void) {
 An input that begins or comes back sets in at once, which looks like an
 attack. The first 150 ms after `start()`, a switch, a calibration or a
 resume therefore do not count. A pause of less than 40 ms, as a browser
-makes to change the speakers, leaves pulse and confidence alone.
+makes to change the speakers, leaves the pulse alone. An attack right after
+it is missed all the same, so `confidence` can sink for a beat.
 
 ### Saving a calibration
 

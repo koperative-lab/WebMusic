@@ -62,7 +62,7 @@ export interface WamPluginOptions {
   readonly id?: string;
   /**
    * The host group of an AudioContext, from `initializeWamHost(context)` of
-   * `@webaudiomodules/sdk`. Called once per AudioContext.
+   * `@webaudiomodules/sdk`. Called once per AudioContext, and again only after it failed.
    */
   readonly hostGroup: (context: BaseAudioContext) => string | Promise<string>;
   /** Load a WAM module by URL. Defaults to a dynamic `import()` of the URL. */
