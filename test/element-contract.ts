@@ -5,7 +5,7 @@
 
 import {expect, vi} from 'vitest';
 import {STYLE_CONTRACTS, THEME_TOKENS, styleContract, styleContractsOf, styleProperty, stylePropertiesOf, type StyleContract, type StylePart} from '@webmusic/ui';
-import {declaredInline, readTokenChain, tokenReaders, tokensRead} from './style-contract';
+import {declaredInline, readsItself, readTokenChain, tokenReaders, tokensRead} from './style-contract';
 
 const SHARED = new Set(THEME_TOKENS.map((token) => token.name));
 /** Every part of every presenter of the kit. */
@@ -132,6 +132,7 @@ export function expectHeld(survey: ElementSurvey, item: StyleContract): void {
     expect(declaredInline(node).filter((name) => settable.has(name) && !driven.has(name)), `${tag} <${node.localName} part="${node.getAttribute('part')}"> writes inline`).toEqual([]);
   }
 
+  expect(readsItself(survey.css), `${tag} sets a property from itself`).toEqual([]);
   const inline = survey.nodes.flatMap((node) => [...node.attributes].map((attribute) => attribute.value)).join('\n');
   const readers = tokenReaders(survey.css, survey.nodes, survey.host);
   for (const node of survey.nodes) for (const attribute of node.attributes) for (const name of tokensRead(attribute.value)) if (!readers.has(name)) readers.set(name, node);

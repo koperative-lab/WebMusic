@@ -119,8 +119,44 @@ export function authored(element: Element, property: string): string {
       if (matches && declared) value = declared;
     }
   };
-  for (const sheet of root.styleSheets) visit(sheet.cssRules);
+  // jsdom lists the sheets of a document, and not those of a shadow root.
+  for (const sheet of root.styleSheets ?? [...root.querySelectorAll('style')].flatMap((style) => style.sheet ?? [])) visit(sheet.cssRules);
   return value;
+}
+
+/**
+ * The value `property` has on `element`, its own or an inherited one such as
+ * `color`, with each `var()` in it read from the nearest element that sets it.
+ * jsdom computes no such value. A custom property that names itself, in a
+ * fallback too, has none: some browsers read it so even where the fallback is
+ * not needed, and what holds here holds in all.
+ */
+export function resolvedStyle(element: Element, property: string): string | undefined {
+  const above = (at: Element): Element | null => at.parentElement ?? (at.getRootNode() as Partial<ShadowRoot>).host ?? null;
+  const reading: {at: Element; name: string; needsItself: boolean}[] = [];
+  const valueOf = (from: Element, name: string): string | undefined => {
+    let at: Element | null = from;
+    while (at && !authored(at, name)) at = above(at);
+    if (!at) return undefined;
+    const open = reading.findIndex((each) => each.at === at && each.name === name);
+    if (open >= 0) { for (const each of reading.slice(open)) each.needsItself = true; return undefined; }
+    const own = {at, name, needsItself: false};
+    reading.push(own);
+    const value = filled(authored(at, name), at);
+    reading.pop();
+    return own.needsItself ? undefined : value;
+  };
+  const filled = (text: string, at: Element): string | undefined => {
+    const start = text.indexOf('var('), end = closing(text, start + 4);
+    if (start < 0 || end < 0) return text;
+    const inner = text.slice(start + 4, end), comma = topComma(inner);
+    const named = valueOf(at, (comma < 0 ? inner : inner.slice(0, comma)).trim());
+    const fallback = comma < 0 ? undefined : filled(inner.slice(comma + 1), at);
+    const rest = filled(text.slice(end + 1), at);
+    const value = named ?? fallback;
+    return value === undefined || rest === undefined ? undefined : text.slice(0, start) + value + rest;
+  };
+  return valueOf(element, property)?.trim();
 }
 
 const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active|disabled|enabled|checked|indeterminate|placeholder-shown)(?![\w-])/g;
@@ -214,4 +250,18 @@ export function readsItsOwnSetting(css: string): string[] {
     }
   }
   return found;
+}
+
+/**
+ * Every custom property a rule of `css` sets from itself, in a fallback too.
+ * It has no value, and what reads it falls back past the one the rule meant to
+ * hand on: a row meant to take a playlist's own colour took the kit's. Read
+ * the value under another name on the element around it, and hand that on.
+ * Answers `selector: --a` for each, so an empty list is the pass.
+ */
+export function readsItself(css: string): string[] {
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) =>
+    [...body!.matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)]
+      .filter(([, name, value]) => new RegExp(`var\\(\\s*${name}\\s*[,)]`).test(value!))
+      .map(([, name]) => `${selector!.trim()}: ${name}`));
 }

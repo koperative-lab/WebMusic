@@ -140,8 +140,8 @@ describe('element CSS-variable bridges feed presenter tokens', () => {
     const playlist = document.createElement(PLAYLIST_TAG);
     document.body.append(playlist);
     // The queue is built from objects (DEC-118): its aliases feed the seek slider's fill and the
-    // muted ink of the rows' numbers and durations, and it redeclares no public token.
-    expect(sheet(playlist)).toContain('color:var(--wapl-fg,var(--wm-playlist-text');
+    // inks of the rows, their numbers and their durations, and it redeclares no public token.
+    expect(sheet(playlist)).toContain('--wapl-queue-ink:var(--wapl-fg,var(--wm-playlist-text');
     expect(sheet(playlist)).toContain('--wm-fader-fill:var(--wapl-accent,var(--wm-playlist-accent');
     expect(sheet(playlist)).toContain('--wapl-queue-muted:var(--wapl-muted,var(--wm-playlist-muted');
     expect(sheet(playlist)).not.toContain('--wui-playlist-');

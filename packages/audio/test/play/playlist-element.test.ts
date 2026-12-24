@@ -9,6 +9,7 @@ import {
 import * as load from '../../src/io/load';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
+import {resolvedStyle} from '../../../../test/style-contract';
 
 function clip(seconds = 1): AudioClip {
   return createAudioClip({
@@ -137,6 +138,23 @@ describe('<audio-playlist>', () => {
     expect(element.index).toBe(1);
     expect(rows()[1]!.getAttribute('aria-selected')).toBe('true');
     expect(rows()[0]!.getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('writes the current entry and the others in the colours its tokens name', async () => {
+    const element = mount();
+    element.entries = [{id: 'a', label: 'A', clip: clip()}, {id: 'b', label: 'B', clip: clip()}];
+    await element.play();
+    await flush();
+    const colours = (tokens: Readonly<Record<string, string>>) => {
+      element.removeAttribute('style');
+      for (const [name, value] of Object.entries(tokens)) element.style.setProperty(name, value);
+      return entryRows(element).map((row) => resolvedStyle(row.querySelector('[part~="list-label"]')!, 'color'));
+    };
+    expect(colours({'--wm-playlist-active-foreground': 'gold', '--wm-playlist-text': 'green'})).toEqual(['gold', 'green']);
+    // The shared roles stand behind its own names, and the alias of the text before them.
+    expect(colours({'--wm-accent-foreground': 'gold', '--wm-foreground': 'navy'})).toEqual(['gold', 'navy']);
+    expect(colours({'--wm-accent-foreground': 'gold', '--wm-foreground': 'navy', '--wm-component-foreground': 'green'})).toEqual(['gold', 'green']);
+    expect(colours({'--wm-accent-foreground': 'gold', '--wm-playlist-text': 'green', '--wapl-fg': 'teal'})).toEqual(['gold', 'teal']);
   });
 
   it('dispatches trackchange and playlistend, never webaudio:end', async () => {

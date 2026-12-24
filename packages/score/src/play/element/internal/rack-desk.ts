@@ -74,10 +74,10 @@ export const scoreRackDeskStyle = [
     '--wrc-desk-on-ink:var(--wm-mixer-active-text,var(--wm-accent-foreground,light-dark(#fff,#111)))}',
   ':where(.wrc-desk *){box-sizing:border-box}',
   ':where(.wrc-desk [hidden]){display:none !important}',
-  ':where(.wrc-desk__transport){display:flex;flex-wrap:wrap;align-items:stretch;min-inline-size:0;border-block-end:var(--wm-line-width, 1px) solid ' + LINE + ';' +
-    '--wm-control-height:var(--wm-mixer-height,var(--wm-control-size,2rem))}',
+  ':where(.wrc-desk__transport){display:flex;flex-wrap:wrap;align-items:stretch;min-inline-size:0;border-block-end:var(--wm-line-width, 1px) solid ' + LINE + '}',
   // The buttons are a toolbar's: no face and no frame until they are hovered or on.
   ':where(.wrc-desk__play,.wrc-desk__pause,.wrc-desk__stop,.wrc-desk__mute,.wrc-desk__solo){display:flex;' +
+    '--wm-control-height:var(--wm-mixer-height,var(--wm-control-size,2rem));' +
     '--wm-control-background:transparent;--wm-control-border:transparent;--wm-foreground:var(--wrc-desk-muted)}',
   ':where(.wrc-desk__mute > [data-on="true"],.wrc-desk__solo > [data-on="true"]){--wm-foreground:var(--wrc-desk-on);--wm-accent-foreground:var(--wrc-desk-on-ink)}',
   ':where(.wrc-desk__board){display:flex;align-items:stretch;min-inline-size:0}',

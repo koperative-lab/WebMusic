@@ -2,6 +2,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleContext, ParamHandle, ParamSurface, type ModuleHandle} from '@webmusic/kernel/module';
 import {provideModuleContext} from '@webmusic/kernel/element';
+import {resolvedStyle} from '../../../../test/style-contract';
 import {FakeAudioContext} from '../../../../test/web-audio';
 import {defineAudioPanelElement, type AudioPanelElement} from '../../src/play/element';
 
@@ -50,6 +51,18 @@ describe('<audio-panel> (DEC-108)', () => {
     volume.setBaseValue(0.25);
     expect(Number(dials[0]!.getAttribute('aria-valuenow'))).toBeCloseTo(0.25);
     expect(dials[0]!.getAttribute('aria-valuetext')).toBe('0.25');
+  });
+
+  it('writes the values and their names each in the colour of its token, and both muted without one', () => {
+    const element = mount();
+    element.moduleTarget = track().target;
+    const colours = () => ['readout', 'caption'].map((name) => resolvedStyle(element.shadowRoot!.querySelector(`[part~="dial-${name}"]`)!, 'color'));
+    element.style.setProperty('--wm-foreground-muted', 'silver');
+    expect(colours()).toEqual(['silver', 'silver']);
+    element.style.setProperty('--wm-parameter-label', 'olive');
+    expect(colours()).toEqual(['silver', 'olive']);
+    element.style.setProperty('--wm-parameter-foreground', 'navy');
+    expect(colours()).toEqual(['navy', 'olive']);
   });
 
   it('follows the chain when an insert is added or removed', () => {

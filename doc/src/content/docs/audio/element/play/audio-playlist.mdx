@@ -181,8 +181,10 @@ transport: previous, play and next in one icon row in the muted colour, the play
 toggle showing pause in full ink while playing, then a seek slider whose filled part uses
 `--wapl-accent` → `--wm-playlist-accent` → `--wm-foreground`, on a groove set in by
 `--wm-playlist-seek-padding`. A drag seeks once, when it
-is let go. The current row is inverted ink through `--wapl-active` →
-`--wm-playlist-active` and `--wm-playlist-active-foreground`. Numbers and durations
+is let go. Rows are written in `--wapl-fg` → `--wm-playlist-text` →
+`--wm-component-foreground` → `--wm-foreground`. The current row is inverted: its ground
+is `--wapl-active` → `--wm-playlist-active` → `--wm-foreground` and its text
+`--wm-playlist-active-foreground` → `--wm-accent-foreground`. Numbers and durations
 are mono in the muted colour, `--wapl-muted` → `--wm-playlist-muted`.
 
 The current row has `aria-selected="true"`. While an entry is being fetched or

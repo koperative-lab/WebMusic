@@ -9,6 +9,7 @@ import {
   AudioMixerElement,
   defineAudioMixerElement,
 } from '../../src/play/element/audio-mixer';
+import {resolvedStyle} from '../../../../test/style-contract';
 
 interface FakePlayer extends PlayerLike {
   calls: string[];
@@ -237,6 +238,20 @@ describe('<audio-mixer>', () => {
     // Strips, sliders, toggles and buttons mounted outside the root would each carry their own copy.
     const sheets = [...element.shadowRoot!.querySelectorAll('style')].filter((style) => style.textContent?.includes('.wui-control--slider'));
     expect(sheets).toHaveLength(1);
+  });
+
+  it('gives the buttons of its transport and of each strip the height its token names', () => {
+    const element = mount();
+    const mixer = new AudioMixer();
+    mixer.add({id: 'drums', player: fakePlayer()});
+    element.mixer = mixer;
+    const heights = () => ['play', 'pause', 'stop', 'mute', 'solo'].map((name) =>
+      resolvedStyle(element.shadowRoot!.querySelector(`[part~="audio-mixer-${name}"] [part~="cell"]`)!, 'height'));
+    expect(heights()).toEqual(Array(5).fill('2rem'));
+    element.style.setProperty('--wm-control-size', '2.5rem');
+    expect(heights()).toEqual(Array(5).fill('2.5rem'));
+    element.style.setProperty('--wm-mixer-height', '44px');
+    expect(heights()).toEqual(Array(5).fill('44px'));
   });
 
   it('repaints an external master change without a command round-trip', () => {

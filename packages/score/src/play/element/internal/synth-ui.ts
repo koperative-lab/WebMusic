@@ -28,6 +28,7 @@ export const synthUiStyle = [
   ':where([part~="score-synth-panel-subpanel"]){gap:var(--wm-panel-gap,.7rem)}',
   ':where([part~="score-synth-panel-root"]){' +
     '--wsp-muted:var(--synth-label,var(--wm-parameter-label,var(--wm-foreground-muted,light-dark(#777,#aaa))));' +
+    '--wsp-value:var(--wm-parameter-foreground,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
     '--wsp-heading:var(--wm-parameter-heading,var(--wm-foreground-muted,light-dark(#777,#aaa)));' +
     '--wsp-line:var(--synth-box-border,var(--wm-parameter-item-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))));' +
     '--wsp-on:var(--synth-thumb,var(--wm-foreground,light-dark(#111,#eee)))}',
@@ -37,7 +38,7 @@ export const synthUiStyle = [
   // A dial for each parameter, in groups divided by a hairline.
   ':where([part~="score-synth-panel-dials"]){display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--wm-parameter-gap,.6rem);min-width:0;max-width:100%;' +
     'padding:var(--wm-parameter-surface-padding,0);border:var(--wm-parameter-surface-border,0);border-radius:var(--wm-parameter-surface-radius,0);' +
-    'background:var(--wm-parameter-surface-background,transparent);color:var(--wm-parameter-foreground,var(--wm-foreground,light-dark(#111,#eee)))}',
+    'background:var(--wm-parameter-surface-background,transparent);color:var(--wm-foreground,light-dark(#111,#eee))}',
   ':where([part~="score-synth-panel-dial-group"]){display:flex;flex-direction:column;gap:var(--wm-parameter-group-gap,.4rem);min-width:0;max-width:100%}',
   ':where([part~="score-synth-panel-dial-group"] + [part~="score-synth-panel-dial-group"]){padding-inline-start:var(--wm-parameter-gap,.6rem);border-inline-start:var(--wm-line-width, 1px) solid var(--wsp-line)}',
   ':where([part~="score-synth-panel-dial-group-label"]){min-width:0;overflow-wrap:anywhere;color:var(--wsp-heading);font:500 .625rem/1.2 ' + MONO + ';letter-spacing:.08em;text-transform:uppercase}',
@@ -54,6 +55,8 @@ export const synthUiStyle = [
   // A dial keeps to its width; a long name takes another line under it rather than reaching the next dial.
   ':where([part~="score-synth-panel-dial"] > *,[part~="score-synth-panel-macro-dial"] > *,[part~="score-synth-panel-lfo-rate"] > *,[part~="score-synth-panel-lfo-depth"] > *){max-width:100%;min-width:0}',
   ':where([part~="score-synth-panel-dial"] [part~="dial-caption"],[part~="score-synth-panel-macro-dial"] [part~="dial-caption"]){white-space:normal;overflow-wrap:anywhere}',
+  // The kit writes a dial's name and its value in one colour; here each has a token.
+  ':where([part~="score-synth-panel-root"] [part~="dial-readout"]){color:var(--wsp-value)}',
   ':where([part~="score-synth-panel-empty"],[part~="score-synth-panel-macro-empty"]){color:var(--wsp-muted);font-size:.72rem}',
   ':where([part~="score-synth-panel-macro-empty"]){position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}',
   // A dial for each macro, beside the values it gives its targets.

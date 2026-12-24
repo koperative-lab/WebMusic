@@ -73,10 +73,10 @@ export const audioMixerDeskStyle = [
     '--wam-desk-on-ink:var(--wm-mixer-active-text,var(--wm-accent-foreground,light-dark(#fff,#111)))}',
   ':where(.wam-desk *){box-sizing:border-box}',
   ':where(.wam-desk [hidden]){display:none !important}',
-  ':where(.wam-desk__transport){display:flex;flex-wrap:wrap;align-items:stretch;min-inline-size:0;border-block-end:var(--wm-line-width, 1px) solid ' + LINE + ';' +
-    '--wm-control-height:var(--wm-mixer-height,var(--wm-control-size,2rem))}',
+  ':where(.wam-desk__transport){display:flex;flex-wrap:wrap;align-items:stretch;min-inline-size:0;border-block-end:var(--wm-line-width, 1px) solid ' + LINE + '}',
   // The buttons are a toolbar's: no face and no frame until they are hovered or on.
   ':where(.wam-desk__play,.wam-desk__pause,.wam-desk__stop,.wam-desk__mute,.wam-desk__solo){display:flex;' +
+    '--wm-control-height:var(--wm-mixer-height,var(--wm-control-size,2rem));' +
     '--wm-control-background:transparent;--wm-control-border:transparent;--wm-foreground:var(--wam-desk-muted)}',
   ':where(.wam-desk__mute > [data-on="true"],.wam-desk__solo > [data-on="true"]){--wm-foreground:var(--wam-desk-on);--wm-accent-foreground:var(--wam-desk-on-ink)}',
   ':where(.wam-desk__board){display:flex;align-items:stretch;min-inline-size:0}',

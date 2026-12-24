@@ -246,7 +246,7 @@ export const SCORE_PLAY_STYLE_CONTRACTS = {
       {name: '--wm-panel-surface-padding', kind: 'length', part: 'score-synth-panel-root', via: ['--wm-component-padding', '--wm-panel-padding'], fallback: '0'},
       {name: '--wm-panel-surface-radius', kind: 'length', part: 'score-synth-panel-root', via: ['--wm-component-radius', '--wm-control-radius'], fallback: '0'},
       {name: '--wm-parameter-fill', kind: 'color', part: 'score-synth-panel-dial', via: ['--wm-accent'], fallback: 'light-dark(#111,#eee)'},
-      {name: '--wm-parameter-foreground', kind: 'color', part: 'score-synth-panel-dials', via: ['--wm-foreground'], fallback: 'light-dark(#111,#eee)'},
+      {name: '--wm-parameter-foreground', kind: 'color', part: 'score-synth-panel-root', via: ['--wm-foreground-muted'], fallback: 'light-dark(#777,#aaa)'},
       {name: '--wm-parameter-gap', kind: 'length', part: 'score-synth-panel-dials', via: [], fallback: '.6rem'},
       {name: '--wm-parameter-group-gap', kind: 'length', part: 'score-synth-panel-dial-group', via: [], fallback: '.4rem'},
       {name: '--wm-parameter-heading', kind: 'color', part: 'score-synth-panel-root', via: ['--wm-foreground-muted'], fallback: 'light-dark(#777,#aaa)'},

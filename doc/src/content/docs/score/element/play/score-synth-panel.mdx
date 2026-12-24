@@ -345,7 +345,8 @@ The shared envelope exposes the same stable parts as its standalone presenter: `
 The dials read `--wm-parameter-size`, `--wm-parameter-track`, `--wm-parameter-fill`,
 `--wm-parameter-pointer`, `--wm-parameter-modulation` and `--wm-parameter-label`, after the legacy
 `--synth-track`, `--synth-fill`, `--synth-thumb` and `--synth-label` where they had one; a pressed
-LFO toggle or shape takes `--synth-thumb` too. Groups read `--wm-parameter-heading`,
+LFO toggle or shape takes `--synth-thumb` too. The value under a dial is written in
+`--wm-parameter-foreground` → `--wm-foreground-muted`. Groups read `--wm-parameter-heading`,
 `--wm-parameter-gap`, `--wm-parameter-group-gap`, `--wm-parameter-item-gap` and
 `--wm-parameter-item-width`; macros `--wm-macro-label`, `--wm-macro-foreground` and
 `--wm-macro-rack-gap`. Inside the panel, the dials, macros, envelope and EQ boxes read

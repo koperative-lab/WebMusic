@@ -5,7 +5,9 @@ import {NoteInputElement} from '../../src/play/element/score-note-input';
 import {createPlayerIcon} from '../../src/play/element';
 import {createControlGlyph} from '@webmusic/ui/controls';
 import {SynthPanelElement} from '../../src/play/element/score-synth-panel';
+import {mountScoreRackDesk} from '../../src/play/element/internal/rack-desk';
 import {Effect} from '../../src/play/headless/effects';
+import {resolvedStyle} from '../../../../test/style-contract';
 
 let tagCounter = 0;
 function define(ctor: CustomElementConstructor, stem: string): string {
@@ -332,6 +334,20 @@ describe('<score-synth-panel> UI Kit composition', () => {
     element.remove();
   });
 
+  it('writes the values and their names each in the colour of its token, and both muted without one', () => {
+    const element = document.createElement(tag) as SynthPanelElement;
+    element.setAttribute('sections', 'sound');
+    element.sound = [{name: 'gain', value: 0.5, min: 0, max: 1, apply: vi.fn()}];
+    document.body.append(element);
+    const colours = () => ['readout', 'caption'].map((name) => resolvedStyle(element.shadowRoot!.querySelector(`[part~="dial-${name}"]`)!, 'color'));
+    element.style.setProperty('--wm-foreground-muted', 'silver');
+    expect(colours()).toEqual(['silver', 'silver']);
+    element.style.setProperty('--synth-label', 'olive');
+    expect(colours()).toEqual(['silver', 'olive']);
+    element.style.setProperty('--wm-parameter-foreground', 'navy');
+    expect(colours()).toEqual(['navy', 'olive']);
+  });
+
   it('mounts every specialized presenter into compound panel-owned slots', () => {
     const element = document.createElement(tag) as SynthPanelElement;
     element.setAttribute('sections', 'sound,macros');
@@ -366,6 +382,22 @@ describe('<score-synth-panel> UI Kit composition', () => {
     expect(css).toContain('border:var(--wm-parameter-surface-border,0)');
     expect(css).toContain('--wm-knob-track:var(--synth-track,var(--wm-parameter-track,');
     expect(css).toContain('--wsp-line:var(--synth-box-border,var(--wm-parameter-item-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333)))))');
+  });
+});
+
+describe('the desk of <score-rack-control> (DEC-117)', () => {
+  it('gives the buttons of its transport and of each strip the height its token names', () => {
+    const work = () => {};
+    const desk = mountScoreRackDesk(document.body, {
+      snapshot: () => ({master: 1, channels: [{id: 'lead', label: 'lead', value: 1}]}),
+      setMaster: work, setChannel: work, setMuted: work, setSolo: work, play: work, pause: work, stop: work,
+    });
+    const heights = () => ['play', 'pause', 'stop', 'mute', 'solo'].map((name) =>
+      resolvedStyle(desk.element.querySelector(`[part~="score-rack-control-${name}"] [part~="cell"]`)!, 'height'));
+    expect(heights()).toEqual(Array(5).fill('2rem'));
+    desk.element.style.setProperty('--wm-mixer-height', '44px');
+    expect(heights()).toEqual(Array(5).fill('44px'));
+    desk.destroy();
   });
 });
 

@@ -67,11 +67,13 @@ export const audioPlaylistQueueStyle = [
     'border:var(--wm-audio-playlist-surface-border,var(--wm-playlist-surface-border,var(--wm-component-border,var(--wapl-border,var(--wm-line-width, 1px) solid var(--wm-border,light-dark(#d8d8d8,#333))))));' +
     'padding:var(--wm-audio-playlist-surface-padding,var(--wm-playlist-surface-padding,var(--wm-component-padding,0)));' +
     'border-radius:var(--wm-audio-playlist-surface-radius,var(--wm-playlist-surface-radius,var(--wm-component-radius,var(--wapl-radius,var(--wm-playlist-radius,var(--wm-control-radius,0))))));' +
-    'color:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
+    'color:var(--wapl-queue-ink);' +
     // Read here, before the parts hand the shared roles over to the objects in them.
+    '--wapl-queue-ink:var(--wapl-fg,var(--wm-playlist-text,var(--wm-component-foreground,var(--wm-foreground,light-dark(#111,#eee)))));' +
     '--wapl-queue-line:var(--wm-playlist-border,var(--wm-control-border,var(--wm-border,light-dark(#d8d8d8,#333))));' +
     '--wapl-queue-muted:var(--wapl-muted,var(--wm-playlist-muted,var(--wm-component-foreground-muted,var(--wm-foreground-muted,light-dark(#777,#aaa)))));' +
-    '--wapl-queue-active:var(--wapl-active,var(--wm-playlist-active,var(--wm-foreground,light-dark(#111,#eee))))}',
+    '--wapl-queue-active:var(--wapl-active,var(--wm-playlist-active,var(--wm-foreground,light-dark(#111,#eee))));' +
+    '--wapl-queue-on-active:var(--wm-playlist-active-foreground,var(--wm-accent-foreground,light-dark(#fff,#111)))}',
   ':where(.wapl-queue *){box-sizing:border-box}',
   ':where(.wapl-queue [hidden]){display:none !important}',
   // A strip (DEC-098): the buttons meet each other and the seek slider takes the rest.
@@ -91,11 +93,9 @@ export const audioPlaylistQueueStyle = [
   // The rows sit on the surface: no face and no frame, the current one inverted ink.
   ':where(.wapl-queue__entries){display:flex;min-inline-size:0;' +
     '--wm-control-background:transparent;--wm-control-border:transparent;' +
-    '--wm-foreground-muted:var(--wapl-queue-muted);' +
+    '--wm-foreground:var(--wapl-queue-ink);--wm-foreground-muted:var(--wapl-queue-muted);' +
     '--wm-list-error:var(--wm-playlist-error,var(--wm-error,var(--wm-danger,light-dark(#c0392b,#ef5350))))}',
-  ':where(.wapl-queue__entries [aria-selected="true"]){' +
-    '--wm-foreground:var(--wapl-queue-active);' +
-    '--wm-accent-foreground:var(--wm-playlist-active-foreground,var(--wm-accent-foreground,light-dark(#fff,#111)))}',
+  ':where(.wapl-queue__entries [aria-selected="true"]){--wm-foreground:var(--wapl-queue-active);--wm-accent-foreground:var(--wapl-queue-on-active)}',
   ':where(.wapl-queue__status .wui-status){min-height:3rem;height:auto}',
 ].join('\n');
 

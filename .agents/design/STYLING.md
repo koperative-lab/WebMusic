@@ -130,6 +130,10 @@ interface StyleToken { readonly name: string; readonly kind: StyleValueKind; rea
   its style sets exactly those aside in place of the name pattern of
   DEC-094; they are the ones the documentation site's catalog files as
   style, and a test of the site holds the two together.
+- An Element colours the objects it mounts by setting a shared role on the
+  part around them, from a value it reads on a part above under a private
+  name. A custom property that names itself, in a fallback too, has no value,
+  and the objects would take the kit's instead of the page's.
 
 The contracts are data exported from the UI Kit's root entry, as
 `THEME_TOKENS` is: the kit publishes a subpath only for a presenter, and the
@@ -155,7 +159,8 @@ set is inline only where declared driven; and every token its stylesheets
 read on a rendered node, or its source reads at all, is a shared role, a
 token of a presenter in reach, or declared — which is how a colour a canvas
 takes from a token, named in script and in no stylesheet, comes to be in the
-contract. A declared part or token that the source never names fails too.
+contract. A declared part or token that the source never names fails too, and
+so does a rule that sets a custom property from itself.
 
 **Zero specificity.** A presenter writes its stylesheet with ordinary
 selectors and passes it through one transform, which puts each selector

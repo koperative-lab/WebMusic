@@ -24,9 +24,10 @@ export const audioParameterDialsStyle = [
     'border:var(--wm-parameter-surface-border,var(--wm-component-border,var(--wm-line-width, 1px) solid var(--wm-parameter-border,var(--wm-border,light-dark(#d8d8d8, #333)))));' +
     'border-radius:var(--wm-parameter-surface-radius,var(--wm-component-radius,var(--wm-parameter-radius,var(--wm-control-radius,0))));' +
     'background:var(--wm-parameter-surface-background,var(--wm-component-background,var(--wm-parameter-background,var(--wm-surface,light-dark(#fff, #111)))));' +
-    'color:var(--wm-parameter-foreground,var(--wm-foreground,light-dark(#111, #eee)));' +
+    'color:var(--wm-foreground,light-dark(#111, #eee));' +
     // Read here, before the dials hand the shared roles over to their own parts.
     '--wap-muted:var(--wm-parameter-label,var(--wm-foreground-muted,light-dark(#777, #aaa)));' +
+    '--wap-value:var(--wm-parameter-foreground,var(--wm-foreground-muted,light-dark(#777, #aaa)));' +
     '--wap-heading:var(--wm-parameter-heading,var(--wm-foreground-muted,light-dark(#777, #aaa)));' +
     '--wap-line:var(--wm-parameter-border,var(--wm-border,light-dark(#d8d8d8, #333)))}',
   ':where([part~="audio-panel-root"] *){box-sizing:border-box}',
@@ -45,6 +46,8 @@ export const audioParameterDialsStyle = [
   // A dial keeps to its width; a long name takes another line under it rather than reaching the next dial.
   ':where([part~="audio-panel-dial"] > *){max-width:100%;min-width:0}',
   ':where([part~="audio-panel-dial"] [part~="dial-caption"]){white-space:normal;overflow-wrap:anywhere}',
+  // The kit writes a dial's name and its value in one colour; here each has a token.
+  ':where([part~="audio-panel-dial"] [part~="dial-readout"]){color:var(--wap-value)}',
   ':where([part~="audio-panel-empty"]){color:var(--wap-muted);font-size:.72rem}',
 ].join('\n');
 
