@@ -38,11 +38,12 @@ const errorsOf = (element: Element) => {
   element.addEventListener('webaudio:error', (event) => { errors.push((event as CustomEvent<Error>).detail.message); });
   return errors;
 };
-/** Players whose engine takes `seconds` to prepare, as the stretch engine does for a long clip, or never can. */
+/** From now on an engine takes `seconds` to prepare, as the stretch engine does for a long clip, or never can; one that plays has been prepared. */
 const preparing = (seconds: number, failure?: Error) => {
   const preload = AudioClipPlayer.prototype.preload;
   const prepared = new WeakMap<AudioClipPlayer, Promise<void>>();
   vi.spyOn(AudioClipPlayer.prototype, 'preload').mockImplementation(function (this: AudioClipPlayer) {
+    if (this.playing) return preload.call(this);
     const preparation = prepared.get(this) ?? new Promise<void>((resolve, reject) => {
       setTimeout(() => { if (failure) reject(failure); else void preload.call(this).then(resolve, reject); }, seconds * 1_000);
     });
@@ -302,6 +303,47 @@ describe('another engine for the clip that plays', () => {
     expect(page.heard().filter(({clip}) => clip === 8)).toEqual([{clip: 8, from: 0, seconds: 1.5}]);
   });
 
+  it.each([0, .5, .99, 1, 1.01, 1.02, 1.05])('waits with a context that its host has stopped, %d s after the change', async (after) => {
+    const element = await playing(8);
+    preparing(1);
+    page.startUpSeconds = .005;
+    element.setAttribute('engine', 'buffer');
+    await page.pass(after);
+    await page.suspend();
+    await page.pass(2);
+    expect(page.state).toBe('suspended');
+    expect(element.playing).toBe(true);
+    await page.resume();
+    await page.pass(3);
+    expect(engineOf(element)).toBe('buffer');
+    expect(page.heard()).toEqual([{clip: 8, from: 0, seconds: expect.closeTo(4 + after, 1)}]);
+  });
+
+  it('gives up in a context that its host has stopped and then closed, and says so once', async () => {
+    const element = await playing(8), last = element.player, errors = errorsOf(element);
+    preparing(1);
+    element.setAttribute('engine', 'buffer');
+    await page.suspend();
+    await page.pass(2);
+    await page.close();
+    await page.pass(.5);
+    expect(errors).toEqual(['Module audio context is closed']);
+    expect(element.player).toBe(last);
+  });
+
+  it('rests in a context that its host has stopped, and does not start that', async () => {
+    const element = await playing(8);
+    preparing(1);
+    element.setAttribute('engine', 'buffer');
+    await page.suspend();
+    await page.pass(2);
+    element.pause();
+    await page.pass(1);
+    expect(page.state).toBe('suspended');
+    expect(engineOf(element)).toBe('buffer');
+    expect(element.sessionTransport!.participantCount).toBe(1);
+  });
+
   it('changes at once after the end of the clip', async () => {
     const element = await playing(1.5);
     await page.pass(1);
@@ -476,6 +518,20 @@ describe('the media engine for the clip that plays', () => {
     await page.pass(2);
     expect(element.player!.timingCapabilities.engine).toBe('media');
     expect(page.heard()).toEqual([{clip, from: 0, seconds: expect.closeTo(1 + after + dry + 2, 1)}]);
+  });
+
+  it.each([0, .5, 1, 1.5])('waits with a context that its host has stopped, %d s after the change', async (after) => {
+    const element = await streaming(), errors = errorsOf(element);
+    element.setAttribute('engine', 'media');
+    await page.pass(after);
+    await page.suspend();
+    await page.pass(9);
+    expect(page.state).toBe('suspended');
+    await page.resume();
+    await page.pass(3);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(page.heard()).toEqual([{clip: 8, from: 0, seconds: expect.closeTo(4 + after, 1)}]);
+    expect(errors).toEqual([]);
   });
 
   it.each([1.5, 4])('takes over at the rate of the Session, %d', async (rate) => {

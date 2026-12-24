@@ -81,9 +81,10 @@ first, because a member that fails as it joins stops its Session. It is heard so
 time after it was put somewhere, which each browser takes its own time for; that is
 learnt by trying (`UnheardStream`), and until the stream has kept the Session's place
 for a second the last engine sounds. A next engine that fails, stays silent or cannot
-be put there leaves the last one in place. Another source, scope or engine ends a
-change under way; while the Session rests there is nothing to bridge and the facades
-are exchanged at once.
+be put there leaves the last one in place. While its host has stopped the context the
+change stands still, because a player that starts, joins or takes over would resume it.
+Another source, scope or engine ends a change under way; while the Session rests there
+is nothing to bridge and the facades are exchanged at once.
 
 A scratch (DEC-027, DEC-028) needs an owner of the transport who holds it, moves it
 along and lets it go. A clip player is that itself while it stands alone. When it is

@@ -48,7 +48,6 @@ export interface EngineChangeHost {
 export class EngineChange {
   /** The player that goes when the change ends, with its membership: the next one, and once that has taken over the last one. */
   private leaving: {player: AudioPlayer; membership?: SessionParticipantLease};
-  private timer?: ReturnType<typeof setTimeout>;
   private ended = false;
   /** Since when the last engine has given no sound. */
   private silentSince?: number;
@@ -66,7 +65,6 @@ export class EngineChange {
   end(): void {
     if (this.ended) return;
     this.ended = true;
-    clearTimeout(this.timer);
     const {player, membership} = this.leaving;
     for (const release of [() => membership?.release(), () => player.dispose()]) {
       try { release(); } catch (error) { this.host.report(error); }
@@ -83,6 +81,7 @@ export class EngineChange {
         // A scratch of the last engine holds the Session, which rests or goes on after it.
         while (!this.ended && last.scratching) await this.look();
         if (stream && !this.leaving.membership) await this.tryOut(stream);
+        await this.contextRuns();
         if (this.sounding) {
           const membership = this.leaving.membership ??= host.join();
           if (!membership) { this.fail(); return; }
@@ -90,6 +89,7 @@ export class EngineChange {
           await this.heard(stream);
         }
         await this.playedOut();
+        await this.contextRuns();
       } while (!this.ended && (last.scratching || this.sounding && !this.leaving.membership));
     } catch (error) {
       if (!this.ended) this.fail(error);
@@ -108,6 +108,12 @@ export class EngineChange {
     return !this.ended && soundsIn(this.host.session, this.last);
   }
 
+  /** The context is its host's to stop. A player that starts, joins or takes over resumes it, so all of that waits until the host does. */
+  private async contextRuns(): Promise<void> {
+    const {audioContext} = this.next;
+    while (this.sounding && audioContext.state !== 'running' && audioContext.state !== 'closed') await this.look();
+  }
+
   /**
    * A stream can fail after it was opened, and one that fails as it joins
    * would stop the Session. So it plays for itself first, unheard, until it is
@@ -116,6 +122,8 @@ export class EngineChange {
   private async tryOut(stream: UnheardStream): Promise<void> {
     const {next, host} = this, {audioContext} = next;
     while (this.sounding) {
+      await this.contextRuns();
+      if (!this.sounding) return;
       next.setRate(host.session.clock.rate);
       stream.put();
       await next.play();
@@ -174,6 +182,11 @@ export class EngineChange {
     this.leaving = {player: last, membership: host.membership()};
     host.adopt(membership);
     if (!sounding) this.end();
-    else if (!this.ended) this.timer = setTimeout(() => this.end(), (silentAt - next.audioContext.currentTime) * 1000 + LOOK_MS);
+    else void this.fadedOut(silentAt);
+  }
+
+  private async fadedOut(silentAt: number): Promise<void> {
+    while (!this.ended && this.next.audioContext.currentTime < silentAt) await this.look();
+    this.end();
   }
 }

@@ -167,6 +167,8 @@ export class ListeningContext {
   private steps: Array<HeardMoment | undefined> = [];
   close = vi.fn(async () => { this.state = 'closed'; });
   resume = vi.fn(async () => { this.state = 'running'; });
+  /** Its time and all sound stand still until it is resumed. */
+  suspend = vi.fn(async () => { this.state = 'suspended'; });
   addEventListener = vi.fn();
   removeEventListener = vi.fn();
   createGain = vi.fn(() => new GraphNode(this));
@@ -219,9 +221,11 @@ export class ListeningContext {
   /** Let `seconds` pass, with the timers (fake ones) and promises that belong to them, and listen. */
   async pass(seconds: number): Promise<void> {
     for (let steps = Math.round(seconds / STEP); steps > 0; steps -= 1) {
-      this.currentTime = Math.round((this.currentTime + STEP) * 1_000) / 1_000;
-      this.listen();
-      for (const source of [...this.sources]) source.settle(this.currentTime);
+      if (this.state !== 'suspended') {
+        this.currentTime = Math.round((this.currentTime + STEP) * 1_000) / 1_000;
+        this.listen();
+        for (const source of [...this.sources]) source.settle(this.currentTime);
+      }
       await vi.advanceTimersByTimeAsync(STEP * 1_000);
     }
   }

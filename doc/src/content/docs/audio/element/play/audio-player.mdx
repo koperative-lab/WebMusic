@@ -163,7 +163,8 @@ engine may need seconds first: `stretch` analyses the whole clip, `media` has to
 buffer. So it is prepared beside the last one, which sounds until the next one can
 be heard at the same place. A stream has to keep that place for a second first: on a
 line too slow for it, the last engine plays on. Seeking, pausing and every setting
-reach both meanwhile. While nothing plays, the change takes place at once.
+reach both meanwhile. Suspend the context, and the change waits until you resume it.
+While nothing plays, the change takes place at once.
 
 `.player` and `.clock` are the last engine's until `webaudio:playerchange` and
 `webaudio:loaded` tell that the next one has taken over. The output, its analyser
