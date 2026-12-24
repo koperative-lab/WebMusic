@@ -181,6 +181,20 @@ describe('a wavetable sound module in a project', () => {
     expect(() => notes.accept(note('unknown', {axis: 'beats'}))).toThrow('axis');
   });
 
+  it('plays notes placed on the audio clock whether or not the Session plays, until its next command', async () => {
+    const {audio, notes, session} = await instrument();
+    const place = (id: string, time: number) => notes.accept(note(id, {axis: 'audio-context-seconds', time, epoch: session.scheduling.epoch}));
+    place('stopped', 2);
+    const [{value: stopped}] = audio.createOscillator.mock.results;
+    expect(stopped.stop).not.toHaveBeenCalled();
+    await session.play(3);
+    expect(stopped.stop).toHaveBeenCalled();
+    place('playing', 4);
+    await session.pause();
+    place('paused', 5);
+    expect(audio.createOscillator.mock.results.map(({value}) => value.start.mock.calls[0][0])).toEqual([2, 4, 5]);
+  });
+
   it.each(['disconnect', 'dispose'])('cancels a future note already sent its off when its producer %s occurs', async action => {
     const {audio, notes, session} = await instrument({releaseSeconds: 3});
     const producer = new NoteOutputPort();
