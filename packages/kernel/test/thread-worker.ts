@@ -17,15 +17,15 @@ const BLANK = `() => {
   return {width: 0, height: 0, getContext: () => pen};
 }`;
 
-/** A Worker on a thread of its own, as in a browser: code that never returns holds up only itself. */
-export function threadWorker(source: string, canvas = BLANK): ScriptWorkerLike & {readonly posted: Record<string, unknown>[]; terminated: boolean} {
-  const thread = new Worker(SCOPE(canvas) + source, {eval: true}), posted: Record<string, unknown>[] = [];
+/** A Worker on a thread of its own, as in a browser: code that never returns holds up only itself. `posted` is what it was sent and `said` what it sent. */
+export function threadWorker(source: string, canvas = BLANK): ScriptWorkerLike & {readonly posted: Record<string, unknown>[]; readonly said: Record<string, unknown>[]; terminated: boolean} {
+  const thread = new Worker(SCOPE(canvas) + source, {eval: true}), posted: Record<string, unknown>[] = [], said: Record<string, unknown>[] = [];
   const worker = {
-    onmessage: null as ScriptWorkerLike['onmessage'], onerror: null as ScriptWorkerLike['onerror'], posted, terminated: false,
+    onmessage: null as ScriptWorkerLike['onmessage'], onerror: null as ScriptWorkerLike['onerror'], posted, said, terminated: false,
     postMessage(data: unknown) { posted.push(data as Record<string, unknown>); thread.postMessage(data); },
     terminate() { worker.terminated = true; void thread.terminate(); },
   };
-  thread.on('message', data => worker.onmessage?.({data}));
+  thread.on('message', data => { said.push(data); worker.onmessage?.({data}); });
   thread.on('error', error => worker.onerror?.({message: error.message}));
   return worker;
 }

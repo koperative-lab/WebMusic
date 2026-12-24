@@ -403,13 +403,13 @@ function clean(callbacks: readonly (() => void)[]): void {
   if (failure !== undefined) throw failure;
 }
 
-/** The named buffers of a context, as a script reads and writes them (DEC-144): copies in, copies out. */
+/** The named buffers of a context, as a script reads and writes them (DEC-144): copies in, copies out. The script module copies what it reads, once it knows that it is not too long. */
 function sharedScriptBuffers(context: BaseAudioContext): ScriptBuffers {
   const store = sharedBuffersFor(context);
   return {
     read(name) {
       const buffer = store.get(name);
-      return buffer ? {sampleRate: buffer.sampleRate, channels: Array.from({length: buffer.numberOfChannels}, (_, index) => buffer.getChannelData(index).slice())} : undefined;
+      return buffer ? {sampleRate: buffer.sampleRate, channels: Array.from({length: buffer.numberOfChannels}, (_, index) => buffer.getChannelData(index))} : undefined;
     },
     write(name, sampleRate, channels) {
       const length = Math.max(1, ...channels.map(channel => channel.length));

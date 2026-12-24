@@ -82,8 +82,9 @@ the whole cascade, everything one message from outside sets off
 | Limit | Value | What it ends |
 |---|---|---|
 | `MAX_MESSAGE_DEPTH` | 512 | A loop of one cord; the rest of the cascade goes on |
-| `MAX_MESSAGE_DELIVERIES` | 200,000, where a message counts as one more for each 4 atoms and a branch cut for its depth as 1,000 | A loop of several cords. The largest took 0.3 s in a browser before anything else could run |
+| `MAX_MESSAGE_DELIVERIES` | 200,000, by the work they are: a message counts as one more for each 4 atoms and each 512 characters, where it is sent and at each delivery; a failure and a command to the Session count as 20, and a branch cut for its depth as 1,000 | A loop of several cords, and one of a single cord in which a text or a list grows at each round |
 | `MAX_WAITING_MESSAGES` | 100,000 clock events of one module or of one descent, or messages between the page and one thread | A loop through a timer or a script that sends more at each round, and a script that sends without end |
+| Two seconds in which one cascade held the page | — | A cascade whose deliveries cost far more than others, such as a plot drawn again for each. What costs no more than usual reaches the count long before, also on a slow machine |
 | Half a second in which the page had no turn | — | A loop through promises, such as a Session command and what follows from it |
 
 - A cascade that passes a limit delivers nothing more, now or later, and is

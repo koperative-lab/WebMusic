@@ -8,6 +8,7 @@ import {
   atomsOf, bang, floatAtom, formatMessage, intAtom, isNumberAtom, message, messageFromAtoms, numberOf, parseMessage, symbolAtom,
   type Atom, type JsonValue, type Message,
 } from '../module/message';
+import {mayWrite} from '../module/cascade';
 import {ControlModule} from '../module/module-control';
 import type {ProjectJson} from '../module/project-types';
 import {numberMessage} from './functions';
@@ -317,9 +318,12 @@ export class MessageBox extends ControlModule {
   set text(value: string) { this.#text = value; this.changed(); }
   /** Send the text as messages, with `$1`… taken from `values`. */
   send(values: readonly Atom[] = [], time?: number): void {
-    const text = (atom: Atom) => formatMessage(messageFromAtoms([atom]));
+    const texts: string[] = [];
+    const text = (place: number) => { const atom = values[place]; return texts[place] ??= atom ? formatMessage(messageFromAtoms([atom])) : '0'; };
     for (const part of this.#text.split(',')) {
-      const filled = part.replace(/\$([1-9])/g, (_, digit: string) => { const atom = values[Number(digit) - 1]; return atom ? text(atom) : '0'; }).trim();
+      const pieces = part.split(/\$([1-9])/).map((piece, index) => index % 2 ? text(Number(piece) - 1) : piece);
+      if (!mayWrite(pieces.reduce((sum, piece) => sum + piece.length, 0), error => this.fail(error))) return;
+      const filled = pieces.join('').trim();
       if (filled) this.outputs.message.send(parseMessage(filled, time));
     }
   }

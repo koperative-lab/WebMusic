@@ -9,7 +9,7 @@
 // never closed.
 
 import type {ModuleCapabilities} from './capability';
-import {refuseEvent, reportingTo} from './cascade';
+import {countHeavy, refuseEvent, reportingTo} from './cascade';
 import type {ModuleContext} from './context';
 import {
   MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, messageClockFor,
@@ -219,6 +219,7 @@ export abstract class GraphModule implements ModuleHandle {
       if (crowded.told) return;
       crowded.told = true;
     }
+    countHeavy(limit => this.fail(limit));
     const report = this.#options.onError;
     if (report) { try { report(error); } catch { /* Reporting never stops a module. */ } }
     else queueMicrotask(() => { throw error; });

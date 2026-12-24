@@ -1,4 +1,4 @@
-import {countDelivery, enterDelivery, eventLeft, leaveDelivery, planEvent, runEvent, type CascadeOrigin} from './cascade';
+import {count, enterDelivery, eventLeft, leaveDelivery, planEvent, runEvent, weightOf, type CascadeOrigin} from './cascade';
 import {EventQueue} from './event-queue';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
@@ -124,17 +124,32 @@ export function parseAtom(word: string): Atom {
   return symbolAtom(word);
 }
 
+const LINE_END = /[\n\r\u2028\u2029]/;
+
+/** Where the quotation that begins before `at` ends; -1 when it is not closed. An expression that kept every place it passed would run out of them in a long one. */
+function quoteEnd(text: string, at: number): number {
+  for (; at < text.length; at++) {
+    const letter = text[at];
+    if (letter === '"') return at;
+    if (letter === '\\' && (++at === text.length || LINE_END.test(text[at]!))) return -1;
+  }
+  return -1;
+}
+
 /**
  * Parse message-box text: space-separated atoms; a double-quoted word keeps its
  * spaces. `parseMessage('set 3 4.5')` is a `set` message with an int and a float.
  */
 export function parseMessage(text: string, time?: number): Message {
   const words: string[] = [];
-  const pattern = /"((?:[^"\\]|\\.)*)"|(\S+)/g;
+  const pattern = /\S+/g;
   const quoted = new Set<number>();
-  for (const match of text.matchAll(pattern)) {
-    if (match[1] !== undefined) { quoted.add(words.length); words.push(match[1].replace(/\\(.)/g, '$1')); }
-    else words.push(match[2]!);
+  for (let match; (match = pattern.exec(text));) {
+    const [word] = match, start = match.index + 1, end = word[0] === '"' ? quoteEnd(text, start) : -1;
+    if (end < 0) { words.push(word); continue; }
+    quoted.add(words.length);
+    words.push(text.slice(start, end).replace(/\\(.)/g, '$1'));
+    pattern.lastIndex = end + 1;
   }
   const atoms = words.map((word, index) => quoted.has(index) ? symbolAtom(word) : parseAtom(word));
   // One quoted word stays a symbol: `"two words"` is data, not a command.
@@ -162,8 +177,6 @@ export interface MessageOutputPortOptions {
   /** Receives a listener's failure, after which delivery goes on to the next input, and a cascade that was cut here, once it is over. */
   onListenerError?: (error: unknown) => void;
 }
-
-const countAtoms = (value: Message): boolean => countDelivery(value.atoms.length);
 
 /** Producer side of the message family. */
 export class MessageOutputPort {
@@ -193,7 +206,10 @@ export class MessageOutputPort {
    */
   send(value: Message): void {
     if (this.#disposed || !enterDelivery(this.#onError)) return;
-    try { this.#listeners.emit(value, countAtoms); } finally { leaveDelivery(); }
+    try {
+      const weight = weightOf(value);
+      if (!weight || count(weight)) this.#listeners.emit(value, count, 1 + weight);
+    } finally { leaveDelivery(); }
   }
 
   subscribe(listener: (value: Message) => void): () => void {

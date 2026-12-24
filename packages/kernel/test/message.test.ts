@@ -33,6 +33,12 @@ describe('message values', () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it('reads a quoted word of any length', () => {
+    const word = 'a b \\ "c" '.repeat(1_200_000), {selector, atoms} = parseMessage(JSON.stringify(word));
+    expect([selector, atoms.length, atoms[0]?.value === word]).toEqual(['symbol', 1, true]);
+    expect(parseMessage(`"${'a b '.repeat(3_000_000)}"`).atoms).toHaveLength(1);
+  });
+
   it('turns messages into atoms and atoms into messages as Max does', () => {
     expect(atomsOf(bang())).toEqual([]);
     expect(atomsOf(parseMessage('set 3'))).toEqual([symbolAtom('set'), intAtom(3)]);

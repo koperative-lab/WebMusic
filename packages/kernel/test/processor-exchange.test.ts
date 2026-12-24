@@ -2,7 +2,7 @@
 // messages without waiting: neither may fill the other's queue for good. The
 // two sides here are the real ones, on the two ports of a channel.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MessageOutputPort, MessageStackOverflowError, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type MessageInputPort} from '../src/module';
+import {MessageOutputPort, MessageStackOverflowError, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type MessageInputPort} from '../src/module';
 import {
   createProcessorInstrument, createProcessorModule, prepareProcessor, processorPlugin, PROCESSOR_PROTOCOL_VERSION,
   type ProcessorDefinition, type ProcessorNodeFactory, type ProcessorNodeOptions,
@@ -121,6 +121,18 @@ describe('a graph and a processor of the audio thread', () => {
     expect(taken.at(-1)).toBe('last');
   });
 
+  it('counts a long text for what it holds, on the way there and back', async () => {
+    const errors: unknown[] = [], long = 'x'.repeat(100_000);
+    // It takes a message when the test lets it, as a thread does that has much to do.
+    const {context, createNode} = await thread(echo as never);
+    const module = createProcessorModule(context, talking, {id: 'long', createNode, onCleanupError: error => errors.push(error)});
+    made.push(module);
+    let sent = 0;
+    while (!errors.length && sent < 3000) { module.messages!.receive(message('symbol', [symbolAtom(long)])); sent++; }
+    expect(sent).toBeLessThan(1500);
+    expect(limits(errors)).toEqual(['waiting']);
+  });
+
   it('counts nothing for a page that does not say how much may wait', () => {
     const posted: unknown[] = [];
     let Processor: (new (options: {processorOptions: ProcessorNodeOptions}) => {readonly port: {onmessage(event: {data: unknown}): void}}) | undefined, setup: ProcessorSetup | undefined;
@@ -141,6 +153,15 @@ describe('a graph and a processor of the audio thread', () => {
     counted.port.onmessage({data: {type: 'taken', amount: 1}});
     for (const data of [6, 7]) setup!.report(data);
     expect(posted.slice(3)).toEqual([{type: 'drained'}, {type: 'data', data: 5, cost: 1}, {type: 'data', data: 6, cost: 1}, {type: 'data', data: 7, cost: 1}]);
+    // What is long counts for more, in whatever form it comes.
+    start(1000);
+    for (const data of [{selector: 'list', values: Array.from({length: 256}, () => 0)}, {selector: 'symbol', values: ['x'.repeat(4096)]}, 'x'.repeat(2048), new Float32Array(1024), {frame: new Float32Array(1024), level: 1}]) setup!.report(data);
+    expect(posted.map(report => (report as {cost?: number}).cost)).toEqual([3, 5, 3, 5, 5]);
+    // A value that leads back to itself is no reason for the processor to end.
+    const ring: Record<string, unknown> = {level: 1};
+    ring.self = [ring, ring];
+    setup!.report(ring);
+    expect(posted).toHaveLength(6);
   });
 
   it('bounds the reports of an instrument too', async () => {

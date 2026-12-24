@@ -22,6 +22,7 @@
 import {MANY, MAX_WAITING_MESSAGES, MessageStackOverflowError, comesOfThread, descent, endThoseWithMany, hear, isOver} from './module/cascade';
 import {Turns, pageTurn} from './turns';
 import {wakeEvery} from './wake';
+import {weigh} from './weigh';
 
 /**
  * What crosses between the page and a thread: its `type` says what it is. What
@@ -38,7 +39,7 @@ export interface ThreadPort {
   postMessage(data: unknown, transfer?: readonly unknown[]): void;
 }
 
-/** A message counts as one more for each so many characters or bytes, so that a queue of long ones stays within some 100 MB. */
+/** A message counts as one more for each so many bytes, so that a queue of long ones stays within some 100 MB. */
 export const LONG_MESSAGE = 1024;
 /** Each end says what it has taken after so much of it. */
 export const TAKEN_STEP = 250;
@@ -138,20 +139,19 @@ export class ThreadLink {
     if (this.#outbox.length) this.#outbox.push({data, cost: 0, transfer}); else this.#hand({data, cost: 0, transfer});
   }
 
-  /** Hand over a message, a note or another event of `atoms` values, unless too much waits. */
-  tell(data: ThreadData, atoms = 0): void {
-    if (this.#rest === undefined || !comesOfThread()) this.#put(data, atoms);
+  /** Hand over a message, a note or another event, whose `values` may be long, unless too much waits. */
+  tell(data: ThreadData, values?: unknown): void {
+    if (this.#rest === undefined || !comesOfThread()) this.#put(data, values);
   }
 
   /** Hand it over, now or in its turn; false when it is dropped, because too much waits. */
-  #put(data: ThreadData, atoms: number): boolean {
+  #put(data: ThreadData, values?: unknown): boolean {
     if (this.#ended || this.#dropping) return false;
     if (this.#waiting >= MAX_WAITING_MESSAGES) {
       if (!this.#draining) this.#cut(`${MOST_WAITED} for the ${this.#options.name}: its code never returns, or the graph is feeding back into itself.`);
       return false;
     }
-    // An atom is some 16 bytes.
-    const cost = 1 + Math.floor(atoms * 16 / LONG_MESSAGE), from = descent();
+    const cost = values === undefined ? 1 : 1 + Math.floor(weigh(values) / LONG_MESSAGE), from = descent();
     const item: Told = {data: from === undefined ? {...data, cost} : {...data, cost, from}, cost, heard: comesOfThread()};
     if (this.#draining || this.#outbox.length || this.#ahead >= AHEAD) this.#outbox.push(item); else this.#hand(item);
     this.#waiting += cost;
@@ -162,7 +162,7 @@ export class ThreadLink {
   /** Hand over parameter values, with `more` about them: now, or together with later ones when there is room. */
   setValues(values: Readonly<Record<string, number>>, more: ThreadData = {}): void {
     const all = {...this.#values, ...values};
-    this.#values = this.#put({...more, type: 'params', values: all}, 0) ? undefined : all;
+    this.#values = this.#put({...more, type: 'params', values: all}) ? undefined : all;
   }
 
   /** End the exchange. Nothing the thread said is taken any more. */

@@ -55,9 +55,6 @@ const outletAt = (time, index, ...values) => leave(index, values, {time: Number(
 // Keep the name 'parameters' free for an author's optional declaration.
 // An editor evaluating a script without one must see it as absent.
 let hostParameterValues = Object.freeze({});
-// About how many bytes a value takes.
-const weigh = value => typeof value === 'string' ? value.length : ArrayBuffer.isView(value) ? value.byteLength
-  : !Array.isArray(value) ? 8 : typeof value[0] === 'number' ? value.length * 8 : value.reduce((sum, item) => sum + weigh(item), 8);
 const hostCall = (name, args) => new Promise((resolve, reject) => {
   const id = ++nextCall;
   // Refused, the promise says so.
@@ -129,9 +126,9 @@ self.onmessage = async ({data}) => {
         const own = program.find(values[0]);
         if (own) { program.enter(inlet, values[0]); await own(); }
         else if (anything) { program.enter(inlet, values[0]); await anything(values[0]); }
-        else count({type: 'ignored', inlet, selector, values});
+        else count({type: 'ignored', inlet, selector, values}, weigh(values));
       } else if (anything) await anything(selector, ...values);
-      else count({type: 'ignored', inlet, selector, values});
+      else count({type: 'ignored', inlet, selector, values}, weigh(values));
     } else if (data.type === 'eval') {
       const value = await (/\bawait\b/.test(data.code) ? evaluateAsync(data.code) : (0, eval)(data.code));
       send({type: 'result', id: data.id, value: value === undefined ? null : JSON.parse(JSON.stringify(value) ?? 'null'), text: value === undefined ? 'undefined' : format(value)});
@@ -184,7 +181,8 @@ export class ScriptSandbox {
    */
   deliver(inlet: number, value: Message, now?: number): void {
     const time = value.time ?? now;
-    this.#link.tell({type: 'message', inlet, selector: value.selector, values: value.atoms.map(atom => atom.value), ...(time === undefined ? {} : {time})}, value.atoms.length);
+    const values = value.atoms.map(atom => atom.value);
+    this.#link.tell({type: 'message', inlet, selector: value.selector, values, ...(time === undefined ? {} : {time})}, values);
   }
 
   /**

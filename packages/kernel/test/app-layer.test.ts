@@ -290,6 +290,10 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     // A text sent whole, as a script does with outlet(0, 'seek 0'), is named with how to send it.
     module.inputs.command.receive({selector: 'symbol', atoms: [{type: 'symbol', value: 'seek 0'}]} as never);
     expect(errors.at(-1)).toBe('The Session does not take the text “seek 0” as one value: send the word and its values apart, as "seek", "0".');
+    // A long text is quoted by its beginning.
+    module.inputs.command.receive({selector: 'symbol', atoms: [{type: 'symbol', value: 'seek 10 '.repeat(100_000)}]});
+    expect(errors.at(-1)).toMatch(/^The Session does not take the text “seek 10 seek .*…” as one value/);
+    expect(errors.at(-1)!.length).toBeLessThan(400);
     module.dispose();
   });
 });

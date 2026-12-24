@@ -175,18 +175,21 @@ rejecting. A `ModuleContext` lends one command-enabled port per Session as
 
 A graph that feeds back into itself does not hold the page. One message sent
 from outside may nest deliveries `MAX_MESSAGE_DEPTH` (512) deep and set off
-`MAX_MESSAGE_DELIVERIES` (200,000) of them, in which a message counts as one
-more for each four atoms. What a timer sets for the same moment goes on with
-the same count; a millisecond or more ahead another begins. And
-`MAX_WAITING_MESSAGES` (100,000) may wait: the clock events of one module, those
-that descend from one message, or what the page and a script, a drawing or a
-processor have sent each other.
+`MAX_MESSAGE_DELIVERIES` (200,000) of them. A long message counts for more, one
+for each four atoms and each 512 characters, where it is sent and at each
+delivery; a failure that is reported and a command to the Session count as 20.
+What a timer sets for the same moment goes on with the same count; a
+millisecond or more ahead another begins. Whatever its deliveries cost, one
+message holds the page for two seconds at most. And `MAX_WAITING_MESSAGES`
+(100,000) may wait: the clock events of one module, those that descend from one
+message, or what the page and a script, a drawing or a processor have sent each
+other.
 
 A message that passes a limit sets off nothing more. A
 `MessageStackOverflowError` is reported once, where it was cut and after it is
 over: to the output's `onListenerError`, which for a graph module is its
-`onError`. Its `limit` says which limit it was: `depth`, `deliveries` or
-`waiting`. The next message passes. Messages that set each other off through
+`onError`. Its `limit` says which limit it was: `depth`, `deliveries`, `waiting`
+or `time`. The next message passes. Messages that set each other off through
 promises, as a Session command and what follows from it do, give the page no
 turn of its own; they are refused once it has waited for half a second.
 
@@ -1182,7 +1185,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
 | `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
 | `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
-| `MessageLimit` | type | What a cascade ran out of: `depth`, how far one delivery may nest in another; `deliveries`, how many one message may set off; `waiting`, how many may wait. |
+| `MessageLimit` | type | What a cascade ran out of: `depth`, how far one delivery may nest in another; `deliveries`, how many one message may set off; `waiting`, how many may wait; `time`, how long the page may be held. |
 | `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
 | `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
 | `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |

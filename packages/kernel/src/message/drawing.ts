@@ -164,9 +164,9 @@ self.onmessage = ({data}) => {
       // One text sent alone arrives as symbol <text>: it is the word it is, as a message typed in a box is.
       else if (selector === 'symbol' && typeof values[0] === 'string') {
         const own = handler(values[0]);
-        if (own) run(own); else if (anything) run(anything, values[0]); else count({type: 'ignored', selector, values});
+        if (own) run(own); else if (anything) run(anything, values[0]); else count({type: 'ignored', selector, values}, weigh(values));
       } else if (anything) run(anything, selector, ...values);
-      else count({type: 'ignored', selector, values});
+      else count({type: 'ignored', selector, values}, weigh(values));
     } else if (data.type === 'read') {
       const found = canvas ? reading() : null, said = image => send({type: 'read', id: data.id, reading: image ? {...found, image} : found}, image ? [image] : []);
       if (found && data.image && typeof createImageBitmap === 'function') createImageBitmap(canvas).then(said, () => said());
@@ -587,7 +587,8 @@ export class Drawing extends GraphModule {
   }
 
   #deliver(value: Message): void {
-    this.#link?.tell({type: 'message', selector: value.selector, values: value.atoms.map(atom => atom.value)}, value.atoms.length);
+    const values = value.atoms.map(atom => atom.value);
+    this.#link?.tell({type: 'message', selector: value.selector, values}, values);
   }
 
   /** Post what is more than an event, after which a held frame is drawn again. */

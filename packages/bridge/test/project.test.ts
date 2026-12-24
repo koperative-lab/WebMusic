@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ScoreBuilder} from '@webmusic/score';
 import {ScoreRackModule} from '@webmusic/score/play/headless';
-import {AudioClipPlayer} from '@webmusic/audio/play/headless';
+import {AudioClipPlayer, sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {createAudioClip} from '@webmusic/audio';
 import {
   ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, AudioOutputPort, createConnectionLease,
@@ -60,6 +60,29 @@ describe('standard WebMusic project factories', () => {
     expect(runtime.exportProject().modules[1]).toMatchObject({assets: {timeline: 'second'}, config: {timeline: {track: 'track'}}});
     expect(JSON.stringify(runtime.exportProject())).not.toContain('columns');
   });
+  it('refuses a script a buffer that is too long before any of it is copied', async () => {
+    const audio = new Context(), said: unknown[] = [];
+    const worker = {onmessage: null as ((event: {data: unknown}) => void) | null, onerror: null, terminate() {}, postMessage: (data: unknown) => { said.push(data); }};
+    const plugins = new ProjectPluginRegistry();
+    for (const factory of createWebMusicProjectPlugins({modules: {createScriptWorker: () => worker}})) plugins.register(factory);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio.native}), plugins});
+    cleanups.push(() => runtime.dispose());
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'reader', contexts: [{id: 'root'}],
+      modules: [{id: 'js', contextId: 'root', plugin: {id: 'webmusic.script', version: '1.0.0'}, config: {code: ''}}]}));
+    const hold = (name: string, length: number) => {
+      const channel = Float32Array.from({length}, () => 0.5), copy = vi.spyOn(channel, 'slice');
+      sharedBuffersFor(audio.native).set(name, {numberOfChannels: 1, length, sampleRate: 48000, duration: length / 48000, getChannelData: () => channel} as unknown as AudioBuffer);
+      return copy;
+    };
+    const copied = hold('an hour', 2_000_001);
+    hold('a note', 3);
+    for (const [id, name] of [[1, 'an hour'], [2, 'a note']] as const) worker.onmessage!({data: {type: 'host', id, name: 'read', args: [name], cost: 1}});
+    await vi.waitFor(() => expect(said.filter(data => (data as {type: string}).type === 'reply')).toHaveLength(2));
+    expect(said).toContainEqual({type: 'reply', id: 1, error: {name: 'RangeError', message: 'an hour is larger than a script may read at once.'}});
+    expect(said).toContainEqual({type: 'reply', id: 2, value: {sampleRate: 48000, channels: [[0.5, 0.5, 0.5]]}});
+    expect(copied).not.toHaveBeenCalled();
+  });
+
   it('restores every one of Kernel\'s effect types as an effect module, each with its live parameters (DEC-158)', async () => {
     const {runtime} = setup();
     const options: Record<string, Record<string, number>> = {gain: {gain: 0.5}, panner: {pan: -0.5}, limiter: {threshold: -6}, tremolo: {frequency: 3},

@@ -21,9 +21,13 @@ import {
   DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
 } from '../transport';
+import {countHeavy} from '../module/cascade';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
+
+/** A text as an error quotes it: a long one by its beginning. */
+const beginning = (text: string): string => text.length > 60 ? `${text.slice(0, 60)}…` : text;
 
 /** Options of `SessionControl`: the Session it commands. */
 export interface SessionControlOptions extends GraphModuleOptions {
@@ -255,15 +259,16 @@ export class SessionControl extends GraphModule {
       default: {
         // A text sent whole — `seek 0` as one value — arrives as a symbol: say what was sent and how it is written apart.
         const [text] = atoms;
-        if (value.selector === 'symbol' && text?.type === 'symbol') throw new TypeError(`The Session does not take the text “${text.value}” as one value: send the word and its values apart, as ${text.value.trim().split(/\s+/).map(word => JSON.stringify(word)).join(', ')}.`);
-        throw new TypeError(`The Session does not take ${value.selector}.`);
+        if (value.selector === 'symbol' && text?.type === 'symbol') throw new TypeError(`The Session does not take the text “${beginning(text.value)}” as one value: send the word and its values apart, as ${beginning(text.value).trim().split(/\s+/).map(word => JSON.stringify(word)).join(', ')}.`);
+        throw new TypeError(`The Session does not take ${beginning(value.selector)}.`);
       }
     }
   }
 
   #run(command: (session: ModuleSession) => Promise<unknown>): void {
     const session = this.#session;
-    if (!session) return;
+    // Each command goes on after the message, in what follows from its promise.
+    if (!session || !countHeavy(error => this.fail(error))) return;
     void command(session).catch(error => this.fail(error));
   }
 

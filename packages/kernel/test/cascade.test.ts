@@ -1,9 +1,10 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   AudioMessageClock, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, ManualMessageClock, MessageInputPort, MessageOutputPort, MessageStackOverflowError, NoteMaker,
-  bang, currentMessageDepth, floatAtom, intMessage, message, numberOf, parseMessage,
+  bang, currentMessageDepth, floatAtom, intMessage, message, numberOf, parseMessage, symbolAtom,
 } from '../src/module';
-import {Delay, Line, Metro, Pipe} from '../src/message';
+import {Delay, Line, MessageBox, Metro, Pipe, SessionControl, TEXT_FIELD_MOST, ValueList} from '../src/message';
+import type {ModuleSession} from '../src/session';
 import {TempoMap, createMusicalTempo} from '../src/transport';
 
 /** What would go on for good is stopped by the test itself after so many messages: it then fails by what it counts, and does not hang. */
@@ -74,6 +75,103 @@ describe('a message that sets off others', () => {
     output.send(message('list', Array.from({length: 4000}, (_, index) => floatAtom(index))));
     expect(calls).toBeLessThan(250);
     expect(limits(errors)).toEqual(['deliveries']);
+  });
+
+  it('ends a text that grows each time around a loop long before it fills the memory', () => {
+    const errors: unknown[] = [], box = new MessageBox({text: '$1$1', onError: error => errors.push(error)});
+    let longest = 0;
+    // Twice as long at each round, it is never more than one message: only what it holds tells that it has no end.
+    box.outputs.message.subscribe(value => { longest = value.selector.length; if (longest < 2 ** 26) box.inputs.trigger.receive(value); });
+    box.inputs.trigger.receive(parseMessage('ab'));
+    expect(longest).toBeLessThan(2 ** 25);
+    expect(limits(errors)).toEqual(['deliveries']);
+    box.inputs.trigger.receive(parseMessage('set done'));
+    box.inputs.trigger.receive(bang());
+    expect(longest).toBe('done'.length);
+  });
+
+  it('writes nothing that is more than a message may be, however often a text says $1', () => {
+    const errors: unknown[] = [], box = new MessageBox({text: '$1 '.repeat(100_000), onError: error => errors.push(error)}), heard = vi.fn();
+    box.outputs.message.subscribe(heard);
+    box.inputs.trigger.receive(message('symbol', [symbolAtom('x'.repeat(10_000))]));
+    expect(heard).not.toHaveBeenCalled();
+    expect(limits(errors)).toEqual(['deliveries']);
+  });
+
+  it('takes the longest text a field holds through a dozen boxes', () => {
+    const errors: unknown[] = [], boxes = Array.from({length: 12}, () => new MessageBox({text: 'text $1', onError: error => errors.push(error)}));
+    for (let index = 1; index < boxes.length; index++) boxes[index - 1]!.outputs.message.subscribe(value => boxes[index]!.inputs.trigger.receive({selector: 'symbol', atoms: value.atoms}));
+    let whole = false;
+    const text = 'a b '.repeat(TEXT_FIELD_MOST / 4);
+    boxes.at(-1)!.outputs.message.subscribe(value => { whole = value.atoms[0]!.value === text; });
+    boxes[0]!.inputs.trigger.receive(message('symbol', [symbolAtom(text)]));
+    expect(errors).toEqual([]);
+    expect(whole).toBe(true);
+  });
+
+  /** So many messages to one input, all set off by one. */
+  const burst = (count: number, make: (step: number) => ReturnType<typeof bang>, to: MessageInputPort) => {
+    const start = new MessageOutputPort(), feed = new MessageOutputPort();
+    let delivered = 0;
+    to.connect(feed);
+    feed.subscribe(() => { delivered++; });
+    start.subscribe(() => { for (let step = 0; step < count; step++) feed.send(make(step)); });
+    start.send(bang());
+    return delivered;
+  };
+
+  it('counts a list where it is made, though nobody takes it', () => {
+    const errors: unknown[] = [], values = new ValueList({count: 128, onError: error => errors.push(error)});
+    expect(burst(50_000, () => bang(), values.inputs.values)).toBeLessThan(10_000);
+    expect(limits(errors)).toEqual(['deliveries']);
+    // As many as that are no trouble where little is made.
+    expect(burst(50_000, step => intMessage(step), new MessageBox({text: '$1'}).inputs.trigger)).toBe(50_000);
+  });
+
+  it('counts a failure for more than a message, since each is told to somebody', () => {
+    const errors: unknown[] = [], session = new SessionControl({clock: new ManualMessageClock(0), onError: error => errors.push(error)});
+    burst(90_000, () => parseMessage('sing'), session.inputs.command);
+    expect(errors.length).toBeGreaterThan(5000);
+    expect(errors.length).toBeLessThan(15_000);
+    expect(limits(errors).filter(limit => limit === 'deliveries')).toHaveLength(1);
+  });
+
+  it('counts a command to the Session for more than a message, since it goes on after it', () => {
+    const errors: unknown[] = [];
+    let asked = 0;
+    const session = {snapshot: {paused: true, rate: 1}, play: () => { asked++; return Promise.resolve(); }} as unknown as ModuleSession;
+    const control = new SessionControl({clock: new ManualMessageClock(0), session, onError: error => errors.push(error)});
+    burst(90_000, () => bang(), control.inputs.command);
+    expect(asked).toBeGreaterThan(5000);
+    expect(asked).toBeLessThan(15_000);
+    expect(limits(errors)).toEqual(['deliveries']);
+    const before = asked;
+    control.inputs.command.receive(bang());
+    expect(asked).toBe(before + 1);
+  });
+
+  it('is over after two seconds, whatever one delivery costs', () => {
+    const errors: unknown[] = [];
+    let time = 1000, cost = 10;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => time);
+    try {
+      /** A module that takes so many milliseconds for a message, as one does that builds an instrument's voice for it. */
+      const slow = new MessageInputPort(() => { time += cost; }), output = new MessageOutputPort({onListenerError: error => errors.push(error)}), start = new MessageOutputPort();
+      slow.connect(output);
+      let sent = 0;
+      start.subscribe(() => { for (let step = 0; step < 20_000; step++) { const before = time; output.send(bang()); if (time > before) sent++; } });
+      start.send(bang());
+      expect(time - 1000).toBeGreaterThanOrEqual(2000);
+      expect(time - 1000).toBeLessThan(2700);
+      expect(limits(errors)).toEqual(['time']);
+      expect(String(errors[0])).toMatch(/held the page for 2 seconds/);
+      // The next message has its own time, and one that costs little is delivered whole.
+      cost = 0.01;
+      sent = 0;
+      start.send(bang());
+      expect(sent).toBe(20_000);
+      expect(errors).toHaveLength(1);
+    } finally { clock.mockRestore(); }
   });
 
   it('tells the nearest port that listens for failures, once the cascade is over', () => {
@@ -190,7 +288,7 @@ describe('a loop through promises', () => {
     await page();
     expect(calls).toBeGreaterThan(500);
     expect(calls).toBeLessThan(1000);
-    expect(limits(errors)).toEqual(['deliveries']);
+    expect(limits(errors)).toEqual(['time']);
     loop();
     await page();
     const heard = vi.fn();

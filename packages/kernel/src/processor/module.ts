@@ -390,7 +390,7 @@ export function createProcessorModule(
       const port = new MessageInputPort(value => {
         if (owner.module?.state !== 'ready') return;
         const data: ProcessorGraphMessage = {selector: value.selector, values: value.atoms.flatMap(atom => atom.type === 'dict' || atom.type === 'array' ? [] : [atom.value])};
-        link.tell({type: 'config', data}, data.values.length);
+        link.tell({type: 'config', data}, data.values);
       }, {id: 'messages'});
       cleanups.push(() => port.dispose());
       messages = port;

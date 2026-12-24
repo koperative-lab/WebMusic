@@ -8,6 +8,7 @@ import {
   type ProcessorTransportMessage,
 } from './protocol';
 import {ProcessorRing} from './ring';
+import {weigh} from '../weigh';
 
 // Audio-thread authoring kit. An author's worklet file imports this entry and
 // calls defineProcessor(); the author's bundler emits the worklet file. Nothing
@@ -199,8 +200,8 @@ class NoteQueue {
   }
 }
 
-/** Each end says what it has taken after so much of it; a report counts as one more for each so many values. */
-const STEP = 250, LONG = 64;
+/** Each end says what it has taken after so much of it; a report counts as one more for each so many bytes. */
+const STEP = 250, LONG = 1024;
 
 /**
  * The processor's end of its exchange with the page: what `thread-link.ts` says
@@ -224,7 +225,7 @@ class PageLink {
     if (this.#most === undefined) { this.#post({type: 'data', data}); return; }
     if (this.#full) return;
     if (this.#sent >= this.#most) { this.#full = true; this.#post({type: 'full'}); return; }
-    const values = (data as {values?: unknown} | null | undefined)?.values, cost = 1 + (Array.isArray(values) ? Math.floor(values.length / LONG) : 0);
+    const cost = 1 + Math.floor(weigh(data) / LONG);
     this.#post(this.#from === undefined ? {type: 'data', data, cost} : {type: 'data', data, cost, from: this.#from});
     this.#sent += cost;
   }

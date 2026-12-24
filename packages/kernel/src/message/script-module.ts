@@ -31,8 +31,9 @@ import {scriptHandlerFor} from './script-words';
 
 /**
  * Named buffers a script reads and writes (DEC-144), as copies: what a host
- * lends. A script calls `await buffers.read(name)` for its sample rate and
- * channels as arrays of samples, or null, and `await buffers.write(name,
+ * lends; `read` hands over the channels themselves, and the script module
+ * copies them. A script calls `await buffers.read(name)` for its sample rate
+ * and channels as arrays of samples, or null, and `await buffers.write(name,
  * sampleRate, channels)`.
  */
 export interface ScriptBuffers {

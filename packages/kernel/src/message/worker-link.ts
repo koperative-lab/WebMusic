@@ -24,7 +24,8 @@ export interface ScriptWorkerLike {
  * scope. `own` sets `self.onmessage`, which first gives each message to
  * `taken(data)` and does nothing with one it returns true for. It sends what
  * the author's code asks for by `say(data, size)`, what else that code brings
- * about by `count(data)`, and answers by `send(data)`. `failed(error)` tells
+ * about by `count(data, size)`, with about how many bytes `weigh(values)` says
+ * its values take, and answers by `send(data)`. `failed(error)` tells
  * what the code throws, and `compile(code, head)` runs the code and returns how
  * to find its functions.
  */
@@ -50,6 +51,20 @@ const count = (data, size = 0) => {
   send(from === undefined ? {...data, cost} : {...data, cost, from});
   sent += cost;
   return true;
+};
+// About how many bytes a value takes on its way: weigh.ts, for this thread.
+const weigh = value => {
+  const parts = [[value]];
+  let bytes = 0;
+  for (let at = 0; at < parts.length; at++) {
+    const part = parts[at];
+    if (typeof part.byteLength === 'number') { bytes += part.byteLength; continue; }
+    for (const item of Array.isArray(part) ? part : Object.values(part)) {
+      bytes += typeof item === 'string' ? item.length : 8;
+      if (item && typeof item === 'object' && parts.length < 1000) parts.push(item);
+    }
+  }
+  return bytes;
 };
 // Refused, it ends the code that asked, which may go on for good.
 const say = (data, size) => { if (!count(data, size)) throw overflow; };

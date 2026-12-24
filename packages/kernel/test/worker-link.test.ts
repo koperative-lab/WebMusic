@@ -2,7 +2,7 @@
 // that sends without end, or that never returns, must not fill a queue for
 // good. The scripts here run on real threads, as in a browser.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ManualMessageClock, MessageStackOverflowError, formatMessage, parseMessage, type Message, type NoteEvent} from '../src/module';
+import {ManualMessageClock, MessageStackOverflowError, formatMessage, message, parseMessage, symbolAtom, type Message, type NoteEvent} from '../src/module';
 import {Pipe, ScriptModule, ScriptSandbox, type ScriptModuleOptions} from '../src/message';
 import {threadWorker} from './thread-worker';
 
@@ -218,6 +218,27 @@ describe('a script and its page', () => {
     await until(() => errors.length);
     // A thousand of a hundred thousand characters each are as much as a queue may hold.
     expect(limits(errors)).toEqual(['waiting']);
+  });
+
+  it('counts what the graph tells it so too: long texts do not wait by the hundred thousand', async () => {
+    const {script, errors, workers} = scripted({code: 'function bang() { while (true); }'}), long = message('symbol', [symbolAtom('x'.repeat(100_000))]);
+    await next();
+    script.deliver(0, parseMessage('bang'));
+    let sent = 0;
+    while (!errors.length && sent < 3000) { script.deliver(0, long); sent++; }
+    expect(sent).toBeLessThan(1500);
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(workers[0]!.posted.length).toBeLessThan(50);
+  });
+
+  it('counts an unused message that comes back for what it holds', async () => {
+    const ignored: unknown[] = [];
+    const {script, workers} = scripted({code: 'function bang() {}', onIgnored: item => ignored.push(item.message.atoms.length)});
+    script.deliver(0, message('symbol', [symbolAtom('x '.repeat(50_000))]));
+    script.deliver(0, message('chord', Array.from({length: 4096}, (_, index) => ({type: 'float', value: index} as const))));
+    await until(() => ignored.length === 2);
+    expect(ignored).toEqual([1, 4096]);
+    expect(workers[0]!.said.filter(data => data.type === 'ignored').map(data => data.cost)).toEqual([98, 33]);
   });
 
   it('tells a flood of the code itself once, though its loading fails by it', async () => {
