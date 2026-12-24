@@ -318,6 +318,10 @@ interface FollowerRecord {
   late: number;
   /** A stream that stopped by itself before its end: silent until it is started again. */
   failed: boolean;
+  /** Nothing of it was left where it should have begun: it rests there, and may never say that it has ended. Undefined until it was put anywhere. */
+  rests?: boolean;
+  /** Where it had ended by its own word, on its own axis, when it was moved from there. */
+  endedAt?: number;
 }
 
 interface JoinOptions {
@@ -632,10 +636,16 @@ export class TransportGroup {
     return this.#followers.some((record) => record.failed && record.transport === transport);
   }
 
+  /** Whether a follower was not started, because nothing of it was left there. */
+  rests(transport: SyncFollowerTransport): boolean {
+    return this.#followers.some((record) => record.rests === true && record.transport === transport);
+  }
+
   /** Put the streams that do not play where a start will begin; true when one had to be moved. */
   cue(position: number): boolean {
     let moved = false;
     for (const record of [...this.#followers]) {
+      this.#noteEnd(record);
       // Alone, it goes on where it was paused, and the timeline with it: a move would cost sound.
       if (cueStream(record.transport, this.#localPosition(record, position), this.#leader() === record ? STREAM_TOLERANCE : STREAM_PLACEMENT)) moved = true;
     }
@@ -873,7 +883,7 @@ export class TransportGroup {
             if (this.#held?.record === record) {
               // The stream everything waits for waits at the new place.
               const local = this.#localPosition(record, settled);
-              if (Math.abs(record.transport.position - local) >= STREAM_PLACEMENT) record.transport.seek(local);
+              if (Math.abs(record.transport.position - local) >= STREAM_PLACEMENT) this.#put(record, local);
               this.#held.from = record.transport.position;
               continue;
             }
@@ -882,7 +892,7 @@ export class TransportGroup {
             // park it before positioning for the shared loop re-entry.
             record.transport.pause();
             if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-            record.transport.seek(this.#localPosition(record, settled));
+            this.#put(record, this.#localPosition(record, settled));
           }
           if (anew && this.#isCurrent(generation)) this.#beginAnew();
         } else {
@@ -1139,7 +1149,7 @@ export class TransportGroup {
     this.#applyFollowerRate(record, this.clock.rate, strict);
     // Where it was paused it goes on: moving it would cost sound.
     const local = this.#localPosition(record, this.position);
-    if (Math.abs(transport.position - local) >= STREAM_TOLERANCE) transport.seek(local);
+    if (Math.abs(transport.position - local) >= STREAM_TOLERANCE) this.#put(record, local);
     let start!: NonNullable<Hold['start']>;
     const heard = new Promise<boolean>((resolve, reject) => { start = {resolve: (again = false) => resolve(again), reject}; });
     const held: Hold = this.#held = {record, from: transport.position, stopped: 0, asked: true, start};
@@ -1235,7 +1245,9 @@ export class TransportGroup {
     const ahead = present ? this.#ahead(record, now) + (when - now) * this.clock.rate : 0;
     if (!this.#master.goOn!(when, Math.max(0, this.clock.positionAt(now) + ahead)) || (last && this.#atEnd(now))) return;
     if (present) this.#readFrom(record, when);
-    if (!alone) await this.#queueJoin(generation, 'waiting', others);
+    // Alone, it has nobody to take along but who came meanwhile and has nothing left there.
+    const joining = alone ? others.filter(({rests}) => rests === undefined) : others;
+    if (joining.length > 0) await this.#queueJoin(generation, 'waiting', joining);
   }
 
   /** Whether anything sounds that is not a stream which failed. */
@@ -1310,17 +1322,29 @@ export class TransportGroup {
     });
   }
 
+  /** Put a follower at a place of its own. */
+  #put(record: FollowerRecord, local: number): void {
+    this.#noteEnd(record);
+    record.transport.seek(local);
+  }
+
+  /** Remember where a follower has ended before it is taken from there: many a host says so until its next start. One that rewinds itself was over by where the timeline is. */
+  #noteEnd(record: FollowerRecord): void {
+    const at = this.position, {transport, reach} = record;
+    if (!reach?.over(this.#folded(at))) record.endedAt = undefined;
+    else record.endedAt ??= transport.position > 0 ? transport.position : this.#localPosition(record, at);
+  }
+
   /**
    * Put a follower where it belongs at a master position. False when nothing of
    * it is left there: told to play behind its end it would begin again at 0.
    */
   #place(record: FollowerRecord, position: number, tolerance = 0): boolean {
-    const {transport, reach} = record, at = this.#folded(position), local = this.#localPosition(record, position);
-    const stood = transport.position, over = reach?.over(at) === true;
-    if (Math.abs(stood - local) >= tolerance) transport.seek(local);
-    if (!reach) return true;
-    // A host may say until its next start that it has ended: taken back from there, it is not believed.
-    return !reach.behind(at) && !(reach.over(at) && !(over && (local < stood || local <= 0)));
+    const local = this.#localPosition(record, position);
+    if (Math.abs(record.transport.position - local) >= tolerance) this.#put(record, local);
+    else this.#noteEnd(record);
+    record.rests = this.#silent(record, position);
+    return !record.rests;
   }
 
   /** Put a stream that plays where the timeline will be once the stream is heard there. False when nothing of it is left there. */
@@ -1343,7 +1367,7 @@ export class TransportGroup {
     if (held) {
       const local = this.#localPosition(record, this.position);
       if (Math.abs(transport.position - local) < tolerance) return true;
-      transport.seek(local);
+      this.#put(record, local);
       held.from = transport.position;
       return true;
     }
@@ -1398,10 +1422,16 @@ export class TransportGroup {
     return reach?.behind(this.#folded(position)) === true;
   }
 
-  /** Whether nothing of a follower is left at a master position, or `played` seconds after it: by its length, or by its own word. */
-  #silent({reach}: FollowerRecord, position: number, played = 0): boolean {
-    const at = this.#folded(position) + played;
-    return reach !== undefined && (reach.over(at) || reach.behind(at));
+  /**
+   * Whether nothing of a follower is left at a master position, or `played`
+   * seconds after it: by its length, or by its own word. Taken back from its end
+   * it is not believed, as long as it has not been started again.
+   */
+  #silent(record: FollowerRecord, position: number, played = 0): boolean {
+    const {reach, endedAt} = record, at = this.#folded(position) + played;
+    if (!reach || reach.behind(at)) return reach !== undefined;
+    const local = this.#localPosition(record, position);
+    return reach.over(at) && (endedAt === undefined || (local >= endedAt && local > 0));
   }
 
   /** Whether a stream still stands for a start at another time than `when`. */
@@ -1412,6 +1442,7 @@ export class TransportGroup {
 
   #begin(record: FollowerRecord, when?: number): Promise<void> {
     record.failed = false;
+    record.endedAt = undefined;
     record.startAt = when;
     return new Promise<void>((resolve) => { resolve(record.transport.play(when)); });
   }
@@ -1488,18 +1519,19 @@ export class TransportGroup {
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
         // A rate takes the timeline nowhere else, so what one reading says of the stream then is no reason to move it.
         if (command === 'rate' && this.#plays(record)) { this.#readFrom(record, Math.max(when, record.joinAt), record.stream.moved); continue; }
-        if (over) { record.transport.seek(this.#localPosition(record, position)); continue; }
+        if (over) { record.rests = true; this.#put(record, this.#localPosition(record, position)); continue; }
         if (this.#plays(record)) {
           if (!this.#standsFor(record, when) && this.#follow(record, when, command === 'seek' ? STREAM_PLACEMENT : STREAM_TOLERANCE)) continue;
           // Its time is another one: it stands until then, and starts like one that did not play.
           // Where the place is behind its end it is told so while it plays: that is how it comes to its end.
-          if (command === 'seek') record.transport.seek(this.#localPosition(record, position));
+          if (command === 'seek') this.#put(record, this.#localPosition(record, position));
           record.transport.pause();
         }
         const left = this.#place(record, position, streams ? STREAM_PLACEMENT : 0);
         if (!left || !this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
         started.push(record);
         if (!streams) {
+          record.endedAt = undefined;
           const start = record.transport.play(when);
           starts.push(start && record.transport.waiting !== undefined ? this.#startedOrWaiting(record, start, generation) : start);
           continue;
@@ -1840,7 +1872,7 @@ export class TransportGroup {
     for (const record of [...this.#followers]) {
       if (!this.#isCurrent(generation)) break;
       if (!this.#followers.includes(record)) continue;
-      record.transport.seek(this.#localPosition(record, position));
+      this.#put(record, this.#localPosition(record, position));
     }
   }
 
@@ -1874,7 +1906,7 @@ export class TransportGroup {
     for (const record of [...this.#followers]) {
       if (!this.#isCurrent(generation)) break;
       if (!this.#followers.includes(record)) continue;
-      try { record.transport.stop(); } catch (error) { errors.push(error); }
+      try { this.#noteEnd(record); record.transport.stop(); } catch (error) { errors.push(error); }
     }
     if (this.#isCurrent(generation)) {
       try { this.#master.stop(); } catch (error) { errors.push(error); }

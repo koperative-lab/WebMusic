@@ -864,8 +864,9 @@ export class SessionTransport implements ModuleSession {
     if (this.#pendingSources.size > 0) return false;
     if (this.#clock.paused || this.#group.loop) return false;
     const position = this.#clock.positionAt(time), {originTime, originPosition} = this.#clock.state;
-    // While it sounds a member plays to the very end of its length.
-    const members = [...this.#members], over = (member: Member) => this.#memberOver(member, position, SAME_PLACE);
+    // While it sounds a member plays to the very end of its length. One that had nothing left to begin with may never say that it has ended.
+    const members = [...this.#members], over = (member: Member) => this.#memberOver(member, position, SAME_PLACE)
+      || member.options.ended !== undefined && this.#group.rests(member.proxy) && this.#memberBehind(member, position);
     // Where nothing was left to start nobody was started, and nobody will say that it has ended. A member without a word or a policy for its end has none.
     if (this.#finished(originPosition) && (this.#range || members.every(({options}) => options.ended || options.endPolicy === 'position'))) return true;
     if (this.#clock.holding && time < originTime) return false;

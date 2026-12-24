@@ -35,6 +35,8 @@ class Stream {
   }
   get position(): number { return Math.max(0, this.heard + (this.#asked && this.now() > this.#start ? this.lag : 0)); }
   get ended(): boolean { return this.heard >= this.length; }
+  /** It came to its end while it played. */
+  get finished(): boolean { return this.#asked && this.ended; }
   get running(): boolean { return this.#asked && !this.ended; }
   get waiting(): boolean { return this.running && this.heard >= this.data; }
   play(when = 0): Promise<void> {
@@ -1213,20 +1215,64 @@ describe('the end of a member', () => {
     }
   });
 
-  it('is behind it once it is taken back, also when it says until its next start that it has ended', async () => {
-    for (const durationSeconds of [3, null]) for (const place of [0, 1]) {
+  // Many a host hears of the end as an event, which comes only to what plays.
+  it.each(['a seek while it plays', 'a seek in a pause', 'a seek before the first play', 'its late arrival', 'its arrival while the Session waits'])(
+    'does not keep the Session from its end behind it, after %s, when the member says that it has ended only once it has played to there', async (how) => {
+      for (const tells of [['running', 'waiting'], ['running'], []] as const) {
+        // Only a stream tells that it waits.
+        if (how === 'its arrival while the Session waits' && tells.length < 2) continue;
+        const w = world(), short = w.stream(3), long = w.stream(8);
+        const join = (source: Stream) => {
+          let over = false;
+          w.session.register(saying(source, ...tells), {axis: 'clip-seconds', durationSeconds: source.length, ended: () => over ||= source.finished});
+        };
+        join(long);
+        if (!/arrival/.test(how)) join(short);
+        if (how !== 'a seek before the first play') {
+          await w.start();
+          await w.advance(1);
+        }
+        if (how === 'a seek in a pause') await w.session.pause();
+        await w.session.seek(5);
+        if (how === 'its arrival while the Session waits') {
+          long.data = 5;
+          await w.advance(0.5);
+          expect(w.session.snapshot.waiting).toBe(true);
+        }
+        if (/arrival/.test(how)) join(short);
+        else if (how !== 'a seek while it plays') await w.start();
+        long.feed();
+        await w.advance(2.5);
+        expect(short.position).toBe(3);
+        expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+        await w.advance(1);
+        expect(w.session.snapshot).toMatchObject({paused: true, ended: true, position: 8});
+        expect(short.moves.filter(move => move === 'play')).toHaveLength(how === 'a seek before the first play' || /arrival/.test(how) ? 0 : 1);
+        w.session.dispose();
+      }
+    });
+
+  it.each([
+    ['a seek while the Session plays', async ({session}, place) => { await session.seek(place); }],
+    ['a seek in a pause', async ({session, start}, place) => { await session.pause(); await session.seek(place); await start(); }],
+    ['a stop', async ({session, start}) => { await session.stop(); await start(); }],
+    ['a play after the end of the whole', async ({advance, start}) => { await advance(4); await start(); }],
+    ['a loop in a pause', async ({session, start}, place) => { await session.pause(); await session.setLoop({startSeconds: place, endSeconds: place + 2}); await start(); }],
+  ] satisfies Array<[string, (w: ReturnType<typeof world>, place: number) => Promise<void>]>)('is behind it once it is taken back by %s, also when it says until its next start that it has ended', async (how, takeBack) => {
+    for (const tells of [['running', 'waiting'], ['running'], []] as const) for (const durationSeconds of [3, null]) for (const offsetSeconds of [0, 0.5]) for (const place of how.startsWith('a seek') ? [0, 1] : [0]) {
       const w = world(), short = w.stream(3);
       let over = false;
-      const transport = saying(short, 'running'), play = transport.play.bind(transport);
+      const transport = saying(short, ...tells), play = transport.play.bind(transport);
       transport.play = (when) => { over = false; return play(when); };
-      w.scheduled(60);
-      w.session.register(transport, {axis: 'clip-seconds', durationSeconds, endPolicy: 'participant', ended: () => over ||= short.ended});
+      w.scheduled(8);
+      w.session.register(transport, {axis: 'clip-seconds', durationSeconds, offsetSeconds, ...(durationSeconds === null ? {endPolicy: 'participant'} : {}), ended: () => over ||= short.finished});
       await w.start();
       await w.advance(5);
       expect(short.moves.filter(move => move === 'play')).toHaveLength(1);
-      await w.session.seek(place);
+      await takeBack(w, place);
       await w.advance(1.05);
-      expect(short.heard).toBeCloseTo(place + 1, 1);
+      expect([short.moves.filter(move => move === 'play').length, short.running, short.heard]).toEqual([2, true, expect.closeTo(w.session.position + offsetSeconds, 1)]);
+      if (!w.session.snapshot.loop) expect(w.session.position).toBeCloseTo(place + 1, 1);
       w.session.dispose();
     }
   });

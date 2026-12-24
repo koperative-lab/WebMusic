@@ -105,7 +105,7 @@ elsewhere. `endPolicy` says what counts:
 
 | `endPolicy` | The participant is over | It is not started |
 | --- | --- | --- |
-| none | When `ended()` says so. Without `ended` it never completes the Session. | Behind `durationSeconds`, or where `ended()` is true. |
+| none | When `ended()` says so, and where it was not started. Without `ended` it never completes the Session. | Behind `durationSeconds`, or where `ended()` is true. |
 | `'position'` | Behind `durationSeconds`. | There. |
 | `'participant'` | When `ended()` says so, whatever length it told: that of one part, as with a list, or an estimate. | Where `ended()` is true. |
 
