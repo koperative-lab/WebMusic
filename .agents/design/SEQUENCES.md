@@ -106,8 +106,9 @@ application. A document owns no clock, player or view.
   break the timeline: sinks are told through `invalidate(time)` and release what
   they hold, and the player continues from the transport's position. A jump is
   told a moment ahead with its exact time, so that a held note ends on it.
-  Another tempo stops nothing that sounds: `invalidate(time, until)` takes back
-  what is still to begin, and `until` says where each of the others ends now.
+  Another tempo stops nothing that sounds: a sink asks `until`, which comes with
+  `invalidate(time, until)`, of everything it holds, and lets go of what has no
+  end to go on to, for playback comes to it again or has left it.
   Resuming where it paused repeats nothing. Where a start, a seek or a loop puts
   playback, an event that began up to `catchUp` seconds earlier (0.02 by
   default) still plays, unless it has played; a start asked for at a clock time
@@ -119,7 +120,10 @@ application. A document owns no clock, player or view.
   drops more than that: at every command to the Session it lets go of all it
   has. What had begun up to `catchUp` before the command, and what began right
   where a pause was, is therefore handed out again as well, so that a command
-  next to a beat, or on it, leaves no hole.
+  next to a beat, or on it, leaves no hole. A pause for a time of its own is told
+  a moment before that time. What was to begin in between, as a chord does that
+  was played around the bar line, is taken back before it sounds, and is handed
+  out when playback goes on, as far before that place as it lies.
 - **The time of a change.** The time source says what changed and when,
   `(change, at)`. A message brings a command a moment ahead of its time, and a
   clock may call late, so `at` can lie on either side of now. Up to it the
@@ -133,6 +137,13 @@ application. A document owns no clock, player or view.
   less than 0.05 s. Events closer together than that, the notes of a strum, come
   again together or not at all. So each event plays once while a tempo is
   dragged, and a tempo that takes the music back by a beat plays that beat again.
+  This holds through a pause: else a bar whose message pauses the Session would
+  pause it again as soon as someone slows the tempo a little and plays on.
+- **On its way.** Browsers go on sounding what is taken back less than about
+  20 ms before it begins, so a note taken back there and handed out again sounds
+  twice. What is to begin within 0.02 s of a change of tempo made by hand
+  begins as it was to, where it is the same beat still, and only its end moves.
+  A command that a message brings is told 40 ms ahead for the same reason.
 - **End.** `onEnd` is called in each pass that reaches the end of a sequence
   that does not loop, at its exact time, and once when playback is put beyond
   it. A pause and resume there, or a change of tempo a moment before or after it,
@@ -140,7 +151,9 @@ application. A document owns no clock, player or view.
 - **Lateness.** When the clock falls more than 0.1 s behind — a throttled
   page — the player does not play the backlog at once; it rejoins the
   transport. Each step of the player goes on from a later place, so the work of
-  one wake-up is bounded; a loop shorter than a millisecond is not followed.
+  one wake-up is bounded; a loop shorter than a millisecond is not followed. An
+  event that comes late ends when it was to, but a short one lasts at least half
+  as long as it is, up to 0.025 s, so that it is heard.
 - **Edits.** `refresh()` schedules again from what `read()` returns now.
   Sounding events finish, and an event put where playback has been does not play.
 

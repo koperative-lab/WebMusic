@@ -278,21 +278,20 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#show(undefined);
   }
 
-  /** Take back the clicks that have not sounded yet. */
-  #silence(now: number): void {
-    for (const entry of this.#scheduled) if (entry.time > now + AHEAD) { try { entry.source.stop(); } catch { /* Already ended. */ } }
-    this.#scheduled = this.#scheduled.filter((entry) => entry.time <= now + AHEAD);
+  /** Take back the clicks after a clock time. */
+  #silence(from: number): void {
+    for (const entry of this.#scheduled) if (entry.time > from + AHEAD) { try { entry.source.stop(); } catch { /* Already ended. */ } }
+    this.#scheduled = this.#scheduled.filter((entry) => entry.time <= from + AHEAD);
   }
 
-  /** A command, or a new tempo, moved the Session: what was scheduled ahead is taken back, and scheduled at once where it lies now. */
+  /** A command, or a new tempo, moved the Session: what was scheduled ahead is taken back, but for a click that comes before that or is about to sound, and scheduled at once where it lies now. */
   #moved(change?: TransportChange, at?: number): void {
     const now = this.#context().audio.peek()?.currentTime ?? 0;
     this.#tell(now);
-    this.#silence(now);
     this.#lines!.changed(change, at);
-    this.#lines!.back();
+    this.#silence(this.#lines!.back());
     // Playback that goes on keeps showing the beat it is in.
-    if (change !== 'tempo' && change !== 'rate' && change !== 'loop') { this.#scheduled = []; this.#show(undefined); }
+    if (change !== 'tempo' && change !== 'rate' && change !== 'loop') this.#dark(now);
     this.#schedule(change === 'tempo');
   }
 
@@ -309,7 +308,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#tell(now);
   }
 
-  /** Show and tell the newest beat whose click has sounded. */
+  /** Show no beat: those that have sounded are told. */
+  #dark(now: number): void { this.#scheduled = this.#scheduled.filter((entry) => entry.time > now + 0.005); this.#show(undefined); }
+
+  /** Show and tell the newest beat whose click has sounded; while the Session stands, only tell it. */
   #tell(now: number): void {
     const sounded = this.#scheduled.filter((entry) => entry.time <= now + 0.005);
     if (sounded.length) {
@@ -319,7 +321,8 @@ export class ScoreMetronomeElement extends WebMusicElement {
         this.dispatchEvent(new CustomEvent('webscore:beat', {bubbles: true, composed: true,
           detail: {beat: entry.beat + 1, bar: entry.bar, time: entry.time}}));
       }
-      this.#scheduled = this.#scheduled.filter((item) => item.time > now - 0.2);
+      if (this.#musical?.playing() === false) this.#dark(now);
+      else this.#scheduled = this.#scheduled.filter((item) => item.time > now - 0.2);
     }
   }
 

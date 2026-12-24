@@ -142,10 +142,12 @@ player goes on from the transport's position. The jump is told a little ahead
 with its own time, as events are. A tempo map's changes along the way break
 nothing.
 
-Another tempo stops nothing that sounds. `invalidate(time, until)` then takes
-back only what begins at `time` or later. `until(played)` says when an event that
-began before it ends now: `Infinity` for one without a duration, and `undefined`
-where playback is no longer in it, or comes to it again.
+Another tempo stops nothing that sounds. A sink then gets `invalidate(time,
+until)`, and asks `until(played)` of everything it holds: the clock time the event
+ends at now, `Infinity` for one without a duration, or `undefined` where the sink
+lets go of it, for playback is no longer in it or comes to it again. An event that
+is to begin less than 0.02 s after someone changes the tempo is on its way to the
+ear: it begins as it was to, once, and lasts to its new end.
 
 Resuming where it paused repeats nothing. An event handed out ahead of a change
 of tempo, rate or loop is handed out again at its new time to a sink that takes
@@ -153,13 +155,18 @@ work back, and not to one without `invalidate`. Instruments let go of all they
 have at every command to the Session, so an event that had begun up to `catchUp`
 before one is handed out again as well, and so is one that began right where a
 pause was, when playback goes on: a loop set or a rate changed next to a beat, or
-on it, leaves no hole in the music.
+on it, leaves no hole in the music. A [pause for a bar
+line](/kernel/api/session/#a-command-for-a-time-of-its-own) is told a moment before
+the bar, and a chord played a little ahead of it may be taken back before it
+sounds: it plays, as it was played, when playback goes on.
 
 A Session keeps its position in seconds when the tempo changes, so the events
 move past it: one that a faster tempo passes over by up to 0.1 s plays late, and
 one that a slower tempo puts a moment ahead once more — 0.05 to 0.1 s, less than
-half the way to the next one — does not play again. While someone drags the
-tempo each event so plays once.
+half the way to the next one — does not play again, also when the tempo changes
+in a pause. While someone drags the tempo each event so plays once. A note that
+plays late ends when it was to; a short one lasts at least half as long as it is,
+up to 0.025 s, so that it is heard.
 
 A change is one at the time it is for, which a message brings a moment ahead.
 Until then the sequence plays as it did, also what a page that was held has not

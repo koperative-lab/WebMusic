@@ -41,9 +41,10 @@ the audio time of each beat, and asks for no transport of its own: it neither
 starts nor stops the Session. In a loop it clicks each beat in every pass, and
 the beat a loop begins on at its jump. A seek, a pause, or another tempo, rate or
 loop takes back the clicks scheduled ahead and schedules them again where the
-beats lie then. While the tempo is dragged each beat clicks once, and one that a
-faster tempo has just passed over clicks at once. A beat that passed while the
-page slept is not clicked afterwards. Where the Session lends `setTempo`, a
+beats lie then; a click about to sound is left as it is. While the tempo is
+dragged each beat clicks once, and one that a faster tempo has just passed over
+clicks at once. A beat that passed while the page slept is not clicked
+afterwards. Where the Session lends `setTempo`, a
 tempo set on the metronome is the Session's; a project saves it. Where it does
 not, the field and the tap button are disabled.
 

@@ -313,6 +313,36 @@ describe('waiting for a time to have come', () => {
   });
 });
 
+describe('a line given just before a pause', () => {
+  /** Paused at 1.03 s, 30 ms after a beat, and played on a second later, once `between` was done to it: the beats of the next 0.2 s, from there. */
+  const beats = async (between: (it: ReturnType<typeof world>) => unknown) => {
+    const it = world(), {at, session, time} = it, reader = new GridReader(time, () => at.now, () => 'beat'), given: number[] = [];
+    const read = () => { for (let line = reader.next(); line && line.time < at.now + 0.05; line = reader.next()) { reader.take(line); given.push(round(line.time - 12.03)); } };
+    const run = (to: number) => { while (at.now < to - 1e-9) { at.now = Math.min(to, at.now + 0.005); read(); } };
+    time.subscribe((change, when) => { reader.changed(change, when); read(); });
+    await session.play();
+    reader.start(); read(); run(11.03);
+    await session.pause();
+    run(12.03);
+    given.length = 0;
+    await between(it);
+    await session.play();
+    run(12.18);
+    return given;
+  };
+
+  it('is not given again where another tempo puts it ahead by a moment, and is where that is more', async () => {
+    // At 115 the beat lies at 1.043 s, and at 100 at 1.2 s.
+    expect(await beats(it => it.tempo(115))).toEqual([]);
+    expect(await beats(it => it.tempo(100))).toEqual([0.17]);
+  });
+
+  it('is given where a loop, set in the pause, puts playback before it', async () => {
+    // From 1.03 to 0.48 s, and the beat to half a second.
+    expect(await beats(async ({session, tempo}) => { await session.setLoop({startSeconds: 0, endSeconds: 0.55}); tempo(240); })).toEqual([0.02, 0.07]);
+  });
+});
+
 describe('commands that come with a time (DEC-141)', () => {
   /** A clock that calls 50 ms ahead, as the audio clock does, or as told, and the commands run on it. */
   function commands(lead?: number, {lookahead = 0.05, says = false} = {}) {

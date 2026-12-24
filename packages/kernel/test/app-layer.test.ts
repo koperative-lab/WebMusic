@@ -333,6 +333,24 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
+  it.each([-0.1, 0, 0.03, 0.08])('is not paused by that bar again when the tempo is slowed %f s after it plays on', async after => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
+    await it.play();
+    await it.run(5);
+    const count = () => [it.log('fx').length, it.times('ticks').length] as const, [events, ticks] = count();
+    for (const name of ['bar', 'beat']) it.log(name);
+    // At 119 bar 3 begins 34 ms further on: ahead of playback once more, and the same beat to the ear.
+    if (after < 0) await it.send('session', 'tempo 119');
+    await it.play();
+    await it.run(after);
+    if (after >= 0) await it.send('session', 'tempo 119');
+    await it.run(1.2);
+    expect([it.session.snapshot.paused, it.log('bar'), it.log('beat').map(text => text.split('@')[0])]).toEqual([false, [], ['2', '3']]);
+    // The sequence and the timer give theirs of that bar once, before the pause or after it.
+    const [more, others] = count();
+    expect([events + more, ticks + others]).toEqual([11, 11]);
+  });
+
   it('gives the lines of the loop it is put in when it plays on, not only those after the line that paused it', async () => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
     await it.play();

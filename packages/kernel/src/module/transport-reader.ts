@@ -14,6 +14,12 @@ export const TRANSPORT_LATE_LIMIT = 0.1;
 /** A reader that goes on from now still gives out what lay up to this many seconds back. */
 export const CATCH_UP = 0.02;
 /**
+ * What is to sound within this many seconds is on its way: taken back now, it
+ * would still be heard for a moment, for a page reads the clock of its sound a
+ * little late.
+ */
+export const ON_ITS_WAY = 0.02;
+/**
  * How long before its time, in seconds, a command to the Session is given: a
  * call of the clock before what begins at that time is on its way, and no
  * earlier than the clock calls for anything else, for what comes before it goes
@@ -30,7 +36,7 @@ export const SAME_TIMELINE = 1e-4;
 /** A loop shorter than this, in clock seconds, is not followed: its passes would come faster than any clock calls. */
 const SHORTEST_PASS = 0.001;
 /** The same thing twice within this many seconds is heard as one, doubled. */
-const ONE_SOUND = 0.05;
+export const ONE_SOUND = 0.05;
 
 /** What a reader needs of a transport. A `MusicalTimeSource` has it. */
 export type TransportTime = Pick<MusicalTimeSource, 'playing' | 'position' | 'timeAt' | 'passes'>;
@@ -288,12 +294,13 @@ export class GivenOut<Item extends PlaceAhead> {
   #turned = Number.NEGATIVE_INFINITY;
   #begins = Number.NEGATIVE_INFINITY;
   #rate = 1;
-  #stopped = false;
+  /** The position playback stands at, once it stopped. */
+  #stands?: number;
 
   /** How far it has read. */
   get last(): Item | undefined { return this.#read[this.#read.length - 1]?.item; }
   /** Whether playback stopped since it was read. */
-  get stopped(): boolean { return this.#stopped; }
+  get stopped(): boolean { return this.#stands !== undefined; }
 
   /** What came last at clock time `now`, or where reading began. */
   come(now: number): Item | undefined { return this.#come(now).pop()?.item; }
@@ -334,11 +341,11 @@ export class GivenOut<Item extends PlaceAhead> {
    * far from the place of the change in position as it was.
    */
   turn(now: number, at: number, here: PlaceAhead & {readonly next: TransportPass | undefined}): Item | undefined {
-    const present = here.pass, armed = present.referenceStart > at + SAME_MOMENT, start = armed ? present.referenceStart : at, from = Math.max(at, this.#begins), stopped = this.#stopped;
-    const there = (time: number, rate: number) => start + (stopped ? 0 : (time - from) * rate / present.rate);
+    const present = here.pass, armed = present.referenceStart > at + SAME_MOMENT, start = armed ? present.referenceStart : at, {stopped} = this, from = stopped ? 0 : Math.max(at, this.#begins);
+    const there = (time: number, rate: number) => start + (time - from) * rate / present.rate;
     // The timeline now may have been for a time still to come: until then the one before it holds.
     const early = this.#turned > at + SAME_MOMENT && this.#left.length > 0, read = early ? this.#left : [...this.#turned > now ? this.#left : [], ...this.#read];
-    const come = this.#come(at, early ? read : this.#read).pop(), last = come && {...come.item, pass: present, time: there(come.item.time, come.item.pass.rate)};
+    const come = this.#come(at, early ? read : this.#read).pop(), last = come && {...come.item, pass: present, time: stopped ? start : there(come.item.time, come.item.pass.rate)};
     // Put somewhere else it is in another lap, as past a loop's jump.
     const apart = last !== undefined && Math.abs(passTimeAt(present, last.position) - last.time) > Math.min(TRANSPORT_LATE_LIMIT, halfPass(here.next, here.position));
     this.#before = [...this.#before, ...this.#given].filter(given => stopped || recent(given, Math.min(now, at)))
@@ -346,7 +353,7 @@ export class GivenOut<Item extends PlaceAhead> {
     this.#laps = (come ? come.lap + (apart ? 1 : 0) : 0) - present.iteration;
     this.#left = at > now + SAME_MOMENT ? read.filter(({item}) => item.time <= at + SAME_MOMENT) : [];
     this.#given = []; this.#read = []; this.#found = 0;
-    this.#turned = at; this.#begins = armed ? start : Number.NEGATIVE_INFINITY; this.#rate = present.rate; this.#stopped = false;
+    this.#turned = at; this.#begins = armed ? start : Number.NEGATIVE_INFINITY; this.#rate = present.rate; this.#stands = undefined;
     return last;
   }
 
@@ -379,29 +386,34 @@ export class GivenOut<Item extends PlaceAhead> {
   /** An item that was to be given out will not be. */
   forget(item: Item): void { this.#given = this.#given.filter(given => given.item !== item); this.#before = this.#before.filter(given => given.item !== item); }
 
-  /** What was given out for a time after `now` was taken back, and comes again. */
-  back(now: number): void {
-    const come = ({item}: Given<Item>) => item.time <= now + SAME_MOMENT;
-    this.#read = this.#come(now); this.#given = this.#given.filter(come); this.#before = this.#before.filter(come);
+  /** What was given out for a time after `time` was taken back, and comes again. */
+  back(time: number): void {
+    const come = ({item}: Given<Item>) => item.time <= time + SAME_MOMENT;
+    this.#read = this.#come(time); this.#given = this.#given.filter(come); this.#before = this.#before.filter(come);
   }
 
   /**
-   * Playback stands at `position`, since clock time `now` or a moment before or after it. Returns what was given out
-   * right there, also for the moment ahead that it was to stop at: what lies after it is still to come.
+   * Playback stands at `position`, since clock time `now` or a moment before or after it. What it had come to by then
+   * stays given, unless it is put somewhere else since, and what lies after it is still to come. Returns what was given
+   * out right there, also for the moment ahead that it was to stop at.
    */
   stop(now: number, position: number): Item | undefined {
     // Each pass of a loop comes to the same place: it stands in the one that is there about now, and not where another was or will be.
-    const away = ({time}: Item) => Math.abs(time - now), near = (item: Item) => this.#stopped || away(item) < Math.min(TRANSPORT_LATE_LIMIT + SAME_MOMENT, (item.pass.referenceEnd - item.pass.referenceStart) / 2);
+    const away = ({time}: Item) => Math.abs(time - now), {stopped} = this, near = (item: Item) => stopped || away(item) < Math.min(TRANSPORT_LATE_LIMIT + SAME_MOMENT, (item.pass.referenceEnd - item.pass.referenceStart) / 2);
     const there = this.#read.map(({item}) => item).filter(item => Math.abs(item.position - position) < SAME_PLACE && near(item)).reduce<Item | undefined>((found, item) => found && away(item) > away(found) + SAME_MOMENT ? found : item, undefined);
+    // Counted from the lap it stands in, and from the time it stopped.
+    const lap = this.#come(now).pop()?.lap ?? 0, rate = this.#rate;
+    const given = !stopped ? [...this.#before, ...this.#given].filter(given => given.due <= now + SAME_MOMENT && recent(given, now)).map(given => ({...given, lap: given.lap - lap, due: given.due - now}))
+      : Math.abs(position - this.#stands!) < SAME_PLACE ? this.#given : [];
     this.clear();
-    if (there) { this.#read.push({item: there, lap: 0}); this.#given.push({item: there, lap: 0, due: now, moment: 0}); }
-    this.#stopped = true;
+    if (there) this.#read.push({item: there, lap: 0});
+    this.#given = given; this.#rate = rate; this.#stands = position;
     return there;
   }
 
   /** Forget all of it. */
   clear(): void {
-    this.#read = []; this.#left = []; this.#given = []; this.#before = []; this.#found = this.#laps = 0; this.#stopped = false;
+    this.#read = []; this.#left = []; this.#given = []; this.#before = []; this.#found = this.#laps = 0; this.#stands = undefined;
     this.#turned = this.#begins = Number.NEGATIVE_INFINITY; this.#rate = 1;
   }
 }
@@ -474,8 +486,18 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     this.#out.add({position: pass.positionStart + (time - pass.referenceStart) * pass.rate, time, pass}, this.#now());
   }
 
-  /** The lines given out for a time still to come were taken back: they come again, wherever they lie now. */
-  back(): void { const now = this.#now(); this.#out.back(now); this.#owed = this.#owed.filter(({line}) => line.time <= now + SAME_MOMENT); }
+  /**
+   * The lines given out for a time still to come are taken back, and come again wherever they lie now. Those before the
+   * time of the change stay given, and so does, where playback goes on at another tempo or rate or in another loop, one
+   * less than 0.02 s ahead: it is on its way, and would be heard for a moment all the same. Returns the clock time after
+   * which they are taken back. Call it after `changed`.
+   */
+  back(): number {
+    const from = Math.max(this.#now() + (this.#changed === 'tempo' || this.#changed === 'rate' || this.#changed === 'loop' ? ON_ITS_WAY : 0), (this.#at ?? -Infinity) - 2 * SAME_MOMENT);
+    this.#out.back(from);
+    this.#owed = this.#owed.filter(({line}) => line.time <= from + SAME_MOMENT);
+    return from;
+  }
 
   /** Whether a line is more than a tenth of a second behind its time: then it is not given out, and `next` goes on from now. */
   late(line: Line): boolean { return this.#now() - line.time > TRANSPORT_LATE_LIMIT; }

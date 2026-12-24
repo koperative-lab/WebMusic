@@ -672,18 +672,19 @@ describe('a pause, a rate and a loop for a time of their own', () => {
     w.session.dispose();
   });
 
-  it('changes the rate and the loop no earlier than a start that is still to come', async () => {
+  it.each([0, 1])('changes the rate and the loop no earlier than a start that is still to come, from %f s', async from => {
     const w = world();
     await w.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await w.session.seek(from);
     await w.session.play();
     await w.session.setRate(2, 0.06);
     await w.session.setLoop(null, 0.06);
     // It starts when it was to start, from its first place.
-    expect(w.session.clock.state).toMatchObject({originTime: 0.05, originPosition: 0});
+    expect(w.session.clock.state).toMatchObject({originTime: 0.05, originPosition: from});
     w.advance(0.05);
-    expect(w.session.position).toBe(0);
+    expect(w.session.position).toBe(from);
     w.advance(1.5);
-    expect(w.session.position).toBeCloseTo(3, 9);
+    expect(w.session.position).toBeCloseTo(from + 3, 9);
     w.session.dispose();
   });
 

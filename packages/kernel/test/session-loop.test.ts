@@ -637,16 +637,20 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     }
   });
 
-  it('gives nothing from before a start that is still to come when the tempo changes first', async () => {
+  it.each([
+    // At 200 the first beat of bar 2 is at 1.2, and the next at 1.5.
+    [1.25, 200, ['q5@0.25', 'bang@0.25', '2@0.25']],
+    // The third beat was a moment ahead of the start, and is a moment behind it at 125, at 0.96.
+    [0.98, 125, ['q3@0.46', 'bang@0.46', '4@0.46']],
+  ])('gives nothing from before a start at %f s that is still to come when the tempo changes to %i first', async (from, tempo, first) => {
     const it = await sessionRig({clock, tracks: [quarters(16)]});
     await it.session.setLoop({startSeconds: 0, endSeconds: 4});
-    await it.session.seek(1.25);
+    await it.session.seek(from);
     await it.session.play();
     const starts = it.session.scheduling.snapshot.originTime;
-    await it.send('session', 'tempo 200');
-    // At 200 the fourth beat of bar 1 was at 0.9 and the first of bar 2 at 1.2: the next is at 1.5.
-    await it.run(starts + 0.4);
-    expect(['fx', 'ticks', 'beat'].map(name => it.raw(name).map(({text, time}) => `${text}@${round(time - starts)}`))).toEqual([['q5@0.25'], ['bang@0.25'], ['2@0.25']]);
+    await it.send('session', `tempo ${tempo}`);
+    await it.run(starts + 0.47);
+    expect(['fx', 'ticks', 'beat'].flatMap(name => it.raw(name).map(({text, time}) => `${text}@${round(time - starts)}`))).toEqual(first);
   });
 
   it('jumps, and begins the pass, where the first event of the pass is what changes the tempo', async () => {

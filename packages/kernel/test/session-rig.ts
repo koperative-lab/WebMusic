@@ -31,6 +31,8 @@ export interface SessionRigOptions {
   readonly connections?: readonly object[];
   /** The most the clock is asked to schedule in one step of time. */
   readonly cap?: number;
+  /** How far ahead of the page's clock, in seconds, the instrument has sounded already: what is taken back begins at least that much later, or is heard for a moment. Default 0. */
+  readonly sounded?: number;
 }
 
 type Port<T> = {subscribe(listener: (value: T) => void): () => void};
@@ -41,7 +43,8 @@ interface Voice { readonly midi: number; readonly from: number; to: number }
 /**
  * An instrument as the packages' own are: it schedules a note for its time, or
  * at once where that has passed, takes only notes of the Session's generation
- * now, and lets go of all it has when a command moves the Session.
+ * now, and lets go of all it has when a command moves the Session. What it has
+ * sounded by `now` it cannot take back.
  */
 function instrument(session: ModuleSession, now: () => number) {
   const voices: Voice[] = [], sounding = new Map<string, Voice>();
@@ -114,7 +117,7 @@ export async function sessionRig(options: SessionRigOptions = {}) {
   const notes: {text: string; time: number; at: number}[] = [];
   logs.set('notes', notes);
   new NoteInputPort({accept: (event: NoteEvent) => { notes.push({text: `${event.gate} ${event.pitch.midi}`, time: event.time, at: audio.currentTime}); }}).connect(port<NoteOutputPort>('seq', 'notes'));
-  const synth = instrument(session, () => audio.currentTime);
+  const synth = instrument(session, () => audio.currentTime + (options.sounded ?? 0));
   synth.input.connect(port<NoteOutputPort>('seq', 'notes'));
   let origin = 0;
   /** Move time on by `seconds`, as the clock sees it. */

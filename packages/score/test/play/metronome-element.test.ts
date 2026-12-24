@@ -327,9 +327,11 @@ describe('<score-metronome> on a Session that loops', () => {
       await it.play();
       // Ten milliseconds before the beat at 2.5 s, whose click is on its way.
       await it.run(2.49);
+      const made = () => audio.nodes.filter(node => node.type === 'sine').length, before = made();
       await command(it);
-      await it.run(2.9);
-      expect(it.clicks().map(Number.parseFloat).filter(time => time > 2.3 && time < 2.7), name).toHaveLength(1);
+      await it.run(2.6);
+      // So close to its time it is not taken back and made again: its first milliseconds would be heard all the same.
+      expect([it.clicks().map(Number.parseFloat).filter(time => time > 2.3), made() - before], name).toEqual([[2.5], 0]);
       it.element.stop();
     }
   });
@@ -352,15 +354,39 @@ describe('<score-metronome> on a Session that loops', () => {
     expect(it.clicks()).toEqual([`${round(again)}!`, `${round(again + 0.25)}`]);
   });
 
+  it('clicks on a beat that lies just before the time a command is for, as it would have', async () => {
+    const it = await follow();
+    it.element.start();
+    await it.play();
+    const start = it.session.scheduling.snapshot.originTime, made = () => audio.nodes.filter(node => node.type === 'sine').length;
+    // Told 45 ms before it, with a click scheduled 20 ms before it: twice as fast from 1.02 s on.
+    await it.run(0.975);
+    const before = made();
+    await it.session.setRate(2, start + 1.02);
+    await it.run(1.1);
+    expect([it.clicks(), made() - before]).toEqual([['0!', '0.5', '1'], 0]);
+    // At that rate the first beat of bar 2 comes at 1.51 s.
+    await it.run(1.48);
+    await it.session.pause(start + 1.53);
+    await it.run(2);
+    expect([it.clicks(), it.told, it.session.position]).toEqual([['1.26', '1.51!'], ['1.1', '1.2', '1.3', '1.4', '2.1'], expect.closeTo(2.04, 9)]);
+    // Nothing is lit while it stands, and it goes on with the next beat.
+    expect(it.element.shadowRoot!.querySelector('[data-current]')).toBeNull();
+    await it.session.play();
+    const again = it.session.scheduling.snapshot.originTime - start;
+    await it.run(again + 0.3);
+    expect(it.clicks()).toEqual([`${round(again + 0.23)}`]);
+  });
+
   it('clicks each beat once while the tempo is dragged, also one that a faster tempo passes over', async () => {
     const it = await follow({loop: {startSeconds: 0, endSeconds: 4}});
     it.element.start();
     await it.play();
-    // 20 ms before the beat at 2 s, whose click is on its way. At 123 that beat lies 29 ms behind: it sounds now.
-    await it.run(1.98);
-    it.setTempo({bpm: 123});
-    await it.run(2.3);
-    expect(it.clicks()).toEqual(['0!', '0.5', '1', '1.5', '1.98!']);
+    // 30 ms before the beat at 2 s, whose click is scheduled. At 124 that beat lies 35 ms behind: it sounds now.
+    await it.run(1.97);
+    it.setTempo({bpm: 124});
+    await it.run(2.25);
+    expect(it.clicks()).toEqual(['0!', '0.5', '1', '1.5', '1.97!']);
     // A step in every frame, down to 90 and up to 150, through the end of the loop.
     for (const [to, step] of [[90, -1], [150, 1]] as const) for (let bpm = to === 90 ? 122 : 91; bpm !== to + step; bpm += step) {
       it.setTempo({bpm});

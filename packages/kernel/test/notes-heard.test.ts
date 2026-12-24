@@ -5,13 +5,15 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {ManualMessageClock, NoteOutputPort} from '../src/module';
 import {createNoteSink, createSequence, type SequenceTrackInit} from '../src/sequence';
-import {endRigs, hundredths, sessionRig} from './session-rig';
+import {endRigs, hundredths, sessionRig, type SessionRigOptions} from './session-rig';
 
 afterEach(endRigs);
 
 /** Quarter notes from middle C up, each `duration` ticks long: at 120, 0.2 s of the half second to the next. */
 const scale = (count = 16, duration = 192): SequenceTrackInit => ({id: 'lead', kind: 'note',
   events: Array.from({length: count}, (_, index) => ({time: index * 480, duration, value: {pitch: 60 + index, velocity: 0.8}}))});
+/** A chord on bar 2 as a hand plays it: a note 30 ms before the bar, one 12 ms before it, and one on it. */
+const chord: SequenceTrackInit = {id: 'lead', kind: 'note', events: [30, 12, 0].map((early, index) => ({time: 1920 - early * 0.96, duration: 192, value: {pitch: 70 + index, velocity: 0.8}}))};
 /** The graph `from out, …, to in` of modules beside the rig's own. */
 const cords = (...list: [string, string, string, string][]) => list
   .map(([from, out, to, into], index) => ({id: `c${index}`, kind: 'message', from: {moduleId: from, port: out}, to: {moduleId: to, port: into}}));
@@ -48,6 +50,21 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     expect(it.heard().slice(4)).toEqual([`64@${at(0)}-${at(0.2)}`, `65@${at(0.5)}-${at(0.7)}`]);
     // What cannot be taken back is sent once: before the pause, or, from a clock that had come to the pause first, after it.
     expect(it.log('fx')).toEqual([clock === 'ahead' ? 'bar@2' : `bar@${at(0)}`]);
+  });
+
+  it('lose nothing that was to begin a moment before the bar whose message pauses the Session', async () => {
+    const it = await sessionRig({clock, tracks: [chord], ...onBar2('pause')});
+    await it.play();
+    await it.run(2.5, step);
+    const before = it.heard();
+    // Told ahead, they are taken back; told on the bar, the two before it have begun.
+    expect([it.session.position, before]).toEqual([expect.closeTo(2, 9), clock === 'ahead' ? [] : ['70@1.97-2', '71@1.99-2']]);
+    await it.session.play();
+    const start = it.session.scheduling.snapshot.originTime - it.started(), at = (seconds: number) => hundredths(start + seconds);
+    await it.run(start + 0.5, step);
+    // They begin as they would have, before the place itself as far as they lie before it.
+    expect(it.heard().slice(before.length)).toEqual([...clock === 'ahead' ? [`70@${at(-0.03)}-${at(0.17)}`, `71@${at(-0.012)}-${at(0.188)}`] : [], `72@${at(0)}-${at(0.2)}`]);
+    expect(it.errors).toEqual([]);
   });
 
   it.each([
@@ -143,6 +160,8 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     await it.send('session', 'tempo 240');
     await it.run(4.6, step);
     expect(it.heard().slice(8)).toEqual(['60@4.01-4.2', '61@4.25-4.45', expect.stringMatching(/^62@4\.5-/)]);
+    // Given once: none that ends as it begins comes before it.
+    expect(it.log('notes').filter(text => text.startsWith('on 60@4'))).toEqual(['on 60@4']);
   });
 
   it.each([
@@ -150,7 +169,7 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     // A rate set anew is a command as any other.
     ['rate 1', ['70@1.48-1.5', '60@1.5-1.7']],
   ])('are heard up to the end of a loop when somebody says %s right before its jump', async (text, heard) => {
-    const {events} = scale(), it = await sessionRig({clock, tracks: [{...scale(), events: [...events, {time: 1421, duration: 48, value: {pitch: 70, velocity: 0.8}}]}]});
+    const {events = []} = scale(), it = await sessionRig({clock, tracks: [{...scale(), events: [...events, {time: 1421, duration: 48, value: {pitch: 70, velocity: 0.8}}]}]});
     await it.session.setLoop({startSeconds: 0, endSeconds: 1.5});
     await it.play();
     await it.run(1.465, step);
@@ -176,6 +195,136 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     await it.send('session', 'tempo 240');
     await it.run(4.6, step);
     expect(it.heard().slice(8)).toEqual(['60@4-4.2', '61@4.25-4.45', expect.stringMatching(/^62@4\.5-/)]);
+  });
+});
+
+describe.each([['a sequence', false], ['a note maker', true]])('a chord of %s that a pause for the bar takes back before it sounds', (_, made) => {
+  /** The chord as notes of the sequence, or as messages to a module that makes notes of them. */
+  const played = async (track = chord) => {
+    const it = await sessionRig({clock: 'ahead', ...(made ? {tracks: [{...track, kind: 'message', events: track.events!.map(({value, ...event}) => ({...event, value: String((value as {pitch: number}).pitch)}))}],
+      modules: [box('maker', 'note-maker', {duration: 200})], connections: cords(['seq', 'events', 'maker', 'pitch'])} : {tracks: [track]})});
+    if (made) it.hear('maker');
+    return it;
+  };
+  /** Paused on bar 2, told 35 ms before it, and playing on from there; `between` and `after` are done while it stands and once it plays on. */
+  const heard = async (between?: (it: Awaited<ReturnType<typeof sessionRig>>) => unknown, after?: typeof between, seconds = 0.5) => {
+    const it = await played();
+    await it.play();
+    await it.run(1.965);
+    await it.session.pause(it.started() + 2);
+    await it.run(2.4);
+    expect([it.session.position, it.heard()]).toEqual([expect.closeTo(2, 9), []]);
+    await between?.(it);
+    await it.session.play();
+    const start = it.session.scheduling.snapshot.originTime - it.started();
+    await after?.(it);
+    await it.run(start + seconds);
+    expect(it.errors).toEqual([]);
+    return it.heard().map(voice => { const [pitch, times] = voice.split('@'); return `${pitch}@${hundredths(Number(times!.split('-')[0]) - start)}`; });
+  };
+
+  it('is heard when playback goes on, as it was played', async () => {
+    expect(await heard()).toEqual(['70@-0.03', '71@-0.01', '72@0']);
+  });
+
+  it('is heard once, also where another command comes before it sounds', async () => {
+    // A note that a message asked for keeps the time of the message.
+    expect(await heard(undefined, async it => { await it.step(0.01); await it.session.setRate(1.25); })).toEqual([made ? '70@-0.03' : '70@-0.02', '71@-0.01', '72@0']);
+    expect(await heard(undefined, async it => { await it.step(0.01); await it.send('session', 'tempo 119'); })).toEqual(made ? ['70@-0.03', '71@-0.01', '72@0'] : ['70@-0.01', '71@0', '72@0.02']);
+    // Paused again before it, and played on 0.11 s after the first time.
+    expect(await heard(undefined, async it => { await it.step(0.01); await it.session.pause(); await it.step(0.1); await it.session.play(); }, 0.7)).toEqual(['70@0.08', '71@0.1', '72@0.11']);
+  });
+
+  it('comes where another tempo puts it, and not at all where playback is put somewhere else', async () => {
+    // At 119 the bar begins 17 ms further on, and at 60 two seconds.
+    expect(await heard(it => it.send('session', 'tempo 119'))).toEqual(['70@-0.01', '71@0', '72@0.02']);
+    expect(await heard(it => it.send('session', 'tempo 60'), undefined, 2.5)).toEqual(['70@1.94', '71@1.98', '72@2']);
+    // At 240 it lies a second behind.
+    expect(await heard(it => it.send('session', 'tempo 240'))).toEqual([]);
+    expect(await heard(it => it.session.seek(2.1))).toEqual([]);
+  });
+
+  it('is of the pass before where a loop jumps there, and over', async () => {
+    const it = await played({...chord, events: [{time: 0, duration: 192, value: {pitch: 60}}, ...chord.events!.slice(0, 2)]});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(1.965);
+    await it.session.pause(it.started() + 2);
+    await it.run(2.4);
+    await it.session.play();
+    const start = it.session.scheduling.snapshot.originTime - it.started();
+    await it.run(start + 0.5);
+    expect(it.heard()).toEqual(['60@0-0.2', `60@${hundredths(start)}-${hundredths(start + 0.2)}`]);
+  });
+});
+
+describe('a note whose sound is on its way when the tempo changes', () => {
+  // The instrument has sounded the next 12 ms already, as in a browser: what it takes back before that is heard for a moment.
+  const heardAt = async (at: number, text: string, options: Partial<SessionRigOptions> = {}) => {
+    const it = await sessionRig({clock: 'ahead', tracks: [scale()], sounded: 0.012, ...options});
+    await it.play();
+    await it.run(at);
+    await it.send('session', text);
+    await it.run(1.4);
+    expect(it.errors).toEqual([]);
+    return it.heard().slice(2);
+  };
+
+  it.each([
+    // The third note comes 8 ms later at 119, as much sooner at 121, and 91 ms later at 110: the same beat to the ear.
+    ['tempo 119', '62@1-1.21'],
+    ['tempo 121', '62@1-1.19'],
+    ['tempo 110', '62@1-1.31'],
+  ])('begins as it was to, once, and lasts to its new end: %s', async (text, heard) => {
+    for (const at of [0.985, 0.99, 0.995]) expect(await heardAt(at, text), `at ${at}`).toEqual([heard]);
+  });
+
+  it('is taken back while there is time for that', async () => {
+    expect(await heardAt(0.97, 'tempo 119')).toEqual(['62@1.01-1.21']);
+  });
+
+  it('is heard where it is so short that the other tempo has passed over all of it', async () => {
+    // At 130 it lies 62 ms behind playback, and lasts 55: half of a twentieth of a second is heard of it.
+    expect(await heardAt(0.985, 'tempo 130', {tracks: [scale(16, 58)]})).toEqual([expect.stringMatching(/^62@1-1\.0[23]$/), '63@1.38-1.44']);
+  });
+});
+
+describe('a note that is over', () => {
+  it.each([['rate 1.01', 0.516], ['loop 0 8', 0.516], ['tempo 121', 0.52]])('is not heard again: %s', async (text, at) => {
+    // Ten milliseconds long, and over for a moment.
+    const it = await sessionRig({clock: 'ahead', tracks: [scale(16, 10)]});
+    await it.play();
+    await it.run(at);
+    await it.send('session', text);
+    await it.run(0.9);
+    expect(it.heard()).toEqual(['60@0-0.01', '61@0.5-0.51']);
+  });
+});
+
+describe('a note that comes late', () => {
+  it.each([
+    // Half of a short one is heard at least, from when it comes.
+    [0.04, '61@0.54-0.56'],
+    [0.08, '61@0.54-0.58'],
+    [0.2, '61@0.54-0.7'],
+  ])('is heard, however short: %f s', async (seconds, heard) => {
+    const it = await sessionRig({clock: 'ahead', tracks: [scale(16, seconds * 960)]});
+    await it.play();
+    await it.run(0.44);
+    await it.step(0.1);
+    await it.run(0.9);
+    expect(it.heard().slice(1)).toEqual([heard]);
+  });
+
+  it('is not heard past the jump of a loop that has come by then', async () => {
+    const it = await sessionRig({clock: 'ahead', tracks: [{id: 'lead', kind: 'note', events: [{time: 0, duration: 48, value: 60}, {time: 912, duration: 24, value: 61}]}]});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 1});
+    await it.play();
+    await it.run(0.89);
+    // The second note was for 0.95 s, and the pass is over.
+    await it.step(0.12);
+    await it.run(1.5);
+    expect(it.heard()).toEqual(['60@0-0.05', '60@1.01-1.05']);
   });
 });
 

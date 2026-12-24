@@ -863,13 +863,21 @@ moment ahead, it does not come again. A moment is half the way to the next line,
 but at least 0.05 and at most 0.1 s. A line that another tempo passes over by up
 to 0.1 s comes late, so each comes once while someone drags the tempo. One that
 playback came to before a change, while the page was held and no clock called,
-still comes too, at the time it had. `back()` takes back what was given for a
-time still to come, for a reader that can silence it. A seek, a stop, or a loop
-that puts playback somewhere else begins with whatever lies at the new place,
-and playback paused on a line goes on after it. A reader woken more than a tenth
-of a second late goes on from now, without what it missed; `late(line)` says so
-of a line. `start(from?)` begins anew, and a fourth argument, `jumps`, gives the
-loop's jumps as well.
+still comes too, at the time it had. A seek, a stop, or a loop that puts playback
+somewhere else begins with whatever lies at the new place. Playback paused on a
+line goes on after it, and what came just before a pause does not come again
+because the tempo is slowed a little in it. A reader woken more than a tenth of a second late
+goes on from now, without what it missed; `late(line)` says so of a line.
+`start(from?)` begins anew, and a fourth argument, `jumps`, gives the loop's
+jumps as well.
+
+A reader that schedules sound, and can silence it, calls `back()` after
+`changed`: what was given for a time still to come is taken back, and comes again
+where it lies now. `back()` returns the clock time after which that is so, and the
+reader silences what it has for a later one. A line before the time of the change
+stays given. So does, at another tempo or rate or in another loop, one less than
+0.02 s ahead: taken back now, the beginning of its sound would be heard all the
+same.
 
 For places that lie on no grid, `nextPlace(passes, find, options?)` finds the next
 one that playback reaches, in this pass or the one after it, as a `PlaceAhead`:
@@ -964,7 +972,7 @@ an `ofParameter` that is false unless the subclass overrides them.
 
 | Class | Module type and options | Ports | Notes |
 | --- | --- | --- | --- |
-| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later — a time value is as long as the tempo where the note plays makes it —, stamped with the Session's scheduling epoch. Instruments let go of what they have at a command to the Session: where playback goes on, a note still to come or begun up to 0.02 s before plays again, and one at the very place of a pause plays when playback goes on. Velocity 0 plays nothing |
+| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later — a time value is as long as the tempo where the note plays makes it —, stamped with the Session's scheduling epoch. Instruments let go of what they have at a command to the Session: where playback goes on, a note still to come or begun up to 0.02 s before plays again. One at the very place of a pause, or that a pause for a bar line took back before it began, plays when playback goes on. Velocity 0 plays nothing |
 | `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind (`message`, `audio`, `note` or `source`), or a `BoundaryChannel` that also names it (DEC-147) — and `parameters`, the `PublishedParameterSpec` of each parameter it publishes | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route. With `parameters` it owns one `ParamHandle` for each, lists them as its `params` and lends them to its child context under `PUBLISHED_PARAMETERS`, the same handles to every voice of a poly (DEC-100) |
 | `PolyComponent` | `webmusic.poly`: `voices` 1–64 (4), `inlets`, `outlets` | note input `notes`, then the channels | Owns one child context per voice and gives each note to one voice, stealing the oldest; lends each context a `PolyVoice` under `POLY_VOICE` (DEC-077) |
 | `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0), and optionally `name`, `description`, for messages `words`, and `order`, where the channel is listed on its side (DEC-147) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay`. `channel` is what it declares, the `BoundaryChannel` a host copies to the shell |

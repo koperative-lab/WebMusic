@@ -9,7 +9,7 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './gr
 import {atomsOf, isNumberAtom, numberOf, type Atom, type Message} from './message';
 import type {MusicalTimeSource, TransportChange} from './musical-time';
 import {NoteOutputPort, type NoteEvent} from './note-port';
-import {CATCH_UP, SAME_PLACE, TRANSPORT_LATE_LIMIT, positionAt, tempoMapOf} from './transport-reader';
+import {CATCH_UP, SAME_MOMENT, SAME_PLACE, TRANSPORT_LATE_LIMIT, positionAt, tempoMapOf} from './transport-reader';
 import {timeValueSeconds} from '../transport';
 
 /** Options of `NoteMaker`: the next note's velocity, and how long a note sounds. */
@@ -22,8 +22,8 @@ export interface NoteMakerOptions extends GraphModuleOptions {
 
 const text = (atom: Atom) => atom.type === 'symbol' ? atom.value : String(atom.value);
 
-/** A note it plays: when it ends, where the Session is when it begins, unless that stands still, and what takes its release back while that is not given. */
-interface Sounding { readonly on: NoteEvent; readonly end: number; readonly place: number | undefined; readonly cancel: () => void }
+/** A note it plays: how long, as its duration says it, until when, where the Session is when it begins, unless that stands still, and what takes its release back while that is not given. */
+interface Sounding { readonly on: NoteEvent; readonly lasts: string; readonly end: number; readonly place: number | undefined; readonly cancel: () => void }
 
 /** Plays a note for each pitch it receives. A list is pitch, velocity, duration; velocity 0 plays nothing. */
 export class NoteMaker extends GraphModule {
@@ -38,9 +38,11 @@ export class NoteMaker extends GraphModule {
   #velocity: number;
   #duration: string;
   readonly #authored: ModuleOptionsJson;
-  /** The notes that have not ended by now, and those that were to begin right where the Session paused. */
+  /** The notes that have not ended by now, and those a pause took back, with the quarter of the music they lie on. */
   #sounding: Sounding[] = [];
-  #paused: Sounding[] = [];
+  #paused: (Sounding & {readonly quarter: number})[] = [];
+  /** The clock time from which the Session plays since the last command to it, a moment ahead for a start. */
+  #from = Number.NEGATIVE_INFINITY;
   #release?: () => void;
   #count = 0;
   #timed = false;
@@ -66,10 +68,11 @@ export class NoteMaker extends GraphModule {
     if (this.disposed || this.#velocity <= 0 || pitch < 0 || pitch > 127) return;
     this.#timed = true;
     const now = this.clock.now(), start = time ?? now, musical = this.musicalTime;
-    // The place the note plays at, which a message comes a little ahead of, has its own tempo.
-    const place = musical && positionAt(musical, now, start), seconds = timeValueSeconds(this.#duration, musical && tempoMapOf(musical).tempoAt(place!));
-    this.#release ??= musical?.subscribe(change => this.#moved(musical, change));
-    this.#sound({sourceId: this.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', velocity: Math.min(1, this.#velocity / 127), gate: 'on', time: start}, start + Math.max(0.001, seconds), musical?.playing() ? place : undefined);
+    if (musical && !this.#release) {
+      this.#from = musical.timeAt(musical.position()) ?? now;
+      this.#release = musical.subscribe((change, at) => this.#moved(musical, change, at));
+    }
+    this.#sound({sourceId: this.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', velocity: Math.min(1, this.#velocity / 127), gate: 'on', time: start}, this.#duration, musical?.playing() ? positionAt(musical, now, start) : undefined);
   }
 
   /** The options it was made with; a velocity or duration set later is not saved. */
@@ -77,10 +80,13 @@ export class NoteMaker extends GraphModule {
   // Held notes are cancelled at the clock's time when it was ever read.
   protected override onDispose(): void { this.#release?.(); this.notes.dispose(this.#timed ? this.clock.now() : undefined); }
 
-  #sound(note: Omit<NoteEvent, 'occurrenceId' | 'epoch'>, end: number, place: number | undefined): void {
-    const on: NoteEvent = {...note, occurrenceId: `${this.id}-${++this.#count}`, epoch: this.context?.session?.scheduling.epoch ?? 0}, now = this.clock.now();
+  #sound(note: Omit<NoteEvent, 'occurrenceId' | 'epoch'>, lasts: string, place: number | undefined): void {
+    const on: NoteEvent = {...note, occurrenceId: `${this.id}-${++this.#count}`, epoch: this.context?.session?.scheduling.epoch ?? 0}, now = this.clock.now(), musical = this.musicalTime;
+    // The place the note plays at, which a message comes a little ahead of, has its own tempo.
+    const end = note.time + Math.max(0.001, timeValueSeconds(lasts, musical && tempoMapOf(musical).tempoAt(place ?? musical.position())));
+    // Its end is set first: a note whose end the clock refuses is not begun.
+    this.#sounding = [...this.#sounding.filter(sounding => sounding.end > now), {on, lasts, end, place, cancel: this.clock.schedule(end, when => this.#end(on, 'off', when))}];
     this.notes.emit(on);
-    this.#sounding = [...this.#sounding.filter(sounding => sounding.end > now), {on, end, place, cancel: this.clock.schedule(end, when => this.#end(on, 'off', when))}];
   }
 
   #end(on: NoteEvent, gate: 'off' | 'cancel', time: number): void {
@@ -90,21 +96,25 @@ export class NoteMaker extends GraphModule {
   /**
    * An instrument drops at every command to the Session what it was to play, and the message for a note is not sent
    * again. Where playback goes on, a note that was still to come, or had just begun, is given again; one that was to
-   * begin right where the Session paused begins when it plays on.
+   * begin right where the Session paused, or that a pause told ahead took back before it began, does when it plays on.
    */
-  #moved(time: MusicalTimeSource, change?: TransportChange): void {
+  #moved(time: MusicalTimeSource, change?: TransportChange, at = this.clock.now()): void {
     if (change === undefined || change === 'tempo') return;
+    const now = this.clock.now(), map = tempoMapOf(time), here = time.position(), until = Math.max(at, this.#from), starts = this.#from = time.timeAt(here) ?? now;
     if (change === 'seek' || change === 'stop' || change === 'end') { this.#paused = []; return; }
-    const now = this.clock.now(), stands = change === 'pause' ? time.position() : undefined;
-    const again = this.#sounding.filter(({on, end, place}) => stands === undefined ? on.time > now - CATCH_UP && end > now
-      : place !== undefined && Math.abs(place - stands) < SAME_PLACE && on.time > now - TRANSPORT_LATE_LIMIT);
+    const again = this.#sounding.filter(({on, end, place}) => change !== 'pause' ? on.time > now - CATCH_UP && end > now
+      : place !== undefined && place < here + SAME_PLACE && on.time < until + SAME_MOMENT && on.time > (place > here - SAME_PLACE ? now - TRANSPORT_LATE_LIMIT : now));
     this.#sounding = this.#sounding.filter(note => !again.includes(note));
     for (const {on, cancel} of again) { cancel(); this.#end(on, 'cancel', now); }
-    if (stands !== undefined) { this.#paused.push(...again); return; }
+    if (change === 'pause') { this.#paused.push(...again.map(note => ({...note, quarter: map.quarterAt(note.place!)}))); return; }
+    if (change === 'play') for (const {on, lasts, quarter} of this.#paused.splice(0)) {
+      // As far before the place it plays on from as it lies. Where another tempo has put it further ahead than a moment, its message comes again.
+      const place = map.secondsAtQuarter(quarter), start = time.timeAt(place) ?? now;
+      if (Math.abs(start - starts) < TRANSPORT_LATE_LIMIT) this.#sound({...on, time: start}, lasts, place);
+    }
     // A start is a moment ahead, and what is still to come moves with it.
-    const held = change === 'play' ? Math.max(0, (time.timeAt(time.position()) ?? now) - now) : 0;
-    const starts = [...change === 'play' ? this.#paused.splice(0).map(note => ({note, start: now + held})) : [], ...again.map(note => ({note, start: note.on.time + held}))];
-    for (const {note: {on, end, place}, start} of starts) this.#sound({...on, time: start}, start + end - on.time, place);
+    const held = change === 'play' ? Math.max(0, starts - now) : 0;
+    for (const {on, lasts, place} of again) this.#sound({...on, time: on.time + held}, lasts, place);
   }
 
   #play(value: Message): void | false {
