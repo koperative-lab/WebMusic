@@ -58,7 +58,7 @@ const METRONOME_STYLE = [
 /** How far ahead clicks are scheduled, in seconds, and how often the schedule is looked at, in ms. */
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
-/** A click this many seconds behind its beat is not made: it would sound beside the beat and not on it. */
+/** A click this many seconds behind its beat is not made: it would sound beside the beat and not on it. Only a beat that a new tempo has just passed over clicks at once. */
 const LATE = 0.01;
 /** A click this many seconds ahead is on its way, and can be taken back; one that is nearer sounds. */
 const AHEAD = 1e-5;
@@ -293,17 +293,17 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#lines!.back();
     // Playback that goes on keeps showing the beat it is in.
     if (change !== 'tempo' && change !== 'rate' && change !== 'loop') { this.#scheduled = []; this.#show(undefined); }
-    this.#schedule();
+    this.#schedule(change === 'tempo');
   }
 
-  /** Schedule every click that falls inside the lookahead, and show the beat that has sounded. */
-  #schedule(): void {
+  /** Schedule every click that falls inside the lookahead, and show the beat that has sounded. `passed` says that the tempo has just moved the beats. */
+  #schedule(passed = false): void {
     if (!this.#running) return;
     const audio = this.#context().audio.peek();
     if (!audio) return;
     const now = audio.currentTime;
     try {
-      if (this.#lines) this.#scheduleSession(this.#lines, now);
+      if (this.#lines) this.#scheduleSession(this.#lines, now, passed);
       else this.#scheduleOwn(now);
     } catch (error) { this.#report(error); }
     this.#tell(now);
@@ -336,10 +336,10 @@ export class ScoreMetronomeElement extends WebMusicElement {
   }
 
   /** The Session's beats, on its tempo map's lines (DEC-143): which beat of which bar each is, in every pass of a loop, at the time that pass reaches it. */
-  #scheduleSession(lines: GridReader, now: number): void {
+  #scheduleSession(lines: GridReader, now: number, passed: boolean): void {
     for (let line = lines.next(); line && line.time < now + LOOKAHEAD; line = lines.next()) {
       lines.take(line);
-      if (line.time >= now - LATE) this.#click(Math.max(line.time, now), line.beat - 1, line.bar);
+      if (passed || line.time >= now - LATE) this.#click(Math.max(line.time, now), line.beat - 1, line.bar);
     }
   }
 
