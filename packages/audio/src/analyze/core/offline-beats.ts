@@ -335,8 +335,11 @@ function observedPath(passage: Passage): Observed | undefined {
   if (!pattern) return;
   const beats = pattern.anchor ? alongLine(passage, pattern.period, pattern.line) : follow(pulses, passage.weights, pattern.period);
   const path = measure(passage, pattern.anchor ? prolong(pulses, beats, pattern.period) : beats);
+  // A pattern that does not come back from one beat to the next says nothing
+  // about the beat, not even that it is a part of the pattern.
+  if (!path || path.evidence.repeat < .2) return;
   // One hand that goes up and down over six notes is no second register.
-  return path && allows(passage, path.period) ? {path, layered: !!pattern.anchor && pulses.length < 4.5 * pattern.line.length} : undefined;
+  return allows(passage, path.period) ? {path, layered: !!pattern.anchor && pulses.length < 4.5 * pattern.line.length} : undefined;
 }
 
 /** Go on from the two ends of a line, whose last notes may be quiet or missing, as long as attacks meet one of the next beats. */
