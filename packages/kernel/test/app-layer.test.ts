@@ -301,13 +301,14 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
 
 describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-141), on a clock that calls %s', clock => {
   afterEach(endRigs);
-  /** `select 3` on the bars, and a message sent when it is: what the graph `bar, select 3, pause` does. */
-  const onThird = (text: string) => ({
-    modules: [{id: 'third', contextId: 'root', plugin: {id: 'webmusic.select', version: '1.0.0'}, config: {matches: [3]}},
-      {id: 'say', contextId: 'root', plugin: {id: 'webmusic.message-box', version: '1.0.0'}, config: {text}}],
-    connections: [['session', 'bar', 'third', 'in0'], ['third', 'out0', 'say', 'trigger'], ['say', 'message', 'session', 'command']]
+  /** `select 3` on the bars, and messages sent in turn when it is: what the graph `bar, select 3, pause` does. */
+  const onBar = (bar: number, ...texts: string[]) => ({
+    modules: [{id: 'which', contextId: 'root', plugin: {id: 'webmusic.select', version: '1.0.0'}, config: {matches: [bar]}},
+      ...texts.map((text, index) => ({id: `say${index}`, contextId: 'root', plugin: {id: 'webmusic.message-box', version: '1.0.0'}, config: {text}}))],
+    connections: [['session', 'bar', 'which', 'in0'], ...texts.flatMap((_, index) => [['which', 'out0', `say${index}`, 'trigger'], [`say${index}`, 'message', 'session', 'command']])]
       .map(([from, out, to, into], index) => ({id: `c${index}`, kind: 'message', from: {moduleId: from, port: out}, to: {moduleId: to, port: into}})),
   });
+  const onThird = (...texts: string[]) => onBar(3, ...texts);
 
   it('stands on the bar that paused it, and plays on past it', async () => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
@@ -349,6 +350,39 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     // The sequence and the timer give theirs of that bar once, before the pause or after it.
     const [more, others] = count();
     expect([events + more, ticks + others]).toEqual([11, 11]);
+  });
+
+  // At the slower tempo bar 3 lies 34 ms further on, and bar 1 where it did.
+  it.each([[3, 4, 8, 0.034, 0.538], [1, 0, 0, 0, 0.504]])('gives what lies on bar %i when it plays on, where a held page came to the bar first and the tempo had changed meanwhile', async (bar, place, first, at, next) => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onBar(bar, 'pause')});
+    await it.play();
+    await it.run(place - 0.055);
+    it.log('fx'); it.log('ticks');
+    // The page calls again 25 ms after the bar, when someone has just slowed the tempo.
+    it.audio.currentTime += 0.08;
+    await it.send('session', 'tempo 119');
+    await it.run(place + 0.5);
+    expect([it.session.snapshot.paused, it.session.position, it.log('bar').at(-1)]).toEqual([true, expect.closeTo(place, 9), `${bar}@${place}`]);
+    const given = [it.log('fx'), it.times('ticks')];
+    it.log('beat');
+    await it.play();
+    await it.run(next + 0.05);
+    // The bar was sent. An event and a tick there were not, unless they came before its message.
+    expect([it.log('fx'), it.times('ticks'), it.log('bar'), it.log('beat')]).toEqual([
+      given[0]!.length ? [`q${first + 1}@${next}`] : [`q${first}@${at}`, `q${first + 1}@${next}`], given[1]!.length ? [next] : [at, next], [], [`2@${next}`]]);
+  });
+
+  it('tells the end of a sequence that lies on the bar when it plays on, where a held page came to the bar first', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(8)], length: 3840, ...onThird('pause')});
+    await it.play();
+    await it.run(3.945);
+    it.audio.currentTime += 0.08;
+    await it.send('session', 'tempo 119');
+    await it.run(4.5);
+    expect([it.session.position, it.log('done')]).toEqual([expect.closeTo(4, 9), []]);
+    await it.play();
+    await it.run(0.6);
+    expect(it.log('done')).toEqual(['bang@0.034']);
   });
 
   it('gives the lines of the loop it is put in when it plays on, not only those after the line that paused it', async () => {

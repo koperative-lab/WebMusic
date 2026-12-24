@@ -343,6 +343,25 @@ describe('a line given just before a pause', () => {
   });
 });
 
+describe('a line that a held page has not called for yet', () => {
+  it('is still to come where a pause for its own time takes it before it is given', async () => {
+    const {at, session, time, tempo} = world(), reader = new GridReader(time, () => at.now, () => 'beat');
+    time.subscribe((change, when) => reader.changed(change, when));
+    await session.play();
+    reader.start();
+    for (let line = reader.next()!; line.time < 10.9; line = reader.next()!) { at.now = line.time; reader.take(line); }
+    // The third beat was at 11 s. The page wakes, and someone slows the tempo before the clock calls for it.
+    at.now = 11.02;
+    tempo(119);
+    expect(round(reader.next()!.time - 10)).toBe(1);
+    await session.pause(11);
+    expect(reader.next()).toBeUndefined();
+    at.now = 12;
+    await session.play();
+    expect(reader.next()!.time - 12).toBeCloseTo(120 / 119 - 1, 9);
+  });
+});
+
 describe('commands that come with a time (DEC-141)', () => {
   /** A clock that calls 50 ms ahead, as the audio clock does, or as told, and the commands run on it. */
   function commands(lead?: number, {lookahead = 0.05, says = false} = {}) {

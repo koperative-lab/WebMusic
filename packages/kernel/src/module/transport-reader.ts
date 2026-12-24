@@ -383,8 +383,12 @@ export class GivenOut<Item extends PlaceAhead> {
     return true;
   }
 
-  /** An item that was to be given out will not be. */
-  forget(item: Item): void { this.#given = this.#given.filter(given => given.item !== item); this.#before = this.#before.filter(given => given.item !== item); }
+  /** An item that was to be given out will not be. `short` makes of a mark that was read up to it one that was read up to its place, and leaves the others. */
+  forget(item: Item, short: (read: Item) => Item): void {
+    const other = (given: Given<Item>) => given.item !== item, back = ({item, lap}: Read<Item>) => ({item: short(item), lap});
+    this.#given = this.#given.filter(other); this.#before = this.#before.filter(other);
+    this.#read = this.#read.map(back); this.#left = this.#left.map(back);
+  }
 
   /** What was given out for a time after `time` was taken back, and comes again. */
   back(time: number): void {
@@ -499,6 +503,12 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     return from;
   }
 
+  /** What is owed from clock time `from` on was not given out: where playback comes to it yet, it comes then. */
+  #disown(from = Number.NEGATIVE_INFINITY): void {
+    this.#owed = this.#owed.filter(({line, mark}) => line.time < from - SAME_PLACE
+      || this.#out.forget(mark, read => read.line && mark.line && Math.abs(read.quarter - mark.quarter) < 1e-6 ? {...read, line: undefined} : read));
+  }
+
   /** Whether a line is more than a tenth of a second behind its time: then it is not given out, and `next` goes on from now. */
   late(line: Line): boolean { return this.#now() - line.time > TRANSPORT_LATE_LIMIT; }
 
@@ -510,14 +520,14 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     const time = this.#time, now = this.#now(), out = this.#out;
     // A change is one at the time it is for, a moment ahead or ago, and the new timeline is read from there on.
     const change = this.#changed, at = Math.max(this.#at ?? now, now - TRANSPORT_LATE_LIMIT);
-    // Playback stopped before what was given out ahead: that is still to come.
-    if (!time.playing()) { out.stop(at, time.position()); this.#owed = []; this.#timeline = undefined; return undefined; }
+    // Playback stopped before what was given out ahead, and what is owed was not given out: that is still to come.
+    if (!time.playing()) { this.#disown(); out.stop(at, time.position()); this.#timeline = undefined; return undefined; }
     const here = beginsAt(time, now, Math.max(at, this.#from), change !== undefined);
     if (!here) return undefined;
     const map = tempoMapOf(time);
     if (change || !out.held(time, now, at)) {
       // A change before this one was for a time ahead, which this one comes before.
-      this.#owed = this.#owed.filter(({line, mark}) => line.time < at - SAME_PLACE || out.forget(mark));
+      this.#disown(at);
       // What playback came to before it, and no clock has called for, it came to on the timeline before.
       if (change && this.#timeline && this.#map && !out.stopped) {
         for (let line = this.#read(this.#timeline, this.#map, now, at, here); line; line = this.#read(this.#timeline, this.#map, now, at, here)) this.#owed.push({line, mark: this.#give(line, this.#map)});

@@ -373,10 +373,10 @@ export class SequencePlayer {
 
   /** The transport stands still. `moved` says that it was put there, and nothing at that place has played. */
   #stand(now: number, at: number, moved: boolean): void {
+    this.#disown();
     const position = this.#options.time.position(), come = moved ? undefined : this.#out.come(at);
     this.#break(now, !moved, at);
     this.#again = this.#again.map(item => item.time > now + SAME_MOMENT ? {...item, unheard: true} : item);
-    this.#owed = [];
     this.#timeline = undefined;
     const {turns, over, ended}: Course = this.#out.stop(at, position) ?? come ?? {turns: 1, over: position, ended: false};
     if (moved || !this.#rest || !near(this.#rest.position, position)) this.#rest = {position, turns, over, ended};
@@ -429,6 +429,12 @@ export class SequencePlayer {
         this.#owed.push({time: due, mark: reached, ...(over ? {} : {group: {...reached.group!, position: reached.position, pass: first, time: due, moment}})});
       }
     }
+  }
+
+  /** What is owed from clock time `from` on was not handed out: where playback comes to it yet, it comes then. */
+  #disown(from = Number.NEGATIVE_INFINITY): void {
+    this.#owed = this.#owed.filter(({time, mark: {group, end}, mark}) => time < from - SAME_PLACE
+      || this.#out.forget(mark, read => read.group && read.group.own === group?.own && read.group.units === group.units ? {...read, group: undefined, end: undefined, ended: read.ended && !end} : read));
   }
 
   #owe(change: (group: Lent) => Lent): void { this.#owed = this.#owed.map(item => item.group ? {...item, group: change(item.group)} : item); }
@@ -520,7 +526,7 @@ export class SequencePlayer {
     if (dropped && now < this.#jumped) { held = undefined; dropped = false; }
     if (last && !held && !moved && !out.stopped && there && cause !== 'late') {
       // A change before this one was for a time ahead, which this one comes before.
-      this.#owed = this.#owed.filter(item => item.time < turned - SAME_PLACE || out.forget(item.mark));
+      this.#disown(turned);
       this.#finish(now, turned, there);
     }
     // Another tempo stops nothing that sounds.
