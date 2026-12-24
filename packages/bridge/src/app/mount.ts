@@ -637,9 +637,10 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     currentScene = name;
     showScene();
     draw();
-    if (options.address !== false && typeof history !== 'undefined' && typeof location !== 'undefined') {
-      history.replaceState(history.state, '', `#scene=${encodeURIComponent(name)}`);
-    }
+    if (options.address === false || typeof history === 'undefined' || typeof location === 'undefined') return;
+    // The page's own address with another fragment: a fragment alone is read from the site's `<base>`, which may be another page.
+    // A browser may take none, as Firefox does in a frame given as text (`srcdoc`), where no visitor sees one either.
+    try { history.replaceState(history.state, '', `${location.href.split('#', 1)[0]}#scene=${encodeURIComponent(name)}`); } catch { /* The scene is shown all the same. */ }
   };
   showScene();
 

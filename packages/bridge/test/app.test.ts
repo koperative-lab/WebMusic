@@ -379,6 +379,22 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     history.replaceState(null, '', '#scene=%E0%A4%A');
     const third = await mount(app(scenes));
     expect(third.handle.scene).toBe('title');
+    // It is the page's own address that names it, also on a site whose links are read from another.
+    history.replaceState(null, '', '/study?level=2#top');
+    const base = document.head.appendChild(document.createElement('base'));
+    try {
+      for (const href of ['/site/', 'https://elsewhere.example/a/']) {
+        base.href = href;
+        for (const name of ['play', 'title']) {
+          third.handle.setScene(name);
+          expect(location.href).toBe(`${location.origin}/study?level=2#scene=${name}`);
+        }
+      }
+    } finally { base.remove(); history.replaceState(null, '', '/'); }
+    // Where the browser takes no address, as Firefox does in a frame given as text, the scene changes all the same.
+    const refuse = vi.spyOn(history, 'replaceState').mockImplementation(() => { throw new DOMException('The operation is insecure.', 'SecurityError'); });
+    try { third.handle.setScene('play'); } finally { refuse.mockRestore(); }
+    expect(third.handle.scene).toBe('play');
   });
 
   it('gives every press its release, off the node and when the browser takes the pointer or the focus, and leaves a shortcut to the browser', async () => {
