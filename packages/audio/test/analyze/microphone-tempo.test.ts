@@ -103,6 +103,39 @@ describe('microphone tempo tracking', () => {
     expect(contexts[0].close).toHaveBeenCalledOnce();
   });
 
+  it('leaves voice processing off for whatever a request does not set', async () => {
+    const {getUserMedia} = setup();
+    const off = {echoCancellation: false, noiseSuppression: false, autoGainControl: false};
+    const asked = () => (getUserMedia.mock.lastCall as unknown as [MediaStreamConstraints])[0];
+    // A device from the list of enumerateDevices(), whose fields are getters of its class.
+    class Device { get deviceId() { return 'desk'; } get kind() { return 'audioinput'; } }
+    Object.defineProperty(Device.prototype, 'deviceId', {enumerable: true});
+    const requests: [MediaTrackConstraints | undefined, MediaTrackConstraints][] = [
+      [undefined, off],
+      [{}, off],
+      [{deviceId: {exact: 'desk'}}, {...off, deviceId: {exact: 'desk'}}],
+      [{echoCancellation: true, channelCount: 2}, {...off, echoCancellation: true, channelCount: 2}],
+      [{deviceId: 'desk', noiseSuppression: undefined}, {...off, deviceId: 'desk'}],
+      [{autoGainControl: {ideal: true}, advanced: [{echoCancellation: true}]},
+        {...off, autoGainControl: {ideal: true}, advanced: [{echoCancellation: true}]}],
+      [new Device() as unknown as MediaTrackConstraints, {...off, deviceId: 'desk'}],
+    ];
+    const switching = createMicrophoneTempoTracker();
+    await switching.start();
+    for (const [constraints, expected] of requests) {
+      const kept = constraints && {...constraints};
+      const tracker = createMicrophoneTempoTracker({constraints});
+      await tracker.start();
+      expect(asked()).toStrictEqual({audio: expected});
+      tracker.stop();
+      if (!constraints) continue;
+      await switching.switchInput(constraints);
+      expect(asked()).toStrictEqual({audio: expected});
+      expect({...constraints}).toEqual(kept);
+    }
+    switching.stop();
+  });
+
   it('uses the input clock, resets on layout changes and ignores old ports after restart', async () => {
     const {stream, track, nodes, getUserMedia, Context} = setup();
     const context = new Context();

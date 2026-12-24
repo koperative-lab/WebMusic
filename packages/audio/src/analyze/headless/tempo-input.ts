@@ -69,6 +69,18 @@ export function inputRoute(context: AudioContext, input: TempoInput, options: Mi
   };
 }
 
+// Processing made for a voice cancels, gates and levels music. A browser
+// applies it unless asked not to, also to a request that only names a device.
+function musicConstraints(request: MediaTrackConstraints): MediaTrackConstraints {
+  const constraints: MediaTrackConstraints = {echoCancellation: false, noiseSuppression: false, autoGainControl: false};
+  // Inherited fields too: the fields of a listed device belong to its class.
+  for (const name in request) {
+    const value = request[name as keyof MediaTrackConstraints];
+    if (value !== undefined) Object.assign(constraints, {[name]: value});
+  }
+  return constraints;
+}
+
 function releaseNode(node: AudioWorkletNode) {
   node.port.onmessage = null;
   node.onprocessorerror = null;
@@ -112,7 +124,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     if (!borrowed && !globalThis.navigator?.mediaDevices?.getUserMedia) {
       throw new Error('Microphone input requires getUserMedia in a secure context.');
     }
-    const stream = borrowed ? request : await navigator.mediaDevices.getUserMedia({audio: request});
+    const stream = borrowed ? request : await navigator.mediaDevices.getUserMedia({audio: musicConstraints(request)});
     if (!borrowed) {
       for (const track of stream.getTracks()) {
         if (disposed) track.stop();

@@ -20,7 +20,7 @@ export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions,
   context?: AudioContext;
   /** Borrow an existing audio stream instead of requesting a microphone. */
   stream?: MediaStream;
-  /** Audio-only capture preferences, ignored for borrowed streams. */
+  /** Audio-only capture preferences, ignored for borrowed streams. Voice processing stays off unless they ask for it. */
   constraints?: MediaTrackConstraints;
   /** Borrow a probe destination on the supplied context. Defaults to the speakers. */
   calibrationOutput?: AudioNode;
@@ -43,7 +43,7 @@ export interface MicrophoneTempoTracker {
   readonly calibrating: boolean;
   readonly calibration: MicrophoneLatencyCalibration | undefined;
   readonly calibrationSource: CalibrationSource | undefined;
-  /** Replace the running input. Streams are borrowed, constraint-based requests are owned. */
+  /** Replace the running input. Streams are borrowed, constraint-based requests are owned and keep voice processing off. */
   switchInput(input: MediaStream | MediaTrackConstraints): Promise<void>;
   /** Forget this route's active and persisted calibration and cancel pending probes. */
   clearCalibration(): void;
@@ -228,7 +228,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     }
 
     run.switchInput = input => attach(input);
-    await attach(stream ?? constraints ?? {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, true);
+    await attach(stream ?? constraints ?? {}, true);
   }
 
   return {

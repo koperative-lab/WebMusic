@@ -375,7 +375,7 @@ support AudioWorklet and allow loading the processor from a Blob URL.
 | `persistCalibration` | Omit to disable storage. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
 | `onCalibration(result, source)` | Receives each accepted calibration. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
 | `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
-| `constraints` | Audio-only `MediaTrackConstraints` for the device request. By default the tracker asks to disable echo cancellation, noise suppression and automatic gain control. |
+| `constraints` | Audio-only `MediaTrackConstraints` for the device request. Whatever they leave out, the tracker asks for no echo cancellation, noise suppression or automatic gain control, which are made for speech and distort music. Set one of the three to `true` to turn it on. |
 | `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
 | `onUpdate(snapshot)` | Receives `MicrophoneTempoTrackerSnapshot` on attacks, about 30 times a second during quiet passages and when suspension, a sink change or calibration withdraws timing. A channel change or a discontinuity in the worklet frame clock restarts analysis at zero. |
 | `onError(error)` | Receives runtime failures after cleanup, including device loss, a closed context, a failed processor or a thrown update callback. |
@@ -447,7 +447,8 @@ timers.
 
 While running, `await tracker.switchInput(stream)` borrows a new stream.
 `await tracker.switchInput({deviceId: {exact: id}})` requests an audio input
-that the tracker will release. Prepare the switch from a user gesture. The
+that the tracker will release, with the same defaults as `constraints`.
+Prepare the switch from a user gesture. The
 previous input keeps running until the replacement connects. A failed
 request leaves it in place. A newer request or `stop()` cancels a pending
 switch with `AbortError`. Success releases only owned tracks, resets input
