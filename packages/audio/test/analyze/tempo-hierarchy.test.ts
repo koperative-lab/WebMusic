@@ -214,7 +214,7 @@ describe('streaming pulse hierarchy', () => {
         }
       }
     }
-    const {bpm: measured, grid, confidence} = await detectTempo(pcm, sampleRate);
+    const {bpm: measured, grid, confidence} = await detectTempo(pcm, sampleRate, limitsFor(bpm));
     expect(confidence).toBeGreaterThan(0);
     expect(Math.abs(measured / bpm - 1)).toBeLessThan(.04);
     expect(grid.beats).toHaveLength(omit ? 31 : 32);

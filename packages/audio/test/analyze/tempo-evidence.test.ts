@@ -43,6 +43,8 @@ function player(seed: number) {
 }
 
 const TUNE = [60, 64, 67, 65, 69, 67, 64, 62], CHORDS = [[48, 64, 67, 72], [45, 60, 64, 69], [41, 60, 65, 69], [43, 59, 62, 67]];
+/** The note `step` places above `root` in its major scale. */
+const scale = (root: number, step: number) => root + 12 * Math.floor(step / 7) + [0, 2, 4, 5, 7, 9, 11][step % 7]!;
 
 describe('even notes of one voice', () => {
   it.each([
@@ -59,13 +61,108 @@ describe('even notes of one voice', () => {
       }
     }
   });
+
+  // The detector hears a drum as noise on one hit and as a tone on the next,
+  // and a low note as more or less bass, although one voice plays them all.
+  const lines: [string, (i: number) => number, Pick<Note, 'noise' | 'decay'>, number][] = [
+    ['a kick drum', () => 33, {noise: .3, decay: .06}, 0], ['a tom', () => 45, {noise: .1, decay: .15}, 0],
+    ['a ride cymbal', () => 90, {noise: .9, decay: .3}, 0], ['a bass on one note', () => 45, {decay: .3}, .1],
+    ['a scale over three octaves', i => scale(36, i % 42 < 21 ? i % 42 : 42 - i % 42), {}, .1],
+  ];
+  it.each(lines)('are the beats of %s from 160 to 240 BPM', async (_, midi, sound, spread) => {
+    for (const tempo of [160, 200, 240]) {
+      const {level, late} = player(tempo), beats = Array.from({length: 48}, (_, i) => .15 + i * 60 / tempo);
+      const {bpm, grid, confidence} = await detectTempo(strike(beats.map((time, i) =>
+        ({time: time + (spread && late()), midi: midi(i), level: level(.65, spread), ...sound}))), RATE);
+      expect.soft(Math.abs(bpm / tempo - 1), `${tempo} BPM: ${bpm}`).toBeLessThan(.01);
+      expect.soft(matchTimes(grid.beats, beats), `${tempo} BPM`).toMatchObject({misses: 0, extras: 0});
+      expect.soft(confidence, `${tempo} BPM`).toBeGreaterThan(.5);
+    }
+  });
+
+  it('are the beats of a click up to 420 BPM', async () => {
+    for (const [tempo, start] of [[300, .15], [360, .15], [420, .1], [420, .13], [420, .16]] as const) {
+      const beats = Array.from({length: 40}, (_, i) => start + i * 60 / tempo);
+      const {bpm, grid} = await detectTempo(strike(beats.map(time => ({time, midi: 84, level: .6, decay: .03}))), RATE);
+      expect.soft(Math.abs(bpm / tempo - 1), `${tempo} BPM: ${bpm}`).toBeLessThan(.01);
+      expect.soft(matchTimes(grid.beats, beats), `${tempo} BPM`).toMatchObject({misses: 0, extras: 0});
+    }
+  });
+
+  it('are the beats of a cymbal that rings on between the hits', async () => {
+    for (const [tempo, ring] of [[180, .2], [200, .23], [220, .26]] as const) {
+      const beats = Array.from({length: 48}, (_, i) => .15 + i * 60 / tempo);
+      const hit = (time: number, level: number): Note => ({time, midi: 90, level, noise: .9, decay: .05});
+      const {bpm, grid} = await detectTempo(strike(beats.flatMap((time, i) =>
+        [hit(time, .65), ...i % 3 ? [hit(time + 30 / tempo, ring)] : []])), RATE);
+      expect.soft(Math.abs(bpm / tempo - 1), `${tempo} BPM: ${bpm}`).toBeLessThan(.01);
+      expect.soft(matchTimes(grid.beats, beats), `${tempo} BPM`).toMatchObject({misses: 0, extras: 0});
+    }
+  });
+
+  /** A tune whose notes follow each other at `gaps`, given in seconds. */
+  const tune = (gaps: readonly number[], seed: number, loud: (i: number) => number = () => .6) => {
+    const {level, late} = player(seed), starts = [.15];
+    for (const gap of gaps) starts.push(starts[starts.length - 1]! + gap);
+    return {starts, sound: strike(starts.map((time, i) => ({time: time + late(), midi: TUNE[i % 8]!, level: level(loud(i))})))};
+  };
+
+  it.each([[7, 1, 200], [6, 3, 160], [10, 2, 220]])('go on through the rests of phrases: %i notes and %i rests at %i BPM', async (notes, rests, tempo) => {
+    const {starts, sound} = tune(Array.from({length: 6 * notes - 1}, (_, i) => (i % notes === notes - 1 ? 1 + rests : 1) * 60 / tempo), 3);
+    const {bpm, grid, confidence} = await detectTempo(sound, RATE);
+    expect(Math.abs(bpm / tempo - 1), `${bpm}`).toBeLessThan(.01);
+    expect(matchTimes(grid.beats, starts)).toMatchObject({misses: 0, extras: 5 * rests});
+    expect(confidence).toBeGreaterThan(.5);
+  });
+
+  // Phrases as short as these are too few notes to tell a strong place by.
+  it.each([[5, 1, .7, .4], [6, 2, .8, .3]])('show their accents through the rests of phrases: %i notes and %i rests', async (notes, rests, strong, weak) => {
+    const places = Array.from({length: 10 * notes}, (_, i) => i + rests * Math.floor(i / notes));
+    const {starts, sound} = tune(places.slice(1).map((place, i) => (place - places[i]!) * .3), 3, i => places[i]! % 2 ? weak : strong);
+    const {bpm, grid} = await detectTempo(sound, RATE);
+    expect(Math.abs(bpm / 100 - 1), `${bpm}`).toBeLessThan(.01);
+    expect(matchTimes(grid.beats, starts.filter((_, i) => places[i]! % 2 === 0)).misses).toBe(0);
+  });
+
+  it('are less certain when there are few of them', async () => {
+    const [few, many] = await Promise.all([5, 12].map(count => detectTempo(tune(Array.from({length: count - 1}, () => .5), 1).sound, RATE)));
+    expect(few!.confidence).toBeLessThan(.7);
+    expect(many!.confidence).toBeGreaterThan(.75);
+  });
+
+  it('make a beat in the same number after a free pause', async () => {
+    // Only the first phrase shows by its accents that three notes make a beat.
+    const {starts, sound} = tune(Array.from({length: 71}, (_, i) => (i % 12 === 11 ? 1.4 : 1) * .23), 3, i => i < 12 && i % 3 === 0 ? .8 : .5);
+    const {bpm, grid, confidence} = await detectTempo(sound, RATE);
+    expect(Math.abs(bpm * .69 / 60 - 1), `${bpm}`).toBeLessThan(.01);
+    expect(matchTimes(grid.beats, starts.filter((_, i) => i % 3 === 0)).misses).toBeLessThan(3);
+    expect(confidence).toBeGreaterThan(.3);
+  });
+
+  it.each([[16, 8, 100], [16, 8, 120], [4, 2, 100], [4, 2, 120]])('are read at one level beside notes twice as long: %i eighths and %i quarters at %i BPM', async (eighths, quarters, tempo) => {
+    const {starts, sound} = tune(Array.from({length: 71}, (_, i) => (i % (eighths + quarters) < eighths ? 30 : 60) / tempo), 3);
+    const {bpm, grid, confidence} = await detectTempo(sound, RATE);
+    expect(Math.abs(bpm / tempo - 1), `${bpm}`).toBeLessThan(.01);
+    expect(matchTimes(grid.beats, starts.filter((_, i) => i % (eighths + quarters) >= eighths || i % 2 === 0))).toMatchObject({misses: 0, extras: 0});
+    expect(confidence).toBeGreaterThan(.5);
+  });
+
+  it.each([90, 100, 112])('are told from a kick and a hat that share them, at %i BPM', async tempo => {
+    // The kicks fall in no regular turn, so only their sound tells the two apart.
+    const {level, late} = player(4), kick = (i: number) => [0, 2, 7, 9, 10].includes(i % 16);
+    const {bpm} = await detectTempo(render(Array.from({length: 64}, (_, i) =>
+      ({time: .15 + i * 30 / tempo + late(), sound: kick(i) ? 'kick' : 'hat', level: level(kick(i) ? .8 : .3)})), RATE), RATE);
+    expect(Math.abs(bpm / tempo - 1), `${bpm}`).toBeLessThan(.01);
+  });
 });
 
 describe('a metronome', () => {
   // The levels of one bar, and the notes to a beat.
   const bars: [string, number[], number, number[]][] = [
     ['with a louder first beat', [1, .6, .6, .6], 1, [40, 100, 184, 260]],
+    ['with a louder first and third beat', [1, .5, .75, .5], 1, [72, 138, 208]],
     ['in three', [1, .6, .6], 1, [50, 120, 160]],
+    ['with a much louder first of two', [1, .4], 1, [50, 72]],
     ['with quiet offbeats', [1, .3, .6, .3, .6, .3, .6, .3], 2, [60, 100, 140]],
     ['with quiet offbeats in three', [1, .3, .6, .3, .6, .3], 2, [60, 96, 132]],
     ['with four to a beat', [1, .35, .5, .35, .75, .35, .5, .35], 4, [84, 120]],
@@ -98,7 +195,7 @@ describe('figures without an accent', () => {
     for (const seed of [1, 2]) {
       const {level, late} = player(seed), notes = Array.from({length: 48 * parts}, (_, i) => {
         const chord = CHORDS[Math.floor(i / parts / 4) % 4]!, step = i % 14;
-        const midi = figure.length ? chord[figure[i % figure.length]!]! : 60 + [0, 2, 4, 5, 7, 9, 11, 12][step < 8 ? step : 14 - step]!;
+        const midi = figure.length ? chord[figure[i % figure.length]!]! : scale(60, step < 8 ? step : 14 - step);
         return {time: .15 + i * 60 / tempo / parts + late(), midi, level: level(.6)};
       });
       const {bpm, grid} = await detectTempo(strike(notes), RATE);

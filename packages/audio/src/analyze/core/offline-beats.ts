@@ -334,72 +334,114 @@ function bestPath(passage: Passage) {
   return best;
 }
 
-// One voice in even notes has no pattern to compare: a metronome, a scale, a
-// tapped pulse. Return its runs, which may differ in speed, or nothing if
-// other notes or another voice take part.
-function evenRuns(pulses: Pulse[]) {
-  const voice = (p: Pulse) => p.broadband ? 'noise' : p.bass > .55 ? 'low' : 'tone';
-  if (pulses.some(p => voice(p) !== voice(pulses[0]))) return;
+const quantile = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(share * values.length)];
+
+// What tells an accent from the uneven touch of a player.
+const ACCENT = 1.15;
+
+/** The place in every `size` whose values are the highest, and how many times higher than those between, a quarter of each aside. */
+function accentsEvery(size: number, values: readonly number[], places: readonly number[] = values.map((_, i) => i)) {
+  let on = 0, ratio = 0;
+  for (let place = 0; place < size && values.length >= 3 * size; place++) {
+    const here = values.filter((_, i) => places[i] % size === place), between = values.filter((_, i) => places[i] % size !== place);
+    const higher = quantile(here, .25) / quantile(between, .75);
+    if (higher > ratio) {
+      on = place;
+      ratio = higher;
+    }
+  }
+  return {on, ratio};
+}
+
+/** The runs of five notes and more that follow each other evenly. */
+function runsOf(line: readonly Pulse[]) {
   const runs: Pulse[][] = [];
-  let start = 0, spacing = 0, inside = 0;
-  for (let i = 1; i <= pulses.length; i++) {
-    const gap = i < pulses.length ? pulses[i].time - pulses[i - 1].time : Infinity, count = i - start;
+  let start = 0, spacing = 0;
+  for (let i = 1; i <= line.length; i++) {
+    const gap = i < line.length ? line[i].time - line[i - 1].time : Infinity, count = i - start;
     if (count > 1 && Math.abs(gap / spacing - 1) > .15) {
-      if (count >= 5) {
-        runs.push(pulses.slice(start, i));
-        inside += count;
-      }
+      if (count >= 5) runs.push(line.slice(start, i));
       start = i - 1;
       spacing = gap;
     } else spacing += (gap - spacing) / Math.min(count, 4);
   }
-  return inside >= .9 * pulses.length ? runs : undefined;
+  return runs;
 }
 
-/** The notes on one place in every `size` that are louder than those between, a quarter of each aside, and by how much. */
-function accentsEvery(size: number, levels: readonly number[]) {
-  const quantile = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(share * values.length)];
-  let ratio = 0, loud: readonly number[] = [];
-  for (let first = 0; first < size && levels.length >= 3 * size; first++) {
-    const on = levels.filter((_, i) => i % size === first), between = levels.filter((_, i) => i % size !== first);
-    const louder = quantile(on, .25) / quantile(between, .75);
-    if (louder > ratio) {
-      ratio = louder;
-      loud = on;
-    }
+// A line of even notes has no pattern to compare: a metronome, a scale, a
+// tapped pulse. Return its parts, each at one speed, or nothing if several
+// voices or notes of different length make a pattern.
+function evenLines(pulses: readonly Pulse[]) {
+  // A cymbal goes on ringing between the hits, far below them. Leave out what
+  // is faint where the hits follow each other more evenly without it.
+  const loud = quantile(pulses.map(p => p.strength), .9), hits = pulses.filter(p => p.strength > .2 * loud);
+  const longest = (runs: Pulse[][]) => runs.reduce((a, b) => b.length > a.length ? b : a, []);
+  const all = runsOf(pulses), clean = runsOf(hits), rings = longest(clean).length > longest(all).length;
+  const line = rings ? hits : pulses, runs = rings ? clean : all;
+  const inside = sum(runs.map(run => run.length));
+  if (inside < Math.max(.9 * line.length, .7 * pulses.length)) return;
+  // One voice varies in its noise or in its bass. Several differ in both, like
+  // a kick and a hat, or take turns, like a bass note and the chord after it.
+  const sounds = longest(runs).map(colour), several = quantile(sounds, .95) - quantile(sounds, .05) > 1.2 ||
+    [1, -1].some(sign => [2, 3, 4].some(size => accentsEvery(size, sounds.map(x => Math.exp(2 * sign * x))).ratio > ACCENT));
+  if (several) return;
+  // After a rest that lasts whole notes the line goes on. A free pause or
+  // another speed begins a new part, but notes two, three or four times as
+  // long are a rhythm.
+  const parts: Pulse[][] = [];
+  let before = 0;
+  for (const run of runs) {
+    const last = parts[parts.length - 1], spacing = spacingOf(run);
+    const change = Math.max(before / spacing, spacing / before), times = Math.round(change), whole = Math.abs(change / times - 1) < .06;
+    before = spacing;
+    if (whole && times > 1 && times <= 4) return;
+    const rest = last && (run[0].time - last[last.length - 1].time) / spacing;
+    if (!whole || times > 1 || Math.abs(rest - Math.round(rest)) > .2) parts.push([...run]);
+    else for (const note of run) if (note !== last[last.length - 1]) last.push(note);
   }
-  return {ratio, loud, accented: ratio > 1.15};
+  return parts;
+}
+
+/** The time from one note of a line to the next, whatever rests it has. */
+function spacingOf(line: readonly Pulse[]) {
+  const gaps = line.slice(1).map((p, i) => p.time - line[i].time), usual = quantile(gaps, .5);
+  return mean(gaps.filter(gap => Math.abs(gap / usual - 1) < .3));
 }
 
 // How many of the even notes make a beat. Every note is one, at 40 as at 260
 // beats per minute, unless accents or a speed that nobody taps say otherwise.
 function notesPerBeat(passage: Passage, spacing: number) {
-  const levels = passage.pulses.map(p => p.strength);
-  const pairs = accentsEvery(2, levels), fours = accentsEvery(4, levels);
+  const {pulses} = passage, levels = pulses.map(p => p.strength);
+  // Number the notes, and count those that a rest leaves out.
+  let place = 0;
+  const places = pulses.map((p, i) => i ? place += Math.round((p.time - pulses[i - 1].time) / spacing) : 0);
+  const [pairs, threes, fours] = [2, 3, 4].map(size => accentsEvery(size, levels, places));
   const pace = (notes: number) => Math.abs(Math.log2(60 / (notes * spacing) / ORDINARY));
-  const choose = (sizes: number[]) => sizes.filter(notes => notes * spacing > 60 / FASTEST && allows(passage, notes * spacing))
+  const choose = (sizes: number[]) => sizes
+    .filter(notes => notes * spacing > 60 / FASTEST - PERIOD_TOLERANCE && allows(passage, notes * spacing))
     .sort((a, b) => pace(a) - pace(b))[0];
   // A machine plays its notes alike, and then they are beats at any speed.
-  const alike = Math.min(...levels) > .68 * Math.max(...levels), slow = spacing >= .2;
+  // The first one, out of silence, is measured louder.
+  const alike = quantile(levels, .1) > .7 * quantile(levels, .9), slow = spacing > .23;
   // Strong, weak, medium, weak are the beats of a bar, and so are four of
-  // which one is somewhat stronger. Much quieter notes divide the beat.
-  const turns = pairs.accented && accentsEvery(2, pairs.loud).accented;
-  const bar = turns || !pairs.accented && fours.accented && fours.ratio < 2;
-  const sizes = alike || bar && slow ? [1] : pairs.ratio > 1.6 && !turns ? [2] :
-    [...slow ? [1] : [], ...[2, 3, 4].filter(size => accentsEvery(size, levels).accented)];
+  // which one is somewhat stronger. Much quieter notes divide the beat, unless
+  // that would leave fewer than 40 to the minute.
+  const strong = places.map((_, i) => i).filter(i => places[i] % 2 === pairs.on);
+  const turns = pairs.ratio > ACCENT && accentsEvery(2, strong.map(i => levels[i]), strong.map(i => places[i] >> 1)).ratio > ACCENT;
+  const bar = turns || pairs.ratio <= ACCENT && fours.ratio > ACCENT && fours.ratio < 2;
+  const sizes = alike || bar && slow ? [1] : pairs.ratio > 1.6 && !turns && spacing < .75 ? [2] :
+    [slow, ...[pairs, threes, fours].map(accent => accent.ratio > ACCENT)].flatMap((heard, i) => heard ? [i + 1] : []);
   return choose(sizes) ?? choose([2, 4, 8]) ?? choose([1, 3, 6]);
 }
 
 function evenPath(passage: Passage, before?: BeatPath) {
-  const run = passage.pulses, spacing = (run[run.length - 1].time - run[0].time) / (run.length - 1);
-  // Notes that divide the beat before them go on with it, as triplets do
-  // after a held note.
-  const divided = before ? Math.round(before.period / spacing) : 0;
-  if (divided >= 2 && divided <= 4 && Math.abs(before!.period / spacing / divided - 1) < .06) {
-    return pathAt(passage, divided * spacing);
-  }
-  const notes = notesPerBeat(passage, spacing);
-  return notes && pathAt(passage, notes * spacing);
+  const spacing = spacingOf(passage.pulses);
+  // After a pause as many notes make a beat as before.
+  const same = before ? Math.round(before.period / spacing) : 0;
+  const notes = same && Math.abs(before!.period / spacing / same - 1) < .06 ? same : notesPerBeat(passage, spacing);
+  const path = notes && pathAt(passage, notes * spacing);
+  // Even notes come back by nature. A short part has no time to show it.
+  return path && {...path, confidence: Math.sqrt(path.evidence.steady * path.evidence.onBeats)};
 }
 
 /** The beats of a path with the missing ones between them, apart at each rest. */
@@ -503,14 +545,14 @@ export function trackBeats(
   channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
 ): TempoResult | undefined {
   const pulses = tempoOnsets(channels, rate);
-  const runs = evenRuns(pulses), paths: BeatPath[] = [];
+  const line = evenLines(pulses), paths: BeatPath[] = [];
   // Players miss a place by some 20 ms, and by less in fast notes. In
   // proportion to the notes, a recording reads the same at any speed.
   const gaps = pulses.slice(1).map((p, i) => p.time - pulses[i].time).sort((a, b) => a - b);
   const slack = Math.min(.028, .16 * gaps[gaps.length >> 1]);
-  for (const part of runs ?? [pulses]) {
+  for (const part of line ?? [pulses]) {
     const passage = {pulses: part, weights: weigh(part), slack, shortest: 60 / maxBpm, longest: 60 / minBpm};
-    const path = runs ? evenPath(passage, paths[paths.length - 1]) : bestPath(passage);
+    const path = line ? evenPath(passage, paths[paths.length - 1]) : bestPath(passage);
     if (path) paths.push(path);
   }
   const marked: TrackedBeat[][] = [];
@@ -519,7 +561,7 @@ export function trackBeats(
     duration += path.duration;
     intervals += path.intervals;
     for (const section of sections(path)) {
-      // Two runs of even notes share the attack at which the speed changes.
+      // Two parts of a line share the attack at which the speed changes.
       const last = marked[marked.length - 1];
       if (last && section[0].time <= last[last.length - 1].time) section.shift();
       if (section.length) marked.push(section);
@@ -530,7 +572,8 @@ export function trackBeats(
   // disagree with it lower the confidence.
   const period = duration / intervals, span = pulses[pulses.length - 1].time - pulses[0].time;
   const apart = paths.reduce((sum, p) => sum + Math.abs(p.duration - p.intervals * period), 0);
-  const confidence = Math.min(1, paths.reduce((sum, p) => sum + p.confidence * p.duration, 0) / (span + 3 * apart));
+  const enough = line ? Math.sqrt(clamp((intervals - 1) / 6)) : 1;
+  const confidence = Math.min(1, enough * paths.reduce((sum, p) => sum + p.confidence * p.duration, 0) / (span + 3 * apart));
   const bpm = Math.max(minBpm, Math.min(maxBpm, 60 / period));
   return {bpm, confidence, grid: new BeatGrid({bpm, ...playbackMarkers(marked, channels, rate, beatsPerBar)})};
 }
