@@ -349,8 +349,11 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
       return room >= height && (now === undefined || room < now) ? {...item, width, height} : item;
     });
   };
-  return parseModuleProject({...project, modules, layout: {...layout, modules: sized(layout.modules), ...(layout.presentation ? {presentation: sized(layout.presentation)} : {}),
-    ...(Object.keys(themed).length ? {style: {...layout.style, ...themed}} : {})}});
+  const today = {...project, modules, layout: {...layout, modules: sized(layout.modules), ...(layout.presentation ? {presentation: sized(layout.presentation)} : {}),
+    ...(Object.keys(themed).length ? {style: {...layout.style, ...themed}} : {})}};
+  // A file as large as a project may be has no room for what is written down: it opens all the same, its boxes as today's draw themselves.
+  try { return parseModuleProject(today); }
+  catch (error) { if (translated) return inThisForm(project, false); throw error; }
 }
 
 /**

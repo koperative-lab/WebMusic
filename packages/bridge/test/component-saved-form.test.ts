@@ -153,6 +153,22 @@ describe('a project saved by 0.4.0', () => {
     expect(host.querySelector('[data-wm-unplaced]')?.childElementCount).toBe(0);
   });
 
+  it('opens as large as a project may be, where nothing can be written down for its boxes', () => {
+    const count = (value: unknown): number => value && typeof value === 'object' ? Object.values(value).reduce<number>((sum, item) => sum + count(item), 1) : 1;
+    /** A saved file of `nodes` values: a box with a colour, and a module that holds the rest of them in rows. */
+    const file = (nodes: number) => {
+      const box = parseModuleProject(saved('webmusic.surface.scope', {style: {'--wm-oscilloscope-foreground': 'red'}})), rows: number[][] = [[], [], [], [], []];
+      const project = {...box, modules: [...box.modules, {id: 'rows', contextId: 'root', plugin: {id: 'webmusic.toggle', version: '1.0.0'}, config: {rows}}]};
+      for (let left = nodes - count(project), row = 0; left > 0; left--, row++) rows[row % 5]!.push(0);
+      return project;
+    };
+    expect(() => parseModuleProject(file(50_001))).toThrow('exceeds structural limits');
+    expect(count(parseModuleProject(file(50_000)))).toBe(50_000);
+    const project = readComponentProject(file(50_000));
+    expect(project.modules[0]).toMatchObject({plugin: {id: 'webmusic.surface.scope', version: COMPONENT_PLUGIN_VERSION}, config: {style: {'--wm-oscilloscope-foreground': 'red'}}});
+    expect(readComponentProject(project)).toEqual(project);
+  });
+
   it('takes a style given to it while it is shown, in either form', async () => {
     const {handle, element} = await open(listening);
     handle.restyle({...listening, layout: {...listening.layout, style: {'--wm-meter-warning': '#aa7700'}}});
