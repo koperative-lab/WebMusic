@@ -996,42 +996,44 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
   // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
   let found = new Map<string, {readonly revision: number; readonly buffer: AudioBuffer}>();
+  /** The names of the takes the document brought, each of which `keeper` has over what was there. */
+  let brought: readonly string[] = [];
+  const keeper = {};
   const takeStore = () => { const context = audio.peek(); return context ? sharedBuffersFor(context) : undefined; };
   /** The names written since the document was mounted: its takes. */
-  const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && !(store.revision(item) === found.get(item)?.revision && store.get(item) === found.get(item)?.buffer));
+  const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && store.revision(item) > (found.get(item)?.revision ?? 0));
   const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, {revision: store!.revision(item), buffer: store!.get(item)!}])); };
   const forgetTakes = () => {
     const store = takeStore();
-    if (store) for (const item of takenNames(store)) {
+    if (!store) return;
+    for (const item of brought) store.release(item, keeper);
+    brought = [];
+    for (const item of takenNames(store)) {
       const own = found.get(item);
       if (own) store.set(item, own.buffer); else store.forget(item);
     }
   };
-  /**
-   * Let a page go by `end`, and give the host's buffers back that it took
-   * along: a module that declares one of their names makes samples of its own
-   * there, and the name goes with it. A take written there is not touched.
-   */
-  const giveBack = (end: () => void) => {
-    const store = takeStore(), held = [...found].filter(([item]) => store?.get(item));
-    end();
-    for (const [item, {buffer}] of held) if (store!.get(item) !== buffer && !store!.edited(item)) store!.set(item, buffer);
-  };
-  /** Ends the watch over the takes of the document that is being mounted. */
-  let holdTakes = () => {};
+  /** Ends the watch over the takes of the document that is being mounted, once that stands or has been given up. */
+  let settleTakes = (_stands: boolean) => {};
   /**
    * Put a document's takes into their buffers before its project is built.
    * A module that declares one makes samples of its own as it is created, so
-   * the take is put back then, and is there before anything acts.
+   * the take is put there as well, and is there before anything acts.
    */
   const putTakes = (takes: Takes) => {
     if (!takes.size) return;
     const store = sharedBuffersFor(audio.prepare());
+    brought = [...takes.keys()];
     const stops = [...takes].map(([item, buffer]) => {
-      store.set(item, buffer);
+      store.cover(item, keeper, buffer);
       return store.subscribe(item, () => { if (store.get(item) && !store.edited(item)) store.set(item, buffer); });
     });
-    holdTakes = () => { for (const stop of stops.splice(0)) stop(); };
+    settleTakes = stands => {
+      settleTakes = () => {};
+      for (const stop of stops) stop();
+      // The take of a name a module declares is in that module's buffer by now, and goes with it.
+      for (const item of takes.keys()) if (!stands || store.declared(item)) store.release(item, keeper);
+    };
   };
 
   const nameOf = (project: ModuleProject) => options.name ?? project.id ?? 'app';
@@ -1215,23 +1217,23 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     const releases: (() => void)[] = [];
     placing++;
     try {
-      holdTakes();
       if (current) {
         if (current.root.parentNode === host) following = current.root.nextSibling;
-        giveBack(() => current.destroy());
+        current.destroy();
         if (passed()) return;
         // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
         // saved with, the document that takes its place.
+        settleTakes(false);
         forgetTakes();
       }
       markTakes();
       putTakes(next.takes);
       const made = mountPage(host, next.project, next.back ? {...settings, scene: next.scene ?? settings.scene, component: {...settings.component, keepPosition: true}} : settings,
         outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases);
-      if (passed()) giveBack(() => made.destroy()); else current = made;
+      if (passed()) made.destroy(); else current = made;
     } catch (error) {
-      if (!passed()) holdTakes();
-      giveBack(() => undo(releases, report));
+      undo(releases, report);
+      if (!passed()) settleTakes(false);
       throw error;
     } finally { placing--; }
   };
@@ -1265,7 +1267,7 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   /** The last app that was ready, as it stood when another took its place. It and its takes are kept until one is ready again. */
   let standing = given;
   /** `current` is ready, and what is asked of the app from here on is asked of it. */
-  const stand = () => { holdTakes(); standing = given; stands = true; loading = undefined; };
+  const stand = () => { settleTakes(true); standing = given; stands = true; loading = undefined; };
   /** The app as it stands. One whose state cannot be saved comes back as it was given. */
   const asItStands = async (): Promise<Mounting> => {
     const app = current;
@@ -1368,9 +1370,9 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
       if (destroyed) return;
       destroyed = true;
       overtake();
-      holdTakes();
       standing = given;
-      giveBack(() => current.destroy());
+      current.destroy();
+      settleTakes(false);
       leaveAudio();
     },
   };

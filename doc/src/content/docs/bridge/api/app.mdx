@@ -275,14 +275,18 @@ was written since a document was mounted is let go (`SharedBuffers.forget`)
 when another takes its place, so a new document starts without the takes of
 the one before and an opened one holds only its own. In an audio environment
 the host lends, the takes stay in their buffers after `destroy()`; the host
-forgets those it does not keep. Undo stays with each editor.
+forgets those it does not keep. A document that does not become ready, is
+overtaken, or is still loading when the app is destroyed leaves nothing
+there. Undo stays with each editor.
 
 A buffer that was in that environment before the app stays the host's. No
 document takes it along, and it has its own samples again when a document
-goes that wrote over it, or whose project declares a buffer of its name; so
-it does after `destroy()`, unless a take stands there. What is written into
-it while a document is mounted counts as that document's take, whoever writes
-it: a host changes its own before it mounts the app.
+goes that wrote over it, or whose project declares a buffer of its name,
+whether or not that document became ready; so it does after `destroy()`,
+unless a take stands there. What another app or a component declares in the
+same environment is left to that one. What is written into a buffer while a
+document is mounted counts as that document's take, whoever writes it: a host
+changes its own before it mounts the app.
 
 The page's `document` actions are the app's own unless the host passes
 `document`: `save` keeps `app.document()` in `store` under `name` (the

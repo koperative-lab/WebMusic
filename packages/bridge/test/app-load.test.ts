@@ -10,6 +10,7 @@ import {SessionControl} from '@webmusic/kernel/message';
 import {serializeWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {AppDocumentError, appPageMarkup, bytesToBase64, mountApp, parseAppPage, type AppDocument, type AppHandle, type MountAppOptions} from '../src/app';
+import {mountComponent} from '../src/component/element';
 import {FakeAudioContext, fakeAudioBuffer} from '../../../test/web-audio';
 
 const handles: AppHandle[] = [];
@@ -30,6 +31,7 @@ function app(id: string, more: {readonly modules?: readonly object[]; readonly c
 }
 const wav = (value: number, frames = 480) => bytesToBase64(serializeWav([new Float32Array(frames).fill(value)], 48_000));
 const documentOf = (project: unknown, takes: readonly {readonly name: string; readonly wav: string}[] = []) => ({schema: 'webmusic.app-document', version: 1, project, takes});
+const loop = (seconds: number) => module('buffer', 'webmusic.buffer', {name: 'loop', seconds});
 const samples = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
 
 /** Bangs a little after its project has started, without waiting for the browser's turn. */
@@ -225,6 +227,75 @@ describe('a document in place of the app that stands (DEC-146)', () => {
     store.set('take', samples(0.7));
     handle.destroy();
     expect([drums(), store.names()]).toEqual([expect.closeTo(0.1, 6), ['drums', 'take']]);
+  });
+
+  it('keeps the takes of a document that is opened while another, which declares their buffer, still loads', async () => {
+    const {handle, store} = await mount();
+    for (const modules of [[], [loop(1)], [loop(2)]]) {
+      // Its buffer is there, and the module after it is still being made.
+      const slow = handle.load(app('Slow', {modules: [loop(1), module('sounds', 'test.silent')]}));
+      await settled(1);
+      expect(store.get('loop')?.duration).toBe(1);
+      const next = handle.load(documentOf(app('Next', {modules}), [{name: 'loop', wav: wav(0.5)}]));
+      expect(await Promise.all([slow, next])).toEqual([{status: 'superseded'}, {status: 'committed'}]);
+      expect([store.get('loop')?.getChannelData(0)[9], (await handle.document()).takes.map(take => take.name)]).toEqual([expect.closeTo(0.5, 3), ['loop']]);
+    }
+  });
+
+  it('opens a document with its own takes alone, however far the one before it has come', async () => {
+    for (const ready of [false, true]) for (const own of [0, 0.25]) for (let turn = 0; turn < 16; turn++) {
+      const context = new FakeAudioContext(), store = sharedBuffersFor(context.native);
+      const handle = mountApp(document.createElement('div'), app('First'), {address: false, component: {audio: new ModuleAudioEnvironment({context: context.native}), extra}});
+      if (ready) await handle.ready;
+      const before = handle.load(documentOf(app('Before', {modules: [loop(1), module('sounds', 'test.silent')]}), [{name: 'loop', wav: wav(0.5)}]));
+      for (let passed = 0; passed < turn; passed++) await undefined;
+      await handle.load(documentOf(app('Next', {modules: [loop(1)]}), own ? [{name: 'loop', wav: wav(own)}] : []));
+      expect(await before).toEqual({status: 'superseded'});
+      expect([ready, turn, store.get('loop')?.getChannelData(0)[9]]).toEqual([ready, turn, expect.closeTo(own, 3)]);
+      handle.destroy();
+      expect(store.names()).toEqual([]);
+    }
+  });
+
+  it.each(['does not become ready', 'is overtaken', 'is closed as it loads'])('gives a host its own samples back when a document that declares a buffer of their name, or has a take of it, %s', async how => {
+    for (const [declares, takes] of [[true, []], [true, [{name: 'drums', wav: wav(0.5)}]], [false, [{name: 'drums', wav: wav(0.5)}]]] as const) {
+      const context = new FakeAudioContext(), store = sharedBuffersFor(context.native), own = samples(0.1);
+      store.set('drums', own);
+      const {handle} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+      const buffer = declares ? [module('buffer', 'webmusic.buffer', {name: 'drums', seconds: 1})] : [];
+      const loading = outcome(handle.load(documentOf(app('Slow', {modules: [...buffer, module('sounds', how === 'does not become ready' ? 'test.broken' : 'test.silent')]}), takes)));
+      if (how !== 'does not become ready') await settled(1);
+      if (how === 'is overtaken') await handle.load(app('Next'));
+      if (how === 'is closed as it loads') handle.destroy();
+      await loading;
+      expect([store.names(), store.get('drums') === own]).toEqual([['drums'], true]);
+      if (how !== 'is closed as it loads') {
+        expect((await handle.document()).takes).toEqual([]);
+        // What is written over them now is a take of the document that stands, and goes with it.
+        store.set('drums', samples(0.9));
+        await handle.load(app('Last'));
+      }
+      handle.destroy();
+      expect([store.names(), store.get('drums') === own]).toEqual([['drums'], true]);
+    }
+  });
+
+  it('leaves another app or component in its audio environment the buffer that one declares, and the host its own once all have gone', async () => {
+    const study = (id: string, seconds?: number) => app(id, {modules: seconds ? [loop(seconds)] : []});
+    for (const own of [undefined, samples(0.1)]) for (const seconds of [undefined, 1, 2]) for (const how of ['the app is closed', 'the app opens another document', 'the app is closed beside a component']) {
+      const context = new FakeAudioContext(), store = sharedBuffersFor(context.native), audio = new ModuleAudioEnvironment({context: context.native});
+      if (own) store.set('loop', own);
+      const component = async (length: number) => { const made = mountComponent(document.createElement('div'), study('Component', length), {audio}); await made.ready; return made; };
+      let other: {destroy(): void} | undefined = how.endsWith('component') ? await component(1) : undefined;
+      const first = other ? undefined : (await mount(study('First', 1), {component: {audio}})).handle;
+      const {handle} = await mount(study('App', seconds), {component: {audio}});
+      // The other one declares its buffer anew while the app stands.
+      if (first) await first.load(study('Longer', 4)); else { other!.destroy(); other = await component(4); }
+      if (how === 'the app opens another document') await handle.load(study('Another')); else handle.destroy();
+      expect([how, seconds, store.get('loop')?.duration]).toEqual([how, seconds, 4]);
+      (first ?? other)!.destroy(); handle.destroy();
+      expect(store.get('loop')).toBe(own);
+    }
   });
 
   it('asks for no document what a project sends as it starts, which the one it opened would ask for again', async () => {

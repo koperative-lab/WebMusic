@@ -324,6 +324,12 @@ storage — is an `AppDocumentError`, whose message is written for them: a host
 shows it, and an exported page does so itself. A choice of a file that is
 cancelled changes nothing.
 
+The buffers themselves give back what a document covered: a module that
+declares a name, and a take that a document brings, lie over what the name
+held until they go, whether the document became ready, failed or was
+overtaken. So an app also leaves another app, or a component, in the same
+context what that one declares.
+
 What is asked of an app is answered by that app: a load waits until a save
 asked for before it has been read. In a page's list, what stands after a
 document action is done once that has come about, after `open` and `new` to
@@ -418,7 +424,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
 | APPS-A13 | A saved document reopens to the same sound and values; an exported file holds what the app played, each frame where it sounded | 8 |
 | APPS-A14 | Its own height, the stops it adds to a page that snaps and the names of its keyframes and font faces apart, nothing in a page's style sheet or node styles changes a computed style outside its app, covers, moves or scrolls what stands round it, draws among it, breaks its printed pages, stops the transitions of its site or styles the app's root, in Chromium, Firefox and WebKit, whatever the site's policy takes and wherever the app is mounted or moved | 2 |
-| APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes; what is asked for before a load is of the app that stood; a host's own buffers are as they were after every document and after the app; a host may end or replace the app from its `onError` | 8 |
+| APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes; what is asked for before a load is of the app that stood; a host's own buffers are as they were after every document, come about or not, and after the app, and what another app or component in the same context declares stays that one's; a host may end or replace the app from its `onError` | 8 |
 
 Unit tests use stand-in clocks. Heard timing, a real device's latency, touch,
 a screen reader and a throttled page are the runner's manual checks.
