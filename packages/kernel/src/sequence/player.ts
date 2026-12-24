@@ -723,8 +723,8 @@ export class SequencePlayer {
    */
   #emit(layout: Layout, group: Group & PlaceAhead & Partial<Lent>, time: number, had: boolean, moment: number, cut = false): void {
     const {own, units, position, pass, ends, over, unheard} = group, {sinks} = this.#options, now = this.#options.clock.now();
-    // In this very pass, which a change may have given another end than a jump had told them.
-    const has = this.#lent.find(item => item.own === own && item.units === units && (item.ends === undefined || sameEnd(item.pass, pass)));
+    // In this very pass, which a change may have given another end than a jump had told them. What a change has ended by now is no longer held.
+    const has = this.#lent.find(item => item.own === own && item.units === units && (item.ends === undefined || item.ends > time + SAME_MOMENT && sameEnd(item.pass, pass)));
     if (!has) this.#lent = [...this.#lent.filter(item => item.time > now - 2 * TRANSPORT_LATE_LIMIT), {own, units, position, pass, moment, time: group.time, ends, over, unheard}];
     else if (has.kept) this.#lent = this.#lent.map(item => item === has ? {...item, kept: undefined} : item);
     this.#live = true;

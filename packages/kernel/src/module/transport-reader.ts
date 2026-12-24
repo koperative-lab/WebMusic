@@ -350,12 +350,12 @@ export class GivenOut<Item extends PlaceAhead> {
     return last && (come === last || samePass(source, now, at, come!)) ? samePass(source, now, at, last) : undefined;
   }
 
-  /** How far it has read lies where it did, in what is `pass` on the timeline now. */
+  /** How far it has read lies where it did, in what is `pass` on the timeline now, and so does what it read in that pass before. */
   hold(pass: TransportPass): Item {
-    const {item, lap} = this.#read.pop()!, last = {...item, pass};
+    const {lap} = this.#read[this.#read.length - 1]!;
     this.#laps = lap - pass.iteration;
-    this.#read.push({item: last, lap});
-    return last;
+    this.#read = this.#read.map(read => read.lap === lap ? {lap, item: {...read.item, pass}} : read);
+    return this.last!;
   }
 
   /** At clock time `now` it has read up to `item`, which is where it began, or was given out before. */
@@ -666,10 +666,12 @@ export function whenDue(clock: MessageClock, time: number, callback: (time: numb
  * as the clock calls for anything at `end`, but not before the sound is on its
  * way, for one that was given its end already cannot be taken back any more.
  * Called with the time of the end, moved by as long as the clock was held in
- * between. Returns a cancel function.
+ * between: a tenth of a microsecond before it, so that a key is let go before
+ * the next note strikes it at the same place, which two readings of the
+ * transport can put a last digit apart. Returns a cancel function.
  */
 export function whenOver(clock: MessageClock, start: number, end: number, callback: (time: number) => void): () => void {
-  let cancel = clock.schedule(end, at => {
+  let cancel = clock.schedule(Math.max(start, end - SAME_PLACE), at => {
     if (clock.now() < start - ON_ITS_WAY - 1e-6) cancel = whenDue(clock, start, when => callback(at + when - start), ON_ITS_WAY);
     else callback(at);
   });

@@ -99,11 +99,11 @@ describe('note maker', () => {
     port<{receive(value: Message): void}>('make', 'in0').receive(parseMessage('62 0 100'));
     expect(heard.map(event => [event.gate, event.pitch.midi, event.time, event.velocity])).toEqual([['on', 60, 0.5, 64 / 127]]);
     advance(0.76);
-    expect(heard.map(event => [event.gate, event.time])).toEqual([['on', 0.5], ['off', 0.75]]);
+    expect(heard.map(event => [event.gate, event.time])).toEqual([['on', 0.5], ['off', expect.closeTo(0.75, 6)]]);
     port<{receive(value: Message): void}>('make', 'in2').receive(parseMessage('8n'));
     port<{receive(value: Message): void}>('make', 'in0').receive(parseMessage('67 100', 1));
     advance(1.3);
-    expect(heard.at(-1)).toMatchObject({gate: 'off', time: 1.25, pitch: {midi: 67}});
+    expect(heard.at(-1)).toMatchObject({gate: 'off', time: expect.closeTo(1.25, 6), pitch: {midi: 67}});
   });
 });
 

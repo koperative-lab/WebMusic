@@ -165,6 +165,33 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     expect(it.heard()).toEqual(['70@1.98-1.99', expect.stringMatching(through)]);
   });
 
+  it('let a key go before they strike it again, at any rate, and never at a later time', async () => {
+    const again = Array.from({length: 4}, (_, index) => ({time: index * 480, duration: 480, value: {pitch: 60, velocity: 0.8}}));
+    const it = await sessionRig({clock, tracks: [{id: 'lead', kind: 'note', events: again}], length: 1920, sequence: {running: true, loop: true}});
+    await it.play();
+    await it.run(9.7, step);
+    await it.send('session', 'rate 1.05');
+    await it.run(20, step);
+    const gates = it.raw('notes');
+    expect(gates.length).toBeGreaterThan(80);
+    // A receiver that knows only the key, as a MIDI device, would let go of the note that has just begun.
+    expect(gates.filter(({text}, index) => text === (index % 2 ? 'on 60' : 'off 60'))).toEqual([]);
+    expect(gates.filter(({time}, index) => index && time < gates[index - 1]!.time)).toEqual([]);
+  });
+
+  it('are given once where a loop is switched off and the rate changes just before they begin', async () => {
+    const it = await sessionRig({clock, tracks: [scale(16, 240)]});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 4});
+    await it.play();
+    await it.run(2.465, step);
+    await it.send('session', 'loop 0');
+    await it.send('session', 'rate 1.05');
+    await it.run(2.9, step);
+    expect(it.log('notes').filter(text => text.startsWith('on 65'))).toEqual([expect.stringMatching(/^on 65@2\.(5|498)$/)]);
+    expect(it.heard().filter(voice => voice.startsWith('65'))).toEqual(['65@2.5-2.74']);
+    expect(it.errors).toEqual([]);
+  });
+
   it('sound on where a slower tempo puts them ahead of playback again, also when a command comes before it is there', async () => {
     const it = await sessionRig({clock, tracks: [scale()]});
     await it.play();
@@ -345,6 +372,16 @@ describe('a note that is over', () => {
 });
 
 describe('a note that comes late', () => {
+  it.each([[0.07, 0.94], [0.08, 0.93], [0.12, 0.93]])('comes again at its new place, where a slower tempo ends it before it is heard: a page held for %f s', async (held, from) => {
+    const it = await sessionRig({clock: 'ahead', tracks: [scale(16, 240)]});
+    await it.play();
+    await it.run(from);
+    it.audio.currentTime += held;
+    await it.send('session', 'tempo 60');
+    await it.run(4.5);
+    expect(it.heard()).toEqual(['60@0-0.25', '61@0.5-0.75', '62@2-2.5', '63@3-3.5', expect.stringMatching(/^64@4-/)]);
+  });
+
   it.each([
     // Half of a short one is heard at least, from when it comes.
     [0.04, '61@0.54-0.56'],

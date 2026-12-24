@@ -428,7 +428,7 @@ describe('sequence sinks', () => {
     play('c', 'not a note', 0.3);
     clock.advance(1);
     expect(heard.map(event => [event.gate, event.pitch.midi, event.time, event.velocity])).toEqual([
-      ['on', 60, 0.1, 0.5], ['on', 64, 0.2, 0.8], ['off', 60, 0.5, 0],
+      ['on', 60, 0.1, 0.5], ['on', 64, 0.2, 0.8], ['off', 60, expect.closeTo(0.5, 6), 0],
     ]);
     sink.invalidate!(1);
     expect(heard.at(-1)).toMatchObject({gate: 'off', pitch: {midi: 64}, time: 1});

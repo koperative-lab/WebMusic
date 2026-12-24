@@ -72,6 +72,8 @@ export class TimedCommands {
   }
 
   #act(wait: Waiting, time: number): void {
+    // One that was run before it may have cleared what waits.
+    if (!this.#waiting.has(wait)) return;
     const first = wait.command.moves ? [...this.#waiting].find(other => other === wait || other.time <= wait.time + SAME_MOMENT)! : wait;
     // Whatever it throws, the ones after it are run.
     if (first !== wait) { try { this.#act(first, first.time); } finally { this.#act(wait, time); } return; }

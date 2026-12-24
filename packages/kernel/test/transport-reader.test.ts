@@ -513,4 +513,12 @@ describe('commands that come with a time (DEC-141)', () => {
     run(10.2);
     expect([done, queue.size]).toEqual([['rate@10.1 at 10.06', 'seek@10.1 at 10.06', 'Error: refused', 'next@10.1 at 10.1', 'later@10.11 at 10.11'], 0]);
   });
+
+  it('are not told where one that came before them has cleared what waits', () => {
+    const {queue, command, run, done} = commands();
+    queue.run({waits: () => true, run: () => { done.push('rate'); queue.clear(); }}, 10.1);
+    queue.run({...command('seek'), moves: true}, 10.1);
+    run(10.2);
+    expect([done, queue.size]).toEqual([['rate'], 0]);
+  });
 });
