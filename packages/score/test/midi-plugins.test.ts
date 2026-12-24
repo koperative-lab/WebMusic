@@ -35,7 +35,10 @@ function setup() {
   for (const plugin of [...createMessagePlugins({print: (_, text) => printed.push(text)}), ...createMidiPlugins(source)]) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new FakeContext() as unknown as BaseAudioContext}), plugins});
   runtimes.push(runtime);
-  return {keys, pads, synth, source, runtime, printed};
+  // A module that waits until it is told how its loading ends.
+  let end!: (failed?: Error) => void;
+  plugins.register({id: 'slow', version: '1', create: ({record}) => new Promise((resolve, reject) => { end = failed => failed ? reject(failed) : resolve({module: {id: record.id}, dispose() {}}); })});
+  return {keys, pads, synth, source, runtime, printed, end: (failed?: Error) => end(failed)};
 }
 const TYPES: Record<string, string> = {notein: MIDI_MODULE_TYPES.noteSource, ctlin: MIDI_MODULE_TYPES.controlSource, midiclock: MIDI_MODULE_TYPES.clockSource,
   noteout: MIDI_MODULE_TYPES.noteSink, midiout: MIDI_MODULE_TYPES.messageSink, midiclockout: MIDI_MODULE_TYPES.clockSink};
@@ -62,6 +65,29 @@ describe('MIDI modules in a project', () => {
     runtime.dispose();
     expect(keys.onmidimessage).toBe(previous);
     expect(pads.onmidimessage).toBeNull();
+  });
+
+  it('sends a device the clock of the graph that plays, and nothing for an edit that is on its way or fails', async () => {
+    const {synth, runtime, end} = setup();
+    const project = (device: string, modules: object[] = []) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'clock', contexts: [{id: 'root'}],
+      modules: [object('clock', 'midiclockout', undefined, device), ...modules]});
+    const slow = {id: 'slow', contextId: 'root', plugin: {id: 'slow', version: '1'}, config: {}};
+    await runtime.restore(project('Synth'));
+    await runtime.session!.play();
+    expect(synth.sent.splice(0)).toEqual([[0xf2, 0, 0], [0xfa]]);
+    // The same device by its ID: another sink of it is made.
+    const failing = runtime.update(project('out-1', [slow]));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(synth.sent).toEqual([]);
+    end(new Error('No such file.'));
+    await expect(failing).rejects.toThrow('No such file.');
+    expect(synth.sent).toEqual([]);
+    const changed = runtime.update(project('out-1', [slow]));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    end();
+    expect((await changed)?.made).toEqual(['clock', 'slow']);
+    // The device is told to stop by the sink that leaves, and to start by the one that takes its place.
+    expect(synth.sent).toEqual([[0xfc], [0xf2, 0, 0], [0xfa]]);
   });
 
   it('sends messages and notes to the chosen output, and lists devices', async () => {

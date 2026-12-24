@@ -50,8 +50,11 @@ function setup() {
   const source = createAudioClip({sampleRate: 100, channelData: [Float32Array.from({length: 200}, (_, i) => i / 200)]});
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins, resolveAsset: async () => source});
   runtimes.push(runtime);
+  // A module that waits until it is told how its loading ends.
+  let end!: (failed?: Error) => void;
+  plugins.register({id: 'slow', version: '1', create: ({record}) => new Promise((resolve, reject) => { end = failed => failed ? reject(failed) : resolve({module: {id: record.id}, dispose() {}}); })});
   const send = (id: string, text: string, time?: number) => (runtime.getModule(id)!.ports!().find(port => port.id === portOf(id, 'in0')) as unknown as {receive(value: Message): void}).receive(parseMessage(text, time));
-  return {audio, runtime, printed, send};
+  return {audio, runtime, printed, send, end: (failed?: Error) => end(failed)};
 }
 const object = (id: string, name: string, args: string, extra: object = {}) => ({...moduleRecord(id, `${name} ${args}`), ...extra});
 const cord = (id: string, from: string, to: string) => ({id, kind: 'message', from: {moduleId: from, port: portOf(from, 'out0')}, to: {moduleId: to, port: portOf(to, 'in0')}});
@@ -178,6 +181,32 @@ describe('overlapping rebuilds', () => {
     runtime.cancelRestore();
     expect((await pending).status).toBe('cancelled');
     expect(store.get('keep')).toBe(kept);
+  });
+});
+
+describe('a buffer an edit declares anew', () => {
+  it('leaves the samples of its name to what plays until the edit is there, and for good when it fails', async () => {
+    const {audio, runtime, end} = setup();
+    const project = (args: string, modules: object[] = []) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'k', contexts: [{id: 'root'}], modules: [object('buf', 'buffer', args), ...modules]});
+    const slow = {id: 'slow', contextId: 'root', plugin: {id: 'slow', version: '1'}, config: {}};
+    const store = sharedBuffersFor(audio as unknown as BaseAudioContext);
+    await runtime.restore(project('keep 0.5'));
+    const take = audio.createBuffer(2, 7, 100) as unknown as AudioBuffer;
+    store.set('keep', take);
+    // The edit that is on its way, and another project that is opened in its place.
+    for (const change of [() => runtime.update(project('keep 2', [slow])), () => runtime.restore(project('keep 2', [slow]))]) {
+      const changed = change();
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(store.get('keep')).toBe(take);
+      end(new Error('No such file.'));
+      await expect(changed).rejects.toThrow('No such file.');
+      expect([store.get('keep') === take, store.edited('keep')]).toEqual([true, true]);
+    }
+    const changed = runtime.update(project('keep 2', [slow]));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    end();
+    await changed;
+    expect([store.get('keep')?.length, store.edited('keep')]).toEqual([200, false]);
   });
 });
 

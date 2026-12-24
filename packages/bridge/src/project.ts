@@ -180,7 +180,7 @@ async function createAudio(request: ProjectFactoryRequest): Promise<ProjectModul
     exportConfig: () => record.config, dispose};
 }
 
-interface ProjectRackChannelState { volume?: number; muted?: boolean; solo?: boolean }
+interface ProjectRackChannelState { volume?: number; pan?: number; muted?: boolean; solo?: boolean }
 
 function rackChannels(config: ProjectJsonObject): Record<string, ProjectRackChannelState> {
   const channels = config.channels ?? {};
@@ -194,6 +194,11 @@ function rackChannels(config: ProjectJsonObject): Record<string, ProjectRackChan
       const volume = number(fields, 'volume', 1);
       if (volume < 0 || volume > 1) throw new RangeError('Rack channel volume must be in [0, 1].');
       state.volume = volume;
+    }
+    if (fields.pan !== undefined) {
+      const pan = number(fields, 'pan', 0);
+      if (pan < -1 || pan > 1) throw new RangeError('Rack channel pan must be in [-1, 1].');
+      state.pan = pan;
     }
     for (const key of ['muted', 'solo'] as const) {
       if (fields[key] !== undefined) {
@@ -213,21 +218,25 @@ function createRack({context, record}: ProjectFactoryRequest): ProjectModuleInst
   const rack = new ScoreRackModule(context, {id: record.id});
   try { rack.setMasterVolume(masterVolume); }
   catch (error) { rack.dispose(); throw error; }
+  // A channel that comes has the mix it was saved with, or the one it left with, and `channels` follows what is done to it.
+  let here: ReadonlySet<string> = new Set();
+  rack.subscribe(() => {
+    const before = here;
+    here = new Set(rack.list().map(({id}) => id));
+    for (const id of here) {
+      const {volume, pan, muted, solo} = before.has(id) ? {} : channels[id] ?? {};
+      if (volume !== undefined) rack.setVolume(id, volume);
+      if (pan !== undefined) rack.setPan(id, pan);
+      if (muted !== undefined) rack.mute(id, muted);
+      if (solo !== undefined) rack.solo(id, solo);
+    }
+    for (const {id, volume, pan, muted, solo} of rack.list()) channels[id] = {volume, ...(pan ? {pan} : {}), muted, solo};
+  });
   return {
     module: rack, ports: audioInsert, getInput: name => name === 'input' ? rack.input : undefined,
-    childContext: child => child.derive({id: child.id, target: rack, admit: (module, port) => {
-      const lease = rack.admit(module, port);
-      try {
-        const state = channels[module.id];
-        if (state?.volume !== undefined) rack.setVolume(module.id, state.volume);
-        if (state?.muted !== undefined) rack.mute(module.id, state.muted);
-        if (state?.solo !== undefined) rack.solo(module.id, state.solo);
-        if (!lease.active) throw new Error('Rack channel admission was cancelled.');
-        return lease;
-      } catch (error) { try { lease.release(); } catch { /* Preserve admission failure. */ } throw error; }
-    }}),
-    exportConfig: () => ({...record.config, masterVolume: rack.masterVolume,
-      channels: {...Object.fromEntries(Object.entries(channels).map(([id, state]) => [id, {...state}])), ...Object.fromEntries(rack.list().map(channel => [channel.id, {volume: channel.volume, muted: channel.muted, solo: channel.solo}]))}}),
+    // The Rack's own way to admit: it hands a channel over to a module that an edit makes again.
+    childContext: child => child.derive({id: child.id, target: rack, admit: rack.context.admit}),
+    exportConfig: () => ({...record.config, masterVolume: rack.masterVolume, channels: Object.fromEntries(Object.entries(channels).map(([id, state]) => [id, {...state}]))}),
     dispose: () => rack.dispose(),
   };
 }

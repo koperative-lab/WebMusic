@@ -205,9 +205,11 @@ export function createMidiPlugins(access: MidiAccessSource = new MidiAccessSourc
       const output = await access.output(deviceOf(request));
       const musical = request.context.capabilities.get(MUSICAL_TIME);
       if (!musical) throw new ProjectModuleUnavailableError('A MIDI clock sink needs the musical time of a Session.');
-      const sink = new MidiClockSink(output, musical);
-      const module: Wrapped = {id: request.record.id, dispose: () => sink.dispose()};
-      return instance(request, module, []);
+      // It tells the device to start as soon as it exists, so it exists once its graph is the one that plays: the sink of
+      // the graph before has then told the device to stop.
+      let sink: MidiClockSink | undefined;
+      const module: Wrapped = {id: request.record.id, dispose: () => sink?.dispose()};
+      return {...instance(request, module, []), activate: () => { sink ??= new MidiClockSink(output, musical); }};
     }),
   ]);
 }

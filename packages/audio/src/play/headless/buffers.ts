@@ -139,6 +139,12 @@ export interface BufferModuleOptions extends GraphModuleOptions {
    * what was recorded. Defaults to the length and whether a clip was given.
    */
   readonly contentKey?: string;
+  /**
+   * When the name holds other samples, take it over only once the module is
+   * activated, as a project does: whatever plays them goes on until this
+   * module's graph is the one that plays. Default false: at once.
+   */
+  readonly deferred?: boolean;
 }
 
 /**
@@ -157,6 +163,8 @@ export class BufferModule extends ControlModule {
   readonly #audio: BaseAudioContext;
   readonly #owner = {};
   readonly #release: () => void;
+  /** Takes the name over, while that waits for the module to be activated. */
+  #claim?: () => void;
 
   constructor(options: BufferModuleOptions) {
     super(BufferModule.type, options);
@@ -166,9 +174,13 @@ export class BufferModule extends ControlModule {
     this.seconds = typeof options.seconds === 'number' && options.seconds > 0 ? Math.min(LONGEST_BUFFER, options.seconds) : 1;
     const audio = this.#audio = this.audio();
     this.#store = sharedBuffersFor(audio);
-    const clip = options.clip;
-    this.#store.claim(this.name, this.#owner, options.contentKey ?? JSON.stringify([this.seconds, clip ? 'clip' : '']),
-      () => clip ? clip.toAudioBuffer(audio) : audio.createBuffer(2, Math.max(1, Math.round(this.seconds * audio.sampleRate)), audio.sampleRate));
+    const clip = options.clip, key = options.contentKey ?? JSON.stringify([this.seconds, clip ? 'clip' : '']);
+    const create = () => clip ? clip.toAudioBuffer(audio) : audio.createBuffer(2, Math.max(1, Math.round(this.seconds * audio.sampleRate)), audio.sampleRate);
+    const claim = (samples: () => AudioBuffer) => { this.#store.claim(this.name, this.#owner, key, samples); };
+    if (options.deferred && this.buffer && !this.#store.madeAs(this.name, key)) {
+      const samples = create();
+      this.#claim = () => claim(() => samples);
+    } else claim(create);
     this.#release = this.#store.subscribe(this.name, () => this.changed());
   }
 
@@ -197,6 +209,7 @@ export class BufferModule extends ControlModule {
       this.outputs.info.send(message('list', [symbolAtom(this.name), floatAtom(buffer?.duration ?? 0), intAtom(buffer?.numberOfChannels ?? 0)], value.time));
     } else return false;
   }
+  protected override onActivate(): void { const claim = this.#claim; this.#claim = undefined; claim?.(); }
   protected override onDispose(): void { this.#release(); this.#store.release(this.name, this.#owner); }
 }
 
@@ -493,7 +506,7 @@ export function createBufferPlugins(environment: ModuleEnvironment = {}, options
       // A rebuilt graph keeps what the name already holds; the asset is read only for new content.
       const clip = record.assets?.source && !sharedBuffersFor(context.audio.prepare()).madeAs(name, contentKey) ? await request.resolveAsset('source') : undefined;
       if (clip !== undefined && !(clip instanceof AudioClip)) throw new TypeError('A buffer source asset must resolve to an AudioClip.');
-      const module = new BufferModule({...moduleBaseOptions(request, environment), name, seconds, contentKey, ...(clip ? {clip} : {})});
+      const module = new BufferModule({...moduleBaseOptions(request, environment), name, seconds, contentKey, deferred: true, ...(clip ? {clip} : {})});
       return {module, ports: module.describePorts(), exportConfig: () => ({...record.config, ...module.exportOptions()}),
         activate: () => module.activate(), dispose: () => module.dispose()};
     },

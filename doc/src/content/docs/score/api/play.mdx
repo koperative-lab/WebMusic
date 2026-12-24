@@ -583,7 +583,9 @@ record chooses a device by `config.device` (a name or ID; the first device
 when absent). One `MidiAccessSource` asks for Web MIDI once, lists `devices()`
 for a picker and fans each device input out to every module using it,
 restoring the device's own handler with the last one. A refused permission or
-a missing device leaves the module unresolved with the reason.
+a missing device leaves the module unresolved with the reason. A clock sink
+starts to send once its graph is the one that plays, so a device follows one
+clock through an edit of a running project.
 
 ```ts
 import {MidiAccessSource, createMidiPlugins} from '@webmusic/score/play/headless';

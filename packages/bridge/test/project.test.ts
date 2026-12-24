@@ -188,11 +188,38 @@ describe('standard WebMusic project factories', () => {
     expect(restored.list().map(channel => channel.volume)).toEqual([0.6, 0.7]);
   });
 
+  it('keeps a Rack channel as it is when an edit makes its module again, and its mix for one that comes back', async () => {
+    const racks: ScoreRackModule[] = [];
+    const {runtime} = setup(instance => { if (instance.module instanceof ScoreRackModule) racks.push(instance.module); });
+    const project = (gain: number) => ({schema: 'webmusic.module-project', version: 1, id: 'rack',
+      contexts: [{id: 'root'}, {id: 'parts', parentId: 'root', ownerModuleId: 'desk'}], modules: [
+        {id: 'desk', contextId: 'root', plugin: {id: 'webmusic.score-rack', version: '1.0.0'}, config: {channels: {first: {volume: 0.3, muted: true}}}},
+        {id: 'first', contextId: 'parts', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain', options: {gain}}},
+        {id: 'second', contextId: 'parts', plugin: {id: 'webmusic.effect', version: '1.0.0'}, config: {type: 'gain'}},
+      ]});
+    await runtime.restore(project(1));
+    const [rack] = racks;
+    rack!.setVolume('first', 0.6); rack!.setPan('first', -0.5); rack!.mute('first', false); rack!.solo('first', true);
+    const inserts = rack!.channelInserts('first'), channels = () => rack!.list().map(({id, module: _module, ...mix}) => [id, mix]);
+    expect((await runtime.update(project(0.5)))?.made).toEqual(['first']);
+    expect(runtime.getModule('first')!.params!.get('gain')!.snapshot.baseValue).toBe(0.5);
+    const mix = {volume: 0.6, pan: -0.5, muted: false, solo: true}, second = ['second', {volume: 1, pan: 0, muted: false, solo: false}];
+    expect([racks.length, channels(), rack!.channelInserts('first') === inserts]).toEqual([1, [['first', mix], second], true]);
+    runtime.removeModule('first');
+    expect(channels()).toEqual([second]);
+    await runtime.addModule(parseModuleProject(project(0.5)).modules[1]!);
+    expect(channels()).toEqual([second, ['first', mix]]);
+    const saved = runtime.exportProject();
+    expect(saved.modules[0]!.config.channels).toEqual({first: mix, second: {volume: 1, muted: false, solo: false}});
+    await runtime.restore(saved);
+    expect(racks[1]!.channel('first')).toMatchObject(mix);
+  });
+
   it('validates Rack channel state before allocating or registering a Rack', async () => {
     const {audio, environment} = setup();
     const context = new ModuleContext({id: 'root', audio: environment});
     const plugin = createWebMusicProjectPlugins().find(plugin => plugin.id === 'webmusic.score-rack')!;
-    const invalidChannels: ProjectJson[] = [{lead: {volume: 2}}, {lead: {muted: 'yes'}}, []];
+    const invalidChannels: ProjectJson[] = [{lead: {volume: 2}}, {lead: {pan: -2}}, {lead: {muted: 'yes'}}, []];
     for (const channels of invalidChannels) {
       const request: ProjectFactoryRequest = {record: {id: 'desk', contextId: 'root', plugin, config: {channels}},
         context, signal: new AbortController().signal, asset: () => undefined, resolveAsset: async () => undefined};
