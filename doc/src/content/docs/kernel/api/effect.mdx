@@ -30,6 +30,13 @@ name units, ranges and defaults; they do not turn `AudioParam.value` into a
 measurement of total modulated output. Legacy `.effect` writes affect only the
 compatibility slot and preserve explicit declarations.
 
+A native parameter of an effect takes modulation and Session automation at the
+rate the browser reads it: `audio-rate`, and `control-rate` for a compressor's
+or a limiter's, which are read once a block. This is the same in Chrome, Safari
+and Firefox. Firefox has no `AudioParam.automationRate` to say so, and there the
+rate is the one the Web Audio specification gives. An object that only looks
+like an `AudioParam` is written directly and takes neither.
+
 ## Entry map
 
 One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lists them all. The root `@webmusic/kernel` re-exports it.

@@ -3,7 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MODULE_CONTROL, ModuleAudioEnvironment, ModulationDepth, ModulationEdit, ParameterControl, ParameterEnvelope, floatMessage, parseModuleProject, type Message, type ModuleControl} from '@webmusic/kernel/module';
 import {CONTROL_KINDS, controlKindOf, controlSize} from '../src/component';
 import {controlStyleContract, mountComponent, mountModuleControl, type ComponentHandle} from '../src/component/element';
-import {FakeAudioContext} from '../../../test/web-audio';
+import {FakeAudioContext, withoutAutomationRate} from '../../../test/web-audio';
 
 const handles: ComponentHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
@@ -17,6 +17,27 @@ const project = () => parseModuleProject({schema: 'webmusic.module-project', ver
   layout: {modules: [], presentation: [{moduleId: 'cutoff', x: 0, y: 0}, {moduleId: 'q', x: 48, y: 0}, {moduleId: 'absent', x: 176, y: 0}]}});
 
 const key = (element: Element, name: string) => element.dispatchEvent(new KeyboardEvent('keydown', {key: name, bubbles: true, cancelable: true}));
+
+describe('an effect of a component in a browser without `AudioParam.automationRate` (Firefox)', () => {
+  it.each([
+    ['an LFO', {modulations: [{id: 'm', source: {moduleId: 'slow', port: 'output'}, target: {moduleId: 'filter', param: 'frequency'}, depth: 500}]}],
+    ['an automation lane', {automation: [{id: 'a', target: {moduleId: 'filter', param: 'frequency'}, points: [{type: 'set', timeSeconds: 0, value: 200}, {type: 'linear', timeSeconds: 1, value: 4000}]}]}],
+  ])('opens with %s on a filter, and the filter follows it', async (_, more) => {
+    const host = document.body.appendChild(document.createElement('div'));
+    const audio = withoutAutomationRate();
+    const handle = mountComponent(host, parseModuleProject({...project(), modules: [...project().modules, {id: 'slow', contextId: 'root', plugin: {id: 'webmusic.lfo', version: '1.0.0'}, config: {}}], ...more}),
+      {audio: new ModuleAudioEnvironment({context: audio.native}), onError: () => {}});
+    handles.push(handle);
+    await handle.ready;
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+    const frequency = handle.runtime.getModule('filter')!.params!.get('frequency')!;
+    if ('modulations' in more) expect(frequency.modulations.map(mapping => [mapping.id, mapping.depth])).toEqual([['m', 500]]);
+    else {
+      await handle.play();
+      expect(frequency.snapshot.automation).toMatchObject([{type: 'set', value: 200}, {type: 'linear', value: expect.any(Number)}]);
+    }
+  });
+});
 
 describe('controls of a parameter in a component (DEC-100)', () => {
   it('names the control of a record from its options, a dial by default', () => {

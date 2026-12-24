@@ -7,6 +7,7 @@
 // keep ownership of their internal DSP and optional cleanup.
 // ============================================================================
 
+import {nativeRate} from './module/native-rate';
 import {ParamHandle, ParamSurface, type ParamDescriptor} from './module/parameter';
 import {effectGenerationGuards} from './effect-generation-guard';
 
@@ -353,11 +354,11 @@ export class InsertChain {
   private parameterDescriptor(parameter: AudioParam, id: string, slot: InsertSlot): ParamDescriptor {
     const min = Number.isFinite(parameter.minValue) ? parameter.minValue : -Number.MAX_VALUE;
     const max = Number.isFinite(parameter.maxValue) ? parameter.maxValue : Number.MAX_VALUE;
-    const rate = parameter.automationRate;
+    const rate = nativeRate(parameter);
     const descriptor: ParamDescriptor = {
       id, unit: 'native', range: {min, max},
       defaultValue: Number.isFinite(parameter.defaultValue) ? parameter.defaultValue : parameter.value,
-      updateTiming: rate === 'a-rate' || rate === 'k-rate' ? 'scheduled' : 'synchronous',
+      updateTiming: rate ? 'scheduled' : 'synchronous',
       modulation: rate === 'a-rate' ? 'audio-rate' : rate === 'k-rate' ? 'control-rate' : 'none',
       ...slot.recipe.parameterDescriptors?.[id], ...slot.parameterDescriptors?.[id],
     };

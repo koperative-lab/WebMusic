@@ -116,3 +116,31 @@ export class FakeAudioContext {
     return node;
   }
 }
+
+/** What the specification gives a dynamics compressor's parameters: the least, the most and the default. */
+const COMPRESSOR = {threshold: [-100, 0, -24], knee: [0, 40, 30], ratio: [1, 20, 12], attack: [0, 1, 0.003], release: [0, 1, 0.25]} as const;
+
+/**
+ * The context of a browser whose AudioParams do not say how often they are
+ * read, as Firefox's do not: they are AudioParams all the same, and a
+ * compressor's have their own limits.
+ */
+export function withoutAutomationRate(context = new FakeAudioContext()): FakeAudioContext {
+  for (const [name, member] of Object.entries(context) as [string, unknown][]) {
+    if (!name.startsWith('create') || !vi.isMockFunction(member)) continue;
+    const make = member.getMockImplementation() as (...values: unknown[]) => unknown;
+    member.mockImplementation((...values: unknown[]) => {
+      const node = make(...values);
+      if (!(node instanceof FakeAudioNode)) return node;
+      for (const param of Object.values(node)) if (param instanceof FakeAudioParam) {
+        delete (param as Partial<FakeAudioParam>).automationRate;
+        Object.defineProperty(param, Symbol.toStringTag, {value: 'AudioParam'});
+      }
+      if (name === 'createDynamicsCompressor') for (const [id, [minValue, maxValue, value]] of Object.entries(COMPRESSOR)) {
+        Object.assign(node[id as keyof typeof COMPRESSOR], {minValue, maxValue, value: Math.fround(value), defaultValue: Math.fround(value)});
+      }
+      return node;
+    });
+  }
+  return context;
+}

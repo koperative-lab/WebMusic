@@ -392,9 +392,9 @@ resolution, persistence and undo policy.
 
 `ModuleProjectRuntime` stages owned candidate modules and a new Session behind
 an output gate, borrowing the supplied audio environment. Invalid documents or
-failed factories/assets leave the active graph intact. Missing plugins and
-unsupported endpoints remain explicit unresolved records, retained on export and
-retry. An unresolved replacement owns a silent route; it never falls back to
+failed factories/assets leave the active graph intact. Missing plugins,
+unsupported endpoints and a modulation its parameter refuses remain explicit
+unresolved records, retained on export and retry. An unresolved replacement owns a silent route; it never falls back to
 speakers. Restore defaults to paused and can cut retired effects' tails. Layout
 and label/order commands preserve current instances; connection/CV edits manage
 precise leases without rebuilding all modules.

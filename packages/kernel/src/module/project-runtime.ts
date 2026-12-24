@@ -755,7 +755,7 @@ export class ModuleProjectRuntime {
       }
       for (const record of next.modulations) {
         if (keptModulations.has(record.id)) continue;
-        const lease = this.#connectModulation(graph, record, diagnostics);
+        const lease = this.#openModulation(graph, record, diagnostics);
         if (lease) graph.modulationLeases.set(record.id, lease);
       }
       const prepared = this.#prepareEdit(graph, next, diagnostics);
@@ -918,7 +918,7 @@ export class ModuleProjectRuntime {
       }
       for (const [source, normal] of normalRoutes) source.setDefault(normal);
       for (const record of project.modulations) {
-        const lease = this.#connectModulation(graph, record, graph.diagnostics);
+        const lease = this.#openModulation(graph, record, graph.diagnostics);
         if (lease) graph.modulationLeases.set(record.id, lease);
         assertSignal(signal);
       }
@@ -1099,6 +1099,14 @@ export class ModuleProjectRuntime {
     if (!source || !target) { diagnostics.push({kind: 'modulation', id: record.id, reason: 'Control source or parameter is unresolved.'}); return undefined; }
     // Named for its record, so a control beside the parameter can find this one among its modulations (DEC-104).
     return target.connectModulation(source, {depth: record.depth, polarity: record.polarity, id: record.id, source: record.source.moduleId});
+  }
+  /** Connect a modulation a project holds. One the parameter refuses is unresolved, as its automation would be, and the rest of the project plays. */
+  #openModulation(graph: Graph, record: ProjectModulationRecord, diagnostics: ProjectDiagnostic[]): ParamMapping | undefined {
+    try { return this.#connectModulation(graph, record, diagnostics); }
+    catch (error) {
+      diagnostics.push({kind: 'modulation', id: record.id, reason: `Modulation cannot be connected: ${error instanceof Error ? error.message : String(error)}`});
+      return undefined;
+    }
   }
   #validateAudioTopology(graph: Graph, project: ModuleProject): void {
     const routes = new Map<string, Set<string>>();

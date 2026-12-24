@@ -683,6 +683,25 @@ describe('owned project restoration', () => {
     expect(runtime.exportProject().modules[1].params!.gain).toBe(0.2);
   });
 
+  it('opens a project with a modulation its parameter refuses, and says which: the rest of it plays', async () => {
+    const {runtime, plugins, create} = fixture();
+    // A level the module writes itself and takes no signal, where the project was made with one that did.
+    plugins.register({id: 'plain', version: '1', create: async request => {
+      const instance = await create(request), level = new ParamHandle({id: 'gain', unit: 'ratio', range: {min: 0, max: 2}, defaultValue: 1});
+      return {...instance, module: {...instance.module, params: new ParamSurface([level])}, dispose: () => { instance.dispose(); level.dispose(); }};
+    }});
+    const modulation = {id: 'cv', source: {moduleId: 'output', port: 'cv'}, target: {moduleId: 'voice', param: 'gain'}, depth: 0.2};
+    const project = document({modulations: [modulation, {...modulation, id: 'other', target: {moduleId: 'output', param: 'gain'}}]});
+    const plain = parseModuleProject({...project, modules: project.modules.map(record => record.id === 'voice' ? {...record, plugin: {id: 'plain', version: '1'}} : record)});
+    expect((await runtime.restore(plain)).status).toBe('committed');
+    expect(runtime.snapshot().unresolved).toEqual([{kind: 'modulation', id: 'cv', reason: 'Modulation cannot be connected: Parameter does not support native modulation.'}]);
+    expect(runtime.getModule('output')!.params!.get('gain')!.modulations.map(mapping => mapping.id)).toEqual(['other']);
+    // The project keeps it, and one asked for by hand is still refused.
+    expect(runtime.exportProject().modulations.map(record => record.id)).toEqual(['cv', 'other']);
+    await expect(runtime.connectModulation({...modulation, id: 'again'})).rejects.toThrow('Parameter does not support native modulation.');
+    expect(runtime.exportProject().modulations.map(record => record.id)).toEqual(['cv', 'other']);
+  });
+
   it('publishes existing modulation depth changes made during connector retirement', async () => {
     const {audio, plugins, context} = fixture();
     const runtime = new ModuleProjectRuntime({audio, plugins, connect: ({to}) => createConnectionLease(() => {

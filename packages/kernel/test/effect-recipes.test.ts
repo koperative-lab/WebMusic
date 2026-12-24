@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {FakeAudioContext, type FakeAudioNode} from '../../../test/web-audio';
+import {FakeAudioContext, withoutAutomationRate, type FakeAudioNode} from '../../../test/web-audio';
 import {
   EFFECT_ATTRIBUTES,
   EFFECT_TYPES,
@@ -179,6 +179,37 @@ describe('the effects both families insert (DEC-158)', () => {
     chain.setSlot({id: 'one', recipe: declared.recipe, parameterDescriptors: declared.parameterDescriptors});
     const threshold = chain.instances[0]!.params.get('threshold')!;
     expect([threshold.descriptor.label, threshold.descriptor.unit, threshold.snapshot.baseValue]).toEqual(['threshold', 'dB', -12]);
+    chain.dispose();
+  });
+
+  it('takes modulation and automation in a browser that does not say how often it reads a parameter', () => {
+    const context = withoutAutomationRate();
+    const chain = new InsertChain(context.native);
+    chain.setSlot({id: 'filter', recipe: filterEffect()});
+    chain.setSlot({id: 'compressor', recipe: effectFromAttributes(attributes({type: 'compressor'})).recipe});
+    // The specification reads a parameter every sample, and a compressor's once a block.
+    const rates = chain.instances.map(instance => [...instance.params].map(handle => [handle.descriptor.id, handle.descriptor.updateTiming, handle.descriptor.modulation]));
+    expect(rates).toEqual([
+      ['frequency', 'Q', 'gain'].map(id => [id, 'scheduled', 'audio-rate']),
+      ['threshold', 'knee', 'ratio', 'attack', 'release'].map(id => [id, 'scheduled', 'control-rate']),
+    ]);
+    const frequency = chain.instances[0]!.params.get('frequency')!, threshold = chain.instances[1]!.params.get('threshold')!;
+    const output = context.native.createGain(), range = {min: -1, max: 1};
+    expect(frequency.connectModulation({output, rate: 'a-rate', range}, {depth: 500}).active).toBe(true);
+    expect(frequency.snapshot.modulationRange).toEqual({min: 500, max: 1500});
+    expect(threshold.connectModulation({output, rate: 'k-rate', range}, {depth: 6}).active).toBe(true);
+    chain.dispose();
+  });
+
+  it('offers no modulation of something that only looks like a parameter of the browser', () => {
+    const context = new FakeAudioContext();
+    const chain = new InsertChain(context.native);
+    const input = context.native.createGain(), amount = {value: 0.5, defaultValue: 0.5, minValue: 0, maxValue: 1};
+    chain.setSlot({id: 'own', recipe: {createAudioNodes: () => ({input, output: input, params: {amount: amount as unknown as AudioParam}})}});
+    const handle = chain.instances[0]!.params.get('amount')!;
+    expect([handle.descriptor.updateTiming, handle.descriptor.modulation]).toEqual(['synchronous', 'none']);
+    handle.setBaseValue(1);
+    expect(amount.value).toBe(1);
     chain.dispose();
   });
 });
