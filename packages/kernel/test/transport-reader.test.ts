@@ -173,6 +173,33 @@ describe('a grid read ahead of time', () => {
     expect(heard.slice(4)).toEqual(['2.4@11.75', '3.1@12']);
   });
 
+  it('goes on through a jump though something changes a hair before it, and gives the jump once', async () => {
+    const wrong: string[] = [];
+    for (const period of [0.7, 1 / 3, 1.1]) for (const rate of [1, 0.7, 1.3]) for (const pass of [1, 2, 5, 9]) for (const before of [0, 1e-12, 1e-9, 5e-8, 2e-6]) for (const change of ['tempo', 'rate', 'loop']) {
+      const {at, session, time, tempo} = world(), heard: string[] = [];
+      tempo(300);
+      const reader = new GridReader<GridLine>(time, () => at.now, () => '16n', true);
+      const read = () => { for (let line = reader.next(); line && line.time < at.now + 0.05; line = reader.next()) { reader.take(line); if (line.jump) heard.push(`${line.pass.iteration}`); } };
+      time.subscribe(kind => { reader.changed(kind); read(); });
+      reader.start();
+      await session.setLoop({startSeconds: 0, endSeconds: period});
+      await session.setRate(rate);
+      await session.play();
+      const jump = 10 + pass * period / rate;
+      while (at.now < jump - 0.02) { at.now += 0.01; read(); }
+      at.now = jump - before;
+      read();
+      if (change === 'tempo') tempo(299);
+      if (change === 'rate') await session.setRate(rate * 1.001);
+      if (change === 'loop') await session.setLoop({startSeconds: 0.01, endSeconds: period});
+      // On through the next jump as well.
+      for (const end = jump + period / rate + 0.02; at.now < end;) { at.now += 0.01; read(); }
+      if (heard.length !== pass + 1 || !reader.next()) wrong.push(`${change} ${before} s before the end of pass ${pass} of ${period} s at ${rate}: ${heard.length - pass - 1} too many`);
+      session.dispose();
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it('goes on after a line it was paused on, and begins with it after a seek there', async () => {
     const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05);
     await session.play();

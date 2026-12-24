@@ -18,9 +18,11 @@ export const SAME_PLACE = 1e-7;
 /** Two clock times this close, in seconds, are one moment: well under a sample at any rate a context runs at. */
 export const SAME_MOMENT = 1e-5;
 /** How far a time may drift, in seconds, while the timeline it was reckoned on is still the same one. */
-const SAME_TIMELINE = 1e-4;
+export const SAME_TIMELINE = 1e-4;
 /** A loop shorter than this, in clock seconds, is not followed: its passes would come faster than any clock calls. */
 const SHORTEST_PASS = 0.001;
+/** The same thing twice within this many seconds is heard as one, doubled. */
+const ONE_SOUND = 0.05;
 
 /** What a reader needs of a transport. A `MusicalTimeSource` has it. */
 export type TransportTime = Pick<MusicalTimeSource, 'playing' | 'position' | 'timeAt' | 'passes'>;
@@ -118,7 +120,8 @@ export interface PlaceAhead {
 /**
  * The passes from the one that reaches a place on, read from now or from the
  * place's own time where that has come: a pass that is still to begin is whole.
- * None where the transport does not reach it at that time.
+ * None where the transport does not reach it at that time, as it does not reach
+ * the end of a pass: from there the passes are the ones it plays now.
  */
 export function* passesFrom(source: TransportTime, now: number, {position, time}: Pick<PlaceAhead, 'position' | 'time'>): Generator<TransportPass, void, undefined> {
   let found = false;
@@ -198,21 +201,36 @@ export function lineAt(map: TempoMap, grid: string, position: number, inclusive 
 /** The tempo map of a source: its own, or its one tempo from position 0. */
 export const tempoMapOf = (source: Pick<MusicalTimeSource, 'tempo' | 'map'>): TempoMap => source.map?.() ?? new TempoMap(source.tempo());
 
+/** Something given out: when playback comes to its place at the rate now, and how far from the time it was for that place still is the same beat to the ear. */
+interface Given<Item> { readonly item: Item; readonly due: number; readonly moment: number }
+
+/** How far from its time a place is still the same beat to the ear, where the next one comes `step` seconds later: nearer to it than to the next, a tenth of a second at most. */
+export const momentOf = (step = Infinity) => Math.min(TRANSPORT_LATE_LIMIT, Math.max(ONE_SOUND, step / 2));
+
+/** Whether something given out can still be the same beat as a place that comes now, or comes late. */
+const recent = ({item, due}: Given<PlaceAhead>, now: number) => Math.max(item.time, due) > now - 2 * TRANSPORT_LATE_LIMIT;
+
+/** How far from its time a position can be and still be in the same pass: half of one, where `next` is the next pass of a loop. What lies before the loop comes on the way into it, and never again. */
+export const halfPass = (next: TransportPass | undefined, position: number) => next && position > next.positionStart - SAME_PLACE ? (next.referenceEnd - next.referenceStart) / 2 : Infinity;
+
 /**
  * What a reader has given out, so that it goes on after it and gives nothing
- * twice: `last` is how far it has read on the timeline now. What it gave out
- * ahead of its time on the timeline before stays given, and `known` finds it
- * where this one reaches it.
+ * twice: `last` is how far it has read on the timeline now. What it gave out on
+ * the timelines before, ahead of its time or a moment ago, stays given, and
+ * `known` finds it where this one reaches it.
  */
 export class GivenOut<Item extends PlaceAhead> {
   /** On the timeline now: where reading began or what came last, and then what is ahead. */
   #read: Item[] = [];
-  /** Given out on the timeline before, at the times playback comes to it on this one: what came last, and what was ahead. */
-  #sent: Item[] = [];
-  /** How many of those have come, or were found again. */
+  /** Given out on the timeline now, and on those before it in the order playback comes to it. */
+  #given: Given<Item>[] = [];
+  #before: Given<Item>[] = [];
+  /** How many of those before were found again, or were to come before one that was. */
   #found = 0;
-  /** The clock time the timeline began, which is ahead while a start is still to come. */
+  /** The clock time it turned to the timeline now, the one that began or begins, and its rate. */
+  #turned = Number.NEGATIVE_INFINITY;
   #from = Number.NEGATIVE_INFINITY;
+  #rate = 1;
   #stopped = false;
 
   /** How far it has read. */
@@ -227,10 +245,16 @@ export class GivenOut<Item extends PlaceAhead> {
   /** How far it has read lies where it did, in what is `pass` on the timeline now. */
   hold(pass: TransportPass): Item { const last = {...this.#read.pop()!, pass}; this.#read.push(last); return last; }
 
-  /** It read up to `item` at clock time `now`, and gave it out or found it given out before. */
-  add(item: Item, now: number): void {
+  /** At clock time `now` it has read up to `item`, which is where it began, or was given out before. */
+  read(item: Item, now: number): void {
     this.#read.push(item);
     while (this.#read.length > 1 && this.#read[1]!.time <= now + SAME_MOMENT) this.#read.shift();
+  }
+
+  /** At clock time `now` it gives `item` out, which stays given as long as it comes no further than `moment` seconds from its time. */
+  give(item: Item, now: number, moment: number): void {
+    this.#given = [...this.#given.filter(given => recent(given, now)), {item, due: item.time, moment}];
+    this.read(item, now);
   }
 
   /**
@@ -239,59 +263,69 @@ export class GivenOut<Item extends PlaceAhead> {
    * it is as far from here in position as it was.
    */
   turn(now: number, present: TransportPass): Item | undefined {
-    const from = Math.max(now, this.#from), stopped = this.#stopped;
-    const there = (item: Item): Item => ({...item, pass: present, time: present.referenceStart + (stopped ? 0 : (item.time - from) * item.pass.rate / present.rate)});
-    const come = this.come(now), ahead = stopped ? [] : [...this.#read, ...this.#sent.slice(this.#found)].filter(item => item !== come && item.time > now + SAME_MOMENT);
-    this.#sent = [...come ? [come] : [], ...ahead].map(there).sort((a, b) => a.time - b.time);
-    this.#found = come ? 1 : 0;
-    this.#read = [];
-    this.#from = present.referenceStart; this.#stopped = false;
-    return come && there(come);
+    const from = Math.max(now, this.#from), start = present.referenceStart > now + SAME_MOMENT ? present.referenceStart : now, stopped = this.#stopped, come = this.come(now);
+    const there = (time: number, rate: number) => start + (stopped ? 0 : (time - from) * rate / present.rate);
+    // A jump that has come is over, and the next one is another. One that comes this very moment is the same at no other time.
+    const still = (given: Given<Item>) => stopped || (given.item.jump ? given.due > now - SAME_MOMENT : recent(given, now));
+    const moved = ({item, due, moment}: Given<Item>) => ({item, due: there(due, this.#rate), moment: item.jump && due <= now + SAME_MOMENT ? 0 : moment});
+    this.#before = [...this.#before, ...this.#given].filter(still).map(moved).sort((a, b) => a.due - b.due);
+    this.#given = []; this.#read = []; this.#found = 0;
+    this.#turned = now; this.#from = start; this.#rate = present.rate; this.#stopped = false;
+    return come && {...come, pass: present, time: there(come.time, come.pass.rate)};
   }
 
   /**
-   * Whether what comes at clock time `time` was given out on the timeline
-   * before: at that very moment, where `moment` allows it, or within a tenth of
-   * a second of when it was to come (`within`), where `same` says it is that.
-   * That one is found once, and nothing that was to come before it after it.
+   * Whether what comes at clock time `time` was given out on a timeline before:
+   * for that very moment, where `exact` allows it, or, where `same` says it is
+   * that, no further than `within` from it, as long as it is the same beat to
+   * the ear. It is found once, and nothing that was to come before it after it.
    */
-  known(time: number, same: (item: Item) => boolean, moment = same, within = TRANSPORT_LATE_LIMIT): boolean {
-    let found = -1, off = within;
-    this.#sent.forEach((item, index) => {
-      const away = Math.abs(item.time - time);
-      if (away < off && (away < SAME_MOMENT ? moment(item) : index >= this.#found && same(item))) { off = away; found = index; }
-    });
+  known(time: number, same: (item: Item) => boolean, within: number, exact = same): boolean {
+    // What the change itself put behind playback comes now, and not again if it was on its way, however far.
+    const behind = time < this.#turned - SAME_MOMENT, comes = behind ? this.#turned : time;
+    let found = -1, nearest = Infinity, moment = 0;
+    for (let index = this.#before.length - 1; index >= 0; index--) {
+      const {item, due, moment: own} = this.#before[index]!, from = (at: number) => Math.min(Math.abs(due - at), Math.abs(item.time - at));
+      // What came before something that is the same beat still belongs to it: the notes of a strum come again together, or not at all.
+      moment = Math.max(moment, own);
+      const most = behind && item.time > this.#turned + SAME_MOMENT ? Infinity : Math.min(item.jump ? own : moment, within);
+      const away = from(time) < SAME_MOMENT && exact(item) ? 0 : index >= this.#found && from(comes) < most && same(item) ? from(comes) : Infinity;
+      if (away < nearest) { nearest = away; found = index; }
+    }
     this.#found = Math.max(this.#found, found + 1);
     return found >= 0;
   }
 
   /** What was given out for a time after `now` was taken back, and comes again. */
-  back(now: number): void { this.#read = this.#come(now); this.#sent = []; }
+  back(now: number): void {
+    const come = ({item}: Given<Item>) => item.time <= now + SAME_MOMENT;
+    this.#read = this.#come(now); this.#given = this.#given.filter(come); this.#before = this.#before.filter(come);
+  }
 
   /** Playback stands at `position` since clock time `now`. Returns what was given out right there: what lies after it is still to come. */
   stop(now: number, position: number): Item | undefined {
     const there = this.#come(now).filter(item => Math.abs(item.position - position) < SAME_PLACE).pop();
     this.clear();
-    if (there) this.#read.push(there);
+    if (there) { this.#read.push(there); this.#given.push({item: there, due: now, moment: 0}); }
     this.#stopped = true;
     return there;
   }
 
   /** Forget all of it. */
-  clear(): void { this.#read = []; this.#sent = []; this.#found = 0; this.#stopped = false; this.#from = Number.NEGATIVE_INFINITY; }
+  clear(): void { this.#read = []; this.#given = []; this.#before = []; this.#found = 0; this.#stopped = false; this.#turned = this.#from = Number.NEGATIVE_INFINITY; this.#rate = 1; }
 }
 
-/** How far a reader has read: up to a line it gave out, or up to a place whose own line is still to come. */
-interface ReadMark extends PlaceAhead { readonly line?: true; readonly quarter?: number }
+/** How far a reader has read: up to a line it gave out, or up to a place whose own line is still to come. With the quarter it is at, for another tempo moves that. */
+interface ReadMark extends PlaceAhead { readonly line?: true; readonly quarter: number }
 
 /**
  * Reads the lines of a grid as playback reaches them, each once in every pass:
  * a timer's ticks, a metronome's clicks, the beats a Session sends. `next` says
  * which line to schedule, and `take` that it was given out. Tell it with
  * `changed` what moved the transport, as the time source says it. A line given
- * out ahead of its time is not given out again when a change of rate, tempo or
- * loop finds it still ahead; playback paused on a line and played again goes on
- * after it; a seek or a stop begins with whatever lies at the new place.
+ * out is not given out again when a change of rate, tempo or loop puts it a
+ * moment ahead; playback paused on a line and played again goes on after it; a
+ * seek or a stop begins with whatever lies at the new place.
  */
 export class GridReader<Line extends PlaceAhead = GridLine> {
   readonly #time: MusicalTimeSource;
@@ -303,6 +337,8 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
   #changed = false;
   /** The clock time it was switched on. */
   #from = Number.NEGATIVE_INFINITY;
+  /** The tempo it was read at. */
+  #map?: TempoMap;
 
   /**
    * `now` reads the clock the times are on, and `grid` is asked at each line:
@@ -323,7 +359,13 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
   }
 
   /** `line` was given out: what comes next is after it. */
-  take(line: Line): void { this.#out.add(line.jump ? line : {...line, line: true}, this.#now()); }
+  take(line: Line): void {
+    const map = tempoMapOf(this.#time), {position, pass, jump} = line;
+    this.#out.give(this.#mark(line, map), this.#now(), momentOf(jump ? undefined : (map.nextLine(position, this.#grid(), false) - position) / pass.rate));
+  }
+  #mark(line: Line & {readonly quarter?: number}, map: TempoMap): ReadMark {
+    return line.jump ? {...line, quarter: map.quarterAt(line.position)} : {...line, quarter: line.quarter!, line: true};
+  }
 
   /** Leave out `line`, and what follows it up to clock time `time`. */
   skip({pass}: Line, time: number): void {
@@ -346,34 +388,38 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     if (!time.playing()) { out.stop(now, time.position()); return undefined; }
     const [present, second] = transportPasses(time, now, Math.max(now, this.#from));
     if (!present) return undefined;
-    const map = tempoMapOf(time), grid = this.#grid(), here: ReadMark = {position: present.positionStart, time: present.referenceStart, pass: present};
-    if (this.#changed || !out.last || !samePass(time, now, out.last)) { this.#changed = false; this.#turn(map, here, second, now); }
+    const map = tempoMapOf(time), grid = this.#grid(), start = (pass: TransportPass): ReadMark => ({position: pass.positionStart, quarter: map.quarterAt(pass.positionStart), time: pass.referenceStart, pass});
+    if (this.#changed || !out.last || !samePass(time, now, out.last)) { this.#changed = false; this.#turn(map, start(present), second, now); }
     for (;;) {
-      const last = out.last!, [first = present, then] = passesFrom(time, now, last);
+      const last = out.last!, [first = present, then = second] = passesFrom(time, now, last);
       const line = nextPlace(then ? [first, then] : [first], (place, inclusive) => lineAt(map, grid, place, inclusive), {from: last.position, inclusive: !last.line, jumps: this.#jumps}) as Line & Partial<GridLine> | undefined;
       if (!line) return undefined;
+      // It has read up to where the pass of that line begins.
+      if (!line.jump && line.pass !== first) { out.read(start(line.pass), now); continue; }
       const given = (mark: ReadMark) => line.jump ? mark.jump === true : mark.line === true;
       if (this.late(line)) {
         // It fell behind: go on from now.
         const [pass = present] = transportPasses(time, now, now - CATCH_UP);
-        out.add({position: pass.positionStart, time: pass.referenceStart, pass}, now);
-      } else if (out.known(line.time, mark => given(mark) && (line.jump === true || Math.abs(mark.quarter! - line.quarter!) < 1e-6), given)) this.take(line);
-      else return line;
+        out.read(start(pass), now);
+      } else if (out.known(line.time, mark => given(mark) && (line.jump === true || Math.abs(mark.quarter - line.quarter!) < 1e-6), halfPass(second, line.position), given)) {
+        out.read(this.#mark(line, map), now);
+      } else return line;
     }
   }
 
-  /** Go on where another timeline has the last line that has come, or from `here` on. */
+  /** Go on from what it has read, where playback goes on from there, or from `here` on. */
   #turn(map: TempoMap, here: ReadMark, second: TransportPass | undefined, now: number): void {
-    const out = this.#out, {pass} = here, {stopped} = out, last = out.turn(now, pass);
+    const out = this.#out, {pass} = here, {stopped} = out, last = out.turn(now, pass), before = this.#map ?? map;
+    this.#map = map;
     if (last) {
-      // On another tempo the same line lies somewhere else, up to a moment away. In a short loop it is nearer to where the pass before had it.
-      const position = last.quarter === undefined ? last.position : map.secondsAtQuarter(last.quarter), time = passTimeAt(pass, position);
-      const near = stopped ? SAME_MOMENT : Math.min(Math.abs(position - last.position) < SAME_PLACE ? CATCH_UP : TRANSPORT_LATE_LIMIT, second ? (second.referenceEnd - second.referenceStart) / 2 : Infinity);
+      // Another tempo puts the same quarter somewhere else, and what it passes over by no more than a moment is late. Further on, playback is somewhere else.
+      const position = map.secondsAtQuarter(last.quarter), passed = here.position - map.secondsAtQuarter(before.quarterAt(here.position));
+      const goesOn = Math.abs(passTimeAt(pass, stopped ? position : last.position) - last.time) < (stopped ? SAME_MOMENT : SAME_TIMELINE) && passed < TRANSPORT_LATE_LIMIT * pass.rate;
       // Nothing is given out that lies behind the place a start begins at, or before the loop playback is in.
       const least = here.time > now + SAME_MOMENT || second && here.position > second.positionStart - SAME_PLACE && position < second.positionStart ? here.position : -Infinity;
-      if (Math.abs(time - last.time) < near && position < pass.positionEnd - SAME_PLACE && position > least - SAME_PLACE) { out.add({...last, position, time}, now); return; }
+      if (goesOn && position < here.position + SAME_PLACE && position > least - SAME_PLACE) { out.read({...last, position, time: passTimeAt(pass, position)}, now); return; }
     }
-    out.add(here, now);
+    out.read(here, now);
   }
 }
 

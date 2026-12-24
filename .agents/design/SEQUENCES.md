@@ -101,14 +101,23 @@ application. A document owns no clock, player or view.
   break the timeline: sinks are told through `invalidate(time)` and release what
   they hold, and the player continues from the transport's position. A jump is
   told a moment ahead with its exact time, so that a held note ends on it.
-  Resuming where it paused repeats nothing; after any other break an event
-  that began up to `catchUp` seconds earlier (0.02 by default) still plays,
-  unless it has played. An event handed out ahead of a change of tempo, rate or
-  loop is handed out again at its new time to a sink that took it back, and
-  never twice to one without `invalidate`.
+  Resuming where it paused repeats nothing. Where a start, a seek or a loop puts
+  playback, an event that began up to `catchUp` seconds earlier (0.02 by
+  default) still plays, unless it has played. An event handed out ahead of a
+  change of tempo, rate or loop is handed out again at its new time to a sink
+  that took it back, and not to one without `invalidate`.
+- **Another tempo.** The Session keeps its position in seconds, so the events
+  move past it. One that a faster tempo passes over by up to 0.1 s plays late;
+  further on, playback is somewhere else and goes on from there. One that a
+  slower tempo puts ahead once more has played if it is still the same beat to
+  the ear: less than half the way to the next one, and never more than 0.1 s nor
+  less than 0.05 s. Events closer together than that, the notes of a strum, come
+  again together or not at all. So each event plays once while a tempo is
+  dragged, and a tempo that takes the music back by a beat plays that beat again.
 - **End.** `onEnd` is called in each pass that reaches the end of a sequence
   that does not loop, at its exact time, and once when playback is put beyond
-  it. A pause and resume there, or a change of tempo, does not call it again.
+  it. A pause and resume there, or a change of tempo a moment before or after it,
+  does not call it again.
 - **Lateness.** When the clock falls more than 0.1 s behind — a throttled
   page — the player does not play the backlog at once; it rejoins the
   transport. Each step of the player goes on from a later place, so the work of

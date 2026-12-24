@@ -121,7 +121,7 @@ the one clock event it has pending.
 | `offset` | `0` | Transport position, in seconds, at which the sequence begins |
 | `onEnd(time)` | — | Called when a sequence that does not loop reaches its end: once, and again in each pass of the transport's loop that reaches it. Playback put beyond the end tells it where it begins; resuming after a pause does not tell it again |
 | `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
-| `catchUp` | `0.02` | After the timeline breaks, events that started up to this many seconds earlier still play, those that have played excepted |
+| `catchUp` | `0.02` | When a start, a seek or a loop puts playback at a place, events that started up to this many seconds before it still play, those that have played excepted |
 
 `start()` follows the transport and `stop()` stops following and releases what
 the sinks hold; `running`, `loop` and `offset` read and change the state;
@@ -142,10 +142,15 @@ nothing.
 
 Resuming where it paused repeats nothing. An event handed out ahead of a change
 of tempo, rate or loop is handed out again at its new time to a sink that takes
-work back, and not to one without `invalidate`. When the clock falls more than
-0.1 s behind, the player rejoins the transport instead of playing the backlog at
-once. A loop shorter than a millisecond, the sequence's own or the
-transport's, is not followed.
+work back, and not to one without `invalidate`. A Session keeps its position in
+seconds when the tempo changes, so the events move past it: one that a faster
+tempo passes over by up to 0.1 s plays late, and one that a slower tempo puts a
+moment ahead once more — 0.05 to 0.1 s, less than half the way to the next one —
+does not play again. While someone drags the tempo each event so plays once.
+
+When the clock falls more than 0.1 s behind, the player rejoins the transport
+instead of playing the backlog at once. A loop shorter than a millisecond, the
+sequence's own or the transport's, is not followed.
 
 `createNoteSink({port, clock, sourceId?, epoch?, defaultDuration?, defaultVelocity?})`
 plays `note` tracks on a borrowed `NoteOutputPort`: a note at each event's

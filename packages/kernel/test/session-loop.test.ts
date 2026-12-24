@@ -252,6 +252,83 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 
+  it('says the end once, however the tempo or the rate changes on the way to it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(3)], length: 1680});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    // 30 ms before the end at 1.75 s, in the second pass, twice as fast: that puts it far behind. And back again at once.
+    await it.run(3.72);
+    await it.send('session', 'tempo 240');
+    await it.run(3.73);
+    await it.send('session', 'tempo 120');
+    await it.run(3.95);
+    expect(it.log('done')).toEqual(bangs(1.75, clock === 'ahead' ? 3.75 : 3.72));
+    // Beyond the end it is said where playback begins, 60 ms after the seek, though the rate is dragged on the way there:
+    // without a loop, in a short one behind the end, and in one that comes round to it.
+    for (const [loop, place, later] of [[null, 6, []], [{startSeconds: 2, endSeconds: 2.06}, 2.03, []], [{startSeconds: 1.7, endSeconds: 1.8}, 1.78, [0.07, 0.17]]] as const) {
+      await it.session.setLoop(loop);
+      await it.session.seek(place);
+      const start = it.now() + 0.06;
+      it.log('done');
+      for (let step = 1; step <= 10; step++) { await it.session.setRate(1.5 - step / 20); await it.step(0.005); }
+      await it.run(start + 0.2);
+      expect(it.log('done')).toEqual(bangs(...[0, ...later].map(time => round(start + time))));
+    }
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('sends each event, tick and beat once while the tempo is dragged down and up again', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(16)]});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 4});
+    await it.play();
+    await it.run(4.4);
+    // From 120 to 90 in half a second, as a finger moves a slider, and back: every step moves the quarters that are to come.
+    for (const step of [-1, 1]) for (let bpm = 105 - 15 * step + step; bpm !== 105 + 15 * step + step; bpm += step) {
+      await it.send('session', `tempo ${bpm}`);
+      await it.run(it.now() + 0.016);
+    }
+    await it.run(8.9);
+    const events = it.log('fx');
+    expect(events.map(event => event.split('@')[0])).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7, 0, 1].map(index => `q${index}`));
+    // All three read the same quarters at the same times.
+    const times = events.map(event => Number(event.split('@')[1]));
+    expect(it.times('ticks')).toEqual(times);
+    expect(it.times('beat')).toEqual(times);
+    expect(it.log('beat')).toEqual([]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('plays the notes of a strum again together or not at all when the tempo slows down among them', async () => {
+    const strum = ['s0', 's1', 's2', 's3', 's4', 's5'], events = [...strum.map((value, index) => ({time: 960 + index * 10, value})), {time: 1440, value: 'next'}];
+    for (const [bpm, again] of [[117, false], [100, true]] as const) {
+      const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events}]});
+      await it.play();
+      // Four of the six have sounded, 10 ms apart. A little slower they lie a few hundredths of a second later, and at 100 a fifth.
+      await it.run(1.035);
+      await it.send('session', `tempo ${bpm}`);
+      await it.run(2);
+      const names = it.log('fx').map(event => event.split('@')[0]), sent = clock === 'ahead' ? strum : strum.slice(0, 4);
+      expect(names).toEqual(again ? [...sent, ...strum, 'next'] : [...strum, 'next']);
+      endRigs();
+    }
+  });
+
+  it('plays late what a faster tempo passes over by a moment, and not what it leaves far behind', async () => {
+    const it = await sessionRig({clock: 'due', tracks: [quarters(16)]});
+    await it.play();
+    // At 1.96 s the quarter at 2 s is 40 ms away. At 125 it lies at 1.92 s.
+    await it.run(1.96);
+    await it.send('session', 'tempo 125');
+    await it.run(2.3);
+    expect(it.log('fx').slice(3)).toEqual(['q3@1.5', 'q4@1.92']);
+    // At 180 playback is past the seventh quarter: what lies between was never near.
+    await it.send('session', 'tempo 180');
+    await it.run(2.4);
+    expect(it.log('fx')).toEqual(['q7@2.333']);
+    expect(it.times('ticks').slice(3)).toEqual([1.5, 1.92, 2.333]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
   it('sends an event once though the rate, the tempo and the loop change a moment before it', async () => {
     const it = await sessionRig({clock});
     await it.session.setLoop({startSeconds: 0, endSeconds: 2});

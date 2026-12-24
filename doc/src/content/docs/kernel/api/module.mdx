@@ -852,13 +852,16 @@ musicalTime.subscribe(change => { lines.changed(change); schedule(); });
 setInterval(schedule, 25);
 ```
 
-A line given out ahead of its time stays given: when a change of rate, tempo or
-loop finds it still ahead, it does not come again. `back()` takes back what was
-given for a time still to come, for a reader that can silence it. A seek or a
-stop begins with whatever lies at the new place, and playback paused on a line
-goes on after it. A reader woken more than a tenth of a second late goes on from
-now, without what it missed; `late(line)` says so of a line. `start(from?)`
-begins anew, and a fourth argument, `jumps`, gives the loop's jumps as well.
+A line given out stays given: when a change of rate, tempo or loop finds it a
+moment ahead, it does not come again. A moment is half the way to the next line,
+but at least 0.05 and at most 0.1 s. A line that another tempo passes over by up
+to 0.1 s comes late, so each comes once while someone drags the tempo. `back()`
+takes back what was given for a time still to come, for a reader that can
+silence it. A seek or a stop begins with whatever lies at the new place, and
+playback paused on a line goes on after it. A reader woken more than a tenth of
+a second late goes on from now, without what it missed; `late(line)` says so of
+a line. `start(from?)` begins anew, and a fourth argument, `jumps`, gives the
+loop's jumps as well.
 
 For places that lie on no grid, `nextPlace(passes, find, options?)` finds the next
 one that playback reaches, in this pass or the one after it, as a `PlaceAhead`:
