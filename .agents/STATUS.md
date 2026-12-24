@@ -211,7 +211,7 @@ Building one, or giving it up, is the owner's choice.
   controls send without it.
 - P7.1: the latency check is Kernel's Headless `LatencyCheck`, on the audio
   clock. There is no Component to place.
-- P7.2: `seek`, `setLoop` and `setRate` take no `when`; only `play` does.
+- P7.2: `seek`, `setLoop` and `setRate` take no `when`; `play` does, and `pause` takes one a moment ahead or ago.
 - P7.3: an LFO on the Session has a rate in hertz and does not follow a
   tempo that changes.
 - P7.4: a judge's windows and its match by pitch or lane are options; its
