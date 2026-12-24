@@ -241,9 +241,9 @@ describe('<audio-playlist>', () => {
     // The seek slider commits once, when the drag is let go (DEC-118).
     const seek = element.shadowRoot!.querySelector<HTMLElement>('[part~="audio-playlist-seek"] [role="slider"]')!;
     vi.spyOn(seek, 'getBoundingClientRect').mockReturnValue({left: 0, top: 0, width: 100, height: 20} as DOMRect);
-    seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true}));
+    seek.dispatchEvent(new MouseEvent('pointerdown', {clientX: 50, button: 0, bubbles: true, composed: true}));
     expect(seeks).toHaveLength(0);
-    seek.dispatchEvent(new MouseEvent('pointerup', {clientX: 50, button: 0, bubbles: true}));
+    seek.dispatchEvent(new MouseEvent('pointerup', {clientX: 50, button: 0, bubbles: true, composed: true}));
     await flush();
 
     expect(seeks).toHaveLength(1);

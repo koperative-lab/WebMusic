@@ -214,8 +214,8 @@ describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
     expect(chord.getAttribute('aria-pressed')).toBe('true');
     chord.dispatchEvent(pointer('pointerup', 7));
     expect(chord.getAttribute('aria-pressed')).toBe('false');
-    chord.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true}));
-    chord.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true, cancelable: true}));
+    chord.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', bubbles: true, composed: true, cancelable: true}));
+    chord.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true, composed: true, cancelable: true}));
     const held = [[60, 100, true], [64, 100, true], [67, 100, true], [60, 100, false], [64, 100, false], [67, 100, false]];
     expect(onNote.mock.calls).toEqual([...held, ...held]);
   });
