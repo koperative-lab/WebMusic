@@ -10,6 +10,10 @@
 // says in today's words what the file says in the former ones, so the boxes look
 // and play as they did, and everything after it knows a single form.
 //
+// The builds between `0.4.0` and this form wrote 1.0.0 as well, over boxes that
+// were today's already. Theirs keep every setting and only say the version they
+// are of (`ofFormerForm` tells them apart).
+//
 // The former words stay in the file, where nothing reads them: a box's settings
 // are its author's, and some have no word today.
 //
@@ -26,7 +30,7 @@ const FORMER_VERSION = '1.0.0';
 /** The identifiers it saved two boxes under, after the tags they had (DEC-169), each with the box's name. */
 const FORMER_PLUGINS: ReadonlyMap<string, string> = new Map([['webmusic.component.audio-clip-view', 'clip'], ['webmusic.component.audio-live-view', 'live']]);
 
-/** The box a record of the former form is, if it is an official component's. */
+/** The box a record of the former version is, if it is an official component's. */
 function formerManifest({plugin}: ProjectModuleRecord): ComponentManifest | undefined {
   if (plugin.version !== FORMER_VERSION) return undefined;
   const name = FORMER_PLUGINS.get(plugin.id);
@@ -41,6 +45,36 @@ function formerManifest({plugin}: ProjectModuleRecord): ComponentManifest | unde
 export function formerPlugins(manifest: ComponentManifest): readonly {readonly id: string; readonly version: string}[] {
   const former = [...FORMER_PLUGINS].filter(([, name]) => name === manifest.name).map(([id]) => id);
   return [manifest.plugin, ...former].map(id => ({id, version: FORMER_VERSION}));
+}
+
+/** The components that came after `0.4.0`, and the module types that did. */
+const SINCE: ReadonlySet<string> = new Set(['pads', 'chordpad', 'lanes', 'clip', 'played', 'live', 'mic', 'metronome', 'audio-panel', 'arrange']);
+const TYPES_SINCE = /^webmusic\.(?:analyze|canvas|curve|judge|key|latency|modulation-(?:depth|edit|matrix)|parameter(?:-(?:control|envelope|pad|wavetable))?|plot|quantize|session-control|span|text-field)$/;
+
+/**
+ * Whether the boxes of a file at the former version are of the former form;
+ * `undefined` when it has none. The builds between `0.4.0` and this form wrote
+ * that version too, over boxes of this form, so what a file holds tells.
+ *
+ * Its boxes tell first. None had a parameter in `0.4.0`, and the seven kinds
+ * that have some got them before anything else changed and always save them.
+ * Where no box tells, one thing does that `0.4.0` could not have saved: it
+ * refused a file that holds a style rule, a binding or a change of tempo, and
+ * had no such module and no such page. It says less than a box, since an author
+ * may have added it by hand to a file of `0.4.0`.
+ */
+function ofFormerForm({modules, bindings, session: {tempo}, layout}: ModuleProject): boolean | undefined {
+  const kinds = modules.flatMap(record => {
+    const manifest = formerManifest(record);
+    if (!manifest) return [];
+    if (FORMER_PLUGINS.has(record.plugin.id)) return ['silent'];
+    return [Object.keys(record.params ?? {}).length || SINCE.has(manifest.name) ? 'today' : manifest.params?.length ? 'former' : 'silent'];
+  });
+  if (!kinds.length) return undefined;
+  if (kinds.includes('today')) return false;
+  if (kinds.includes('former')) return true;
+  return !(bindings || layout.stage || layout.rules || layout.skins || layout.fonts || layout.decorations || layout.page?.version === 2
+    || tempo?.anchor || tempo?.changes || tempo?.follows || modules.some(({plugin}) => TYPES_SINCE.test(plugin.id)));
 }
 
 // --- style variables -------------------------------------------------------------------
@@ -251,10 +285,26 @@ function styleOf({record, names, unset, alone}: Box, theme: Style, themed: Style
  * `mountApp` and the exporters read what they are given with it; a host that
  * restores a project into a runtime of its own reads it with this first.
  */
-export function readComponentProject(input: unknown): ModuleProject {
-  const project = withClips(parseModuleProject(input)), theme = componentTheme(project), {layout} = project;
-  const former = new Map(project.modules.flatMap(record => { const manifest = formerManifest(record); return manifest ? [[record.id, manifest] as const] : []; }));
-  if (!former.size) return project;
+export function readComponentProject(input: unknown): ModuleProject { return readSaved(input).project; }
+
+/**
+ * What `readComponentProject` does, for one that reads a component again while
+ * it is shown: `former` is what the first reading took its boxes for, so the
+ * same file is not another one once a rule is added to it.
+ */
+export function readSaved(input: unknown, former?: boolean): {readonly project: ModuleProject; readonly former: boolean | undefined} {
+  const parsed = parseModuleProject(input), form = former ?? ofFormerForm(parsed), project = withClips(parsed);
+  return {project: form === undefined ? project : inThisForm(project, form), former: form};
+}
+
+/** `project` with its boxes at the former version in this form: `translated`, or only said to be of it. */
+function inThisForm(project: ModuleProject, translated: boolean): ModuleProject {
+  const theme = componentTheme(project), {layout} = project;
+  const former = new Map(project.modules.flatMap(record => {
+    const manifest = formerManifest(record);
+    // A box under an identifier it no longer has was saved by `0.4.0`, whatever became of the others.
+    return manifest && (translated || FORMER_PLUGINS.has(record.plugin.id)) ? [[record.id, manifest] as const] : [];
+  }));
   const last = (layout.presentation ?? layout.modules).map(item => former.get(item.moduleId)?.name).filter(name => ANALYSERS.has(name)).pop();
   const boxes = new Map(project.modules.flatMap(record => {
     const manifest = former.get(record.id), own = ownStyle(record.config);
@@ -272,7 +322,7 @@ export function readComponentProject(input: unknown): ModuleProject {
   if (full) themed = {};
   const modules = project.modules.map(record => {
     const box = boxes.get(record.id);
-    if (!box) return record;
+    if (!box) return formerManifest(record) ? {...record, plugin: {...record.plugin, version: COMPONENT_PLUGIN_VERSION}} : record;
     const {config} = box.record, style = styleOf(full ? {...box, alone: true} : box, theme, themed);
     return Object.keys(style).length ? {...box.record, config: {...config, style: {...Object.fromEntries(entries(config.style)) as ProjectJsonObject, ...style}}} : box.record;
   });

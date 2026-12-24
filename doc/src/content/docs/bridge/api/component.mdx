@@ -214,9 +214,21 @@ The analysis components are one drawing without controls of their own, so what
 styled or set those controls has nowhere to go: the release notes list it. In a
 runtime that restores such a file unread its boxes open too, under the
 identifiers and at the version `0.4.0` gave them, with today's defaults and
-without the colours whose names changed. A project saved today is not one for
-`0.4.0`: the modules of its boxes stay unresolved there, and a parameter
-`0.4.0` does not know, such as a delay's `dry`, stops it from opening at all.
+without the colours whose names changed, and what that runtime saves is read as
+they were shown there. A project saved today is not one for `0.4.0`: the modules
+of its boxes stay unresolved there, and a parameter `0.4.0` does not know, such
+as a delay's `dry`, stops it from opening at all.
+
+Builds made between the two releases saved `1.0.0` too, over boxes that were
+today's already. Those keep every setting as it is and only get today's
+version. What a file holds tells it from one of `0.4.0`, whose boxes saved no
+parameters: a `keys`, `player`, `track`, `scope`, `level`, `rack` or `mixer`
+has saved some ever since. In a file without any of these, it is something
+`0.4.0` refuses or did not have: a binding, a stage, style rules, skins, fonts,
+decorations, an app's page of `version: 2`, a downbeat or a change of tempo, or
+a component or module type that came later. So before you add one of those by
+hand to a file of `0.4.0`, save it in today's form: `readComponentProject(file)`
+gives it.
 
 ## Measurements leave their analyzers
 

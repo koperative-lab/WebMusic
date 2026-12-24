@@ -10,7 +10,7 @@ import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, par
 import {createAudioClip} from '@webmusic/audio';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {COMPONENT_PLUGIN_VERSION, ComponentSurfaces, OFFICIAL_COMPONENTS, componentContents, componentModuleSource, componentResources, createComponentPlugins, findComponentManifest, migrateBufferViews, readComponentProject} from '../src/component';
-import {defineComponentElements, mountComponent, type ComponentHandle} from '../src/component/element';
+import {defineComponentElement, defineComponentElements, mountComponent, type ComponentHandle} from '../src/component/element';
 import {mountApp} from '../src/app';
 import {FakeAudioContext, FakeAudioNode} from '../../../test/web-audio';
 import everything from './fixtures/saved-by-0.4.0-everything.json';
@@ -157,6 +157,68 @@ describe('a project saved by 0.4.0', () => {
     const {handle, element} = await open(listening);
     handle.restyle({...listening, layout: {...listening.layout, style: {'--wm-meter-warning': '#aa7700'}}});
     expect(element('meter').closest<HTMLElement>('.wmc')!.style.getPropertyValue('--wm-audio-meter-warning')).toBe('var(--wm-meter-warning)');
+  });
+});
+
+// The builds between 0.4.0 and this form wrote its version too, over boxes that were today's already.
+describe('a file of the version of 0.4.0 whose boxes are today\'s', () => {
+  type Edit = (project: ModuleProject) => ModuleProject;
+  const official = (id: string) => OFFICIAL_COMPONENTS.some(item => item.plugin === id);
+  const at = (version: string, project: ModuleProject): ModuleProject => ({...project, modules: project.modules.map(record => official(record.plugin.id) ? {...record, plugin: {...record.plugin, version}} : record)});
+  const layout = (more: Partial<ModuleProject['layout']>): Edit => project => ({...project, layout: {...project.layout, ...more}});
+  const tempo = (more: object): Edit => project => ({...project, session: {...project.session, tempo: {bpm: 90, beatsPerBar: 4, beatUnit: 4, ...more}}});
+  const module = (id: string, config: ProjectJsonObject = {}): Edit => project => ({...project, modules: [...project.modules, {id: 'more', contextId: project.contexts[0]!.id, plugin: {id, version: '1.0.0'}, config}]});
+  const binding: Edit = project => ({...project, bindings: [{id: 'wheel', source: {kind: 'cc', controller: 1}, target: {moduleId: project.modules[0]!.id, param: 'volume'}}]});
+  /** What 0.4.0 refuses to open, or had not. */
+  const SINCE: Record<string, Edit> = {
+    'a binding': binding, 'a stage': layout({stage: {width: 640, height: 480}}), 'a style rule': layout({rules: [{part: 'component-root', declarations: {color: 'red'}}]}),
+    'a skin': layout({skins: {knob: {kind: 'dial'}}}), 'a font': layout({fonts: [{family: 'Plate', asset: 'plate'}]}), 'a decoration': layout({decorations: [{id: 'title', type: 'text'}]}),
+    'a page of an app': layout({page: {id: 'page', type: 'box', version: 2, children: []}}),
+    'a downbeat': tempo({anchor: 0.5}), 'a change of tempo': tempo({changes: [{at: 8, bpm: 60}]}), 'a tempo that follows': tempo({follows: 'the recording'}),
+    'a parameter it publishes': module('webmusic.parameter'), 'a canvas': module('webmusic.canvas'), 'a component 0.4.0 had not': module('webmusic.component.lanes'),
+  };
+  /** A box that has no parameters says nothing of which it is. */
+  const silent = () => parseModuleProject(saved('webmusic.surface.spectrum', {}, {'--wm-surface-muted': 'gray'}));
+
+  it('only says so, when its boxes saved their parameters', async () => {
+    const boxes = ['webmusic.surface.keys', 'webmusic.component.score-player', 'webmusic.surface.scope', 'webmusic.surface.meter', 'webmusic.component.audio-clip'];
+    const {handle} = await open({...silent(), modules: boxes.map((id, index) => ({id: `box${index || ''}`, contextId: 'root', plugin: {id, version: COMPONENT_PLUGIN_VERSION}, config: {}})),
+      layout: {modules: boxes.map((_, index) => ({moduleId: `box${index || ''}`, x: 0, y: 400 * index})), style: {'--wm-accent': 'red', '--wm-surface-muted': 'gray'}}});
+    const now = await handle.save();
+    // A keyboard of 24 keys, a clock, an analyser as high as it draws itself and a meter in its own ink stay that.
+    expect(readComponentProject(at('1.0.0', now))).toEqual(now);
+    // One that a build since 0.4.0 could not open is still one of 0.4.0.
+    const kept = readComponentProject(module('webmusic.component.audio-live-view')(at('1.0.0', now)));
+    expect(kept.modules.map(record => [record.plugin.id, record.plugin.version])).toEqual([...boxes, 'webmusic.component.audio-live'].map(id => [id, COMPONENT_PLUGIN_VERSION]));
+    expect(kept.modules.slice(0, -1)).toEqual(now.modules);
+  });
+
+  it.each(Object.entries(SINCE))('only says so where no box tells, when it holds %s', (_, add) => {
+    expect(readComponentProject(add(silent()))).toEqual(parseModuleProject(at(COMPONENT_PLUGIN_VERSION, add(silent()))));
+  });
+
+  it('is one of 0.4.0 where nothing tells, and where its author has added to one', () => {
+    const translated = readComponentProject(silent());
+    expect([translated.layout.modules[0]!.height, translated.layout.style!['--wm-audio-spectrum-background']]).toEqual([261, 'var(--wm-surface-muted)']);
+    // 0.4.0 kept a page of its host's as it was, and one of the form before today's.
+    for (const page of [{title: 'Mine', version: 1}, {id: 'page', type: 'box', children: []}] as ProjectJsonObject[]) expect(readComponentProject(layout({page})(silent()))).toEqual(layout({page})(translated));
+    // A player or a scope that saved no parameter was saved by 0.4.0, so what is not of its time was written into its file.
+    for (const [name, add] of Object.entries(SINCE).filter(([name]) => name !== 'a component 0.4.0 had not')) expect(readComponentProject(add(listening as unknown as ModuleProject)), name).toEqual(parseModuleProject(add(readComponentProject(listening))));
+  });
+
+  it('stays what it was taken for while it is shown, whatever is added to its style', async () => {
+    const file = parseModuleProject(saved('webmusic.surface.meter', {style: {'--wm-meter-fill': '#c2388a'}})), ruled = SINCE['a style rule']!(file);
+    const {handle, element} = await open(file), colour = (box: HTMLElement) => box.style.getPropertyValue('--wm-audio-meter-foreground');
+    expect(colour(element('box'))).toBe('#c2388a');
+    handle.restyle(ruled);
+    expect(colour(element('box'))).toBe('#c2388a');
+    defineComponentElement('saved-by-040', file, {audio: new ModuleAudioEnvironment({context: new Context().native}), resolveAsset});
+    const tag = document.createElement('saved-by-040') as HTMLElement & {component: ComponentHandle};
+    document.body.append(tag);
+    await tag.component.ready;
+    tag.component.restyle(ruled);
+    expect(colour(tag.shadowRoot!.querySelector<HTMLElement>('[data-wmc-module="box"]')!.firstElementChild as HTMLElement)).toBe('#c2388a');
+    tag.remove();
   });
 });
 

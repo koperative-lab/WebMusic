@@ -22,7 +22,7 @@
 
 import {sharedBuffersFor, type MicrophoneInput} from '@webmusic/audio/play/headless';
 import {MidiAccessSource} from '@webmusic/score/play/headless';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf,
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {mountModuleControl, type ModuleControlView} from './controls';
 import {COMPONENT_FRAME, componentContents, componentFrame, componentStage, controlCaption, controlKindOf, controlSize, type ComponentContent} from './layout';
@@ -30,7 +30,7 @@ import {PRESS_EVENTS, isPress, listenToMidiControls, projectFollowsMidi} from '.
 import {createComponentPlugins, notYetApplied, resolveComponentAsset, type ComponentPluginOptions} from './plugins';
 import {componentManifestOf, manifestFor, ownLevelContexts} from './manifest';
 import {ComponentSurfaces} from './surfaces';
-import {readComponentProject} from './saved-form';
+import {readSaved} from './saved-form';
 import {COMPONENT_FRAME_CONTRACT, adoptStyleRules, boxStyleContracts, compileStyleRules, componentStyleContract, componentStyleContracts, controlStyleContract,
   type AdoptedStyleRules, type StyleContract} from './rules';
 import type {StyleSource} from './settings';
@@ -222,7 +222,7 @@ const STYLE = `
 
 /** Run `project` in `host` and show its presentation. */
 export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, options: MountComponentOptions = {}): ComponentHandle {
-  const project = readComponentProject(input);
+  const {project, former} = readSaved(input);
   const document = (host as Node).ownerDocument ?? globalThis.document;
   const report = options.onError ?? ((error: unknown) => console.error(error));
   const surfaces = new ComponentSurfaces();
@@ -713,7 +713,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     },
     restyle(next) {
       if (destroyed) return;
-      look = fonts.named(readComponentProject(next));
+      look = fonts.named(readSaved(next, former).project);
       records = new Map(look.modules.map(record => [record.id, record]));
       assets.declare(look.assets);
       applyTheme();
@@ -773,7 +773,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
 export function defineComponentElement(tag: string, project: unknown, options: MountComponentOptions = {}): CustomElementConstructor {
   const existing = customElements.get(tag);
   if (existing) return existing;
-  const document = readComponentProject(project);
+  const document = parseModuleProject(project);
   const source = (element: HTMLElement): StyleSource => element.getAttribute('styling') === 'inherit' ? 'inherit' : 'own';
   class WebMusicComponentElement extends HTMLElement {
     /** `styling="inherit"` sets the component's own theme and styles aside for those of what holds it (DEC-090). */

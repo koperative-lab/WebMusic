@@ -640,7 +640,8 @@ in `packages/bridge/src/component/saved-form.ts` — says the former names in
 today's: in a box for what the box set, in the theme for what the theme set.
 A token renamed in a component's contract is added to that table, with the
 version of the saved form (`COMPONENT_PLUGIN_VERSION`) raised, in the change
-that renames it.
+that renames it: the builds after `0.4.0` changed the form without raising it,
+and their files have to be told from those of `0.4.0` by what they hold.
 
 - `ThemeTokenKind` gains members, so code that switches over it
   exhaustively no longer compiles until it handles them.
