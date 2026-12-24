@@ -6,7 +6,14 @@
 // A slot outlives the runtime modules behind it. A rebuild creates the new
 // module before it disposes the old one, and a failed rebuild disposes the new
 // one and keeps the old, so a slot keeps every provided value in creation
-// order and shows the newest one still provided.
+// order and shows the newest one still provided. An edit of a running graph
+// makes the new module beside the old one as well (DEC-186), but the old one
+// plays until the rest of the edit is loaded. There is one Element for both,
+// so what the new module provides waits behind the old one until that leaves,
+// and the Element goes over in the step the edit is there in. What the Element
+// plays into and listens to — its box's ends, below — it keeps: a new module
+// takes over the ends of the one before it, so nothing that sounds is cabled
+// again, and a desk or an insert is not heard to change.
 //
 // A player or desk (DEC-084) plays inside the graph: its box makes an output
 // bus and lends the Element a module context with the graph's audio
@@ -29,9 +36,11 @@
 // the runtime restores their saved values and their cords, and offers them to
 // the slot. The host's binding writes each value to the Element.
 //
-// Ownership: each plugin instance owns its analyser, note port, buses,
-// channel ports and parameter handles, and releases what it provided on dispose. Elements borrow;
-// they never dispose a value. A loaded asset is data, not a resource.
+// Ownership: each plugin instance owns its ports and parameter handles, and
+// releases what it provided on dispose. The ends — analyser, buses, channels,
+// the context lent — belong to every instance that has them, and the last to
+// go releases them. Elements borrow; they never dispose a value. A loaded
+// asset is data, not a resource.
 
 import {AudioClip} from '@webmusic/audio';
 import {
@@ -50,27 +59,59 @@ import {formerPlugins} from './saved-form';
 /** Where a box says what failed inside it, with its ID. */
 type SurfaceFailure = NonNullable<ModuleEnvironment['onError']>;
 
-/** One provided value, newest wins while it is provided. */
+/** What a box's Element plays into or listens to, for as long as a module of the box holds it. */
+interface End { readonly value: unknown; readonly release: () => void; holders: number }
+
+/** A module of a box, from when it is made until it leaves its graph. */
+interface Member {
+  readonly session: ModuleContext['session'];
+  /** The context it is made in. */
+  readonly contextId?: string;
+  /** The assets it names, as text. */
+  readonly references: string;
+  /** What a component's box loaded by them. */
+  asset?: BoxAsset;
+  /** Its ends, by what each is. */
+  readonly ends: Map<string, End>;
+  /** What waits for it to leave. */
+  readonly left: (() => void)[];
+}
+
+/** One provided value: the newest wins while it is provided. Listeners are told when it is another one. */
 class Provided<T> {
-  readonly #values: {value: T}[] = [];
+  readonly #values: {readonly value: T | undefined}[] = [];
   readonly #listeners = new Set<() => void>();
   get current(): T | undefined { return this.#values[this.#values.length - 1]?.value; }
-  provide(value: T): () => void {
+  /**
+   * Provide `value` until the result is called. `behind` the member that
+   * plays, it waits until that one has withdrawn its own or, where that one
+   * has none, until it has left.
+   */
+  provide(value: T, behind?: Member): () => void {
     const entry = {value};
-    this.#values.push(entry);
-    this.#notify();
-    return () => {
-      const index = this.#values.indexOf(entry);
-      if (index < 0) return;
-      this.#values.splice(index, 1);
-      this.#notify();
-    };
+    if (!behind) this.#change(() => { this.#values.push(entry); });
+    else {
+      if (!this.#values.length) {
+        const none = {value: undefined};
+        this.#values.push(none);
+        behind.left.push(() => this.#withdraw(none));
+      }
+      this.#values.unshift(entry);
+    }
+    return () => this.#withdraw(entry);
   }
   subscribe(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => { this.#listeners.delete(listener); };
   }
-  #notify(): void {
+  #withdraw(entry: {readonly value: T | undefined}): void {
+    const index = this.#values.indexOf(entry);
+    if (index >= 0) this.#change(() => { this.#values.splice(index, 1); });
+  }
+  #change(edit: () => void): void {
+    const before = this.current;
+    edit();
+    if (this.current === before) return;
     for (const listener of [...this.#listeners]) {
       try { listener(); } catch (error) { queueMicrotask(() => { throw error; }); }
     }
@@ -223,11 +264,15 @@ interface Kept {
  */
 export type ComponentDocumentState = 'original' | 'edited' | 'unsaved';
 
+type BoxAsset = Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[];
+/** The assets a box names, as text. */
+const referencesOf = ({record, asset}: ProjectFactoryRequest): string => JSON.stringify(Object.keys(record.assets ?? {}).sort().map(role => [role, asset(role)]));
+
 export class ComponentSurfaces {
   readonly #slots = new Map<string, SurfaceSlot>();
   readonly #byModule = new WeakMap<ModuleHandle, SurfaceSlot>();
   readonly #documents = new Map<string, Kept>();
-  readonly #alive = new Map<string, number>();
+  readonly #members = new Map<string, Member[]>();
   readonly #pending = new Set<Promise<void>>();
   readonly #listeners = new Set<() => void>();
 
@@ -275,24 +320,31 @@ export class ComponentSurfaces {
 
   /**
    * Start the box `id` from the score its `config` saved (DEC-087). A
-   * document already edited here stays: it is newer than any config. Rejects
-   * with `ProjectModuleUnavailableError` when the saved score cannot be read,
-   * so the box stays unresolved with its config, and nothing is lost.
+   * document already edited here stays: it is newer than any config. For a
+   * module an edit made, the last that entered, the box starts from it when
+   * the module that one replaces has left. Rejects with
+   * `ProjectModuleUnavailableError` when the saved score cannot be read, so
+   * the box stays unresolved with its config, and nothing is lost.
    */
   async revive(id: string, config: ProjectJsonObject, signal?: AbortSignal): Promise<void> {
     const saved = config.document;
     if (saved === undefined || this.#edited(id)) return;
+    const members = this.#members.get(id) ?? [], own = members[members.length - 1], behind = own && this.#before(id, own);
     let editor: ScoreEditor;
     try { editor = createScoreEditor(await decodeScore(saved)); } catch (error) {
       throw new ProjectModuleUnavailableError(`The saved score of ${id} cannot be read: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
     }
     signal?.throwIfAborted();
-    if (this.#edited(id)) return;
-    // An untouched document made from the asset gives way; its views borrow the restored one.
-    const untouched = this.#documents.get(id);
-    this.#keep(id, editor, saved);
-    untouched?.release();
-    this.#notify();
+    const start = () => {
+      if (this.#edited(id)) return;
+      // An untouched document made from the asset gives way; its views borrow the restored one.
+      const untouched = this.#documents.get(id);
+      this.#keep(id, editor, saved);
+      untouched?.release();
+      this.#notify();
+    };
+    if (behind) behind.left.push(() => { if (members.includes(own)) start(); });
+    else start();
   }
 
   /**
@@ -331,19 +383,32 @@ export class ComponentSurfaces {
    * Count a module of the box `id` as in a graph; call the result when it is
    * disposed. A rebuild makes the new module before it disposes the old one,
    * so the document goes only when the box itself does, and a new box that
-   * is given the same ID does not inherit it.
+   * is given the same ID does not inherit it. `request` is what the module is
+   * made of. One made beside another of the same Session is there by an
+   * edit, to take that one's place; and with other assets a document nobody
+   * edited begins again from the score they give.
    */
-  enter(id: string): () => void {
-    this.#alive.set(id, (this.#alive.get(id) ?? 0) + 1);
-    let left = false;
-    return () => {
-      if (left) return;
-      left = true;
-      const count = (this.#alive.get(id) ?? 1) - 1;
-      if (count > 0) { this.#alive.set(id, count); return; }
-      this.#alive.delete(id);
-      this.forget(id);
-    };
+  enter(id: string, request?: ProjectFactoryRequest): () => void { return this.#join(id, request).leave; }
+  #join(id: string, request?: ProjectFactoryRequest): {readonly member: Member; readonly leave: () => void} {
+    const member: Member = {session: request?.context.session, contextId: request?.record.contextId, references: request ? referencesOf(request) : '', ends: new Map(), left: []}, members = this.#members.get(id) ?? [];
+    this.#members.set(id, members);
+    members.push(member);
+    return {member, leave: () => {
+      const index = members.indexOf(member);
+      if (index < 0) return;
+      members.splice(index, 1);
+      for (const follow of member.left.splice(0)) follow();
+      const next = members[members.length - 1];
+      if (!next) {
+        this.#members.delete(id);
+        this.forget(id);
+      } else if (next.references !== member.references && !this.#edited(id)) this.revert(id);
+    }};
+  }
+  /** The module of the box that `member` is to take the place of; none when a graph is opened, which has a Session of its own. */
+  #before(id: string, member: Pick<ModuleContext, 'session'>): Member | undefined {
+    const first = this.#members.get(id)?.find(other => other === member || (other.session !== undefined && other.session === member.session));
+    return first === member ? undefined : first;
   }
 
   /** Told when what a box saves of its score changed: an edit, its encoding, a revert. */
@@ -489,11 +554,14 @@ export class ComponentSurfaces {
   #create(manifest: ComponentManifest, request: ProjectFactoryRequest, fail: SurfaceFailure): ProjectModuleInstance | Promise<ProjectModuleInstance> {
     manifest = manifestFor(manifest, request.record.config);
     const wanted = manifest.asset;
+    // An edit that leaves a box its assets leaves its Element what was loaded of them, so what plays plays on.
+    const before = this.#before(request.record.id, request.context), kept = before?.references === referencesOf(request) ? before.asset : undefined;
     if (wanted?.kind === 'entries' || wanted?.kind === 'media') {
       // Every role with the prefix, in number order: `entry2` before `entry10`.
       const roles = Object.keys(request.record.assets ?? {}).filter(role => role.startsWith(wanted.role))
         .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
       if (!roles.length) return this.#build(manifest, request, fail, undefined);
+      if (Array.isArray(kept)) return this.#build(manifest, request, fail, kept);
       return Promise.all(roles.map(role => request.resolveAsset(role))).then(loaded => {
         request.signal.throwIfAborted();
         const entries = loaded.map((value, index) => {
@@ -509,58 +577,79 @@ export class ComponentSurfaces {
       });
     }
     if (!wanted || !request.asset(wanted.role)) return this.#build(manifest, request, fail, undefined);
-    return request.resolveAsset(wanted.role).then(async asset => {
+    return Promise.resolve(kept ?? request.resolveAsset(wanted.role)).then(async asset => {
       request.signal.throwIfAborted();
       const loaded = wanted.kind === 'score' ? asset instanceof Score && asset : asset instanceof AudioClip && asset;
       if (!loaded) throw new TypeError(`The ${manifest.name} asset must resolve to ${wanted.kind === 'score' ? 'a Score' : 'an AudioClip'}.`);
       if (!(loaded instanceof Score)) return this.#build(manifest, request, fail, loaded);
       // A box that plays a score starts from the one saved with it (DEC-087).
-      const leave = this.enter(request.record.id);
+      const joined = this.#join(request.record.id, request);
       try {
         await this.revive(request.record.id, request.record.config, request.signal);
-        return this.#build(manifest, request, fail, loaded, leave);
-      } catch (error) { leave(); throw error; }
+        return this.#build(manifest, request, fail, loaded, joined);
+      } catch (error) { joined.leave(); throw error; }
     });
   }
 
-  #build(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, fail: SurfaceFailure, asset: Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[] | undefined, leave?: () => void): ProjectModuleInstance {
-    const slot = this.slot(record.id);
+  /** The module of a box, or nothing of it: what was made before something fails is let go. */
+  #build(manifest: ComponentManifest, request: ProjectFactoryRequest, fail: SurfaceFailure, asset: BoxAsset | undefined, joined = this.#join(request.record.id, request)): ProjectModuleInstance {
+    const releases: (() => void)[] = [];
+    try { return this.#assemble(manifest, request, fail, asset, joined, releases); } catch (error) {
+      for (const release of releases.reverse()) release();
+      joined.leave();
+      throw error;
+    }
+  }
+  #assemble(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, fail: SurfaceFailure, asset: BoxAsset | undefined, {member, leave}: {readonly member: Member; readonly leave: () => void}, releases: (() => void)[]): ProjectModuleInstance {
+    const slot = this.slot(record.id), behind = this.#before(record.id, member);
+    member.asset = asset;
+    /** One of the box's ends: the one the module before this has under `key`, unless the box moved to another context, or a new one. */
+    const end = <T>(key: string, make: () => readonly [value: T, release: () => void]): T => {
+      let held = behind?.contextId === member.contextId ? behind?.ends.get(key) : undefined;
+      if (!held) { const [value, release] = make(); held = {value, release, holders: 0}; }
+      const shared = held;
+      shared.holders++;
+      member.ends.set(key, shared);
+      releases.push(() => { if (!--shared.holders) shared.release(); });
+      return shared.value as T;
+    };
+    const node = <T extends AudioNode>(key: string, create: (audio: BaseAudioContext) => T): T => end(key, () => { const made = create(context.audio.prepare()); return [made, () => made.disconnect()]; });
+    const lend = (destination?: AudioNode) => context.derive({id: `${record.id}:component`, ...(destination ? {destination: () => destination} : {}), admit: null, target: null});
     const ports: ProjectPortDescriptor[] = [];
     const inputs = new Map<string, AudioNode>();
     const outputs = new Map<string, AudioOutputPort>();
     const notePorts: NoteOutputPort[] = [];
     const noteInputs: NoteInputPort[] = [];
     const channels: SurfaceChannel[] = [];
-    const releases: (() => void)[] = [];
     const routes: (() => ConnectionLease)[] = [];
-    let insertEnds: {context: BaseAudioContext; input: GainNode; output: GainNode} | undefined;
+    let insertEnds: {readonly context: BaseAudioContext; readonly input: GainNode; readonly output: GainNode} | undefined;
     const sends = new Map<string, AudioNode>();
     let carried: SourceRelay | undefined;
     const measures = new Map<MeasureKind, MessageOutputPort>();
     for (const port of manifest.ports) {
       if (port.bind === 'source') {
         // A source's audio reaches only its cords: the port has no default route, unlike a player's.
-        const bus = context.audio.prepare().createGain();
+        const bus = node(`${port.id}:bus`, audio => audio.createGain());
         const output = new AudioOutputPort(bus, {id: port.id});
         outputs.set(port.id, output);
         sends.set(port.id, bus);
-        releases.push(() => { output.dispose(); bus.disconnect(); });
+        releases.push(() => output.dispose());
         ports.push({id: port.id, kind: 'audio', direction: 'output'});
       } else if (port.bind === 'context') {
-        const bus = context.audio.prepare().createGain();
+        const bus = node(`${port.id}:bus`, audio => audio.createGain());
         const output = new AudioOutputPort(bus, {id: port.id});
         outputs.set(port.id, output);
-        const lent = context.derive({id: `${record.id}:component`, destination: () => bus, admit: null, target: null});
         routes.push(() => routeModuleOutput(context, module, output));
         // Released in reverse: the Element leaves the context before its bus closes.
-        releases.push(() => { output.dispose(); bus.disconnect(); }, slot.context.provide(lent));
+        releases.push(() => output.dispose(), slot.context.provide(end(`${port.id}:context`, () => [lend(bus), () => {}]), behind));
         ports.push({id: port.id, kind: 'audio', direction: 'output'});
       } else if (port.bind === 'admit') {
-        const input = context.audio.prepare().createGain();
+        const input = node(`${port.id}:bus`, audio => audio.createGain());
         inputs.set(port.id, input);
-        const output = new AudioOutputPort(input, {id: port.id});
-        channels.push(Object.freeze({module: Object.freeze({id: port.channel}), port: output}));
-        releases.push(() => { output.dispose(); input.disconnect(); });
+        channels.push(end(`${port.id}:channel`, () => {
+          const output = new AudioOutputPort(input, {id: port.id});
+          return [Object.freeze({module: Object.freeze({id: port.channel}), port: output}), () => output.dispose()];
+        }));
         ports.push({id: port.id, kind: 'audio', direction: 'input'});
       } else if (port.family === 'source' && port.direction === 'output') {
         slot.forwardsElement = true;
@@ -587,11 +676,10 @@ export class ComponentSurfaces {
         releases.push(() => out.dispose());
         ports.push({id: port.id, kind: 'message', direction: 'output'});
       } else if (port.bind === 'analyser') {
-        const analyser = context.audio.prepare().createAnalyser();
+        const analyser = node(`${port.id}:analyser of ${port.fftSize}`, audio => audio.createAnalyser());
         analyser.fftSize = port.fftSize;
         inputs.set(port.id, analyser);
-        const release = slot.analyser.provide(analyser);
-        releases.push(() => { release(); analyser.disconnect(); });
+        releases.push(slot.analyser.provide(analyser, behind));
         ports.push({id: port.id, kind: 'audio', direction: 'input'});
       } else if (port.family === 'note' && port.direction === 'input') {
         // The cords play into the box; the box repeats them on an output the Element listens to.
@@ -615,7 +703,7 @@ export class ComponentSurfaces {
         const source = new SourcePublisher<ScorePlaybackSource>(SOURCE_SCHEMAS.score);
         source.ready(held);
         const unhold = relay.subscribe(() => held.hold(relay.held));
-        const release = slot.noteSource.provide(Object.freeze({id: `${record.id}:notes`, ports: () => [relay, source]}));
+        const release = slot.noteSource.provide(Object.freeze({id: `${record.id}:notes`, ports: () => [relay, source]}), behind);
         // The Element lets go of the module first; what is still held is then let go with the relay.
         releases.push(() => { release(); input.dispose(); relay.dispose(); unhold(); held.hold([]); source.dispose(); cabled?.(); cabled = undefined; });
         ports.push({id: port.id, kind: 'note', direction: 'input'});
@@ -623,11 +711,10 @@ export class ComponentSurfaces {
         ports.push({id: port.id, kind: 'source', direction: 'input'});
       } else if (port.bind === 'insert') {
         // Both ends are made once, by the first insert port; the Element's chain goes between them.
-        if (!insertEnds) {
-          const audio = context.audio.prepare();
-          const from = audio.createGain(), to = audio.createGain();
-          insertEnds = {context: audio, input: from, output: to};
-        }
+        insertEnds ??= end('insert', () => {
+          const audio = context.audio.prepare(), input = audio.createGain(), output = audio.createGain();
+          return [Object.freeze({context: audio, input, output}), () => { input.disconnect(); output.disconnect(); }];
+        });
         if (port.direction === 'input') inputs.set(port.id, insertEnds.input);
         else {
           const output = new AudioOutputPort(insertEnds.output, {id: port.id});
@@ -645,7 +732,7 @@ export class ComponentSurfaces {
           if (event.gate !== 'on' && !notes.held.some(held => held.occurrenceId === event.occurrenceId)) return;
           notes.emit(event);
         };
-        const release = slot.notes.provide(forward);
+        const release = slot.notes.provide(forward, behind);
         notePorts.push(notes);
         releases.push(() => { release(); notes.dispose(); });
         ports.push({id: port.id, kind: 'note', direction: 'output'});
@@ -656,31 +743,33 @@ export class ComponentSurfaces {
       const analyser = [...inputs.values()].find((node): node is AnalyserNode => typeof (node as AnalyserNode).getFloatTimeDomainData === 'function');
       const audio = new Map([...measures].filter(([kind]) => kind !== 'chord').map(([kind, out]) => [kind, (value: Message) => out.send(value)] as const));
       if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, {id: record.id, config: record.config, onError: error => fail(error, record.id)}));
-      releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value)));
+      releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value), behind));
     }
     // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.
     const handles = (manifest.params ?? []).map(parameter => new ParamHandle(componentParameterDescriptor(parameter),
       {baseValue: publishedParameterStart(manifest, parameter, record.config)}));
     const params = handles.length ? new ParamSurface(handles) : undefined;
-    if (params) releases.push(() => { for (const handle of handles) handle.dispose(); }, slot.params.provide(params));
+    if (params) releases.push(() => { for (const handle of handles) handle.dispose(); }, slot.params.provide(params, behind));
     const module: ModuleHandle = {id: record.id,
       ...(params ? {params} : {}),
       ...(notePorts.length || noteInputs.length || measures.size ? {ports: () => [...notePorts, ...noteInputs, ...measures.values()]} : {}),
       ...(outputs.size ? {getPort: (name: string) => outputs.get(name)} : {})};
-    const registration = notePorts.length || noteInputs.length ? context.registry.register(module) : undefined;
+    if (notePorts.length || noteInputs.length) {
+      const registration = context.registry.register(module);
+      // The last to go: the Element has left the box's ports by then.
+      releases.unshift(() => registration.release());
+    }
     // The box's output plays to the graph like any module's until a cord replaces it.
     const leases = routes.map(route => route());
-    if (insertEnds) {
-      const ends = insertEnds;
-      releases.push(() => { ends.input.disconnect(); ends.output.disconnect(); }, slot.insert.provide(Object.freeze(ends)));
-    }
+    if (insertEnds) releases.push(slot.insert.provide(insertEnds, behind));
     // No output needs the context, but the Element works in the graph's AudioContext.
-    if (manifest.scope && !manifest.ports.some(port => port.bind === 'context')) releases.push(slot.context.provide(context.derive({id: `${record.id}:component`, admit: null, target: null})));
-    if (channels.length) releases.push(slot.channels.provide(Object.freeze(channels)));
-    if (sends.size) releases.push(slot.sends.provide(sends));
-    if (asset !== undefined) releases.push(slot.asset.provide(asset));
+    if (manifest.scope && !manifest.ports.some(port => port.bind === 'context')) releases.push(slot.context.provide(end('context', () => [lend(), () => {}]), behind));
+    // The same ports in the same order are the same list.
+    if (channels.length) releases.push(slot.channels.provide(end(`channels ${channels.map(({port}) => port.id).join()}`, () => [Object.freeze(channels), () => {}]), behind));
+    if (sends.size) releases.push(slot.sends.provide(end(`sends ${[...sends.keys()].join()}`, () => [sends, () => {}]), behind));
+    if (asset !== undefined) releases.push(slot.asset.provide(asset, behind));
     // A player's score is what a view cabled to it may edit.
-    if (asset instanceof Score) releases.push(slot.score.provide(asset));
+    if (asset instanceof Score) releases.push(slot.score.provide(asset, behind));
     // An arrangement's sequence (DEC-145) is what its box saves: a host hears of each edit, and the box's config holds the newest.
     if (manifest.keeps === 'sequence') {
       let unwatch: (() => void) | undefined;
@@ -703,13 +792,12 @@ export class ComponentSurfaces {
       ports,
       ...(inputs.size ? {getInput: (name: string) => inputs.get(name)} : {}),
       ...(carries ? {sourceOutput: () => carries} : {}),
-      ...(leave ? {exportConfig: () => this.withDocument(record.id, kept ? kept() : record.config)} : kept ? {exportConfig: kept} : {}),
+      ...(asset instanceof Score ? {exportConfig: () => this.withDocument(record.id, kept ? kept() : record.config)} : kept ? {exportConfig: kept} : {}),
       dispose: () => {
         for (const lease of leases) lease.release();
         // A desk's channels and the lent context go first, so the Element lets go of them before they close.
         for (const release of releases.reverse()) release();
-        registration?.release();
-        leave?.();
+        leave();
       },
     };
   }

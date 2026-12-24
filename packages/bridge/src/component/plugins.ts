@@ -67,7 +67,7 @@ function withSourceOutlet(factory: ProjectPluginFactory, surfaces?: ComponentSur
   }});
   return Object.freeze({...factory, create: async (request: ProjectFactoryRequest) => {
     const {id, config} = request.record;
-    const leave = surfaces.enter(id);
+    const leave = surfaces.enter(id, request);
     let instance: ProjectModuleInstance | undefined;
     try {
       await surfaces.revive(id, config, request.signal);

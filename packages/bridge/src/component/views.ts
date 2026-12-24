@@ -257,6 +257,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
   if (manifest.asset) {
     const property = manifest.asset.property;
     const plays = manifest.asset.kind;
+    let given: unknown;
     const assign = () => {
       // Once a view edits its score (DEC-086) a player plays the document: it is never given a score and an editor at once.
       const document = plays === 'score' ? slot.document.current : undefined;
@@ -270,8 +271,13 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
       }
       // A document let go (a reverted score) gives the asset back.
       if (plays === 'score' && view.editor !== undefined) { try { view.editor = undefined; } catch (error) { report(error); } }
-      const value = slot.asset.current;
-      if (value !== undefined && view[property] !== value) view[property] = value;
+      const value = slot.asset.current, before = given;
+      given = value;
+      if (value !== undefined) { if (view[property] !== value) view[property] = value; }
+      // What the box no longer has goes with it, but not what the page gave the Element itself. Only a clip or a score reads back as it was given.
+      else if (before !== undefined && ((plays !== 'clip' && plays !== 'score') || view[property] === before)) {
+        try { view[property] = undefined; } catch (error) { report(error); }
+      }
     };
     assign();
     releases.push(slot.asset.subscribe(assign));
