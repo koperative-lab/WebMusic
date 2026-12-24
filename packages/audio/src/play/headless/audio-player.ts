@@ -79,7 +79,7 @@ export interface AudioPlayerPreparation {
 export interface AudioPlayerOptions extends AudioClipPlayerOptions {
   /** Maximum total active/inactive sequence chunk PCM, default 64 MiB. */
   preparedBytesLimit?: number;
-  /** Bounded sequence read size, default 16384 frames. */
+  /** Frames of a document that are read and scheduled at a time, default 16384. A chunk holds 72 more for its joint with the next one. */
   chunkFrames?: number;
 }
 

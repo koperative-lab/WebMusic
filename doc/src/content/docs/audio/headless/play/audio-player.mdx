@@ -231,11 +231,14 @@ leaves too short to schedule within the 512-voice budget is likewise disabled,
 while an explicit `setLoop` with such a range still throws.
 
 Playback reads bounded chunks with segment gain, linear envelopes and silence
-through the same Core range reader as explicit WAV rendering. The default chunk
-is 16,384 frames; `preparedBytesLimit` defaults to 64 MiB across active and inactive
-PCM chunks. Inactive chunks are evicted in least-recently-used order before allocation;
-active chunks remain pinned. A chunk larger than the budget fails document
-application. A running allocation that cannot fit fails playback and stops voices.
+through the same Core range reader as explicit WAV rendering. Each chunk goes on for
+64 frames into what follows it, over a loop's return as well, and fades out there while
+the next one fades in on the same frames. So a joint is not heard, also where the
+browser resamples each chunk by itself: at another sample rate than the context's, and
+at any playback rate. The default chunk is 16,384 frames, and it holds 72 more for that;
+`preparedBytesLimit` defaults to 64 MiB across active and inactive PCM chunks. Inactive
+chunks are evicted in least-recently-used order before allocation; active chunks remain
+pinned. A chunk larger than the budget fails document application. A running allocation that cannot fit fails playback and stops voices.
 No revision stores a full rendered sequence. Scheduling uses a 200 ms lookahead,
 a 25 ms worker-backed tick and at most 512 scheduled voices. Every chunk a loop crosses needs its
 own voice per pass, so a short loop that straddles a chunk boundary counts twice;

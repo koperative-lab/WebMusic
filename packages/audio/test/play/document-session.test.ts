@@ -9,7 +9,7 @@ import {
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
 
-/** Frames a second of the documents: a sample's value is its frame, so what a source plays says from where it is. */
+/** Frames a second of the documents. One channel holds the number of the frame and the other a 1, so that a mix says which place is heard, and how loud. */
 const RATE = 1000;
 const releases: (() => void)[] = [];
 beforeEach(() => { vi.useFakeTimers(); });
@@ -24,40 +24,57 @@ function context() {
     state: 'running', sampleRate: RATE, close: async () => {}, resume: vi.fn(async () => {}),
     createGain: () => ({...node(), gain: {value: 1}}), createStereoPanner: () => ({...node(), pan: {value: 0}}),
     createAnalyser: () => ({...node(), fftSize: 0, smoothingTimeConstant: 0}),
-    createBuffer: vi.fn((_channels: number, length: number) => { const data = new Float32Array(length); return {length, getChannelData: () => data}; }),
+    createBuffer: vi.fn((channels: number, length: number) => {
+      const data = Array.from({length: channels}, () => new Float32Array(length));
+      return {length, getChannelData: (channel: number) => data[channel]};
+    }),
     createBufferSource: () => {
       const source = {...node(), buffer: null, playbackRate: {value: 1}, onended: null, at: Infinity, offset: 0, stopped: Infinity,
-        start(at: number, offset: number) { Object.assign(source, {at, offset}); }, stop(at = now) { source.stopped = Math.min(source.stopped, at); }};
+        start(at: number, offset = 0) { Object.assign(source, {at, offset}); }, stop(at = now) { source.stopped = Math.min(source.stopped, at); }};
       sources.push(source);
       return source;
     },
   } as unknown as AudioContext;
   Object.defineProperties(ctx, {currentTime: {get: () => now}, destination: {value: node()}});
-  /** What is heard: runs of [context second, first second of the document, second after the last]. */
-  const heard = () => {
-    const runs: [at: number, from: number, to: number, rate: number][] = [];
-    for (const {buffer, playbackRate: {value: rate}, at, offset, stopped} of [...sources].sort((a, b) => a.at - b.at)) {
-      const seconds = Math.min(buffer!.length / RATE - offset, (stopped - at) * rate), last = runs.at(-1);
-      if (!(seconds > 1e-6)) continue;
-      const from = buffer!.getChannelData(0)[Math.round(offset * RATE)]! / RATE;
-      if (last && Math.abs(last[2] - from) < 1e-6 && last[3] === rate && Math.abs(last[0] + (last[2] - last[1]) / rate - at) < 1e-6) last[2] = from + seconds;
-      else runs.push([at, from, from + seconds, rate]);
+  /** One channel of a source at a time, between two samples as Chromium and WebKit reckon it, which go on behind the last one in a straight line. Nothing where the source does not sound. */
+  const sampleAt = ({buffer, playbackRate: {value: rate}, at, offset, stopped}: (typeof sources)[number], channel: number, time: number) => {
+    const place = (offset + (time - at) * rate) * RATE, index = Math.floor(place + 1e-6);
+    if (time < at - 1e-9 || index >= buffer!.length || time >= stopped - 1e-9) return 0;
+    const data = buffer!.getChannelData(channel);
+    return data[index]! + Math.max(0, place - index) * (index + 1 < data.length ? data[index + 1]! - data[index]! : data[index]! - data[index - 1]!);
+  };
+  /** The place in the document and the level that all sources give together at a time. */
+  const mixAt = (time: number) => {
+    const level = sources.reduce((sum, source) => sum + sampleAt(source, 1, time), 0);
+    return {level, place: sources.reduce((sum, source) => sum + sampleAt(source, 0, time), 0) / level};
+  };
+  /** What has been heard since `from`, or is in a whole render: runs of [context second, first second of the document, second after the last], in full level from end to end. */
+  const heard = (from = 0) => {
+    const runs: {tick: number; from: number; to: number; step: number}[] = [], ticks = Math.round((ctx as {length?: number}).length ?? now * RATE);
+    let open: (typeof runs)[number] | undefined;
+    for (let tick = Math.round(from * RATE); tick < ticks; tick++) {
+      const time = tick / RATE, {level, place} = mixAt(time);
+      if (level < 1e-3) { open = undefined; continue; }
+      expect(level, `the level at ${time} s`).toBeCloseTo(1, 4);
+      const step = sources.find(source => sampleAt(source, 1, time) > 0)!.playbackRate.value;
+      if (open?.step === step && Math.abs(open.to - place) < 0.01) open.to = place + step;
+      else runs.push(open = {tick, from: place, to: place + step, step});
     }
-    return runs.map(([at, from, to]) => [at, from, to].map(value => Math.round(value * 1000) / 1000));
+    return runs.map(({tick, from, to}) => [tick, from, to].map(value => Math.round(value) / RATE));
   };
   const to = (time: number) => { now = time; };
   /** Let the context and the page's clock run on together. */
   const run = async (until: number) => { while (now < until - 1e-9) { to(Math.min(until, now + 0.005)); await vi.advanceTimersByTimeAsync(5); } };
-  return {ctx, sources, heard, time: () => now, to, run};
+  return {ctx, sources, heard, mixAt, sampleAt, time: () => now, to, run};
 }
 
 const store = createMemoryAudioAssetStore();
 /** An editor's document of so many seconds, and how it is edited. */
 function editor(seconds = 1) {
   const length = seconds * RATE, assetId = `asset-${Math.random()}`;
-  store.registerClip(createAudioClip({sampleRate: RATE, channelData: [Float32Array.from({length}, (_, frame) => frame)]}), {id: assetId});
+  store.registerClip(createAudioClip({sampleRate: RATE, channelData: [Float32Array.from({length}, (_, frame) => frame), new Float32Array(length).fill(1)]}), {id: assetId});
   const segment = {kind: 'asset' as const, id: 'segment', assetId, sourceStart: 0, sourceEnd: length, gain: 1, envelope: []};
-  const content = createAudioSequence({sampleRate: RATE, channelLayout: ['mono'], segments: [segment]}, store);
+  const content = createAudioSequence({sampleRate: RATE, channelLayout: ['left', 'right'], segments: [segment]}, store);
   let snapshot: AudioDocumentSnapshot = {documentId: assetId, documentRevision: 0, contentId: 'c0', content, assets: store, status: 'ready'};
   const listeners = new Set<(snapshot: AudioDocumentSnapshot) => void>();
   const source: AudioDocumentSource = {getSnapshot: () => snapshot, subscribe: notify => { listeners.add(notify); notify(snapshot); return () => { listeners.delete(notify); }; }};
@@ -130,15 +147,23 @@ describe('a document that follows a Session', () => {
     expect(f.heard()).toEqual([[0.1, 0, 0.5], [0.6, 0.5, 1.5], [1.2, 3, 3.4]]);
   });
 
-  it.each([['by itself', false], ['in a Session', true]])('lets one piece end on the very moment the next one begins, also where that is between two frames, %s', async (_, follows) => {
-    // A piece that is too long by a rounding error sounds into the next one: a click at every seam.
-    const f = await joined({seconds: 4, options: {loop: {start: 0.3, end: 1.7}, rate: 1.1}});
-    if (follows) { await f.session.setRate(1.1); await f.session.setLoop({startSeconds: 0.3004, endSeconds: 1.7007}); await f.session.play(); }
+  it.each([
+    ['by itself', false, 0.3, 1.7, 1e-4], ['in a Session', true, 0.3, 1.7, 1e-4], ['in a loop shorter than what two pieces share', true, 0.5, 0.52, 1e-4],
+    // The end of a pass and the next one then lie up to a frame apart: one step of the 64 in which the one gives way to the other.
+    ['in a loop that lies between two frames', true, 0.3004, 1.7007, 1 / 64],
+  ])('lets no piece begin or end on a level of its own while the sound goes on, %s', async (_, follows, start, end, within) => {
+    // A browser that resamples does it for each source alone: Firefox makes a click of every edge, wherever the next piece begins.
+    const f = await joined({seconds: 4, options: {loop: {start, end}, rate: 1.1}});
+    if (follows) { await f.session.setRate(1.1); await f.session.setLoop({startSeconds: start, endSeconds: end}); await f.session.play(); }
     else { f.lease.release(); await f.player.play(0.1); }
     await f.run(4.1);
-    const seams = f.sources.slice(1).map((source, index) => [f.sources[index]!.stopped, source.at]);
-    expect(seams.length).toBeGreaterThan(12);
-    for (const [end, begin] of seams) expect(end).toBe(begin);
+    const [first, ...others] = f.sources.map(source => ({source, ends: Math.min(source.stopped, source.at + (source.buffer!.length / RATE - source.offset) / 1.1)}));
+    expect(others.length).toBeGreaterThan(12);
+    expect(f.sampleAt(first!.source, 1, first!.source.at)).toBe(1);
+    for (const {source} of others) expect(f.sampleAt(source, 1, source.at)).toBeCloseTo(0, 6);
+    for (const {source, ends} of [first!, ...others]) expect(f.sampleAt(source, 1, ends - 1e-6)).toBeCloseTo(0, 4);
+    // Together they are as loud as the document at every moment.
+    for (let time = 0.1; time < 4; time += 0.00037) expect(Math.abs(f.mixAt(time).level - 1)).toBeLessThan(within);
   });
 
   it('comes in later than the Session on its frame', async () => {
@@ -151,7 +176,9 @@ describe('a document that follows a Session', () => {
     const f = await joined({seconds: 3});
     await f.session.play(); await f.run(0.2);
     f.to(1.6); await f.run(1.8); await f.session.pause();
-    expect(f.heard()).toEqual([[0.1, 0, 0.3], [1.625, 1.525, 1.7]]);
+    // The last piece before that fades away, because none follows it.
+    expect([f.mixAt(0.399), f.mixAt(0.45).level < 0.3]).toEqual([{level: 1, place: expect.closeTo(299)}, true]);
+    expect(f.heard(0.47)).toEqual([[1.625, 1.525, 1.7]]);
   });
 
   it.each([['in steps', true], ['also where the browser cannot stop the render, as Firefox', false]] as const)('is whole in every pass of an offline render, %s', async (_, stops) => {

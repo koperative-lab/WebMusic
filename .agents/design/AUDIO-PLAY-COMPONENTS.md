@@ -227,7 +227,13 @@ The sequence engine schedules bounded asset ranges without rendering the whole
 document on commit, seek or undo. Playback caches and initial decode have separate
 budgets; asset leases keep data alive while playback still uses it. The default
 chunk size is 16,384 frames, with a 64 MiB combined active/inactive cache budget,
-200 ms lookahead and a 512-voice scheduling cap. By itself a document begins
+200 ms lookahead and a 512-voice scheduling cap. A chunk goes on for 64 frames
+into what follows it, over a loop's return as well, and fades out there while the
+next one fades in on the same frames, so the two add up to the document. A
+browser that resamples does it for each source alone and treats its edges in its
+own way: a chunk that was stopped at its last frame clicked in Firefox, one that
+ended by itself doubled a sample in Chromium and WebKit, and one that begins and
+ends at nothing has no edge. By itself a document begins
 30 ms after `play()`, because its pieces are laid out from one moment: browsers
 start a source that is given for this very moment up to some 16 ms late, and the
 second piece would then cut the first one off. A named time is kept, and a

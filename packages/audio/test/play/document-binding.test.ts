@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
-  createAudioClip, createMemoryAudioAssetStore, createAudioSequence, createAudioPositionMap,
+  createAudioClip, createMemoryAudioAssetStore, createAudioSequence, createAudioPositionMap, readAudioSequenceRange,
   type AudioDocumentSnapshot, type AudioDocumentSource, type AudioPositionStep, type AudioSequence, type AudioAssetSegment,
 } from '../../src/core';
 import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
@@ -57,6 +57,11 @@ function document(length = 1000) {
 const audible = (content: AudioSequence) => createAudioSequence({...content, segments: content.segments.map((segment) =>
   segment.kind === 'asset' ? {...segment, gain: segment.gain === 1 ? 0.5 : 1} : segment)});
 const wait = (player: AudioPlayer, source: AudioDocumentSource) => player.waitForDocumentRevision(source.getSnapshot());
+/** The second of the document that a source begins with where nothing came before it: it is the value of the sample there. */
+const placeOf = (source: ReturnType<typeof context>['sources'][number] | undefined) =>
+  source && Math.round(source.buffer!.getChannelData(0)[Math.round((source.starts[0][1] ?? 0) * 1000)] * 1e6) / 1e6;
+/** A piece holds its frames, the 64 over which it gives way to the next one, and 8 of silence. */
+const pieceFrames = (frames: number) => frames + 72;
 afterEach(() => {vi.restoreAllMocks(); vi.useRealTimers();});
 
 describe('document playback application', () => {
@@ -328,15 +333,20 @@ describe('bounded sequence scheduling', () => {
       {...(doc.content.segments[0] as AudioAssetSegment), sourceStart: 100, sourceEnd: 300, gain: 0.5, envelope: [{frame: 0, gain: 0}, {frame: 200, gain: 1}]},
       {kind: 'silence', id: 'silence', length: 100},
     ]});
-    const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: 1200, volume: 0.3, pan: 0.2});
+    const limit = 3 * pieceFrames(100) * 4, engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: limit, volume: 0.3, pan: 0.2});
     engine.adopt(content, doc.assets, 0, {start: 0.1, end: 0.3}); await engine.play(0);
-    expect(buffers[0].getChannelData(0)[0]).toBe(0);
-    expect(buffers[0].getChannelData(0)[50]).toBeCloseTo(0.15 * 0.5 * 0.25);
-    expect(buffers[1].getChannelData(0)[0]).toBeCloseTo(0.2 * 0.5 * 0.5);
     advance(0.15); vi.advanceTimersByTime(25);
-    expect(buffers.some((buffer) => buffer.getChannelData(0).every((value) => value === 0))).toBe(true);
+    const [first, second, third] = buffers.map((buffer) => buffer.getChannelData(0)), whole = new Float32Array(300);
+    readAudioSequenceRange(content, doc.assets, 0, [whole]);
+    expect(first.subarray(0, 100)).toEqual(whole.subarray(0, 100)); expect(second.subarray(64, 100)).toEqual(whole.subarray(164, 200));
+    // Two pieces give what the document has there while the one gives way to the other, also where the loop returns.
+    for (let frame = 0; frame < 64; frame++) {
+      expect(first[100 + frame] + second[frame]).toBeCloseTo(whole[100 + frame], 6);
+      expect(third[100 + frame] + second[frame]).toBeCloseTo(whole[100 + frame], 6);
+    }
+    expect(third.subarray(0, 100).every((value) => value === 0)).toBe(true);
     expect(sources).toHaveLength(4); sources.forEach((source, index) => expect(source.starts[0][0]).toBeCloseTo(index / 10));
-    expect(engine.preparedBytes).toBeLessThanOrEqual(1200);
+    expect(sources[3].buffer).toBe(sources[1].buffer); expect(engine.preparedBytes).toBe(limit);
     advance(0.35); expect(engine.seconds).toBeCloseTo(0.15); engine.pause(); expect(vi.getTimerCount()).toBe(0);
     engine.dispose(); expect(engine.preparedBytes).toBe(0); expect(ctx.close).not.toHaveBeenCalled(); doc.initialLease.release(); doc.assets.dispose();
   });
@@ -349,11 +359,11 @@ describe('bounded sequence scheduling', () => {
     const content = createAudioSequence({sampleRate: 1000, channelLayout: ['mono'], segments: [
       {kind: 'asset', id: 'large', assetId: 'large', sourceStart: 0, sourceEnd: 10_000_000, gain: 1, envelope: []},
     ]}, reader);
-    const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: 1600});
+    const limit = 4 * pieceFrames(100) * 4, engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: limit});
     engine.adopt(content, reader, 0, false); expect(reader.read).not.toHaveBeenCalled(); await engine.play();
     for (let index = 1; index < 15; index++) {advance(index * 0.1); vi.advanceTimersByTime(25);}
-    expect(engine.preparedBytes).toBeLessThanOrEqual(1600); expect(buffers.every((buffer) => buffer.length <= 100)).toBe(true);
-    expect(reader.read.mock.calls.every((call) => call[2][0].length <= 100)).toBe(true); engine.dispose(); expect(leases).toBe(0);
+    expect(engine.preparedBytes).toBeLessThanOrEqual(limit); expect(buffers.every((buffer) => buffer.length <= pieceFrames(100))).toBe(true);
+    expect(reader.read.mock.calls.every((call) => call[2][0].length <= pieceFrames(100))).toBe(true); engine.dispose(); expect(leases).toBe(0);
   });
   it('settles a seek to the unlooped end and emits end until an explicit play rewinds', async () => {
     const doc = document(); const {ctx, sources} = context(); const player = new AudioPlayer(undefined, {audioContext: ctx});
@@ -362,7 +372,8 @@ describe('bounded sequence scheduling', () => {
     player.seek(player.duration);
     expect(player.playing).toBe(false); expect(player.seconds).toBe(1); expect(ended).toHaveBeenCalledOnce();
     expect(sources).toHaveLength(started); expect(sources[0].stop).toHaveBeenLastCalledWith();
-    await player.play(0); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0]); expect(sources.at(-1)!.stop).toHaveBeenCalledExactlyOnceWith(1);
+    await player.play(0); expect(player.playing).toBe(true);
+    expect(sources).toHaveLength(started + 1); expect([sources.at(-1)!.starts[0][0], placeOf(sources.at(-1))]).toEqual([0, 0]);
     player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('gives its first piece time to come, so that the second one meets it', async () => {
@@ -376,7 +387,7 @@ describe('bounded sequence scheduling', () => {
     // A moment that was asked for is kept, and one that has passed is now.
     for (const [asked, begins] of [[2.54, 2.54], [1, 2.53]]) {
       engine.stop(); const before = sources.length;
-      await engine.play(asked); expect(sources[before].starts[0]).toEqual([begins, 0]);
+      await engine.play(asked); expect([sources[before].starts[0][0], placeOf(sources[before])]).toEqual([begins, 0]);
     }
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
@@ -399,7 +410,7 @@ describe('bounded sequence scheduling', () => {
       player.setDocumentSource(doc.source); await wait(player, doc.source);
       const started = player.play(0); command(player); expect(player.playing).toBe(false);
       await run(); await started; advance(0.25);
-      expect([player.playing, sources[0]?.starts[0][1], sources[0]?.playbackRate.value, expect.closeTo(player.seconds, 9)]).toEqual(expected);
+      expect([player.playing, placeOf(sources[0]), sources[0]?.playbackRate.value, Math.round(player.seconds * 1e6) / 1e6]).toEqual(expected);
       player.dispose(); doc.initialLease.release(); doc.assets.dispose();
     });
     it('goes on from the last place that was chosen while the browser held its context up', async () => {
@@ -408,7 +419,7 @@ describe('bounded sequence scheduling', () => {
       void player.play(0); await run(); advance(0.1); hold(); const before = sources.length;
       player.setRate(2); player.seek(0.3); player.seek(0.7);
       await run();
-      expect(sources.slice(before).map(source => [source.starts[0][1], source.playbackRate.value])).toEqual([[0.7, 2]]);
+      expect(sources.slice(before).map(source => [placeOf(source), source.playbackRate.value])).toEqual([[0.7, 2]]);
       player.dispose(); doc.initialLease.release(); doc.assets.dispose();
     });
   });
@@ -416,11 +427,11 @@ describe('bounded sequence scheduling', () => {
     const doc = document(); const {ctx, sources, advance} = context();
     const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
     engine.seek(1); engine.setLoop({start: 0.5, end: 1});
-    await engine.play(0); expect(sources[0].starts[0]).toEqual([0, 0]); expect(sources[0].stop).toHaveBeenCalledExactlyOnceWith(1);
+    await engine.play(0); expect([sources[0].starts[0][0], placeOf(sources[0])]).toEqual([0, 0]);
     // A pause inside the loop is not the end: it goes on there.
     advance(1.2); expect(engine.seconds).toBeCloseTo(0.7); engine.pause();
     const started = sources.length; await engine.play();
-    expect(sources[started].starts[0][1]).toBeCloseTo(0.7);
+    expect(placeOf(sources[started])).toBe(0.7);
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it.each(['rate', 'loop'] as const)('ends once when a %s change comes after the last sample, instead of starting over', async (setting) => {
@@ -517,10 +528,8 @@ describe('bounded sequence scheduling', () => {
     engine.adopt(doc.content, doc.assets, 0, {start: 0, end: 0.01001});
     expect(engine.loopOption).toEqual({start: 0, end: 0.01});
     await engine.play(0);
-    sources.forEach((source, index) => {
-      expect(source.starts[0][0]).toBeCloseTo(index * 0.01);
-      expect(source.stop).toHaveBeenCalledExactlyOnceWith(expect.closeTo((index + 1) * 0.01, 10));
-    });
+    expect(sources.length).toBeGreaterThan(19);
+    sources.forEach((source, index) => expect(source.starts[0][0]).toBeCloseTo(index * 0.01, 10));
     advance(100.005); expect(engine.seconds).toBeCloseTo(0.005, 10);
     engine.pause(); engine.setLoop({start: 0.0201, end: 0.0304});
     expect(engine.loopOption).toEqual({start: 0.02, end: 0.03});
@@ -531,14 +540,14 @@ describe('bounded sequence scheduling', () => {
   });
   it('releases the abandoned chunk reservation when a PCM read pauses playback', async () => {
     const doc = document(); const {ctx, sources} = context(); const originalRead = doc.assets.read;
-    const engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: 800});
+    const limit = 2 * pieceFrames(100) * 4, engine = new AudioSequenceEngine(() => ctx, {chunkFrames: 100, preparedBytesLimit: limit});
     engine.adopt(doc.content, doc.assets, 0, false);
     doc.assets.read = (...args) => {engine.pause(); originalRead(...args);};
     await engine.play();
     expect(engine.preparedBytes).toBe(0); expect(sources).toHaveLength(0);
     expect(doc.assets.getStats().leases).toBe(2);
     doc.assets.read = originalRead; await engine.play();
-    expect(engine.preparedBytes).toBe(800); expect(sources).toHaveLength(2);
+    expect(engine.preparedBytes).toBe(limit); expect(sources).toHaveLength(2);
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('disconnects the complete graph when the terminal asset lease release throws', async () => {
