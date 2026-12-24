@@ -76,6 +76,8 @@ describe('the display frame (DEC-168)', () => {
     expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
     setBox({aspect: Number.NaN, size: 'md'});
     expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
+    // The drawing fills a row of the frame: Safari takes a height of 100% from the aspect ratio alone, past the cap and the padding.
+    expect(displayFrameStyle({tag: 'audio-meter'})).toContain('display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);');
   });
 
   it('gives its default vertical padding to the drawing where the frame is small, whatever made it so', () => {

@@ -127,8 +127,10 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
   };
   return ':host{display:block;box-sizing:border-box;max-width:100%;min-width:0}' +
     ':host([hidden]){display:none}' +
-    ':where(.frame){box-sizing:border-box;position:relative;display:block;width:100%;min-width:0;overflow:hidden;' +
+    ':where(.frame){box-sizing:border-box;position:relative;width:100%;min-width:0;overflow:hidden;' +
     'aspect-ratio:var(--wui-display-aspect,3);' +
+    // The stage fills the one cell. In a block, Safari takes its height of 100% from the aspect ratio alone, past the cap and the padding.
+    'display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);' +
     // The same token feeds `height` and `max-height`, so a fixed height is never capped.
     `height:${chain([`--wm-${tag}-height`, '--wui-display-height'], 'auto')};` +
     `max-height:${chain([`--wm-${tag}-height`, '--wui-display-max-height'], 'none')};` +
