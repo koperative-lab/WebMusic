@@ -33,9 +33,9 @@ function fakeContext() {
   };
   const destination = {context, connect() {}, disconnect() {}};
   const nodes: {posted: unknown[]; connected: unknown[]; disconnected: number; closed: number; parameters: Map<string, FakeParam>}[] = [];
-  const createNode = vi.fn<ProcessorNodeFactory>((_context, _name, options) => {
+  const createNode = vi.fn<ProcessorNodeFactory>((context, _name, options) => {
     const node = {
-      posted: [] as unknown[], connected: [] as unknown[], disconnected: 0, closed: 0,
+      context, posted: [] as unknown[], connected: [] as unknown[], disconnected: 0, closed: 0,
       parameters: new Map((synth.params ?? []).map(param =>
         [param.id, new FakeParam(Number(options.parameterData?.[param.id] ?? 0), param.modulation === 'audio-rate' ? 'a-rate' : 'k-rate')])),
       port: {onmessage: null, postMessage: (message: unknown) => { node.posted.push(message); }, close: () => { node.closed++; }},

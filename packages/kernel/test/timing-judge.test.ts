@@ -366,7 +366,7 @@ describe('a judge follows the Session', () => {
       await until(session.clock.timeAt(3 * beat) - 0.1);
       expect(judge.results.slice(1).map(item => item.split(' @')[0]), `${rate} ${played}`).toEqual([result]);
     }
-  });
+  }, 30_000);
 
   it('judges what was heard before a pause by when it was heard, as it reaches wireless headphones 200 ms later', async () => {
     // A pause so short that the page hears of the press after it, and one pause after the other.

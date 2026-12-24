@@ -155,7 +155,8 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     expect(it.heard().slice(4)).toEqual(['64@2.18-2.19']);
   });
 
-  it.each([['rate 2', /^71@1\.99-2\.(09|1)$/], ['rate 0.5', /^71@1\.99-2\.38$/]])('sound on through the bar whose message says %s, and what is over by then is as long as it was', async (text, through) => {
+  // The rate changes within a step of the clock after the bar.
+  it.each([['rate 2', /^71@1\.99-2\.(09|1)$/], ['rate 0.5', /^71@1\.99-2\.3[78]$/]])('sound on through the bar whose message says %s, and what is over by then is as long as it was', async (text, through) => {
     // One is over 10 ms before the bar, and one goes on through it.
     const near = [{time: 1901, duration: 10, value: {pitch: 70, velocity: 0.8}}, {time: 1910, duration: 192, value: {pitch: 71, velocity: 0.8}}];
     const it = await sessionRig({clock, tracks: [{id: 'lead', kind: 'note', events: near}], ...onBar2(text)});

@@ -176,9 +176,9 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
 
   it('ends a Session that its start stops and its stop starts, says so once and does the next command', async () => {
     const told: unknown[] = [], onError = (error: unknown) => { told.push((error as {limit?: string}).limit ?? String(error)); };
-    const on = (port: string) => ({event: {module: 'session', port}});
-    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [],
-      interactions: [{id: 'start', on: on('start'), do: [{session: 'pause'}]}, {id: 'stop', on: on('stop'), do: [{session: 'play'}]}]}), {onError, component: {onError}});
+    // A command waits for the time of its event, and a start is told ahead of itself. A value is set at once, so nothing gives the page a turn.
+    const on = (port: string, to: number) => ({id: port, on: {event: {module: 'session', port}}, do: [{set: {module: 'session', param: 'playing'}, to}]});
+    const {handle} = await mount(app({id: 'page', type: 'box', version: 2, children: [], interactions: [on('start', 0), on('stop', 1)]}), {onError, component: {onError}});
     const session = handle.component.runtime.session!;
     let given = 0;
     session.subscribe(event => { if (event.type === 'invalidate') given++; });

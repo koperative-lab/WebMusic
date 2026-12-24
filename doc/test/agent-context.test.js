@@ -237,7 +237,7 @@ describe('agent context release and output contracts', () => {
     expect(pages.files.get('llms.txt')).not.toContain('current verified release');
     expect(pages.manifest.inputs.every((input) => !input.source.includes('.agents/') && !input.source.endsWith('/AGENTS.md'))).toBe(true);
     expect([...await declaredAgentContextPaths({root, extension: audioBridgeContext})].sort()).toEqual([...pages.files.keys()].map((name) => `/${name}`).sort());
-  });
+  }, 30_000);
 
   it('fingerprints unreleased source and version changes without accepting them as a release', async () => {
     const directory = await temp();

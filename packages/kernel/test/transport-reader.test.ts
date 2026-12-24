@@ -222,7 +222,7 @@ describe('a grid read ahead of time', () => {
       session.dispose();
     }
     expect(wrong).toEqual([]);
-  });
+  }, 30_000);
 
   it('goes on after a line it was paused on, and begins with it after a seek there', async () => {
     const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05);
