@@ -193,8 +193,9 @@ is for an earlier time goes out first. The Session does it for the [place that
 playback has at the time
 itself](/kernel/api/session/#a-command-for-a-time-of-its-own). Done once the time
 had come, it would let the first notes of the bar sound for a moment, and then
-cut them. A clock that never calls ahead brings it just after its time, for the
-same place.
+cut them. Instruments let go of what sounds as the command is given, so a note
+held up to the bar that pauses the Session ends that much before it. A clock that
+never calls ahead brings a command just after its time, for the same place.
 
 A `play` is told ahead, for the Session arms its start for that time. A command
 whose time passed within the last tenth of a second is still done for that time;
