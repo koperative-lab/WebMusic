@@ -4,8 +4,11 @@
 // registry; a style is written on an element; a theme's fonts are added to a
 // document. The plain project data these read is `@webmusic/bridge/component`'s.
 
-import type {ProjectFont} from '@webmusic/kernel/module';
+import type {ModuleProject, ProjectFont} from '@webmusic/kernel/module';
+import {THEME_TOKENS} from '@webmusic/ui';
+import {fontNames, type FontNames} from './font-names';
 import type {ComponentManifest} from './manifest';
+import {componentStyleContracts} from './rules';
 import {GRAPH_ATTRIBUTES, MAX_VALUE, entries, isColorAttribute, isStyleSetting, styleSource, type ComponentSettings} from './settings';
 import {styleAssetUrl} from './style-assets';
 import {styleSettings} from './theme';
@@ -66,59 +69,78 @@ export function applyComponentStyle(element: HTMLElement, style: unknown): void 
   written.set(element, new Map(Object.entries(next)));
 }
 
-/** The faces a component has added to a document. */
+/** A theme's fonts in a document, under family names of the component's own. */
 export interface LoadedStyleFonts {
+  /**
+   * `project` as it is drawn in this document: its styles name its fonts as
+   * the faces here are named. Draw this one and save the project itself. A
+   * project without fonts is returned as it is.
+   */
+  named(project: ModuleProject): ModuleProject;
+  /** A style sheet, or the declarations of a `style`, that sets other text of the page in fonts of the project last `named`: with the names they have here. */
+  css(text: string): string;
   /** Load `fonts` whose asset has an address and take back the faces that are no longer among them. */
   update(fonts: readonly ProjectFont[], address: (asset: string) => string | undefined): void;
-  /** Take back every face this added; one another component still uses stays. */
+  /** Take back every face this added. */
   release(): void;
 }
 
 interface FaceSet { add(face: unknown): unknown; delete(face: unknown): unknown }
 type FontView = {FontFace?: new (family: string, source: string, descriptors?: Record<string, string>) => {load(): Promise<unknown>}};
-const shared = new WeakMap<Document, Map<string, {face: unknown; count: number}>>();
+/** How many components have named their fonts in a document: kept on it, so that two copies of this package in one page count together. */
+const NAMED = Symbol.for('webmusic.component.fonts');
 
 /**
  * Add a theme's fonts to `document` as font faces, which reach every shadow
- * root in it. A face is shared by the components that declare the same
- * family, weight, style and address, and leaves the document with the last
- * of them. Where the document has no font faces to add to, nothing is done.
+ * root in it. A document has one list of faces for all its text, so each
+ * family is added under a name of this component's own, `wm-font-1-1`: no
+ * text of the page that holds the component is drawn with it, whatever the
+ * project calls its fonts, and no other component's. Draw the project that
+ * `named` gives, whose styles say those names. Where the document has no font
+ * faces to add to, nothing is done.
  */
 export function loadStyleFonts(document: Document, onError: (error: unknown) => void = () => {}): LoadedStyleFonts {
-  const view = document.defaultView as FontView | null;
+  const view = document.defaultView as (FontView & {customElements?: Registry}) | null;
   const faces = (document as unknown as {fonts?: FaceSet}).fonts;
   const able = typeof view?.FontFace === 'function' && !!faces && typeof faces.add === 'function' && typeof faces.delete === 'function';
-  const held = new Set<string>();
-  const registry = () => { let found = shared.get(document); if (!found) shared.set(document, found = new Map()); return found; };
-  const drop = (key: string) => {
-    const all = registry(), entry = all.get(key);
-    held.delete(key);
-    if (!entry || (entry.count -= 1) > 0) return;
-    all.delete(key);
-    faces!.delete(entry.face);
+  const names = new Map<string, string>(), held = new Map<string, unknown>();
+  let own: number | undefined, written: FontNames | undefined;
+  const nameOf = (family: string): string => {
+    const page = document as Document & {[NAMED]?: number}, key = family.toLowerCase();
+    own ??= page[NAMED] = (page[NAMED] ?? 0) + 1;
+    if (!names.has(key)) names.set(key, `wm-font-${own}-${names.size + 1}`);
+    return names.get(key)!;
   };
   return {
+    named(project) {
+      written = undefined;
+      if (!able || !project.layout.fonts?.length) return project;
+      const tokens = [...THEME_TOKENS, ...componentStyleContracts(view!.customElements).flatMap(contract => contract.tokens)];
+      written = fontNames(project, nameOf, tokens.filter(token => token.kind === 'font').map(token => token.name));
+      return written.project;
+    },
+    css: text => written ? written.css(text) : text,
     update(fonts, address) {
       if (!able) return;
-      const wanted = new Map<string, {font: ProjectFont; source: string}>();
-      for (const font of fonts) {
-        const source = address(font.asset);
-        if (source !== undefined) wanted.set(JSON.stringify([font.family, font.weight ?? 'normal', font.style ?? 'normal', source]), {font, source});
+      const wanted = new Map<string, {family: string; source: string; weight: string; style: string}>();
+      for (const {family, asset, weight = 'normal', style = 'normal'} of fonts) {
+        const source = address(asset);
+        if (source !== undefined) wanted.set(JSON.stringify([nameOf(family), weight, style, source]), {family: nameOf(family), source, weight, style});
       }
-      for (const key of [...held]) if (!wanted.has(key)) drop(key);
-      for (const [key, {font, source}] of wanted) {
+      for (const [key, face] of [...held]) if (!wanted.has(key)) { held.delete(key); faces!.delete(face); }
+      for (const [key, {family, source, weight, style}] of wanted) {
         if (held.has(key)) continue;
-        const all = registry(), entry = all.get(key);
-        held.add(key);
-        if (entry) { entry.count += 1; continue; }
         try {
-          const face = new view!.FontFace!(font.family, styleAssetUrl(source), {weight: font.weight ?? 'normal', style: font.style ?? 'normal'});
-          all.set(key, {face, count: 1});
+          const face = new view!.FontFace!(family, styleAssetUrl(source), {weight, style});
+          held.set(key, face);
           faces!.add(face);
           void face.load().catch(onError);
-        } catch (error) { held.delete(key); onError(error); }
+        } catch (error) { onError(error); }
       }
     },
-    release() { if (able) for (const key of [...held]) drop(key); },
+    release() {
+      for (const face of held.values()) faces!.delete(face);
+      held.clear();
+    },
   };
 }

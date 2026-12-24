@@ -547,8 +547,9 @@ config's `skin`, a component one for a kind of control in the project's
 named by ID: `mountComponent` resolves only declared images and fonts,
 through the host's `resolveAsset`, the bytes an exported file carries in
 `embedded`, or the asset's address, and releases what it made when the
-component is destroyed. A component that inherits its style is drawn with no
-skin and loads no font.
+component is destroyed. A font goes by a name of the component's own on the
+page, so no text of the page that holds the component is drawn with it. A
+component that inherits its style is drawn with no skin and loads no font.
 
 A theme at `:host` is the lowest declaration: a rule the page writes for the
 element wins over it, and a value set only on an ancestor does not. A page or

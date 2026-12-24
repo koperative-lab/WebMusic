@@ -321,6 +321,11 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   root.append(unplaced);
   made.push(unplaced);
   const component = mountComponent(root, project, {...options.component, place: record => places.get(record.id) ?? unplaced, onError: options.component?.onError ?? report});
+  // A project's fonts go by names of the component's own on a page (DEC-101): what this page sets in one says that name.
+  if (project.layout?.fonts?.length) {
+    style.textContent = component.withFonts(style.textContent!);
+    for (const element of elements.values()) if (element.hasAttribute('style')) element.setAttribute('style', component.withFonts(element.getAttribute('style')!));
+  }
   // Pictures kept as the project's assets, resolved as a style's pictures are (DEC-101), revoked with the page.
   const pictures = pageNodes(page).filter((node): node is ImageNode => node.type === 'image' && !!node.asset);
   const showPictures = () => {

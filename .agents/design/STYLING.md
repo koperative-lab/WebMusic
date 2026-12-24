@@ -458,9 +458,15 @@ through the host's resolver or the `embedded` bytes of an exported component
 - **Fonts.** `layout.fonts` lists `{family, asset, weight?, style?}`. A
   family is letters, digits, spaces, hyphens and underscores; a weight is
   `normal`, `bold`, a number or a range of two; a style is `normal`, `italic`
-  or `oblique`. Each is added to the document as a font face, where it
-  reaches every shadow root; a rule or a token then names the family. A face
-  two components declare is shared and leaves with the last of them.
+  or `oblique`. A rule, a skin's text or a token names the family. Each is
+  added to the document as a font face, where it reaches every shadow root,
+  and all other text of the page as well: a document has one list of faces.
+  So a family goes by a name of the component's own there, and what is drawn
+  is the project with that name in its styles (`loadStyleFonts`' `named`);
+  the project itself, and what is saved of it, says the author's. A page that
+  sets its own text in one of them, as an app's page does, asks for the name
+  (`ComponentHandle.withFonts`). Two components that declare one file each
+  have it, and take it with them.
 - **Exported.** A file complete in itself carries the bytes under the
   asset's URI, typed by its file name, as it carries a score's; an asset
   left out is read from its address.
@@ -591,7 +597,7 @@ component's name.
 | The compiled stylesheet of a theme or a box | `mountComponent`, or a host through the Bridge's compile and apply functions | The component's `destroy`, or the next apply |
 | An adopted stylesheet in an Element's shadow root | The same apply | The same; the root's own sheets are never removed |
 | A resolved asset address (an object URL) | The Bridge's style-asset resolver (`createStyleAssets`), from a `Blob` or bytes a host's resolver gave | The component's `destroy`, or the next `restyle` whose project no longer declares the asset as it was |
-| A loaded font face | `loadStyleFonts`, for the component | The component's `destroy`, a `restyle` that no longer names it, or the component inheriting its style; a face another component still uses stays |
+| A loaded font face | `loadStyleFonts`, for the component | The component's `destroy`, a `restyle` that no longer names it, or the component inheriting its style |
 | A skin view and its nodes | The presenter, on mount; the Bridge mounts the control again when its skin changes | The presenter's `destroy` |
 
 A late asset is applied when it arrives and dropped when its component is

@@ -155,6 +155,14 @@ export interface ComponentHandle {
    * other modules or connections is mounted anew instead.
    */
   restyle(project: unknown): void;
+  /**
+   * `css`, a style sheet or the declarations of a `style`, with the fonts of
+   * the component's theme (`layout.fonts`) by the names they have on this
+   * page. A project's fonts go by names of the component's own, so that no
+   * text of the page is drawn with one by accident; a page that means to set
+   * its text in one, as an app's does, writes what this gives.
+   */
+  withFonts(css: string): string;
   /** Start the component's Session; call it from a user gesture so audio may start. */
   play(): Promise<void>;
   pause(): Promise<void>;
@@ -255,9 +263,11 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   // The component's theme (DEC-088) sits at its host from inside a shadow root, where a rule the page writes for the
   // element wins over it; mounted in a plain host, it is written on the root this function makes.
   const shadowed = typeof (host as ShadowRoot).host === 'object' && (host as ShadowRoot).host !== null;
-  // The project whose style is shown: the mounted one, until `restyle` gives another.
-  let look = project;
-  let records = new Map(project.modules.map(record => [record.id, record]));
+  // The project whose style is shown: the mounted one, until `restyle` gives another. Its fonts go by names of the
+  // component's own on the page, so it is drawn from a copy that says those names, and saved from the runtime's.
+  const fonts = loadStyleFonts(document, report);
+  let look = fonts.named(project);
+  let records = new Map(look.modules.map(record => [record.id, record]));
   // Whose style is shown (DEC-090): inheriting, neither the theme nor any box's own style is written.
   let styling: StyleSource = options.styling === 'inherit' ? 'inherit' : 'own';
   const configOf = (mounted: ProjectModuleRecord) => {
@@ -276,7 +286,6 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     onChange: () => restyleAll(), onError: report,
   });
   const image = (id: string) => assets.address(id, 'image');
-  const fonts = loadStyleFonts(document, report);
   /** The theme's skins, and the one a control's box is drawn with: none while the component inherits its style. */
   let themed: {of: ModuleProject; skins: Readonly<Record<string, LayeredSkinDefinition>>} | undefined;
   const themeSkins = () => styling !== 'own' ? {} : (themed?.of === look ? themed : themed = {of: look, skins: componentSkins(look)}).skins;
@@ -693,6 +702,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   const handle: ComponentHandle = {
     runtime, ready,
     get params() { return publishedParameters(); },
+    withFonts: css => fonts.css(css),
     setStyling(source) {
       const next: StyleSource = source === 'inherit' ? 'inherit' : 'own';
       if (destroyed || next === styling) return;
@@ -703,7 +713,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
     },
     restyle(next) {
       if (destroyed) return;
-      look = parseModuleProject(next);
+      look = fonts.named(parseModuleProject(next));
       records = new Map(look.modules.map(record => [record.id, record]));
       assets.declare(look.assets);
       applyTheme();

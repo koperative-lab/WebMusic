@@ -465,6 +465,38 @@ describe('a page laid out and styled as a web page (DEC-155)', () => {
     expect(parseAppPage({id: 'page', type: 'box', style: {background: 'u\\72l(https://x.test/a.png)', color: 'red'}, children: []}).style).toEqual({color: 'red'});
   });
 
+  it('sets its text in the project\'s own fonts, under the names they have on the page, in markup it makes and markup it adopts', async () => {
+    const faces = new Set<{family: string}>();
+    vi.stubGlobal('FontFace', class { constructor(readonly family: string) {} load() { return Promise.resolve(this); } });
+    Object.defineProperty(document, 'fonts', {value: faces, configurable: true});
+    try {
+      const layout = {id: 'page', type: 'box', version: 2, css: '.caption { font: 12px "Plate Mono"; }', children: [
+        {id: 'title', type: 'text', as: 'h1', text: 'Plate Mono', style: {'font-family': 'Plate Mono, serif'}, narrow: {'font-family': '"Plate Mono"'}},
+        {id: 'caption', type: 'text', as: 'p', text: 'plain', class: 'caption', style: {color: 'black'}},
+      ]};
+      const made = parseModuleProject({...app(layout), assets: [{id: 'face', uri: 'https://example.test/plate.woff2'}], layout: {modules: [], page: layout, fonts: [{family: 'Plate Mono', asset: 'face'}]}});
+      for (const written of [false, true]) {
+        const host = document.createElement('div');
+        document.body.append(host);
+        if (written) host.innerHTML = appPageMarkup(parseAppPage(layout));
+        const handle = mountApp(host, made, {component: {audio: environment()}});
+        handles.push(handle);
+        await handle.ready;
+        const name = [...faces].at(-1)!.family, sheet = host.querySelector('style')!.textContent!, title = host.querySelector<HTMLElement>('[data-node="title"]')!;
+        expect(name).toMatch(/^wm-font-/);
+        expect(title.getAttribute('style')).toBe(`font-family: ${name}, serif`);
+        expect(title.textContent).toBe('Plate Mono');
+        expect(host.querySelector('[data-node="caption"]')!.getAttribute('style')).toBe('color: black');
+        expect(sheet).toContain(`.caption { font: 12px ${name}; }`);
+        expect(sheet).toContain(`font-family: ${name} !important`);
+        expect(sheet).not.toContain('Plate Mono');
+        // The page the app gives, and the project it saves, are the author's.
+        expect(handle.page).toEqual(parseAppPage(layout));
+        expect((await handle.save()).layout.page).toEqual(layout);
+      }
+    } finally { delete (document as {fonts?: unknown}).fonts; vi.unstubAllGlobals(); }
+  });
+
   it('keeps a style sheet inside the app: no rule of it can name the app itself, its siblings or what holds it', () => {
     // The sheet is nested in the app's root, and each of these would take a rule out of it.
     for (const [bad, problem] of [

@@ -69,7 +69,10 @@ and style the page's own first box in place of the root. `parseAppPage`
 leaves such a sheet out. The names of a sheet's keyframes and font faces
 are the document's, as CSS has them: give them names of the app's own
 (`flower-rise`, not `fade`), since a name the page that holds the app also
-uses would replace that page's.
+uses would replace that page's. The project's own fonts (`layout.fonts`,
+[a theme's](/bridge/api/component/)) need no such care: a node's
+`font-family` or a rule of the sheet names one, and `mountApp` writes the
+name it has on the page.
 
 A component node with `fit: 'fill'` is covered by its component's face: an
 official component draws as large as the node, and one made of objects

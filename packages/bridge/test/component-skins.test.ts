@@ -283,34 +283,114 @@ describe('the fonts of a theme (DEC-101, STYLE-A8)', () => {
     expect(componentFonts(project())).toEqual([]);
   });
 
-  it('are added to the document as faces, shared between components and taken back with the last', () => {
-    const faces = new Set<unknown>(), loaded: unknown[] = [];
+  /** A page whose font faces are kept, and nothing drawn. */
+  function pageWithFaces() {
+    const faces = new Set<{family: string; source: string; descriptors: Record<string, string>}>(), loaded: unknown[] = [];
     class Face { constructor(readonly family: string, readonly source: string, readonly descriptors: Record<string, string>) {} load() { loaded.push(this); return Promise.resolve(this); } }
     const page = document.implementation.createHTMLDocument('fonts');
     Object.defineProperty(page, 'defaultView', {value: {FontFace: Face}});
     Object.defineProperty(page, 'fonts', {value: faces});
+    return {page, faces, loaded};
+  }
+
+  it('are added to the document under names of the component\'s own, and taken back with it', async () => {
+    const {page, faces, loaded} = pageWithFaces();
     const address = (id: string) => id === 'face' ? 'https://example.test/app/fonts/plate.woff2' : undefined;
-    const fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'Plate Mono', asset: 'face', weight: '700'}, {family: 'Missing', asset: 'undeclared'}];
+    const fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'plate mono', asset: 'face', weight: '700'}, {family: 'Missing', asset: 'undeclared'}, {family: 'Second', asset: 'face'}];
     const one = loadStyleFonts(page), two = loadStyleFonts(page);
     one.update(fonts, address);
-    expect([...faces]).toHaveLength(2);
-    expect([...faces][0]).toMatchObject({family: 'Plate Mono', source: 'url("https://example.test/app/fonts/plate.woff2")', descriptors: {weight: 'normal', style: 'normal'}});
-    expect([...faces][1]).toMatchObject({descriptors: {weight: '700', style: 'normal'}});
-    expect(loaded).toHaveLength(2);
-    // The same face for another component is the one already there.
+    expect([...faces]).toEqual([
+      {family: 'wm-font-1-1', source: 'url("https://example.test/app/fonts/plate.woff2")', descriptors: {weight: 'normal', style: 'normal'}},
+      // A browser compares families without regard to case, so the bold one is the same family's.
+      {family: 'wm-font-1-1', source: 'url("https://example.test/app/fonts/plate.woff2")', descriptors: {weight: '700', style: 'normal'}},
+      {family: 'wm-font-1-2', source: 'url("https://example.test/app/fonts/plate.woff2")', descriptors: {weight: 'normal', style: 'normal'}},
+    ]);
+    expect(loaded).toHaveLength(3);
+    // The same file and the same family in another component is that one's own, and stays when the first goes.
     two.update(fonts.slice(0, 1), address);
     one.update(fonts, address);
-    expect([...faces]).toHaveLength(2);
-    expect(loaded).toHaveLength(2);
-    // A face no longer named leaves; one another component still uses stays.
-    one.update([], address);
-    expect([...faces]).toHaveLength(1);
+    expect(loaded).toHaveLength(4);
+    expect([...faces].map(face => face.family)).toEqual(['wm-font-1-1', 'wm-font-1-1', 'wm-font-1-2', 'wm-font-2-1']);
+    // A second copy of this package in the page goes on counting, so its names are none of these.
+    vi.resetModules();
+    const copy = (await import('../src/component/presentation')).loadStyleFonts(page);
+    copy.update(fonts.slice(0, 1), address);
+    expect([...faces].at(-1)!.family).toBe('wm-font-3-1');
+    copy.release();
+    one.update(fonts.slice(0, 1), address);
+    expect([...faces].map(face => face.family)).toEqual(['wm-font-1-1', 'wm-font-2-1']);
     one.release();
-    two.release();
+    one.release();
+    expect([...faces].map(face => face.family)).toEqual(['wm-font-2-1']);
     two.release();
     expect([...faces]).toHaveLength(0);
-    // Where a document has no faces to add to, nothing is done.
-    expect(() => { const none = loadStyleFonts(document.implementation.createHTMLDocument('none')); none.update(fonts, address); none.release(); }).not.toThrow();
+    // Where a document has no faces to add to, nothing is done, and a project keeps its names.
+    const none = loadStyleFonts(document.implementation.createHTMLDocument('none')), plain = project({fonts: fonts.slice(0, 1)});
+    expect(() => { none.update(fonts, address); none.release(); }).not.toThrow();
+    expect([none.named(plain) === plain, none.css('font-family: "Plate Mono"')]).toEqual([true, 'font-family: "Plate Mono"']);
+  });
+
+  it('are named so wherever the project\'s styles name one, and nowhere else', () => {
+    const {page} = pageWithFaces(), loader = loadStyleFonts(page), fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'Black', asset: 'face', weight: '700'}];
+    const layout = {
+      fonts,
+      style: {
+        '--wm-font-mono': '"Plate Mono", ui-monospace, monospace', '--wm-font-family': 'plate  mono,sans-serif', '--wm-foreground': 'black', '--wm-meter-fill': 'color-mix(in srgb, Black, white)',
+        // Read by a font token through another, so both carry a family; the last is read by nothing.
+        '--wm-tooltip-font': 'var(--wm-title, "Plate Mono")', '--wm-title': 'var( --wm-display )', '--wm-display': "'Black', serif", '--wm-unread': 'Black',
+      },
+      rules: [{part: 'component-root', declarations: {'font-family': 'Black, "Plate Mono"', color: 'black', font: 'italic 700 12px/1.2 Plate Mono, serif'}},
+        {part: 'component-root', declarations: {font: '700 small Black', 'font-weight': '700', 'font-family': 'var(--wm-own, Black)', '--wm-own': 'Plate Mono'}}],
+      skins: {dial: {width: 10, height: 10, layers: [{kind: 'text', name: 'value', font: 'Plate Mono', color: 'black'}, {kind: 'shape', name: 'cap', path: 'M0 0h1', fill: 'black'}]}},
+      decorations: [{id: 'title', kind: 'text', x: 0, y: 0, width: 10, height: 10, text: 'Black "Plate Mono"', rules: [{part: 'component-text', declarations: {'font-family': 'Black'}}]}],
+      page: {id: 'page', type: 'box', version: 2, style: {'font-family': 'Black'}, css: '.a, .Black { font: 12px "Plate Mono"; color: black /* Black */ }', children: [
+        {id: 'text', type: 'text', as: 'p', text: 'Black', style: {'font-family': 'Plate Mono', color: 'Black'}, narrow: {'font-family': 'Black'}}]},
+    };
+    const written = project(layout, {
+      cutoff: {style: {'--wm-font-mono': 'Black'}, rules: [{part: 'knob-root', declarations: {'font-family': 'Black !important'}}], skin: {width: 4, height: 4, layers: [{kind: 'text', name: 'value', font: 'Black'}]}, label: 'Black'},
+    }), before = JSON.stringify(written);
+    const drawn = loader.named(written), look = drawn.layout as unknown as typeof layout, mono = 'wm-font-1-1', black = 'wm-font-1-2';
+    expect(look.fonts).toEqual(fonts);
+    expect(look.style).toEqual({
+      '--wm-font-mono': `${mono}, ui-monospace, monospace`, '--wm-font-family': `${mono},sans-serif`, '--wm-foreground': 'black', '--wm-meter-fill': 'color-mix(in srgb, Black, white)',
+      '--wm-tooltip-font': `var(--wm-title, ${mono})`, '--wm-title': 'var( --wm-display )', '--wm-display': `${black}, serif`, '--wm-unread': 'Black',
+    });
+    expect(look.rules.map(rule => rule.declarations)).toEqual([
+      {'font-family': `${black}, ${mono}`, color: 'black', font: `italic 700 12px/1.2 ${mono}, serif`},
+      {font: `700 small ${black}`, 'font-weight': '700', 'font-family': `var(--wm-own, ${black})`, '--wm-own': mono},
+    ]);
+    expect(look.skins.dial.layers).toEqual([{kind: 'text', name: 'value', font: mono, color: 'black'}, {kind: 'shape', name: 'cap', path: 'M0 0h1', fill: 'black'}]);
+    expect(look.decorations[0]).toEqual({...layout.decorations[0], rules: [{part: 'component-text', declarations: {'font-family': black}}]});
+    expect(look.page).toEqual({...layout.page, style: {'font-family': black}, css: `.a, .Black { font: 12px ${mono}; color: black   }`, children: [
+      {...layout.page.children[0], style: {'font-family': mono, color: 'Black'}, narrow: {'font-family': black}}]});
+    expect(drawn.modules[0]!.config).toMatchObject({style: {'--wm-font-mono': black}, rules: [{part: 'knob-root', declarations: {'font-family': `${black} !important`}}], skin: {layers: [{kind: 'text', name: 'value', font: black}]}, label: 'Black'});
+    // What is drawn is a copy; what is saved says the author's names.
+    expect(JSON.stringify(written)).toBe(before);
+    expect(parseModuleProject(serializeModuleProject(drawn))).toEqual(drawn);
+    // And the text of a page that shows it can be set in one as well.
+    expect(loader.css('h1 { font-family: Black, serif } h1::before { content: "Black"; color: Black }')).toBe(`h1 { font-family: ${black}, serif } h1::before { content: "Black"; color: Black }`);
+    expect(loader.css('color: black; font: 1em "Plate Mono"')).toBe(`color: black; font: 1em ${mono}`);
+  });
+
+  it('leave a project without any as it is, and every name that is not theirs', () => {
+    const {page} = pageWithFaces(), loader = loadStyleFonts(page), plain = project({style: {'--wm-font-mono': '"Plate Mono"'}});
+    expect(loader.named(plain)).toBe(plain);
+    // A family named as a generic one is only itself in quotation marks; a part of a name is no name.
+    const drawn = loader.named(project({fonts: [{family: 'serif', asset: 'face'}, {family: 'Plate', asset: 'face'}, {family: 'inherit', asset: 'face'}],
+      style: {'--wm-font-mono': 'serif, "serif", Plate Mono, "Plate Mono", Plate, inherit'}}));
+    expect((drawn.layout.style as Record<string, string>)['--wm-font-mono']).toBe('serif, wm-font-1-1, Plate Mono, "Plate Mono", wm-font-1-2, inherit');
+  });
+
+  it('are found in time that grows with the text alone, whatever it holds', () => {
+    const {page} = pageWithFaces(), loader = loadStyleFonts(page), many = 100_000;
+    loader.named(project({fonts: [{family: 'Plate Mono', asset: 'face'}]}));
+    const hostile = [' '.repeat(many), '('.repeat(many), '"'.repeat(many), '/*'.repeat(many), 'a{'.repeat(many), 'font:'.repeat(many), `font:${' '.repeat(many)}x`, `font: ${'a '.repeat(many)}`,
+      `font: ${'1 '.repeat(many)}`, `font:${','.repeat(many)}`, `font:${'var(--a,'.repeat(many)}`, `font: ${'!'.repeat(many)}`, `${'-'.repeat(many)}:x`, `font:"${'\\"'.repeat(many)}`];
+    for (const text of hostile) {
+      const start = performance.now();
+      loader.css(text);
+      expect(performance.now() - start, `${text.slice(0, 8)}, ${text.length} characters`).toBeLessThan(1000);
+    }
   });
 });
 
@@ -560,23 +640,46 @@ describe('a mounted component\'s skins (DEC-101)', () => {
     expect(css()).not.toContain('url(');
   });
 
-  it('loads the theme\'s fonts while it shows its own style and takes them back when it goes', async () => {
+  it('loads the theme\'s fonts while it shows its own style, under names no text of the page has, and takes them back when it goes', async () => {
     const faces = new Set<{family: string; source: string}>();
     class Face { constructor(readonly family: string, readonly source: string) {} load() { return Promise.resolve(this); } }
     vi.stubGlobal('FontFace', Face);
     Object.defineProperty(document, 'fonts', {value: faces, configurable: true});
     try {
       const fonts = [{family: 'Plate Mono', asset: 'face'}, {family: 'Not A Font', asset: 'cap'}, {family: 'Gone', asset: 'undeclared'}];
-      const {handle} = await mount(project({fonts}));
-      expect([...faces].map(face => [face.family, face.source])).toEqual([['Plate Mono', 'url("https://example.test/app/fonts/plate.woff2")']]);
+      const styled = {fonts, style: {'--wm-font-mono': '"Plate Mono", monospace'}, rules: [{part: 'component-root', declarations: {'font-family': 'Plate Mono'}}],
+        skins: {dial: {width: 20, height: 20, layers: [{kind: 'text', name: 'value', font: 'Plate Mono'}]}}};
+      const {handle, host, box} = await mount(project(styled, {tempo: {style: {'--wm-font-mono': 'Plate Mono'}}}));
+      expect([...faces].map(face => face.source)).toEqual(['url("https://example.test/app/fonts/plate.woff2")']);
+      const name = [...faces][0]!.family, sheets = () => [...host.querySelectorAll('style')].map(style => style.textContent).join('\n');
+      expect(name).toMatch(/^wm-font-\d+-1$/);
+      // The theme, a box, a rule and a skin's text are drawn with it.
+      const token = (element: Element | null) => (element as HTMLElement).style.getPropertyValue('--wm-font-mono');
+      expect(token(host.querySelector('[data-wmc]'))).toBe(`${name}, monospace`);
+      expect(token(host.querySelector('[data-wmc-module="tempo"]'))).toBe(name);
+      expect(sheets()).toContain(`font-family: ${name};`);
+      expect(layer(box('cutoff'), 'value')!.getAttribute('style') ?? layer(box('cutoff'), 'value')!.outerHTML).toContain(name);
+      expect(handle.withFonts('p { font: 12px "Plate Mono" }')).toBe(`p { font: 12px ${name} }`);
+      // The project keeps the author's names, and nothing of the component says them.
+      const saved = handle.runtime.exportProject();
+      expect([saved.layout.fonts, saved.layout.style, saved.layout.rules, saved.layout.skins]).toEqual([styled.fonts, styled.style, styled.rules, styled.skins]);
+      expect(host.innerHTML).not.toContain('Plate Mono');
       handle.setStyling('inherit');
       expect(faces.size).toBe(0);
       handle.setStyling('own');
-      expect(faces.size).toBe(1);
+      expect([...faces].map(face => face.family)).toEqual([name]);
       handle.restyle(project());
       expect(faces.size).toBe(0);
-      handle.restyle(project({fonts}));
+      expect(handle.withFonts('p { font: 12px "Plate Mono" }')).toBe('p { font: 12px "Plate Mono" }');
+      handle.restyle(project({fonts, style: {'--wm-font-mono': 'Plate Mono'}}));
+      expect([[...faces].map(face => face.family), token(host.querySelector('[data-wmc]'))]).toEqual([[name], name]);
+      // Another component with the same font has it under a name of its own, and keeps it.
+      const other = await mount(project({fonts}));
+      expect(new Set([...faces].map(face => face.family)).size).toBe(2);
       handle.destroy();
+      expect([...faces].map(face => face.family)).not.toContain(name);
+      expect(faces.size).toBe(1);
+      other.handle.destroy();
       expect(faces.size).toBe(0);
     } finally { delete (document as unknown as {fonts?: unknown}).fonts; }
   });
