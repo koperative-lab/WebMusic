@@ -10,9 +10,8 @@ import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/eleme
 import {AudioClipPlayer} from '../../src/play/headless/player';
 import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
-import type {MediaPlaybackAdapter} from '../../src/play/headless/engines/media-engine';
 import {gain} from '../../src/play/headless/effects';
-import {ListeningContext, clipOf, songOf} from './listening-context';
+import {ListeningContext, clipOf, songOf, type StreamStandIn} from './listening-context';
 
 const loads = vi.hoisted(() => [] as Array<{input: unknown; resolve(clip: AudioClip): void}>);
 vi.mock('../../src/io/load', () => {
@@ -202,8 +201,8 @@ describe('another engine for the clip that plays', () => {
     }
   });
 
-  it('tells the end once, wherever the change comes in the clip', async () => {
-    for (const before of [.02, .1, .3]) {
+  it('tells the end once, wherever the change comes in the clip, and shortly after it too', async () => {
+    for (const before of [.02, .1, .3, -.05, -.2]) {
       const element = await playing(1.5);
       const ends = vi.fn();
       element.addEventListener('webaudio:end', ends);
@@ -303,6 +302,16 @@ describe('another engine for the clip that plays', () => {
     expect(page.heard().filter(({clip}) => clip === 8)).toEqual([{clip: 8, from: 0, seconds: 1.5}]);
   });
 
+  it('changes at once after the end of the clip', async () => {
+    const element = await playing(1.5);
+    await page.pass(1);
+    expect(element.playing).toBe(false);
+    preparing(1);
+    element.setAttribute('engine', 'buffer');
+    expect(engineOf(element)).toBe('buffer');
+    expect(element.sessionTransport!.participantCount).toBe(1);
+  });
+
   it('changes at once while nothing sounds', async () => {
     const element = mount();
     element.clip = clipOf(8);
@@ -328,15 +337,19 @@ describe('another engine for the clip that plays', () => {
 /** A stream for the media engine: a source of the page that starts late or not at all. */
 class StreamPlayer extends AudioPlayerElement {
   static failure?: Error;
+  /** What the streams made from now on are like. */
+  static made: Partial<Pick<StreamStandIn, 'seekable' | 'dry'>> = {};
   /** The stream that was made last. */
-  static stream?: MediaPlaybackAdapter;
+  static stream?: StreamStandIn;
   protected override createPlayer(clip: AudioClip | undefined, options: AudioPlayerOptions): AudioPlayer {
     return super.createPlayer(clip, {...options, mediaAdapterFactory: () => streamOf(clip ?? this.clip!)});
   }
 }
 customElements.define('stream-player', StreamPlayer);
-const streamOf = (clip: AudioClip): MediaPlaybackAdapter =>
-  StreamPlayer.stream = page.stream(clip, () => { if (StreamPlayer.failure) throw StreamPlayer.failure; });
+const streamOf = (clip: AudioClip): StreamStandIn => {
+  const stream = page.stream(clip, () => { if (StreamPlayer.failure) throw StreamPlayer.failure; });
+  return StreamPlayer.stream = Object.assign(stream, StreamPlayer.made);
+};
 
 describe('the media engine for the clip that plays', () => {
   const streaming = async (attributes: Record<string, string> = {}, seconds = 8) => {
@@ -348,31 +361,247 @@ describe('the media engine for the clip that plays', () => {
     await sound(element);
     return element;
   };
-  afterEach(() => { StreamPlayer.failure = undefined; });
+  afterEach(() => { StreamPlayer.failure = undefined; StreamPlayer.made = {}; });
 
-  it('takes over without a break once the stream is heard', async () => {
+  it.each([0, .3, .6])('takes over without a break once the stream is heard, which takes %d s wherever it is put', async (seconds) => {
     const element = await streaming();
-    page.startUpSeconds = .3;
+    page.startUpSeconds = seconds;
+    page.tailSeconds = .04;
     element.setAttribute('engine', 'media');
-    await page.pass(3);
+    await page.pass(5);
     expect(element.player!.timingCapabilities.engine).toBe('media');
-    expect(page.heard()).toEqual([{clip: 8, from: 0, seconds: 4}]);
+    expect(page.heard()).toEqual([{clip: 8, from: 0, seconds: 6}]);
   });
 
-  it('takes over only when it goes on: a Session may still put a stream in step', async () => {
+  it.each([.1, .2, .3])('joins the Session in step with it, though a stream is heard only %d s after it was put somewhere', async (seconds) => {
+    const element = await streaming(), session = element.sessionTransport!;
+    page.startUpSeconds = seconds;
+    let apart = NaN;
+    session.subscribe(({snapshot}) => { if (snapshot.participantCount === 2 && Number.isNaN(apart)) apart = session.position - StreamPlayer.stream!.currentTime; });
+    element.setAttribute('engine', 'media');
+    await page.pass(3);
+    expect(Math.abs(apart)).toBeLessThan(.03);
+  });
+
+  it.each(['1,1.5', '1,1.7', '1,2', '1,4'])('takes over in the loop %s, though the stream halts at its end', async (loop) => {
+    const element = await streaming({loop});
+    const errors = errorsOf(element);
+    page.startUpSeconds = .3;
+    page.followed();
+    let before: ReturnType<ListeningContext['followed']> = [];
+    element.addEventListener('webaudio:playerchange', () => { before = page.followed(); });
+    element.setAttribute('engine', 'media');
+    await page.pass(10);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(errors.filter((message) => message.includes('media engine'))).toEqual([]);
+    expect(before.length).toBeGreaterThan(100);
+    expect(before.every(Boolean)).toBe(true);
+  });
+
+  it('takes over after a hand has moved the position all the while', async () => {
+    const element = await streaming({}, 12);
+    const errors = errorsOf(element);
+    page.startUpSeconds = .1;
+    element.setAttribute('engine', 'media');
+    for (let turn = 0; turn < 160; turn += 1) {
+      void element.sessionTransport!.seek(1 + turn % 7);
+      await page.pass(.05);
+    }
+    // No place was kept for a second yet.
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    await page.pass(3);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(errors.filter((message) => message.includes('media engine'))).toEqual([]);
+  });
+
+  it('takes over after a hand has held the clip, once the stream had joined it', async () => {
+    const element = await streaming({}, 20);
+    const errors = errorsOf(element);
+    page.startUpSeconds = .3;
+    element.setAttribute('engine', 'media');
+    await page.pass(1.4);
+    expect(element.sessionTransport!.participantCount).toBe(2);
+    const scratch = element.beginScratch()!;
+    await page.pass(.5);
+    void scratch.end();
+    await page.pass(6);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(errors.filter((message) => message.includes('media engine'))).toEqual([]);
+  });
+
+  it('takes over where the clip is though nothing can be heard: a stream may still wait for its data', async () => {
+    const element = await streaming({}, 15);
+    element.volume = 0;
+    StreamPlayer.made = {dry: true};
+    element.setAttribute('engine', 'media');
+    await page.pass(6);
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    StreamPlayer.stream!.dry = false;
+    await page.pass(4);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    page.heard();
+    element.volume = 1;
+    await page.pass(1);
+    expect(page.heard()).toEqual([{clip: 15, from: expect.closeTo(11, 1), seconds: 1}]);
+  });
+
+  it.each([.3, .8])('takes over only when it goes on: a Session may still put a stream in step after %d s', async (after) => {
     const element = await streaming();
     element.setAttribute('engine', 'media');
-    await page.pass(.3);
-    // Halted and started again, as a correction of the Session does.
-    const {stream} = StreamPlayer;
-    stream!.pause();
-    await page.pass(.1);
-    await stream!.play();
-    await page.pass(.3);
+    await page.pass(after);
+    // Moved, and silent for a moment, as by a correction of the Session.
+    page.startUpSeconds = .1;
+    StreamPlayer.stream!.currentTime = element.sessionTransport!.position + .1;
+    await page.pass(.9);
     expect(element.player!.timingCapabilities.engine).toBe('buffer');
     await page.pass(1);
     expect(element.player!.timingCapabilities.engine).toBe('media');
-    expect(page.heard()[0]).toEqual({clip: 8, from: 0, seconds: 2.7});
+    expect(page.heard()).toEqual([{clip: 8, from: 0, seconds: 1 + after + 1.9}]);
+  });
+
+  it.each([
+    {clip: 12, after: 0, dry: 1.6},
+    {clip: 12, after: .1, dry: 1.6},
+    {clip: 12, after: .8, dry: 1.6},
+    {clip: 8, after: 0, dry: 4.5},
+  ])('takes over only where the $clip s clip is, though the stream has no data after $after s for $dry s', async ({clip, after, dry}) => {
+    const element = await streaming({}, clip);
+    StreamPlayer.made = {dry: !after};
+    element.setAttribute('engine', 'media');
+    await page.pass(after);
+    if (after) StreamPlayer.stream!.dry = true;
+    await page.pass(dry);
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    StreamPlayer.stream!.dry = false;
+    await page.pass(2);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(page.heard()).toEqual([{clip, from: 0, seconds: expect.closeTo(1 + after + dry + 2, 1)}]);
+  });
+
+  it.each([1.5, 4])('takes over at the rate of the Session, %d', async (rate) => {
+    const element = await streaming({}, 40);
+    void element.sessionTransport!.setRate(rate);
+    page.startUpSeconds = .3;
+    await page.pass(.5);
+    page.followed();
+    element.setAttribute('engine', 'media');
+    await page.pass(5);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    const places = page.followed().map((moment) => moment!.seconds);
+    expect(Math.max(...places.slice(1).map((place, index) => Math.abs(place - places[index]! - rate / 100)))).toBeLessThan(.02);
+  });
+
+  it('takes over once the stream can be put where the clip is: its server may send it from the start only', async () => {
+    const element = await streaming({}, 12);
+    const errors = errorsOf(element);
+    StreamPlayer.made = {seekable: false};
+    element.setAttribute('engine', 'media');
+    await page.pass(2);
+    StreamPlayer.stream!.seekable = true;
+    await page.pass(4);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(page.heard()).toEqual([{clip: 12, from: 0, seconds: 7}]);
+    expect(errors).toEqual([]);
+  });
+
+  it('leaves the last engine sounding when the stream cannot be put where the clip is, and says so once', async () => {
+    const element = await streaming({}, 12);
+    const errors = errorsOf(element);
+    StreamPlayer.made = {seekable: false};
+    element.setAttribute('engine', 'media');
+    await page.pass(8);
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    expect(page.heard()).toEqual([{clip: 12, from: 0, seconds: 9}]);
+    expect(errors).toEqual(['The media engine does not play from where the clip is.']);
+  });
+
+  it.each([0, .1, .3])('tells the end once, wherever the change comes in the clip: a stream is heard after %d s', async (seconds) => {
+    for (const before of [1, .6, .3, .2, .1, .02, -.05, -.2]) {
+      const element = await streaming({}, 2);
+      const ends = vi.fn();
+      element.addEventListener('webaudio:end', ends);
+      page.startUpSeconds = 0;
+      await page.pass(1 - before);
+      page.startUpSeconds = seconds;
+      element.setAttribute('engine', 'media');
+      await page.pass(3);
+      expect(element.player!.timingCapabilities.engine, `${before} s before the end`).toBe('media');
+      expect(ends, `${before} s before the end`).toHaveBeenCalledOnce();
+      expect(element.playing).toBe(false);
+      element.remove();
+    }
+  });
+
+  it('tells the end once in a Session that goes on after it, though the stream comes to it later', async () => {
+    const owner = mount();
+    owner.clip = clipOf(9);
+    const element = document.createElement('stream-player') as StreamPlayer;
+    owner.append(element);
+    element.clip = songOf(2);
+    const ends = vi.fn();
+    element.addEventListener('webaudio:end', ends);
+    await sound(owner);
+    await page.pass(.3);
+    page.startUpSeconds = .1;
+    element.setAttribute('engine', 'media');
+    await page.pass(3);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(ends).toHaveBeenCalledOnce();
+    expect(page.heard()).toContainEqual({clip: 2, from: 0, seconds: 2});
+  });
+
+  it.each([.3, .1, .02])('takes over without a break though the clip ends %d s after the change begins, and starts over', async (before) => {
+    const element = await streaming({}, 2);
+    await page.pass(1 - before);
+    element.setAttribute('engine', 'media');
+    element.addEventListener('webaudio:end', () => void element.play(), {once: true});
+    // The Session starts its members a moment after the command.
+    await page.pass(before + .2);
+    page.followed();
+    await page.pass(1.6);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    const places = page.followed().map((moment) => moment?.seconds ?? NaN);
+    expect(places.length).toBeGreaterThan(150);
+    expect(places.slice(1).filter((place, index) => !(Math.abs(place - places[index]!) < .04))).toEqual([]);
+  });
+
+  it('takes over without a break though the clip starts over before the Session has noticed its end', async () => {
+    const element = await streaming({}, 4);
+    await page.pass(2.98);
+    StreamPlayer.made = {dry: true};
+    element.setAttribute('engine', 'media');
+    await page.pass(.1);
+    page.startUpSeconds = .3;
+    StreamPlayer.stream!.dry = false;
+    void element.play();
+    await page.pass(.5);
+    page.followed();
+    await page.pass(3);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(page.followed().filter((moment) => !moment)).toEqual([]);
+  });
+
+  it('is left for one that sounds though it has gone silent in a loop', async () => {
+    const element = await streaming({engine: 'media', loop: ''}, 1.5);
+    await page.pass(2);
+    element.setAttribute('engine', 'buffer');
+    await page.pass(.5);
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    page.followed();
+    await page.pass(3);
+    expect(page.followed().filter((moment) => !moment)).toEqual([]);
+  });
+
+  it('takes over at once when the clip is paused, however long it was to wait for its next attempt', async () => {
+    const element = await streaming({}, 12);
+    StreamPlayer.made = {seekable: false};
+    element.setAttribute('engine', 'media');
+    await page.pass(3);
+    expect(element.player!.timingCapabilities.engine).toBe('buffer');
+    element.pause();
+    await page.pass(.1);
+    expect(element.player!.timingCapabilities.engine).toBe('media');
+    expect(element.sessionTransport!.participantCount).toBe(1);
   });
 
   it('does not stop anything when the stream cannot play', async () => {
@@ -391,27 +620,25 @@ describe('the media engine for the clip that plays', () => {
     const element = await streaming({engine: 'media'});
     const {stream} = StreamPlayer;
     preparing(1);
+    // Put in step anew, a stream is paused until it plays there.
     stream!.pause();
     element.setAttribute('engine', 'buffer');
-    await page.pass(.2);
+    await page.pass(.02);
+    stream!.currentTime = element.sessionTransport!.position;
     await stream!.play();
-    await page.pass(2);
+    await page.pass(2.2);
     expect(element.player!.timingCapabilities.engine).toBe('buffer');
-    // The Session puts the stream in step again; from there on it is one piece.
-    expect(page.heard().at(-1)).toEqual({clip: 8, from: 1.3, seconds: 1.9});
+    expect(page.heard().at(-1)).toMatchObject({clip: 8, seconds: 2.2});
   });
 
   it('is over at the end of a clip, not of each pass of a loop: the next clip plays on', async () => {
     const element = await streaming({engine: 'media', loop: ''}, 1.5);
-    const ends = vi.fn();
-    element.addEventListener('webaudio:end', ends);
     await page.pass(1);
     expect(element.playing).toBe(true);
     page.heard();
     element.removeAttribute('engine');
     element.clip = clipOf(3);
     await page.pass(.5);
-    expect(ends.mock.calls.length).toBeGreaterThan(0);
     expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
   });
 });

@@ -9,6 +9,7 @@
 
 import type {ModuleSession, SessionParticipantLease} from '@webmusic/kernel/session';
 import type {AudioPlayer} from '../../headless/audio-player';
+import {UnheardStream} from './unheard-stream';
 
 /** Milliseconds between two looks at the engines. */
 const LOOK_MS = 20;
@@ -18,10 +19,10 @@ const SILENCE = 1e-4;
 const SILENT_SECONDS = 0.5;
 /** So many seconds without a sound, and an engine will give none; one that keeps halting for so long is as good as it gets. */
 const PATIENCE_SECONDS = 5;
-/** How far, in seconds, a stream may be from the last engine when it joins. */
-const IN_STEP_SECONDS = 0.03;
-/** A stream that a Session still puts in step halts again within so many seconds. */
-const STEADY_SECONDS = 0.5;
+/** A Session puts a stream in step once more after it has joined, if it has to: a stream that halts again does so within so many seconds. */
+const STEADY_SECONDS = 1;
+/** Seconds until a stream that is not in its place is put there again, twice as many each time: a server may send a file from the start only, and a place in it can be had once it has come so far. */
+const RETRY_SECONDS = 0.02;
 
 /** Whether `player`, a member of `session`, sounds or is about to: that runs, and the clip is not over. A stream halts for a moment when it is put in step. */
 export const soundsIn = (session: ModuleSession, player: AudioPlayer): boolean =>
@@ -49,6 +50,8 @@ export class EngineChange {
   private leaving: {player: AudioPlayer; membership?: SessionParticipantLease};
   private timer?: ReturnType<typeof setTimeout>;
   private ended = false;
+  /** Since when the last engine has given no sound. */
+  private silentSince?: number;
 
   /** `next` already plays into the output of `last`, unheard. */
   constructor(private readonly last: AudioPlayer, readonly next: AudioPlayer, private readonly host: EngineChangeHost) {
@@ -75,18 +78,19 @@ export class EngineChange {
     const {last, next, host} = this;
     try {
       await next.preload();
+      const stream = next.timingCapabilities.engine === 'media' ? new UnheardStream(next, host.session) : undefined;
       do {
         // A scratch of the last engine holds the Session, which rests or goes on after it.
         while (!this.ended && last.scratching) await this.look();
-        if (next.timingCapabilities.engine === 'media' && !this.leaving.membership) await this.tryOut();
+        if (stream && !this.leaving.membership) await this.tryOut(stream);
         if (this.sounding) {
           const membership = this.leaving.membership ??= host.join();
           if (!membership) { this.fail(); return; }
           await membership.ready;
-          await this.heard(next.timingCapabilities.sharedSessionClock ? 0 : STEADY_SECONDS);
-          await this.playedOut();
+          await this.heard(stream);
         }
-      } while (!this.ended && last.scratching);
+        await this.playedOut();
+      } while (!this.ended && (last.scratching || this.sounding && !this.leaving.membership));
     } catch (error) {
       if (!this.ended) this.fail(error);
       return;
@@ -107,48 +111,54 @@ export class EngineChange {
   /**
    * A stream can fail after it was opened, and one that fails as it joins
    * would stop the Session. So it plays for itself first, unheard, until it is
-   * in step with the last engine.
+   * in step with the Session.
    */
-  private async tryOut(): Promise<void> {
-    const {last, next} = this;
-    let ahead = 0;
-    for (let attempt = 0; attempt < 3 && this.sounding; attempt += 1) {
-      next.setRate(this.host.session.clock.rate);
-      next.seek(last.seconds + ahead);
+  private async tryOut(stream: UnheardStream): Promise<void> {
+    const {next, host} = this, {audioContext} = next;
+    while (this.sounding) {
+      next.setRate(host.session.clock.rate);
+      stream.put();
       await next.play();
-      await this.heard(0, true);
-      const behind = last.seconds - next.seconds;
-      if (Math.abs(behind) <= IN_STEP_SECONDS) return;
-      ahead += behind;
+      await this.heard(stream);
+      if (stream.isInStep()) return;
+      const again = audioContext.currentTime + RETRY_SECONDS * 2 ** stream.attempts;
+      while (this.sounding && audioContext.currentTime < again) await this.look();
     }
   }
 
   /**
-   * Settles once the next engine sounds as the last one does and has not
-   * halted for `steady` seconds, or neither has given a sound for a while.
+   * Settles once the next engine sounds as the last one does, or neither has
+   * given a sound for a while. A stream that has joined the Session must go on
+   * where that is for a while, without a halt.
    */
-  private async heard(steady = 0, alone = false): Promise<void> {
-    const {last, next} = this;
-    const {audioContext} = next;
+  private async heard(stream?: UnheardStream): Promise<void> {
+    const {last, next} = this, {audioContext} = next, joined = !!this.leaving.membership;
     const since = audioContext.currentTime;
-    let silentSince = since, soundAt = since, soundSince: number | undefined;
-    for (; this.sounding && !(alone && !next.playing); await this.look()) {
+    let soundAt = since, soundSince: number | undefined;
+    for (; this.sounding && (joined || next.playing); await this.look()) {
       const now = audioContext.currentTime, level = next.engineLevel, lastLevel = last.engineLevel;
-      if (level > SILENCE && level >= lastLevel / 2) {
+      if (lastLevel > SILENCE) this.silentSince = undefined;
+      else soundAt = now;
+      const silent = lastLevel <= SILENCE && now - (this.silentSince ??= now) >= SILENT_SECONDS;
+      if ((silent || level > SILENCE && level >= lastLevel / 2) && (!stream || stream.arrived)) {
         soundAt = now;
-        soundSince ??= now;
-        if (now - soundSince >= steady || now - since >= PATIENCE_SECONDS) return;
+        if (joined && stream && !stream.keepsUp()) soundSince = undefined;
+        else if (silent || !joined || !stream || now - (soundSince ??= now) >= STEADY_SECONDS || now - since >= PATIENCE_SECONDS) return;
       } else if (level <= SILENCE && lastLevel > SILENCE) soundSince = undefined;
-      if (lastLevel > SILENCE) silentSince = now;
-      if (now - silentSince >= SILENT_SECONDS) return;
       if (now - soundAt >= PATIENCE_SECONDS) throw new Error(`The ${next.timingCapabilities.engine} engine gives no sound.`);
     }
   }
 
-  /** The last engine may come to the end of the clip first. The next one, a moment behind, would tell the same end again. */
+  /**
+   * The last engine may come to the end of the clip first. The next one would
+   * tell the same end again while it is a moment behind, or while a Session
+   * that is over with this clip has yet to notice that and goes on.
+   */
   private async playedOut(): Promise<void> {
-    const {last, next, host} = this;
-    while (!this.ended && !host.session.clock.paused && !last.playing && next.playing && last.seconds >= last.duration - 0.05) await this.look();
+    const {last, next, host: {session}} = this;
+    const over = () => !session.clock.paused && !session.snapshot.loop && !last.playing && last.seconds >= last.duration - 0.05;
+    const goesOn = () => this.leaving.membership && next.playing || (session.snapshot.durationSeconds ?? Infinity) <= last.duration;
+    while (!this.ended && over() && goesOn()) await this.look();
   }
 
   private look(): Promise<void> {

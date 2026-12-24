@@ -1500,7 +1500,8 @@ export class AudioPlayerElement extends WebMusicElement {
     if (last && !force) {
       const member = this.participant?.active === true && this.moduleSourcePlayer === last && this.moduleSource === last.clip;
       const session = member ? this.moduleContext?.session : undefined;
-      const sounds = !!session && !last.transport && clip !== undefined && (clip === last.clip || sameSong) && (soundsIn(session, last) || last.scratching);
+      const sounds = !!session && !last.transport && clip !== undefined && (clip === last.clip || sameSong)
+        && (soundsIn(session, last) || last.scratching || this.over && !session.clock.paused);
       if (player.succeed(last, sounds) && sounds) { this.changeEngine(last, player, engine); return; }
     }
     this.releasePlayer(!force);

@@ -87,7 +87,7 @@ class SourceNode extends GraphNode {
   private played = 0;
   private until = 0;
   /** Seconds after its start in which it runs without being heard yet. */
-  private readonly silent = this.context.startUpSeconds;
+  silent = this.context.startUpSeconds;
   start(when = 0, offset = 0, seconds = Infinity): void {
     this.startedAt = this.until = Math.max(when, this.context.currentTime);
     this.offset = offset;
@@ -145,6 +145,14 @@ const heardIn = (buffer: AudioBuffer, position: number): {clip: number; seconds:
   return {clip: buffer.getChannelData(1)[index]! / buffer.sampleRate, seconds: buffer.getChannelData(0)[index]! / buffer.sampleRate};
 };
 
+/** What {@link ListeningContext.stream} makes. */
+export interface StreamStandIn extends MediaPlaybackAdapter {
+  /** It has run out of data: it stands still, though it is not paused, and goes on by itself once this is false. */
+  dry: boolean;
+  /** False for a file whose server sends it from the start only. */
+  seekable: boolean;
+}
+
 export class ListeningContext {
   currentTime = 0;
   /** How long a source started from now on runs before it is heard, as a stream does in some browsers. */
@@ -174,26 +182,35 @@ export class ListeningContext {
   get audio(): AudioContext { return this as unknown as AudioContext; }
 
   /** A stand-in for the media element that plays `clip`: `canPlay` may refuse with an error. */
-  stream(clip: AudioClip, canPlay = (): void => {}): MediaPlaybackAdapter {
-    let source: SourceNode | undefined, output: AudioNode | undefined, at = 0, place = 0;
-    const now = () => source ? place + this.currentTime - at : place;
+  stream(clip: AudioClip, canPlay = (): void => {}): StreamStandIn {
+    let source: SourceNode | undefined, output: AudioNode | undefined, at = 0, place = 0, rate = 1, wanted = false, dry = false;
+    const now = () => source ? place + Math.max(0, this.currentTime - at) * rate : place;
+    const setRate = (value: number) => { place = now(); at = Math.max(at, this.currentTime); rate = value; if (source) source.playbackRate.value = rate; };
     const halt = () => { place = now(); source?.stop(this.currentTime + this.tailSeconds); source = undefined; };
     const run = () => {
+      if (source || !wanted || dry) return;
       source = this.createBufferSource();
       source.buffer = clip.toAudioBuffer(this.audio);
+      source.playbackRate.value = rate;
       source.connect(output as unknown as GraphNode);
       source.onended = () => { if (now() >= clip.duration) stream.onended?.(); };
-      at = this.currentTime;
+      // Its clock stands until it is heard.
+      at = this.currentTime + source.silent;
+      source.silent = 0;
       source.start(at, place);
     };
-    const stream: MediaPlaybackAdapter = {
-      duration: clip.duration, playbackRate: 1, loop: false, onended: null,
-      get paused() { return !source; },
+    const stream: StreamStandIn = {
+      duration: clip.duration, loop: false, onended: null, seekable: true,
+      get playbackRate() { return rate; },
+      set playbackRate(value) { setRate(value); },
+      get paused() { return !wanted; },
       get ended() { return now() >= clip.duration; },
       get currentTime() { return Math.min(clip.duration, now()); },
-      set currentTime(seconds) { const runs = !!source; halt(); place = seconds; if (runs) run(); },
-      play: async () => { canPlay(); run(); },
-      pause: halt,
+      set currentTime(seconds) { if (!this.seekable) return; halt(); place = seconds; run(); },
+      get dry() { return dry; },
+      set dry(value) { dry = value; if (dry) halt(); else run(); },
+      play: async () => { canPlay(); wanted = true; run(); },
+      pause() { wanted = false; halt(); },
       connect(destination) { output = destination; },
     };
     return stream;

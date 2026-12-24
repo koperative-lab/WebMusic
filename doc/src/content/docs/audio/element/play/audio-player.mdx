@@ -161,14 +161,16 @@ what comes in a later turn waits for `play()`.
 Change `engine` while the clip plays, and it goes on without a break. The next
 engine may need seconds first: `stretch` analyses the whole clip, `media` has to
 buffer. So it is prepared beside the last one, which sounds until the next one can
-be heard at the same place. Seeking, pausing and every setting reach both
-meanwhile. While nothing plays, the change takes place at once.
+be heard at the same place. A stream has to keep that place for a second first: on a
+line too slow for it, the last engine plays on. Seeking, pausing and every setting
+reach both meanwhile. While nothing plays, the change takes place at once.
 
 `.player` and `.clock` are the last engine's until `webaudio:playerchange` and
 `webaudio:loaded` tell that the next one has taken over. The output, its analyser
 and effects and the player's channel on a desk stay as they are. An engine that
-cannot be prepared or gives no sound is reported once as `webaudio:error`; the
-last one plays on, and the next clip asks for the requested engine again.
+cannot be prepared, gives no sound or cannot start where the clip is, is reported
+once as `webaudio:error`; the last one plays on, and the next clip asks for the
+requested engine again.
 
 A clip from `src` is loaded again for another `format`, or when it was streamed
 and the next engine needs its samples.

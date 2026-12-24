@@ -77,10 +77,13 @@ through a closed gate, a second member of the Session at the same place. Once it
 engine gives a sound the gates cross over, the Element adopts the next facade
 with its membership, and the last one goes. The chain, its port and its route do
 not change, so taps, inserts and a desk's channel stay. A stream tries out alone
-first, because a member that fails as it joins stops its Session. A next engine
-that fails, or stays silent, leaves the last one in place. Another source, scope
-or engine ends a change under way; while the Session rests there is nothing to
-bridge and the facades are exchanged at once.
+first, because a member that fails as it joins stops its Session. It is heard some
+time after it was put somewhere, which each browser takes its own time for; that is
+learnt by trying (`UnheardStream`), and until the stream has kept the Session's place
+for a second the last engine sounds. A next engine that fails, stays silent or cannot
+be put there leaves the last one in place. Another source, scope or engine ends a
+change under way; while the Session rests there is nothing to bridge and the facades
+are exchanged at once.
 
 A scratch (DEC-027, DEC-028) needs an owner of the transport who holds it, moves it
 along and lets it go. A clip player is that itself while it stands alone. When it is
