@@ -95,4 +95,13 @@ describe('attacks of stretched music', () => {
     expect(hits.length).toBeGreaterThan(8);
     expect(output.every((channel, c) => channel.every((x, i) => x === data[c][i]))).toBe(true);
   });
+
+  it.each([20.5, 21.5, 23, 24.5])('are the recording itself where another channel has one %f ms later', gap => {
+    const random = noise(5), first = [.5 * sr, (.5 + gap / 1000) * sr];
+    const data = first.map(() => Float32Array.from({length: sr}, (_, i) => .4 * Math.sin(2 * Math.PI * 100 * i / sr)));
+    data.forEach((channel, c) => { for (let i = 0; i < .08 * sr; i++) channel[first[c] + i] += .15 * random() * Math.exp(-i / (.015 * sr)); });
+    const {output, hits} = stretched(data, sr, .9, {});
+    expect(hits).toHaveLength(2);
+    expect(output.every((channel, c) => channel.every((x, i) => x === data[c][i]))).toBe(true);
+  });
 });

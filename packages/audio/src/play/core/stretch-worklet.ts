@@ -817,8 +817,8 @@ export class StretchRenderer {
       low = loop;
       next = this.after(at);
     }
-    const hit = next < hits.length && at >= hits[next] - this.margin ? next : next - 1;
-    return hit >= 0 && at < hits[hit] + width && this.mask(hit) >>> c & 1
+    const bit = 1 << c, hit = next < hits.length && at >= hits[next] - this.margin && this.mask(next) & bit ? next : next - 1;
+    return hit >= 0 && at < hits[hit] + width && this.mask(hit) & bit
       ? this.packed(c, hit, at - hits[hit], low, high)
       : this.read(samples[c], Math.max(low, at), low, high, loop);
   }
