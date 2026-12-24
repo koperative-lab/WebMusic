@@ -55,11 +55,15 @@ export class InputBeats {
     this.attacksFrom = at + SPLICE_SECONDS;
   }
 
-  /** False if a live input was away for longer than the forecast or, before there is one, for longer than `patience`. */
-  resume(live: boolean, lead: number, patience: number) {
+  /**
+   * `begin` is the input time from which it is heard again. False if a live input was away
+   * for longer than the forecast or, before there is one, for longer than `patience`.
+   */
+  resume(live: boolean, lead: number, patience: number, begin: number) {
     const {pause, offset, follower} = this;
     if (!pause) return true;
     pause.live = live;
+    this.attacksFrom = begin + SPLICE_SECONDS;
     const time = pause.at + offset, gap = lead - pause.lead;
     return !live || (follower.read(time).grid ? follower.predictAfter(time + gap) !== undefined : gap < patience);
   }

@@ -628,6 +628,15 @@ describe('microphone beat timing', () => {
                    {step = 500, levels = [1], loop = false} = {}) {
     let missed = 0, splice = -1;
     const clock = () => Math.round(ctx.currentTime * 1000), pass = (ms: number) => { vi.advanceTimersByTime(ms); };
+    const advance = () => {
+      pass(25);
+      ctx.currentTime = (clock() + 25) / 1000;
+      const at = clock() + missed;
+      return at % step ? [] : [{time: ctx.currentTime, strength: levels[at / step % levels.length], bass: .5}];
+    };
+    const report = (pulses: TempoWorkletReport['pulses']) => {
+      port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: clock() * 48, pulses}}));
+    };
     return {
       /** Milliseconds to an input time from the nearest beat, as it is heard since the last pause. */
       error(seconds: number) {
@@ -636,23 +645,29 @@ describe('microphone beat timing', () => {
       },
       run(milliseconds: number) {
         for (let left = milliseconds; left > 0; left -= 25) {
-          pass(25);
-          ctx.currentTime = (clock() + 25) / 1000;
-          const at = clock() + missed, pulses: TempoWorkletReport['pulses'] = [];
-          if (splice === clock()) pulses.push({time: splice / 1000 - .02, strength: 1, bass: 0, broadband: true});
-          if (at % step === 0) pulses.push({time: ctx.currentTime, strength: levels[at / step % levels.length], bass: .5});
-          port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: clock() * 48, pulses}}));
+          const pulses: TempoWorkletReport['pulses'] = advance();
+          if (splice === clock()) pulses.unshift({time: splice / 1000 - .02, strength: 1, bass: 0, broadband: true});
+          report(pulses);
         }
       },
-      /** A new way to the context can be some milliseconds longer. */
-      async pause(milliseconds: number, {longer = 0, state = 'suspended'} = {}) {
+      /**
+       * A new way to the context can be some milliseconds longer. A page that is busy when the context runs again
+       * learns of it later, one that does all at once learns of both changes after the second.
+       */
+      async pause(milliseconds: number, {longer = 0, state = 'suspended', busy = 0, atOnce = false} = {}) {
+        const changed = () => { ctx.dispatchEvent(new Event('statechange')); };
         ctx.state = state;
-        ctx.dispatchEvent(new Event('statechange'));
+        if (!atOnce) changed();
         pass(milliseconds);
+        await ctx.resume();
+        if (atOnce) changed();
+        // Until the page can act the former connection goes on with what it has held.
+        const held: TempoWorkletReport['pulses'] = [];
+        for (let left = busy; left > 0; left -= 25) held.push(...advance().map(pulse => ({...pulse, strength: 2})));
         if (!loop) missed += milliseconds;
         missed -= longer;
-        await ctx.resume();
-        ctx.dispatchEvent(new Event('statechange'));
+        changed();
+        if (busy) report(held);
         splice = clock() + 50;
       },
     };
@@ -749,6 +764,38 @@ describe('microphone beat timing', () => {
         expect(errors.length).toBeGreaterThan(80);
         expect(Math.max(...errors)).toBe(0);
       }
+    } finally { tracker.stop(); vi.useRealTimers(); }
+  });
+
+  // Before the page can act the context has run again for a while, or has already done so by the first event.
+  it.each([
+    ['microphone', 450, {busy: 475}], ['graph', 450, {busy: 475}], ['microphone', 5050, {busy: 475}],
+    ['microphone', 250, {atOnce: true}], ['graph', 250, {atOnce: true}],
+  ] as const)('finds the beat of a %s after a pause of %i ms that the page learns of late: %o', async (kind, pause, late) => {
+    vi.useFakeTimers();
+    const {stream, nodes, Context} = setup();
+    const ctx = new Context(), seen: (number | undefined)[] = [];
+    let stage: ReturnType<typeof playing>;
+    const tracker = createMicrophoneTempoTracker({
+      context: ctx as unknown as AudioContext, stream: kind === 'microphone' ? undefined : stream,
+      onUpdate({nextBeat}) { seen.push(nextBeat && stage.error(nextBeat)); },
+    });
+    try {
+      await tracker.start();
+      stage = playing(ctx, nodes[0].port);
+      stage.run(8100);
+      expect(seen.at(-1)).toBe(0);
+      await stage.pause(pause, late);
+      expect(ctx.createMediaStreamSource.mock.calls.length).toBeGreaterThan(1);
+      seen.length = 0;
+      stage.run(100);
+      expect(new Set(seen)).toEqual(new Set([undefined]));
+      stage.run(3000);
+      expect(seen.at(-1)).toBe(0);
+      expect(new Set(seen)).toEqual(new Set([undefined, 0]));
+      const beats = tracker.snapshot!.grid!.beats.filter(beat => beat > 8.1);
+      expect(beats.length).toBeGreaterThan(3);
+      expect(new Set(beats.map(stage.error))).toEqual(new Set([0]));
     } finally { tracker.stop(); vi.useRealTimers(); }
   });
 

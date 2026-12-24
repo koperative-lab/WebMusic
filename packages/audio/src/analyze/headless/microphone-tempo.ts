@@ -133,11 +133,13 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     const createFollower = (begin?: number) => new InputBeats(createBeats(), begin);
     let follower = createFollower();
     let suspended = false;
+    /** Whether the last event has left the context running. */
+    let ran = context.state === 'running';
     let firstFrame = 0, lastFrame = 0;
     // The input clock starts with the first report of each processor.
     let originFrame: number | undefined;
     const boundary = () => Math.max(lastFrame, Math.round(context.currentTime * context.sampleRate));
-    const firstSecond = () => originFrame === undefined ? 0 : (firstFrame - originFrame) / context.sampleRate;
+    const inputSecond = (frame: number) => originFrame === undefined ? 0 : (frame - originFrame) / context.sampleRate;
     const lead = () => performance.now() / 1000 - context.currentTime;
     // Notify consumers immediately. There may be no normal reports while
     // suspended or probing, and the previous deadline is no longer usable.
@@ -159,7 +161,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
           lastFrame = 0;
           originFrame = undefined;
         }
-        follower = createFollower(firstSecond());
+        follower = createFollower(inputSecond(boundary()));
         snapshot = Object.freeze(follower.read(interrupted ? seconds : 0));
       }
       if (!notify) return;
@@ -167,27 +169,39 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       catch (error) { finish(run, error); }
     };
     if (context.state === 'closed') throw new Error('Cannot start with a closed AudioContext.');
+    const pause = () => {
+      if (!suspended) {
+        suspended = true;
+        firstFrame = boundary();
+        follower.suspend(inputSecond(firstFrame));
+      }
+      run.calibration?.suspend();
+      withdraw();
+    };
     const checkContext = () => {
       if (context.state === 'closed') finish(run, new Error('Tempo tracking context closed.'));
-      else if (run === active && context.state !== 'running') {
-        if (!suspended) {
-          suspended = true;
-          firstFrame = boundary();
-          follower.suspend(firstSecond());
-        }
-        run.calibration?.suspend();
-        withdraw();
-      } else if (run === active && suspended) {
-        // Wall time tells how long a performer went on unheard. It never
-        // advances the sample clock and never dates a beat.
+      else if (run === active && context.state !== 'running') pause();
+      else if (run === active && suspended) {
         suspended = false;
-        const live = !!run.calibration?.liveInput;
-        if (!follower.resume(live, lead(), settings.minBpm ? 180 / settings.minBpm : 6)) withdraw('interruption', firstFrame);
+        // Wall time tells how long a performer went on unheard. It never
+        // advances the sample clock and never dates a beat. A busy page learns
+        // late that the context runs: the clock counts from the pause on, an
+        // attack only from now on, when the former connection ends.
+        const live = !!run.calibration?.liveInput, patience = settings.minBpm ? 180 / settings.minBpm : 6;
+        if (!follower.resume(live, lead(), patience, inputSecond(boundary()))) withdraw('interruption', firstFrame);
         run.calibration?.resume();
       }
     };
-    context.addEventListener('statechange', checkContext);
-    run.cleanups.push(() => context.removeEventListener('statechange', checkContext));
+    const stateChanged = () => {
+      // Both changes of a page that suspends and resumes in one go can come
+      // before their events, which then find the context running all along.
+      const running = context.state === 'running';
+      if (running && ran && run === active) pause();
+      ran = running;
+      checkContext();
+    };
+    context.addEventListener('statechange', stateChanged);
+    run.cleanups.push(() => context.removeEventListener('statechange', stateChanged));
 
     // Resume in the original user gesture. A late registration or permission
     // grant belongs only to this attempt, even if another start has succeeded.
