@@ -19,7 +19,7 @@ import {gestureTime, inputClockFor, writeInputOffset} from '../input-clock';
 import {isTyping} from '../typing';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {floatAtom, intAtom, message, symbolAtom, type Message} from '../module/message';
-import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../module/note-port';
+import {NoteInputPort, NoteOutputPort, staysScheduled, type NoteEvent} from '../module/note-port';
 import {noteAudioTime, type NoteTimeSource} from '../module/note-time';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import {GridWait, gridSeconds} from './grid-wait';
@@ -165,6 +165,8 @@ interface ExpectedNote {
   again?: boolean;
   /** It was judged and then taken back before it began, so the music has not played it yet. */
   withdrawn?: boolean;
+  /** Its source follows the Session: where playback goes on, it keeps the note or takes it back itself. */
+  readonly follows: boolean;
   /** Itself where it had begun, when it comes again so soon after that one press is for both. That was heard, even if this one is taken back. */
   begun?: ExpectedNote | undefined;
   cancel: () => void;
@@ -295,7 +297,8 @@ export class TimingJudge extends GraphModule {
    * The Session's schedule is remade. A seek puts the music elsewhere, and so
    * does playing it again after a stop or its end: the count starts again.
    * Otherwise it goes on from where it is, and its sources announce again what
-   * has not begun: such a note is taken back, unless it still comes when it was to.
+   * has not begun: such a note is taken back, unless it still comes when it was to,
+   * or its source follows the Session and says so itself.
    * The window of one that has begun stands still in a pause, and goes on after it.
    */
   #follow({type, cause, snapshot}: SessionSchedulingEvent): void {
@@ -311,12 +314,13 @@ export class TimingJudge extends GraphModule {
       const passes = length ? Math.round((this.#broken!.place - place) / length) * length : 0;
       for (const note of [...this.#past, ...this.#open]) {
         if (note.place === undefined || note.position === undefined) continue;
+        const stays = staysScheduled(note, cause);
         for (let item: ExpectedNote | undefined = note; item; item = item.begun) {
           if (item.place !== undefined) item.place -= passes;
-          item.again = true;
+          if (!stays) item.again = true;
         }
         const comes = !paused && Math.abs(session.scheduling.positionAt(note.time) - note.position) < 1e-3;
-        if (note.time > now && !comes) this.#takeBack(note);
+        if (note.time > now && !comes && !stays) this.#takeBack(note);
       }
       for (const note of [...this.#open]) {
         if (note.place === undefined || note.time > now || note.ends <= now) continue;
@@ -349,7 +353,7 @@ export class TimingJudge extends GraphModule {
     if (time === undefined) return;
     const scheduling = this.#session?.scheduling;
     const note: ExpectedNote = {
-      id, key: JSON.stringify([event.sourceId, event.noteId ?? event.pitch.midi]), named: event.noteId !== undefined, lane: this.#lane(event), time,
+      id, key: JSON.stringify([event.sourceId, event.noteId ?? event.pitch.midi]), named: event.noteId !== undefined, follows: event.follows === true, lane: this.#lane(event), time,
       ...(scheduling && !scheduling.clock.paused ? {place: scheduling.clock.positionAt(time), position: scheduling.positionAt(time)} : {}),
       times: [time], ends: time + this.windows.good, open: true, cancel: () => {},
     };
