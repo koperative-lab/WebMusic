@@ -1,11 +1,12 @@
 // What a tempo is read from. Notes without a pattern keep the pulse that is
-// played, figures are read at a level of their metre, the beats follow a tempo
-// that moves, and a sound without a beat is told by its confidence.
+// played, figures are read at a level of their metre, beats and bars start on
+// the low notes, the beats follow a tempo that moves, and a sound without a
+// beat is told by its confidence.
 
 import {describe, expect, it, vi} from 'vitest';
 import {detectTempo} from '../../src/analyze/core/tempo';
 import {matchTimes} from './beat-fixture';
-import {playGroove, render} from './grooves';
+import {GROOVES, playGroove, render} from './grooves';
 import {midiToHz, rng, silence, whiteNoise} from './signals';
 
 vi.setConfig({testTimeout: 30_000});
@@ -215,6 +216,42 @@ describe('figures without an accent', () => {
       }).flat().sort((a, b) => a.time - b.time);
       const {bpm} = await detectTempo(strike(notes), RATE);
       expect.soft(Math.min(...[.5, 1, 3].map(ratio => Math.abs(bpm / 60 / ratio - 1))), `take ${seed}: ${bpm}`).toBeLessThan(.02);
+    }
+  });
+});
+
+describe('low notes', () => {
+  it.each([96, 112, 132])('are on the beat of a march at %i BPM, not the louder chords after them', async tempo => {
+    for (const seed of [1, 2]) {
+      const {level, late} = player(seed), beats = Array.from({length: 48}, (_, i) => .15 + i * 60 / tempo);
+      const {bpm, grid, confidence} = await detectTempo(strike(beats.flatMap((time, b) => {
+        const chord = CHORDS[(b >> 2) % 4]!, hand = time + 30 / tempo + late();
+        return [{time: time + late(), midi: chord[0]! - (b % 2 ? 5 : 0), level: level(.7)},
+          ...chord.slice(1).map(midi => ({time: hand, midi, level: level(.45)}))];
+      })), RATE);
+      expect.soft(Math.abs(bpm / tempo - 1), `take ${seed}: ${bpm}`).toBeLessThan(.01);
+      expect.soft(matchTimes(grid.beats, beats).extras, `take ${seed}`).toBeLessThan(3);
+      expect.soft(confidence, `take ${seed}`).toBeGreaterThan(.3);
+    }
+  });
+
+  it.each([120, 132])('do not draw the beat away from the drum that marks it, at %i BPM', async tempo => {
+    const {level, late} = player(tempo), beats = Array.from({length: 40}, (_, i) => .15 + i * 60 / tempo);
+    const {bpm, grid} = await detectTempo(strike(beats.flatMap((time, b) => [
+      {time: time + late(), midi: b % 2 ? 62 : 80, level: level(.8), noise: .9, decay: .06},
+      {time: time + 30 / tempo + late(), midi: CHORDS[b >> 2 & 3]![0]! - 8, level: level(.4), decay: .2}])), RATE);
+    expect(Math.abs(bpm / tempo - 1), `${bpm}`).toBeLessThan(.01);
+    expect(matchTimes(grid.beats, beats)).toMatchObject({misses: 0, extras: 0});
+  });
+
+  it.each([
+    ['funk', [0]], ['hip hop', [0]], ['rock', [0, 2]], ['shuffle', [0, 2]], ['waltz', [0]],
+  ])('start the bars under a louder snare: %s', async (name, starts) => {
+    for (const tempo of GROOVES[name]!.bpm) {
+      const {hits, beats} = playGroove(name, tempo, 'drums', 1);
+      const {grid} = await detectTempo(render(hits.map(hit => hit.sound === 'snare' ? {...hit, level: 2 * hit.level} : hit), RATE), RATE);
+      const places = grid.downbeats?.map(time => beats.findIndex(beat => Math.abs(beat - time) < .05) % (name === 'waltz' ? 3 : 4));
+      expect.soft([...new Set(places)].sort(), `${tempo} BPM`).toEqual(starts);
     }
   });
 });

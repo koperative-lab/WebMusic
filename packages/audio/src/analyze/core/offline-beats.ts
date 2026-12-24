@@ -63,6 +63,9 @@ interface Evidence {
   /** Share of all weight between the first and the last beat, and on the beats. */
   covered: number;
   onBeats: number;
+  /** Low sounds to a beat, on it and midway to the next. */
+  low: number;
+  lowBetween: number;
 }
 
 /** The attacks of a passage with their weights, and the beat intervals a caller allows. */
@@ -164,6 +167,7 @@ function returns(positions: readonly number[], levels: readonly number[], spread
 // Where an attack lies between a sound of noise alone and one of bass alone,
 // such as between a snare and a kick.
 const colour = (pulse: Pulse) => (pulse.broadband ? 1 : 0) - pulse.bass;
+const isLow = (pulse: Pulse) => pulse.bass > .3;
 
 // How well the accents of a passage come back after one beat and after two
 // and four or three and six: 1 if each does and -1 if the opposite does. In
@@ -210,13 +214,14 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
 
   const period = duration / intervals;
   const positions: number[] = [], heard: Pulse[] = [], sides: number[][] = [[], []];
-  let halves = 0, thirds = 0, quarters = 0, sixths = 0, elsewhere = 0, onBeats = 0, strength = 0;
+  let halves = 0, thirds = 0, quarters = 0, sixths = 0, elsewhere = 0, onBeats = 0, strength = 0, low = 0, lowBetween = 0;
   beats.forEach(({index}, k) => {
     const pulse = pulses[index], next = beats[k + 1];
     positions.push(numbers[k]);
     heard.push(pulse);
     strength += Math.min(3, pulse.strength);
     onBeats += weights[index];
+    if (isLow(pulse)) low++;
     sides[numbers[k] % 2].push(colour(pulse));
     if (!next?.steps) return;
     const beat = (pulses[next.index].time - pulse.time) / next.steps, near = Math.min(.08, .03 / beat + .02);
@@ -224,6 +229,7 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
       const along = (pulses[i].time - pulse.time) / beat, part = along - Math.floor(along), off = Math.min(part, 1 - part);
       positions.push(numbers[k] + along);
       heard.push(pulses[i]);
+      if (.5 - off < near && isLow(pulses[i])) lowBetween++;
       if (off < near || .5 - off < near) halves += weights[i];
       else if (Math.abs(off - 1 / 3) < near) thirds += weights[i];
       else if (Math.abs(off - .25) < near) quarters += weights[i];
@@ -246,7 +252,7 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
     bars: Math.max(over(PAIRS), over(THREES)), repeat, accents: accents(positions, heard, slack / period),
     divided: later(period / 4) / (later(period) + .3 * sum(weights.map(x => x * x))),
     alternation: Math.abs(mean(sides[0]) - mean(sides[1])),
-    steady, covered: inside / all, onBeats: onBeats / all,
+    steady, covered: inside / all, onBeats: onBeats / all, low: low / beats.length, lowBetween: lowBetween / beats.length,
   };
   // Something must come back, the beats must keep time and carry the weight,
   // and there must be enough of them.
@@ -336,7 +342,19 @@ function bestPath(passage: Passage) {
   // slow beat are not counted in pairs because the pairs come at a more
   // ordinary pace, but only if they explain the music better.
   const first = best(usual), threes = first && best(evidence, 1.5 * first.period);
-  return threes && evidence(threes) > evidence(first!) ? best(usual, threes.period, threes.period / 3) : first;
+  const path = threes && evidence(threes) > evidence(first!) ? best(usual, threes.period, threes.period / 3) : first;
+  return path && noisy < .1 ? onLowNotes(passage, path) : path;
+}
+
+// Without drums the low notes are on the beat, however loud the chords are
+// that follow them, as in a march on the piano.
+function onLowNotes(passage: Passage, path: BeatPath) {
+  if (path.evidence.low > .05 || path.evidence.lowBetween < .25) return path;
+  const chords = new Set(path.beats.map(beat => beat.index));
+  const other = pathAt(passage, path.period, passage.pulses.filter((_, i) => !chords.has(i)));
+  // The chords tell that there is a beat as surely as before.
+  return other && Math.abs(other.period / path.period - 1) < .04 && allows(passage, other.period) ?
+    {...other, confidence: path.confidence} : path;
 }
 
 const quantile = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(share * values.length)];
@@ -457,7 +475,8 @@ function sections({pulses, beats}: BeatPath) {
     if (!steps) out.push([]);
     const section = out[out.length - 1], last = section[section.length - 1]?.time;
     for (let s = 1; s < steps; s++) section.push({time: last + (time - last) * s / steps, accent: 0});
-    section.push({time, accent: strength * (1 + .8 * bass)});
+    // The low sounds mark a bar. A snare is louder and falls between them.
+    section.push({time, accent: strength * (.05 + bass)});
   }
   // A lone sound before the music is not a beat of it.
   while (out.length > 1 && out[0].length < 3) out.shift();
@@ -487,12 +506,14 @@ function playbackMarkers(paths: TrackedBeat[][], channels: readonly Float32Array
     const path = paths[i];
     if (i) bridgeRest(beats, paths[i - 1], path);
     // Estimate metre from observed evidence only. A bar may cross silence
-    // only if every section agrees on its phase on the completed timeline.
+    // only if every section agrees on its phase on the completed timeline. A
+    // short one after a rest need not show the metre again.
     if (aligned) {
-      const phase = barPhase(path, beatsPerBar) ?? barPhase(bassChanges(path, channels, rate), beatsPerBar);
+      const metre = beatsPerBar ?? (stride || undefined);
+      const phase = barPhase(path, metre) ?? barPhase(bassChanges(path, channels, rate), metre);
       if (!phase) aligned = false;
       else if (!i) ({stride, offset} = phase);
-      else aligned = phase.stride === stride && (beats.length + phase.offset) % stride === offset;
+      else aligned = (beats.length + phase.offset) % stride === offset;
     }
     for (const beat of path) beats.push(beat.time);
   }
