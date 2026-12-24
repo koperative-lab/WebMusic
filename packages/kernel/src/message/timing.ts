@@ -84,7 +84,7 @@ export class Quantizer extends GraphModule {
   }
 
   get grid(): string { return this.#grid; }
-  exportOptions(): ModuleOptionsJson { return this.#grid === 'beat' ? {} : {grid: this.#grid}; }
+  exportOptions(): ModuleOptionsJson { return {grid: this.#grid}; }
 
   /** When a message given now, or at `time`, would land. Undefined while the Session does not play. */
   landing(time = this.clock.now()): number | undefined {

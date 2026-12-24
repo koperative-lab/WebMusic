@@ -16,7 +16,7 @@ export {
   type CounterOptions, type DelayOptions, type GateOptions, type LineOptions, type MetroOptions,
 } from './message/timers';
 export {
-  Button, Choice, Matrix, MessageBox, NumberValue, PLOT_MOST, Plot, SpanValue, TEXT_FIELD_MOST, TextField, Toggle, ValueList, type OfferedFile, type PlotOptions, type TextFieldOptions,
+  Button, Choice, Matrix, MessageBox, NumberValue, PLOT_MOST, Plot, SpanValue, TEXT_FIELD_MOST, TEXT_FIELD_SAVED, TextField, Toggle, ValueList, type OfferedFile, type PlotOptions, type TextFieldOptions,
   type ChoiceOptions, type MatrixOptions, type MessageBoxOptions, type NumberValueOptions, type SpanValueOptions, type ToggleOptions, type ValueListOptions,
 } from './message/values';
 export {Curve, type CurveOptions} from './message/curve';

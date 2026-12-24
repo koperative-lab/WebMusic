@@ -96,6 +96,14 @@ export function modulePlugin<Options extends object>(
         throw error;
       }
       const control = module.control;
+      // Keys a host keeps beside the options, such as a control's own style, survive an export. A key the module once
+      // wrote is its own: left out later it was cleared, and the record's old value must not come back in its place.
+      const own = new Set<string>();
+      const exported = () => {
+        const options = module.exportOptions();
+        for (const key of Object.keys(options)) own.add(key);
+        return options;
+      };
       return {
         module,
         ports: module.describePorts(),
@@ -104,9 +112,11 @@ export function modulePlugin<Options extends object>(
         ...(module.childContext ? {childContext: (context: ModuleContext) => module.childContext!(context)} : {}),
         ...(module.sourceOutput ? {sourceOutput: (port: string) => module.sourceOutput!(port)} : {}),
         ...(module.connectSource ? {connectSource: (port: string, upstream: ModuleHandle) => module.connectSource!(port, upstream)} : {}),
-        // Keys a host keeps beside the options, such as a control's own style, survive an export.
-        exportConfig: () => ({...record.config, ...module.exportOptions()}),
-        activate: () => module.activate(),
+        exportConfig: () => {
+          const options = exported();
+          return {...Object.fromEntries(Object.entries(record.config).filter(([key]) => !own.has(key))), ...options};
+        },
+        activate: () => { exported(); module.activate(); },
         dispose: () => module.dispose(),
       };
     },

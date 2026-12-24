@@ -506,7 +506,7 @@ export class Plot extends ControlModule {
     return {values: [...this.#values], mode: this.#mode, min: low, max: high > low ? high : low + 1};
   }
   exportOptions(): ModuleOptionsJson {
-    return {mode: this.#mode, ...(this.min !== undefined ? {min: this.min} : {}), ...(this.max !== undefined ? {max: this.max} : {}), ...(this.#values.length ? {values: [...this.#values]} : {})};
+    return {mode: this.#mode, ...(this.min !== undefined ? {min: this.min} : {}), ...(this.max !== undefined ? {max: this.max} : {}), values: [...this.#values]};
   }
   protected receive(value: Message): void | false {
     const word = value.atoms[0]?.type === 'symbol' ? value.atoms[0].value : undefined;
@@ -530,9 +530,10 @@ export interface TextFieldOptions extends GraphModuleOptions {
   readonly accept?: string;
 }
 
-/** The most characters a text field keeps, and the most of them a project saves. */
+/** The most characters a text field keeps. A project saves a text of up to `TEXT_FIELD_SAVED`. */
 export const TEXT_FIELD_MOST = 2_000_000;
-const TEXT_FIELD_SAVED = 60_000;
+/** The longest text a project saves with a text field, the longest its format takes; a longer one is reported and saved as empty. */
+export const TEXT_FIELD_SAVED = 65_536;
 
 /** A file a text field offers: its name and what is in it. */
 export interface OfferedFile { readonly name: string; readonly text?: string; readonly bytes?: readonly number[] }
@@ -552,6 +553,8 @@ export class TextField extends ControlModule {
   readonly hint: string;
   readonly accept: string;
   #text: string;
+  /** Whether it was said that its text is too long to be saved: once, until a text that is saved is in it again. */
+  #reported = false;
   #offer?: OfferedFile;
 
   constructor(options: TextFieldOptions = {}) {
@@ -575,7 +578,13 @@ export class TextField extends ControlModule {
     return {text: this.#text, hint: this.hint, accept: this.accept, ...(this.#offer ? {offer: {name: this.#offer.name, ...(this.#offer.text !== undefined ? {text: this.#offer.text} : {bytes: [...this.#offer.bytes ?? []]})}} : {})};
   }
   exportOptions(): ModuleOptionsJson {
-    return {...(this.#text && this.#text.length <= TEXT_FIELD_SAVED ? {text: this.#text} : {}), ...(this.hint ? {hint: this.hint} : {}), accept: this.accept};
+    const {length} = this.#text, kept = length <= TEXT_FIELD_SAVED;
+    if (!kept && !this.#reported) {
+      // After the export: a host told in the middle of one could ask for another.
+      queueMicrotask(() => { if (!this.disposed) this.fail(new RangeError(`This text field holds ${length} characters and a project saves at most ${TEXT_FIELD_SAVED}: it is saved empty.`)); });
+    }
+    this.#reported = !kept;
+    return {text: kept ? this.#text : '', ...(this.hint ? {hint: this.hint} : {}), accept: this.accept};
   }
   protected receive(value: Message): void | false {
     const words = (atoms: readonly Atom[]) => atoms.map(atom => String(atom.value)).join(' ');

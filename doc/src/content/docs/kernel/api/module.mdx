@@ -888,7 +888,10 @@ one module type: it gives `create` the record's `config` merged with
 clock, `onError` and `onIgnored`), returns the instance's ports, `exportOptions()` merged
 over the record's other keys, `activate` and `dispose`, and leaves the module
 unresolved with the reason when `create` throws a `TypeError`, `RangeError`
-or `SyntaxError`. `assertStructuredOptions(config)` refuses a record that
+or `SyntaxError`. A key the module has written once is the module's own: when
+it leaves that key out later, the project no longer has it, so what was cleared
+stays cleared. A key it never writes, such as a style a host keeps beside the
+options, is saved as the record had it. `assertStructuredOptions(config)` refuses a record that
 carries object argument text (`args`). A `ModuleEnvironment` shares services
 among the modules of one plugin set: `clock(context)` (defaults to
 `messageClockFor`), `print(name, text, moduleId)` (defaults to
