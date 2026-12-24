@@ -159,15 +159,17 @@ inserts. See [Kernel effect ownership](/kernel/api/effect/).
 | `EffectNodes.output` | readonly AudioNode | Signal output. |
 | `EffectNodes.params` | optional `Record<string, AudioParam>` | Only explicitly exposed live parameters. |
 | `EffectNodes.dispose()` | optional void method | Custom release of internal resources. Callers must also manage the edges they establish. |
-| `GainOptions`, `FilterOptions`, `DelayOptions`, `CompressorOptions` | types | Own every builder setting listed above; builders install no timer, events or transport state. |
+| `GainOptions`, `FilterOptions`, `DelayOptions`, `ReverbOptions`, `CompressorOptions`, `LimiterOptions`, `TremoloOptions`, `ChorusOptions`, `DistortionOptions`, `BitcrusherOptions` | types | Own every builder setting listed above; builders install no timer, events or transport state. |
 
 </details>
 
 <div class="component-section">
 
-**Composed by.** No element exposes an effect rack yet; the chain reaches
-elements through the player effect property and mixer member effect definitions used by
-[`<audio-player>`](/audio/element/play/audio-player/) and
+**Composed by.** [`<audio-effect>`](/audio/element/play/audio-effect/) declares
+one recipe as an insert of a player or a desk, and
+[`<audio-panel>`](/audio/element/play/audio-panel/) shows its parameters. A chain
+of your own is the `effect` property of
+[`<audio-player>`](/audio/element/play/audio-player/), or the `effect` of a member of
 [`<audio-mixer>`](/audio/element/play/audio-mixer/).
 
 </div>

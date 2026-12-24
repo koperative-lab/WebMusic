@@ -114,7 +114,7 @@ the one clock event it has pending.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `read()` | required | The sequence to play; read again whenever the player schedules |
-| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, whose listener is told what changed and the clock time it changed at, with an optional `map()` for tempo changes and `passes(from)` for the passes of a loop. A Kernel `MusicalTimeSource` is one |
+| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, whose listener is told what changed and the clock time it changed at, with an optional `map()`, the tempo map whose changes a sequence in ticks follows, and `passes(from)`, the passes of a loop. A Kernel `MusicalTimeSource` is one |
 | `clock` | required | `SequenceClock`: `now()` and `schedule(time, callback)`. A Kernel `MessageClock` is one |
 | `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
 | `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well. Switched off later, it ends with the repetition that plays then |
@@ -197,9 +197,10 @@ automatically, so notes remain current after play, seek and rate changes.
 
 Timing is as exact as the clock and the consumer allow: a note on a native
 instrument is scheduled on its sample, while a message cord to a parameter
-applies on the main thread when it falls due. A sequence in ticks follows the
-Session's tempo map through its changes; it holds no tempo or meter of its
-own, and ramps between values are not implemented.
+applies on the main thread when it falls due. A sequence holds no tempo or
+meter of its own: one in ticks follows the changes of the Session's tempo map
+(DEC-143), and a note held through a change stays held. Ramps between values
+are not implemented.
 
 ## Sequencer
 
