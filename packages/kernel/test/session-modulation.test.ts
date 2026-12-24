@@ -379,18 +379,26 @@ describe('Session-relative automation and native phase', () => {
     let starts = 0;
     session.register({...follower(), play() { if (++starts === 2) return joining; }}, {axis: 'legacy', durationSeconds: 20});
     const lfo = new SessionLFO(context.native, session.scheduling, {frequency: 0.25, tick, lookaheadSeconds: 1});
+    const settled = () => vi.advanceTimersByTimeAsync(0);
     try {
-      const play = session.play(), old = session.seek(3), latest = session.seek(9);
-      prepared();
-      await vi.advanceTimersByTimeAsync(0);
-      expect(starts).toBe(2);
+      // A start that waits lets seeks go before it and begins once, where the last of them put it.
+      const play = session.play(), before = session.seek(2), placed = session.seek(5);
       expect(session.scheduling.snapshot.phase).toBe('invalidated');
-      expect(context.buffers).toHaveLength(0);
+      prepared();
+      expect((await Promise.all([play, before, placed])).map(commit => commit.status)).toEqual(['superseded', 'superseded', 'committed']);
+      await settled();
+      expect([starts, context.buffers.length]).toEqual([1, 1]);
+      expect(context.buffers[0].starts[0]).toEqual([0.1, 0.25 * context.buffers[0].buffer!.duration]);
+      // While it plays they queue behind the slow join of an earlier one, and nothing is armed before the last of them.
+      const slow = session.seek(3), old = session.seek(6), latest = session.seek(9);
+      await settled();
+      expect([starts, context.buffers.length]).toEqual([2, 2]);
+      expect(session.scheduling.snapshot.phase).toBe('invalidated');
       joined();
-      expect((await Promise.all([play, old, latest])).map(commit => commit.status)).toEqual(['superseded', 'superseded', 'committed']);
+      expect((await Promise.all([slow, old, latest])).map(commit => commit.status)).toEqual(['superseded', 'superseded', 'committed']);
       expect(session.scheduling.snapshot).toMatchObject({phase: 'ready', originPosition: 9});
-      expect(context.buffers).toHaveLength(1);
-      const source = context.buffers[0];
+      expect(context.buffers).toHaveLength(3);
+      const source = context.buffers[2];
       expect(source.starts[0]).toEqual([0.1, 0.25 * source.buffer!.duration]);
     } finally { prepared(); joined(); lfo.dispose(); session.dispose(); parameter.dispose(); }
   });

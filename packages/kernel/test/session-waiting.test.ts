@@ -1,10 +1,12 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {SessionTransport, type SessionParticipantOptions, type SessionSchedulingEvent, type SessionTransportEvent, type SessionTransportOptions} from '../src/session';
+import {SessionTransport, type SessionParticipantOptions, type SessionSchedulingEvent, type SessionTransportEvent, type SessionTransportOptions, type SyncFollowerTransport} from '../src/session';
 import {ManualMessageClock, createConnectionLease, createMusicalTimeSource, createTransportPort, type ConnectionLease} from '../src/module';
 import {SessionControl} from '../src/message';
 import {TransportClock} from '../src/transport';
 
 const TICK = 0.025;
+/** The watcher of a page that is busy or in the background. */
+const BUSY_PAGE: SessionTransportOptions = {tick: {createWorker: () => null, intervalMs: 500}};
 
 function deferred() {
   let resolve!: () => void;
@@ -62,6 +64,17 @@ class Stream {
     this.#from = Math.min(position, this.length);
     this.#since = this.#start = Math.max(this.#when, this.now() + this.delay);
   }
+}
+
+/** A source as a host's transport shows it, which may leave out whether it runs and whether it waits. */
+function saying(source: Stream, ...tells: Array<'running' | 'waiting'>): SyncFollowerTransport {
+  const transport = {
+    play: (when?: number) => source.play(when), pause: () => source.pause(), stop: () => source.stop(),
+    seek: (position: number) => source.seek(position), setRate: (rate: number) => source.setRate(rate),
+    get position() { return source.position; },
+  };
+  for (const name of tells) Object.defineProperty(transport, name, {get: () => source[name]});
+  return transport;
 }
 
 /** A Session on a clock that the test moves in the ticks of the Session's own watcher. */
@@ -239,9 +252,54 @@ describe('a Session that was asked to play and is not heard yet', () => {
     w.session.dispose();
   });
 
+  it('carries a seek, a speed and a loop out although the sound never comes, and begins with them once it does', async () => {
+    const w = world(), stream = w.stream(60), clip = w.scheduled(60), loop = {startSeconds: 10, endSeconds: 20};
+    let permitted = false;
+    const asked = vi.fn(() => permitted ? Promise.resolve() : new Promise<void>(() => {}));
+    w.streamed(stream, {activate: asked});
+    const {playing} = await w.start();
+    await w.advance(1);
+    // A page that waits for its seek before it plays again comes to that play.
+    expect(await w.session.seek(12)).toMatchObject({status: 'committed', snapshot: {position: 12, paused: true, waiting: true}});
+    expect(await w.session.setRate(2)).toMatchObject({status: 'committed', snapshot: {rate: 2, paused: true, waiting: true}});
+    expect(await w.session.setLoop(loop)).toMatchObject({status: 'committed', snapshot: {loop, paused: true, waiting: true}});
+    expect([clip.starts, stream.running]).toEqual([[], false]);
+    permitted = true;
+    // Asked for in one go they go before the start as well.
+    const again = w.session.play(), sought = w.session.seek(14);
+    expect(await sought).toMatchObject({status: 'committed', snapshot: {position: 14}});
+    await Promise.all([playing, again]);
+    expect(clip.starts).toEqual([14]);
+    await w.advance(1.05);
+    expect([w.session.position, stream.heard]).toEqual([16, 16].map(value => expect.closeTo(value, 1)));
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false, rate: 2, loop});
+    w.session.dispose();
+  });
+
+  it('waits for the data of the place that a seek asks for, not for those of the one it left', async () => {
+    const w = world(), stream = w.stream(60), waits: Array<{at: number; arrive: () => void}> = [];
+    // As a media element does: it can play once it has the data of where it stands by then.
+    const prepare = () => {
+      const pending = deferred();
+      waits.push({at: stream.heard, arrive: pending.resolve});
+      return pending.promise;
+    };
+    w.streamed(stream, {prepare});
+    const {playing} = await w.start();
+    await w.session.seek(30);
+    expect([waits.length, stream.moves]).toEqual([1, ['at 30']]);
+    waits[0]!.arrive();
+    await w.advance(0.5);
+    await playing;
+    expect(stream.moves).toEqual(['at 30', 'play']);
+    expect(w.session.position).toBeCloseTo(stream.heard, 2);
+    w.session.dispose();
+  });
+
   it('shows the beginning at once when a play begins anew and has to wait for somebody', async () => {
     for (const end of ['came', 'sought', 'not yet told'] as const) {
-      const w = world(), seen: SessionTransportEvent[] = [];
+      // A busy page looks for it seldom.
+      const w = world(end === 'not yet told' ? BUSY_PAGE : {}), seen: SessionTransportEvent[] = [];
       const pending = deferred(), short = w.scheduled(2);
       if (end === 'sought') await w.session.seek(2);
       else { await w.start(); await w.advance(end === 'came' ? 2.5 : 2.075); }
@@ -771,7 +829,7 @@ describe('a stream beside members that keep to the clock', () => {
     expect(stream.moves).toEqual(['play']);
     w.session.dispose();
     // A page that is busy reads a clock once in half a second, and an old value at that.
-    const busy = world({tick: {createWorker: () => null, intervalMs: 500}}), other = busy.stream(120);
+    const busy = world(BUSY_PAGE), other = busy.stream(120);
     busy.scheduled(120);
     busy.streamed(other);
     await busy.start();
@@ -881,6 +939,76 @@ describe('a stream beside members that keep to the clock', () => {
     expect(clip.starts).toEqual([0, expect.closeTo(5.05, 1)]);
     expect(Math.abs(w.session.position - stream.heard)).toBeLessThan(0.03);
     expect(stream.moves).toEqual(['play']);
+    w.session.dispose();
+  });
+
+  it.each([false, true])('is waited for where its next source begins when that takes the place of the one that ran out (alone: %s)', async (alone) => {
+    const w = world(), stream = w.stream(12), clip = alone ? undefined : w.scheduled(60);
+    stream.data = 4;
+    const {refresh} = w.streamed(stream);
+    const {playing} = await w.start();
+    await w.advance(5);
+    await playing;
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, position: expect.closeTo(4)});
+    // A list goes on to its next entry, which has no data yet either.
+    stream.data = 0;
+    stream.seek(0);
+    refresh();
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, position: 0});
+    refresh();
+    await w.advance(1);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, position: 0});
+    stream.feed();
+    await w.advance(1);
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false});
+    expect(w.session.position).toBeCloseTo(stream.heard, 1);
+    if (clip) expect(clip.starts).toEqual([0, expect.closeTo(0.08, 1)]);
+    w.session.dispose();
+  });
+
+  it('begins together with the others where a seek asks for that comes while it has no data', async () => {
+    const w = world(), seen: SessionTransportEvent[] = [], stream = w.stream(60), clip = w.scheduled(60);
+    const arrival = deferred();
+    let sought = false;
+    w.streamed(stream, {prepare: () => sought ? arrival.promise : undefined});
+    stream.latency = stream.delay = 0.1;
+    stream.data = 1;
+    await w.start();
+    await w.advance(1.5);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: true});
+    clip.starts.length = stream.moves.length = 0;
+    [sought, stream.data] = [true, 20];
+    expect(await w.session.seek(20)).toMatchObject({status: 'committed', snapshot: {position: 20, paused: true, waiting: true}});
+    await w.advance(1);
+    expect([w.session.position, stream.heard, clip.starts]).toEqual([20, 20, []]);
+    w.session.subscribe(event => seen.push(event));
+    seen.length = 0;
+    stream.feed();
+    arrival.resolve();
+    await w.advance(1.1);
+    // Nobody misses the first moment there, and whoever shows the Session is told that it plays.
+    expect(clip.starts).toEqual([20]);
+    expect(stream.moves).toEqual(['pause', 'at 20', 'play']);
+    expect([w.session.position, stream.heard]).toEqual([21, 21].map(value => expect.closeTo(value, 1)));
+    expect(Math.abs(w.session.position - stream.heard)).toBeLessThan(0.001);
+    expect(seen.at(-1)!.snapshot).toMatchObject({paused: false, waiting: false});
+    w.session.dispose();
+  });
+
+  it('leaves the others to begin there without it when it cannot be brought back', async () => {
+    const errors: unknown[] = [], w = world({onOperationError: (_operation, error) => errors.push(error)}), stream = w.stream(60), clip = w.scheduled(60);
+    const lost = new Error('The audio stream broke off.');
+    let broken = false;
+    w.streamed(stream, {prepare: () => broken ? Promise.reject(lost) : undefined});
+    stream.data = 1;
+    await w.start();
+    await w.advance(1.5);
+    broken = true;
+    stream.refusal = lost;
+    expect(await w.session.seek(20)).toMatchObject({status: 'committed'});
+    await w.advance(1.05);
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false, position: expect.closeTo(21, 1)});
+    expect([clip.starts, errors]).toEqual([[0, 20], [lost]]);
     w.session.dispose();
   });
 
@@ -1049,13 +1177,120 @@ describe('the end of a member', () => {
     expect(clip.play).toHaveBeenCalledOnce();
     w.session.dispose();
   });
+
+  // Told to play at its end, a media element or a host's player begins again at 0.
+  it.each([
+    ['its length alone', {}],
+    ['its length, although it says so itself as well', {ended: 'asked'}],
+    ['its own word', {ended: 'asked', endPolicy: 'participant'}],
+    ['its own word, of a length nobody knows', {ended: 'asked', durationSeconds: null}],
+  ] as const)('is not started again behind it when what tells it is %s', async (_, {ended, ...told}: {ended?: 'asked'} & Partial<SessionParticipantOptions>) => {
+    for (const tells of [['running', 'waiting'], ['running'], []] as const) {
+      const errors: unknown[] = [], w = world({onOperationError: (operation, error) => errors.push([operation, error])}), short = w.stream(3);
+      w.scheduled(60);
+      w.session.register(saying(short, ...tells), {axis: 'clip-seconds', durationSeconds: 3, ...(ended ? {ended: () => short.ended} : {}), ...told});
+      const sounds = async (command: () => unknown) => {
+        const before = short.moves.length;
+        await Promise.all([command(), w.advance(2)]);
+        return short.moves.slice(before).includes('play');
+      };
+      await w.start();
+      await w.advance(1);
+      expect(await sounds(() => w.session.seek(20)), 'a seek').toBe(false);
+      expect(w.session.snapshot).toMatchObject({paused: false, waiting: false});
+      expect(await sounds(() => w.session.setRate(1.5)), 'a rate').toBe(false);
+      expect(await sounds(() => w.session.setLoop({startSeconds: 4, endSeconds: 9})), 'a loop').toBe(false);
+      expect(await sounds(() => w.session.play()), 'a play').toBe(false);
+      await w.session.pause();
+      expect(await sounds(() => w.session.play()), 'a pause and a play').toBe(false);
+      expect(errors).toEqual([]);
+      expect(w.session.snapshot).toMatchObject({paused: false, waiting: false});
+      // Taken back before its end it sounds from there, once.
+      await w.session.setLoop(null);
+      expect(await sounds(() => w.session.seek(0.5))).toBe(true);
+      expect(short.moves.filter(move => move === 'play')).toHaveLength(2);
+      w.session.dispose();
+    }
+  });
+
+  it('is behind it once it is taken back, also when it says until its next start that it has ended', async () => {
+    for (const durationSeconds of [3, null]) for (const place of [0, 1]) {
+      const w = world(), short = w.stream(3);
+      let over = false;
+      const transport = saying(short, 'running'), play = transport.play.bind(transport);
+      transport.play = (when) => { over = false; return play(when); };
+      w.scheduled(60);
+      w.session.register(transport, {axis: 'clip-seconds', durationSeconds, endPolicy: 'participant', ended: () => over ||= short.ended});
+      await w.start();
+      await w.advance(5);
+      expect(short.moves.filter(move => move === 'play')).toHaveLength(1);
+      await w.session.seek(place);
+      await w.advance(1.05);
+      expect(short.heard).toBeCloseTo(place + 1, 1);
+      w.session.dispose();
+    }
+  });
 });
 
 describe('the end of the whole', () => {
+  it.each([0.5, 0.61, 0.72, 0.83, 0.94])('is found in the tick in which it comes, after %s s', async (length) => {
+    const w = world();
+    w.scheduled(length);
+    await w.start();
+    while (!w.session.snapshot.ended && w.now() < 2) await w.advance(TICK);
+    expect(w.now() - (length + 0.05)).toBeLessThan(TICK + 1e-6);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: false, position: length});
+    w.session.dispose();
+  });
+
+  it.each(['clips', 'a clip and a stream', 'members that tell a length and their end'])('comes with a seek behind it, of %s', async (kind) => {
+    const w = world(), seen: SessionTransportEvent[] = [], stream = w.stream(4);
+    w.scheduled(2);
+    if (kind === 'clips') w.scheduled(4);
+    else if (kind === 'a clip and a stream') w.streamed(stream);
+    else w.session.register(saying(stream, 'running'), {axis: 'clip-seconds', durationSeconds: 4, ended: () => stream.ended});
+    await w.start();
+    await w.advance(1);
+    w.session.subscribe(event => seen.push(event));
+    seen.length = 0;
+    expect(await w.session.seek(20)).toMatchObject({status: 'committed', snapshot: {paused: true, waiting: false, ended: true, position: 4}});
+    expect(seen.filter(({type, snapshot}) => type === 'commit' && !snapshot.paused)).toEqual([]);
+    await w.start();
+    await w.advance(1.05);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false, position: expect.closeTo(1, 1)});
+    w.session.dispose();
+  });
+
+  it('comes with the loop that held it off, when that is taken away behind it', async () => {
+    const w = world();
+    w.scheduled(2);
+    await w.session.setLoop({startSeconds: 0, endSeconds: 6});
+    await w.start();
+    await w.advance(4);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+    expect(await w.session.setLoop(null)).toMatchObject({status: 'committed', snapshot: {paused: true, ended: true, loop: null}});
+    w.session.dispose();
+  });
+
+  it('is not where members end that tell a length and nothing else, but a play begins anew there', async () => {
+    const w = world(), stream = w.stream(3);
+    w.session.register(saying(stream, 'running'), {axis: 'clip-seconds', durationSeconds: 3});
+    await w.start();
+    await w.advance(5);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
+    await w.session.pause();
+    await w.start();
+    await w.advance(1.05);
+    expect([w.session.position, stream.heard]).toEqual([1, 1].map(value => expect.closeTo(value, 1)));
+    w.session.dispose();
+  });
+
   it('has come as soon as a member tells its own, and a play from there begins anew', async () => {
-    const w = world(), clip = w.scheduled(2);
+    // A busy page looks for the end seldom.
+    const w = world(BUSY_PAGE), clip = w.scheduled(2);
     await w.start();
     await w.advance(2.075);
+    expect(w.session.snapshot).toMatchObject({paused: false, ended: false});
     clip.registration!.refresh();
     expect(w.session.snapshot).toMatchObject({paused: true, ended: true, position: 2});
     await w.session.play();

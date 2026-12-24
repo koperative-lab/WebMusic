@@ -178,6 +178,24 @@ describe('TransportGroup joins and drift', () => {
     group.dispose();
   });
 
+  it('says so when a follower without a clock does not follow at all: that is no lateness', async () => {
+    const world = makeWorld(), errors: string[] = [];
+    const deaf = {...world.follower, seek: () => {}, get running() { return world.follower.running; }, get position() { return world.follower.position; }};
+    const group = new TransportGroup(world.master, world.now, {leadInSeconds: 0.05, driftCheckIntervalMs: 0,
+      onOperationError: (operation, error) => errors.push(`${operation}: ${(error as Error).message}`)});
+    group.addFollower(deaf);
+    await group.play();
+    world.advance(1);
+    await group.seek(10);
+    for (let checks = 0; checks < 8; checks++) {
+      world.advance(1);
+      expect(Math.abs(group.checkDrift())).toBeGreaterThan(8);
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(errors).toEqual([expect.stringMatching(/^drift re-join: .*4 consecutive drift corrections failed to converge/)]);
+    group.dispose();
+  });
+
   it('waits for a follower\'s later armed start without hiding other followers\' drift', async () => {
     const world = makeWorld();
     const group = makeGroup(world);
@@ -957,6 +975,7 @@ describe('TransportGroup observer and reconciliation lifetime', () => {
     const world = makeWorld();
     let replacement: ReturnType<TransportGroup['dispatch']> | undefined;
     const master = {...world.master, reconcile: () => {
+      if (replacement) return 'ok' as const;
       replacement = group.dispatch({type: 'seek', position: 0.2});
       return 'stalled' as const;
     }};

@@ -264,7 +264,11 @@ describe('source-free SessionTransport', () => {
     w.session.dispose();
   });
 
-  it('looks for its end at once when a member tells that it has ended, but not while a command is on its way', async () => {
+  it.each([
+    {ahead: 'a rate', command: (session: SessionTransport) => session.setRate(1)},
+    {ahead: 'a seek', command: (session: SessionTransport) => session.seek(6)},
+    {ahead: 'a loop', command: (session: SessionTransport) => session.setLoop(null)},
+  ])('looks for its end at once when a member tells that it has ended, but not while a seek is on its way behind $ahead', async ({command}) => {
     const w = world(), over = [false, false];
     const [short, long] = [3, 6].map((durationSeconds, index) => w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds, ended: () => over[index]}));
     await w.session.play();
@@ -274,8 +278,8 @@ describe('source-free SessionTransport', () => {
     expect(w.session.snapshot).toMatchObject({ended: false, paused: false});
     w.advance(3);
     over[1] = true;
-    // The seek waits behind the rate, and the Session still stands at the end.
-    void w.session.setRate(1);
+    // The seek waits behind the other command, and the Session still stands at the end.
+    void command(w.session);
     const taken = w.session.seek(5);
     long.refresh();
     over[1] = false;
@@ -624,7 +628,9 @@ describe('source-free SessionTransport', () => {
     const waiting = [source ? w.session.play() : w.session.seek(1), command(w.session)];
     w.session.register(w.leaf(), {axis: 'media-seconds', durationSeconds: 20});
     await vi.advanceTimersByTimeAsync(0);
-    expect(phases.at(-1)).toBe('invalidate');
+    // A start that waits gives way to the command, which is carried out at once: nobody plays, and everybody has an anchor there.
+    expect(phases.at(-1)).toBe(source ? 'anchor' : 'invalidate');
+    if (source) expect(w.session.snapshot).toMatchObject({paused: true, waiting: true, ...at});
     source?.resolve();
     void Promise.all(waiting).finally(() => { waiting.length = 0; });
     while (waiting.length) { for (const done of plays.splice(0)) done(); await vi.advanceTimersByTimeAsync(0); }
@@ -966,7 +972,7 @@ describe('a place where nothing is left to play', () => {
   it('is where a play begins anew, also when a seek has put the Session there', async () => {
     const w = world(), clip = w.leaf(), piece = {over: false};
     w.session.register(clip, {axis: 'clip-seconds', durationSeconds: 2, endPolicy: 'position'});
-    const queue = w.session.register(w.leaf(), {axis: 'queue-entry-seconds', durationSeconds: 3, ended: () => piece.over});
+    const queue = w.session.register(w.leaf(), {axis: 'queue-entry-seconds', durationSeconds: 3, ended: () => piece.over, endPolicy: 'participant'});
     await w.session.seek(3);
     // One member has more to play than its length tells, such as a queue at the end of an entry.
     await w.session.play();

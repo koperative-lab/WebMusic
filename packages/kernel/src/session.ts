@@ -6,7 +6,7 @@ export type {SessionSchedulingBinding, SessionSchedulingSnapshot, SessionSchedul
 export type {FollowerOptions, SyncFollowerTransport, SyncLoopRegion, TransportCommand, TransportCommit, TransportEvent, TransportSnapshot} from './sync';
 import {TransportClock, type TransportClockReader} from './transport';
 import {
-  STREAM_END, TransportGroup, foldLoop,
+  STREAM_END, TransportGroup, cueStream, foldLoop,
   type FollowerOptions,
   type SyncFollowerTransport,
   type SyncLoopRegion,
@@ -40,11 +40,11 @@ const AT_END = 1e-3;
 /** Domain adapters name their stable local seconds axis explicitly. */
 export interface SessionParticipantOptions extends FollowerOptions {
   axis: string;
-  /** Local endpoint in the declared axis. null is unknown; Infinity is live. */
+  /** Local endpoint in the declared axis. null is unknown; Infinity is live. The participant is not started behind it, unless its end is its own (`endPolicy: 'participant'`). */
   durationSeconds: number | null | (() => number | null);
-  /** Actual engine completion, never inferred from a paused transport. It ends a member of unknown or live length as well. */
+  /** Actual engine completion, never inferred from a paused transport. It ends a member of unknown or live length as well. Asked on every tick, and again after the participant was put elsewhere. */
   ended?: () => boolean;
-  /** Opt in to completion at the mapped finite endpoint when no ended signal exists. */
+  /** What completes the participant: the mapped finite endpoint (`position`), or `ended` alone, whatever length it told (`participant`). Without one, `ended` completes it. */
   endPolicy?: 'participant' | 'position';
   /** The borrowed engine itself; prevents duplicates through different adapters. */
   identity?: object;
@@ -241,6 +241,8 @@ export class SessionTransport implements ModuleSession {
   #ended = false;
   /** Whether a play was asked for since the end. */
   #asked = false;
+  /** Whether a place was asked for while the Session waited: its start goes there, even where nothing is left to play. */
+  #placed = false;
   #disposed = false;
 
   /** A Session on the reference clock `now` (seconds, such as an `AudioContext`'s `currentTime`), which every participant must share. It creates no audio resources. */
@@ -276,8 +278,8 @@ export class SessionTransport implements ModuleSession {
       continuousLoop: true,
       sounding: () => this.#scheduledSounding(),
       invalidate: command => {
-        if (command.type === 'play') this.#asked = true;
-        // Place and speed take their turn behind a start that waits, which may take long: they are shown at once.
+        if (command.type === 'play') { this.#asked = true; this.#placed = false; }
+        // Place and speed have their turn once the start that waits has given way: they are shown at once.
         else if (this.#group.starting) {
           if (command.type === 'seek') clock.seekTo(this.#ranged(command.position), now());
           else if (command.type === 'rate') clock.setRate(command.rate, now());
@@ -309,7 +311,7 @@ export class SessionTransport implements ModuleSession {
         if (!same) clock.seekTo(foldLoop(clock.positionAt(at), was), at);
         if (isCurrent?.() !== false) this.#scheduling.anchor(at);
       },
-      play: () => this.#start(),
+      play: (_when, asked) => this.#start(asked),
       pause: (when) => { const at = meant(when); this.#supersede(); clock.pause(at); this.#scheduling.anchor(at); },
       stop: () => {
         const at = this.#commanded = now();
@@ -321,6 +323,7 @@ export class SessionTransport implements ModuleSession {
       },
       seekPosition: (position, when, isCurrent) => {
         this.#ended = false;
+        this.#placed = this.#group.starting || this.#group.held;
         // One that had to wait its turn goes to the newest place at once.
         const at = this.#commanded = now(), target = this.#sought ?? this.#ranged(position);
         if (!clock.paused && when !== undefined) clock.startAt(when, target);
@@ -471,8 +474,8 @@ export class SessionTransport implements ModuleSession {
               }
             } else this.#group.addFollower(member.proxy, member.options, {
               // A follower whose length is 0 does not know its own.
-              over: position => !(member.options.endPolicy === 'position' && readDuration(member.options) === 0) && this.#memberOver(member, position),
-              byPosition: member.options.endPolicy === 'position',
+              over: position => (member.options.endPolicy !== 'position' || readDuration(member.options) !== 0) && this.#memberOver(member, position),
+              behind: position => readDuration(member.options) !== 0 && this.#memberBehind(member, position),
             });
             member.attached = member.active;
             member.lost = false;
@@ -545,7 +548,7 @@ export class SessionTransport implements ModuleSession {
     });
   }
 
-  /** Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. */
+  /** Run one command in order after those already queued; resolves with its revision and the snapshot it came to, `superseded` where a later command took its place, and rejects when it fails. */
   dispatch(command: TransportCommand): Promise<TransportCommit> { return this.#command(command); }
   #command(command: TransportCommand, when?: number): Promise<TransportCommit> {
     this.#assertActive();
@@ -605,10 +608,10 @@ export class SessionTransport implements ModuleSession {
     }
   }
 
-  /** Prepare a start. A member that had failed and fails again is left out of it, as long as somebody else is there. */
-  #prepareStart(): Promise<void> {
-    return this.#prepare(member => member.lost ? member.prepare().catch((error: unknown) => {
-      if (member.active && ![...this.#members].some(other => !other.lost)) throw error;
+  /** Prepare a start. A member that had failed and fails again is left out of it, as long as somebody else is there; so is any that fails where no play asked for the start. */
+  #prepareStart(asked: boolean): Promise<void> {
+    return this.#prepare(member => member.lost || !asked ? member.prepare().catch((error: unknown) => {
+      if (member.active && ![...this.#members].some(other => other !== member && !other.lost)) throw error;
     }) : member.prepare());
   }
 
@@ -649,7 +652,7 @@ export class SessionTransport implements ModuleSession {
   /** Where everything is over, a play begins anew: the clock goes there at once, however long the start has to wait. */
   #beginAnew(): boolean {
     const time = this.#now(), sought = this.#sought;
-    if (!this.#ended && !this.#over(time) && (sought !== undefined || !this.#finished(this.#clock.positionAt(time)))) return false;
+    if (!this.#ended && !this.#over(time) && (this.#placed || sought !== undefined || !this.#finished(this.#clock.positionAt(time)))) return false;
     this.#ended = false;
     this.#commanded = time;
     this.#clock.pause(time);
@@ -671,12 +674,23 @@ export class SessionTransport implements ModuleSession {
     }
   }
 
-  async #start(): Promise<void> {
+  /** Put the streams where the start will begin; true when one had to be moved. One that is still being prepared is on no schedule yet, but waits for the data of where it stands. */
+  #cue(position: number): boolean {
+    for (const {preparing, attached, options: {attachScheduling, offsetSeconds = 0, positionScale = 1, loop = null}, transport} of [...this.#members]) {
+      if (!preparing || attached || attachScheduling) continue;
+      // What a host's player does not take while it is prepared it is told again once it is.
+      try { cueStream(transport, foldLoop(position * positionScale + offsetSeconds, loop)); } catch { /* It is put there then. */ }
+    }
+    return this.#group.cue(position);
+  }
+
+  /** Start from one origin. False when the start was given up while it waited. */
+  async #start(asked = true): Promise<boolean> {
     // A participant may refuse the start outright, before anything is prepared or superseded for it.
     for (const member of [...this.#members]) if (member.active) member.options.assertStartable?.();
     const generation = this.#supersede();
     const epoch = this.#scheduling.epoch;
-    // What a start waits for may never come: a refused context, a server that does not answer. The next command must not wait for it too.
+    // What a start waits for may never come: a refused context, a server that does not answer. The next command does not wait for it, whichever it is.
     const givenUp = new Promise<void>((resolve) => { this.#giveUp = resolve; });
     const after = async (work: Promise<unknown>): Promise<boolean> => {
       await Promise.race([work, givenUp]);
@@ -685,19 +699,19 @@ export class SessionTransport implements ModuleSession {
     const start = () => this.#sought ?? this.#clock.positionAt(this.#now());
     // What it had to wait for may have put it at its end.
     this.#beginAnew();
-    this.#group.cue(start());
+    this.#cue(start());
     // New members may arrive during preparation; include them before anchoring.
-    if (!await after(this.#prepareStart())) return;
+    if (!await after(this.#prepareStart(asked))) return false;
     // A stream that joined now, or was left elsewhere, waits for the data of the place it starts at.
-    let moved = this.#group.cue(start());
+    let moved = this.#cue(start());
     // The lengths, known only now, may leave nothing from there on.
-    if (this.#beginAnew()) moved = this.#group.cue(start()) || moved;
-    if (moved && !await after(this.#prepareStart())) return;
+    if (this.#beginAnew()) moved = this.#cue(start()) || moved;
+    if (moved && !await after(this.#prepareStart(asked))) return false;
     let observed = -1;
     while (observed !== this.#joined) {
       observed = this.#joined;
-      if (!await after(Promise.all([...this.#members].map(member => this.#activate(member, givenUp))))) return;
-      if (observed !== this.#joined && !await after(this.#prepareStart())) return;
+      if (!await after(Promise.all([...this.#members].map(member => this.#activate(member, givenUp))))) return false;
+      if (observed !== this.#joined && !await after(this.#prepareStart(asked))) return false;
     }
     // While it runs it goes on, for a stream that plays: that is left alone, and the others come in where it is by then.
     const goesOn = !this.#clock.paused && this.#sought === undefined && this.#group.streaming;
@@ -714,6 +728,7 @@ export class SessionTransport implements ModuleSession {
     // A queued newer seek/rate/loop command owns the next scheduling commit.
     // The clock may be prepared for it, but old play work must not arm voices.
     if (epoch === this.#scheduling.epoch) this.#scheduling.anchor(time);
+    return true;
   }
 
   /** Activate one member, as long as the start and the member are wanted. */
@@ -726,17 +741,25 @@ export class SessionTransport implements ModuleSession {
     }
   }
 
-  /** Whether nothing of a member is left to sound at a Session position, or no more than `within` seconds. */
-  #memberOver({options}: Member, position: number, within = AT_END): boolean {
-    if (options.loop) return false;
-    return options.endPolicy === 'position' ? behindEnd(options, position, within) : options.ended?.() === true;
+  /** Whether nothing of a member is left to sound at a Session position, as far as the end of the whole goes, or no more than `within` seconds. */
+  #memberOver(member: Member, position: number, within = AT_END): boolean {
+    const {options} = member;
+    return options.endPolicy === 'position' ? this.#memberBehind(member, position, within) : !options.loop && options.ended?.() === true;
+  }
+
+  /** Whether a Session position lies behind the length that a member told, or no more than `within` seconds before it, where that is more than the length of a part. */
+  #memberBehind({options, transport}: Member, position: number, within = AT_END): boolean {
+    if (options.loop || options.endPolicy === 'participant' || !behindEnd(options, position, within)) return false;
+    // The length of a stream is an estimate: one that plays on behind it, and can tell its end, has not ended.
+    return options.endPolicy === 'position' || !options.ended || transport.waiting === undefined || transport.running !== true || options.ended();
   }
 
   /** Whether a member on the schedule has something left to sound: from here on, or in the loop the Session is in. */
   #scheduledSounding(): boolean {
     const loop = this.#group.loop, at = this.position;
     const position = loop && at >= loop.startSeconds ? loop.startSeconds : at;
-    return [...this.#members].some(member => member.attached && member.schedulingLease?.active === true && !this.#memberOver(member, position));
+    return [...this.#members].some(member => member.attached && member.schedulingLease?.active === true
+      && !this.#memberOver(member, position) && !this.#memberBehind(member, position));
   }
 
   /**
@@ -840,12 +863,13 @@ export class SessionTransport implements ModuleSession {
   #over(time: number): boolean {
     if (this.#pendingSources.size > 0) return false;
     if (this.#clock.paused || this.#group.loop) return false;
-    const position = this.#clock.positionAt(time);
-    // Before its time nothing has sounded from there, but there may be nothing to sound either.
-    if (this.#clock.holding && time < this.#clock.state.originTime) return this.#finished(position);
-    if (this.#range) return position >= this.#range.endSeconds;
+    const position = this.#clock.positionAt(time), {originTime, originPosition} = this.#clock.state;
     // While it sounds a member plays to the very end of its length.
     const members = [...this.#members], over = (member: Member) => this.#memberOver(member, position, SAME_PLACE);
+    // Where nothing was left to start nobody was started, and nobody will say that it has ended. A member without a word or a policy for its end has none.
+    if (this.#finished(originPosition) && (this.#range || members.every(({options}) => options.ended || options.endPolicy === 'position'))) return true;
+    if (this.#clock.holding && time < originTime) return false;
+    if (this.#range) return position >= this.#range.endSeconds;
     // A member that failed has nothing left to wait for, but its silence alone is not an end.
     return members.some(over)
       && members.every(member => !member.preparing && (member.lost || this.#group.hasFailed(member.proxy) || over(member)));
@@ -856,8 +880,8 @@ export class SessionTransport implements ModuleSession {
     if (this.#pendingSources.size > 0 || this.#group.loop) return false;
     if (this.#range) return position >= this.#range.endSeconds;
     // What a member says of its end may be older than the move to this position.
-    return this.#members.size > 0 && [...this.#members].every((member) => this.#memberOver(member, position)
-      && (member.options.endPolicy === 'position' || behindEnd(member.options, position, STREAM_END)));
+    return this.#members.size > 0 && [...this.#members].every((member) => this.#memberBehind(member, position)
+      || this.#memberOver(member, position) && behindEnd(member.options, position, STREAM_END));
   }
 
   #reconcile(time: number): 'ok' | 'stalled' {

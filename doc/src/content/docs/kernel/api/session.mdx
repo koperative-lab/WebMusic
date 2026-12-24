@@ -94,13 +94,20 @@ prepared, and what it throws rejects that play, while a preload does not ask
 `activate` explicitly resumes reference-clock resources for playback, separately
 from resource-only preload, and settles once they run: every participant whose
 sound needs a context gives one, so that no start is anchored on a clock that
-stands. `ended`
-reports actual completion, also of a participant whose length is unknown or live,
-and `endPolicy: 'position'` explicitly opts into a
-finite mapped-endpoint policy. Optional `attachScheduling(binding)` returns a
+stands. Optional `attachScheduling(binding)` returns a
 `ConnectionLease` after preparation; this participant reads the mapped shared
 anchor. One without it follows the Session's commands. A local `loop` describes a
 follower that already loops natively; it does not configure the engine's loop.
+
+`ended()` reports actual completion, also of a participant whose length is unknown
+or live. It is asked on every tick, and once more after the participant was put
+elsewhere. `endPolicy` says what counts:
+
+| `endPolicy` | The participant is over | It is not started |
+| --- | --- | --- |
+| none | When `ended()` says so. Without `ended` it never completes the Session. | Behind `durationSeconds`, or where `ended()` is true. |
+| `'position'` | Behind `durationSeconds`. | There. |
+| `'participant'` | When `ended()` says so, whatever length it told: that of one part, as with a list, or an estimate. | Where `ended()` is true. |
 
 ## Starting and waiting
 
@@ -121,10 +128,11 @@ permission never comes, and another `play()` begins it anew and asks for sound
 again. Show a Session as playing while `!paused || waiting`, so that one press
 starts it and the next one gives the start up.
 
-A place or a rate that is asked for meanwhile takes its turn behind the start, but
-`position` and `rate` show it at once, and the Session begins with it. After the end,
-or where a seek has left nothing to play, a play begins anew: `position` shows the
-beginning from the call on.
+A place, a rate or a loop that is asked for meanwhile does not wait for the start.
+It is carried out and committed at once, and the start begins anew with it, from
+one origin; where it leaves nothing to play, the Session ends there. After the end,
+or where a seek in a paused Session has left nothing to play, a play begins anew:
+`position` shows the beginning from the call on.
 
 A `play()` while the Session plays is a start as well. When it has to wait, for a
 source that loads or a participant that is not prepared, everybody is silent and
@@ -178,7 +186,11 @@ out of data. A transport says that it plays a stream with `waiting` beside
   pass, at any rate.
 - **Out of data**, everybody waits. The Session stands still where the stream
   stands, with `waiting` true, and the others are silent. The stream goes on by
-  itself, and the others come in about 0.1 s later where it is by then.
+  itself, and the others come in about 0.1 s later where it is by then. A seek
+  meanwhile is a start for everybody: beside others all begin at the new place
+  from one origin, and whoever cannot be prepared there is left out of it. When
+  the source of the stream changes meanwhile, as in a list that goes on to its next
+  entry, `lease.refresh()` puts the Session where that begins.
 - **At its end** its own `ended()` counts, not the length it told, so nothing is
   cut off. A stream that stops without it has failed; with
   `endPolicy: 'position'`, one that stops more than 0.25 s before its end.
@@ -189,7 +201,9 @@ out of data. A transport says that it plays a stream with `waiting` beside
 
 A participant without a clock that does not tell `waiting` can only be sampled.
 It is corrected when it is 0.1 s away or more; when the same drift comes back, that
-is how late the transport is heard, and it is left alone.
+is how late the transport is heard, and it is left alone. One that is more than 1 s
+away does not follow: after three corrections the Session reports it and corrects it
+no more until the next command.
 
 ## Ends and failures
 
@@ -200,8 +214,8 @@ end instead, and with a loop it has none. The scheduling binding then publishes 
 invalidation with the cause `end`, while its clock still runs, and a paused anchor
 with the same cause. An engine that has played to its own end by then reports it,
 unless its browser has said so already: each start that reaches its end is told
-once. A seek behind the end of all of them ends the Session with that seek, which is
-committed.
+once. A seek, a rate or a loop that leaves nothing to play ends the Session itself:
+it is committed, and its snapshot says `ended`.
 
 A participant fails when its engine leaves the schedule by itself (the
 `ConnectionLease` it returned is no longer `active`), or when its stream stops
@@ -211,9 +225,9 @@ again, and so does a seek, a change of rate or a loop while the Session plays,
 which does not wait for it. A failed participant that cannot be prepared is left
 out of the start with a `participant-error`, unless it is the only one.
 
-The Session looks at its streams on every tick, and at everybody at every drift
-check, four times a second by default. An engine that has ended or stopped by itself
-calls `lease.refresh()`, and the Session looks at once.
+The Session looks for ends and failures on every tick, which is every 25 ms unless
+`tick` says otherwise. An engine that has ended or stopped by itself calls
+`lease.refresh()`, and the Session looks at once.
 
 ## Where nothing is left to play
 
@@ -223,16 +237,17 @@ nothing is left: at or behind the end of every participant, or at the end of the
 range. A length that is known only after the preparation may show that as well. A
 Session loop has no such place, and neither has a Session with a pending source.
 
-Beside a participant that goes on, one with `endPolicy: 'position'` is not started at
-or behind its own end, whatever the Session is told: a pause and a start, a seek, a
-new rate, a loop or a drift correction. It is put at its place and rests there, and
-tells no second end. Where a seek takes it there while it plays, it is moved without
-being paused, so that it ends by itself and tells its end. The first command that
-takes the Session back before its end brings it in again. For the Session such a
-participant has started. So has one whose `ended` says that it is over, and one with
-a moment left that has run out while others were still starting. None of them makes a
-start fail. A length of `null` or 0 tells nothing about the end: that participant is
-started wherever the Session is.
+Beside a participant that goes on, one whose own end lies at or before the position is
+not started, whatever the Session is told: a pause and a start, a seek, a new rate, a
+loop or a drift correction. It is put at its place and rests there, and tells no
+second end. Where a seek takes it behind its length while it plays, it is moved
+without being paused, so that it ends by itself and tells its end. The first command
+that takes the Session back before its end brings it in again, also one whose
+`ended()` stays true until it is started. For the Session a participant that rests
+there has started, and so has one with a moment left that has run out while others
+were still starting: neither makes a start fail. A length of `null` or 0 tells nothing
+about the end. That participant is started wherever the Session is, unless its
+`ended()` is true.
 
 ## The snapshot
 

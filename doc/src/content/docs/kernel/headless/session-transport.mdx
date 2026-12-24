@@ -55,8 +55,10 @@ context it plays in.
 ## Commands
 
 Commands run one at a time, in the order dispatched. Each returns a promise of
-its `TransportCommit` — the revision and the snapshot it committed — or
-rejects when a later command supersedes it or a participant fails. `play()`
+its `TransportCommit`: the revision, the snapshot it came to, and whether it was
+committed or superseded by a later command. It rejects when a participant fails.
+A seek, a rate or a loop does not wait for a start that is still
+[waiting](#waiting); that begins anew with it. `play()`
 asks every participant for sound inside the call, while the browser still knows
 the user's press, then prepares them and waits for sources held by
 `holdPendingSource()`; registration alone allocates nothing.
@@ -86,7 +88,7 @@ whole contract, with [streams](/kernel/api/session/#streams) and
 | `holdPendingSource(options?)` | method | Hold the Session's start until a source still loading resolves, rejects or is released through the returned lease. `unlock` is called inside every play meanwhile, as a participant's is. |
 | `subscribe(listener)` | method | Call `listener` with the current snapshot now and with every later event; returns the unsubscribe. |
 | `register(transport, options)` | method | Add an engine as a participant on its named `axis`, mapped by `offsetSeconds` and `positionScale`; the lease removes it. Registration allocates nothing. |
-| `dispatch(command)` | method | Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. |
+| `dispatch(command)` | method | Run one command in order after those already queued; resolves with its revision and the snapshot it came to, `superseded` where a later command took its place, and rejects when it fails. |
 | `play(when?)` | method | Start every participant from one shared origin. With `when`, a time on the Session's reference clock, they start then, so a caller can schedule a start on a line. That takes the lead-in, or a quarter of it where every participant schedules from the shared anchor; a `when` that is nearer or has passed starts after the lead-in. Until the first sound the snapshot is `waiting`; a pause gives the start up, and a newer play begins it anew. |
 | `pause(when?)` | method | Pause every participant at the current position; with `when`, a time on the reference clock a moment ago or ahead, at the place playback has then. |
 | `stop()` | method | Stop every participant and return to the start. |

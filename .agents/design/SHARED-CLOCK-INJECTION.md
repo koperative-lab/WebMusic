@@ -135,14 +135,18 @@ lasts. There are two reasons for it.
 - **A start waits** for preparation, pending sources and the context. A browser
   grants sound only inside a press or a few seconds after it, so the Session asks
   for it before it waits for anything: `unlock` is called inside the play call,
-  `activate` again after preparation. What a start waits for may never come; a
-  pause, a stop and a newer play end the wait instead of queueing behind it. A
+  `activate` again after preparation. What a start waits for may never come, so no
+  command queues behind it: a pause, a stop and a newer play end the wait, and a
+  seek, a rate or a loop goes first and the start begins anew with it. A
   play while the Session plays has silenced its members by then, so the timeline
   stands with them when that start has to wait; when it has not, the timeline goes
   on for a stream, which would lose sound by a move.
 - **A stream has run out of data.** The whole Session stands where the stream
   stands. The stream goes on by itself, and to stop it once more would cost a second
-  gap, so the others join it a tick and a lead-in later, where it is by then.
+  gap, so the others join it a tick and a lead-in later, where it is by then. Where a
+  seek has put them all meanwhile nobody has been heard yet: there they begin from
+  one origin, as a start does. A list whose next entry still loads is such a stream
+  too: everybody stands where that entry begins, and begins with it.
 
 A media element has no start time and no readable clock. Its reported position is a
 constant away from what is heard, it jumps after a start and stands for a moment in
@@ -162,15 +166,21 @@ readings agree that it fell behind; a clock that drifts steadily never looks lik
 that, and is left alone. All this is measured in seconds that pass, not in seconds of
 the music. A new rate leaves the timeline where it is, so it moves no stream; it only
 reads it anew. A follower without a clock that does not tell when it waits is only
-sampled, with a wider tolerance.
+sampled, with a wider tolerance. A drift of up to a second that comes back after a
+correction is taken for its lateness; a larger one is a follower that does not follow,
+and is reported.
 
 A member's end is what the member says, not the length it told: the length of a
 stream is an estimate, and may be unknown (`null`) or live (`Infinity`). A member
-whose own end lies behind the position is not started, and therefore tells no
-second end. A command that leaves nothing to play ends the Session itself, and does
-not leave the end for the next tick to find, so that no control shows a Session that
-plays in silence. A member whose engine leaves the schedule by itself has failed; it is
-silent and in nobody's way, and the next play prepares it again.
+is not started behind its end, and therefore tells no second one: behind its word
+that it has ended, asked again where a move has put it, and behind the length it
+told unless its end is its own. A list is such a member: its length is that of one
+entry, and once it has played out it stays silent at its end until it is played or
+put before it. The end is looked for on every tick. A command that leaves nothing to
+play ends the Session itself, and does not leave the end for the next tick to find, so
+that no control shows a Session that plays in silence. A member whose engine leaves
+the schedule by itself has failed; it is silent and in nobody's way, and the next play
+prepares it again.
 
 The numbers are constants beside the group in
 [sync.ts](../../packages/kernel/src/sync.ts). They come from recordings of

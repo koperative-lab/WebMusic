@@ -355,11 +355,13 @@ The role contracts encode the design:
   while followers play on.
 - `master.reconcile(now)` is the optional hook an adapter uses to say the
   master stopped on its own (`'stalled'`), which the group handles exactly
-  like an observed stop.
+  like an observed stop. It is asked on every tick, and after a seek, a rate or
+  a loop that may have left nothing to play.
 - Followers honor future `play(when)` for scheduled alignment, carry an `offsetSeconds`,
   and may expose their own clock — when they do, drift is read from the clock
   instead of sampled. Without one a follower gets a tolerance of at least 0.1 s,
-  and a drift that a correction does not change is taken for its lateness.
+  and a drift of up to 1 s that a correction does not change is taken for its
+  lateness.
 - A follower that tells `running` and `waiting` and has no clock plays a
   **stream**. It cannot be scheduled, so it is followed: see
   [Streams](../../doc/src/content/docs/kernel/api/session.mdx#streams).
