@@ -427,7 +427,8 @@ for a successful commit; a refused edit emits the domain's `editerror` event
 (DEC-096).
 Playback acknowledgement is separate. A gesture is the finger's that began it:
 another that lands meanwhile changes nothing. Escape, pointer cancellation, lost
-capture, blur, tool changes, detach or a changed base revision cancel the draft.
+capture, blur, tool changes, detach, a changed base revision or turning the
+editing off cancel the draft, and the gesture does not take it up again.
 External replacement during a drag never applies the old geometry to new content.
 
 Keyboard commands are scoped to the focused editing surface and do not intercept

@@ -138,6 +138,10 @@ close button dismisses them.
 | `split` (R) | A click cuts at the snapped frame. |
 | `envelope` (E) | Envelope points are drawn and editable; dragging elsewhere still selects. |
 
+A drag is the finger's that began it: another that lands meanwhile changes
+nothing. Escape gives it up, and so does an edit from elsewhere or turning
+`editable` off.
+
 The snap button toggles `snap="grid"`: the cursor, range edges and marker
 drags snap to the finest line drawn — the beat grid's subdivisions while it is
 shown, else the ruler's quarter ticks — so snapping gets finer as you zoom in.

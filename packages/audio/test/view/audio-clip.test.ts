@@ -96,6 +96,26 @@ describe('mountAudioClip', () => {
     }
   });
 
+  it.each([
+    ['a range', '[part~="stage"]'], ['the gain of a segment', '[data-gain-line]'],
+    ['the gain dial', '[part~="hud"] [role="slider"]'], ['the tempo', '[part~="bpm"] input'],
+  ])('gives up %s that is dragged when its editing is turned off, and does not take it up again', (_, selector) => {
+    const {host, editor, editing, onError} = mount();
+    const target = host.querySelector(selector)!;
+    // A line of the drawing is drawn anew at each step: the stage has its pointer.
+    const held = selector === '[data-gain-line]' ? stage(host) : target;
+    pointer(target, 'pointerdown', 100, 60); pointer(held, 'pointermove', 120, 40);
+    editing.setEditable(false);
+    const {selection} = editing.state.interaction;
+    pointer(held, 'pointermove', 130, 30);
+    editing.setEditable(true);
+    pointer(held, 'pointermove', 140, 20); pointer(held, 'pointerup', 140, 20);
+    expect(onError).not.toHaveBeenCalled();
+    expect(editing.state.interaction.draft).toBeUndefined();
+    expect(editing.state.interaction.selection).toEqual(selection);
+    expect(editor.getSnapshot().documentRevision).toBe(0);
+  });
+
   it('snaps range edges to the chosen grid', () => {
     const {host, editing, handle} = mount({snap: '100ms'});
     drag(stage(host), 140, 362);

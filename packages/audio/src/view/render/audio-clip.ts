@@ -409,7 +409,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   bpm.addEventListener('pointerup', (event) => settleTempo(event, true));
   bpm.addEventListener('pointercancel', (event) => settleTempo(event, false));
   objects.push(mountNumber(bpm, {
-    snapshot: () => ({value: tempoDrag?.value ?? sequence.beatGrid?.bpm ?? 120, min: 1, max: 999, step: 0.01, float: true}),
+    snapshot: () => ({value: tempoDrag?.value ?? sequence.beatGrid?.bpm ?? 120, min: 1, max: 999, step: 0.01, float: true, disabled: disabled.has('bpm')}),
     setValue: (value) => {
       if (disposed) return;
       if (tempoDrag) { tempoDrag.value = value; notify(); } else setTempo(value, 'Set tempo');
@@ -449,7 +449,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   // The gain HUD's dial: a drag previews the gain and applies it when let go; a key applies a decibel at once.
   objects.push(mountDial(hud, {
-    snapshot: () => ({value: drag?.kind === 'hud' ? drag.decibels : 0, min: -40, max: 24, step: 0.1, float: true}),
+    snapshot: () => ({value: drag?.kind === 'hud' ? drag.decibels : 0, min: -40, max: 24, step: 0.1, float: true, disabled: disabled.has('hud')}),
     setValue: (value) => hudValue(value),
     subscribe,
   }, {...common, label: 'Amplify', keyStep: 1, valueText: (value) => `${value >= 0 ? '+' : ''}${value.toFixed(1)} dB`}));
@@ -1024,6 +1024,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     const range = selection();
     const ranged = range.endFrame > range.startFrame;
     disabled.clear();
+    if (!editable) disabled.add('bpm').add('hud');
     if (!grid) for (const name of ['grid-earlier', 'grid-later', 'grid-expand', 'grid-shrink', 'grid-double', 'grid-half', 'grid-meter', 'grid-clear']) disabled.add(name);
     if (!ranged) for (const name of ['cut', 'copy', 'delete', 'trim', 'silence', 'fade-in', 'fade-out']) disabled.add(name);
     if (!(editing?.editor.getState().clipboard.hasContent)) disabled.add('paste');
@@ -1643,6 +1644,8 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   // ---- lifecycle
   const unsubscribe = editing?.subscribe(() => {
     if (disposed) return;
+    // A clip that takes no more edits gives up what is dragged, and does not take it up again when it does.
+    if (!canEdit()) { cancelDrag(); tempoDrag = undefined; }
     if (!editing.state.available) { syncChrome(); return; }
     const next = visible();
     if (next !== sequence) {
