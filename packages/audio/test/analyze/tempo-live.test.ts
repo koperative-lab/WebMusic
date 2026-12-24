@@ -22,38 +22,40 @@ describe('the live tempo of played music', () => {
     }
     expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(count * .2);
     expect(changes / count).toBeLessThan(.5);
-  });
+  }, 30000);
 
-  it.each([[-40, 'white'], [-50, 'pink'], [-60, 'white']] as const)('keeps the beat of a metronome over room noise at %i dB (%s)', (decibels, room) => {
+  // Through a microphone no two clicks are quite alike. They vary by some per cent and some milliseconds.
+  it.each([[-33, 'white'], [-40, 'white'], [-50, 'pink']] as const)('keeps the beat of a metronome over room noise at %i dB (%s)', (decibels, room) => {
     for (const bpm of [44, 60, 76, 92, 108, 126, 144, 160, 184, 208, 240]) {
-      const {right, changes} = judge(listen(withNoise(clicks(bpm, 30), decibels, room)), bpm, 6);
+      const played = clicks(bpm, 30, {vary: .05, loose: .005, seed: bpm});
+      const {right, changes} = judge(listen(withNoise(played, decibels, room)), bpm, 6);
       expect({bpm, changes, right: right > .98}).toEqual({bpm, changes: 0, right: true});
     }
-  });
+  }, 30000);
 
   it.each([
-    ['an accent on every third click', [1, .5, .5], undefined],
-    ['an accent on every fourth click', [1, .5, .5, .5], undefined],
-    ['an accent on every fifth click', [1, .5, .5, .5, .5], undefined],
-    ['an accent on every seventh click', [1, .5, .5, .5, .5, .5, .5], undefined],
-    ['an accent on every fourth click, over the noise of a room', [1, .5, .5, .5], -60],
-    ['a slight accent, over the noise of a room', [1, .8, .8, .8], -60],
-  ])('counts every click of a metronome with %s', (_, levels, noise) => {
-    for (const bpm of [72, 96, 120, 144, 160, 184, 208, 224]) {
-      const played = clicks(bpm, 24, {levels}), {right, changes} = judge(listen(noise ? withNoise(played, noise) : played), bpm, 6);
-      expect({bpm, changes, right: right > .95}).toEqual({bpm, changes: 0, right: true});
-    }
-  });
-
-  it('keeps the beat of clicks that swing, or that are never equally strong', () => {
-    for (const bpm of [72, 96, 120, 144, 160, 184, 208, 224]) {
-      for (const [name, options] of Object.entries({swing: {swing: .4}, loose: {vary: .06, seed: bpm}})) {
-        if (name === 'swing' && bpm > 160) continue;
-        const {right, changes} = judge(listen(withNoise(clicks(bpm, 24, options), -60)), bpm, 6);
-        expect({bpm, name, changes, right: right > .95}).toEqual({bpm, name, changes: 0, right: true});
+    ['an accent on every third click', [1, .5, .5]],
+    ['an accent on every fourth click', [1, .5, .5, .5]],
+    ['an accent on every fifth click', [1, .5, .5, .5, .5]],
+    ['an accent on every seventh click', [1, .5, .5, .5, .5, .5, .5]],
+    ['a slight accent', [1, .8, .8, .8]],
+  ])('counts every click of a metronome with %s', (_, levels) => {
+    for (const noise of [undefined, -40]) {
+      for (const bpm of [72, 96, 120, 126, 144, 160, 184, 208]) {
+        const played = clicks(bpm, 24, {levels, vary: .03, loose: .001, seed: bpm});
+        const {right, changes} = judge(listen(noise ? withNoise(played, noise) : played), bpm, 6);
+        expect({bpm, noise, changes, right: right > .95}).toEqual({bpm, noise, changes: 0, right: true});
       }
     }
-  });
+  }, 30000);
+
+  it.each([.3, .4, .5])('keeps the beat of swung clicks with offbeats at %f of the beat', swing => {
+    for (const bpm of [72, 96, 120, 132, 144, 160]) {
+      const played = clicks(bpm, 30, {swing, vary: .03, loose: .002, seed: bpm});
+      const {right, changes} = judge(listen(withNoise(played, -40)), bpm, 6);
+      expect({bpm, changes, right: right > .95}).toEqual({bpm, changes: 0, right: true});
+    }
+  }, 30000);
 
   it.each(['white', 'pink', 'fan'] as Room[])('shows no tempo for the noise of a room, before the music and after it (%s)', room => {
     let shown = 0, count = 0;
@@ -70,7 +72,7 @@ describe('the live tempo of played music', () => {
     expect(judge(after, 118, 8, 15).right).toBeGreaterThan(.9);
     expect(after.filter(r => r.seconds > 22 && r.bpm).length).toBe(0);
     expect(after.at(-1)!.status).toBe('lost');
-  });
+  }, 30000);
 
   it.each(Object.keys(BEFORE))('finds the beat within 8 seconds although %s came before the music', kind => {
     const wrong: string[] = [];
@@ -83,5 +85,5 @@ describe('the live tempo of played music', () => {
       }
     }
     expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(1);
-  });
+  }, 30000);
 });

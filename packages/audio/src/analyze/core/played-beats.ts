@@ -291,11 +291,12 @@ export class PlayedBeats implements PlayedPulse {
     if (this.beforeRest && Math.abs(Math.log2(candidate.period / this.beforeRest)) > .5) return false;
     let section = trackSection(normalized, candidate, this.minBpm, this.maxBpm);
     if (!section) return false;
-    // The accents of an even line name its groups. Without them each note is a beat.
+    // The accents of an even line name its groups. Without them each note is a beat, the soft ones too.
     if (!previous) {
       const run = evenRun(this.unfiltered, 8);
       if (run && !this.allows(0, candidate.period) && this.constrain(run.step) === run.step) {
-        const beats = trackSection(normalized, {period: run.step, clarity: candidate.clarity}, this.minBpm, this.maxBpm);
+        const line = run.line.map(p => ({...p, strength: Math.min(3, p.strength / level)}));
+        const beats = trackSection(line, {period: run.step, clarity: 1}, this.minBpm, this.maxBpm);
         if (beats) { candidate.period = run.step; section = beats; }
       }
     }

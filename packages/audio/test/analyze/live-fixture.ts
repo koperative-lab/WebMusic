@@ -83,13 +83,16 @@ export function playGroove({kick, snare, hat, bass, chords}: Groove, bpm: number
   return pcm;
 }
 
-/** Clicks at the given levels, one after the other. `swing` puts a softer click late between two of them. */
-export function clicks(bpm: number, seconds: number, {levels = [1], swing = 0, seed = 1, vary = 0} = {}) {
-  const pcm = silence(seconds, RATE), period = 60 / bpm, some = normal(rng(seed));
+/**
+ * Clicks at the given levels, one after the other. `swing` puts a softer click late between two of them.
+ * `vary` is the standard deviation of the levels, and `loose` that of the times in seconds.
+ */
+export function clicks(bpm: number, seconds: number, {levels = [1], swing = 0, seed = 1, vary = 0, loose = 0} = {}) {
+  const pcm = silence(seconds, RATE), period = 60 / bpm, some = normal(rng(seed)), off = normal(rng(seed + 1000));
   const click = render(.03, t => Math.sin(2 * Math.PI * 1500 * t) * Math.exp(-t / .004));
   for (let i = 0; .05 + i * period < seconds; i++) {
-    add(pcm, click, .05 + i * period, .7 * levels[i % levels.length] * (1 + vary * some()));
-    if (swing) add(pcm, click, .05 + (i + 2 / 3) * period, .7 * swing * (1 + vary * some()));
+    add(pcm, click, .05 + i * period + loose * off(), .7 * levels[i % levels.length] * (1 + vary * some()));
+    if (swing) add(pcm, click, .05 + (i + 2 / 3) * period + loose * off(), .7 * swing * (1 + vary * some()));
   }
   return pcm;
 }
