@@ -163,7 +163,7 @@ describe('what an offline render waits for', () => {
       create: (channels, length, rate) => (fake = new Standing(channels, length, rate)) as unknown as OfflineAudioContext});
     const send = (name: string, settle?: 'reject') => { const arrival = later(fake, name, settle); holdOfflineRender(made.context, arrival); return arrival; };
     const source = made.environment.createTickSource!(25);
-    source.start(() => { if (fake.currentTime > 0) void send(`the message of ${fake.currentTime}`).then(() => fake.currentTime === 0.5 && send('its successor')).catch(() => {}); });
+    source.start(() => { if (fake.currentTime > 0) void send(`the message of ${fake.currentTime}`).then(() => { if (fake.currentTime === 0.5) void send('its successor'); }); });
     void send('the first message');
     send('one that fails', 'reject').catch(() => {});
     expect(await made.render()).toBe(fake.buffer);
