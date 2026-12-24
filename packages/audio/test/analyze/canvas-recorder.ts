@@ -71,12 +71,16 @@ export function paintedFrame(paint: (context: CanvasRenderingContext2D) => void)
   return painted;
 }
 
-/** Every word that the frame cuts, and every two that run into each other, to a pixel. */
-export function cutWords({words}: PaintedFrame, width: number, height: number): string[] {
-  return words.flatMap((word, index) => [
-    ...(word.left < -1 || word.right > width + 1 || word.top < -1 || word.bottom > height + 1 ? [`"${word.text}" is cut`] : []),
-    ...words.slice(index + 1)
-      .filter((other) => Math.min(word.right, other.right) - Math.max(word.left, other.left) > 1 && Math.min(word.bottom, other.bottom) - Math.max(word.top, other.top) > 1)
-      .map((other) => `"${word.text}" and "${other.text}" meet`),
-  ]);
+/** Every word and mark that the frame cuts, and every two words that run into each other, to a pixel. */
+export function cutBy({words, fills}: PaintedFrame, width: number, height: number): string[] {
+  const outside = (left: number, top: number, right: number, bottom: number): boolean => left < -1 || right > width + 1 || top < -1 || bottom > height + 1;
+  return [
+    ...new Set(fills.filter((box) => outside(box.x, box.y, box.x + box.width, box.y + box.height)).map((box) => `a mark at ${Math.round(box.x)}, ${Math.round(box.y)} is cut`)),
+    ...words.flatMap((word, index) => [
+      ...(outside(word.left, word.top, word.right, word.bottom) ? [`"${word.text}" is cut`] : []),
+      ...words.slice(index + 1)
+        .filter((other) => Math.min(word.right, other.right) - Math.max(word.left, other.left) > 1 && Math.min(word.bottom, other.bottom) - Math.max(word.top, other.top) > 1)
+        .map((other) => `"${word.text}" and "${other.text}" meet`),
+    ]),
+  ];
 }

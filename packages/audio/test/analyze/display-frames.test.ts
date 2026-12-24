@@ -7,17 +7,17 @@ import {SPECTRUM_DISPLAYS, type SpectrumDisplayState} from '../../src/analyze/el
 import {TRANSIENT_DISPLAYS, type TransientDisplayState} from '../../src/analyze/element/internal/display/transient';
 import type {AudioMeterDisplaySnapshot, AudioMeterLoudnessSnapshot} from '../../src/analyze/headless/meter-display';
 import {defaultAudioMeterPalette, paintAudioMeterDisplay} from '../../src/analyze/render/meter-display';
-import {cutWords, paintedFrame, type PaintedFrame} from './canvas-recorder';
+import {cutBy, paintedFrame, type PaintedFrame} from './canvas-recorder';
 
 const mono = defaultAudioMeterPalette('mono');
 const NONE = -Infinity;
 
-/** The canvases of hosts from 81 px wide and 22 px high up, wide, square and tall. */
-const FRAMES = [60, 80, 99, 120, 139, 169, 181, 200, 219, 300, 644, 900].flatMap((width) =>
+/** The canvases of hosts from 70 px wide and 22 px high up, wide, square and tall. */
+const FRAMES = [48, 60, 80, 99, 120, 139, 169, 181, 200, 219, 300, 644, 900].flatMap((width) =>
   [20, 27, 33, 44, 52, 65, 72, 88, 110, 144, 219, 320, 480].map((height) => [width, height] as const));
 
 const faults = (paint: (context: CanvasRenderingContext2D, width: number, height: number) => void): string[] =>
-  FRAMES.flatMap(([width, height]) => cutWords(paintedFrame((context) => paint(context, width, height)), width, height).map((fault) => `${width}x${height} ${fault}`));
+  FRAMES.flatMap(([width, height]) => cutBy(paintedFrame((context) => paint(context, width, height)), width, height).map((fault) => `${width}x${height} ${fault}`));
 
 function rows(count: number, value: (row: number, column: number) => number): LiveScrollBuffer {
   const buffer = new LiveScrollBuffer({rows: count, windowSeconds: 1, columnsPerSecond: 40});
@@ -90,11 +90,11 @@ const TOOLS: [string, (context: CanvasRenderingContext2D, width: number, height:
 ];
 
 describe('a frame of any size', () => {
-  it.each(METERS)('has the words of a %s whole and clear of each other', (_name, snapshot) => {
+  it.each(METERS)('holds a %s, its words whole and clear of each other', (_name, snapshot) => {
     expect(faults((context, width, height) => paintAudioMeterDisplay({context, width, height}, snapshot, mono))).toEqual([]);
   });
 
-  it.each(TOOLS)('has the words of an %s whole and clear of each other', (_name, paint) => {
+  it.each(TOOLS)('holds an %s, its words whole and clear of each other', (_name, paint) => {
     expect(faults(paint)).toEqual([]);
   });
 });

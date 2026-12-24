@@ -901,7 +901,8 @@ function balanceText(balance: number): string {
  * and fills the rest with correlation, balance and width bars and, room
  * permitting, the correlation's history; a frame near square keeps the
  * diamond and an upright correlation bar centred together; a tall one puts the
- * correlation and balance bars under the diamond.
+ * correlation and balance bars under the diamond. The diamond comes first: a
+ * frame without room for the bars has none.
  */
 export function paintStereometer(
   frame: AudioMeterFrame,
@@ -989,15 +990,15 @@ export function paintStereometer(
     const bar = Math.max(4, Math.min(10, Math.round(width * 0.04)));
     const row = small + 3 + bar;
     const rowGap = 6;
-    const barsHeight = row * 2 + rowGap;
-    const side = Math.max(8, Math.min(width - 2 * pad, height - 2 * pad - barsHeight - 10));
-    const groupHeight = side + 10 + barsHeight;
-    const top = (height - groupHeight) / 2;
+    const barsHeight = (count: number): number => count && 10 + count * row + (count - 1) * rowGap;
+    const bars = [2, 1].find((count) => height - 2 * pad - barsHeight(count) >= 24) ?? 0;
+    const side = Math.max(8, Math.min(width - 2 * pad, height - 2 * pad - barsHeight(bars)));
+    const top = (height - side - barsHeight(bars)) / 2;
     paintGoniometer(context, snapshot, palette, width / 2, top + side / 2, side / 2, text, small);
-    const barWidth = Math.max(40, Math.min(width - 2 * pad, side * 1.2));
-    const left = (width - barWidth) / 2;
-    paintFieldBar(context, palette, text, {left, top: top + side + 10, width: barWidth, bar, small}, 'CORR', correlationText, correlation, -1, correlationColor);
-    paintFieldBar(context, palette, text, {left, top: top + side + 10 + row + rowGap, width: barWidth, bar, small}, 'BAL', balanceText(balance), balance, -1, css(palette.foreground));
+    const barWidth = Math.min(width - 2 * pad, Math.max(40, side * 1.2));
+    const layout = {left: (width - barWidth) / 2, top: top + side + 10, width: barWidth, bar, small};
+    if (bars > 0) paintFieldBar(context, palette, text, layout, 'CORR', correlationText, correlation, -1, correlationColor);
+    if (bars > 1) paintFieldBar(context, palette, text, {...layout, top: layout.top + row + rowGap}, 'BAL', balanceText(balance), balance, -1, css(palette.foreground));
     return;
   }
 
