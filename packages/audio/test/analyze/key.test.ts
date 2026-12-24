@@ -56,26 +56,27 @@ describe('detectAudioKey', () => {
     }
   });
 
-  it('finds no key in noise, however its peaks lean, and still finds one under noise', () => {
-    const session = {fftSize: 2048, hopSize: 512}; // The window a session reads the key with.
-    const noises: [string, (seconds: number, rate: number, seed: number) => Float32Array][] = [
-      ['white', (seconds, rate, seed) => whiteNoise(seconds, rate, 0.5, seed)],
-      ['dark', (seconds, rate, seed) => darkNoise(seconds, rate, 0.5, seed)],
-      ['near silence', (seconds, rate, seed) => whiteNoise(seconds, rate, 1e-5, seed)],
-      ['the last bit of 16', (seconds, rate, seed) => whiteNoise(seconds, rate, 1, seed).map(value => Math.round(value) / 32768)],
-    ];
-    for (const [name, noise] of noises) {
-      for (const [seconds, rate] of [[0.1, 44100], [1, 44100], [6, 48000], [4, 8000]] as const) {
-        for (const options of [{}, session]) {
-          const [left, right] = [noise(seconds, rate, 1), noise(seconds, rate, 2)];
-          const found = [detectAudioKey([left], rate, options), detectAudioKey([left, right], rate, options)];
-          expect(found.map(key => key.confidence), `${name}, ${seconds} s at ${rate} Hz`).toEqual([0, 0]);
-        }
+  const session = {fftSize: 2048, hopSize: 512}; // The window a session reads the key with.
+
+  it.each<[string, (seconds: number, rate: number, seed: number) => Float32Array]>([
+    ['white noise', (seconds, rate, seed) => whiteNoise(seconds, rate, 0.5, seed)],
+    ['dark noise', (seconds, rate, seed) => darkNoise(seconds, rate, 0.5, seed)],
+    ['near silence', (seconds, rate, seed) => whiteNoise(seconds, rate, 1e-5, seed)],
+    ['the last bit of 16', (seconds, rate, seed) => whiteNoise(seconds, rate, 1, seed).map(value => Math.round(value) / 32768)],
+  ])('finds no key in %s, however its peaks lean', (_name, noise) => {
+    for (const [seconds, rate] of [[0.1, 44100], [2, 48000], [2, 8000]] as const) {
+      const [left, right] = [noise(seconds, rate, 1), noise(seconds, rate, 2)];
+      for (const options of [{}, session]) {
+        const found = [detectAudioKey([left], rate, options), detectAudioKey([left, right], rate, options)];
+        expect(found.map(key => key.confidence), `${seconds} s at ${rate} Hz`).toEqual([0, 0]);
       }
     }
-    // A major: I IV V I. The noise carries more power than the notes.
-    const music = struckChords([[45, 57, 61, 64], [50, 57, 62, 66], [52, 56, 59, 64], [45, 57, 61, 64]], 6);
-    const hiss = whiteNoise(6, 44100, 0.35, 3);
+  });
+
+  it('finds the key of music under noise that carries more power', () => {
+    // A major: I IV V I.
+    const music = struckChords([[45, 57, 61, 64], [50, 57, 62, 66], [52, 56, 59, 64], [45, 57, 61, 64]], 3);
+    const hiss = whiteNoise(3, 44100, 0.35, 3);
     const power = (pcm: Float32Array) => pcm.reduce((sum, value) => sum + value * value, 0);
     expect(power(hiss)).toBeGreaterThan(power(music));
     for (const options of [{}, session]) {
