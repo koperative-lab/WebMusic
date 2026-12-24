@@ -166,7 +166,9 @@ export class StretchEngine implements PlaybackEngine {
     };
     this.timing.commit(anchor);
     this.anchor = anchor;
-    this.send(cause !== 'rate');
+    // A speed, a loop or another play leaves the playhead where it is, so the
+    // sound goes on. The processor starts anew if it finds itself elsewhere.
+    this.send(cause !== 'rate' && cause !== 'loop' && cause !== 'play');
   }
 
   prepare(): Promise<void> {
@@ -316,6 +318,7 @@ export class StretchEngine implements PlaybackEngine {
     this.send(false);
   }
   setPreservesPitch(value: boolean) {
+    if (this.preservesPitch === value) return;
     this.preservesPitch = value;
     if (this.scheduling) this.send(true);
     else this.commit({});
@@ -324,7 +327,7 @@ export class StretchEngine implements PlaybackEngine {
     const loop = loopFor(value, this.duration), position = this.currentTime;
     // A clip that has ended has no place inside the loop. It starts over, as play() does from the end.
     const ended = loop && !this.playing && position >= this.duration;
-    this.commit({loop, position: ended ? 0 : wrapStretchPosition(position, loop)});
+    this.commit({loop, position: ended ? 0 : wrapStretchPosition(position, loop)}, false);
   }
 
   private release() {

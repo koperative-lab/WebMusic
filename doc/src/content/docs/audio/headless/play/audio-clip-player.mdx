@@ -109,6 +109,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   tempo changes during direct resampling. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
+- `setLoop()` also leaves the running sound alone. The new range shapes the
+  grains that follow. Only a playhead outside the new range moves into it and
+  starts there. The same holds for a loop that a Session sets.
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band
