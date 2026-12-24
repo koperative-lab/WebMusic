@@ -1,0 +1,259 @@
+// A script runs on its own thread, and neither side waits for the other: code
+// that sends without end, or that never returns, must not fill a queue for
+// good. The scripts here run on real threads, as in a browser.
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {ManualMessageClock, MessageStackOverflowError, formatMessage, parseMessage, type Message, type NoteEvent} from '../src/module';
+import {Pipe, ScriptModule, ScriptSandbox, type ScriptModuleOptions} from '../src/message';
+import {threadWorker} from './thread-worker';
+
+// A thread shares the machine with every other test.
+vi.setConfig({testTimeout: 40_000});
+/** What would go on for good is stopped by the test itself after so many: it then fails by what it counts, and does not hang. */
+const FUSE = 300_000;
+const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
+const next = () => new Promise(resolve => setTimeout(resolve, 2));
+/** Wait for what comes from another thread; what does not come within a time that would be far too long is judged by what follows. */
+const until = async (done: () => unknown, limit = 10_000) => { for (const end = performance.now() + limit; !done() && performance.now() < end;) await next(); };
+
+const made: {dispose(): void}[] = [];
+afterEach(() => { for (const each of made.splice(0)) each.dispose(); });
+const scripted = (options: ScriptModuleOptions) => {
+  const errors: unknown[] = [], heard: string[] = [], workers: ReturnType<typeof threadWorker>[] = [];
+  const script = new ScriptModule({print: () => {}, onError: error => errors.push(error), createWorker: source => { const worker = threadWorker(source); workers.push(worker); return worker; }, ...options});
+  made.push(script);
+  script.outputs.out0!.subscribe(value => heard.push(formatMessage(value)));
+  return {script, errors, heard, workers};
+};
+
+/** A script whose output leads back into itself by two cords, until the test ends that. */
+interface Looped { readonly script: ScriptModule; readonly errors: unknown[]; readonly heard: string[]; looped?: boolean }
+const join = (from: Looped, to: (value: Message) => void) => {
+  from.looped = true;
+  for (let cord = 0; cord < 2; cord++) from.script.outputs.out0!.subscribe(value => { if (from.looped && from.heard.length < FUSE) to(value); });
+};
+
+const inTurn = (one: Looped, other: Looped) => { join(one, value => other.script.deliver(0, value)); join(other, value => one.script.deliver(0, value)); };
+
+describe('a script and its page', () => {
+  it('cuts a script that sends without end, says so once and takes the next message', async () => {
+    const {script, errors, heard} = scripted({code: `function bang() { for (let i = 0; i < ${FUSE}; i++) outlet(0, "again"); } function msg_int(n) { outlet(0, n + 1); }`});
+    script.deliver(0, parseMessage('bang'));
+    await until(() => errors.length || heard.length === FUSE);
+    // Sent as soon as the failure is known, with the script still at what came before.
+    script.deliver(0, parseMessage('6'));
+    await until(() => heard.at(-1) === '7');
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(heard.at(-1)).toBe('7');
+    expect(heard.length).toBeLessThanOrEqual(100_001);
+  });
+
+  it('cuts a script that prints without end', async () => {
+    const errors: unknown[] = [];
+    let printed = 0;
+    scripted({code: `for (let i = 0; i < ${FUSE}; i++) post("again");`, print: () => { printed++; }, onError: error => errors.push(error)});
+    await until(() => errors.length || printed === FUSE);
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(printed).toBeLessThanOrEqual(100_000);
+  });
+
+  it('answers each call of its host that was not taken: a script that waits for them goes on', async () => {
+    const errors: unknown[] = [], printed: string[] = [];
+    let calls = 0;
+    const sandbox = new ScriptSandbox({createWorker: threadWorker, onPost: text => printed.push(text), onError: error => errors.push(error), api: {note: () => { calls++; }}});
+    made.push({dispose: () => sandbox.terminate()});
+    await sandbox.load(`async function bang() {
+      const done = await Promise.allSettled(Array.from({length: 150_000}, (_, index) => host.note(index)));
+      // Nothing passes until both ends begin again.
+      for (;;) try { post(done.length, done.some(item => item.status === 'rejected')); return; } catch { await new Promise(next => setTimeout(next, 10)); }
+    }`);
+    sandbox.deliver(0, parseMessage('bang'));
+    await until(() => printed.length);
+    expect(printed).toEqual(['150000 true']);
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(calls).toBeLessThanOrEqual(100_000);
+  });
+
+  it('ends a loop of two cords through a script, which would double without end', async () => {
+    const {script, errors, heard} = scripted({code: 'function msg_int(n) { outlet(0, n + 1); }'});
+    let looped = true;
+    for (let cord = 0; cord < 2; cord++) script.outputs.out0!.subscribe(value => { if (looped && heard.length < FUSE) script.deliver(0, value); });
+    script.deliver(0, parseMessage('1'));
+    await until(() => errors.length || heard.length >= FUSE);
+    looped = false;
+    script.deliver(0, parseMessage('1000'));
+    await until(() => heard.at(-1) === '1001');
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(heard.at(-1)).toBe('1001');
+  });
+
+  it('takes the next message also after one flood upon another', async () => {
+    const {script, errors, heard} = scripted({code: `function bang() { for (let i = 0; i < ${FUSE}; i++) outlet(0, "again"); } function msg_int(n) { outlet(0, n + 1); }`});
+    for (let flood = 1; flood <= 3; flood++) {
+      script.deliver(0, parseMessage('bang'));
+      await until(() => errors.length === flood);
+      script.deliver(0, parseMessage(String(flood)));
+      await until(() => heard.at(-1) === String(flood + 1), 4000);
+      expect(heard.at(-1)).toBe(String(flood + 1));
+    }
+    expect(limits(errors)).toEqual(['waiting', 'waiting', 'waiting']);
+  });
+
+  const add = 'function msg_int(n) { outlet(0, n + 1); }';
+  it.each<[string, string, (one: Looped, other: Looped, clock: ManualMessageClock) => void]>([
+    ['two scripts', add, inTurn],
+    ['a script and a timer', add, (one, _, clock) => {
+      const pipe = new Pipe({time: 20, clock});
+      made.push(pipe);
+      join(one, value => pipe.inputs.value.receive(value));
+      pipe.outputs.value.subscribe(value => one.script.deliver(0, value));
+    }],
+    ['what a script sends for later', 'function msg_int(n) { outletAt(messagetime + 0.02, 0, n + 1); }', one => join(one, value => one.script.deliver(0, value))],
+    // These do not say what they answer.
+    ['two scripts that wait first', 'async function msg_int(n) { await 0; await 0; outlet(0, n + 1); }', inTurn],
+    ['two scripts with timers of their own', 'function msg_int(n) { setTimeout(() => outlet(0, n + 1), 20); }', inTurn],
+  ])('ends a loop through %s as a whole, and says so', async (_, code, connect) => {
+    const clock = new ManualMessageClock(0), one: Looped = scripted({code, clock}), other: Looped = scripted({code, clock});
+    // Time stands still while the page is behind, so that each round is a whole one.
+    const timer = setInterval(() => clock.advance(clock.now() + 0.01), 2);
+    made.push({dispose: () => clearInterval(timer)});
+    connect(one, other, clock);
+    const errors = () => [...one.errors, ...other.errors], said = () => one.heard.length + other.heard.length;
+    one.script.deliver(0, parseMessage('1'));
+    await until(() => errors().length, 30_000);
+    // What was under way comes to nothing, though the clock and the other script go on.
+    let quiet = 0;
+    for (let before = -1; quiet < 5 && said() < FUSE; before = said()) { quiet = said() === before ? quiet + 1 : 0; await new Promise(resolve => setTimeout(resolve, 100)); }
+    expect(quiet).toBe(5);
+    expect(new Set(limits(errors()))).toEqual(new Set(['waiting']));
+    // Two scripts may find their queues full at one time.
+    expect(errors().length).toBeLessThanOrEqual(connect === inTurn ? 2 : 1);
+    one.looped = other.looped = false;
+    for (const {script, heard} of [one, other]) {
+      script.deliver(0, parseMessage('-7'));
+      await until(() => heard.at(-1) === '-6');
+      expect(heard.at(-1)).toBe('-6');
+    }
+  });
+
+  it('gives a script that never returns no more than may wait, and says so once', async () => {
+    const {script, errors, workers} = scripted({code: 'function bang() { while (true); }'});
+    await next();
+    script.deliver(0, parseMessage('bang'));
+    for (let sent = 0; sent < 2.5 * 100_000; sent++) script.deliver(0, parseMessage('1'));
+    expect(limits(errors)).toEqual(['waiting']);
+    // What its thread was handed cannot be taken back: that is little.
+    expect(workers[0]!.posted.length).toBeLessThan(2000);
+    await next();
+    for (let sent = 0; sent < 2.5 * 100_000; sent++) script.deliver(0, parseMessage('1'));
+    expect(limits(errors)).toEqual(['waiting']);
+  });
+
+  it('is at the next message soon after a cut, though each takes a while', async () => {
+    const {script, errors, heard} = scripted({code: 'function msg_int(n) { const end = performance.now() + 0.2; while (performance.now() < end); if (n < 0) outlet(0, n); }'});
+    for (let sent = 0; sent < 100_050; sent++) script.deliver(0, parseMessage('1'));
+    expect(limits(errors)).toEqual(['waiting']);
+    await next();
+    script.deliver(0, parseMessage('-7'));
+    // A hundred thousand of them would take twenty seconds.
+    await until(() => heard.length);
+    expect(heard).toEqual(['-7']);
+  });
+
+  it('leaves the page its turns while it takes what a script sent', async () => {
+    const {script, heard} = scripted({code: 'function bang() { for (let i = 0; i < 40; i++) outlet(0, i); }'});
+    const busy = () => { for (const end = performance.now() + 15; performance.now() < end;); };
+    script.outputs.out0!.subscribe(busy);
+    let turns = 0;
+    const timer = setInterval(() => { if (heard.length > 0 && heard.length < 40) turns++; }, 5);
+    script.deliver(0, parseMessage('bang'));
+    await until(() => heard.length === 40);
+    clearInterval(timer);
+    // Six tenths of a second of work: without a turn of its own the page stands still for all of it.
+    expect(turns).toBeGreaterThanOrEqual(4);
+    expect(heard).toEqual(Array.from({length: 40}, (_, index) => String(index)));
+  });
+
+  it('gives more and more rest to a script that floods as soon as it may', async () => {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance']});
+    try {
+      const posted: {type?: string}[] = [], errors: unknown[] = [];
+      const worker = {onmessage: null as ((event: {data: unknown}) => void) | null, onerror: null, terminate() {}, postMessage: (data: unknown) => { posted.push(data as {type?: string}); }};
+      const sandbox = new ScriptSandbox({createWorker: () => worker, onError: error => errors.push(error)});
+      const drains = () => posted.filter(data => data.type === 'drain').length;
+      const waits: number[] = [];
+      for (let flood = 1; flood <= 8; flood++) {
+        worker.onmessage!({data: {type: 'full'}});
+        let waited = 0;
+        while (drains() < flood && waited < 60_000) { vi.advanceTimersByTime(100); waited += 100; }
+        waits.push(waited);
+        worker.onmessage!({data: {type: 'drained'}});
+      }
+      expect(waits).toEqual([0, 300, 500, 1000, 2000, 4000, 5000, 5000]);
+      expect(limits(errors)).toEqual(Array(8).fill('waiting'));
+      // One that has been quiet for a while begins as before.
+      vi.advanceTimersByTime(6000);
+      worker.onmessage!({data: {type: 'full'}});
+      expect(drains()).toBe(9);
+      sandbox.terminate();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('hands over the last value of a parameter that found no room', async () => {
+    const {script, errors, heard} = scripted({parameters: [{name: 'size', min: 0, max: 9, value: 4}] as never,
+      code: 'function msg_int(n) { if (n < 0) outlet(0, params.size); } function param(name, value) { outlet(0, name, value); }'});
+    for (let sent = 0; sent < 100_050; sent++) script.deliver(0, parseMessage('1'));
+    script.params!.get('size')!.setBaseValue(6);
+    script.params!.get('size')!.setBaseValue(8);
+    await until(() => heard.length);
+    script.deliver(0, parseMessage('-1'));
+    await until(() => heard.length > 1);
+    expect(heard).toEqual(['size 8', '8']);
+    expect(limits(errors)).toEqual(['waiting']);
+  });
+
+  it('counts long messages for what they hold', async () => {
+    const {script, errors, heard} = scripted({code: `function bang() { const long = 'x'.repeat(100_000); for (let i = 0; i < 3000; i++) outlet(0, long); }`});
+    script.outputs.out0!.subscribe(() => { heard.length = 1; });
+    script.deliver(0, parseMessage('bang'));
+    await until(() => errors.length);
+    // A thousand of a hundred thousand characters each are as much as a queue may hold.
+    expect(limits(errors)).toEqual(['waiting']);
+  });
+
+  it('tells a flood of the code itself once, though its loading fails by it', async () => {
+    const {errors} = scripted({code: `for (let i = 0; i < ${FUSE}; i++) outlet(0, i);`});
+    await until(() => errors.length);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(limits(errors)).toEqual(['waiting']);
+    const sandbox = new ScriptSandbox({createWorker: threadWorker});
+    made.push({dispose: () => sandbox.terminate()});
+    await expect(sandbox.evaluate(`for (let i = 0; i < ${FUSE}; i++) post(i);`)).rejects.toMatchObject({name: 'MessageStackOverflowError', limit: 'waiting'});
+    expect((await sandbox.evaluate('1 + 1')).value).toBe(2);
+  });
+
+  it('goes on after a flood of timed output its clock cannot hold', async () => {
+    const {errors, heard, script} = scripted({clock: {now: () => 1, schedule: () => () => {}},
+      code: 'function bang() { for (let i = 0; i < 200; i++) for (let j = 0; j < 600; j++) outletAt(100 + i, 0, j); } function msg_int(n) { outlet(0, n); }'});
+    script.deliver(0, parseMessage('bang'));
+    await until(() => errors.length);
+    script.deliver(0, parseMessage('5'));
+    await until(() => heard.length);
+    expect(heard).toEqual(['5']);
+    expect(limits(errors)).toEqual(['waiting']);
+  });
+});
+
+describe('a script whose Worker does not start', () => {
+  it('says what the page must allow, and leaves nobody waiting', async () => {
+    const worker = {onmessage: null, onerror: null as ((event: {message?: string}) => void) | null, terminate: vi.fn(), postMessage() {}};
+    const errors: string[] = [], sandbox = new ScriptSandbox({createWorker: () => worker, onError: error => errors.push(error.message)});
+    const loading = sandbox.load('function bang() {}');
+    worker.onerror!({});
+    await expect(loading).rejects.toThrow(/did not start.*Content-Security-Policy.*worker-src blob:/);
+    // The call was told; nothing is told twice.
+    expect(errors).toEqual([]);
+    expect(sandbox.terminated).toBe(true);
+    await expect(sandbox.evaluate('1')).rejects.toThrow(/did not start/);
+    expect(() => { sandbox.deliver(0, parseMessage('1')); sandbox.deliverNote({gate: 'on', sourceId: 'a', occurrenceId: 'a', pitch: {midi: 60}, velocity: 1, axis: 'performance-seconds', time: 0, epoch: 0} satisfies NoteEvent); }).not.toThrow();
+  });
+});

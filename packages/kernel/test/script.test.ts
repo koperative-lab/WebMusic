@@ -5,6 +5,7 @@ import {ScriptModule, ScriptSandbox, scriptMessage, type ScriptWorkerLike} from 
 import {moduleRecord} from '../../../test/module-text';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
+import {threadWorker} from './thread-worker';
 
 /** Runs the prelude in a fresh VM context, as a Worker would, with cloned messages between threads. */
 function vmWorker(source: string): ScriptWorkerLike {
@@ -75,6 +76,48 @@ describe('ScriptSandbox', () => {
     expect(scriptMessage(['set', 2])).toMatchObject({selector: 'set'});
     expect(scriptMessage([1, 'a']).selector).toBe('list');
     expect(scriptMessage([]).selector).toBe('bang');
+  });
+});
+
+describe('a message and the functions of a script', () => {
+  const answer = async (code: string, words: readonly string[]) => {
+    const ignored: string[] = [], heard: string[] = [];
+    const script = new ScriptModule({createWorker: threadWorker, code, print: text => heard.push(text), onIgnored: item => ignored.push(item.message.selector), onError: error => heard.push(String(error))});
+    try {
+      for (const word of [...words, 'last']) script.deliver(0, parseMessage(word));
+      for (let turn = 0; turn < 600 && !heard.includes('last'); turn++) await new Promise(resolve => setTimeout(resolve, 5));
+      return {heard, ignored};
+    } finally { script.dispose(); }
+  };
+
+  it('never calls one of the thread it runs on, which close() would end', async () => {
+    // Its global functions, those every object has, and names the thread's own source may use.
+    const words = ['eval 1', 'postMessage 1', 'fetch 1', 'close', 'setTimeout 1', 'structuredClone 1', 'queueMicrotask 1', 'toString', 'constructor', 'hasOwnProperty 1', 'Function 1', 'Map', 'onmessage 1', 'post 1', 'outlet 0 1', 'outletAt 0 0 1',
+      'now', 'send 1', 'call 1', 'find 1', 'format 1', 'fail 1', 'hostCall 1', 'arguments', 'this', 'new'];
+    expect(await answer('function last() { post("last"); }', words)).toEqual({heard: ['last'], ignored: words.map(word => word.split(' ')[0])});
+    expect(await answer('function anything(word, ...values) { post(word, ...values); }', words)).toEqual({heard: [...words, 'last'], ignored: []});
+  }, 20_000);
+
+  it('calls those the code has by the same names, and any that is a name', async () => {
+    const code = ['close', 'fetch', 'now', 'send', 'größer', 'フェード', '$'].map(name => `function ${name}(...values) { post('${name}', ...values); }`).join('\n') + '\nconst arrow = () => post("arrow"), last = async () => { await 0; post("last"); };\nclass Voice {}';
+    expect(await answer(code, ['close', 'fetch 2', 'now', 'send 1', 'größer 3', 'フェード', '$', 'arrow', 'Voice']))
+      .toEqual({heard: ['close', 'fetch 2', 'now', 'send 1', 'größer 3', 'フェード', '$', 'arrow', 'last'], ignored: ['Voice']});
+  });
+
+  it('says that a function cannot be named eval, by which a message would find the others', async () => {
+    const sandbox = new ScriptSandbox({createWorker: threadWorker});
+    try { await expect(sandbox.load('function eval() {} function bang() {}')).rejects.toThrow('A function cannot be named eval'); } finally { sandbox.terminate(); }
+  });
+
+  it('keeps the functions an editor defined as it ran input, beside those it was loaded with', async () => {
+    const posted: string[] = [], sandbox = new ScriptSandbox({createWorker: threadWorker, onPost: text => posted.push(text)});
+    try {
+      await sandbox.load('function bang() { post("bang"); }');
+      await sandbox.evaluate('function close() { post("my own"); }');
+      for (const word of ['close', 'bang']) sandbox.deliver(0, parseMessage(word));
+      expect((await sandbox.evaluate('1 + 1')).value).toBe(2);
+      expect(posted).toEqual(['my own', 'bang']);
+    } finally { sandbox.terminate(); }
   });
 });
 

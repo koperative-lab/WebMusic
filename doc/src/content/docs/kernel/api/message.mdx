@@ -169,6 +169,24 @@ sends with `outlet(index, …values)` and writes with `post(…)`. Outputs arriv
 asynchronously and untimed (DEC-078). `deliver(index, message)` hands it a
 message and `code` reads its source.
 
+A message calls only a function that the script itself has at its top level. A
+word such as `close` or `fetch`, for which the Worker has a function of its own,
+goes to `anything` like any other, and a script may have its own
+`function close()`. A message for which the script has neither is reported as
+unused (DEC-190).
+
+The two threads do not wait for each other, so `MAX_WAITING_MESSAGES` (100,000)
+is all that may wait on either side; a message counts as one more for each 1,024
+characters or bytes. A script that sends without end reaches that, and so does
+one that never returns while its graph goes on sending, or a graph that feeds
+back into itself through scripts. What waits is then dropped with the loop it
+belongs to, the script's `outlet` or `post` throws, and `onError` receives one
+`MessageStackOverflowError` with the `limit` `waiting`. The next message passes;
+after one flood upon another it may be up to five seconds late. The page takes
+what a script sends for 100 ms at a time and then has 25 ms to itself. A script
+has no time limit: one that never returns keeps its own thread busy until the
+module is disposed.
+
 With `buffers` — a `ScriptBuffers` a host lends, as the Bridge's standard
 plugins lend a context's named buffers through `ModuleEnvironment.scriptBuffers`
 — a script reaches named buffers (DEC-144): `await buffers.read(name)` gives
@@ -218,13 +236,23 @@ hands it a message with its time, `setParameters(values, {silent?, time?})`
 gives it parameter values, `onOutlet(index, values, time?)` receives timed
 output with its time, `evaluate(code)` runs REPL input in the Worker's global
 scope (with `await`, as a browser console runs it) and resolves with `{value,
-text}`, and `terminate()` stops the thread. A script cannot reach the page
-except through `api`, and a loop stalls only its thread; `fetch`,
-`XMLHttpRequest`, `WebSocket`, `EventSource` and `importScripts` are removed,
-but a dynamic `import()` still reaches the network, so it is not a security
-boundary for untrusted code. `scriptMessage(values, time?)` turns `outlet` values into
-a message and `scriptAtom(value)` one value into an atom; `SCRIPT_PRELUDE` is
-the source the Worker runs first.
+text}`, and `terminate()` stops the thread. `scriptMessage(values, time?)`
+turns `outlet` values into a message and `scriptAtom(value)` one value into an
+atom; `SCRIPT_PRELUDE` is the source the Worker runs first.
+
+A script reaches the page only through `api`, and a loop stalls only its own
+thread. That is no protection from code you do not trust: the Worker belongs to
+the page's site. `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and
+`importScripts` are removed as a convenience, but a script can still send
+requests with the visitor's session and read what the site stores in the
+browser. Run only scripts you trust, and [show the projects of others in a frame
+of another origin](/bridge/components/#mount-only-projects-you-trust).
+
+A page with a Content-Security-Policy allows scripts and drawings by
+`worker-src blob:` and `'unsafe-eval'` in `script-src`, since the Worker compiles
+the author's code; `createWorker(source)` may give a Worker of its own. One that
+does not start says so through `onError`, and a waiting `load` or `evaluate`
+rejects.
 
 ```ts
 import {ScriptSandbox} from '@webmusic/kernel/message';

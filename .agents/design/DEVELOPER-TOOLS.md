@@ -87,11 +87,37 @@ the function named by a message's selector (`bang`, `msg_int`, `msg_float`,
 `list`, or any word), else `anything(selector, …values)`, with `inlet` and
 `messagename` set. Its outputs arrive asynchronously and untimed.
 
+A message finds a function in the script's own scope only. The Worker's source
+notes every function its global scope has before the script comes, and a name
+that leads to one of those is not the script's: `close`, `eval` or `postMessage`
+as a message goes to `anything`, and a script's own `function close()` is
+called. A drawing follows the same rule, and is never sent the names it calls
+itself (`setup`, `draw`, `param`, `noteEvent`, `pointer`, `resourceReady`).
+
+Neither thread waits for the other, so each end counts what the other has not
+taken yet ([thread-link.ts](../../packages/kernel/src/thread-link.ts), and
+[worker-link.ts](../../packages/kernel/src/message/worker-link.ts) for the
+Worker's end; a processor's end is in its worklet kit). At
+`MAX_WAITING_MESSAGES` the exchange is cut: what waits is dropped, the author is
+told once, and both ends begin again when the thread has come to the end of its
+queue. What a script says while it handles a message carries that message's
+descent, so a loop through several scripts ends as a whole. Code that waits for
+something before it answers cannot say it; after a flood of such answers the
+exchange rests, up to five seconds, and drops what threads bring about
+meanwhile. A person's message waits and is delivered.
+
+A script has no time limit: it may compute for as long as it likes, and a loop
+stalls only its thread. A drawing has one, because its page waits for each
+picture: a Worker that has owed an answer for five seconds is ended, and one
+whose code was replaced after one.
+
 Isolation: a script cannot reach the page, the editor or the audio graph
-except through what it is given, and an endless loop stalls only its thread.
-`fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` and `importScripts` are
-removed as a convenience, but a dynamic `import()` still reaches the network:
-this is not a security boundary for untrusted code.
+except through what it is given. `fetch`, `XMLHttpRequest`, `WebSocket`,
+`EventSource` and `importScripts` are removed as a convenience. This is not a
+security boundary: the Worker is of the page's origin, so a script can load
+modules, start a Worker of its own that has all of these, send requests with the
+visitor's session and read the origin's storage. A host mounts projects it
+trusts, and shows others in a sandboxed frame of another origin.
 
 ## Web Audio Modules
 

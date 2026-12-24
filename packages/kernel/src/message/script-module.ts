@@ -20,7 +20,7 @@
 // Ownership: the module owns its sandbox, which it terminates on dispose,
 // its parameter handles and the clock events it scheduled.
 
-import {message, type Message, type MessageInputPort, type MessageOutputPort} from '../module/message';
+import {MessageStackOverflowError, message, type Message, type MessageInputPort, type MessageOutputPort} from '../module/message';
 import {GraphModule, numberedPort, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {NoteInputPort} from '../module/note-port';
 import {ParamHandle, ParamSurface} from '../module/parameter';
@@ -125,7 +125,7 @@ export class ScriptModule extends GraphModule {
           // Timed output leaves on the clock, ahead of its time and carrying it; with no clock it leaves now, with its time.
           const clock = this.#clockOrNone();
           if (!clock || time <= clock.now()) { output.send(scriptMessage(values, time)); return; }
-          clock.schedule(time, at => { if (!this.disposed) output.send(scriptMessage(values, at)); });
+          this.guard(() => { clock.schedule(time, at => { if (!this.disposed) output.send(scriptMessage(values, at)); }); });
         },
         onError: error => this.fail(error),
         onIgnored: (inlet, selector, values) => {
@@ -145,8 +145,8 @@ export class ScriptModule extends GraphModule {
           this.changed();
         }));
       }
-      // A script still loading when its module is disposed was stopped on purpose: that is not a failure.
-      sandbox.load(this.code).catch(error => { if (!this.disposed) this.fail(error); });
+      // A script still loading when its module is disposed was stopped on purpose: that is not a failure. One that sent too much was told of already.
+      sandbox.load(this.code).catch(error => { if (!this.disposed && !(error instanceof MessageStackOverflowError)) this.fail(error); });
     } catch (error) { this.fail(error); }
   }
 
