@@ -90,6 +90,9 @@ export interface AudioPlayerEvents {
 }
 
 let audioPlayerModuleSequence = 0;
+/** Seconds of the crossfade from one engine to the next, and how long before it the change is scheduled: a ramp begun late would jump. */
+const TAKE_OVER_SECONDS = 0.01;
+const TAKE_OVER_LEAD_SECONDS = 0.02;
 
 /**
  * Stable playback owner for a selected clip or a borrowed playlist/mixer.
@@ -116,6 +119,13 @@ export class AudioPlayer {
   private output?: AnalyserNode;
   private inserts?: InsertChain;
   private port?: AudioOutputPort;
+  /** The players on this output chain: two while one takes the other's place. The last one releases it. */
+  private outputUsers = {count: 1};
+  /** Where the clip engine enters the output chain. */
+  private entry?: GainNode;
+  /** The engine stays out of the output chain until {@link takeOver}. */
+  private unheard = false;
+  private levelSamples?: Float32Array<ArrayBuffer>;
   private preparingOutput = false;
   private readonly moduleListeners = new Set<() => void>();
   /** The clip this player plays, as a `webmusic.audio-clip` source port (DEC-068). */
@@ -393,6 +403,54 @@ export class AudioPlayer {
     return this.port;
   }
   peekOutputPort(): AudioOutputPort | undefined { return this.ownsOutput ? this.port : undefined; }
+  /**
+   * Play into the output chain of `last`, whose place this player takes: its
+   * inserts with what still rings in them, its analyser, its taps and its
+   * route go on. With `unheard` this one stays silent until {@link takeOver}.
+   * False when there is no such chain, and it will make its own.
+   * @internal
+   */
+  succeed(last: AudioPlayer, unheard = false): boolean {
+    if (this.disposed || this.output || !last.output || last.peekAudioContext() !== this.peekAudioContext()) return false;
+    this.unheard = unheard;
+    this.output = last.output;
+    this.inserts = last.inserts;
+    this.port = last.port;
+    this.outputUsers = last.outputUsers;
+    this.outputUsers.count += 1;
+    this.inserts?.setCompatibility(this.options.effect);
+    return true;
+  }
+  /**
+   * Be heard from now on; in place of `last`, when that sounds, in a crossfade
+   * between two engines at the same place of one clip. Returns the context
+   * time at which `last` is silent.
+   * @internal
+   */
+  takeOver(last?: AudioPlayer): number {
+    this.unheard = false;
+    const now = this.audioContext.currentTime;
+    if (!last) {
+      if (this.entry) this.entry.gain.value = 1;
+      return now;
+    }
+    const from = now + TAKE_OVER_LEAD_SECONDS, to = from + TAKE_OVER_SECONDS;
+    for (const [entry, level] of [[last.entry, 0], [this.entry, 1]] as const) {
+      entry?.gain.setValueAtTime(1 - level, from);
+      entry?.gain.linearRampToValueAtTime(level, to);
+    }
+    return to;
+  }
+  /** The highest level its engine has just given, `0…1`, before the output chain: whether it can be heard already. @internal */
+  get engineLevel(): number {
+    const analyser = this.engine?.analyser;
+    if (!analyser || !this.playing) return 0;
+    if (typeof analyser.getFloatTimeDomainData !== 'function') return 1;
+    const samples = this.levelSamples ??= new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(samples);
+    return samples.reduce((level, sample) => Math.max(level, Math.abs(sample)), 0);
+  }
+
   /** Stable owned output tap; a borrowed group exposes only its own supported tap. */
   get analyser(): AnalyserNode | undefined {
     if (this.disposed) return undefined;
@@ -653,9 +711,11 @@ export class AudioPlayer {
     this.documentTarget = undefined;
     try { this.documentAttachment.dispose(); } catch (error) { failure = error; }
     try { this.releaseSource(); } catch (error) { failure = error; }
-    try { this.inserts?.dispose(); } catch (error) { failure ??= error; }
+    if (--this.outputUsers.count === 0) {
+      try { this.inserts?.dispose(); } catch (error) { failure ??= error; }
+      try { this.port?.dispose(); } catch (error) { failure ??= error; }
+    }
     this.inserts = undefined;
-    try { this.port?.dispose(); } catch (error) { failure ??= error; }
     this.port = undefined;
     try { this.sourcePort.dispose(); } catch (error) { failure ??= error; }
     this.output = undefined;
@@ -741,7 +801,9 @@ export class AudioPlayer {
     // themselves. Keep that newer ownership instead of installing over it.
     if (this.disposed || generation !== this.generation || this.borrowed || !this.selectedClip) return undefined;
     if (this.engine) return this.engine;
-    const destination = this.inserts!.input;
+    const destination = this.entry = this.audioContext.createGain();
+    if (this.unheard) destination.gain.value = 0;
+    destination.connect(this.inserts!.input);
     const engine = new AudioClipPlayer(this.selectedClip, {
       ...this.options,
       effect: undefined,
@@ -792,6 +854,8 @@ export class AudioPlayer {
     }
     try { scheduling?.release(); } catch (error) { failure ??= error; }
     try { engine?.dispose(); } catch (error) { failure ??= error; }
+    try { this.entry?.disconnect(); } catch (error) { failure ??= error; }
+    this.entry = undefined;
     try { sequence?.dispose(); } catch (error) { failure ??= error; }
     if (failure !== undefined) throw failure;
   }

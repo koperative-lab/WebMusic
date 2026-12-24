@@ -61,6 +61,17 @@ has settled; until then the Session holds a pending source, so commands given in
 the turn that sets it act on it. A borrowed Session keeps its timeline, and the
 source joins that where it stands.
 
+Another `engine` for the clip that sounds must not be heard as a break. The next
+facade is prepared beside the last one and plays into the same output chain
+through a closed gate, a second member of the Session at the same place. Once its
+engine gives a sound the gates cross over, the Element adopts the next facade
+with its membership, and the last one goes. The chain, its port and its route do
+not change, so taps, inserts and a desk's channel stay. A stream tries out alone
+first, because a member that fails as it joins stops its Session. A next engine
+that fails, or stays silent, leaves the last one in place. Another source, scope
+or engine ends a change under way; while the Session rests there is nothing to
+bridge and the facades are exchanged at once.
+
 `audio-player` is the only player Element registration. Retired player/recorder
 Element aliases and old player/meter page redirects are removed (DEC-030).
 Element `.player` injection uses AudioPlayer. AudioClipPlayer remains a supported

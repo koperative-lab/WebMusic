@@ -59,8 +59,9 @@ import {browserMediaAdapterFactory} from './internal/browser-media-adapter';
 import {getAudioContextConstructor} from '@webmusic/kernel/audio-context';
 import type {TempoClock, TempoGrid, TransportClockReader} from '@webmusic/kernel/transport';
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
-import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeChange, routeModuleOutput, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
+import {EngineChange, soundsIn} from './internal/engine-change';
 import {FailureLog} from './internal/failure-log';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
@@ -162,6 +163,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private announcedClip?: AudioClip;
   private announcedPlayer?: AudioPlayer;
   private playerEngine?: PlayerEngineKind;
+  /** Another engine is being prepared for the clip that plays, or has just taken over. */
+  private engineChange?: EngineChange;
   private selectedTransport?: AudioPlayerTransport;
   private sourceCommit?: {clip: AudioClip | undefined};
 
@@ -201,7 +204,10 @@ export class AudioPlayerElement extends WebMusicElement {
   /** Revision of a start the own Session is still working on. */
   private starting?: number;
   private registration?: ConnectionLease;
-  private moduleRoute?: ConnectionLease;
+  /** Where the output goes. It stays for the next clip or engine of the same output, so that a desk keeps the channel as it was set. */
+  private moduleRoute?: {readonly lease: ConnectionLease; readonly port: AudioOutputPort; readonly id: string};
+  /** The module id of an element without a DOM id: that of its first own player, whatever engine follows. */
+  private ownModuleId?: string;
   /** Identity of the registered source: a clip or an attached document. */
   private moduleSource?: object;
   private moduleSourcePlayer?: AudioPlayer;
@@ -283,12 +289,14 @@ export class AudioPlayerElement extends WebMusicElement {
     }
     if (name === 'format' || name === 'engine') {
       if (this.hasEditorSource()) { this.bindEditor(); return; }
-      // A URL may need decoding when switching away from streaming. A
-      // supplied clip can supersede it while the src attribute remains.
+      // Another engine plays the clip that is there. Only a streamed one has
+      // to be decoded first, for an engine that needs its samples. A supplied
+      // clip can supersede the URL while the src attribute remains.
       const src = this.getAttribute('src');
       const usesUrl = this.loadController ? this.loadingSrc !== undefined
         : this.clipOrigin === 'src' || (!this._clip && !this._player?.transport);
-      if (src && usesUrl) void this.loadFromSrc(src);
+      const loads = name === 'format' || this.loadController !== null || !this._clip || (!this._clip.hasSamples && this.requestedEngine !== 'media');
+      if (src && usesUrl && loads) void this.loadFromSrc(src);
       else if (name === 'engine' && this.ownsPlayer && !this._player?.transport) this.rebuildPlayer();
       return;
     }
@@ -361,11 +369,11 @@ export class AudioPlayerElement extends WebMusicElement {
     if (transport && this.hasEditorSource()) throw this.sourceConflict();
     this.cancelLoad();
     if (!this._player) this.rebuildPlayer();
-    this._clip = undefined;
     this.clipOrigin = null;
     this.loadedSrc = undefined;
     // The document's own sequence transport follows `editor`; only a borrowed backend is detached here.
     if (!this.boundToDocument()) this._player?.setTransport(transport);
+    this._clip = this._player?.clip;
     this.announceSource();
     this.recoverEditor();
   }
@@ -415,6 +423,7 @@ export class AudioPlayerElement extends WebMusicElement {
    */
   set effect(effect: Effect | undefined) {
     if (this._player && this.ownsPlayer && !this._player.transport) this._player.setEffect(effect);
+    this.engineChange?.next.setEffect(effect);
     this._effect = effect;
   }
   get effect(): Effect | undefined {
@@ -894,16 +903,31 @@ export class AudioPlayerElement extends WebMusicElement {
     if (player === this.moduleSourcePlayer && clip === this.moduleSource) return;
     // The last document keeps its place in the Session until the next one is applied.
     if (!clip && this.moduleSource && player === this.moduleSourcePlayer && this.selectedEditor && !this.documentError) return;
-    this.detachModuleSource();
+    const port = clip && !queue ? player!.peekOutputPort() : undefined;
+    this.detachModuleSource(port !== undefined && port === this.moduleRoute?.port && this.moduleIdOf(player!) === this.moduleRoute.id);
     const generation = this.moduleGeneration;
     this.moduleSource = clip;
     this.moduleSourcePlayer = player;
     const context = this.moduleContext;
     const playsOn = this.startTimeline(clip, player);
     if (!player || generation !== this.moduleGeneration) return;
+    this.publishModule(player, context, generation);
+    this.joinSession(player, clip, queue, context, generation);
+    if (playsOn && this.inSession) this.sessionCommand(this.ownedSession, (session) => session.play());
+    notifyModuleChange(this);
+    notifyModuleContext(this);
+    this.notifyUI();
+  }
+
+  /** The DOM id is the module and Rack channel ID when present (DEC-068). */
+  private moduleIdOf(player: AudioPlayer): string {
+    return this.id || (this.ownsPlayer ? this.ownModuleId ??= player.module.id : player.module.id);
+  }
+
+  /** Register the module this element is to those around it: what `player` gives. */
+  private publishModule(player: AudioPlayer, context: ModuleContext, generation: number): void {
     const module: ModuleHandle = {
-      // The DOM id is the module and Rack channel ID when present (DEC-068).
-      id: this.id || player.module.id,
+      id: this.moduleIdOf(player),
       get inserts() { return player.module.inserts; },
       getPort: (name) => player.module.getPort?.(name),
       // The player's own audio and source ports, and the transport of the
@@ -915,9 +939,14 @@ export class AudioPlayerElement extends WebMusicElement {
       prepare: () => this.prepareModuleSource(player, context, generation),
       subscribe: (listener) => player.module.subscribe?.(listener) ?? (() => {}),
     };
+    this.registration?.release();
     this.moduleHandle = module;
     this.registration = context.registry.register(module);
     this.moduleContext = context.derive({id: context.id, target: module});
+  }
+
+  /** Make `player` a member of the Session that `context` provides, once a lease it had before has settled. */
+  private joinSession(player: AudioPlayer, clip: object | undefined, queue: AudioPlayerTransport | undefined, context: ModuleContext, generation: number): void {
     const register = () => {
       if (generation !== this.moduleGeneration || !this.isConnected || !clip || !context.session) return;
       const session = context.session;
@@ -997,10 +1026,6 @@ export class AudioPlayerElement extends WebMusicElement {
       if (clip && settling.every((lease) => lease.cancellationError === undefined)) this.joining = context.session?.holdPendingSource();
       void Promise.all(settling.map((lease) => lease.settled)).then(register);
     } else register();
-    if (playsOn && this.inSession) this.sessionCommand(this.ownedSession, (session) => session.play());
-    notifyModuleChange(this);
-    notifyModuleContext(this);
-    this.notifyUI();
   }
 
   /** Let the Session go on once the source it waited for has joined, or could not. */
@@ -1094,8 +1119,13 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!port) return;
     if (port.context && port.context !== context.audio.prepare()) throw new Error('A borrowed player must share the module AudioContext');
     // Route through the current scope: its destination can change in place.
-    if (!this.moduleRoute?.active) this.moduleRoute = routeModuleOutput(this.moduleContext ?? context, this.moduleHandle!, port);
+    if (!this.moduleRoute?.lease.active) this.routeModule(this.moduleContext ?? context, port);
     notifyModuleChange(this);
+  }
+
+  private routeModule(context: ModuleContext, port: AudioOutputPort): void {
+    const module = this.moduleHandle!;
+    this.moduleRoute = {lease: routeModuleOutput(context, module, port), port, id: module.id};
   }
 
   /**
@@ -1109,17 +1139,19 @@ export class AudioPlayerElement extends WebMusicElement {
       capabilities: parent.capabilities.with(AUDIO_PLAYER_OWNER, this)});
     const previous = this.moduleRoute;
     const port = this.moduleSourcePlayer?.peekOutputPort();
-    if (!parent.admit && previous?.active && port && this.moduleHandle) {
+    if (!parent.admit && previous?.lease.active && port && this.moduleHandle) {
       this.moduleRoute = undefined;
       try {
-        previous.release();
-        this.moduleRoute = routeModuleOutput(this.moduleContext, this.moduleHandle, port);
+        previous.lease.release();
+        this.routeModule(this.moduleContext, port);
       } catch (error) { this.onPlayerError(error); }
     }
     notifyModuleContext(this);
   }
 
-  private detachModuleSource(): void {
+  /** Take the source out of its Session. `keepRoute` leaves its output where it goes, for the source that follows on it. */
+  private detachModuleSource(keepRoute = false): void {
+    this.engineChange?.end();
     this.moduleGeneration++;
     this.endJoining();
     const queue = this.queueRelease;
@@ -1141,8 +1173,10 @@ export class AudioPlayerElement extends WebMusicElement {
     for (const lease of [...this.retiringParticipants]) {
       try { lease.release(); } catch (error) { this.onPlayerError(error); }
     }
-    try { this.moduleRoute?.release(); } catch (error) { this.onPlayerError(error); }
-    this.moduleRoute = undefined;
+    if (!keepRoute) {
+      try { this.moduleRoute?.lease.release(); } catch (error) { this.onPlayerError(error); }
+      this.moduleRoute = undefined;
+    }
     try { this.registration?.release(); } catch (error) { this.onPlayerError(error); }
     this.registration = undefined;
     this.moduleHandle = undefined;
@@ -1208,13 +1242,14 @@ export class AudioPlayerElement extends WebMusicElement {
         signal: controller.signal,
       });
       if (token !== this.loadToken) return; // superseded by a newer load
-      if (this.loadsSameSong && this.timelineSource === this._clip) this.timelineSource = clip;
+      const sameSong = this.loadsSameSong;
+      if (sameSong && this.timelineSource === this._clip) this.timelineSource = clip;
       this.loadController = null;
       this.loadingSrc = undefined;
       this._clip = clip;
       this.clipOrigin = 'src';
       this.loadedSrc = src;
-      this.rebuildPlayer();
+      this.rebuildPlayer(false, sameSong);
       this.pendingLoadCommitted = true;
       this.resolvePendingLoad();
     } catch (err) {
@@ -1383,11 +1418,14 @@ export class AudioPlayerElement extends WebMusicElement {
     return (this.getAttribute('engine') as PlayerEngineKind | null) ?? 'auto';
   }
 
-  private rebuildPlayer(force = false): void {
+  /** Give the selected clip a player with the requested engine. `force` builds one for a new scope or context; `sameSong` says that the clip is the last one, loaded again. */
+  private rebuildPlayer(force = false, sameSong = false): void {
     if (this.modular && !this.moduleContext) return;
+    // Whatever was being prepared for the last clip and engine.
+    this.engineChange?.end();
     const engine = this.requestedEngine;
-    force ||= this.ownsPlayer && engine !== this.playerEngine;
-    if (!force && this._player) {
+    const last = this.ownsPlayer ? this._player : undefined;
+    if (!force && this._player && !(last && (sameSong || engine !== this.playerEngine))) {
       const previousCommit = this.sourceCommit;
       this.sourceCommit = {clip: this._clip};
       try { if (!this.hasEditorSource()) this._player.setClip(this._clip); }
@@ -1399,7 +1437,6 @@ export class AudioPlayerElement extends WebMusicElement {
       this.syncModuleSource();
       return;
     }
-    this.releasePlayer();
     const clip = this._clip;
     // An empty core is immediately connectable without allocating audio resources.
     const context = this.suppliedContext ?? this.ownedContext;
@@ -1415,14 +1452,65 @@ export class AudioPlayerElement extends WebMusicElement {
       ...(this.modular && this.moduleContext ? {moduleContext: this.moduleContext} : {}),
       ...(this._effect ? {effect: this._effect} : {}),
     };
-    this._player = this.createPlayer(clip, options);
+    const player = this.createPlayer(clip, options);
+    if (last && !force) {
+      const member = this.participant?.active === true && this.moduleSourcePlayer === last && this.moduleSource === last.clip;
+      const session = member ? this.moduleContext?.session : undefined;
+      const sounds = !!session && !last.transport && clip !== undefined && (clip === last.clip || sameSong) && soundsIn(session, last);
+      if (player.succeed(last, sounds) && sounds) { this.changeEngine(last, player, engine); return; }
+    }
+    this.releasePlayer(!force);
+    this.installPlayer(player, engine);
+  }
+
+  /** Make `player` this element's own. One that has taken over from the last engine brings its membership of the Session. */
+  private installPlayer(player: AudioPlayer, engine: PlayerEngineKind, membership?: SessionParticipantLease): void {
+    this._player = player;
     this.playerEngine = engine;
     this.ownsPlayer = true;
+    if (membership) {
+      this.participant = membership;
+      this.moduleSource = player.clip;
+      this.moduleSourcePlayer = player;
+      this.publishModule(player, this.moduleContext!, this.moduleGeneration);
+    }
     this.attachPlayer();
     if (this.selectedEditor && !this.documentError) this.attachDocument(this.selectedEditor);
     this.announceSource();
     this.dispatch('playerchange', {player: this._player});
     this.syncModuleSource();
+    if (!membership) return;
+    notifyModuleChange(this);
+    notifyModuleContext(this);
+    this.notifyUI();
+  }
+
+  /** Let `last` sound until the next engine can take over from it, where the Session is by then. */
+  private changeEngine(last: AudioPlayer, next: AudioPlayer, engine: PlayerEngineKind): void {
+    this.engineChange = new EngineChange(last, next, {
+      session: this.moduleContext!.session!,
+      membership: () => this.participant,
+      join: () => {
+        const membership = this.participant;
+        this.participant = undefined;
+        this.joinSession(next, next.clip, undefined, this.moduleContext!, this.moduleGeneration);
+        const joined = this.participant;
+        this.participant = membership;
+        return joined;
+      },
+      adopt: (membership) => {
+        this._clip = next.clip;
+        this.installPlayer(next, engine, membership);
+        if (this._player === next) this.dispatch('loaded', {duration: next.duration});
+      },
+      failed: (error) => {
+        if (this.timelineSource === next.clip) this.timelineSource = last.clip;
+        this._clip = last.clip;
+        if (error !== undefined) this.onPlayerError(error);
+      },
+      ended: () => { this.engineChange = undefined; },
+      report: (error) => this.onPlayerError(error),
+    });
   }
 
   private attachPlayer(): void {
@@ -1490,10 +1578,11 @@ export class AudioPlayerElement extends WebMusicElement {
     );
     this.offFns.push(
       player.on('end', (clip) => {
-        // With it the own Session is over, which that notices a moment later.
-        // While the next source loads it has no end, and goes on with that one.
-        const length = this.ownedSession?.snapshot.durationSeconds;
-        this.over = length !== undefined && length !== null && player.duration >= length;
+        // With it the own Session is over, which that notices a moment later,
+        // unless it loops: a stream reports the end of each pass. While the
+        // next source loads it has no end, and goes on with that one.
+        const session = this.ownedSession?.snapshot;
+        this.over = !!session && !session.loop && session.durationSeconds !== null && player.duration >= session.durationSeconds;
         this.dispatch('end', clip);
         this.notifyUI();
       }),
@@ -1520,8 +1609,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.offFns = [];
   }
 
-  private releasePlayer(): void {
-    if (this.modular) this.detachModuleSource();
+  private releasePlayer(keepRoute = false): void {
+    if (this.modular) this.detachModuleSource(keepRoute);
     this.releaseListeners();
     if (this.ownsPlayer) {
       this._player?.dispose();
@@ -1578,16 +1667,18 @@ export class AudioPlayerElement extends WebMusicElement {
     // (a queue or mix the player borrows), which keeps its own.
     if (name === 'rate' && !this._player?.transport) { this.applyModuleRate(); return; }
     if (name === 'loop' && !this._player?.transport) { this.applyModuleLoop(); return; }
-    const player = this._player;
-    if (!player) return;
-    try {
-      if (name === 'volume') player.setVolume(this.volume);
-      else if (name === 'rate') player.setRate(this.rate);
-      else if (name === 'pan') player.setPan(this.pan);
-      else if (name === 'loop') player.setLoop(this.loopSetting());
-      else if (name === 'preserves-pitch') player.setPreservesPitch(this.hasAttribute(name) ? boolAttr(this, name) : undefined);
-    } catch (error) {
-      this.onPlayerError(error);
+    // The player with the next engine is told as well while it is prepared.
+    for (const player of new Set([this._player, this.engineChange?.next])) {
+      if (!player) continue;
+      try {
+        if (name === 'volume') player.setVolume(this.volume);
+        else if (name === 'rate') player.setRate(this.rate);
+        else if (name === 'pan') player.setPan(this.pan);
+        else if (name === 'loop') player.setLoop(this.loopSetting());
+        else if (name === 'preserves-pitch') player.setPreservesPitch(this.hasAttribute(name) ? boolAttr(this, name) : undefined);
+      } catch (error) {
+        this.onPlayerError(error);
+      }
     }
   }
 
