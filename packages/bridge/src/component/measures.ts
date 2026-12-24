@@ -64,7 +64,7 @@ export interface MeasureOptions {
  * starts on an analyser that cannot be read (a test's stand-in).
  */
 export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, {id = 'the analyzer', config = {}, onError = () => {}}: MeasureOptions = {}): () => void {
-  if (typeof analyser.getFloatTimeDomainData !== 'function' || typeof analyser.getByteFrequencyData !== 'function') return () => {};
+  if (typeof analyser.getFloatTimeDomainData !== 'function') return () => {};
   const wants = (kind: MeasureKind) => outlets.has(kind);
   const live = createRealtimeAnalyzer(analyser, {intervalMs: MEASURE_INTERVAL_MS, pitch: wants('pitch'), includeSpectrum: wants('onset'), includeTimeDomain: wants('bands')});
   const transients = wants('onset') ? createTransientDetector() : undefined;
