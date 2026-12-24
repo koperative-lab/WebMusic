@@ -32,7 +32,7 @@ import {readComponentProject} from '../component/saved-form';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
-  isImageSource, isNodeStyle, nodeLabel, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
+  isImageSource, isNodeStyle, nodeLabel, pageCssProblem, pageNodes, pageScenes, pageStyleSheet, parseAppPage, readSource,
   type AppAction, type AppCondition, type AppFormat, type AppGrid, type AppInteraction, type AppMotion, type AppPage, type AppSource, type BoxNode, type ImageNode, type PageNode,
 } from './page';
 import {strayRule} from './css';
@@ -391,7 +391,8 @@ const motionProperty = ({property}: AppMotion) => {
 /**
  * Mount an app (DEC-142): `input` is its project, whose `layout.page` is the
  * page. A project with no page, or one that does not read, is shown as a
- * column of its components. What it adds, listens to and mounts it says in
+ * column of its components; a page that does not read, or whose style sheet
+ * cannot be used, is reported. What it adds, listens to and mounts it says in
  * `releases` as it does so, so the caller of one that throws can undo it.
  */
 function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle, place: PagePlace, releases: (() => void)[]): MountedApp {
@@ -399,12 +400,19 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const project = readComponentProject(input);
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
   const given = (project as {layout?: {page?: unknown}}).layout?.page;
-  let page: AppPage;
-  try { page = parseAppPage(given); } catch {
+  let page: AppPage, left: string | undefined;
+  try {
+    page = parseAppPage(given);
+    const {css} = given as {css?: unknown}, problem = css === undefined ? undefined : pageCssProblem(css);
+    if (problem) left = `The page's style sheet was left out. ${problem}`;
+  } catch (error) {
     // No page: the app's components in a column (DEC-092), as an editor makes a first page.
     const modules = ((project as {modules?: readonly ProjectModuleRecord[]}).modules ?? []).filter(record => componentPorts(record) !== undefined).map(record => record.id);
     page = {id: 'page', type: 'box', children: modules.map(module => ({id: `c-${module.replace(/[^\w-]/g, '-')}`, type: 'component' as const, module}))};
+    if (given !== undefined) left = `The project's page does not read, and its components stand in a column. ${reasonOf(error)}`;
   }
+  // What a page loses it would else lose without a word: a style sheet is refused whole.
+  if (left) report(new Error(left));
 
   const {root, scope, leave} = placePage(host, page, place.adopt, place.before);
   releases.push(leave);

@@ -126,6 +126,29 @@ describe('a page\'s style sheet, read as a browser reads it (DEC-155)', () => {
     expect(pageCssProblem(`.view-transition-name { content: "scroll-timeline: --t"; animation-timeline: scroll(); view-timeline-axis: block; anchor-name: --tip; --view-timeline: 1 } /* view-timeline: --t */`)).toBeUndefined();
   });
 
+  it('tells a host which part of a page it left out, and why: a sheet, or a page that is none', async () => {
+    const said = async (layout: object) => {
+      const errors: unknown[] = [];
+      const {host, sheet} = await mount(layout, error => errors.push(error));
+      return {errors: errors.map(error => (error as Error).message), sheet: sheet(), nodes: Array.from(host.querySelectorAll('[data-node]'), node => node.getAttribute('data-node'))};
+    };
+    const refusedSheet = await said(page({css: '.a { color: red } .b { view-transition-name: root }'}));
+    expect(refusedSheet.errors).toEqual([expect.stringMatching(/^The page's style sheet was left out\. A style sheet cannot set view-transition-name: /)]);
+    // The page stands without it.
+    expect(refusedSheet.nodes).toEqual(['page', 'title']);
+    expect(refusedSheet.sheet).not.toContain('color: red');
+    expect((await said(page({css: 7}))).errors).toEqual(['The page\'s style sheet was left out. A style sheet is text.']);
+    const noPage = await said({id: 'page', type: 'box', children: [{id: 'a', type: 'song'}]});
+    expect(noPage.errors).toEqual(['The project\'s page does not read, and its components stand in a column. A page node cannot be of the type song.']);
+    expect(noPage.nodes).toEqual(['page']);
+    // Nothing was left out, and nothing is said, of a page with an empty sheet or of a project with no page.
+    for (const layout of [page({css: ' \n'}), page()]) expect((await said(layout)).errors).toEqual([]);
+    const errors: unknown[] = [];
+    handles.push(mountApp(document.body, {...project(page()), layout: {modules: []}}, {address: false, onError: error => errors.push(error), component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})}}));
+    await handles.at(-1)!.ready;
+    expect(errors).toEqual([]);
+  });
+
   it('keeps a node\'s own value whole, so it cannot run into the style sheet written after it', () => {
     for (const value of ['red /*', 'red "', 'red \'', '"a\n"', '"a\f"', 'rgb(1, 2', 'red)', '[a', 'a]', '(a]']) expect(isNodeStyle('color', value), value).toBe(false);
     for (const value of ['rgb(1, 2, 3)', '"a ( b"', 'red /* why */', 'linear-gradient(to right, rgb(0 0 0 / 50%), red)']) expect(isNodeStyle('background', value), value).toBe(true);

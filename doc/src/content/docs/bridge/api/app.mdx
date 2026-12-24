@@ -29,9 +29,10 @@ app.setScene('play');
 ```
 
 A project that does not read makes `mountApp` throw, and the element is left
-as it was found. What fails later goes to `onError`, or to the console
-without one. `app.destroy()` ends the app and gives the element back what
-stood in it.
+as it was found. One whose page alone does not read, or that has none, shows
+its components in a column. What is wrong with a page, and what fails later,
+goes to `onError`, or to the console without one. `app.destroy()` ends the
+app and gives the element back what stood in it.
 
 An image may name one of the project's image assets by `asset` in place of a
 `src`: `mountApp` resolves it as a style's pictures are resolved — by the
@@ -105,9 +106,10 @@ dragged by; `all` set to anything but `initial`, `unset`, `revert` or
 `revert-layer`, which takes over what that page gave the app's root; and the
 pseudo-element `::scroll-marker`, which a browser draws beside the box that
 scrolls, of the app or of that page.
-`parseAppPage` leaves such a sheet out. `mountApp` also looks at the rules the
+`parseAppPage` leaves such a sheet out, whole, and `mountApp` then tells
+`onError` what is wrong with it. `mountApp` also looks at the rules the
 browser itself reads in a sheet before it uses one: if any would leave the
-app, it leaves the whole sheet out and tells `onError`.
+app, it leaves that sheet out as well, and tells `onError`.
 
 The names of a sheet's keyframes and font faces are the document's, as CSS
 has them: give them names of the app's own (`flower-rise`, not `fade`), since
