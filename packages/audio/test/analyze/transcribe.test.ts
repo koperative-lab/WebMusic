@@ -2,12 +2,16 @@ import {describe, expect, it, vi} from 'vitest';
 import {AudioClip, BeatGrid} from '../../src/core';
 import {transcribe} from '../../src/analyze/api/transcribe';
 
+/** The samples the engine was given last. */
+const heard = vi.hoisted(() => ({samples: new Float32Array(0)}));
+
 vi.mock('@spotify/basic-pitch', () => ({
   BasicPitch: class {
     async evaluateModel(
-      _samples: Float32Array,
+      samples: Float32Array,
       onChunk: (frames: number[][], onsets: number[][], contours: number[][]) => void,
     ): Promise<void> {
+      heard.samples = samples;
       onChunk([], [], []);
     }
   },
@@ -16,6 +20,15 @@ vi.mock('@spotify/basic-pitch', () => ({
   ],
   addPitchBendsToNoteEvents: (_contours: unknown, notes: unknown[]) => notes,
   noteFramesToTime: (notes: unknown[]) => notes,
+}));
+vi.mock('@magenta/music', () => ({
+  OnsetsAndFrames: class {
+    async initialize(): Promise<void> {}
+    async transcribeFromAudioBuffer(buffer: {getChannelData(): Float32Array}): Promise<{notes: unknown[]}> {
+      heard.samples = buffer.getChannelData();
+      return {notes: []};
+    }
+  },
 }));
 vi.mock('@tensorflow/tfjs', () => ({}));
 
@@ -53,5 +66,24 @@ describe('transcribe beat-grid tempo', () => {
 
     expect(result.bpm).toBe(75);
     expect(result.notes[0].startSeconds).toBe(0.48);
+  });
+});
+
+describe('transcribe input', () => {
+  it.each(['basic-pitch', 'magenta-oaf'] as const)('gives %s silence in place of a sample no recording can hold', async (engine) => {
+    const left = Float32Array.from({length: 4_096}, (_, index) => Math.sin(index / 9) / 2);
+    const right = left.map((value) => value / 3);
+    const samplesOf = async (channelData: Float32Array[]) => {
+      await transcribe(new AudioClip({sampleRate: 44_100, channelData}), {engine});
+      return heard.samples;
+    };
+    const holes = [left.slice(), right.slice()] as const;
+    holes[0][100] = holes[1][2_000] = 0;
+    const broken = [left.slice(), right.slice()] as const;
+    broken[0][100] = NaN;
+    broken[1][2_000] = Infinity;
+
+    expect(await samplesOf([...broken])).toEqual(await samplesOf([...holes]));
+    expect(broken[0][100]).toBeNaN();
   });
 });

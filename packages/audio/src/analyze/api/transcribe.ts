@@ -13,6 +13,7 @@
 // ============================================================================
 
 import type {AudioClip, BeatGrid} from '../../core';
+import {readable} from '../../core/dsp/analysis-input';
 
 export interface TranscribeOptions {
   /** Transcription engine. Default `'basic-pitch'`. */
@@ -221,13 +222,13 @@ function quantizeNotes(notes: TranscribedNote[], grid: BeatGrid): TranscribedNot
   });
 }
 
-/** Mix channels to mono and linearly resample to `targetRate`. */
+/** Mix channels to mono, a broken sample as silence, and linearly resample to `targetRate`. */
 function monoMixResample(channels: Float32Array[], sourceRate: number, targetRate: number): Float32Array {
   const length = channels[0].length;
   const mono = new Float32Array(length);
   const inv = 1 / channels.length;
   for (let c = 0; c < channels.length; c++) {
-    const ch = channels[c];
+    const ch = readable(channels[c]);
     for (let i = 0; i < length; i++) mono[i] += ch[i] * inv;
   }
   if (sourceRate === targetRate) return mono;
