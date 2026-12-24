@@ -234,7 +234,10 @@ export class AudioPlaylistElement extends WebMusicElement {
     if (!this.owner && this.connection.requested) return;
     this.failures.renew();
     this.activateQueue();
-    await (this.connection.commands ?? this.queue)?.play();
+    const {commands} = this.connection;
+    // A list that is over begins again at its start, where it takes the others of its player's Session along.
+    if (commands && this.queue?.ended) commands.seek(0);
+    await (commands ?? this.queue)?.play();
     this.notifyUI();
   }
 

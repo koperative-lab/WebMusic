@@ -147,6 +147,26 @@ describe.each(['inside', 'beside'])('an <audio-player> with an <audio-playlist> 
     expect(page.heard()).toEqual([expect.objectContaining({clip: 4})]);
   });
 
+  it('keeps a loop of its own out of the Session, and says that the queue has one', async () => {
+    const {player} = await pair(where), errors: string[] = [];
+    player.addEventListener('webaudio:error', (event) => { errors.push((event as CustomEvent<Error>).detail.message); });
+    player.loop = true;
+    void player.play();
+    await page.pass(1.06);
+    player.pause();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    expect(player.playing).toBe(false);
+    expect(player.sessionTransport!.snapshot.loop).toBeNull();
+    void player.play();
+    // Behind the first entry comes the next one.
+    await page.pass(4);
+    expect(page.heard().at(-1)).toMatchObject({clip: 3, from: 0});
+    await page.pass(3);
+    expect(player.playing).toBe(false);
+    expect(errors).toEqual([expect.stringContaining('configure its queue')]);
+  });
+
   it('silences the queue when it lets go of it for no clip', async () => {
     const {player, list} = await pair(where);
     void player.play();

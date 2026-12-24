@@ -943,7 +943,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.releaseSessionObservation = session.subscribe((event) => {
         if (session === this.ownedSession) this.followTimeline(event);
         // A command given before another one is carried out would take its place.
-        if (this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
+        if (this.setsSession('loop') && this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
         this.notifyUI(); this.scheduleRender();
       });
       if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
@@ -1042,11 +1042,13 @@ export class AudioPlayerElement extends WebMusicElement {
         const rest = () => {
           queueStarted = false;
           queueRested = true;
-          this.participant?.refresh();
           const own = alone(), watch = this.sessionWatch;
-          if (!own || !watch) return;
-          if (own.snapshot.pendingSourceCount) watch.end(0);
-          else if (watch.starting || !watch.restsAt(player.seconds)) this.putSession(own, player.seconds, true);
+          // It rests there before it looks for its end, which it would take this for.
+          if (own && watch) {
+            if (own.snapshot.pendingSourceCount) watch.end(0);
+            else if (watch.starting || !watch.restsAt(player.seconds)) this.putSession(own, player.seconds, true);
+          }
+          this.participant?.refresh();
         };
         /** Put the Session where the queue is, at 0 or where a seek has put it. The first entry's start is already its origin. */
         const anchor = () => {
