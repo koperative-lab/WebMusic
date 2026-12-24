@@ -32,9 +32,9 @@ function playback(editor: ReturnType<typeof createScoreEditor>, overrides: Parti
 }
 function pointer(target: Element, type: string, x: number, y: number, extra: Record<string, unknown> = {}) {
   // A held primary button reports buttons = 1 until pointerup.
-  const {pointerId = 1, ...init} = extra;
+  const {pointerId = 1, isPrimary = true, ...init} = extra;
   const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1, ...init});
-  Object.defineProperty(event, 'pointerId', {value: pointerId}); target.dispatchEvent(event); return event;
+  Object.defineProperties(event, {pointerId: {value: pointerId}, isPrimary: {value: isPrimary}}); target.dispatchEvent(event); return event;
 }
 /** Type into a field of the UI Kit as a person does: a key, the text, then leaving the field sends it (DEC-133). */
 function typeInto(field: HTMLInputElement, text: string): void {
@@ -300,6 +300,17 @@ describe('score grid editing gestures', () => {
     expect(editing.state.interaction.draft).toBeUndefined();
     pointer(renderer.surface, 'pointerup', X(1) + 38, Y(60));
     expect(editor.getSnapshot().documentRevision).toBe(0); expect(commits).not.toHaveBeenCalled();
+    renderer.dispose();
+  });
+
+  it('leaves a drag to the finger that began it, whatever another finger does meanwhile', () => {
+    const {editor, editing, renderer, commits} = mounted(); const second = {pointerId: 2, isPrimary: false};
+    pointer(renderer.surface, 'pointerdown', X(1) + 6, Y(60)); pointer(renderer.surface, 'pointermove', X(1) + 38, Y(60));
+    pointer(renderer.surface, 'pointerdown', X(3) + 6, Y(64), second); pointer(renderer.surface, 'pointermove', X(4) + 6, Y(64), second); pointer(renderer.surface, 'pointerup', X(4) + 6, Y(64), second);
+    expect(editing.state.interaction.selectedNoteIds).toEqual([a]);
+    pointer(renderer.surface, 'pointermove', X(2) + 6, Y(60)); pointer(renderer.surface, 'pointerup', X(2) + 6, Y(60));
+    expect([a, b].map((id) => editor.score.getNote(id)!.onsetQuarters.toString())).toEqual(['2', '3']);
+    expect(commits).toHaveBeenCalledOnce();
     renderer.dispose();
   });
 

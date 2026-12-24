@@ -1111,7 +1111,8 @@ export function mountScoreGrid(host: HTMLElement, content: ScoreGridContent, opt
     } catch (error) { cancel(); report(error); }
   }
   function down(event: PointerEvent): void {
-    if (!editable() || !editing || event.button !== 0) return;
+    // A gesture is the finger's that began it: another that lands meanwhile changes nothing.
+    if (!editable() || !editing || event.button !== 0 || (gesture && event.isPrimary === false)) return;
     const position = point(event);
     const area = region(position);
     if (area === 'ruler' || area === 'keys') return;

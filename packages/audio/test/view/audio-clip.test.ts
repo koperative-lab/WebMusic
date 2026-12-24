@@ -24,9 +24,9 @@ function mount(options: AudioClipOptions = {}, editorOptions: Parameters<typeof 
   cleanups.push(() => { handle.dispose(); editing.dispose(); editor.dispose(); });
   return {editor, editing, host, handle, onCommit, onError, onPreview, onSeek};
 }
-function pointer(target: Element, type: string, x: number, y = 60, init: MouseEventInit = {}) {
+function pointer(target: Element, type: string, x: number, y = 60, init: MouseEventInit = {}, finger = 1) {
   const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, ...init});
-  Object.defineProperty(event, 'pointerId', {value: 1});
+  Object.defineProperties(event, {pointerId: {value: finger}, isPrimary: {value: finger === 1}});
   target.dispatchEvent(event);
 }
 function drag(target: Element, from: number, to: number, y = 60, toY = y) {
@@ -84,6 +84,16 @@ describe('mountAudioClip', () => {
     expect(editing.state.interaction.selection).toEqual({startFrame: 500, endFrame: 510});
     key(host, 'a', {metaKey: true});
     expect(editing.state.interaction.selection).toEqual({startFrame: 0, endFrame: 2000});
+  });
+
+  it('leaves a drag to the finger that began it, whatever another finger does meanwhile', () => {
+    const {host, editing} = mount();
+    for (const other of [stage(host), host.querySelector('[part~="hud"] [role="slider"]')!]) {
+      pointer(stage(host), 'pointerdown', 100); pointer(stage(host), 'pointermove', 300);
+      pointer(other, 'pointerdown', 600, 60, {}, 2); pointer(other, 'pointermove', 900, 30, {}, 2); pointer(other, 'pointerup', 900, 30, {}, 2);
+      pointer(stage(host), 'pointermove', 400); pointer(stage(host), 'pointerup', 400);
+      expect(editing.state.interaction.selection).toEqual({startFrame: 100, endFrame: 400});
+    }
   });
 
   it('snaps range edges to the chosen grid', () => {

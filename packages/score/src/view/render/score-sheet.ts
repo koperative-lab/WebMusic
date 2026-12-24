@@ -1033,6 +1033,8 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
   }
 
   pages.addEventListener('pointerdown', (event) => {
+    // A drag is the finger's that began it: another that lands meanwhile changes nothing.
+    if (drag && event.isPrimary === false) return;
     if (preview) settlePreview();
     if (!canEdit() || event.button !== 0) return;
     viewport.focus({preventScroll: true});
@@ -1064,7 +1066,9 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
         paintCursor();
       } else if (!note.rest && has('pitch')) {
         drag = {pointerId: event.pointerId, note, y: event.clientY, steps: 0, revision: editing!.state.document.documentRevision};
-        try { (event.target as Element).setPointerCapture?.(event.pointerId); } catch { /* detached */ }
+        // Each step engraves the head anew, so the pages hold the pointer and show it as the head does.
+        pages.style.cursor = 'pointer';
+        try { pages.setPointerCapture?.(event.pointerId); } catch { /* detached */ }
       }
       return;
     }
@@ -1081,6 +1085,9 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     write(fromDiatonic(topLineIndex(position.clef) - position.step, keyFifths(position.quarter)));
   });
 
+  // The browser scrolls the pages with a finger, but not with the one that drags a head. `touch-action` cannot say
+  // so: it has no effect on a part of a drawing.
+  pages.addEventListener('touchstart', (event) => { if (drag) event.preventDefault(); }, {passive: false});
   pages.addEventListener('pointermove', (event) => {
     if (!drag || drag.pointerId !== event.pointerId || !editing) return;
     const scale = systems[0]?.visualizer.systemMetrics.scale ?? 1;
@@ -1093,10 +1100,11 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
     if (result.status === 'preview') options.onPreview?.(result);
   });
 
+  const letGo = () => { drag = undefined; pages.style.cursor = ''; };
   const endDrag = (event: PointerEvent, commit: boolean) => {
     if (!drag || drag.pointerId !== event.pointerId || !editing) return;
-    const steps = drag.steps;
-    drag = undefined;
+    const {steps} = drag;
+    letGo();
     if (!commit || steps === 0 || !editing.state.interaction.draft) { editing.cancel(); return; }
     const result = editing.commit('Move pitch');
     if (result.status === 'failed') fail(result.error);
@@ -1212,7 +1220,7 @@ export function mountScoreSheet(host: HTMLElement, content: ScoreSheetContent, o
       paintPlayback(followPlayback);
     },
     cancel() {
-      drag = undefined;
+      letGo();
       if (editing?.state.available && editing.state.interaction.draft) editing.cancel();
     },
     dispose() {

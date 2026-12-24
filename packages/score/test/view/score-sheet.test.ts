@@ -101,7 +101,7 @@ describe('pitch helpers', () => {
 
 describe('mountScoreSheet', () => {
   let handle: ScoreSheetHandle | undefined;
-  afterEach(() => { handle?.dispose(); handle = undefined; document.body.replaceChildren(); });
+  afterEach(() => { handle?.dispose(); handle = undefined; document.body.replaceChildren(); Reflect.deleteProperty(Element.prototype, 'setPointerCapture'); });
 
   function mount(score: Score, options: Parameters<typeof mountScoreSheet>[2] = {}, editable = false) {
     const host = document.createElement('div');
@@ -184,6 +184,33 @@ describe('mountScoreSheet', () => {
     expect(editor!.score.getNote(NoteId('n0-0'))!.pitch.toString()).toBe('E5');
     key(host, 'z', {ctrlKey: true});
     expect(editor!.score.getNote(NoteId('n0-0'))!.pitch.toString()).toBe('F#5');
+  });
+
+  it('drags a notehead with the finger that pressed it, though the head is engraved anew with each step', () => {
+    /** Pointer capture, which jsdom has not: what each finger is held by. */
+    const capture = new Map<number, Element>();
+    Object.assign(Element.prototype, {setPointerCapture(this: Element, id: number) { capture.set(id, this); }});
+    const {host, editor} = mount(fixture(), {}, true);
+    const head = (id: string) => host.querySelector(`[data-note-id="${id}"]`)!, pages = host.querySelector('[part~="pages"]')!;
+    const finger = (target: Element, type: string, clientY: number, pointerId = 1) => {
+      const event = new MouseEvent(type, {bubbles: true, cancelable: true, clientY, button: 0});
+      Object.defineProperties(event, {pointerId: {value: pointerId}, isPrimary: {value: pointerId === 1}});
+      target.dispatchEvent(event);
+    };
+    /** Whether the browser may scroll the pages with what touches them now. */
+    const scrolls = () => pages.dispatchEvent(new Event('touchstart', {cancelable: true}));
+    finger(pages, 'pointerdown', 100);
+    expect(scrolls()).toBe(true);
+    finger(pages, 'pointerup', 100);
+    // Two places of a staff that is drawn at seven tenths of its size.
+    finger(head('n0-0'), 'pointerdown', 100);
+    expect(scrolls()).toBe(false);
+    finger(pages, 'pointermove', 93);
+    const holder = capture.get(1)!;
+    expect(holder.isConnected).toBe(true);
+    finger(head('n0-2'), 'pointerdown', 100, 2); finger(pages, 'pointermove', 80, 2); finger(pages, 'pointerup', 80, 2);
+    finger(holder, 'pointerup', 93);
+    expect(['n0-0', 'n0-2'].map((id) => editor!.score.getNote(NoteId(id))!.pitch.toString())).toEqual(['G#4', 'G#4']);
   });
 
   it('walks between events with Left and Right', () => {

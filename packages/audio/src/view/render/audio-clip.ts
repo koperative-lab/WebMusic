@@ -395,16 +395,17 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   // The tempo is a number, stepped, typed or dragged; a drag sets it once, when it is let go, so it is one edit.
   const bpm = place('bpm');
   bpm.setAttribute('part', 'tool bpm audio-clip-tool audio-clip-bpm');
-  let tempoDrag: {value?: number} | undefined;
-  bpm.addEventListener('pointerdown', () => { tempoDrag = {}; });
-  const settleTempo = (commit: boolean) => {
-    const value = tempoDrag?.value;
+  let tempoDrag: {readonly pointerId: number; value?: number} | undefined;
+  bpm.addEventListener('pointerdown', (event) => { if (!tempoDrag || event.isPrimary) tempoDrag = {pointerId: event.pointerId}; });
+  const settleTempo = (event: PointerEvent, commit: boolean) => {
+    if (tempoDrag?.pointerId !== event.pointerId) return;
+    const {value} = tempoDrag;
     tempoDrag = undefined;
     if (commit && value !== undefined) setTempo(value, 'Set tempo');
     else syncChrome();
   };
-  bpm.addEventListener('pointerup', () => settleTempo(true));
-  bpm.addEventListener('pointercancel', () => settleTempo(false));
+  bpm.addEventListener('pointerup', (event) => settleTempo(event, true));
+  bpm.addEventListener('pointercancel', (event) => settleTempo(event, false));
   objects.push(mountNumber(bpm, {
     snapshot: () => ({value: tempoDrag?.value ?? sequence.beatGrid?.bpm ?? 120, min: 1, max: 999, step: 0.01, float: true}),
     setValue: (value) => {
@@ -1310,8 +1311,11 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
     else fail(result.error);
   }
 
+  /** A drag is the finger's that began it: another that lands meanwhile changes nothing. */
+  const another = (event: PointerEvent): boolean => drag !== undefined && event.isPrimary === false;
+
   stage.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || disposed) return;
+    if (event.button !== 0 || disposed || another(event)) return;
     const point = localPoint(event);
     const target = event.target instanceof Element ? event.target : null;
     const grabsGrid = gridMode() && Boolean(committed().beatGrid);
@@ -1478,7 +1482,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
 
   // ---- gain HUD: the dial's drag previews and applies when let go; its keys apply at once
   hud.addEventListener('pointerdown', (event) => {
-    if (!editing || !canEdit() || !has('gain') || event.button !== 0) return;
+    if (!editing || !canEdit() || !has('gain') || event.button !== 0 || another(event)) return;
     drag = {kind: 'hud', pointerId: event.pointerId, y: event.clientY, decibels: 0, range: selectionOrAll(), revision: editing.state.document.documentRevision};
   }, true);
   // A drag on the HUD selects nothing under it, and its keys move no cursor.

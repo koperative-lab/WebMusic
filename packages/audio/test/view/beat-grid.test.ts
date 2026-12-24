@@ -161,6 +161,20 @@ describe('clip view beat grid', () => {
     expect(gridOf(editor)).toEqual({bpm: 120, anchorFrame: 777, beatsPerBar: 4});
   });
 
+  it('drags the tempo as one edit, by the finger that began it', () => {
+    const {host, editor} = mount({gridEdit: true});
+    const field = host.querySelector('[part~="bpm"] input')!;
+    const finger = (type: string, clientY: number, pointerId = 1) => field.dispatchEvent(
+      new PointerEvent(type, {pointerId, isPrimary: pointerId === 1, pointerType: 'touch', clientY, bubbles: true, cancelable: true}));
+    finger('pointerdown', 90); finger('pointermove', 80);
+    finger('pointerdown', 90, 2); finger('pointerup', 90, 2);
+    finger('pointermove', 70); finger('pointermove', 60);
+    expect(editor.getState().history.undoCount).toBe(0);
+    finger('pointerup', 60);
+    expect(editor.getState().history.undoCount).toBe(1);
+    expect(gridOf(editor)!.bpm).toBeGreaterThan(120);
+  });
+
   it('moves the whole grid by dragging in Grid Edit and places the cursor on a click', () => {
     const {host, editor, editing, onCommit} = mount({gridEdit: true});
     pointer(stage(host), 'pointerdown', 300); pointer(stage(host), 'pointermove', 340); pointer(stage(host), 'pointerup', 340);

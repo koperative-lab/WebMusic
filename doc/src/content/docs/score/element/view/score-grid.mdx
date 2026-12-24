@@ -198,10 +198,11 @@ alone:
 | Ctrl/Cmd+wheel · Alt+wheel · trackpad pinch | Zoom time (pinch and Ctrl/Cmd) or rows (Alt) around the pointer, in proportion to the wheel deltas: a pinch follows the fingers (Chromium Ctrl+wheel and Safari gesture events) and a mouse notch zooms about 1.5×. The grid repaints once per frame at the anchored scroll position, and reports the zoom once the gesture settles. |
 | Escape | Cancel the active gesture or draft. Otherwise it is left to enclosing handlers such as a dialog. |
 
-A gesture is cancelled by Escape, a lost or cancelled pointer, a move after the
-primary button was released, focus or window blur, a viewport resize, a setting
-or feature change, a changed document revision, and becoming read-only or
-detached. A failed latest preview cannot commit an earlier valid one.
+A gesture is the finger's that began it: another that lands meanwhile changes
+nothing. It is cancelled by Escape, a lost or cancelled pointer, a move after
+the primary button was released, focus or window blur, a viewport resize, a
+setting or feature change, a changed document revision, and becoming read-only
+or detached. A failed latest preview cannot commit an earlier valid one.
 
 The **Note values and keyboard alternatives** toolbar button, at the right end
 of the toolbar, opens a card that offers every edit without a pointer. **Select existing note** lists pitched notes by part, onset
