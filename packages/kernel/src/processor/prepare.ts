@@ -19,13 +19,19 @@ export type ProcessorSource =
   | {readonly module: string | URL; readonly wasm?: ProcessorWasmSource}
   | {readonly register: (context: BaseAudioContext) => void | Promise<void>; readonly wasm?: ProcessorWasmSource};
 
-/** The context cannot host a processor: it has no `audioWorklet`. */
+/**
+ * A processor cannot run here: the context has no `audioWorklet`, the page
+ * lacks what the processor requires, or its module did not load.
+ */
 export class ProcessorUnavailableError extends Error {
   /** Stable across releases, as the families' error codes are (DEC-174). */
   readonly code = 'kernel-processor-unavailable';
-  constructor(message = 'AudioWorklet is unavailable in this audio context.') {
+  /** The failure the browser reported, when there is one. */
+  readonly cause?: unknown;
+  constructor(message = 'AudioWorklet is unavailable in this audio context.', options?: {cause?: unknown}) {
     super(message);
     this.name = 'ProcessorUnavailableError';
+    if (options && 'cause' in options) this.cause = options.cause;
   }
 }
 
@@ -71,7 +77,15 @@ async function load(context: BaseAudioContext, definition: ResolvedProcessorDefi
   }
   const worklet = (context as {audioWorklet?: {addModule?(url: string): Promise<void>}}).audioWorklet;
   if (typeof worklet?.addModule !== 'function') throw new ProcessorUnavailableError();
-  await worklet.addModule(String(source.module));
+  const url = String(source.module);
+  try { await worklet.addModule(url); }
+  catch (error) {
+    // Chromium and Firefox call a module that is missing or refused by the page's policy an AbortError, the name of
+    // a cancellation, which callers are right to ignore.
+    const reason = (error instanceof Error ? error.message : String(error)).trim().replace(/\.?$/, '.');
+    throw new ProcessorUnavailableError(
+      `Processor ${definition.name} did not load from ${url}: ${reason} Check the URL and the page's Content-Security-Policy.`, {cause: error});
+  }
 }
 
 /**
@@ -83,6 +97,8 @@ async function load(context: BaseAudioContext, definition: ResolvedProcessorDefi
  * - A different definition under the same `id@version` rejects without loading.
  * - A failed load is forgotten, so a retry is an explicit new call. It creates
  *   and resumes no context and leaves the existing graph untouched.
+ * - A module the browser does not load rejects with {@link ProcessorUnavailableError}
+ *   and the browser's error as its `cause`; an error of `register` is passed on.
  */
 export function prepareProcessor(
   context: BaseAudioContext,

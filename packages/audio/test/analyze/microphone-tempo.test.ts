@@ -198,6 +198,26 @@ describe('microphone tempo tracking', () => {
     tracker.stop();
   });
 
+  it('keeps AbortError for a start or switch that the page itself has cancelled', async () => {
+    const {getUserMedia, nodes} = setup();
+    // Firefox reports a microphone that is held by another program or fails like this.
+    getUserMedia.mockRejectedValueOnce(new DOMException('Starting audioinput failed', 'AbortError'));
+    const tracker = createMicrophoneTempoTracker();
+    const failed = {name: 'NotReadableError', message: 'Starting audioinput failed'};
+    await expect(tracker.start()).rejects.toMatchObject(failed);
+    await tracker.start();
+    getUserMedia.mockRejectedValueOnce(new DOMException('Starting audioinput failed', 'AbortError'));
+    await expect(tracker.switchInput({deviceId: 'desk'})).rejects.toMatchObject(failed);
+    // Every other answer of the browser is passed on as it is.
+    const denied = new DOMException('Permission denied', 'NotAllowedError');
+    getUserMedia.mockRejectedValueOnce(denied);
+    await expect(tracker.switchInput({deviceId: 'desk'})).rejects.toBe(denied);
+    expect(tracker.state).toBe('running');
+    nodes[1].port.onmessage!(beats());
+    expect(tracker.snapshot?.bpm).toBe(120);
+    tracker.stop();
+  });
+
   it('releases a late grant if capture was suspended during the permission prompt', async () => {
     const {track, contexts, nodes, getUserMedia} = setup();
     let grant!: (stream: MediaStream) => void;

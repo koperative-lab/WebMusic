@@ -96,6 +96,16 @@ function musicConstraints(request: MediaTrackConstraints): MediaTrackConstraints
   return constraints;
 }
 
+async function openMicrophone(request: MediaTrackConstraints) {
+  try { return await navigator.mediaDevices.getUserMedia({audio: musicConstraints(request)}); }
+  catch (error) {
+    // Firefox calls a device that does not start an AbortError. From a
+    // tracker that name says that the page itself has cancelled.
+    if (!(error instanceof DOMException) || error.name !== 'AbortError') throw error;
+    throw new DOMException(error.message, 'NotReadableError');
+  }
+}
+
 function releaseNode(node: AudioWorkletNode) {
   node.port.onmessage = null;
   node.onprocessorerror = null;
@@ -139,7 +149,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     if (!borrowed && !globalThis.navigator?.mediaDevices?.getUserMedia) {
       throw new Error('Microphone input requires getUserMedia in a secure context.');
     }
-    const stream = borrowed ? request : await navigator.mediaDevices.getUserMedia({audio: musicConstraints(request)});
+    const stream = borrowed ? request : await openMicrophone(request);
     if (!borrowed) {
       for (const track of stream.getTracks()) {
         if (disposed) track.stop();

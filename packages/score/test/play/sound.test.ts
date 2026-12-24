@@ -285,6 +285,18 @@ describe('Sound', () => {
     await expect(sound.ready).rejects.toThrow(/AudioWorklet/);
   });
 
+  it('Sound.soundfont2 names a worklet module that did not load, never as a cancellation', async () => {
+    const {destination} = mockCtx();
+    const failure = new DOMException("Unable to load a worklet's module.", 'AbortError');
+    const addModule = vi.fn((_url: string) => Promise.reject(failure));
+    Object.assign(destination.context, {audioWorklet: {addModule}});
+    const sound = Sound.soundfont2(new ArrayBuffer(8), {workletUrl: '/spessasynth_processor.min.js'});
+    sound.connect(destination);
+    await expect(sound.ready).rejects.toMatchObject({name: 'ProcessorUnavailableError', code: 'kernel-processor-unavailable', cause: failure});
+    await expect(sound.ready).rejects.toThrow(/spessasynth.* \/spessasynth_processor\.min\.js: Unable to load a worklet's module\./);
+    expect(addModule).toHaveBeenCalledExactlyOnceWith('/spessasynth_processor.min.js');
+  });
+
   it('forwards and validates the SoundFont source byte limit', () => {
     const {destination} = mockCtx();
     const sound = Sound.soundfont2(new ArrayBuffer(9), {maxSoundFontBytes: 8});

@@ -179,6 +179,40 @@ describe('wamPlugin', () => {
       ['unresolved', expect.stringMatching(/URL/)],
     ]);
   });
+
+  it('leaves a module unresolved when the page refuses its worklet, and cancels only with the restoration', async () => {
+    const refused = new DOMException("Unable to load a worklet's module.", 'AbortError');
+    const {runtime} = setup(async () => ({createInstance: () => Promise.reject(refused)}));
+    await expect(runtime.restore(project(record('a', 'https://plugins.example/a.js')))).resolves.toMatchObject({status: 'committed'});
+    expect(runtime.snapshot().modules[0]).toMatchObject({
+      status: 'unresolved', diagnostic: "The Web Audio Module did not load: Unable to load a worklet's module.",
+    });
+    const cancel = new AbortController();
+    const slow = setup(async () => { cancel.abort(); return {createInstance: () => new Promise(() => {})}; });
+    await expect(slow.runtime.restore(project(record('a', 'https://plugins.example/a.js')), {signal: cancel.signal}))
+      .resolves.toMatchObject({status: 'cancelled'});
+  });
+});
+
+describe('a WAM host group', () => {
+  it('is asked for again after it failed, so the same project can be restored later', async () => {
+    const audio = new FakeContext(), plugins = new ProjectPluginRegistry();
+    let offline = true, asked = 0;
+    plugins.register(wamPlugin({
+      hostGroup: async () => { asked++; if (offline) throw new Error('offline'); return 'host-group'; },
+      load: async () => ({createInstance: async (_group, context) => ({audioNode: new FakeWamNode(context as unknown as FakeContext, 'wam') as never})}),
+    }));
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
+    runtimes.push(runtime);
+    const saved = project(record('a', 'https://plugins.example/a.js'), record('b', 'https://plugins.example/a.js'));
+    await runtime.restore(saved);
+    expect(runtime.snapshot().modules.map(module => module.diagnostic)).toEqual(Array(2).fill(expect.stringMatching(/did not load: offline/)));
+    offline = false;
+    const before = asked;
+    await runtime.restore(saved);
+    expect(runtime.snapshot().modules.map(module => module.status)).not.toContain('unresolved');
+    expect(asked).toBe(before + 1);
+  });
 });
 
 describe('a WAM parameter\'s exponent', () => {

@@ -123,15 +123,15 @@ trusts, and shows others in a sandboxed frame of another origin.
 
 `wamPlugin({hostGroup, load?, allow?, id?})` makes `webmusic.wam` modules
 from `config.url`. `hostGroup(context)` returns the group ID from
-`initializeWamHost` of `@webaudiomodules/sdk`, called once per AudioContext;
-`load(url)` defaults to a dynamic import; `allow(url)` defaults to http(s) and
-same-site paths. A module has `input` and `output` when the WAM declares
-audio, `notes` when it takes MIDI (sent as `wam-midi` events at the note's
-time), one Kernel parameter per WAM parameter, and lends `WAM_MODULE` with the
-plugin's own GUI. `config.state` passes to `createInstance` and is refreshed
-after parameter changes. A WAM that fails to load leaves the module
-unresolved with the reason. A WAM's code runs in the page: load only plugins
-you trust.
+`initializeWamHost` of `@webaudiomodules/sdk`, called once per AudioContext
+and again only after it failed; `load(url)` defaults to a dynamic import;
+`allow(url)` defaults to http(s) and same-site paths. A module has `input`
+and `output` when the WAM declares audio, `notes` when it takes MIDI (sent
+as `wam-midi` events at the note's time), one Kernel parameter per WAM
+parameter, and lends `WAM_MODULE` with the plugin's own GUI. `config.state`
+passes to `createInstance` and is refreshed after parameter changes. A WAM
+that fails to load leaves the module unresolved with the reason. A WAM's
+code runs in the page: load only plugins you trust.
 
 ## Components outside Studio
 

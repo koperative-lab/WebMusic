@@ -441,6 +441,8 @@ instance.process([], outputs, {level: new Float32Array([0.2]), cutoff: new Float
   you control.
 - `AudioWorklet` is required. Without it, preparation rejects with
   `ProcessorUnavailableError`; there is no `ScriptProcessorNode` fallback.
+  A worklet file that is missing, or that the page's Content-Security-Policy
+  refuses (`script-src`), rejects with the same error.
 - A note change that reaches the audio thread after its frame plays at the
   start of the next block and is counted (`onLateNotes`, `lateNotes`).
 - Notes, parameters, transport and configuration messages are the

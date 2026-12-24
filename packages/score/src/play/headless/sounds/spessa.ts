@@ -1,3 +1,4 @@
+import {ProcessorUnavailableError} from '@webmusic/kernel/processor';
 import type {HeadlessSynth} from '../audio-contracts';
 import {
   DEFAULT_MAX_SOUNDFONT_BYTES,
@@ -247,11 +248,22 @@ async function ensureSpessasynthWorklet(
   }
   const audioWorklet = context.audioWorklet;
   if (!audioWorklet?.addModule) {
-    throw new Error(
+    throw new ProcessorUnavailableError(
       'Sound.soundfont2 requires AudioWorklet support in the destination AudioContext.',
     );
   }
-  await audioWorklet.addModule(await spessasynthWorkletUrl(workletUrl));
+  const url = await spessasynthWorkletUrl(workletUrl);
+  try {
+    await audioWorklet.addModule(url);
+  } catch (error) {
+    // Chromium and Firefox call this an AbortError, as if the caller had cancelled the load.
+    const reason = (error instanceof Error ? error.message : String(error)).trim().replace(/\.?$/, '.');
+    throw new ProcessorUnavailableError(
+      `Sound.soundfont2: the spessasynth AudioWorklet module did not load from ${url}: ${reason} ` +
+      "Check Soundfont2Options.workletUrl and the page's Content-Security-Policy.",
+      {cause: error},
+    );
+  }
   workletRegistered.add(context);
 }
 

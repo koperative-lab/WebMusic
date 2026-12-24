@@ -1,5 +1,6 @@
-import {prepareProcessor, processorName, ProcessorUnavailableError} from '@webmusic/kernel/processor';
+import {prepareProcessor, processorName} from '@webmusic/kernel/processor';
 import type {AudioClip} from '../../../core';
+import {loadWorklet} from '../../../core/utils/worklet';
 import {stretchDefinition} from '../../core/stretch-config';
 import {stretchPlan, type StretchPlan} from '../../core/stretch-plan';
 import {stretchSource} from '../../core/stretch-source';
@@ -7,15 +8,8 @@ import {stretchSource} from '../../core/stretch-source';
 declare const __WM_STRETCH_WORKLET__: string;
 declare const __WM_STRETCH_WORKER__: string;
 
-async function register(context: BaseAudioContext) {
-  if (!context.audioWorklet?.addModule || typeof AudioWorkletNode === 'undefined') throw new ProcessorUnavailableError();
-  const url = URL.createObjectURL(new Blob([__WM_STRETCH_WORKLET__], {type: 'text/javascript'}));
-  try { await context.audioWorklet.addModule(url); }
-  finally { URL.revokeObjectURL(url); }
-}
-
 export function prepareStretchProcessor(context: BaseAudioContext) {
-  return prepareProcessor(context, stretchDefinition, {register});
+  return prepareProcessor(context, stretchDefinition, {register: () => loadWorklet(context, 'stretch', __WM_STRETCH_WORKLET__)});
 }
 
 export const stretchProcessorName = processorName(stretchDefinition);

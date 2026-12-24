@@ -358,13 +358,17 @@ export function stopListening() {
 
 The embedded AudioWorklet measures spectral changes per channel using
 Kernel's FFT and Hann window. It processes up to two channels and sends
-attack measurements, sample counts and calibration results to the main thread.
-Each attack includes its timing, strength, bass contribution and whether
-the spectral rise covers many bins. The same follower interprets those
-measurements and the attacks from direct PCM input.
-Only [calibration probes](#latency-calibration) emit sound. Microphone
-samples stay in the processor and are never monitored. The browser must
-support AudioWorklet and allow loading the processor from a Blob URL.
+attack measurements, sample counts and calibration results to the main
+thread. Each attack includes its timing, strength, bass contribution and
+whether the spectral rise covers many bins. The same follower interprets
+those measurements and the attacks from direct PCM input. Only
+[calibration probes](#latency-calibration) emit sound. Microphone samples
+stay in the processor and are never monitored. The browser must support
+AudioWorklet and allow loading the processor from a Blob URL. A page with a
+Content-Security-Policy needs `blob:` in its `script-src`. Where the
+processor does not load, `start()` rejects with Kernel's
+[`ProcessorUnavailableError`](/kernel/api/processor/#prepare-a-processor),
+whose `cause` is the browser's own error.
 
 | `MicrophoneTempoTrackerOptions` | Behaviour |
 | --- | --- |
@@ -387,7 +391,9 @@ stay relative to the first connected input sample. Use the optional
 
 Concurrent `start()` calls share one promise. Permission denial, invalid
 options, unavailable input and worklet setup failures reject it and return
-to idle. Anything but a `MediaStream` or constraints rejects with a
+to idle. `AbortError` always means that the page itself has cancelled: a
+microphone that does not start rejects with `NotReadableError`, whatever the
+browser calls it. Anything but a `MediaStream` or constraints rejects with a
 `TypeError` before a device is opened. Pass a single track as
 `new MediaStream([track])`. `stop()` is repeatable. It clears the snapshot,
 disconnects the tap and releases owned resources. It rejects pending startup

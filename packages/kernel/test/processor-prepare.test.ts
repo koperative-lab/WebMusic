@@ -69,6 +69,18 @@ describe('prepareProcessor', () => {
     expect(isProcessorPrepared(context, definition)).toBe(false);
   });
 
+  // Browsers give a module they could not load or were not allowed to load the name of a cancellation.
+  it('names a module that did not load, and keeps the failure of the browser as its cause', async () => {
+    const failure = new DOMException("Unable to load a worklet's module.", 'AbortError');
+    const {context} = fakeContext(() => Promise.reject(failure));
+    const refused = prepareProcessor(context, definition, {module: new URL('blob:https://example.test/1')});
+    await expect(refused).rejects.toBeInstanceOf(ProcessorUnavailableError);
+    await expect(refused).rejects.toMatchObject({name: 'ProcessorUnavailableError', code: 'kernel-processor-unavailable', cause: failure});
+    await expect(refused).rejects.toThrow(
+      /test\.gain@1\.0\.0 .*blob:https:\/\/example\.test\/1: Unable to load a worklet's module\..*Content-Security-Policy/);
+    expect(new ProcessorUnavailableError()).not.toHaveProperty('cause', expect.anything());
+  });
+
   it('lets an application register the worklet itself', async () => {
     const context = {} as BaseAudioContext;
     const seen: BaseAudioContext[] = [];
@@ -76,6 +88,9 @@ describe('prepareProcessor', () => {
     await prepareProcessor(context, definition, {register: () => { throw new Error('not called again'); }});
     expect(seen).toEqual([context]);
     expect(isProcessorPrepared(context, definition)).toBe(true);
+    // Its own cancellation is its own.
+    const own = new DOMException('left the page', 'AbortError');
+    await expect(prepareProcessor({} as BaseAudioContext, definition, {register: () => Promise.reject(own)})).rejects.toBe(own);
   });
 
   it('rejects invalid input as a rejection, not a throw', async () => {

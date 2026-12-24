@@ -77,13 +77,16 @@ Scheduling and cancellation are backend capabilities, described under
 [Synth backends](/score/headless/play/sound/#synth-backends-synth-contract).
 
 Connecting requires compatible Web Audio nodes. Sample URLs require `fetch` and
-audio decoding. `soundfont2()` loads the optional `spessasynth_lib` 4.x peer when
-the sound connects; install it with `npm install spessasynth_lib@^4` so your
-bundler can resolve the lazy module. The AudioWorklet is a separate asset:
+audio decoding. `soundfont2()` loads the optional `spessasynth_lib` 4.x peer
+when the sound connects; install it with `npm install spessasynth_lib@^4` so
+your bundler can resolve the lazy module. The AudioWorklet is a separate asset:
 provide `workletUrl` or `registerWorklet` in every environment, including Vite.
-`from()` accepts an already-created Tone-style instrument and does not
-import Tone. `midiOut()` needs an injected output or available Web MIDI access;
-it sends notes to that output rather than producing local audio.
+A file at `workletUrl` that does not load rejects `ready` with Kernel's
+[`ProcessorUnavailableError`](/kernel/api/processor/#prepare-a-processor), whose
+`cause` is the browser's own error. `from()` accepts an already-created
+Tone-style instrument and does not import Tone. `midiOut()` needs an injected
+output or available Web MIDI access; it sends notes to that output rather than
+producing local audio.
 
 `midiOut()` returns an opaque handle per attack. Its automatic end and an
 explicit `noteOffById()` share one release, preventing duplicate note-offs;

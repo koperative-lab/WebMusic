@@ -179,7 +179,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   `latencySeconds` reports the estimated delay in context seconds.
   The processor reads ahead in decoded samples. It adds no scheduling offset.
   Insert effects and external device delays beyond browser reporting are excluded.
-- Use a secure context with AudioWorklet and permission to load a Blob module.
+- Use a secure context with AudioWorklet and permission to load a Blob module
+  (`blob:` in the `script-src` of a Content-Security-Policy). Without them
+  preparation rejects with Kernel's
+  [`ProcessorUnavailableError`](/kernel/api/processor/#prepare-a-processor),
+  whose `cause` is the browser's own error.
   Call `preload()` to prepare silently before scheduling. The first stretch
   preload or play loads the processor and analysis code on demand in split
   module builds. Single-file bundles include that code up front.

@@ -36,11 +36,13 @@ module's. `processorEffect` makes the same processor an insert recipe for an
 
 ## Failure
 
-Preparing a processor where the context has no `audioWorklet` throws
-`ProcessorUnavailableError` (`kernel-processor-unavailable`). A processor that
-fails while running moves the module to `error` with its message; its routes
-stay, so the graph remains valid and that branch falls silent. Notes that
-arrive too late to play on time are counted in `lateNotes`.
+Preparing a processor where the context has no `audioWorklet`, or whose
+worklet file does not load, rejects with `ProcessorUnavailableError`
+(`kernel-processor-unavailable`); its `cause` is the browser's own error. A
+processor that fails while running moves the module to `error` with its
+message; its routes stay, so the graph remains valid and that branch falls
+silent. Notes that arrive too late to play on time are counted in
+`lateNotes`.
 
 <details class="component-section">
 <summary>API</summary>

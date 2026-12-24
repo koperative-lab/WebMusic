@@ -146,15 +146,21 @@ export function wamPlugin(options: WamPluginOptions): ProjectPluginFactory {
       if (!url) throw new ProjectModuleUnavailableError('Give the Web Audio Module a URL.');
       if (!allow(url)) throw new ProjectModuleUnavailableError(`This page does not load Web Audio Modules from ${url}.`);
       const audio = context.audio.prepare();
-      let group = groups.get(audio);
-      if (!group) { group = Promise.resolve(options.hostGroup(audio)); groups.set(audio, group); }
       let instance: WamInstanceLike;
       try {
+        let group = groups.get(audio);
+        if (!group) {
+          group = Promise.resolve(options.hostGroup(audio));
+          groups.set(audio, group);
+          // A failed one is forgotten, so that restoring again asks again.
+          group.catch(() => { groups.delete(audio); });
+        }
         const constructor = await (options.load ?? defaultLoad)(url);
         signal.throwIfAborted();
         instance = await constructor.createInstance(await group, audio, record.config.state);
       } catch (error) {
-        if ((error as {name?: string})?.name === 'AbortError') throw error;
+        // Only the signal says that the restoration was cancelled: a worklet the page refuses to load is an AbortError too.
+        if (signal.aborted) throw error;
         throw new ProjectModuleUnavailableError(`The Web Audio Module did not load: ${error instanceof Error ? error.message : String(error)}`, {cause: error});
       }
       const node = instance.audioNode;
