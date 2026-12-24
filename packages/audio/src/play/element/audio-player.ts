@@ -1031,15 +1031,32 @@ export class AudioPlayerElement extends WebMusicElement {
       /** The Session has started the queue and has not stopped it since. */
       let queueStarted = false;
       if (queue) {
+        /** The player's own Session with nothing else in it, which goes where the queue goes. */
+        const alone = () => { const own = this.ownedSession; return own === session && own.participantCount === 1 ? own : undefined; };
         /** The Session goes on with its other members, and an own one without any rests where the queue does. */
         const rest = () => {
           queueStarted = false;
           queueEnded = true;
           this.participant?.refresh();
-          const own = this.ownedSession, watch = this.sessionWatch;
-          if (!own || !watch || session !== own || own.participantCount !== 1) return;
+          const own = alone(), watch = this.sessionWatch;
+          if (!own || !watch) return;
           if (own.snapshot.pendingSourceCount) watch.end(0);
           else if (watch.starting || !watch.restsAt(player.seconds)) this.putSession(own, player.seconds, true);
+        };
+        /** Put the Session where the queue is, at 0 or where a seek has put it. The first entry's start is already its origin. */
+        const anchor = () => {
+          const start = player.seconds;
+          if (Math.abs(session.position - start) < 0.05) return;
+          reanchoring = true;
+          void session.seek(start).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
+        };
+        /** The queue sounds again in a Session that runs, or takes an own one that rests along. */
+        const begin = () => {
+          queueEnded = false;
+          if (!session.clock.paused) { queueStarted = true; this.participant?.refresh(); return; }
+          if (!alone() || this.sessionWatch?.starting) return;
+          anchor();
+          this.sessionCommand(session, (own) => own.play());
         };
         const offTrack = queue.onTrackChange!((stopped) => {
           if (generation !== this.moduleGeneration) return;
@@ -1047,21 +1064,18 @@ export class AudioPlayerElement extends WebMusicElement {
           queueEnded = false;
           // The new entry's length is the Session duration now.
           this.participant?.refresh();
-          // At 0, or where a seek has put it. The first entry's start is already the Session origin.
-          const start = player.seconds;
-          if (Math.abs(session.position - start) < 0.05) return;
-          reanchoring = true;
-          void session.seek(start).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
+          anchor();
         });
         const offEnd = queue.onEnd?.(() => { if (generation === this.moduleGeneration) queueEnded = true; });
-        // It stops by itself at an entry that it cannot play, and when it is told to directly.
-        const offRest = queue.subscribe?.(() => {
-          if (generation !== this.moduleGeneration || player.transport !== queue || !queueStarted) return;
-          if (session.clock.paused || queue.playing || queue.waiting !== false) return;
+        // It stops by itself at an entry that it cannot play, and it can be told directly to stop and to start.
+        const offState = queue.subscribe?.(() => {
+          if (generation !== this.moduleGeneration || player.transport !== queue) return;
+          if (queue.playing) { if (!queueStarted) begin(); return; }
+          if (!queueStarted || session.clock.paused || queue.waiting !== false) return;
           // The Session notices an end itself where it knows the length of the last entry.
           if (queueEnded && player.duration > 0) queueStarted = false; else rest();
         });
-        this.queueRelease = () => { offTrack(); offEnd?.(); offRest?.(); };
+        this.queueRelease = () => { offTrack(); offEnd?.(); offState?.(); };
       }
       const transport = {
         play: (when?: number) => {

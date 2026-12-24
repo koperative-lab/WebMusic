@@ -81,7 +81,8 @@ whose entries change below it, so it says what the Session cannot know: that ano
 entry is current, that it is asked to play and still silent, that it has no entry, and
 that it stopped by itself, for its entry was taken away, could not be played or was
 stopped directly. The Session then goes on with its other members, and one that the
-queue has alone rests with it. Preparing a queue ends with the entry that is selected
+queue has alone rests with it, and starts with it when the queue is told to play
+directly. Preparing a queue ends with the entry that is selected
 last, not with a slower one that was selected before. A Session
 that an `audio-player` or `audio-mixer` owns does not run without a source: it would
 count on where no command of the Element reaches it, and the next source would sound

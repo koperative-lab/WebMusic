@@ -115,7 +115,7 @@ start: `play()` starts only the other members, if there are any.
 | `skip-failed` | attribute | Live policy for the next load failure, including pending loads. On by default; false stops at the failed entry. |
 | `engine` | attribute | `auto` (default) / `buffer` / `media`, forwarded to every entry's player. |
 | `.entries` | property | `AudioPlaylistEntry[]` — `{id, label?, clip?, src?, streaming?, format?}`. Overrides markup. The current entry plays on if the new list holds it too, by its `id`; otherwise the queue stops at the new first entry. |
-| `.playlist` | property | The underlying `AudioPlaylist` controller, for the full queue API. Borrowed — do not dispose it. |
+| `.playlist` | property | The underlying `AudioPlaylist` controller, for the full queue API. Borrowed — do not dispose it. Its own `play()`, `pause()` and `stop()` command the queue alone: a player that has nothing else in its own Session goes along, other members do not. |
 | `.player` | property | Assign/read the linked central `AudioPlayer` (or its Element). Explicit assignment takes precedence over the selector. |
 | `.activePlayer` | readonly property | The current entry's low-level `AudioClipPlayer`, borrowed from the queue and replaced on advance. |
 | `.index` | property | Index of the current entry, or `-1` when the queue is empty. |

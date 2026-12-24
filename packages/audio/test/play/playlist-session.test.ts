@@ -7,6 +7,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 import {AudioPlaylistElement, defineAudioPlaylistElement} from '../../src/play/element/audio-playlist';
 import type {AudioClip} from '../../src/core';
+import type {AudioPlaylist} from '../../src/play/headless/playlist';
 import {ListeningContext, clipOf} from './listening-context';
 
 /** The loads under way, by their URL; the test brings them. */
@@ -302,6 +303,40 @@ describe.each(['inside', 'beside'])('an <audio-player> whose <audio-playlist> %s
     void player.play();
     await page.pass(1.06);
     expect(page.heard()).toEqual([{clip: 4, from: at, seconds: 1}]);
+  });
+
+  it.each([
+    {after: 'its own pause()', act: (queue: AudioPlaylist) => { queue.pause(); }, from: 1},
+    {after: 'its own stop()', act: (queue: AudioPlaylist) => { queue.stop(); }, from: 0},
+    {after: 'its own stop() and a seek', act: (queue: AudioPlaylist) => { queue.stop(); queue.seek(2); }, from: 2},
+  ])('plays with the queue again after $after and play(), and goes on to the next entry', async ({act, from}) => {
+    const {player, list} = await playing();
+    act(list.playlist!);
+    await page.pass(.5);
+    page.heard();
+    void list.playlist!.play();
+    await page.pass(.56);
+    expect(player.playing).toBe(true);
+    expect(player.sessionTransport!.clock.paused).toBe(false);
+    expect(Math.abs(player.sessionTransport!.position - player.seconds)).toBeLessThan(.1);
+    expect(page.heard().at(-1)).toMatchObject({clip: 4, from: expect.closeTo(from, 1)});
+    await page.pass(4 - from);
+    expect(page.heard().at(-1)).toMatchObject({clip: 3, from: 0});
+    expect(player.playing).toBe(true);
+  });
+
+  it('plays with the queue when only that is told to, from the start', async () => {
+    const {player, list} = await pair(where), commands: string[] = [];
+    player.sessionTransport!.subscribe((event) => { if (event.type === 'invalidate') commands.push(event.command.type); });
+    void list.playlist!.play();
+    await page.pass(.56);
+    expect(state(player)).toMatchObject({playing: true, paused: false});
+    expect(commands).toEqual(['play']);
+    player.pause();
+    page.heard();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([]);
+    expect(player.playing).toBe(false);
   });
 
   it('plays on with its other members, and ends with them', async () => {
