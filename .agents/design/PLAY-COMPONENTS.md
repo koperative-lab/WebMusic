@@ -160,10 +160,10 @@ row below the plot, so text does not share the gesture surface. EQ keyboard
 inputs remain focusable and identify the selected band and axis.
 
 Elements preserve native `hidden` behavior and inherited public styling tokens.
-The player reuses UIKit's exported `transportStateStyle` for focus/disabled
-feedback alongside its existing transport geometry. Synth Panel delegates its
-section structure to UIKit rather than duplicating panel layout. No new tag is
-needed for these shared presentation improvements.
+The player's strip is made of the kit's toggle, slider and dial, which bring
+their own focus and disabled feedback. Synth Panel composes its sections of the
+kit's objects as well. No new tag is needed for these shared presentation
+improvements.
 
 The docs use a neutral composition wrapper for separately reusable elements and
 show each in its default composition (DEC-071). The Synth Panel demo nests the

@@ -19,11 +19,10 @@
  * unobserved. The wrapper swallows the first and consumes the second, and never
  * replaces the presenter failure that was being reported.
  *
- * This is the CONTAINED tier only. Several presenters deliberately keep a
+ * This is the CONTAINED tier only. `mountEnvelope` deliberately keeps a
  * second, bare reporter for failures raised while mounting, where a throwing
- * sink is meant to abort the mount and take the rollback with it — see
- * `mountParameterRack`, whose contract is pinned by parameter.test.ts. Do not
- * route those through here.
+ * sink is meant to abort the mount and take the rollback with it. Do not route
+ * those through here.
  */
 export function createErrorSink(
   onError: ((error: unknown) => void) | undefined,

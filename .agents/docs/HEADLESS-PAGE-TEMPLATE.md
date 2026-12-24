@@ -131,7 +131,7 @@ working demo does not replace Import and API reference content.
 ### Frontmatter and introduction
 
 `title` is the exported object name, such as `'ScorePlayer'`,
-`'createAnalysisSession'`, or `'AudioTimeline'`, without a package prefix or
+`'createScoreAnalysisSession'`, or `'AudioTimeline'`, without a package prefix or
 promotional subtitle. The capability directory supplies context. Object order is
 dense from 1, and a capability group has no Overview leaf: the sidebar expands
 straight to the objects, and the family inventory holds the whole list.
