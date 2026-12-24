@@ -16,6 +16,7 @@ import {modulePlugin, type ModuleEnvironment} from '../module/module-plugin';
 import {NoteOutputPort} from '../module/note-port';
 import {ProjectModuleUnavailableError, type ProjectJson, type ProjectPluginFactory} from '../module/project-types';
 import type {ModuleHandle} from '../module/registry';
+import {TimedCommands} from '../message/timed-commands';
 import {addTrack, insertEvents, setSequenceLength, type Sequence} from './data';
 import {SequenceDocument} from './document';
 import {SequencePlayer, createMessageSink, createNoteSink} from './player';
@@ -76,6 +77,8 @@ export class Sequencer extends GraphModule {
   readonly #noteSink: ReturnType<typeof createNoteSink>;
   readonly #unsubscribe: () => void;
   readonly #capabilities: ModuleCapabilities;
+  /** The switches of its loop that came by message, until their time. */
+  readonly #loops = new TimedCommands(this.clock);
   #running: boolean;
 
   constructor(options: SequencerOptions = {}) {
@@ -122,6 +125,7 @@ export class Sequencer extends GraphModule {
   protected override onActivate(): void { this.#follow(); }
   protected override onDispose(): void {
     this.#unsubscribe();
+    this.#loops.clear();
     this.#player.dispose();
     this.#noteSink.dispose();
     this.notes.dispose();
@@ -138,7 +142,8 @@ export class Sequencer extends GraphModule {
       case 'start': this.#running = true; this.#follow(value.time); return;
       case 'stop': this.#running = false; this.#follow(value.time); return;
       case 'int': case 'float': this.#running = number(atoms[0]) !== 0; this.#follow(value.time); return;
-      case 'loop': this.#player.loop = number(atoms[0]) !== 0; return;
+      // Switched off, the repetition that plays at that time is the last, and not the one before it.
+      case 'loop': { const on = number(atoms[0]) !== 0; this.#loops.run({start: on, run: () => { this.#player.loop = on; }}, value.time); return; }
       case 'clear':
         document.commit(current => ({...current, tracks: current.tracks.map(track => ({...track, events: []}))}));
         return;

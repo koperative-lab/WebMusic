@@ -75,7 +75,7 @@ BPM and playing.
 
 `makenote [velocity] [duration]` turns a pitch (or `pitch velocity duration`)
 into a note-on at the message's time and a note-off after the duration (ms or
-a time value at the current tempo), on a `notes` port.
+a time value at the tempo where the note plays), on a `notes` port.
 
 ## Messages
 
@@ -208,7 +208,7 @@ and both report `open`, `closed` and `error` and reconnect every 2 s.
 | ID | Scenario |
 |---|---|
 | MUS-A1 | A note-value metro ticks on the beat grid only while playing and follows a tempo change at once |
-| MUS-A2 | `makenote` releases each note after its duration, as a note value at the current tempo |
+| MUS-A2 | `makenote` releases each note after its duration, as a note value at the tempo where the note plays |
 | MUS-A3 | `poly` gives held notes separate voices and steals the oldest with a cancel |
 | MUS-A4 | An `mc.` effect runs one instance per channel and mirrors its parameters |
 | MUS-A5 | A spectral frame that changes nothing passes the input delayed by its size |

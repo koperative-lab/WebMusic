@@ -147,13 +147,14 @@ points are not part of this delivery.
 `seq [loop]` holds its sequence in `config.sequence` and its running and loop
 state in `config.state`, so a saved component reopens and plays as it was. It
 follows the graph's Session while it is on: `start`/1, `stop`/0 and `loop 0/1`
-in its left inlet. A start and a stop act at the time their message is for, not
-when it is delivered, a moment ahead: a note that lasts to the bar that stops the
-sequence ends on it. `note track time duration pitch [velocity]`, `event track
-time message…`, `length n` and `clear` edit it by message. `note` tracks leave
-through `notes`; each `message` track's events leave the left outlet as
-`<track> message…`, so `route` separates tracks; the right outlet bangs when a
-sequence that does not loop ends.
+in its left inlet. They act at the time their message is for, not when it is
+delivered, a moment ahead: a note that lasts to the bar that stops the sequence
+ends on it, and a loop switched off by a bar plays once more from that bar on
+when the sequence begins again there. `note track time duration pitch
+[velocity]`, `event track time message…`, `length n` and `clear` edit it by
+message. `note` tracks leave through `notes`; each `message` track's events
+leave the left outlet as `<track> message…`, so `route` separates tracks; the
+right outlet bangs when a sequence that does not loop ends.
 
 The object lends its `SequenceDocument` under the `SEQUENCE_DOCUMENT`
 capability (`sequenceDocumentOf(module)`). An editor reads, edits and

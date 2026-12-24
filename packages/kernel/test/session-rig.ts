@@ -99,6 +99,8 @@ export async function sessionRig(options: SessionRigOptions = {}) {
     async run(to: number, by = 0.005) { while (audio.currentTime < origin + to - 1e-9 && !work.spun) await step(Math.min(by, origin + to - audio.currentTime)); },
     /** The time now, from the start. */
     now: () => audio.currentTime - origin,
+    /** When it started, on the clock. */
+    started: () => origin,
     async send(module: string, text: string, time?: number) {
       const input = runtime.getModule(module)!.ports!().find(item => item.direction === 'input') as unknown as {receive(value: Message): void};
       input.receive(time === undefined ? parseMessage(text) : {...parseMessage(text), time: origin + time});

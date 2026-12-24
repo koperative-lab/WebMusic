@@ -186,7 +186,7 @@ context or the `musicalTime` option, and throws a `TypeError` without one.
 
 | Port | Carries |
 | --- | --- |
-| `control` (message input) | `start`/1 and `stop`/0, at the message's own time; `loop 0/1` repeats it, or lets the repetition that plays be the last; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
+| `control` (message input) | `start`/1, `stop`/0 and `loop 0/1` act at the message's own time: `loop 1` repeats the sequence, `loop 0` lets the repetition that plays then be the last; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
 | `notes` (note output) | The `note` tracks, on the audio clock, each attack stamped with the Session's scheduling epoch |
 | `events` (message output) | Each `message` track's events as `<track> message…` |
 | `done` (message output) | A bang when a sequence that does not loop ends, in each pass of the Session's loop that reaches its end |

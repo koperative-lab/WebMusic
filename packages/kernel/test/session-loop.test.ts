@@ -2,7 +2,7 @@
 // and the Session's own beats, each played on a real Session and checked in
 // every pass, from the first to the tenth, for its exact time.
 import {afterEach, describe, expect, it} from 'vitest';
-import {parseMessage, type Message} from '../src/module';
+import {NoteInputPort, parseMessage, type Message, type NoteOutputPort} from '../src/module';
 import {endRigs, quarters, sessionRig} from './session-rig';
 
 afterEach(endRigs);
@@ -267,6 +267,22 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     }
   });
 
+  it('takes the time of the message that switches its own loop: off by a bar, the turn that begins with that bar is the last', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(2)], length: 960, sequence: {loop: true}});
+    it.port<{subscribe(listener: (value: Message) => void): void}>('session', 'bar').subscribe(({atoms, time}) => { if (atoms[0]!.value === 3) void it.send('seq', 'loop 0', time! - it.started()); });
+    await it.play();
+    await it.run(1.96);
+    // Off and on again for one time, it stays on.
+    await it.send('seq', 'loop 0', 1.98);
+    await it.send('seq', 'loop 1', 1.98);
+    await it.run(3.9);
+    expect([it.log('fx').at(-1), it.log('done')]).toEqual(['q1@3.5', []]);
+    // Bar 3 begins at 4 s, with the fifth turn.
+    await it.run(7);
+    expect([it.log('fx'), it.log('done')]).toEqual([['q0@4', 'q1@4.5'], bangs(5)]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
   it('goes on to the end of its last turn after a pause, at another rate or tempo, and with other events', async () => {
     const it = await sessionRig({clock, tracks: [quarters(4)], length: 1920, sequence: {loop: true}});
     await it.play();
@@ -527,6 +543,24 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     await it.run(5.4);
     expect(places).toEqual(['1.1.0', '1.2.0', '2.1.0', '1.1.0', '1.2.0', '2.1.0', '1.1.0', '1.2.0', '2.1.0']);
     expect(tempos).toEqual([120, 120, 60, 120, 120, 60, 120, 120, 60]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('gives a note its length at the tempo where it plays, though its message comes ahead of a change or the jump', async () => {
+    // The same two bars: a quarter lasts half a second on the first two beats, and a whole one on the third.
+    const it = await sessionRig({clock, tempo: {beatsPerBar: 2, changes: [{at: 1, bpm: 60}]},
+      modules: [{id: 'count', contextId: 'root', plugin: {id: 'webmusic.counter', version: '1.0.0'}, config: {minimum: 60, maximum: 62}},
+        {id: 'maker', contextId: 'root', plugin: {id: 'webmusic.note-maker', version: '1.0.0'}, config: {duration: '4n'}}],
+      connections: [{id: 'a', kind: 'message', from: {moduleId: 'metro', port: 'ticks'}, to: {moduleId: 'count', port: 'trigger'}},
+        {id: 'b', kind: 'message', from: {moduleId: 'count', port: 'count'}, to: {moduleId: 'maker', port: 'pitch'}}]});
+    const began = new Map<number, number>(), lengths: string[] = [];
+    new NoteInputPort({accept(note) {
+      if (note.gate === 'on') began.set(note.pitch.midi, note.time); else lengths.push(`${note.pitch.midi}: ${round(note.time - began.get(note.pitch.midi)!)}`);
+    }}).connect(it.port<NoteOutputPort>('maker', 'notes'));
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(4.2);
+    expect(lengths).toEqual(['60: 0.5', '61: 0.5', '62: 1', '60: 0.5', '61: 0.5', '62: 1']);
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 

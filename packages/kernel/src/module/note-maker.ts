@@ -7,6 +7,7 @@
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from './graph-module';
 import {atomsOf, isNumberAtom, numberOf, type Atom, type Message} from './message';
 import {NoteOutputPort} from './note-port';
+import {positionAt, tempoMapOf} from './transport-reader';
 import {timeValueSeconds} from '../transport';
 
 /** Options of `NoteMaker`: the next note's velocity, and how long a note sounds. */
@@ -55,8 +56,9 @@ export class NoteMaker extends GraphModule {
   play(pitch: number, time?: number): void {
     if (this.disposed || this.#velocity <= 0 || pitch < 0 || pitch > 127) return;
     this.#timed = true;
-    const start = time ?? this.clock.now();
-    const seconds = timeValueSeconds(this.#duration, this.musicalTime?.tempo());
+    const now = this.clock.now(), start = time ?? now, musical = this.musicalTime;
+    // The tempo where the note plays, which a message comes a little ahead of.
+    const seconds = timeValueSeconds(this.#duration, musical && tempoMapOf(musical).tempoAt(positionAt(musical, now, start)));
     const occurrenceId = `${this.id}-${++this.#count}`;
     const base = {occurrenceId, sourceId: this.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', epoch: this.context?.session?.scheduling.epoch ?? 0} as const;
     // Its end is set first: a note whose end the clock refuses is not begun.
