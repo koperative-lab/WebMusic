@@ -1217,6 +1217,39 @@ describe('device routes and automatic calibration', () => {
     expect(next.track.stop).not.toHaveBeenCalled();
   });
 
+  it.each(['onUpdate', 'onCalibration'])('rejects a switch whose %s ends the tracker', async callback => {
+    const {track, stream, nodes} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const storage = memory(), onError = vi.fn();
+    const failure = new Error('listener failed');
+    let act: (() => void) | undefined;
+    const tracker = createMicrophoneTempoTracker({
+      stream, persistCalibration: {storage}, onError,
+      onUpdate() { if (callback === 'onUpdate') act?.(); },
+      onCalibration(_, source) { if (source === 'restored') act?.(); },
+    });
+    await tracker.start();
+    const measuring = tracker.calibrate();
+    measured(nodes[0], .1);
+    await measuring;
+    const switching = async (action?: () => void) => {
+      if (tracker.state === 'idle') await tracker.start();
+      nodes.at(-1)!.port.onmessage!(beats());
+      act = action;
+      try { await tracker.switchInput(stream); }
+      finally { act = undefined; }
+    };
+    await expect(switching(() => tracker.stop())).rejects.toMatchObject({name: 'AbortError'});
+    expect(tracker.state).toBe('idle');
+    expect(onError).not.toHaveBeenCalled();
+    await expect(switching(() => { throw failure; })).rejects.toBe(failure);
+    expect(tracker.state).toBe('idle');
+    expect(onError).toHaveBeenCalledExactlyOnceWith(failure);
+    await switching();
+    expect(tracker.state).toBe('running');
+    tracker.stop();
+  });
+
   it('bounds a stalled device lookup and stops without waiting for a late device list', async () => {
     vi.useFakeTimers();
     const {devices, contexts, track, nodes} = setup();

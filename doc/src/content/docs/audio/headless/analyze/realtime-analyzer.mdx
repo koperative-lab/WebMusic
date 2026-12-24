@@ -448,11 +448,12 @@ timers.
 While running, `await tracker.switchInput(stream)` borrows a new stream.
 `await tracker.switchInput({deviceId: {exact: id}})` requests an audio input
 that the tracker will release, with the same defaults as `constraints`.
-Prepare the switch from a user gesture. The
-previous input keeps running until the replacement connects. A failed
-request leaves it in place. A newer request or `stop()` cancels a pending
-switch with `AbortError`. Success releases only owned tracks, resets input
-time and starts a fresh BeatGrid. Restarting uses the original options.
+Prepare the switch from a user gesture. The previous input keeps running
+until the replacement connects. A failed request leaves it in place. A newer
+request or `stop()` cancels a pending switch with `AbortError`, including a
+`stop()` inside a callback that the switch itself calls. Success releases
+only owned tracks, resets input time and starts a fresh BeatGrid. Restarting
+uses the original options.
 If the context is suspended while the browser is granting access or listing
 devices, setup rejects and releases any newly acquired tracks. Resume the
 context and retry the operation from a user gesture.

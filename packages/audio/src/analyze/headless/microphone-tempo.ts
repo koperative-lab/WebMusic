@@ -59,6 +59,8 @@ interface Capture {
   ready: Promise<void>;
   reject: (reason: unknown) => void;
   running: boolean;
+  /** Why the run is over: a failure, or the AbortError of stop(). */
+  ended?: unknown;
   cleanups: (() => void)[];
   calibration?: RouteCalibration;
   switchInput?: MicrophoneTempoTracker['switchInput'];
@@ -74,6 +76,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     if (run !== active) return;
     active = undefined;
     snapshot = undefined;
+    run.ended = error;
     run.calibration?.dispose();
     // A previously closed graph must never prevent turning off the device.
     for (const release of run.cleanups.reverse()) {
@@ -220,6 +223,8 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
         if (initial) snapshot = Object.freeze(follower.read(0));
         else withdraw('restart');
         if (active === run && run.calibration === route) route.activate(!initial);
+        // The caller's own callbacks have run in between.
+        if (active !== run) throw run.ended;
       } catch (error) {
         if (preparing === attempt) preparing = undefined;
         attempt.dispose();
