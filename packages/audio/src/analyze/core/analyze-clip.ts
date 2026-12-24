@@ -13,6 +13,7 @@ import { detectDrumHits, type DrumHitOptions } from "./drums";
 import { computePeaks, type ComputePeaksOptions } from "./peaks";
 import { measureLevels, type LoudnessOptions } from "./loudness";
 import { detectTempo, type TempoOptions } from "./tempo";
+import { hasBeat } from "./found";
 import { detectAudioKey, type KeyOptions } from "./key";
 import { measureOnsets, pickOnsets, type OnsetFrames, type OnsetOptions } from "./onsets";
 import { segmentPitchNotes, trackPitch, type PitchNoteOptions, type PitchOptions } from "./pitch";
@@ -74,10 +75,11 @@ export interface AudioAnalysisOptions {
  * `downbeats` needs the tempo grid and `notes` the pitch track, so either
  * computes and returns the one it needs when the caller did not ask for it.
  * Chords and sections follow the best grid at hand: the one with downbeats,
- * else the beats, else fixed windows. A tempo without confidence brings only
- * its fallback grid, 120 BPM from the start: its bars have no confidence
- * either, and nothing follows it. Shared by the one-shot analysis and the
- * incremental session, which recomputes these in full after an edit.
+ * else the beats, else fixed windows. A tempo below the confidence of a beat
+ * may be chance, and one without any brings only its fallback grid, 120 BPM
+ * from the start: its bars have no confidence either, and nothing follows it.
+ * Shared by the one-shot analysis and the incremental session, which
+ * recomputes these in full after an edit.
  */
 export async function analyzeMix(
   channels: readonly Float32Array[],
@@ -93,14 +95,14 @@ export async function analyzeMix(
   if (tasks.has("downbeats")) {
     result.tempo ??= await detectTempo([...channels], sampleRate, options.tempo);
     result.downbeats = detectDownbeats(channels, sampleRate, result.tempo.grid, options.downbeats);
-    if (!(result.tempo.confidence > 0)) result.downbeats.confidence = 0;
+    if (!hasBeat(result.tempo.confidence)) result.downbeats.confidence = 0;
   }
   if (signal && tasks.has("notes")) await checkpoint(signal);
   if (tasks.has("notes")) {
     result.pitchTrack ??= await trackPitch(channels[0]!, sampleRate, options.pitch);
     result.notes = segmentPitchNotes(result.pitchTrack, options.notes);
   }
-  const grid: BeatGrid | undefined = result.tempo && result.tempo.confidence > 0 ? result.downbeats?.grid ?? result.tempo.grid : undefined;
+  const grid: BeatGrid | undefined = result.tempo && hasBeat(result.tempo.confidence) ? result.downbeats?.grid ?? result.tempo.grid : undefined;
   if (signal && tasks.has("chords")) await checkpoint(signal);
   if (tasks.has("chords")) {
     result.chords = detectAudioChords(channels, sampleRate, { ...options.chords, ...(grid ? { grid } : {}) });

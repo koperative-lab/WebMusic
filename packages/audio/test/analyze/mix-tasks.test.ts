@@ -5,7 +5,7 @@ import {createAudioAnalysisSession} from '../../src/analyze/headless/session';
 import {createAnalysisWorker} from '../../src/analyze/worker-client';
 import {TestWorker} from '../../../../test/worker';
 import {beatFixture, matchTimes} from './beat-fixture';
-import {midiToHz, whiteNoise} from './signals';
+import {knocks, midiToHz, whiteNoise} from './signals';
 
 describe('a recording without a pulse', () => {
   const sampleRate = 22050;
@@ -26,6 +26,17 @@ describe('a recording without a pulse', () => {
       expect(result.sections, name).toEqual(free.sections);
       if (name === 'a held chord') expect(result.chords!.map(found => found.name)).toEqual(['A', 'D']);
     }
+  });
+
+  it('is cut so too where chance has made a weak one', async () => {
+    const pcm = knocks(20, sampleRate, 5).map((sample, i) => sample + 0.3 * chord(i < 9.7 * sampleRate ? [57, 61, 64] : [50, 57, 62, 66])(0, i));
+    const clip = createAudioClip({sampleRate, channelData: [pcm]});
+    const free = await analyzeAudioClip(clip, {tasks: ['chords', 'sections']});
+    const result = await analyzeAudioClip(clip, {tasks: ['tempo', 'downbeats', 'chords', 'sections']});
+    expect([result.tempo!.confidence > 0.05, result.tempo!.confidence < 0.3, result.tempo!.grid.beats.length > 20]).toEqual([true, true, true]);
+    expect(result.downbeats!.confidence).toBe(0);
+    expect(result.chords).toEqual(free.chords);
+    expect(result.sections).toEqual(free.sections);
   });
 });
 

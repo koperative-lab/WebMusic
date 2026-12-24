@@ -5,6 +5,7 @@
 import {floatAtom, intAtom, message, symbolAtom, type Message} from '@webmusic/kernel/module';
 import type {AudioAnalysisTask, AudioAnalysisResult} from './types';
 import type {NoteOnset} from './note-onsets';
+import {hasBeat, isFound} from './found';
 
 /** What a job analyzes. */
 export type AnalysisKind = AudioAnalysisTask;
@@ -13,7 +14,7 @@ export const ANALYSIS_KINDS: readonly AnalysisKind[] = Object.freeze(['tempo', '
 /** A job's whole result, by kind. */
 export type AnalysisResult =
   | {readonly kind: Exclude<AnalysisKind, 'tempo' | 'onsets' | 'notes' | 'key' | 'loudness'>; readonly report: AudioAnalysisResult}
-  /** The beats of a recording. One without a pulse has none: `bpm` and `confidence` are 0. */
+  /** The beats of a recording. One without a pulse has none: `bpm` and `confidence` are 0. Below a confidence of 0.3 they may be chance, and no message sends them. */
   | {readonly kind: 'tempo'; readonly bpm: number; readonly confidence: number; readonly beats: readonly number[]; readonly downbeats?: readonly number[]}
   /** Each onset's time in seconds and, in the same order, its strength: the height of its rise against the largest, 0 to 1. */
   | {readonly kind: 'onsets'; readonly onsets: readonly number[]; readonly strengths: readonly number[]}
@@ -26,12 +27,7 @@ export type AnalysisResult =
 const level = (db: number) => floatAtom(Number.isFinite(db) ? round(db, 1) : -120);
 const round = (value: number, digits = 2) => Math.round(value * 10 ** digits) / 10 ** digits;
 
-/** @internal Whether an estimate was found. One a message would call 0 confident is what the estimator falls back to: 120 BPM, C major, a bar from the first beat. */
-export function isFound(confidence: number): boolean {
-  return round(confidence) > 0;
-}
-
-/** The message a result is sent as. What was not found is said with zeros, or `none` for a key. */
+/** The message a result is sent as. What was not found is said with zeros, or `none` for a key; a tempo keeps its confidence. */
 export function analysisMessage(result: AnalysisResult, time?: number): Message {
   switch (result.kind) {
     case 'peaks': return message('peaks', [intAtom(result.report.peaks.levels.length), intAtom(result.report.peaks.channels)], time);
@@ -46,7 +42,7 @@ export function analysisMessage(result: AnalysisResult, time?: number): Message 
     case 'bands': return message('bands', [intAtom(result.report.bands!.frames), intAtom(result.report.bands!.bands.length)], time);
     case 'parts': return message('parts', [intAtom(result.report.parts!.frames), intAtom(result.report.parts!.parts.length)], time);
     case 'tempo': {
-      const found = isFound(result.confidence);
+      const found = hasBeat(result.confidence);
       return message('tempo', [floatAtom(found ? round(result.bpm) : 0), floatAtom(round(result.confidence)), intAtom(found ? result.beats.length : 0)], time);
     }
     case 'onsets': return message('onsets', [intAtom(result.onsets.length)], time);
@@ -64,12 +60,12 @@ function downbeatsOf({downbeats}: AudioAnalysisResult): readonly number[] {
 /**
  * What a result found, one message an item, in time order: `beat <seconds>`
  * for each beat of a tempo, `onset <seconds> <strength>` for each onset,
- * `note <seconds> <midi> <strength>` for each note's onset. A tempo or bars
- * without confidence have no items. A key or a loudness is one finding, said
- * by its result alone.
+ * `note <seconds> <midi> <strength>` for each note's onset. A tempo below the
+ * confidence of a beat, and bars without one, have no items. A key or a
+ * loudness is one finding, said by its result alone.
  */
 export function analysisItems(result: AnalysisResult, time?: number): Message[] {
-  if (result.kind === 'tempo') return !isFound(result.confidence) ? [] : result.beats.map(beat => message('beat', [floatAtom(round(beat, 3))], time));
+  if (result.kind === 'tempo') return !hasBeat(result.confidence) ? [] : result.beats.map(beat => message('beat', [floatAtom(round(beat, 3))], time));
   if (result.kind === 'onsets') return result.onsets.map((onset, index) => message('onset', [floatAtom(round(onset, 3)), floatAtom(round(result.strengths[index] ?? 1))], time));
   if (result.kind === 'notes') return result.notes.map(note => message('note', [floatAtom(round(note.seconds, 3)), intAtom(note.midi), floatAtom(round(note.strength))], time));
   if (result.kind === 'drums') return result.report.drums!.map(hit => message('drum', [floatAtom(round(hit.seconds, 3)), symbolAtom(hit.kind), floatAtom(round(hit.strength))], time));

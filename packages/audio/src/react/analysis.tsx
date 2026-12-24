@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import type {ReactElement} from 'react';
 import type {AudioClip} from '../core';
 import type {AudioAnalysisResult, AudioAnalysisTask} from '../analyze/api';
-import {isFound} from '../analyze/core/analysis-messages';
+import {hasBeat, isFound} from '../analyze/core/found';
 import {createAudioAnalysisSession, type AudioAnalysisSessionOptions} from '../analyze/headless';
 import {useOptionalAudioClip} from './context';
 import {componentSurfaceStyle} from './surface';
@@ -94,8 +94,7 @@ export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMA
   const level = (value: number | undefined, unit: string) => value !== undefined && Number.isFinite(value) ? `${value.toFixed(1)} ${unit}` : '—';
   const rows: Array<[string, string]> = [
     ['Length', formatClock(summarised.duration)],
-    // A lower confidence means that no beat was found.
-    ['Tempo', waiting ?? (tempo && tempo.confidence >= .3 ? `${Math.round(tempo.bpm)} BPM` : '—')],
+    ['Tempo', waiting ?? (tempo && hasBeat(tempo.confidence) ? `${Math.round(tempo.bpm)} BPM` : '—')],
     ['Key', waiting ?? (key && isFound(key.confidence) ? `${key.tonic} ${key.mode}` : '—')],
     ['Loudness', waiting ?? level(loudness?.integratedLufs, 'LUFS')],
     ['Peak', waiting ?? level(loudness?.truePeakDb, 'dBTP')],

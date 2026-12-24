@@ -6,7 +6,7 @@ import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage,
 import {AnalysisJob} from '../../src/analyze/headless/job';
 import {ANALYSIS_KINDS, analysisFrame, analysisItems, analysisMessage, type AnalysisKind, type AnalysisResult} from '../../src/analyze/core/analysis-messages';
 import {beatFixture} from './beat-fixture';
-import {midiToHz, whiteNoise} from './signals';
+import {knocks, midiToHz, whiteNoise} from './signals';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
 // Whole recordings are analysed here, which takes seconds on a busy machine.
@@ -156,8 +156,14 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     expect(tempo.items.length).toBeGreaterThan(15);
     expect(bars.summary[0]).toMatch(new RegExp(`^downbeats ${bars.items.length} (0\\.\\d+|1)$`));
     expect(bars.items.length).toBeGreaterThan(3);
+    // Any sound with attacks has a likeliest tempo. One that may be chance is not sent, and no bars on it; the job's result keeps it.
+    const random = knocks(20, rate, 5);
+    const weak = await said('tempo', random), {confidence, beats} = weak.result as {confidence: number; beats: readonly number[]};
+    expect([confidence > 0.05, confidence < 0.3, beats.length > 20]).toEqual([true, true, true]);
+    expect([weak.items, weak.summary]).toEqual([[], [`tempo 0 ${Math.round(confidence * 100) / 100} 0`]]);
+    expect(await said('downbeats', random)).toMatchObject({items: [], summary: ['downbeats 0 0']});
     // A host that sends a result itself is held to the same.
-    expect(analysisItems({kind: 'tempo', bpm: 120, confidence: 0.004, beats: [0, 0.5]})).toEqual([]);
+    expect(analysisItems({kind: 'tempo', bpm: 120, confidence: 0.29, beats: [0, 0.5]})).toEqual([]);
     expect(analysisMessage({kind: 'key', tonic: 'C', mode: 'major', confidence: 0.004}).atoms.map(atom => atom.value)).toEqual(['none']);
   });
 

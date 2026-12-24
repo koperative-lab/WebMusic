@@ -44,6 +44,16 @@ export function darkNoise(seconds: number, sampleRate = 44100, amplitude = 1, se
   return out;
 }
 
+/** Short noises at random moments, four a second: many attacks and no beat. */
+export function knocks(seconds: number, sampleRate = 44100, seed = 1): Float32Array {
+  const next = rng(seed), out = new Float32Array(Math.round(seconds * sampleRate)), length = Math.round(0.07 * sampleRate);
+  for (let count = 0; count < 4 * seconds; count++) {
+    const at = Math.floor(next() * (out.length - length));
+    for (let i = 0; i < length; i++) out[at + i]! += (next() - 0.5) * Math.exp(-i / (0.011 * sampleRate));
+  }
+  return out;
+}
+
 /** Sounds that begin on the first sample, each a second long: held, struck, and one sample alone. */
 export function openings(sampleRate: number): Record<string, Float32Array> {
   const noise = whiteNoise(1, sampleRate, 0.4), since = (index: number) => index / sampleRate;
