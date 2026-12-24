@@ -45,6 +45,9 @@ export function joins(channels: readonly Float32Array[], start: number, end: num
   return true;
 }
 
+/** How many places of a search are compared in full. */
+const places = 6;
+
 /**
  * Finds the place where a sound goes on like what is heard now. All channels
  * share it. The search never allocates and compares two channels at most.
@@ -58,6 +61,9 @@ export class GrainMatch {
   private readonly span: number;
   private readonly pair: number[];
   private readonly reach: number;
+  private readonly stride: number;
+  private readonly found = new Float64Array(places);
+  private readonly ranks = new Float64Array(places);
 
   constructor(private readonly samples: readonly Float32Array[], sampleRate: number, private readonly hop: number, step: number) {
     // Stagger the comparison points within their strides. Uniform
@@ -71,6 +77,9 @@ export class GrainMatch {
     // The lowest note of a piano repeats every 36.4 ms. Only a search over a
     // whole cycle finds its phase again, however long the overlap is.
     this.reach = Math.ceil(sampleRate * .0185);
+    // At most 90 µs, whatever the transposition: the search runs over the
+    // recording, and wider steps pass over the peak of a bright note.
+    this.stride = Math.max(1, Math.floor(span / 192));
   }
 
   /** Compare what an overlap will mix: this many source frames. */
@@ -110,13 +119,22 @@ export class GrainMatch {
     return first;
   }
 
-  private score(grain: Grain, candidate: number, energy: number): number {
+  private energy(every: number): number {
+    let sum = 0;
+    const {pair, points: {length}, reference} = this;
+    for (const c of pair) {
+      for (let i = 0; i < length; i += every) sum += reference[c * length + i] ** 2;
+    }
+    return sum;
+  }
+
+  private score(grain: Grain, candidate: number, energy: number, every = 1): number {
     let dot = 0, own = 0;
     const {pair, points, reference, samples} = this, {length} = points;
     const within = candidate >= grain.low && candidate + points[length - 1] < grain.high;
     for (const c of pair) {
       const data = samples[c], first = c * length;
-      for (let i = 0; i < length; i++) {
+      for (let i = 0; i < length; i += every) {
         const at = candidate + points[i];
         const x = data[within ? at : fold(grain, at)];
         dot += reference[first + i] * x;
@@ -126,56 +144,73 @@ export class GrainMatch {
     return 2 * dot / (energy + own);
   }
 
+  /** Compare half of the points at every stride, and keep the best peaks. */
+  private sift(grain: Grain, lo: number, hi: number, centre: number, near: number) {
+    const {found, ranks, stride} = this, energy = this.energy(2);
+    ranks.fill(-Infinity);
+    let before = -Infinity, here = -Infinity;
+    for (let p = lo; p <= hi + stride; p += stride) {
+      const next = p <= hi ? this.score(grain, p, energy, 2) - near * Math.abs(p - centre) : -Infinity;
+      if (here > before && here >= next) {
+        let worst = 0;
+        for (let k = 1; k < places; k++) if (ranks[k] < ranks[worst]) worst = k;
+        if (here > ranks[worst]) {
+          found[worst] = p - stride;
+          ranks[worst] = here;
+        }
+      }
+      before = here;
+      here = next;
+    }
+  }
+
   /**
    * Search between `lower` and `upper` near `target`. The sound now heard is
    * `fraction` of a frame beyond the reference, and would simply go on at
    * `onward`, if that is within reach.
    */
   find(grain: Grain, target: number, lower: number, upper: number, onward: number, step: number, fraction: number): number {
-    const {reach, reference, points: {length}} = this, span = Math.max(1, Math.round(this.hop * step));
-    let energy = 0;
-    for (const c of this.pair) {
-      for (let i = 0; i < length; i++) energy += reference[c * length + i] ** 2;
-    }
+    const {found, ranks, reach, stride} = this, energy = this.energy(1);
     const centre = Math.round(Math.max(lower, Math.min(upper, target)));
     if (!energy) return centre;
     // Where a boundary cuts the search short, look further on its other side.
     let hi = Math.min(upper, Math.max(centre, lower + reach) + reach);
-    const lo = Math.max(lower, Math.min(centre, hi - reach) - reach);
-    hi = Math.max(lo, hi);
-    // Among equally good cycles take the one nearest the transport.
-    const near = .006 / span;
-    let best = centre, score = this.score(grain, centre, energy);
+    const lo = Math.ceil(Math.max(lower, Math.min(centre, hi - reach) - reach));
+    hi = Math.floor(hi);
+    // Among equally good cycles take the one nearest the transport. Nothing
+    // fits better than what simply goes on.
+    const near = .006 / Math.max(1, Math.round(this.hop * step));
     const goesOn = onward >= lower && onward <= upper && Math.abs(onward - target) <= reach;
-    if (goesOn && 1 - near * Math.abs(onward - centre) >= score) {
-      best = onward;
-      score = 1 - near * Math.abs(onward - centre);
-    }
-    const stride = Math.max(1, Math.floor(span / 96));
-    for (let p = Math.ceil(lo); p <= hi; p += stride) {
-      const candidate = this.score(grain, p, energy) - near * Math.abs(p - centre);
-      if (candidate > score) {
-        best = p;
-        score = candidate;
+    let best = goesOn ? onward : centre, fit = 1, rank = goesOn ? 1 - near * Math.abs(onward - centre) : -Infinity;
+    this.sift(grain, lo, hi, centre, near);
+    for (let k = 0; k < places; k++) {
+      if (ranks[k] === -Infinity) continue;
+      // Within a cycle only the waveform counts.
+      let place = found[k], top = this.score(grain, place, energy);
+      for (let by = stride; by > 1;) {
+        by = Math.ceil(by / 4);
+        const middle = place;
+        for (let p = Math.max(lo, middle - 3 * by); p <= Math.min(hi, middle + 3 * by); p += by) {
+          const candidate = p === middle ? top : this.score(grain, p, energy);
+          if (candidate > top) {
+            place = p;
+            top = candidate;
+          }
+        }
+      }
+      const candidate = top - near * Math.abs(place - centre);
+      if (candidate > rank) {
+        best = place;
+        fit = top;
+        rank = candidate;
       }
     }
-    // Beside its own continuation nothing fits better than that.
     if (goesOn && Math.abs(best - onward) < 1) return onward;
-    // Within that cycle only the waveform counts.
-    const left = Math.max(lo, best - stride), right = Math.min(hi, best + stride);
-    score = this.score(grain, best, energy);
-    for (let p = Math.ceil(left); p <= right; p++) {
-      const candidate = this.score(grain, p, energy);
-      if (candidate > score) {
-        best = p;
-        score = candidate;
-      }
-    }
     // Interpolate the correlation peak. Rounding each successive match
     // to a whole source frame would accumulate as a small pitch shift.
     if (best > lo && best < hi) {
       const l = this.score(grain, best - 1, energy), r = this.score(grain, best + 1, energy);
-      const curvature = 2 * score - l - r;
+      const curvature = 2 * fit - l - r;
       if (curvature > 0) best += Math.max(-.5, Math.min(.5, .5 * (r - l) / curvature));
     }
     return best + fraction;

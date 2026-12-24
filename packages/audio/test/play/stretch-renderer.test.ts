@@ -100,6 +100,33 @@ describe('live stretch renderer', () => {
     expect(Math.sqrt(error / output[2].length)).toBeLessThan(.03);
   });
 
+  // Grains that meet out of phase cancel some harmonics, however smooth they sound.
+  it.each([[.5, 0], [1, 5], [1, 12], [1, 24]])('keeps every harmonic of a bright note at its level at %f× and %i semitones', (rate, pitchSemitones) => {
+    const sr = 48000, pitch = 2 ** (pitchSemitones / 12);
+    for (const hz of [65.41, 98, 130.81]) {
+      const partials = Array.from({length: Math.floor(8000 / hz)}, (_, k) => k + 1), level = .3 / Math.sqrt(partials.length);
+      const note = Float32Array.from({length: sr}, (_, i) =>
+        level * partials.reduce((sum, k) => sum + Math.sin(2 * Math.PI * hz * k * i / sr + k * k), 0));
+      const renderer = new StretchRenderer(source(sr, note), sr);
+      const anchor = {time: 0, position: 0, rate, playing: true, loop: null};
+      renderer.update({anchor, preservesPitch: true, pitchSemitones, revision: 1, reset: true});
+      const output = new Float32Array(sr);
+      renderer.render([output], 0);
+      for (const k of partials) {
+        const step = 2 * Math.PI * hz * k * pitch / sr, length = .4 * sr;
+        // The filter of the resampler already thins out what comes near the Nyquist limit.
+        if (step > .6 * Math.PI) break;
+        let re = 0, im = 0;
+        for (let i = 0; i < length; i++) {
+          const x = output[.5 * sr + i] * (2 - 2 * Math.cos(2 * Math.PI * i / length)) / length;
+          re += x * Math.cos(step * i);
+          im += x * Math.sin(step * i);
+        }
+        expect(20 * Math.log10(Math.hypot(re, im) / level), `harmonic ${k} of ${hz} Hz`).toBeGreaterThan(-.7);
+      }
+    }
+  });
+
   it.each([
     {preservesPitch: true, rate: 1, sr: 24000, expected: 1000},
     {preservesPitch: false, rate: 2, sr: 48000, expected: 2000},
