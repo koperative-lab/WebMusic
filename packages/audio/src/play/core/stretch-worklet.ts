@@ -465,6 +465,14 @@ interface StretchScope {
 // One transferable PCM snapshot per node. The raw port also allows the
 // source to stop its own lifetime when its owner releases it.
 export function registerStretchWorklet(scope = globalThis as unknown as StretchScope) {
+  // A page and a component it hosts can each carry a copy of this package. A
+  // name registers once per audio context, for good, and its version covers
+  // the messages, so the class already there serves both copies. The list is
+  // the one that Kernel's processor kit keeps on the scope.
+  const name = stretchDefinition.id + '@' + stretchDefinition.version;
+  const lists = scope as unknown as Record<symbol, Map<string, string> | undefined>;
+  const registered = lists[Symbol.for('webmusic.processor.registrations')] ??= new Map();
+  if (registered.has(name)) return;
   class Processor extends scope.AudioWorkletProcessor {
     private renderer?: StretchRenderer;
     private disposed = false;
@@ -489,5 +497,6 @@ export function registerStretchWorklet(scope = globalThis as unknown as StretchS
       return !this.disposed;
     }
   }
-  scope.registerProcessor(stretchDefinition.id + '@' + stretchDefinition.version, Processor);
+  scope.registerProcessor(name, Processor);
+  registered.set(name, name);
 }
