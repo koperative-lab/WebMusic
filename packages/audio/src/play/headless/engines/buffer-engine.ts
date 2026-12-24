@@ -12,12 +12,14 @@ import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transp
 import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionScheduleSegment, SessionSchedulingBinding} from '@webmusic/kernel/session';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
-import {renderEndSeconds} from './offline';
+import {renderEndSeconds, unstoppableRenderEnd} from './offline';
 
 export type PlaybackSchedulingMode = 'independent' | 'session-native' | 'session-lookahead' | 'approximate-media';
 
 /** How far ahead of the clock the passes of a clip in a wider Session loop are scheduled. */
 const LOOKAHEAD_SECONDS = 0.2;
+/** Passes that wait in an offline render: a browser looks at each of them in every block, so thousands make a long one slow. */
+const WAITING_PASSES = 64;
 
 /** Declared engine guarantees, independent of UI or device output latency. */
 export interface PlaybackTimingCapabilities {
@@ -120,6 +122,8 @@ export class BufferEngine implements PlaybackEngine {
   private segmented = false;
   private readonly segmentSources = new Set<AudioBufferSourceNode>();
   private readonly scheduledPasses = new Map<number, number>();
+  /** Up to where an offline render has its passes. */
+  private plannedUntil = 0;
 
   readonly timingCapabilities = BUFFER_TIMING_CAPABILITIES;
   get schedulingMode(): PlaybackSchedulingMode {
@@ -371,8 +375,8 @@ export class BufferEngine implements PlaybackEngine {
       try {
         this.scheduleSegments(binding, epoch, revision);
         if (this.scheduling?.binding !== binding || revision !== this.schedulingRevision) return;
-        // Without a loop there is one pass, and it is scheduled whole; an offline render has every pass now.
-        if (!loop || renderEndSeconds(this.context) !== undefined) return;
+        // Without a loop there is one pass, and it is scheduled whole; an offline render mostly has every pass now.
+        if (!loop || this.plannedUntil >= (renderEndSeconds(this.context) ?? Infinity)) return;
         this.segmentTicker = createTickSource({intervalMs: 25, context: this.context});
         this.segmentTicker.start(() => {
           try { this.scheduleSegments(binding, epoch, revision); } catch (error) {
@@ -483,10 +487,15 @@ export class BufferEngine implements PlaybackEngine {
     }
   }
 
-  /** What to schedule now: the next moments, as ticks bring the rest, or all of an offline render, whose passes share one buffer. */
+  /** What to schedule now, as ticks bring the rest: the next moments, and more of an offline render, or all of one that nothing can tick. */
   private *passesFrom(binding: SessionSchedulingBinding, from: number): Generator<SessionScheduleSegment> {
-    const until = renderEndSeconds(this.context) ?? from + LOOKAHEAD_SECONDS;
-    for (let at = from; at < until; at += LOOKAHEAD_SECONDS) yield* binding.segments(at, Math.min(until, at + LOOKAHEAD_SECONDS));
+    const next = from + LOOKAHEAD_SECONDS, end = renderEndSeconds(this.context);
+    if (end === undefined) return yield* binding.segments(from, next);
+    const enough = unstoppableRenderEnd(this.context) === undefined ? WAITING_PASSES : Infinity;
+    for (let at = Math.max(from, this.plannedUntil); at < end && (at < next || this.scheduledPasses.size < enough); at = this.plannedUntil) {
+      this.plannedUntil = Math.min(end, at + LOOKAHEAD_SECONDS);
+      yield* binding.segments(at, this.plannedUntil);
+    }
   }
 
   private ensureBuffer(): void {
@@ -549,6 +558,7 @@ export class BufferEngine implements PlaybackEngine {
     this.segmentTicker = undefined;
     this.segmented = false;
     this.scheduledPasses.clear();
+    this.plannedUntil = 0;
     for (const source of this.segmentSources) {
       source.onended = null;
       try { source.stop(); } catch { /* May already have ended. */ }

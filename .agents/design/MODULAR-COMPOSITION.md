@@ -573,8 +573,10 @@ backed by that Rack; without one it is a module Rack.
   (Firefox has no `OfflineAudioContext.suspend`) refuses one that needs it. Bridge
   `registerAudioParticipant` activates Session scheduling only for engines
   that report `sharedSessionClock`. Audio needs no ticks where none come: a
-  looped clip is always scheduled whole before the render, and a document
-  sequence where the browser cannot stop it. A playlist finds the end of an entry
+  looped clip and a document sequence are scheduled whole before a render that
+  the browser cannot stop. Elsewhere 64 passes of a clip wait at a time: a browser
+  looks at every waiting source in each block, so thousands of them make a long
+  render slow. A playlist finds the end of an entry
   at a tick, not by the browser's event, and the render waits until the next entry
   has started. The offline Session's own monitor
   runs on the same ticks, so its end falls in rendered time. What runs in an

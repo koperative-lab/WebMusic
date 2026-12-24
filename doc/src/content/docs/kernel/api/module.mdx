@@ -305,16 +305,19 @@ not rendering succeeded; modules the cleanup does not dispose stay yours.
 The Session finds its own end in rendered time as well, at the step after it, so
 an `onStep` reads `session.snapshot.ended` there on any machine.
 
-An Audio player schedules all it can before the render starts: every pass of a
-clip in a longer Session loop, and in a browser that cannot stop the render also
-the whole of an editor document. Both therefore render whole in Firefox too. A
-`tickSeconds` of your own must stay below the shortest lookahead in the graph,
-or what falls between two steps is missing: a Score player looks 0.1 s ahead, an
-editor document 0.2 s, automation and a `SessionLFO` 0.25 s. A synth that has to
-be told when a note is due, such as a SoundFont in a Score player, starts and ends
-it at the first step at or after its time: a smaller `tickSeconds` brings it closer. An
+Where a browser cannot stop the render, an Audio player schedules all of it
+before the start: every pass of a clip in a longer Session loop, and the whole of
+an editor document. Both therefore render whole in Firefox too. A `tickSeconds`
+of your own must stay below the shortest lookahead in the graph, or what falls
+between two steps is missing: a Score player looks 0.1 s ahead, an editor
+document 0.2 s, automation and a `SessionLFO` 0.25 s, a clip in a longer Session
+loop 64 passes and at least 0.2 s. A synth that has to be told when a note is
+due, such as a SoundFont in a Score player, starts and ends it at the first step
+at or after its time: a smaller `tickSeconds` brings it closer. An
 [`AudioPlaylist`](/audio/headless/play/audio-playlist/#time-ownership-and-contract-source)
 starts each further entry at the first step after the end of the one before.
+In Safari a step costs more time the longer the whole render is: for one of many
+minutes, choose as large a `tickSeconds` as the graph allows.
 
 ```ts
 import {renderModuleGraph} from '@webmusic/kernel/module';

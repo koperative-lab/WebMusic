@@ -148,15 +148,20 @@ describe('Audio shared Session scheduling', () => {
     [0.1, 2.1, 4.1].forEach((time, pass) => expect(starts[pass]![0]).toBeCloseTo(time, 8));
   });
 
+  /** An offline render of 5 s on the fixture's context, which stands still at each step where the browser can stop it. */
+  const offlineRender = (f: ReturnType<typeof fixture>, {stops = true, tickSeconds, onStep}: {stops?: boolean; tickSeconds?: number; onStep?: (at: number) => void} = {}) => {
+    const steps: {at: number; go: () => void}[] = [];
+    Object.assign(f.context, {length: 5000, ...(stops && {suspend: (at: number) => new Promise<void>(go => { steps.push({at, go}); })}),
+      startRendering: async () => {
+        for (const {at, go} of steps) { f.time(at); onStep?.(at); go(); await Promise.resolve(); await Promise.resolve(); }
+        return {};
+      }});
+    return createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds: 5, tickSeconds, create: () => f.context as never});
+  };
+
   it.each([['however far apart its ticks are', true], ['also where the browser cannot stop it for a tick, as Firefox', false]] as const)(
     'has every pass of a wider loop in an offline render, %s', async (_, stops) => {
-      const f = fixture(1), steps: {at: number; go: () => void}[] = [];
-      Object.assign(f.context, {length: 5000, ...(stops && {suspend: (at: number) => new Promise<void>(go => { steps.push({at, go}); })}),
-        startRendering: async () => {
-          for (const {at, go} of steps) { f.time(at); go(); await Promise.resolve(); await Promise.resolve(); }
-          return {};
-        }});
-      const offline = createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds: 5, tickSeconds: 1.5, create: () => f.context as never});
+      const f = fixture(1), offline = offlineRender(f, {stops, tickSeconds: 1.5});
       f.attach();
       await f.session.setLoop({startSeconds: 0, endSeconds: 2});
       await f.session.setRate(2);
@@ -164,6 +169,33 @@ describe('Audio shared Session scheduling', () => {
       await offline.render();
       expect(f.sources.map(source => source.start.mock.calls[0])).toEqual([0.1, 1.1, 2.1, 3.1, 4.1].map(time => [expect.closeTo(time, 8), 0, 1]));
     });
+
+  // A browser looks at every source that waits in every block: thousands of them make a long render slow.
+  it('lets no more than a few dozen passes of a long offline render wait at once, unless the browser cannot stop it', async () => {
+    const passes = Array.from({length: 164}, (_, pass) => [expect.closeTo(0.1 + pass * 0.03, 8), 0, 0.01]);
+    for (const stops of [true, false]) {
+      const f = fixture(0.01), waiting = (now: number) => f.sources.filter(source => source.start.mock.calls[0]![0] >= now).length;
+      let most = 0;
+      const offline = offlineRender(f, {stops, onStep: at => { most = Math.max(most, waiting(at)); }});
+      f.attach();
+      await f.session.setLoop({startSeconds: 0, endSeconds: 0.03});
+      await f.session.play();
+      most = waiting(0);
+      await offline.render();
+      expect(f.sources.map(source => source.start.mock.calls[0])).toEqual(passes);
+      if (stops) expect(most).toBeLessThan(100); else expect(most).toBe(164);
+    }
+  });
+
+  it('never looks less far ahead in an offline render than live, however short the passes are', async () => {
+    // Its steps are 0.128 s apart, a render quantum at this rate: longer than 64 passes last.
+    const f = fixture(0.001), offline = offlineRender(f, {tickSeconds: 0.13});
+    f.attach();
+    await f.session.setLoop({startSeconds: 0, endSeconds: 0.0015});
+    await f.session.play();
+    await offline.render();
+    expect(f.sources.map(source => source.start.mock.calls[0]![0])).toEqual(Array.from({length: 3267}, (_, pass) => expect.closeTo(0.1 + pass * 0.0015, 8)));
+  });
 
   it('schedules a clip that starts later in the Session whole, so a browser that cannot stop a render has it', async () => {
     const f = fixture(1);
