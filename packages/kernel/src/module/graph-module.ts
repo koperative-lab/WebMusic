@@ -9,7 +9,7 @@
 // never closed.
 
 import type {ModuleCapabilities} from './capability';
-import {countHeavy, refuseEvent, reportingTo} from './cascade';
+import {FAILURE, asOne, countWork, refuseEvent, reportingTo} from './cascade';
 import type {ModuleContext} from './context';
 import {
   MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, messageClockFor,
@@ -67,6 +67,8 @@ export abstract class GraphModule implements ModuleHandle {
   readonly #watchers = new Set<() => void>();
   /** Why no other clock event is taken now, once that has happened, and whether it was told: once, until half of those that wait have run. */
   #crowded?: {readonly error: MessageStackOverflowError; told: boolean};
+  /** Where a limit is told that a message to this module passed. */
+  readonly #limited = (error: unknown): void => { this.fail(error); };
   #clock?: MessageClock;
   #active = false;
   #disposed = false;
@@ -219,14 +221,15 @@ export abstract class GraphModule implements ModuleHandle {
       if (crowded.told) return;
       crowded.told = true;
     }
-    countHeavy(limit => this.fail(limit));
+    countWork(FAILURE, this.#limited);
     const report = this.#options.onError;
     if (report) { try { report(error); } catch { /* Reporting never stops a module. */ } }
     else queueMicrotask(() => { throw error; });
   }
 
+  /** Run work whose failure is reported and stops nothing; all it sends counts as set off by one message. */
   protected guard(work: () => void): void {
-    try { work(); } catch (error) { this.fail(error); }
+    try { asOne(this.#limited, work); } catch (error) { this.fail(error); }
   }
 
   /** Tell watchers that the displayed state changed. */

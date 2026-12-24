@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   AudioMessageClock, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, ManualMessageClock, MessageInputPort, MessageOutputPort, MessageStackOverflowError, NoteMaker,
-  bang, currentMessageDepth, floatAtom, intMessage, message, numberOf, parseMessage, symbolAtom,
+  bang, currentMessageDepth, floatAtom, intMessage, message, moduleControlOf, numberOf, parseMessage, symbolAtom,
 } from '../src/module';
 import {Delay, Line, MessageBox, Metro, Pipe, SessionControl, TEXT_FIELD_MOST, ValueList} from '../src/message';
 import type {ModuleSession} from '../src/session';
@@ -142,8 +142,8 @@ describe('a message that sets off others', () => {
     const session = {snapshot: {paused: true, rate: 1}, play: () => { asked++; return Promise.resolve(); }} as unknown as ModuleSession;
     const control = new SessionControl({clock: new ManualMessageClock(0), session, onError: error => errors.push(error)});
     burst(90_000, () => bang(), control.inputs.command);
-    expect(asked).toBeGreaterThan(5000);
-    expect(asked).toBeLessThan(15_000);
+    expect(asked).toBeGreaterThan(100);
+    expect(asked).toBeLessThan(250);
     expect(limits(errors)).toEqual(['deliveries']);
     const before = asked;
     control.inputs.command.receive(bang());
@@ -172,6 +172,26 @@ describe('a message that sets off others', () => {
       expect(sent).toBe(20_000);
       expect(errors).toHaveLength(1);
     } finally { clock.mockRestore(); }
+  });
+
+  it('is all that a module sends for one message from outside, a click or a cord alike', () => {
+    /** A box whose text is two hundred messages, each into a loop of two cords. */
+    const looped = () => {
+      const errors: unknown[] = [], box = new MessageBox({text: Array(200).fill('1').join(', '), onError: error => errors.push(error)}), relay = new MessageOutputPort();
+      let calls = 0;
+      box.outputs.message.subscribe(value => relay.send(value));
+      for (let cord = 0; cord < 2; cord++) relay.subscribe(value => { if (++calls < FUSE) relay.send(value); });
+      return {box, errors, calls: () => calls};
+    };
+    const byCord = looped(), byMessage = looped(), byHand = looped(), start = new MessageOutputPort();
+    byCord.box.inputs.trigger.connect(start);
+    start.send(bang());
+    byMessage.box.inputs.trigger.receive(bang());
+    moduleControlOf(byHand.box)!.interact(bang());
+    for (const {calls, errors} of [byCord, byMessage, byHand]) {
+      expect(limits(errors)).toEqual(['deliveries']);
+      expect(calls()).toBeLessThan(1000);
+    }
   });
 
   it('tells the nearest port that listens for failures, once the cascade is over', () => {

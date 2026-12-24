@@ -21,7 +21,7 @@ import {
   DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
 } from '../transport';
-import {countHeavy} from '../module/cascade';
+import {COMMAND, countWork} from '../module/cascade';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
@@ -267,8 +267,8 @@ export class SessionControl extends GraphModule {
 
   #run(command: (session: ModuleSession) => Promise<unknown>): void {
     const session = this.#session;
-    // Each command goes on after the message, in what follows from its promise.
-    if (!session || !countHeavy(error => this.fail(error))) return;
+    // A command goes on after the message, in what follows from its promise.
+    if (!session || !countWork(COMMAND, error => this.fail(error))) return;
     void command(session).catch(error => this.fail(error));
   }
 

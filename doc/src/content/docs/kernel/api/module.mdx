@@ -173,17 +173,17 @@ rejecting. A `ModuleContext` lends one command-enabled port per Session as
 
 ### What one message may set off
 
-A graph that feeds back into itself does not hold the page. One message sent
-from outside may nest deliveries `MAX_MESSAGE_DEPTH` (512) deep and set off
-`MAX_MESSAGE_DELIVERIES` (200,000) of them. A long message counts for more, one
-for each four atoms and each 512 characters, where it is sent and at each
-delivery; a failure that is reported and a command to the Session count as 20.
-What a timer sets for the same moment goes on with the same count; a
-millisecond or more ahead another begins. Whatever its deliveries cost, one
-message holds the page for two seconds at most. And `MAX_WAITING_MESSAGES`
-(100,000) may wait: the clock events of one module, those that descend from one
-message, or what the page and a script, a drawing or a processor have sent each
-other.
+A graph that feeds back into itself does not hold the page. One message from
+outside, whether your code, a person's hand or a clock brings it, may nest
+deliveries `MAX_MESSAGE_DEPTH` (512) deep and set off `MAX_MESSAGE_DELIVERIES`
+(200,000) of them. A long message counts for more, one for each four atoms and
+each 512 characters, where it is sent and at each delivery; a failure that is
+reported counts as 20 and a command to the Session as 1,000. What a timer sets
+for the same moment goes on with the same count; a millisecond or more ahead
+another begins. Whatever its deliveries cost, one message holds the page for two
+seconds at most. And `MAX_WAITING_MESSAGES` (100,000) may wait: the clock events
+of one module, those that descend from one message, or what the page and a
+script, a drawing or a processor have sent each other.
 
 A message that passes a limit sets off nothing more. A
 `MessageStackOverflowError` is reported once, where it was cut and after it is

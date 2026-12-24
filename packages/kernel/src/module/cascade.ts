@@ -1,17 +1,19 @@
-// A cascade is one message sent from outside and every delivery it sets off.
-// Messages arrive at once and depth first, so a graph that feeds back into
-// itself would hold the page for good. Two limits end it: how deep deliveries
-// nest, and how many there are. Depth alone ends only a loop of one cord. With
-// two, each level delivers twice as often as the one above, and every branch
-// that is cut leaves as many to go.
+// A cascade is one message from outside, or one event of a module's own, and
+// every delivery it sets off, however many messages are sent for it. Messages
+// arrive at once and depth first, so a graph that feeds back into itself would
+// hold the page for good. Two limits end it: how deep deliveries nest, and how
+// many there are. Depth alone ends only a loop of one cord. With two, each
+// level delivers twice as often as the one above, and every branch that is cut
+// leaves as many to go.
 //
 // Deliveries are counted for the work they are. A list or a long text counts
 // for more than a number, where it is made and wherever it goes: a loop that
 // doubles a text at each round is over after thirty of them, and would have
 // taken all the memory. So does a failure, which somebody is told of, and a
-// command to the Session. What else a module does for a message no count can
-// know, a voice of an instrument or a picture: a cascade is also over when it
-// has held the page for two seconds.
+// command to the Session, which goes on after the message and is told to
+// everything that follows the Session. What else a module does for a message no
+// count can know, a voice of an instrument or a picture: a cascade is also over
+// when it has held the page for two seconds.
 //
 // Time does not hide a loop. A clock event set for the same moment goes on with
 // what is left of its cascade, so a loop through a timer of no length ends too.
@@ -40,8 +42,8 @@ export const MAX_MESSAGE_DEPTH = 512;
 /**
  * How many deliveries one message from outside may set off, all levels
  * together. A message counts as one more for each 4 atoms and each 512
- * characters, when it is sent and at each delivery; a failure and a command to
- * the Session count as 20, and a branch cut at `MAX_MESSAGE_DEPTH` as 1,000. A
+ * characters, when it is sent and at each delivery; a failure counts as 20, a
+ * command to the Session and a branch cut at `MAX_MESSAGE_DEPTH` as 1,000. A
  * loop of several cords is over in milliseconds. Whatever its deliveries cost,
  * one message holds the page for two seconds at most.
  */
@@ -115,8 +117,9 @@ const MOMENT = 0.001 - 1e-9;
 const LATE = 0.02;
 /** What a chain of moments may deliver is counted anew each second of its clock. */
 const RENEWED = 1;
-/** How many deliveries a branch cut for its depth counts as, and a failure or a command to the Session. */
-const CUT_BRANCH = 1000, HEAVY = 20;
+/** How many deliveries a branch cut for its depth counts as, a failure, and a command to the Session. */
+const CUT_BRANCH = 1000;
+export const FAILURE = 20, COMMAND = 1000;
 /** A message counts as one more for each so many characters: a box needs some microseconds for them, as for a delivery. */
 const LONG = 512;
 /** More events than a message that does not multiply has waiting. */
@@ -214,8 +217,8 @@ export function weightOf({selector, atoms}: Message): number {
 /** Count so many deliveries; false once the cascade may make no more. */
 export const count = (deliveries: number): boolean => spend(running!, deliveries);
 
-/** Count what costs far more than a delivery, a failure or a command to the Session, for the module of `report`; false once the cascade may do no more. */
-export const countHeavy = (report: Report): boolean => !running || spend(running, HEAVY, report);
+/** Count work of the module of `report` that costs as much as so many deliveries, a `FAILURE` or a `COMMAND`; false once the cascade may do no more. */
+export const countWork = (deliveries: number, report: Report): boolean => !running || spend(running, deliveries, report);
 
 /** Whether so many characters may be written into a message: they count before they are, for they may be more than the memory holds. */
 export function mayWrite(characters: number, report: Report): boolean {
@@ -288,6 +291,14 @@ export function runEvent(clock: CascadeClock, time: number, origin: CascadeOrigi
     if (origin?.cascade) spend(cascade, 1, origin.report);
     work(time);
   });
+}
+
+/** Run what a module does for something from outside as one cascade, however many messages it sends for it. While none may begin the work is done, and what it sends goes nowhere. */
+export function asOne(report: Report, work: () => void): void {
+  if (running) { work(); return; }
+  const cascade = begin();
+  if (!mayBegin(report)) cascade.left = -1;
+  within(cascade, work);
 }
 
 /** Run `work` with all it sends in `cascade`, and end that. */
