@@ -5,10 +5,11 @@
 import vm from 'node:vm';
 import {describe, expect, it} from 'vitest';
 import {
-  ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, formatMessage, moduleControlOf, parseMessage,
+  ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, createMusicalTimeSource, formatMessage, moduleControlOf, parseMessage,
   type DrawingPointer, type Message, type MusicalTimeSource, type NoteEvent,
 } from '../src/module';
 import {Drawing, type DrawingFrame, type ScriptWorkerLike} from '../src/message';
+import {SessionTransport} from '../src/session';
 import {TempoMap, createMusicalTempo} from '../src/transport';
 
 /** The prelude in a VM, as a Worker runs it: what the page sends arrives as it was sent, canvas and all. */
@@ -189,6 +190,36 @@ describe('a drawing (DEC-146)', () => {
     playing = false;
     expect(next().position).toBe(5);
     module.dispose();
+  });
+
+  it('gives a frame the end of the pass before while a loop\'s jump is on its way to the ear, and where playback begins until it is heard', async () => {
+    const sent: {type?: string; frame?: DrawingFrame}[] = [];
+    const worker: ScriptWorkerLike = {onmessage: null, onerror: null, postMessage: data => { sent.push(data as never); }, terminate: () => {}};
+    // What leaves the speakers now was scheduled a fifth of a second ago.
+    const audio = {currentTime: 10, sampleRate: 48000, state: 'running', getOutputTimestamp: () => ({contextTime: audio.currentTime - 0.2, performanceTime: performance.now()})};
+    const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: 0, driftCheckIntervalMs: 0});
+    const context = new ModuleContext({id: 'heard', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), session});
+    const module = new Drawing({id: 'draw', context, musicalTime: createMusicalTimeSource(session, () => createMusicalTempo({bpm: 120})), clock: new ManualMessageClock(10), createWorker: () => worker, print: () => {}});
+    const control = moduleControlOf(module)!;
+    control.surface!.attach({transferControlToOffscreen: () => ({})}, {width: 10, height: 10});
+    const at = (time: number) => {
+      audio.currentTime = time;
+      control.surface!.frame();
+      worker.onmessage?.({data: {type: 'drawn'}});
+      return Math.round(sent.filter(item => item.type === 'frame').at(-1)!.frame!.position * 100) / 100;
+    };
+    await session.setLoop({startSeconds: 1, endSeconds: 3});
+    await session.seek(1);
+    await session.play();
+    // The start is heard at 10.2, and the jump at 12 is heard at 12.2.
+    expect([10, 10.1, 10.2, 10.5, 11.9, 12, 12.1, 12.19, 12.21, 12.5].map(at)).toEqual([1, 1, 1, 1.3, 2.7, 2.8, 2.9, 2.99, 1.01, 1.3]);
+    // At twice the pace from 2.3 s: until that is heard, what was playing before it.
+    at(13.3);
+    await session.setRate(2);
+    expect([13.3, 13.4, 13.5, 13.7].map(at)).toEqual([2.1, 2.2, 2.3, 2.7]);
+    await session.pause();
+    expect(at(13.7)).toBeCloseTo(session.position, 2);
+    module.dispose(); session.dispose();
   });
 
   it('hears its messages and parameters, sends from outlet(), and shows what failed', async () => {

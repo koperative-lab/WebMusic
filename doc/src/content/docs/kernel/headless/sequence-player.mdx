@@ -32,10 +32,12 @@ A player reads positions from a time source — a Session's musical time — and
 asks a borrowed message clock to call it shortly before each event is due,
 then hands each event to the sink for its track's kind with its exact time:
 `createNoteSink` plays notes on a note port and releases them after their
-duration, `createMessageSink` sends messages. `Sequencer` takes its musical
-time from its context, plays its `note` tracks on `notes` and sends each event
-of its message tracks from its `events` outlet as `<track> message…`, with a
-bang from `done` when a sequence that does not loop ends.
+duration, `createMessageSink` sends messages. In a Session that loops, every
+pass plays the events inside the loop at their exact times, and a note still
+held at the jump ends there. `Sequencer` takes its musical time from its
+context, plays its `note` tracks on `notes` and sends each event of its message
+tracks from its `events` outlet as `<track> message…`, with a bang from `done`
+when a sequence that does not loop ends.
 
 ## Ownership
 
@@ -69,7 +71,7 @@ again with `refresh()`; sounding events finish.
 | `offset` | property | The transport position, in seconds, at which the sequence begins. |
 | `start()` | method | Follow the transport: events play while it plays. Starting twice changes nothing. |
 | `stop()` | method | Stop following the transport and release what the sinks hold. |
-| `refresh()` | method | The sequence changed: schedule again from what `read()` returns now. Sounding events finish. |
+| `refresh()` | method | The sequence changed: schedule again from what `read()` returns now. Sounding events finish, and an event put where playback has been does not play. |
 | `dispose()` | method | Stop and refuse further use. Repeatable. |
 
 **`Sequencer`** — `new Sequencer(options?)`.

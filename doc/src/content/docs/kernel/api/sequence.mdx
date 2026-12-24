@@ -55,7 +55,7 @@ document.dispose();
 | Type | Fields |
 | --- | --- |
 | `Sequence` | `schema: 'webmusic.sequence'`, `version: 1`, `unit`, optional `length`, `tracks` |
-| `SequenceUnit` | `'ticks'` (480 per quarter note, following the transport's tempo) or `'seconds'` |
+| `SequenceUnit` | `'ticks'` (480 per quarter note, following the transport's tempo through its changes) or `'seconds'` |
 | `SequenceTrack` | `id`, `kind`, optional `label` and `muted`, `events` ordered by time, then ID |
 | `SequenceEvent` | `id` unique in its track, `time` ≥ 0, optional `duration` ≥ 0, JSON `value` |
 | `SequenceNote` | A `note` track's value: `{pitch, velocity?}` with a MIDI pitch 0–127 and a velocity 0–1; a bare number is a pitch |
@@ -114,26 +114,38 @@ the one clock event it has pending.
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `read()` | required | The sequence to play; read again whenever the player schedules |
-| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`. A Kernel `MusicalTimeSource` is one |
+| `time` | required | `SequenceTimeSource`: `tempo()`, `playing()`, `position()` in seconds, `timeAt(position)` and `subscribe(listener)`, with an optional `map()` for tempo changes and `passes(from)` for the passes of a loop. A Kernel `MusicalTimeSource` is one |
 | `clock` | required | `SequenceClock`: `now()` and `schedule(time, callback)`. A Kernel `MessageClock` is one |
 | `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
-| `loop` | `false` | Repeat when the sequence ends |
+| `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well |
 | `offset` | `0` | Transport position, in seconds, at which the sequence begins |
-| `onEnd(time)` | — | Called once when a sequence that does not loop reaches its end |
+| `onEnd(time)` | — | Called when a sequence that does not loop reaches its end: once, and again in each pass of the transport's loop that reaches it. Playback put beyond the end tells it where it begins; resuming after a pause does not tell it again |
 | `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
-| `catchUp` | `0.02` | After the timeline breaks, events that started up to this many seconds earlier still play |
+| `catchUp` | `0.02` | After the timeline breaks, events that started up to this many seconds earlier still play, those that have played excepted |
 
 `start()` follows the transport and `stop()` stops following and releases what
 the sinks hold; `running`, `loop` and `offset` read and change the state;
 `refresh()` schedules again after the sequence changed; `dispose()` is final.
 A sink's `event(played)` receives a `SequencePlayedEvent`: `track`, `event`,
 the clock `time` it starts at, its `duration` in clock seconds and `pass`, the
-number of loops before it. Pause, seek, a loop jump of the transport and a
-tempo change break the timeline: each sink's optional `invalidate(time)` is
-called and the player continues from the transport's position. Resuming where
-it paused repeats nothing. When the clock falls more than 0.1 s behind, the
-player rejoins the transport instead of playing the backlog at once. A loop
-shorter than a millisecond does not loop.
+number of the sequence's own loops before it at that place: a jump of the
+transport takes the count back as well.
+
+A Session's loop is played pass by pass (DEC-095). An event that lies at the
+loop's end or after it is not reached in a pass; one at the loop's start plays
+in every pass, exactly at the jump. Pause, stop, seek, a loop's jump and a
+change of tempo, rate or loop break the timeline: each sink's optional
+`invalidate(time)` is called, so a note held across the jump ends there, and the
+player goes on from the transport's position. The jump is told a little ahead
+with its own time, as events are. A tempo map's changes along the way break
+nothing.
+
+Resuming where it paused repeats nothing. An event handed out ahead of a change
+of tempo, rate or loop is handed out again at its new time to a sink that takes
+work back, and not to one without `invalidate`. When the clock falls more than
+0.1 s behind, the player rejoins the transport instead of playing the backlog at
+once. A loop shorter than a millisecond, the sequence's own or the
+transport's, is not followed.
 
 `createNoteSink({port, clock, sourceId?, epoch?, defaultDuration?, defaultVelocity?})`
 plays `note` tracks on a borrowed `NoteOutputPort`: a note at each event's
@@ -151,8 +163,9 @@ automatically, so notes remain current after play, seek and rate changes.
 
 Timing is as exact as the clock and the consumer allow: a note on a native
 instrument is scheduled on its sample, while a message cord to a parameter
-applies on the main thread when it falls due. Tempo and meter that change
-along a sequence and ramps between values are not implemented.
+applies on the main thread when it falls due. A sequence in ticks follows the
+Session's tempo map through its changes; it holds no tempo or meter of its
+own, and ramps between values are not implemented.
 
 ## Sequencer
 
@@ -169,7 +182,7 @@ context or the `musicalTime` option, and throws a `TypeError` without one.
 | `control` (message input) | `start`/1 and `stop`/0; `loop 0/1`; `note track time duration pitch [velocity 0–127]` and `event track time message…` add an event; `length n` sets where it ends; `clear` empties every track |
 | `notes` (note output) | The `note` tracks, on the audio clock, each attack stamped with the Session's scheduling epoch |
 | `events` (message output) | Each `message` track's events as `<track> message…` |
-| `done` (message output) | A bang when a sequence that does not loop ends |
+| `done` (message output) | A bang when a sequence that does not loop ends, in each pass of the Session's loop that reaches its end |
 
 Members: `document`, `running`, `loop`, `start()`, `stop()`, and the
 `GraphModule` members. `exportOptions()` is `{sequence, running, loop}`.

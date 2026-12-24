@@ -14,6 +14,7 @@ import {
 import {decodeOsc, encodeOsc, isOscBundle, type OscArgument, type OscPacket} from '../module/osc';
 import type {ControlSignal} from '../module/param-audio';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
+import {positionAt, tempoMapOf} from '../module/transport-reader';
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -140,15 +141,20 @@ export class TransportReadout extends GraphModule {
     playing: this.output('playing', 'playing (0 or 1)'),
   };
   constructor(options: GraphModuleOptions = {}) { super(TransportReadout.type, options); }
-  /** Send the four readings, last output first. Without a Session it sends nothing. */
+  /**
+   * Send the four readings, last output first: those of now, or of clock time
+   * `time`, for a message comes a little ahead of its own. Without a Session it
+   * sends nothing.
+   */
   report(time?: number): void {
     const musical = this.musicalTime;
     if (!musical) return;
-    const position = musical.barsBeatsTicks();
+    const seconds = time === undefined ? musical.position() : positionAt(musical, this.clock.now(), time);
+    const map = tempoMapOf(musical), {bar, beat, tick} = map.barsBeatsTicksAt(seconds);
     this.outputs.playing.send(message('int', [intAtom(musical.playing() ? 1 : 0)], time));
-    this.outputs.seconds.send(message('float', [floatAtom(musical.position())], time));
-    this.outputs.tempo.send(message('float', [floatAtom(musical.tempo().bpm)], time));
-    this.outputs.position.send(message('list', [intAtom(position.bar), intAtom(position.beat), intAtom(position.tick)], time));
+    this.outputs.seconds.send(message('float', [floatAtom(seconds)], time));
+    this.outputs.tempo.send(message('float', [floatAtom(map.tempoAt(seconds).bpm)], time));
+    this.outputs.position.send(message('list', [intAtom(bar), intAtom(beat), intAtom(tick)], time));
   }
   exportOptions(): ModuleOptionsJson { return {}; }
 }

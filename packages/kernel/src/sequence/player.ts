@@ -3,13 +3,21 @@
 // borrowed clock to call it shortly before each event is due, and hands the
 // events to sinks with their exact time. It makes no sound and owns no clock.
 //
+// It reads one pass of the transport's loop after another. What lies at the
+// loop's end or beyond it is not reached in a pass; the jump releases what the
+// sinks hold, at its own time, and the next pass begins with what lies at the
+// loop's start. The passes come from the time source, and the arithmetic from
+// `../module/transport-reader`, as for everything that follows a transport.
+//
 // Ownership: the player owns its subscription to the time source, the one
 // clock event it has pending and nothing else. Sinks, the clock, the time
 // source and the sequence are borrowed.
 
 import {NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {message, floatAtom, parseMessage, type Message} from '../module/message';
-import {TICKS_PER_QUARTER, type MusicalTempo, type TempoMap} from '../transport';
+import type {TransportChange, TransportPass} from '../module/musical-time';
+import {CATCH_UP, GivenOut, SAME_PLACE, TRANSPORT_LATE_LIMIT, nextPlace, passTimeAt, passesFrom, samePass, transportPasses, type PlaceAhead} from '../module/transport-reader';
+import {TICKS_PER_QUARTER, loopIterationAt, type MusicalTempo, type TempoMap} from '../transport';
 import {eventIndexAt, sequenceEnd, sequenceNote, sequenceSeconds, type Sequence, type SequenceEvent, type SequenceTrack} from './data';
 
 /** What the player reads time from. A Kernel `MusicalTimeSource` is one. */
@@ -20,10 +28,12 @@ export interface SequenceTimeSource {
   playing(): boolean;
   /** Transport position in seconds. */
   position(): number;
-  /** Clock time at which the transport reaches `position`; undefined while it is not playing. */
+  /** Clock time at which the pass now playing reaches `position`; undefined while it is not playing. */
   timeAt(position: number): number | undefined;
-  /** Notified after play, pause, seek, a loop jump and a tempo change. */
-  subscribe(listener: () => void): () => void;
+  /** The passes the transport plays from clock time `from` on. A transport that never loops leaves it out. */
+  passes?(from: number): Iterable<TransportPass>;
+  /** Called after play, pause, stop, seek, a change of rate, tempo or loop, with what it was; without `passes`, also at each jump of a loop. */
+  subscribe(listener: (change?: TransportChange) => void): () => void;
 }
 
 /** What the player schedules on. A Kernel `MessageClock` is one. */
@@ -38,7 +48,7 @@ export interface SequencePlayedEvent {
   readonly event: SequenceEvent;
   /** Clock time the event starts at: slightly ahead of `clock.now()`, or just behind it when the event is late. */
   readonly time: number;
-  /** The event's duration in clock seconds, at the transport's current tempo and rate. */
+  /** The event's duration in clock seconds, at the transport's current tempo and rate. A loop's jump may come first: `invalidate` ends it there. */
   readonly duration?: number;
   /** How many times the sequence had looped before this event; 0 on the first pass. */
   readonly pass: number;
@@ -48,8 +58,12 @@ export interface SequencePlayedEvent {
 export interface SequenceSink {
   event(played: SequencePlayedEvent): void;
   /**
-   * The timeline broke at clock time `time` (pause, seek, loop jump, tempo
-   * change, stop): release what is sounding and drop what was scheduled.
+   * The timeline broke at clock time `time` (pause, seek, loop jump, change of
+   * tempo or rate, stop): release what is sounding and drop what was
+   * scheduled. A jump is told a little ahead, as events are, with its own
+   * time, before the events of the pass it begins. A sink without it cannot
+   * take back what it was given: when the rate or the tempo changes in the
+   * moment before an event starts, it is not given that event again.
    */
   invalidate?(time: number): void;
 }
@@ -69,7 +83,10 @@ export interface SequencePlayerOptions {
   loop?: boolean;
   /** Transport position, in seconds, at which the sequence begins. Default 0. */
   offset?: number;
-  /** Called once when a sequence that does not loop reaches its end, with the clock time. */
+  /**
+   * Called when a sequence that does not loop reaches its end, with the clock
+   * time: once, and again in each pass of the transport's loop that reaches it.
+   */
   onEnd?(time: number): void;
   /** Receives a sink's or callback's failure; playback continues. */
   onError?(error: unknown): void;
@@ -80,39 +97,80 @@ export interface SequencePlayerOptions {
   catchUp?: number;
 }
 
-/** How far behind the clock a continuing event may be before the player rejoins the transport instead. */
-const LATE_LIMIT = 0.1;
+/** Events of the sequence that start together: which pass of its own loop they are in, and their time in it. */
+interface Group { readonly own: number; readonly units: number }
 
-/** The last event group handed out, used to continue without repeating or skipping. */
-interface Mark { pass: number; time: number; position: number; when: number; scale: number; map?: TempoMap; fired: number }
+/** A sequence laid out on the transport, at its tempo now. */
+interface Layout {
+  readonly sequence: Sequence;
+  /** Whether it begins again at its end, and else where that lies: the time in its own unit, and the transport position. */
+  readonly looping: boolean;
+  readonly end: number;
+  readonly over: number;
+  /** Seconds in one of its units, and the tempo map whose changes its ticks follow. */
+  readonly scale: number;
+  readonly map?: TempoMap;
+  /** The transport position of a group. */
+  at(group: Group): number;
+  /** The first group at a transport position or after it. */
+  from(position: number): (Group & {readonly position: number}) | undefined;
+  /** The first group after another, which was at `position`. */
+  after(group: Group, position: number): (Group & {readonly position: number}) | undefined;
+}
+
+/**
+ * How far the player has read: up to a group it handed out, up to the end it
+ * told, or up to a place — a loop's jump, or where it began — whose own events
+ * are still to come. With what its time was reckoned on, and whether the end
+ * of a sequence that does not loop was told in this pass of the transport.
+ */
+interface Mark extends PlaceAhead {
+  readonly group?: Group;
+  readonly end?: true;
+  readonly ended: boolean;
+  readonly scale: number;
+  readonly map?: TempoMap;
+}
+
+/** What makes the player look again: a change of the transport, `unknown` from a source that does not say, a start, an edit of the sequence, or a clock that fell behind. */
+type Cause = TransportChange | 'unknown' | 'start' | 'edit' | 'late';
+
+const near = (a: number, b: number) => Math.abs(a - b) < SAME_PLACE;
 
 /** Plays a sequence against a borrowed transport (DEC-095): it reads positions from a time source, asks a borrowed clock to call it shortly before each event is due, and hands the events to sinks with their exact time. It makes no sound and owns no clock. */
 export class SequencePlayer {
   readonly #options: SequencePlayerOptions;
   readonly #catchUp: number;
+  /** How far behind the clock an event still plays; a player that fell further behind rejoins the transport. */
+  readonly #late: number;
   #loop: boolean;
   #offset: number;
   #running = false;
   #disposed = false;
   #cancel: (() => void) | undefined;
   #release: (() => void) | undefined;
-  #mark: Mark | undefined;
+  /** What was handed out, and for a time that had not come when the timeline broke and playback went on: a sink that cannot take that back has it. */
+  readonly #out = new GivenOut<Mark>();
+  /** The last group that was played, through every break of the timeline. */
+  #last: Mark | undefined;
   /** Whether sinks may hold work from a timeline that is still current. */
   #live = false;
-  #ended = false;
-  /** Where the transport stood when it was last seen not playing. */
-  #pausedAt: number | undefined;
+  /** The clock time of the last jump the sinks were told of: until it comes, they still sound what came before it. */
+  #jumped = Number.NEGATIVE_INFINITY;
+  /** Where the transport stands, until something is handed out again, and whether the end was told before it. */
+  #rest: {readonly position: number; readonly ended: boolean} | undefined;
 
   constructor(options: SequencePlayerOptions) {
     if (typeof options?.read !== 'function') throw new TypeError('A sequence player needs read().');
     if (!options.time || !options.clock || !options.sinks) throw new TypeError('A sequence player needs a time source, a clock and sinks.');
-    const offset = options.offset ?? 0, catchUp = options.catchUp ?? 0.02;
+    const offset = options.offset ?? 0, catchUp = options.catchUp ?? CATCH_UP;
     if (!Number.isFinite(offset)) throw new RangeError('offset must be finite.');
     if (!(catchUp >= 0) || !Number.isFinite(catchUp)) throw new RangeError('catchUp must be a finite number that is not negative.');
     this.#options = options;
     this.#loop = options.loop ?? false;
     this.#offset = offset;
     this.#catchUp = catchUp;
+    this.#late = Math.max(TRANSPORT_LATE_LIMIT, catchUp);
   }
 
   /** True between `start()` and `stop()`. */
@@ -121,7 +179,7 @@ export class SequencePlayer {
   get disposed(): boolean { return this.#disposed; }
   /** Whether it plays the sequence again from its start when it reaches its length. */
   get loop(): boolean { return this.#loop; }
-  set loop(value: boolean) { this.#alive(); if (this.#loop === value) return; this.#loop = value; this.#ended = false; if (this.#running) this.#schedule(); }
+  set loop(value: boolean) { this.#alive(); if (this.#loop === value) return; this.#loop = value; if (this.#running) this.#schedule('edit'); }
   /** The transport position, in seconds, at which the sequence begins. */
   get offset(): number { return this.#offset; }
   set offset(value: number) {
@@ -129,8 +187,8 @@ export class SequencePlayer {
     if (!Number.isFinite(value)) throw new RangeError('offset must be finite.');
     if (this.#offset === value) return;
     this.#offset = value;
-    this.#break();
-    if (this.#running) this.#schedule();
+    this.#break(this.#options.clock.now());
+    if (this.#running) this.#schedule('start');
   }
 
   /** Follow the transport: events play while it plays. Starting twice changes nothing. */
@@ -138,8 +196,9 @@ export class SequencePlayer {
     this.#alive();
     if (this.#running) return;
     this.#running = true;
-    this.#release = this.#options.time.subscribe(() => { if (this.#running) this.#schedule(); });
-    this.#schedule();
+    this.#rest = undefined;
+    this.#release = this.#options.time.subscribe(change => { if (this.#running) this.#schedule(change ?? 'unknown'); });
+    this.#schedule('start');
   }
 
   /** Stop following the transport and release what the sinks hold. */
@@ -148,14 +207,13 @@ export class SequencePlayer {
     this.#running = false;
     this.#release?.(); this.#release = undefined;
     this.#cancel?.(); this.#cancel = undefined;
-    this.#break();
+    this.#break(this.#options.clock.now());
   }
 
-  /** The sequence changed: schedule again from what `read()` returns now. Sounding events finish. */
+  /** The sequence changed: schedule again from what `read()` returns now. Sounding events finish, and an event put where playback has been does not play. */
   refresh(): void {
     this.#alive();
-    this.#ended = false;
-    if (this.#running) this.#schedule();
+    if (this.#running) this.#schedule('edit');
   }
 
   /** Stop and refuse further use. Repeatable. */
@@ -171,101 +229,165 @@ export class SequencePlayer {
     try { work(); } catch (error) { try { this.#options.onError?.(error); } catch { /* Reporting never stops playback. */ } }
   }
 
-  /** Forget the continuation point and tell the sinks the timeline broke. */
-  #break(): void {
-    this.#mark = undefined;
-    this.#ended = false;
-    if (!this.#live) return;
-    this.#live = false;
-    const now = this.#options.clock.now();
-    for (const sink of new Set(Object.values(this.#options.sinks))) this.#guard(() => sink.invalidate?.(now));
+  /** The timeline broke at `now`: tell the sinks, and forget what was handed out, unless playback goes on from it at another tempo or rate, or in another loop. */
+  #break(now: number, goesOn = false): void {
+    const played = this.#out.come(now);
+    if (played?.group) this.#last = played;
+    if (!goesOn) this.#out.clear();
+    if (this.#live || now < this.#jumped) this.#invalidate(now);
+    this.#jumped = Number.NEGATIVE_INFINITY;
   }
 
-  #schedule(): void {
-    this.#cancel?.(); this.#cancel = undefined;
-    const {time, clock} = this.#options;
-    if (!this.#running) { this.#break(); return; }
-    if (!time.playing()) { this.#pausedAt = time.position(); this.#break(); return; }
-    // Resuming where it paused repeats nothing; any other break may arrive a moment late.
-    const resumed = this.#pausedAt !== undefined && Math.abs(time.position() - this.#pausedAt) < 1e-6;
-    this.#pausedAt = undefined;
-    let sequence: Sequence;
-    try { sequence = this.#options.read(); } catch (error) { this.#guard(() => { throw error; }); return; }
-    const scale = sequenceSeconds(sequence, 1, time.tempo());
-    const end = sequenceEnd(sequence);
-    // Ticks follow the tempo map's changes (DEC-143): positions are found through its quarters, from where the sequence starts.
-    const map = sequence.unit === 'ticks' ? time.map?.() : undefined;
-    const curved = map && !map.simple ? map : undefined;
-    const start = curved ? curved.quarterAt(this.#offset) : 0;
-    const positionOf = (units: number) => curved ? curved.secondsAtQuarter(start + units / TICKS_PER_QUARTER) : this.#offset + units * scale;
-    const unitsAt = (position: number) => curved ? (curved.quarterAt(position) - start) * TICKS_PER_QUARTER : (position - this.#offset) / scale;
-    const length = positionOf(end) - this.#offset;
-    // A loop shorter than a millisecond would never let the clock catch up.
-    const looping = this.#loop && length >= 0.001;
+  #invalidate(time: number): void {
+    this.#live = false;
+    for (const sink of new Set(Object.values(this.#options.sinks))) this.#guard(() => sink.invalidate?.(time));
+  }
 
-    // Continue after the last group only if the transport still maps it to the same instant.
-    const mark = this.#mark;
-    let recent: Mark | undefined;
-    if (mark) {
-      const when = time.timeAt(mark.position);
-      // On a map with changes the tempo in force moves as the Session passes each one, and the events are placed by the
-      // map's quarters: only another map breaks the timeline there, so a note held through a change is held.
-      const retimed = curved ? mark.map !== curved : mark.map !== undefined || mark.scale !== scale;
-      if (when === undefined || Math.abs(when - mark.when) > 1e-4 || retimed) { recent = mark; this.#break(); }
-    }
+  /** For a source that does not say what moved it: whether playback is where it would be by now from what was read last. */
+  #goesOn(now: number): boolean {
+    const pass = this.#out.last?.pass;
+    return pass !== undefined && Math.abs(pass.positionStart + Math.max(0, now - pass.referenceStart) * pass.rate - this.#options.time.position()) < 0.001;
+  }
 
-    let pass: number, cursor: number, inclusive: boolean, exact: number;
-    if (this.#mark) {
-      pass = this.#mark.pass; cursor = this.#mark.time; inclusive = false; exact = cursor;
+  /** The transport stands still. `moved` says that it was put there, and nothing at that place has played. */
+  #stand(now: number, moved: boolean): void {
+    const position = this.#options.time.position(), ended = !moved && this.#out.come(now)?.ended === true;
+    this.#break(now, !moved);
+    this.#out.stop(now, position);
+    if (moved || !this.#rest || !near(this.#rest.position, position)) this.#rest = {position, ended};
+  }
+
+  /** Where reading begins on a timeline that is new, after a break or a start. */
+  #begin(layout: Layout, now: number, moved: boolean): Mark | undefined {
+    const [first, second] = transportPasses(this.#options.time, now);
+    if (!first) return undefined;
+    // What was handed out last, where playback goes on from it; where it paused, only what was handed out right there.
+    const come = this.#out.turn(now, first), given = come?.group;
+    const here = first.positionStart, rest = this.#rest, resumed = rest !== undefined && near(rest.position, here);
+    let position = here, group: Group | undefined;
+    if (resumed) {
+      // Resuming where it paused repeats nothing.
+      if (given && near(layout.at(given), here)) group = given;
     } else {
-      const local = unitsAt(time.position());
-      pass = looping && local > 0 ? Math.floor(local / end) : 0;
-      const within = Math.max(0, local - pass * end);
-      exact = within;
-      // A group that just started still plays; one this player already handed out does not.
-      cursor = Math.max(0, within - (resumed ? 0 : this.#catchUp / scale) - 1e-9);
-      inclusive = true;
+      this.#rest = undefined;
+      // A group that started a moment ago still plays, if it is of this pass and was not handed out.
+      position = Math.max(here - this.#catchUp * Math.min(1, first.rate), second && here > second.positionStart - SAME_PLACE ? second.positionStart : Number.NEGATIVE_INFINITY);
+      const last = given ?? (this.#last && now - this.#last.time < this.#catchUp ? this.#last.group : undefined);
+      const before = here + (moved ? -SAME_PLACE : SAME_PLACE);
+      for (let next = last && layout.from(position); next && next.position < before; next = layout.after(next, next.position)) {
+        if (next.units === last!.units) { position = next.position; group = next; }
+      }
     }
+    const ended = (resumed ? rest.ended : !moved && come?.ended === true) && layout.over < here + SAME_PLACE;
+    const mark: Mark = {...reckoned(layout, first), time: passTimeAt(first, position), position, ended, ...(group ? {group} : {})};
+    if (group) this.#last = mark;
+    this.#out.add(mark, now);
+    return mark;
+  }
 
-    let next = this.#next(sequence, cursor, inclusive, end);
-    if (next !== undefined && recent && next < exact - 1e-9 && next === recent.time && clock.now() - recent.fired < this.#catchUp) {
-      next = this.#next(sequence, next, false, end);
-    }
-    if (next === undefined && looping) {
-      const wrapped = this.#next(sequence, 0, true, end);
-      if (wrapped === undefined) return;
-      pass++; next = wrapped;
-    }
-    if (next === undefined) {
-      // Nothing left: tell the owner once when the end passes.
-      if (this.#ended || !this.#options.onEnd) return;
-      const when = time.timeAt(this.#offset + length);
-      if (when === undefined) return;
-      this.#cancel = clock.schedule(when, at => {
-        this.#cancel = undefined;
-        if (!this.#running || this.#ended) return;
-        this.#ended = true;
-        this.#guard(() => this.#options.onEnd!(at));
-      });
+  /** Schedule what comes next: a group of events, the end of the sequence or the loop's jump. Each schedules the one after it. */
+  #schedule(cause?: Cause): void {
+    this.#cancel?.(); this.#cancel = undefined;
+    if (!this.#running) return;
+    const {time, clock} = this.#options, now = clock.now(), out = this.#out;
+    // Whether playback was put somewhere else, instead of going on from where it was.
+    const moved = cause === 'seek' || cause === 'stop' || cause === 'end' || cause === 'unknown' && !this.#goesOn(now);
+    if (!time.playing()) { this.#stand(now, moved); return; }
+    const layout = this.#layout();
+    if (!layout) return;
+
+    // Go on after what was handed out last, as long as the transport still reaches it at the same time.
+    const last = out.last, held = last && !out.stopped ? this.#held(last, layout, now) : undefined, [present] = transportPasses(time, now);
+    if (last && !held) this.#break(now, !moved);
+    let mark = held ? out.hold(held) : this.#begin(layout, now, moved);
+    if (!mark || !present) return;
+    // An edit may have put the end somewhere else, ahead of playback.
+    if (held && cause === 'edit' && mark.ended && layout.over > present.positionStart - SAME_PLACE && !(mark.end && near(mark.position, layout.over))) out.add(mark = {...mark, ended: false}, now);
+    const [first = present, second] = passesFrom(time, now, mark);
+    const {group} = mark, next = nextPlace(second ? [first, second] : [first],
+      position => group ? layout.after(group, position) : layout.from(position), {from: mark.position, inclusive: !group, jumps: true});
+    if (held && next && now - next.time > this.#late) {
+      // Playback is long past it. An edit put it there, or the clock fell behind: go on from now.
+      if (cause === 'edit' && present.iteration === first.iteration) out.add({...reckoned(layout, present), time: present.referenceStart, position: present.positionStart, ended: mark.ended}, now);
+      else this.#break(now);
+      this.#schedule(cause ?? 'late');
       return;
     }
 
-    const at = next, position = positionOf(pass * end + at);
-    const when = time.timeAt(position);
-    if (when === undefined) return;
-    // The clock fell far behind (a throttled page): do not play the backlog at once, rejoin the transport.
-    if (this.#mark && clock.now() - when > LATE_LIMIT) { this.#break(); this.#schedule(); return; }
-    const group = pass;
-    // A late event keeps its own time, so events that were due together stay apart.
-    this.#cancel = clock.schedule(when, fired => {
+    const over = !layout.looping && !mark.ended && this.#options.onEnd !== undefined && (!next || next.jump) && layout.over < first.positionEnd - SAME_PLACE;
+    // A jump with nothing to release, and nothing after it, need not be waited for.
+    if (!over && (!next || next.jump && !this.#live && layout.looping && !nextPlace([next.pass], layout.from))) return;
+    let reached: Mark, due: number;
+    if (over) {
+      due = passTimeAt(first, layout.over);
+      reached = {...reckoned(layout, first), time: due, position: layout.over, group: {own: 0, units: layout.end}, end: true, ended: true};
+      // It was told ahead, before the tempo, the rate or the loop changed; when it lies behind now, however far ahead that was.
+      const told = out.known(Math.max(due, now), mark => mark.end === true, undefined, due > now ? undefined : Infinity);
+      // One that lies before the place reading began at, or further back than something late, is told where playback is, or begins.
+      if (layout.over < mark.position - SAME_PLACE || now - due > this.#late) {
+        due = present.referenceStart;
+        reached = {...reckoned(layout, present), time: due, position: present.positionStart, end: true, ended: true};
+      }
+      if (told) { out.add(reached, now); this.#schedule(); return; }
+    } else {
+      due = next!.time;
+      reached = {...reckoned(layout, next!.pass), time: due, position: next!.position,
+        ...(next!.jump ? {ended: layout.over < next!.position - SAME_PLACE} : {ended: mark.ended && !layout.looping, group: {own: next!.own, units: next!.units}})};
+    }
+    this.#cancel = clock.schedule(due, at => {
       this.#cancel = undefined;
       if (!this.#running) return;
-      if (clock.now() - when > LATE_LIMIT) { this.#break(); this.#schedule(); return; }
-      this.#mark = {pass: group, time: at, position, when, scale, ...(curved ? {map: curved} : {}), fired: clock.now()};
-      this.#live = true;
-      this.#emit(sequence, at, fired, group, position, units => positionOf(group * end + units) - position, scale);
+      const called = clock.now();
+      // The clock fell far behind (a throttled page): do not play the backlog at once, rejoin the transport.
+      if (called - Math.max(due, now) > this.#late) { this.#break(called); this.#schedule('late'); return; }
+      this.#rest = undefined;
+      out.add(reached, called);
+      if (over) this.#guard(() => this.#options.onEnd!(at));
+      else if (next!.jump) { if (this.#live) { this.#invalidate(due); this.#jumped = due; } }
+      else {
+        this.#live = true;
+        // A late event keeps its own time, so events that were due together stay apart.
+        this.#emit(layout, next!, Math.min(at, due));
+      }
       this.#schedule();
     });
+  }
+
+  /** The pass that reaches what was handed out, when the transport still does at the time it was handed out for, at the same rate and tempo. */
+  #held(mark: Mark, layout: Layout, now: number): TransportPass | undefined {
+    // On a map with changes the tempo in force moves as the Session passes each one, and the events are placed by the
+    // map's quarters: only another map breaks the timeline there, so a note held through a change is held.
+    if (layout.map ? mark.map !== layout.map : mark.map !== undefined || mark.scale !== layout.scale) return undefined;
+    const pass = samePass(this.#options.time, now, mark);
+    return pass && Math.abs(pass.rate / mark.pass.rate - 1) < 1e-6 ? pass : undefined;
+  }
+
+  /** Lay out the sequence as `read()` gives it now. Undefined when that failed, which is reported. */
+  #layout(): Layout | undefined {
+    const {time} = this.#options, offset = this.#offset;
+    let sequence: Sequence;
+    try { sequence = this.#options.read(); } catch (error) { this.#guard(() => { throw error; }); return undefined; }
+    const scale = sequenceSeconds(sequence, 1, time.tempo()), end = sequenceEnd(sequence);
+    // Ticks follow the tempo map's changes (DEC-143): positions are found through its quarters, from where the sequence starts.
+    const lent = sequence.unit === 'ticks' ? time.map?.() : undefined, map = lent && !lent.simple ? lent : undefined;
+    const start = map ? map.quarterAt(offset) : 0;
+    const at = ({own, units}: Group) => map ? map.secondsAtQuarter(start + (own * end + units) / TICKS_PER_QUARTER) : offset + (own * end + units) * scale;
+    const over = at({own: 0, units: end});
+    // A loop shorter than a millisecond would never let the clock catch up.
+    const looping = this.#loop && over - offset >= 0.001;
+    const find = (own: number, cursor: number, inclusive: boolean) => {
+      let units = this.#next(sequence, cursor, inclusive, end);
+      if (units === undefined && looping) { own++; units = this.#next(sequence, 0, true, end); }
+      return units === undefined ? undefined : {own, units, position: at({own, units})};
+    };
+    const from = (position: number) => {
+      const total = map ? (map.quarterAt(position) - start) * TICKS_PER_QUARTER : (position - offset) / scale;
+      const own = looping && total > 0 ? loopIterationAt(total, 0, end) : 0;
+      return find(own, Math.max(0, total - own * end) - SAME_PLACE / scale, true);
+    };
+    return {sequence, looping, end, over, scale, ...(map ? {map} : {}), at, from,
+      // An edit may have moved the group handed out, or taken it away: what comes after the place it was at goes on.
+      after: (group, position) => near(at(group), position) ? find(group.own, group.units, false) : from(position + 2 * SAME_PLACE)};
   }
 
   /** The earliest start among unmuted tracks at or after `cursor`, before the sequence's end. */
@@ -282,27 +404,27 @@ export class SequencePlayer {
     return found;
   }
 
-  #emit(sequence: Sequence, at: number, fired: number, pass: number, position: number, after: (units: number) => number, scale: number): void {
-    const {time, sinks} = this.#options;
-    for (const track of sequence.tracks) {
+  #emit(layout: Layout, {own, units, position, pass, time: when}: Group & PlaceAhead, time: number): void {
+    const {sinks} = this.#options;
+    // Handed out ahead of a change of rate, tempo or loop, and still ahead after it.
+    const known = this.#out.known(when, mark => mark.group?.units === units && !mark.end);
+    for (const track of layout.sequence.tracks) {
       if (track.muted) continue;
       const sink = sinks[track.kind] ?? sinks['*'];
-      if (!sink) continue;
+      if (!sink || known && !sink.invalidate) continue;
       const events = track.events;
-      for (let index = eventIndexAt(events, at); index < events.length && events[index]!.time === at; index++) {
+      for (let index = eventIndexAt(events, units); index < events.length && events[index]!.time === units; index++) {
         const event = events[index]!;
-        let duration: number | undefined;
-        if (event.duration !== undefined) {
-          const until = time.timeAt(position + after(at + event.duration));
-          const from = time.timeAt(position);
-          duration = until !== undefined && from !== undefined ? Math.max(0, until - from) : event.duration * scale;
-        }
-        const played: SequencePlayedEvent = Object.freeze(duration === undefined ? {track, event, time: fired, pass} : {track, event, time: fired, duration, pass});
+        const duration = event.duration === undefined ? undefined : Math.max(0, passTimeAt(pass, layout.at({own, units: units + event.duration})) - passTimeAt(pass, position));
+        const played: SequencePlayedEvent = Object.freeze(duration === undefined ? {track, event, time, pass: own} : {track, event, time, duration, pass: own});
         this.#guard(() => sink.event(played));
       }
     }
   }
 }
+
+/** What the time of a place was reckoned on: it breaks when one of them changes. */
+const reckoned = (layout: Layout, pass: TransportPass) => ({pass, scale: layout.scale, ...(layout.map ? {map: layout.map} : {})});
 
 /**
  * Options of `createNoteSink`: the borrowed port the notes leave from, the clock,

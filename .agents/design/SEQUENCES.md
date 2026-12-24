@@ -80,7 +80,8 @@ application. A document owns no clock, player or view.
 `MusicalTimeSource` and `MessageClock` satisfy them. It makes no sound.
 
 - **Position.** The sequence begins at `offset` seconds of the transport. A
-  tick is `60 / bpm / 480` seconds at the transport's current tempo.
+  tick is `60 / bpm / 480` seconds at the transport's tempo; on a tempo map
+  with changes (DEC-143) ticks are placed through its quarters.
 - **Scheduling.** The player asks the clock for one callback, for the next
   group of events that start together, then for the next. Each event is
   handed out with the clock time it starts at and its duration in clock
@@ -88,16 +89,38 @@ application. A document owns no clock, player or view.
 - **Loop.** With `loop`, the sequence repeats at its end (its `length`, or the
   end of its last event). `pass` counts repetitions. An event at or past a
   set length belongs to no pass.
-- **Breaks.** Pause, seek, a loop jump of the transport and a tempo change
-  break the timeline: sinks are told through `invalidate(time)` and release
-  what they hold, and the player continues from the transport's position.
+- **The transport's loop.** The time source lends the passes of the Session's
+  loop, `passes(from)`, as the domain schedulers get them, and the player reads
+  one after another. An event belongs to the pass that reaches it: one at the
+  loop's end or after it is not reached, one at its start plays in every pass
+  exactly at the jump. The sequence's own loop goes on inside it, and its `pass`
+  is the one at that position. The clock time of a position comes from the pass
+  that reaches it, never from the clock that counts on through the loop: from
+  the second pass on that time lies in the past.
+- **Breaks.** Pause, stop, seek, a loop jump and a change of tempo, rate or loop
+  break the timeline: sinks are told through `invalidate(time)` and release what
+  they hold, and the player continues from the transport's position. A jump is
+  told a moment ahead with its exact time, so that a held note ends on it.
   Resuming where it paused repeats nothing; after any other break an event
-  that began up to `catchUp` seconds earlier (0.02 by default) still plays.
+  that began up to `catchUp` seconds earlier (0.02 by default) still plays,
+  unless it has played. An event handed out ahead of a change of tempo, rate or
+  loop is handed out again at its new time to a sink that took it back, and
+  never twice to one without `invalidate`.
+- **End.** `onEnd` is called in each pass that reaches the end of a sequence
+  that does not loop, at its exact time, and once when playback is put beyond
+  it. A pause and resume there, or a change of tempo, does not call it again.
 - **Lateness.** When the clock falls more than 0.1 s behind — a throttled
   page — the player does not play the backlog at once; it rejoins the
-  transport.
+  transport. Each step of the player goes on from a later place, so the work of
+  one wake-up is bounded; a loop shorter than a millisecond is not followed.
 - **Edits.** `refresh()` schedules again from what `read()` returns now.
-  Sounding events finish.
+  Sounding events finish, and an event put where playback has been does not play.
+
+The arithmetic of the next place in this pass or the next one is in one file,
+Kernel's `module/transport-reader.ts`, shared by the sequence player, a timer on
+a note value, `SessionControl`, a `Quantizer`, an app's actions, Score's
+metronome and the Bridge's arrangement. No reader keeps loop arithmetic of its
+own.
 
 `createNoteSink` plays `note` tracks on a borrowed `NoteOutputPort` and
 releases only the notes it started. `createMessageSink` turns `message`
@@ -145,7 +168,8 @@ with the reason and keeps its record.
 | SEQ-A6 | `seq` plays note and message tracks on a project's Session, bangs at the end, loops, stops by message and releases a held note on pause | `packages/kernel/test/sequencer.test.ts` |
 | SEQ-A7 | `seq` is built by messages, lends its document, saves both in the project and stays unresolved with a reason when its saved sequence does not read | Same |
 | SEQ-A8 | A component with a `seq` and an embedded processor, exported complete in one page and in one module, plays its notes on the grid in a browser with nothing installed | Dated browser check in [STATUS](../STATUS.md), SEQ-01 |
+| SEQ-A9 | In a Session that loops, each event inside the loop plays once in every pass at its exact time, from a loop set before or during playback, through a change of tempo, rate or loop, a seek, a pause and a late clock in a later pass; a held note ends at the jump and the work of a wake-up is bounded | `packages/kernel/test/session-loop.test.ts`, on a real Session, and `packages/kernel/test/offline-module-graph.test.ts` for a render |
 
-These tests use a stand-in clock and transport. Audible timing on a device,
-background throttling in real browsers and a real Session's loop jump are not
-covered by them.
+SEQ-A1 to SEQ-A7 use a stand-in clock and transport; SEQ-A9 uses a real Session
+on a clock moved by hand. Audible timing on a device and background throttling
+in real browsers are not covered by them.

@@ -139,7 +139,7 @@ function transport(clock: ManualMessageClock, tempo: MusicalTempo = createMusica
   };
 }
 
-function rig(sequence: Sequence, options: {loop?: boolean; offset?: number} = {}) {
+function rig(sequence: Sequence, options: {loop?: boolean; offset?: number; catchUp?: number} = {}) {
   const clock = new ManualMessageClock(0);
   const time = transport(clock);
   const played: SequencePlayedEvent[] = [];
@@ -183,6 +183,61 @@ describe('SequencePlayer', () => {
     run(5);
     expect(played.map(event => event.duration)).toEqual([0.25, 0.25, undefined]);
     expect(ends).toEqual([2]);
+  });
+
+  it('says the end again only when playback comes to it again', () => {
+    const {time, player, ends, holder, run} = rig(setSequenceLength(line, 1920));
+    player.start();
+    time.play();
+    run(2.5);
+    // Paused and played again past it, and edited behind playback, it has ended already.
+    time.pause();
+    time.play();
+    holder.sequence = setSequenceLength(line, 1900);
+    player.refresh();
+    run(2.6);
+    expect(ends).toEqual([2]);
+    // Moved ahead of playback, or gone back to, it is still to come.
+    holder.sequence = setSequenceLength(line, 2880);
+    player.refresh();
+    run(3.4);
+    time.seek(2.9);
+    run(3.6);
+    expect(ends.map(at => Math.round(at * 1000) / 1000)).toEqual([2, 3, 3.5]);
+    // And playback that begins past it has it behind already.
+    time.seek(9);
+    run(3.8);
+    expect(ends.slice(3).map(at => Math.round(at * 1000) / 1000)).toEqual([3.6]);
+  });
+
+  it('plays what lies further back than a moment only where it is told to catch up that far', () => {
+    const {time, player, log, run} = rig(line, {catchUp: 0.5});
+    player.start();
+    time.play();
+    run(0.1);
+    log();
+    // 0.4 s after e2, and later 0.2 s after e3: what lies that far back plays, with the time it would have come at.
+    time.seek(0.9);
+    run(0.11);
+    expect(log()).toEqual([['e2', -0.3]]);
+    run(0.8);
+    expect(log()).toEqual([['e3', 0.2]]);
+    time.seek(1.2);
+    run(0.81);
+    expect(log()).toEqual([['e3', 0.6]]);
+  });
+
+  it('passes over an event that an edit puts behind playback, and loses none after it', () => {
+    const {time, player, log, holder, invalidated, run} = rig(line);
+    player.start();
+    time.play();
+    run(0.8);
+    expect(log()).toEqual([['e1', 0], ['e2', 0.5]]);
+    // At tick 768: one at tick 576, 0.2 s back, has gone by.
+    holder.sequence = notes([{time: 0, value: 60}, {time: 480, value: 62}, {time: 576, value: 63}, {time: 960, value: 64}]);
+    player.refresh();
+    run(1.5);
+    expect([log(), invalidated]).toEqual([[['e4', 1]], []]);
   });
 
   it('pauses without repeating on resume, and tells its sinks when the timeline breaks', () => {

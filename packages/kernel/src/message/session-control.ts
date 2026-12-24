@@ -5,10 +5,9 @@
 // so a control, a binding or an app's choice reaches them as it reaches any
 // value.
 //
-// Beats follow the Session's own scheduling binding: each is sent with the
-// audio-clock time it sounds, on the content's grid, through loop passes, and
-// a pause, seek or tempo change takes back what was scheduled from the old
-// anchor.
+// Beats follow the Session's own passes: each is sent with the audio-clock
+// time it sounds, on the content's grid, once in every pass of a loop. A
+// command that comes with a time acts at that time, not when it is delivered.
 //
 // Ownership: the module borrows the Session and its musical time and never
 // commands them except as its inputs and parameters ask; it owns its
@@ -16,7 +15,6 @@
 // and releases them on dispose.
 
 import type {ModuleSession, SessionTransportEvent} from '../session';
-import type {SessionScheduleSegment} from '../session-scheduling';
 import {
   DEFAULT_MUSICAL_TEMPO, TempoMap, secondsAtBarsBeatsTicks, timeValueSeconds,
   type MusicalTempo,
@@ -26,6 +24,10 @@ import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../m
 import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
+import type {MusicalTimeSource} from '../module/musical-time';
+import {GridReader, type GridLine, type PlaceAhead} from '../module/transport-reader';
+import {musicalTimeOf} from './session-time';
+import {TimedCommands, type TimedCommand} from './timed-commands';
 
 /** A text as an error quotes it: a long one by its beginning. */
 const beginning = (text: string): string => text.length > 60 ? `${text.slice(0, 60)}…` : text;
@@ -41,13 +43,6 @@ export const SESSION_CONTROL_TEMPO = Object.freeze({min: 20, max: 300});
 
 /** The playback rate a `rate` parameter shows and takes, 1 as written: what every player of the packages can follow. */
 export const SESSION_CONTROL_RATE = Object.freeze({min: 0.25, max: 4});
-
-/** How far ahead the module looks for the next beat or loop pass, in seconds of the audio clock. */
-const WINDOW = 2;
-/** How late an event may be found and still be sent, in seconds: a clock that fell further behind rejoins instead of bursting. */
-const LATE = 0.1;
-/** Two events this close, in seconds, are one: well under a sample at any rate a context runs at. */
-const SAME = 1e-5;
 
 const seconds = (atom: Atom | undefined): number | undefined =>
   atom && (atom.type === 'int' || atom.type === 'float') && Number.isFinite(atom.value) ? atom.value : undefined;
@@ -85,7 +80,7 @@ export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DE
 export class SessionControl extends GraphModule {
   static readonly type = 'webmusic.session-control';
   readonly inputs = {
-    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>, rate <times>; a position is seconds (5.5) or bar.beat.tick (5.1.0)', value => this.#command(value)),
+    command: this.input('command', 'play, pause, stop, toggle, seek <position>, loop <start> <end> or loop 0, tempo <bpm>, rate <times>; a position is seconds (5.5) or bar.beat.tick (5.1.0)', value => this.#commands.run(this.#read(value), value.time)),
   };
   readonly outputs = {
     bar: this.output('bar', 'the bar that begins, on its downbeat'),
@@ -106,21 +101,20 @@ export class SessionControl extends GraphModule {
   readonly #releases: (() => void)[] = [];
   #syncing = false;
   #wasPaused = true;
+  /** The musical time of the Session it commands, and its beats and loop jumps as playback reaches them. */
+  readonly #time?: MusicalTimeSource;
+  readonly #steps?: GridReader<PlaceAhead & Partial<GridLine>>;
+  /** What takes back the event scheduled next. */
   #cancel?: () => void;
-  /** Where to look for the next event from: the audio-clock time, and whether a grid line exactly there is due. */
-  #cursor?: {time: number; inclusive: boolean};
-  /**
-   * The audio-clock times of the last beat and loop pass sent. A start that
-   * waits for its origin is anchored again as its players join; the clock
-   * calls an event a little early, so the anchor can come after a beat was
-   * sent and before it sounds. Nothing is sent twice for one time.
-   */
-  #lastBeat = Number.NEGATIVE_INFINITY;
-  #lastLoop = Number.NEGATIVE_INFINITY;
+  readonly #commands = new TimedCommands(this.clock);
 
   constructor(options: SessionControlOptions = {}) {
     super(SessionControl.type, options);
     this.#session = options.session ?? this.context?.session;
+    if (this.#session) {
+      this.#time = musicalTimeOf(this.#session, this.musicalTime, this.context);
+      this.#steps = new GridReader(this.#time, () => this.clock.now(), () => 'beat', true);
+    }
     // A project holds its tempo and its rate for the Session itself: what a dial of either was saved with commands nothing.
     this.#tempo = new ParamHandle({id: 'tempo', label: 'Tempo', unit: 'bpm', range: {...SESSION_CONTROL_TEMPO}, defaultValue: 120, step: 1},
       {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing && !isGivenSaved()) this.setTempo(bpm); }});
@@ -160,8 +154,10 @@ export class SessionControl extends GraphModule {
     return Object.freeze({beat: inBeat - Math.floor(inBeat), bar: inBar - Math.floor(inBar)});
   }
 
-  play(): void { this.#run(session => session.play()); }
-  pause(): void { this.#run(session => session.pause()); }
+  /** Start; with `when`, a clock time, no earlier than then. */
+  play(when?: number): void { this.#run(session => session.play(when)); }
+  /** Pause; with `when`, a clock time that has passed, where playback was then. */
+  pause(when?: number): void { this.#run(session => session.pause(when)); }
   stop(): void { this.#run(session => session.stop()); }
   toggle(): void { if (this.playing) this.pause(); else this.play(); }
   /** Move to a position in Session seconds. */
@@ -205,68 +201,60 @@ export class SessionControl extends GraphModule {
     if (session) {
       if (this.#rates === 0) this.#sync(this.#rate, this.#clampRate(session.snapshot.rate));
       this.#releases.push(session.subscribe(event => this.guard(() => this.#onSession(event))));
-      this.#releases.push(session.scheduling.subscribe(event => {
-        if (event.type === 'anchor') this.#schedule({time: this.clock.now(), inclusive: true});
-        else this.#cancelPending();
-      }));
     }
     const musical = this.musicalTime;
     // A saved dial may say another tempo than the project does: the Session's is the one shown.
     if (musical) this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
-    if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => {
-      this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm));
-      this.#schedule(this.#cursor ?? {time: this.clock.now(), inclusive: true});
-    })));
-    this.#schedule({time: this.clock.now(), inclusive: true});
+    if (musical) this.#releases.push(musical.subscribe(() => this.guard(() => this.#sync(this.#tempo, this.#clampTempo(musical.tempo().bpm)))));
+    if (this.#time) this.#releases.push(this.#time.subscribe(change => this.guard(() => { this.#steps!.changed(change); this.#schedule(); })));
+    this.#schedule();
   }
 
   protected override onDispose(): void {
-    this.#cancelPending();
+    this.#cancel?.(); this.#cancel = undefined;
+    this.#commands.clear();
     for (const release of this.#releases.splice(0)) release();
     this.#tempo.dispose();
     this.#playing.dispose();
     this.#rate.dispose();
   }
 
-  #command(value: Message): void {
+  /** What a message asks for. Throws for one the Session does not take, when it comes and not when its time does. */
+  #read(value: Message): TimedCommand {
     // A command's words follow its selector; a plain number is its only atom.
     const atoms = value.selector === 'int' || value.selector === 'float' ? atomsOf(value) : value.atoms;
+    const play: TimedCommand = {start: true, run: time => this.play(time)}, pause: TimedCommand = {run: time => this.pause(time)};
     switch (value.selector) {
-      case 'play': this.play(); return;
-      case 'pause': this.pause(); return;
-      case 'stop': this.stop(); return;
-      case 'toggle': case 'bang': this.toggle(); return;
-      case 'int': case 'float':
-        if (sentWhileOpening()) return;
-        if (seconds(atoms[0]) === 0) this.pause(); else this.play();
-        return;
+      case 'play': return play;
+      case 'pause': return pause;
+      case 'stop': return {run: () => this.stop()};
+      // Whether it starts or pauses is the Session's state when it acts.
+      case 'toggle': case 'bang': return {start: !this.playing, run: time => { if (this.playing) this.pause(time); else this.play(time); }};
+      // A number a control sends as its project opens is the value it holds, and starts nothing.
+      case 'int': case 'float': return sentWhileOpening() ? {run: () => {}} : seconds(atoms[0]) === 0 ? pause : play;
       case 'seek': {
         // Bars through the Session's map, as its bar and beat events count them.
         const position = sessionPosition(atoms, this.#musicalTempo(), this.musicalTime?.map?.());
         if (position === undefined) throw new TypeError('seek takes seconds, bar beat [tick], or bar.beat.tick.');
-        this.seek(position);
-        return;
+        return {run: () => this.seek(position)};
       }
       case 'loop': {
         const [first] = atoms;
-        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) { this.loop(null); return; }
+        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) return {run: () => this.loop(null)};
         const tempo = this.#musicalTempo(), map = this.musicalTime?.map?.();
         const start = sessionPosition(atoms.slice(0, 1), tempo, map), end = sessionPosition(atoms.slice(1, 2), tempo, map);
         if (start === undefined || end === undefined) throw new TypeError('loop takes a start and an end, or 0 to stop looping.');
-        this.loop(start, end);
-        return;
+        return {run: () => this.loop(start, end)};
       }
       case 'tempo': {
         const bpm = seconds(atoms[0]);
         if (bpm === undefined) throw new TypeError('tempo takes beats per minute.');
-        this.setTempo(bpm);
-        return;
+        return {run: () => this.setTempo(bpm)};
       }
       case 'rate': {
         const rate = seconds(atoms[0]);
         if (rate === undefined) throw new TypeError('rate takes a number of times as written, such as 0.5 or 2.');
-        this.setRate(rate);
-        return;
+        return {run: () => this.setRate(rate)};
       }
       default: {
         // A text sent whole — `seek 0` as one value — arrives as a symbol: say what was sent and how it is written apart.
@@ -310,61 +298,24 @@ export class SessionControl extends GraphModule {
   #clampRate(rate: number): number { return Math.min(SESSION_CONTROL_RATE.max, Math.max(SESSION_CONTROL_RATE.min, rate)); }
   #clampTempo(bpm: number): number { return Math.min(SESSION_CONTROL_TEMPO.max, Math.max(SESSION_CONTROL_TEMPO.min, bpm)); }
 
-  #cancelPending(): void { this.#cancel?.(); this.#cancel = undefined; }
-
-  /**
-   * Schedule the next event after `cursor`: the next beat on the content's
-   * grid, or the end of a loop pass when that comes first. Each event
-   * schedules the one after it.
-   */
-  #schedule(cursor: {time: number; inclusive: boolean}): void {
-    this.#cancelPending();
-    this.#cursor = cursor;
-    const session = this.#session;
-    if (!this.active || this.disposed || !session || session.snapshot.paused) return;
-    // Beats are the tempo map's (DEC-143): through its changes, from its downbeat.
-    const map = this.musicalTime?.map?.() ?? new TempoMap(this.#musicalTempo());
-    const beatAfter = (position: number, inclusive: boolean) => map.nextLine(position, 'beat', inclusive);
-    // The clock may run a little past an event before calling it: look from the event, unless it is long gone.
-    const now = this.clock.now();
-    const from = cursor.time >= now - LATE ? cursor.time : now;
-    const segments = session.scheduling.segments(from, from + WINDOW);
-    const loop = session.scheduling.snapshot.loop;
-    const next = this.#next(segments, beatAfter, cursor.inclusive && from === cursor.time, loop, from + WINDOW);
-    if (!next) {
-      // Nothing in the window: look again at its end.
-      if (segments.length) this.#cancel = this.clock.schedule(from + WINDOW, at => { this.#cancel = undefined; this.#schedule({time: at, inclusive: true}); });
-      return;
-    }
-    this.#cancel = this.clock.schedule(next.time, at => {
+  /** Schedule what comes next: a beat on the content's grid, or the loop's jump. Each schedules the one after it. */
+  #schedule(): void {
+    this.#cancel?.(); this.#cancel = undefined;
+    const step = this.active && !this.disposed ? this.#steps?.next() : undefined;
+    if (!step) return;
+    this.#cancel = this.clock.schedule(step.time, at => {
       this.#cancel = undefined;
-      if (next.kind === 'loop') {
-        this.#lastLoop = next.time;
-        this.outputs.loop.send(bang(at));
-        this.#schedule({time: next.time, inclusive: true});
-        return;
+      // A clock that fell far behind goes on from now instead of sending all it missed.
+      if (!this.#steps!.late(step)) {
+        this.#steps!.take(step);
+        const time = Math.min(at, step.time);
+        if (step.jump) this.outputs.loop.send(bang(time));
+        else {
+          if (step.beat === 1) this.outputs.bar.send(intMessage(step.bar!, time));
+          this.outputs.beat.send(intMessage(step.beat!, time));
+        }
       }
-      this.#lastBeat = next.time;
-      const {bar, beat: inBar} = map.barsBeatsTicksAt(next.position);
-      if (inBar === 1) this.outputs.bar.send(intMessage(bar, at));
-      this.outputs.beat.send(intMessage(inBar, at));
-      this.#schedule({time: next.time, inclusive: false});
+      this.#schedule();
     });
-  }
-
-  #next(segments: readonly SessionScheduleSegment[], beatAfter: (position: number, inclusive: boolean) => number, inclusive: boolean,
-    loop: {readonly startSeconds: number; readonly endSeconds: number} | null, windowEnd: number): {kind: 'beat' | 'loop'; time: number; position: number} | undefined {
-    const timeOf = (segment: SessionScheduleSegment, line: number) => segment.referenceStart + (line - segment.positionStart) / segment.rate;
-    for (const [index, segment] of segments.entries()) {
-      let line = beatAfter(segment.positionStart, !(index === 0 && !inclusive));
-      // A beat already sent for this time is not sent again.
-      while (line < segment.positionEnd - 1e-9 && timeOf(segment, line) <= this.#lastBeat + SAME) line = beatAfter(line, false);
-      if (line < segment.positionEnd - 1e-9) return {kind: 'beat', time: timeOf(segment, line), position: line};
-      // A pass that ends at the loop's end begins again there, whether or not the window shows the next pass.
-      const next = segments[index + 1];
-      const wraps = next ? next.iteration > segment.iteration : Math.abs(segment.positionEnd - (loop?.endSeconds ?? Number.NaN)) < 1e-9 && segment.referenceEnd < windowEnd;
-      if (loop && wraps && segment.referenceEnd > this.#lastLoop + SAME) return {kind: 'loop', time: segment.referenceEnd, position: loop.startSeconds};
-    }
-    return undefined;
   }
 }

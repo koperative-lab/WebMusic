@@ -38,8 +38,11 @@ the scope's destination, or into the audio context's own when it stands alone.
 
 In a scope with `MUSICAL_TIME` it reads the Session's tempo, meter, position and
 the audio time of each beat, and asks for no transport of its own: it neither
-starts nor stops the Session. A seek, a pause or a new tempo drops what was
-scheduled ahead and schedules again. Where the Session lends `setTempo`, a tempo
+starts nor stops the Session. In a loop it clicks each beat in every pass, and
+the beat a loop begins on at its jump. A seek, a pause, or another tempo, rate or
+loop takes back the clicks scheduled ahead and schedules them again where the
+beats lie then. A beat that passed while the page slept is not clicked
+afterwards. Where the Session lends `setTempo`, a tempo
 set on the metronome is the Session's; a project saves it. Where it does not,
 the field and the tap button are disabled.
 

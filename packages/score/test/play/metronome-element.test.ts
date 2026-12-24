@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, type MusicalTimeSource} from '@webmusic/kernel/module';
-import {TempoMap, createMusicalTempo, type MusicalTempo} from '@webmusic/kernel/transport';
+import {MUSICAL_TIME, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, type MusicalTimeSource} from '@webmusic/kernel/module';
+import {SessionTransport} from '@webmusic/kernel/session';
+import {TempoMap, createMusicalTempo, type MusicalTempo, type TempoMapOptions} from '@webmusic/kernel/transport';
 import {provideModuleContext} from '@webmusic/kernel/element';
 import type {TickSource} from '@webmusic/kernel/tick';
 import {hiddenDividers, readsItsOwnSetting} from '../../../../test/style-contract';
@@ -204,6 +205,155 @@ describe('<score-metronome> in a Session (DEC-108)', () => {
     expect(element.bpm).toBe(60);
     expect(tapOf(element).disabled).toBe(true);
     expect(element.shadowRoot!.querySelector<HTMLInputElement>('[part~="score-metronome-tempo"] input')!.disabled).toBe(true);
+  });
+});
+
+describe('<score-metronome> on a Session that loops', () => {
+  const sessions: SessionTransport[] = [];
+  afterEach(() => { for (const session of sessions.splice(0)) session.dispose(); });
+  const round = (value: number) => Math.round(value * 1000) / 1000 || 0;
+
+  /** A metronome on a real Session at 120, four beats a bar, or on a tempo map: its clicks are looked at every 25 ms, as in a page. */
+  async function follow({loop, tempo, options = {}, leadIn = 0}: {loop?: {startSeconds: number; endSeconds: number}; tempo?: Partial<MusicalTempo>; options?: TempoMapOptions; leadIn?: number} = {}) {
+    const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: leadIn, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+    sessions.push(session);
+    const state = {map: new TempoMap(createMusicalTempo({bpm: 120, ...tempo}), options)};
+    const source = createMusicalTimeSource(session, () => state.map.tempo, undefined, () => state.map);
+    const element = mount(source), told: string[] = [];
+    let start = 0;
+    element.addEventListener('webscore:beat', event => { const {bar, beat} = (event as CustomEvent<ScoreMetronomeBeatDetail>).detail; told.push(`${bar}.${beat}`); });
+    if (loop) await session.setLoop(loop);
+    const heard = new Set<unknown>();
+    return {
+      element, session, told,
+      async play() { await session.play(); start = session.scheduling.snapshot.originTime; },
+      /** Let time go on to so many seconds after the start, a look at the clicks every 25 ms or so. */
+      async run(to: number, by = 0.025) { while (audio.currentTime < start + to - 1e-9) { audio.currentTime = Math.min(start + to, audio.currentTime + by); ticks.fire(); await Promise.resolve(); } },
+      setTempo(next: Partial<MusicalTempo>) { state.map = new TempoMap(createMusicalTempo({...state.map.tempo, ...next}), options); source.notify(); },
+      now: () => round(audio.currentTime - start),
+      /** The clicks made since the last call that were left to sound, with an accent's marked. */
+      clicks: () => audio.nodes.filter(node => node.type === 'sine' && node.start.mock.calls.length && !heard.has(node)).flatMap(node => {
+        heard.add(node);
+        const [time] = node.start.mock.calls[0]! as [number];
+        // Taken back before it sounded: stopped once for its length, and once more at once.
+        return node.stop.mock.calls.length > 1 ? [] : [`${round(time - start)}${node.frequency.value === 1760 ? '!' : ''}`];
+      }),
+    };
+  }
+
+  it('clicks on every beat of every pass, and nothing past the loop\'s end', async () => {
+    const it = await follow({loop: {startSeconds: 0, endSeconds: 2}});
+    it.element.start();
+    await it.play();
+    await it.run(6.2);
+    expect(it.clicks()).toEqual(['0!', '0.5', '1', '1.5', '2!', '2.5', '3', '3.5', '4!', '4.5', '5', '5.5', '6!']);
+    expect(it.told).toEqual(['1.1', '1.2', '1.3', '1.4', '1.1', '1.2', '1.3', '1.4', '1.1', '1.2', '1.3', '1.4', '1.1']);
+    // Ten passes on, it still does.
+    await it.run(24);
+    it.clicks();
+    await it.run(26);
+    expect(it.clicks()).toEqual(['24.5', '25', '25.5', '26!']);
+  });
+
+  it('clicks from where it is switched on, in whatever pass that is', async () => {
+    const it = await follow({loop: {startSeconds: 0, endSeconds: 2}});
+    await it.play();
+    await it.run(5.2);
+    it.element.start();
+    await it.run(7.1);
+    expect(it.clicks()).toEqual(['5.5', '6!', '6.5', '7']);
+  });
+
+  it('keeps to the beats of a loop that begins and ends beside them', async () => {
+    // Bars of two seconds, a loop of 1.35 s from 0.3 s: beats at 0.5, 1 and 1.5, 0.2 s after each pass begins.
+    const it = await follow({loop: {startSeconds: 0.3, endSeconds: 1.65}});
+    it.element.start();
+    await it.play();
+    await it.run(4.3);
+    expect(it.clicks()).toEqual(['0!', '0.5', '1', '1.5', '1.85', '2.35', '2.85', '3.2', '3.7', '4.2']);
+    // The loop's end in between, and no click for a line that lies past it.
+    expect(it.told.slice(3)).toEqual(['1.4', '1.2', '1.3', '1.4', '1.2', '1.3', '1.4']);
+  });
+
+  it('follows a tempo and a meter that change inside the loop', async () => {
+    // Two beats a bar, 60 from the downbeat at 2 s: the loop from 1 to 4 s has beats at 1, 1.5, 2 and 3.
+    const it = await follow({loop: {startSeconds: 1, endSeconds: 4}, tempo: {beatsPerBar: 2}, options: {changes: [{at: 2, bpm: 60, beatsPerBar: 3}]}});
+    it.element.start();
+    await it.play();
+    await it.run(8.2);
+    expect(it.clicks()).toEqual(['0!', '0.5', '1!', '1.5', '2!', '3', '4!', '4.5', '5!', '6', '7!', '7.5', '8!']);
+    expect(it.told.slice(-4)).toEqual(['3.2', '2.1', '2.2', '3.1']);
+  });
+
+  it('goes on in the pass now playing when the tempo, the rate or the loop change there, and after a seek and a pause', async () => {
+    const it = await follow({loop: {startSeconds: 0, endSeconds: 2}});
+    it.element.start();
+    await it.play();
+    await it.run(4.3);
+    it.clicks();
+    // In the third pass, 0.3 s into it: beats a second apart from here on, on whole seconds.
+    it.setTempo({bpm: 60});
+    await it.run(6.2);
+    expect(it.clicks()).toEqual(['5', '6!']);
+    // Twice as fast from 0.2 s into the fourth: 0.8 s of the loop in 0.4 s.
+    await it.session.setRate(2);
+    await it.run(7.7);
+    expect(it.clicks()).toEqual(['6.6', '7.1!', '7.6']);
+    await it.session.setRate(1);
+    await it.session.setLoop({startSeconds: 1, endSeconds: 3});
+    await it.run(9.7);
+    const looped = it.clicks();
+    expect(looped).toHaveLength(2);
+    await it.session.seek(1.5);
+    await it.run(it.now() + 0.6);
+    expect(it.clicks()).toHaveLength(1);
+    // Paused, nothing sounds; and going on, the beat ahead does, once.
+    await it.session.pause();
+    await it.run(it.now() + 3);
+    expect(it.clicks()).toEqual([]);
+    await it.session.play();
+    await it.run(it.now() + 0.95);
+    expect(it.clicks()).toHaveLength(1);
+  });
+
+  it('clicks once on a beat that a command finds a moment ahead', async () => {
+    for (const [name, command] of [
+      ['a tempo', (it: Awaited<ReturnType<typeof follow>>) => it.setTempo({bpm: 121})],
+      ['a rate', (it: Awaited<ReturnType<typeof follow>>) => it.session.setRate(1.01)],
+      ['a loop', (it: Awaited<ReturnType<typeof follow>>) => it.session.setLoop({startSeconds: 0, endSeconds: 4})],
+    ] as const) {
+      const it = await follow({loop: {startSeconds: 0, endSeconds: 2}, leadIn: 0.06});
+      it.element.start();
+      await it.play();
+      // Ten milliseconds before the beat at 2.5 s, whose click is on its way.
+      await it.run(2.49);
+      await command(it);
+      await it.run(2.9);
+      expect(it.clicks().map(Number.parseFloat).filter(time => time > 2.3 && time < 2.7), name).toHaveLength(1);
+      it.element.stop();
+    }
+  });
+
+  it('is silent for the beats it slept through, and goes on with the next', async () => {
+    const it = await follow({loop: {startSeconds: 0, endSeconds: 2}});
+    it.element.start();
+    await it.play();
+    await it.run(1.2);
+    it.clicks();
+    // Woken once in 1.4 s, in the next pass.
+    await it.run(2.6, 1.4);
+    await it.run(4.1);
+    expect(it.clicks()).toEqual(['3', '3.5', '4!']);
+  });
+
+  it('sleeps through beats of its own tempo as well, and does not click them late', () => {
+    const element = mount(undefined, {bpm: '120'});
+    element.start();
+    audio.currentTime = 3;
+    ticks.fire();
+    audio.currentTime = 3.02;
+    ticks.fire();
+    expect(clicks().map(click => round(click.time))).toEqual([0.05, 3.05]);
   });
 });
 

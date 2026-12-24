@@ -30,6 +30,38 @@ export interface SessionScheduleSegment {
 }
 
 /**
+ * The passes the Session plays from `from` on, each whole to its loop's end and one after another without end; one that
+ * ends at `Infinity` where it does not loop, and none while it is paused. A start armed for later begins at its origin.
+ * This is the only place that reckons them: every boundary comes from the anchor, never from the pass before. Adding
+ * durations and folding the sum can leave a value a hair below a boundary, and make a pass of no length. A loop shorter
+ * than the clock can tell ends the row.
+ */
+export function* schedulePasses(state: SessionSchedulingSnapshot, from: number): Generator<SessionScheduleSegment, void, undefined> {
+  if (state.paused) return;
+  const {loop, rate, epoch, originTime, originPosition} = state;
+  let start = state.holding ? Math.max(from, originTime) : from;
+  const raw = originPosition + (start - originTime) * rate;
+  if (!loop) {
+    yield Object.freeze({epoch, iteration: 0, referenceStart: start, referenceEnd: Infinity, positionStart: raw, positionEnd: Infinity, rate});
+    return;
+  }
+  const {startSeconds, endSeconds} = loop, period = endSeconds - startSeconds;
+  const endOf = (iteration: number) => originTime + (endSeconds + iteration * period - originPosition) / rate;
+  let iteration = loopIterationAt(raw, startSeconds, endSeconds);
+  let position = foldLoop(raw, loop, iteration);
+  // At a boundary the pass that ends there is over.
+  if (endOf(iteration) <= start) { iteration++; position = startSeconds; }
+  for (;;) {
+    const end = endOf(iteration);
+    if (!(end > start)) return;
+    yield Object.freeze({epoch, iteration, referenceStart: start, referenceEnd: end, positionStart: position, positionEnd: endSeconds, rate});
+    start = end;
+    position = startSeconds;
+    iteration++;
+  }
+}
+
+/**
  * A change of the Session's scheduling binding: invalidated, anchored or disposed,
  * with the snapshot and the command that caused it.
  */
@@ -100,35 +132,17 @@ export class SessionSchedulingAuthority {
         if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) throw new RangeError('Scheduling windows require finite ordered reference times.');
         const state = snapshot();
         if (state.phase !== 'ready' || state.paused || from === to) return Object.freeze([]);
-        let start = Math.max(from, state.holding ? state.originTime : from);
-        if (start >= to) return Object.freeze([]);
         const results: SessionScheduleSegment[] = [];
-        const loop = state.loop;
-        const raw = mapped.positionAt(start);
-        const period = loop ? loop.endSeconds - loop.startSeconds : 0;
-        let iteration = loop ? loopIterationAt(raw, loop.startSeconds, loop.endSeconds) : 0;
-        let position = foldLoop(raw, loop, iteration);
-        while (start < to) {
+        let reached = state.holding ? Math.max(from, state.originTime) : from;
+        for (const pass of schedulePasses(state, from)) {
+          if (pass.referenceStart >= to) break;
           if (results.length >= 10000) throw new RangeError('Scheduling window exceeds 10000 loop segments; request a smaller window.');
-          // Compute every boundary from the unchanged authority anchor. Adding
-          // durations then folding the accumulated position can leave a value
-          // one ULP below a boundary and create a spurious zero-length pass.
-          let boundary = loop ? state.originTime + (loop.endSeconds + iteration * period - state.originPosition) / state.rate : Infinity;
-          if (loop && boundary <= start) {
-            iteration++;
-            position = loop.startSeconds;
-            boundary = state.originTime + (loop.endSeconds + iteration * period - state.originPosition) / state.rate;
-          }
-          const end = Math.min(to, boundary);
-          if (!(end > start)) throw new RangeError('Loop is too small for the reference-clock precision.');
-          results.push(Object.freeze({epoch: state.epoch, iteration, referenceStart: start, referenceEnd: end,
-            positionStart: position, positionEnd: end === boundary && loop ? loop.endSeconds : position + (end - start) * state.rate, rate: state.rate}));
-          start = end;
-          if (loop && end === boundary) {
-            iteration++;
-            position = loop.startSeconds;
-          }
+          reached = pass.referenceEnd;
+          results.push(reached <= to ? pass
+            : Object.freeze({...pass, referenceEnd: to, positionEnd: pass.positionStart + (to - pass.referenceStart) * pass.rate}));
+          if (reached >= to) break;
         }
+        if (reached < to) throw new RangeError('Loop is too small for the reference-clock precision.');
         return Object.freeze(results);
       },
       subscribe(listener: (event: SessionSchedulingEvent) => void): () => void {

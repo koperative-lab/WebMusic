@@ -1,6 +1,29 @@
 import {createCapabilityKey, type CapabilityKey} from './capability';
-import type {ModuleSession} from '../session';
+import type {ModuleSession, TransportCommand} from '../session';
+import {schedulePasses} from '../session-scheduling';
 import {TempoMap, barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo, type TempoChange} from '../transport';
+
+/** What moved a transport: the command that did, `end` when it reached its own end, or `tempo` when its tempo or meter changed. */
+export type TransportChange = TransportCommand['type'] | 'end' | 'tempo';
+
+/**
+ * A stretch a transport plays without a jump: one pass of its loop, or all
+ * that is ahead of one that does not loop, which ends at `Infinity`.
+ */
+export interface TransportPass {
+  /** Which pass of the loop it is: 0 is the first, with the way into it. */
+  readonly iteration: number;
+  /** Clock time it begins at. */
+  readonly referenceStart: number;
+  /** Clock time it ends at: the loop's jump, where the next pass begins. */
+  readonly referenceEnd: number;
+  /** Position it begins at, in seconds. */
+  readonly positionStart: number;
+  /** Position it ends at. What lies there or after it is not reached in this pass. */
+  readonly positionEnd: number;
+  /** Position seconds in one second of the clock. */
+  readonly rate: number;
+}
 
 /**
  * The Session's musical time, lent to every module of a project (DEC-077):
@@ -16,10 +39,26 @@ export interface MusicalTimeSource {
   position(): number;
   /** Bars, beats and ticks now. */
   barsBeatsTicks(): BarsBeatsTicks;
-  /** AudioContext time at a Session position, while playing; undefined while paused. */
+  /**
+   * AudioContext time at which the pass now playing reaches a Session
+   * position, reckoned on past either end of it; undefined while paused. A
+   * loop ends the pass: `passes` says whether a position is reached, and when.
+   */
   timeAt(position: number): number | undefined;
-  /** Notified after a tempo change and after play, pause, seek or a loop jump. */
-  subscribe(listener: () => void): () => void;
+  /**
+   * The passes the Session plays from clock time `from` on, one after another:
+   * one without an end where it does not loop, none while it is paused, and as
+   * many as are read where it loops. A source that never loops leaves it out;
+   * one that loops without it calls its listeners at each jump.
+   */
+  passes?(from: number): Iterable<TransportPass>;
+  /**
+   * Called each time a command has moved the Session — play, pause, stop,
+   * seek, rate, loop —, when it reached its end and after a change of tempo,
+   * with what it was; undefined from a source that does not say. A loop's own
+   * jump is not called out: `passes` has it ahead of time.
+   */
+  subscribe(listener: (change?: TransportChange) => void): () => void;
   /**
    * Change the Session's tempo or meter (DEC-108), as a metronome a person
    * taps or types into does. Present where whoever runs the Session lets its
@@ -47,34 +86,49 @@ export const MUSICAL_TIME: CapabilityKey<MusicalTimeSource> = createCapabilityKe
 
 /** A musical-time source over a Session; `notify()` reports a tempo change, and `setTempo` makes one when given. */
 export function createMusicalTimeSource(session: ModuleSession, tempo: () => MusicalTempo,
-  setTempo?: (tempo: MusicalTempoEdit) => void, map?: () => TempoMap): MusicalTimeSource & {notify(): void} {
+  setTempo?: (tempo: MusicalTempoEdit) => void, map?: () => TempoMap): MusicalTimeSource & {notify(change?: TransportChange): void} {
   // With a map, the tempo now is the one in force where the Session is, and bars count through its changes.
   const tempoNow = map ? () => map().tempoAt(session.position) : tempo;
   const mapOf = map ?? (() => new TempoMap(tempo()));
-  const listeners = new Set<() => void>();
-  const notify = () => { for (const listener of [...listeners]) { try { listener(); } catch { /* Observers cannot stop a tempo change. */ } } };
+  const listeners = new Set<(change?: TransportChange) => void>();
+  const tell = (change?: TransportChange) => { for (const listener of [...listeners]) { try { listener(change); } catch { /* Observers cannot stop a command or a tempo change. */ } } };
+  // The passes are the ones the Session's own players play.
+  const passes = (from: number) => schedulePasses(session.scheduling.snapshot, from);
   let release: (() => void) | undefined;
-  const source = {
+  const follow = () => {
+    let subscribed = false, jumped: TransportChange | undefined;
+    // The scheduling says when a command begins and when it has moved the Session, before any player follows. A command that
+    // another overtakes says only that it begins: when it was a jump, the next notice is that jump's.
+    const end = session.scheduling.subscribe(({type, cause}) => {
+      if (!subscribed) return;
+      if (type === 'invalidate') { if (cause === 'stop' || cause === 'seek' && jumped !== 'stop') jumped = cause; return; }
+      const change = jumped ?? cause ?? (session.snapshot.ended ? 'end' : undefined);
+      jumped = undefined;
+      tell(change);
+    });
+    subscribed = true;
+    return end;
+  };
+  return {
     tempo: tempoNow,
     map: mapOf,
     playing: () => !session.snapshot.paused,
     position: () => session.position,
     barsBeatsTicks: () => map ? map().barsBeatsTicksAt(session.position) : barsBeatsTicksAt(session.position, tempo()),
-    timeAt: (position: number) => {
-      if (session.snapshot.paused) return undefined;
-      const time = session.clock.timeAt(position);
-      return Number.isFinite(time) ? time : undefined;
+    timeAt(position: number) {
+      const [pass] = passes(session.scheduling.snapshot.referenceTime);
+      return pass && pass.referenceStart + (position - pass.positionStart) / pass.rate;
     },
-    subscribe(listener: () => void) {
+    passes,
+    subscribe(listener: (change?: TransportChange) => void) {
       listeners.add(listener);
-      release ??= session.subscribe(notify);
+      release ??= follow();
       return () => {
         listeners.delete(listener);
         if (!listeners.size) { release?.(); release = undefined; }
       };
     },
-    notify,
+    notify: (change: TransportChange = 'tempo') => tell(change),
     ...(setTempo ? {setTempo} : {}),
   };
-  return source;
 }

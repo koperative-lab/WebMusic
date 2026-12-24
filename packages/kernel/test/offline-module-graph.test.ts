@@ -1,7 +1,10 @@
 import {describe, expect, it, vi} from 'vitest';
 import {FakeAudioNode, fakeAudioBuffer} from '../../../test/web-audio';
-import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph} from '../src/module';
+import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource} from '../src/module';
 import {SessionLFO, attachSessionAutomation} from '../src/session';
+import {Metro} from '../src/message';
+import {Sequencer, createSequence} from '../src/sequence';
+import {createMusicalTempo} from '../src/transport';
 
 /** A fake OfflineAudioContext whose render runs its suspensions in time order. */
 class FakeOffline {
@@ -133,6 +136,31 @@ describe('what is done while a render stands still (DEC-186)', () => {
 });
 
 describe('renderModuleGraph', () => {
+  it('plays a Session that loops as it plays live: each pass has its events and ticks, at their times', async () => {
+    const heard: string[] = [];
+    await renderModuleGraph({
+      sampleRate: 1280, durationSeconds: 3, tickSeconds: 0.05,
+      create: (channels, length, rate) => new FakeOffline(channels, length, rate) as unknown as OfflineAudioContext,
+      async build(scope) {
+        const session = scope.session!, musicalTime = createMusicalTimeSource(session, () => createMusicalTempo({bpm: 120}));
+        const sequence = createSequence({tracks: [{id: 'fx', kind: 'message', events: [{time: 0, value: 'a'}, {time: 480, value: 'b'}, {time: 960, value: 'c'}]}]});
+        const modules = [new Sequencer({context: scope, musicalTime, sequence}), new Metro({context: scope, musicalTime, interval: '8n', running: true})] as const;
+        let origin: number | undefined;
+        const note = (text: string, time: number) => heard.push(`${text}@${Math.round((time - (origin ??= session.scheduling.snapshot.originTime)) * 1000) / 1000}`);
+        modules[0].outputs.events.subscribe(value => note(String(value.atoms[0]!.value), value.time!));
+        modules[1].outputs.ticks.subscribe(value => note('tick', value.time!));
+        for (const module of modules) module.activate();
+        await session.setLoop({startSeconds: 0, endSeconds: 1});
+        return () => { for (const module of modules) module.dispose(); };
+      },
+    });
+    const of = (text: string) => heard.filter(item => item.startsWith(text)).map(item => Number(item.split('@')[1]));
+    expect(of('a')).toEqual([0, 1, 2]);
+    expect(of('b')).toEqual([0.5, 1.5, 2.5]);
+    expect(of('c')).toEqual([]);
+    expect(of('tick')).toEqual([0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75]);
+  });
+
   it('builds in an offline scope, plays its Session, renders and cleans up', async () => {
     let fake!: FakeOffline;
     const order: string[] = [];

@@ -31,6 +31,7 @@ import {WorkerLink, workerError, workerSource, type ScriptWorkerLike} from './wo
 import {inputClockFor} from '../input-clock';
 import type {ThreadData} from '../thread-link';
 import type {MusicalTimeSource} from '../module/musical-time';
+import {HeardPosition} from '../module/transport-reader';
 import {wakeEvery} from '../wake';
 
 /** What the drawing calls itself, with a context or an event that no message carries: as a message, such a word is one like any other. */
@@ -302,6 +303,7 @@ export class Drawing extends GraphModule {
   readonly #reads = new Map<number, (reading: DrawingReading | undefined) => void>();
   #read = 0;
   #hold: number | null = null;
+  readonly #place = new HeardPosition();
   #dirty = true;
   #frames = 0;
   #dropped = 0;
@@ -534,7 +536,7 @@ export class Drawing extends GraphModule {
     this.#dirty = false;
     const musical = this.musicalTime;
     const playing = this.#hold === null && (musical?.playing() ?? false);
-    const position = this.#hold ?? this.#heard(musical, playing);
+    const position = this.#hold ?? this.#heard(musical);
     const map = musical?.map?.();
     const tempo = map ? map.tempoAt(position) : musical?.tempo();
     const bbt = map ? map.barsBeatsTicksAt(position) : musical?.barsBeatsTicks();
@@ -556,19 +558,15 @@ export class Drawing extends GraphModule {
   /**
    * The Session's position as heard: while it plays, what is scheduled now
    * leaves the speakers after the output's latency, which the input clock of
-   * its context reckons. Paused, or without a context, it is the position.
+   * its context reckons. After a loop's jump that is still the end of the pass
+   * before, and a start stands where it begins until it is heard. Paused, or
+   * without a context, it is the position.
    */
-  #heard(musical: MusicalTimeSource | undefined, playing: boolean): number {
-    const position = musical?.position() ?? 0;
-    if (!musical || !playing) return position;
-    let audio: BaseAudioContext;
-    try { audio = this.audio(); } catch { return position; }
-    const lag = audio.currentTime - inputClockFor(audio).now();
-    if (!Number.isFinite(lag) || lag <= 0) return position;
-    // Seconds of the Session in one second of the clock, at its rate.
-    const now = musical.timeAt(position), later = musical.timeAt(position + 1);
-    const rate = now !== undefined && later !== undefined && later > now ? 1 / (later - now) : 1;
-    return Math.max(0, position - Math.min(0.5, lag) * rate);
+  #heard(musical: MusicalTimeSource | undefined): number {
+    if (!musical) return 0;
+    let now = 0, lag = 0;
+    try { const audio = this.audio(); now = audio.currentTime; lag = now - inputClockFor(audio).now(); } catch { /* Without a context nothing is late. */ }
+    return Math.max(0, lag > 0 ? this.#place.at(musical, now, Math.min(0.5, lag)) : musical.position());
   }
 
   #noteInput(): NoteInputPort {

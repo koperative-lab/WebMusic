@@ -1,0 +1,305 @@
+// Reading a transport ahead of time (DEC-077, DEC-143): the passes a Session
+// lends, the next place in them, and a reader that gives each line of a grid
+// once, whatever moves the Session between giving it and the line's time.
+import {afterEach, describe, expect, it} from 'vitest';
+import {
+  GridReader, ManualMessageClock, createMusicalTimeSource, nextPlace, passTimeAt, transportPasses,
+  type GridLine, type MusicalTimeSource, type TransportChange, type TransportPass,
+} from '../src/module';
+import {TimedCommands} from '../src/message';
+import {whenDue} from '../src/module/transport-reader';
+import {SessionTransport} from '../src/session';
+import {createMusicalTempo} from '../src/transport';
+
+const round = (value: number) => Math.round(value * 1e6) / 1e6;
+const sessions: SessionTransport[] = [];
+afterEach(() => { for (const session of sessions.splice(0)) session.dispose(); });
+
+/** A Session at 120 on a clock moved by hand, that starts at once, and its musical time. */
+function world() {
+  const at = {now: 10}, tempo = {bpm: 120};
+  const session = new SessionTransport(() => at.now, {leadInSeconds: 0, driftCheckIntervalMs: 0});
+  sessions.push(session);
+  const time = createMusicalTimeSource(session, () => createMusicalTempo(tempo));
+  return {at, session, time, tempo(bpm: number) { tempo.bpm = bpm; time.notify(); }};
+}
+
+describe('the passes of a transport', () => {
+  it('lends each pass of the loop whole, from the one a clock time lies in, and one without an end where none loops', async () => {
+    const {at, session, time} = world();
+    const read = (from: number, count: number) => {
+      const found: TransportPass[] = [];
+      for (const pass of time.passes!(from)) { found.push(pass); if (found.length === count) break; }
+      return found.map(pass => [pass.iteration, pass.referenceStart, pass.referenceEnd, pass.positionStart, pass.positionEnd].map(round));
+    };
+    expect(read(10, 3)).toEqual([]);
+    await session.play();
+    expect(read(10, 3)).toEqual([[0, 10, Infinity, 0, Infinity]]);
+    await session.setLoop({startSeconds: 1, endSeconds: 3});
+    // The way into the loop belongs to its first pass.
+    expect(read(10, 3)).toEqual([[0, 10, 13, 0, 3], [1, 13, 15, 1, 3], [2, 15, 17, 1, 3]]);
+    at.now = 24.5;
+    await session.setRate(2);
+    // 14.5 s after the start: the seventh pass, a second and a half into it, at twice the pace from here on.
+    expect(read(24.5, 2)).toEqual([[6, 24.5, 24.75, 2.5, 3], [7, 24.75, 25.75, 1, 3]]);
+  });
+
+  it('says when the pass now playing reaches a position, in any pass', async () => {
+    const {at, session, time} = world();
+    expect(time.timeAt(1)).toBeUndefined();
+    await session.setLoop({startSeconds: 0, endSeconds: 2});
+    await session.play();
+    at.now = 15.25;
+    expect(time.position()).toBeCloseTo(1.25, 9);
+    expect([time.timeAt(1.25), time.timeAt(1.5), time.timeAt(1)].map(value => round(value!))).toEqual([15.25, 15.5, 15]);
+  });
+
+  it('tells what moved the Session, once for each command, and at a jump of the loop nothing', async () => {
+    const {at, session, time, tempo} = world(), heard: (TransportChange | undefined)[] = [];
+    const release = time.subscribe(change => heard.push(change));
+    expect(heard).toEqual([]);
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    at.now = 14.5;
+    await session.setRate(0.5);
+    tempo(90);
+    await session.seek(0.5);
+    await session.pause();
+    await session.stop();
+    expect(heard).toEqual(['loop', 'play', 'rate', 'tempo', 'seek', 'pause', 'stop']);
+    release();
+    await session.play();
+    expect(heard).toHaveLength(7);
+  });
+
+  it('reckons one pass without an end for a source that lends none', () => {
+    const source = {playing: () => true, position: () => 3, timeAt: (position: number) => 10 + (position - 3) / 2};
+    const [pass, ...more] = transportPasses(source, 10);
+    expect([pass!.positionStart, pass!.referenceStart, pass!.referenceEnd, pass!.rate, more.length]).toEqual([3, 10, Infinity, 2, 0]);
+    expect(passTimeAt(pass!, 5)).toBe(11);
+    expect([...transportPasses({...source, playing: () => false}, 10)]).toEqual([]);
+  });
+});
+
+describe('the next place playback reaches', () => {
+  /** Whole seconds. */
+  const seconds = (position: number, inclusive: boolean) => ({position: inclusive ? Math.ceil(position) : Math.floor(position) + 1});
+
+  it('is in the pass now or in the next one, with its time, and never at the end of a pass', async () => {
+    const {at, session, time} = world();
+    await session.setLoop({startSeconds: 0, endSeconds: 2});
+    await session.play();
+    at.now = 14.5; // The third pass, half a second in.
+    const next = (options?: Parameters<typeof nextPlace>[2]) => { const place = nextPlace(transportPasses(time, at.now), seconds, options); return place && [round(place.position), round(place.time), place.jump ?? false]; };
+    expect(next()).toEqual([1, 15, false]);
+    // 2 s is where the next pass begins.
+    expect(next({from: 1.2})).toEqual([0, 16, false]);
+    expect(next({from: 1, inclusive: false})).toEqual([0, 16, false]);
+    // With the jumps, the jump comes before the place it lands on.
+    expect(next({from: 1.2, jumps: true})).toEqual([0, 16, true]);
+  });
+
+  it('is nowhere when no pass has one, or when they are too short to follow', async () => {
+    const {at, session, time} = world();
+    await session.setLoop({startSeconds: 0.2, endSeconds: 0.8});
+    await session.seek(0.3);
+    await session.play();
+    expect(nextPlace(transportPasses(time, at.now), seconds)).toBeUndefined();
+    await session.setLoop({startSeconds: 0, endSeconds: 0.0002});
+    at.now += 0.00031;
+    expect(nextPlace(transportPasses(time, at.now), seconds)).toBeUndefined();
+  });
+});
+
+describe('a grid read ahead of time', () => {
+  /** Reads what comes up to `ahead` seconds from now, as something that schedules sound does. */
+  function reading(time: MusicalTimeSource, now: () => number, ahead: number, jumps = false) {
+    const heard: string[] = [];
+    const reader = new GridReader<GridLine>(time, now, () => 'beat', jumps);
+    reader.start();
+    const read = () => {
+      for (let line = reader.next(); line && line.time < now() + ahead; line = reader.next()) {
+        reader.take(line);
+        heard.push(`${line.jump ? 'jump' : `${line.bar}.${line.beat}`}@${round(line.time)}`);
+      }
+    };
+    time.subscribe(change => { reader.changed(change); read(); });
+    return {heard, reader, read};
+  }
+  const until = (at: {now: number}, to: number, read: () => void, step = 0.01) => { while (at.now < to - 1e-9) { at.now = Math.min(to, at.now + step); read(); } };
+
+  it('gives each line once in every pass, and the jumps before the lines they land on', async () => {
+    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05, true);
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    until(at, 12.6, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5', 'jump@11', '1.1@11', '1.2@11.5', 'jump@12', '1.1@12', '1.2@12.5']);
+  });
+
+  it('does not give again what a change finds still ahead, and goes on after it', async () => {
+    const {at, session, time, tempo} = world(), {heard, read} = reading(time, () => at.now, 0.05);
+    await session.play();
+    until(at, 10.46, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5']);
+    // The second beat is given, and 40 ms away: at half the pace it is 80 ms away, and is not given twice.
+    await session.setRate(0.5);
+    // Two changes on each other's heels are no other case.
+    await session.setRate(0.6);
+    until(at, 11.5, read);
+    expect(heard.slice(2)).toEqual([`1.3@${round(10.46 + 0.54 / 0.6)}`]);
+    // Another tempo puts the third beat, which was given, elsewhere in the seconds; the fourth comes next.
+    tempo(119);
+    until(at, 12.4, read);
+    expect(heard.slice(3)).toEqual([`1.4@${round(10.46 + (3 * 60 / 119 - 0.46) / 0.6)}`]);
+  });
+
+  it('gives a line late, and not never, when another tempo puts it a moment behind', async () => {
+    const {at, session, time, tempo} = world(), {heard, read} = reading(time, () => at.now, 0.01);
+    await session.play();
+    // At 1.96 s the fifth beat is 40 ms away; at 125 to the quarter it lies at 1.92 s.
+    until(at, 11.96, read);
+    tempo(125);
+    until(at, 12.5, read);
+    expect(heard.slice(3)).toEqual(['1.4@11.5', '2.1@11.92', '2.2@12.4']);
+  });
+
+  it('gives only what lies ahead when a tempo carries playback past more than a moment', async () => {
+    const {at, session, time, tempo} = world(), {heard, read} = reading(time, () => at.now, 0.01);
+    await session.play();
+    until(at, 11.7, read);
+    // From beat 4 of bar 1 to beat 3 of bar 2, at 240: the beats between were passed over.
+    tempo(240);
+    until(at, 12, read);
+    expect(heard.slice(4)).toEqual(['2.4@11.75', '3.1@12']);
+  });
+
+  it('goes on after a line it was paused on, and begins with it after a seek there', async () => {
+    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05);
+    await session.play();
+    until(at, 10.5, read);
+    await session.pause();
+    expect(session.position).toBeCloseTo(0.5, 9);
+    at.now = 20;
+    await session.play();
+    until(at, 20.6, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5', '1.3@20.5']);
+    await session.seek(1);
+    until(at, 20.7, read);
+    expect(heard.slice(3)).toEqual(['1.3@20.6']);
+  });
+
+  it('gives again after a pause what was given ahead of it and had not come', async () => {
+    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05);
+    await session.play();
+    until(at, 10.46, read);
+    // The second beat is on its way when playback stops 40 ms short of it: it sounds when playback comes to it.
+    await session.pause();
+    at.now = 20;
+    await session.play();
+    until(at, 20.1, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5', '1.2@20.04']);
+  });
+
+  it('goes on from now when it wakes long after its time, with no backlog', async () => {
+    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.01);
+    await session.setLoop({startSeconds: 0, endSeconds: 2});
+    await session.play();
+    until(at, 10.6, read);
+    at.now = 21.51;
+    read();
+    until(at, 22.1, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5', '1.4@21.5', '1.1@22']);
+  });
+
+  it('follows a loop cleared, set and moved with a line on its way', async () => {
+    const {at, session, time} = world(), {heard, read} = reading(time, () => at.now, 0.05, true);
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    until(at, 10.96, read);
+    expect(heard).toEqual(['1.1@10', '1.2@10.5', 'jump@11', '1.1@11']);
+    // Without the loop the third beat comes at that moment. One has been given for it.
+    await session.setLoop(null);
+    until(at, 11.96, read);
+    expect(heard.slice(4)).toEqual(['1.4@11.5', '2.1@12']);
+    // A loop of a second and a half puts playback at 0.46 s, and its second beat at the moment the bar was given for.
+    await session.setLoop({startSeconds: 0, endSeconds: 1.5});
+    until(at, 12.6, read);
+    expect(heard.slice(6)).toEqual(['1.3@12.5']);
+  });
+});
+
+describe('waiting for a time to have come', () => {
+  /** A clock that calls 50 ms ahead and says the time asked for, as the audio clock does. */
+  const early = (clock: ManualMessageClock) => ({now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time))});
+
+  it('calls once the clock is there, on one that calls ahead and does not say by how much', () => {
+    const clock = new ManualMessageClock(0), called: number[][] = [];
+    const run = (to: number) => { for (let at = clock.now(); at < to - 1e-9;) clock.advance(at = Math.min(to, at + 0.005)); };
+    whenDue(early(clock), 1, time => called.push([time, round(clock.now())]));
+    const cancel = whenDue(early(clock), 1.2, time => called.push([time, clock.now()]));
+    run(1.1);
+    expect(called).toEqual([[1, 1]]);
+    cancel();
+    run(2);
+    expect(called).toHaveLength(1);
+  });
+
+  it('waits as long as the clock was held, and does it when the clock is stepped', () => {
+    const clock = new ManualMessageClock(0), called: number[] = [];
+    whenDue(clock, 1, time => called.push(round(time)));
+    clock.advance(0.4);
+    clock.hold();
+    clock.advance(3);
+    expect(called).toEqual([]);
+    clock.resume();
+    clock.advance(3.5);
+    expect(called).toEqual([]);
+    clock.advance(3.7);
+    expect(called).toEqual([3.6]);
+    whenDue(clock, 9, time => called.push(round(time)));
+    clock.hold();
+    clock.step();
+    expect(called).toHaveLength(2);
+  });
+});
+
+describe('commands that come with a time (DEC-141)', () => {
+  /** A clock that calls 50 ms ahead, as the audio clock does, and the commands run on it. */
+  function commands() {
+    const clock = new ManualMessageClock(10), done: string[] = [];
+    const ahead = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(Math.max(clock.now(), time - 0.05), () => callback(time))};
+    const queue = new TimedCommands(ahead);
+    const command = (name: string, start = false) => ({start, run: (time?: number) => { done.push(`${name}${time === undefined ? '' : `@${round(time)}`} at ${round(clock.now())}`); }});
+    const run = (to: number) => { while (clock.now() < to - 1e-9) clock.advance(Math.min(to, clock.now() + 0.005)); };
+    return {queue, command, run, done};
+  }
+
+  it('act when their time has come, in order, and at once where it has passed or there is none', () => {
+    const {queue, command, run, done} = commands();
+    queue.run(command('now'));
+    queue.run(command('a moment ago'), 9.98);
+    queue.run(command('long ago'), 9);
+    expect(done).toEqual(['now at 10', 'a moment ago@9.98 at 10', 'long ago at 10']);
+    done.length = 0;
+    queue.run(command('second'), 10.2);
+    queue.run(command('first'), 10.1);
+    queue.run(command('third'), 10.2);
+    expect([done, queue.size]).toEqual([[], 3]);
+    run(10.3);
+    expect([done, queue.size]).toEqual([['first@10.1 at 10.1', 'second@10.2 at 10.2', 'third@10.2 at 10.2'], 0]);
+  });
+
+  it('tell a start ahead of its time, but not past what waits, and forget what is cleared', () => {
+    const {queue, command, run, done} = commands();
+    queue.run(command('start', true), 10.1);
+    expect(done).toEqual(['start@10.1 at 10']);
+    queue.run(command('stop'), 10.1);
+    queue.run(command('start', true), 10.1);
+    run(10.15);
+    expect(done.slice(1)).toEqual(['stop@10.1 at 10.1', 'start@10.1 at 10.1']);
+    queue.run(command('never'), 10.3);
+    queue.clear();
+    run(10.5);
+    expect([done.length, queue.size]).toEqual([3, 0]);
+  });
+});

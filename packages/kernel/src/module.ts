@@ -10,6 +10,10 @@ export * from './module/preset';
 export * from './module/mapping';
 export * from './module/binding';
 export * from './module/musical-time';
+export {
+  GridReader, nextPlace, passTimeAt, transportPasses,
+  type GridLine, type NextPlaceOptions, type PlaceAhead, type TransportTime,
+} from './module/transport-reader';
 export * from './module/project-automation';
 export * from './module/voices';
 export * from './module/observe';

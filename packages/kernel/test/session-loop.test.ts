@@ -1,0 +1,360 @@
+// What follows the Session through a loop: a sequence, a timer on a note value
+// and the Session's own beats, each played on a real Session and checked in
+// every pass, from the first to the tenth, for its exact time.
+import {afterEach, describe, expect, it} from 'vitest';
+import {parseMessage, type Message} from '../src/module';
+import {endRigs, quarters, sessionRig} from './session-rig';
+
+afterEach(endRigs);
+
+const round = (value: number) => Math.round(value * 1000) / 1000;
+/** `text@time` for each `[text, place]` of a pass, in the passes from `first` to `last`. */
+const passes = (places: readonly (readonly [string, number])[], start: number, period: number, first: number, last: number) =>
+  Array.from({length: last - first + 1}, (_, index) => index + first)
+    .flatMap(pass => places.map(([text, place]) => `${text}@${round(start + pass * period + place)}`));
+const bangs = (...times: number[]) => times.map(time => `bang@${time}`);
+
+describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that calls %s', clock => {
+  it('plays a sequence, a timer and the beats once in each pass, from the first to the tenth', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(19.9);
+    // The four quarters inside the loop, and none of the four after its end.
+    expect(it.log('fx')).toEqual(passes([['q0', 0], ['q1', 0.5], ['q2', 1], ['q3', 1.5]], 0, 2, 0, 9));
+    expect(it.log('ticks')).toEqual(passes([['bang', 0], ['bang', 0.5], ['bang', 1], ['bang', 1.5]], 0, 2, 0, 9));
+    expect(it.log('beat')).toEqual(passes([['1', 0], ['2', 0.5], ['3', 1], ['4', 1.5]], 0, 2, 0, 9));
+    expect(it.log('bar')).toEqual(passes([['1', 0]], 0, 2, 0, 9));
+    expect(it.log('loop')).toEqual(passes([['bang', 2]], 0, 2, 0, 8));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('starts a sequence and a timer in the third pass, on the lines still ahead in it', async () => {
+    const it = await sessionRig({clock, sequence: {running: false}, metro: {running: false}});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(5.2);
+    await it.send('seq', 'start');
+    await it.send('metro', 'bang');
+    await it.run(9.9);
+    const places = [['q0', 0], ['q1', 0.5], ['q2', 1], ['q3', 1.5]] as const;
+    expect(it.log('fx')).toEqual(['q3@5.5', ...passes(places, 6, 2, 0, 1)]);
+    expect(it.log('ticks')).toEqual(bangs(5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('goes on from its last tick when a timer is started again, or given another interval, a moment before or after it', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    // 30 ms before the quarter at 1 s in the third pass, which may have been sent ahead, and right on the one after it.
+    await it.run(4.97);
+    await it.send('metro', 'bang');
+    await it.run(5.5);
+    await it.send('metro', 'bang');
+    await it.run(5.97);
+    expect(it.times('ticks').slice(9)).toEqual(clock === 'ahead' ? [4.5, 5, 5.5, 6] : [4.5, 5, 5.5]);
+    (it.runtime.getModule('metro')!.ports!().find(port => port.id === 'interval') as unknown as {receive(value: Message): void}).receive(parseMessage('8n'));
+    await it.run(6.7);
+    expect(it.times('ticks')).toEqual(clock === 'ahead' ? [6.25, 6.5] : [6, 6.25, 6.5]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('follows a loop that is set, moved and cleared while it plays', async () => {
+    const it = await sessionRig({clock});
+    await it.play();
+    await it.run(1.2);
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.run(5.2);
+    // In the third pass, at 1.2: from here on the second half of it.
+    await it.session.setLoop({startSeconds: 1, endSeconds: 2});
+    await it.run(8.2);
+    await it.session.setLoop(null);
+    await it.run(9.9);
+    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', 'q2@1', 'q3@1.5', 'q0@2', 'q1@2.5', 'q2@3', 'q3@3.5', 'q0@4', 'q1@4.5', 'q2@5', 'q3@5.5',
+      'q2@6', 'q3@6.5', 'q2@7', 'q3@7.5', 'q2@8', 'q3@8.5', 'q4@9', 'q5@9.5']);
+    expect(it.times('ticks')).toEqual(Array.from({length: 20}, (_, index) => index / 2));
+    expect(it.log('loop')).toEqual(bangs(2, 4, 6, 7, 8));
+    expect(it.log('bar')).toEqual(['1@0', '1@2', '1@4', '2@9']);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('goes on through a pause in a later pass, and repeats nothing when it was paused on a line', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(5.2);
+    await it.session.pause();
+    await it.step(3);
+    await it.play();
+    // It stood at 1.2 in the third pass: half a second later comes the next jump.
+    await it.run(1.05);
+    expect(it.log('fx').slice(11)).toEqual(['q3@0.3', 'q0@0.8']);
+    expect(it.times('ticks').slice(11)).toEqual([0.3, 0.8]);
+    // Again on the line of q1, at the moment it is due.
+    await it.run(1.3);
+    await it.session.pause();
+    expect(it.session.position).toBeCloseTo(0.5, 9);
+    await it.step(1);
+    await it.play();
+    await it.run(0.6);
+    expect(it.log('fx').map(text => text.split('@')[0])).toEqual(['q1', 'q2']);
+    expect(it.log('ticks')).toHaveLength(2);
+    expect(it.log('beat').slice(-2).map(text => text.split('@')[0])).toEqual(['2', '3']);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('begins again with what lies at the place a seek goes to, before, inside and beyond the loop', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(12)]});
+    await it.session.setLoop({startSeconds: 2, endSeconds: 4});
+    await it.play();
+    // The way into the loop, then the loop.
+    await it.run(6.7);
+    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', 'q2@1', 'q3@1.5', 'q4@2', 'q5@2.5', 'q6@3', 'q7@3.5', 'q4@4', 'q5@4.5', 'q6@5', 'q7@5.5', 'q4@6', 'q5@6.5']);
+    const seek = async (position: number) => { await it.session.seek(position); return round(it.session.scheduling.snapshot.originTime - it.audio.currentTime + it.now()); };
+    // Inside it, onto a quarter: that quarter plays again.
+    let start = await seek(3);
+    await it.run(start + 1.2);
+    expect(it.log('fx')).toEqual([`q6@${start}`, `q7@${round(start + 0.5)}`, `q4@${round(start + 1)}`]);
+    // Before it.
+    start = await seek(1);
+    await it.run(start + 3.2);
+    expect(it.log('fx')).toEqual([`q2@${start}`, `q3@${round(start + 0.5)}`, `q4@${round(start + 1)}`, `q5@${round(start + 1.5)}`, `q6@${round(start + 2)}`, `q7@${round(start + 2.5)}`, `q4@${round(start + 3)}`]);
+    // Beyond its end the Session folds the place into the loop: 5 s is 3 s.
+    start = await seek(5);
+    expect(it.session.position).toBeCloseTo(3, 9);
+    await it.run(start + 0.7);
+    expect(it.log('fx')).toEqual([`q6@${start}`, `q7@${round(start + 0.5)}`]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('changes tempo and rate in a later pass', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(5.2);
+    // The position stays: at 60 to the quarter the loop holds two of them, and it stands between them.
+    await it.send('session', 'tempo 60');
+    await it.run(8.2);
+    expect(it.log('fx').slice(11)).toEqual(['q0@6', 'q1@7', 'q0@8']);
+    expect(it.times('ticks').slice(11)).toEqual([6, 7, 8]);
+    expect(it.log('beat').slice(11)).toEqual(['1@6', '2@7', '1@8']);
+    // At twice the rate a pass takes a second: from 0.2 in this one it has 0.9 s left.
+    await it.session.setRate(2);
+    await it.run(11);
+    expect(it.log('fx')).toEqual(['q1@8.6', 'q0@9.1', 'q1@9.6', 'q0@10.1', 'q1@10.6']);
+    expect(it.times('ticks')).toEqual([8.6, 9.1, 9.6, 10.1, 10.6]);
+    expect(it.log('loop').slice(-3)).toEqual(bangs(8, 9.1, 10.1));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('follows a tempo map with a change inside the loop, in every pass', async () => {
+    // 120 to 60 at 2 s, two beats a bar, looping from 1 s to 3 s: beats at 1, 1.5 and 2.
+    const it = await sessionRig({clock, tempo: {beatsPerBar: 2, changes: [{at: 2, bpm: 60}]}});
+    await it.session.setLoop({startSeconds: 1, endSeconds: 3});
+    await it.play();
+    await it.run(8.9);
+    const times = [0, 0.5, 1, 1.5, 2, 3, 3.5, 4, 5, 5.5, 6, 7, 7.5, 8];
+    expect(it.times('ticks')).toEqual(times);
+    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', ...passes([['q2', 1], ['q3', 1.5], ['q4', 2]], 0, 2, 0, 3)]);
+    expect(it.log('beat')).toEqual(times.map((time, index) => `${index < 2 ? index + 1 : (index - 2) % 3 === 1 ? 2 : 1}@${time}`));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it.each([
+    // Off the lines at both ends; three quarters of a beat; and one beat.
+    ['1.75 s', 0, 1.75, [0, 0.5, 1, 1.5]], ['from 0.3 s to 1.4 s', 0.3, 1.4, [0.5, 1]], ['three quarters of a beat', 0, 0.375, [0]], ['one beat', 0.5, 1, [0.5]],
+  ])('keeps its lines where the loop is %s', async (_, start, end, places) => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: start, endSeconds: end});
+    await it.session.seek(start);
+    await it.play();
+    const period = end - start, last = 9;
+    await it.run((last + 1) * period - 0.06);
+    const inPass = places.map(place => [`q${place * 2}`, place - start] as const);
+    expect(it.log('fx')).toEqual(passes(inPass, 0, period, 0, last));
+    expect(it.log('ticks')).toEqual(passes(inPass.map(([, place]) => ['bang', place] as const), 0, period, 0, last));
+    expect(it.log('loop')).toEqual(passes([['bang', period]], 0, period, 0, last - 1));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it.each([0.02, 0.005, 0.001])('does the work of a loop of %f s, and no more', async period => {
+    const it = await sessionRig({clock, cap: 1500});
+    await it.session.setLoop({startSeconds: 0, endSeconds: period});
+    await it.play();
+    await it.run(0.4, 0.02);
+    const times = it.exact('fx');
+    expect(it.work.spun).toBe(false);
+    // Once in each pass, at its exact time: what is on its way is at most the clock's own 50 ms.
+    expect(times.length).toBeGreaterThanOrEqual(Math.floor(0.38 / period));
+    expect(times.length).toBeLessThanOrEqual(Math.ceil(0.46 / period) + 1);
+    times.forEach((time, index) => expect(time).toBeCloseTo(index * period, 6));
+    expect(it.exact('ticks')).toHaveLength(times.length);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('neither freezes nor floods on a loop too short to follow', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 0.0002});
+    await it.play();
+    await it.run(1, 0.02);
+    expect([it.work.spun, it.work.most < 20, it.errors]).toEqual([false, true, []]);
+    expect(it.log('fx').length).toBeLessThan(100);
+    // And goes on where it can be followed again.
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.session.seek(0);
+    const start = it.session.scheduling.snapshot.originTime - it.audio.currentTime + it.now();
+    it.log('fx');
+    await it.run(start + 2.2);
+    expect(it.log('fx')).toEqual(['q0', 'q1', 'q2', 'q3', 'q0'].map((text, index) => `${text}@${round(start + index / 2)}`));
+  });
+
+  it('begins the own loop of a sequence anew in each pass of the Session\'s', async () => {
+    // Three quarters round and round; the Session loops after four.
+    const it = await sessionRig({clock, tracks: [quarters(3)], length: 3 * 480, sequence: {loop: true}});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(7.9);
+    expect(it.log('fx')).toEqual(passes([['q0', 0], ['q1', 0.5], ['q2', 1], ['q0', 1.5]], 0, 2, 0, 3));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('ends a held note at the jump, and says the end of the sequence in each pass that reaches it', async () => {
+    const it = await sessionRig({clock, tracks: [{id: 'lead', kind: 'note', events: [
+      {time: 0, duration: 240, value: {pitch: 60, velocity: 0.8}}, {time: 1440, duration: 960, value: {pitch: 67, velocity: 0.8}},
+    ]}], length: 1680});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(5.9);
+    // The second note would sound from 1.5 to 2.5: the jump at 2 releases it.
+    expect(it.log('notes')).toEqual(passes([['on 60', 0], ['off 60', 0.25], ['on 67', 1.5], ['off 67', 2]], 0, 2, 0, 2).slice(0, -1));
+    expect(it.log('done')).toEqual(bangs(1.75, 3.75, 5.75));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('says the end of a sequence once, through a change of tempo that finds it still ahead', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(3)], length: 1680});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    // The end at 1.75 s is 30 ms away in the second pass; at 121 to the quarter it is 16 ms away.
+    await it.run(3.72);
+    expect(it.log('done')).toEqual(clock === 'ahead' ? bangs(1.75, 3.75) : bangs(1.75));
+    await it.send('session', 'tempo 121');
+    await it.run(3.9);
+    expect(it.log('done')).toEqual(clock === 'ahead' ? [] : bangs(round(2 + 1.75 * 120 / 121)));
+    // At 60 it is past the loop's end, and does not come; back at 120 it does.
+    await it.send('session', 'tempo 60');
+    await it.run(8);
+    expect(it.log('done')).toEqual([]);
+    await it.send('session', 'tempo 120');
+    await it.run(11.9);
+    expect(it.log('done')).toEqual(bangs(9.75, 11.75));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('sends an event once though the rate, the tempo and the loop change a moment before it', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    // In the third pass, 30 ms before the quarter at 1 s, at half the pace, and then at its own again.
+    await it.run(4.97);
+    await it.session.setRate(0.5);
+    await it.run(4.99);
+    await it.session.setRate(1);
+    await it.run(5.2);
+    const ticks = it.times('ticks');
+    expect(it.log('fx').slice(8).map(text => text.split('@')[0])).toEqual(['q0', 'q1', 'q2']);
+    expect(ticks).toHaveLength(11);
+    // 10 ms before the next, another loop that has it too.
+    await it.run(5.5);
+    await it.session.setLoop({startSeconds: 0.5, endSeconds: 2});
+    await it.run(5.7);
+    expect(it.log('fx').map(text => text.split('@')[0])).toEqual(['q3']);
+    expect(it.times('ticks')).toHaveLength(1);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('plays what lies before a place that the loop there was and the one there is reach at the same time', async () => {
+    // Quarters, and one event a hair before the loop's start at 0.75 s.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 0, value: 'first'}, {time: 708, value: 'near'}, {time: 960, value: 'after'}]}]});
+    await it.session.setLoop({startSeconds: 0.75, endSeconds: 1.75});
+    await it.play();
+    await it.run(1.72);
+    expect(it.log('fx')).toEqual(['first@0', 'near@0.738', 'after@1']);
+    // The jump at 1.75 is on its way. This loop is as long and half a second earlier: playback is at 0.72 s in it,
+    // and comes to 0.75 s when the jump would have.
+    await it.session.setLoop({startSeconds: 0.25, endSeconds: 1.25});
+    await it.run(2.9);
+    expect(it.log('fx')).toEqual(['near@1.738', 'after@2', 'near@2.738']);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('begins where a loop puts playback, though the same loop was there before', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(1.9);
+    await it.session.setLoop(null);
+    // Past what was its end, the loop is set again: playback is 60 ms into it, and its first quarter has not just begun.
+    await it.run(2.06);
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    expect(it.session.position).toBeCloseTo(0.06, 6);
+    await it.run(3.1);
+    expect(it.log('fx')).toEqual(['q0@0', 'q1@0.5', 'q2@1', 'q3@1.5', 'q4@2', 'q1@2.5', 'q2@3']);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('goes on in a loop of an eighth when it is played again, or paused and resumed, in it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(8)], metro: {interval: '16n'}});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 0.25});
+    await it.play();
+    await it.run(1.31);
+    // Played while it plays, it holds its place and goes on 60 ms later.
+    await it.session.play();
+    await it.run(1.87);
+    expect(it.log('fx')).toEqual(['q0@0', 'q0@0.25', 'q0@0.5', 'q0@0.75', 'q0@1', 'q0@1.25', 'q0@1.56', 'q0@1.81']);
+    expect(it.times('ticks')).toEqual([0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.125, 1.25, 1.435, 1.56, 1.685, 1.81]);
+    await it.session.pause();
+    await it.step(1);
+    await it.play();
+    // It stood 60 ms into the pass.
+    await it.run(0.5);
+    expect(it.log('fx')).toEqual(['q0@0.19', 'q0@0.44']);
+    expect(it.times('ticks')).toEqual([0.065, 0.19, 0.315, 0.44]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('reads the place and the tempo a message is for, though it comes ahead of its time and past the jump', async () => {
+    // Two beats a bar, 120 to 60 at 1 s, looping from 0 to 2 s: beats at 0, 0.5 and 1.
+    const it = await sessionRig({clock, tempo: {beatsPerBar: 2, changes: [{at: 1, bpm: 60}]},
+      modules: [{id: 'readout', contextId: 'root', plugin: {id: 'webmusic.transport-readout', version: '1.0.0'}, config: {}}],
+      connections: [{id: 'c', kind: 'message', from: {moduleId: 'metro', port: 'ticks'}, to: {moduleId: 'readout', port: 'trigger'}}]});
+    const places: string[] = [], tempos: number[] = [];
+    it.port<{subscribe(listener: (value: Message) => void): void}>('readout', 'position').subscribe(value => places.push(value.atoms.map(atom => atom.value).join('.')));
+    it.port<{subscribe(listener: (value: Message) => void): void}>('readout', 'tempo').subscribe(value => tempos.push(value.atoms[0]!.value as number));
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(5.4);
+    expect(places).toEqual(['1.1.0', '1.2.0', '2.1.0', '1.1.0', '1.2.0', '2.1.0', '1.1.0', '1.2.0', '2.1.0']);
+    expect(tempos).toEqual([120, 120, 60, 120, 120, 60, 120, 120, 60]);
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+
+  it('passes over what it missed when it is woken a second late, and goes on in the pass now playing', async () => {
+    const it = await sessionRig({clock});
+    await it.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await it.play();
+    await it.run(2.2);
+    for (const name of ['fx', 'ticks', 'beat', 'loop']) it.log(name);
+    // Woken at 3.2, 4.2, 5.2 and 6.2 only: the lines at 2.5, 3 and so on are long past each time, and none is sent.
+    await it.run(6.2, 1);
+    expect([it.log('fx'), it.log('ticks'), it.log('beat'), it.log('loop')]).toEqual([[], [], [], []]);
+    // On time again: the next line, and each one after it.
+    await it.run(8.2);
+    expect(it.log('fx')).toEqual(['q1@6.5', 'q2@7', 'q3@7.5', 'q0@8']);
+    expect(it.times('ticks')).toEqual([6.5, 7, 7.5, 8]);
+    expect(it.log('beat')).toEqual(['2@6.5', '3@7', '4@7.5', '1@8']);
+    expect(it.log('loop')).toEqual(bangs(8));
+    expect([it.work.spun, it.errors]).toEqual([false, []]);
+  });
+});

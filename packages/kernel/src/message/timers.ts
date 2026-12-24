@@ -7,9 +7,10 @@ import {
   atomsOf, bang, intAtom, isNumberAtom, message, messageFromAtoms, numberOf,
   type Atom, type Message, type MessageInputPort, type MessageOutputPort,
 } from '../module/message';
-import {nextGridTime, timeValueSeconds, timeValueTicks} from '../transport';
+import {timeValueSeconds, timeValueTicks} from '../transport';
 import {numberMessage} from './functions';
 import {GraphModule, numberedPort, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
+import {GridReader} from '../module/transport-reader';
 
 /** An atom's plain value, for options that hold a number or a word. */
 const plainValue = (atom: Atom | undefined): number | string | undefined =>
@@ -70,10 +71,10 @@ function intervalOf(value: unknown, fallback: Interval): Interval {
 
 /**
  * A metronome. A millisecond interval ticks on the clock from its start; a
- * time value ticks on the transport's grid, only while the Session plays.
- * Started again at the moment it ticked — by a load bang beside its own
- * `running`, or by a new interval — it goes on from that tick and does not
- * send it twice.
+ * time value ticks on the transport's grid, only while the Session plays, on
+ * each line once in every pass of a loop. Started again at the moment it
+ * ticked — by a load bang beside its own `running`, or by a new interval — it
+ * goes on from that tick and does not send it twice.
  */
 export class Metro extends GraphModule {
   static readonly type = 'webmusic.metro';
@@ -91,13 +92,21 @@ export class Metro extends GraphModule {
   #release?: () => void;
   /** When the last tick was due, on the clock. */
   #ticked?: number;
+  /** The transport's lines, while the interval is a time value. */
+  readonly #lines?: GridReader;
 
   constructor(options: MetroOptions = {}) {
     super(Metro.type, options);
     if (finite(options.interval) && !(options.interval > 0)) throw new RangeError('metro interval must be greater than 0.');
     this.#interval = intervalOf(options.interval, {kind: 'ms', ms: 500});
     this.#running = options.running === true;
-    this.#release = this.musicalTime?.subscribe(() => { if (this.#interval.kind === 'musical' && this.#running) this.#scheduleLocked(); });
+    const musical = this.musicalTime;
+    if (!musical) return;
+    this.#lines = new GridReader(musical, () => this.clock.now(), () => String(this.interval));
+    this.#release = musical.subscribe(change => {
+      this.#lines!.changed(change);
+      this.#scheduleLocked();
+    });
   }
 
   /** Whether the metronome is on. A transport-locked one ticks only while the Session plays. */
@@ -136,40 +145,39 @@ export class Metro extends GraphModule {
     if (this.#interval.kind === 'ms') this.#cancel = this.clock.schedule(time + this.#interval.ms / 1000, this.#tick);
   };
 
-  // Musical: on the transport's grid, only while it plays.
-  #scheduleLocked(from?: number): void {
+  // Musical: on the transport's lines (DEC-143), only while it plays. A 4n is a beat of each tempo in turn, through every change.
+  #scheduleLocked(): void {
+    if (this.#interval.kind !== 'musical') return;
     this.#cancel?.(); this.#cancel = undefined;
-    const musical = this.musicalTime;
-    if (this.#interval.kind !== 'musical' || !this.#running || !this.active || !musical?.playing()) return;
-    // On the tempo map's lines (DEC-143): a 4n is a beat of each tempo in turn, through every change.
-    const map = musical.map?.();
-    const text = this.#interval.text;
-    const step = map ? 0 : timeValueSeconds(text, musical.tempo());
-    let position = from ?? (map ? map.nextLine(musical.position(), text) : nextGridTime(musical.position(), step));
-    let when = musical.timeAt(position);
-    if (from === undefined && when !== undefined && this.#hasTicked(when)) {
-      position = map ? map.nextLine(position, text, false) : position + step;
-      when = musical.timeAt(position);
-    }
-    if (when === undefined) return;
-    this.#cancel = this.clock.schedule(Math.max(this.clock.now(), when), time => {
+    if (!this.#running || !this.active) return;
+    let line = this.#lines?.next();
+    // Of lines closer than the shortest interval it takes one an interval ahead.
+    const ticked = this.#ticked ?? -Infinity, least = ticked + SHORTEST_INTERVAL / 1000;
+    for (let tries = 0; tries < 3 && line && line.time > ticked && line.time < least - 1e-9; tries++) { this.#lines!.skip(line, least); line = this.#lines!.next(); }
+    if (!line) return;
+    this.#cancel = this.clock.schedule(line.time, at => {
       this.#cancel = undefined;
-      this.#ticked = time;
-      this.outputs.ticks.send(bang(time));
-      let next = map ? map.nextLine(position, text, false) : position + step;
-      // Of lines closer than the shortest interval it takes one an interval ahead; the Session's rate says how far that is.
-      const shortest = SHORTEST_INTERVAL / 1000;
-      for (let ahead = shortest; ahead < 1 && (musical.timeAt(next) ?? Infinity) - when < shortest - 1e-9; ahead *= 2) {
-        next = map ? map.nextLine(position + ahead, text) : nextGridTime(position + ahead, step);
+      // Woken long after it was due, it goes on from now instead of ticking all it missed.
+      if (!this.#lines!.late(line)) {
+        this.#lines!.take(line);
+        this.#ticked = line.time;
+        this.outputs.ticks.send(bang(Math.min(at, line.time)));
       }
-      this.#scheduleLocked(next);
+      this.#scheduleLocked();
     });
   }
 
   #begin(time: number): void {
     this.#cancel?.(); this.#cancel = undefined;
     if (!this.active || !this.#running) return;
-    if (this.#interval.kind === 'musical') { this.#scheduleLocked(); return; }
+    if (this.#interval.kind === 'musical') {
+      const lines = this.#lines;
+      lines?.start(time);
+      // It has ticked up to the last tick it sent, which may lie a little ahead.
+      for (let line = lines?.next(); line && line.time < this.#ticked! + SAME_MOMENT_SECONDS; line = lines!.next()) lines!.take(line);
+      this.#scheduleLocked();
+      return;
+    }
     if (this.#hasTicked(time)) this.#cancel = this.clock.schedule(this.#ticked! + this.#interval.ms / 1000, this.#tick);
     else this.#tick(time);
   }

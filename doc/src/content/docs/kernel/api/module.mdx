@@ -798,8 +798,9 @@ A committed graph lends its root context a `MusicalTimeSource` under the
 `MUSICAL_TIME` capability (DEC-077), made from its Session and
 `project.session.tempo` with `createMusicalTimeSource(session, () => tempo)`:
 `tempo()`, `playing()`, `position()` (Session seconds), `barsBeatsTicks()`,
-`timeAt(position)` (the AudioContext time the Session reaches a position) and
-`subscribe(listener)` for tempo, play, pause and seek. A module reads it from
+`timeAt(position)` (the AudioContext time at which the pass now playing reaches a
+position; `undefined` while paused), `passes(from)` and `subscribe(listener)`,
+both [below](#follow-a-transport-through-its-loop). A module reads it from
 `request.context.capabilities.get(MUSICAL_TIME)`. A graph's source also has
 `setTempo(tempo)` (DEC-108), which is the runtime's `updateTempo`: a module may
 change the Session's tempo and meter, as a metronome a person taps does, and the
@@ -817,6 +818,57 @@ its `tempo()` and `barsBeatsTicks()` are the ones in force where the Session is.
 every change and across a seek and a loop; with no changes everything is as
 before. `updateTempo` keeps the downbeat, the changes and `follows` unless it is
 given them.
+
+### Follow a transport through its loop
+
+A `TransportPass` is a stretch the Session plays without a jump: the clock times
+and the positions it begins and ends at, its `rate`, and `iteration`, which pass
+of the loop it is. `passes(from)` gives them one after another from clock time
+`from` on: one that ends at `Infinity` where the Session does not loop, as many
+as you read where it does, and none while it is paused. What lies at a pass's end
+or after it is not reached in that pass. `subscribe(listener)` calls back once
+for each command that has moved the Session, with what it was, a
+`TransportChange`: `play`, `pause`, `stop`, `seek`, `rate`, `loop`, `end` when the
+Session reached its end, or `tempo`. A loop's own jump is not called out, for
+`passes` has it ahead of time.
+
+`GridReader` reads the beats, the bars or the lines of a note value as playback
+reaches them, each once in every pass. `next()` is the `GridLine` to schedule —
+its `position`, its `time` on the clock, its `bar`, `beat` and `quarter` — and
+`take(line)` says that it was given out:
+
+```ts
+import {GridReader, MUSICAL_TIME} from '@webmusic/kernel/module';
+
+const musicalTime = moduleContext.capabilities.get(MUSICAL_TIME)!;
+const lines = new GridReader(musicalTime, () => audio.currentTime, () => 'beat');
+const schedule = () => {
+  for (let line = lines.next(); line && line.time < audio.currentTime + 0.1; line = lines.next()) {
+    lines.take(line);
+    flash(line.time, line.beat === 1);
+  }
+};
+musicalTime.subscribe(change => { lines.changed(change); schedule(); });
+setInterval(schedule, 25);
+```
+
+A line given out ahead of its time stays given: when a change of rate, tempo or
+loop finds it still ahead, it does not come again. `back()` takes back what was
+given for a time still to come, for a reader that can silence it. A seek or a
+stop begins with whatever lies at the new place, and playback paused on a line
+goes on after it. A reader woken more than a tenth of a second late goes on from
+now, without what it missed; `late(line)` says so of a line. `start(from?)`
+begins anew, and a fourth argument, `jumps`, gives the loop's jumps as well.
+
+For places that lie on no grid, `nextPlace(passes, find, options?)` finds the next
+one that playback reaches, in this pass or the one after it, as a `PlaceAhead`:
+`find(position, inclusive)` says where the first one from a position on lies.
+`transportPasses(time, now, from?)` reads the passes of any time source, and
+`passTimeAt(pass, position)` the clock time a pass reaches a position. A source
+of your own that never loops may leave `passes` out; one that loops without it
+calls its listeners at each jump. Sequences, a `metro` on a note value, Score's
+metronome, a `Quantizer`, an app's actions and the arrangement all read the
+Session this way.
 
 It also lends them `MODULATION_ROUTES` (DEC-106), a `ModulationRoutes` with
 one command: `connect({source: {moduleId, port}, target: {moduleId, param},
@@ -1104,6 +1156,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `formatPanelValue` | function | A value as a panel's control speaks and shows it (DEC-160): a choice's name, or the number to a fixed number of places — never a negative zero — with the unit a reader needs (`1000 Hz`, `-24.0 dB`, `0.003 s`, `0.30`). |
 | `getModulePort` | function | Resolve a module's port by name and family (and optionally direction). |
 | `GraphModule` | class | The Headless base of the modules a graph places (DEC-097): a subclass names its ports, holds its state and is used from code through its members, while a graph reaches the same instance through `ports()` and a project saves it as its `type` and `exportOptions()`. [Headless page](/kernel/headless/graph-module/) |
+| `GridReader` | class | Reads the lines of a grid as playback reaches them, each once in every pass: a timer's ticks, a metronome's clicks, the beats a Session sends. |
 | `InletModule` | class | Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. |
 | `intAtom` | function | An `int` atom: the value truncated toward zero. |
 | `intMessage` | function | An `int` message of one atom, at `time` when given. |
@@ -1151,6 +1204,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `multichannelPlugin` | function | Wrap an audio plugin with one `input` and one `output` as `mc.<id>`: the record's `config.channels` instances, each given `config.config`, process one channel each between a splitter and a merger. |
 | `MUSICAL_TIME` | constant | The capability a context lends its musical time under: tempo, meter and position over its Session. |
 | `NestedComponent` | class | The shell of a nested component. |
+| `nextPlace` | function | The next place playback reaches, in the first of `passes` or the one after it. |
 | `NodesModule` | class | An interpolation pad: a cursor among nodes, sent as one weight per node. |
 | `nodeWeights` | function | Each node's weight: how far the cursor reaches inside it, normalized to sum to 1. |
 | `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
@@ -1175,6 +1229,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `parseAtom` | function | Parse one word of message-box text into an atom. |
 | `parseMessage` | function | Parse message-box text: space-separated atoms; a double-quoted word keeps its spaces. |
 | `parseModuleProject` | function | Validate schema/version, exact references and topology before creating any runtime resources. |
+| `passTimeAt` | function | The clock time at which a pass reaches a position, reckoned on past either end of it. |
 | `POLY_VOICE` | constant | The capability a `PolyComponent` lends each voice's context: its index, the voice count and the notes allocated to it. |
 | `PolyComponent` | class | A nested component played by several voices (DEC-077): it owns one child context per voice, each a copy of the same contents, and each note into its `notes` input goes to one voice at a time. |
 | `PORT_FAMILIES` | constant | The six port families, in the order a host lists them: audio, note, control, transport, source and message. |
@@ -1207,6 +1262,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `SourceRelay` | class | What a source cord carries across a boundary (DEC-089): a module that stands for whichever module is cabled into it. |
 | `symbolAtom` | function | A `symbol` atom. |
 | `symbolMessage` | function | A `symbol` message of one atom, at `time` when given. |
+| `transportPasses` | function | The passes a transport plays from clock time `from` on, `now` by default: those it lends, or, for a source that lends none, one without an end, reckoned from its `position()` and `timeAt()`. |
 | `VoiceAllocator` | class | Assigns held notes to a fixed number of voices; a new note takes a free voice or steals the oldest. |
 | `VoiceNotes` | class | Inside a PolyComponent's voice: the notes allocated to that voice, on the port `notes`. |
 | `WAM_MODULE` | constant | The capability a Web Audio Module's module lends: the plugin instance with its own GUI. |
@@ -1250,6 +1306,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `EnvelopeFollowerOptions` | type | Options of `EnvelopeFollower`: the low-pass corner in hertz that sets how fast it follows. |
 | `EnvelopeStage` | type | One of `ENVELOPE_STAGES`: `attack`, `decay`, `sustain` or `release`. |
 | `GraphModuleOptions` | type | What every graph module takes: its ID, a borrowed module context, and a borrowed environment. |
+| `GridLine` | type | A line of a grid as playback reaches it, with the bar and beat it is. |
 | `IgnoredMessage` | type | A message an input had no use for (DEC-190): its `port`, the `message`, and `takes`, what the input takes in words. |
 | `HoldableClock` | type | What a debugger needs from a message clock: `AudioMessageClock` and `ManualMessageClock` fit. |
 | `JsonValue` | type | A value JSON holds: null, a boolean, a number, a string, or an array or object of them. |
@@ -1290,6 +1347,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `MusicalTempoEdit` | type | A change of the Session's tempo: its tempo and meter, and — where whoever runs the Session keeps a tempo map (DEC-143, DEC-145) — its downbeat and its changes, which an arrangement's tempo lane edits. |
 | `MusicalTimeSource` | type | The Session's musical time, lent to every module of a project (DEC-077): its tempo and meter, the position in bars, beats and ticks, and the audio time of a Session position, for timers that follow the transport. |
 | `NestedComponentOptions` | type | Options of `NestedComponent`: the kind of each inlet and outlet channel, in order. |
+| `NextPlaceOptions` | type | Options of `nextPlace`: where the search begins, and whether a loop's jump is a place as well. |
 | `NodesModuleOptions` | type | Options of `NodesModule`: how many nodes, where they are, and where the cursor starts. |
 | `NoteEvent` | type | One gate change of one note occurrence. |
 | `NoteInputHandler` | type | What an instrument or note sink does with admitted events. |
@@ -1326,6 +1384,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `ParamMeter` | type | A reading of the value a parameter has with its modulation (DEC-104), for something that shows it. |
 | `ParamSnapshot` | type | A parameter's state: its base value, its revisions, whether it is disposed, and its live value. |
 | `ParamType` | type | What a parameter's number means (DEC-100). |
+| `PlaceAhead` | type | Where a transport reaches something: the position, the clock time, and the pass that reaches it. |
 | `PolyComponentOptions` | type | Options of `PolyComponent`: a nested component's options, and how many voices, 1 to 64. |
 | `PolyVoice` | type | What a PolyComponent lends each voice's context (DEC-077): its index and the notes allocated to it. |
 | `PortDirection` | type | Which way a port faces: `input` or `output`. |
@@ -1400,11 +1459,14 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `SourcePublisherOptions` | type | Options of `SourcePublisher`: its ID, the schema version it publishes, and where a listener's failure goes. |
 | `SourceReadiness` | type | Whether a source has its data: `empty`, `loading`, `ready` or `error`. |
 | `SourceSnapshot` | type | One coherent observation. |
+| `TransportChange` | type | What moved a transport: the command that did, `end` when it reached its own end, or `tempo` when its tempo or meter changed. |
 | `TransportCommands` | type | Commands a provider chose to lend. |
+| `TransportPass` | type | A stretch a transport plays without a jump: one pass of its loop, or all that is ahead of one that does not loop, which ends at `Infinity`. |
 | `TransportPort` | type | Read side, plus optional lent commands, of one Session. |
 | `TransportPortOptions` | type | Options of `createTransportPort`: its ID, and whether it lends play, pause, seek, rate and loop commands to its consumers. |
 | `TransportPortOutcome` | type | A command result. |
 | `TransportPortSnapshot` | type | A transport observation in the port's named axis. |
+| `TransportTime` | type | What a reader needs of a transport. |
 | `VoiceAssignment` | type | Where `VoiceAllocator` put a key: the voice that plays it, and the key that lost the voice to it. |
 | `VoiceSteal` | type | What `VoiceAllocator` does when every voice is busy: take the oldest (`oldest`), or drop the new key (`none`). |
 | `WamConstructorLike` | type | A WAM module's default export. |

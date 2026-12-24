@@ -320,14 +320,14 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 |---|---|---|
 | APPS-A1 | An event of one component drives an inlet and a value of another in an app, by project data alone, and survives save, reopen and export | 1 |
 | APPS-A2 | A named outlet is listed by its name and description; an unnamed one by its number | 1 |
-| APPS-A3 | `SessionControl` commands the Session by message and sends `beat` and `bar` with the times they sound, across pause, seek and a loop | 1 |
+| APPS-A3 | `SessionControl` commands the Session by message and sends `beat` and `bar` with the times they sound, once each, across pause, seek and every pass of a loop; a command that comes with a time acts at it | 1 |
 | APPS-A4 | `mountApp` shows a field's value as it changes, takes a press and a key, applies actions in order and hides a node without stopping its component | 2 |
 | APPS-A5 | A page with a value that loads, a style outside the list or an unknown node kind is refused or cleaned as today | 2 |
 | APPS-A6 | A scene change keeps the Session's position and every sounding note; the address follows the scene | 3 |
 | APPS-A7 | A gesture's time on the audio clock is within one render quantum of a stand-in truth, with and without an offset | 4 |
 | APPS-A8 | `judgeTiming` grades early, late, doubled and missing gestures; `TimingJudge` matches by pitch and by lane and resets on a seek | 4 |
 | APPS-A9 | A command sent `at 1n` takes effect on the next bar line of the Session, not when it was handled | 4 |
-| APPS-A10 | Timers and sequences stay on the beats of a tempo with changes, across a seek and a loop | 5 |
+| APPS-A10 | Timers, sequences and the metronome stay on the beats of a tempo with changes, across a seek and in every pass of a loop | 5 |
 | APPS-A11 | An analyzer's output is timed and bounded in rate; an offline analysis reports once and is cancelled with its module | 6 |
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
 | APPS-A13 | A saved document reopens to the same sound and values; a render matches a recording of the same pass within the declared limits | 8 |

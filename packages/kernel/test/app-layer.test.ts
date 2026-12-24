@@ -12,6 +12,7 @@ import {createMusicalTempo} from '../src/transport';
 import {moduleRecord, portOf} from '../../../test/module-text';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
+import {endRigs, quarters, sessionRig} from './session-rig';
 
 const runtimes: ModuleProjectRuntime[] = [];
 afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
@@ -295,5 +296,91 @@ describe('the Session as a module (DEC-141, APPS-A3)', () => {
     expect(errors.at(-1)).toMatch(/^The Session does not take the text “seek 10 seek .*…” as one value/);
     expect(errors.at(-1)!.length).toBeLessThan(400);
     module.dispose();
+  });
+});
+
+describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-141), on a clock that calls %s', clock => {
+  afterEach(endRigs);
+  /** `select 3` on the bars, and a message sent when it is: what the graph `bar, select 3, pause` does. */
+  const onThird = (text: string) => ({
+    modules: [{id: 'third', contextId: 'root', plugin: {id: 'webmusic.select', version: '1.0.0'}, config: {matches: [3]}},
+      {id: 'say', contextId: 'root', plugin: {id: 'webmusic.message-box', version: '1.0.0'}, config: {text}}],
+    connections: [['session', 'bar', 'third', 'in0'], ['third', 'out0', 'say', 'trigger'], ['say', 'message', 'session', 'command']]
+      .map(([from, out, to, into], index) => ({id: `c${index}`, kind: 'message', from: {moduleId: from, port: out}, to: {moduleId: to, port: into}})),
+  });
+
+  it('stands on the bar that paused it, and plays on past it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause')});
+    await it.play();
+    await it.run(5);
+    expect(it.session.snapshot.paused).toBe(true);
+    expect(it.session.position).toBeCloseTo(4, 9);
+    expect(it.log('bar')).toEqual(['1@0', '2@2', '3@4']);
+    expect(it.log('beat').slice(-2)).toEqual(['4@3.5', '1@4']);
+    const events = it.log('fx'), ticks = it.times('ticks');
+    // Bar 3 was given: played on from it, it neither comes again nor pauses again. What had not been given there yet comes now.
+    await it.play();
+    await it.run(2.6);
+    expect(it.session.position).toBeCloseTo(6.6, 6);
+    expect(it.log('bar')).toEqual(['4@2']);
+    expect(it.log('beat')).toEqual(['2@0.5', '3@1', '4@1.5', '1@2', '2@2.5']);
+    expect([...events, ...it.log('fx')].map(text => text.split('@')[0])).toEqual(Array.from({length: 14}, (_, index) => `q${index}`));
+    expect([...ticks, ...it.times('ticks')]).toHaveLength(14);
+    // A seek to just before it comes to it again.
+    await it.session.seek(3.9);
+    await it.run(it.now() + 0.3);
+    expect([it.session.snapshot.paused, it.session.position]).toEqual([true, expect.closeTo(4, 9)]);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('seeks, loops and changes the tempo when its time has come, each on its own and in the order they came', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('loop 3.1.0 4.1.0, seek 3.3.0, tempo 60')});
+    await it.play();
+    await it.run(3.99);
+    expect([it.session.snapshot.loop, it.runtime.exportProject().session.tempo?.bpm]).toEqual([null, 120]);
+    await it.run(4.02);
+    expect(it.session.snapshot.loop).toEqual({startSeconds: 4, endSeconds: 6});
+    expect(it.session.position).toBeCloseTo(5, 6);
+    expect(it.runtime.exportProject().session.tempo?.bpm).toBe(60);
+    // One given for later waits longer, though it was given first.
+    await it.send('session', 'rate 2', 4.9);
+    await it.send('session', 'rate 0.5', 4.6);
+    await it.run(4.59);
+    expect(it.session.snapshot.rate).toBe(1);
+    await it.run(4.62);
+    expect(it.session.snapshot.rate).toBe(0.5);
+    await it.run(4.92);
+    expect(it.session.snapshot.rate).toBe(2);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('says at once what it does not take, and nothing it was told waits for a module that is gone', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)]});
+    await it.play();
+    await it.run(1);
+    await it.send('session', 'seek soon', 1.5);
+    expect(it.errors).toEqual(['seek takes seconds, bar beat [tick], or bar.beat.tick.']);
+    await it.send('session', 'pause', 1.5);
+    it.runtime.removeModule('session');
+    await it.run(1.8);
+    expect(it.session.snapshot.paused).toBe(false);
+  });
+
+  it('starts no earlier than the time a start comes with', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)]});
+    await it.send('session', 'play', 1.25);
+    expect(it.session.scheduling.snapshot.originTime).toBe(1.25);
+    await it.run(1.8);
+    expect(it.log('fx')).toEqual(['q0@1.25', 'q1@1.75']);
+    // Given after a pause that has yet to come, for the same time, it waits for that pause.
+    await it.send('session', 'pause', 2);
+    await it.send('session', 'play', 2);
+    await it.run(1.99);
+    expect(it.session.position).toBeCloseTo(0.74, 6);
+    await it.run(2.7);
+    // It stood at 0.75 s, and began again after the lead-in.
+    const [first, ...more] = it.exact('fx');
+    expect([it.session.snapshot.paused, more]).toEqual([false, []]);
+    expect(first! - it.session.scheduling.snapshot.originTime).toBeCloseTo(0.25, 6);
   });
 });

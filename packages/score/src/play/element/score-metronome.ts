@@ -20,7 +20,7 @@
 // that starts and stops it, the steps of the bar with the beat that sounded,
 // a number for the tempo and a button to tap it. The strip is its own.
 
-import {MUSICAL_TIME, createProviderScope, type ModuleContext, type MusicalTimeSource, type ProviderScope} from '@webmusic/kernel/module';
+import {GridReader, MUSICAL_TIME, createProviderScope, type ModuleContext, type MusicalTimeSource, type ProviderScope, type TransportChange} from '@webmusic/kernel/module';
 import {observeModuleContext} from '@webmusic/kernel/element';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {mountButton, mountNumber, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
@@ -58,6 +58,10 @@ const METRONOME_STYLE = [
 /** How far ahead clicks are scheduled, in seconds, and how often the schedule is looked at, in ms. */
 const LOOKAHEAD = 0.12;
 const TICK_MS = 25;
+/** A click this many seconds behind its beat is not made: it would sound beside the beat and not on it. */
+const LATE = 0.01;
+/** A click this many seconds ahead is on its way, and can be taken back; one that is nearer sounds. */
+const AHEAD = 1e-5;
 const MIN_BPM = 20;
 const MAX_BPM = 300;
 
@@ -95,10 +99,8 @@ export class ScoreMetronomeElement extends WebMusicElement {
   #running = false;
   /** Standalone: the index and time of the next beat to schedule. */
   #next?: {index: number; time: number};
-  /** Session: the last beat index scheduled on the Session's axis. */
-  #last?: number;
-  /** The last beat clicked on a tempo map, as a Session position. */
-  #lastLine?: number;
+  /** Session: its beats, as playback reaches them. */
+  #lines?: GridReader;
   #scheduled: Scheduled[] = [];
   /** Counts the clicks scheduled, so each is told from the one before it whatever beat it is. */
   #clicks = 0;
@@ -232,7 +234,7 @@ export class ScoreMetronomeElement extends WebMusicElement {
   protected override onUnmount(): void {
     this.stop();
     this.#unmusical?.();
-    this.#unmusical = this.#musical = this.#scope = undefined;
+    this.#unmusical = this.#musical = this.#lines = this.#scope = undefined;
     for (const control of this.#controls.splice(0)) { try { control.destroy(); } catch (error) { this.#report(error); } }
     this.#steps?.destroy();
     this.#steps = undefined;
@@ -254,9 +256,9 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#unmusical?.();
     this.#unmusical = undefined;
     this.#scope = context;
-    this.#musical = context?.capabilities.get(MUSICAL_TIME);
-    // A seek, a pause or a new tempo moves the beats: what was scheduled ahead is dropped and scheduled again.
-    if (this.#musical) this.#unmusical = this.#musical.subscribe(() => { if (this.#running) this.#reset(); this.#paint(); });
+    const musical = this.#musical = context?.capabilities.get(MUSICAL_TIME);
+    this.#lines = musical && new GridReader(musical, () => this.#context().audio.peek()?.currentTime ?? 0, () => 'beat');
+    if (musical) this.#unmusical = musical.subscribe(change => { if (this.#running) this.#moved(change); this.#paint(); });
     if (running) this.start();
     this.#paint();
   }
@@ -267,15 +269,31 @@ export class ScoreMetronomeElement extends WebMusicElement {
     return this.#owned.context;
   }
 
-  /** Silence what was scheduled ahead and forget where the next beat was. */
+  /** Silence what was scheduled ahead, and begin with the next beat from now. */
   #reset(): void {
-    const now = this.#context().audio.peek()?.currentTime ?? 0;
-    for (const entry of this.#scheduled) if (entry.time > now) { try { entry.source.stop(); } catch { /* Already ended. */ } }
+    this.#silence(this.#context().audio.peek()?.currentTime ?? 0);
     this.#scheduled = [];
     this.#next = undefined;
-    this.#last = undefined;
-    this.#lastLine = undefined;
+    this.#lines?.start();
     this.#show(undefined);
+  }
+
+  /** Take back the clicks that have not sounded yet. */
+  #silence(now: number): void {
+    for (const entry of this.#scheduled) if (entry.time > now + AHEAD) { try { entry.source.stop(); } catch { /* Already ended. */ } }
+    this.#scheduled = this.#scheduled.filter((entry) => entry.time <= now + AHEAD);
+  }
+
+  /** A command, or a new tempo, moved the Session: what was scheduled ahead is taken back, and scheduled at once where it lies now. */
+  #moved(change?: TransportChange): void {
+    const now = this.#context().audio.peek()?.currentTime ?? 0;
+    this.#tell(now);
+    this.#silence(now);
+    this.#lines!.changed(change);
+    this.#lines!.back();
+    // Playback that goes on keeps showing the beat it is in.
+    if (change !== 'tempo' && change !== 'rate' && change !== 'loop') { this.#scheduled = []; this.#show(undefined); }
+    this.#schedule();
   }
 
   /** Schedule every click that falls inside the lookahead, and show the beat that has sounded. */
@@ -285,11 +303,14 @@ export class ScoreMetronomeElement extends WebMusicElement {
     if (!audio) return;
     const now = audio.currentTime;
     try {
-      const musical = this.#musical;
-      if (musical) this.#scheduleSession(musical, now);
+      if (this.#lines) this.#scheduleSession(this.#lines, now);
       else this.#scheduleOwn(now);
     } catch (error) { this.#report(error); }
-    // The beat shown is the newest one whose click has sounded.
+    this.#tell(now);
+  }
+
+  /** Show and tell the newest beat whose click has sounded. */
+  #tell(now: number): void {
     const sounded = this.#scheduled.filter((entry) => entry.time <= now + 0.005);
     if (sounded.length) {
       const entry = sounded[sounded.length - 1]!;
@@ -307,39 +328,18 @@ export class ScoreMetronomeElement extends WebMusicElement {
     const beats = this.beats;
     let next = this.#next ?? {index: 0, time: now + 0.05};
     while (next.time < now + LOOKAHEAD) {
-      this.#click(next.time, next.index % beats, Math.floor(next.index / beats) + 1);
+      // A beat missed while the page slept is counted, and not clicked.
+      if (next.time >= now - LATE) this.#click(Math.max(next.time, now), next.index % beats, Math.floor(next.index / beats) + 1);
       next = {index: next.index + 1, time: next.time + length};
     }
     this.#next = next;
   }
 
-  #scheduleSession(musical: MusicalTimeSource, now: number): void {
-    if (!musical.playing()) { this.#last = undefined; this.#lastLine = undefined; return; }
-    // A tempo with changes (DEC-143): the beats are the map's, the accent its bar lines.
-    const map = musical.map?.();
-    if (map && !map.simple) {
-      const position = musical.position();
-      let line = this.#lastLine !== undefined && this.#lastLine >= position - LOOKAHEAD ? map.nextLine(this.#lastLine, 'beat', false) : map.nextLine(position, 'beat');
-      while (line <= position + LOOKAHEAD) {
-        const time = musical.timeAt(line);
-        // The map says which beat of which bar the line is, through every change of meter.
-        const {bar, beat} = map.barsBeatsTicksAt(line);
-        if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), beat - 1, bar);
-        this.#lastLine = line;
-        line = map.nextLine(line, 'beat', false);
-      }
-      return;
-    }
-    const tempo = musical.tempo();
-    const length = (60 / tempo.bpm) * (4 / tempo.beatUnit);
-    const beats = tempo.beatsPerBar;
-    const position = musical.position();
-    let index = this.#last !== undefined ? this.#last + 1 : Math.ceil(position / length - 1e-6);
-    while (index * length <= position + LOOKAHEAD) {
-      const time = musical.timeAt(index * length);
-      if (time !== undefined && time >= now - 0.01) this.#click(Math.max(time, now), index % beats, Math.floor(index / beats) + 1);
-      this.#last = index;
-      index += 1;
+  /** The Session's beats, on its tempo map's lines (DEC-143): which beat of which bar each is, in every pass of a loop, at the time that pass reaches it. */
+  #scheduleSession(lines: GridReader, now: number): void {
+    for (let line = lines.next(); line && line.time < now + LOOKAHEAD; line = lines.next()) {
+      lines.take(line);
+      if (line.time >= now - LATE) this.#click(Math.max(line.time, now), line.beat - 1, line.bar);
     }
   }
 

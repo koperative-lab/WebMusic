@@ -33,4 +33,5 @@ export {
   DEFAULT_TIMING_WINDOWS, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, nextGridLine, timingGrade,
   type KeySourceOptions, type LatencyCheckOptions, type QuantizerOptions, type TimedHit, type TimingGrade, type TimingJudgeOptions, type TimingResult, type TimingWindows,
 } from './message/timing';
+export {TimedCommands, type TimedCommand} from './message/timed-commands';
 export {createMessagePlugins} from './message/plugins';
