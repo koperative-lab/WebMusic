@@ -3,6 +3,7 @@
 // Another one on it meanwhile changes nothing: neither its press nor its moves
 // nor its lift reach what the first one holds.
 import {afterEach, beforeEach, expect, it, vi} from 'vitest';
+import {declaredStyle} from '../../../test/declared-style';
 import {mountButton, mountCurve, mountDial, mountModulationMatrix, mountMultislider, mountNodes, mountNumber, mountPad, mountRangeSlider, mountSlider, mountWavetable} from '../src/controls';
 import {mountEnvelope} from '../src/envelope';
 import {mountEq} from '../src/eq';
@@ -125,6 +126,14 @@ it.each(Object.keys(dragged))('%s follows the finger that pressed it until that 
   expect(alone.length).toBeGreaterThan(0);
   expect(told(on => drag(on, () => another(on)))).toEqual(alone);
   expect(told(on => drag(on, () => another(on, 'pointercancel')))).toEqual(alone);
+});
+
+/** The way a finger still scrolls the page from it, across what it is dragged along: `touch-action` where that is not `none`. */
+const scrolls: Record<string, string> = {'a number box': 'pan-x', 'a region of a timeline': 'pan-y', 'a reel of harmony': 'pan-y'};
+it.each(Object.keys(dragged))('%s keeps its finger, where the browser would else take it to scroll the page', name => {
+  let says: string | undefined;
+  for (let at = dragged[name]!(() => {}) as HTMLElement | null; at && !says; at = at.parentElement) says = at.style.touchAction || declaredStyle(at, 'touch-action');
+  expect(says).toBe(scrolls[name] ?? 'none');
 });
 
 it('each cell of a modulation matrix follows a finger of its own', () => {

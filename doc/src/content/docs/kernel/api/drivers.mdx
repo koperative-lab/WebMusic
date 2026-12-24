@@ -25,7 +25,7 @@ interface PlaybackTransport {
 | Function | Input |
 | --- | --- |
 | `bindScroll(transport, {container?, mode?, pixelsPerSecond?, autoplay?})` | Scroll position seeks (`position`, the default) or scroll movement scrubs (`delta`); `autoplay` plays while scrolling down and pauses 200 ms after it stops. |
-| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag scrubs by `pixelsPerSecond` (150), pausing a playing transport until the release. |
+| `bindPointer(transport, element, {axis?, pixelsPerSecond?, cursor?})` | A drag scrubs by `pixelsPerSecond` (150), pausing a playing transport until the release. Give the element `touch-action: pan-y` (`pan-x` along `y`), or the browser takes a finger to scroll the page. |
 | `bindOrientation(transport, {axis?, range?, mode?})` | Tilt across `range` (−45° to 45° of `gamma`) seeks, or sets the rate from ¼× to 4×. |
 | `bindValue(transport, {getValue, interval?, mode?})` | A number polled every `interval` ms (50) seeks as a fraction 0–1, or sets the rate (at least 0.1). |
 

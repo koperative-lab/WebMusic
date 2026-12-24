@@ -126,7 +126,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   border-color: transparent transparent transparent ${MUTED}; transform: translateY(-50%); pointer-events: none; transition: border-color ${EASE};
 }
 :where(.wui-control--number:hover, .wui-control--number:focus-within)::before { border-left-color: ${INK}; }
-:where(.wui-control--number .wui-control__field) { padding-left: 1.25rem; }
+/* A finger drags it up and down; across, it scrolls the toolbar or the page the box stands in. */
+:where(.wui-control--number .wui-control__field) { padding-left: 1.25rem; touch-action: pan-x; }
 :where(.wui-control--text) { width: 100%; }
 :where(.wui-control--text .wui-control__field) { cursor: text; font-variant-numeric: normal; }
 :where(.wui-control--slider) { align-items: center; justify-content: center; width: 100%; min-width: 6rem; }
@@ -598,6 +599,8 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
       cleanups.push(() => button.removeEventListener(type, listener as EventListener));
     };
     if (holding) {
+      // A finger that holds it may move: the page does not scroll with it.
+      button.style.touchAction = 'none';
       cleanups.push(followDrag(button, press => {
         if (button.disabled) return undefined;
         press.preventDefault();
