@@ -396,6 +396,36 @@ describe('controls during stretched playback', () => {
     }
   });
 
+  // The new loop holds half a cycle too much. In a note as bright as this no
+  // click gives that away, but two grains can meet in opposite phase there.
+  it.each([[.5, -5], [.8, 0], [.8, -5]])('keeps the level of a bright note in a new loop at %f× and %i semitones', async (rate, pitchSemitones) => {
+    const note = 1000, x = Float32Array.from({length: 2 * sr}, (_, i) => {
+      let sum = 0;
+      for (let k = 1; k < 7; k++) sum += Math.sin(2 * Math.PI * note * k * i / sr) / k;
+      return .2 * sum;
+    });
+    for (const ahead of [.001, .002, .004, .006]) {
+      const {context, nodes} = stretchContext(sr);
+      const player = new AudioClipPlayer(createAudioClip({channelData: [x], sampleRate: sr}), {
+        audioContext: context, engine: 'stretch', rate, pitchSemitones,
+      });
+      try {
+        player.seek(.5);
+        await player.play();
+        nodes[0].render(3840);
+        const end = Math.round((player.seconds + ahead) * sr) / sr;
+        player.setLoop({start: end - 200.5 / note, end});
+        const next = nodes[0].render(1920), cycles = Math.round(4 * sr / note * 2 ** (-pitchSemitones / 12)), levels: number[] = [];
+        for (let i = 0; i + cycles < next.length; i += 4) {
+          levels.push(Math.sqrt(next.subarray(i, i + cycles).reduce((sum, value) => sum + value * value, 0) / cycles));
+        }
+        // The grains reach the end of the loop some milliseconds after the command.
+        expect(20 * Math.log10(Math.min(...levels) / levels[0]), `${ahead} s before the end`).toBeGreaterThan(-1);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('fades over to the new place when the loop leaves out the playhead', async () => {
     const {context, nodes} = stretchContext(sr);
     const data = tone().channels()![0].map((x, i) => i < 2 * sr ? x : 0);

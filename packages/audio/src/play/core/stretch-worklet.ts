@@ -765,7 +765,8 @@ export class StretchRenderer {
     } else this.range(incoming, 0, low, end, -1);
     this.match.spread(length * step);
     const fraction = this.listen();
-    incoming.at = fold(incoming, this.match.find(incoming, target, low, last, onward, step, fraction));
+    const more = (this.sounding & this.layered) !== 0;
+    incoming.at = fold(incoming, this.match.find(incoming, target, low, last, onward, step, fraction, more));
     this.overlap(length);
   }
 

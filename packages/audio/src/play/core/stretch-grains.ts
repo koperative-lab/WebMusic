@@ -167,9 +167,10 @@ export class GrainMatch {
   /**
    * Search between `lower` and `upper` near `target`. The sound now heard is
    * `fraction` of a frame beyond the reference, and would simply go on at
-   * `onward`, if that is within reach.
+   * `onward`, if that is within reach. With `more`, the reference has a sound
+   * besides, which goes on by itself.
    */
-  find(grain: Grain, target: number, lower: number, upper: number, onward: number, step: number, fraction: number): number {
+  find(grain: Grain, target: number, lower: number, upper: number, onward: number, step: number, fraction: number, more: boolean): number {
     const {found, ranks, reach, stride} = this, energy = this.energy(1);
     const centre = Math.round(Math.max(lower, Math.min(upper, target)));
     if (!energy) return centre;
@@ -178,10 +179,12 @@ export class GrainMatch {
     const lo = Math.ceil(Math.max(lower, Math.min(centre, hi - reach) - reach));
     hi = Math.floor(hi);
     // Among equally good cycles take the one nearest the transport. Nothing
-    // fits better than what simply goes on.
+    // fits better than what simply goes on, unless the grain leaves its loop or
+    // turns round where that does not.
     const near = .006 / Math.max(1, Math.round(this.hop * step));
     const goesOn = onward >= lower && onward <= upper && Math.abs(onward - target) <= reach;
-    let best = goesOn ? onward : centre, fit = 1, rank = goesOn ? 1 - near * Math.abs(onward - centre) : -Infinity;
+    let best = goesOn ? onward : centre, fit = goesOn && !more ? this.score(grain, Math.round(onward), energy) : 1;
+    let rank = goesOn ? fit - near * Math.abs(onward - centre) : -Infinity;
     this.sift(grain, lo, hi, centre, near);
     for (let k = 0; k < places; k++) {
       if (ranks[k] === -Infinity) continue;
