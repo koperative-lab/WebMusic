@@ -39,7 +39,7 @@ class Context {
 }
 
 const runtimes: ModuleProjectRuntime[] = [];
-afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); });
+afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); vi.useRealTimers(); });
 
 function setup() {
   const audio = new Context();
@@ -367,5 +367,22 @@ describe('the microphone of a project', () => {
     answers[0]!.give();
     await expect(opened).rejects.toThrow('another sample rate');
     expect([input.open, stopped()]).toEqual([false, [1]]);
+  });
+
+  it('lets a stopped sound go when it has ended, not when a timer of the page says so', () => {
+    vi.useFakeTimers();
+    const audio = new Context();
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext})});
+    const buffer = new BufferModule({name: 'loop', seconds: 4, context}), player = new BufferPlayer({name: 'loop', context, id: 'play'});
+    player.play(0, 0);
+    const source = audio.nodes.find(node => node.kind === 'source')!;
+    player.stop(2);
+    expect(source.stop).toHaveBeenCalledWith(2);
+    // An offline render may need more of the page's time than it renders.
+    vi.advanceTimersByTime(10_000);
+    expect(source.connections.size).toBe(1);
+    source.onended!();
+    expect(source.connections.size).toBe(0);
+    player.dispose(); buffer.dispose();
   });
 });

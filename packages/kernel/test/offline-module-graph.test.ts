@@ -1,7 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import {FakeAudioNode, fakeAudioBuffer} from '../../../test/web-audio';
 import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource} from '../src/module';
-import {SessionLFO, attachSessionAutomation} from '../src/session';
+import {SessionLFO, attachSessionAutomation, type ModuleSession} from '../src/session';
 import {Metro} from '../src/message';
 import {Sequencer, createSequence} from '../src/sequence';
 import {createMusicalTempo} from '../src/transport';
@@ -188,5 +188,34 @@ describe('renderModuleGraph', () => {
     expect(order.slice(0, 2)).toEqual(['play', 'render']);
     expect(cleanup).toHaveBeenCalledOnce();
     expect(sessionDisposed!()).toBe(true);
+  });
+
+  /** A member that is over after `seconds`. */
+  const member = (session: ModuleSession, seconds: number) => {
+    let running = false;
+    session.register({play: () => { running = true; }, pause: () => { running = false; }, stop: () => { running = false; }, seek: () => {}, position: 0, get running() { return running; }},
+      {axis: 'test-seconds', durationSeconds: seconds, endPolicy: 'position'});
+  };
+
+  it('brings its Session to the end in rendered time, not by a timer of the page', async () => {
+    const ended: number[] = [];
+    let session!: ModuleSession;
+    await renderModuleGraph({
+      sampleRate: 1280, durationSeconds: 2, tickSeconds: 0.25,
+      create: (channels, length, rate) => new FakeOffline(channels, length, rate) as unknown as OfflineAudioContext,
+      build: (scope) => { session = scope.session!; member(session, 1); },
+      onStep: (seconds) => { if (session.snapshot.ended) ended.push(seconds); },
+    });
+    expect(ended).toEqual([1.25, 1.5, 1.75].map(time => expect.closeTo(time, 1)));
+  });
+
+  it('renders a graph that is scheduled whole where the browser cannot stop a render, whatever its Session watches for', async () => {
+    let fake!: FakeOffline;
+    const buffer = await renderModuleGraph({
+      sampleRate: 1280, durationSeconds: 2,
+      create: (channels, length, rate) => { fake = new FakeOffline(channels, length, rate); fake.suspend = undefined as never; return fake as unknown as OfflineAudioContext; },
+      build: (scope) => member(scope.session!, 1),
+    });
+    expect(buffer).toBe(fake.buffer);
   });
 });

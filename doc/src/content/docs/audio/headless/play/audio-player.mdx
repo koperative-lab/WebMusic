@@ -67,7 +67,9 @@ scope's audio environment, installs no default speaker route and never closes th
 context. An editor document's sequence scheduler takes its lookahead ticks from
 that environment's `createTickSource`, so an offline module render
 ([`renderModuleGraph`](/kernel/api/module/)) advances it
-in rendered time. It does not register itself with a Session; its host does.
+in rendered time. Firefox cannot stop an offline render for a tick; there the
+document is scheduled whole before the render starts, whatever
+`preparedBytesLimit` says. It does not register itself with a Session; its host does.
 `<audio-player>` and Bridge's [`registerAudioParticipant`](/bridge/headless/score-audio-session/) register
 it on `clip-seconds`, reporting `shared-anchor` when the buffer or stretch
 engine attaches Session scheduling and `media-follower` for media and document
@@ -224,11 +226,11 @@ PCM chunks. Inactive chunks are evicted in least-recently-used order before allo
 active chunks remain pinned. A chunk larger than the budget fails document
 application. A running allocation that cannot fit fails playback and stops voices.
 No revision stores a full rendered sequence. Scheduling uses a 200 ms lookahead,
-25 ms timer and at most 512 scheduled voices. Every chunk a loop crosses needs its
+a 25 ms worker-backed tick and at most 512 scheduled voices. Every chunk a loop crosses needs its
 own voice per pass, so a short loop that straddles a chunk boundary counts twice;
 loops exceeding the budget are rejected before starting, and density is rechecked
-on rate changes. Browser timer throttling can still interrupt live audio; this is
-not a seamless background-rendering engine.
+on rate changes. The tick goes on in a background tab, but a page that is busy or
+suspended for longer than the lookahead still interrupts live audio.
 Sequence rate changes transpose; `setPreservesPitch(true)` is unsupported and
 throws. Sequence scratch sessions are unavailable.
 

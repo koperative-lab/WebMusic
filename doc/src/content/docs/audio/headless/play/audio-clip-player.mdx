@@ -387,7 +387,7 @@ The `schedulingMode` property identifies the active backend.
 | --- | --- |
 | `independent` | Ordinary player-owned transport. |
 | `session-native` | The stretch worklet schedules from absolute audio frames and folds loops in software. Buffer sources start at the shared absolute origin and can loop natively when the mapped loop fits the clip. |
-| `session-lookahead` | The buffer engine uses bounded sources for negative mapped positions or loops extending outside the clip. A 25 ms worker-backed tick fills a 200 ms scheduling horizon. Already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. |
+| `session-lookahead` | The buffer engine uses bounded sources for negative mapped positions or loops extending outside the clip. A 25 ms worker-backed tick fills a 200 ms scheduling horizon. Already scheduled starts use the audio clock, but a long scheduling stall can miss a future pass. An offline module render has every pass scheduled before it starts. |
 | `approximate-media` | HTML media playback has no native future-start primitive or shared sample clock. Use the Session's legacy transport participant coordination; `attachScheduling` rejects this backend. |
 
 Seek, pause, rate and loop changes invalidate queued work before the Session

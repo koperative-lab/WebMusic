@@ -4,7 +4,7 @@ import {
   type AudioDocumentSnapshot, type AudioDocumentSource, type AudioPositionStep, type AudioSequence, type AudioAssetSegment,
 } from '../../src/core';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
-import {ModuleAudioEnvironment, ModuleContext} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleContext, createOfflineModuleEnvironment} from '@webmusic/kernel/module';
 import {AudioSequenceEngine} from '../../src/play/headless/sequence-engine';
 
 const node = () => ({connect: vi.fn(), disconnect: vi.fn()});
@@ -377,6 +377,40 @@ describe('bounded sequence scheduling', () => {
     player.pause(); expect(ticks.stop).toHaveBeenCalled();
     player.dispose(); expect(ticks.dispose).toHaveBeenCalled();
     doc.initialLease.release(); doc.assets.dispose();
+  });
+  describe('in an offline render', () => {
+    /** The render of a context that stands still at each step it was asked for, or never. */
+    const render = (made: ReturnType<typeof context>, durationSeconds: number, stops = true) => {
+      const steps: {at: number; go: () => void}[] = [];
+      Object.assign(made.ctx, {sampleRate: 1000, length: durationSeconds * 1000, ...(stops && {suspend: (at: number) => new Promise<void>(go => { steps.push({at, go}); })}),
+        startRendering: async () => { for (const {at, go} of steps) { made.advance(at); go(); await Promise.resolve(); await Promise.resolve(); } return {}; }});
+      return createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds, create: () => made.ctx as never});
+    };
+    const starts = (sources: readonly {starts: number[][]}[]) => sources.map(source => source.starts[0]![0]!);
+
+    it.each(['a module scope', 'the context alone'] as const)('is scheduled to its end by the rendered time, given %s', async (given) => {
+      vi.useFakeTimers();
+      const doc = document(), made = context(), offline = render(made, 3);
+      const player = new AudioPlayer(undefined, {chunkFrames: 100, loop: true,
+        ...(given === 'a module scope' ? {moduleContext: new ModuleContext({id: 'offline', audio: offline.environment})} : {audioContext: offline.context as unknown as AudioContext})} as never);
+      player.setDocumentSource(doc.source); await wait(player, doc.source); await player.play();
+      expect(made.sources.length).toBeLessThan(5);
+      await offline.render();
+      expect(starts(made.sources).at(-1)).toBeGreaterThanOrEqual(2.9);
+      starts(made.sources).forEach((time, index) => expect(time).toBeCloseTo(index / 10, 6));
+      player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+    });
+
+    it('is scheduled whole before the start where the browser cannot stop the render, whatever a lookahead may hold', async () => {
+      // 3000 chunks and 12 kB of samples: more voices and more memory than one lookahead is allowed.
+      const doc = document(3000), made = context(), offline = render(made, 3, false);
+      const player = new AudioPlayer(undefined, {moduleContext: new ModuleContext({id: 'offline', audio: offline.environment}), chunkFrames: 1, preparedBytesLimit: 4000} as never);
+      player.setDocumentSource(doc.source); await wait(player, doc.source); await player.play();
+      await offline.render();
+      expect(made.sources).toHaveLength(3000);
+      expect(starts(made.sources).at(-1)).toBeCloseTo(2.999, 6);
+      player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+    });
   });
   it('counts chunk pieces of a loop straddling a boundary before scheduling voices', async () => {
     const doc = document(); const {ctx, sources} = context();

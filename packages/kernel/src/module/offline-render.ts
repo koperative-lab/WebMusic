@@ -28,7 +28,10 @@ export interface ModuleGraphRenderOptions extends OfflineEnvironmentOptions {
  */
 export async function renderModuleGraph(options: ModuleGraphRenderOptions): Promise<AudioBuffer> {
   const offline = createOfflineModuleEnvironment(options);
-  const session = new SessionTransport(() => offline.context.currentTime, {driftCheckIntervalMs: 0});
+  const {context} = offline;
+  // The Session finds its end in rendered time too, at every step, and never by the page's timers: a render that nothing can stop outlasts it.
+  const session = new SessionTransport(() => context.currentTime, {driftCheckIntervalMs: 0, tick: {intervalMs: 250,
+    ...(typeof context.suspend === 'function' ? {context} : {createWorker: () => ({postMessage() {}, terminate() {}, addEventListener() {}})})}});
   const scope = new ModuleContext({id: options.id ?? 'offline', audio: offline.environment, session});
   let cleanup: void | (() => void) = undefined;
   try {

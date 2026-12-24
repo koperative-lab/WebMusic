@@ -148,6 +148,23 @@ describe('Audio shared Session scheduling', () => {
     [0.1, 2.1, 4.1].forEach((time, pass) => expect(starts[pass]![0]).toBeCloseTo(time, 8));
   });
 
+  it.each([['however far apart its ticks are', true], ['also where the browser cannot stop it for a tick, as Firefox', false]] as const)(
+    'has every pass of a wider loop in an offline render, %s', async (_, stops) => {
+      const f = fixture(1), steps: {at: number; go: () => void}[] = [];
+      Object.assign(f.context, {length: 5000, ...(stops && {suspend: (at: number) => new Promise<void>(go => { steps.push({at, go}); })}),
+        startRendering: async () => {
+          for (const {at, go} of steps) { f.time(at); go(); await Promise.resolve(); await Promise.resolve(); }
+          return {};
+        }});
+      const offline = createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds: 5, tickSeconds: 1.5, create: () => f.context as never});
+      f.attach();
+      await f.session.setLoop({startSeconds: 0, endSeconds: 2});
+      await f.session.setRate(2);
+      await f.session.play();
+      await offline.render();
+      expect(f.sources.map(source => source.start.mock.calls[0])).toEqual([0.1, 1.1, 2.1, 3.1, 4.1].map(time => [expect.closeTo(time, 8), 0, 1]));
+    });
+
   it('schedules a clip that starts later in the Session whole, so a browser that cannot stop a render has it', async () => {
     const f = fixture(1);
     Object.assign(f.context, {startRendering: async () => ({})});

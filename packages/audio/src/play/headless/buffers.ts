@@ -279,9 +279,9 @@ export class BufferPlayer extends GraphModule {
     const playing = this.#source;
     if (!playing) return;
     this.#source = undefined;
-    playing.onended = null;
-    try { playing.stop(Math.max(audio.currentTime, time)); } catch { /* Already stopped. */ }
-    setTimeout(() => playing.disconnect(), Math.max(0, (time - audio.currentTime) * 1000) + 50);
+    // It is let go when it has ended: the context's time is not the page's, and in an offline render runs ahead of it or behind.
+    playing.onended = () => playing.disconnect();
+    try { playing.stop(Math.max(audio.currentTime, time)); } catch { playing.disconnect(); }
   }
   /** Loop between `start` and `end` seconds; an end of 0 is the buffer's end. */
   setLoop(start: number, end = 0): void {

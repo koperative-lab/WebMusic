@@ -1,5 +1,5 @@
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
-import type {TickSource} from '@webmusic/kernel/tick';
+import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {
   readAudioSequenceRange, retainAudioSequence, sameAudioTimeline,
   type AudioSequence, type AudioAssetReader, type AudioAssetLease,
@@ -7,6 +7,7 @@ import {
 import {insertEffect} from '../core/effect';
 import type {AudioClipPlayerOptions} from './player';
 import {atClipEnd, normalizeLoopOption} from './engines/buffer-engine';
+import {unstoppableRenderEnd} from './engines/offline';
 
 type Loop = boolean | {start: number; end: number};
 interface Chunk {buffer: AudioBuffer; bytes: number; pins: number; used: number}
@@ -27,7 +28,6 @@ export class AudioSequenceEngine {
   private bytes = 0;
   private chunkGeneration = 0;
   private used = 0;
-  private timer?: ReturnType<typeof setInterval>;
   private ticks?: TickSource;
   private nextFrame = 0;
   private nextTime = 0;
@@ -48,8 +48,8 @@ export class AudioSequenceEngine {
       chunkFrames?: number; preparedBytesLimit?: number;
       /**
        * Lookahead tick delivery. A module scope's audio environment supplies
-       * one (an offline render ticks it in rendered time); without it a 25 ms
-       * main-thread interval schedules.
+       * one; without it Kernel's ticks every 25 ms, from a worker where
+       * possible, or in rendered time in an offline render.
        */
       createTickSource?: (intervalMs: number) => TickSource;
     } = {}) {
@@ -143,10 +143,10 @@ export class AudioSequenceEngine {
         try { this.schedule(); }
         catch (error) { if (this.disposed || generation !== this.generation) return; this.pause(); for (const notify of this.errors) notify(asError(error)); }
       };
-      if (this.options.createTickSource) {
-        this.ticks ??= this.options.createTickSource(25);
+      if (unstoppableRenderEnd(this.context) === undefined) {
+        this.ticks ??= this.options.createTickSource?.(25) ?? createTickSource({intervalMs: 25, context: this.context});
         this.ticks.start(tick);
-      } else this.timer = setInterval(tick, 25);
+      }
       this.notify();
     } catch (error) { if (this.disposed || generation !== this.generation) return; this.pause(); throw error; }
   }
@@ -155,8 +155,6 @@ export class AudioSequenceEngine {
     const position = this.seconds;
     this.transport.pause(this.now());
     this.transport.seekTo(position, this.now());
-    if (this.timer !== undefined) clearInterval(this.timer);
-    this.timer = undefined;
     this.ticks?.stop();
     for (const voice of [...this.voices]) this.releaseVoice(voice, true);
   }
@@ -257,7 +255,8 @@ export class AudioSequenceEngine {
     if (chunk) { chunk.used = ++this.used; return {chunk, start}; }
     const length = Math.min(this.chunkFrames, content.length - start);
     const bytes = length * content.channelLayout.length * 4;
-    while (this.bytes + bytes > this.preparedBytesLimit) {
+    const limit = unstoppableRenderEnd(this.context!) === undefined ? this.preparedBytesLimit : Infinity;
+    while (this.bytes + bytes > limit) {
       const victim = [...this.chunks.entries()].filter(([, value]) => value.pins === 0).sort((a, b) => a[1].used - b[1].used)[0];
       if (!victim) throw new RangeError('Sequence playback exceeds preparedBytesLimit');
       this.chunks.delete(victim[0]); this.bytes -= victim[1].bytes;
@@ -294,11 +293,13 @@ export class AudioSequenceEngine {
       this.nextFrame = Math.min(content.length, Math.round(this.wrap(this.transport.position) * sr));
       this.nextTime = now;
     }
-    const horizon = Math.max(now + 0.2, this.transport.state.originTime + 0.05);
+    // A render that cannot be stopped for a tick is given all of the document now, whatever a lookahead may hold.
+    const renderEnd = unstoppableRenderEnd(this.context), most = renderEnd === undefined ? 512 : Infinity;
+    const horizon = renderEnd ?? Math.max(now + 0.2, this.transport.state.originTime + 0.05);
     let iterations = 0;
     while (this.nextTime < horizon) {
       if (this.disposed || generation !== this.generation) return;
-      if (++iterations > 512 || this.voices.size >= 512) throw new RangeError('Sequence playback exceeds 512 scheduled voices');
+      if (++iterations > most || this.voices.size >= most) throw new RangeError('Sequence playback exceeds 512 scheduled voices');
       if (this.nextFrame >= endFrame) {
         if (!this.loop) break;
         this.nextFrame = Math.round(bounds.start * sr);

@@ -10,10 +10,14 @@
 import type {AudioClip} from '../../../core';
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
-import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
+import type {SessionScheduleSegment, SessionSchedulingBinding} from '@webmusic/kernel/session';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
+import {renderEndSeconds} from './offline';
 
 export type PlaybackSchedulingMode = 'independent' | 'session-native' | 'session-lookahead' | 'approximate-media';
+
+/** How far ahead of the clock the passes of a clip in a wider Session loop are scheduled. */
+const LOOKAHEAD_SECONDS = 0.2;
 
 /** Declared engine guarantees, independent of UI or device output latency. */
 export interface PlaybackTimingCapabilities {
@@ -363,8 +367,8 @@ export class BufferEngine implements PlaybackEngine {
       try {
         this.scheduleSegments(binding, epoch, revision);
         if (this.scheduling?.binding !== binding || revision !== this.schedulingRevision) return;
-        // Without a loop there is one pass, and it is scheduled whole.
-        if (!loop) return;
+        // Without a loop there is one pass, and it is scheduled whole; an offline render has every pass now.
+        if (!loop || renderEndSeconds(this.context) !== undefined) return;
         this.segmentTicker = createTickSource({intervalMs: 25, context: this.context});
         this.segmentTicker.start(() => {
           try { this.scheduleSegments(binding, epoch, revision); } catch (error) {
@@ -424,7 +428,7 @@ export class BufferEngine implements PlaybackEngine {
     const now = this.context.currentTime;
     const from = binding.snapshot.holding ? Math.max(now, binding.snapshot.originTime) : now;
     for (const [iteration, until] of this.scheduledPasses) if (until <= now) this.scheduledPasses.delete(iteration);
-    for (const segment of binding.segments(from, from + 0.2)) {
+    for (const segment of this.passesFrom(binding, from)) {
       if (this.scheduledPasses.has(segment.iteration)) continue;
       const loop = binding.snapshot.loop;
       const endPosition = loop?.endSeconds ?? this.duration;
@@ -473,6 +477,12 @@ export class BufferEngine implements PlaybackEngine {
         throw error;
       }
     }
+  }
+
+  /** What to schedule now: the next moments, as ticks bring the rest, or all of an offline render, whose passes share one buffer. */
+  private *passesFrom(binding: SessionSchedulingBinding, from: number): Generator<SessionScheduleSegment> {
+    const until = renderEndSeconds(this.context) ?? from + LOOKAHEAD_SECONDS;
+    for (let at = from; at < until; at += LOOKAHEAD_SECONDS) yield* binding.segments(at, Math.min(until, at + LOOKAHEAD_SECONDS));
   }
 
   private ensureBuffer(): void {

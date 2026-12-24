@@ -58,7 +58,9 @@ replacement leaves the engine paused at the requested position.
 read-only clock and returns a release lease. Direct transport setters then throw;
 seek, rate, loop, pause and resume belong to the Session. A fitting loop uses a
 continuous native source; a loop extending outside the clip or a negative mapped
-position uses bounded sources with scheduled silence. See the
+position uses bounded sources with scheduled silence. In an
+[offline module render](/kernel/api/module/) every one of them is scheduled
+before the render starts. See the
 [timing tiers and lookahead limits](/audio/headless/play/audio-clip-player/#shared-session-scheduling).
 Releasing the lease stops this engine's sources and leaves its local clock paused
 without changing the borrowed Session. Preparation and context activation remain
