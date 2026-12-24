@@ -373,7 +373,7 @@ whose `cause` is the browser's own error.
 | `MicrophoneTempoTrackerOptions` | Behaviour |
 | --- | --- |
 | `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
-| `stream` | Optional borrowed `MediaStream`. Providing one skips the device request. Its tracks remain caller-owned. The tracker listens to the first live track in `getAudioTracks()` and takes the capture delay, the device and the end of the input from that one. Without a live audio track `start()` rejects. |
+| `stream` | Optional borrowed `MediaStream`. Providing one skips the device request. Its tracks remain caller-owned. The tracker listens to the first live track in `getAudioTracks()` and takes the capture delay, the device and the end of the input from that one. WebKit lists several tracks in an order of its own, so give it a stream with just the track you mean. Without a live audio track `start()` rejects. |
 | `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
 | `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch, and after a [suspension](#suspended-audio) that a calibration has gone through. Starting the tracker never emits a probe. |
 | `persistCalibration` | Off by default. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
