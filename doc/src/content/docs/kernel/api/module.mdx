@@ -866,8 +866,9 @@ playback came to before a change, while the page was held and no clock called,
 still comes too, at the time it had. A seek, a stop, or a loop that puts playback
 somewhere else begins with whatever lies at the new place. Playback paused on a
 line goes on after it, and what came just before a pause does not come again
-because the tempo is slowed a little in it. A reader woken more than a tenth of a second late
-goes on from now, without what it missed; `late(line)` says so of a line.
+because the tempo is slowed a little in it. A reader woken more than a tenth of a
+second late goes on from now, without what it missed; `late(line)` says so of a
+line.
 `start(from?)` begins anew, at a clock time ahead or up to 0.1 s ago. A fourth
 argument takes options: `jumps` gives the loop's jumps as well, and
 `stands(given, line)` says whether a line given out for the very moment at which

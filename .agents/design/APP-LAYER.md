@@ -173,17 +173,18 @@ code (DEC-097).
    the press: a seek, another tempo, rate or loop puts it on the next line
    from the new place, a pause holds it, and a stop or the Session's end drops
    it. It reads the lines with the reader a metronome uses, so it comes with
-   the click also where a dragged tempo passes over the line. In a loop the line at the loop's end is the one the next pass begins
-   on; a loop without such a line, like a Session that does not play, has
-   nothing to wait for, and the action runs at once. A command with a time —
-   one on a line, or one a timed message asks for — acts for that time and not
-   when the message is delivered: after "when bar 3 begins, pause" the Session
-   stands on bar 3, and playing on goes past it without beginning bar 3 again.
-   A `play` for a time by which the Session plays already changes nothing.
-   It is told to the Session a hair before its time, at most 40 ms, so that
-   what begins on the bar is taken back before it sounds: told once the bar
-   has come, the bar's first notes would sound for a moment and be cut. The
-   tempo map's next line, found through the loop's passes by Kernel's
+   the click also where a dragged tempo passes over the line. In a loop the
+   line at the loop's end is the one the next pass begins on; a loop without
+   such a line, like a Session that does not play, has nothing to wait for,
+   and the action runs at once. A command with a time — one on a line, or one
+   a timed message asks for — acts for that time and not when the message is
+   delivered: after "when bar 3 begins, pause" the Session stands on bar 3,
+   and playing on goes past it without beginning bar 3 again. Such a command
+   is told to the Session a hair before its time, at most 40 ms, so that what
+   begins on the bar is taken back before it sounds: told once the bar has
+   come, the bar's first notes would sound for a moment and be cut. A `play`
+   for a time by which the Session plays already changes nothing. The tempo
+   map's next line, found through the loop's passes by Kernel's
    `module/transport-reader.ts`, is the one source of "the next beat".
 3. **A tempo with a downbeat and changes.** The Session's tempo gains an
    anchor (where bar 1 begins) and optional changes along the Session.

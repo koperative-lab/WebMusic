@@ -503,7 +503,8 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
 
   /** Leave out `line`, and what follows it up to clock time `time`. */
   skip({pass}: Line, time: number): void {
-    this.#out.add({position: pass.positionStart + (time - pass.referenceStart) * pass.rate, time, pass}, this.#now());
+    const position = pass.positionStart + (time - pass.referenceStart) * pass.rate;
+    this.#out.read({position, quarter: tempoMapOf(this.#time).quarterAt(position), time, pass}, this.#now());
   }
 
   /**
