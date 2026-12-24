@@ -70,15 +70,20 @@ The analyser gives two different kinds of data, and three column builders are
 how one buffer takes them. They are stateless functions of the
 [View API](/audio/api/view/), `@webmusic/audio/view` (DEC-172):
 
-- `timeDomainColumn(frame)` reduces a time-domain window to a `[min, max]`
-  pair — two rows, a waveform band in normalized −1…1 units.
+- `timeDomainColumn(frame)` reduces a time-domain window, float samples or an
+  analyser's bytes, to a `[min, max]` pair — two rows, a waveform band in
+  normalized −1…1 units.
 - `frequencyColumn(frame, out)` writes a byte spectrum into an existing
   `Float32Array` — N rows, a spectrogram slice. It takes the output array so
   the hot path allocates nothing.
 - `pitchColumn(hz, clarity)` holds one frame's fundamental as its fractional
   MIDI pitch and its clarity — two rows, the pitch `NaN` below a clarity of
-  0.8 or without a fundamental (DEC-169). The live view reads the frame with
-  `getFloatTimeDomainData` and the McLeod method.
+  0.8 or without a fundamental (DEC-169). The live view finds it with the
+  McLeod method.
+
+The live view reads the analyser through Kernel's
+[`AnalyserMeter`](/kernel/api/meter/#samples-and-spectrum), so a broken sample
+of the signal costs the columns it stands in and none after them.
 
 `LiveAudioView` uses two rows for the waveform pair and the pitch, and
 frequencyBinCount rows for a spectrum. LiveScrollBuffer itself accepts any positive row count.
@@ -152,7 +157,7 @@ fields into public API.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `timeDomainColumn(frame)` (API) | [min, max] | Byte time-domain samples mapped around 128 into normalized −1…1; empty input yields [0,0]. |
+| `timeDomainColumn(frame)` (API) | [min, max] | Float samples held to −1…1, or byte time-domain samples mapped around 128 into it; empty input yields [0,0]. |
 | `frequencyColumn(frame, out)` (API) | Float32Array | Writes byte spectrum normalized to 0–1 into caller output and returns it. |
 | `pitchColumn(hz, clarity)` (API) | Float32Array | `[midiPitch, clarity]`; the pitch is `NaN` without a fundamental or below a clarity of 0.8. |
 | `LiveColumn` | type | `{seconds, values}`; units of values depend on the projection. |

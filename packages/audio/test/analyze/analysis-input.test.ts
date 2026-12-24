@@ -13,6 +13,7 @@ import {
 import {AUDIO_METER_DISPLAY_TYPES, calculateLevelMeter} from '../../src/analyze/core/meter-math';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 import {trackPitchFrames} from '../../src/core/dsp/pitch';
+import {pcmAnalyser} from '../../../../test/analyser';
 
 const RATE = 16_000;
 /** Numbers no recording holds. The last is finite, and its square leaves a Float32. */
@@ -126,18 +127,41 @@ describe('a sample no recording can hold', () => {
   });
 });
 
-/** An analyser whose window is what `fill` writes, with no spectrum. */
+/** An analyser whose window is what `fill` writes. */
 function analyser(fill: (data: Float32Array) => void, fftSize = 256) {
   const node = {
-    fftSize, frequencyBinCount: fftSize / 2, minDecibels: -100, maxDecibels: -30, context: {sampleRate: RATE},
+    fftSize, frequencyBinCount: fftSize / 2, smoothingTimeConstant: 0, minDecibels: -100, maxDecibels: -30, context: {sampleRate: RATE},
     getFloatTimeDomainData: fill,
-    getByteFrequencyData: (data: Uint8Array) => data.fill(0),
-    getFloatFrequencyData: (data: Float32Array) => data.fill(-Infinity),
   };
   return node as unknown as AnalyserNode;
 }
 
 describe('a broken sample in a live signal', () => {
+  it('leaves every reading after it the one it would have been, whatever the browser keeps', () => {
+    vi.useFakeTimers();
+    const hear = (channel: Float32Array) => {
+      const {node, advance} = pcmAnalyser(channel.subarray(18_000, 26_000), {fftSize: 256, sampleRate: RATE, smoothingTimeConstant: .8});
+      const controller = createAudioMeterController({analyser: node}), rta = createAudioMeterDisplay({type: 'rta', bands: 'octave'});
+      const live = createRealtimeAnalyzer(node, {intervalMs: 10, includeSpectrum: true}), readings: unknown[] = [];
+      live.start(({rms, peak, centroid, frequencyData}) => readings.push({rms, peak, centroid, frequencyData}));
+      for (let read = 0; read < 40; read++) {
+        advance(200);
+        vi.advanceTimersByTime(10);
+        readings.push(controller.readLevel(), controller.readSpectrum(8), controller.readFrequency().slice(), controller.readFrequencyDecibels().slice(),
+          structuredClone(rta.capture(controller, 10 * read)));
+      }
+      live.stop();
+      controller.dispose();
+      return readings;
+    };
+    for (const value of BROKEN) {
+      const {broken, silenced} = damaged(value);
+      const readings = hear(broken[0]);
+      expect(readings, String(value)).toEqual(hear(silenced[0]));
+      expect(readings.at(-6)).toMatchObject({centroid: expect.toSatisfy((hz: number) => hz > 50 && hz < 2000)});
+    }
+  });
+
   it('leaves the realtime analyzer finite numbers and a pitch', () => {
     vi.useFakeTimers();
     const wave = (data: Float32Array) => { for (let i = 0; i < data.length; i++) data[i] = .5 * Math.sin(2 * Math.PI * 440 * i / RATE); };

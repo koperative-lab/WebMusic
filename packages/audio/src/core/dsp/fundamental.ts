@@ -107,7 +107,7 @@ export class FundamentalTracker {
   private previous = 0;
   private readonly options: PitchDetectionOptions;
 
-  constructor(private readonly frameSize: number, options: PitchDetectionOptions = {}) {
+  constructor(readonly frameSize: number, options: PitchDetectionOptions = {}) {
     validatePitchOptions(frameSize, options);
     this.options = {...options};
     const size = 2 ** Math.ceil(Math.log2(2 * frameSize));

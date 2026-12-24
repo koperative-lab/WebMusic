@@ -10,8 +10,10 @@ import HlKernelAnalyserMeterDemo from '../../../../components/headless/HlKernelA
 `AnalyserMeter` reads an `AnalyserNode` on demand. Each `readLevel()` returns
 the frame's RMS, a scaled display level, the instantaneous peak and a peak
 hold that decays by `peakDecay` per read; `readSpectrum(bars)` averages the
-frequency bins into the given number of bars, from 0 to 1. Both families'
-level meters read through it.
+frequency bins into the given number of bars, from 0 to 1. The window and the
+bins themselves are there too. Both families' level meters read through it, and
+a [broken sample](/kernel/api/meter/#samples-and-spectrum) is silence in every
+reading.
 
 ## Import
 
@@ -61,6 +63,9 @@ the source never changes.
 | `configure(options?)` | method | Update tuning without replacing the graph or its public input/output ports. Owned analyser settings are validated together and rolled back on failure; borrowed analysers are never reconfigured. Omitted fields stay unchanged. |
 | `readLevel()` | method | Read one time-domain frame and derive its level, peak and peak hold. |
 | `readSpectrum(bars?)` | method | Read one frequency-domain frame, aggregated into normalized bars. |
+| `readTimeDomain()` | method | Read the newest `fftSize` samples. The array is a scratch buffer the next read fills again; copy it to retain it. |
+| `readFrequencyDecibels()` | method | Read each frequency bin in decibels, the numbers of `getFloatFrequencyData`. Scratch buffer; copy to retain. |
+| `readFrequencyBytes()` | method | Read each frequency bin as a byte, 0 at the analyser's `minDecibels` and 255 at its `maxDecibels`, the numbers of `getByteFrequencyData`. Scratch buffer; copy to retain. |
 | `dispose()` | method | Release an owned graph; a borrowed analyser is never disconnected. Every owned node is attempted even when an earlier disconnect throws, and the meter has reached its disposed state before the first error is rethrown. Repeated calls are safe. |
 
 </details>

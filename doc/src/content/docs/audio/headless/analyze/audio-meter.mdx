@@ -87,9 +87,10 @@ replacement means constructing a new controller.
 | `dispose()` | Releases both branches and every owned node, even if one disconnect fails, then rethrows the first error. Repeated disposal is safe. |
 
 The window reads and `readStereo()` return scratch buffers that the next
-call of the same method overwrites; copy a frame to retain it. A sample that is
-NaN or infinite reads as silence in them, so a broken moment of the signal
-costs the windows it stands in and no reading after them.
+call of the same method overwrites; copy a frame to retain it. The controller
+reads through Kernel's [`AnalyserMeter`](/kernel/api/meter/#samples-and-spectrum):
+a broken sample is silence in every level, window and spectrum, and costs the
+windows it stands in and no reading after them.
 
 The pure helpers `calculateLevelMeter(samples, {previousPeak?, peakDecay?})` and
 `calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` are stateless, so

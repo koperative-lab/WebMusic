@@ -140,8 +140,8 @@ export function foldPeaks(
  * Fold one magnitude spectrum into twelve pitch classes, C first.
  *
  * ```ts
- * analyser.getFloatFrequencyData(decibels);
- * const now = chromaFromSpectrum(decibels, analyser.context.sampleRate, {decibels: true});
+ * const meter = new AnalyserMeter({analyser});
+ * const now = chromaFromSpectrum(meter.readFrequencyDecibels(), analyser.context.sampleRate, {decibels: true});
  * const chord = chordFromChroma(now)?.name;
  * ```
  *

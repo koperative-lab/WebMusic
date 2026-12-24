@@ -6,15 +6,14 @@
 // creates no UI; a framework, canvas renderer or @webmusic/ui presenter decides
 // when to read frames.
 //
-// The tap and the byte-domain arithmetic are the kernel's shared analyser
+// The tap, the window reads and the spectrum are the kernel's shared analyser
 // meter. Analyze owns Audio's PCM-sample level helper, the published frame
-// shapes, the bar aggregation re-exported under Audio's option names, the
-// float-precision window reads the display types need, and two optional
-// side-branches: the stereo one (`analyser -> fan-out -> splitter -> two
-// analysers`) that a stereometer or channel-summed loudness reading requires,
-// and the long window (`analyser -> analyser`) a tuner needs for low notes.
-// Each only ever ADDS an output edge to the analyser it reads from; neither
-// disconnects a borrowed node's existing connections.
+// shapes, the bar aggregation re-exported under Audio's option names, and two
+// optional side-branches: the stereo one (`analyser -> fan-out -> splitter ->
+// two analysers`) that a stereometer or channel-summed loudness reading
+// requires, and the long window (`analyser -> analyser`) a tuner needs for low
+// notes. Each only ever ADDS an output edge to the analyser it reads from;
+// neither disconnects a borrowed node's existing connections.
 // ============================================================================
 
 import {AnalyserMeter} from '@webmusic/kernel/meter';
@@ -77,10 +76,7 @@ export function longWindowSize(sampleRate: number): number {
  */
 export class AudioMeterController {
   readonly #meter: AnalyserMeter;
-  #timeDomain?: Float32Array<ArrayBuffer>;
   #frequency?: Float32Array;
-  #frequencyBytes?: Uint8Array<ArrayBuffer>;
-  #frequencyDecibels?: Float32Array<ArrayBuffer>;
   #stereo?: {
     fanOut: GainNode;
     splitter: ChannelSplitterNode;
@@ -181,18 +177,12 @@ export class AudioMeterController {
   }
 
   /**
-   * Read the current float time-domain window (fftSize samples, -1..1; one
-   * that is NaN or infinite reads as silence). The returned array is a scratch
-   * buffer reused by the next read; copy it to retain it.
+   * Read the current float time-domain window (fftSize samples, -1..1; a
+   * broken one reads as silence). The returned array is a scratch buffer
+   * reused by the next read; copy it to retain it.
    */
   readTimeDomain(): Float32Array {
-    const analyser = this.#assertAnalyser();
-    const length = Math.max(1, analyser.fftSize);
-    if (!this.#timeDomain || this.#timeDomain.length !== length) {
-      this.#timeDomain = new Float32Array(new ArrayBuffer(length * 4));
-    }
-    analyser.getFloatTimeDomainData(this.#timeDomain);
-    return silenceBroken(this.#timeDomain);
+    return this.#meter.readTimeDomain();
   }
 
   /**
@@ -201,26 +191,15 @@ export class AudioMeterController {
    * does. Scratch buffer; copy to retain.
    */
   readFrequency(): Float32Array {
-    const analyser = this.#assertAnalyser();
-    const bins = Math.max(1, analyser.frequencyBinCount);
-    if (!this.#frequencyBytes || this.#frequencyBytes.length !== bins) {
-      this.#frequencyBytes = new Uint8Array(new ArrayBuffer(bins));
-    }
-    if (!this.#frequency || this.#frequency.length !== bins) this.#frequency = new Float32Array(bins);
-    analyser.getByteFrequencyData(this.#frequencyBytes);
-    for (let index = 0; index < bins; index += 1) this.#frequency[index] = this.#frequencyBytes[index]! / 255;
+    const bytes = this.#meter.readFrequencyBytes();
+    if (this.#frequency?.length !== bytes.length) this.#frequency = new Float32Array(bytes.length);
+    for (let index = 0; index < bytes.length; index += 1) this.#frequency[index] = bytes[index]! / 255;
     return this.#frequency;
   }
 
   /** Read the current frequency frame in decibels per bin. Scratch buffer; copy to retain. */
   readFrequencyDecibels(): Float32Array {
-    const analyser = this.#assertAnalyser();
-    const bins = Math.max(1, analyser.frequencyBinCount);
-    if (!this.#frequencyDecibels || this.#frequencyDecibels.length !== bins) {
-      this.#frequencyDecibels = new Float32Array(new ArrayBuffer(bins * 4));
-    }
-    analyser.getFloatFrequencyData(this.#frequencyDecibels);
-    return this.#frequencyDecibels;
+    return this.#meter.readFrequencyDecibels();
   }
 
   /**
@@ -289,7 +268,6 @@ export class AudioMeterController {
   readStereo(): AudioMeterStereoFrame | undefined {
     const stereo = this.#stereo;
     if (!stereo) return undefined;
-    this.#assertAnalyser();
     const length = Math.max(1, stereo.left.fftSize);
     if (stereo.leftFrame.length !== length) {
       stereo.leftFrame = new Float32Array(new ArrayBuffer(length * 4));
@@ -342,7 +320,6 @@ export class AudioMeterController {
   readLongWindow(): Float32Array | undefined {
     const long = this.#long;
     if (!long) return undefined;
-    this.#assertAnalyser();
     long.analyser.getFloatTimeDomainData(long.frame);
     return silenceBroken(long.frame);
   }
@@ -386,17 +363,8 @@ export class AudioMeterController {
         failed = true;
       }
     }
-    this.#timeDomain = undefined;
     this.#frequency = undefined;
-    this.#frequencyBytes = undefined;
-    this.#frequencyDecibels = undefined;
     if (failed) throw firstError;
-  }
-
-  #assertAnalyser(): AnalyserNode {
-    const analyser = this.#meter.analyser;
-    if (!analyser) throw new Error('AudioMeterController has no analyser');
-    return analyser;
   }
 }
 

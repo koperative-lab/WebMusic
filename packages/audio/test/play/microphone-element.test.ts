@@ -118,6 +118,22 @@ describe('<audio-microphone> (DEC-108)', () => {
     expect([element.open, stopped.mock.calls.length]).toEqual([false, 1]);
   });
 
+  it('counts a broken sample as silence in the level it reads', async () => {
+    let next: FrameRequestCallback | undefined;
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => { next = callback; return 1; });
+    const element = mount();
+    await element.start();
+    const context = (element.module!.getPort!('output') as unknown as {context: MicrophoneContext}).context;
+    const analyser = context.createAnalyser.mock.results[0]!.value as {getFloatTimeDomainData(samples: Float32Array): void};
+    for (const broken of [0.5, NaN, Infinity]) {
+      analyser.getFloatTimeDomainData = (samples) => { samples.fill(0.5)[3] = broken; };
+      next!(0);
+      expect(element.level).toBeCloseTo(0.5, 2);
+    }
+    element.stop();
+    expect(element.level).toBe(0);
+  });
+
   it('is heard by an analyzer that names it as its input', async () => {
     defineAudioLevelAnalyzerElement();
     const element = mount();

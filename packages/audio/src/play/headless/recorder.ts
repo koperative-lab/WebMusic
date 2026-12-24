@@ -206,7 +206,9 @@ export class AudioRecorder {
               ? Float32Array.from(input.getChannelData(c))
               : new Float32Array(input.length);
             this.chunks[c].push(copy);
-            for (let i = 0; i < copy.length; i++) sumSquares += copy[i] * copy[i];
+            // A broken sample measures as silence, and stays in the take. This is Kernel's `isSample` written out:
+            // importing it here would load the worklet kit with every player.
+            for (const sample of copy) if (Math.abs(sample) < 2 ** 40) sumSquares += sample * sample;
           }
           this.numChannels = retainedChannels;
           this.recordedFrames = nextFrames;

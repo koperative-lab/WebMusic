@@ -2,6 +2,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {paintLiveProjection} from '../../src/view/render/live';
 import {LiveScrollBuffer, LiveAudioView} from '../../src/view/headless/live';
 import {frequencyColumn, timeDomainColumn} from '../../src/view/core/live-columns';
+import {pcmAnalyser} from '../../../../test/analyser';
 
 describe('LiveScrollBuffer', () => {
   it('sizes its ring from the window and column rate, and never grows', () => {
@@ -77,6 +78,11 @@ describe('frame reducers', () => {
     expect(min).toBeCloseTo(-1, 5);
   });
 
+  it('takes float samples as they are, up to full scale', () => {
+    expect(timeDomainColumn(Float32Array.of(0, 0.25, -0.5))).toEqual([-0.5, 0.25]);
+    expect(timeDomainColumn(Float32Array.of(-3, 1.5))).toEqual([-1, 1]);
+  });
+
   it('reports a silent time-domain frame as a flat line', () => {
     expect(timeDomainColumn(new Uint8Array([128, 128, 128]))).toEqual([0, 0]);
   });
@@ -90,12 +96,8 @@ describe('frame reducers', () => {
 
 describe('LiveAudioView', () => {
   it('owns analyser sampling and resets its history when the projection changes', () => {
-    const analyser = {
-      fftSize: 4,
-      frequencyBinCount: 2,
-      getByteTimeDomainData: (frame: Uint8Array) => frame.set([0, 128, 255, 128]),
-      getByteFrequencyData: (frame: Uint8Array) => frame.set([0, 255]),
-    } as unknown as AnalyserNode;
+    const {node: analyser, advance} = pcmAnalyser([0, 1, 0, -1], {fftSize: 4});
+    advance(4);
     const controller = new LiveAudioView({analyser, columnsPerSecond: 4});
 
     const waveform = controller.capture(1_000)!;
@@ -110,16 +112,29 @@ describe('LiveAudioView', () => {
   });
 
   it('borrows rather than mutating or disposing the analyser', () => {
-    const analyser = {
-      fftSize: 2,
-      frequencyBinCount: 1,
-      getByteTimeDomainData: (frame: Uint8Array) => frame.fill(128),
-    } as unknown as AnalyserNode;
+    const {node: analyser} = pcmAnalyser([]);
     const controller = new LiveAudioView({analyser});
 
     controller.capture(0);
     controller.clear();
     expect(controller.analyser).toBe(analyser);
+    expect(analyser.disconnect).not.toHaveBeenCalled();
+  });
+
+  it.each(['waveform', 'spectrogram', 'pitch'] as const)('draws a broken sample of a %s as silence, and the columns after it as they are', (type) => {
+    const draw = (sample: number) => {
+      const signal = Float32Array.from({length: 8_000}, (_, i) => 0.5 * Math.sin(2 * Math.PI * 440 * i / 48_000));
+      signal[2_100] = sample;
+      const {node, advance} = pcmAnalyser(signal, {fftSize: 1024, smoothingTimeConstant: 0.8});
+      const controller = new LiveAudioView({analyser: node, type});
+      for (let frame = 0; frame < 10; frame += 1) { advance(800); controller.capture(frame * 16); }
+      return Array.from({length: 10}, (_, index) => controller.buffer!.at(index)!.values);
+    };
+    for (const broken of [NaN, Infinity, 1e30]) {
+      const columns = draw(broken);
+      expect(columns).toEqual(draw(0));
+      expect(Math.max(...columns.at(-1)!)).toBeGreaterThan(0.4);
+    }
   });
 });
 

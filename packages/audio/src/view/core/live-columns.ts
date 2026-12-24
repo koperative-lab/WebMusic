@@ -9,13 +9,14 @@ import {frequencyToPitch} from '../../core/dsp/pitch';
 /** The clarity below which a live frame is drawn as unpitched. */
 export const PITCH_CLARITY = 0.8;
 
-/** Reduce a time-domain frame to one min/max band, both normalized to -1..1. */
-export function timeDomainColumn(frame: Uint8Array): [min: number, max: number] {
+/** Reduce a time-domain frame, float samples or an analyser's bytes, to one min/max band, both normalized to -1..1. */
+export function timeDomainColumn(frame: Float32Array | Uint8Array): [min: number, max: number] {
+  // getByteTimeDomainData centres silence at 128. It ends at full scale, which float samples may pass.
+  const bytes = frame instanceof Uint8Array;
   let min = 1;
   let max = -1;
   for (let index = 0; index < frame.length; index += 1) {
-    // getByteTimeDomainData centres silence at 128.
-    const value = (frame[index]! - 128) / 128;
+    const value = bytes ? (frame[index]! - 128) / 128 : Math.max(-1, Math.min(1, frame[index]!));
     if (value < min) min = value;
     if (value > max) max = value;
   }

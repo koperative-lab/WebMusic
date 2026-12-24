@@ -4,9 +4,9 @@ description: 'The analyser meter both families read levels from: RMS, peak, deca
 ---
 
 `AnalyserMeter` owns the transparent `input → analyser → output` tap both
-families' level meters read, plus the byte-domain arithmetic over it: RMS,
-scaled `level`, instantaneous `peak` and a decaying `peakHold`. It decides
-nothing about *when* a frame is read — a presenter, canvas renderer or
+families' level meters read, plus the arithmetic over its samples: RMS,
+scaled `level`, instantaneous `peak`, a decaying `peakHold` and the spectrum.
+It decides nothing about *when* a frame is read — a presenter, canvas renderer or
 framework drives that — and it holds no score, clip or DOM.
 `aggregateSpectrumBars()` is the same maths for the frequency domain, folding
 FFT bins into a bar count. Both existed once per family and had begun to
@@ -30,6 +30,24 @@ const {level, peak, peakHold} = meter.readLevel(); // call it from your own fram
 meter.configure({fftSize: 2048, smoothingTimeConstant: 0.5}); // ports stay connected
 ```
 
+## Samples and spectrum
+
+Every reading starts from the window of samples that
+`getFloatTimeDomainData()` gives. One that is NaN, infinite or past every PCM
+format (beyond ±2<sup>40</sup>) reads as silence, so a broken moment of a signal
+costs the windows it stands in and no reading after them.
+
+The meter computes the spectrum from that window itself, as the Web Audio
+specification defines an analyser's own: a Blackman window, then the analyser's
+`smoothingTimeConstant`, `minDecibels` and `maxDecibels`. A clean signal reads
+the same as from `getFloatFrequencyData()`: within a hundredth of a decibel
+down to 100 dB below full scale, and deeper as far as single precision goes.
+The browser's own would keep what is broken, because its smoothing adds each
+spectrum to the one before: after one NaN it stays empty in Safari and Firefox
+until `fftSize` changes. All meters of one analyser share one smoothing, which
+moves on once at each time of the context, as the node's does. It is kept apart
+from the node's, so a page that reads the node itself does not disturb it.
+
 ## Configuration and peak hold
 
 `configure(options?: AnalyserMeterConfiguration)` accepts the tuning fields of
@@ -43,7 +61,7 @@ The display scalars retain constructor normalization. Configuration after
 
 For compatibility, live `peakHold` is `max(level, previousHold - peakDecay)`: it
 holds scaled RMS with an absolute decrement per read. `peak` is a separate
-scaled sample peak. These byte-analyser display measurements are not calibrated
+scaled sample peak. These display measurements are not calibrated
 loudness/true-peak measurements or decay measured in seconds.
 
 ## API Reference

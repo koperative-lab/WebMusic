@@ -185,15 +185,27 @@ between the two best keys does not tell: noise reaches 0.2.
 
 ## What an analysis makes of its input
 
-One rule says what a sample is, in
-[`core/dsp/analysis-input.ts`](../../packages/audio/src/core/dsp/analysis-input.ts):
-a number that is NaN, infinite or past every PCM format counts as silence. A
-function that takes channels applies it on entry (`readable`, which copies a
-channel only when it holds such a sample), and a reader that owns its window
-applies it there (`silenceBroken`), so no filter, running sum or smoothed
-reading ever holds a value it cannot leave. A new estimator takes its channels
-through `channelsOf`, `monoMix` or `spectrumReader`, which hold the rule.
-`verifyPitchCurve` is the documented exception: it judges a rendering.
+One rule says what a sample is, in Kernel's
+[`processor/samples.ts`](../../packages/kernel/src/processor/samples.ts): a
+number that is NaN, infinite or past every PCM format counts as silence. A
+function that takes channels applies it on entry (`readable` in
+[`core/dsp/analysis-input.ts`](../../packages/audio/src/core/dsp/analysis-input.ts),
+which copies a channel only when it holds such a sample), and a reader that
+owns its window applies it there (`silenceBroken`), so no filter, running sum
+or smoothed reading ever holds a value it cannot leave. A new estimator takes
+its channels through `channelsOf`, `monoMix` or `spectrumReader`, which hold
+the rule. `verifyPitchCurve` is the documented exception: it judges a
+rendering.
+
+Whatever reads a live analyser reads it through Kernel's
+[`AnalyserMeter`](../../packages/kernel/src/meter.ts): the meter, the realtime
+analyzer, the live view and the microphone's level. The meter takes only the
+window's samples from the node and computes the spectrum from them, as the Web
+Audio specification defines it. The node's own frequency data cannot be used:
+its smoothing adds each spectrum to the one before, so one NaN empties it for
+good in Safari and Firefox and one huge number fills it for seconds in every
+browser, and only a change of `fftSize`, which a borrowed node may not suffer,
+clears it.
 
 A session runs its tasks side by side, so none may fail another. What a sample
 rate cannot hold is left out by the estimator that would need it, and a level

@@ -103,8 +103,7 @@ describe('<audio-live>', () => {
     return {
       fftSize: 8,
       frequencyBinCount: 4,
-      getByteTimeDomainData: (frame: Uint8Array) => frame.fill(200),
-      getByteFrequencyData: (frame: Uint8Array) => frame.fill(128),
+      getFloatTimeDomainData: (frame: Float32Array) => frame.fill(0.5),
     } as unknown as AnalyserNode;
   }
 
@@ -114,7 +113,7 @@ describe('<audio-live>', () => {
     vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => { nextFrame = undefined; });
     const step = (time: number) => nextFrame?.(time);
     const analyser = fakeAnalyser();
-    const read = vi.spyOn(analyser, 'getByteTimeDomainData').mockImplementation(() => { throw new Error('Tap unavailable'); });
+    const read = vi.spyOn(analyser, 'getFloatTimeDomainData').mockImplementation(() => { throw new Error('Tap unavailable'); });
     const source = Object.assign(document.createElement('div'), {analyser, loading: false});
     source.id = 'captured-tap';
     document.body.append(source);
@@ -123,7 +122,7 @@ describe('<audio-live>', () => {
     step(100);
     expect(feedback().dataset.kind).toBe('error');
     expect(feedback().textContent).toBe('Tap unavailable');
-    read.mockImplementation((data) => data.fill(128));
+    read.mockImplementation((data) => data.fill(0));
     step(200);
     step(300);
     expect(feedback().hidden).toBe(true);

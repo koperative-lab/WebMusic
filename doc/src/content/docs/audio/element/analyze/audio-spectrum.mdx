@@ -109,10 +109,11 @@ The element samples the analyser on its tapped input while signal flows, or
 uses a caller-supplied `.analyser` in preference to it. It samples about every
 50 ms and maps that node's existing FFT bins onto a logarithmic frequency
 axis. The display ranges do not change the borrowed node's `fftSize`,
-`smoothingTimeConstant` or other FFT settings. Its values are
-`getByteFrequencyData()` bins converted through the borrowed node's current
-`minDecibels`/`maxDecibels` range; they are not calibrated sound-pressure
-levels.
+`smoothingTimeConstant` or other FFT settings. Its values are those of
+`getByteFrequencyData()` in the borrowed node's current
+`minDecibels`/`maxDecibels` range, without what a
+[broken sample](/kernel/api/meter/#samples-and-spectrum) would leave in them;
+they are not calibrated sound-pressure levels.
 
 `frozen` stops frame polling and keeps the frame until it is cleared or a
 transport or source change thaws it. `peak-hold` retains the largest level of

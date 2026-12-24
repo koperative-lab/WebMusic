@@ -1,17 +1,7 @@
-// Integer PCM of 32 bits, left unscaled, stops at 2^31. A number past 2^40 is
-// a sample of no format, and its square summed over a spectrum leaves a Float32.
-const LIMIT = 2 ** 40;
+import {isSample, silenceBroken} from '@webmusic/kernel/processor-worklet';
 
-/** Whether a recording can hold this number: finite, and within the range of any PCM format. */
-export function isSample(value: number): boolean {
-  return Math.abs(value) < LIMIT;
-}
-
-/** Write silence over every number of a buffer the caller owns that is no sample. Returns the buffer. */
-export function silenceBroken<T extends Float32Array>(pcm: T, from = 0): T {
-  for (let i = from; i < pcm.length; i++) if (!isSample(pcm[i]!)) pcm[i] = 0;
-  return pcm;
-}
+// What a sample can be is Kernel's rule: its live meter reads by it too.
+export {isSample, silenceBroken};
 
 /**
  * A channel as every analysis reads it: a broken sample — NaN, infinite or

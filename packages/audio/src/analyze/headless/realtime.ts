@@ -10,7 +10,7 @@
 // centroid) and shares the native fundamental tracker with offline analysis.
 // ============================================================================
 
-import {silenceBroken} from '../../core/dsp/analysis-input';
+import {AnalyserMeter} from '@webmusic/kernel/meter';
 import {FundamentalTracker, type PitchDetectionOptions} from '../../core/dsp/fundamental';
 
 /** A source the realtime analyzer can read: an AnalyserNode, or anything that exposes one. */
@@ -99,11 +99,7 @@ export function createRealtimeAnalyzer(
 
   let timer: ReturnType<typeof setInterval> | null = null;
   let running = false;
-  // Lazily-built buffers + optional pitch detector (sized to the analyser).
-  // Typed over a concrete ArrayBuffer so they satisfy the Web Audio API's
-  // `Float32Array<ArrayBuffer>` / `Uint8Array<ArrayBuffer>` signatures.
-  let timeData: Float32Array<ArrayBuffer> | null = null;
-  let freqData: Uint8Array<ArrayBuffer> | null = null;
+  // Optional pitch detector, sized to the analyser.
   let tracking: {size: number; sampleRate: number; detector: FundamentalTracker} | undefined;
 
   function tracker(size: number, sampleRate: number): FundamentalTracker {
@@ -113,12 +109,9 @@ export function createRealtimeAnalyzer(
     return tracking.detector;
   }
 
-  function readFrame(analyser: AnalyserNode): RealtimeFrame {
-    const size = analyser.fftSize;
-    if (!timeData || timeData.length !== size) timeData = new Float32Array(size);
-    analyser.getFloatTimeDomainData(timeData);
-    silenceBroken(timeData);
-
+  function readFrame(meter: AnalyserMeter, sampleRate: number): RealtimeFrame {
+    const timeData = meter.readTimeDomain();
+    const size = timeData.length;
     let sumSquares = 0;
     let peak = 0;
     for (let i = 0; i < size; i++) {
@@ -129,10 +122,8 @@ export function createRealtimeAnalyzer(
     }
     const rms = Math.sqrt(sumSquares / size);
 
-    const bins = analyser.frequencyBinCount;
-    if (!freqData || freqData.length !== bins) freqData = new Uint8Array(bins);
-    analyser.getByteFrequencyData(freqData);
-    const sampleRate = analyser.context.sampleRate;
+    const freqData = meter.readFrequencyBytes();
+    const bins = freqData.length;
     const binHz = sampleRate / 2 / bins;
     let weighted = 0;
     let total = 0;
@@ -166,9 +157,10 @@ export function createRealtimeAnalyzer(
         analyser.fftSize = options.fftSize;
       }
       running = true;
+      const meter = new AnalyserMeter({analyser});
       timer = setInterval(() => {
         try {
-          onFrame(readFrame(analyser));
+          onFrame(readFrame(meter, analyser.context.sampleRate));
         } catch {
           // Swallow per-frame read errors (e.g. context closed mid-flight).
         }

@@ -10,6 +10,7 @@
 // package core's LiveScrollBuffer, re-exported here (DEC-167).
 // ============================================================================
 
+import {AnalyserMeter} from '@webmusic/kernel/meter';
 import {FundamentalTracker} from '../../core/dsp/fundamental';
 import {LiveScrollBuffer} from '../../core/live-scroll';
 import {frequencyColumn, pitchColumn, timeDomainColumn} from '../core/live-columns';
@@ -38,31 +39,29 @@ export interface LiveAudioViewOptions {
  * to paint `buffer`; this live view never schedules a frame or creates DOM.
  */
 export class LiveAudioView {
-  #analyser?: AnalyserNode;
+  #meter?: AnalyserMeter;
   #type: LiveProjectionType;
   #windowSeconds: number;
   #columnsPerSecond: number;
   #buffer?: LiveScrollBuffer;
-  #frame?: Uint8Array<ArrayBuffer>;
   #spectrum?: Float32Array;
-  #samples?: Float32Array<ArrayBuffer>;
   #detector?: FundamentalTracker;
   #startedAt?: number;
 
   constructor(options: LiveAudioViewOptions = {}) {
-    this.#analyser = options.analyser;
+    this.#meter = options.analyser && new AnalyserMeter({analyser: options.analyser});
     this.#type = options.type ?? 'waveform';
     this.#windowSeconds = Math.max(0.5, options.windowSeconds ?? 5);
     this.#columnsPerSecond = Math.max(1, options.columnsPerSecond ?? 60);
   }
 
   get analyser(): AnalyserNode | undefined {
-    return this.#analyser;
+    return this.#meter?.analyser;
   }
 
   setAnalyser(analyser: AnalyserNode | undefined): void {
-    if (analyser === this.#analyser) return;
-    this.#analyser = analyser;
+    if (analyser === this.analyser) return;
+    this.#meter = analyser && new AnalyserMeter({analyser});
     this.clear();
   }
 
@@ -93,47 +92,36 @@ export class LiveAudioView {
 
   /** Capture one analyser frame at a caller-supplied monotonic timestamp. */
   capture(nowMs: number): LiveScrollBuffer | undefined {
-    const analyser = this.#analyser;
-    if (!analyser) return undefined;
+    const meter = this.#meter, analyser = meter?.analyser;
+    if (!meter || !analyser) return undefined;
     const timestamp = Number.isFinite(nowMs) ? nowMs : 0;
     this.#startedAt ??= timestamp;
     const seconds = Math.max(0, (timestamp - this.#startedAt) / 1_000);
     const buffer = this.#ensureBuffer(analyser);
 
     if (this.#type === 'pitch') {
-      const size = analyser.fftSize;
-      if (!this.#samples || this.#samples.length !== size) {
-        this.#samples = new Float32Array(size);
-        this.#detector = new FundamentalTracker(size);
-      }
-      analyser.getFloatTimeDomainData(this.#samples);
-      const {frequency: hz, clarity} = this.#detector!.detect(this.#samples, analyser.context.sampleRate);
+      const samples = meter.readTimeDomain();
+      if (this.#detector?.frameSize !== samples.length) this.#detector = new FundamentalTracker(samples.length);
+      const {frequency: hz, clarity} = this.#detector.detect(samples, analyser.context.sampleRate);
       buffer.push(seconds, pitchColumn(hz, clarity));
       return buffer;
     }
 
     if (this.#type === 'waveform') {
-      const size = analyser.fftSize;
-      if (!this.#frame || this.#frame.length !== size) this.#frame = new Uint8Array(size);
-      analyser.getByteTimeDomainData(this.#frame);
-      buffer.push(seconds, timeDomainColumn(this.#frame));
+      buffer.push(seconds, timeDomainColumn(meter.readTimeDomain()));
       return buffer;
     }
 
-    const bins = analyser.frequencyBinCount;
-    if (!this.#frame || this.#frame.length !== bins) this.#frame = new Uint8Array(bins);
-    if (!this.#spectrum || this.#spectrum.length !== bins) this.#spectrum = new Float32Array(bins);
-    analyser.getByteFrequencyData(this.#frame);
-    buffer.push(seconds, frequencyColumn(this.#frame, this.#spectrum));
+    const bytes = meter.readFrequencyBytes();
+    if (this.#spectrum?.length !== bytes.length) this.#spectrum = new Float32Array(bytes.length);
+    buffer.push(seconds, frequencyColumn(bytes, this.#spectrum));
     return buffer;
   }
 
   /** Drop history and scratch state, e.g. when source or projection changes. */
   clear(): void {
     this.#buffer = undefined;
-    this.#frame = undefined;
     this.#spectrum = undefined;
-    this.#samples = undefined;
     this.#detector = undefined;
     this.#startedAt = undefined;
   }

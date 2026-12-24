@@ -5,7 +5,7 @@ import {LevelMeterController, createLevelMeterController} from '../../src/play/h
  * Score's meter is an adapter over the kernel's shared analyser meter. These
  * pin the editorial choices that stayed with Score across that extraction.
  */
-function fakeContext(options: {time?: number[]; frequency?: number[]; failDisconnect?: boolean} = {}) {
+function fakeContext(options: {time?: number[]; failDisconnect?: boolean} = {}) {
   const gain = () => ({
     connect: (target: unknown) => target,
     disconnect() {
@@ -13,20 +13,16 @@ function fakeContext(options: {time?: number[]; frequency?: number[]; failDiscon
     },
   });
   const analyser = {
-    fftSize: 0,
+    fftSize: 32,
     smoothingTimeConstant: 0,
-    get frequencyBinCount() {
-      return options.frequency?.length ?? 16;
-    },
+    minDecibels: -100,
+    maxDecibels: -30,
     connect: (target: unknown) => target,
     disconnect() {
       if (options.failDisconnect) throw new Error('already disconnected');
     },
-    getByteTimeDomainData(target: Uint8Array) {
-      for (let index = 0; index < target.length; index += 1) target[index] = options.time?.[index] ?? 128;
-    },
-    getByteFrequencyData(target: Uint8Array) {
-      for (let index = 0; index < target.length; index += 1) target[index] = options.frequency?.[index] ?? 0;
+    getFloatTimeDomainData(target: Float32Array) {
+      for (let index = 0; index < target.length; index += 1) target[index] = options.time?.[index] ?? 0;
     },
   };
   return {
@@ -38,7 +34,7 @@ function fakeContext(options: {time?: number[]; frequency?: number[]; failDiscon
 describe('LevelMeterController', () => {
   it('publishes the score frame shape, scaled by score defaults', () => {
     // Half-scale square wave: rms = 0.5, and score has always scaled by 1.8.
-    const context = fakeContext({time: Array.from({length: 8}, (_, i) => (i % 2 ? 192 : 64))});
+    const context = fakeContext({time: Array.from({length: 8}, (_, i) => (i % 2 ? 0.5 : -0.5))});
     const frame = createLevelMeterController({context, fftSize: 8}).readLevel();
 
     expect(Object.keys(frame).sort()).toEqual(['level', 'peak', 'peakHold']);
@@ -48,7 +44,7 @@ describe('LevelMeterController', () => {
   });
 
   it('keeps the four-bar spectrum floor', () => {
-    const context = fakeContext({frequency: Array.from({length: 16}, () => 255)});
+    const context = fakeContext();
     const meter = createLevelMeterController({context});
 
     expect(meter.readSpectrum(2)).toHaveLength(4);

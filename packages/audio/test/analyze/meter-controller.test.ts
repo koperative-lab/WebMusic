@@ -13,8 +13,9 @@ interface FakeAnalyser extends FakeNode {
   fftSize: number;
   smoothingTimeConstant: number;
   frequencyBinCount: number;
-  getByteTimeDomainData: ReturnType<typeof vi.fn>;
-  getByteFrequencyData: ReturnType<typeof vi.fn>;
+  minDecibels: number;
+  maxDecibels: number;
+  getFloatTimeDomainData: ReturnType<typeof vi.fn>;
 }
 
 function node(): FakeNode {
@@ -26,11 +27,10 @@ function analyser(): FakeAnalyser {
     ...node(),
     fftSize: 4,
     smoothingTimeConstant: 0,
-    frequencyBinCount: 8,
-    getByteTimeDomainData: vi.fn((buffer: Uint8Array) => buffer.set([128, 192, 128, 64])),
-    getByteFrequencyData: vi.fn((buffer: Uint8Array) =>
-      buffer.set([0, 0, 64, 64, 128, 128, 255, 255]),
-    ),
+    frequencyBinCount: 2,
+    minDecibels: -100,
+    maxDecibels: -30,
+    getFloatTimeDomainData: vi.fn((buffer: Float32Array) => buffer.set([0, 0.5, 0, -0.5])),
   };
 }
 
@@ -43,7 +43,7 @@ describe('AudioMeterController', () => {
       createGain: vi.fn().mockReturnValueOnce(input).mockReturnValueOnce(output),
       createAnalyser: vi.fn(() => meterAnalyser),
     } as unknown as BaseAudioContext;
-    const controller = createAudioMeterController({context, fftSize: 4, levelScale: 1});
+    const controller = createAudioMeterController({context, fftSize: 4, smoothingTimeConstant: 0, levelScale: 1});
 
     expect(controller.ownsGraph).toBe(true);
     expect(controller.input).toBe(input);
@@ -55,11 +55,8 @@ describe('AudioMeterController', () => {
     expect(level.rms).toBeCloseTo(Math.sqrt(0.125));
     expect(level.level).toBeCloseTo(Math.sqrt(0.125));
     expect(level.peakHold).toBeCloseTo(Math.sqrt(0.125));
-    const spectrum = controller.readSpectrum(4);
-    expect(spectrum[0]).toBe(0);
-    expect(spectrum[1]).toBeCloseTo(64 / 255);
-    expect(spectrum[2]).toBeCloseTo(128 / 255);
-    expect(spectrum[3]).toBe(1);
+    // The window is one cycle of a sine: the upper of its two bins, and nothing in the lower.
+    expect([...controller.readSpectrum(4)]).toEqual([0, 0, 1, 1]);
 
     controller.dispose();
     controller.dispose();
@@ -134,16 +131,10 @@ describe('AudioMeterController', () => {
 describe('AudioMeterController float reads and stereo branch', () => {
   interface StereoFixture {
     context: BaseAudioContext;
-    analyser: FakeAnalyser & {
-      getFloatTimeDomainData: ReturnType<typeof vi.fn>;
-      getFloatFrequencyData: ReturnType<typeof vi.fn>;
-      context: unknown;
-      minDecibels: number;
-      maxDecibels: number;
-    };
+    analyser: FakeAnalyser & {context: unknown};
     gains: Array<FakeNode & {channelCount?: number; channelCountMode?: string; channelInterpretation?: string}>;
     splitters: FakeNode[];
-    analysers: Array<FakeAnalyser & {getFloatTimeDomainData: ReturnType<typeof vi.fn>}>;
+    analysers: FakeAnalyser[];
   }
 
   function stereoFixture(): StereoFixture {
@@ -179,9 +170,7 @@ describe('AudioMeterController float reads and stereo branch', () => {
       minDecibels: -90,
       maxDecibels: -20,
       context,
-      getByteFrequencyData: vi.fn((buffer: Uint8Array) => buffer.fill(128)),
       getFloatTimeDomainData: vi.fn((buffer: Float32Array) => buffer.set([0, 0.5, 0, -0.5, 0, 0.5, 0, -0.5])),
-      getFloatFrequencyData: vi.fn((buffer: Float32Array) => buffer.set([-100, -60, -40, -80])),
     };
     return {context, analyser: borrowed, gains, splitters, analysers};
   }
@@ -194,15 +183,17 @@ describe('AudioMeterController float reads and stereo branch', () => {
     const time = controller.readTimeDomain();
     expect(Array.from(time)).toEqual([0, 0.5, 0, -0.5, 0, 0.5, 0, -0.5]);
     expect(controller.readTimeDomain()).toBe(time);
+    // Two cycles of a sine in eight samples: the third of four bins, and what the window lets into its neighbours.
+    const decibels = controller.readFrequencyDecibels();
+    expect(Array.from(decibels, (level) => Math.round(level * 10) / 10)).toEqual([-Infinity, -24.1, -19.6, -24.1]);
+    expect(controller.readFrequencyDecibels()).toBe(decibels);
     const frequency = controller.readFrequency();
-    expect(frequency).toHaveLength(4);
-    expect(frequency[0]).toBeCloseTo(128 / 255);
+    expect(Array.from(frequency, (level) => Math.round(level * 255))).toEqual([0, 240, 255, 240]);
     expect(controller.readFrequency()).toBe(frequency);
-    expect(Array.from(controller.readFrequencyDecibels())).toEqual([-100, -60, -40, -80]);
     expect(controller.stereo).toBe(false);
     expect(controller.readStereo()).toBeUndefined();
     controller.dispose();
-    expect(() => controller.readTimeDomain()).toThrow('no analyser');
+    expect(() => controller.readTimeDomain()).toThrow('has been disposed');
     expect(new AudioMeterController().frequencyInfo).toBeUndefined();
     expect(new AudioMeterController().attachStereo()).toBe(false);
   });

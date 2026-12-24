@@ -1,8 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {AnalyserMeter, aggregateSpectrumBars, createAnalyserMeter} from '../src/meter';
+import {pcmAnalyser} from '../../../test/analyser';
 
-/** Fake analyser serving fixed byte frames, recording graph wiring. */
-function fakeContext(options: {time?: number[]; frequency?: number[]} = {}) {
+/** Fake analyser serving one fixed window, recording graph wiring. */
+function fakeContext(options: {time?: number[]} = {}) {
   const disconnects: string[] = [];
   const connections: Array<[string, string]> = [];
   const gain = (label: string) => ({
@@ -17,11 +18,10 @@ function fakeContext(options: {time?: number[]; frequency?: number[]} = {}) {
   });
   const analyser = {
     label: 'analyser',
-    fftSize: 0,
+    fftSize: 64,
     smoothingTimeConstant: 0,
-    get frequencyBinCount() {
-      return options.frequency?.length ?? 8;
-    },
+    minDecibels: -100,
+    maxDecibels: -30,
     connect(target: {label: string}) {
       connections.push(['analyser', target.label]);
       return target;
@@ -29,13 +29,8 @@ function fakeContext(options: {time?: number[]; frequency?: number[]} = {}) {
     disconnect() {
       disconnects.push('analyser');
     },
-    getByteTimeDomainData(target: Uint8Array) {
-      const frame = options.time ?? [];
-      for (let index = 0; index < target.length; index += 1) target[index] = frame[index] ?? 128;
-    },
-    getByteFrequencyData(target: Uint8Array) {
-      const frame = options.frequency ?? [];
-      for (let index = 0; index < target.length; index += 1) target[index] = frame[index] ?? 0;
+    getFloatTimeDomainData(target: Float32Array) {
+      for (let index = 0; index < target.length; index += 1) target[index] = options.time?.[index] ?? 0;
     },
   };
   let gains = 0;
@@ -83,8 +78,8 @@ describe('AnalyserMeter', () => {
   });
 
   it('scales the level and decays the peak hold on every read', () => {
-    // Half-scale square wave: |sample| = 0.5 for every byte, so rms = 0.5.
-    const {context} = fakeContext({time: Array.from({length: 8}, (_, i) => (i % 2 ? 192 : 64))});
+    // Half-scale square wave: |sample| = 0.5 throughout, so rms = 0.5.
+    const {context} = fakeContext({time: Array.from({length: 8}, (_, i) => (i % 2 ? 0.5 : -0.5))});
     const meter = createAnalyserMeter({context, fftSize: 8, levelScale: 1, peakDecay: 0.1});
 
     const first = meter.readLevel();
@@ -94,14 +89,14 @@ describe('AnalyserMeter', () => {
     expect(first.peakHold).toBeCloseTo(0.5, 9);
 
     // Silence: the hold decays by peakDecay per read rather than snapping down.
-    const {context: quietContext} = fakeContext({time: [128, 128, 128, 128, 128, 128, 128, 128]});
+    const {context: quietContext} = fakeContext();
     const quiet = createAnalyserMeter({context: quietContext, fftSize: 8, peakDecay: 0.1});
     quiet.readLevel();
     expect(quiet.readLevel().peakHold).toBe(0);
   });
 
   it('clamps the scaled level and peak to 1', () => {
-    const {context} = fakeContext({time: [255, 1, 255, 1]});
+    const {context} = fakeContext({time: [0.99, -0.99, 0.99, -0.99]});
     const meter = createAnalyserMeter({context, fftSize: 4, levelScale: 1.8});
     const frame = meter.readLevel();
     expect(frame.level).toBe(1);
@@ -120,8 +115,7 @@ describe('AnalyserMeter', () => {
   });
 
   it('honours the family bar floor when reading a spectrum', () => {
-    const frequency = Array.from({length: 16}, () => 255);
-    const {context} = fakeContext({frequency});
+    const {context} = fakeContext();
 
     // Audio's floor is the default of 1; score asks for four.
     expect(createAnalyserMeter({context}).readSpectrum(2)).toHaveLength(2);
@@ -130,19 +124,19 @@ describe('AnalyserMeter', () => {
 
   it('uses the default bar floor for non-finite minimumBars', () => {
     for (const minimumBars of [Number.NaN, Infinity, -Infinity]) {
-      const {context} = fakeContext({frequency: [255, 255]});
+      const {context} = fakeContext();
       const meter = createAnalyserMeter({context, minimumBars});
-      expect([...meter.readSpectrum(2)]).toEqual([1, 1]);
+      expect(meter.readSpectrum(2)).toHaveLength(2);
       meter.dispose();
     }
   });
 
   it('retains a measured level and decays it on subsequent quiet frames', () => {
-    const time = [192, 192, 192, 192];
+    const time = [0.5, 0.5, 0.5, 0.5];
     const {context} = fakeContext({time});
     const meter = createAnalyserMeter({context, fftSize: 4, levelScale: 1, peakDecay: 0.1});
     expect(meter.readLevel().peakHold).toBe(0.5);
-    time.fill(128);
+    time.fill(0);
     expect(meter.readLevel().peakHold).toBeCloseTo(0.4);
     expect(meter.readLevel().peakHold).toBeCloseTo(0.3);
     for (let frame = 0; frame < 5; frame += 1) meter.readLevel();
@@ -151,15 +145,17 @@ describe('AnalyserMeter', () => {
   });
 
   it('does not configure, connect or disconnect a borrowed analyser', () => {
-    const {analyser, connections, disconnects} = fakeContext({frequency: [255, 0]});
-    analyser.fftSize = 64;
+    // A constant is the lowest bin of a spectrum and nothing above it.
+    const {analyser, connections, disconnects} = fakeContext({time: new Array(64).fill(1)});
     analyser.smoothingTimeConstant = 0.25;
     const meter = createAnalyserMeter({
       analyser: analyser as unknown as AnalyserNode,
       fftSize: 128,
       smoothingTimeConstant: 0.75,
     });
-    expect([...meter.readSpectrum(2)]).toEqual([1, 0]);
+    const [low, high] = meter.readSpectrum(2);
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBe(0);
     expect(analyser.fftSize).toBe(64);
     expect(analyser.smoothingTimeConstant).toBe(0.25);
     expect(connections).toEqual([]);
@@ -210,6 +206,81 @@ describe('AnalyserMeter', () => {
   });
 });
 
+describe('the data of an AnalyserMeter', () => {
+  const SIZE = 64, HOP = 48;
+  /** Two sines over a little noise, 40 hops of them. */
+  const signal = () => {
+    let seed = 7;
+    return Float32Array.from({length: 40 * HOP}, (_, i) => {
+      seed = seed * 16_807 % 2_147_483_647;
+      return 0.4 * Math.sin(2 * Math.PI * 5 * i / SIZE) + 0.1 * Math.sin(2 * Math.PI * 20.3 * i / SIZE) + 0.01 * (seed / 2_147_483_647 - 0.5);
+    });
+  };
+
+  it('is the browser\'s own for every signal it can hold', () => {
+    for (const smoothingTimeConstant of [0, 0.8]) {
+      const {node, advance} = pcmAnalyser(signal(), {fftSize: SIZE, smoothingTimeConstant});
+      const meter = new AnalyserMeter({analyser: node});
+      const samples = new Float32Array(SIZE), decibels = new Float32Array(SIZE / 2), bytes = new Uint8Array(SIZE / 2);
+      for (let read = 0; read < 40; read += 1) {
+        advance(HOP);
+        node.getFloatTimeDomainData(samples);
+        node.getFloatFrequencyData(decibels);
+        node.getByteFrequencyData(bytes);
+        expect(meter.readTimeDomain()).toEqual(samples);
+        meter.readFrequencyDecibels().forEach((level, bin) => expect(level).toBeCloseTo(decibels[bin]!, 1));
+        // Only a level on the very edge between two steps may be rounded to the other one.
+        meter.readFrequencyBytes().forEach((level, bin) => expect(Math.abs(level - bytes[bin]!)).toBeLessThanOrEqual(1));
+        expect(meter.readSpectrum(4)).toEqual(aggregateSpectrumBars(meter.readFrequencyBytes(), {bars: 4}));
+      }
+    }
+  });
+
+  it.each([NaN, Infinity, -Infinity, 1e30])('counts a sample of %s as silence and loses no reading after it', (broken) => {
+    const damaged = signal(), silenced = signal();
+    damaged[9 * HOP] = broken;
+    silenced[9 * HOP] = 0;
+    const read = (pcm: Float32Array) => {
+      const {node, advance} = pcmAnalyser(pcm, {fftSize: SIZE, smoothingTimeConstant: 0.8});
+      const meter = new AnalyserMeter({analyser: node, levelScale: 1});
+      return Array.from({length: 40}, () => {
+        advance(HOP);
+        return [meter.readLevel(), meter.readTimeDomain().slice(), meter.readSpectrum(8), meter.readFrequencyDecibels().slice(), meter.readFrequencyBytes().slice()];
+      });
+    };
+    const readings = read(damaged);
+    expect(readings).toEqual(read(silenced));
+    expect(readings.every(([level]) => (level as {peak: number}).peak < 0.6)).toBe(true);
+    expect(readings.at(-1)![3]).toSatisfy((decibels: Float32Array) => decibels.every(Number.isFinite) && Math.max(...decibels) < 0);
+  });
+
+  it('is smoothed once at one time, whoever asks, and starts again with a window of another length', () => {
+    const {node, advance} = pcmAnalyser(signal(), {fftSize: SIZE, smoothingTimeConstant: 0.8});
+    const first = new AnalyserMeter({analyser: node}), second = new AnalyserMeter({analyser: node});
+    advance(SIZE);
+    const reading = first.readFrequencyDecibels().slice();
+    expect(first.readFrequencyDecibels()).toEqual(reading);
+    expect(second.readFrequencyDecibels()).toEqual(reading);
+    // Each meter hands out arrays of its own.
+    expect(second.readFrequencyDecibels()).not.toBe(first.readFrequencyDecibels());
+    advance(HOP);
+    expect(second.readFrequencyDecibels()).not.toEqual(reading);
+
+    node.fftSize = 2 * SIZE;
+    const longer = new Float32Array(SIZE);
+    node.getFloatFrequencyData(longer);
+    const again = first.readFrequencyDecibels();
+    expect(again).toHaveLength(SIZE);
+    again.forEach((level, bin) => expect(level).toBeCloseTo(longer[bin]!, 1));
+  });
+
+  it('measures a signal quieter than a byte can tell', () => {
+    const {node, advance} = pcmAnalyser(new Float32Array(SIZE).fill(-0.001), {fftSize: SIZE});
+    advance(SIZE);
+    expect(new AnalyserMeter({analyser: node, levelScale: 1}).readLevel().rms).toBeCloseTo(0.001, 6);
+  });
+});
+
 describe('aggregateSpectrumBars', () => {
   it('tiles the input so no bin is counted twice or dropped', () => {
     // Two bars over four bins: [0, 255] and [255, 0] both average to 0.5.
@@ -250,7 +321,7 @@ describe('aggregateSpectrumBars', () => {
 
 describe('AnalyserMeter.configure', () => {
   it('updates an owned analyser without replacing ports or external connections', () => {
-    const fixture = fakeContext({time: [192, 192, 192, 192]});
+    const fixture = fakeContext({time: [0.5, 0.5, 0.5, 0.5]});
     const meter = createAnalyserMeter({context: fixture.context, fftSize: 64, levelScale: 1});
     const input = meter.input, output = meter.output;
     const connections = [...fixture.connections];
@@ -265,7 +336,7 @@ describe('AnalyserMeter.configure', () => {
   });
 
   it('validates all analyser settings before committing display tuning', () => {
-    const fixture = fakeContext({time: new Array(64).fill(192)});
+    const fixture = fakeContext({time: new Array(64).fill(0.5)});
     const meter = createAnalyserMeter({context: fixture.context, fftSize: 64, levelScale: 1});
     expect(() => meter.configure({fftSize: 1000, levelScale: 0})).toThrow(/fftSize/);
     expect(() => meter.configure({fftSize: 128, smoothingTimeConstant: Number.NaN})).toThrow(/smoothing/);
@@ -295,8 +366,7 @@ describe('AnalyserMeter.configure', () => {
   });
 
   it('never configures a borrowed analyser and preserves the shared hold semantics', () => {
-    const fixture = fakeContext({time: new Array(64).fill(192)});
-    fixture.analyser.fftSize = 64;
+    const fixture = fakeContext({time: new Array(64).fill(0.5)});
     fixture.analyser.smoothingTimeConstant = 0.25;
     const meter = createAnalyserMeter({analyser: fixture.analyser as unknown as AnalyserNode, levelScale: 1});
     meter.configure({fftSize: 1000, smoothingTimeConstant: 2, levelScale: 0.5, peakDecay: 0.1});

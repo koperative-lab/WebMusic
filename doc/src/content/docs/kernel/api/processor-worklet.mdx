@@ -138,6 +138,15 @@ defineProcessor(brickwall, {
 });
 ```
 
+## Broken samples
+
+A NaN never leaves a filter, a running sum or a smoothed spectrum. A processor
+that keeps such state takes one out where the samples enter: `isSample(value)`
+tells a number that can be a sample from NaN, an infinite one and one past every
+PCM format, and `silenceBroken(pcm)` writes silence over the others in a buffer
+the processor owns. Every analysis and live reader of the packages goes by the
+same rule.
+
 ## API Reference
 
 Every value and type `@webmusic/kernel/processor-worklet` exports, from its barrel, with the first sentence of its documentation. A class with a Headless page links to it.
@@ -153,9 +162,11 @@ Every value and type `@webmusic/kernel/processor-worklet` exports, from its barr
 | `defineProcessor` | function | Register a processor for `definition` in the current worklet scope. |
 | `hannWindow` | function | A periodic Hann window of `size` samples, suited to overlap-add at hop size/2 or size/4. |
 | `isProcessorGraphMessage` | function | Whether `data` is a `ProcessorGraphMessage`. |
+| `isSample` | function | Whether a number can be a sample: finite, and within the range of any PCM format. |
 | `normalizeCurve` | function | A curve as it is kept: every point inside the unit square, in order of `x` (points given at one `x` keep the order they came in, which is a step), the first at 0 and the last at 1, at most `MAX_CURVE_POINTS` of them. |
 | `ProcessorRing` | class | A lock-free ring of `float32` samples in one `SharedArrayBuffer`. |
 | `sampleCurve` | function | `count` levels of a normalized curve, evenly spaced: with `cycle`, the samples of one cycle, from 0 up to but not at 1, as a wave that repeats is read; without it, from 0 to 1 with both ends. |
+| `silenceBroken` | function | Write silence over every number of a buffer the caller owns that is no sample, from index `from` on. |
 
 ### Types
 

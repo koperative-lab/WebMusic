@@ -315,6 +315,20 @@ describe('AudioRecorder context readiness and channel energy', () => {
     expect(contexts[0]!.close).toHaveBeenCalledOnce();
   });
 
+  it('measures a block without its broken samples and keeps the take as it came', async () => {
+    const {stream} = fakeStream();
+    vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => stream)}});
+    const contexts = installAudioContext();
+    const recorder = new AudioRecorder();
+    await recorder.start();
+    const block = Float32Array.of(0.5, NaN, -0.5, Infinity, 1e30, 0, 0, 0);
+    contexts[0]!.processor.onaudioprocess?.({
+      inputBuffer: {length: 8, numberOfChannels: 1, getChannelData: () => block},
+    } as unknown as AudioProcessingEvent);
+    expect(recorder.level).toBeCloseTo(0.25);
+    expect((await recorder.stop()).channelData(0)).toEqual(block);
+  });
+
   it('measures energy across channels without cancelling opposite phases', async () => {
     const {stream} = fakeStream();
     vi.stubGlobal('navigator', {mediaDevices: {getUserMedia: vi.fn(async () => stream)}});

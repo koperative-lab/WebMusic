@@ -21,6 +21,7 @@
 import type {ModuleContext, ModuleHandle} from '@webmusic/kernel/module';
 import {createProviderScope, type ProviderScope} from '@webmusic/kernel/module';
 import {notifyModuleChange, observeModuleContext} from '@webmusic/kernel/element';
+import {AnalyserMeter} from '@webmusic/kernel/meter';
 import {mountToggle, type ControlHandle} from '@webmusic/ui/controls';
 import {mountLevel, type SignalHandle} from '@webmusic/ui/signal';
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
@@ -72,7 +73,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
   #microphone?: MicrophoneInput;
   #analyser?: AnalyserNode;
   #tap?: {release(): void};
-  #samples?: Float32Array<ArrayBuffer>;
+  #reader?: AnalyserMeter;
   #frame = 0;
   #level = 0;
   #opening?: Promise<void>;
@@ -192,7 +193,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
       const audio = context.audio.prepare();
       const analyser = this.#analyser = audio.createAnalyser();
       analyser.fftSize = 1024;
-      this.#samples = new Float32Array(analyser.fftSize);
+      this.#reader = new AnalyserMeter({analyser, levelScale: 1});
       this.#tap = microphone.getPort('output')!.tap(analyser);
       // The context may have been made in this click, suspended until a gesture resumes it.
       if ((audio as AudioContext).state === 'suspended') void (audio as AudioContext).resume?.().catch(() => {});
@@ -225,7 +226,7 @@ export class AudioMicrophoneElement extends WebMusicElement {
     this.#tap?.release();
     this.#tap = undefined;
     this.#analyser?.disconnect();
-    this.#analyser = undefined;
+    this.#analyser = this.#reader = undefined;
     this.#level = 0;
     microphone?.dispose();
     if (wasOpen) {
@@ -236,12 +237,8 @@ export class AudioMicrophoneElement extends WebMusicElement {
 
   /** Read the level once a frame while the microphone is open. */
   #read = (): void => {
-    const analyser = this.#analyser, samples = this.#samples;
-    if (!analyser || !samples) return;
-    analyser.getFloatTimeDomainData(samples);
-    let sum = 0;
-    for (const sample of samples) sum += sample * sample;
-    this.#level = Math.min(1, Math.sqrt(sum / samples.length));
+    if (!this.#reader) return;
+    this.#level = this.#reader.readLevel().level;
     this.#paintLevel();
     this.#frame = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(this.#read) : 0;
   };

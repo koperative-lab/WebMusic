@@ -674,7 +674,7 @@ fields into public API.
 | `intervalMs` | option | `50` | Floored and lower-bounded at 1 ms for normal finite input. |
 | `pitch` | option | `false` | Attach native `pitch` and `clarity` to every frame. |
 | `pitchOptions` | option | detector defaults | [PitchDetectionOptions](/audio/api/analyze/#pitch) with optional frequency bounds in Hz and `clarityThreshold` (default 0.6). With pitch enabled, invalid settings throw `RangeError` on start. |
-| `includeSpectrum` | option | `false` | Copy the raw byte frequency array into each frame. |
+| `includeSpectrum` | option | `false` | Copy the byte spectrum into each frame. |
 | `includeTimeDomain` | option | `false` | Copy the float time-domain sample window into each frame. |
 | `fftSize` | option | unchanged | When supplied, assigns the borrowed analyser. No owned-analyser creation path exists. |
 
@@ -693,7 +693,7 @@ fields into public API.
 | `time` | number | Milliseconds from performance.now(), falling back to Date.now(); not AudioContext time. |
 | `rms` | number | RMS of float time-domain samples; no explicit output clamp. |
 | `peak` | number | Maximum absolute float sample; no explicit output clamp. |
-| `centroid` | number | Byte-spectrum-weighted centroid in Hz; 0 for no spectral energy. |
+| `centroid` | number | Byte-spectrum-weighted centroid in Hz; 0 for no spectral energy. The bytes are those of [`AnalyserMeter.readFrequencyBytes()`](/kernel/headless/analyser-meter/). |
 | `pitch` | optional number | Fundamental in Hz, zero for silence or a rejected estimate. |
 | `clarity` | optional number | Periodicity from 0 to 1, retained even when the frequency is rejected. |
 | `frequencyData` | optional Uint8Array | Owned copy of the byte spectrum when includeSpectrum is true. |

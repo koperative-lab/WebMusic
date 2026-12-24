@@ -61,12 +61,14 @@ what the estimate assumes and where it reads wrong. They run in the
 
 ### Broken samples and low sample rates
 
-A damaged file can hold a sample that is NaN, infinite or past every PCM
-format (beyond ±2<sup>40</sup>). Every analysis here, every task of a session,
-job or Worker and every live reader counts it as silence. It costs the moment
-it stands in, the frames after it read as usual, and your channels stay as
-they are. Only [`verifyPitchCurve`](#pitch-and-harmonic-checks), which checks
-a rendering, reports it as an error.
+A damaged file or an unstable filter can give a sample that is NaN, infinite
+or past every PCM format (beyond ±2<sup>40</sup>). Every analysis here, every
+task of a session, job or Worker and every live reader counts it as silence.
+It costs the moment it stands in, the frames after it read as usual, and your
+channels stay as they are. Live readers take their spectrum from Kernel's
+[`AnalyserMeter`](/kernel/api/meter/#samples-and-spectrum), because a browser's
+own keeps such a sample. Only [`verifyPitchCurve`](#pitch-and-harmonic-checks),
+which checks a rendering, reports it as an error.
 
 A low sample rate leaves out what it cannot hold and nothing else. A band
 above Nyquist reads its floor, and a part, a hit or a partial that lives
@@ -572,10 +574,10 @@ read the same way as an offline one:
 
 ```ts
 import {chordFromChroma, chromaFromSpectrum} from '@webmusic/audio/analyze';
+import {AnalyserMeter} from '@webmusic/kernel/meter';
 
-const decibels = new Float32Array(analyser.frequencyBinCount);
-analyser.getFloatFrequencyData(decibels);
-const now = chromaFromSpectrum(decibels, analyser.context.sampleRate, {decibels: true});
+const meter = new AnalyserMeter({analyser});
+const now = chromaFromSpectrum(meter.readFrequencyDecibels(), analyser.context.sampleRate, {decibels: true});
 const chord = chordFromChroma(now)?.name;
 ```
 

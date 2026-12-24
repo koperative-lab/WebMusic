@@ -1,9 +1,16 @@
 // ============================================================================
 // Analyser metering shared by both families' level meters: a transparent
-// `input -> analyser -> output` tap plus the byte-domain level and spectrum
-// maths that read it. Numbers and Web Audio nodes only — no score, no clip,
-// no presenter, and nothing here decides WHEN to read a frame (a framework,
-// canvas renderer or presenter drives that).
+// `input -> analyser -> output` tap plus the level and spectrum maths that read
+// it. Numbers and Web Audio nodes only — no score, no clip, no presenter, and
+// nothing here decides WHEN to read a frame (a framework, canvas renderer or
+// presenter drives that).
+//
+// Whatever reads a live analyser reads it through this meter, so that a broken
+// sample is silence in one place: it takes the window's samples alone from the
+// node and computes the spectrum from them. The node's own frequency data keeps
+// what is broken. Its smoothing adds each spectrum to the one before, and a NaN
+// stays in that sum for good in Safari and Firefox, a huge number for seconds
+// in every browser.
 //
 // Extracted because both families had grown their own copy of the same tap
 // and the same RMS / peak-hold / bar-aggregation arithmetic, and the copies
@@ -12,6 +19,9 @@
 // failing disconnect is swallowed — stay with the families; only the
 // mechanism lives here.
 // ============================================================================
+
+import {silenceBroken} from './processor/samples';
+import {createFFT, type FFT} from './processor/spectral';
 
 /** One time-domain reading, before a family decides what to publish. */
 export interface AnalyserMeterFrame {
@@ -93,11 +103,66 @@ export function aggregateSpectrumBars(
 }
 
 /**
+ * The spectrum of an analyser as the Web Audio specification defines it: each
+ * window under a Blackman window, transformed, and smoothed with the one before.
+ */
+class AnalyserSpectrum {
+  /** The smoothed magnitude of each bin, from 0 Hz up to half the sample rate. */
+  readonly magnitudes: Float32Array;
+  readonly #fft: FFT;
+  readonly #window: Float32Array;
+  readonly #real: Float32Array<ArrayBuffer>;
+  readonly #imag: Float32Array;
+  #time?: number;
+
+  constructor(readonly size: number) {
+    this.magnitudes = new Float32Array(size / 2);
+    this.#fft = createFFT(size);
+    this.#window = Float32Array.from({length: size}, (_, index) => {
+      const turn = (2 * Math.PI * index) / size;
+      return (0.42 - 0.5 * Math.cos(turn) + 0.08 * Math.cos(2 * turn)) / size;
+    });
+    this.#real = new Float32Array(size);
+    this.#imag = new Float32Array(size);
+  }
+
+  /** Take in the newest window. At one time of the context there is one, however often it is asked for. */
+  update(analyser: AnalyserNode): this {
+    const time = analyser.context?.currentTime;
+    if (time !== undefined && time === this.#time) return this;
+    this.#time = time;
+    const real = this.#real, imag = this.#imag, {magnitudes} = this;
+    analyser.getFloatTimeDomainData(real);
+    silenceBroken(real);
+    for (let index = 0; index < real.length; index += 1) real[index]! *= this.#window[index]!;
+    imag.fill(0);
+    this.#fft.forward(real, imag);
+    const memory = analyser.smoothingTimeConstant;
+    for (let bin = 0; bin < magnitudes.length; bin += 1) {
+      magnitudes[bin] = memory * magnitudes[bin]! + (1 - memory) * Math.sqrt(real[bin]! ** 2 + imag[bin]! ** 2);
+    }
+    return this;
+  }
+}
+
+/** As in the node itself, one smoothing for all that read it. */
+const spectra = new WeakMap<AnalyserNode, AnalyserSpectrum>();
+
+function spectrumOf(analyser: AnalyserNode): Float32Array {
+  let spectrum = spectra.get(analyser);
+  if (spectrum?.size !== analyser.fftSize) spectra.set(analyser, spectrum = new AnalyserSpectrum(analyser.fftSize));
+  return spectrum.update(analyser).magnitudes;
+}
+
+/**
  * Live analyser meter.
  *
  * Supplying `context` creates an owned pass-through tap; supplying `analyser`
  * borrows that node. The two modes are mutually exclusive so resource
  * ownership is never ambiguous.
+ *
+ * A sample that is NaN, infinite or past every PCM format reads as silence. It
+ * costs the windows it stands in, and no reading after them.
  */
 export class AnalyserMeter {
   #levelScale: number;
@@ -108,8 +173,9 @@ export class AnalyserMeter {
   #output?: GainNode;
   #ownsGraph = false;
   #disposed = false;
-  #timeBuffer?: Uint8Array<ArrayBuffer>;
-  #frequencyBuffer?: Uint8Array<ArrayBuffer>;
+  #samples?: Float32Array<ArrayBuffer>;
+  #decibels?: Float32Array;
+  #bytes?: Uint8Array;
   #peakHold = 0;
 
   constructor(options: AnalyserMeterOptions = {}) {
@@ -182,21 +248,14 @@ export class AnalyserMeter {
 
   /** Read one time-domain frame and derive its level, peak and peak hold. */
   readLevel(): AnalyserMeterFrame {
-    const analyser = this.#assertReadable();
-    const length = Math.max(1, analyser.fftSize);
-    if (!this.#timeBuffer || this.#timeBuffer.length !== length) {
-      this.#timeBuffer = new Uint8Array(new ArrayBuffer(length));
-    }
-    analyser.getByteTimeDomainData(this.#timeBuffer);
-
+    const samples = this.readTimeDomain();
     let sumSquares = 0;
     let samplePeak = 0;
-    for (let index = 0; index < length; index += 1) {
-      const sample = ((this.#timeBuffer[index] ?? 128) - 128) / 128;
+    for (const sample of samples) {
       sumSquares += sample * sample;
       samplePeak = Math.max(samplePeak, Math.abs(sample));
     }
-    const rms = Math.sqrt(sumSquares / length);
+    const rms = Math.sqrt(sumSquares / samples.length);
     const level = clamp(rms * this.#levelScale, 0, 1);
     const peak = clamp(samplePeak * this.#levelScale, 0, 1);
     this.#peakHold = Math.max(level, this.#peakHold - this.#peakDecay);
@@ -205,17 +264,41 @@ export class AnalyserMeter {
 
   /** Read one frequency-domain frame, aggregated into normalized bars. */
   readSpectrum(bars = 28): Float32Array {
-    const analyser = this.#assertReadable();
-    const length = Math.max(1, analyser.frequencyBinCount);
-    if (!this.#frequencyBuffer || this.#frequencyBuffer.length !== length) {
-      this.#frequencyBuffer = new Uint8Array(new ArrayBuffer(length));
-    }
-    analyser.getByteFrequencyData(this.#frequencyBuffer);
-    return aggregateSpectrumBars(this.#frequencyBuffer, {
+    return aggregateSpectrumBars(this.readFrequencyBytes(), {
       bars,
       minimumBars: this.#minimumBars,
       normalizeBytes: true,
     });
+  }
+
+  /** Read the newest `fftSize` samples. The array is a scratch buffer the next read fills again; copy it to retain it. */
+  readTimeDomain(): Float32Array {
+    const analyser = this.#assertReadable();
+    if (this.#samples?.length !== analyser.fftSize) this.#samples = new Float32Array(analyser.fftSize);
+    analyser.getFloatTimeDomainData(this.#samples);
+    return silenceBroken(this.#samples);
+  }
+
+  /** Read each frequency bin in decibels, the numbers of `getFloatFrequencyData`. Scratch buffer; copy to retain. */
+  readFrequencyDecibels(): Float32Array {
+    const magnitudes = spectrumOf(this.#assertReadable());
+    if (this.#decibels?.length !== magnitudes.length) this.#decibels = new Float32Array(magnitudes.length);
+    for (let bin = 0; bin < magnitudes.length; bin += 1) this.#decibels[bin] = 20 * Math.log10(magnitudes[bin]!);
+    return this.#decibels;
+  }
+
+  /**
+   * Read each frequency bin as a byte, 0 at the analyser's `minDecibels` and 255
+   * at its `maxDecibels`, the numbers of `getByteFrequencyData`. Scratch buffer;
+   * copy to retain.
+   */
+  readFrequencyBytes(): Uint8Array {
+    const {minDecibels, maxDecibels} = this.#assertReadable();
+    const decibels = this.readFrequencyDecibels();
+    if (this.#bytes?.length !== decibels.length) this.#bytes = new Uint8Array(decibels.length);
+    const scale = 255 / (maxDecibels - minDecibels);
+    for (let bin = 0; bin < decibels.length; bin += 1) this.#bytes[bin] = clamp(Math.floor(scale * (decibels[bin]! - minDecibels)), 0, 255);
+    return this.#bytes;
   }
 
   /**
@@ -236,8 +319,9 @@ export class AnalyserMeter {
     this.#input = undefined;
     this.#output = undefined;
     this.#ownsGraph = false;
-    this.#timeBuffer = undefined;
-    this.#frequencyBuffer = undefined;
+    this.#samples = undefined;
+    this.#decibels = undefined;
+    this.#bytes = undefined;
     this.#peakHold = 0;
 
     if (!ownsGraph) return;
