@@ -135,6 +135,24 @@ describe('a failure of an <audio-player>', () => {
   });
 });
 
+it('is none that an Element leaves its place before its settings have reached the Session', async () => {
+  const element = player({rate: '2', loop: '0.5-1'}), desk = create<AudioMixerElement>('audio-mixer');
+  desk.audioContext = page.audio;
+  desk.members = [{id: 'a', clip: clipOf(2)}];
+  for (const moved of [element, desk]) {
+    const messages = told(moved);
+    document.body.append(moved);
+    for (let move = 0; move < 3; move++) {
+      if (moved === desk) desk.seek(1);
+      document.body.appendChild(document.createElement('section')).append(moved);
+      await settle();
+    }
+    moved.remove();
+    await settle();
+    expect(messages).toEqual([]);
+  }
+});
+
 it('tells a failed start of a desk once', async () => {
   refuseClips();
   const desk = create<AudioMixerElement>('audio-mixer');

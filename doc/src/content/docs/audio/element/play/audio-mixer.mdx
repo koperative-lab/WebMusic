@@ -85,7 +85,9 @@ Set `.members`, `.audioContext` and the other properties before or after the des
 is in the page, in any order. The same members assigned again, as a framework does
 with every render, change nothing. Next to a member that stays, others join where
 the music is. An ensemble with none of the last members starts at zero: it plays
-on if the last one sounded, and waits for Play if not.
+on if the last one sounded, and waits for Play if not. Once the last member or
+nested player has left, the desk stands at its start: a Play that was under way ends,
+one on an empty desk does nothing, and what comes later waits for the next.
 
 A desk that is moved in the page, or gets another `.audioContext`, keeps its place
 and is paused there; with another `.destination` it plays on. Its strips stay as

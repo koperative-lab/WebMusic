@@ -309,6 +309,83 @@ describe('the next clip of an <audio-player>', () => {
     expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
   });
 
+  it.each<[string, (element: AudioPlayerElement) => void, (element: AudioPlayerElement) => void]>([
+    ['a src that loads is removed', (element) => element.setAttribute('src', 'song.wav'), (element) => element.removeAttribute('src')],
+    ['.clip clears a src that loads', (element) => element.setAttribute('src', 'song.wav'), (element) => { element.clip = undefined; }],
+    ['.clip clears a load() input', (element) => { void element.load(new ArrayBuffer(8)); }, (element) => { element.clip = undefined; }],
+    ['.player clears a src that loads', (element) => element.setAttribute('src', 'song.wav'), (element) => { element.player = undefined; }],
+    ['.clip clears a clip that has just been set', (element) => { element.clip = clipOf(4); }, (element) => { element.clip = undefined; }],
+  ])('starts nothing, then or later, when %s before play() is carried out', async (_name, set, takeAway) => {
+    for (const command of [() => {}, (element: AudioPlayerElement) => element.seek(2)]) {
+      const element = mount();
+      set(element);
+      command(element);
+      const started = element.play();
+      takeAway(element);
+      await Promise.all([started, page.pass(1)]);
+      expect(element.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
+      element.clip = clipOf(3);
+      await page.pass(.5);
+      expect(page.heard()).toEqual([]);
+      await element.play();
+      await page.pass(.5);
+      expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+      element.remove();
+    }
+  });
+
+  it('does not take over a seek that its Session has not carried out yet', async () => {
+    for (const before of [undefined, clipOf(4)]) for (const plays of [true, false]) {
+      const element = mount();
+      if (before) element.clip = before; else element.setAttribute('src', 'song.wav');
+      await settle();
+      element.rate = 2;
+      element.seek(1.5);
+      if (plays) void element.play();
+      if (before) element.clip = clipOf(3); else element.removeAttribute('src');
+      await page.pass(.1);
+      if (!before) { expect(element.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0}); element.clip = clipOf(3); }
+      if (!before || !plays) void element.play();
+      await page.pass(.5);
+      expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+      element.remove();
+    }
+  });
+
+  it('does not take over a seek that was meant for a src before it', async () => {
+    const next: Record<string, (element: AudioPlayerElement) => void> = {
+      'the clip is set': (element) => { element.clip = clipOf(3); },
+      'another src is set': (element) => { element.setAttribute('src', 'next.wav'); loads.at(-1)!.resolve(clipOf(3)); },
+      'the src fails, and another one is set': (element) => {
+        loads.at(-1)!.reject(new Error('404'));
+        element.setAttribute('src', 'next.wav');
+        loads.at(-1)!.resolve(clipOf(3));
+      },
+      'the src is removed, and the clip is set': (element) => { element.removeAttribute('src'); element.clip = clipOf(3); },
+    };
+    for (const [how, set] of Object.entries(next)) for (const plays of [true, false]) {
+      const element = mount({src: 'song.wav'});
+      element.seek(2);
+      const waits = plays && !how.includes('src is removed') && !how.includes('fails');
+      if (waits) void element.play();
+      set(element);
+      await page.pass(.1);
+      if (!waits) { expect(element.seconds, how).toBe(0); void element.play(); }
+      await page.pass(.5);
+      expect(page.heard(), how).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+      element.remove();
+    }
+    // The same src, loaded again, is no other source.
+    const element = mount({src: 'song.wav'});
+    element.seek(2);
+    element.setAttribute('format', 'wav');
+    loads.at(-1)!.resolve(clipOf(3));
+    await settle();
+    void element.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 2})]);
+  });
+
   it('loops over the whole of the next clip', async () => {
     const element = mount({loop: ''});
     element.clip = clipOf(1);
@@ -599,6 +676,69 @@ describe('the place of an <audio-player> that keeps its clip', () => {
     void element.play();
     await page.pass(.5);
     expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+  });
+
+  it('is forgotten with a clip that is taken away while it is out of the page', async () => {
+    const element = await played();
+    const {clip} = element;
+    element.remove();
+    element.clip = undefined;
+    document.body.append(element);
+    element.clip = clip;
+    void element.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 4, from: 0})]);
+  });
+
+  it('is that of a src that still loads, which begins again, and not of a load() input, which does not', async () => {
+    for (const input of ['src', 'load()']) {
+      const element = mount();
+      if (input === 'src') element.setAttribute('src', 'song.wav'); else void element.load(new ArrayBuffer(8));
+      element.seek(1.5);
+      await settle();
+      elsewhere().append(element);
+      expect(element.seconds, input).toBe(input === 'src' ? 1.5 : 0);
+      if (input === 'src') loads.at(-1)!.resolve(clipOf(3)); else element.clip = clipOf(3);
+      await settle();
+      void element.play();
+      await page.pass(.5);
+      expect(page.heard(), input).toEqual([expect.objectContaining({clip: 3, from: input === 'src' ? 1.5 : 0})]);
+      element.remove();
+    }
+  });
+
+  it('is not that of a src that still loads when the scope around it changes', async () => {
+    const outer = mount();
+    const nest = (attributes: Record<string, string>) => {
+      const element = document.createElement('audio-player') as AudioPlayerElement;
+      for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+      return outer.appendChild(element);
+    };
+    const element = nest({session: 'local'});
+    element.clip = clipOf(4);
+    await element.play();
+    await page.pass(1.06);
+    element.pause();
+    page.heard();
+    element.setAttribute('src', 'next.wav');
+    const elsewhere = new ListeningContext();
+    elsewhere.currentTime = page.currentTime;
+    page = elsewhere;
+    outer.audioContext = elsewhere.audio;
+    expect(element.seconds).toBeCloseTo(1, 2);
+    loads.at(-1)!.resolve(clipOf(3));
+    await settle();
+    void element.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+    // Without a clip before it, what is given up leaves nothing to start.
+    element.remove();
+    const first = nest({session: 'local', src: 'song.wav'});
+    outer.audioContext = new ListeningContext().audio;
+    void first.play();
+    first.removeAttribute('src');
+    await page.pass(1);
+    expect(first.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
   });
 
   it('is shown and kept by an engine chosen while it is paused', async () => {

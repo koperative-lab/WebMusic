@@ -121,8 +121,9 @@ document or a borrowed queue. It starts at zero, whatever the last one was doing
 | is paused or stopped, or has ended | waits at its start for `play()` |
 | was taken away: no `src`, or `undefined` for `.clip` or `.player` | waits at its start for `play()` |
 
-Commands given in the turn that sets it belong to it, in any order, so a chain of
-songs needs no waiting (only a document takes `play()` after its
+A borrowed player or queue that has been played before brings its own place along.
+Commands that follow in the same turn are meant for the next source, in any order,
+so a chain of songs needs no waiting (only a document takes `play()` after its
 [first applied revision](#document-composition)):
 
 ```ts
@@ -137,9 +138,11 @@ player.addEventListener('webaudio:end', () => {
 
 A `src` or a `load()` input takes a while to load. The last source stays playable
 meanwhile: one that plays goes on sounding, and a `play()` given while it is
-silent waits for the next one. A load that fails or is withdrawn leaves the last
-source where it stood. After a failure, `play()` rejects with it until another
-source is set or the `src` is removed.
+silent waits for the next one. So does a `seek()`: it is the place the next one
+starts at. A source that is taken away again takes both along, and nothing starts
+later by itself. A load that fails or is withdrawn leaves the last source where it
+stood. After a failure, `play()` rejects with it until another source is set or the
+`src` is removed.
 
 The same clip in another [`engine`](#another-engine) or `format` keeps its place.
 So does a clip whose player is moved in the page or gets another `.audioContext`
@@ -148,7 +151,8 @@ reported as `webaudio:error` and left out until a clip fits it.
 
 A player nested in another one's Session keeps that Session's time: its next clip
 joins where the Session stands. Set the outermost player's clip to start all of
-them over.
+them over. Once the last source has left the Session, that is back at its start, and
+what comes in a later turn waits for `play()`.
 
 ## Another engine
 

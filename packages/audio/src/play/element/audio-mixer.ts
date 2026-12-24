@@ -27,6 +27,7 @@ import type {PlayerLike} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {FailureLog} from './internal/failure-log';
+import {SessionWatch} from './internal/session-watch';
 import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, createConnectionLease, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {mixerSoloAttr, provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease} from '@webmusic/kernel/session';
@@ -106,6 +107,7 @@ export class AudioMixerElement extends WebMusicElement {
   private moduleHandle?: ModuleHandle;
   private moduleReleases: Array<() => void> = [];
   private ownedSession?: SessionTransport;
+  private sessionWatch?: SessionWatch;
   private mixParticipant?: SessionParticipantLease;
   /** What that membership stands for; it stays while neither changes. */
   private mixJoined?: {readonly mixer: AudioMixer; readonly session: ModuleSession};
@@ -321,7 +323,7 @@ export class AudioMixerElement extends WebMusicElement {
     this.strips.delete(id);
     if (this.memberSpecs) {
       this.memberSpecs = this.memberSpecs.filter((spec) => spec.id !== id);
-      if (!this.memberSpecs.length) this.registerMixParticipant();
+      if (!this.memberSpecs.length) { this.registerMixParticipant(); this.rewind(); }
     }
     this.notifyUI();
   }
@@ -421,7 +423,7 @@ export class AudioMixerElement extends WebMusicElement {
       this.detach();
       this.moduleRegistry?.dispose();
       try { this.ownedSession?.dispose(); } catch (error) { this.onMixerError(error); }
-      this.ownedSession = undefined;
+      this.ownedSession = this.sessionWatch = undefined;
       this.moduleEnvironment?.dispose();
       this.moduleEnvironment = undefined;
       this.moduleContext = undefined;
@@ -438,7 +440,8 @@ export class AudioMixerElement extends WebMusicElement {
         this.ownedSession = new SessionTransport(() => audio.peek()?.currentTime ?? 0, {
           onOperationError: (_operation, error) => this.onMixerError(error),
         });
-        this.ownedSession.subscribe((event) => { if (event.type === 'participants') this.startAutoplay(); });
+        const watch = this.sessionWatch = new SessionWatch(this.ownedSession, () => { this.command((session) => session.stop()); });
+        this.ownedSession.subscribe((event) => { watch.hear(event); if (event.type === 'participants') this.startAutoplay(); });
         return parent
           ? parent.derive({id: `audio-desk-${++mixerElementSequence}`, session: this.ownedSession})
           : new ModuleContext({id: `audio-desk-${++mixerElementSequence}`, audio, session: this.ownedSession});
@@ -461,14 +464,16 @@ export class AudioMixerElement extends WebMusicElement {
     const session = this.moduleContext?.session, mixer = !this.modular && this.ownsMixer ? this._mixer : undefined;
     if (!session && !mixer) return;
     const seconds = session?.position ?? mixer!.seconds, end = session ? session.snapshot.durationSeconds : mixer!.duration;
-    this.keptSeconds = seconds < (end ?? Infinity) ? seconds : 0;
+    this.keptSeconds = seconds < (end ?? Infinity) && !this.sessionWatch?.empty ? seconds : 0;
   }
 
   /** Forget the place, and put an own Session that nobody else is in back to its start. */
   private rewind(): void {
     this.keptSeconds = 0;
-    const {ownedSession: session} = this;
-    if (session && !session.participantCount && (!session.clock.paused || session.position > 0)) this.command((own) => own.stop());
+    const watch = this.sessionWatch;
+    if (!watch?.empty) return;
+    // A start still under way goes on with the next members, but not with none.
+    if (!watch.restsAt(0) || watch.starting && !this.memberSpecs?.length) this.command((session) => session.stop());
   }
 
   private command(run: (session: ModuleSession) => Promise<unknown>): void {
@@ -691,7 +696,7 @@ export class AudioMixerElement extends WebMusicElement {
     for (const release of this.moduleReleases.splice(0).reverse()) release();
     this.moduleRegistry?.dispose(); this.moduleRegistry = undefined;
     try { this.ownedSession?.dispose(); } catch (error) { this.onMixerError(error); }
-    this.ownedSession = undefined;
+    this.ownedSession = this.sessionWatch = undefined;
     this.moduleEnvironment?.dispose(); this.moduleEnvironment = undefined;
     this.moduleContext = undefined; this.parentModuleContext = undefined; this.moduleHandle = undefined;
     this.detach();
@@ -723,7 +728,7 @@ export class AudioMixerElement extends WebMusicElement {
 
   /** Build the mix anew, after a `change` of what it is made of. It goes on as the last one did. */
   private replaceMixer(change?: () => void): void {
-    const sounded = this.ownsMixer && this._mixer!.playing;
+    const sounded = this.ownsMixer && this._mixer!.playing || this.sessionWatch?.starting;
     if (!this.modular) this.keepPlace();
     this.detach();
     change?.();
@@ -731,8 +736,8 @@ export class AudioMixerElement extends WebMusicElement {
     if (!this.memberSpecs && !this.modular) { this.render(); return; }
     this.buildOwnedMixer();
     this.attach();
-    // A Session that still runs has taken it along.
-    if (sounded && this.memberSpecs && this.moduleContext?.session?.clock.paused !== false) this.run(this.start());
+    // A Session that still runs, or is about to, has taken it along.
+    if (sounded && this.memberSpecs && this.moduleContext?.session?.clock.paused !== false && !this.sessionWatch?.starting) this.run(this.start());
   }
 
   private addMember(mixer: AudioMixer, spec: AudioMixerMemberSpec): void {
@@ -788,6 +793,8 @@ export class AudioMixerElement extends WebMusicElement {
   private async start(): Promise<void> {
     this.failures.renew();
     const joins = this.ownsMixer || this.ownedSession?.participantCount;
+    // Without anything to play, the Session would count on for what comes later.
+    if (joins && this.sessionWatch?.empty) return;
     await (this.connection.commands ?? (joins ? this.moduleContext?.session : this._mixer))?.play();
   }
 
@@ -795,8 +802,10 @@ export class AudioMixerElement extends WebMusicElement {
   private startAutoplay(): void {
     if (this.autoplayed || !this.mounted || !boolAttr(this, 'autoplay')) return;
     if (this.connection.requested && !this.owner) return;
-    const members = this.ownsMixer ? this.memberSpecs : this._mixer?.snapshot().members;
-    if (!members?.length && !this.ownedSession?.participantCount) return;
+    // A member that was just added may not have joined the own Session yet, which tells when it has.
+    const own = this.ownedSession, joins = own && (this.ownsMixer || own.participantCount);
+    const ready = joins ? own.participantCount : (this.ownsMixer ? this.memberSpecs : this._mixer?.snapshot().members)?.length;
+    if (!ready) return;
     this.autoplayed = true;
     this.run(this.start());
   }

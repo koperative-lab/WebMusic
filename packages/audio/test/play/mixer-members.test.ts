@@ -220,6 +220,69 @@ describe('the declared members of an <audio-mixer>', () => {
     expect(page.heard()).toEqual([{clip: next, from: 0, seconds: 1}]);
   });
 
+  it('start nothing, then or later, when they are taken away before the start is carried out', async () => {
+    for (const takeAway of [
+      (desk: AudioMixerElement) => { desk.members = []; },
+      (desk: AudioMixerElement) => { for (const {id} of desk.members) desk.remove(id); },
+    ]) for (const command of [() => {}, (desk: AudioMixerElement) => desk.seek(1)]) {
+      const desk = mount();
+      desk.members = members(4, 5);
+      await settle();
+      press(desk, 'Play');
+      command(desk);
+      takeAway(desk);
+      await page.pass(1);
+      expect(desk.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
+      desk.members = members(2, 3);
+      await page.pass(.5);
+      expect(page.heard()).toEqual([]);
+      await sound(desk);
+      expect(page.heard()).toEqual([{clip: 2, from: 0, seconds: 1}, {clip: 3, from: 0, seconds: 1}]);
+      desk.remove();
+    }
+  });
+
+  it('leave the desk at its start when the last of them is removed, however far it was', async () => {
+    for (const state of ['playing', 'paused']) {
+      const desk = mount();
+      desk.members = members(4);
+      await settle();
+      await sound(desk);
+      if (state === 'paused') press(desk, 'Pause');
+      desk.remove('4 s');
+      page.heard();
+      expect(desk.sessionTransport!.snapshot, state).toMatchObject({paused: true, position: 0});
+      desk.add(members(3)[0]!);
+      await page.pass(.5);
+      expect(page.heard(), state).toEqual([]);
+      await sound(desk);
+      expect(page.heard(), state).toEqual([{clip: 3, from: 0, seconds: 1}]);
+      desk.remove();
+    }
+  });
+
+  it('do not take over a seek that was meant for others', async () => {
+    const desk = mount();
+    desk.members = members(4, 5);
+    await settle();
+    press(desk, 'Play');
+    desk.seek(2);
+    desk.members = members(2.5, 3);
+    await page.pass(.5);
+    expect(page.heard()).toEqual([2.5, 3].map((clip) => ({clip, from: 0, seconds: .45})));
+  });
+
+  it('do not join in the middle when Play was pressed before there were any', async () => {
+    const desk = mount();
+    await sound(desk);
+    expect(desk.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
+    desk.members = members(4, 5);
+    await page.pass(.5);
+    expect(page.heard()).toEqual([]);
+    await sound(desk);
+    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}, {clip: 5, from: 0, seconds: 1}]);
+  });
+
   it.each([
     {what: 'the same once more', next: (last: AudioMixerMemberSpec[]) => [...last], heard: [4, 5].map((clip) => ({clip, from: 1, seconds: .5}))},
     {what: 'one more', next: (last: AudioMixerMemberSpec[]) => [...last, ...members(6)], heard: [4, 5, 6].map((clip) => ({clip, from: 1, seconds: .45}))},

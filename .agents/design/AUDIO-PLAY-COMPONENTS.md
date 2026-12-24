@@ -57,9 +57,14 @@ Another source starts it over at zero: it plays on if the last one sounded and
 waits at its start if that was paused, stopped or over. The same source keeps its
 place in another engine, after a move in the page, with another context and in
 another Session scope. A source joins once the last Session lease of its player
-has settled; until then the Session holds a pending source, so commands given in
-the turn that sets it act on it. A borrowed Session keeps its timeline, and the
-source joins that where it stands.
+has settled; until then the Session holds a pending source, so commands given after
+it in the same turn act on it. A source given up before it came takes its commands
+along: a start that waited for it ends, and a seek meant for it moves no other
+source. A borrowed Session keeps its timeline, and the source joins that where it
+stands. A Session
+that an `audio-player` or `audio-mixer` owns does not run without a source: it would
+count on where no command of the Element reaches it, and the next source would sound
+by itself, in the middle. It stops at zero unless another one joins in the same turn.
 
 Another `engine` for the clip that sounds must not be heard as a break. The next
 facade is prepared beside the last one and plays into the same output chain
