@@ -80,8 +80,10 @@ place of another one before then is started for the same time.
 
 A failure is told by the Element whose source it is. The others in its Session meet
 it too, because each preload prepares every member and each start waits for all of
-them, and say nothing: the Elements of a Session share what they have told. A new
-start tries again and tells again what fails.
+them, and say nothing: the Elements of a Session share what they have told. The
+audio context belongs to none of them. That it closes, does not start or cannot be
+made is one failure too, although each finds it out for itself. A new start tries
+again and tells again what fails.
 
 An end is told before the Session notices it. Until then it would take a start for
 one that plays already, and a seek for a move of what sounds, so the Element puts it

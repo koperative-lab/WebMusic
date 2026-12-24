@@ -72,7 +72,7 @@ environment closes a context only if it created it.
 | `createTickSource` | readonly property | Tick driver for lookahead schedulers; undefined selects the default. |
 | `disposed` | getter | True once `dispose()` has run. |
 | `peek()` | method | The context if it exists now; never creates or resumes one. |
-| `prepare()` | method | The context, created on first call when none was given. Throws once disposed, when re-entered, or when the context is closed. |
+| `prepare()` | method | The context, created on first call when none was given. Throws once disposed, when re-entered, or when the context is closed or cannot be made: the same error for as long as the reason is the same. |
 | `dispose()` | method | Close a context it created; a borrowed one stays open. Repeatable. |
 
 **`ModuleRegistry`** — `new ModuleRegistry(options?)`. An empty scope; `onObserverError` receives a subscriber's throw.

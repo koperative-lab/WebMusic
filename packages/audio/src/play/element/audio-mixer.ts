@@ -95,7 +95,7 @@ export class AudioMixerElement extends WebMusicElement {
   private contextRef?: AudioContext;
   private destinationRef?: AudioNode;
   private readonly subscribers = new Set<() => void>();
-  private readonly failures = new FailureLog(() => this.moduleContext?.session);
+  private readonly failures = new FailureLog(() => this.moduleContext);
   /** From the upgraded properties to the teardown: until then an assignment is only remembered. */
   private mounted = false;
   private modular = false;

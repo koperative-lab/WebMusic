@@ -195,7 +195,7 @@ export class AudioPlayerElement extends WebMusicElement {
   private announcedLoadError?: Error;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly uiSubscribers = new Set<() => void>();
-  private readonly failures = new FailureLog(() => this.moduleContext?.session);
+  private readonly failures = new FailureLog(() => this.moduleContext);
   /** The borrowed queue has reported a failure since the last start. */
   private queueFailed = false;
   private modular = false;
@@ -1160,7 +1160,7 @@ export class AudioPlayerElement extends WebMusicElement {
           endPolicy: 'position',
           prepare,
           ...(player.timingCapabilities.sharedSessionClock ? {
-            activate: () => player.activateScheduling().catch(told),
+            activate: () => player.activateScheduling().catch((error: unknown) => told(this.failures.refusal(error))),
             attachScheduling: (binding) => {
               try { return player.attachScheduling(binding); } catch (error) { return told(error); }
             },

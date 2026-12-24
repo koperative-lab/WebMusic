@@ -196,6 +196,24 @@ describe('modular audio environments and bounded contexts', () => {
     expect(state.close).not.toHaveBeenCalled();
   });
 
+  it('refuses with one error, whoever asks, for as long as the reason is the same', () => {
+    const {context, state} = audioContext();
+    let reason = 'AudioContext is unavailable';
+    const audio = new ModuleAudioEnvironment({create: () => { if (reason) throw new Error(reason); return context; }});
+    const refusal = () => { try { audio.prepare(); } catch (error) { return error as Error; } return undefined; };
+    const missing = refusal();
+    expect(missing?.message).toBe(reason);
+    expect(refusal()).toBe(missing);
+    reason = 'Too many contexts';
+    expect(refusal()?.message).toBe(reason);
+    reason = '';
+    expect(audio.prepare()).toBe(context);
+    state.state = 'closed';
+    const closed = refusal();
+    expect(closed?.message).toMatch(/closed/);
+    expect(refusal()).toBe(closed);
+  });
+
   it('releases an owned candidate when its factory disposes the environment', () => {
     const {context, state} = audioContext();
     const audio = new ModuleAudioEnvironment({create: () => {

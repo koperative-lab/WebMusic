@@ -40,6 +40,7 @@ export class ModuleAudioEnvironment {
   readonly #owned: boolean;
   #disposed = false;
   #preparing = false;
+  #refusal: unknown;
   /** Tick driver for lookahead schedulers; undefined selects the default. */
   readonly createTickSource?: (intervalMs: number) => TickSource;
 
@@ -58,8 +59,23 @@ export class ModuleAudioEnvironment {
   get disposed(): boolean { return this.#disposed; }
   /** The context if it exists now; never creates or resumes one. */
   peek(): BaseAudioContext | undefined { return this.#context; }
-  /** The context, created on first call when none was given. Throws once disposed, when re-entered, or when the context is closed. */
+  /**
+   * The context, created on first call when none was given. Throws once disposed,
+   * when re-entered, or when the context is closed or cannot be made: the same
+   * error for as long as the reason is the same, so that those who share the
+   * environment know it for one failure.
+   */
   prepare(): BaseAudioContext {
+    try {
+      const context = this.#prepare();
+      this.#refusal = undefined;
+      return context;
+    } catch (error) {
+      if (String(error) !== String(this.#refusal)) this.#refusal = error;
+      throw this.#refusal;
+    }
+  }
+  #prepare(): BaseAudioContext {
     if (this.#disposed) throw new Error('ModuleAudioEnvironment is disposed');
     if (this.#preparing) throw new Error('Module audio preparation cannot re-enter');
     if (this.#context) {

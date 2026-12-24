@@ -1,5 +1,15 @@
+import type {ModuleContext} from '@webmusic/kernel/module';
+
+interface Log {
+  readonly told: WeakSet<object>;
+  /** How the audio context refused, by the words: the error that tells it. */
+  readonly refusals: Map<string, Error>;
+}
+const emptyLog = (): Log => ({told: new WeakSet(), refusals: new Map()});
+const asError = (error: unknown): Error => error instanceof Error ? error : new Error(String(error));
+
 /** What the Elements that play in a Session have told, until one of them is asked to start again. */
-const sessions = new WeakMap<object, WeakSet<object>>();
+const sessions = new WeakMap<object, Log>();
 
 /**
  * One failure, one `webaudio:error`. A failure reaches an Element on several
@@ -10,17 +20,17 @@ const sessions = new WeakMap<object, WeakSet<object>>();
  * each time, and the first Element that tells it tells it for all of them.
  */
 export class FailureLog {
-  private own = new WeakSet<object>();
+  private own = emptyLog();
 
-  /** `session` finds the Session that the Element plays in. */
-  constructor(private readonly session: () => object | undefined = () => undefined) {}
+  /** `scope` finds the module context of the Element, whose Session and audio context others share. */
+  constructor(private readonly scope: () => Pick<ModuleContext, 'audio' | 'session'> | undefined = () => undefined) {}
 
-  private get told(): WeakSet<object> {
-    const session = this.session();
+  private get log(): Log {
+    const session = this.scope()?.session;
     if (!session) return this.own;
-    let told = sessions.get(session);
-    if (!told) sessions.set(session, told = new WeakSet());
-    return told;
+    let log = sessions.get(session);
+    if (!log) sessions.set(session, log = emptyLog());
+    return log;
   }
 
   /** Count what the members nested in `host` tell as told by it. Returns the release. */
@@ -32,8 +42,8 @@ export class FailureLog {
 
   /** The Element is asked to start: what fails now is told, also when it is what failed the last time. */
   renew(): void {
-    const session = this.session();
-    if (session) sessions.delete(session); else this.own = new WeakSet();
+    const session = this.scope()?.session;
+    if (session) sessions.delete(session); else this.own = emptyLog();
   }
 
   /**
@@ -42,16 +52,27 @@ export class FailureLog {
    * `last` as long as that is told and `error` is not.
    */
   again(error: unknown, last: Error | undefined): Error {
-    const {told} = this, found = error instanceof Error ? error : new Error(String(error));
+    const {told} = this.log, found = asError(error);
     return last && told.has(last) && !told.has(found) && String(found) === String(last) ? last : found;
+  }
+
+  /**
+   * The error of an audio context that does not start or is closed. All who
+   * share it find that out for themselves, each with an error of its own: the
+   * first one with these words stands for the others.
+   */
+  refusal(error: unknown): Error {
+    const {refusals} = this.log, found = asError(error), words = String(found), first = refusals.get(words) ?? found;
+    refusals.set(words, first);
+    return first;
   }
 
   /** Whether `error` still has to be told; from now on it does not. */
   isNews(error: unknown): boolean {
     if (typeof error !== 'object' || error === null) return true;
-    const {told} = this;
-    if (told.has(error)) return false;
-    told.add(error);
+    const {told} = this.log, failure = this.scope()?.audio.peek()?.state === 'closed' ? this.refusal(error) : error;
+    if (told.has(failure)) return false;
+    told.add(failure);
     return true;
   }
 }

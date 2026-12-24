@@ -199,6 +199,46 @@ describe('a failure of an <audio-player>', () => {
       await settle();
     }
   });
+
+  it.each<[string, string, Record<string, string>]>([
+    ['does not start', 'refused', {}],
+    ['closes', 'AudioContext is closed', {}],
+    ['is not there', 'AudioContext is unavailable', {}],
+    ['is not there', 'AudioContext is unavailable', {src: 'song.wav'}],
+  ])('is one for all in the Session when their context %s: %s %o', async (what, message, attributes) => {
+    const missing = what === 'is not there';
+    if (missing) vi.stubGlobal('AudioContext', undefined);
+    for (const tag of ['audio-mixer', 'audio-player']) {
+      page = new ListeningContext();
+      const outer = create<AudioPlayerElement | AudioMixerElement>(tag);
+      if (!missing) outer.audioContext = page.audio;
+      const messages = told(outer);
+      for (const seconds of [3, 4, 5]) {
+        const member = create<AudioPlayerElement>('audio-player', attributes);
+        if (!attributes.src) member.clip = clipOf(seconds);
+        outer.append(member);
+      }
+      document.body.append(outer);
+      await settle();
+      expect(messages).toEqual(attributes.src ? [message] : []);
+      if (what === 'does not start') {
+        page.state = 'suspended';
+        page.resume = vi.fn(async () => { throw new Error('refused'); });
+      } else if (what === 'closes') {
+        page.state = 'closed';
+        for (const [, changed] of page.addEventListener.mock.calls) (changed as () => void)();
+        expect(messages).toEqual([message]);
+      }
+      // A member whose file has not loaded has nothing to play, and its button is disabled.
+      for (const asked of attributes.src ? [outer] : [outer, outer.children[1]!]) {
+        messages.length = 0;
+        await press(asked);
+        expect(messages).toEqual([message]);
+      }
+      outer.remove();
+      await settle();
+    }
+  });
 });
 
 it('is none that an Element leaves its place before its settings have reached the Session', async () => {
