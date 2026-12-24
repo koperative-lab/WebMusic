@@ -11,6 +11,8 @@ const DETECTION_SECONDS = .1;
 const SLIGHT_SECONDS = .04;
 /** The follower gives its pulse up three periods after the last attack. So many after its last beat it still has it for sure. */
 const REACH = 2.93;
+/** So far from the forecast an attack can still be its beat. */
+const tolerance = (period: number) => Math.min(.07, period / 6);
 
 interface Pause {
   /** Input times at which the clock stood still and from which it goes on. Until the beat is found again another pause prolongs this one. */
@@ -76,8 +78,12 @@ export class InputBeats {
     if (!pause) return true;
     pause.live = live;
     this.splice.to = begin + SPLICE_SECONDS;
-    const gap = lead - pause.lead;
-    return !live || (follower.read(pause.from + offset).grid ? follower.predictAfter(begin + offset + gap) !== undefined : gap < patience);
+    const gap = lead - pause.lead, at = pause.from + offset, {grid, bpm} = follower.read(at);
+    if (!live || !grid) return !live || gap < patience;
+    // A beat that was due just before the pause is told of only now if it was played. The forecast then reaches a beat further.
+    const period = 60 / bpm, due = follower.predictAfter(at - DETECTION_SECONDS - tolerance(period));
+    const more = due !== undefined && due < at + tolerance(period) ? period : 0;
+    return follower.predictAfter(begin + offset + gap - more) !== undefined;
   }
 
   accept(pulse: Pulse) {
@@ -110,16 +116,18 @@ export class InputBeats {
     const {follower, offset} = this, gap = Math.max(0, Math.min(...this.leads) - pause.lead), passed = offset + gap;
     const usual = pause.live ? passed : offset;
     if (gap < SLIGHT_SECONDS) return this.settle(pause, usual, undefined, this.confirmedFrom);
+    // The forecast counts from the last attack before the pause, which may still have to be told of.
+    if (seconds < pause.to + DETECTION_SECONDS) return;
     const beats: number[] = [];
     for (let beat = follower.predictAfter(-Infinity); beat !== undefined && beats.length < 8; beat = follower.predictAfter(beat)) beats.push(beat);
-    const period = beats[1] - beats[0] || 0, tolerance = Math.min(.07, period / 6), late = tolerance + DETECTION_SECONDS;
+    const period = beats[1] - beats[0] || 0, near = tolerance(period), late = near + DETECTION_SECONDS;
     if (!pause.live && seconds <= this.splice.to + period + late) return;
     let found: {pulse: Pulse; shift: number; fits: boolean; beyond: number} | undefined, strongest = 0;
     for (const pulse of pause.held) for (const beat of beats) {
       // Takes over the time of the attack. The way of a resumed input can be longer than it was.
       const shift = beat - pulse.time, beyond = pause.live ? 0 : Math.max(0, Math.round((passed - shift) / period));
-      const error = Math.abs(passed - beyond * period - shift), fits = error <= tolerance;
-      const stood = !pause.live && Math.abs(shift - offset) <= tolerance / 2;
+      const error = Math.abs(passed - beyond * period - shift), fits = error <= near;
+      const stood = !pause.live && Math.abs(shift - offset) <= near / 2;
       if ((pause.live ? !fits : shift < offset && !stood) || this.faint(pulse)) continue;
       const weight = pulse.strength / (stood ? 1 : fits ? Math.min(4, 1 + beyond / 5) : 4 + 4 * error);
       if (weight < strongest) continue;

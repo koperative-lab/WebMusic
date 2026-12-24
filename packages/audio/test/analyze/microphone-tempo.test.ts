@@ -846,6 +846,31 @@ describe('microphone beat timing', () => {
     } finally { tracker.stop(); vi.useRealTimers(); }
   });
 
+  // The beat at 8.5 s is told of only after the resume. Until then the forecast seems to end at 9.5 s, before the performer is heard again.
+  it.each([1100, 1150, 1250])('counts a beat just before a pause of %i ms that is told of only after it', async pause => {
+    vi.useFakeTimers();
+    const {nodes, Context} = setup();
+    for (const played of [true, false]) {
+      const ctx = new Context(), seen: MicrophoneTempoTrackerSnapshot[] = [], levels = Array.from({length: 60}, () => 1);
+      const tracker = createMicrophoneTempoTracker({context: ctx as unknown as AudioContext, onUpdate: s => { seen.push(s); }});
+      try {
+        if (!played) levels[17] = 0;
+        await tracker.start();
+        const stage = playing(ctx, nodes.at(-1)!.port, {levels});
+        stage.run(8525);
+        seen.length = 0;
+        await stage.pause(pause);
+        stage.run(3000);
+        // The beat at 10 s confirms it.
+        if (played) expect(new Set(seen.map(s => s.status))).toEqual(new Set(['tracking']));
+        else expect(seen.find(s => !s.bpm)!.seconds).toBeLessThan(8.7);
+        for (const s of seen) if (s.nextBeat !== undefined) expect(stage.error(s.nextBeat, 500)).toBe(0);
+        expect(seen.find(s => s.nextBeat !== undefined)!.seconds < 9.1).toBe(played);
+      } finally { tracker.stop(); }
+    }
+    vi.useRealTimers();
+  });
+
   it('gives the pulse of a microphone up as soon as several pauses together outlast its forecast', async () => {
     vi.useFakeTimers();
     const {nodes, Context} = setup();
