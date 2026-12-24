@@ -162,6 +162,7 @@ export class StreamingBeats {
   private readonly unfiltered: Pulse[] = [];
   private readonly beats: TrackedBeat[] = [];
   private openingCount = 0;
+  private reach = 3;
   private openingLag = 0;
   private votes = 0;
   private lastVote = 0;
@@ -642,10 +643,10 @@ export class StreamingBeats {
     if (this.beats.length < 6 || this.unfiltered.length < 4) return false;
     // A filled beat may have extended the previous grid. Otherwise
     // give the ordinary follower all three predicted beats.
-    if (gap <= 3 * this.period && this.beats[this.beats.length - 2].accent) return false;
+    if (gap <= this.reach * this.period && this.beats[this.beats.length - 2].accent) return false;
     const recent = this.unfiltered.slice(-5);
     const period = steadyPeriod(recent, 0, this.minBpm, this.maxBpm);
-    const strong = !period && gap > 3 * this.period ? this.slowerAccents() : undefined;
+    const strong = !period && gap > this.reach * this.period ? this.slowerAccents() : undefined;
     const line = strong?.line ?? recent, step = strong?.period ?? period;
     if (this.slowdown(step) && this.retime(step, line)) {
       this.openingLag = this.votes = 0;
@@ -1057,7 +1058,9 @@ export class StreamingBeats {
     this.votes = this.openingLag = 0;
   }
 
-  accept(pulse: Pulse) {
+  /** An attack that is known to be the awaited beat may come a little after the third period. */
+  accept(pulse: Pulse, awaited = false) {
+    this.reach = awaited ? 3.15 : 3;
     const prior = this.period;
     this.follow(pulse);
     if (this.openingCount >= 192) return;
@@ -1420,7 +1423,7 @@ export class StreamingBeats {
     let last = this.beats[this.beats.length - 1];
     // Before lock a played beat can straddle a search boundary. Retain
     // its neighbours and let the fitted mean decide whether it is valid.
-    const horizon = this.period ? 3 * this.period : Math.max(3 * this.beforeRest, 1.05 * 60 / this.minBpm);
+    const horizon = this.period ? this.reach * this.period : Math.max(3 * this.beforeRest, 1.05 * 60 / this.minBpm);
     // Remember a pulse supported by a substantial history. This only
     // biases the lag search after a break. It cannot publish a prediction
     // or bypass the evidence required to start a new grid.
@@ -1539,7 +1542,7 @@ export class StreamingBeats {
     // After losing phase, four equally spaced attacks can confirm
     // the old rate at a new position. Re-anchor before a longer lag
     // through every other attack is mistaken for a tempo change.
-    if (gap > 3 * this.period && this.beats.length >= 6 && this.pulses.length >= 4) {
+    if (gap > this.reach * this.period && this.beats.length >= 6 && this.pulses.length >= 4) {
       const line = this.pulses.slice(-4);
       const step = (pulse.time - line[0].time) / 3;
       const levels = line.map(emphasis);
@@ -1555,7 +1558,7 @@ export class StreamingBeats {
     const refit = this.pulses.length <= 16 && (
       (!recent && this.pulses.length < this.beats.length * 1.33 && this.pulses.some(p => p.bass < .4 && !p.broadband)) ||
       (prior && this.pulses[0].time < this.beats[0].time && isBackbeat(prior, pulse)));
-    if ((gap > 3 * this.period || dense || refit) && this.fit(supported)) return;
+    if ((gap > this.reach * this.period || dense || refit) && this.fit(supported)) return;
     const count = Math.round(gap / this.period);
     if (count < 1 || count > 3) return;
     let error = gap / this.period - count;

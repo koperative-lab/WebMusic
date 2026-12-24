@@ -35,8 +35,6 @@ interface Pause {
 export class InputBeats {
   /** How far the time of the follower is ahead of the input clock, between which input times. */
   private readonly parts = [{from: -Infinity, to: Infinity, offset: 0}];
-  /** Attacks that the follower was told of early, on its time: the beat before each, where it was put, and by how much too early. */
-  private readonly early: {after: number; to: number; by: number}[] = [];
   /** The last leads of the wall clock over the input clock. Each is read at any point of a render block: the least counts. */
   private leads: number[] = [];
   private pause?: Pause;
@@ -97,11 +95,11 @@ export class InputBeats {
     }
   }
 
-  private tell(pulse: Pulse, time: number) {
+  private tell(pulse: Pulse, time: number, awaited = false) {
     const {told} = this;
     told.push({time, strength: pulse.strength});
     while (told[0].time < time - 2) told.shift();
-    this.follower.accept({...pulse, time});
+    this.follower.accept({...pulse, time}, awaited);
   }
 
   /** A noise of the room, beside what was played before the pause. The follower itself looks back two seconds only. */
@@ -150,17 +148,11 @@ export class InputBeats {
     }
     for (const pulse of held) {
       if (found && this.faint(pulse)) continue;
-      let time = pulse.time + offset;
-      const {grid} = follower.read(-Infinity);
-      if (found && grid) {
-        // At the third beat of the forecast some milliseconds would decide whether
-        // the pulse goes on. The follower is told of the attack there early, and
-        // not of anything just before it.
-        const after = grid.beats[grid.beats.length - 1], by = time - after - REACH * 60 / grid.bpm;
-        if (by > 0 && pulse !== found) continue;
-        if (by > 0) this.early.push({after, to: time -= by, by});
-      }
-      this.tell(pulse, time);
+      const time = pulse.time + offset, {grid} = follower.read(-Infinity);
+      // At the third beat of the forecast some milliseconds would decide whether
+      // the pulse goes on. Tell only the attack that was found there, as the awaited one.
+      const awaited = !!found && !!grid && time - grid.beats[grid.beats.length - 1] > REACH * 60 / grid.bpm;
+      if (!awaited || pulse === found) this.tell(pulse, time, awaited);
     }
   }
 
@@ -185,18 +177,15 @@ export class InputBeats {
 
   // One result for each grid of the follower: the dates of its beats are kept
   // by it. A beat that fell into a pause was not heard and has no input time.
-  // What was filled in before an early attack is early in proportion.
   private onInput(source: BeatGrid) {
     const {parts} = this;
-    if (parts.length === 1 && !this.early.length) return source;
+    if (parts.length === 1) return source;
     if (source === this.source) return this.grid;
     const beats: number[] = [], downbeats: number[] = [], bars = new Set(source.downbeats);
     let i = 0;
     for (const heard of source.beats) {
-      const early = this.early.find(({after, to}) => heard > after && heard <= to);
-      const beat = early ? heard + early.by * (heard - early.after) / (early.to - early.after) : heard;
-      while (beat >= parts[i].to + parts[i].offset) i++;
-      const time = beat - parts[i].offset;
+      while (heard >= parts[i].to + parts[i].offset) i++;
+      const time = heard - parts[i].offset;
       if (time < parts[i].from) continue;
       beats.push(time);
       if (bars.has(heard)) downbeats.push(time);
