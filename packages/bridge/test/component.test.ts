@@ -152,6 +152,13 @@ describe('a component\'s frame (DEC-094, DEC-098)', () => {
     expect([...root.children]).toEqual([stage]);
     expect(host.querySelector('.webscore-strip, .wap-strip')).toBeNull();
     const frameStyle = host.querySelector('style')!.textContent!;
+    // The rule is as wide as the arithmetic above has it, here and round a nested component: a page's line width moves no box.
+    const rules = [...frameStyle.matchAll(/:where\(\.(wmc|wmc__nested)\) \{[^}]*?border: ([^;]+);/g)];
+    expect(rules.map(([, frame]) => frame)).toEqual(['wmc', 'wmc__nested']);
+    for (const [, frame, border] of rules) {
+      expect(border, frame).toContain(`${layout.stage.x - layout.frame.x}px solid`);
+      expect(border, frame).not.toContain('--wm-line-width');
+    }
     expect(frameStyle).not.toContain('wmc__bar');
     expect(frameStyle).not.toMatch(/\.wmc \{[^}]*min-width/);
     // Boxes are placed in pixels, so its controls are sized in pixels: a strip is as high on any page as where

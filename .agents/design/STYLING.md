@@ -213,8 +213,9 @@ in the kit's stylesheets, and one in each package refuses a focus outline that
 does not read both. The controls, the knob and the fader read all of them
 (round 2). Line width reaches everything (round 4): every border the UI Kit,
 Score and Audio draw reads `--wm-line-width`, and a source test in each
-package refuses a literal one. The component roles reach every presenter
-through its outer surface. The remaining roles — control fill and gap, the
+package refuses a literal one. The frame round a mounted component and round a
+nested one keeps the pixel its boxes are placed by (`COMPONENT_FRAME.rule`,
+DEC-098). The component roles reach every presenter through its outer surface. The remaining roles — control fill and gap, the
 three depths, type size and weight, the caption's and motion — are read by
 the controls alone; the other presenters keep those values in their own
 tokens, and are given the roles when a theme editor needs them

@@ -95,7 +95,7 @@ describe('the shared roles (DEC-094)', () => {
     expect(singleSchemeFallbacks(path.resolve(process.cwd(), 'src'))).toEqual([]);
   });
 
-  it('reach every border the Bridge draws, and every outline of the focus', () => {
+  it('reach every border the Bridge draws, but the frame of a component, which boxes are placed by, and every outline of the focus', () => {
     expect(literalLineWidths(path.resolve(process.cwd(), 'src'))).toEqual([]);
     expect(fixedFocusOutlines(path.resolve(process.cwd(), 'src'))).toEqual([]);
   });

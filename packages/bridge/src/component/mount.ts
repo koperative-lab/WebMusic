@@ -192,7 +192,7 @@ const STYLE = `
 .wmc__item { position: absolute; box-sizing: border-box; }
 /* A nested component's contents sit inside its cell, framed as Studio frames them. */
 /* The frame's rule is one pixel in componentFrame's arithmetic too (DEC-098), so it reads no line width. */
-:where(.wmc__nested) { border: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#111, #eee)); }
+:where(.wmc__nested) { border: ${RULE}px solid var(--wm-border, light-dark(#111, #eee)); }
 /* Text and media placed beside the boxes (DEC-102): where and how large is the author's; how one looks is a rule's. */
 .wmc__decor { position: absolute; box-sizing: border-box; margin: 0; }
 :where(.wmc__decor) { display: block; overflow: hidden; }

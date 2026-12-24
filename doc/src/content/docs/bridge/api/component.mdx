@@ -286,12 +286,15 @@ place and its `kind`: `control`, `component` or `nested`.
 `rule` 1, `maxStageHeight` 640 and `controlSize` 32 — and
 `componentFrame(boxes)` returns the `frame` and `stage` rectangles and the
 `contentHeight` it gives boxes at those rectangles, in the presentation's
-coordinates. The stage is the boxes' bounds, from the box furthest up and
-left to the one furthest down and right, with the rule round it: two boxes
-placed edge to edge stay edge to edge, a box at the edge of the presentation
-meets the rule, and the frame is as narrow as what it holds. A presentation
-whose author sized its stage (DEC-103) keeps `layout.stage` — a `width` and a
-`height` from 1 to 16384 pixels — which `componentStage(project)` reads and
+coordinates. The stage is the boxes' bounds, from the box furthest up and left
+to the one furthest down and right, with the rule round it: two boxes placed
+edge to edge stay edge to edge, a box at the edge of the presentation meets
+the rule, and the frame is as narrow as what it holds. Boxes are placed by
+that rule, so it keeps its pixel at any `--wm-line-width` of the page, round
+the component and round a nested one; a style rule for `component-root` or
+`component-nested` draws another. A presentation whose author sized its stage
+(DEC-103) keeps `layout.stage` — a `width` and a `height` from 1 to 16384
+pixels — which `componentStage(project)` reads and
 `withComponentStage(project, stage)` writes or, for `undefined`, takes away;
 `componentFrame(boxes, stage)` then makes the stage that size with its corner
 at the presentation's origin, whatever it holds: it does not scroll, and what
