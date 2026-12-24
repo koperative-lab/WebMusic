@@ -16,7 +16,7 @@
 import {NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {message, floatAtom, parseMessage, type Message} from '../module/message';
 import type {TransportChange, TransportPass} from '../module/musical-time';
-import {CATCH_UP, GivenOut, SAME_PLACE, SAME_TIMELINE, TRANSPORT_LATE_LIMIT, halfPass, momentOf, nextPlace, passTimeAt, passesFrom, samePass, transportPasses, type PlaceAhead} from '../module/transport-reader';
+import {CATCH_UP, GivenOut, SAME_PLACE, SAME_TIMELINE, TRANSPORT_LATE_LIMIT, halfPass, momentOf, nextPlace, passTimeAt, passesFrom, transportPasses, type PlaceAhead} from '../module/transport-reader';
 import {TICKS_PER_QUARTER, loopIterationAt, type MusicalTempo, type TempoMap} from '../transport';
 import {eventIndexAt, sequenceEnd, sequenceNote, sequenceSeconds, type Sequence, type SequenceEvent, type SequenceTrack} from './data';
 
@@ -393,7 +393,7 @@ export class SequencePlayer {
     // On a map with changes the tempo in force moves as the Session passes each one, and the events are placed by the
     // map's quarters: only another map breaks the timeline there, so a note held through a change is held.
     if (layout.map ? mark.map !== layout.map : mark.map !== undefined || mark.scale !== layout.scale) return undefined;
-    const pass = samePass(this.#options.time, now, mark);
+    const pass = this.#out.held(this.#options.time, now);
     return pass && Math.abs(pass.rate / mark.pass.rate - 1) < 1e-6 ? pass : undefined;
   }
 

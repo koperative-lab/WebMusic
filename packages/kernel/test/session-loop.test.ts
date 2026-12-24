@@ -445,7 +445,16 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     await it.session.setLoop({startSeconds: 0.25, endSeconds: 1.25});
     await it.run(2.9);
     expect(it.log('fx')).toEqual(['near@1.738', 'after@2', 'near@2.738']);
-    expect([it.work.spun, it.errors]).toEqual([false, []]);
+    // Half a loop as long, from the same start: its end comes when the old one's would have, with 'near' before it once more.
+    const half = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 0, value: 'first'}, {time: 945, value: 'near'}]}]});
+    await half.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await half.play();
+    await half.run(1.97);
+    await half.session.setLoop({startSeconds: 0, endSeconds: 1});
+    await half.run(3.2);
+    // In the order of their times: 'first' at 2 may have been sent ahead of it already.
+    expect(half.log('fx').sort((a, b) => Number(a.split('@')[1]) - Number(b.split('@')[1]))).toEqual(['first@0', 'near@0.984', 'near@1.984', 'first@2', 'near@2.984', 'first@3']);
+    expect([it.work.spun, it.errors, half.work.spun, half.errors]).toEqual([false, [], false, []]);
   });
 
   it('begins where a loop puts playback, though the same loop was there before', async () => {

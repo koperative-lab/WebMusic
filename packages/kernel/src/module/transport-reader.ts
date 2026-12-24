@@ -138,7 +138,7 @@ export function* passesFrom(source: TransportTime, now: number, {position, time}
  * then: playback goes on from it. Undefined when something put playback on
  * another timeline since, or somewhere else on this one.
  */
-export function samePass(source: TransportTime, now: number, place: PlaceAhead): TransportPass | undefined {
+function samePass(source: TransportTime, now: number, place: PlaceAhead): TransportPass | undefined {
   const [then] = passesFrom(source, now, place), {pass} = place;
   const moved = (a: number, b: number) => Math.abs(a - b) >= SAME_TIMELINE;
   // Another loop may end the pass where playback has already gone on, or let it go on where it has already jumped.
@@ -241,6 +241,13 @@ export class GivenOut<Item extends PlaceAhead> {
   /** What came last at clock time `now`, or where reading began. */
   come(now: number): Item | undefined { return this.#come(now).pop(); }
   #come(now: number): Item[] { return this.#read.filter((item, index) => !index || item.time <= now + SAME_MOMENT); }
+
+  /** The pass that reaches how far it has read, while playback goes on there: at the same time as before, and by the same way. */
+  held(source: TransportTime, now: number): TransportPass | undefined {
+    const last = this.last, come = this.come(now);
+    // A loop half as long comes to its end at the same time, past other places.
+    return last && (come === last || samePass(source, now, come!)) ? samePass(source, now, last) : undefined;
+  }
 
   /** How far it has read lies where it did, in what is `pass` on the timeline now. */
   hold(pass: TransportPass): Item { const last = {...this.#read.pop()!, pass}; this.#read.push(last); return last; }
@@ -389,7 +396,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
     const [present, second] = transportPasses(time, now, Math.max(now, this.#from));
     if (!present) return undefined;
     const map = tempoMapOf(time), grid = this.#grid(), start = (pass: TransportPass): ReadMark => ({position: pass.positionStart, quarter: map.quarterAt(pass.positionStart), time: pass.referenceStart, pass});
-    if (this.#changed || !out.last || !samePass(time, now, out.last)) { this.#changed = false; this.#turn(map, start(present), second, now); }
+    if (this.#changed || !out.held(time, now)) { this.#changed = false; this.#turn(map, start(present), second, now); }
     for (;;) {
       const last = out.last!, [first = present, then = second] = passesFrom(time, now, last);
       const line = nextPlace(then ? [first, then] : [first], (place, inclusive) => lineAt(map, grid, place, inclusive), {from: last.position, inclusive: !last.line, jumps: this.#jumps}) as Line & Partial<GridLine> | undefined;
