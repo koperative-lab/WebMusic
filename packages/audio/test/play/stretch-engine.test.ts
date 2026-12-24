@@ -205,6 +205,81 @@ describe('decoded worklet playback', () => {
     } finally { player.dispose(); }
   });
 
+  it('keeps its speed while the input counts halves, thirds, doubles or triples of the beat', async () => {
+    for (const Player of [AudioClipPlayer, AudioPlayer]) {
+      const {ctx, audio} = context();
+      const player = new Player(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+      try {
+        await player.play();
+        player.seek(.25);
+        // The beat goes on at 122 BPM. Only the tracker changes its mind about which pulses it reports.
+        const period = 60 / 122;
+        let beat = 0;
+        for (const every of [1, 2, 1, .5, 1, 3, 1, 1 / 3, 1, 1 / 3, 3, .5, 2]) {
+          for (let i = 0; i < 12; i++) {
+            beat += every;
+            const exact = beat * period, when = exact + .004 * Math.sin(i * 2.7);
+            audio.currentTime = exact - .1;
+            player.syncToBeat({bpm: 122 / every, confidence: .8, timing: {
+              contextTime: audio.currentTime, scheduleTime: when, nextBeatPosition: player.clock!.positionAt(when),
+            }});
+            expect(Math.abs(player.tempoClock!.effectiveBpm / 122 - 1)).toBeLessThan(.02);
+            const at = player.tempoClock!.beatAt(exact);
+            expect(Math.abs(at - Math.round(at / Math.min(1, every)) * Math.min(1, every))).toBeLessThan(.05);
+          }
+        }
+        expect(Math.abs(player.tempoClock!.beatAt(beat * period) - beat)).toBeLessThan(.05);
+      } finally { player.dispose(); }
+    }
+  });
+
+  it.each([[2, 1], [3, 1], [1 / 2, 1], [1 / 3, 1], [2, 2], [1, .5]])(
+    'hears that the first cue counts %f beats at %f times the speed', async (every, rate) => {
+      const {ctx, audio} = context();
+      const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+      try {
+        player.setRate(rate);
+        await player.play();
+        const period = 60 / (120 * rate * 1.03) * every;
+        for (let i = 1; i <= 12; i++) {
+          const when = i * period;
+          audio.currentTime = when - .1;
+          player.syncToBeat({bpm: 60 / period, confidence: .8, timing: {
+            contextTime: audio.currentTime, scheduleTime: when, nextBeatPosition: player.clock!.positionAt(when),
+          }});
+          expect(Math.abs(player.playbackRate / rate / 1.03 - 1)).toBeLessThan(.051);
+        }
+      } finally { player.dispose(); }
+    });
+
+  it('passes over one deadline at another tempo and takes a new tempo in small steps', async () => {
+    const {ctx, audio} = context();
+    const player = new AudioClipPlayer(source(), {audioContext: ctx, engine: 'stretch', loop: {start: .25, end: 1.75}});
+    let when = 0;
+    const cue = (bpm: number) => {
+      when += 60 / bpm;
+      audio.currentTime = when - .1;
+      const before = player.playbackRate;
+      player.syncToBeat({bpm, confidence: .8, timing: {
+        contextTime: audio.currentTime, scheduleTime: when, nextBeatPosition: player.clock!.positionAt(when),
+      }});
+      return player.playbackRate / before - 1;
+    };
+    try {
+      await player.play();
+      for (let i = 0; i < 12; i++) cue(120);
+      // A misread interval, a tempo that is no multiple of the beat, and the beat again.
+      for (const bpm of [168, 120, 120, 120, 84, 120, 120, 120]) cue(bpm);
+      expect(Math.abs(player.playbackRate - 1)).toBeLessThan(.06);
+      for (let i = 0; i < 12; i++) cue(120);
+      const steps = Array.from({length: 10}, () => cue(150));
+      expect(Math.max(...steps.map(Math.abs))).toBeLessThan(.081);
+      expect(player.tempoClock!.effectiveBpm).toBeGreaterThan(142);
+      for (let i = 0; i < 30; i++) cue(150);
+      expect(player.tempoClock!.effectiveBpm).toBeCloseTo(150, 0);
+    } finally { player.dispose(); }
+  });
+
   it('converges on predicted beats without seeking, including irregular loop intervals', async () => {
     for (const Player of [AudioClipPlayer, AudioPlayer]) {
       const {ctx, audio, nodes} = context();

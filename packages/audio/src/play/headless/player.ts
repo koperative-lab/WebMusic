@@ -453,8 +453,7 @@ export class AudioClipPlayer {
         !timing || !(confidence >= .2 && confidence <= 1)) return false;
     const {scheduleTime: when, nextBeatPosition, contextTime} = timing;
     const now = context.currentTime, anchor = clock.state.originTime;
-    const ratio = bpm / tempo.grid.bpm;
-    if (!(ratio >= .25 && ratio <= 4) || !Number.isFinite(contextTime) || contextTime < anchor ||
+    if (!(bpm > 0 && bpm < Infinity) || !Number.isFinite(contextTime) || contextTime < anchor ||
         when === undefined || !Number.isFinite(when) || when <= Math.max(contextTime, now) ||
         nextBeatPosition === undefined || !Number.isFinite(nextBeatPosition) || now < anchor) return false;
     // A seek or a new rate invalidates the projection even inside one quantum.

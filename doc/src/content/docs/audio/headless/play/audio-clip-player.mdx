@@ -287,17 +287,33 @@ Pass the whole snapshot. The player prefers the optional clock-compensated
 `timing.bpm` and falls back to the outer `bpm`. It follows the nearest beat
 on its Kernel tempo clock across loops. Each accepted deadline updates a
 running phase and period estimate. The player can bridge two missed updates
-and keeps its beat choice near a half-beat tie. A long gap, loss of lock,
-seek or abrupt tempo change starts a fresh estimate.
+and keeps its beat choice near a half-beat tie.
 
-The player spreads phase error over four beats and suppresses small speed
-changes. While locked it aims to limit each rate adjustment to 2% per beat.
-Staying within 5% of the target rate and the 0.25–4 playback range takes
-priority. The current node, pitch settings and playback position are preserved.
+The input does not have to count the beats of the clip. Someone may tap on
+every second beat, and a tracker can change between quarter and eighth notes.
+The player compares the input with one, two and three beats of the clip, and
+with a half and a third of a beat. It takes the relation that asks for the
+speed nearest to the present one. In doubt it prefers one pulse for each beat
+and the clip's own tempo. The relation stays until the input jumps. When the
+reading goes to a half or a third of the tempo and back, the clip keeps its
+speed.
+
+| Input | Change of speed |
+| --- | --- |
+| The first deadline after a start, a seek, a loss of lock or a gap of more than three pulses | At once, to the speed of the nearest relation |
+| A tempo within 5% of the present speed | At most 2% for each beat of the clip |
+| A tempo further away | At most 8% for each beat of the clip |
+| A jump of more than 10% that no relation explains | None until the next deadline confirms the new tempo |
+
+The player spreads phase error over four beats, within 5% of the tempo that
+it follows, and suppresses very small speed changes. The speed stays between
+0.25 and 4. The current node, pitch settings and playback position are
+preserved.
 
 The method returns `true` only when it changes the rate. It skips confidence
-below 0.2, duplicate, expired or mismatched projections, out-of-range tempos
-and inactive, scratching or externally scheduled players. The same applies
+below 0.2, duplicate, expired or mismatched projections, tempos that need a
+speed outside 0.25–4 in every relation, and inactive, scratching or
+externally scheduled players. The same applies
 without a stretch engine and grid. Call the returned cleanup to stop input.
 The player keeps its last rate until changed. Dispose it separately.
 

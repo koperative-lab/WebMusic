@@ -153,7 +153,8 @@ is predicted again.
 To follow the input with a playing stretch clip, share its context, supply
 `playbackClock: () => player.clock`
 and call [`player.syncToBeat(frame)`](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#following-live-beats)
-from `onUpdate`.
+from `onUpdate`. The clip keeps its speed when the input counts halves,
+thirds or multiples of its beats.
 
 ## Decoded levels and multichannel analysis
 
