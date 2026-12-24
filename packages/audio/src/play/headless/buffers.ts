@@ -23,7 +23,7 @@ import {AudioClip} from '../../core';
 // recording and microphone graph into consumers of the shared clip clock, and
 // so does a lowered private method: what asks for the microphone is a field.
 
-/** What a name holds. `key` and `made`, the revision it was made at, are of samples a module declared; a take has neither. */
+/** What a name holds. `key` is of samples a module declared; `made`, the revision they were put there at, of those and of a take that covers others. */
 interface NamedSamples {
   readonly buffer: AudioBuffer;
   readonly revision: number;
@@ -60,7 +60,7 @@ export class SharedBuffers {
    */
   edited(name: string): boolean {
     const entry = this.#entries.get(name);
-    return !!entry && (entry.made === undefined || entry.revision > entry.made);
+    return !!entry && (entry.key === undefined || entry.revision > entry.made!);
   }
 
   /** Replace the samples of `name`, keeping its owner. */
@@ -84,7 +84,8 @@ export class SharedBuffers {
 
   /** Put a take over what `name` holds until `owner` releases it, as an app does with those of a document (DEC-146). */
   cover(name: string, owner: object, buffer: AudioBuffer): void {
-    this.#hold(name, {buffer, revision: this.#next(name), owners: new Set([owner]), covers: this.#entries.get(name)});
+    const revision = this.#next(name);
+    this.#hold(name, {buffer, revision, made: revision, owners: new Set([owner]), covers: this.#entries.get(name)});
   }
 
   /** True when `name` holds samples made as `key`. */

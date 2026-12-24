@@ -110,6 +110,21 @@ describe('shared buffers', () => {
     expect(store.revision('loop')).toBe(revision + 5);
   });
 
+  it('give a host its own samples back, and not what was recorded into the buffer that covered them', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext), own = lasting(1), over: ((owner: object) => void)[] = [
+      owner => { store.claim('loop', owner, 'two seconds', () => lasting(2)); },
+      owner => { store.cover('loop', owner, lasting(2)); },
+    ];
+    store.set('loop', own);
+    for (const put of over) {
+      const owner = {};
+      put(owner);
+      store.set('loop', lasting(5));
+      store.release('loop', owner);
+      expect(store.get('loop')).toBe(own);
+    }
+  });
+
   it('keep a recording for another module that still declares its name, however that was made', () => {
     const store = sharedBuffersFor({} as BaseAudioContext), first = {}, second = {};
     store.claim('loop', first, 'two seconds', () => lasting(2));
@@ -119,6 +134,19 @@ describe('shared buffers', () => {
     expect([store.get('loop')?.duration, store.edited('loop'), store.madeAs('loop', 'two seconds')]).toEqual([5, true, true]);
     store.release('loop', first);
     expect(store.names()).toEqual([]);
+  });
+
+  it('keep what was recorded over a take for the module that declares the name beneath it', () => {
+    const store = sharedBuffersFor({} as BaseAudioContext), module = {}, app = {};
+    for (const recorded of [false, true]) {
+      store.claim('loop', module, 'two seconds', () => lasting(2));
+      store.cover('loop', app, lasting(3));
+      if (recorded) store.set('loop', lasting(5));
+      expect(store.edited('loop')).toBe(true);
+      store.release('loop', app);
+      expect([store.get('loop')?.duration, store.edited('loop'), store.declared('loop')]).toEqual([recorded ? 5 : 2, recorded, true]);
+      store.release('loop', module);
+    }
   });
 
   it('hold a take over what is there until it is let go, by whoever put it there or as one no module declares (DEC-146)', () => {

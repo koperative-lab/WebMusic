@@ -298,6 +298,37 @@ describe('a document in place of the app that stands (DEC-146)', () => {
     }
   });
 
+  it('leaves what is recorded in the buffer of another app or component to that one when the app opens a document', async () => {
+    const study = (id: string, seconds?: number) => app(id, {modules: seconds ? [loop(seconds)] : []});
+    for (const own of [undefined, samples(0.1)]) for (const beside of ['an app', 'a component'] as const) for (const before of [true, false]) {
+      const context = new FakeAudioContext(), store = sharedBuffersFor(context.native), audio = new ModuleAudioEnvironment({context: context.native});
+      if (own) store.set('loop', own);
+      const others = async () => {
+        if (beside === 'an app') return (await mount(study('Beside', 1), {component: {audio}})).handle;
+        const made = mountComponent(document.createElement('div'), study('Beside', 1), {audio});
+        await made.ready;
+        return made;
+      };
+      let other = before ? await others() : undefined;
+      const {handle} = await mount(study('App'), {component: {audio}});
+      other ??= await others();
+      const first = samples(0.5), second = samples(0.25);
+      store.set('loop', first);
+      await handle.load(study('Another'));
+      expect([beside, before, store.get('loop') === first]).toEqual([beside, before, true]);
+      // A document that brings a take of that name lends it to the other one, until something is recorded there again.
+      store.set('loop', first);
+      const saved = await handle.document();
+      expect(saved.takes.map(take => take.name)).toEqual(['loop']);
+      await handle.load(saved);
+      store.set('loop', second);
+      await handle.load(study('Last'));
+      expect([beside, before, store.get('loop') === second]).toEqual([beside, before, true]);
+      other.destroy(); handle.destroy();
+      expect(store.get('loop')).toBe(own);
+    }
+  });
+
   it('asks for no document what a project sends as it starts, which the one it opened would ask for again', async () => {
     const asking = (action: string, type = 'webmusic.load-bang', more: readonly object[] = []) => app('Study', {modules: [module('go', type), ...more],
       page: {interactions: [{id: 'again', on: {event: {module: 'go', port: 'bang'}}, do: [{step: points, by: 1}, {document: action}]}, {id: 'press', on: {press: 'title'}, do: [{document: action}]}]}});

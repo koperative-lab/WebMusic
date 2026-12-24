@@ -995,22 +995,23 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   // --- takes ----------------------------------------------------------------------------------------
   // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
   // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
-  let found = new Map<string, {readonly revision: number; readonly buffer: AudioBuffer}>();
+  let found = new Map<string, {readonly revision: number; readonly own?: AudioBuffer}>();
   /** The names of the takes the document brought, each of which `keeper` has over what was there. */
   let brought: readonly string[] = [];
   const keeper = {};
   const takeStore = () => { const context = audio.peek(); return context ? sharedBuffersFor(context) : undefined; };
   /** The names written since the document was mounted: its takes. */
   const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && store.revision(item) > (found.get(item)?.revision ?? 0));
-  const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, {revision: store!.revision(item), buffer: store!.get(item)!}])); };
+  const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, {revision: store!.revision(item), own: store!.declared(item) ? undefined : store!.get(item)}])); };
   const forgetTakes = () => {
     const store = takeStore();
     if (!store) return;
     for (const item of brought) store.release(item, keeper);
     brought = [];
     for (const item of takenNames(store)) {
-      const own = found.get(item);
-      if (own) store.set(item, own.buffer); else store.forget(item);
+      const own = found.get(item)?.own;
+      // What another app or a component declares is that one's, with what was recorded into it.
+      if (own && !store.declared(item)) store.set(item, own); else store.forget(item);
     }
   };
   /** Ends the watch over the takes of the document that is being mounted, once that stands or has been given up. */
