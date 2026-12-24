@@ -688,8 +688,10 @@ ordinary pace, about 115 BPM. This preference excludes nothing:
   that are equally loud, like those of a metronome, keep it up to 420 BPM.
   Louder notes can show that several of them make a beat.
 - In a performance of pitched notes that never repeats exactly, the stronger
-  notes and the division between them decide first. The same performance
-  played faster or slower keeps its level.
+  notes and the division between them decide first.
+
+A recording that is played a little faster or slower usually keeps its level.
+At half or twice the speed it is usually counted at another one.
 
 The result can still be half or double the tempo in a score or on the label of
 a loop. If you know the style, choose the level with limits. They select among
@@ -700,21 +702,23 @@ the readings of the same music, so leave about a factor of two between them.
 const {bpm, grid} = await detectTempo(clip.channels()!, clip.sampleRate, {minBpm: 120, maxBpm: 240});
 ```
 
-If no level of the music lies within the limits, the result has zero
-confidence, or its beats fit the music only in part, such as two where three
-are played. `beatsPerBar` refers to the reported beats: at half the notated
-tempo, a bar of four has two.
+If no level of the music lies within the limits, the result is the fallback of
+120 BPM with zero confidence, or its beats fit the music only in part, such as
+two where three are played. `beatsPerBar` refers to the reported beats: at half
+the notated tempo, a bar of four has two.
 
 ### What to expect
 
-The detector is most reliable with drums, bands and accompanied melodies,
-also when the tempo moves or changes a little between sections. Expect more
-misreadings in these cases:
+The detector is most reliable with drums and bands, also when the tempo moves
+or changes a little between sections. Expect more misreadings in these cases:
 
-- **Short excerpts.** Eight seconds or more give a dependable reading. Four
-  seconds are often counted at half, double or one and a half times the tempo.
-- **Unaccompanied lines.** A walking bass or a solo guitar can be read at twice,
-  half or two thirds of the tempo.
+- **Short excerpts.** Eight seconds of drums or a band are read nearly as well
+  as thirty. Four seconds are often counted at half, double or one and a half
+  times the tempo.
+- **Music without drums**, most of all unaccompanied lines. A solo guitar, a
+  bass or a melody alone, and a walking bass under swung chords, can be read at
+  twice or half the tempo, or at two thirds, three quarters or one and a half
+  times of it.
 - **Three notes to a slow beat**, as in broken chords or in six eight. They can
   be counted one by one, at three times the tempo. If the beat is hardly
   accented, or a melody enters on every second beat, they can be counted in
@@ -722,7 +726,7 @@ misreadings in these cases:
 - **A sudden change of tempo by a quarter or more** in the middle of busy music.
   The former pace often still fits the faster notes, and the beats may keep it.
 - **Rhythms that avoid the beat.** The tempo can be right while the beats lie
-  half a beat late.
+  half a beat late. This is common in recordings of a single instrument.
 - **Cymbals that ring on.** Fast hits on an open hi-hat or a ride, above about
   180 BPM, can be counted in pairs.
 - **Very fast notes.** Attacks less than 55 ms apart usually count as one.
@@ -741,19 +745,27 @@ estimate. No beats are added before the first or after the last one detected.
 where low notes or accents recur. The first beat may be a pickup. The property
 is absent if no bar is clear or the sections of a recording disagree. One bar
 length serves the whole recording, so a change of metre is not described.
+Treat the bars as a guess. Of short loops of drums or a band only about one in
+three has them where they are written. The others have bars of half the length,
+bars that start on another beat, or none.
 
 ### Confidence
 
 `confidence` ranges from 0 to 1. It is high when the beats keep time and carry
 the weight of the music, and when the music repeats something after a few beats.
-**Treat a value below 0.3 as no beat.** Nearly all music with a beat scores
-above it. Speech, rain, applause, random knocks and held chords nearly always
-score below when they last for twenty seconds or more. Within ten seconds
-chance can look like a pattern, and about one in eight reaches 0.3. Sections at
-another tempo lower the value, and so does silence between the first and the
-last sound: a recording that is silent for most of that time can fall below 0.3
-although its music has a beat. The value does not tell whether the level or the
-bars are right.
+**Treat a value below 0.3 as no beat.** Drums and bands with a beat nearly
+always score above it, and are then nearly always read at the tempo or at half
+or twice of it. Of recordings of a single instrument about one in four stays
+below 0.3 although it has a beat, and of the others about one in four is read
+at another ratio.
+
+Speech, rain, applause, random knocks and held chords nearly always score below
+when they last for twenty seconds or more. Within ten seconds chance can look
+like a pattern, and about one in eight reaches 0.3. Sections at another tempo
+lower the value, and so does silence between the first and the last sound: a
+recording that is silent for most of that time can fall below 0.3 although its
+music has a beat. The value does not tell whether the level or the bars are
+right.
 
 Silence and sounds with too few attacks give zero confidence and an even grid
 at 120 BPM. That grid is a fallback and describes no detected beats. Check the
