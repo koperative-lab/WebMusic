@@ -181,10 +181,10 @@ shows its contents as a framed cell of that level.
 as [`parseModuleProject`](/kernel/api/module/) does, whichever release saved it.
 `mountComponent` and its `restyle`, `defineComponentElement`,
 `createComponentWam`, `mountApp`, `componentContents` and the exporters read
-with it what they are given, so a file of `0.4.0` opens with every box, cord,
-value and colour it had, and `save()` gives it in today's form. A host that
-restores projects into a `ModuleProjectRuntime` of its own reads them with it
-first:
+with it what they are given, so a file of `0.4.0` opens with every box, cord
+and value it had and the colours of every part that is still drawn, and
+`save()` gives it in today's form. A host that restores projects into a
+`ModuleProjectRuntime` of its own reads them with it first:
 
 ```ts
 import {readComponentProject} from '@webmusic/bridge/component';
@@ -202,22 +202,23 @@ one again changes nothing. What is written down for one of `0.4.0`:
 | --- | --- |
 | `webmusic.component.audio-clip-view` · `webmusic.component.audio-live-view` | The identifiers of `clip` and `live`, after the tags they have today. The others are the same, the five `webmusic.surface.*` among them. |
 | A `keys` with no `high` | Its 25 keys: `high` is 72. |
-| A `player` whose `time-control` is neither `full` nor `simple` | No clock, as it showed: `time-control` is `off`. |
+| A `player` or `playbar` whose `time-control` is neither `full` nor `simple` | No clock, as it showed: `time-control` is `off`. A `playbar` that names none has its clock. |
 | A `meter` of type `waveform` or `spectrogram` · `oscilloscope` · `spectrum` | A `live` · a `scope` · a `spectrum`, or a `meter` of type `rta` when it named `bars`, in the meter's colours and at its size. |
-| Style variables of `meter`, `scope`, `spectrum`, `level`, `transients`, `live`, the four score analyses and `sheet` | The same values under [the names these read today](/uikit/styling/), such as `--wm-audio-oscilloscope-background` for `--wm-oscilloscope-plot-background`: in the box where the box set one, in the component's theme where the theme did. |
-| An analysis component with no size | The size `0.4.0` drew it at, unless another box begins in that room. |
-| An equalizer's panel, a staff of pitches or a playlist with no size | The size `0.4.0` drew it at, where it draws itself higher now and another box begins in that room. |
+| Style variables of `meter`, `scope`, `spectrum`, `level`, `transients`, `live`, the four score analyses and `sheet` | The same values under [the names these read today](/uikit/styling/), such as `--wm-audio-oscilloscope-background` for the ground of a `scope`: in the box where the box set one, in the component's theme where the theme did. |
+| An analysis component with no size | The size `0.4.0` drew it at. One that analyses a score grew with what it found: it has the height it had at rest with a score, or with nothing connected. Where another box begins under it in that room, it ends there, but is never less than 96 pixels high. |
+| An equalizer's panel, a staff of pitches or a playlist with no size | The size `0.4.0` drew it at, where it draws itself higher now and another box begins in what it would take, or where a nested component holds it. |
 | A `buffer` placed in the presentation | A `clip` in its place, bound to the buffer's name. |
 
 The former settings and variables stay in the file, where nothing reads them.
-The analysis components are one drawing without controls of their own, so what
-styled or set those controls has nowhere to go: the release notes list it. In a
-runtime that restores such a file unread its boxes open too, under the
-identifiers and at the version `0.4.0` gave them, with today's defaults and
-without the colours whose names changed, and what that runtime saves is read as
-they were shown there. A project saved today is not one for `0.4.0`: the modules
-of its boxes stay unresolved there, and a parameter `0.4.0` does not know, such
-as a delay's `dry`, stops it from opening at all.
+The analysis components are one drawing without controls of their own, and
+players, desks, recorders, playlists and panels are made of other parts than
+they were, so what styled or set a part that is gone has nowhere to go: the
+release notes list it. In a runtime that restores such a file unread its boxes
+open too, under the identifiers and at the version `0.4.0` gave them, with
+today's defaults and without the colours whose names changed, and what that
+runtime saves is read as they were shown there. A project saved today is not one
+for `0.4.0`: the modules of its boxes stay unresolved there, and a parameter
+`0.4.0` does not know, such as a delay's `dry`, stops it from opening at all.
 
 Builds made between the two releases saved `1.0.0` too, over boxes that were
 today's already. Those keep every setting as it is and only get today's

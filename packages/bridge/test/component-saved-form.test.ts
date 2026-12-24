@@ -6,12 +6,13 @@
 // line. `everything` holds each module type and each official component it offered, with settings, colours, sizes,
 // cords, mappings, macros and automation away from their defaults; `listening` and `playing` are two ordinary ones.
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectModuleLayout} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectModuleLayout, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {createAudioClip} from '@webmusic/audio';
 import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
 import {COMPONENT_PLUGIN_VERSION, ComponentSurfaces, OFFICIAL_COMPONENTS, componentContents, componentModuleSource, componentResources, createComponentPlugins, findComponentManifest, migrateBufferViews, readComponentProject} from '../src/component';
 import {defineComponentElement, defineComponentElements, mountComponent, type ComponentHandle} from '../src/component/element';
 import {mountApp} from '../src/app';
+import {Arrangement} from '../src/arrangement';
 import {FakeAudioContext, FakeAudioNode} from '../../../test/web-audio';
 import everything from './fixtures/saved-by-0.4.0-everything.json';
 import listening from './fixtures/saved-by-0.4.0-listening.json';
@@ -213,6 +214,13 @@ describe('a file of the version of 0.4.0 whose boxes are today\'s', () => {
     expect(readComponentProject(add(silent()))).toEqual(parseModuleProject(at(COMPONENT_PLUGIN_VERSION, add(silent()))));
   });
 
+  it('is known by a module of any type 0.4.0 had not, whether a runtime or its host registers that', () => {
+    // The file that holds each type of 0.4.0 says which those are, so a type that is added later is not forgotten.
+    const had = new Set(files.everything!.modules.map(({plugin}) => plugin.id)), types = [...createComponentPlugins({microphone() {}}).map(({id}) => id), Arrangement.type];
+    expect(types.filter(id => !had.has(id))).toEqual(expect.arrayContaining(['webmusic.processor', 'webmusic.arrangement', 'webmusic.span']));
+    for (const id of types) expect(readComponentProject(module(id)(silent())).layout.modules[0]!.height, id).toBe(had.has(id) ? 261 : undefined);
+  });
+
   it('is one of 0.4.0 where nothing tells, and where its author has added to one', () => {
     const translated = readComponentProject(silent());
     expect([translated.layout.modules[0]!.height, translated.layout.style!['--wm-audio-spectrum-background']]).toEqual([261, 'var(--wm-surface-muted)']);
@@ -256,12 +264,14 @@ describe('a box of a file by 0.4.0', () => {
     expect(read('webmusic.surface.keys').config).toEqual({high: 72});
     expect(read('webmusic.surface.keys', {low: 60, high: 64}).config).toEqual({low: 60, high: 64});
     // A clock was shown only for a word that asked for one.
-    const clock = (config: ProjectJsonObject) => (read('webmusic.component.score-player', config).config.attributes as Record<string, string>)['time-control'];
-    expect(([{}, {attributes: {loop: 'true'}}, {attributes: {'time-control': 'none'}}, {attributes: {'time-control': 'simple'}}, {attributes: {'time-control': 'full'}}] as ProjectJsonObject[]).map(clock)).toEqual(['off', 'off', 'off', 'simple', 'full']);
+    const clock = (config: ProjectJsonObject, player = 'webmusic.component.score-player') => (read(player, config).config.attributes as Record<string, string>)['time-control'];
+    expect(([{}, {attributes: {loop: 'true'}}, {attributes: {'time-control': 'none'}}, {attributes: {'time-control': 'simple'}}, {attributes: {'time-control': 'full'}}] as ProjectJsonObject[]).map(config => clock(config))).toEqual(['off', 'off', 'off', 'simple', 'full']);
     expect(read('webmusic.component.score-player', {attributes: {loop: 'true'}}).config).toEqual({attributes: {loop: 'true', 'time-control': 'off'}});
-    // Every other player's clock is as it was.
-    expect(read('webmusic.component.audio-player').config).toEqual({});
+    // One without a score of its own showed it unless a word said otherwise, whichever word that was.
     expect(read('webmusic.component.score-player-conduct').config).toEqual({});
+    expect(['simple', 'full', 'off', 'none', 'Full', ''].map(word => clock({attributes: {'time-control': word}}, 'webmusic.component.score-player-conduct'))).toEqual(['simple', 'full', 'off', 'off', 'off', 'off']);
+    // The clock of a recording's player is as it was.
+    for (const config of [{}, {attributes: {'time-control': 'none'}}] as ProjectJsonObject[]) expect(read('webmusic.component.audio-player', config).config).toEqual(config);
   });
 
   /**
@@ -374,44 +384,109 @@ describe('a box of a file by 0.4.0', () => {
 
   describe('in the room it had', () => {
     const room = (plugin: string, config: ProjectJsonObject = {}, style: Record<string, string> = {}, place: Partial<ProjectModuleLayout> = {}) => { const {at} = read(plugin, config, style, place); return [at.width, at.height]; };
-    /** The height a box is given with another at `x`, `y`, on its canvas and in its presentation. */
-    const above = (plugin: string, config: ProjectJsonObject, x: number, y: number, other = 'webmusic.toggle', assets?: Record<string, string>) => {
-      const project = saved(plugin, config), next = {moduleId: 'other', x, y}, modules = [...project.layout.modules, next];
-      const {layout} = readComponentProject({...project, assets: assets ? [{id: 'wav', uri: '/wav/Arabesque%20No.1.wav', mediaType: 'audio/wav'}] : [], modules: [{...project.modules[0]!, ...(assets ? {assets} : {})}, {id: 'other', contextId: 'root', plugin: {id: other, version: '1.0.0'}, config: {}}], layout: {modules, presentation: modules}});
-      expect(layout.presentation![0]).toEqual(layout.modules[0]);
-      return layout.modules[0]!.height;
+    type Box = readonly [plugin: string, x: number, y: number, config?: ProjectJsonObject, more?: Partial<ProjectModuleRecord> & {readonly place?: Partial<ProjectModuleLayout>}];
+    /** The heights the first of `boxes` is given among the others, on their canvas and in their presentation. `fed` has a cord from a player to it. */
+    const heights = (boxes: readonly Box[], fed = false, contexts: readonly {id: string; parentId: string; ownerModuleId: string}[] = []) => {
+      const all: readonly Box[] = [...boxes, ['webmusic.component.score-player', 9000, 0, {}, {id: 'song'}]], id = (index: number) => all[index]![4]?.id ?? `box${index}`;
+      const places = all.map(([, x, y, , {place} = {}], index) => ({moduleId: id(index), x, y, ...place}));
+      const {layout} = readComponentProject({
+        ...saved('webmusic.surface.keys'), contexts: [{id: 'root'}, ...contexts], assets: [{id: 'wav', uri: '/wav/Arabesque%20No.1.wav', mediaType: 'audio/wav'}],
+        modules: all.map(([plugin, , , config = {}, {place: _place, ...record} = {}], index) => ({id: id(index), contextId: 'root', plugin: {id: plugin, version: '1.0.0'}, config, ...record})),
+        connections: fed ? [{id: 'cord', kind: 'source', from: {moduleId: 'song', port: 'source'}, to: {moduleId: id(0), port: 'source'}}] : [],
+        layout: {modules: places, presentation: places},
+      });
+      return [layout.modules[0]!.height, layout.presentation![0]!.height] as const;
     };
+    /** That height, which is the same in both. */
+    const height = (...given: Parameters<typeof heights>) => { const [canvas, presentation] = heights(...given); expect(presentation).toBe(canvas); return canvas; };
+    /** The same with one other box, at `x`, `y`. */
+    const above = (plugin: string, config: ProjectJsonObject, x: number, y: number, other = 'webmusic.toggle', assets?: Record<string, string>) => height([[plugin, 0, 0, config, assets ? {assets} : {}], [other, x, y]]);
 
-    it('is an analysis component that would draw itself less high now, unless it was given a size or another box begins there', () => {
+    it('is an analysis component that would draw itself less high now, unless it was given a size', () => {
       expect(room('webmusic.surface.scope')).toEqual([288, 293]);
       expect(room('webmusic.surface.scope', {style: {'--wm-oscilloscope-height': '150px'}})).toEqual([288, 267]);
       expect(room('webmusic.surface.scope', {styling: 'inherit', style: {'--wm-oscilloscope-height': '150px'}}, {'--wm-oscilloscope-height': '5rem'})).toEqual([288, 229]);
       expect(room('webmusic.surface.spectrum')).toEqual([288, 261]);
-      expect(room('webmusic.component.score-interval-analysis', {attributes: {density: 'compact'}})).toEqual([320, 178]);
-      expect([room('webmusic.component.score-scale-analysis', {tonic: 'E'}), room('webmusic.component.score-scale-analysis', {tonic: 'E', attributes: {density: 'compact'}}), room('webmusic.component.score-scale-analysis')]).toEqual([[320, 162], [320, 142], [320, 142]]);
       expect(room('webmusic.surface.scope', {}, {}, {width: 200, height: 100})).toEqual([200, 100]);
+      // 0.4.0 drew a box as it draws itself unless both were said.
+      expect(room('webmusic.surface.scope', {}, {}, {width: 200})).toEqual([288, 293]);
       // No place is higher than 100 000 pixels or lower than one: such a file opens, and its box draws itself as it does.
       expect([room('webmusic.surface.scope', {style: {'--wm-oscilloscope-height': '9999rem'}}), room('webmusic.surface.meter', {attributes: {type: 'waveform', height: '0'}, style: {'--wm-meter-min-height': '0'}})]).toEqual([[undefined, undefined], [undefined, undefined]]);
       expect(room('webmusic.surface.keys')).toEqual([undefined, undefined]);
-      // One box over another hides it.
-      expect([above('webmusic.surface.scope', {}, 40, 140), above('webmusic.surface.scope', {}, 40, 293), above('webmusic.surface.scope', {}, 300, 140)]).toEqual([undefined, 293, 293]);
       // The controls of a scope took a row more where another analyser was drawn after it.
       expect([above('webmusic.surface.scope', {}, 400, 0, 'webmusic.surface.spectrum'), above('webmusic.surface.scope', {}, 400, 0, 'webmusic.surface.scope')]).toEqual([325, 293]);
     });
 
+    it('is, for an analysis of a score, what it took at rest with one or with nothing connected', () => {
+      const compact = {attributes: {density: 'compact'}};
+      const each = (fed: boolean) => (['chord', 'interval', 'rhythm', 'scale'] as const).map(name => [{}, compact].map(config => height([[`webmusic.component.score-${name}-analysis`, 0, 0, config]], fed)));
+      expect(each(true)).toEqual([[185, 157], [210, 178], [283, 227], [142, 123]]);
+      expect(each(false)).toEqual([[142, 123], [142, 123], [142, 123], [142, 123]]);
+      const scale = (config: ProjectJsonObject, fed: boolean) => height([['webmusic.component.score-scale-analysis', 0, 0, {tonic: 'E', ...config}]], fed);
+      expect([scale({}, true), scale(compact, true), scale({}, false)]).toEqual([162, 142, 142]);
+    });
+
+    it('is no more than what there is above another box, for an analysis: it covers nothing, and is a drawing still', () => {
+      expect([above('webmusic.surface.scope', {}, 40, 293), above('webmusic.surface.scope', {}, 40, 140), above('webmusic.surface.scope', {}, 40, 12), above('webmusic.surface.scope', {}, 300, 140)]).toEqual([293, 140, 96, 293]);
+      // It grew with what it found, so one above another box may have been less high than most.
+      const intervals = (y: number, fed: boolean) => height([['webmusic.component.score-interval-analysis', 0, 0], ['webmusic.toggle', 40, y]], fed);
+      expect([intervals(150, false), intervals(150, true), intervals(210, true)]).toEqual([142, 150, 210]);
+    });
+
     it('is one that draws itself higher now, where another box begins in what it would take', () => {
       const staff = (x: number, y: number, other?: string) => above('webmusic.component.score-pitch-view', {type: 'staff'}, x, y, other);
-      expect([staff(0, 145), staff(0, 146), staff(0, 196), staff(0, 197), staff(320, 150)]).toEqual([undefined, 146, 146, undefined, undefined]);
+      expect([staff(0, 100), staff(0, 146), staff(0, 196), staff(0, 197), staff(320, 150)]).toEqual([146, 146, 146, undefined, undefined]);
       // The other reaches into it from the left as far as it is wide.
       expect([staff(-100, 150, 'webmusic.surface.meter'), staff(-224, 150, 'webmusic.surface.meter')]).toEqual([146, undefined]);
       expect(above('webmusic.component.score-pitch-view', {}, 0, 150)).toBeUndefined();
       const panel = (y: number, effects: string, sections?: string) => above('webmusic.component.score-synth-panel-eq', {effects, ...(sections ? {attributes: {sections}} : {})}, 0, y);
-      expect([panel(329, 'delay'), panel(340, 'delay'), panel(389, 'delay'), panel(392, 'delay')]).toEqual([undefined, 330, 330, undefined]);
-      expect([panel(400, 'gain,filter'), panel(420, 'gain,filter'), panel(340, 'gain'), panel(300, '')]).toEqual([330, undefined, undefined, undefined]);
+      expect([panel(329, 'delay'), panel(340, 'delay'), panel(389, 'delay'), panel(392, 'delay')]).toEqual([330, 330, 330, undefined]);
+      expect([panel(400, 'gain,filter'), panel(420, 'gain,filter'), panel(340, 'gain'), panel(300, 'gain'), panel(300, '')]).toEqual([330, undefined, undefined, undefined, undefined]);
       expect([panel(700, 'gain, filter, delay, reverb, compressor'), panel(450, 'delay,nothing,compressor')]).toEqual([657, 439]);
       expect([panel(150, 'delay', 'effects'), panel(220, 'delay', 'effects'), panel(220, 'delay', 'eq')]).toEqual([121, undefined, undefined]);
       const list = (y: number, entries: number) => above('webmusic.component.audio-playlist', {}, 0, y, undefined, Object.fromEntries(Array.from({length: entries}, (_, index) => [`entry${index + 1}`, 'wav'])));
       expect([list(1, 0), list(60, 2), list(66, 2), list(300, 10)]).toEqual([undefined, 60, undefined, 290]);
+    });
+
+    describe('measured to every box 0.4.0 drew there', () => {
+      const staff: Box = ['webmusic.component.score-pitch-view', 0, 0, {type: 'staff'}];
+      /** A nested component at `x`, `y`, and a bus: what stands in the context `inside` is theirs. */
+      const nested = (x: number, y: number, embed = true): Box => ['webmusic.nested', x, y, {inlets: [], outlets: [], embed}, {id: 'owner'}], bus: Box = ['webmusic.audio-bus', 9000, 0, {}, {id: 'owner'}];
+      const inside = {contextId: 'inside'}, within = [{id: 'inside', parentId: 'root', ownerModuleId: 'owner'}];
+
+      it.each<[plugin: string, width: number, config?: ProjectJsonObject, place?: Partial<ProjectModuleLayout>]>([
+        ['webmusic.number', 48, {control: 'dial'}], ['webmusic.number', 128, {control: 'slider'}], ['webmusic.choice', 82, {control: 'tab', items: ['one', 'two']}],
+        // One that says half of a size has none.
+        ['webmusic.number', 128, {control: 'slider'}, {width: 20}], ['webmusic.number', 20, {control: 'slider'}, {width: 20, height: 20}],
+        // A display that left the meter is as wide as the meter was.
+        ['webmusic.surface.meter', 224, {attributes: {type: 'waveform'}}],
+      ])('as wide as it drew it (%s, %i px)', (plugin, width, config = {}, place = {}) => {
+        const from = (x: number) => height([staff, [plugin, x, 150, config, {place}]]);
+        expect([from(1 - width), from(-width)]).toEqual([146, undefined]);
+      });
+
+      it('and to one that draws nothing on its author\'s canvas alone, where it has a box all the same', () => {
+        // How wide that is a file does not say of an object, so it is there where it begins.
+        for (const [plugin, width] of [['webmusic.gain', 1], ['webmusic.component.score-effect', 160], ['webmusic.component.audio-effect', 160]] as const) {
+          expect([1 - width, -width].map(x => heights([staff, [plugin, x, 150]])), plugin).toEqual([[146, undefined], [undefined, undefined]]);
+        }
+      });
+
+      it('as wide as what it shows, for a nested component', () => {
+        // From the box furthest left to the end of a slider of 128 pixels.
+        const from = (x: number, embed?: boolean) => heights([staff, nested(x, 150, embed), ['webmusic.number', 30, 0, {control: 'dial'}, inside], ['webmusic.number', 60, 0, {control: 'slider'}, inside]], false, within);
+        expect([from(-157), from(-158)]).toEqual([[146, 146], [undefined, undefined]]);
+        // One that does not show it draws nothing.
+        expect([from(0, false), from(-1, false)]).toEqual([[146, undefined], [undefined, undefined]]);
+      });
+
+      it('on the same page: a bus has none of its own, and a nested component has', () => {
+        const beside = (owner: Box) => height([staff, owner, ['webmusic.toggle', 0, 150, {}, inside]], false, within);
+        expect([beside(bus), beside(nested(9000, 0))]).toEqual([146, undefined]);
+        // A nested component is as large as what it holds, whatever stands under it: what it holds is as high as it was.
+        const held = (owner: Box) => height([[...staff.slice(0, 4), inside] as unknown as Box, owner], false, within);
+        expect([held(bus), held(nested(0, 0))]).toEqual([undefined, 146]);
+      });
     });
   });
 });

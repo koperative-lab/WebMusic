@@ -27,6 +27,8 @@ describe('a component laid out as data (DEC-175)', () => {
   it('says which control a module shows, its natural size and its caption', () => {
     const [tempo, on, log] = project().modules;
     expect([controlKindOf(tempo), controlKindOf(on), controlKindOf(log)]).toEqual(['dial', 'toggle', undefined]);
+    // A file may name any type, one that is a word of every object among them.
+    expect(['constructor', 'toString', '__proto__'].map(id => controlKindOf({plugin: {id}, config: {control: 'dial'}}))).toEqual([undefined, undefined, undefined]);
     expect(CONTROL_KINDS).toContain('dial');
     // A dial with a caption is taller by the line the caption takes.
     expect(controlCaption(tempo.config)).toBe('Tempo');

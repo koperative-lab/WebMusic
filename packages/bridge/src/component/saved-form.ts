@@ -21,6 +21,7 @@
 
 import {BufferModule} from '@webmusic/audio/play/headless';
 import {parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectModuleRecord} from '@webmusic/kernel/module';
+import {contentsByLevel, controlKindOf, controlSize, levelOf} from './contents';
 import {CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, componentManifestOf, findComponentManifest, type ComponentManifest} from './manifest';
 import {entries} from './settings';
 import {componentTheme, ownStyle, styleSettings} from './theme';
@@ -49,7 +50,7 @@ export function formerPlugins(manifest: ComponentManifest): readonly {readonly i
 
 /** The components that came after `0.4.0`, and the module types that did. */
 const SINCE: ReadonlySet<string> = new Set(['pads', 'chordpad', 'lanes', 'clip', 'played', 'live', 'mic', 'metronome', 'audio-panel', 'arrange']);
-const TYPES_SINCE = /^webmusic\.(?:analyze|canvas|curve|judge|key|latency|modulation-(?:depth|edit|matrix)|parameter(?:-(?:control|envelope|pad|wavetable))?|plot|quantize|session-control|span|text-field)$/;
+const TYPES_SINCE = /^webmusic\.(?:analyze|arrangement|canvas|curve|judge|key|latency|modulation-(?:depth|edit|matrix)|parameter(?:-(?:control|envelope|pad|wavetable))?|plot|processor|quantize|session-control|span|text-field)$/;
 
 /**
  * Whether the boxes of a file at the former version are of the former form;
@@ -147,8 +148,8 @@ interface Box {
   readonly unset?: Style;
   /** True when other boxes had those names too: what a theme says under them is then said again in this box, not in the theme. */
   readonly alone?: boolean;
-  /** How large `0.4.0` drew it where its place says nothing, for one that draws itself at another height now: `now` when that is higher. */
-  readonly size?: {readonly width: number; readonly height: number; readonly now?: number | undefined};
+  /** How large `0.4.0` drew it where its place says nothing, for one that draws itself at another height now. */
+  readonly size?: Height & {readonly width: number};
 }
 
 /** Reads a style variable as a box had it: its own, or its theme's. */
@@ -165,11 +166,25 @@ function pixels(value: string | undefined): number | undefined {
   return found ? Number(found[1]) * (found[2] === 'rem' ? 16 : 1) : undefined;
 }
 
-/** How high `0.4.0` drew a box that draws itself at another height now, and how high that is when it is higher. */
-type Height = readonly [former: number, now?: number];
+/** How high `0.4.0` drew a box that draws itself at another height now. */
+interface Height {
+  readonly height: number;
+  /** How low it may be cut where another box begins in that room; it is not cut without this. */
+  readonly least?: number;
+  /** How high it draws itself now, when that is more. It keeps that where there is room. */
+  readonly now?: number;
+}
+/** What else decided a box's height: its variables, the audio analyser the component drew `last`, and whether something is connected to it. */
+interface Around { readonly value: Value; readonly last: string | undefined; readonly fed: boolean }
+/** An analysis is one drawing, which is still read at the height an audio analyser takes by itself now. */
+const LEAST = 96;
 /** An analyser's plot, 11rem or what a variable gave but 7rem at least, with the `rest` of the box round it. */
-const plot = (rest: number, value: string | undefined): Height => [rest + Math.max(112, pixels(value) ?? 176)];
-const dense = (roomy: number, compact: number) => ({config}: ProjectModuleRecord): Height => [attributesOf(config).density === 'compact' ? compact : roomy];
+const plot = (rest: number, value: string | undefined): Height => ({height: rest + Math.max(112, pixels(value) ?? 176), least: LEAST});
+/** An analysis of a score grew with what it found. It has one height: the one it had with a score at rest, or with nothing connected. */
+const found = (roomy: number, compact: number) => ({config}: ProjectModuleRecord, {fed}: Around): Height => {
+  const dense = attributesOf(config).density === 'compact';
+  return {height: fed ? dense ? compact : roomy : dense ? 123 : 142, least: LEAST};
+};
 /** The dials of each effect in an equalizer's panel, and how many it has now. */
 const DIALS: ReadonlyMap<string, readonly [former: number, now: number]> = new Map([
   ['gain', [1, 1]], ['panner', [1, 1]], ['filter', [2, 3]], ['delay', [3, 4]], ['reverb', [2, 2]], ['compressor', [2, 5]],
@@ -182,50 +197,56 @@ const rows = (dials: readonly number[], row: number, more = 0): number => {
   return height;
 };
 /**
- * Those heights by the box's name; `last` names the audio analyser the
- * component drew last. The analysers had controls and readings round their
- * drawing. The others have grown: a staff has more room round its clefs, an
- * entry of a playlist is a control high, some effects have more dials.
+ * Those heights by the box's name. The analysers had controls and readings
+ * round their drawing. The others have grown: a staff has more room round its
+ * clefs, an entry of a playlist is a control high, some effects have more
+ * dials.
  */
-const HEIGHTS: Readonly<Record<string, (record: ProjectModuleRecord, value: Value, last: string | undefined) => Height | undefined>> = {
+const HEIGHTS: Readonly<Record<string, (record: ProjectModuleRecord, around: Around) => Height | undefined>> = {
   // The style of an analyser drawn after it gave a scope's controls one more row.
-  scope: (_, value, last) => plot(last === 'scope' ? 117 : 149, value('--wm-oscilloscope-height')),
-  spectrum: (_, value) => plot(85, value('--wm-spectrum-height')), level: () => [259], transients: () => [225],
-  chords: dense(185, 157), intervals: dense(210, 178), rhythm: dense(283, 227),
+  scope: (_, {value, last}) => plot(last === 'scope' ? 117 : 149, value('--wm-oscilloscope-height')),
+  spectrum: (_, {value}) => plot(85, value('--wm-spectrum-height')), level: () => ({height: 259, least: LEAST}), transients: () => ({height: 225, least: LEAST}),
+  chords: found(185, 157), intervals: found(210, 178), rhythm: found(283, 227),
   // A scale with a tonic had its name above it. It grew while it played, by a row for each degree it heard.
-  degrees: record => (record.config.tonic ? dense(162, 142) : dense(142, 123))(record),
-  pitch: ({config}) => config.type === 'staff' ? [146, 197] : undefined,
-  playlist: ({assets}) => { const entries = Object.keys(assets ?? {}).length; return [Math.round(2 + 28.8 * entries), 2 + 32 * entries]; },
+  degrees: (record, around) => (record.config.tonic ? found(162, 142) : found(142, 123))(record, around),
+  pitch: ({config}) => config.type === 'staff' ? {height: 146, now: 197} : undefined,
+  playlist: ({assets}) => { const entries = Object.keys(assets ?? {}).length; return entries ? {height: Math.round(2 + 28.8 * entries), now: 2 + 32 * entries} : undefined; },
   eq: ({config}) => {
     const sections = (attributesOf(config).sections ?? 'effects,eq').split(',').map(name => name.trim()), equalizer = sections.includes('eq');
-    const dials = String(config.effects ?? '').split(',').flatMap(name => { const found = DIALS.get(name.trim()); return found ? [found] : []; });
+    const dials = String(config.effects ?? '').split(',').flatMap(name => { const known = DIALS.get(name.trim()); return known ? [known] : []; });
     if (!dials.length || !sections.includes('effects')) return undefined;
-    return [rows(dials.map(([former]) => former), 109) + (equalizer ? 221 : 12), rows(dials.map(([, now]) => now), 110, 88) + (equalizer ? 192 : 11)];
+    const height = rows(dials.map(([former]) => former), 109) + (equalizer ? 221 : 12), now = rows(dials.map(([, today]) => today), 110, 88) + (equalizer ? 192 : 11);
+    return now > height ? {height, now} : undefined;
   },
 };
+/** The components that draw nothing where they stand: an insert's controls are its player's panel. */
+const INSERTS: ReadonlySet<string | undefined> = new Set(['effect', 'audio-effect']);
 /** The audio analysers of `0.4.0`, whose styles met on the page. */
 const ANALYSERS: ReadonlySet<string | undefined> = new Set(['scope', 'spectrum', 'level', 'transients']);
 /** The displays of the former meter that are another box's now, or have another shape: how wide each was for its height. */
 const METER_SHAPES: ReadonlyMap<string | undefined, number> = new Map([['waveform', 4], ['oscilloscope', 4], ['spectrum', 2.6], ['spectrogram', 2.6], ['stereometer', 1.6]]);
 
 /** A record of the former form as the box it is now, with what `0.4.0` did unasked written down. */
-function boxOf(record: ProjectModuleRecord, manifest: ComponentManifest, value: Value, last: string | undefined): Box {
-  const {config} = record, attributes = attributesOf(config), prefix = `--wm-${manifest.tag}-`;
+function boxOf(record: ProjectModuleRecord, manifest: ComponentManifest, around: Around): Box {
+  const {config} = record, {value} = around, attributes = attributesOf(config), prefix = `--wm-${manifest.tag}-`;
   const as = (today: ComponentManifest, written: ProjectJsonObject): ProjectModuleRecord => ({...record, plugin: {id: today.plugin, version: COMPONENT_PLUGIN_VERSION}, config: written});
   const names = variables(manifest.tag, NAMES[manifest.name] ?? {});
   switch (manifest.name) {
     // The keyboard ended on the C above its two octaves.
     case 'keys': return {record: as(manifest, typeof config.high === 'number' ? config : {...config, high: 72}), names};
-    // A score player showed a clock only when told to, in a word it knew (DEC-159).
-    case 'player': return {record: as(manifest, attributes['time-control'] === 'full' || attributes['time-control'] === 'simple' ? config : withAttributes(config, {'time-control': 'off'})), names};
+    // Both are a score player, which showed a clock only when told to, in a word it knew (DEC-159). A `playbar` is told to unless the file says otherwise.
+    case 'player': case 'playbar': {
+      const clock = attributes['time-control'] ?? manifest.attributes?.['time-control'];
+      return {record: as(manifest, clock === 'full' || clock === 'simple' ? config : withAttributes(config, {'time-control': 'off'})), names};
+    }
     // The scrim of a sheet's cards is that of any control's (DEC-135).
     case 'sheet': return {record: as(manifest, config), names: {'--wm-control-scrim': ['--wm-score-sheet-scrim']}, alone: true};
     case 'meter': break;
     default: {
-      const [height, now] = HEIGHTS[manifest.name]?.(record, value, last) ?? [];
+      const height = HEIGHTS[manifest.name]?.(record, around);
       const chosen = NAMES[manifest.name] === SCORE_ANALYSIS ? SCHEMES.get(attributes.scheme) : undefined;
       return {record: as(manifest, config), names, ...(chosen ? {unset: Object.fromEntries(Object.entries(chosen).map(([role, colour]) => [prefix + role, colour]))} : {}),
-        ...(height === undefined ? {} : {size: {width: manifest.width, height, now}})};
+        ...(height ? {size: {width: manifest.width, ...height}} : {})};
     }
   }
   // A meter. Without a type it knew it was the dial, or the spectrum its `mode` named before there were types.
@@ -306,9 +327,10 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
     return manifest && (translated || FORMER_PLUGINS.has(record.plugin.id)) ? [[record.id, manifest] as const] : [];
   }));
   const last = (layout.presentation ?? layout.modules).map(item => former.get(item.moduleId)?.name).filter(name => ANALYSERS.has(name)).pop();
+  const fed = new Set(project.connections.map(({to}) => to.moduleId));
   const boxes = new Map(project.modules.flatMap(record => {
     const manifest = former.get(record.id), own = ownStyle(record.config);
-    return manifest ? [[record.id, boxOf(record, manifest, name => own[name] ?? theme[name], last)] as const] : [];
+    return manifest ? [[record.id, boxOf(record, manifest, {value: name => own[name] ?? theme[name], last, fed: fed.has(record.id)})] as const] : [];
   }));
   // What the theme said to every box of a kind it says to them all today, one that sets its own style aside among them.
   // It says it by the former name, so a colour of the whole component's stays that colour when the component's changes.
@@ -326,30 +348,43 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
     const {config} = box.record, style = styleOf(full ? {...box, alone: true} : box, theme, themed);
     return Object.keys(style).length ? {...box.record, config: {...config, style: {...Object.fromEntries(entries(config.style)) as ProjectJsonObject, ...style}}} : box.record;
   });
-  const records = new Map(modules.map(record => [record.id, record]));
+  const records = new Map(modules.map(record => [record.id, record])), level = levelOf(project), contents = contentsByLevel({...project, modules}), widths = new Map<string, number>();
+  /** How wide `0.4.0` drew a box: as wide as its place says if that says a height too, else as it draws itself. One that shows nothing counts by its left edge. */
+  const across = ({width, height}: {readonly width?: number; readonly height?: number}, record: ProjectModuleRecord): number => {
+    if (width !== undefined && height !== undefined) return width;
+    const known = widths.get(record.id);
+    if (known !== undefined) return known;
+    const component = former.get(record.id) ?? componentManifestOf(record.plugin.id), control = controlKindOf(record);
+    // A nested component that shows what it holds is as wide as that.
+    const held = record.config.embed === true ? contents.get(record.id) ?? [] : [], left = held.reduce((least, {x}) => Math.min(least, x), Infinity);
+    const natural = component ? component.width : control ? controlSize(control, record.config).width : held.reduce((most, item) => Math.max(most, item.x - left + across(item, item.record)), 1);
+    widths.set(record.id, natural);
+    return natural;
+  };
   /**
-   * `items` with the size a box was drawn at where it says none. Another box may begin beneath it, in the room of
-   * one that is less high now: it is left as it is then. One that is higher now has that size only if one does,
-   * in the room it would take: what it shows is drawn smaller there, not under the other.
+   * `items` with the size a box was drawn at where it says none. Where one of those `beside` it begins beneath it in
+   * that room, an analysis is as high as the room, so that it covers nothing. One that draws itself higher now keeps
+   * that if nothing begins in what it takes; a nested component is as large as what it holds, so in one it is as it was.
    */
-  const sized = (items: ModuleProject['layout']['modules']) => {
-    const placed = items.map(({moduleId, x, y, width}) => {
-      const record = records.get(moduleId);
-      // One that is no component's and says no width counts by its left edge.
-      return {level: record?.contextId, top: y, left: x, right: x + (width ?? (record && componentManifestOf(record.plugin.id)?.width) ?? 1)};
+  const sized = (items: ModuleProject['layout']['modules'], beside = items) => {
+    const placed = beside.map(item => {
+      const record = records.get(item.moduleId)!;
+      return {shell: level(record.contextId), top: item.y, left: item.x, right: item.x + across(item, record)};
     }).sort((one, other) => one.top - other.top);
     return items.map(item => {
-      const size = boxes.get(item.moduleId)?.size, level = records.get(item.moduleId)?.contextId;
+      const size = boxes.get(item.moduleId)?.size;
       if (!size || (item.width !== undefined && item.height !== undefined)) return item;
-      const {width, height, now} = size;
+      const {width, height, least = height, now} = size, shell = level(records.get(item.moduleId)!.contextId);
       // What a place may say.
       if (!(height >= 1 && height <= 1e5)) return item;
-      const next = placed.find(({level: its, top, left, right}) => top > item.y && its === level && left < item.x + width && right > item.x);
+      const next = placed.find(other => other.top > item.y && other.shell === shell && other.left < item.x + width && other.right > item.x);
       const room = next ? next.top - item.y : Infinity;
-      return room >= height && (now === undefined || room < now) ? {...item, width, height} : item;
+      return now !== undefined && room >= now && shell === undefined ? item : {...item, width, height: Math.min(height, Math.max(room, least))};
     });
   };
-  const today = {...project, modules, layout: {...layout, modules: sized(layout.modules), ...(layout.presentation ? {presentation: sized(layout.presentation)} : {}),
+  // On its author's canvas every object has a box, and in a presentation only what draws something.
+  const drawn = new Set([...contents.values()].flat().flatMap(({record: {id, plugin}}) => INSERTS.has(componentManifestOf(plugin.id)?.name) ? [] : [id])), {presentation} = layout;
+  const today = {...project, modules, layout: {...layout, modules: sized(layout.modules), ...(presentation ? {presentation: sized(presentation, presentation.filter(({moduleId}) => drawn.has(moduleId)))} : {}),
     ...(Object.keys(themed).length ? {style: {...layout.style, ...themed}} : {})}};
   // A file as large as a project may be has no room for what is written down: it opens all the same, its boxes as today's draw themselves.
   try { return parseModuleProject(today); }
