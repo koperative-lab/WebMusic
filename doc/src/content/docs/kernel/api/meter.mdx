@@ -45,8 +45,9 @@ down to 100 dB below full scale, and deeper as far as single precision goes.
 The browser's own would keep what is broken, because its smoothing adds each
 spectrum to the one before: after one NaN it stays empty in Safari and Firefox
 until `fftSize` changes. All meters of one analyser share one smoothing, which
-moves on once at each time of the context, as the node's does. It is kept apart
-from the node's, so a page that reads the node itself does not disturb it.
+moves on once at each time of the context, as the specification asks; Firefox
+moves the node's own on at every read. The two are kept apart, so a page that
+reads the node itself does not disturb the meters.
 
 ## Configuration and peak hold
 

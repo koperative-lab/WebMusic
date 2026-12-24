@@ -550,7 +550,8 @@ throw because there is no analyser. The context is always borrowed.
 `LevelMeterControllerOptions` and `LevelMeterFrame` are the construction/read
 types above. It has no subscriptions or timer; stop the caller's polling before
 disposal. Reads after disposal throw. The controller suppresses cleanup errors
-from the underlying owned tap.
+from the underlying owned tap. A
+[broken sample](/kernel/api/meter/#samples-and-spectrum) reads as silence.
 
 ##### Synth backends SynthPanelAudioGraph
 
