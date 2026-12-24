@@ -58,7 +58,8 @@ BufferEngine without one. Both `'buffer'` and `'stretch'` support
 [shared Session scheduling](#shared-session-scheduling). Buffer rate changes
 transpose the sound. Choose `'stretch'` to change speed and pitch independently
 or `'media'` for streaming through a host adapter, whose element keeps the
-pitch by itself. Both keep it unless `preservesPitch` is `false`.
+pitch by itself. Both keep it unless `preservesPitch` is `false`; WebKit keeps
+the pitch of a stream even then.
 
 With decoded buffer or stretch playback, the default `pan: 0` passes
 three or more channels directly to the insert chain. Nonzero pan selects

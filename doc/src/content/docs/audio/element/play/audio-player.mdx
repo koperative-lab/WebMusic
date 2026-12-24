@@ -348,8 +348,10 @@ el.effect = gain({ value: 0.8 });            // insert an effect into the graph
 el.volume = 0.8;                             // master volume (live; the property now wins over the attribute)
 el.setAttribute('rate', '1.25');             // playback speed (live attribute)
 el.setAttribute('volume-control', 'knob');   // a volume knob in the strip, beside the clock
-await el.load(arrayBuffer);                  // load a non-URL buffer / blob
-await el.player?.play();                     // stable AudioPlayer facade
+const file = await fetch('/wav/Arabesque%20No.1.wav');
+await el.load(await file.arrayBuffer());     // load a non-URL buffer / blob
+const button = document.querySelector<HTMLButtonElement>('#play')!;
+button.onclick = () => el.play();            // the element commands its Session; a browser wants the press
 ```
 
 | Member | Kind | Description |
@@ -361,7 +363,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `volume-control` | attribute | `off` (default), or a horizontal `fader` or a rotary `knob` in the strip. Either moves the same setting `volume` does, without pinning it; swapping shapes replaces only the control. |
 | `loop` | attribute | `loop` (whole clip) or `loop="a,b"` (an A–B region in seconds). Applied **live** — changing it keeps the playhead instead of rebuilding the player. |
 | `engine` | attribute | `auto` (default) / `buffer` (decoded) / `stretch` ([decoded worklet](/audio/headless/play/audio-clip-player/#live-time-stretching) with shared Session timing and software loops) / `media` (streamed `<audio>`). Applied live: the clip that plays [goes on without a break](#another-engine). |
-| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. The stretch and media engines do so without it, as a plain `<audio>` element does; `"false"` lets the pitch follow the rate, and removing the attribute keeps it again. Applies live. Buffer playback always transposes and ignores it. |
+| `preserves-pitch` | attribute | Boolean — keep pitch constant when `rate` ≠ 1. The stretch and media engines do so without it, as a plain `<audio>` element does; `"false"` lets the pitch follow the rate, except in WebKit, which keeps a stream's pitch. Removing the attribute keeps it again. Applies live. Buffer playback always transposes and ignores it. |
 | `volume` | attribute / property | Master volume (linear, `0`–`4`, default `1`); applies live. |
 | `rate` | attribute / property | Playback rate (`0.25`–`4`, default `1`); applies live. |
 | `pan` | attribute / property | Stereo position, `-1`–`1`; applies live. |
@@ -373,7 +375,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.waitForDocumentRevision(target)` / `.retryDocumentApplication()` | method | Promise of applied/superseded/failed revision outcome; retry creates a fresh attempt. See the Headless reference for failure and mapping rules. |
 | `.clip` | property | Select an `AudioClip` without `src`. Assigning a clip preserves the central player identity and starts the replacement clip at zero (see [The next clip](#the-next-clip)). Reads the selected clip, including the queue's current clip. A mix or sequence has no single clip. |
 | `.audioContext` | property | Supply the context used for decoding and owned playback; otherwise one is created lazily. A supplied context is never closed by the element. |
-| `.player` | property | Inject/read the central `AudioPlayer`; an injected instance stays caller-owned. The mounted element creates an empty player when needed, so companions can attach before data is loaded. |
+| `.player` | property | Inject/read the central `AudioPlayer`; an injected instance stays caller-owned. The mounted element creates an empty player when needed, so companions can attach before data is loaded. It follows the element's Session, so command the element, not this player. |
 | `.setClip(clip)` / `.setTransport(transport)` | method | Select a clip or borrowed queue/mix backend through the Element. Nonempty replacement pauses the old backend; detaching a borrowed backend does not dispose it. |
 | `.transport` | readonly property | Currently borrowed AudioPlayerTransport, if any. |
 | `.effect` | property | An `Effect` recipe for the owned clip compatibility insert; reassigning updates that insert and preserves explicit slots. A caller-owned `.player` keeps its own effect. While the owned player drives a borrowed queue or mix, the recipe waits for the next owned clip; the group keeps its own effects. |
@@ -429,7 +431,15 @@ announces its release through `webaudio:sourcechange`, retaining clip data while
 allowing connected companion views to drop the old graph and command binding.
 
 The play button toggles `play()` / `pause()`; clicking the bar seeks via `seekFraction`.
-Both end a [scrub](#scrubbing) that is under way. For everything else (`setPan`, `on()`), reach the [`AudioPlayer`](/audio/headless/play/audio-player/) through `.player`.
+Both end a [scrub](#scrubbing) that is under way.
+
+Give transport commands to the element: `play()`, `pause()`, `stop()`, `seek()`,
+`seekFraction()` and `scrub()`, with `rate` and `loop`. It commands its Session, and
+the [`AudioPlayer`](/audio/headless/play/audio-player/) behind `.player` follows that
+Session. Commanded itself, that player throws while it plays a buffer or stretch clip
+or a document there. A stream would start beside the Session, which stays paused, and so
+would a queue whose Session has other members. Use `.player` to read, to listen with `on()`, and for sound settings the
+element does not repeat, such as `setPitchSemitones()`.
 
 </details>
 

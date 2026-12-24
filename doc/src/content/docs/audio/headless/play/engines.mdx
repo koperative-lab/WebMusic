@@ -187,7 +187,7 @@ fields into public API.
 | `MediaEngineOptions.adapterFactory` | option | MediaPlaybackAdapterFactory required before preparation, seeking or playback. |
 | `MediaEngineOptions.loop` | option | Default false; full-stream flag or finite positive watcher-controlled range. Actual metadata may later make a range unusable. |
 | `MediaEngineOptions.rate` | option | Default 1. |
-| `MediaEngineOptions.preservesPitch` | option | Default true, forwarded to the host adapter. |
+| `MediaEngineOptions.preservesPitch` | option | Default true, forwarded to the host adapter. WebKit keeps the pitch of an element that plays into an audio graph, also with `false`. |
 
 **PlaybackEngine commands and state**
 
