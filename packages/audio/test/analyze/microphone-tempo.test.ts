@@ -192,6 +192,89 @@ describe('microphone tempo tracking', () => {
     tracker.stop();
   });
 
+  // As in a browser: every resume() waits until one of them comes in a user gesture and the context runs.
+  function gesture(context: ReturnType<typeof setup>['contexts'][number]) {
+    const waiting: (() => void)[] = [], user = {clicks: false};
+    context.resume.mockImplementation(() => new Promise<void>(resolve => {
+      waiting.push(resolve);
+      if (!user.clicks) return;
+      context.state = 'running';
+      for (const run of waiting.splice(0)) run();
+      context.dispatchEvent(new Event('statechange'));
+    }));
+    return user;
+  }
+
+  it('resumes its context on a later start(), before the first run and after any suspension', async () => {
+    const {contexts, Context, nodes, getUserMedia} = setup();
+    let user!: {clicks: boolean};
+    vi.stubGlobal('AudioContext', class extends Context { constructor() { super(); user = gesture(this); } });
+    const tracker = createMicrophoneTempoTracker();
+    const onLoad = tracker.start();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(tracker.state).toBe('starting');
+    expect(getUserMedia).not.toHaveBeenCalled();
+    user.clicks = true;
+    expect(tracker.start()).toBe(onLoad);
+    await onLoad;
+    expect(tracker.state).toBe('running');
+    const [context] = contexts;
+    expect(context.resume).toHaveBeenCalledTimes(2);
+    // Nothing to do while it runs.
+    await tracker.start();
+    expect(context.resume).toHaveBeenCalledTimes(2);
+
+    for (const state of ['suspended', 'interrupted']) {
+      nodes[0].port.onmessage!(beats());
+      const {bpm, grid} = tracker.snapshot!;
+      expect(bpm).toBe(120);
+      user.clicks = false;
+      context.state = state;
+      context.dispatchEvent(new Event('statechange'));
+      expect(tracker.state).toBe('running');
+      const calls = context.resume.mock.calls.length;
+      const again = tracker.start();
+      expect(context.resume).toHaveBeenCalledTimes(calls + 1);
+      let resumed = false;
+      void again.then(() => { resumed = true; });
+      await new Promise(resolve => setTimeout(resolve));
+      expect(resumed).toBe(false);
+      user.clicks = true;
+      expect(tracker.start()).toBe(again);
+      await again;
+      expect(context.state).toBe('running');
+      // The same run: the device, its evidence and its time go on.
+      expect(tracker.snapshot).toMatchObject({bpm, grid});
+    }
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(contexts).toHaveLength(1);
+    tracker.stop();
+  });
+
+  it('rejects a start() that cannot resume, keeps the run, and ends the wait on stop()', async () => {
+    const {contexts} = setup();
+    const onError = vi.fn();
+    const tracker = createMicrophoneTempoTracker({onError});
+    await tracker.start();
+    const [context] = contexts;
+    context.state = 'interrupted';
+    context.dispatchEvent(new Event('statechange'));
+    const refused = new DOMException('Failed to start the audio device', 'InvalidStateError');
+    context.resume.mockRejectedValueOnce(refused);
+    await expect(tracker.start()).rejects.toBe(refused);
+    expect(tracker.state).toBe('running');
+    // The next attempt is a new one.
+    await tracker.start();
+    context.state = 'suspended';
+    context.dispatchEvent(new Event('statechange'));
+    context.resume.mockReturnValue(new Promise(() => {}));
+    const waiting = tracker.start();
+    tracker.stop();
+    await expect(waiting).rejects.toMatchObject({name: 'AbortError'});
+    expect(tracker.state).toBe('idle');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('allows retry after denied permission and leaves no owned context open', async () => {
     const {getUserMedia, contexts} = setup();
     getUserMedia.mockRejectedValueOnce(new Error('permission denied'));

@@ -389,6 +389,14 @@ whose `cause` is the browser's own error.
 stay relative to the first connected input sample. Use the optional
 `timing` field for [scheduling and playback](#microphone-timing).
 
+Browsers run an `AudioContext` only after a user gesture, and the system can
+suspend one later. `start()` is safe to call on every click. If the browser
+has kept the first call waiting for a gesture, the next one inside a gesture
+completes it. If the context of a running tracker is suspended or
+interrupted, `start()` resumes it and resolves once it runs. The input, its
+history and the options stay as they are. A browser that refuses rejects
+that call with its own error and leaves the run in place.
+
 Concurrent `start()` calls share one promise. Permission denial, invalid
 options, unavailable input and worklet setup failures reject it and return
 to idle. `AbortError` always means that the page itself has cancelled: a

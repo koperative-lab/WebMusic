@@ -49,16 +49,23 @@ export interface MicrophoneTempoTracker {
   clearCalibration(): void;
   /** On explicit user request, pause tracking and measure five short probe returns. */
   calibrate(): Promise<MicrophoneLatencyCalibration>;
-  /** Call in a user gesture. Concurrent starts share one request. */
+  /** Call in a user gesture. Concurrent starts share one request. While its context is suspended, the same run resumes. */
   start(): Promise<void>;
   /** Cancel pending startup, detach listeners and release owned resources. */
   stop(): void;
 }
 
-interface Capture {
-  ready: Promise<void>;
-  reject: (reason: unknown) => void;
+function deferred() {
+  let resolve!: () => void, reject!: (reason: unknown) => void;
+  const ready = new Promise<void>((yes, no) => { resolve = yes; reject = no; });
+  return {ready, resolve, reject};
+}
+
+interface Capture extends ReturnType<typeof deferred> {
   running: boolean;
+  context?: AudioContext;
+  /** A start() that waits for the suspended context of a running tracker. */
+  resuming?: ReturnType<typeof deferred>;
   /** Why the run is over: a failure, or the AbortError of stop(). */
   ended?: unknown;
   cleanups: (() => void)[];
@@ -83,8 +90,26 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       try { release(); } catch { /* continue releasing independent resources */ }
     }
     run.cleanups.length = 0;
+    run.resuming?.reject(error);
     if (!run.running) run.reject(error);
     else if (!stopped) onError?.(error instanceof Error ? error : new Error(String(error)));
+  }
+
+  // A browser may refuse to run the context outside a user gesture, and the
+  // system can suspend it at any time. Ask again within this very call.
+  function resume(run: Capture) {
+    const {context} = run;
+    if (!context || context.state === 'running') return run.ready;
+    const asked = context.resume();
+    if (!run.running) {
+      // This one lets the first request of the run through, which decides.
+      asked.catch(() => {});
+      return run.ready;
+    }
+    const waiting = run.resuming ??= deferred();
+    const done = () => { if (run.resuming === waiting) run.resuming = undefined; };
+    asked.then(() => { done(); waiting.resolve(); }, error => { done(); waiting.reject(error); });
+    return waiting.ready;
   }
 
   async function connect(run: Capture) {
@@ -99,7 +124,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
     }
     const devices = globalThis.navigator?.mediaDevices;
     if (!stream && !devices?.getUserMedia) throw new Error('Microphone input requires getUserMedia in a secure context.');
-    const context = borrowed ?? createWebAudioContext('Microphone tempo tracking requires Web Audio.');
+    const context = run.context = borrowed ?? createWebAudioContext('Microphone tempo tracking requires Web Audio.');
     if (!borrowed) run.cleanups.push(() => { void context.close().catch(() => {}); });
     const createFollower = beatFollowerFactory({...settings, sampleRate: context.sampleRate});
     let follower = createFollower();
@@ -256,21 +281,14 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       return active.calibration.measure();
     },
     start() {
-      if (active) return active.ready;
-      let started!: () => void;
-      let failed!: (error: unknown) => void;
-      const ready = new Promise<void>((resolve, reject) => {
-        started = resolve;
-        failed = reject;
-      });
-      const run: Capture = {running: false, cleanups: [], ready, reject: failed};
-      active = run;
+      if (active) return resume(active);
+      const run: Capture = active = {...deferred(), running: false, cleanups: []};
       void connect(run).then(() => {
         if (active !== run) return;
         run.running = true;
-        started();
+        run.resolve();
       }, error => finish(run, error));
-      return ready;
+      return run.ready;
     },
     stop() {
       if (active) finish(active, new DOMException('Tempo tracking cancelled.', 'AbortError'), true);
