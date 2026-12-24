@@ -10,7 +10,7 @@ afterEach(() => { for (const cleanup of cleanups.splice(0).reverse()) cleanup();
 
 /** A clip of `seconds` with a beat every half second from 0, and its player on a context whose time the test moves. */
 function setup(engine: 'buffer' | 'stretch' | 'media', seconds = 4, options: AudioClipPlayerOptions = {}) {
-  let now = 0;
+  let now = 0, creep = 0;
   const param = (value: number) => ({value, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {}});
   const node = () => ({gain: param(1), pan: param(0), playbackRate: param(1), connect: vi.fn(), disconnect: vi.fn(),
     buffer: null, loop: false, loopStart: 0, loopEnd: 0, onended: null, start: vi.fn(), stop: vi.fn()});
@@ -20,7 +20,7 @@ function setup(engine: 'buffer' | 'stretch' | 'media', seconds = 4, options: Aud
     createBuffer: (numberOfChannels: number, length: number, rate: number) => ({numberOfChannels, length, sampleRate: rate, duration: length / rate, getChannelData: () => new Float32Array(length)}),
     audioWorklet: {addModule: async () => {}},
   });
-  Object.defineProperty(context, 'currentTime', {get: () => now});
+  Object.defineProperty(context, 'currentTime', {get: () => now += creep});
   vi.stubGlobal('AudioWorkletNode', class {
     connect = vi.fn(); disconnect = vi.fn();
     port = {close: vi.fn(), onmessage: null as ((message: {data: unknown}) => void) | null,
@@ -52,7 +52,9 @@ function setup(engine: 'buffer' | 'stretch' | 'media', seconds = 4, options: Aud
     for (let step = 0; step < steps; step++) { now += 0.05; vi.advanceTimersByTime(50); }
     return beats.slice(from);
   };
-  return {context, player, beats, run, pass: (duration: number) => { now += duration; }, now: () => now};
+  return {context, player, beats, run, pass: (duration: number) => { now += duration; }, now: () => now,
+    /** Let the page look at a time of its own, on a clock that goes on by `step` at each reading. */
+    look: (time: number, step = 0) => { now = time; creep = step; vi.advanceTimersByTime(50); creep = 0; }};
 }
 
 describe.each(['buffer', 'stretch', 'media'] as const)('beats of a clip on the %s engine', (engine) => {
@@ -94,6 +96,18 @@ describe.each(['buffer', 'stretch', 'media'] as const)('beats of a clip on the %
     expect(run(0.4)).toEqual([0]);
     expect(run(0.5)).toEqual([0]);
   });
+
+  // The times are frames 128 and 48128 of a 48 kHz clock: taken from one another they give a hair less than a second.
+  it.each([['at the very moment the page looks', 128 / 48000, 48128 / 48000, 0], ['between two readings of the clock', 0, 1 - 4e-6, 1e-6]])(
+    'come once where a loop comes round %s', async (_, start, round, step) => {
+      const {player, beats, look, run} = setup(engine, 4, {loop: {start: 0, end: 1}});
+      look(start);
+      await player.play();
+      run(0.95);
+      look(round, step);
+      run(0.7);
+      expect(beats).toEqual([0, 1, 0, 1]);
+    });
 
   it('leave out what a loop brings back of a beat that began before it', async () => {
     const {player, run} = setup(engine, 4, {loop: {start: 0.25, end: 1}});

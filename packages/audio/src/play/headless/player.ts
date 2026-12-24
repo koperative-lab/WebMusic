@@ -1173,7 +1173,7 @@ export class AudioClipPlayer {
     }
   }
 
-  /** Where the playhead is on the clip and in which pass of its loop, read at one instant, even after a slow UI tick. */
+  /** Where the playhead is on the clip and in which pass of its loop, the two always of one instant, even after a slow UI tick. */
   private playhead(): {seconds: number; pass: number; loopStart: number; sounding: boolean} {
     const {duration, context, schedulingBinding: binding} = this;
     const within = (seconds: number) => seconds >= 0 && !(duration > 0 && seconds >= duration);
@@ -1185,8 +1185,10 @@ export class AudioClipPlayer {
     const {seconds, clock, lastBeat} = this, now = context?.currentTime ?? 0;
     const {start, end} = typeof this.loop === 'object' ? this.loop : {start: 0, end: duration}, span = Math.min(end, duration) - start;
     return {seconds, loopStart: start, sounding: within(seconds) && !(clock?.holding && now < clock.state.originTime),
-      // A media element counts no passes: one has begun when it is back by most of the loop.
-      pass: !this.loop || span <= 0 ? 0 : clock ? loopIterationAt(clock.positionAt(now), start, start + span)
+      // As many as the clock, which counts on, is ahead of the place: taken by itself, a pass could already have
+      // begun where the place is still at the end of the one before. A media element counts none: one has begun
+      // when it is back by most of the loop.
+      pass: !this.loop || span <= 0 ? 0 : clock ? Math.round((clock.positionAt(now) - seconds) / span)
         : lastBeat.pass + (lastBeat.seconds - seconds > span / 2 ? 1 : 0)};
   }
 
