@@ -1670,6 +1670,7 @@ export function mountPlot(host: HTMLElement | ShadowRoot, binding: PlotBinding, 
       const level = (value: number) => Math.max(0, Math.min(1, (value - state.min) / span));
       root.setAttribute('aria-label', `${options.label ?? 'Plot'}: ${values.length} values from ${round(state.min)} to ${round(state.max)}`);
       root.dataset.mode = state.mode;
+      root.dataset.disabled = String(state.disabled === true);
       const shapes: Element[] = [];
       if (state.mode === 'line' && values.length) {
         const line = document.createElementNS(PLOT_NS, 'polyline');

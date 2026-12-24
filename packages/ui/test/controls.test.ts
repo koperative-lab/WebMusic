@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountPlot, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -1038,6 +1038,14 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     state.set({});
     expect(said.at(-1)).toEqual({type: 'cancel', x: 50, y: 25, pressed: false});
     handle.destroy();
+  });
+
+  it('plot says that it is disabled, as its style contract declares', () => {
+    const state = store<{values: number[]; mode: 'line'; min: number; max: number; disabled?: boolean}>({values: [0, 1], mode: 'line', min: 0, max: 1});
+    const {element} = mountPlot(host(), {snapshot: () => state.get(), subscribe: state.subscribe});
+    expect(element.dataset.disabled).toBe('false');
+    state.set({...state.get(), disabled: true});
+    expect(element.dataset.disabled).toBe('true');
   });
 
   describe('canvas that takes a pointer', () => {
