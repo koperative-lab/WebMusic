@@ -43,10 +43,11 @@ export function standOut(notes: Pulse[]): Pulse[] | undefined {
   const ranked = [...notes].sort((a, b) => b.strength - a.strength), now = notes[notes.length - 1].time;
   // The ripples outnumber the hits. Where they do not, the weaker attacks are notes.
   for (let n = 4; 2 * n <= ranked.length; n++) {
-    if (ranked[n - 1].strength <= 1.25 * ranked[n].strength) continue;
-    const line = ranked.slice(0, n).sort((a, b) => a.time - b.time), last = line[n - 1].time;
     // Four strong ripples of noise can come at nearly one distance by chance, but six of them do not.
-    if (now - last < 1.5 * (last - line[n - 2].time) && areEven(line, n < 6 ? .05 : .1)) return line;
+    const few = n < 6;
+    if (ranked[n - 1].strength <= (few ? 1.8 : 1.25) * ranked[n].strength) continue;
+    const line = ranked.slice(0, n).sort((a, b) => a.time - b.time), last = line[n - 1].time;
+    if (now - last < 1.5 * (last - line[n - 2].time) && areEven(line, few ? .05 : .1)) return line;
   }
 }
 

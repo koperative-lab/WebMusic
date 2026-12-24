@@ -97,9 +97,21 @@ export function clicks(bpm: number, seconds: number, {levels = [1], swing = 0, s
   return pcm;
 }
 
-/** Colours white noise: `pink` has the same power in every octave, a `fan` has little above 400 Hz. */
+/** One or more low-pass filters of 6 dB for each octave, one after the other. */
+function below(hz: number, filters: number, some: () => number) {
+  const pass = 1 - Math.exp(-2 * Math.PI * hz / RATE), last = Array.from({length: filters}, () => 0);
+  return () => last.reduce((x, y, i) => last[i] = y + pass * (x - y), some());
+}
+
+/**
+ * Colours white noise. Few microphones deliver it as it is: `air` falls above 3 kHz, `pink` has the same
+ * power in every octave, a `fan` has little above 400 Hz, and a `rumble` falls from the lowest tones on.
+ */
 const ROOMS = {
   white: (some: () => number) => some,
+  air: (some: () => number) => below(3000, 2, some),
+  fan: (some: () => number) => below(400, 2, some),
+  rumble: (some: () => number) => below(30, 1, some),
   pink(some: () => number) {
     let low = 0, middle = 0, high = 0;
     return () => {
@@ -110,21 +122,13 @@ const ROOMS = {
       return low + middle + high + .1848 * x;
     };
   },
-  fan(some: () => number) {
-    const pass = 1 - Math.exp(-2 * Math.PI * 400 / RATE);
-    let once = 0, twice = 0;
-    return () => {
-      once += pass * (some() - once);
-      return twice += pass * (once - twice);
-    };
-  },
 };
 
 export type Room = keyof typeof ROOMS;
 
 /** Adds the noise of a room, in dB relative to full scale. */
-export function withNoise(pcm: Float32Array, decibels: number, room: Room = 'white') {
-  const noise = Float32Array.from(pcm, ROOMS[room](normal(rng(7))));
+export function withNoise(pcm: Float32Array, decibels: number, room: Room = 'white', seed = 7) {
+  const noise = Float32Array.from(pcm, ROOMS[room](normal(rng(seed))));
   const level = 10 ** (decibels / 20) / Math.sqrt(noise.reduce((sum, x) => sum + x * x, 0) / noise.length);
   return pcm.map((x, i) => x + level * noise[i]);
 }

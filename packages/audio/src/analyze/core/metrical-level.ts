@@ -246,7 +246,8 @@ export class MetricalLevel implements FollowedPulse {
     const ratio = Math.max(best / at, at / best), multiple = Math.abs(ratio / Math.round(ratio) - 1) < .08;
     // Drums, bass and chords together show their level by little. A line on its own supports the
     // double of its beat almost as well as the beat, so only a clear difference counts there.
-    const far = value > (drums ? 1.5 : 2), better = far ||
+    // Drums that support a beat below about 50 BPM and its double alike are counted at the double.
+    const far = value > (drums ? 1.4 : 2), better = far ||
       (!layered ? multiple ? value > 1.2 && support > 1.15 : value > 1.1 && support > 1
       : !multiple || best < at ? value > 1.05 && support > 1
       : value > 1 && support > 1.07 || value > (this.steady || !drums ? 1.25 : 1.1));

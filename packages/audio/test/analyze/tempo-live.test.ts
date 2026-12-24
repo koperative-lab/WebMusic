@@ -57,22 +57,26 @@ describe('the live tempo of played music', () => {
     }
   }, 30000);
 
-  it.each(['white', 'pink', 'fan'] as Room[])('shows no tempo for the noise of a room, before the music and after it (%s)', room => {
-    let shown = 0, count = 0;
-    for (const decibels of [-70, -50, -30]) {
+  // In some of these seeds a dozen peaks come evenly by chance, in others the strongest four do.
+  it.each([
+    ['white', [7]], ['air', [58, 67, 128]], ['pink', [7, 54, 150]], ['fan', [7, 16, 28]], ['rumble', [1, 3, 55]],
+  ] as [Room, number[]][])('shows no tempo for the noise of a room, before the music and after it (%s)', (room, seeds) => {
+    const readings = seeds.flatMap((seed, i) => {
+      const noise = withNoise(silence(25, RATE), [-50, -70, -30][i], room, seed);
       // A stream can begin with digital silence, which is no measure of the room.
-      for (const pause of [0, .5]) {
-        const readings = listen(join(silence(pause, RATE), withNoise(silence(25, RATE), decibels, room)));
-        shown += readings.filter(r => r.bpm).length;
-        count += readings.length;
-      }
-    }
-    expect(shown / count).toBeLessThan(.05);
+      return [listen(noise), listen(join(silence(.5, RATE), noise))].flat();
+    });
+    expect(readings.filter(r => r.bpm).length / readings.length).toBeLessThan(.01);
     const after = listen(withNoise(join(playGroove(GROOVES.rock, 118, 15, 3), silence(25, RATE)), -55, room));
     expect(judge(after, 118, 8, 15).right).toBeGreaterThan(.9);
     expect(after.filter(r => r.seconds > 22 && r.bpm).length).toBe(0);
     expect(after.at(-1)!.status).toBe('lost');
   }, 30000);
+
+  it.each([['A', [220, 277.2, 329.6]], ['C', [261.6, 329.6, 392]], ['D', [293.7, 370, 440]]])('shows no tempo while the chord of %s is held', (_, tones) => {
+    const chord = silence(25, RATE).map((_, i) => tones.reduce((sum, hz) => sum + .1 * Math.sin(2 * Math.PI * hz * i / RATE), 0));
+    for (const played of [chord, withNoise(chord, -60)]) expect(listen(played).filter(r => r.bpm).length).toBe(0);
+  });
 
   it.each(Object.keys(BEFORE))('finds the beat within 8 seconds although %s came before the music', kind => {
     const wrong: string[] = [];

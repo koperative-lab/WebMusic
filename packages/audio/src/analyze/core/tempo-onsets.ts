@@ -52,6 +52,8 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
   const background = new Float64Array(channelCount), spread = new Float64Array(channelCount);
   const smooth = Math.exp(-hop / (.04 * rate));
   const noiseContrast = 1.5 + 6 / Math.sqrt(half);
+  // The sum of all rises of the last frame, and the same weighted with the number of bins that carry it.
+  const ripple = {rise: 0, bins: 0};
   let spectrum = new Float32Array(half + 2);
   const bassBin = Math.round(180 * size / rate);
   // A sustained bass note can beat against the analysis window. A cymbal
@@ -65,7 +67,8 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
     spreadBins: Float32Array, f: number, draining = false,
   ) {
     const start = centre - half, length = channels[0].length;
-    let total = 0, bass = 0, bins = 0, all = 0, sound = 0;
+    let total = 0, bass = 0, bins = 0, sound = 0;
+    ripple.rise = ripple.bins = 0;
     for (let c = 0; c < channels.length; c++) {
       const data = channels[c], previous = last[c];
       for (let j = 0; j < size; j++) {
@@ -109,7 +112,8 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
         bins += mass * mass;
       }
       lastPower[c] = power;
-      all += rise;
+      ripple.rise += rise;
+      ripple.bins += mass * mass;
       sound += energy;
       // A new entrance after silence has no competing sustain.
       if (!power) spectrum.fill(0);
@@ -121,10 +125,10 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
     // Effective number of rising bins. A single pitched note occupies
     // only a few, even when it has the same total flux as a snare.
     spreadBins[f] = total ? bins / total : 0;
-    // The sum of all rises, or nothing while the input is digital silence.
-    return sound > 1e-10 ? all : undefined;
+    // Digital silence is no sound of a room.
+    return sound > 1e-10;
   }
-  return {hop, measure};
+  return {hop, measure, ripple};
 }
 
 // Sum over the two adjacent hops on each side so the measured accent
@@ -221,12 +225,14 @@ export class StreamingTempoOnsets {
   private frame = 0;
   private pending?: Pulse;
   private ended = false;
-  // Mean square of all rises in the spectrum over a twentieth of a second, those of an attack or not, and
-  // its course over the last six seconds, from every third frame.
+  // Mean square of all rises in the spectrum over a twentieth of a second, those of an attack or not, how many
+  // bins carry them, and the course of both over the last six seconds, from every third frame.
   private ripple = 0;
+  private lifted = 0;
   private weight = 0;
   private readonly fade: number;
   private readonly course: Float32Array;
+  private readonly bins: Float32Array;
   private silentAt = -Infinity;
 
   constructor(private readonly rate: number, channelCount: number, private readonly emit: (pulse: Pulse) => void) {
@@ -244,6 +250,7 @@ export class StreamingTempoOnsets {
     this.missing = 2 * hop;
     this.fade = Math.exp(-hop / (.05 * rate));
     this.course = new Float32Array(Math.ceil(2 * rate / hop)).fill(Infinity);
+    this.bins = new Float32Array(this.course.length);
   }
 
   push(channels: readonly Float32Array[]): void {
@@ -280,8 +287,15 @@ export class StreamingTempoOnsets {
   // one says little, because noise swings by chance. Digital silence is no room, and there is no floor
   // under an attack that comes straight out of it.
   private floor() {
-    const known = this.course.filter(x => x < Infinity).sort();
-    return this.frame - this.silentAt > 8 && known.length ? Math.sqrt(known[Math.floor(.05 * known.length)]) : 0;
+    const known = this.course.filter(x => x < Infinity).sort(), {length} = known;
+    if (!length || this.frame - this.silentAt <= 8) return 0;
+    const quiet = known[Math.floor(.05 * length)], middle = known[length >> 1], quarter = known[length >> 2];
+    let bins = 0, count = 0;
+    for (let i = 0; i < this.course.length; i++) if (this.course[i] <= quarter) { bins += this.bins[i]; count++; }
+    // Music has loud and quiet moments. The middle ones of steady noise are hardly stronger than its quiet
+    // ones. A rumble lies in a few bins only and swings more. The peaks of such a floor are higher.
+    const steady = middle < (bins < 4 * count ? 1.7 : 1.35) ** 2 * quiet;
+    return (steady ? 1.7 : 1) * Math.sqrt(quiet);
   }
 
   private pick(centre: number) {
@@ -314,12 +328,21 @@ export class StreamingTempoOnsets {
     low.copyWithin(0, 1);
     this.spreadBins.copyWithin(0, 1);
     if (this.frame * hop < this.samples) {
-      const rise = measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, this.spreadBins, last, draining);
-      const silent = rise === undefined;
-      if (silent) this.silentAt = this.frame;
-      this.ripple = silent ? 0 : this.fade * this.ripple + (1 - this.fade) * rise;
-      this.weight = silent ? 0 : this.fade * this.weight + 1 - this.fade;
-      if (this.frame % 3 === 0) this.course[this.frame / 3 % this.course.length] = silent ? Infinity : this.ripple / this.weight;
+      const {fade} = this, {ripple} = this.analysis;
+      const heard = measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, this.spreadBins, last, draining);
+      if (!heard) {
+        this.silentAt = this.frame;
+        this.ripple = this.lifted = this.weight = 0;
+      } else {
+        this.ripple = fade * this.ripple + (1 - fade) * ripple.rise;
+        this.lifted = fade * this.lifted + (1 - fade) * ripple.bins;
+        this.weight = fade * this.weight + 1 - fade;
+      }
+      if (this.frame % 3 === 0) {
+        const i = this.frame / 3 % this.course.length;
+        this.course[i] = heard ? this.ripple / this.weight : Infinity;
+        this.bins[i] = this.ripple && this.lifted / this.ripple;
+      }
     } else flux[last] = low[last] = this.spreadBins[last] = 0;
     const centre = (this.frame - 2) * hop;
     if (centre >= 0) this.pick(centre);

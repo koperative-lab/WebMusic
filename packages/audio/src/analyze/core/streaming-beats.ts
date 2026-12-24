@@ -146,8 +146,9 @@ export class StreamingBeats {
     return this.returns();
   }
 
-  // Rapid notes leave no quiet moment to compare with, and a loud chord hides soft hits. But noise is never
-  // so even for so long, its strongest attacks do not come at one distance, and nothing in it comes back.
+  // Rapid notes leave no quiet moment to compare with, and a loud chord hides soft hits. But the peaks of
+  // noise, about ten a second, come evenly for a dozen at most, its strongest ones do not come at one
+  // distance, and nothing in it comes back.
   private returns() {
     let {recent} = this;
     // After the music the room goes on. Strong notes that ended two seconds ago say nothing about it.
@@ -155,7 +156,7 @@ export class StreamingBeats {
     let last = recent.length - 1;
     while (recent[last].strength <= .15 * peak) last--;
     if (recent[recent.length - 1].time - recent[last].time > 2) recent = recent.slice(last + 1);
-    return !!(evenRun(recent, 12) || standOut(recent)) || comesBack(recent, this.minBpm, this.maxBpm);
+    return !!(evenRun(recent, 20) || standOut(recent)) || comesBack(recent, this.minBpm, this.maxBpm);
   }
 
   private follow(pulse: Pulse) {
