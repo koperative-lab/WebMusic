@@ -278,7 +278,7 @@ describe('streaming tempo worklet', () => {
       expect(report.originFrame).toBe(0);
       expect(Object.keys(report).every(k => ['originFrame', 'frames', 'pulses', 'reset'].includes(k))).toBe(true);
       for (const pulse of report.pulses) {
-        expect(Object.keys(pulse).sort()).toEqual(['bass', 'broadband', 'strength', 'time']);
+        expect(Object.keys(pulse).sort()).toEqual(['aboveFloor', 'bass', 'broadband', 'strength', 'time']);
         expect(pulse.broadband).toBe(true);
         expect(report.frames / sampleRate - pulse.time).toBeLessThan(.13);
       }

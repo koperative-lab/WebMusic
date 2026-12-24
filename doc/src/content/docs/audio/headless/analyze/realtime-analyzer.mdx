@@ -154,131 +154,61 @@ export async function* followTempo(sampleRate: number, blocks: AsyncIterable<Flo
 Read `tracker.snapshot` at any time. `push` and `flush` return the latest
 `TempoTrackerSnapshot`. Its `seconds` is the time immediately after the last
 input sample, measured from the reset offset. The initial status is
-`'listening'`. Initial lock needs at least four supported attacks. Confirmation also
-needs about 90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates
-can change as the rhythm becomes clearer. Both input paths weigh low-band
-attacks and compare groups of two, three and four notes. When several
-groupings are plausible the tracker can wait for six supported beats or
-for a recurring accent above a sustained sound. A secondary accent or a
-change in timbre can keep alternating attacks on the same beat grid.
-After a seek it can revise the initial grouping as a repeated accent
-pattern emerges, including triplet runs. Supply the new input position
-to `reset(seconds)` to clear earlier timing evidence.
-Recurring strong and weak attacks can identify a subdivision at startup
-or after the tracker has locked to a faster pulse. The tracker keeps up
-to 16 recent attacks before grouping them. This lets it reconsider a
-half-time estimate even after it has skipped alternate notes. A recurring
-accent pattern can establish a new pulse directly. For ambiguous runs of
-faster notes the tracker compares two groups of four intervals. If their
-levels differ substantially it can wait for sixteen intervals before
-accepting a doubling. A longer history of up to 64 attacks lets it compare
-pairs and triplets over the same beat. Repeated long and short gaps can
-support a triplet with one missing note. A sudden run more than twice as
-fast can require twelve regular intervals to distinguish it from triplets.
+`'listening'`. A first tempo needs at least four attacks and usually appears
+after three to five seconds of playing. Confirming an attack takes about
+90 ms of audio at 44.1 kHz, plus block delivery time. Early estimates can
+change as the rhythm becomes clearer.
 
-The tracker compares the last 24 unfiltered attacks for a distinct lower
-voice or the meeting points of simultaneous pairs and triplets. After a
-rest it checks weak low-frequency cues against the last reliable pulse.
-A recurring upper offbeat can confirm one missed bass beat between
-attacks. An isolated offbeat cannot.
+### Attacks and noise
 
-At startup and after `reset()`, the tracker also keeps up to 128 unfiltered
-attacks during the first 192 arrivals. It compares overlapping windows of
-these attacks to check a possible half-time or double-time reading.
-The same pulse can span two opening notes and then three shorter ones.
-The tracker compares both sets of intervals and the confidence of the two
-beat paths. It checks whether the attacks between played beats form
-complete triplets. Inferred beats cannot confirm a triplet. A first
-estimate can take longer when many beat positions are empty. When the
-tempo changes, the tracker compares the recent intervals with the older
-accent pattern to avoid returning to half speed. There is no preferred
-starting BPM. Two quiet notes after a loud pitched
-entrance can reveal the rest of the line. A cut into a chord can leave a
-noisy edge. If the first fit fails, the tracker can try the last eight
-intervals without that edge. Before locking on a short run of accents it
-can test whether a faster path also explains the quieter attacks. This
-requires actual subdivisions on the faster path.
-If an opening fit fills too many gaps with inferred beats, the tracker
-can wait for more attacks. It checks for groups of three before treating
-one or two notes of a triplet as a beat. When a slower reading competes
-with an established pulse, the tracker can compare both paths on the
-same attacks and confirm the pulse independently on the stronger notes.
+The tracker compares each attack with the quiet moments of the last six
+seconds. The comparison follows the input level, so a quiet player is heard
+as well as a loud one.
 
-Once tracking, the tracker
-keeps intervening beats supported by strong attacks even when the
-accents recur in pairs. In a dense passage it also checks the unfiltered
-attacks for a lower voice that repeats underneath the faster notes.
-A missed attack can make every other beat look more regular. Before
-halving the tempo, the tracker can fit the current pulse to the same
-attacks. It can keep that pulse if at least three quarters of the beat
-positions have attacks and the fit has comparable duration and confidence.
-Closely spaced notes require a higher confidence than the slower pulse.
-Before switching to a pulse twice as fast, the tracker checks the last
-eight beat positions. If at least seven have actual attacks and the
-intervals remain steady, a complete triplet between two of those attacks
-can confirm the slower beat. Another voice may mark the midpoint.
-When two low attacks bracket six subdivisions, the tracker also checks
-for four earlier beat intervals on the proposed triplet grid. One inner
-note can arrive early or late if the other notes agree and there is no
-extra attack in the group. If the new grouping fits, the tracker drops
-the earlier votes for four subdivisions and restarts the forecast from
-the supporting attacks.
+- A room without music shows no tempo. Its noise has small attacks too, but few
+  of them are clear and none of them come back like those of music. Until
+  enough speaks for music, the tracker holds the last eight seconds back. Then
+  it hears them together, so a soft entrance is not lost.
+- While music plays, an attack below 4% of the recent level that is no clearer
+  than the noise moves no beat. The recent level halves every half second. The
+  tracker follows a passage that turns quiet.
+- A loud held chord hides the hits below it. When at least four even hits still
+  stand out, the tracker hears them alone, without the ripples of the chord.
+- The tracker holds new attacks back again after seven beats without a sign of
+  music, but not before four seconds and not later than 12.
 
-After the forecast expires, the tracker can recover a slower pulse from
-five strong attacks even if weaker peaks fall between them. The five
-must include the latest attack and mark four regular intervals. Another
-attack of comparable strength between them rules out this recovery.
+Some sounds without a beat can still show a tempo: a low rumble such as
+traffic behind a wall, the drops of heavy rain, and a sound that pulses by itself,
+such as a tremolo, a detuned chord or a held chord with notes close together.
 
-When three groups of triplets slow into single attacks, the tracker
-can project the widening intervals through one missing attack. It uses
-the same interval for the displayed tempo and the next beat, holds the
-second interval for the last prediction and stops after three predictions.
-Predictions alone never add markers to the grid.
+### How the beat is chosen
 
-A full triplet in the filtered attacks can support a slower beat when
-the tracker has been counting two beats in that interval. At a change
-from triplets to pairs it also checks the original attacks for two low
-accents two beats apart. Half beats between or just before them can confirm
-the change even if one subdivision is missing. A strong intervening
-attack away from the half beats contradicts that reading.
+Music repeats at several distances at once: subdivisions, beats and bars.
+The tracker weighs these distances over the last 24 seconds. It prefers
+tempos near 115 BPM a little. An octave away that preference is weak, and it
+rules nothing out.
 
-Five low attacks within six beat positions can sustain the current
-pulse through a missing attack. The tracker also compares the last
-three beat strengths before accepting a weaker half-time estimate.
-Beats inferred from timing alone do not count as low attacks.
-If a missing attack suggests half time, the tracker also looks for
-played notes at the midpoint or at both thirds of a beat. Subdivisions
-in two intervals or a recurring backbeat can confirm the faster pulse
-when its timing fits better. Both ends of a subdivided interval must
-be played.
+| What is played | Reported beat |
+| --- | --- |
+| Drums, a band, or a melody over an accompaniment | The level that the last seconds repeat best. It stays until another level has been clearly better for at least three beats. |
+| One even line, such as a metronome | Every note, at any tempo. Clicks of slightly different strength are still one line. |
+| An even line with regular accents | Every note, up to about 200 notes per minute. The accents can group faster notes. When each second note is much softer, only the strong ones count at any speed. |
+| A pitched solo with changing note values | The articulation, note by note. It can change level sooner than a band. |
 
-During the first 128 attacks after a reset, an unconstrained tracker
-can compare the spacing of accents independently of its current clock.
-It weighs each rise against its neighbours and the louder attacks in
-the passage. This reduces the effect of small peaks around a sustained
-note. The comparison needs repeated evidence for the same period. It
-checks the fit again without the first quarter of the attacks to limit
-the influence of a loud entrance. An even run at a new speed can still
-establish a tempo change. This comparison uses only past input and can
-revise up to twelve recent beat positions on the new grid.
+Another piece starts fresh. When the last eight seconds repeat at a distance
+that does not fit the remembered beat, the tracker forgets the earlier
+evidence. Speech, tuning or a different tempo before the music do not hold
+the new beat back. After a rest the previous tempo helps to find the beat
+again if the music goes on with it.
 
-When only local subdivisions suggest doubling the tempo, the tracker
-checks whether the stronger of two alternating lines still matches
-the recent steady beats. For slower estimates in dense passages it
-compares both grids on the same attacks. A continuous line of strong
-beats can survive a louder accent on every second or third beat.
+The accents do not always name one level. A swing groove, a waltz with a
+strong second beat or an unaccompanied melody can be reported at half,
+double, a third or three times the beat that a listener taps. Set `minBpm`
+and `maxBpm` when the application knows the range. The limits can cause the
+tracker to group attacks, or to lose lock when no grouping fits. The
+attacks come from the [native pulse evidence](/audio/api/analyze/#tempo).
 
-If a softer first beat obscures a slowdown, the tracker can use four
-consistent intervals from the new phrase to recover. It stops predicting
-at the usual loss horizon while waiting for those attacks.
-A competing pulse must recur and fit a path through recent attacks to
-replace an established grid. A weaker half-time path through clusters of
-notes needs repeated support. When timing slips, four similar attacks at
-the previous rate can restore phase. Both changes can revise recent markers.
-Equally accented subdivisions remain ambiguous.
-The tracker uses the [native pulse evidence](/audio/api/analyze/#tempo)
-with no preset BPM range. Explicit limits can cause it to regroup attacks
-or lose lock when no grouping fits.
+### Reading a snapshot
 
 While `status === 'tracking'`, `bpm` follows the local pulse and `confidence`
 ranges from 0 to 1. `phase` is the fraction of the current beat from 0 up to
@@ -290,28 +220,16 @@ Grid indices roll as history fills. Use marker times to compare snapshots.
 Previously returned grids stay unchanged.
 
 The prediction fits the last nine beat markers at most. Only observed attacks
-contribute timing evidence. The tracker takes the median of pairwise slopes
-and the median phase offset to limit the effect of repeated anticipations.
-Consistent changes in spacing
-allow a short acceleration or deceleration forecast. Uncertain passages use
-the detector's period. Predictions never enter the history as observations.
+contribute timing evidence. Medians limit the effect of single early or late
+notes. Consistent changes in spacing allow a short acceleration or
+deceleration forecast. Predictions never enter the history as observations.
 
 Confidence decays during missed beats. After three unsupported periods the
 status becomes `'lost'`. While listening or lost, BPM and confidence are zero
-and the grid, bar length, phase and prediction are absent. After a long rest,
-new evidence starts a fresh grid on the same time axis. Three fresh attacks
-can confirm the previous pulse when it was well supported, even if an
-isolated attack preceded the returning pattern. Two pairs of beats with
-accents at the outer ends can support a missing beat between them.
-A weak half-time match across a missing attack cannot replace a recovered
-pulse. Seven comparable attacks can establish a new pulse after a quiet
-pickup. A competing grouping can require eight new intervals. After a
-well-supported passage, the previous tempo can guide a comparison for up
-to 40 beat periods. This hint produces no predictions or markers in the
-silence. A reset also discards the hint. For a completed recording,
-[`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both sides of
-a rest to estimate elapsed beats for playback. Playback and scheduling
-remain under the caller's control.
+and the grid, bar length, phase and prediction are absent. For a completed
+recording, [`detectTempo`](/audio/api/analyze/#tempo) uses evidence on both
+sides of a rest to estimate elapsed beats for playback. Playback and
+scheduling remain under the caller's control.
 
 | `TempoTracker` | Input and lifecycle |
 | --- | --- |
@@ -362,14 +280,14 @@ export function stopListening() {
 The embedded AudioWorklet measures spectral changes per channel using
 Kernel's FFT and Hann window. It processes up to two channels and sends
 attack measurements, sample counts and calibration results to the main
-thread. Each attack includes its timing, strength, bass contribution and
-whether the spectral rise covers many bins. The same follower interprets
-those measurements and the attacks from direct PCM input. Only
-[calibration probes](#latency-calibration) emit sound. Microphone samples
-stay in the processor and are never monitored. The browser must support
-AudioWorklet and allow loading the processor from a Blob URL. A page with a
-Content-Security-Policy needs `blob:` in its `script-src`. Where the
-processor does not load, `start()` rejects with Kernel's
+thread. Each attack includes its timing, strength and bass contribution,
+whether the spectral rise covers many bins, and how far it exceeds the quiet
+moments. The same follower interprets those measurements and the attacks from
+direct PCM input. Only [calibration probes](#latency-calibration) emit sound.
+Microphone samples stay in the processor and are never monitored. The browser
+must support AudioWorklet and allow loading the processor from a Blob URL. A
+page with a Content-Security-Policy needs `blob:` in its `script-src`. Where
+the processor does not load, `start()` rejects with Kernel's
 [`ProcessorUnavailableError`](/kernel/api/processor/#prepare-a-processor),
 whose `cause` is the browser's own error.
 

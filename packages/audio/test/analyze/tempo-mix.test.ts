@@ -44,12 +44,15 @@ describe.each([44100, 48000])('mix at %i Hz', sampleRate => {
   }, 120_000);
 });
 
+// Nobody taps 24 or 300 times a minute. The live tracker begins such a groove with the beat and then
+// settles on a level nearer to the usual tempos. The last column gives it as a multiple of the beat.
+// From about 290 BPM the beats are too much alike to tell groups of three from groups of two.
 it.each([
-  [24, 4, false], [320, 3, false], [360, 2, true], [420, 2, true],
-  [62, 4, false], [83, 2, true], [107, 3, false], [141, 4, false], [179, 2, true], [223, 2, false],
-  [30, 2, true], [33, 3, false], [43, 4, false], [234, 2, false], [250, 2, false],
-  [260, 3, false], [275, 4, false], [290, 4, false], [292, 4, false], [300, 2, true],
-] as const)('follows %i BPM under %i subdivisions with swing=%s', async (bpm, divisions, swing) => {
+  [24, 4, false, 4], [320, 3, false, 1 / 2], [360, 2, true, 1 / 3], [420, 2, true, 1 / 4],
+  [62, 4, false, 1], [83, 2, true, 1], [107, 3, false, 1], [141, 4, false, 1], [179, 2, true, 1], [223, 2, false, 1 / 2],
+  [30, 2, true, 1], [33, 3, false, 1], [43, 4, false, 1], [234, 2, false, 1 / 2], [250, 2, false, 1 / 2],
+  [260, 3, false, 1 / 2], [275, 4, false, 1 / 2], [290, 4, false, 1 / 2], [292, 4, false, 1 / 3], [300, 2, true, 1 / 2],
+] as const)('follows %i BPM under %i subdivisions with swing=%s', async (bpm, divisions, swing, level) => {
   const {samples, sampleRate, beats} = groove(bpm, divisions, swing);
   // A wide band, if explicitly requested, must agree with the default.
   const limits = bpm >= 50 && bpm <= 210 ? [{}, {minBpm: 40, maxBpm: 240}] : [limitsFor(bpm)];
@@ -59,10 +62,14 @@ it.each([
     expect(matchTimes(grid.beats, beats)).toMatchObject({misses: 0, extras: 0});
   }
   const tracker = createTempoTracker({sampleRate});
+  let settled = false;
   for (let i = 0; i < samples.length; i += 4096) {
     const state = tracker.push(samples.subarray(i, i + 4096));
-    if (state.seconds >= beats[8]) expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.1);
+    if (state.seconds < beats[8]) continue;
+    settled ||= Math.abs(state.bpm / bpm / level - 1) < .1;
+    expect(Math.abs(state.bpm / bpm / (settled ? level : 1) - 1)).toBeLessThan(.1);
   }
+  expect(settled).toBe(true);
 });
 
 // The default is a tempo people would tap, and its beats are those of the
@@ -103,14 +110,17 @@ it('reads a full kit at 180 BPM at half its tempo, with the bars in place', asyn
   expect(matchTimes(grid.downbeats!, every(4))).toMatchObject({misses: 0, extras: 0});
 });
 
+// The live tracker may also count the other levels in the last column, as multiples of the beat. The
+// hats show themselves in a slow piece, and beats that are too quick to tap are counted in groups.
 it.each([
-  [18, 32000, .327, true], [24, 32000, .327, true], [29, 32000, .327, true],
-  [350, 32000, .327, true], [400, 32000, .327, false], [400, 32000, .327, true], [420, 32000, .327, true],
-  [117, 44100, .183, false], [31, 32000, .152, true], [36, 32000, .152, false],
-  [214, 32000, .152, true], [250, 32000, .152, false], [265, 32000, .152, true],
-  [292, 32000, .152, false], [33, 44100, .327, true], [43, 44100, .327, true],
-  [248, 44100, .327, false], [255, 48000, .327, true], [295, 48000, .327, true],
-] as const)('keeps the backbeat through the break at %i BPM, %i Hz', async (bpm, sampleRate, start, stereo) => {
+  [18, 32000, .327, true, [4]], [24, 32000, .327, true, [2, 4]], [29, 32000, .327, true, [2]],
+  [350, 32000, .327, true, [1 / 4]], [400, 32000, .327, false, [1 / 4]], [400, 32000, .327, true, [1 / 4]],
+  [420, 32000, .327, true, [1 / 4]], [117, 44100, .183, false, []], [31, 32000, .152, true, []],
+  [36, 32000, .152, false, []], [214, 32000, .152, true, [1 / 2]], [250, 32000, .152, false, [1 / 2]],
+  [265, 32000, .152, true, [1 / 2]], [292, 32000, .152, false, [1 / 3, 1 / 2]], [33, 44100, .327, true, []],
+  [43, 44100, .327, true, []], [248, 44100, .327, false, [1 / 2]], [255, 48000, .327, true, [1 / 2]],
+  [295, 48000, .327, true, [1 / 2]],
+])('keeps the backbeat through the break at %i BPM, %i Hz', async (bpm, sampleRate, start, stereo, others) => {
   const {left, right, bars, firstDownbeat, beatSeconds} = beatFixture({sampleRate, bpm, firstDownbeat: start});
   const channels = stereo ? [left, right] : [left.map((x, i) => (x + right[i]) / 2)];
   const expected = Array.from({length: bars * 4}, (_, i) => firstDownbeat + i * beatSeconds);
@@ -123,16 +133,19 @@ it.each([
   expect(Math.max(misses, extras)).toBeLessThanOrEqual(loose ? 6 : 0);
   if (!loose) expect(matchTimes(grid.downbeats ?? [], expected.filter((_, i) => i % 4 === 0))).toMatchObject({misses: 0, extras: 0});
   const tracker = createTempoTracker({sampleRate});
-  let lastBeat = -1;
+  let lastBeat = -1, level: number | undefined;
   for (let i = 0; i < left.length; i += 4096) {
     const state = tracker.push(channels.map(c => c.subarray(i, i + 4096)));
     if (!state.grid) continue;
     lastBeat = state.grid.beats.at(-1)!;
-    expect(Math.abs(state.bpm / bpm - 1)).toBeLessThan(.25);
+    level = [1, ...others].find(x => Math.abs(state.bpm / bpm / x - 1) < .1);
+    expect(level, `${state.bpm} BPM at ${state.seconds} s`).toBeDefined();
   }
-  expect(Math.abs(lastBeat - expected.at(-1)!)).toBeLessThan(.035);
+  // Every reading is a beat of the piece, and the last one is within a period of its end.
+  const ends = expected.slice(-Math.max(1, 1 / level!));
+  expect(Math.min(...ends.map(time => Math.abs(lastBeat - time)))).toBeLessThan(.035);
   // At the fastest tempi the trailing silence exhausts the forecast.
-  if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds) expect(tracker.flush().status).toBe('lost');
+  if (left.length / sampleRate - lastBeat > 3.2 * beatSeconds / level!) expect(tracker.flush().status).toBe('lost');
 }, 120_000);
 
 it.each([

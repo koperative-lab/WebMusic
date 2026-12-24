@@ -133,19 +133,22 @@ The [streaming tracker](../../doc/src/content/docs/audio/headless/analyze/realti
 reports local BPM, confidence, phase, the next predicted beat and a rolling
 BeatGrid. Reset it after seeking or dropping samples.
 
-Use [`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#microphone-tempo)
+Use
+[`createMicrophoneTempoTracker`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#microphone-tempo)
 from the same entry for live input. Start from a user gesture and call
 `stop()` on teardown. The AudioWorklet measures attacks without monitoring
-the microphone. An explicit [`calibrate()`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#latency-calibration)
+the microphone. An explicit
+[`calibrate()`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#latency-calibration)
 plays five short probes and applies the measured round trip. The one-way
 delays are estimates. Use `switchInput()` to replace a live stream. Opt in
 to `autoRecalibrate` for probes after device changes and suspensions, or to
 `persistCalibration` to save and restore route-specific results. Automatic
-sides track observable drift during playback. Both streaming paths compare
-bass accents and subdivisions before locking to the pulse. The microphone
-snapshot's `timing` maps beats onto the AudioContext clock, compensates for
-capture and output delay and skips late deadlines. After a suspension an
-attack has to confirm the beat before it is predicted again.
+sides track observable drift during playback. Both streaming paths leave out
+room noise, weigh the levels that the last 24 seconds repeat, and start fresh
+when another piece begins. The microphone snapshot's `timing` maps beats onto
+the AudioContext clock, compensates for capture and output delay and skips
+late deadlines. After a suspension an attack has to confirm the beat before it
+is predicted again.
 
 To follow the input with a playing stretch clip, share its context, supply
 `playbackClock: () => player.clock`

@@ -11,6 +11,8 @@ export interface Pulse {
   bass: number;
   /** A noisy attack can mark a backbeat even when there is little bass. */
   broadband?: boolean;
+  /** How many times a live attack exceeds the quiet moments of the last seconds. */
+  aboveFloor?: number;
 }
 
 // Refine a spectral peak on the PCM clock. Compare short, adjacent
@@ -63,7 +65,7 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
     spreadBins: Float32Array, f: number, draining = false,
   ) {
     const start = centre - half, length = channels[0].length;
-    let total = 0, bass = 0, bins = 0;
+    let total = 0, bass = 0, bins = 0, all = 0, sound = 0;
     for (let c = 0; c < channels.length; c++) {
       const data = channels[c], previous = last[c];
       for (let j = 0; j < size; j++) {
@@ -107,6 +109,8 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
         bins += mass * mass;
       }
       lastPower[c] = power;
+      all += rise;
+      sound += energy;
       // A new entrance after silence has no competing sustain.
       if (!power) spectrum.fill(0);
       last[c] = spectrum;
@@ -117,6 +121,8 @@ function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
     // Effective number of rising bins. A single pitched note occupies
     // only a few, even when it has the same total flux as a snare.
     spreadBins[f] = total ? bins / total : 0;
+    // The sum of all rises, or nothing while the input is digital silence.
+    return sound > 1e-10 ? all : undefined;
   }
   return {hop, measure};
 }
@@ -215,6 +221,13 @@ export class StreamingTempoOnsets {
   private frame = 0;
   private pending?: Pulse;
   private ended = false;
+  // Mean square of all rises in the spectrum over a twentieth of a second, those of an attack or not, and
+  // its course over the last six seconds, from every third frame.
+  private ripple = 0;
+  private weight = 0;
+  private readonly fade: number;
+  private readonly course: Float32Array;
+  private silentAt = -Infinity;
 
   constructor(private readonly rate: number, channelCount: number, private readonly emit: (pulse: Pulse) => void) {
     this.analysis = createTempoFlux(rate, channelCount);
@@ -229,6 +242,8 @@ export class StreamingTempoOnsets {
     this.low = new Float32Array(this.flux.length);
     this.spreadBins = new Float32Array(this.flux.length);
     this.missing = 2 * hop;
+    this.fade = Math.exp(-hop / (.05 * rate));
+    this.course = new Float32Array(Math.ceil(2 * rate / hop)).fill(Infinity);
   }
 
   push(channels: readonly Float32Array[]): void {
@@ -261,6 +276,14 @@ export class StreamingTempoOnsets {
     this.pending = undefined;
   }
 
+  // What the room does when nothing is played: only one moment in twenty was quieter. The very quietest
+  // one says little, because noise swings by chance. Digital silence is no room, and there is no floor
+  // under an attack that comes straight out of it.
+  private floor() {
+    const known = this.course.filter(x => x < Infinity).sort();
+    return this.frame - this.silentAt > 8 && known.length ? Math.sqrt(known[Math.floor(.05 * known.length)]) : 0;
+  }
+
   private pick(centre: number) {
     const {flux, low} = this;
     const i = flux.length - 3;
@@ -275,6 +298,7 @@ export class StreamingTempoOnsets {
     const at = centre + attackFrame(this.pcm, local, half, this.span) - local;
     if (at < 0 || at >= this.samples) return;
     const pulse = pulseAt(at / this.rate, flux, low, this.spreadBins, i);
+    pulse.aboveFloor = flux[i] / this.floor();
     if (this.pending && separateAttacks(this.pending, pulse)) {
       this.emit(this.pending);
       this.pending = undefined;
@@ -289,8 +313,14 @@ export class StreamingTempoOnsets {
     flux.copyWithin(0, 1);
     low.copyWithin(0, 1);
     this.spreadBins.copyWithin(0, 1);
-    if (this.frame * hop < this.samples) measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, this.spreadBins, last, draining);
-    else flux[last] = low[last] = this.spreadBins[last] = 0;
+    if (this.frame * hop < this.samples) {
+      const rise = measure(this.pcm, this.pcm[0].length - 2 * hop, flux, low, this.spreadBins, last, draining);
+      const silent = rise === undefined;
+      if (silent) this.silentAt = this.frame;
+      this.ripple = silent ? 0 : this.fade * this.ripple + (1 - this.fade) * rise;
+      this.weight = silent ? 0 : this.fade * this.weight + 1 - this.fade;
+      if (this.frame % 3 === 0) this.course[this.frame / 3 % this.course.length] = silent ? Infinity : this.ripple / this.weight;
+    } else flux[last] = low[last] = this.spreadBins[last] = 0;
     const centre = (this.frame - 2) * hop;
     if (centre >= 0) this.pick(centre);
     // The earliest refinement of the next candidate is one hop before
