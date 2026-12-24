@@ -21,3 +21,23 @@ export function isClearPaint(color: string): boolean {
   const text = color.trim().toLowerCase();
   return text === 'transparent' || /^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(text) || /\/\s*0(?:\.0+)?%?\s*\)$/.test(text);
 }
+
+/** The declaration that has {@link onColorChange} hear of these colours: a change starts a transition, which takes effect at once and says so. */
+export const colorWatch = (...properties: readonly string[]): string => `transition:${properties.map(property => `${property} 1ms step-start`).join(',')};`;
+
+/**
+ * Run `changed` whenever a colour of `element` does that its rule names with
+ * {@link colorWatch}, whatever changed it: a token, a style sheet, or the
+ * system's light and dark. A canvas keeps the colours it was drawn with, so
+ * one that reads them from an element is drawn again then. Returns the release.
+ */
+export function onColorChange(element: Element, changed: () => void): () => void {
+  element.addEventListener('transitionrun', changed);
+  // Firefox starts no transition where a script has asked for a style since the system changed.
+  const scheme = element.ownerDocument.defaultView?.matchMedia?.('(prefers-color-scheme: dark)');
+  scheme?.addEventListener?.('change', changed);
+  return () => {
+    element.removeEventListener('transitionrun', changed);
+    scheme?.removeEventListener?.('change', changed);
+  };
+}

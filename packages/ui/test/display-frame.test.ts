@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {
   DISPLAY_FRAME_LEAST,
   DISPLAY_ROLES,
@@ -12,7 +12,7 @@ import {
 } from '../src/stage';
 import {readTokenChain} from '../../../test/style-contract';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => { document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
 function host(): {element: HTMLElement; root: ShadowRoot} {
   const element = document.createElement('div');
@@ -122,6 +122,51 @@ describe('the display frame (DEC-168)', () => {
     expect(handle.palette(701, 'color').foreground).toEqual([9, 9, 9]);
     // A new theme is read at once.
     expect(handle.palette(702, 'mono').theme).toBe('mono');
+  });
+
+  it('says that what the canvas is drawn with has changed, and reads the palette again at once', () => {
+    const observers: Array<{notify: () => void; watched: Element[]}> = [];
+    vi.stubGlobal('ResizeObserver', class {
+      watched: Element[] = [];
+      constructor(readonly notify: () => void) { observers.push(this); }
+      observe(element: Element) { this.watched.push(element); }
+      disconnect() { this.watched = []; }
+    });
+    const {root} = host(), drawn: number[][] = [];
+    const handle = mountDisplayFrame(root, {tag: 'score-scale', onChange: () => { drawn.push([...handle.palette(100, 'mono').foreground]); }});
+    handle.probe.style.color = 'rgb(1, 2, 3)';
+    handle.palette(100, 'mono');
+    // A colour starts a transition on the probe; nothing is awaited, so no reading in between is drawn with the old one.
+    handle.probe.style.color = 'rgb(4, 5, 6)';
+    handle.probe.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+    expect(drawn).toEqual([[4, 5, 6]]);
+    // A font that has arrived gives the words in it another size.
+    expect(observers.map(each => each.watched)).toEqual([[handle.probe]]);
+    handle.probe.style.color = 'rgb(7, 8, 9)';
+    observers[0]!.notify();
+    expect(drawn).toEqual([[4, 5, 6], [7, 8, 9]]);
+    handle.destroy();
+    handle.probe.dispatchEvent(new Event('transitionrun'));
+    expect([drawn.length, observers[0]!.watched]).toEqual([2, []]);
+  });
+
+  it('watches every colour the palette holds', () => {
+    const probe = /:where\(\.palette\)\{([^}]*)\}/.exec(displayFrameStyle({tag: 'score-scale'}))![1]!;
+    const written = [...probe.matchAll(/([a-z-]*color):/g)].map(match => match[1]!).sort();
+    expect(/transition:([^;]*)/.exec(probe)![1]!.split(',').map(each => each.split(' ')[0]).sort()).toEqual(written);
+    expect(written).toHaveLength(DISPLAY_ROLES.length + 1);
+  });
+
+  it('hears of a change of the system\'s colour scheme by itself, and no more once it is destroyed', () => {
+    const schemes = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => ({matches: false, media: query,
+      addEventListener: (_type: string, listener: () => void) => schemes.add(listener), removeEventListener: (_type: string, listener: () => void) => schemes.delete(listener)}));
+    let changes = 0;
+    const handle = mountDisplayFrame(host().root, {tag: 'score-scale', onChange: () => { changes += 1; }});
+    for (const listener of schemes) listener();
+    expect(changes).toBe(1);
+    handle.destroy();
+    expect(schemes.size).toBe(0);
   });
 
   it('parses the colours a computed style gives', () => {

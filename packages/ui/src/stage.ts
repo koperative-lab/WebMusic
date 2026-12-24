@@ -4,6 +4,7 @@ import {finitePositive, addClassNames, setParts, partTokens} from './internal/do
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {hiddenScrollbarCss} from './internal/icons';
+export {colorWatch, onColorChange} from './internal/canvas-ink';
 export {
   DISPLAY_FRAME_LEAST,
   DISPLAY_ROLES,

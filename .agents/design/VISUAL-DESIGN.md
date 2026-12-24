@@ -313,7 +313,11 @@ strip; a family of read-outs follows Arabesque No. 1 on a visual clock.
 - A canvas takes a resolved colour, not a token's text: `light-dark()` and
   `var()` are not colours to a 2D context, which keeps its black. Give the
   canvas the token as a standard property (`color`) and read the computed
-  value.
+  value. A canvas also keeps what it was drawn with, so one that stands still
+  is drawn again when a colour or a font changes under it — a theme, the
+  system's light and dark, a font that has loaded: a display frame says so
+  (`onChange`), and any other canvas hears of its colours through the stage's
+  `colorWatch` and `onColorChange`.
 - A presenter's own stylesheet, or a scoped one injected by a renderer, keeps
   rules at zero specificity with `:where()` so application CSS wins. In the
   UI Kit a stylesheet is written with ordinary selectors and passed through

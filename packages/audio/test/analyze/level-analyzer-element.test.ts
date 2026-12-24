@@ -129,6 +129,16 @@ describe('audio-level', () => {
     expect(element.getAttribute('theme')).toBe('color');
   });
 
+  it('draws an idle canvas again when a colour it is drawn with changes, as every live tool does', () => {
+    for (const tag of ['audio-level', 'audio-meter', 'audio-oscilloscope', 'audio-spectrum', 'audio-transient']) {
+      const element = document.createElement(tag);
+      document.body.append(element);
+      canvas.reset();
+      element.shadowRoot!.querySelector(`[part="${tag}-palette"]`)!.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+      expect([tag, canvas.calls.includes('clearRect')]).toEqual([tag, true]);
+    }
+  });
+
   it('borrows player analyser only while playing and clears old readings on source changes', () => {
     const first = analyser();
     const second = analyser();

@@ -723,7 +723,7 @@ export class AudioMeterElement extends WebMusicElement {
   private ensureFrame(): void {
     const root = this.root;
     if (!root?.ownerDocument || this.frame) return;
-    this.frame = mountDisplayFrame(root, {tag: 'audio-meter'});
+    this.frame = mountDisplayFrame(root, {tag: 'audio-meter', onChange: () => this.presenter?.redraw()});
   }
 
   /** Write the box the attributes ask for: the type's aspect, the preset cap or the explicit height, and the width. */

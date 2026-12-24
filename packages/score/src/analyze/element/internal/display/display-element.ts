@@ -313,7 +313,7 @@ export abstract class AnalysisDisplayElement extends HTMLElementBase {
     if (typeof document?.createElement !== 'function') return;
     if (!this.#shadow) {
       this.#shadow = this.shadowRoot ?? this.attachShadow({mode: 'open'});
-      this.#frame = mountDisplayFrame(this.#shadow, {tag: this.displayTag});
+      this.#frame = mountDisplayFrame(this.#shadow, {tag: this.displayTag, onChange: () => this.#stage?.redraw()});
     }
     this.#mountDisplay();
   }

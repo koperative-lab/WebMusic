@@ -532,6 +532,18 @@ describe('the Elements', () => {
     expect(frameOf(host).style.getPropertyValue('--wui-display-aspect')).not.toBe('2.6');
   });
 
+  it('draws an idle canvas again when a colour it is drawn with changes', () => {
+    const {frame: {context}} = recorder();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context);
+    for (const tag of ['score-chord', 'score-scale', 'score-interval', 'score-rhythm']) {
+      const host = document.createElement(tag) as ScaleAnalysisElement;
+      document.body.append(host);
+      const cleared = context.clearRect = vi.fn();
+      host.shadowRoot!.querySelector(`[part="${tag}-palette"]`)!.dispatchEvent(new Event('transitionrun', {bubbles: true}));
+      expect([tag, cleared.mock.calls.length]).toEqual([tag, 1]);
+    }
+  });
+
   it('says a score that does not load as webscore:error (DEC-168)', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));

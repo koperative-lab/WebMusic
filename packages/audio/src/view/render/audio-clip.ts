@@ -10,6 +10,7 @@ import {
 } from '../core/clip-edits';
 import {TAP_RESET_GAP, appendTap, formatTime, snapToTempoGrid, tapTempo, tempoGridLines, type TempoGrid} from '@webmusic/kernel/transport';
 import {mountButton, mountDial, mountMenu, mountNumber, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
+import {colorWatch, onColorChange} from '@webmusic/ui/stage';
 import type {AudioViewEditing} from '../headless/audio-editing';
 import {createAudioSequenceWaveform, type AudioSequenceWaveform} from '../headless/sequence-waveform';
 
@@ -184,7 +185,7 @@ const STYLE = `
 :where([data-audio-clip] [part~="canvas"]) { position: relative; }
 :where([data-audio-clip] [part~="stage"]) { position: sticky; left: 0; top: 0; overflow: hidden; }
 :where([data-audio-clip] [part~="stage"] canvas, [data-audio-clip] [part~="stage"] > svg) { position: absolute; left: 0; top: 0; display: block; }
-:where([data-audio-clip] [part~="waveform"]) { color: var(--ac-wave); text-decoration-color: var(--ac-line); }
+:where([data-audio-clip] [part~="waveform"]) { color: var(--ac-wave); text-decoration-color: var(--ac-line); ${colorWatch('color', 'text-decoration-color')} }
 :where([data-audio-clip][data-editable] [part~="stage"]) { cursor: text; }
 :where([data-audio-clip][data-tool="split"] [part~="stage"]) { cursor: col-resize; }
 :where([data-audio-clip][data-tool="envelope"] [part~="stage"]) { cursor: crosshair; }
@@ -1648,6 +1649,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
   const view = document.defaultView;
   const observer = view?.ResizeObserver ? new view.ResizeObserver(() => scheduleDraw()) : undefined;
   observer?.observe(viewport);
+  const releaseColors = onColorChange(canvas, scheduleDraw);
   syncChrome();
   draw();
 
@@ -1696,6 +1698,7 @@ export function mountAudioClip(host: HTMLElement, content: AudioClipContent, opt
       for (const handle of objects.splice(0)) { try { handle.destroy(); } catch (error) { options.onError?.(error); } }
       listeners.clear();
       observer?.disconnect();
+      releaseColors();
       view?.cancelAnimationFrame(frame);
       unsubscribe?.();
       waveform.dispose();

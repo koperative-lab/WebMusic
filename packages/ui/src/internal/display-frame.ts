@@ -12,6 +12,7 @@
 // ============================================================================
 
 import type {StyleContract, StyleState, StyleToken} from '../style';
+import {colorWatch, onColorChange} from './canvas-ink';
 
 /** Size presets: each caps the adaptive height at one of the UI Kit's surface tiers. */
 export type DisplaySize = 'sm' | 'md' | 'lg';
@@ -114,6 +115,13 @@ function chain(names: readonly string[], fallback: string): string {
 export interface DisplayFrameOptions {
   /** The Element's tag, such as `score-chord`: its tokens are `--wm-<tag>-*`, its parts `<tag>-frame` and `<tag>-palette`. */
   readonly tag: string;
+  /**
+   * What the display is drawn with has changed without its data: a colour,
+   * by a token, a style sheet or the system's light and dark, or a font, by
+   * its name or because it has loaded. Draw the canvas again; its palette is
+   * read anew.
+   */
+  readonly onChange?: () => void;
 }
 
 /** The frame's stylesheet for one tag; every rule is at zero specificity (DEC-101). */
@@ -139,10 +147,15 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
     '--wm-stage-background:transparent;--wm-stage-border:0;--wm-stage-radius:0}' +
     ':where(.frame:focus-visible){outline:var(--wm-focus-ring,2px solid var(--wm-foreground,light-dark(#111,#eee)));outline-offset:-2px}' +
     ':where(.frame[data-seeks]){cursor:pointer}' +
-    ':where(.palette){position:absolute;inset:0 auto auto 0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;' +
-    'border:0 solid;' +
+    // The probe stands above the frame's corner, where the frame cuts it off and nothing can scroll to it.
+    ':where(.palette){position:absolute;right:100%;bottom:100%;visibility:hidden;pointer-events:none;' +
+    'border:0 solid;background-color:inherit;' + colorWatch('background-color', ...DISPLAY_ROLES.map((role) => ROLES[role].property)) +
     DISPLAY_ROLES.map((role) => `${ROLES[role].property}:${chain([ROLES[role].token(tag), ...ROLES[role].via], ROLES[role].fallback)};`).join('') +
-    'font-family:var(--wm-font-mono,ui-monospace,monospace)}';
+    // Its words, in the two fonts of a display, have another size in another font. They are large, since fonts of one
+    // advance differ by a fraction of a line.
+    'font-family:var(--wm-font-mono,ui-monospace,monospace);font-size:100px;line-height:normal;white-space:nowrap}' +
+    ':where(.palette)::before,:where(.palette)::after{content:"Hamburgefonstiv 0123456789"}' +
+    ':where(.palette)::after{font-family:var(--wm-font-family,system-ui,sans-serif)}';
 }
 
 /** What a display frame's style contract adds to the tag's own parts, states and attributes. */
@@ -187,7 +200,7 @@ export function displayFrameStyleContract(options: DisplayFrameContractOptions):
     uses: ['canvas-stage'],
     parts: [
       {name: frame, kind: 'box', role: options.role ?? 'The display\'s frame, round the canvas it paints', ...(options.frameStates ? {states: [...options.frameStates]} : {})},
-      {name: palette, kind: 'box', role: 'The probe the canvas takes its colours from; it is not shown'},
+      {name: palette, kind: 'box', role: 'The probe the canvas takes its colours and fonts from; it is not shown'},
       {name: `${tag}-stage`, kind: 'box', role: 'The canvas stage the display paints, named with the reading'},
     ],
     states: [...(options.states ?? [])],
@@ -336,6 +349,12 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
   let cached = defaultDisplayPalette();
   let readAt = -Infinity;
   let dirty = true;
+  // A canvas keeps what it was drawn with: it is drawn again when a colour of the probe changes, and when a font does or has loaded.
+  const changed = () => { dirty = true; options.onChange?.(); };
+  const releaseColors = onColorChange(probe, changed);
+  const Observer = document.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(changed);
+  observer?.observe(probe);
   return {
     frame,
     probe,
@@ -380,6 +399,8 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
       dirty = true;
     },
     destroy() {
+      observer?.disconnect();
+      releaseColors();
       if (wroteWidth) host.style.removeProperty('width');
       wroteWidth = false;
       style.remove();

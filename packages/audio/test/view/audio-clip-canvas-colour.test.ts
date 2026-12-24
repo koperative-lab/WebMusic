@@ -44,12 +44,27 @@ describe('the clip view\'s canvas colours', () => {
     expect(paint({color: '', textDecorationColor: undefined})).toEqual(['#d8d8d8', '#111']);
   });
 
+  it('draws an idle waveform again when one of them changes, until the view goes', () => {
+    const clear = vi.fn(), context = new Proxy({clearRect: clear} as Record<string, unknown>, {get: (target, name) => name in target ? target[name as string] : () => undefined});
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => { callback(0); return 1; });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountAudioClip(host, {clip: clip()}, {pixelsPerSecond: 1000}), canvas = host.querySelector('canvas')!;
+    clear.mockClear();
+    canvas.dispatchEvent(new Event('transitionrun'));
+    expect(clear).toHaveBeenCalledTimes(1);
+    handle.dispose();
+    canvas.dispatchEvent(new Event('transitionrun'));
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   it('gives the canvas both tokens as standard properties', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const handle = mountAudioClip(host, {clip: clip()}, {pixelsPerSecond: 1000});
     const sheet = [...document.querySelectorAll('style')].map(style => style.textContent ?? '').join('\n') + (host.querySelector('style')?.textContent ?? '');
-    expect(sheet).toMatch(/\[part~="waveform"\]\)\s*\{\s*color: var\(--ac-wave\); text-decoration-color: var\(--ac-line\);/);
+    expect(sheet).toMatch(/\[part~="waveform"\]\)\s*\{\s*color: var\(--ac-wave\); text-decoration-color: var\(--ac-line\); transition:color 1ms step-start,text-decoration-color 1ms step-start;/);
     handle.dispose();
   });
 });
