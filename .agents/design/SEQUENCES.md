@@ -172,8 +172,10 @@ application. A document owns no clock, player or view.
   not call it again.
 - **Lateness.** When the clock falls more than 0.1 s behind — a throttled
   page — the player does not play the backlog at once; it rejoins the
-  transport. Each step of the player goes on from a later place, so the work of
-  one wake-up is bounded; a loop shorter than a millisecond is not followed. An
+  transport. Each step of the player goes on from a later place, and one that is
+  to start far ahead finds its pass by the length of the loop and not by going
+  through those before it, so the work of one wake-up is bounded; a loop shorter
+  than a millisecond is not followed. An
   event that comes late ends when it was to, but a short one lasts at least half
   as long as it is, up to 0.025 s, so that it is heard.
 - **Edits.** `refresh()` schedules again from what `read()` returns now.

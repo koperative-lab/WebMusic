@@ -1,6 +1,6 @@
 import {COMMAND, countWork, following} from './module/cascade';
 import type {ConnectionLease} from './module/lease';
-import {SessionSchedulingAuthority, type SessionSchedulingBinding} from './session-scheduling';
+import {SessionSchedulingAuthority, actsAt, type SessionSchedulingBinding} from './session-scheduling';
 export type {SessionSchedulingBinding, SessionSchedulingSnapshot, SessionSchedulingEvent, SessionScheduleSegment} from './session-scheduling';
 // TransportGroup is a Session internal (DEC-068); its participant contracts are public here.
 export type {FollowerOptions, SyncFollowerTransport, SyncLoopRegion, TransportCommand, TransportCommit, TransportEvent, TransportSnapshot} from './sync';
@@ -182,9 +182,6 @@ export interface ModuleSession {
   preload(): Promise<void>;
 }
 
-/** How far ahead, in seconds, the time a pause is for may lie: a message is delivered less than that before its own. */
-const MOMENT_AHEAD = 0.1;
-
 // An inactive lease with an unresolved start retains its identity until its
 // late start has been cancelled. Old cleanup cannot pause a replacement owner.
 const owners = new WeakMap<object, Member>();
@@ -232,7 +229,7 @@ export class SessionTransport implements ModuleSession {
     // When a command acts: a pause that is to stand on a line is told a moment before the line or after it, and is done
     // for the place playback has there. What playback goes on through, another rate or loop, changes now: whatever
     // plays by itself, a recording or a score, would hear a change ahead of its time as a jump.
-    const meant = (when?: number) => { const time = now(); return this.#commanded = Math.max(this.#commanded, when !== undefined && when <= time + MOMENT_AHEAD ? when : time); };
+    const meant = (when?: number) => this.#commanded = Math.max(this.#commanded, actsAt(now(), when));
     this.#reader = Object.freeze({
       get state() { return clock.state; },
       get rate() { return clock.rate; },

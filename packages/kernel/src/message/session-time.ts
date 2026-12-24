@@ -14,7 +14,7 @@ export function musicalTimeOf(session: ModuleSession, lent: MusicalTimeSource | 
   const made = createMusicalTimeSource(session, tempo, undefined, () => lent?.map?.() ?? new TempoMap(tempo()));
   if (!lent) return made;
   return {...made, subscribe(listener) {
-    const releases = [made.subscribe(listener), lent.subscribe(change => { if (change === 'tempo') listener(change); })];
+    const releases = [made.subscribe(listener), lent.subscribe((change, at) => { if (change === 'tempo') listener(change, at); })];
     return () => { for (const release of releases) release(); };
   }};
 }

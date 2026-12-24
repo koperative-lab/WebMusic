@@ -7,6 +7,7 @@
 
 import type {MessageClock} from './message';
 import type {MusicalTimeSource, TransportChange, TransportPass} from './musical-time';
+import {actsAt} from '../session-scheduling';
 import {TempoMap} from '../transport';
 
 /** How far behind its time, in seconds, a place is still given out: a reader that fell further behind goes on from now, and plays no backlog. */
@@ -60,13 +61,25 @@ export function passTimeAt(pass: TransportPass, position: number): number {
   return (pass as Partial<OwnPass>).timeAt?.(position) ?? pass.referenceStart + into / pass.rate;
 }
 
+/** The passes of a loop up to ones that come faster than any clock calls. */
+function* followed(passes: Iterable<TransportPass>): Generator<TransportPass, void, undefined> {
+  let first = true;
+  for (const pass of passes) {
+    // Of the first there may be only the end.
+    if (!first && pass.referenceEnd - pass.referenceStart < SHORTEST_PASS - SAME_MOMENT) return;
+    yield pass;
+    first = false;
+  }
+}
+
 /**
  * The passes a transport plays from clock time `from` on, `now` by default:
  * those it lends, or, for a source that lends none, one without an end, reckoned
- * from its `position()` and `timeAt()`.
+ * from its `position()` and `timeAt()`. A loop shorter than a millisecond is not
+ * followed: only what is left of its present pass is given.
  */
 export function transportPasses(source: TransportTime, now: number, from = now): Iterable<TransportPass> {
-  if (source.passes) return source.passes(from);
+  if (source.passes) return followed(source.passes(from));
   const timeAt = (position: number) => { try { return source.timeAt(position); } catch { return undefined; } };
   const position = source.position(), here = source.playing() ? timeAt(position) : undefined;
   if (here === undefined || !Number.isFinite(here)) return [];
@@ -89,6 +102,22 @@ export function transportPasses(source: TransportTime, now: number, from = now):
 export function positionAt(source: TransportTime, now: number, time: number): number {
   const [pass] = transportPasses(source, now, time);
   return pass ? pass.positionStart : source.position();
+}
+
+/**
+ * The passes from the one that plays at clock time `time` on, as they are read
+ * from `now`: a pass that is still to begin is whole. The one before may come
+ * first. A time may lie any number of passes ahead, for all but the first are as
+ * long, and so only those about it are read.
+ */
+function passesAbout(source: TransportTime, now: number, time: number): Iterable<TransportPass> {
+  if (time <= now) return transportPasses(source, now, time);
+  const [present] = transportPasses(source, now);
+  if (!present || present.referenceEnd > time) return transportPasses(source, now);
+  const [pass, next] = transportPasses(source, now, time);
+  // So far ahead that a clock has no number for it, nothing plays.
+  if (!pass) return [];
+  return transportPasses(source, now, next ? Math.max(now, time - (next.referenceEnd - next.referenceStart)) : now);
 }
 
 /** The most passes that are gone through to find a clock time: a minute of the shortest there are. */
@@ -171,10 +200,8 @@ export interface PlaceAhead {
  */
 export function beginsAt(source: TransportTime, now: number, from: number, put = false): (PlaceAhead & {readonly next: TransportPass | undefined}) | undefined {
   let pass: TransportPass | undefined, next: TransportPass | undefined;
-  for (const item of transportPasses(source, now, Math.min(now, from))) {
+  for (const item of passesAbout(source, now, from)) {
     if (pass && pass.referenceEnd > from + (put ? SAME_MOMENT : 0)) { next = item; break; }
-    // It is not looked for through passes too short to follow.
-    if (pass && item.referenceEnd - item.referenceStart < SHORTEST_PASS) break;
     pass = item;
   }
   if (!pass) return undefined;
@@ -190,7 +217,7 @@ export function beginsAt(source: TransportTime, now: number, from: number, put =
  */
 export function* passesFrom(source: TransportTime, now: number, {position, time}: Pick<PlaceAhead, 'position' | 'time'>): Generator<TransportPass, void, undefined> {
   let found = false;
-  for (const pass of transportPasses(source, now, Math.min(now, time))) {
+  for (const pass of passesAbout(source, now, time)) {
     // What lies at the end of a pass is not reached in it.
     found ||= position < pass.positionEnd - SAME_PLACE && Math.abs(passTimeAt(pass, position) - time) < SAME_TIMELINE;
     if (found) yield pass;
@@ -237,7 +264,6 @@ export function nextPlace<Place extends {readonly position: number}>(passes: Ite
   find: (position: number, inclusive: boolean) => Place | undefined, {from, inclusive = true, jumps}: NextPlaceOptions = {}): (Place & PlaceAhead) | (PlaceAhead & {readonly jump: true}) | undefined {
   let first = true;
   for (const pass of passes) {
-    if (!first && pass.referenceEnd - pass.referenceStart < SHORTEST_PASS - SAME_MOMENT) return undefined;
     if (!first && jumps) return {position: pass.positionStart, time: pass.referenceStart, pass, jump: true};
     const place = first ? find(from ?? pass.positionStart, inclusive) : find(pass.positionStart, true);
     if (place && place.position < pass.positionEnd - SAME_PLACE) return {...place, time: passTimeAt(pass, place.position), pass};
@@ -256,6 +282,9 @@ export interface GridLine extends PlaceAhead {
   /** The beat of that bar it lies in, from 1. */
   readonly beat: number;
 }
+
+/** The clock time that a change is read for: when it acted, as it says, and `late` seconds ago at the most. */
+export const changedAt = (now: number, at?: number, late = TRANSPORT_LATE_LIMIT) => Math.max(actsAt(now, at), now - late);
 
 /** The first line of `grid` at a position of `map` or after it — only after it, with `inclusive` false. */
 export function lineAt(map: TempoMap, grid: string, position: number, inclusive = true): Omit<GridLine, keyof PlaceAhead> & {readonly position: number} {
@@ -491,7 +520,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
   changed(change?: TransportChange, at?: number): void {
     if (change === 'seek' || change === 'stop' || change === 'end') this.start(this.#from);
     this.#changed = change ?? 'unknown';
-    this.#at = at;
+    this.#at = at === undefined ? undefined : changedAt(this.#now(), at);
   }
 
   /** `line` was given out: what comes next is after it. */
@@ -552,7 +581,7 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
       // A change before this one was for a time ahead, which this one comes before.
       this.#disown(at);
       // What playback came to before it, and no clock has called for, it came to on the timeline before.
-      if (change && this.#timeline && this.#map && !out.stopped) {
+      if (change && this.#timeline && this.#map && !out.stopped && this.#from < at) {
         for (let line = this.#read(this.#timeline, this.#map, now, at, here); line; line = this.#read(this.#timeline, this.#map, now, at, here)) this.#owed.push({line, mark: this.#give(line, this.#map)});
       }
       this.#changed = this.#at = undefined;

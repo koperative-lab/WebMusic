@@ -24,7 +24,7 @@
 import {NoteOutputPort, type NoteEvent} from '../module/note-port';
 import {message, floatAtom, parseMessage, type Message} from '../module/message';
 import type {TransportChange, TransportPass} from '../module/musical-time';
-import {CATCH_UP, GivenOut, ONE_SOUND, ON_ITS_WAY, SAME_MOMENT, SAME_PLACE, SAME_TIMELINE, SAME_TO_THE_EAR, TRANSPORT_LATE_LIMIT, beginsAt, halfPass, momentOf, nextPlace, passTimeAt, passesFrom, timelineOf, whenOver, type PlaceAhead, type TransportTime} from '../module/transport-reader';
+import {CATCH_UP, GivenOut, ONE_SOUND, ON_ITS_WAY, SAME_MOMENT, SAME_PLACE, SAME_TIMELINE, SAME_TO_THE_EAR, TRANSPORT_LATE_LIMIT, beginsAt, changedAt, halfPass, momentOf, nextPlace, passTimeAt, passesFrom, timelineOf, whenOver, type PlaceAhead, type TransportTime} from '../module/transport-reader';
 import {TICKS_PER_QUARTER, loopIterationAt, type MusicalTempo, type TempoMap} from '../transport';
 import {eventIndexAt, sequenceEnd, sequenceNote, sequenceSeconds, type Sequence, type SequenceEvent, type SequenceTrack} from './data';
 
@@ -445,7 +445,7 @@ export class SequencePlayer {
    */
   #finish(now: number, until: number, there: PlaceAhead): void {
     const time = this.#timeline, layout = this.#laid, out = this.#out;
-    if (!time || !layout) return;
+    if (!time || !layout || this.#from >= until) return;
     for (let mark = out.last; mark; mark = out.last) {
       const ahead = this.#ahead(time, now, layout, mark);
       if (!ahead) return;
@@ -549,7 +549,7 @@ export class SequencePlayer {
     const moved = cause === 'seek' || cause === 'stop' || cause === 'end' || cause === 'unknown' && !this.#goesOn(now);
     // A change is one at the time it is for, a moment ahead or ago: the new timeline is read from there on, and what
     // playback came to before it, and no clock has called for, it came to on the timeline before.
-    const turned = Math.max(at ?? now, now - this.#late);
+    const turned = changedAt(now, at, this.#late);
     if (!time.playing()) { this.#stand(now, turned, moved); return; }
     const layout = this.#layout();
     if (!layout) return;

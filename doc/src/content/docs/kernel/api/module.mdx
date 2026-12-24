@@ -888,7 +888,8 @@ both [below](#follow-a-transport-through-its-loop). A module reads it from
 `setTempo(tempo, at?)` (DEC-108), which is the runtime's `updateTempo`: a module
 may change the Session's tempo and meter, as a metronome a person taps does, and
 the project saves it. `at` is the clock time the change is for, where a message
-brings it a moment ahead of that. It is optional on the interface;
+brings it a moment ahead of that; one more than 0.1 s ahead means now. It is
+optional on the interface;
 `createMusicalTimeSource` takes it as its third argument, and a source without
 it only reads.
 
@@ -952,7 +953,7 @@ line goes on after it, and what came just before a pause does not come again
 because the tempo is slowed a little in it. A reader woken more than a tenth of a
 second late goes on from now, without what it missed; `late(line)` says so of a
 line.
-`start(from?)` begins anew, at a clock time ahead or up to 0.1 s ago. A fourth
+`start(from?)` begins anew, at a clock time any length ahead or up to 0.1 s ago. A fourth
 argument takes options: `jumps` gives the loop's jumps as well, and
 `stands(given, line)` says whether a line given out for the very moment at which
 another loop now has a different one stands for it too. One tick does for both, so
@@ -970,7 +971,9 @@ For places that lie on no grid, `nextPlace(passes, find, options?)` finds the ne
 one that playback reaches, in this pass or the one after it, as a `PlaceAhead`:
 `find(position, inclusive)` says where the first one from a position on lies.
 `transportPasses(time, now, from?)` reads the passes of any time source, and
-`passTimeAt(pass, position)` the clock time a pass reaches a position. A source
+`passTimeAt(pass, position)` the clock time a pass reaches a position. Of a loop
+shorter than a millisecond it gives the present pass alone, for nothing can follow
+passes that come so fast. A source
 of your own that never loops may leave `passes` out; one that loops without it
 calls its listeners at each jump. Sequences, a `metro` on a note value, Score's
 metronome, a `Quantizer`, an app's actions and the arrangement all read the

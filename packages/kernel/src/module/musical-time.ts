@@ -1,6 +1,6 @@
 import {createCapabilityKey, type CapabilityKey} from './capability';
 import type {ModuleSession, TransportCommand} from '../session';
-import {schedulePasses} from '../session-scheduling';
+import {actsAt, schedulePasses} from '../session-scheduling';
 import {TempoMap, barsBeatsTicksAt, type BarsBeatsTicks, type MusicalTempo, type TempoChange} from '../transport';
 
 /** What moved a transport: the command that did, `end` when it reached its own end, or `tempo` when its tempo or meter changed. */
@@ -67,7 +67,8 @@ export interface MusicalTimeSource {
    * taps or types into does. Present where whoever runs the Session lets its
    * modules change it — a project runtime does, saving the tempo with the
    * project — and absent where the tempo is only read. `at` is the clock time
-   * it is for, where a message brings it: a moment ahead, or ago.
+   * it is for, where a message brings it: it has passed, or comes within a tenth
+   * of a second; one further ahead means now, as it does for the Session's `pause`.
    */
   setTempo?(tempo: MusicalTempoEdit, at?: number): void;
   /**
@@ -137,6 +138,10 @@ export function createMusicalTimeSource(session: ModuleSession, tempo: () => Mus
       };
     },
     notify: (change: TransportChange = 'tempo') => tell(change, change === 'tempo' ? Math.max(made ?? session.scheduling.snapshot.referenceTime, commanded) : undefined),
-    ...(setTempo ? {setTempo(tempo: MusicalTempoEdit, at?: number) { const before = made; made = at; try { setTempo(tempo); } finally { made = before; } }} : {}),
+    ...(setTempo ? {setTempo(tempo: MusicalTempoEdit, at?: number) {
+      const before = made;
+      made = at === undefined ? undefined : actsAt(session.scheduling.snapshot.referenceTime, at);
+      try { setTempo(tempo); } finally { made = before; }
+    }} : {}),
   };
 }

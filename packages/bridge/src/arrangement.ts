@@ -72,8 +72,6 @@ export interface ArrangementPlacement {
 const DEFAULT_TEMPO = createMusicalTempo();
 /** How often the window ahead is filled, in seconds. */
 const PUMP = 0.25;
-/** The shortest pass of a loop that is followed, in clock seconds: shorter ones would come faster than anything is worth starting. */
-const SHORTEST_PASS = 0.001;
 
 /**
  * Clip tracks along the Session (DEC-145). Read and edit `document`, or use
@@ -264,10 +262,8 @@ export class Arrangement implements ModuleHandle {
     const now = this.#clock.now(), until = now + this.#lookahead;
     // Regions that ended are forgotten; what sounds keeps sounding.
     for (const [key, sound] of this.#sounding) if (sound.end <= now) this.#sounding.delete(key);
-    let first = true;
     for (const pass of transportPasses(this.#musical, now)) {
-      if (pass.referenceStart >= until || !first && pass.referenceEnd - pass.referenceStart < SHORTEST_PASS) break;
-      first = false;
+      if (pass.referenceStart >= until) break;
       const {positionStart, positionEnd, rate} = pass;
       for (const found of regionsBetween(this.sequence, positionStart, Math.min(positionEnd, positionStart + (until - pass.referenceStart) * rate))) {
         // A pass of a loop is its own: the region sounds again on the next one. It is cut where the loop ends.

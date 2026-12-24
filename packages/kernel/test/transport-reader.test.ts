@@ -3,10 +3,12 @@
 // once, whatever moves the Session between giving it and the line's time.
 import {afterEach, describe, expect, it} from 'vitest';
 import {
-  GridReader, ManualMessageClock, createMusicalTimeSource, nextPlace, passTimeAt, transportPasses,
-  type GridLine, type MusicalTimeSource, type TransportChange, type TransportPass,
+  GridReader, MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, createMusicalTimeSource, nextPlace, parseMessage, passTimeAt, transportPasses,
+  type GridLine, type Message, type MusicalTimeSource, type TransportChange, type TransportPass,
 } from '../src/module';
-import {TimedCommands} from '../src/message';
+import {GridWait, Metro, Quantizer, TimedCommands} from '../src/message';
+import {musicalTimeOf} from '../src/message/session-time';
+import {SequencePlayer, createSequence} from '../src/sequence';
 import {whenDue} from '../src/module/transport-reader';
 import {SessionTransport} from '../src/session';
 import {createMusicalTempo} from '../src/transport';
@@ -77,6 +79,9 @@ describe('the passes of a transport', () => {
     let bpm = 120;
     const time = createMusicalTimeSource(session, () => createMusicalTempo({bpm}), tempo => { bpm = tempo.bpm!; time.notify(); });
     time.subscribe((change, when) => heard.push([change!, round(when!)]));
+    // A module that was given a Session of its own is told the time of a tempo it was lent, too.
+    const own: (string | number)[][] = [];
+    musicalTimeOf(session, time, undefined).subscribe((change, when) => own.push([change!, round(when!)]));
     await session.play();
     at.now = 11;
     await session.pause(10.98);
@@ -92,8 +97,22 @@ describe('the passes of a transport', () => {
     await session.seek(4);
     time.setTempo!({bpm: 110}, 12.05);
     time.setTempo!({bpm: 120}, 11.99);
+    // It is made now, whatever time further ahead it comes with.
+    time.setTempo!({bpm: 100}, 12.2);
     await session.stop();
-    expect(heard).toEqual([['play', 10], ['pause', 10.98], ['play', 11], ['rate', 12], ['pause', 12.02], ['loop', 12.02], ['tempo', 12.02], ['seek', 12.01], ['tempo', 12.05], ['tempo', 12.01], ['stop', 12.01]]);
+    expect(heard).toEqual([['play', 10], ['pause', 10.98], ['play', 11], ['rate', 12], ['pause', 12.02], ['loop', 12.02], ['tempo', 12.02], ['seek', 12.01], ['tempo', 12.05], ['tempo', 12.01], ['tempo', 12.01], ['stop', 12.01]]);
+    expect(own).toEqual(heard);
+  });
+
+  it('ends the row of a loop that is too short to follow', async () => {
+    const {at, session, time} = world(), count = () => { let count = 0; for (const pass of transportPasses(time, at.now)) if (pass && ++count === 5) break; return count; };
+    await session.play();
+    await session.setLoop({startSeconds: 0, endSeconds: 0.001});
+    at.now += 0.0004;
+    expect(count()).toBe(5);
+    await session.setLoop({startSeconds: 0, endSeconds: 0.0009});
+    at.now += 0.0002;
+    expect(count()).toBe(1);
   });
 
   it('reckons one pass without an end for a source that lends none', () => {
@@ -360,6 +379,53 @@ describe('a line that a held page has not called for yet', () => {
     at.now = 12;
     await session.play();
     expect(reader.next()!.time - 12).toBeCloseTo(120 / 119 - 1, 9);
+  });
+});
+
+describe('a clock time that lies any number of passes ahead', () => {
+  /** A beat of the Session far from now, as a time given in milliseconds is. */
+  const FAR = 1e9 + 0.5;
+  /** A Session that plays a loop of a second, with a count of the passes that are read of it: one who goes through them all is stopped. */
+  async function looping() {
+    const {at, session, time: own} = world(), clock = new ManualMessageClock(at.now), heard: number[] = [];
+    let bpm = 120, read = 0;
+    const lent = createMusicalTimeSource(session, () => createMusicalTempo({bpm}), tempo => { bpm = tempo.bpm!; lent.notify(); });
+    const time: MusicalTimeSource = {...lent, *passes(from) { for (const pass of own.passes!(from)) { if (++read > 500) throw new Error('It goes through every pass.'); yield pass; } }};
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({create() { throw new Error('No sound here.'); }}), session, capabilities: new ModuleCapabilities().with(MUSICAL_TIME, time)});
+    return {at, session, time, clock, heard, options: {clock, context}, advance(to: number) { at.now = to; clock.advance(to); }};
+  }
+  type World = Awaited<ReturnType<typeof looping>>;
+  const ticks = (value: Message) => value.time!;
+
+  it.each<[string, (world: World) => void]>([
+    ['a timer', ({options, heard}) => { const metro = new Metro({...options, interval: '4n'}); metro.outputs.ticks.subscribe!((value: Message) => heard.push(ticks(value))); metro.activate(); metro.start(FAR - 0.2); }],
+    ['what waits for a line', ({time, clock, heard}) => { const wait = new GridWait(time, clock); expect(wait.landing('beat', FAR - 0.2)).toBeCloseTo(FAR, 5); wait.add('beat', at => heard.push(at), {from: FAR - 0.2}); }],
+    ['a quantizer', ({options, heard}) => { const quantizer = new Quantizer(options); quantizer.outputs.message.subscribe!((value: Message) => heard.push(ticks(value))); quantizer.activate(); quantizer.inputs.message.receive({...parseMessage('now'), time: FAR - 0.2}); }],
+    ['a sequence', ({time, clock, heard}) => {
+      const sequence = createSequence({unit: 'seconds', length: 1, tracks: [{id: 'fx', kind: 'message', events: [{time: 0.5, value: 'x'}]}]});
+      new SequencePlayer({read: () => sequence, time, clock, sinks: {message: {event: ({time}) => heard.push(time)}}}).start(FAR - 0.2);
+    }],
+  ])('is found by %s without going through those before it, whatever changes meanwhile', async (_, start) => {
+    const far = await looping(), {session, time, heard, advance} = far;
+    start(far);
+    advance(12);
+    expect(heard).toEqual([]);
+    await session.setRate(1);
+    time.setTempo!({bpm: 120}, 1e6);
+    advance(FAR);
+    expect(heard).toHaveLength(1);
+    expect(heard[0]).toBeCloseTo(FAR, 5);
+  });
+
+  it('is found by a reader of its own, and nothing comes at a time that no clock can count to', async () => {
+    const {at, time} = await looping(), reader = new GridReader(time, () => at.now, () => 'beat');
+    reader.start(FAR - 0.2);
+    expect(reader.next()!.time).toBeCloseTo(FAR, 5);
+    for (const never of [1e300, Infinity]) { reader.start(never); expect(reader.next()).toBeUndefined(); }
+    reader.start();
+    expect(reader.next()!.time).toBe(10);
   });
 });
 

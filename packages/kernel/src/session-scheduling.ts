@@ -29,6 +29,12 @@ export interface SessionScheduleSegment {
   readonly rate: number;
 }
 
+/** How far ahead, in seconds, the time that a command is for may lie: a message is delivered less than that before its own. */
+const MOMENT_AHEAD = 0.1;
+
+/** The clock time at which a command given for `when` acts: then, where that has passed or comes in a moment, and now where it lies further ahead. */
+export const actsAt = (now: number, when = now): number => when <= now + MOMENT_AHEAD ? when : now;
+
 /**
  * The passes the Session plays from `from` on, each whole to its loop's end and one after another without end; one that
  * ends at `Infinity` where it does not loop, and none while it is paused. A start armed for later begins at its origin.
