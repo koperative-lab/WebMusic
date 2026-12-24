@@ -3,7 +3,7 @@ import {gzipSync} from 'node:zlib';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
 import {
-  CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
+  CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
   componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
   migrateBufferViews, projectManifest, isStyleSetting, withComponentSetting, SAVED_SCORE_ENCODING, SAVED_SCORE_FORMAT, createComponentPlugins,
   decodeScore, encodeScore, componentTheme, ownStyle, styleDeclarations, styleSource, withComponentTheme, withStyleSource, controlKindOf, controlSize,
@@ -452,7 +452,7 @@ describe('component manifests (DEC-081)', () => {
 
   it('makes each official component\'s ports from its manifest, with no code for its kind (LAYER-A2)', async () => {
     const surfaces = new ComponentSurfaces();
-    const plugins = new Map(surfaces.plugins().map(plugin => [plugin.id, plugin]));
+    const plugins = new Map(surfaces.plugins().filter(plugin => plugin.version === COMPONENT_PLUGIN_VERSION).map(plugin => [plugin.id, plugin]));
     expect([...plugins.keys()]).toEqual(OFFICIAL_COMPONENTS.map(manifest => manifest.plugin));
     for (const manifest of OFFICIAL_COMPONENTS) {
       const {value} = request(manifest.name, manifest.plugin);
@@ -511,7 +511,7 @@ describe('component manifests (DEC-081)', () => {
     const host = document.createElement('div');
     document.body.append(host);
     const input = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'level', contexts: [{id: 'root'}],
-      assets: [], modules: [{id: 'level', contextId: 'root', label: 'level -24', plugin: {id: LEVEL_PLUGIN, version: '1.0.0'}, config: {thresholdDbfs: -24}}],
+      assets: [], modules: [{id: 'level', contextId: 'root', label: 'level -24', plugin: {id: LEVEL_PLUGIN, version: COMPONENT_PLUGIN_VERSION}, config: {thresholdDbfs: -24}}],
       connections: [], layout: {modules: [{moduleId: 'level', x: 0, y: 0}]}});
     const handle = mountComponent(host, input, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {}});
     handles.push(handle);
@@ -1323,7 +1323,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const meter = findComponentManifest('meter')!;
     return parseModuleProject({...base,
       modules: [...base.modules.map(module => module.id === 'size' ? {...module, config: {...module.config, style: {'--wm-knob-size': '3rem'}, ...dial}} : module),
-        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: '1.0.0'}, config: {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}}}],
+        {id: 'meter', contextId: 'root', label: 'meter', plugin: {id: meter.plugin, version: COMPONENT_PLUGIN_VERSION}, config: {attributes: {type: 'rta'}, style: {'--wm-audio-meter-foreground': 'teal'}}}],
       layout: {...base.layout, style: {'--wm-foreground': '#204060'}, presentation: [{moduleId: 'size', x: 0, y: 0}, {moduleId: 'meter', x: 0, y: 120}]}});
   };
   const read = (host: ParentNode) => {
@@ -1331,7 +1331,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     const dial = host.querySelector('.wmc__item') as HTMLElement;
     const meter = host.querySelector('audio-meter') as HTMLElement;
     return {theme: root.style.getPropertyValue('--wm-foreground'), dial: dial.style.getPropertyValue('--wm-knob-size'),
-      meter: meter.style.getPropertyValue('--wm-meter-fill'), type: meter.getAttribute('type')};
+      meter: meter.style.getPropertyValue('--wm-audio-meter-foreground'), type: meter.getAttribute('type')};
   };
 
   it('reads and writes a box\'s choice, and sets its own style aside while it inherits', () => {
@@ -1344,7 +1344,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     expect([ownStyle(config), ownStyle(inheriting)]).toEqual([{'--wm-note-height': '96px'}, {}]);
     const meter = findComponentManifest('meter')!;
     defineManifestElement(meter);
-    const settings = {attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}};
+    const settings = {attributes: {type: 'rta'}, style: {'--wm-audio-meter-foreground': 'teal'}};
     expect(componentSettings(meter, settings)).toEqual(settings);
     // What the box does stays; only how it looks is set aside.
     expect(componentSettings(meter, {...settings, styling: 'inherit'})).toEqual({attributes: {type: 'rta'}, style: {}});
@@ -1380,7 +1380,7 @@ describe('choosing whose style is shown (DEC-090)', () => {
     // The project is the author's: inheriting changes what is shown, not what is saved.
     const saved = await handle.save();
     expect(saved.layout.style).toEqual({'--wm-foreground': '#204060'});
-    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'rta'}, style: {'--wm-meter-fill': 'teal'}});
+    expect(saved.modules.find(module => module.id === 'meter')!.config).toEqual({attributes: {type: 'rta'}, style: {'--wm-audio-meter-foreground': 'teal'}});
   });
 
   it('follows the styling attribute of a defined element', async () => {

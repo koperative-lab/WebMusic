@@ -11,6 +11,7 @@ import {
   type ModuleProject, type ProjectModuleRecord,
 } from '@webmusic/kernel/module';
 import {componentManifestOf} from './manifest';
+import {readComponentProject} from './saved-form';
 
 /** The kinds of control a module may show; each is a UI Kit `/controls` presenter, but `envelope`, which is the kit's `/envelope`. */
 export const CONTROL_KINDS: readonly string[] = Object.freeze(['button', 'toggle', 'number', 'slider', 'dial', 'message', 'menu', 'tab', 'list', 'multislider', 'matrix', 'preset', 'nodes', 'envelope',
@@ -232,7 +233,7 @@ function contentKind(record: ProjectModuleRecord): ComponentContent['kind'] | un
  * one. Studio's boxes and `mountComponent` show the same things.
  */
 export function componentContents(input: unknown, shell?: string): readonly ComponentContent[] {
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   const byId = new Map(project.modules.map(record => [record.id, record]));
   const contexts = new Map(project.contexts.map(context => [context.id, context]));
   // A context belongs to the nearest nested component that owns it or one of its parents.

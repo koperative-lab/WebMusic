@@ -118,7 +118,7 @@ module, so a build script, a server or an editor's document model can use it.
 | `createComponentPlugins(options)` | Every plugin a component may use: Bridge players and effects (the score player with its `source` outlet), `mc.` effects, Kernel modules, sampler and MIDI modules, the official components, WAMs when configured, and `extra` |
 | `OFFICIAL_COMPONENTS`, `ComponentManifest`, `projectManifest` | The [component manifests](#component-manifest) of the official components a graph can hold, and a graph-authored component's derived ports; a manifest names its Element by tag and registers nothing |
 | `ComponentSurfaces`, `SurfaceSlot` | One project plugin per manifest, and the slots the Elements borrow from |
-| `migrateBufferViews` | An older project's presented `buffer` moved into a `clip` |
+| `readComponentProject` | A component's project from untrusted data, one saved by `0.4.0` in today's form; `COMPONENT_PLUGIN_VERSION` is the version of that form |
 | `resolveComponentAsset` | MIDI and MusicXML as a Score, audio files as an AudioClip, by URI |
 | `componentModuleSource`, `componentPageSource`, `componentResources` | Exported code: a module defining the element, a standalone page, and what either needs beyond the packages |
 | `componentStandalonePageSource`, `componentStandaloneModuleSource` | A component complete in one file (DEC-095): the runtime, the project, embedded assets and processors |
@@ -327,8 +327,10 @@ component files. Studio's Component Library and Library both read it; a file
 placed from it is followed by reference in Studio. A component made of objects
 reaches every port family through its edge objects (see
 [Organization](ORGANIZATION.md#nested-components)). Compatibility: the five keep their
-`webmusic.surface.*` plugin IDs and configs, so saved projects and exported
-components load unchanged. The kind-based functions of DEC-078 and DEC-080
+`webmusic.surface.*` plugin IDs and configs, and what changed in the saved form
+of a component since `0.4.0` is read by `readComponentProject`
+([Styling](STYLING.md#compatibility)), so saved projects and exported
+components keep every box. The kind-based functions of DEC-078 and DEC-080
 (`createViewElement`, `bindViewElement`, `fitViewElement`, `viewWidth`,
 `SurfaceKind`) are replaced by the manifest-based ones; the entry is not yet
 published.
@@ -466,10 +468,10 @@ Studio's own reload.
 **Buffers.** `buffer` is an object with no interface (DEC-081 rule 7). Its
 waveform is `clip name`, bound to the buffer by name; with `editableBuffers`
 in `mountComponent`, and always in Studio, an edit is rendered and written
-back to the store. `migrateBufferViews` gives a buffer that an older project
+back to the store. `readComponentProject` gives a buffer that an older project
 placed in its presentation a `clip` beside it on the canvas and in its place
-in the presentation; `mountComponent` and Studio's file reader apply it, and
-a second run changes nothing. A buffer that was not presented gets no clip.
+in the presentation; `mountComponent` and Studio's file reader read with it,
+and a second run changes nothing. A buffer that was not presented gets no clip.
 
 **Apps.** An app is a project whose boxes are all components, mounted and
 exported through `mountComponent`. A companion is cabled from its player's
@@ -495,7 +497,7 @@ demonstrate one element at a time as nested markup.
 | LAYER-A1 | A manifest derived from edge objects matches the `component` object's ports |
 | LAYER-A2 | The five view objects are placed, bound and fitted through their manifests, with no branch on their kind |
 | LAYER-A3 | An official Component outside the five is placed in a graph by adding only its manifest |
-| LAYER-A4 | A project saved with `webmusic.surface.*` records loads and runs unchanged |
+| LAYER-A4 | A project saved with `webmusic.surface.*` records loads and runs, each box as it was set |
 | LAYER-A5 | A project whose boxes are all components runs through `mountComponent` on one Session |
 | LAYER-A6 | A `buffer` box shows nothing; a clip view bound to its name shows and edits it; a project with a presented `buffer` migrates to that pair |
 | LAYER-A7 | A Library app of a player and its companions, cabled through `module` and `inputModule`, behaves as their nested markup did and exports as one component |

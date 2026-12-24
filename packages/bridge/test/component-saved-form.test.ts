@@ -1,0 +1,339 @@
+// @vitest-environment jsdom
+// Projects saved by the published 0.4.0.
+//
+// It wrote the files under `fixtures/` itself: its browser build mounted three projects in Chromium, on a page with
+// one MIDI input and one MIDI output, moved a few parameters and gave what `save()` returns, kept here one entry a
+// line. `everything` holds each module type and each official component it offered, with settings, colours, sizes,
+// cords, mappings, macros and automation away from their defaults; `listening` and `playing` are two ordinary ones.
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, type ModuleProject, type ProjectJsonObject, type ProjectModuleLayout} from '@webmusic/kernel/module';
+import {createAudioClip} from '@webmusic/audio';
+import {Duration, Pitch, Rational, ScoreBuilder, VoiceId} from '@webmusic/score';
+import {COMPONENT_PLUGIN_VERSION, ComponentSurfaces, OFFICIAL_COMPONENTS, componentContents, componentModuleSource, componentResources, createComponentPlugins, findComponentManifest, migrateBufferViews, readComponentProject} from '../src/component';
+import {defineComponentElements, mountComponent, type ComponentHandle} from '../src/component/element';
+import {mountApp} from '../src/app';
+import {FakeAudioContext, FakeAudioNode} from '../../../test/web-audio';
+import everything from './fixtures/saved-by-0.4.0-everything.json';
+import listening from './fixtures/saved-by-0.4.0-listening.json';
+import playing from './fixtures/saved-by-0.4.0-playing.json';
+
+class Context extends FakeAudioContext {
+  readonly createChannelSplitter = vi.fn(() => new FakeAudioNode(this));
+  readonly createChannelMerger = vi.fn(() => new FakeAudioNode(this));
+  readonly createMediaStreamSource = vi.fn(() => new FakeAudioNode(this));
+}
+const files = {everything, listening, playing} as unknown as Record<string, ModuleProject>;
+
+const handles: {destroy(): void}[] = [];
+beforeEach(() => {
+  const port = (id: string, name: string) => ({id, name, manufacturer: 'test', onmidimessage: null, send() {}, addEventListener() {}, removeEventListener() {}});
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as object, {
+    mediaDevices: {getUserMedia: async () => { throw new Error('nothing was pressed'); }},
+    requestMIDIAccess: async () => ({inputs: new Map([['in', port('in', 'Keys')]]), outputs: new Map([['out', port('out', 'Synth')]]), addEventListener() {}, removeEventListener() {}}),
+  }));
+  vi.stubGlobal('WebSocket', class { send() {} close() {} addEventListener() {} removeEventListener() {} });
+});
+afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); vi.unstubAllGlobals(); });
+
+// Small deterministic material, for tests only: what the assets of the files are loaded as.
+const score = () => {
+  const builder = new ScoreBuilder(), part = builder.newPartId();
+  builder.addPart({id: part, name: 'Piano'});
+  builder.addNote(part, {id: builder.newNoteId(), pitch: Pitch.parse('A4')!, onsetQuarters: new Rational(0), duration: Duration.quarter(), voice: VoiceId('v')});
+  return builder.build();
+};
+const resolveAsset = async ({mediaType}: {readonly mediaType?: string}) => mediaType === 'audio/midi' ? score() : createAudioClip({sampleRate: 48_000, channelData: [new Float32Array(4800)]});
+const modules = {createScriptWorker: () => ({onmessage: null, onerror: null, postMessage() {}, terminate() {}})};
+
+async function open(project: unknown) {
+  const host = document.createElement('div'), errors: unknown[] = [];
+  document.body.append(host);
+  const handle: ComponentHandle = mountComponent(host, project, {audio: new ModuleAudioEnvironment({context: new Context().native}), resolveAsset, modules, keepPosition: true, onError: error => errors.push(error)});
+  handles.push(handle);
+  await handle.ready;
+  const cell = (id: string) => host.querySelector<HTMLElement>(`[data-wmc-module="${id}"]`);
+  return {host, handle, errors, cell, element: (id: string) => cell(id)!.firstElementChild as HTMLElement};
+}
+
+/** One box as 0.4.0 saved it, and what this release reads: its record, its place on the canvas and the theme. */
+const saved = (plugin: string, config: ProjectJsonObject = {}, style: Record<string, string> = {}, place: Partial<ProjectModuleLayout> = {}) => ({
+  schema: 'webmusic.module-project', version: 1, id: 'box', contexts: [{id: 'root'}], assets: [], connections: [],
+  modules: [{id: 'box', contextId: 'root', plugin: {id: plugin, version: '1.0.0'}, label: 'meter', config}],
+  layout: {modules: [{moduleId: 'box', x: 0, y: 0, ...place}], style},
+});
+const read = (...box: Parameters<typeof saved>) => {
+  const project = readComponentProject(saved(...box)), record = project.modules[0]!;
+  return {...record, name: OFFICIAL_COMPONENTS.find(item => item.plugin === record.plugin.id)?.name, style: record.config.style as Record<string, string> | undefined, theme: project.layout.style ?? {}, at: project.layout.modules[0]!};
+};
+
+describe('a project saved by 0.4.0', () => {
+  it.each(Object.entries(files))('opens with every module, box and cord, each as it was set, and is the same when it is saved and opened again (%s)', async (_, file) => {
+    const {handle, errors, cell} = await open(file);
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+    expect(errors).toEqual([]);
+    const now = await handle.save();
+    for (const key of ['contexts', 'assets', 'connections', 'modulations', 'macros', 'automation', 'session', 'mappings'] as const) expect(now[key], key).toEqual(file[key]);
+    // The meter's spectrum in bars has a word of its own; everything else a box said, it says.
+    const settings = (id: string, config: ProjectJsonObject) => id === 'meter-bars' ? {...config, attributes: {type: 'rta', bars: '24', scale: 'mel'}} : config;
+    for (const record of file.modules) {
+      expect(now.modules.find(item => item.id === record.id), record.id).toMatchObject({
+        contextId: record.contextId, config: settings(record.id, record.config), params: record.params ?? {}, ...(record.assets ? {assets: record.assets} : {}),
+      });
+    }
+    const placed = file.layout.presentation!;
+    expect(placed.filter(place => !cell(place.moduleId)?.childElementCount)).toEqual([]);
+    const given = placed.filter(place => place.width !== undefined);
+    expect(given.map(place => [place.moduleId, cell(place.moduleId)!.style.width, cell(place.moduleId)!.style.height])).toEqual(given.map(place => [place.moduleId, `${place.width}px`, `${place.height}px`]));
+    const again = await open(now);
+    expect(again.handle.runtime.snapshot().unresolved).toEqual([]);
+    expect(await again.handle.save()).toEqual(now);
+  }, 30_000);
+
+  it('gives each box the values, the colours, the range and the size it had', async () => {
+    const {handle, cell, element} = await open(everything), {cell: heard} = await open(listening), {cell: played, element: note} = await open(playing);
+    // A setting that is a parameter now starts where the file set it.
+    const {modules: now} = await handle.save();
+    const value = (id: string, param: string) => now.find(record => record.id === id)!.params?.[param];
+    expect([value('keys', 'velocity'), value('scope', 'triggerLevel'), value('player', 'volume'), value('player', 'pan'), value('track', 'volume'), value('track', 'pan'), value('mixer', 'masterVolume')]).toEqual([64, 0.2, 0.6, -0.2, 0.5, 0.3, 0.7]);
+    const colour = (box: HTMLElement, token: string) => box.style.getPropertyValue(token);
+    // Its own colours…
+    expect(colour(element('meter'), '--wm-audio-meter-foreground')).toBe('#c2388a');
+    expect(colour(element('meter'), '--wm-audio-meter-background')).toBe('#fff7fb');
+    expect(colour(element('level'), '--wm-audio-level-foreground')).toBe('#cc3311');
+    expect(colour(element('transients'), '--wm-audio-transient-muted')).toBe('#99aabb');
+    expect(colour(element('live'), '--wm-audio-live-surface-background')).toBe('#101418');
+    expect(colour(element('intervals'), '--wm-score-interval-background')).toBe('#f6f3ea');
+    // …and its component's, which one that sets its own aside takes as well.
+    const theme = (box: HTMLElement) => box.closest<HTMLElement>('.wmc')!;
+    expect(colour(theme(cell('meter-plain')!), '--wm-audio-meter-line')).toBe('var(--wm-meter-track)');
+    expect(colour(theme(cell('meter-plain')!), '--wm-audio-meter-foreground')).toBe('var(--wm-accent)');
+    expect(colour(element('meter-plain'), '--wm-audio-meter-foreground')).toBe('');
+    expect(colour(theme(heard('transients')!), '--wm-audio-transient-foreground')).toBe('var(--wm-transient-analyzer-hit)');
+    // The notes the keys play, and no clock beside a player that showed none.
+    expect([element('keys').getAttribute('start'), element('keys').getAttribute('end')]).toEqual(['36', '84']);
+    expect([note('keys').getAttribute('start'), note('keys').getAttribute('end')]).toEqual(['48', '72']);
+    expect(note('player').getAttribute('time-control')).toBe('off');
+    // Room for a box that says no size: what 0.4.0 drew it in.
+    const room = (box: HTMLElement | null) => [box!.style.width, box!.style.height];
+    expect([heard('spectrum'), heard('scope'), heard('level'), heard('transients')].map(room)).toEqual([['288px', '261px'], ['288px', '325px'], ['288px', '259px'], ['288px', '225px']]);
+    expect([played('chords'), played('intervals'), played('rhythm'), played('degrees')].map(room)).toEqual([['320px', '185px'], ['320px', '210px'], ['320px', '283px'], ['320px', '162px']]);
+  });
+
+  it('is written in this form once, wherever it is read, and a file of this form is left as it is', () => {
+    for (const file of Object.values(files)) {
+      const project = readComponentProject(file);
+      expect(project.modules.filter(record => OFFICIAL_COMPONENTS.some(item => item.plugin === record.plugin.id)).every(record => record.plugin.version === COMPONENT_PLUGIN_VERSION)).toBe(true);
+      expect(readComponentProject(project)).toEqual(project);
+      expect(readComponentProject(JSON.stringify(project))).toEqual(project);
+    }
+    // The reader has the name it had when it only moved a buffer's waveform out of its box.
+    expect(migrateBufferViews).toBe(readComponentProject);
+    // What an export carries and what a level shows are this form's.
+    expect(componentModuleSource(listening, {tag: 'arabesque-listening'})).not.toContain('audio-live-view');
+    expect(componentResources(listening).plugins).toEqual([]);
+    expect(componentContents(listening).map(item => item.record.id)).toEqual(['track', 'clip', 'live', 'meter', 'spectrum', 'scope', 'level', 'transients']);
+  });
+
+  it('keeps its boxes in a runtime of a host\'s own that restores it unread', async () => {
+    const plugins = new ProjectPluginRegistry(), surfaces = new ComponentSurfaces();
+    for (const plugin of createComponentPlugins({surfaces, modules})) plugins.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: new Context().native}), plugins, connect: surfaces.connect, resolveAsset});
+    await runtime.restore(parseModuleProject(listening));
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    await runtime.dispose();
+  });
+
+  it('shows every component of an app that has no page', async () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const app = mountApp(host, listening, {component: {audio: new ModuleAudioEnvironment({context: new Context().native}), resolveAsset}});
+    handles.push(app);
+    await app.ready;
+    expect(host.querySelectorAll('[data-type="component"] > *, [data-node^="c-"] > *').length).toBe(8);
+    expect(host.querySelector('[data-wm-unplaced]')?.childElementCount).toBe(0);
+  });
+
+  it('takes a style given to it while it is shown, in either form', async () => {
+    const {handle, element} = await open(listening);
+    handle.restyle({...listening, layout: {...listening.layout, style: {'--wm-meter-warning': '#aa7700'}}});
+    expect(element('meter').closest<HTMLElement>('.wmc')!.style.getPropertyValue('--wm-audio-meter-warning')).toBe('var(--wm-meter-warning)');
+  });
+});
+
+describe('a box of a file by 0.4.0', () => {
+  it('has the identifier of its component today, and one that is not an official component\'s stays as it is', () => {
+    expect(read('webmusic.component.audio-clip-view', {buffer: 'take'})).toMatchObject({plugin: {id: 'webmusic.component.audio-clip', version: COMPONENT_PLUGIN_VERSION}, label: 'meter', config: {buffer: 'take'}});
+    expect(read('webmusic.component.audio-live-view').name).toBe('live');
+    for (const id of ['webmusic.pro.knob', 'webmusic.lfo', 'constructor']) expect(read(id, {style: {'--wm-meter-fill': 'red'}})).toMatchObject({plugin: {id, version: '1.0.0'}, config: {style: {'--wm-meter-fill': 'red'}}});
+    // A form nobody has written: it stays unresolved, as an identifier nobody knows does.
+    const later = saved('webmusic.surface.meter');
+    later.modules[0]!.plugin.version = '9.0.0';
+    expect(readComponentProject(later)).toEqual(parseModuleProject(later));
+  });
+
+  it('keeps what 0.4.0 did where it said nothing', async () => {
+    // Its keyboard ended on the C above its two octaves.
+    const {element} = await open(saved('webmusic.surface.keys'));
+    expect([element('box').getAttribute('start'), element('box').getAttribute('end')]).toEqual(['48', '72']);
+    expect(read('webmusic.surface.keys').config).toEqual({high: 72});
+    expect(read('webmusic.surface.keys', {low: 60, high: 64}).config).toEqual({low: 60, high: 64});
+    // A clock was shown only for a word that asked for one.
+    const clock = (config: ProjectJsonObject) => (read('webmusic.component.score-player', config).config.attributes as Record<string, string>)['time-control'];
+    expect(([{}, {attributes: {loop: 'true'}}, {attributes: {'time-control': 'none'}}, {attributes: {'time-control': 'simple'}}, {attributes: {'time-control': 'full'}}] as ProjectJsonObject[]).map(clock)).toEqual(['off', 'off', 'off', 'simple', 'full']);
+    expect(read('webmusic.component.score-player', {attributes: {loop: 'true'}}).config).toEqual({attributes: {loop: 'true', 'time-control': 'off'}});
+    // Every other player's clock is as it was.
+    expect(read('webmusic.component.audio-player').config).toEqual({});
+    expect(read('webmusic.component.score-player-conduct').config).toEqual({});
+  });
+
+  /**
+   * Each box, with every name of 0.4.0 that coloured or measured it and is not
+   * read for that today, by the role its colour or measure has now.
+   */
+  const sides = (...prefixes: string[]) => Object.fromEntries(prefixes.flatMap(prefix => ['background', 'border', 'padding', 'radius'].map(side => [`--wm-${prefix}-${side}`, side])));
+  const analyser = (tag: string) => ({...sides(`${tag}-surface`, 'analysis-surface', 'analysis'), [`--wm-${tag}-surface-foreground`]: 'foreground', '--wm-analysis-foreground': 'foreground', '--wm-component-foreground': 'foreground',
+    '--wm-surface-muted': 'background', '--wm-control-border': 'line'});
+  const {'--wm-harmony-radius': _harmony, '--wm-analysis-radius': _analysis, ...framed} = sides('workbench-surface', 'harmony', 'analysis');
+  const HARMONY = {...framed, '--wm-harmony-foreground': 'foreground', '--wm-analysis-foreground': 'foreground', '--wm-harmony-muted': 'muted', '--wm-analysis-muted': 'muted', '--wm-harmony-rule': 'line', '--wm-analysis-rule': 'line', '--wm-control-border': 'line',
+    '--wm-harmony-accent': 'active', '--wm-analysis-accent': 'active', '--wm-harmony-flow-now': 'playhead', '--wm-accent': 'playhead', '--wm-harmony-track': 'raised', '--wm-analysis-track': 'raised',
+    '--wm-harmony-warning': 'warning', '--wm-harmony-danger': 'danger', '--wm-analysis-error': 'danger', '--wm-error': 'danger'};
+  const NAMES: [plugin: string, names: Record<string, string>][] = [
+    ['webmusic.surface.meter', {...sides('audio-meter-surface', 'meter-surface'), '--wm-meter-background': 'background', '--wm-meter-fill': 'foreground', '--wm-accent': 'foreground', '--wm-meter-muted': 'muted', '--wm-meter-track': 'line', '--wm-surface-muted': 'line',
+      '--wm-meter-warning': 'warning', '--wm-meter-peak': 'danger', '--wm-meter-height': 'height', '--wm-meter-min-height': 'min-height'}],
+    ['webmusic.surface.scope', {...analyser('audio-oscilloscope'), '--wm-oscilloscope-plot-background': 'background', '--wm-oscilloscope-foreground': 'foreground', '--wm-oscilloscope-muted': 'muted', '--wm-oscilloscope-border': 'line'}],
+    ['webmusic.surface.spectrum', {...analyser('audio-spectrum-analyzer'), '--wm-spectrum-plot-background': 'background', '--wm-spectrum-foreground': 'foreground', '--wm-spectrum-muted': 'muted', '--wm-spectrum-border': 'line'}],
+    ['webmusic.component.audio-level-analyzer', {...analyser('audio-level-analyzer'), '--wm-level-analyzer-peak': 'foreground', '--wm-level-analyzer-rms': 'muted', '--wm-level-analyzer-threshold': 'muted', '--wm-muted': 'muted', '--wm-level-analyzer-border': 'line'}],
+    ['webmusic.component.audio-transient-analyzer', {...analyser('audio-transient-analyzer'), '--wm-transient-analyzer-hit': 'foreground', '--wm-transient-analyzer-strength': 'muted', '--wm-transient-analyzer-threshold': 'muted', '--wm-muted': 'muted', '--wm-transient-analyzer-border': 'line'}],
+    ['webmusic.component.audio-live-view', Object.fromEntries(['background', 'border', 'padding', 'radius', 'foreground'].map(side => [`--wm-audio-live-view-surface-${side}`, `surface-${side}`]))],
+    ...['chord', 'interval', 'rhythm', 'scale'].map((name): [string, Record<string, string>] => [`webmusic.component.score-${name}-analysis`, HARMONY]),
+  ];
+  it.each(NAMES)('says its look in today\'s names, its own and its theme\'s (%s)', (plugin, names) => {
+    defineComponentElements();
+    const {tag} = findComponentManifest(read(plugin).name!)!;
+    const declared = (customElements.get(tag) as unknown as {styleContract: {tokens: {name: string}[]}}).styleContract.tokens.map(token => token.name);
+    for (const [former, role] of Object.entries(names)) {
+      const token = `--wm-${tag}-${role}`, value = `var(--mine, ${role.length}px)`;
+      expect(declared, former).toContain(token);
+      // The file keeps its word, and says it again in the one that is read.
+      const own = read(plugin, {style: {[former]: value}});
+      expect(own.style, former).toMatchObject({[former]: value, [token]: value});
+      expect(Object.keys(own.style!).every(name => name === former || declared.includes(name)), former).toBe(true);
+      // A theme says it of every box of the kind, by the name it has there.
+      const themed = read(plugin, {styling: 'inherit'}, {[former]: value});
+      expect(themed.theme, former).toMatchObject({[former]: value, [token]: `var(${former})`});
+      expect(themed.config, former).toEqual({styling: 'inherit'});
+    }
+  });
+
+  it('is coloured by the name 0.4.0 read first, wherever each is said', () => {
+    const scope = (own: Record<string, string>, theme: Record<string, string> = {}) => { const {style = {}, theme: said} = read('webmusic.surface.scope', {style: own}, theme); return [style['--wm-audio-oscilloscope-background'], said['--wm-audio-oscilloscope-background']]; };
+    expect(scope({'--wm-analysis-background': 'red', '--wm-oscilloscope-plot-background': 'blue'})).toEqual(['blue', undefined]);
+    // Said in the theme, a nearer name wins over one the box says itself…
+    expect(scope({'--wm-analysis-background': 'red'}, {'--wm-oscilloscope-plot-background': 'blue'})).toEqual([undefined, 'var(--wm-oscilloscope-plot-background)']);
+    // …and loses to a nearer one of the box's own.
+    expect(scope({'--wm-oscilloscope-plot-background': 'red'}, {'--wm-analysis-background': 'blue'})).toEqual(['red', 'var(--wm-analysis-background)']);
+    // A name every component reads needs no other word, unless the theme has come to say one that is nearer.
+    expect(scope({'--wm-component-background': 'red'})).toEqual([undefined, undefined]);
+    expect(scope({'--wm-component-background': 'red'}, {'--wm-analysis-background': 'blue'})).toEqual(['red', 'var(--wm-analysis-background)']);
+    expect(scope({}, {'--wm-component-background': 'red', '--wm-analysis-background': 'blue'})).toEqual([undefined, undefined]);
+    // It drew in a plot of its own ground, where nothing named the frame's: the frame is that plot now.
+    expect(scope({}, {'--wm-surface-muted': 'gray', '--wm-surface': 'white'})).toEqual([undefined, 'var(--wm-surface-muted)']);
+    expect(scope({}, {'--wm-surface-muted': 'gray', '--wm-component-background': 'red'})).toEqual([undefined, undefined]);
+    // A value that may not be written colours nothing, as before.
+    expect(scope({'--wm-oscilloscope-plot-background': 'url(x)', '--wm-analysis-background': 'red'})).toEqual(['red', undefined]);
+    // What is said in today's name already is what is meant.
+    expect(scope({'--wm-audio-oscilloscope-background': 'green', '--wm-oscilloscope-plot-background': 'red'})).toEqual(['green', undefined]);
+  });
+
+  it('says its colours itself where its theme has no room for another variable', () => {
+    const full = {'--wm-meter-fill': 'red', ...Object.fromEntries(Array.from({length: 255}, (_, index) => [`--mine-${index}`, 'blue']))};
+    expect(Object.keys(parseModuleProject(saved('webmusic.surface.meter', {}, full)).layout.style!)).toHaveLength(256);
+    const {style, theme} = read('webmusic.surface.meter', {style: {'--wm-meter-track': 'gray'}}, full);
+    expect(style).toEqual({'--wm-meter-track': 'gray', '--wm-audio-meter-line': 'gray', '--wm-audio-meter-raised': 'gray', '--wm-audio-meter-foreground': 'var(--wm-meter-fill)'});
+    expect(theme).toEqual(full);
+  });
+
+  it('is light or dark on any page where its scheme said so', () => {
+    const dark = read('webmusic.component.score-chord-analysis', {attributes: {scheme: 'dark'}, style: {'--wm-harmony-muted': '#888'}});
+    expect(dark.style).toMatchObject({'--wm-score-chord-background': 'var(--wm-surface, #111)', '--wm-score-chord-foreground': 'var(--wm-foreground, #eee)', '--wm-score-chord-muted': '#888'});
+    expect(read('webmusic.component.score-chord-analysis', {attributes: {scheme: 'light'}}, {'--wm-harmony-background': '#ffe'}).style).not.toHaveProperty('--wm-score-chord-background');
+    expect(read('webmusic.component.score-chord-analysis', {attributes: {scheme: 'auto'}}).style).toBeUndefined();
+  });
+
+  it('is the box that has its display, for a meter\'s that are no meter\'s any more', () => {
+    const meter = (attributes: Record<string, string>, more: ProjectJsonObject = {}) => { const {name, label, config, at} = read('webmusic.surface.meter', {attributes, ...more}); return [name, label, config, [at.width, at.height]]; };
+    expect(meter({type: 'waveform'})).toEqual(['live', 'live waveform', {type: 'waveform', attributes: {type: 'waveform', 'window-seconds': '4'}}, [224, 56]]);
+    expect(meter({type: 'spectrogram', theme: 'color', 'window-seconds': '9'})).toEqual(['live', 'live spectrogram', {type: 'spectrogram', attributes: {type: 'spectrogram', theme: 'color', 'window-seconds': '9'}}, [224, 86]]);
+    expect(meter({type: 'spectrogram'})[2]).toMatchObject({attributes: {'color-map': 'gray'}});
+    expect(meter({type: 'oscilloscope'})).toEqual(['scope', 'scope 20', {timebaseMs: 20, attributes: {type: 'oscilloscope'}}, [224, 56]]);
+    expect(meter({type: 'oscilloscope', 'timebase-ms': '90', trigger: 'off'})[2]).toMatchObject({timebaseMs: 40, attributes: {'trigger-edge': 'off'}});
+    expect(meter({type: 'spectrum', height: '100'})).toEqual(['spectrum', 'spectrum', {attributes: {type: 'spectrum', height: '100'}}, [224, 100]]);
+    expect(meter({mode: 'spectrum', size: 'sm'})).toEqual(['spectrum', 'spectrum', {attributes: {mode: 'spectrum', size: 'sm'}}, [224, 72]]);
+    // In bars it is a meter still, and the dial and the loudness are what they were.
+    expect(meter({type: 'spectrum', bars: '24'})).toEqual(['meter', 'meter', {attributes: {type: 'rta', bars: '24'}}, [224, 86]]);
+    expect(meter({type: 'stereometer'})).toEqual(['meter', 'meter', {attributes: {type: 'stereometer'}}, [224, 140]]);
+    expect(meter({type: 'loudness', mode: 'spectrum'})).toEqual(['meter', 'meter', {attributes: {type: 'loudness', mode: 'spectrum'}}, [undefined, undefined]]);
+    expect(meter({type: 'dial'})).toEqual(['meter', 'meter', {attributes: {type: 'dial'}}, [undefined, undefined]]);
+    // As high as it was for its width, which may be less than its box's.
+    expect([meter({type: 'spectrum', width: '200'})[3], meter({type: 'stereometer', width: '120px'})[3], meter({type: 'waveform', width: '500'})[3], meter({type: 'waveform', width: '100%'})[3]]).toEqual([[224, 77], [224, 75], [224, 56], [224, 56]]);
+    // It was 3rem high at least. A height this cannot measure is left to the box.
+    expect([meter({type: 'waveform', height: '20'})[3], meter({type: 'waveform', height: '20vh'})[3]]).toEqual([[224, 48], [undefined, undefined]]);
+    expect(read('webmusic.surface.meter', {attributes: {type: 'waveform', height: '20'}}, {'--wm-meter-min-height': '30px'}).at.height).toBe(30);
+    expect([meter({type: 'loudness', height: '1rem'})[2], meter({height: '64'})[2]]).toEqual([{attributes: {type: 'loudness', height: '48'}}, {attributes: {height: '64'}}]);
+    // It keeps the colours it had as a meter, its component's among them.
+    const trace = read('webmusic.surface.meter', {attributes: {type: 'oscilloscope'}, style: {'--wm-meter-track': '#ddd'}}, {'--wm-meter-fill': '#c33', '--wm-meter-height': '5rem'});
+    expect(trace.style).toEqual({'--wm-meter-track': '#ddd', '--wm-audio-oscilloscope-line': '#ddd', '--wm-audio-oscilloscope-raised': '#ddd', '--wm-audio-oscilloscope-foreground': 'var(--wm-meter-fill)', '--wm-audio-oscilloscope-height': 'var(--wm-meter-height)'});
+    expect([trace.at.width, trace.at.height]).toEqual([224, 80]);
+    expect(read('webmusic.surface.meter', {attributes: {type: 'waveform'}, style: {'--wm-meter-fill': '#c33'}}).style).toMatchObject({'--wm-audio-live-surface-foreground': '#c33'});
+  });
+
+  it('and one that always had its display take each its own colours from one theme', () => {
+    const project = saved('webmusic.surface.meter', {attributes: {type: 'oscilloscope'}}, {'--wm-oscilloscope-plot-background': '#eef', '--wm-meter-fill': '#c33'});
+    const both = readComponentProject({...project, modules: [...project.modules, {id: 'scope', contextId: 'root', plugin: {id: 'webmusic.surface.scope', version: '1.0.0'}, config: {}}]});
+    expect(both.modules.map(record => record.config.style)).toEqual([{'--wm-audio-oscilloscope-background': 'initial', '--wm-audio-oscilloscope-foreground': 'var(--wm-meter-fill)'}, undefined]);
+    expect(both.layout.style).toMatchObject({'--wm-audio-oscilloscope-background': 'var(--wm-oscilloscope-plot-background)'});
+  });
+
+  describe('in the room it had', () => {
+    const room = (plugin: string, config: ProjectJsonObject = {}, style: Record<string, string> = {}, place: Partial<ProjectModuleLayout> = {}) => { const {at} = read(plugin, config, style, place); return [at.width, at.height]; };
+    /** The height a box is given with another at `x`, `y`, on its canvas and in its presentation. */
+    const above = (plugin: string, config: ProjectJsonObject, x: number, y: number, other = 'webmusic.toggle', assets?: Record<string, string>) => {
+      const project = saved(plugin, config), next = {moduleId: 'other', x, y}, modules = [...project.layout.modules, next];
+      const {layout} = readComponentProject({...project, assets: assets ? [{id: 'wav', uri: '/wav/Arabesque%20No.1.wav', mediaType: 'audio/wav'}] : [], modules: [{...project.modules[0]!, ...(assets ? {assets} : {})}, {id: 'other', contextId: 'root', plugin: {id: other, version: '1.0.0'}, config: {}}], layout: {modules, presentation: modules}});
+      expect(layout.presentation![0]).toEqual(layout.modules[0]);
+      return layout.modules[0]!.height;
+    };
+
+    it('is an analysis component that would draw itself less high now, unless it was given a size or another box begins there', () => {
+      expect(room('webmusic.surface.scope')).toEqual([288, 293]);
+      expect(room('webmusic.surface.scope', {style: {'--wm-oscilloscope-height': '150px'}})).toEqual([288, 267]);
+      expect(room('webmusic.surface.scope', {styling: 'inherit', style: {'--wm-oscilloscope-height': '150px'}}, {'--wm-oscilloscope-height': '5rem'})).toEqual([288, 229]);
+      expect(room('webmusic.surface.spectrum')).toEqual([288, 261]);
+      expect(room('webmusic.component.score-interval-analysis', {attributes: {density: 'compact'}})).toEqual([320, 178]);
+      expect([room('webmusic.component.score-scale-analysis', {tonic: 'E'}), room('webmusic.component.score-scale-analysis', {tonic: 'E', attributes: {density: 'compact'}}), room('webmusic.component.score-scale-analysis')]).toEqual([[320, 162], [320, 142], [320, 142]]);
+      expect(room('webmusic.surface.scope', {}, {}, {width: 200, height: 100})).toEqual([200, 100]);
+      // No place is higher than 100 000 pixels or lower than one: such a file opens, and its box draws itself as it does.
+      expect([room('webmusic.surface.scope', {style: {'--wm-oscilloscope-height': '9999rem'}}), room('webmusic.surface.meter', {attributes: {type: 'waveform', height: '0'}, style: {'--wm-meter-min-height': '0'}})]).toEqual([[undefined, undefined], [undefined, undefined]]);
+      expect(room('webmusic.surface.keys')).toEqual([undefined, undefined]);
+      // One box over another hides it.
+      expect([above('webmusic.surface.scope', {}, 40, 140), above('webmusic.surface.scope', {}, 40, 293), above('webmusic.surface.scope', {}, 300, 140)]).toEqual([undefined, 293, 293]);
+      // The controls of a scope took a row more where another analyser was drawn after it.
+      expect([above('webmusic.surface.scope', {}, 400, 0, 'webmusic.surface.spectrum'), above('webmusic.surface.scope', {}, 400, 0, 'webmusic.surface.scope')]).toEqual([325, 293]);
+    });
+
+    it('is one that draws itself higher now, where another box begins in what it would take', () => {
+      const staff = (x: number, y: number, other?: string) => above('webmusic.component.score-pitch-view', {type: 'staff'}, x, y, other);
+      expect([staff(0, 145), staff(0, 146), staff(0, 196), staff(0, 197), staff(320, 150)]).toEqual([undefined, 146, 146, undefined, undefined]);
+      // The other reaches into it from the left as far as it is wide.
+      expect([staff(-100, 150, 'webmusic.surface.meter'), staff(-224, 150, 'webmusic.surface.meter')]).toEqual([146, undefined]);
+      expect(above('webmusic.component.score-pitch-view', {}, 0, 150)).toBeUndefined();
+      const panel = (y: number, effects: string, sections?: string) => above('webmusic.component.score-synth-panel-eq', {effects, ...(sections ? {attributes: {sections}} : {})}, 0, y);
+      expect([panel(329, 'delay'), panel(340, 'delay'), panel(389, 'delay'), panel(392, 'delay')]).toEqual([undefined, 330, 330, undefined]);
+      expect([panel(400, 'gain,filter'), panel(420, 'gain,filter'), panel(340, 'gain'), panel(300, '')]).toEqual([330, undefined, undefined, undefined]);
+      expect([panel(700, 'gain, filter, delay, reverb, compressor'), panel(450, 'delay,nothing,compressor')]).toEqual([657, 439]);
+      expect([panel(150, 'delay', 'effects'), panel(220, 'delay', 'effects'), panel(220, 'delay', 'eq')]).toEqual([121, undefined, undefined]);
+      const list = (y: number, entries: number) => above('webmusic.component.audio-playlist', {}, 0, y, undefined, Object.fromEntries(Array.from({length: entries}, (_, index) => [`entry${index + 1}`, 'wav'])));
+      expect([list(1, 0), list(60, 2), list(66, 2), list(300, 10)]).toEqual([undefined, 60, undefined, 290]);
+    });
+  });
+});

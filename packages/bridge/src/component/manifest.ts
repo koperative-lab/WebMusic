@@ -17,7 +17,6 @@
 import type {MeasureKind} from './measures';
 import type {ElementHeightFit} from '@webmusic/kernel/element';
 import {EFFECT_TYPES} from '@webmusic/kernel/effect';
-import {BufferModule} from '@webmusic/audio/play/headless';
 import {InletModule, NestedComponent, OutletModule, PolyComponent, boundaryChannel, edgeChannelOf, numberedPort, parseModuleProject, publishedParameterDescriptor, publishedParameterDescriptors, publishedParameterSpec,
   publishedParametersOf, type BoundaryChannel, type ModuleProject, type ParamDescriptor, type ProjectAssetReference, type PublishedParameterSpec} from '@webmusic/kernel/module';
 import {Effect} from '@webmusic/score/play/headless';
@@ -825,52 +824,9 @@ export function projectManifest(input: unknown, contextId?: string): ProjectMani
   });
 }
 
-const BUFFER_PLUGIN = BufferModule.type;
-/** Plugin version of the components' modules. */
-export const COMPONENT_PLUGIN_VERSION = '1.0.0';
-
 /**
- * Move a buffer's waveform out of its box (DEC-081). Before the split a
- * buffer placed in the presentation showed its samples; each such buffer
- * gets a `clip` bound to its name, beside it on the canvas and in its place
- * in the presentation. A project with no presented buffer is returned as
- * it is, so running this again changes nothing.
+ * Plugin version of the official components' modules: the version of the form
+ * a box's settings are saved in, not of a release. `0.4.0` saved `1.0.0`;
+ * `readComponentProject` reads either.
  */
-export function migrateBufferViews(input: unknown): ModuleProject {
-  const project = parseModuleProject(input);
-  const byId = new Map(project.modules.map(record => [record.id, record]));
-  const presentation = project.layout.presentation ?? [];
-  if (!presentation.some(item => byId.get(item.moduleId)?.plugin.id === BUFFER_PLUGIN)) return project;
-  const ids = new Set(project.modules.map(record => record.id));
-  const positions = new Map(project.layout.modules.map(item => [item.moduleId, item]));
-  const modules = [...project.modules];
-  const layout = [...project.layout.modules];
-  const clips = new Map<string, string>();
-  for (const item of presentation) {
-    const record = byId.get(item.moduleId);
-    if (record?.plugin.id !== BUFFER_PLUGIN || clips.has(record.id)) continue;
-    const name = record.config.name;
-    if (typeof name !== 'string' || !name) continue;
-    let id = `${record.id}-clip`;
-    while (ids.has(id)) id = `${id}_`;
-    ids.add(id);
-    clips.set(record.id, id);
-    modules.push({id, contextId: record.contextId, plugin: {id: CLIP_PLUGIN, version: COMPONENT_PLUGIN_VERSION}, label: `clip ${name}`, config: {buffer: name}});
-    const at = positions.get(record.id);
-    layout.push({moduleId: id, x: at?.x ?? 0, y: (at?.y ?? 0) + (at?.height ?? 32) + 16});
-  }
-  return parseModuleProject({
-    ...project,
-    modules,
-    layout: {
-      ...project.layout,
-      modules: layout,
-      // A buffer that names nothing has no waveform to show: it leaves the presentation.
-      presentation: presentation.flatMap(item => {
-        if (byId.get(item.moduleId)?.plugin.id !== BUFFER_PLUGIN) return [item];
-        const clip = clips.get(item.moduleId);
-        return clip ? [{...item, moduleId: clip}] : [];
-      }),
-    },
-  });
-}
+export const COMPONENT_PLUGIN_VERSION = '2.0.0';

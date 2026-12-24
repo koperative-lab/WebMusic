@@ -18,13 +18,14 @@
 // `audioNode.destroy()`. The AudioContext is the host's.
 
 import {
-  AudioOutputPort, ModuleAudioEnvironment, NoteOutputPort, isWholeParameter, parseModuleProject,
-  type BoundaryInlet, type BoundaryOutlet, type ComponentBoundary, type ModuleProject, type NoteEvent, type ParamHandle,
+  AudioOutputPort, ModuleAudioEnvironment, NoteOutputPort, isWholeParameter,
+  type BoundaryInlet, type BoundaryOutlet, type ComponentBoundary, type NoteEvent, type ParamHandle,
   type WamConstructorLike, type WamInstanceLike, type WamNodeLike, type WamParameterInfoLike,
 } from '@webmusic/kernel/module';
 import {midiControlEvent} from './devices';
 import {projectManifest, type ComponentPort} from './manifest';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from './mount';
+import {readComponentProject} from './saved-form';
 
 /**
  * Options of `createComponentWam`: the plugin's name, vendor and version as a host
@@ -153,7 +154,7 @@ let instances = 0;
  * it; a host that never calls `createGui()` shows none.
  */
 export function createComponentWam(input: unknown, options: ComponentWamOptions = {}): ComponentWamConstructor {
-  const project: ModuleProject = parseModuleProject(input);
+  const project = readComponentProject(input);
   const manifest = projectManifest(project, options.context);
   const inlets = manifest.ports.filter(port => port.direction === 'input'), outlets = manifest.ports.filter(port => port.direction === 'output');
   const noteInlets = inlets.filter(port => port.family === 'note'), audioInlets = inlets.filter(port => port.family === 'audio');

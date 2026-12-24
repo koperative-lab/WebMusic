@@ -156,10 +156,9 @@ A word argument with listed choices rejects any other word and keeps its
 default. Each component draws its own surface before a cord brings its data.
 
 A buffer module holds named samples and shows nothing; a `clip` component
-bound to its name shows and edits them. `migrateBufferViews(project)` moves a buffer that an older project
-placed in its presentation into a `clip` beside it; `mountComponent` applies it.
-The five components of DEC-078 keep their `webmusic.surface.*` plugin IDs, so
-earlier projects load unchanged. `projectManifest(project, contextId?)` derives
+bound to its name shows and edits them.
+
+`projectManifest(project, contextId?)` derives
 a graph-authored component's ports from its inlet and outlet modules —
 `webmusic.inlet` and `webmusic.outlet` records, whose `kind` is `message`,
 `audio`, `note` or `source` and whose `index` is the channel — as `in<n>` and
@@ -175,6 +174,49 @@ graph-authored component therefore has every port family an official one has
 component shows: modules that show a control, official components and nested components set to show theirs (`config.embed`), where
 its presentation puts them; `mountComponent` draws a nested component that
 shows its contents as a framed cell of that level.
+
+## A project saved by 0.4.0
+
+`readComponentProject(project)` reads a component's project from untrusted data
+as [`parseModuleProject`](/kernel/api/module/) does, whichever release saved it.
+`mountComponent` and its `restyle`, `defineComponentElement`,
+`createComponentWam`, `mountApp`, `componentContents` and the exporters read
+with it what they are given, so a file of `0.4.0` opens with every box, cord,
+value and colour it had, and `save()` gives it in today's form. A host that
+restores projects into a `ModuleProjectRuntime` of its own reads them with it
+first:
+
+```ts
+import {readComponentProject} from '@webmusic/bridge/component';
+
+declare const file: string; // the JSON 0.4.0 saved
+const project = readComponentProject(file);
+```
+
+`COMPONENT_PLUGIN_VERSION` says which form a box's settings are saved in, not a
+release. `0.4.0` saved its official components at `1.0.0`; today they are saved
+at `2.0.0`. A project of today's form is returned as it was parsed, so reading
+one again changes nothing. What is written down for one of `0.4.0`:
+
+| `0.4.0` saved | It becomes |
+| --- | --- |
+| `webmusic.component.audio-clip-view` · `webmusic.component.audio-live-view` | The identifiers of `clip` and `live`, after the tags they have today. The others are the same, the five `webmusic.surface.*` among them. |
+| A `keys` with no `high` | Its 25 keys: `high` is 72. |
+| A `player` whose `time-control` is neither `full` nor `simple` | No clock, as it showed: `time-control` is `off`. |
+| A `meter` of type `waveform` or `spectrogram` · `oscilloscope` · `spectrum` | A `live` · a `scope` · a `spectrum`, or a `meter` of type `rta` when it named `bars`, in the meter's colours and at its size. |
+| Style variables of `meter`, `scope`, `spectrum`, `level`, `transients`, `live`, the four score analyses and `sheet` | The same values under [the names these read today](/uikit/styling/), such as `--wm-audio-oscilloscope-background` for `--wm-oscilloscope-plot-background`: in the box where the box set one, in the component's theme where the theme did. |
+| An analysis component with no size | The size `0.4.0` drew it at, unless another box begins in that room. |
+| An equalizer's panel, a staff of pitches or a playlist with no size | The size `0.4.0` drew it at, where it draws itself higher now and another box begins in that room. |
+| A `buffer` placed in the presentation | A `clip` in its place, bound to the buffer's name. |
+
+The former settings and variables stay in the file, where nothing reads them.
+The analysis components are one drawing without controls of their own, so what
+styled or set those controls has nowhere to go: the release notes list it. In a
+runtime that restores such a file unread its boxes open too, under the
+identifiers and at the version `0.4.0` gave them, with today's defaults and
+without the colours whose names changed. A project saved today is not one for
+`0.4.0`: the modules of its boxes stay unresolved there, and a parameter
+`0.4.0` does not know, such as a delay's `dry`, stops it from opening at all.
 
 ## Measurements leave their analyzers
 
@@ -371,12 +413,13 @@ Every value `@webmusic/bridge/component` exports, grouped by what it is for, the
 | `encodeScore` · `decodeScore` · `canSaveScores` · `SAVED_SCORE_FORMAT` · `SAVED_SCORE_ENCODING` | function · constant | The saved form of a score: `{format: 'webmusic.score+json', encoding: 'gzip+base64', data: string[]}`, the Score's JSON gzipped as base64 text in strings of at most 32 768 characters. `encodeScore(score)` resolves to it, or to undefined when it cannot be saved. `decodeScore(value)` resolves to the Score and rejects for a value that is not one, holds more than 1 000 000 characters, inflates beyond 24 MB or is not a valid Score. Both need `CompressionStream` and `DecompressionStream`; `canSaveScores()` says whether they are there. |
 | `isColorAttribute` | function | True for an attribute that gives an Element one colour of its own: `color`, or a name ending in `-color` such as `note-color` or `wave-color`, as the packages' Elements name them. |
 | `keepComponentSessionPreloaded` | function | `keepComponentSessionPreloaded(runtime, onError?)` preloads a runtime's Session as members join and follows a rebuilt Session; a host with its own runtime calls it. It is Kernel's `keepProjectSessionPreloaded` with the Score document's wait; `mountComponent` makes its runtime with `preload` instead (DEC-094). A member whose score is a document still being applied cannot prepare yet: the preload is asked again shortly, up to twenty times, before that is reported. It returns the function that stops it. |
-| `KEYS_PLUGIN` · `ROLL_PLUGIN` · `SCOPE_PLUGIN` · `METER_PLUGIN` · `SPECTRUM_PLUGIN` · `LEVEL_PLUGIN` · `CLIP_PLUGIN` · `COMPONENT_PLUGIN_VERSION` | constant | Their project plugin IDs and version. |
+| `KEYS_PLUGIN` · `ROLL_PLUGIN` · `SCOPE_PLUGIN` · `METER_PLUGIN` · `SPECTRUM_PLUGIN` · `LEVEL_PLUGIN` · `CLIP_PLUGIN` · `COMPONENT_PLUGIN_VERSION` | constant | Their project plugin IDs, and the version of the form an official component's box is saved in. A plugin of a host's own has a version of its own. |
 | `manifestFor` | function | A manifest as it applies to one box: a manifest with `portsFor`, such as a desk's, gets the ports its config gives (a desk's `inputs` strips); any other is returned as it is (DEC-094). |
 | `OFFICIAL_COMPONENTS` · `componentManifestOf` · `findComponentManifest` · `isListener` | constant · function | The manifests of the official components a graph can hold, by plugin ID or box name; `isListener(plugin)` is true for a component whose inputs only listen, so its audio cords are sends. |
 | `projectChannelKinds` | function | The kinds a project's own level declares, by its inlet and outlet modules, for a bench's `kindOf`. |
 | `projectFollowsMidi` · `listenToMidiControls` · `midiControlEvent` | function | The MIDI devices a project's bindings and mappings follow (DEC-100): whether it follows one; hearing every input of a `MidiAccessSource`, and one plugged in later, as `ControlEvent`s until the returned function is called; and the control event a MIDI message is. `mountComponent` uses them unless `midiControls` is `false`. |
-| `projectManifest` · `migrateBufferViews` | function | A graph-authored component's ports — each with the `name`, `description` and `words` its inlet or outlet module declares (DEC-147) — published parameters and assets; an older project's presented buffer moved into a `clip`. |
+| `projectManifest` | function | A graph-authored component's ports — each with the `name`, `description` and `words` its inlet or outlet module declares (DEC-147) — published parameters and assets. |
+| `readComponentProject` · `migrateBufferViews` | function | A component's project from untrusted data, one [saved by `0.4.0`](#a-project-saved-by-040) in today's form. `migrateBufferViews` is its former, deprecated name, from when it only moved a presented buffer into a `clip`. |
 | `resolveComponentAsset` | function | Load MIDI and MusicXML as a Score, audio as an AudioClip, [drawing resources](/bridge/api/#drawing-assets) as a Blob, scripts (`.js`, `.mjs`) as source text and `.wasm` as an ArrayBuffer. `createComponentPlugins` includes the `webmusic.processor` plugin (DEC-100), so a processor a project carries plays in a mounted component and in an exported one, whose complete form carries the worklet among its `assets`. |
 | `styleAssetKind` · `styleAssetAddress` · `styleAssetUrl` · `styleAssetIds` · `withStyleAssets` · `createStyleAssets` · `STYLE_ASSET_MEDIA_TYPES` | function · constant | The assets a style loads (DEC-101): an entry of the project's `assets`, named by its ID in a rule's `asset(<id>)`, a skin layer's `asset` or a font's `asset`. `styleAssetKind(asset)` is `'image'` (PNG, JPEG, WebP, AVIF, GIF, SVG), `'font'` (WOFF2, WOFF, TTF, OTF) or, for a video decoration alone, `'video'` (MP4; WebM by its media type) by its media type or, with none, its file name, and `undefined` for anything else, which a style never loads. `styleAssetAddress(asset, base?, embedded?)` is where it is read from: the `data:` URI an exported file carries for its URI, when that is of the same kind, else its URI resolved against `base`. `styleAssetUrl(address)` quotes it as a CSS `url()`. `styleAssetIds(value)` lists the IDs a value names and `withStyleAssets(value, to)` replaces each, or is `undefined` when one has nothing. `createStyleAssets({assets, base?, embedded?, resolve?, onChange?, onError?})` resolves them for one component, lazily: `address(id, kind)` answers only for a declared asset of that kind, `declare(assets)` takes another list, and `release()` stops loading and revokes the object URLs it made. With `resolve`, a host's loader, an address arrives later as text, a `Blob` or bytes, and `onChange` is called. |
 | `styleDecorations` · `componentDecorations` · `withComponentDecoration` · `withComponentDecorations` · `decorationPart` · `DECORATION_KINDS` | function · constant | Text and media placed in a presentation (DEC-102): a decoration is a `text`, a `picture` — still or animated — or a `video`, beside the boxes of the modules. It plays nothing, is no module and no control. The project keeps them in `layout.decorations` as `{id, kind, x, y, width, height}` with `text` for a text, or `asset` (a project asset's ID), `fit` (`contain`, `cover` or `fill`) and `alt` for a picture or a video, and optional `rules` of its own. `styleDecorations(value)` is what may be shown: an ID of lowercase letters, digits and hyphens that no other has, a known kind, a place, a size from 1 to 4096 pixels and the text or asset its kind needs, at most 256; anything else is left out. `componentDecorations(project)` reads a project's; `withComponentDecoration(project, id, decoration)` writes one under its ID or removes it for `undefined`, and throws a `TypeError` that says why for one that would not be shown — an ID with an uppercase letter, a size out of range, a text with no text — since a reader leaves such a one out without a word (DEC-103), and `withComponentDecorations` replaces the list. `mountComponent` draws them on the stage after the boxes, a picture from a declared image and a video from a declared video (`styleAssetKind` is `'video'` for MP4 by its file name and WebM by its media type), the video muted, looping and without controls; `decorationPart(kind)` is the part a rule names: `component-text`, `component-picture` or `component-video`. A decoration with `alt` is named by it and one without is hidden from assistive technology. None is drawn where a host places the boxes itself. |

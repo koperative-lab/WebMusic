@@ -26,6 +26,7 @@ import {parseWav, serializeWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {TempoMap, barsBeatsTicksAt, ticksPerBar, ticksPerBeat, type BarsBeatsTicks, type MusicalTempo} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
+import {readComponentProject} from '../component/saved-form';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
@@ -277,7 +278,7 @@ const motionProperty = ({property}: AppMotion) => {
  */
 function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle): MountedApp {
   const document = host.ownerDocument;
-  const project = input as ModuleProject;
+  const project = readComponentProject(input);
   const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
   let page: AppPage;
   try { page = parseAppPage((project as {layout?: {page?: unknown}}).layout?.page); } catch {

@@ -1,0 +1,58 @@
+{
+  "schema": "webmusic.module-project",
+  "version": 1,
+  "id": "listening-room",
+  "contexts": [
+    {"id":"root"}
+  ],
+  "modules": [
+    {"id":"track","contextId":"root","plugin":{"id":"webmusic.component.audio-player","version":"1.0.0"},"config":{},"label":"track","assets":{"source":"arabesque-wav"},"params":{}},
+    {"id":"samples","contextId":"root","plugin":{"id":"webmusic.buffer","version":"1.0.0"},"config":{"name":"arabesque","seconds":1},"label":"samples","assets":{"source":"arabesque-wav"},"params":{}},
+    {"id":"clip","contextId":"root","plugin":{"id":"webmusic.component.audio-clip-view","version":"1.0.0"},"config":{"buffer":"arabesque","style":{"--wm-audio-clip-wave":"#2f6b9a"}},"label":"clip","params":{}},
+    {"id":"live","contextId":"root","plugin":{"id":"webmusic.component.audio-live-view","version":"1.0.0"},"config":{"type":"waveform","attributes":{"wave-color":"#1f6f8b","window-seconds":"4"}},"label":"live","params":{}},
+    {"id":"meter","contextId":"root","plugin":{"id":"webmusic.surface.meter","version":"1.0.0"},"config":{"style":{"--wm-meter-fill":"#c2388a","--wm-audio-meter-surface-background":"#fdf4f9"}},"label":"meter","params":{}},
+    {"id":"spectrum","contextId":"root","plugin":{"id":"webmusic.surface.spectrum","version":"1.0.0"},"config":{"style":{"--wm-spectrum-foreground":"#3355cc"}},"label":"spectrum","params":{}},
+    {"id":"scope","contextId":"root","plugin":{"id":"webmusic.surface.scope","version":"1.0.0"},"config":{"timebaseMs":10},"label":"scope","params":{}},
+    {"id":"level","contextId":"root","plugin":{"id":"webmusic.component.audio-level-analyzer","version":"1.0.0"},"config":{"thresholdDbfs":-18,"style":{"--wm-level-analyzer-peak":"#3333ee"}},"label":"level","params":{}},
+    {"id":"transients","contextId":"root","plugin":{"id":"webmusic.component.audio-transient-analyzer","version":"1.0.0"},"config":{},"label":"transients","params":{}}
+  ],
+  "assets": [
+    {"id":"arabesque-wav","uri":"wav/Arabesque%20No.1.wav","mediaType":"audio/wav"}
+  ],
+  "connections": [
+    {"id":"cord-1","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"meter","port":"input"},"mode":"send"},
+    {"id":"cord-2","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"spectrum","port":"input"},"mode":"send"},
+    {"id":"cord-3","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"scope","port":"input"},"mode":"send"},
+    {"id":"cord-4","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"level","port":"input"},"mode":"send"},
+    {"id":"cord-5","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"transients","port":"input"},"mode":"send"},
+    {"id":"cord-6","kind":"audio","from":{"moduleId":"track","port":"output"},"to":{"moduleId":"live","port":"input"},"mode":"send"}
+  ],
+  "modulations": [],
+  "macros": [],
+  "automation": [],
+  "session": {"positionSeconds":0,"rate":1,"loop":null,"tempo":{"bpm":120,"beatsPerBar":4,"beatUnit":4}},
+  "layout": {
+    "modules": [
+      {"moduleId":"track","x":40,"y":40},
+      {"moduleId":"samples","x":40,"y":110},
+      {"moduleId":"clip","x":40,"y":180},
+      {"moduleId":"live","x":40,"y":250},
+      {"moduleId":"meter","x":40,"y":320},
+      {"moduleId":"spectrum","x":40,"y":390},
+      {"moduleId":"scope","x":40,"y":460},
+      {"moduleId":"level","x":40,"y":530},
+      {"moduleId":"transients","x":40,"y":600}
+    ],
+    "presentation": [
+      {"moduleId":"track","x":0,"y":0},
+      {"moduleId":"clip","x":0,"y":50},
+      {"moduleId":"live","x":0,"y":186},
+      {"moduleId":"meter","x":0,"y":266},
+      {"moduleId":"spectrum","x":340,"y":0},
+      {"moduleId":"scope","x":340,"y":277},
+      {"moduleId":"level","x":648,"y":0},
+      {"moduleId":"transients","x":648,"y":275}
+    ],
+    "style": {"--wm-surface":"#ffffff","--wm-foreground":"#1d2733","--wm-border":"#c9d3dc","--wm-transient-analyzer-hit":"#7a3b12"}
+  }
+}

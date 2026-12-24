@@ -9,10 +9,11 @@
 // `@webmusic/bridge/component/element` runs a component on a page.
 export {
   CLIP_PLUGIN, COMPONENT_PLUGIN_VERSION, KEYS_PLUGIN, LEVEL_PLUGIN, METER_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, SPECTRUM_PLUGIN,
-  componentAssetRoles, componentManifestOf, componentParameterDescriptor, componentPorts, componentPublishedParameters, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, migrateBufferViews, parameterValue, projectManifest,
+  componentAssetRoles, componentManifestOf, componentParameterDescriptor, componentPorts, componentPublishedParameters, componentUsage, configOfArguments, findComponentManifest, isListener, manifestFor, parameterValue, projectManifest,
   publishedParameterStart,
   type ComponentAsset, type ComponentAssetSources, type ComponentFit, type ComponentManifest, type ComponentParameter, type ComponentPort, type ComponentPortBinding, type ComponentPublishedParameter, type ProjectManifest,
 } from './component/manifest';
+export {migrateBufferViews, readComponentProject} from './component/saved-form';
 export {
   GRAPH_ATTRIBUTES, isColorAttribute, isStyleSetting, isStyleValue, withComponentSetting,
   type ComponentSettingKind, type ComponentSettings, styleSource, withStyleSource, type StyleSource,

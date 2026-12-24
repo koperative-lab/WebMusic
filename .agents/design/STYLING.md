@@ -626,11 +626,21 @@ Ten rounds. Each ends with its tests, references and `npm run check`.
 
 ## Compatibility
 
-`0.4.0` is published, so every change is additive but five. A project written
-by `0.4.0` opens unchanged and looks the same: `config.style` and
-`layout.style` are the tokens of this contract, `styling` chooses as before,
-and every new role falls back to today's value. `THEME_TOKENS` keeps its
-nineteen entries and gains seventeen.
+`0.4.0` is published, so every change is additive but five, and the
+components drawn anew since. A project written by `0.4.0` keeps its look:
+`config.style` and `layout.style` are the tokens of this contract, `styling`
+chooses as before, and every new role falls back to today's value.
+`THEME_TOKENS` keeps its nineteen entries and gains seventeen.
+
+The analysis components and the meter read other tokens since they were drawn
+anew (DEC-113, DEC-165 to DEC-169), and a pasted or saved name that nothing
+reads would lose its colour without a word. So a project is read by Bridge's
+`readComponentProject` wherever one comes in, and that one reader — the table
+in `packages/bridge/src/component/saved-form.ts` — says the former names in
+today's: in a box for what the box set, in the theme for what the theme set.
+A token renamed in a component's contract is added to that table, with the
+version of the saved form (`COMPONENT_PLUGIN_VERSION`) raised, in the change
+that renames it.
 
 - `ThemeTokenKind` gains members, so code that switches over it
   exhaustively no longer compiles until it handles them.
@@ -665,11 +675,12 @@ refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say so.
 | STYLE-A7 | A skinned control fits its box at its natural size and in a smaller one, with nothing cut off (DEC-099) |
 | STYLE-A8 | `asset()` and a layer's `asset` resolve only to declared image and font assets; an undeclared ID, another media type and `url()` load nothing |
 | STYLE-A9 | An exported component, as a module and complete in one file, shows the theme, rules, skins and fonts its project holds |
-| STYLE-A10 | A project of `0.4.0` loads and looks the same; one with rules and skins round-trips |
+| STYLE-A10 | A project the published `0.4.0` saved opens with every box, its colours, values and size, and is the same after it is saved and opened again; one with rules and skins round-trips |
 | STYLE-A11 | In Studio a part's property set in the Inspector changes that box at once, a rule set in the theme changes every box of its kind, and both are there when the file is reopened |
 | STYLE-A12 | In Studio a control given the author's own film strip and a faceplate image turns with its value and exports with both |
 
-Package tests cover STYLE-A1 to A10; A11 and A12 are Studio's and the
+Package tests cover STYLE-A1 to A10, STYLE-A10 on files `0.4.0` wrote itself
+(`packages/bridge/test/fixtures/`); A11 and A12 are Studio's and the
 private runner's, where what is seen is checked by the owner.
 
 ## Later

@@ -1,0 +1,72 @@
+{
+  "schema": "webmusic.module-project",
+  "version": 1,
+  "id": "play-along",
+  "contexts": [
+    {"id":"root"},
+    {"id":"out-inside","parentId":"root","ownerModuleId":"out"}
+  ],
+  "modules": [
+    {"id":"out","contextId":"root","plugin":{"id":"webmusic.audio-bus","version":"1.0.0"},"config":{"gain":1},"label":"out","params":{"gain":1}},
+    {"id":"player","contextId":"out-inside","plugin":{"id":"webmusic.component.score-player","version":"1.0.0"},"config":{},"label":"player","assets":{"source":"arabesque-midi"},"params":{}},
+    {"id":"keys","contextId":"out-inside","plugin":{"id":"webmusic.surface.keys","version":"1.0.0"},"config":{"low":48,"high":72},"label":"keys","params":{}},
+    {"id":"voice","contextId":"out-inside","plugin":{"id":"webmusic.sound","version":"1.0.0"},"config":{"sound":"oscillator","waveform":"triangle"},"label":"voice","params":{"attackSeconds":0.02,"releaseSeconds":0.3,"busGain":1,"gain":0.16,"detune":0,"cutoff":20000,"resonance":0.7,"decaySeconds":0,"sustainLevel":1}},
+    {"id":"tone","contextId":"out-inside","plugin":{"id":"webmusic.effect","version":"1.0.0"},"config":{"type":"filter","options":{"type":"lowpass","frequency":1800,"Q":1}},"label":"tone","params":{"frequency":1800,"Q":2.5}},
+    {"id":"cutoff","contextId":"out-inside","plugin":{"id":"webmusic.number","version":"1.0.0"},"config":{"control":"dial","min":200,"max":6000,"float":true,"value":1800},"label":"cutoff","params":{}},
+    {"id":"smooth","contextId":"out-inside","plugin":{"id":"webmusic.control-ramp","version":"1.0.0"},"config":{"value":0},"label":"smooth","params":{}},
+    {"id":"chords","contextId":"out-inside","plugin":{"id":"webmusic.component.score-chord-analysis","version":"1.0.0"},"config":{},"label":"chords","params":{}},
+    {"id":"intervals","contextId":"out-inside","plugin":{"id":"webmusic.component.score-interval-analysis","version":"1.0.0"},"config":{},"label":"intervals","params":{}},
+    {"id":"rhythm","contextId":"out-inside","plugin":{"id":"webmusic.component.score-rhythm-analysis","version":"1.0.0"},"config":{},"label":"rhythm","params":{}},
+    {"id":"degrees","contextId":"out-inside","plugin":{"id":"webmusic.component.score-scale-analysis","version":"1.0.0"},"config":{"scale":"major","tonic":"E"},"label":"degrees","params":{}},
+    {"id":"sheet","contextId":"out-inside","plugin":{"id":"webmusic.component.score-sheet-view","version":"1.0.0"},"config":{},"label":"sheet","params":{}}
+  ],
+  "assets": [
+    {"id":"arabesque-midi","uri":"midi/Arabesque%20No.1.mid","mediaType":"audio/midi"}
+  ],
+  "connections": [
+    {"id":"cord-1","kind":"note","from":{"moduleId":"keys","port":"notes"},"to":{"moduleId":"voice","port":"notes"}},
+    {"id":"cord-2","kind":"audio","from":{"moduleId":"voice","port":"output"},"to":{"moduleId":"tone","port":"input"},"mode":"send"},
+    {"id":"cord-3","kind":"message","from":{"moduleId":"cutoff","port":"value"},"to":{"moduleId":"smooth","port":"target"}},
+    {"id":"cord-4","kind":"source","from":{"moduleId":"player","port":"source"},"to":{"moduleId":"chords","port":"source"}},
+    {"id":"cord-5","kind":"source","from":{"moduleId":"player","port":"source"},"to":{"moduleId":"intervals","port":"source"}},
+    {"id":"cord-6","kind":"source","from":{"moduleId":"player","port":"source"},"to":{"moduleId":"rhythm","port":"source"}},
+    {"id":"cord-7","kind":"source","from":{"moduleId":"player","port":"source"},"to":{"moduleId":"degrees","port":"source"}},
+    {"id":"cord-8","kind":"source","from":{"moduleId":"player","port":"source"},"to":{"moduleId":"sheet","port":"source"}}
+  ],
+  "modulations": [
+    {"id":"turn-tone","source":{"moduleId":"smooth","port":"output"},"target":{"moduleId":"tone","param":"frequency"},"depth":1}
+  ],
+  "macros": [],
+  "automation": [],
+  "session": {"positionSeconds":0,"rate":1,"loop":null,"tempo":{"bpm":88,"beatsPerBar":4,"beatUnit":4}},
+  "layout": {
+    "modules": [
+      {"moduleId":"out","x":40,"y":40},
+      {"moduleId":"player","x":40,"y":100},
+      {"moduleId":"keys","x":40,"y":160},
+      {"moduleId":"voice","x":40,"y":220},
+      {"moduleId":"tone","x":40,"y":280},
+      {"moduleId":"cutoff","x":40,"y":340},
+      {"moduleId":"smooth","x":40,"y":400},
+      {"moduleId":"chords","x":40,"y":460},
+      {"moduleId":"intervals","x":40,"y":520},
+      {"moduleId":"rhythm","x":40,"y":580},
+      {"moduleId":"degrees","x":40,"y":640},
+      {"moduleId":"sheet","x":40,"y":700}
+    ],
+    "presentation": [
+      {"moduleId":"player","x":0,"y":0},
+      {"moduleId":"sheet","x":0,"y":50},
+      {"moduleId":"keys","x":0,"y":226,"width":320,"height":96},
+      {"moduleId":"cutoff","x":0,"y":338},
+      {"moduleId":"chords","x":336,"y":0},
+      {"moduleId":"intervals","x":336,"y":201},
+      {"moduleId":"rhythm","x":336,"y":427},
+      {"moduleId":"degrees","x":336,"y":726}
+    ],
+    "style": {"--wm-accent":"#8c3b1f"}
+  },
+  "mappings": [
+    {"id":"key-tone","source":{"kind":"key","key":"t"},"target":{"moduleId":"tone","param":"frequency"},"min":400,"max":5000}
+  ]
+}

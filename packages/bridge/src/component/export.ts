@@ -6,10 +6,11 @@
 // and its DSP processors as text, so it runs with nothing installed and
 // nothing published. Pure: strings in, strings out.
 
-import {parseModuleProject, type ModuleProject, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import type {ModuleProject, ProjectPluginFactory} from '@webmusic/kernel/module';
 import {processorPlugin, type ProcessorDefinition} from '@webmusic/kernel/processor';
 import {BRIDGE_VERSION} from '../version';
 import {createComponentPlugins} from './plugins';
+import {readComponentProject} from './saved-form';
 import {STYLE_ASSET_MEDIA_TYPES} from './style-assets';
 import {ComponentSurfaces} from './surfaces';
 
@@ -53,7 +54,7 @@ export function standardPluginIds(): ReadonlySet<string> {
  * IDs the standard set does not provide (a prepared DSP processor, a WAM host).
  */
 export function componentResources(input: unknown, provided: readonly string[] = []): {assets: readonly string[]; plugins: readonly string[]} {
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   const known = standardPluginIds();
   const plugins = [...new Set(project.modules.map(module => module.plugin.id))].filter(id => !known.has(id) && !provided.includes(id)).sort();
   return Object.freeze({assets: Object.freeze(project.assets.map(asset => asset.uri)), plugins: Object.freeze(plugins)});
@@ -92,7 +93,7 @@ function resourceComment(resources: {assets: readonly string[]; plugins: readonl
  */
 export function componentModuleSource(input: unknown, options: ComponentExportOptions): string {
   checkTag(options.tag);
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   return `// <${options.tag}> — a WebMusic component.
 // Needs @webmusic/kernel, @webmusic/ui, @webmusic/score, @webmusic/audio and
 // @webmusic/bridge. Import this module once, then write <${options.tag}></${options.tag}>.
@@ -126,7 +127,7 @@ export interface ComponentWamExportOptions {
  * {@link componentModuleSource} is.
  */
 export function componentWamSource(input: unknown, options: ComponentWamExportOptions = {}): string {
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   const {provided, ...naming} = options;
   const named = Object.fromEntries(Object.entries(naming).filter(([, value]) => value !== undefined));
   return `// ${commentText(options.name ?? project.id)} — a WebMusic component as a Web Audio Module.
@@ -143,7 +144,7 @@ export default createComponentWam(project${Object.keys(named).length ? `, ${JSON
 /** A standalone HTML page that runs the component from the published packages. */
 export function componentPageSource(input: unknown, options: ComponentPageOptions): string {
   checkTag(options.tag);
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
   const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/element/+esm`;
   const resources = componentResources(project, options.provided);
@@ -261,7 +262,7 @@ export const inlineScript = (text: string) => text.replace(/<\/(script)/gi, '<\\
 
 function standalone(input: unknown, options: ComponentStandaloneOptions) {
   checkTag(options.tag);
-  const project = parseModuleProject(input);
+  const project = readComponentProject(input);
   const {runtime, carried, settings, embedded} = carriedResources(project, options);
   const provided = [...(options.provided ?? []), ...(options.processors ?? []).map(processor => processor.definition.id)];
   const resources = componentResources(project, provided);

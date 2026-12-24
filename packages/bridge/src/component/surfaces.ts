@@ -43,10 +43,9 @@ import {
 import {Score, type ScorePlaybackNote, type ScorePlaybackSnapshot, type ScorePlaybackSource} from '@webmusic/score';
 import {createScoreEditor, type ScoreEditor} from '@webmusic/score/view/headless';
 import {decodeScore, encodeScore} from './document';
-import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
+import {COMPONENT_PLUGIN_VERSION, OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishedParameterStart, type ComponentManifest} from './manifest';
 import {startMeasuring, type MeasureKind} from './measures';
-
-const PLUGIN_VERSION = '1.0.0';
+import {formerPlugins} from './saved-form';
 
 /** Where a box says what failed inside it, with its ID. */
 type SurfaceFailure = NonNullable<ModuleEnvironment['onError']>;
@@ -417,7 +416,9 @@ export class ComponentSurfaces {
   }
 
   /**
-   * One plugin per official component's manifest. `onError` hears, with the
+   * One plugin per official component's manifest, and one more under each
+   * identifier and version `0.4.0` saved it at, so a project restored without
+   * `readComponentProject` keeps its boxes. `onError` hears, with the
    * box's ID, of what fails inside a box that stays: a setting it cannot
    * measure with, a message it cannot send. `createComponentPlugins` gives it
    * the one its modules have.
@@ -427,9 +428,10 @@ export class ComponentSurfaces {
       if (onError) { try { onError(error, id); } catch { /* Reporting never stops a box. */ } }
       else queueMicrotask(() => { throw error; });
     };
-    return Object.freeze(OFFICIAL_COMPONENTS.map(manifest => ({
-      id: manifest.plugin, version: PLUGIN_VERSION, create: (request: ProjectFactoryRequest) => this.#create(manifest, request, fail),
-    })));
+    return Object.freeze(OFFICIAL_COMPONENTS.flatMap(manifest => {
+      const create = (request: ProjectFactoryRequest) => this.#create(manifest, request, fail);
+      return [{id: manifest.plugin, version: COMPONENT_PLUGIN_VERSION, create}, ...formerPlugins(manifest).map(former => ({...former, create}))];
+    }));
   }
 
   /**

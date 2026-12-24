@@ -658,20 +658,23 @@ Twelve rounds. Each ends with its tests, references and `npm run check`.
 ## Compatibility
 
 `0.4.0` is published, so every change here is additive. A project written by
-`0.4.0` opens unchanged. `ProjectEditorPort.accepts`, a parameter input of
-kind `message`, `ParamDescriptor.type`, a manifest's `params` and a component
-handle's `params` are optional additions. `ProjectManifest` gains
-`parameters`. One thing changes for a host: `velocity` on `keys`, `volume`
-and `pan` on `player` and `track`, `trigger-level` on `scope` and
-`master-volume` on `mixer` were settings and are parameters, so
-`settableAttributes` no longer lists them and `componentSettings` no longer
-applies them; a value a project saved for one is where its parameter starts.
-A project saved by `0.5.0` holds those values under the record's `params`,
-which `0.4.0` refuses for a module that had no parameters; the `0.5.0` notes
-say both. `ParamDescriptor.type` and `choices`, `PublishedParameterSpec`'s
-`type` and `choices`, a `ParameterControl`'s four more `control` kinds and
-the `on`, `items`, `index` and `flashes` of its snapshot, and the runtime's
-`updateBindings`, `bindingStates` and `control` are additions. A mounted
+`0.4.0` opens with the values it had. `ProjectEditorPort.accepts`, a
+parameter input of kind `message`, `ParamDescriptor.type`, a manifest's
+`params` and a component handle's `params` are optional additions.
+`ProjectManifest` gains `parameters`. One thing changes for a host:
+`velocity` on `keys`, `volume` and `pan` on `player` and `track`,
+`trigger-level` on `scope` and `master-volume` on `mixer` were settings and
+are parameters, so `settableAttributes` no longer lists them and
+`componentSettings` no longer applies them; a value a project saved for one is
+where its parameter starts. A project saved by `0.5.0` holds the value of each
+parameter under the record's `params`, and `0.4.0` refuses a project with one
+it does not know, such as a delay's `dry`. It has no plugin of the version the
+official components are saved at now, so in a project it does open their
+modules stay unresolved; the `0.5.0` notes say both. `ParamDescriptor.type`
+and `choices`, `PublishedParameterSpec`'s `type` and `choices`, a
+`ParameterControl`'s four more `control` kinds and the `on`, `items`, `index`
+and `flashes` of its snapshot, and the runtime's `updateBindings`,
+`bindingStates` and `control` are additions. A mounted
 component now applies its project's key mappings to keys pressed inside it,
 which `0.4.0` left to an editor. A project that carries `bindings`
 is refused by `0.4.0`, whose schema names its fields; the `0.5.0` notes say
