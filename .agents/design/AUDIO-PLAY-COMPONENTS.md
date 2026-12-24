@@ -246,7 +246,9 @@ the facade's borrowed transport interface.
 - Clip positions, durations, loop boundaries and seeks use content seconds;
   `when` uses absolute AudioContext seconds. Rate does not rename the position
   axis. Buffer clock readback is unwrapped; public clip position folds into the
-  active loop. Region events use the accepted, normalized position.
+  active loop, and the sound with it: a decoded clip behind a loop that is set while
+  it plays begins anew at the folded place, because browsers take a running source
+  to the start of the loop. Region events use the accepted, normalized position.
 - Commands from synchronous callbacks supersede stale observation work. Region
   sets are committed before notifications, preventing same-region recursive entry.
 - A start can wait: for the context, for a stream, for a revision. A place, rate

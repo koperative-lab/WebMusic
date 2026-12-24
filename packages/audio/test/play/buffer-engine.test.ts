@@ -434,6 +434,32 @@ describe('BufferEngine live loop changes', () => {
     expect(engine.currentTime).toBeCloseTo(0.25, 9);
   });
 
+  it.each([['before', 0], ['behind', 1.25]])('is heard where it says it is when a loop is set behind a source that began %s it', (_, from) => {
+    const {ctx, started, sources} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    void engine.play(from);
+    (ctx as any).currentTime = 1.5 - from;
+    // Browsers take a running source to the start of such a loop, or leave it outside.
+    engine.setLoop({start: 0.25, end: 1});
+    expect([started.length, started.at(-1), engine.currentTime]).toEqual([2, {when: 1.5 - from, offset: 0.75}, 0.75]);
+    expect(sources[1]).toMatchObject({loop: true, loopStart: 0.25, loopEnd: 1});
+    (ctx as any).currentTime += 0.5;
+    expect(engine.currentTime).toBe(0.5);
+
+    // One that is before the loop or inside it plays on.
+    engine.setLoop({start: 0.75, end: 1.5});
+    engine.setLoop({start: 0.25, end: 1.5});
+    expect([started.length, sources[1].loopStart, sources[1].loopEnd]).toEqual([2, 0.25, 1.5]);
+  });
+
+  it('leaves the time of a start that is still to come when a loop is set behind it', () => {
+    const {ctx, started} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    void engine.play(1.5, 3);
+    engine.setLoop({start: 0.25, end: 1});
+    expect(started.at(-1)).toEqual({when: 3, offset: 0.75});
+  });
+
   it('leaves the position of a paused engine untouched', () => {
     const {ctx} = fakeContext();
     const engine = new BufferEngine(ctx, makeClip());

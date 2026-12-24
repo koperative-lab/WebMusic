@@ -258,6 +258,10 @@ export class BufferEngine implements PlaybackEngine {
     const wasPlaying = !this.transport.paused;
     const audible = wasPlaying ? this.currentTime : undefined;
     this.loop = normalized;
+    // Behind the new window a running source is not folded with the clock:
+    // browsers take it to loopStart, or leave it outside for good when it was
+    // started there. It begins anew where the position is.
+    if (audible !== undefined && this.wrapIntoLoop(audible) !== audible) return this.seek(audible);
     if (this.source) this.applyLoop(this.source);
     if (audible !== undefined) {
       this.transport.seekTo(audible, this.context.currentTime);

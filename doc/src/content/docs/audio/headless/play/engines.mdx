@@ -70,6 +70,9 @@ The cost is memory: the whole clip is resident. `play(offset)` positions a
 **start** and folds an offset past the loop end back into the window — before
 that fold, a native `start` would run to the buffer's end and never re-enter
 the loop, leaving the engine reporting "playing" over silence.
+`setLoop` does the same for a clip that plays: behind the end of the new range it
+goes on at the place its position folds to, and before or inside the range it
+plays on undisturbed.
 
 ## MediaEngine — host-backed streaming
 
