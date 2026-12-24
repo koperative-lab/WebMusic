@@ -86,7 +86,8 @@ const STYLE = `
 :where(.tracks [part~="timeline-lane"]) { grid-row: 2; }
 :where(.tempo) { border-bottom: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); }
 :where(.scrim) { position: absolute; inset: 0; z-index: 20; background: var(--wm-arrangement-scrim, var(--wm-scrim, rgb(0 0 0 / 45%))); }
-:where(.card) { position: absolute; z-index: 21; top: var(--wm-control-size, 2rem); left: 0; width: min(20rem, 100%); box-sizing: border-box; background: var(--wm-surface, light-dark(#fff, #111));
+/* A card stays inside the arrangement, under its toolbar: one longer than that scrolls. */
+:where(.card) { position: absolute; z-index: 21; top: var(--wm-control-size, 2rem); left: 0; width: min(20rem, 100%); max-height: calc(100% - var(--wm-control-size, 2rem)); overflow: auto; scrollbar-width: none; box-sizing: border-box; background: var(--wm-surface, light-dark(#fff, #111));
   border: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 18%); }
 :where(.card .head-row) { display: flex; align-items: center; height: var(--wm-control-size, 2rem); border-bottom: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); }
 :where(.card .caption) { flex: 1; padding-inline: 0.5rem; font: 600 0.625rem/1 var(--wm-font-mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: 0.08em; color: var(--wm-foreground-muted, light-dark(#777, #aaa)); }

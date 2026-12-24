@@ -452,10 +452,12 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   /**
    * Show one level's contents in `container`, offset by `left` and `top`. A
    * nested component set to show what it holds is a cell of its own, as large
-   * as its contents; only the top level's cells size the stage.
+   * as its contents; only the top level's cells size the stage. A menu opens
+   * its card over `window`: the component, or the cell the host placed it in,
+   * since the component's own root is then off the page.
    */
   const placeLevel = (contents: readonly ComponentContent[], container: HTMLElement, left: number, top: number, topLevel: boolean,
-    proportion?: Readonly<{width: number; height: number}>) => {
+    proportion?: Readonly<{width: number; height: number}>, window: HTMLElement = root) => {
   for (const {record, x, y, width: sizedWidth, height: sizedHeight, kind} of contents) {
     const cell = document.createElement('div');
     cell.className = 'wmc__item';
@@ -507,7 +509,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       ruled.push({record, box, contracts: boxStyleContracts(undefined)});
       const width = Math.max(0, ...inner.map(item => item.x - innerLeft + (item.width ?? 0)));
       const height = Math.max(0, ...inner.map(item => item.y - innerTop + (item.height ?? 0)));
-      placeLevel(inner, cell, innerLeft, innerTop, false, fill ? {width, height} : undefined);
+      placeLevel(inner, cell, innerLeft, innerTop, false, fill ? {width, height} : undefined, place ? cell : window);
       // Filled, it is the place's size, and what it holds stands in proportion to it.
       if (fill) { keep({cell, ...at, width, height}); continue; }
       // The cell takes what its contents take once drawn; until then, what their sizes say.
@@ -569,7 +571,7 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
       styled.push(restyle);
       const {skin, signature} = drawn(definition);
       const caption = kind === 'dial' ? controlCaption(record.config) : undefined;
-      const view = mountModuleControl(cell, kind, {label, cardHost: place ? cell : root, onError: report, ...(caption ? {caption} : {}), ...(skin ? {skin} : {})});
+      const view = mountModuleControl(cell, kind, {label, cardHost: place ? cell : window, onError: report, ...(caption ? {caption} : {}), ...(skin ? {skin} : {})});
       controls.set(record.id, view);
       if (SKINNED_CONTROL_KINDS.includes(kind)) skinned.push({record, kind, view, signature, ...(sized ? {} : {resize: next => {
         const size = controlSize(kind, (records.get(record.id) ?? record).config, next);

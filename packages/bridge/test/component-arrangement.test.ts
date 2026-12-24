@@ -85,7 +85,9 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     const root = view.shadowRoot!;
     (root.querySelector('[aria-label="Place a recording or a score"]') as HTMLButtonElement).click();
     const choice = [...root.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(item => item.textContent === 'take')!;
-    expect(root.querySelector('[role="dialog"]')).not.toBeNull();
+    const card = root.querySelector('[role="dialog"]')!;
+    // The card ends where the arrangement does, whatever cuts the page there, and scrolls when it is longer.
+    expect([getComputedStyle(card).maxHeight, getComputedStyle(card).overflow]).toEqual([expect.stringMatching(/^calc\(100% - /), 'auto']);
     choice.click();
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     const [region] = view.arrangement!.sequence.tracks[0]!.events;

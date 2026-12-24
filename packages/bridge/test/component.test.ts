@@ -1289,6 +1289,27 @@ describe('placing a component\'s boxes in a page the host lays out (DEC-092)', (
     handle.destroy();
     expect(page.querySelectorAll('.wmc__placed')).toHaveLength(0);
   });
+
+  it('opens the menu of a box in a component it places over that place, not over a root that is off the page', async () => {
+    const menu = {id: 'wave', plugin: {id: 'webmusic.choice', version: '1.0.0'}, config: {items: ['sine', 'square', 'saw']}};
+    const placed = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'placed', contexts: [{id: 'root'}, {id: 'inside', parentId: 'root', ownerModuleId: 'part'}],
+      modules: [{id: 'part', contextId: 'root', plugin: {id: 'webmusic.nested', version: '1.0.0'}, config: {embed: true}}, {...menu, contextId: 'inside'}, {...menu, id: 'alone', contextId: 'root'}],
+      layout: {modules: [{moduleId: 'wave', x: 0, y: 0}, {moduleId: 'alone', x: 0, y: 60}]}});
+    const page = document.createElement('main');
+    page.innerHTML = '<section id="part"></section><section id="alone"></section>';
+    document.body.append(page);
+    const handle = mountComponent(page, placed, {audio: new ModuleAudioEnvironment({context: new Context() as unknown as BaseAudioContext}), onError: () => {},
+      place: record => page.querySelector<HTMLElement>(`#${record.id}`)});
+    handles.push(handle);
+    await handle.ready;
+    for (const id of ['part', 'alone']) {
+      const place = page.querySelector<HTMLElement>(`#${id} > .wmc__placed`)!;
+      place.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!.click();
+      expect([document.querySelectorAll('[role="dialog"]').length, place.querySelectorAll('[role="dialog"]').length], id).toEqual([1, 1]);
+      document.querySelector<HTMLElement>('[role="dialog"]')!.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+      expect(document.querySelectorAll('[role="dialog"]'), id).toHaveLength(0);
+    }
+  });
 });
 
 describe('preloading a component\'s Session', () => {
