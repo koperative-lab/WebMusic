@@ -283,7 +283,9 @@ window:
   (`scrollbar-width: none` and the WebKit equivalent) and stay operable by
   wheel, trackpad, keyboard and gestures. Some browsers let the keyboard reach
   whatever scrolls, so each such region has the outline of the focus, drawn over
-  its sticky layers.
+  its sticky layers. What the region holds is lowered under the outline only
+  while the region has the focus: in Safari a wheel over a scroller in a lowered
+  layer moves the region round it instead.
 - Rulers, keys, headers and lanes that label a scrolling surface are sticky
   layers, so they never move or redraw while the content scrolls.
 

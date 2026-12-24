@@ -828,12 +828,17 @@ describe('stage scrolling', () => {
   it('outlines a stage that has the focus itself with the page\'s line, over what it shows', () => {
     const host = document.body.appendChild(document.createElement('div'));
     const {element} = mountStage(host, {render: () => {}}, {overflow: 'auto'});
+    const lowered = () => declaredStyle(element.querySelector('.wui-stage__surface')!, 'z-index');
+    // Safari's engine gives a wheel over a scroller inside a lowered surface to the stage, so it lies in its place without the focus.
+    expect([declaredStyle(element, 'isolation'), lowered()]).toEqual(['isolate', undefined]);
     // Some browsers let the keyboard reach whatever scrolls. This one has to be told.
     element.tabIndex = 0;
     document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab'}));
     element.focus();
     expect(declaredStyle(element, 'outline')).toMatch(/^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/);
     expect(declaredStyle(element, 'outline-offset')).toBe('-2px');
-    expect([declaredStyle(element, 'isolation'), declaredStyle(element.querySelector('.wui-stage__surface')!, 'z-index')]).toEqual(['isolate', '-1']);
+    expect(lowered()).toBe('-1');
+    element.blur();
+    expect(lowered()).toBeUndefined();
   });
 });

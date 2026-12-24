@@ -335,16 +335,18 @@ ${componentSurfaceCss('stage')}
 /* Retained renderers expose the root as their scroll viewport. The drawing
    can be wider than it (for example a readable sheet on a narrow host). Its
    scrollbar stays hidden; wheel, trackpad and keyboard scrolling remain. Some
-   browsers let the keyboard reach whatever scrolls, so the drawing lies under
-   the outline of the root. */
+   browsers let the keyboard reach whatever scrolls: while the root has it, the
+   drawing lies under the root's outline. Only then, because Safari's engine
+   gives a wheel over a scroller in a lowered drawing to the root. */
 .wui-stage:not(.wui-stage--canvas) {
   isolation: isolate;
   overflow: var(--wm-stage-overflow, hidden);
   background: var(--wm-stage-background, var(--wm-stage-surface-background, var(--wm-component-background, var(--wm-surface, light-dark(#fff, #111)))));
 }
 ${hiddenScrollbarCss('.wui-stage:not(.wui-stage--canvas)')}
-.wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; z-index: -1; }
+.wui-stage:not(.wui-stage--canvas) > .wui-stage__surface { overflow: visible; }
 .wui-stage:not(.wui-stage--canvas):focus-visible { outline: ${focusRing()}; outline-offset: -2px; }
+.wui-stage:not(.wui-stage--canvas):focus-visible > .wui-stage__surface { z-index: -1; }
 .wui-stage--fill { height: 100%; }
 .wui-stage--fill > .wui-stage__surface { height: 100%; }
 .wui-stage--canvas { height: 100%; }
