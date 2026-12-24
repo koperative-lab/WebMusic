@@ -105,11 +105,20 @@ describe('a page\'s style sheet, read as a browser reads it (DEC-155)', () => {
     for (const css of [
       '.a + ~ p { color: red }', '.a>~.b { color: red }', '.c, .a + /* */ + .b { color: red }', '.a ++.b { color: red }', '@media all { .a\n~\f~ * { color: red } }', '.a + [data-x] ~ ~ .b { color: red }',
       '::before p + .b { color: red }', '.a::AFTER > .b ~ .c { color: red }', '.c, .a:first-line .b + p { color: red }', '::slotted(*) .a + .b { color: red }', '.a::part(x):hover + .b ~ p { color: red }', '.a { .b > + .c { color: red } }',
+      // A comment may stand before a name, and between the two colons.
+      ':/* in */first-line > .a ~ .b { color: red }', ':/* in */:before p + .b { color: red }', '::/* in */ before p + .b { color: red }', '.a::before + [title] { color: red }',
     ]) refused(css, /no browser reads it whole/);
     for (const css of [
       '.a + .b ~ .c > .d:nth-child(2n + 1):has(+ .e), .a[title~="+ ~"][title="::before > + ~"] { color: red }', '.a::before, .b + .c::part(x):hover, .d:first-child ~ p /* last */ { color: red }',
       '.a:is(.b > .c, .d + .e) + p { color: red }', '.a:before { color: red }', '.a::/* in */before { color: red }', '.before + .first-line ~ p { color: red }',
+      '.a:/* in */before { color: red }', ':/* in */hover p + .b { color: red }', '.a > [title] > .b { color: red }',
     ]) expect(pageCssProblem(css), css).toBeUndefined();
+  });
+
+  it('reads a selector of thousands of pseudo-elements about as fast as any text of its length', () => {
+    const took = (name: string) => Math.min(...[1, 2, 3].map(() => { const from = performance.now(); pageCssProblem(`.a${name.repeat(32_000 / name.length)} { }`); return performance.now() - from; }));
+    const plain = took('--b');
+    for (const name of ['::b', ':before', ':']) expect(took(name), name).toBeLessThan(20 * plain + 50);
   });
 
   it('refuses what no root keeps inside its app: the names of transitions, timelines and printed pages, a scroll marker, and what scrolls the page or drags the window round it', () => {

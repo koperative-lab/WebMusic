@@ -135,22 +135,41 @@ export function selectorsOf(list: string): readonly string[] {
   return selectors.map(trimCss);
 }
 
-/** Two combinators in a row, or anything but a state after a pseudo-element. Its older names take one colon, and a comment may stand before a name. */
-const FAILS = /[>+~][ \t\n]*[>+~]|(?:::[ \t\n]*|:(?=(?:before|after|first-line|first-letter)(?![\w\-\u0080-\uffff])))[^ \t\n>+~]+[ \t\n>+~]+[^ \t\n>+~]/i;
+/** The pseudo-elements whose names may take one colon. */
+const OLDER = /(?:before|after|first-line|first-letter)(?![\w\-\u0080-\uffff])/iy;
 /**
- * Whether a selector fails halfway. Browsers pass over its rule, but WebKit
+ * Whether a selector fails halfway: two combinators in a row, or anything but
+ * a state after a pseudo-element. Browsers pass over its rule, but WebKit
  * reads on from there, as from the rule round it: `.a + ~ p` as `& ~ p`,
  * `::before p + b` as `& + b`, which are the app's siblings. What stands in
- * brackets is read apart.
+ * brackets is read apart, and a comment may stand before any name.
  */
 export function isHalfRead(selector: string): boolean {
-  let depth = 0, outside = '';
-  for (const character of selector) {
-    if (character === ')' || character === ']') depth--;
-    else if (!depth) outside += character;
-    if (character === '(' || character === '[') depth++;
+  // One pass: a sheet may be one selector of thousands of names, and is read again as it is written.
+  let depth = 0, combined = false, element = false, ended = false;
+  for (let index = 0; index < selector.length; index++) {
+    const character = selector[index]!;
+    if (character === '(' || character === '[') {
+      if (!depth++ && ended) return true;
+      combined = false;
+    } else if (character === ')' || character === ']') depth--;
+    else if (depth) continue;
+    else if (isBlank(character) || '>+~'.includes(character)) {
+      if (!isBlank(character)) { if (combined) return true; combined = true; }
+      ended ||= element;
+    } else {
+      if (ended) return true;
+      combined = false;
+      if (character !== ':' || element) continue;
+      let next = index + 1;
+      while (isBlank(selector[next])) next++;
+      OLDER.lastIndex = next;
+      if (selector[next] === ':') { do next++; while (isBlank(selector[next])); } else if (!OLDER.test(selector)) continue;
+      element = true;
+      index = next - 1;
+    }
   }
-  return FAILS.test(outside);
+  return false;
 }
 
 /**
