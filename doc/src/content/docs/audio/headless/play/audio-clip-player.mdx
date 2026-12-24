@@ -116,7 +116,9 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band
   sinc interpolator wherever the complete window fits. This preserves high
-  partials when stretching a sustained sound. A short crossfade aligns
+  partials when stretching a sustained sound. Each grain looks for its phase
+  over 37 ms, a full cycle of the lowest A of a piano (27.5 Hz), at every
+  sample rate. Notes below that may change their pitch. A short crossfade aligns
   stretched loops at the wrap. The scheduled duration stays the same.
   Large downsampling ratios require more
   filter taps, so test the intended rate and track count on the target device.

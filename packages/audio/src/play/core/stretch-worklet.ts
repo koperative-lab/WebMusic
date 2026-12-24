@@ -52,6 +52,8 @@ export class StretchRenderer {
   private readonly sampler: PitchSampler;
   private readonly matchChannels: Float32Array[];
   private readonly matchOffsets: Uint32Array;
+  private readonly reference: Float32Array;
+  private readonly reach: number;
   private readonly formants: FormantFilter;
   private readonly onset: Float32Array;
   private increment: number;
@@ -90,7 +92,7 @@ export class StretchRenderer {
     // can drive direct reads faster and need the full filter capacity.
     this.sampler = new PitchSampler(this.grid ? undefined : 4 * this.step);
     // Even the fastest (+24 semitone) two-hop grain should fit a short clip.
-    this.hop = Math.max(16, Math.min(2048, Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
+    this.hop = Math.max(16, Math.min(Math.round(rate * .016), Math.floor(this.length / (8 * this.step))));
     this.window = hannWindow(2 * this.hop);
     // Stagger the comparison points within their strides. Uniform
     // decimation can miss an entire tone when its period divides the stride.
@@ -98,6 +100,10 @@ export class StretchRenderer {
     const stride = Math.max(1, Math.floor(span / 48));
     this.matchOffsets = Uint32Array.from({length: Math.ceil(span / stride)},
       (_, i) => Math.min(span - 1, i * stride + i % stride));
+    this.reference = new Float32Array(2 * this.matchOffsets.length);
+    // The lowest note of a piano repeats every 36.4 ms. Only a search over a
+    // whole cycle finds its phase again, however long the overlap is.
+    this.reach = Math.ceil(source.sampleRate * .0185);
   }
 
   update(control: StretchControl) {
@@ -188,21 +194,34 @@ export class StretchRenderer {
     this.matchChannels[1] = channels[low ? second : first];
   }
 
-  private score(reference: number, candidate: number): number {
-    let dot = 0, energy = 0;
-    const channels = this.matchChannels;
-    const count = this.end - Math.max(reference, candidate);
-    for (let c = 0; c < channels.length; c++) {
-      const data = channels[c];
-      for (let i = 0; i < this.matchOffsets.length; i++) {
-        const at = this.matchOffsets[i];
-        if (at >= count) break;
-        const a = data[reference + at], b = data[candidate + at];
-        dot += a * b;
-        energy += a * a + b * b;
+  // Keep the points of the running read together. Hundreds of candidates are
+  // compared with them for each grain.
+  private listen(from: number) {
+    const {matchChannels, matchOffsets, reference} = this, points = matchOffsets.length;
+    let energy = 0;
+    for (let c = 0; c < matchChannels.length; c++) {
+      for (let i = 0; i < points; i++) {
+        const at = from + matchOffsets[i];
+        const x = at < this.end ? matchChannels[c][at] : 0;
+        reference[c * points + i] = x;
+        energy += x * x;
       }
     }
-    return energy ? 2 * dot / energy : 0;
+    return energy;
+  }
+
+  private score(candidate: number, count: number, energy: number): number {
+    let dot = 0, own = 0;
+    const {matchChannels, matchOffsets, reference} = this, points = matchOffsets.length;
+    for (let c = 0; c < matchChannels.length; c++) {
+      const data = matchChannels[c], first = c * points;
+      for (let i = 0; i < count; i++) {
+        const x = data[candidate + matchOffsets[i]];
+        dot += reference[first + i] * x;
+        own += x * x;
+      }
+    }
+    return energy ? 2 * dot / (energy + own) : 0;
   }
 
   private match(reference: number, target: number, lower: number, upper: number): number {
@@ -211,27 +230,38 @@ export class StretchRenderer {
     // both halves of the matched grain must fit before the end of the clip.
     if (Math.abs(reference - target) < .0001) return reference;
     target = Math.min(upper, target);
-    const span = Math.max(1, Math.round(this.hop * this.step));
+    const {reach, matchOffsets} = this, span = Math.max(1, Math.round(this.hop * this.step));
     if (ref < 0 || ref >= this.end || target + span > this.end) return target;
     this.selectMatchChannels(ref);
-    const centre = Math.round(target);
-    const lo = Math.max(lower, centre - span), hi = Math.min(upper, this.end - span, centre + span);
-    let best = centre, score = this.score(ref, centre);
+    // A running read near the end has fewer points to compare.
+    let count = matchOffsets.length;
+    while (count > 1 && ref + matchOffsets[count - 1] >= this.end) count--;
+    const energy = this.listen(ref);
+    const centre = Math.round(target), last = Math.min(upper, this.end - span);
+    // Where a boundary cuts the search short, look further on its other side.
+    let hi = Math.min(last, Math.max(centre, lower + reach) + reach);
+    const lo = Math.max(lower, Math.min(centre, hi - reach) - reach);
+    hi = Math.max(lo, hi);
+    // Among equally good cycles take the one nearest the transport.
+    const near = .006 / span;
+    let best = centre, score = this.score(centre, count, energy);
     const step = Math.max(1, Math.floor(span / 96));
     for (let p = lo; p <= hi; p += step) {
-      const candidate = this.score(ref, p) - .006 * Math.abs(p - centre) / span;
+      const candidate = this.score(p, count, energy) - near * Math.abs(p - centre);
       if (candidate > score) { best = p; score = candidate; }
     }
+    // Within that cycle only the waveform counts.
     const left = Math.max(lo, best - step), right = Math.min(hi, best + step);
+    score = this.score(best, count, energy);
     for (let p = left; p <= right; p++) {
-      const candidate = this.score(ref, p) - .006 * Math.abs(p - centre) / span;
+      const candidate = this.score(p, count, energy);
       if (candidate > score) { best = p; score = candidate; }
     }
     // Interpolate the correlation peak. Rounding each successive match
     // to a whole source frame would accumulate as a small pitch shift.
     if (best > lo && best < hi) {
-      const l = this.score(ref, best - 1), r = this.score(ref, best + 1);
-      const curvature = 2 * this.score(ref, best) - l - r;
+      const l = this.score(best - 1, count, energy), r = this.score(best + 1, count, energy);
+      const curvature = 2 * score - l - r;
       if (curvature > 0) {
         const offset = Math.max(-.5, Math.min(.5, .5 * (r - l) / curvature));
         return best + offset + (reference - ref);
