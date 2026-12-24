@@ -1697,20 +1697,25 @@ export class AudioPlayerElement extends WebMusicElement {
   private applyAttributes(): void {
     this.applyControls();
     // A present attribute wins; an absent one leaves a borrowed player's own
-    // value alone. Module rate/loop are Session state, applied when the
-    // Session is bound rather than on every player reconciliation.
+    // value alone. Session state is applied when the Session is bound rather
+    // than on every player reconciliation.
     for (const name of LIVE_ATTRIBUTES) {
-      if ((name === 'rate' || name === 'loop') && !this._player?.transport) continue;
-      if (this.knobGiven(name)) this.applyPlayerAttribute(name);
+      if (!this.setsSession(name) && this.knobGiven(name)) this.applyPlayerAttribute(name);
     }
+  }
+
+  /** Rate and loop are Session state. A borrowed mix keeps its own of both, and a queue, whose entries are a pass each, its own loop. */
+  private setsSession(name: string): boolean {
+    const transport = this._player?.transport;
+    return name === 'rate' ? !transport || !!transport.onTrackChange : name === 'loop' && !transport;
   }
 
   /** One live knob, applied to whatever player is current — owned or borrowed. */
   private applyPlayerAttribute(name: string): void {
-    // Rate and loop are Session state, except over an external transport
-    // (a queue or mix the player borrows), which keeps its own.
-    if (name === 'rate' && !this._player?.transport) { this.applyModuleRate(); return; }
-    if (name === 'loop' && !this._player?.transport) { this.applyModuleLoop(); return; }
+    if (this.setsSession(name)) {
+      if (name === 'rate') this.applyModuleRate(); else this.applyModuleLoop();
+      return;
+    }
     // The player with the next engine is told as well while it is prepared.
     for (const player of new Set([this._player, this.engineChange?.next])) {
       if (!player) continue;

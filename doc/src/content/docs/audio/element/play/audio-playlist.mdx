@@ -66,8 +66,10 @@ in the nearest enclosing `<audio-player>`. An unresolved explicit selector
 stays detached and never falls back to containment.
 
 A linked queue becomes that player's borrowed backend: the player's controls
-command its Session, which drives the queue, and the queue keeps its own rate
-and loop. On preparation the queue adopts the player scope's AudioContext, so
+command its Session, which drives the queue at its own rate: set `rate` on the
+player. The queue keeps its own loop. A clip that the player is given takes the
+queue's place until `play()`, `next()`, `previous()` or `select()` asks for the queue
+again. On preparation the queue adopts the player scope's AudioContext, so
 the queue and the Session read one clock. Every entry plays
 into one queue bus, so the queue has a stable `output` port that survives entry
 changes; the player lists it as its own `output` (alias `main`) for taps, such
@@ -102,7 +104,7 @@ transport and joins no Session.
 | `src` | attribute | A comma or whitespace separated list of URLs. Ignored when `.entries` is assigned. |
 | `loop` | attribute | Live list-loop policy: restart after the last entry and let previous/next wrap, without resetting the current entry. |
 | `autoplay` | attribute | Start once, on mount or when enabled, using the current selection, as soon as there are entries and the player the list is linked to. Disabling does not pause active playback. Browsers may still block playback. |
-| `volume` / `rate` | attribute | Applied live to the entry that is playing — changing them never interrupts it. |
+| `volume` / `rate` | attribute | Applied live to the entry that is playing — changing them never interrupts it. Linked, the queue plays at the `rate` of its player. |
 | `prefetch` | attribute | Live policy for resolving the next entry. On by default; disabling prevents future prefetches while an in-flight load may still finish and cache. |
 | `skip-failed` | attribute | Live policy for the next load failure, including pending loads. On by default; false stops at the failed entry. |
 | `engine` | attribute | `auto` (default) / `buffer` / `media`, forwarded to every entry's player. |

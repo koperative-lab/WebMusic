@@ -1,5 +1,6 @@
 import {observeModuleContext} from '@webmusic/kernel/element';
 import type {AudioPlayer} from '../../headless/audio-player';
+import type {AudioClip} from '../../../core';
 import {AUDIO_PLAYER_OWNER} from '../../../core/player-owner';
 
 /** Borrow a Headless owner directly, or its canonical browser adapter. */
@@ -35,6 +36,13 @@ export class AudioPlayerConnection {
   private waitingTag?: string;
   private contextOwner?: AudioPlayerTarget;
   private stopContext?: () => void;
+  private stopOwner?: () => void;
+  /** An owner of this target has been committed since it was linked. */
+  private linked = false;
+  /** The clip the target had from a transport, which is not one it was given. */
+  private lentClip?: AudioClip;
+  /** The target that was given a clip in the place of what this companion lends it. */
+  private replacedIn?: AudioPlayerTarget;
 
   constructor(
     private readonly host: HTMLElement,
@@ -72,6 +80,15 @@ export class AudioPlayerConnection {
     return this.explicit || (this.implicit && this.contextOwner !== undefined);
   }
 
+  /**
+   * Whether the linked player plays a clip it was given in the place of what
+   * this companion lends. Its next engine has that clip too, and so has the
+   * player after a move: only a command to the companion takes it away again.
+   */
+  get replaced(): boolean {
+    return !!this.owner?.clip && !this.owner.transport && this.replacedIn === this.target;
+  }
+
   set(value: AudioPlayerTarget | undefined): void {
     this.assigned = value;
     this.refresh();
@@ -105,6 +122,7 @@ export class AudioPlayerConnection {
     this.contextOwner = undefined;
     this.listen(undefined);
     this.commit(undefined);
+    this.linked = false;
   }
 
   refresh(): void {
@@ -148,6 +166,8 @@ export class AudioPlayerConnection {
     const old = this.target as Partial<EventTarget> | undefined;
     old?.removeEventListener?.('webaudio:playerchange', this.targetChanged);
     this.target = target;
+    this.linked = false;
+    if (target && target !== this.replacedIn) this.replacedIn = undefined;
     const next = target as Partial<EventTarget> | undefined;
     next?.addEventListener?.('webaudio:playerchange', this.targetChanged);
   }
@@ -155,6 +175,17 @@ export class AudioPlayerConnection {
   private commit(owner: AudioPlayer | undefined): void {
     if (owner === this.owner) return;
     this.owner = owner;
+    this.stopOwner?.();
+    const noteSource = (): void => {
+      if (owner!.transport) { this.replacedIn = undefined; this.lentClip = owner!.clip; }
+      else if (owner!.clip && owner!.clip !== this.lentClip) this.replacedIn = this.target;
+    };
+    this.stopOwner = owner?.on('sourcechange', noteSource);
+    if (owner) {
+      // The next player of a linked target, for another engine say, comes with the clip that was given.
+      if (this.linked) noteSource();
+      this.linked = true;
+    }
     this.changed(owner);
   }
 }

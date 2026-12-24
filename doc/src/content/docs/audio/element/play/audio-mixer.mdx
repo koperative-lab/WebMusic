@@ -69,7 +69,8 @@ default destination moves only the master route, keeping channel levels, mutes
 and solo; a new admission, Session or audio environment rebuilds the desk and
 re-admits its children. With `input="#session"` or `.player` the desk is
 instead that player's mix backend and not a module; that player then lists the
-mix master as its own `output` for taps. See
+mix master as its own `output` for taps. A clip that the player is given takes the
+mix's place until the members or the mixer are assigned again. See
 [modular composition](/bridge/modular-composition/).
 
 ```html

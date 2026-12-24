@@ -68,9 +68,9 @@ report `shared-anchor` timing. Media playback and document sequences report
 `media-follower`. A source-free outer player conducts its nested members. A player
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
-change re-anchors the Session at 0, and the Session ends with the queue. A
-borrowed mix keeps its own commands; a borrowed queue or mix keeps its own rate
-and loop. `play(when)` defers the Session start to `when`.
+change re-anchors the Session at 0, and the Session ends with the queue. The
+queue plays at the player's `rate` and keeps its own loop. A borrowed mix keeps
+its own commands, rate and loop. `play(when)` defers the Session start to `when`.
 
 Play, pause, stop, seek and rate commands delegate to the Session in Session
 seconds; a failed command, preparation or activation is reported as
@@ -102,8 +102,10 @@ Register Play tags from `@webmusic/audio/play/element` and the live view from
 `@webmusic/audio/view/element`. The live view reads the player's `.analyser`,
 which follows the queue; a module tap such as `<audio-meter>` needs the
 player's own `output` port, which a queue or mix backend does not provide. Use a mixer instead of the playlist for simultaneous
-stems. One player selects one backend: assigning a clip replaces the queue/mix
-connection. Separate sessions use separate player IDs.
+stems. One player selects one backend: assigning a clip replaces the queue or mix,
+also for the player's next `engine` and after a move in the page. The queue comes
+back with `play()`, `next()`, `previous()` or `select()` on the playlist, a mix when
+its members are assigned again. Separate sessions use separate player IDs.
 
 Use `AudioPlayerElement` and `defineAudioPlayerElement()` from the Play Element
 entry. Its `.player` property accepts the central `AudioPlayer`.

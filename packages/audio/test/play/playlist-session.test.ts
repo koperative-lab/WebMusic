@@ -93,6 +93,87 @@ describe.each(['inside', 'beside'])('an <audio-playlist> %s its <audio-player>',
   });
 });
 
+describe.each(['inside', 'beside'])('an <audio-player> with an <audio-playlist> %s it', (where) => {
+  it('sets the rate the queue plays at, before and while it plays', async () => {
+    const {player} = await pair(where);
+    player.rate = 2;
+    void player.play();
+    await page.pass(1.06);
+    expect(player.seconds).toBeCloseTo(2, 1);
+    player.rate = .5;
+    await page.pass(1);
+    expect(player.seconds).toBeCloseTo(2.5, 1);
+    // The next clip plays at it as well.
+    player.clip = clipOf(5);
+    page.heard();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 5, from: 0, seconds: 1}]);
+    expect(player.seconds).toBeCloseTo(.5, 1);
+  });
+
+  it.each([
+    {what: 'another engine', change: ({player}: {player: AudioPlayerElement}) => { player.setAttribute('engine', 'buffer'); }},
+    {what: 'a move in the page', change: ({player}: {player: AudioPlayerElement}) => { document.body.appendChild(document.createElement('section')).append(player); }},
+    {what: 'a time out of the page', change: ({player}: {player: AudioPlayerElement}) => { player.remove(); document.body.append(player); }},
+    {what: 'another context', change: ({player}: {player: AudioPlayerElement}) => { player.audioContext = undefined; player.audioContext = page.audio; }},
+    {what: 'another engine for the queue', change: ({list}: {list: AudioPlaylistElement}) => { list.setAttribute('engine', 'buffer'); }},
+    {what: 'a move of the queue', change: ({list}: {list: AudioPlaylistElement}) => { list.parentNode!.append(list); }},
+  ])('keeps a clip it was given in the place of the queue over $what', async ({change}) => {
+    const both = await pair(where), {player, list} = both;
+    list.setAttribute('autoplay', '');
+    await page.pass(.5);
+    player.pause();
+    player.clip = clipOf(5);
+    change(both);
+    await page.pass(.5);
+    page.heard();
+    void player.play();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 5, from: 0, seconds: 1}]);
+    // The queue comes back when it is asked for, where it stood.
+    void list.play();
+    await page.pass(1);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 4})]);
+  });
+
+  it('takes a clip in the place of the queue though another engine was asked for meanwhile', async () => {
+    const {player} = await pair(where);
+    player.setAttribute('engine', 'buffer');
+    player.clip = clipOf(5);
+    void player.play();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 5, from: 0, seconds: 1}]);
+    expect(player.transport).toBeUndefined();
+  });
+
+  it('plays the queue again when that is moved, or comes back after a clip', async () => {
+    const {player, list} = await pair(where), {parentNode} = list;
+    void player.play();
+    await page.pass(.5);
+    await list.next();
+    await page.pass(.5);
+    expect(player.clip?.duration).toBe(3);
+    page.heard();
+    document.body.appendChild(document.createElement('section')).append(player);
+    await settle();
+    expect(player.transport).toBe(list.playlist);
+    list.stop();
+    await list.select(0);
+    void player.play();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+    list.remove();
+    player.clip = clipOf(5);
+    await settle();
+    (where === 'inside' ? player : parentNode)!.append(list);
+    await settle();
+    void player.play();
+    page.heard();
+    await page.pass(1.06);
+    expect(page.heard()).toEqual([{clip: 4, from: 0, seconds: 1}]);
+  });
+});
+
 describe('`autoplay` of an <audio-playlist>', () => {
   it('starts the Session of the player it is in, once there are entries', async () => {
     const {player, list} = make({autoplay: ''});

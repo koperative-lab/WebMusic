@@ -321,7 +321,7 @@ export class AudioPlaylistElement extends WebMusicElement {
       queue.on('error', (error) => this.report(error)),
     ];
 
-    this.activateQueue();
+    this.offerQueue();
     this.render();
     this.notifyUI();
   }
@@ -330,9 +330,14 @@ export class AudioPlaylistElement extends WebMusicElement {
     const previous = this.owner;
     this.owner = player;
     if (previous && previous.transport === this.queue) previous.setTransport(undefined);
-    this.activateQueue();
+    this.offerQueue();
     this.render();
     this.startAutoplay();
+  }
+
+  /** Let the linked player play the queue, unless it was given a clip in its place. */
+  private offerQueue(): void {
+    if (!this.connection.replaced) this.activateQueue();
   }
 
   private activateQueue(): void {
@@ -341,7 +346,7 @@ export class AudioPlaylistElement extends WebMusicElement {
 
   /** `autoplay` starts the queue once, as soon as it has entries and the player it is linked to: both can come after the tag. */
   private startAutoplay(): void {
-    if (this.autoplayed || !boolAttr(this, 'autoplay') || !this.queue?.entries.length || (this.connection.requested && !this.owner)) return;
+    if (this.autoplayed || !boolAttr(this, 'autoplay') || !this.queue?.entries.length || (this.connection.requested && !this.owner) || this.connection.replaced) return;
     this.autoplayed = true;
     void this.play().catch((error: unknown) => this.report(error));
   }

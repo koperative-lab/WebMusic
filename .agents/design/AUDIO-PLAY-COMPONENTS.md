@@ -61,10 +61,15 @@ has settled; until then the Session holds a pending source, so commands given af
 it in the same turn act on it. A source given up before it came takes its commands
 along: a start that waited for it ends, and a seek meant for it moves no other
 source. A borrowed Session keeps its timeline, and the source joins that where it
-stands. A Session
+stands. A queue plays at the rate of its Session and keeps its own loop. A Session
 that an `audio-player` or `audio-mixer` owns does not run without a source: it would
 count on where no command of the Element reaches it, and the next source would sound
 by itself, in the middle. It stops at zero unless another one joins in the same turn.
+
+A clip given to a player takes the place of the queue or mix that is linked to it.
+The link remembers that, because the companion hears of the player's next facade
+like of a new player: over an engine change or a move the clip stays, until the
+companion is commanded or gets other members.
 
 Another `engine` for the clip that sounds must not be heard as a break. The next
 facade is prepared beside the last one and plays into the same output chain

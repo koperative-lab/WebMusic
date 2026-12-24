@@ -639,7 +639,7 @@ export class AudioMixerElement extends WebMusicElement {
     const previous = this.owner;
     this.owner = player;
     if (previous?.transport === this._mixer?.transport) previous?.setTransport(undefined);
-    if (player && this._mixer) player.setTransport(this._mixer.transport);
+    if (player && this._mixer && !this.connection.replaced) player.setTransport(this._mixer.transport);
     this.render();
     this.startAutoplay();
   }
@@ -801,7 +801,7 @@ export class AudioMixerElement extends WebMusicElement {
   /** `autoplay` starts the ensemble once, as soon as there is one: members and nested players can come after the desk itself. */
   private startAutoplay(): void {
     if (this.autoplayed || !this.mounted || !boolAttr(this, 'autoplay')) return;
-    if (this.connection.requested && !this.owner) return;
+    if (this.connection.requested && !this.owner || this.connection.replaced) return;
     // A member that was just added may not have joined the own Session yet, which tells when it has.
     const own = this.ownedSession, joins = own && (this.ownsMixer || own.participantCount);
     const ready = joins ? own.participantCount : (this.ownsMixer ? this.memberSpecs : this._mixer?.snapshot().members)?.length;

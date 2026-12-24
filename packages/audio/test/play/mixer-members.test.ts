@@ -301,6 +301,34 @@ describe('the declared members of an <audio-mixer>', () => {
     expect(owner.playing).toBe(true);
   });
 
+  it('leave a clip alone that their player was given in their place, until they are declared again', async () => {
+    const owner = player(undefined, {id: 'owner'}), desk = create({input: '#owner', autoplay: ''});
+    desk.members = members(4);
+    document.body.append(owner, desk);
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 4, from: 0})]);
+    owner.pause();
+    owner.clip = clipOf(5);
+    for (const change of [
+      () => { owner.setAttribute('engine', 'buffer'); },
+      () => { document.body.appendChild(document.createElement('section')).append(owner); },
+      () => { document.body.append(desk); },
+    ]) {
+      change();
+      await page.pass(.5);
+      page.heard();
+      owner.stop();
+      void owner.play();
+      await page.pass(.56);
+      expect(page.heard()).toEqual([{clip: 5, from: 0, seconds: .5}]);
+      owner.pause();
+    }
+    desk.members = members(3);
+    void owner.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+  });
+
   it('leave a player beside them where it is', async () => {
     const desk = create();
     desk.append(player(clipOf(9)));
