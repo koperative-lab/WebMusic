@@ -231,9 +231,10 @@ The judge follows the Session:
 
 | The Session | The judge |
 | --- | --- |
-| pauses, or changes its rate, loop or tempo | A note announced and not begun is taken back without a result, and judged once, when it is announced again; one that was played already is not judged again. A note that has begun stays expected until its window ends |
+| pauses, or changes its rate, loop or tempo | A note announced and not begun is taken back without a result, and judged once, when it is announced again; one that was played already is not judged again. A note that has begun stays expected until its window ends, and a press that waits goes on waiting: it takes a note announced within its window, and is an `extra` after it |
 | seeks | Drops the notes it expects and the presses that wait, without a result, and starts the count again, as `reset()` does |
-| stops | Drops them too, and keeps the count to be read. Playing again starts it again, as it does after the end |
+| stops | Drops them too, and keeps the count to be read. Playing again starts it again |
+| comes to its end | Judges the last notes and presses to the end of their windows, and keeps the count to be read. Playing again starts it again |
 
 A source that takes a note back with `cancel` before it begins takes it back
 from the judge, and a note a player takes up in its middle (`continued`),

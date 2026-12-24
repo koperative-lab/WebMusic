@@ -309,6 +309,27 @@ describe('a judge follows the Session', () => {
     expect([judge.value('score'), judge.value('accuracy')]).toEqual([500, expect.closeTo(5 / 6, 6)]);
   });
 
+  it('lets a press that waits wait on through a pause: it takes a note announced within its window, and is an extra after it', async () => {
+    // Pressed 100 ms ahead of a note that the pause keeps from being announced.
+    const {output, session, judge} = await pausedBefore(0.055, {press: -0.1}), pressed = now() - 0.045;
+    await until(now() + 1);
+    expect(judge.results.slice(1)).toEqual([`extra @${pressed.toFixed(3)}`]);
+    await session.play();
+    press(output, session.clock.timeAt(2 * beat), judge.played);
+    await until(session.clock.timeAt(3 * beat) - 0.1);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 0 perfect', 'extra', 'hit 0 perfect']);
+    expect([judge.value('score'), judge.value('combo'), judge.value('accuracy')]).toEqual([600, 2, 1]);
+    // Made in the pause, a moment before the music goes on with its note.
+    const going = await pausedBefore(0.005);
+    await until(now() + 1);
+    press(going.output, now(), going.judge.played);
+    await until(now() + 0.04);
+    await going.session.play();
+    expect(going.session.clock.timeAt(2 * beat) - now()).toBeCloseTo(0.065, 3);
+    await until(going.session.clock.timeAt(3 * beat) - 0.1);
+    expect(going.judge.results.map(result => result.split(' @')[0])).toEqual(['hit 0 perfect', 'hit -105 good']);
+  });
+
   it('keeps a note that has begun expected through the pause, until its window ends', async () => {
     const {output, session, judge} = await pausedBefore(-0.01);
     press(output, now() + 0.05, judge.played);
@@ -397,12 +418,15 @@ describe('a judge follows the Session', () => {
     const judge = judgeInCode({context: contextOf(output, session)});
     await session.play();
     const start = session.clock.timeAt(0);
-    for (const time of [0.5, 1]) judge.expected.accept(note(start + time));
+    for (const time of [0.5, 1, 1.15]) judge.expected.accept(note(start + time));
     press(output, start + 0.5, judge.played);
-    await until(start + 2);
+    press(output, start + 1.25, judge.played); // the last note, played when the music is over
+    await until(start + 1.21);
+    session.checkDrift(); // it looks for its end now and then: now
     expect(session.snapshot.ended).toBe(true);
-    expect(judge.results.map(result => result.split(' ')[0])).toEqual(['hit', 'miss']);
-    expect([judge.value('score'), judge.value('accuracy')]).toEqual([300, 0.5]);
+    await until(start + 2);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 0 perfect', 'miss', 'hit 100 good']);
+    expect([judge.value('score'), judge.value('accuracy')]).toEqual([400, expect.closeTo(4 / 9, 6)]);
     await session.play();
     expect([judge.value('score'), judge.value('accuracy')]).toEqual([0, 1]);
   });
