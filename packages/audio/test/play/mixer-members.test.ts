@@ -155,6 +155,13 @@ describe('the declared members of an <audio-mixer>', () => {
     await owner.play();
     await page.pass(1.06);
     expect(page.heard()).toEqual([2, 3, 4].map((clip) => ({clip, from: 0, seconds: 1})));
+    // A mix that was paused by itself sounds again from the next start, though the clip has gone on.
+    desk.mixer!.pause();
+    await page.pass(.3);
+    expect(page.heard().filter(({clip}) => clip < 4)).toEqual([]);
+    await owner.play();
+    await page.pass(.3);
+    expect(page.heard().map(({clip}) => clip)).toEqual([2, 3, 4]);
     expect(errors).toEqual([]);
   });
 

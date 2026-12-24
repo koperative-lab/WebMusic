@@ -3,7 +3,7 @@
 // a start and stays where it is until a waiting seek has its turn; that it is
 // over, which it notices a moment later; and that its last source has left.
 
-import type {SessionTransport, SessionTransportEvent} from '@webmusic/kernel/session';
+import type {ModuleSession, SessionTransport, SessionTransportEvent, TransportCommit} from '@webmusic/kernel/session';
 
 type Loop = {readonly startSeconds: number; readonly endSeconds: number} | null | undefined;
 
@@ -11,9 +11,14 @@ type Loop = {readonly startSeconds: number; readonly endSeconds: number} | null 
 export const foldIntoLoop = (seconds: number, loop: Loop): number => loop && seconds >= loop.endSeconds
   ? loop.startSeconds + (seconds - loop.startSeconds) % (loop.endSeconds - loop.startSeconds) : seconds;
 
+/** When `session` begins to play, if it has been started: after its lead-in, or at the time that the start was given. */
+export const startOf = ({clock}: ModuleSession): number | undefined => clock.holding ? clock.state.originTime : undefined;
+
 export class SessionWatch {
   /** The start that is under way, by its revision. */
   start?: number;
+  /** The time it was given with {@link play}. */
+  private given?: number;
   private readonly starts = new Set<number>();
   private move?: {readonly revision: number; readonly seconds: number};
   private region?: {readonly revision: number; readonly loop: Loop};
@@ -24,6 +29,16 @@ export class SessionWatch {
 
   /** `stop` puts the Session back to its start. */
   constructor(private readonly session: SessionTransport, private readonly stop: () => void) {}
+
+  /** Start the Session, at `when` if a time is named, which its command does not show. */
+  play(when?: number): Promise<TransportCommit> {
+    const started = this.session.play(when);
+    if (Number.isFinite(when)) this.given = when;
+    return started;
+  }
+
+  /** The time that the last start was given, if any: a source that takes the place of another one before then waits for it too. */
+  get when(): number | undefined { return this.starting ? this.given : startOf(this.session); }
 
   /** A start is under way. */
   get starting(): boolean { return this.start !== undefined; }
@@ -62,7 +77,7 @@ export class SessionWatch {
       if (this.empty) queueMicrotask(() => { this.rest(); });
     } else if (event.type === 'invalidate') {
       const {command, revision} = event, {type} = command;
-      if (type === 'play') { this.start = revision; this.starts.add(revision); }
+      if (type === 'play') { this.start = revision; this.given = undefined; this.starts.add(revision); }
       else if (type === 'pause' || type === 'stop') this.start = undefined;
       else if (type === 'seek') this.move = {revision, seconds: command.position};
       else if (type === 'loop') this.region = {revision, loop: command.loop};

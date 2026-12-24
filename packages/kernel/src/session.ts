@@ -263,6 +263,7 @@ export class SessionTransport implements ModuleSession {
         if (isCurrent?.() !== false) this.#scheduling.anchor(at);
       },
       play: () => this.#start(),
+      abandon: () => { ++this.#generation; },
       pause: (when) => { const at = meant(when); ++this.#generation; clock.pause(at); this.#scheduling.anchor(at); },
       stop: () => {
         const at = this.#commanded = now();
@@ -491,8 +492,10 @@ export class SessionTransport implements ModuleSession {
   }
 
   /** Run one command in order after those already queued; resolves with the committed revision and snapshot, or rejects when a later command supersedes it or it fails. */
-  dispatch(command: TransportCommand): Promise<TransportCommit> {
+  dispatch(command: TransportCommand): Promise<TransportCommit> { return this.#command(command); }
+  #command(command: TransportCommand, when?: number): Promise<TransportCommit> {
     this.#assertActive();
+    if (command.type === 'play') this.#requestedStart = when;
     return this.#group.dispatch(command).then(commit => Object.freeze({...commit, snapshot: this.#extend(commit.snapshot)}));
   }
   /**
@@ -500,14 +503,13 @@ export class SessionTransport implements ModuleSession {
    * Session's reference clock, they start then, so a caller can schedule a
    * start on a line. That takes the lead-in, or a quarter of it where every
    * participant schedules from the shared anchor; a `when` that is nearer or
-   * has passed starts after the lead-in.
+   * has passed starts after the lead-in. A newer play takes
+   * the place of a start that is still under way, with the time it names or
+   * without one.
    */
   play(when?: number): Promise<TransportCommit> {
-    if (when !== undefined) {
-      if (!Number.isFinite(when)) return Promise.reject(new RangeError('Session start time must be finite.'));
-      this.#requestedStart = when;
-    }
-    return this.dispatch({type: 'play'});
+    if (when !== undefined && !Number.isFinite(when)) return Promise.reject(new RangeError('Session start time must be finite.'));
+    return this.#command({type: 'play'}, when);
   }
   /**
    * Pause every participant at the current position. With `when`, a time on

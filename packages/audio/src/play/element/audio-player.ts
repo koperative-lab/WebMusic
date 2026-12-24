@@ -63,7 +63,7 @@ import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeCh
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
 import {EngineChange, soundsIn} from './internal/engine-change';
 import {FailureLog} from './internal/failure-log';
-import {foldIntoLoop, SessionWatch} from './internal/session-watch';
+import {foldIntoLoop, SessionWatch, startOf} from './internal/session-watch';
 import {SessionScratch} from './internal/session-scratch';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
@@ -75,6 +75,8 @@ let audioElementSequence = 0;
 
 /** Attributes that reach a live player through a setter — owned or borrowed. */
 const LIVE_ATTRIBUTES = ['volume', 'rate', 'pan', 'loop', 'preserves-pitch'] as const;
+/** A Session begins within this time of a start that names none, so one that lies further ahead was put off. */
+const LEAD_IN_SECONDS = .1;
 /** The live settings a property sets too, as on `<score-player>` (DEC-159). */
 type Knob = 'volume' | 'rate' | 'pan' | 'loop';
 type KnobValues = {volume?: number; rate?: number; pan?: number; loop?: boolean | {start: number; end: number}};
@@ -158,8 +160,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private givenLoad?: AbortController;
   /** Where a seek that was given with a load puts its source, while the last one sounds until that comes. */
   private givenPlace?: {readonly load: AbortController; readonly seconds: number};
-  /** Where the last source stood, and whether it was about to play, before the own Session was told something for the one that loads. */
-  private lent?: {readonly seconds: number; readonly plays: boolean};
+  /** Where the last source stood, and whether and when it was about to play, before the own Session was told something for the one that loads. */
+  private lent?: {readonly seconds: number; readonly plays: boolean; readonly when?: number};
   /** The start this element gave a source that plays on where the last one sounded. */
   private playsOn?: {readonly start: number | undefined; readonly done: Promise<unknown>};
   /** This element puts its own Session somewhere, which is no command for a source that loads. */
@@ -591,25 +593,41 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /**
    * What sounds needs no start, which would silence it until all is there: a
-   * source still to come joins it, or plays on in the place of the last one.
-   * Nor does one that was started because it has just taken that place.
+   * source still to come, also one that this turn has yet to bring, joins it or
+   * plays on in the place of the last one. Nor does one that was started because
+   * it has just taken that place.
    */
   private async startSession(session: ModuleSession, when?: number): Promise<void> {
-    const started = this.playsOn !== undefined && this.playsOn.start === this.sessionWatch?.start;
-    const waits = !session.clock.paused && session.snapshot.pendingSourceCount > 0;
-    if (when === undefined && (started || waits) && this.moduleContext?.audio.peek()?.state === 'running') {
+    const {sessionWatch: watch, ownedSession: own} = this, audio = this.moduleContext?.audio.peek();
+    const started = this.playsOn !== undefined && this.playsOn.start === watch?.start;
+    const sounds = !session.clock.paused && (session.snapshot.pendingSourceCount > 0 || this.clipSounds(session));
+    // One that was put off waits for its time, until a newer one says otherwise.
+    const putOff = !!audio && ((watch ? watch.when : startOf(session)) ?? 0) > audio.currentTime + LEAD_IN_SECONDS;
+    if (when === undefined && (started || sounds) && !putOff && audio?.state === 'running') {
       if (!started) { this.playsOn = undefined; await session.preload(); }
       await this.playsOn?.done;
       return;
     }
-    const start = session.play(when), own = this.ownedSession;
+    const start = (watch ?? session).play(when);
     // A queue without entries has nothing to start, unless this turn brings some.
     const bare = () => session === own && !!this._player?.transport?.empty && own.participantCount < 2 && !own.snapshot.pendingSourceCount;
     if (bare()) {
       await undefined;
-      if (own && bare() && this.sessionWatch?.starting) this.putSession(own, 0, true);
+      if (own && bare() && watch?.starting) this.putSession(own, 0, true);
     }
     await start;
+  }
+
+  /** Whether the clip sounds in `session`, and with it all that the Session plays: only what it does not schedule itself can have stopped beside it. */
+  private clipSounds(session: ModuleSession): boolean {
+    const player = this._player;
+    return !!player?.clip && !player.transport && player.playing && !this.sessionWatch?.starting &&
+      (this.alone || session.snapshot.schedulingMode === 'shared-anchor');
+  }
+
+  /** Whether the own Session plays nothing else. During a change of engine this element is in it twice. */
+  private get alone(): boolean {
+    return !!this.participant?.active && this.ownedSession?.participantCount === (this.engineChange?.members ?? 1);
   }
 
   pause(): void {
@@ -669,8 +687,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.assertSourceAvailable();
     const player = this._player, session = this.ownedSession;
     if (!this.sessionDriven) return player?.beginScratch();
-    if (!session || !player?.clip?.hasSamples || player.transport || !this.participant?.active ||
-      session.participantCount !== (this.engineChange?.members ?? 1) || session.snapshot.pendingSourceCount) return undefined;
+    if (!session || !player?.clip?.hasSamples || player.transport || !this.alone || session.snapshot.pendingSourceCount) return undefined;
     try {
       // Nothing may have been prepared yet, and what sounds needs a way out.
       if (!this.moduleRoute?.lease.active) this.routeOutput(player, this.moduleContext!);
@@ -979,9 +996,9 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!player || generation !== this.moduleGeneration) return;
     this.publishModule(player, context, generation);
     this.joinSession(player, clip, queue, context, generation);
-    if (playsOn && this.inSession) this.sessionCommand(this.ownedSession, (session) => {
-      const done = session.play();
-      this.playsOn = {start: this.sessionWatch?.start, done};
+    if (playsOn && this.inSession) this.sessionCommand(this.ownedSession, () => {
+      const watch = this.sessionWatch!, done = watch.play(playsOn.when);
+      this.playsOn = {start: watch.start, done};
       return done;
     });
     notifyModuleChange(this);
@@ -1177,20 +1194,21 @@ export class AudioPlayerElement extends WebMusicElement {
    * starts at zero and plays on if the last one sounded; the same source in
    * another engine goes on from its place, and so does one that comes back
    * with a new Session after a move or with another context. A shared Session
-   * keeps its timeline. Returns whether the source plays on, once it has joined.
+   * keeps its timeline. Returns how the source plays on, if it does, once it
+   * has joined: no earlier than the start of the last one was asked for.
    */
-  private startTimeline(source: object | undefined, player: AudioPlayer | undefined): boolean {
+  private startTimeline(source: object | undefined, player: AudioPlayer | undefined): {readonly when?: number} | undefined {
     const {ownedSession: session, sessionWatch: watch, timelineSource: last} = this;
-    if (!session || !watch) return false;
-    const {sounds} = watch, kept = this.keptPlace?.source === source ? this.keptPlace : undefined;
+    if (!session || !watch) return undefined;
+    const {sounds, when} = watch, kept = this.keptPlace?.source === source ? this.keptPlace : undefined;
     // A document comes back a moment after its player.
     if (source || kept || !this.hasEditorSource()) this.keptPlace = undefined;
-    if (source === last && !kept) return false;
+    if (source === last && !kept) return undefined;
     if (!source && !kept) {
       // What loads, or what the player has yet to apply, is still to come.
-      if (this.requestedLoad || this.awaitsDocument) return false;
+      if (this.requestedLoad || this.awaitsDocument) return undefined;
       // Without a source of its own the Session is that of its other members.
-      if (!watch.empty) { this.timelineSource = undefined; return false; }
+      if (!watch.empty) { this.timelineSource = undefined; return undefined; }
     }
     this.timelineSource = source;
     this.lent = undefined;
@@ -1198,12 +1216,12 @@ export class AudioPlayerElement extends WebMusicElement {
     if (last === undefined) {
       // A first source joins the timeline as it is, or brings its place.
       if (start > 0 && watch.restsAt(0)) this.putSession(session, start);
-      return false;
+      return undefined;
     }
     // A start still under way goes on with another source, but not without one.
-    if (watch.restsAt(start) && (source || !watch.starting)) return false;
+    if (watch.restsAt(start) && (source || !watch.starting)) return undefined;
     this.putSession(session, start, true);
-    return !!source && sounds;
+    return source && sounds ? {when} : undefined;
   }
 
   /** Put the own Session at `seconds`; `stop` ends what it plays or is about to. */
@@ -1281,12 +1299,12 @@ export class AudioPlayerElement extends WebMusicElement {
     this.timelineSource = last;
     const waits = !failed && watch.starting;
     if (waits || !watch.restsAt(lent.seconds)) this.putSession(session, lent.seconds, waits);
-    if (waits && lent.plays) this.sessionCommand(session, (own) => own.play());
+    if (waits && lent.plays) this.sessionCommand(session, () => watch.play(lent.when));
   }
 
   /** Note what the own Session is told, which its state alone does not show, and what of it is meant for the next source. */
   private followTimeline(event: SessionTransportEvent): void {
-    const watch = this.sessionWatch!, {place, starting, idle} = watch, load = this.loadController;
+    const watch = this.sessionWatch!, {place, starting, when, idle} = watch, load = this.loadController;
     watch.hear(event);
     if (event.type === 'commit' || event.type === 'error') this.releaseFailedLoad();
     if (event.type === 'commit') this.scratch?.settled(event);
@@ -1298,7 +1316,7 @@ export class AudioPlayerElement extends WebMusicElement {
     if (type !== 'play' && type !== 'seek' || scratched || !load || !this.timelineSource || this.loadsSameSong) return;
     if (event.snapshot.paused) {
       // The last source is silent and gives its Session to the next one.
-      if (this.moduleSource) this.lent ??= {seconds: place, plays: starting};
+      if (this.moduleSource) this.lent ??= {seconds: place, plays: starting, when};
       if (type === 'seek') { this.timelineSource = load; this.givenPlace = undefined; }
     } else if (type === 'seek' && (load === this.givenLoad || idle)) this.givenPlace = {load, seconds: command.position};
   }

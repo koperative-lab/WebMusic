@@ -202,6 +202,50 @@ describe('the next clip of an <audio-player>', () => {
     }
   });
 
+  it('is not interrupted by a play() while it sounds, nor are those that play with it', async () => {
+    for (const nested of [false, true]) {
+      const outer = mount(), element = nested ? document.createElement('audio-player') as AudioPlayerElement : outer;
+      outer.clip = clipOf(5);
+      if (nested) { element.clip = clipOf(4); outer.append(element); }
+      await outer.play();
+      await page.pass(1.06);
+      page.heard();
+      await element.play();
+      await outer.play();
+      await page.pass(.5);
+      expect(page.heard()).toEqual((nested ? [4, 5] : [5]).map((clip) => ({clip, from: 1, seconds: .5})));
+      outer.remove();
+    }
+  });
+
+  it('begins when the newest play() says, whichever player of a Session was given that and the one before', async () => {
+    const at = (seconds: number) => page.currentTime + seconds;
+    for (const own of [true, false]) for (const [first, second] of [[0, 0], [0, 1], [1, 0], [1, 1]] as const) {
+      const outer = mount(), nested = document.createElement('audio-player') as AudioPlayerElement, players = [outer, nested], what = `${own} ${first} ${second}`;
+      if (own) outer.clip = clipOf(5);
+      nested.clip = clipOf(4);
+      outer.append(nested);
+      await settle();
+      void players[first]!.play(at(1));
+      await page.pass(.3);
+      expect(page.heard(), what).toEqual([]);
+      void players[second]!.play();
+      await page.pass(.36);
+      expect(page.heard(), what).toEqual((own ? [4, 5] : [4]).map((clip) => ({clip, from: 0, seconds: .3})));
+      outer.pause();
+      outer.seek(0);
+      void players[first]!.play(at(1));
+      await page.pass(.3);
+      // The next clip waits for the time as the last one did.
+      players[own ? 0 : 1]!.clip = clipOf(3);
+      await page.pass(.6);
+      page.heard();
+      await page.pass(.4);
+      expect(page.heard().map(({clip, from, seconds}) => [clip, from, Math.round(seconds * 10)]), what).toEqual((own ? [3, 4] : [3]).map((clip) => [clip, 0, 3]));
+      outer.remove();
+    }
+  });
+
   it('plays again from its start when the end listener says so', async () => {
     const element = mount();
     element.clip = clipOf(1);
@@ -539,14 +583,48 @@ describe('a command given in the turn that sets the next clip', () => {
     expect(element.sessionTransport!.snapshot).toMatchObject({rate: 2, loop: {startSeconds: 0, endSeconds: .5}});
   });
 
-  it('starts at the time play() names', async () => {
-    const element = await mountWithHistory('is paused');
-    element.clip = clipOf(3);
-    void element.play(page.currentTime + .4);
-    await page.pass(.35);
-    expect(page.heard()).toEqual([]);
-    await page.pass(.35);
-    expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 0})]);
+  it.each<[string, (element: AudioPlayerElement, set: () => void, when: number) => void, boolean]>([
+    ['play(when) after it', (element, set, when) => { set(); void element.play(when); }, true],
+    ['play(when) before it', (element, set, when) => { void element.play(when); set(); }, true],
+    ['play(when) before and after it', (element, set, when) => { void element.play(when + 1); set(); void element.play(when); }, true],
+    ['play() before it and play(when) after it', (element, set, when) => { void element.play(); set(); void element.play(when); }, true],
+    ['play(when) before it and play() after it', (element, set, when) => { void element.play(when); set(); void element.play(); }, false],
+    ['play(when) before it, then pause() and play()', (element, set, when) => { void element.play(when); set(); element.pause(); void element.play(); }, false],
+  ])('starts at the time its last play() names: %s', async (_name, command, waits) => {
+    for (const by of ['clip', 'src']) for (const history of Object.keys(HISTORIES)) {
+      const element = await mountWithHistory(history), what = `${by}, ${history}`;
+      command(element, () => { if (by === 'clip') element.clip = clipOf(3); else element.setAttribute('src', 'next.wav'); }, page.currentTime + .5);
+      loads.at(-1)?.resolve(clipOf(3));
+      await page.pass(.45);
+      const next = () => page.heard().filter(({clip}) => clip === 3);
+      expect(next(), what).toEqual(waits ? [] : [expect.objectContaining({clip: 3, from: 0})]);
+      await page.pass(.35);
+      if (waits) expect(next(), what).toEqual([{clip: 3, from: 0, seconds: .3}]);
+      expect(element.playing).toBe(true);
+      element.remove();
+      loads.length = 0;
+    }
+  });
+
+  it('waits for the time the last one was put off to, unless a play() starts it at once', async () => {
+    for (const command of ['none', 'play()', 'another clip']) {
+      const element = await mountWithHistory('is paused');
+      void element.play(page.currentTime + .8);
+      await page.pass(.3);
+      element.clip = clipOf(3);
+      await page.pass(.1);
+      if (command === 'play()') void element.play();
+      if (command === 'another clip') element.clip = clipOf(4);
+      await page.pass(.35);
+      expect(page.heard(), command).toEqual(command === 'play()' ? [expect.objectContaining({clip: 3, from: 0})] : []);
+      await page.pass(.35);
+      if (command !== 'play()') expect(page.heard(), command).toEqual([{clip: command === 'none' ? 3 : 4, from: 0, seconds: .3}]);
+      // The time has passed: what comes now plays at once.
+      element.clip = clipOf(5);
+      await page.pass(.3);
+      expect(page.heard().at(-1), command).toMatchObject({clip: 5, from: 0});
+      element.remove();
+    }
   });
 
   it('plays the last of several clips', async () => {
@@ -651,28 +729,55 @@ describe('a command given in the turn that sets the next clip', () => {
       expect(element.playing).toBe(true);
     });
 
-    it('leaves the players around it alone, whether it comes or not', async () => {
-      const outer = mount();
-      const [first, second] = [4, 5].map((seconds) => {
-        const element = document.createElement('audio-player') as AudioPlayerElement;
-        element.clip = clipOf(seconds);
-        return outer.appendChild(element);
-      });
-      await outer.play();
-      await page.pass(1.06);
-      page.heard();
-      for (const comes of [false, true]) {
-        first!.setAttribute('src', `${loads.length}.wav`);
-        const started = first!.play().then(() => 'plays', (error: Error) => error.message);
-        await page.pass(.3);
-        expect(page.heard()).toEqual([4, 5].map((clip) => ({clip, from: comes ? 1.6 : 1, seconds: .3})));
-        if (comes) loads.at(-1)!.resolve(clipOf(6)); else loads.at(-1)!.reject(new Error('404'));
-        await page.pass(.3);
-        expect(await started).toBe(comes ? 'plays' : '404');
-        expect(page.heard().filter(({seconds}) => seconds)).toEqual([comes ? 6 : 4, 5].map((clip) => (
-          {clip, from: expect.closeTo(comes ? 1.9 : 1.3, 1), seconds: expect.closeTo(.3, 1)})).sort((a, b) => a.clip - b.clip));
+    it.each(Object.entries(ways))('leaves the last one alone when play() is given just before it: %s', async (_way, ask) => {
+      // A framework that carries out what a handler has set does so a moment after the handler.
+      for (const later of [0, 1, 4]) {
+        const element = await mountWithHistory('plays');
+        let started = false;
+        void element.play().then(() => { started = true; });
+        for (let turn = 0; turn < later; turn++) await Promise.resolve();
+        ask(element);
+        await page.pass(.6);
+        expect(page.heard(), `${later} turns later`).toEqual([{clip: 2, from: 1, seconds: .6}]);
+        if (!later) expect(started).toBe(false);
+        loads.at(-1)!.resolve(clipOf(3));
+        await page.pass(.5);
+        expect(page.heard().at(-1)).toMatchObject({clip: 3, from: 0});
+        expect(started).toBe(true);
+        expect(element.playing).toBe(true);
+        element.remove();
       }
-      expect(second!.playing).toBe(true);
+    });
+
+    it('leaves the players around it alone, whether it comes or not, and whether play() is given before or after', async () => {
+      for (const order of ['src, play()', 'play(), src']) {
+        const outer = mount();
+        const [first, second] = [4, 5].map((seconds) => {
+          const element = document.createElement('audio-player') as AudioPlayerElement;
+          element.clip = clipOf(seconds);
+          return outer.appendChild(element);
+        });
+        await outer.play();
+        await page.pass(1.06);
+        page.heard();
+        for (const comes of [false, true]) {
+          const ask = () => first!.setAttribute('src', `${loads.length}.wav`);
+          // The one that has failed is withdrawn first, or a start would fail with it once more.
+          if (comes) first!.removeAttribute('src');
+          if (order === 'src, play()') ask();
+          const started = first!.play().then(() => 'plays', (error: Error) => error.message);
+          if (order === 'play(), src') ask();
+          await page.pass(.3);
+          expect(page.heard(), order).toEqual([4, 5].map((clip) => ({clip, from: comes ? 1.6 : 1, seconds: .3})));
+          if (comes) loads.at(-1)!.resolve(clipOf(6)); else loads.at(-1)!.reject(new Error('404'));
+          await page.pass(.3);
+          expect(await started).toBe(comes ? 'plays' : '404');
+          expect(page.heard().filter(({seconds}) => seconds)).toEqual([comes ? 6 : 4, 5].map((clip) => (
+            {clip, from: expect.closeTo(comes ? 1.9 : 1.3, 1), seconds: expect.closeTo(.3, 1)})).sort((a, b) => a.clip - b.clip));
+        }
+        expect(second!.playing).toBe(true);
+        outer.remove();
+      }
     });
 
     it.each<[string, (element: AudioPlayerElement) => void, number, boolean]>([
@@ -949,17 +1054,21 @@ describe('a next source that does not come', () => {
     expect(element.playing).toBe(false);
   });
 
-  it('does not take a start along that the last one was given before', async () => {
-    const element = mount();
-    element.clip = clipOf(4);
-    element.seek(1);
-    await settle();
-    void element.play();
-    element.setAttribute('src', 'next.wav');
-    element.seek(2);
-    element.removeAttribute('src');
-    await page.pass(.5);
-    expect(page.heard()).toEqual([expect.objectContaining({clip: 4, from: 1})]);
+  it('does not take a start along that the last one was given before, nor its time', async () => {
+    for (const putOff of [false, true]) {
+      const element = mount();
+      element.clip = clipOf(4);
+      element.seek(1);
+      await settle();
+      void element.play(putOff ? page.currentTime + .5 : undefined);
+      element.setAttribute('src', 'next.wav');
+      element.seek(2);
+      element.removeAttribute('src');
+      await page.pass(.45);
+      expect(page.heard()).toEqual(putOff ? [] : [expect.objectContaining({clip: 4, from: 1})]);
+      if (putOff) { await page.pass(.35); expect(page.heard()).toEqual([{clip: 4, from: 1, seconds: .3}]); }
+      element.remove();
+    }
   });
 
   it('keeps a later seek of the last one, once it has failed', async () => {

@@ -803,6 +803,26 @@ describe('scheduled Session starts', () => {
     session.dispose();
   });
 
+  it.each([
+    {what: 'play() and play(2)', times: [undefined, 2], origin: 2},
+    {what: 'play(2) and play()', times: [2, undefined], origin: 0.05},
+    {what: 'play(3) and play(2)', times: [3, 2], origin: 2},
+    {what: 'play(2), pause() and play()', times: [2, 'pause', undefined], origin: 0.05},
+  ] as const)('begins once, when its newest start says: $what', async ({times, origin}) => {
+    for (const waits of [false, true]) {
+      const session = new SessionTransport(() => 0, {leadInSeconds: 0.05, driftCheckIntervalMs: 0});
+      const source = waits ? session.holdPendingSource() : undefined;
+      const begun: number[] = [];
+      session.scheduling.subscribe(({snapshot}) => { if (!snapshot.paused && snapshot.phase === 'ready') begun.push(session.clock.state.originTime); });
+      const commands = times.map((time) => time === 'pause' ? session.pause() : session.play(time));
+      await Promise.resolve();
+      source?.resolve();
+      expect((await Promise.all(commands)).map(({status}) => status)).toEqual([...times.slice(1).map(() => 'superseded'), 'committed']);
+      expect(begun).toEqual([origin]);
+      session.dispose();
+    }
+  });
+
   it('begins at a time nearer than the lead-in where everybody schedules it, as long as a quarter of the lead-in is left', async () => {
     let time = 4;
     const session = new SessionTransport(() => time, {leadInSeconds: 0.08, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});

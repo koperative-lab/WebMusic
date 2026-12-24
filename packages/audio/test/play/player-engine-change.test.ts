@@ -440,6 +440,21 @@ describe('the media engine for the clip that plays', () => {
     expect(before.every(Boolean)).toBe(true);
   });
 
+  it('sounds on through a play(), which starts it again once the browser has stopped it', async () => {
+    const element = await streaming({engine: 'media'}, 12);
+    page.heard();
+    await element.play();
+    await page.pass(.5);
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 12, seconds: .5})]);
+    StreamPlayer.stream!.pause();
+    await page.pass(.02);
+    page.heard();
+    void element.play();
+    await page.pass(.4);
+    expect(StreamPlayer.stream!.paused).toBe(false);
+    expect(page.heard().at(-1)).toMatchObject({clip: 12});
+  });
+
   it('takes over after a hand has moved the position all the while', async () => {
     const element = await streaming({}, 12);
     const errors = errorsOf(element);

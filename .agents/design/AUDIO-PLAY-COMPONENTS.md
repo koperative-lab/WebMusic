@@ -62,14 +62,21 @@ it in the same turn act on it.
 
 A source that loads leaves the Session to the last one while that sounds. Then a
 start is no command to the Session, which would silence it to wait: the last source
-sounds on, and the next one plays on in its place. A seek is meant for the next one
-in the turn that set it and once the last one is over; in between it may come from
-the slider of the song that is heard. The Element keeps the place until the source
-comes, for the Session runs on at the time of the last one. While nothing
-sounds, the Session is the next source's at the first command, and the Element
-remembers where the last one stood. A source given up before it came, or that
-failed, takes its commands along: the last one gets its Session back there, with no
-start it was not given itself, and no failed load holds up its end or a desk's Play.
+sounds on, and the next one plays on in its place. Nor is it one while a clip sounds
+and nothing loads, because the next `src` may come a moment later: a framework
+carries out what a handler has set once that is over. Only what a Session does not
+schedule itself, a stream, a queue, a mix or a document, may have stopped beside the
+clip, so with one of those in it a start is given.
+
+A seek is meant for the next source in the turn that set it and once the last one is
+over; in between it may come from the slider of the song that is heard. The Element
+keeps the place until the source comes, for the Session runs on at the time of the
+last one. While nothing sounds, the Session is the next source's at the first command,
+and the Element remembers where the last one stood. A source given up before it came,
+or that failed, takes its commands along: the last one gets its Session back there,
+with no start it was not given itself, and no failed load holds up its end or a desk's
+Play. The newest start decides when the Session begins, and a source that takes the
+place of another one before then is started for the same time.
 
 A failure is told by the Element whose source it is. The others in its Session meet
 it too, because each preload prepares every member and each start waits for all of

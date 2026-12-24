@@ -80,6 +80,8 @@ export interface SyncMasterTransport {
   reconcile?(now: number): 'ok' | 'stalled';
   /** Continuous shared-anchor masters schedule loop passes themselves. */
   readonly continuousLoop?: boolean;
+  /** A newer play takes the place of one whose start still waits: that start gives up at once. */
+  abandon?(): void;
   /** Synchronous cancellation before any command mutates the shared anchor. */
   invalidate?(command: TransportCommand): void;
   /** Apply queued loop metadata; publish scheduling work only while isCurrent returns true. */
@@ -520,6 +522,7 @@ export class TransportGroup {
   async #play(strict: boolean): Promise<void> {
     this.#assertActive();
     const generation = ++this.#generation;
+    this.#master.abandon?.();
     this.#pendingTransitions += 1;
     this.#intent = 'playing';
     this.#resetDriftConvergence();

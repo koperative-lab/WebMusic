@@ -70,7 +70,11 @@ over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
 change re-anchors the Session at 0, and the Session ends with the queue. The
 queue plays at the player's `rate` and keeps its own loop. A borrowed mix keeps
-its own commands, rate and loop. `play(when)` defers the Session start to `when`.
+its own commands, rate and loop.
+
+`play(when)` defers the Session start to `when`. The newest `play()` decides when
+that is: one without a time starts at once, and a clip that is set meanwhile waits
+as the last one did. While the clip plays, another `play()` changes nothing.
 
 Play, pause, stop, seek and rate commands delegate to the Session in Session
 seconds; a failed command, preparation or activation is reported as
@@ -139,11 +143,12 @@ player.addEventListener('webaudio:end', () => {
 ```
 
 A `src` or a `load()` input takes a while to load. A last source that plays sounds
-on until then, also after `play()`, which resolves once the next one plays. A
-`seek()` in the turn that sets the next one is the place that one starts at; a later
-`seek()` moves what sounds. While nothing sounds, `play()` and `seek()` are for the
-next one, whenever they come. With `engine="media"` nothing is loaded in advance: the
-next song takes the last one's place at once and is heard when enough of it has come.
+on until then, whether you call `play()` before you set the `src`, after it or not at
+all. That `play()` resolves once the next one plays. A `seek()` in the turn that sets
+the next one is the place that one starts at; a later `seek()` moves what sounds.
+While nothing sounds, `play()` and `seek()` are for the next one, whenever they come.
+With `engine="media"` nothing is loaded in advance: the next song takes the last one's
+place at once and is heard when enough of it has come.
 
 A source that fails, or that you take away while it loads, takes its commands
 along: the last one stands where it stood or plays on, and nothing starts later by
