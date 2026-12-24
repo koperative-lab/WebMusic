@@ -264,6 +264,29 @@ describe('source-free SessionTransport', () => {
     w.session.dispose();
   });
 
+  it('looks for its end at once when a member tells that it has ended, but not while a command is on its way', async () => {
+    const w = world(), over = [false, false];
+    const [short, long] = [3, 6].map((durationSeconds, index) => w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds, ended: () => over[index]}));
+    await w.session.play();
+    w.advance(3.05);
+    over[0] = true;
+    short.refresh();
+    expect(w.session.snapshot).toMatchObject({ended: false, paused: false});
+    w.advance(3);
+    over[1] = true;
+    // The seek waits behind the rate, and the Session still stands at the end.
+    void w.session.setRate(1);
+    const taken = w.session.seek(5);
+    long.refresh();
+    over[1] = false;
+    expect(await taken).toMatchObject({status: 'committed', snapshot: {ended: false, paused: false}});
+    w.advance(1.05);
+    over[1] = true;
+    long.refresh();
+    expect(w.session.snapshot).toMatchObject({ended: true, paused: true, position: expect.closeTo(6)});
+    w.session.dispose();
+  });
+
   it('supports an explicit finite position policy and loops through the existing authority', async () => {
     const w = world();
     w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 1, endPolicy: 'position'});

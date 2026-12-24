@@ -79,7 +79,9 @@ export function followSession(session: ModuleSession, notify: (event?: SessionTr
     // A start may go on under a later seek or rate; only a pause or a stop gives it up.
     if (event.type === 'invalidate' && event.command.type === 'play') starting = true;
     else if (!paused || !pending || isPause(event)) starting = false;
-    if (!inLastMoment(event.snapshot)) settle(event.snapshot.ended);
+    // Moved, even to a place in its last moment, it plays from there and ends once more.
+    const command = event.type === 'invalidate' ? event.command : event.type === 'commit' ? event.commit.command : undefined;
+    if (command?.type === 'seek' || !inLastMoment(event.snapshot)) settle(event.snapshot.ended);
     notify(event);
     schedule();
   });

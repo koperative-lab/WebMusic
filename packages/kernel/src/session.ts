@@ -77,9 +77,10 @@ export interface SessionParticipantLease {
   /** Unregister first, then cancel only this member; never disposes its engine. */
   release(): void;
   /**
-   * The member's source changed in place (a new duration or end), without a
-   * new registration: observers receive a `participants` event and re-read
-   * the snapshot. Ignored once released.
+   * The member's source changed in place (a new duration or end), or it has
+   * ended by itself, without a new registration: the Session looks at once
+   * whether everything is over, and observers receive a `participants` event
+   * and re-read the snapshot. Ignored once released.
    */
   refresh(): void;
 }
@@ -497,6 +498,8 @@ export class SessionTransport implements ModuleSession {
       release: () => this.#release(member),
       refresh: () => {
         if (!member.active || this.#disposed) return;
+        this.#group.check();
+        if (this.#disposed) return;
         ++this.#membershipRevision;
         this.#publish({type: 'participants', snapshot: this.snapshot});
       },

@@ -463,6 +463,14 @@ export class TransportGroup {
     return this.#followers.length;
   }
 
+  /** Look for the end now instead of at the next drift check: a member is known to have ended. */
+  check(): void {
+    // A command on its way leaves everybody where it takes them; the next check looks after it.
+    if (this.#disposed || this.#intent !== 'playing' || this.#pendingCommands.size > 0 || this.#pendingTransitions > 0) return;
+    const revision = this.#revision;
+    try { this.#atEnd(this.#now()); } catch (error) { this.#failMonitor(revision, error); }
+  }
+
   /**
    * Set (or clear) a loop region on the master axis, live. The wrap runs
    * through {@link seek}, so it inherits the shared re-entry origin; the
@@ -736,17 +744,7 @@ export class TransportGroup {
     this.#assertActive();
     if (this.#pendingTransitions > 0) return 0;
     const now = this.#now();
-    if (this.#master.reconcile) {
-      const revision = this.#revision;
-      const verdict = this.#master.reconcile(now);
-      // Reconciliation can synchronously submit a newer command or dispose
-      // the group. Neither its verdict nor its old drift sample owns that state.
-      if (this.#disposed || revision !== this.#revision) return 0;
-      if (verdict === 'stalled' && this.#intent === 'playing') {
-        this.#handleMasterStopped();
-        return 0;
-      }
-    }
+    if (this.#atEnd(now)) return 0;
     let worst = 0;
     const stragglers: FollowerRecord[] = [];
     for (const record of this.#followers) {
@@ -966,13 +964,32 @@ export class TransportGroup {
         this.checkDrift();
       }
     } catch (error) {
-      // There is no awaiting caller for a timer callback. Report its failure
-      // after settling the current session, without pausing a newer command
-      // that an adapter may have synchronously dispatched before throwing.
-      if (this.#disposed) return;
-      if (revision === this.#revision) this.#rollbackFailedPlay();
-      this.#reportOperationError('transport monitor', error);
+      this.#failMonitor(revision, error);
     }
+  }
+
+  /**
+   * There is no awaiting caller for a timer callback. Report its failure
+   * after settling the current session, without pausing a newer command
+   * that an adapter may have synchronously dispatched before throwing.
+   */
+  #failMonitor(revision: number, error: unknown): void {
+    if (this.#disposed) return;
+    if (revision === this.#revision) this.#rollbackFailedPlay();
+    this.#reportOperationError('transport monitor', error);
+  }
+
+  /** Ask the master whether this is its end, and settle when it is. */
+  #atEnd(now: number): boolean {
+    if (!this.#master.reconcile) return false;
+    const revision = this.#revision;
+    const verdict = this.#master.reconcile(now);
+    // Reconciliation can synchronously submit a newer command or dispose
+    // the group. Neither its verdict nor an old drift sample owns that state.
+    if (this.#disposed || revision !== this.#revision) return true;
+    if (verdict !== 'stalled' || this.#intent !== 'playing') return false;
+    this.#handleMasterStopped();
+    return true;
   }
 
   /**

@@ -152,10 +152,11 @@ at its end while the others play on.
 
 A start asked for by the strip or the Element while the Session runs does nothing:
 the Session would begin again where it is, with a gap for everybody, and the piece
-would tell its end once more. Asked for in the last moment, as a host does that
-repeats a piece from its end event, it waits for the end of the Session and begins
-anew then. Members tell their ends one after the other, and the Session finds its
-own a tick after the last one.
+would tell its end once more. A piece tells its member that it has ended before it
+tells its listeners, so the Session is over by then when nothing else goes on, the
+strip offers Play, and a host can repeat the piece from its end event. Where
+another member ends a moment later, a start asked for meanwhile waits for the end
+of the Session and begins anew then; a pause or a move of the Session gives it up.
 
 A start at the end of the piece begins again at 0, on the player's own transport
 and in a Session with nothing left to play. A seek there while it plays only goes

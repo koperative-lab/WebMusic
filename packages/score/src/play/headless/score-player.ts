@@ -245,6 +245,8 @@ export class ScorePlayer {
         onEnd: () => {
           this.playbackState = 'ended';
           this.activeNotes.clear();
+          // The Session learns it first, so that a listener finds it over as well when nothing else goes on.
+          this.refreshSession();
           this.playbackPublisher.notify();
           this.emit('end', this.score);
         },
@@ -275,14 +277,12 @@ export class ScorePlayer {
       prepare: (content) => this.prepareDocument(content),
       transport: () => ({score: this.score, nominalSeconds: this.scheduler.nominalSeconds, loop: this.scheduler.nominalLoop}),
       adopt: (candidate, position, loop) => {
-        const followed = this.scheduler.followsSession;
         this.scheduler.adoptTimeline(candidate.score, candidate.timeline, position, loop);
         this.score = candidate.score;
         this.preloadPromise = candidate.preload;
         this.sourceRevision++;
         this.activeNotes.clear();
-        // The Session reads this member's new length and end.
-        if (followed) { try { this.sessionRequests?.refresh(); } catch (error) { this.reportOperationError('session refresh request', error); } }
+        this.refreshSession();
       },
       notify: () => this.playbackPublisher.notify(),
       publishPosition: () => this.scheduler.publishCursor(),
@@ -329,6 +329,12 @@ export class ScorePlayer {
   get documentBinding(): ScoreDocumentPlaybackBinding { return this.documents.getState(); }
   waitForDocumentRevision(target: ScoreDocumentRevision): Promise<ScoreDocumentApplicationResult> { return this.documents.wait(target); }
   retryDocumentApplication(): Promise<ScoreDocumentApplicationResult> { return this.documents.retry(); }
+
+  /** Let the Session that this player follows read its length and its end again. */
+  private refreshSession(): void {
+    if (!this.scheduler.followsSession) return;
+    try { this.sessionRequests?.refresh(); } catch (error) { this.reportOperationError('session refresh request', error); }
+  }
 
   private prepareDocument(content: Score): PreparedScoreDocument | Promise<PreparedScoreDocument> {
     const score = this.options.expandRepeats ? expandRepeats(content) : content;

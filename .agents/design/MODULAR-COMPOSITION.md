@@ -560,7 +560,8 @@ backed by that Rack; without one it is a module Rack.
 - **In-place replacement.** `.score` and `.sound` keep a mounted Score engine,
   its route and Session membership; a sound that changes the Session timing
   class rebuilds. `SessionParticipantLease.refresh()` republishes a member's
-  changed duration.
+  changed duration, and lets the Session look at once whether everything is over
+  when a member has ended by itself.
 - **Offline.** `renderModuleGraph()` builds in an offline scope with its own
   Session; the offline environment presents its context as live until
   rendering and ticks lookahead schedulers in rendered time — Score schedulers,

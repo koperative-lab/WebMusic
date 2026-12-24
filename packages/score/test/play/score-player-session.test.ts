@@ -245,6 +245,15 @@ describe('a <score-player> that its end event asks to play again', () => {
     return {element, session: element.sessionTransport!, starts, ends};
   };
 
+  it('is over with its Session by then when nothing else goes on', async () => {
+    const element = await player((element) => { element.score = score(); });
+    const session = element.sessionTransport!, told: unknown[] = [];
+    element.addEventListener('webscore:end', () => { told.push([strip(element).button, session.snapshot.paused, session.snapshot.ended, session.position]); });
+    await strip(element).press();
+    await runTo(3);
+    expect(told).toEqual([['Play', true, true, 2]]);
+  });
+
   it.each([1, 2, 2.004, 2.03, 2.2])('begins anew with a member of %s s once both are over', async (seconds) => {
     const {element, session, starts, ends} = await repeating(seconds);
     await runTo(8);
@@ -260,11 +269,18 @@ describe('a <score-player> that its end event asks to play again', () => {
 
   it.each([
     ['paused', (session: ModuleSession) => { void session.pause(); }, [true, 2]],
-    ['taken back', (session: ModuleSession) => { void session.seek(0.5); }, [false, 0.7]],
+    ['taken back', (session: ModuleSession) => { void session.seek(0.5); }, [false, 1]],
+    ['taken to another place of that moment', (session: ModuleSession) => { void session.seek(2.1); }, [true, 2.2]],
   ] as const)('does not when the Session is %s in its last moment', async (_what, command, [paused, position]) => {
-    const {session, ends} = await repeating(2.2, (element) => { void element.play(); command(element.sessionTransport!); });
-    await runTo(2.4);
-    expect([ends, session.snapshot.paused]).toEqual([[1], paused]);
+    let asked = false;
+    const {session, starts} = await repeating(2.2, (element) => {
+      if (asked) return;
+      asked = true;
+      void element.play();
+      command(element.sessionTransport!);
+    });
+    await runTo(2.7);
+    expect([starts.filter((start) => start === 0).length, session.snapshot.paused]).toEqual([1, paused]);
     expect(session.position).toBeCloseTo(position, 1);
   });
 });

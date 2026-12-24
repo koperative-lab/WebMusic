@@ -288,6 +288,10 @@ the adopted timeline from there, and reads the member's new length. The
 position is the Session's and is not mapped through the edit. Without
 requests a followed player adopts the revision without a pause.
 
+The player asks for `requests.refresh()` at the end of the piece as well, before
+it emits `end`: when nothing else goes on, a listener finds the Session over, and
+its `play()` begins again at 0.
+
 `setDocumentSource(undefined)` unsubscribes and makes the last applied Score a
 static source. It never restores an older constructor input. Disposing the
 borrowed document disables playback until a usable source is attached.

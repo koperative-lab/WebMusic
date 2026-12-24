@@ -94,7 +94,9 @@ when every participant reports that timing (also in an empty Session), `legacy`
 when none attaches scheduling, and `mixed` otherwise. Unknown duration
 is null and live/unbounded duration is Infinity. Default completion requires all
 finite members to report ended; a paused member is not inferred to be finished.
-An explicit range or Session loop overrides the default end policy.
+An explicit range or Session loop overrides the default end policy. The Session looks
+for its end at every drift check, four times a second by default. A member that has
+ended by itself calls `lease.refresh()`, and the Session looks at once.
 
 ## Where nothing is left to play
 
@@ -125,9 +127,10 @@ unblocks a cancelled wait and makes late completion harmless. Session disposal
 releases outstanding reservations. The lease exposes `token`, `active` and `ready`.
 
 A lease exposes `token`, `active`, `ready`, `settled`, `cancellationError`,
-`release()` and `refresh()`. `refresh()` tells observers the member's source
-changed in place (a new duration or end) without a new registration: they get a
-`participants` event and re-read the snapshot; it is ignored once released. `ready` waits for first explicit preparation/attachment or release;
+`release()` and `refresh()`. `refresh()` says that the member's source changed in
+place (a new duration or end), or that it has ended by itself, without a new
+registration: the Session looks at once whether everything is over, and observers
+get a `participants` event and re-read the snapshot; it is ignored once released. `ready` waits for first explicit preparation/attachment or release;
 preparation, activation and scheduling-attachment failures reject it. After a
 rejection, a retried preparation replaces the getter's value with a fresh promise,
 so read `ready` again to observe recovery. Do not await it before the action that
