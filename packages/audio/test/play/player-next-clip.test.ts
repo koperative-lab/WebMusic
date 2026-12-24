@@ -2,13 +2,14 @@
 // The next clip of a mounted <audio-player>, judged by what is heard: where it
 // starts, and that a command given in the turn that set it is meant for it.
 
+import type {ModuleSession} from '@webmusic/kernel/session';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import type {AudioClip} from '../../src/core';
+import {createAudioClip, type AudioClip} from '../../src/core';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
-import {AudioPlayer} from '../../src/play/headless/audio-player';
+import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 import {createAudioClipEditor} from '../../src/view/headless';
-import {ListeningContext, clipOf} from './listening-context';
+import {ListeningContext, clipOf, songOf} from './listening-context';
 
 interface PendingLoad {input: unknown; resolve(clip: AudioClip): void; reject(error: unknown): void}
 const loads = vi.hoisted(() => [] as PendingLoad[]);
@@ -18,6 +19,11 @@ vi.mock('../../src/io/load', () => {
 });
 
 defineAudioPlayerElement();
+customElements.define('stream-player', class extends AudioPlayerElement {
+  protected override createPlayer(clip: AudioClip | undefined, options: AudioPlayerOptions): AudioPlayer {
+    return super.createPlayer(clip, {...options, mediaAdapterFactory: () => page.stream(clip ?? this.clip!)});
+  }
+});
 
 let page: ListeningContext;
 /** Let the promises of this turn settle, without any time passing. */
@@ -1198,6 +1204,71 @@ describe('the place of an <audio-player> that keeps its clip', () => {
       expect(page.heard()).toEqual([expect.objectContaining({clip: 9, from: to})]);
       element.remove();
     }
+  });
+
+  it.each<[string, boolean, (element: AudioPlayerElement, session: ModuleSession) => unknown, number]>([
+    ['the Session is told another one', false, (_element, session) => session.seek(1), 1],
+    ['the Session is told another one', true, (_element, session) => session.seek(1), 1],
+    ['the Session is stopped', false, (_element, session) => session.stop(), 0],
+    ['the src that was to start there fails', false, async (element) => {
+      element.clip = clipOf(5);
+      element.setAttribute('src', 'next.wav');
+      element.seek(2);
+      await settle();
+      loads[0]!.reject(new Error('404'));
+    }, 0],
+  ])('is that of its Session as long as it has not joined that: %s, nested %s', async (_name, nested, tell, to) => {
+    const element = create({preload: 'none'}), outer = nested ? mount({preload: 'none'}) : element;
+    if (nested) { outer.clip = clipOf(9); outer.append(element); } else document.body.append(element);
+    element.clip = clipOf(4);
+    await settle();
+    element.seek(2);
+    await settle();
+    expect(element.seconds).toBe(2);
+    await tell(element, outer.sessionTransport!);
+    await settle();
+    expect(element.seconds).toBe(to);
+    element.removeAttribute('src');
+    void outer.play();
+    await page.pass(.5);
+    expect(page.heard()[0]).toMatchObject({clip: element.clip!.duration, from: to});
+  });
+
+  const stream = (clip: AudioClip) => {
+    const element = document.createElement('stream-player') as AudioPlayerElement;
+    for (const [name, value] of Object.entries({engine: 'media', preload: 'none'})) element.setAttribute(name, value);
+    element.audioContext = page.audio;
+    document.body.append(element);
+    element.clip = clip;
+    return element;
+  };
+
+  it('is told of a stream whose file has not begun to load, also after a move', async () => {
+    const element = stream(createAudioClip({sampleRate: 44_100, length: 0, numberOfChannels: 2, sourceUrl: '/song.mp3'}));
+    await settle();
+    element.seek(30);
+    expect([element.duration, element.seconds]).toEqual([0, 30]);
+    await settle();
+    elsewhere().append(element);
+    expect(element.seconds).toBe(30);
+  });
+
+  it('is that of a stream itself once it has joined: where it is put at rest, and its end', async () => {
+    const element = stream(songOf(2));
+    void element.play();
+    await page.pass(1.06);
+    element.pause();
+    element.seek(1.5);
+    expect(element.seconds).toBe(1.5);
+    await settle();
+    expect(element.seconds).toBe(1.5);
+    void element.play();
+    await page.pass(1);
+    expect(element.playing).toBe(false);
+    expect(element.seconds).toBe(2);
+    void element.play();
+    await page.pass(.5);
+    expect(page.heard().at(-1)).toMatchObject({clip: 2, from: 0});
   });
 
   it('is kept for the members of a container that is moved', async () => {

@@ -226,6 +226,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private moduleSource?: object;
   private moduleSourcePlayer?: AudioPlayer;
   private moduleGeneration = 0;
+  /** The generation whose source has been prepared, and has joined its Session with that. */
+  private joinedGeneration?: number;
   private moduleHandle?: ModuleHandle;
   private releaseSessionObservation?: () => void;
   /** The loop this element has given its Session, which begins without one. */
@@ -743,11 +745,13 @@ export class AudioPlayerElement extends WebMusicElement {
   get currentTime(): number {
     const session = this.moduleContext?.session, player = this._player;
     if (this.aggregate) return session?.snapshot.position ?? 0;
-    const seconds = player?.seconds ?? 0;
-    // A clip or a document that does not follow its paused Session yet starts
-    // where that stands, not at its own zero: after a move, say.
-    return !seconds && player && (player.documentSource || player.clip && !player.transport) && this.inSession &&
-      !player.followsSession && session?.clock.paused ? Math.min(player.duration, this.sessionWatch?.place ?? session.position) : seconds;
+    const seconds = player?.seconds ?? 0, own = player?.documentSource || player?.clip && !player.transport;
+    // A clip or a document starts where its paused Session stands. Its engine is told
+    // that only once it has joined, and at 0 it may not have been told anything yet.
+    if (!player || !own || player.playing || player.followsSession || seconds && this.hasJoined || !this.inSession || !session?.clock.paused) return seconds;
+    // The length of a stream is 0 until its file has begun to load.
+    const place = this.sessionWatch?.place ?? session.position, end = player.duration;
+    return end > 0 || player.documentSource ? Math.min(end, place) : place;
   }
 
   /**
@@ -769,6 +773,8 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** Whether this element's own source plays in the Session: as its participant, or as soon as the last lease has settled. */
   private get inSession(): boolean { return !!this.participant?.active || !!this.joining; }
+  /** Whether the engine is told what its Session is told, which begins once its source is prepared. */
+  private get hasJoined(): boolean { return this.joinedGeneration === this.moduleGeneration; }
 
   /** A Session owner without a source of its own whose Session has members. */
   private get aggregate(): boolean {
@@ -1141,7 +1147,11 @@ export class AudioPlayerElement extends WebMusicElement {
       const told = (error: unknown): never => { report(error); throw error; };
       let unprepared: Error | undefined;
       const prepare = async (): Promise<void> => {
-        try { await this.prepareModuleSource(player, context, generation); unprepared = undefined; } catch (error) {
+        try {
+          await this.prepareModuleSource(player, context, generation);
+          unprepared = undefined;
+          if (generation === this.moduleGeneration) this.joinedGeneration = generation;
+        } catch (error) {
           // Every preload of the Session, also one for another member, tries again what has failed.
           told(unprepared = this.failures.again(error, unprepared));
         }
@@ -1334,7 +1344,8 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!player || !source && (!this.aggregate || this.timelineSource && !this.loadingSrc)) return;
     const seconds = lent?.seconds ?? watch?.place ?? player.seconds;
     const end = own?.durationSeconds ?? (own && !(source && own.participantCount === 1) ? Infinity : player.duration);
-    this.keptPlace = {source, seconds: seconds >= end ? 0 : seconds};
+    // The length of a stream is 0 until its file has begun to load.
+    this.keptPlace = {source, seconds: end > 0 && seconds >= end ? 0 : seconds};
   }
 
   private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {
