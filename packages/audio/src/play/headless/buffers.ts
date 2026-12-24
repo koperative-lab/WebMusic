@@ -483,6 +483,7 @@ export class MicrophoneInput extends GraphModule {
 
   exportOptions(): ModuleOptionsJson { return {}; }
   protected override onDispose(): void {
+    this.#audio.removeEventListener('statechange', this.#listen);
     this.#port.dispose(); this.#source?.disconnect(); this.#output.disconnect();
     this.#source = undefined;
     this.#release();
@@ -500,15 +501,26 @@ export class MicrophoneInput extends GraphModule {
     try {
       shared.stream = await shared.asked;
       if (this.disposed) return;
-      const source = audio.createMediaStreamSource(shared.stream);
-      source.connect(this.#output);
-      this.#source = source;
+      this.#listen();
+      audio.addEventListener('statechange', this.#listen);
     } catch (error) {
       this.#release();
       // A refusal is an answer to this request, not to the next one.
       if (microphones.get(audio) === shared) microphones.delete(audio);
       throw error;
     }
+  };
+  /**
+   * Hear the stream through a new node, now and whenever the context runs again. What the microphone gave while the
+   * context stood still waits in the node that was there, and everything after it would come that much too late: a second
+   * after a pause of a second in WebKit, and some 30 ms in Chromium.
+   */
+  readonly #listen = (): void => {
+    const former = this.#source, stream = this.#shared?.stream;
+    if (!stream || (former && this.#audio.state !== 'running')) return;
+    this.#source = this.#audio.createMediaStreamSource(stream);
+    this.#source.connect(this.#output);
+    former?.disconnect();
   };
   /** Leave the shared stream, which stops with the last to leave it: at once, or as it arrives when they left before. */
   readonly #release = (): void => {

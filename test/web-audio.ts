@@ -81,7 +81,7 @@ export function fakeAudioBuffer(numberOfChannels: number, length: number, sample
  * list them in `nodes`, so a test can count what was built or check that
  * everything was disconnected. Pass `native` where code wants a real context.
  */
-export class FakeAudioContext {
+export class FakeAudioContext extends EventTarget {
   currentTime = 0;
   state: AudioContextState = 'running';
   sampleRate = 48_000;
@@ -104,6 +104,7 @@ export class FakeAudioContext {
   readonly createBufferSource = vi.fn(() => this.node());
   readonly createBuffer = vi.fn(fakeAudioBuffer);
   constructor(options: {sampleRate?: number; currentTime?: number} = {}) {
+    super();
     if (options.sampleRate !== undefined) this.sampleRate = options.sampleRate;
     if (options.currentTime !== undefined) this.currentTime = options.currentTime;
   }

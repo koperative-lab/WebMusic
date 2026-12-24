@@ -26,7 +26,7 @@ class FakeBuffer {
   getChannelData(channel: number) { return this.channels[channel]!; }
   copyToChannel(source: Float32Array, channel: number, offset = 0) { this.channels[channel]!.set(source, offset); }
 }
-class Context {
+class Context extends EventTarget {
   currentTime = 0; state = 'running'; sampleRate = 100;
   destination = new Node(this, 'destination');
   nodes: Node[] = [];
@@ -394,6 +394,21 @@ describe('the microphone of a project', () => {
     await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
     answers[1]!.give();
     expect((await again).unresolved()).toEqual([]);
+  });
+
+  it('is heard through a new node once its context runs again: what a pause held back would make the old one late', async () => {
+    const {audio, context, sources, answers, getUserMedia} = microphone();
+    const input = new MicrophoneInput({context});
+    const opened = input.connect();
+    answers[0]!.give();
+    await opened;
+    const output = (input.getPort('output') as unknown as {node: Node}).node;
+    const turn = (state: string) => { audio.state = state; audio.dispatchEvent(new Event('statechange')); return sources.map(node => node.connections.has(output)); };
+    expect(turn('suspended')).toEqual([true]);
+    expect(turn('running')).toEqual([false, true]);
+    expect([getUserMedia.mock.calls.length, input.open]).toEqual([1, true]);
+    input.dispose();
+    expect(turn('running')).toEqual([false, false]);
   });
 
   it('is asked for once however often it is told to connect, and let go with its module', async () => {
