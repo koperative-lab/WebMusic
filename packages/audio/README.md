@@ -94,7 +94,7 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/play` | Offline render of clips, edited sequences and documents (`renderClipWithEffect`, `exportAudioSequenceWav`, `renderAudioDocument`) and transport helpers. |
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects, playback engines and sample synthesis with `AdditiveVoice` and `StringVoice`. |
 | `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
-| `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
+| `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`, `<audio-microphone>`, `<audio-effect>`, `<audio-panel>`. |
 | `@webmusic/audio/play/auto` | Import for side effect: registers every play element. |
 | `@webmusic/audio/play/global` | Browser IIFE bundle (`window.WebMusicAudioPlay`). |
 | `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
