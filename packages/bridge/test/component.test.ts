@@ -61,6 +61,9 @@ describe('component export', () => {
     expect(page).toContain('<title>A &lt;b></title>');
     expect(page).not.toContain('</script><b>');
     expect(page).toContain('{base: "https://example.org/"}');
+    // An address given with it ends the page's script no more than the project does.
+    const closing = 'https://example.org/</script><b>';
+    expect(componentPageSource(project(), {tag: 'arabesque-controls', assetBase: closing, moduleUrl: closing}).split('</script')).toHaveLength(2);
     expect(() => componentModuleSource(project(), {tag: 'NoHyphen'})).toThrow(/custom element name/);
   });
 

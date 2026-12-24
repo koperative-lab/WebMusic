@@ -148,7 +148,7 @@ export function componentPageSource(input: unknown, options: ComponentPageOption
   const title = (options.title ?? project.id).replace(/[<&]/g, character => character === '<' ? '&lt;' : '&amp;');
   const moduleUrl = options.moduleUrl ?? `https://cdn.jsdelivr.net/npm/@webmusic/bridge@${options.version ?? BRIDGE_VERSION}/component/element/+esm`;
   const resources = componentResources(project, options.provided);
-  const base = options.assetBase === undefined ? '' : `, {base: ${JSON.stringify(options.assetBase)}}`;
+  const base = options.assetBase === undefined ? '' : `, {base: ${scriptSafe(JSON.stringify(options.assetBase))}}`;
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -163,7 +163,7 @@ export function componentPageSource(input: unknown, options: ComponentPageOption
 <body>
 <${options.tag}></${options.tag}>
 <script type="module">
-${scriptSafe(resourceComment(resources))}import {defineComponentElement} from ${JSON.stringify(moduleUrl)};
+${scriptSafe(resourceComment(resources))}import {defineComponentElement} from ${scriptSafe(JSON.stringify(moduleUrl))};
 const project = ${scriptSafe(json(project))};
 defineComponentElement(${JSON.stringify(options.tag)}, project${base});
 </script>
