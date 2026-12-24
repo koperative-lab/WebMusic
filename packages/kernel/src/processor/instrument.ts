@@ -191,7 +191,7 @@ export function createProcessorInstrument(
     });
     cleanups.push(() => node.disconnect());
     const owner: {instrument?: ProcessorInstrument} = {};
-    const link = new ProcessorLink(node, {
+    const link = new ProcessorLink(audio, node, {
       fail: message => { if (owner.instrument?.fail(message)) options.onError?.(message); },
       late: count => { if (owner.instrument?.late(count)) options.onLateNotes?.(count); },
       data: options.onReport,

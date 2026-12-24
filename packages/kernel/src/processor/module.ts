@@ -374,7 +374,7 @@ export function createProcessorModule(
     // What the processor reports as a graph message leaves by `reports` (DEC-109); every report still reaches `onReport`.
     const reports = resolved.messageOutput ? new MessageOutputPort({id: 'reports', onListenerError: options.onCleanupError}) : undefined;
     if (reports) cleanups.push(() => reports.dispose());
-    const link = new ProcessorLink(node, {
+    const link = new ProcessorLink(audio, node, {
       fail: message => owner.module?.fail(message), late: count => owner.module?.late(count),
       data: reports || options.onReport ? data => {
         if (reports && isProcessorGraphMessage(data)) {

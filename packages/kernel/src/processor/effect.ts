@@ -60,7 +60,7 @@ export function processorEffect(
       let link: ProcessorLink | undefined;
       try {
         let failed = false;
-        link = new ProcessorLink(node, {
+        link = new ProcessorLink(context, node, {
           fail: message => {
             if (failed) return;
             failed = true;

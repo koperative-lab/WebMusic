@@ -131,7 +131,8 @@ function portOf(node: AudioWorkletNode): ThreadPort {
 export class ProcessorLink extends ThreadLink {
   readonly #node: AudioWorkletNode;
 
-  constructor(node: AudioWorkletNode, handlers: {
+  /** `audio` is the context the node was made for: one that a host makes itself need not name it. */
+  constructor(audio: BaseAudioContext, node: AudioWorkletNode, handlers: {
     readonly fail: (message: string) => void;
     readonly data?: (data: unknown) => void;
     readonly late?: (count: number) => void;
@@ -143,7 +144,7 @@ export class ProcessorLink extends ThreadLink {
     super({
       name: 'processor', port: portOf(node), fail: report,
       // A render waits for what has been posted, not for what is still held on the page.
-      holds: 'startRendering' in node.context ? 'none' : 'heard',
+      holds: 'startRendering' in audio ? 'none' : 'heard',
       take: said => {
         const message = said as unknown as ProcessorReport;
         if (message.type === 'error') fail(String(message.message));

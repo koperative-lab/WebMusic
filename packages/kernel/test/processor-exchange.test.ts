@@ -126,13 +126,13 @@ describe('a graph and a processor of the audio thread', () => {
     const voice: ProcessorDefinition = {id: 'test.voice', version: '1.0.0', noteInput: true, messageInput: true, messageOutput: true, transport: true};
     type Posted = {type: string; data?: {values: number[]}; gate?: string};
     /** A module whose thread says that it counts, and then takes nothing until the test says so for it. */
-    async function waiting(audio = new FakeContext()) {
+    async function waiting(audio = new FakeContext(), ownNode = (node: FakeWorkletNode) => node) {
       const native = audio as unknown as BaseAudioContext, errors: unknown[] = [], nodes: FakeWorkletNode[] = [];
       await prepareProcessor(native, voice, {register: () => {}});
       const session = new SessionTransport(() => audio.currentTime, {leadInSeconds: 0, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
       const context = new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context: native}), session});
       const module = createProcessorModule(context, voice, {id: 'voice', onCleanupError: error => errors.push(error),
-        createNode: (_, name, options) => { const node = new FakeWorkletNode(audio, name, options, []); nodes.push(node); return node as unknown as AudioWorkletNode; }});
+        createNode: (_, name, options) => { const node = ownNode(new FakeWorkletNode(audio, name, options, [])); nodes.push(node); return node as unknown as AudioWorkletNode; }});
       made.push(module, session);
       const [node] = nodes, posted = node!.posted as Posted[], set = (from: number, to: number) => { for (let index = from; index < to; index++) module.messages!.receive(parseMessage(`set ${index} 0.5`)); };
       node!.receive({type: 'handled', amount: 0});
@@ -180,12 +180,18 @@ describe('a graph and a processor of the audio thread', () => {
       expect(handed()).toEqual([[0, 2999], 'on', [3000, 3599], 'off']);
     });
 
-    it('is handed what comes of a thread at once too where it renders, for that does not wait', async () => {
-      const {module, node, handed, set} = await waiting(Object.assign(new FakeContext(), {startRendering: () => Promise.resolve()}));
-      module.reports!.subscribe(() => set(0, 3000));
-      node.receive({type: 'data', data: {selector: 'ready', values: []}, cost: 1});
-      expect(handed()).toEqual([[0, 2999]]);
-    });
+    it.each([['the browser makes', undefined], ['a host makes, which names no context', (node: FakeWorkletNode) => Object.assign(node, {context: undefined})]] as const)(
+      'is handed what comes of a thread at once too where it renders, for that does not wait: a node that %s', async (_, ownNode) => {
+        const answer = {type: 'data', data: {selector: 'ready', values: []}, cost: 1};
+        const rendered = await waiting(Object.assign(new FakeContext(), {startRendering: () => Promise.resolve()}), ownNode);
+        rendered.module.reports!.subscribe(() => rendered.set(0, 3000));
+        rendered.node.receive(answer);
+        expect(rendered.handed()).toEqual([[0, 2999]]);
+        const live = await waiting(new FakeContext(), ownNode);
+        live.module.reports!.subscribe(() => live.set(0, 3000));
+        live.node.receive(answer);
+        expect(live.handed()).toEqual([[0, 999]]);
+      });
 
     it('takes the next message after a hundred thousand that it was handed, and counts anew', async () => {
       const {node, posted, handed, set, errors} = await waiting();
