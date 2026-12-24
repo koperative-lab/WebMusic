@@ -374,7 +374,8 @@ export class BufferRecorder extends GraphModule {
   readonly name: string;
   readonly #audio: BaseAudioContext;
   readonly #input: GainNode;
-  #capture?: {processor: ScriptProcessorNode; silent: GainNode; chunks: Float32Array[][]; frames: number};
+  /** What records now, and the samples the name held when it began. */
+  #capture?: {processor: ScriptProcessorNode; silent: GainNode; chunks: Float32Array[][]; frames: number; held?: AudioBuffer};
 
   constructor(options: BufferUserOptions) {
     super(BufferRecorder.type, options);
@@ -403,7 +404,7 @@ export class BufferRecorder extends GraphModule {
     const silent = audio.createGain();
     silent.gain.value = 0;
     const chunks: Float32Array[][] = [[], []];
-    const state = {processor, silent, chunks, frames: 0};
+    const state = {processor, silent, chunks, frames: 0, held: sharedBuffersFor(audio).get(this.name)};
     processor.onaudioprocess = event => {
       for (let channel = 0; channel < 2; channel++) chunks[channel]!.push(Float32Array.from(event.inputBuffer.getChannelData(Math.min(channel, event.inputBuffer.numberOfChannels - 1))));
       state.frames += event.inputBuffer.length;
@@ -433,7 +434,13 @@ export class BufferRecorder extends GraphModule {
   }
 
   exportOptions(): ModuleOptionsJson { return {name: this.name}; }
-  protected override onDispose(): void { this.stop(); this.#input.disconnect(); }
+  protected override onDispose(): void {
+    // Where the graph that comes next has declared the name by now, its samples stay: the take was of the graph that goes.
+    const capture = this.#capture;
+    if (capture && sharedBuffersFor(this.#audio).get(this.name) !== capture.held) capture.frames = 0;
+    this.stop();
+    this.#input.disconnect();
+  }
 }
 
 /** The microphone of a context: what was asked for, the stream once it is given, and how many inputs wait for it or use it. */

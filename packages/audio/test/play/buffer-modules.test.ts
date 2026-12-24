@@ -330,6 +330,26 @@ describe('a module that plays a buffer as its project starts', () => {
     expect(store.names()).toEqual([]);
   });
 
+  it.each(['restore', 'update'] as const)('plays them where the one before was still recording under the name (%s)', async way => {
+    const {audio, runtime, send} = setup(), store = sharedBuffersFor(audio as unknown as BaseAudioContext);
+    const recording = (buffer: string) => parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'k', contexts: [{id: 'root'}],
+      modules: [object('buf0', 'buffer', buffer), object('rec', 'record', 'take')]});
+    const record = () => {
+      send('rec', 'start');
+      audio.nodes.filter(({kind}) => kind === 'processor').at(-1)!.onaudioprocess!({inputBuffer: new FakeBuffer(1, 4, 100)});
+    };
+    await runtime.restore(recording('take 0.5'));
+    record();
+    await runtime[way](project(['take 2'], 'again'));
+    expect(played(audio)).toEqual([200]);
+    expect([store.get('take')?.length, store.edited('take')]).toEqual([200, false]);
+    // Taken out of a graph that keeps the buffer, it leaves there what it has recorded.
+    await runtime.restore(recording('take 2'));
+    record();
+    await runtime.update(project(['take 2']));
+    expect([store.get('take')?.length, store.edited('take')]).toEqual([4, true]);
+  });
+
   it('plays them also where another project of the page goes on having the name', async () => {
     const one = setup(), other = setup(one.audio);
     await one.runtime.restore(project(['take 0.5']));

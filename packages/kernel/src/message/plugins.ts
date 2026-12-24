@@ -5,7 +5,7 @@
 import {modulePlugin, type ModuleEnvironment} from '../module/module-plugin';
 import type {ProjectPluginFactory} from '../module/project-types';
 import {MESSAGE_FUNCTIONS, FunctionModule, type MessageFunction} from './functions';
-import {ScriptModule, type ScriptModuleOptions} from './script-module';
+import {BUFFERS_WAIT, ScriptModule, type ScriptModuleOptions} from './script-module';
 import {Drawing, type DrawingOptions} from './drawing';
 import {SessionControl} from './session-control';
 import {KeySource, LatencyCheck, Quantizer, TimingJudge} from './timing';
@@ -31,7 +31,7 @@ export function createMessagePlugins(environment: ModuleEnvironment = {}): reado
     ...classes.map(Type => modulePlugin<object>(Type.type, options => new Type(options as never), environment)),
     modulePlugin<ScriptModuleOptions>(ScriptModule.type, (options, request) => new ScriptModule({
       ...options,
-      ...(environment.scriptBuffers ? {buffers: environment.scriptBuffers(request.context.audio.prepare())} : {}),
+      ...(environment.scriptBuffers ? {buffers: environment.scriptBuffers(request.context.audio.prepare()), [BUFFERS_WAIT]: true} : {}),
       ...(environment.createScriptWorker ? {createWorker: environment.createScriptWorker} : {}),
       ...(environment.print ? {print: (text: string) => environment.print!('js', text, request.record.id)} : {}),
     }), environment),

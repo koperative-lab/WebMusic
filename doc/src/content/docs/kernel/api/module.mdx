@@ -324,8 +324,9 @@ nothing in a context that sounds live.
 Firefox cannot stop an offline render on its way: it has no
 `OfflineAudioContext.suspend`. There `render()` rejects and renders nothing
 when a scheduler is still running after the first tick, when a timed message
-waits for a moment before the end, as the next step of a sequencer or the next
-bang of a metronome does, or when `onStep` is given, because all that comes
+waits for a moment before the end, as the next step of a sequencer, the next
+bang of a metronome or the next beat of a Session control does, whether or not
+anything is connected to it, or when `onStep` is given, because all that comes
 after the start would be missing. A graph that is
 scheduled whole at the start renders there as elsewhere: clips, effects, a free
 LFO, and [`renderScoreToBuffer`](/score/api/play/#export--render-to-audio-offline),

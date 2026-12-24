@@ -302,9 +302,10 @@ export interface ProjectFactoryRequest {
 /**
  * Exclusively owned by one staged graph, or by an edit until the graph takes
  * it in. What it plays reaches `context.destination`, which may not be heard
- * yet, and what it does beside the graph — to a device, or to anything that
- * has a name of its own — begins in `activate`: it may never be in a graph
- * that plays, and the module it is to replace is playing on.
+ * yet. What it does beside the graph waits, because it may never be in a graph
+ * that plays, and the module it is to replace is playing on: a name that
+ * others find is taken in `takeOver`, and what it does to a device begins in
+ * `activate`.
  */
 export interface ProjectModuleInstance {
   readonly module: ModuleHandle;

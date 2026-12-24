@@ -40,6 +40,12 @@ export interface ScriptBuffers {
   read(name: string): {readonly sampleRate: number; readonly channels: readonly Float32Array[]} | undefined;
   write(name: string, sampleRate: number, channels: readonly Float32Array[]): void;
 }
+/**
+ * What a project's plugin adds to the options. The script loads while its
+ * project is made, but until the module begins the names of the buffers still
+ * belong to what plays, so a read or a write waits for that.
+ */
+export const BUFFERS_WAIT = /* @__PURE__ */ Symbol('buffers wait');
 /** The most samples, all channels together, one read or write may move: about 20 s of stereo at 48 kHz. */
 export const SCRIPT_BUFFER_LIMIT = 2_000_000;
 
@@ -83,6 +89,8 @@ export class ScriptModule extends GraphModule {
   readonly #surface?: ParamSurface;
   readonly #releases: (() => void)[] = [];
   #sandbox?: ScriptSandbox;
+  /** Lets go what waits for the module to begin. */
+  #begin?: () => void;
 
   constructor(options: ScriptModuleOptions = {}) {
     super(ScriptModule.type, options);
@@ -100,21 +108,24 @@ export class ScriptModule extends GraphModule {
     this.outputs = Object.freeze(Object.fromEntries(outputs.map(port => [port.id, port])));
     try {
       const buffers = options.buffers;
+      const begun = BUFFERS_WAIT in options ? new Promise<void>(resolve => { this.#begin = resolve; }) : undefined;
       this.#sandbox = new ScriptSandbox({
         createWorker: options.createWorker,
         // A buffer moves as a copy under a size limit: a sandbox is lent no shared memory.
         ...(buffers ? {namespace: 'buffers', api: {
-          read: (name: string) => {
+          read: async (name: string) => {
+            await begun;
             const found = buffers.read(String(name));
             // A buffer that is not there reads as null: what crosses to the script is cloned, and undefined does not survive it.
             if (!found) return null;
             if (found.channels.reduce((sum, channel) => sum + channel.length, 0) > SCRIPT_BUFFER_LIMIT) throw new RangeError(`${name} is larger than a script may read at once.`);
             return {sampleRate: found.sampleRate, channels: found.channels.map(channel => Array.from(channel))};
           },
-          write: (name: string, sampleRate: number, channels: readonly (readonly number[])[]) => {
+          write: async (name: string, sampleRate: number, channels: readonly (readonly number[])[]) => {
             if (!Array.isArray(channels) || !channels.length || channels.length > 32) throw new TypeError('A buffer is written as one to 32 channels of samples.');
             if (channels.reduce((sum, channel) => sum + (Array.isArray(channel) ? channel.length : Number.POSITIVE_INFINITY), 0) > SCRIPT_BUFFER_LIMIT) throw new RangeError(`${name} is larger than a script may write at once.`);
             if (!(Number.isFinite(sampleRate) && sampleRate >= 3000 && sampleRate <= 384000)) throw new RangeError('A buffer\'s sample rate is between 3000 and 384000.');
+            await begun;
             buffers.write(String(name), sampleRate, channels.map(channel => Float32Array.from(channel as readonly number[], value => typeof value === 'number' && Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0)));
           },
         }} : {}),
@@ -160,6 +171,7 @@ export class ScriptModule extends GraphModule {
     return {inputs: this.#counts.inputs, outputs: this.#counts.outputs, code: this.code,
       ...(this.#handles.length ? {parameters: this.#handles.map(handle => publishedParameterSpec(handle.descriptor)) as unknown as ProjectJson} : {})};
   }
+  protected override onActivate(): void { this.#begin?.(); }
   protected override onDispose(): void {
     for (const release of this.#releases.splice(0)) release();
     this.#sandbox?.terminate();
