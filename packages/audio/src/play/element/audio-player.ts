@@ -61,7 +61,7 @@ import type {TempoClock, TempoGrid, TransportClockReader} from '@webmusic/kernel
 import {mountStatus, type StatusHandle, type StatusState} from '@webmusic/ui/status';
 import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeChange, routeModuleOutput, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
-import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease} from '@webmusic/kernel/session';
+import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {mountAudioPlayerStrip, type AudioPlayerStripBinding, type AudioPlayerStripHandle} from './internal/player-strip';
 import {AUDIO_PLAY_STYLE_CONTRACTS} from './internal/style-contracts';
@@ -74,6 +74,10 @@ const LIVE_ATTRIBUTES = ['volume', 'rate', 'pan', 'loop', 'preserves-pitch'] as 
 /** The live settings a property sets too, as on `<score-player>` (DEC-159). */
 type Knob = 'volume' | 'rate' | 'pan' | 'loop';
 type KnobValues = {volume?: number; rate?: number; pan?: number; loop?: boolean | {start: number; end: number}};
+/** Marks the own Session's seconds as those of the source that loads now. */
+const NEXT_SOURCE = {};
+/** The released lease of a player or a queue until it has settled, whichever Element held it: no Session takes the engine before that. */
+const settlingLeases = new WeakMap<object, SessionParticipantLease>();
 const isKnob = (name: string): name is Knob => name === 'volume' || name === 'rate' || name === 'pan' || name === 'loop';
 /** A finite number within its range, or the fallback. */
 const knobNumber = (value: unknown, fallback: number, min: number, max: number): number => {
@@ -182,6 +186,16 @@ export class AudioPlayerElement extends WebMusicElement {
   private moduleReleases: Array<() => void> = [];
   private participant?: SessionParticipantLease;
   private readonly retiringParticipants = new Set<SessionParticipantLease>();
+  /** Holds the Session's start while a source waits for its player's last lease to settle. */
+  private joining?: SessionPendingSourceLease;
+  /** The source whose seconds the own Session counts; undefined without one. */
+  private timelineSource?: object;
+  /** Where the source stood when its Session was left with a move, another context or another scope; without a source, where the members stood. */
+  private keptPlace?: {readonly source: object | undefined; readonly seconds: number};
+  /** The own Session is over: its last source has reported the end, and nothing was started or moved since. */
+  private over = false;
+  /** Revision of a start the own Session is still working on. */
+  private starting?: number;
   private registration?: ConnectionLease;
   private moduleRoute?: ConnectionLease;
   /** Identity of the registered source: a clip or an attached document. */
@@ -191,6 +205,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private moduleHandle?: ModuleHandle;
   private releaseSessionObservation?: () => void;
   private moduleLoopKey?: string;
+  /** Why the last loop region was refused; the same refusal is not reported again. */
+  private loopRejection?: string;
 
   get module(): ModuleHandle | undefined { return this.modular ? this.moduleHandle : undefined; }
   get sessionTransport(): ModuleSession | undefined { return this.moduleContext?.session; }
@@ -503,7 +519,11 @@ export class AudioPlayerElement extends WebMusicElement {
     if (generation === this.editorGeneration && this.isConnected) this.releaseEditorDiscovery = cleanup;
     else cleanup();
   }
-  private assertSourceAvailable(): void { if (this.documentError) throw this.documentError; }
+  /** Before a command: a source set in this turn joins its Session first, so that the command is meant for it. */
+  private assertSourceAvailable(): void {
+    if (this.documentError) throw this.documentError;
+    this.syncModuleSource();
+  }
 
   // --- transport passthroughs ---
 
@@ -514,6 +534,7 @@ export class AudioPlayerElement extends WebMusicElement {
    */
   async play(when?: number): Promise<void> {
     this.assertSourceAvailable();
+    this.cueStart();
     if (this.sessionDriven) {
       try { await this.moduleContext!.session!.play(when); } catch (error) {
         // A queue entry that failed to load is shown as the player's load
@@ -526,14 +547,16 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   pause(): void {
+    this.syncModuleSource();
     if (this.sessionDriven) this.sessionCommand(this.moduleContext?.session, (session) => session.pause());
     else this._player?.pause();
     this.notifyUI();
   }
 
   stop(): void {
+    this.syncModuleSource();
     if (this.sessionDriven) {
-      if (this.participant?.active && this._player && !this._player.followsSession) this._player.stop();
+      if (this.inSession && this._player && !this._player.followsSession) this._player.stop();
       this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
     } else this._player?.stop();
     this.notifyUI();
@@ -552,7 +575,7 @@ export class AudioPlayerElement extends WebMusicElement {
     if (this.sessionDriven) {
       // A paused player that does not follow Session scheduling yet shows the
       // new position at once; the Session commit applies it as well.
-      if (this.participant?.active && this._player && !this._player.followsSession && !this._player.playing) {
+      if (this.inSession && this._player && !this._player.followsSession && !this._player.playing) {
         // Fold into the Session loop exactly as the Session will.
         const loop = this.moduleContext?.session?.snapshot.loop;
         const folded = loop && seconds >= loop.endSeconds
@@ -624,7 +647,13 @@ export class AudioPlayerElement extends WebMusicElement {
   // --- getters ---
 
   get currentTime(): number {
-    return this.aggregate ? this.moduleContext?.session?.snapshot.position ?? 0 : this._player?.seconds ?? 0;
+    const session = this.moduleContext?.session, player = this._player;
+    if (this.aggregate) return session?.snapshot.position ?? 0;
+    const seconds = player?.seconds ?? 0;
+    // A clip or a document that does not follow its paused Session yet starts
+    // where that stands, not at its own zero: after a move, say.
+    return !seconds && player && (player.documentSource || player.clip && !player.transport) && this.inSession &&
+      !player.followsSession && session?.clock.paused ? Math.min(player.duration, session.position) : seconds;
   }
 
   /**
@@ -639,15 +668,18 @@ export class AudioPlayerElement extends WebMusicElement {
     // An attached document's sequence engine is this player's own source, a
     // Session participant like a clip, not a borrowed group (MOD-14).
     const transport = this._player?.documentSource ? undefined : this._player?.transport;
-    if (!session || (transport && !(transport.onTrackChange && this.participant?.active))) return false;
+    if (!session || (transport && !(transport.onTrackChange && this.inSession))) return false;
     // A nested player always commands the shared Session it borrows.
-    return !this.ownedSession || !!this.participant?.active || this.aggregate;
+    return !this.ownedSession || this.inSession || this.aggregate;
   }
+
+  /** Whether this element's own source plays in the Session: as its participant, or as soon as the last lease has settled. */
+  private get inSession(): boolean { return !!this.participant?.active || !!this.joining; }
 
   /** A Session owner without a source of its own whose Session has members. */
   private get aggregate(): boolean {
     const session = this.ownedSession;
-    return !!session && !this.participant?.active && !this._player?.clip && !this._player?.transport &&
+    return !!session && !this.inSession && !this._player?.clip && !this._player?.transport &&
       (session.participantCount > 0 || session.snapshot.pendingSourceCount > 0);
   }
 
@@ -786,6 +818,7 @@ export class AudioPlayerElement extends WebMusicElement {
         if (change === 'destination') this.followProviderDestination(parent);
         return;
       }
+      this.keepPlace();
       this.detachModuleSource();
       const clean = (release: (() => void) | undefined) => {
         try { release?.(); } catch (error) { this.onPlayerError(error); }
@@ -820,12 +853,15 @@ export class AudioPlayerElement extends WebMusicElement {
       this.moduleContext = parent
         ? parent.derive({id: `audio-element-${++audioElementSequence}`, session, target: null, capabilities})
         : new ModuleContext({id: `audio-element-${++audioElementSequence}`, audio, session, capabilities});
-      this.moduleLoopKey = undefined;
+      this.moduleLoopKey = undefined; this.loopRejection = undefined;
+      this.timelineSource = undefined; this.starting = undefined; this.over = false;
       // Only an owning boundary maps its declarative rate/loop to Session
       // commands; an inherited leaf never rewrites its provider's transport.
       if (this.ownedSession && this.knobGiven('rate')) this.applyModuleRate();
-      this.releaseSessionObservation = session.subscribe(() => {
-        if (this.knobGiven('loop')) this.applyModuleLoop();
+      this.releaseSessionObservation = session.subscribe((event) => {
+        if (session === this.ownedSession) this.followTimeline(event);
+        // A command given before another one is carried out would take its place.
+        if (this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
         this.notifyUI(); this.scheduleRender();
       });
       if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
@@ -841,18 +877,22 @@ export class AudioPlayerElement extends WebMusicElement {
     if (!this.modular || !this.moduleContext || !this.isConnected) return;
     const player = this._player;
     // An attached document is a source like a clip (MOD-14): it registers
-    // with the Session and plays through the module output.
+    // with the Session and plays through the module output, from its first
+    // applied revision on.
     // A borrowed queue is one stable source across its entries (DEC-068):
     // keying on the current clip would re-register at every entry change.
     const queue = player?.transport?.onTrackChange ? player.transport : undefined;
-    const clip: object | undefined = queue ?? player?.clip ?? player?.documentSource;
+    const clip: object | undefined = queue ?? player?.clip ?? (player?.source.kind === 'sequence' ? player.documentSource : undefined);
     if (player === this.moduleSourcePlayer && clip === this.moduleSource) return;
-    const pending = this.detachModuleSource();
+    // The last document keeps its place in the Session until the next one is applied.
+    if (!clip && this.moduleSource && player === this.moduleSourcePlayer && this.selectedEditor && !this.documentError) return;
+    this.detachModuleSource();
     const generation = this.moduleGeneration;
     this.moduleSource = clip;
     this.moduleSourcePlayer = player;
     const context = this.moduleContext;
-    if (!player) return;
+    const playsOn = this.startTimeline(clip, player);
+    if (!player || generation !== this.moduleGeneration) return;
     const module: ModuleHandle = {
       // The DOM id is the module and Rack channel ID when present (DEC-068).
       id: this.id || player.module.id,
@@ -936,13 +976,107 @@ export class AudioPlayerElement extends WebMusicElement {
           } : {}),
         });
         void this.participant.ready.catch(report);
+        this.endJoining();
         this.resolvePendingLoad();
-      } catch (error) { this.pendingLoad?.reject(error); this.onPlayerError(error); }
+      } catch (error) { this.endJoining(error); this.pendingLoad?.reject(error); this.onPlayerError(error); }
     };
-    if (pending) void pending.then(register); else register();
+    const settling = [player, queue].flatMap((engine) => engine && settlingLeases.get(engine) || []);
+    if (settling.length) {
+      // A Session refuses an engine whose last lease still settles. It waits
+      // for this source meanwhile, as it does for one that loads, so commands
+      // given now are meant for it. A lease that failed to cancel stays until
+      // a later release succeeds, and nothing may wait for that.
+      if (clip && settling.every((lease) => lease.cancellationError === undefined)) this.joining = context.session?.holdPendingSource();
+      void Promise.all(settling.map((lease) => lease.settled)).then(register);
+    } else register();
+    if (playsOn && this.inSession) this.sessionCommand(this.ownedSession, (session) => session.play());
     notifyModuleChange(this);
     notifyModuleContext(this);
     this.notifyUI();
+  }
+
+  /** Let the Session go on once the source it waited for has joined, or could not. */
+  private endJoining(error?: unknown): void {
+    const joining = this.joining;
+    this.joining = undefined;
+    if (error !== undefined) joining?.reject(error);
+    joining?.release();
+  }
+
+  /**
+   * The own Session counts the seconds of one source at a time. Another source
+   * starts at zero and plays on if the last one sounded; the same source in
+   * another engine goes on from its place, and so does one that comes back
+   * with a new Session after a move or with another context. A shared Session
+   * keeps its timeline. Returns whether the source plays on, once it has joined.
+   */
+  private startTimeline(source: object | undefined, player: AudioPlayer | undefined): boolean {
+    const session = this.ownedSession;
+    const last = this.timelineSource, over = this.over;
+    if (!session) return false;
+    const kept = this.keptPlace?.source === source ? this.keptPlace : undefined;
+    if (source === last && !kept) return false;
+    if (source || kept) this.keptPlace = undefined;
+    if (!source) {
+      // A document comes back in a moment, once its new player has applied it.
+      if (this.selectedEditor && !this.documentError) return false;
+      // Without a source of its own the Session is that of its other members.
+      if (session.participantCount) { this.timelineSource = undefined; return false; }
+    }
+    this.timelineSource = source;
+    this.over = false;
+    const {paused} = session.clock;
+    const start = kept?.seconds ?? player?.seconds ?? 0;
+    // A first source joins the timeline as it is, which a seek during its
+    // loading may have moved. One that has been somewhere brings its place.
+    if (last === undefined || last === NEXT_SOURCE) {
+      if (start > 0 && paused && session.position === 0) this.sessionCommand(session, (own) => own.seek(start));
+      return false;
+    }
+    if (paused && session.position === start) return false;
+    const playsOn = !!source && (this.starting !== undefined || (!paused && !over));
+    this.sessionCommand(session, (own) => own.stop());
+    if (start > 0) this.sessionCommand(session, (own) => own.seek(start));
+    return playsOn;
+  }
+
+  /**
+   * Put the own Session where a start begins. Its source may have played to
+   * the end a moment before the Session notices, and a start would join it
+   * there; and a start given while the next source loads is meant for that
+   * one, unless the last one still sounds.
+   */
+  private cueStart(): void {
+    const session = this.ownedSession;
+    const next = this.loadController !== null && !this.loadsSameSong && this.timelineSource !== undefined;
+    if (!session || !this.over && !(next && session.clock.paused && this.starting === undefined && this.timelineSource !== NEXT_SOURCE)) return;
+    if (next) this.timelineSource = NEXT_SOURCE;
+    this.sessionCommand(session, (own) => own.stop());
+  }
+
+  /** The URL that loads is that of the loaded clip, for another engine or format: the same song, which keeps its place. */
+  private get loadsSameSong(): boolean { return this.clipOrigin === 'src' && this.loadingSrc === this.loadedSrc; }
+
+  /** Note what the own Session is told, which its state alone does not show: a start still under way, and a seek meant for the next source. */
+  private followTimeline(event: SessionTransportEvent): void {
+    if (event.type === 'invalidate') {
+      const {type} = event.command;
+      if (type === 'play') this.starting = event.revision;
+      else if (type === 'pause' || type === 'stop') this.starting = undefined;
+      if (type === 'play' || type === 'seek' || type === 'stop') this.over = false;
+      if (type === 'seek' && this.loadController && event.snapshot.paused && this.timelineSource) this.timelineSource = NEXT_SOURCE;
+    } else if ((event.type === 'commit' ? event.commit.revision : event.type === 'error' ? event.revision : undefined) === this.starting) {
+      this.starting = undefined;
+    }
+  }
+
+  /** Remember where the source stands before its own Session goes, or before it leaves a shared one; the end is its start again. */
+  private keepPlace(): void {
+    const source = this.moduleSource, player = this.moduleSourcePlayer, own = this.ownedSession?.snapshot;
+    if (!player || !source && !this.aggregate) return;
+    const seconds = own ? own.position : player.seconds;
+    const ended = this.over || seconds >= (own ? own.durationSeconds ?? Infinity : player.duration);
+    this.keptPlace = {source, seconds: ended ? 0 : seconds};
   }
 
   private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {
@@ -977,8 +1111,9 @@ export class AudioPlayerElement extends WebMusicElement {
     notifyModuleContext(this);
   }
 
-  private detachModuleSource(): Promise<void> | undefined {
+  private detachModuleSource(): void {
     this.moduleGeneration++;
+    this.endJoining();
     const queue = this.queueRelease;
     this.queueRelease = undefined;
     try { queue?.(); } catch (error) { this.onPlayerError(error); }
@@ -986,12 +1121,16 @@ export class AudioPlayerElement extends WebMusicElement {
     this.participant = undefined;
     if (participant) {
       this.retiringParticipants.add(participant);
-      void participant.settled.then(() => this.retiringParticipants.delete(participant));
+      const engines = [this.moduleSourcePlayer, queue && this.moduleSource].filter((engine) => engine !== undefined);
+      for (const engine of engines) settlingLeases.set(engine, participant);
+      void participant.settled.then(() => {
+        this.retiringParticipants.delete(participant);
+        for (const engine of engines) if (settlingLeases.get(engine) === participant) settlingLeases.delete(engine);
+      });
     }
     // A borrowed engine may fail to cancel. Keep its lease for a later retry,
     // while always withdrawing this scope's route and registration now.
-    const retiring = [...this.retiringParticipants];
-    for (const lease of retiring) {
+    for (const lease of [...this.retiringParticipants]) {
       try { lease.release(); } catch (error) { this.onPlayerError(error); }
     }
     try { this.moduleRoute?.release(); } catch (error) { this.onPlayerError(error); }
@@ -1001,10 +1140,10 @@ export class AudioPlayerElement extends WebMusicElement {
     this.moduleHandle = undefined;
     this.moduleSource = undefined;
     this.moduleSourcePlayer = undefined;
-    return retiring.length ? Promise.all(retiring.map((lease) => lease.settled)).then(() => {}) : undefined;
   }
 
   private unmountModules(): void {
+    this.keepPlace();
     this.detachModuleSource();
     const clean = (release: (() => void) | undefined) => {
       try { release?.(); } catch (error) { this.onPlayerError(error); }
@@ -1061,6 +1200,7 @@ export class AudioPlayerElement extends WebMusicElement {
         signal: controller.signal,
       });
       if (token !== this.loadToken) return; // superseded by a newer load
+      if (this.loadsSameSong && this.timelineSource === this._clip) this.timelineSource = clip;
       this.loadController = null;
       this.loadingSrc = undefined;
       this._clip = clip;
@@ -1108,6 +1248,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.pendingLoadRequested = false;
     this.pendingLoadFailure = undefined;
     this._loadError = undefined;
+    // The source that stayed has its Session back.
+    if (this.timelineSource === NEXT_SOURCE) this.timelineSource = this.moduleSource;
     this.updateLoadFeedback();
   }
 
@@ -1340,6 +1482,10 @@ export class AudioPlayerElement extends WebMusicElement {
     );
     this.offFns.push(
       player.on('end', (clip) => {
+        // With it the own Session is over, which that notices a moment later.
+        // While the next source loads it has no end, and goes on with that one.
+        const length = this.ownedSession?.snapshot.durationSeconds;
+        this.over = length !== undefined && length !== null && player.duration >= length;
         this.dispatch('end', clip);
         this.notifyUI();
       }),
@@ -1465,13 +1611,22 @@ export class AudioPlayerElement extends WebMusicElement {
     const region = !loop ? null : loop === true
       ? {startSeconds: 0, endSeconds: duration!}
       : {startSeconds: loop.start, endSeconds: loop.end};
-    // A region outside the known source is rejected and the accepted loop kept.
+    const key = JSON.stringify(region);
+    // A region outside the known source is rejected, once, and the accepted
+    // loop kept, unless that one was the last source's and lies outside too.
     if (region && duration !== null && Number.isFinite(duration) &&
       (region.startSeconds < 0 || region.endSeconds > duration || region.endSeconds <= region.startSeconds)) {
-      this.onPlayerError(new RangeError(`Loop ${region.startSeconds}–${region.endSeconds} s lies outside the ${duration} s source.`));
+      const rejection = `Loop ${region.startSeconds}–${region.endSeconds} s lies outside the ${duration} s source.`;
+      if (this.loopRejection === rejection) return;
+      this.loopRejection = rejection;
+      if ((session.snapshot.loop?.endSeconds ?? 0) > duration) {
+        this.moduleLoopKey = undefined;
+        this.sessionCommand(session, (owned) => owned.setLoop(null));
+      }
+      this.onPlayerError(new RangeError(rejection));
       return;
     }
-    const key = JSON.stringify(region);
+    this.loopRejection = undefined;
     if (this.moduleLoopKey === key) return;
     this.moduleLoopKey = key;
     this.sessionCommand(session, (owned) => owned.setLoop(region));

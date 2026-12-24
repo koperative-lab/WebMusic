@@ -50,7 +50,8 @@ const recorder = document.querySelector<AudioRecorderElement>('audio-recorder')!
 const player = document.querySelector<AudioPlayerElement>('audio-player')!;
 recorder.addEventListener('webaudio:recorded', (e) => {
   const { clip } = (e as CustomEvent<AudioRecorderRecordedDetail>).detail;
-  player.clip = clip; // play the take straight back
+  player.clip = clip;
+  void player.play(); // play the take straight back
 });
 ```
 

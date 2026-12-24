@@ -52,6 +52,15 @@ detaches it. Replacing a source cancels stale owned work. Borrowing a backend ne
 disposal ownership. A companion detaches only the backend it attached, and must
 not clear a newer selection belonging to another companion.
 
+The Session an `audio-player` owns counts the seconds of one source at a time.
+Another source starts it over at zero: it plays on if the last one sounded and
+waits at its start if that was paused, stopped or over. The same source keeps its
+place in another engine, after a move in the page, with another context and in
+another Session scope. A source joins once the last Session lease of its player
+has settled; until then the Session holds a pending source, so commands given in
+the turn that sets it act on it. A borrowed Session keeps its timeline, and the
+source joins that where it stands.
+
 `audio-player` is the only player Element registration. Retired player/recorder
 Element aliases and old player/meter page redirects are removed (DEC-030).
 Element `.player` injection uses AudioPlayer. AudioClipPlayer remains a supported

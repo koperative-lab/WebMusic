@@ -111,6 +111,44 @@ entry. Its `.player` property accepts the central `AudioPlayer`.
 [`AudioClipPlayer`](/audio/headless/play/audio-clip-player/) remains the low-level
 Headless engine for one clip.
 
+## The next clip
+
+Set another source at any time: a `.clip`, a `src`, a `load()` input, an editor
+document or a borrowed queue. It starts at zero, whatever the last one was doing:
+
+| The last source | The next one |
+| --- | --- |
+| plays | plays on from its start, as soon as it is ready |
+| is paused or stopped, or has ended | waits at its start for `play()` |
+
+Commands given in the turn that sets it belong to it, in any order, so a chain of
+songs needs no waiting (only a document takes `play()` after its
+[first applied revision](#document-composition)):
+
+```ts
+import type { AudioPlayerElement } from '@webmusic/audio/play/element';
+
+const player = document.querySelector<AudioPlayerElement>('audio-player')!;
+player.addEventListener('webaudio:end', () => {
+  player.setAttribute('src', '/mp3/Arabesque%20No.1.mp3');
+  void player.play();
+}, { once: true });
+```
+
+A `src` or a `load()` input takes a while to load. The last source stays playable
+meanwhile: one that plays goes on sounding, and a `play()` given while it is
+silent waits for the next one. A load that fails or is withdrawn leaves the last
+source where it stood.
+
+The same clip in another `engine` or `format` keeps its place. So does a clip
+whose player is moved in the page or gets another `.audioContext` or `session`;
+it is paused there. A `loop` region the next clip has no room for is reported as
+`webaudio:error` and left out until a clip fits it.
+
+A player nested in another one's Session keeps that Session's time: its next clip
+joins where the Session stands. Set the outermost player's clip to start all of
+them over.
+
 ## Document composition
 
 ```html
@@ -245,7 +283,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.source` | readonly property | Discriminated applied `empty`, `clip` or `sequence` snapshot; sequence includes `sequence`, `assets`, `documentId`, `documentRevision`, and publication `revision`. |
 | `.documentBinding` | readonly property | Requested/applied identities, `empty`/`preparing`/`ready`/`error` status, attempt, mapping policy, coordinate availability and error. |
 | `.waitForDocumentRevision(target)` / `.retryDocumentApplication()` | method | Promise of applied/superseded/failed revision outcome; retry creates a fresh attempt. See the Headless reference for failure and mapping rules. |
-| `.clip` | property | Select an `AudioClip` without `src`. Assigning a clip preserves the central player identity and starts the replacement clip at zero. Changing `engine` separately rebuilds the owned player. Reads the selected clip, including the queue's current clip. A mix or sequence has no single clip. |
+| `.clip` | property | Select an `AudioClip` without `src`. Assigning a clip preserves the central player identity and starts the replacement clip at zero (see [The next clip](#the-next-clip)). Changing `engine` separately rebuilds the owned player. Reads the selected clip, including the queue's current clip. A mix or sequence has no single clip. |
 | `.audioContext` | property | Supply the context used for decoding and owned playback; otherwise one is created lazily. A supplied context is never closed by the element. |
 | `.player` | property | Inject/read the central `AudioPlayer`; an injected instance stays caller-owned. The mounted element creates an empty player when needed, so companions can attach before data is loaded. |
 | `.setClip(clip)` / `.setTransport(transport)` | method | Select a clip or borrowed queue/mix backend through the Element. Nonempty replacement pauses the old backend; detaching a borrowed backend does not dispose it. |
