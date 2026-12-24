@@ -487,6 +487,21 @@ describe('a box of a file by 0.4.0', () => {
         const held = (owner: Box) => height([[...staff.slice(0, 4), inside] as unknown as Box, owner], false, within);
         expect([held(bus), held(nested(0, 0))]).toEqual([undefined, 146]);
       });
+
+      it('and, for an analysis in a nested component, to what begins beneath that on the levels outside', () => {
+        // The analysis stands 60 pixels down in a nested component at 300, 40; a slider at `x`, `y` on the component's own level.
+        const chords: Box = ['webmusic.component.score-chord-analysis', 10, 60, {}, inside], top: Box = ['webmusic.toggle', 10, 0, {}, inside];
+        const over = (x: number, y: number, place: Partial<ProjectModuleLayout> = {}) => height([chords, top, [...nested(300, 40).slice(0, 4), {id: 'owner', place}] as unknown as Box, ['webmusic.number', x, y, {control: 'slider'}]], false, within);
+        expect([over(300, 242), over(300, 220), over(300, 110), over(300, 90)]).toEqual([142, 120, 96, 142]);
+        // It reaches from 300 to 620.
+        expect([over(619, 220), over(620, 220), over(173, 220), over(172, 220)]).toEqual([120, 142, 120, 142]);
+        // One with a size of its own does not grow with what it holds.
+        expect([over(300, 220, {width: 400, height: 300}), over(300, 220, {width: 400})]).toEqual([142, 120]);
+        // A nested component in another: 40 pixels down, 25 more, and the analysis 60 below that.
+        const deep = (y: number) => height([['webmusic.component.score-chord-analysis', 0, 60, {}, {contextId: 'deeper'}], ['webmusic.toggle', 0, 0, {}, {contextId: 'deeper'}], ['webmusic.nested', 0, 25, {inlets: [], outlets: [], embed: true}, {id: 'inner', contextId: 'inside'}], ['webmusic.toggle', 200, 0, {}, inside], nested(300, 40), ['webmusic.toggle', 300, y]],
+          false, [...within, {id: 'deeper', parentId: 'inside', ownerModuleId: 'inner'}]);
+        expect([deep(267), deep(245)]).toEqual([142, 120]);
+      });
     });
   });
 });

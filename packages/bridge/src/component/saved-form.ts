@@ -180,7 +180,7 @@ interface Around { readonly value: Value; readonly last: string | undefined; rea
 const LEAST = 96;
 /** An analyser's plot, 11rem or what a variable gave but 7rem at least, with the `rest` of the box round it. */
 const plot = (rest: number, value: string | undefined): Height => ({height: rest + Math.max(112, pixels(value) ?? 176), least: LEAST});
-/** An analysis of a score grew with what it found. It has one height: the one it had with a score at rest, or with nothing connected. */
+/** An analysis of a score grew with what it found, which the file does not say. It has the height a whole piece gave it, or the one with nothing connected. */
 const found = (roomy: number, compact: number) => ({config}: ProjectModuleRecord, {fed}: Around): Height => {
   const dense = attributesOf(config).density === 'compact';
   return {height: fed ? dense ? compact : roomy : dense ? 123 : 142, least: LEAST};
@@ -362,6 +362,19 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
     return natural;
   };
   /**
+   * The room under a box of the nested component `shell` to what begins beneath that on the levels outside: it grows
+   * with what it holds, unless its own place says how large it is.
+   */
+  const outside = (shell: string | undefined, left: number, right: number, top: number): number => {
+    const record = shell === undefined ? undefined : records.get(shell);
+    if (!record) return Infinity;
+    const around = level(record.contextId), beside = contents.get(around) ?? [], place = beside.find(item => item.record.id === shell);
+    if (!place || (place.width !== undefined && place.height !== undefined)) return Infinity;
+    const held = contents.get(shell) ?? [], x = place.x - held.reduce((least, item) => Math.min(least, item.x), Infinity), y = place.y - held.reduce((least, item) => Math.min(least, item.y), Infinity);
+    const next = beside.reduce((least, item) => item.y > top + y && item.x < right + x && item.x + across(item, item.record) > left + x ? Math.min(least, item.y) : least, Infinity);
+    return Math.min(next - top - y, outside(around, left + x, right + x, top + y));
+  };
+  /**
    * `items` with the size a box was drawn at where it says none. Where one of those `beside` it begins beneath it in
    * that room, an analysis is as high as the room, so that it covers nothing. One that draws itself higher now keeps
    * that if nothing begins in what it takes; a nested component is as large as what it holds, so in one it is as it was.
@@ -378,7 +391,7 @@ function inThisForm(project: ModuleProject, translated: boolean): ModuleProject 
       // What a place may say.
       if (!(height >= 1 && height <= 1e5)) return item;
       const next = placed.find(other => other.top > item.y && other.shell === shell && other.left < item.x + width && other.right > item.x);
-      const room = next ? next.top - item.y : Infinity;
+      const room = Math.min(next ? next.top - item.y : Infinity, outside(shell, item.x, item.x + width, item.y));
       return now !== undefined && room >= now && shell === undefined ? item : {...item, width, height: Math.min(height, Math.max(room, least))};
     });
   };
