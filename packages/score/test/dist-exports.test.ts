@@ -143,6 +143,12 @@ describe.skipIf(!hasDist)('Score browser imports', () => {
     // One bundle after another: a busy machine needs more than the usual five seconds.
   }, 30_000);
 
+  it('/view/render brings the engraving library only with what draws notation', async () => {
+    const names = Object.keys(await entry('view/render/index.js'));
+    expect(names.filter((name) => pageLoad(`export {${name}} from '@webmusic/score/view/render'`).files.some(engraves)).sort())
+      .toEqual(['mountScoreSheet', 'renderScoreVisualizer', 'renderStaffVisualizer']);
+  }, 30_000);
+
   it.each(['play/element', 'play/auto', 'analyze/element', 'analyze/auto'])('/%s reaches no engraving library, bundled or not', (name) => {
     const reached = reachedBy(`@webmusic/score/${name}`);
     expect(reached.length).toBeGreaterThan(1);

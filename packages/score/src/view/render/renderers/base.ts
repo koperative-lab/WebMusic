@@ -21,6 +21,9 @@ export const MAX_MIDI_PITCH = 127;
 export const EMPTY_PITCH_RANGE = Object.freeze({min: 60, max: 72});
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/** How a staff or a tab follows playback: PAGE and BAR scroll when the playhead leaves the viewport, to it or to its bar's start; NOTE keeps it in the middle. */
+export enum ScrollType { PAGE = 0, NOTE = 1, BAR = 2 }
+
 export type DataAttribute = [string, unknown];
 export type CSSProperty = [string, string | null];
 

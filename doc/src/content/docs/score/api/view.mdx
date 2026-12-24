@@ -12,8 +12,10 @@ Playback lives in [`@webmusic/score/play`](/score/api/play/). Views borrow playe
 
 `npm install @webmusic/score` — use an available published version or the local workspace; [Install](/score/#install) has the full setup.
 
-The root model and this capability ship in that one package. The browser staff
-renderer includes its VexFlow dependency; it needs no separate installation.
+The root model and this capability ship in that one package. VexFlow, which
+engraves notation, comes with it and needs no separate installation. A bundler
+adds it to a page only with what draws notation: of `/view/render`, that is
+`renderStaffVisualizer`, `renderScoreVisualizer` and `mountScoreSheet`.
 Optional integration:
 
 ```txt
@@ -1110,7 +1112,7 @@ Output:
 | `scoreToNoteSequence(score)` | View model | Convert `Score` into the visualizer note-sequence format. |
 | `findSequenceNote(sequence, pitch, startTime)` | View model | Find the sequence note matching a pitch and start time (for highlighting). |
 | `secondsToQuarters(tempos, seconds)` | Time conversion | Integrate nominal seconds through quarter-notes-per-minute markers; use the Score TimeMap for inverse conversion. |
-| `ScrollType` | Enum | Staff scroll behaviour (`PAGE` / `NOTE` / `BAR`) for `renderStaffVisualizer` (from `@webmusic/score/view/render`). |
+| `ScrollType` | Enum | How `renderStaffVisualizer` and `renderTabVisualizer` follow playback: `PAGE` and `BAR` scroll when the playhead leaves the viewport, to it or to the start of its bar; `NOTE` keeps it in the middle (from `@webmusic/score/view/render`). |
 | `ScoreNoteSequence`, `ScoreSequenceNote` | Type | View-model sequence and note shapes. Score-derived sequence notes retain optional `noteId` and `partId` for exact playback identity; external legacy sequences may omit them. |
 | `ScoreViewOptions`, `ScoreViewState`, `ScoreViewTimeRange` | Type | Public configuration and immutable result contracts for `createScoreView` (type-only exports from `@webmusic/score/view`). |
 | `ScoreViewEditing`, `ScoreViewEditingOptions`, `ScoreViewEditingState` | Type | Core-port editing controller contracts, type-only from `/view` and also exported by `/view/headless`. |

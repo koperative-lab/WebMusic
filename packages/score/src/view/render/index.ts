@@ -7,7 +7,7 @@ export {
   renderTabVisualizer,
   renderWaterfallVisualizer,
 } from './renderers/factory';
-export {ScrollType} from './renderers/staff';
+export {ScrollType} from './renderers/base';
 export type {WaterfallVisualizerConfig} from './renderers/waterfall';
 export {bindPlayerToVisualizer, type PlayerBindingHandlers} from './binding';
 export {

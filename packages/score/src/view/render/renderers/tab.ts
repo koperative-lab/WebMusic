@@ -8,7 +8,7 @@ import type {Score} from '../../../core';
 import {arrangeForGuitar, type GuitarArrangement, type GuitarPosition} from '../../core/guitar-arrangement';
 import {secondsToQuarters} from '../../core/note-sequence';
 import type {ScoreNoteSequence, ScoreSequenceNote, TabRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, setExplicitSize, SVG_NS} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize, SVG_NS} from './base';
 
 export type TabSVGVisualizerConfig = TabRenderOptions;
 
@@ -58,7 +58,6 @@ export interface TabLayout {
 }
 
 const STANDARD_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-const SCROLL = {page: 0, note: 1, bar: 2} as const;
 /** Logical units: string spacing, the room above and below, the held header. */
 const GAP = 12;
 const TOP = 30;
@@ -598,11 +597,11 @@ export class TabSVGVisualizer extends BaseVisualizer {
     if (!(width > 0)) return;
     const inset = HEADER * this.scale;
     const margin = MIN_GAP * 2 * this.scale;
-    const mode = this.tabConfig.scrollType ?? SCROLL.page;
-    if (mode === SCROLL.note) { this.viewport.scrollLeft = Math.max(0, x - inset - (width - inset) / 2); return; }
+    const mode = this.tabConfig.scrollType ?? ScrollType.PAGE;
+    if (mode === ScrollType.NOTE) { this.viewport.scrollLeft = Math.max(0, x - inset - (width - inset) / 2); return; }
     if (x >= this.viewport.scrollLeft + inset && x <= this.viewport.scrollLeft + width - margin) return;
     const bar = this.layout.bars.find((each) => each.start <= quarter && quarter < each.stop);
-    const target = mode === SCROLL.bar && bar ? bar.x * this.scale - inset : x - inset - margin;
+    const target = mode === ScrollType.BAR && bar ? bar.x * this.scale - inset : x - inset - margin;
     this.viewport.scrollLeft = Math.max(0, x - target < width - margin ? target : x - inset - margin);
   }
 

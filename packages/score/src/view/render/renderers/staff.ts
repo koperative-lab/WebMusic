@@ -11,13 +11,12 @@ import {secondsToQuarters} from '../../core/note-sequence';
 import {projectStaffNotation, type StaffNotationEvent} from '../../core/staff-notation';
 import {groupStaffBeams} from '../../core/staff-beaming';
 import type {ScoreNoteSequence, ScoreSequenceNote, StaffRenderOptions} from '../../core/types';
-import {BaseVisualizer, makeClipped, makeScrollable, setExplicitSize} from './base';
+import {BaseVisualizer, makeClipped, makeScrollable, ScrollType, setExplicitSize} from './base';
 import {getStaffOverlap, type StaffInkBounds} from './staff-spacing';
 import {drawStaffDirections} from './staff-directions';
 import {drawStaffBarline} from './staff-barlines';
 import {layoutStaffCurve, pairStaffCurves, staffBeamInk, type StaffCurveAnchor, type StaffCurveEvent, type StaffCurveObstacle} from './staff-curves';
 
-export enum ScrollType { PAGE = 0, NOTE = 1, BAR = 2 }
 export type StaffSVGVisualizerConfig = StaffRenderOptions;
 
 type Projection = ReturnType<typeof projectStaffNotation>;

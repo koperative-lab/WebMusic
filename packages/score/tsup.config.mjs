@@ -63,6 +63,9 @@ const elementModules = capabilitiesWithGlobals.flatMap((capability) =>
     .filter((file) => file.startsWith('score-'))
     .map((file) => `src/${capability}/element/${file}`));
 
+/** The renderers behind `/view/render`, files for the same reason: only the staff brings the library that engraves. */
+const rendererModules = ['piano-roll', 'staff', 'tab', 'waterfall'].map((name) => `src/view/render/renderers/${name}.ts`);
+
 // Tonal's package metadata can drift from its published files across patch
 // versions. Bundle this internal music-theory implementation so Score's public
 // entries resolve from our built artifact alone in an external install.
@@ -75,7 +78,7 @@ export default defineConfig([
   // dist, and a per-config clean sweep deletes the other configs' fresh
   // output. `scripts/clean-dist.mjs` prunes dist once, after every step has written.
   {
-    entry: [...moduleEntries, ...elementModules],
+    entry: [...moduleEntries, ...elementModules, ...rendererModules],
     format: ['esm'],
     tsconfig: 'tsconfig.build.json',
     dts: {entry: declarationEntries},
@@ -87,7 +90,7 @@ export default defineConfig([
   // `import.meta.url` is compiled away so worker clients take their
   // documented in-process fallback (guarded by scripts/check-cjs-worker-client.mjs).
   {
-    entry: [...moduleEntries, ...elementModules],
+    entry: [...moduleEntries, ...elementModules, ...rendererModules],
     format: ['cjs'],
     tsconfig: 'tsconfig.build.json',
     splitting: true,

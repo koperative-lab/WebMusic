@@ -484,10 +484,10 @@ imports use public subpaths.
 
 A bundler leaves out what a page does not use by file, so how a build divides its
 source decides what a page loads. Score and Audio build each Element's module as a
-file of its own, which publishes nothing, and VexFlow is imported only by files
-that engrave a staff: a page that defines one Element loads that one, and the
-library only if it draws notation. The packages' `dist-exports` tests bundle each
-Element and bound its size.
+file of its own, and Score each renderer of a view. Such a file publishes nothing,
+and VexFlow is imported only by files that engrave a staff: a page that defines one
+Element loads that one, and the library only if it draws notation. The packages'
+`dist-exports` tests bundle each Element and bound its size.
 
 ## Executable policy and documentation authority
 

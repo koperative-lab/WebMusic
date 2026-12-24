@@ -2,7 +2,7 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId} from '../../src/core';
 import {renderStaffVisualizer} from '../../src/view/render';
-import {ScrollType} from '../../src/view/render/renderers/staff';
+import {ScrollType} from '../../src/view/render/renderers/base';
 import type {StaffRenderOptions} from '../../src/view/api';
 import {parseMusicXML} from '../../src/io';
 import {Tuplet} from 'vexflow/bravura';
