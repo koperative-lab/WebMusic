@@ -22,7 +22,7 @@ built `.d.ts`, and implementation defaults.
 |---|---|
 | Tag attributes, methods, DOM events, CSS | Element/workflow page under the [Component template](COMPONENT-PAGE-TEMPLATE.md) |
 | Domain construction, state, commands, events, ownership | Object page under the [Headless template](HEADLESS-PAGE-TEMPLATE.md) |
-| Presenter State, Binding, Options, Handle, styling | Entry page under the [UI Kit template](UIKIT-PAGE-TEMPLATE.md) |
+| Presenter State, Binding, Options, Handle, styling | Family page under the [UI Kit template](UIKIT-PAGE-TEMPLATE.md) |
 | Every tag or exported value of a family, registration, shared theming | Family inventory page under the [Component template](COMPONENT-PAGE-TEMPLATE.md) and [Headless template](HEADLESS-PAGE-TEMPLATE.md) |
 | Functions, data conversion, render/driver/worker, cross-form models, entry navigation | This API template |
 
@@ -44,8 +44,9 @@ do not mix different barrels into a purported root export list.
   — the documentation check enforces all three. Kernel's
   main objects have Headless pages that own their construction, members and
   ownership; the entry page explains the entry's behavior and links them.
-- The UI root page owns entry inventory and the shared presenter shape. Link
-  individual presenters' complete definitions rather than rewriting each one.
+- The UI root page owns entry inventory, the shared exports and the shared
+  presenter shape. Link an object's family page rather than rewriting its
+  definition.
 - Related types re-exported from the root also need rows linking to their
   semantic owner. Another Headless page is not a reason to hide a root export.
 
@@ -212,9 +213,11 @@ copying their complete definitions. Another entry's exclusive export must not
 appear as a member of this entry. Identify same-page sub-entries in their own
 table/group.
 
-Completeness is an author requirement. Root entry coverage checks that subpath
-names occur, not that every export has a row. Snippet compilation cannot prove
-that unshown members have been documented.
+Completeness is an author requirement. The documentation check holds the entry
+pages of Kernel and Bridge, Bridge's root page and the UI Kit's pages to every
+export of their barrels; for the others it checks that subpath names occur, not
+that every export has a row. Snippet compilation cannot prove that unshown
+members have been documented.
 
 ### Limited Styling exceptions
 
@@ -223,8 +226,8 @@ its own public tokens/parts in an open section, following the Component
 template's source verification requirements. Link wrapped Element/presenter
 styling instead of copying it.
 
-The UI root may explain shared style installation and link Overview theming;
-individual token/class/part tables remain on presenter pages. Pure data or
+The UI root may explain shared style installation and link Theming; an object's
+tokens and parts are its style contract, on its family page. Pure data or
 Headless APIs do not acquire unrelated Styling sections.
 
 ## Acceptance

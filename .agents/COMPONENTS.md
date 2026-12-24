@@ -6,7 +6,7 @@ This checkout contains **32 public element tags**, **9 presenter entries**, **41
 
 ## How to use this index
 
-Every Element entry links its task, Headless collaboration, reviewed UI composition, source, and owning reference page. Attribute/property/event names below are derived from the documentation parameter catalog; they are navigation, not a second signature/default table. Source and the reference page own the complete contract. Presenter controls are demo catalog controls, not an assertion that every public binding or option is listed.
+Every Element entry links its task, Headless collaboration, reviewed UI composition, source, and owning reference page. Attribute/property/event names below are derived from the documentation parameter catalog; they are navigation, not a second signature/default table. Source and the reference page own the complete contract.
 
 Static data has no running clock. The component design contract requires each scheduling participant, follower, or interaction driver to declare its timing and resource ownership. Shared workflow pages are intentional for declarations and companions.
 
@@ -369,7 +369,7 @@ A waveform clip editor modeled on audio editors such as Adobe Audition: range ed
 
 A scrolling projection of a live AnalyserNode — waveform, spectrogram or pitch — with the newest column pinned to the right edge and history sliding left.
 
-- Behavior/data collaboration: LiveViewController + LiveScrollBuffer over a borrowed analyser.
+- Behavior/data collaboration: LiveAudioView + LiveScrollBuffer over a borrowed analyser.
 - Reviewed UI composition: `@webmusic/ui/stage`.
 - Attribute controls: `type`, `input`, `port`, `window-seconds`, `width`, `height`, `wave-color`, `color-map`, `pitch-color`, `min-pitch`, `max-pitch`
 - Properties and methods: `analyser`, `inputModule`, `live`, `windowSeconds`
@@ -394,7 +394,7 @@ Under DEC-110 the UI Kit holds objects: an object entry is documented on its fam
 
 ## Headless classes and related helpers
 
-These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage. See STATUS for catalog and template alignment work.
+These are the currently documented ownership pages, not a proof that every exported member has complete reference coverage.
 
 | Reference owner | Task | Public source entry |
 |---|---|---|

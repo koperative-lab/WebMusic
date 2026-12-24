@@ -1,3 +1,5 @@
+import {globSync, readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
 import {UI_OBJECT_FAMILIES} from '../shared/ui-presenter-catalog';
 import {docId, holds, links, navigationSections, navigationTree, pager, sectionFor, type NavGroup, type NavPage} from '../src/site/navigation';
@@ -15,7 +17,25 @@ function fixture(extra: NavPage[] = []): NavPage[] {
   return [...directories.map((directory) => page(`${directory}/only`, `${directory} only`)), ...extra];
 }
 
+/** The pages of the site itself, as the build reads them. */
+function sitePages(): NavPage[] {
+  const root = fileURLToPath(new URL('../src/content/docs/', import.meta.url));
+  return globSync('**/*.{md,mdx}', {cwd: root}).map((entry) => {
+    const head = /^---\n([\s\S]*?)\n---/.exec(readFileSync(`${root}${entry}`, 'utf8'))?.[1] ?? '';
+    const value = (key: string) => new RegExp(`^\\s*${key}:\\s*(.+)$`, 'm').exec(head)?.[1]?.replace(/^['"]|['"]$/g, '');
+    const order = value('order');
+    return page(docId(entry), value('title') ?? '', {label: value('label'), order: order === undefined ? undefined : Number(order), hidden: value('hidden') === 'true'});
+  });
+}
+
 describe('documentation navigation', () => {
+  it('lists every page of the site, and no route without one', () => {
+    const pages = sitePages();
+    const listed = links(navigationTree(pages)).map((entry) => docId(entry.href.slice(1, -1) || 'index'));
+    expect(pages.filter((entry) => !entry.sidebar.hidden && !listed.includes(entry.id)).map((entry) => entry.id)).toEqual([]);
+    expect(listed.filter((id) => !pages.some((entry) => entry.id === id))).toEqual([]);
+  });
+
   it('derives page ids from content paths', () => {
     expect(docId('index.mdx')).toBe('index');
     expect(docId('score/index.mdx')).toBe('score');

@@ -16,7 +16,7 @@ to those ideas; it does not define another product or architecture model.
 |---|---|
 | [COMPONENT-PAGE-TEMPLATE.md](COMPONENT-PAGE-TEMPLATE.md) | Element/workflow page contents, including attached or declarative companion tags |
 | [HEADLESS-PAGE-TEMPLATE.md](HEADLESS-PAGE-TEMPLATE.md) | Domain object contents: construction, commands, state, events, and ownership |
-| [UIKIT-PAGE-TEMPLATE.md](UIKIT-PAGE-TEMPLATE.md) | Presenter entry contents: binding, state, options, handles, and styling |
+| [UIKIT-PAGE-TEMPLATE.md](UIKIT-PAGE-TEMPLATE.md) | Family page contents: the canvas, then each object's binding, state, options, handle and style contract |
 | [API-PAGE-TEMPLATE.md](API-PAGE-TEMPLATE.md) | Public entry reference, export ownership, and local entry navigation |
 | [DOCS-CONVENTIONS.md](DOCS-CONVENTIONS.md) | Authoring practices and exact automated/manual verification boundaries |
 | [STATUS.md](../STATUS.md) | Current progress, gaps, and next work |
@@ -44,14 +44,14 @@ UI Kit provides presentation; Kernel exposes shared platform contracts.
 
 | Section shape | Sections | Page groups |
 |---|---|---|
-| Site | Introduction, Quick Start, Agent Toolkit | Orientation, first working examples and main-owned agent integration guidance |
+| Site | Introduction, Quick Start, Agent Toolkit | Orientation, first working examples and guidance for working with an agent |
 | Domain family | Score, Audio | Family page, Components, Headless, API |
 | Presenter layer | UI Kit | Overview, object families, Theming, Styling, root API |
 | Platform package | Bridge, Kernel | Overview, API; Bridge also has a domain Headless group |
 
 Within each family's Components and Headless groups, capabilities are ordered
 **Play, Analyze, View**, omitting capabilities whose form is not implemented.
-Score also has I/O API pages; React belongs to the API
+Both families have an I/O API page; React belongs to the API
 reference. Published subpaths, rather than an aspirational list, determine which
 forms actually exist.
 
@@ -79,16 +79,12 @@ forms actually exist.
 DEC-022 refines the **Score** family route: it owns orientation, capability
 navigation, installation and registration, while Quick Start owns the first
 composed player example and the owning references hold detailed walkthroughs.
-Score public pages and parameter catalogs use main as their baseline; DEC-032
-records the explicitly requested independent Score Recorder page and demo, and
-DEC-033 aligns Analyze demos with the shared composition layout. DEC-034
-adds the shared component frame and padding to Score Analyze itself; demos use
-those package defaults. DEC-045 gives Score Element page routes the same domain
-prefix as Audio while preserving redirects from the former tag-named paths.
-Site integration provides their canonical dependencies and routes. Agent Toolkit
-retains its established behavior and page organization. Audio and Bridge add their own references
-and workflows, with necessary shared UI contracts documented at the existing
-canonical presenter pages.
+DEC-032 records the independent Score Recorder page and demo, and DEC-033 aligns
+Analyze demos with the shared composition layout. DEC-034 adds the shared
+component frame and padding to Score Analyze itself; demos use those package
+defaults. DEC-045 gives Score Element page routes the same domain prefix as Audio
+while preserving redirects from the former tag-named paths. The UI contracts the
+families share are documented on the UI Kit's pages.
 
 An independent element normally owns a tag-named page. A declarative child or
 attached companion can be documented on its host workflow, with an explicit
@@ -103,11 +99,10 @@ mode control, not a page per drawing. The capability's anchor is ordered first
 where one exists, followed by other elements in useful reading order.
 
 Family-level `element/index.mdx` and `headless/index.mdx` are the inventories,
-with one section per capability. They are hidden from the navigation, so a
-capability group expands straight to its owning pages; the family page and the
-API pages link the inventory where a reader needs the whole list. They carry
-selection, registration, export ownership and shared theming — not duplicated
-member reference.
+with one section per capability. The navigation lists each as the Overview of
+its form, and a capability group below it expands straight to its owning pages.
+They carry selection, registration, export ownership and shared theming — not
+duplicated member reference.
 
 ### UI Kit
 
@@ -145,12 +140,13 @@ objects (DEC-176).
 
 | Page/group | URL | Responsibility |
 |---|---|---|
-| Bridge Overview | `/bridge/` | Cross-family role, the four entries and when to use each |
-| Reference composition | `/bridge/composition/` | Runnable Score + Audio composition, shared transport, source replacement, late followers and explicit cleanup; links to owning member references |
+| Bridge Overview | `/bridge/` | Cross-family role, the entries and when to use each |
+| Playback composition | `/bridge/composition/` | Runnable Score + Audio composition, shared transport, source replacement, late followers and explicit cleanup; links to owning member references |
+| Modular composition | `/bridge/modular-composition/` | Racks, effects, modulation and saved projects composed as modules, with live demos |
 | Components | `/bridge/components/` | A component as data and on a page, with a live Arabesque component mounted by `mountComponent`, and the forms it leaves an editor in |
 | Bridge Headless Overview | `/bridge/headless/` | Navigation to `createScoreAudioSession` |
 | createScoreAudioSession | `/bridge/headless/score-audio-session/` | Composition lifecycle under the Headless template |
-| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/component/global/` | The root page maps all four entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
+| Bridge API | `/bridge/api/` and one page per entry: `/bridge/api/component/`, `/bridge/api/component/element/`, `/bridge/api/app/`, `/bridge/api/component/global/` | The root page maps the entries and documents the root; each entry page is titled with its path and its API Reference names every value its barrel exports and gives every type a row (DEC-174, DEC-175) |
 | Kernel Overview | `/kernel/` | Platform scope, the seventeen entries by concern and the admission boundary |
 | Write a processor | `/kernel/processors/` | Self-contained author guide for authored DSP: definition, DSP, worklet file, instrument/effect/module use, controls, Element recipe, projects and testing, with a live demo of the reference processor playing Arabesque No. 1; members stay in the processor entry pages |
 | Kernel Headless | `/kernel/headless/` and one page per main object | Construction, ownership, members and composition of Kernel's objects, with a demo where the object can be heard at work (DEC-174) |
@@ -162,11 +158,6 @@ link to their full object page. Stateless conversions, rendering, and types
 remain on the API pages. The Bridge publishes no Element of its own, so it has
 no Components inventory group; the Components guide explains the component
 runtime, whose element `defineComponentElement` defines on demand.
-
-The Bridge object page can use working prose, links, and demos without assuming
-a catalog generator exists. Any proposed `headless-params/bridge.ts` integration
-is an implementation task until the file and wiring exist; STATUS records it.
-The Headless template defines the content requirement and supported fallback.
 
 The platform packages organize their entries by concern (DEC-174), so Kernel
 and Bridge have one API page per entry rather than capability pages. Kernel's
@@ -283,6 +274,7 @@ use their import path, not the word `API`.
 Titles need not be unique across the site.
 
 Autogenerate groups of leaf pages; hand-list stable orientation and API links.
+Every page stands in the navigation (`doc/test/navigation.test.ts`).
 A capability group expands directly to its leaves, densely ordered from 1: a
 domain capability has no Overview leaf. UI Kit families are pages, not groups.
 
@@ -294,7 +286,7 @@ and the acceptance runner's chrome. Light only.
 
 | Part | Behaviour |
 |---|---|
-| Top bar | One control height: the brand naming the module (`WebMusic Documentation`, as the runner says `Acceptance`; phones keep only the module name), a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon and the repository link. |
+| Top bar | One control height: the brand, `Doc`, which returns to the introduction, a tab per section (the current one inverted; the tabs scroll sideways on narrow screens), the search icon, and on narrow screens the button that opens the navigation. |
 | Navigation | The current section's tree in the left column; the Start pages (Introduction, Quick Start) have none and centre the article. Groups are collapsible; a collapsed group opens when it holds the current page. The column keeps its scroll offset per tab and otherwise centres the current page. Below 60rem it opens over the page from a menu button, with a scrim. |
 | Article | Breadcrumbs, the title, the content, then the previous and next pages in reading order across all sections. |
 | Contents | Level-two and level-three headings beside the article from 78rem, marking the heading being read. |
@@ -340,7 +332,7 @@ one canvas and no Parameters either (DEC-110).
 Inventories and the Score family page carry no demo; the Audio family page
 may carry its reviewed workbench. Quick Start provides compact working examples.
 Shared `LiveDemoCanvas` owns the stage chrome; templates own the detailed
-authoring contract. STATUS records page migrations still open on dev.
+authoring contract.
 
 The package root API page owns the complete published subpath inventory.
 Capability entry maps are local navigation derived from that inventory, with
@@ -360,7 +352,6 @@ inside this plan or individual page templates.
 ### Audio and Bridge additions
 
 Audio and Bridge own their extra public pages. Their use of shared presenters is
-listed in the canonical UI catalog. An object they add is documented on its
-family page; a component-level presenter is deprecated (DEC-110) and has no
-page. Keep main's shared orientation, object families and import paths. Application gallery
-experiments do not define this site's package surface.
+listed in the canonical UI catalog, and an object they add is documented on its
+family page. Application gallery experiments do not define this site's package
+surface.

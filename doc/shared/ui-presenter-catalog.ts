@@ -23,8 +23,7 @@ export type UiPresenterName =
   | 'signal'
   | 'stage'
   | 'status'
-  | 'timeline'
-  | 'workbench';
+  | 'timeline';
 
 /** An object a family page shows, or what every object and component builds on — the status part, the stage (DEC-126, DEC-127). */
 export type UiPresenterLevel = 'object' | 'shared';
@@ -56,7 +55,7 @@ export interface UiObjectFamily {
   objects: readonly UiObject[];
 }
 
-/** The three families, in navigation order. */
+/** The families, in navigation order. */
 export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
   {
     slug: 'values',

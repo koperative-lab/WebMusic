@@ -52,8 +52,9 @@ function sidebarTrail(
 }
 
 /**
- * Match the site's published hierarchy, including inventories hidden from the
- * sidebar. Group links target real pages/anchors instead of legacy redirects.
+ * Match the site's published hierarchy, whose family inventories are ancestors
+ * also where the tree does not list them. Group links target real pages/anchors
+ * instead of legacy redirects.
  */
 export function getBreadcrumbs({pathname, base, title, sidebar = []}: BreadcrumbOptions): Breadcrumb[] {
   const normalizedBase = normalizePath(base);

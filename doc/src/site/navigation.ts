@@ -5,7 +5,8 @@ import type {BreadcrumbSidebarEntry} from './breadcrumbs';
  * The site's navigation, owned here rather than by a theme. The top bar shows
  * one tab per section; the left column lists that section's tree. Groups that
  * name a directory list its pages by `sidebar.order`, then title, leaving out
- * `sidebar.hidden` pages. The tree has the shape the breadcrumbs read.
+ * `sidebar.hidden` pages. Every other page of the site is in the tree
+ * (test/navigation.test.ts), which the breadcrumbs and the pager read.
  */
 
 /**
@@ -97,7 +98,7 @@ export const SITE_NAVIGATION: readonly Spec[] = [
     link('AGENTS.md', '/agent-toolkit/agents-md/'),
   ]),
   domain('score', 'Score', ['', 'io', 'play', 'analyze', 'view', 'react']),
-  domain('audio', 'Audio', ['', 'play', 'analyze', 'view', 'react']),
+  domain('audio', 'Audio', ['', 'io', 'play', 'analyze', 'view', 'react']),
   group('Bridge', [
     link('Overview', '/bridge/'),
     link('Playback composition', '/bridge/composition/'),
@@ -129,10 +130,11 @@ const TAB_LABELS: Record<string, string> = {'Agent Toolkit': 'Agents'};
 
 const route = (id: string): string => id === 'index' ? '/' : `/${id}/`;
 
+/** The pages of a directory, its own overview among them when it has one. */
 function directoryLinks(path: string, pages: readonly NavPage[]): NavLink[] {
   const prefix = `${path}/`;
   return pages
-    .filter((page) => page.id.startsWith(prefix) && !page.id.slice(prefix.length).includes('/') && !page.sidebar.hidden)
+    .filter((page) => (page.id === path || page.id.startsWith(prefix) && !page.id.slice(prefix.length).includes('/')) && !page.sidebar.hidden)
     .sort((a, b) => (a.sidebar.order ?? Number.POSITIVE_INFINITY) - (b.sidebar.order ?? Number.POSITIVE_INFINITY)
       || a.title.localeCompare(b.title))
     .map((page) => ({type: 'link', label: page.sidebar.label ?? page.title, href: route(page.id)}));

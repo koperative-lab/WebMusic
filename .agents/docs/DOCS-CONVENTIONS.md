@@ -58,13 +58,13 @@ covers `.md` and `.mdx` under `doc/src/content/docs/`.
 | Check | What it verifies | What it does not establish |
 |---|---|---|
 | `params` | Element source files and parameter catalogs correspond across the six Score/Audio capabilities; names and order match parsable `static observedAttributes`, with supported spread tables resolved | Defaults, behavior, property/method/event tables, or arbitrary JavaScript declaration forms |
-| `catalog` | Element hrefs resolve to pages or collected anchors; tags have params; presenters have classified pages; `consumerTags` are catalog tags | Whether each consumer actually composes that presenter, or whether descriptions are accurate |
+| `catalog` | Element hrefs resolve to pages or collected anchors; tags have params; each UI object family has a page; `consumerTags` are catalog tags | Whether each consumer actually composes that presenter, or whether descriptions are accurate |
 | `page` | Element leaf filenames name real tags and titles equal `'<tag>'`. `scripts/element-docs-policy.mjs` holds every Component leaf to one shape: a main Demo/Playground first, rendering `ElementDemo`; a one-to-three-paragraph prose introduction; `## Import`, then `## Ports and composition`; topic sections and topic demos before one API and one Styling `<details>`; no other `<details>`; and a last `## Related` bullet list. Catalog `switch` attributes are enums of at least two values whose fallback names the default | Complete member tables, introduction quality, whether a topic demo is justified, or arbitrary MDX expressions/import forms |
-| `title` | Every page has a title; the Score/Audio API, UI presenter, UI Kit root, and Bridge root titles equal their entry specifier | Title form for any other page kind, including family pages, each family's Components and Headless inventories, Headless classes, and the Kernel API page; element leaf titles belong to the `page` check |
-| `plan`: groups | No `index.mdx` remains in an element capability directory; every element leaf has an integer `sidebar.order` and the group's orders are dense from 1; both of a family's `element/index.mdx` and `headless/index.mdx` exist and carry no recognizable demo; UI Kit category labels match the catalog | A stray capability `index.mdx` under `headless/`, or Headless instance order. Also what an inventory actually lists, whether it has a section per capability, a demo mounted in an unrecognized form, or whether a removed route gained a redirect |
-| `plan`: entries | The five package root API pages name every published sub-entry and no nonexistent sub-entry; Kernel and Bridge have a page per entry, titled with its path, whose API Reference names in the first column of its tables every value and every type the entry's barrel exports, following relative `export *` (DEC-174, DEC-175) | Whether a row's description is right, class members, the families' entry pages' completeness, or a requirement that matched paths occur in a table |
-| `plan`: Headless | Recognizable value exports from the six Score/Audio `/headless` barrels occur as backticked names in the family `headless/index.mdx` read together with that capability's object pages; relative `export *` is followed, and a failure names the capability and its barrel | Types, unique ownership, whether the inventory rather than one leaf names an export, whether a name appears in its own capability's section, whether a name is linked to an explanation, or Bridge's root exports |
-| Headless leaf shape | Every Score and Audio Headless leaf renders the shared `HeadlessDemoFrame` (one live canvas; no Parameters, code readout, Copy/Reset or separate State/Events panels) and has dense sidebar orders (`scripts/headless-docs-policy.mjs`). Every Score, Audio and Bridge Headless page has the Component page shape without Styling: main demo first, a one-to-three-paragraph prose introduction, `## Import`, `## Ports and composition`, topics, one API `<details>`, and a last `## Related` bullet list (`headlessShapeProblems`) | Source shape does not prove running interactions; Bridge has no dense-order check |
+| `title` | Every page has a title; the Score and Audio API pages, the UI Kit root page and the Bridge root page are titled with the entry as imported | Title form for any other page kind, including family pages, each family's Components and Headless inventories, Headless classes and the Kernel root page; element leaf titles belong to the `page` check, a Kernel or Bridge entry's to `plan`: entries |
+| `plan`: groups | No `index.mdx` remains in an element capability directory; every element leaf has an integer `sidebar.order` and the group's orders are dense from 1; both of a family's `element/index.mdx` and `headless/index.mdx` exist and carry no recognizable demo; the UI Kit's navigation takes its family pages from the catalog | What an inventory actually lists, whether it has a section per capability, a demo mounted in an unrecognized form, or whether a removed route gained a redirect |
+| `plan`: entries | The five package root API pages name every published sub-entry and no nonexistent sub-entry; Kernel and Bridge have a page per entry, titled with its path. An API Reference names, in the first column of its tables, every value and every type its barrel exports, following relative `export *`: each Kernel and Bridge entry's on its page and Bridge's root on its own (DEC-174, DEC-175), a UI object entry's on the family pages of its objects, and a shared UI entry's and the UI root's own on the `@webmusic/ui` page (DEC-176) | Whether a row's description is right, class members, what the roots of Kernel, Score and Audio and the families' entry pages list, or a requirement that matched paths occur in a table |
+| `plan`: Headless | Recognizable value exports from the six Score/Audio `/headless` barrels occur as backticked names in the family `headless/index.mdx` read together with that capability's object pages; relative `export *` is followed, and a failure names the capability and its barrel | Types, unique ownership, whether the inventory rather than one leaf names an export, whether a name appears in its own capability's section, or whether a name is linked to an explanation |
+| Headless leaf shape | Every Score and Audio Headless leaf renders the shared `HeadlessDemoFrame` (one live canvas; no Parameters, code readout, Copy/Reset or separate State/Events panels) and has dense sidebar orders (`scripts/headless-docs-policy.mjs`). Every Score, Audio, Bridge and Kernel Headless page has the Component page shape without Styling: main demo first, which a Kernel page may leave out, a one-to-three-paragraph prose introduction, `## Import`, `## Ports and composition`, topics, one API `<details>`, and a last `## Related` bullet list (`headlessShapeProblems`) | Source shape does not prove running interactions; Bridge and Kernel have no dense-order check |
 | `live-demo` | Rendered Astro imports named with a Demo/Playground/Showcase/Sandbox suffix have a recursive import path to `LiveDemoCanvas.astro` | Browser rendering or successful mounting; this is static import reachability |
 | `docs-css` | `wui-*` classes in shared `doc/shared/ui.css` do not collide with recognized UI package classes | Complete CSS isolation; pages may deliberately use a public class contract |
 | `css-variable` | Backticked non-`--wm-*` variables in site pages have a recognizable read, write, or declaration somewhere in Score/Audio/UI source | Whether the variable affects this particular component or demo |
@@ -84,8 +84,9 @@ complete AST validation, browser output, or runtime behavior.
 
 Coverage includes `@webmusic/kernel`, `@webmusic/score`, `@webmusic/audio`,
 `@webmusic/ui`, and `@webmusic/bridge`. Sub-entry enumeration excludes the root
-`.` and `./package.json`. Bridge has only a root entry, so its sub-entry coverage
-is vacuous; authors must still reconcile every root export with its API table.
+`.` and `./package.json`. Naming a sub-entry is not documenting its exports: the
+`plan` rows say which API References are held to a barrel, and authors reconcile
+the rest with their tables.
 
 The package root API page owns the complete subpath inventory. Capability/API
 entry pages may link to it or show local navigation derived from the same manifest,
@@ -131,27 +132,31 @@ Documentation-related assertions include:
 
 - Element composition catalog tags and behavior/composed markers agree with
   the explicit composition policy.
-- Published presenter subpaths, classification policy, presenter catalog, demo
-  branches, and classified page sets agree.
-- UI Kit navigation contains Overview, Catalog, and the root API page and does
-  not use the retired `/ui/` navigation prefix.
-- Every presenter in the classification policy has the exact LiveDemo and
-  Related skeleton, each once, ordered as
-  `LiveDemo → Import → API → Styling → Related`; Related ends the page.
+- The published UI entries, their level in the policy (`object` or `shared`)
+  and the presenter catalog agree.
+- An object stands in one family and names an object entry, a `mount…` function
+  that entry exports and a style contract of its own name. Between them the
+  families name every object entry, and each has a canvas.
+- UI Kit navigation contains Overview, Theming, Styling and skins, the
+  `@webmusic/ui` page and the object families from the catalog, and does not use
+  the retired `/ui/` navigation prefix.
+- A family page renders `<UiObjectFamily family="…" />` exactly once and no
+  withdrawn per-presenter block, and names every object of its family in a
+  `<UiStyleContracts names="…" />`. The UI Kit's pages stand in no directories.
 
-“Aligned UI Kit page” in an error message does not identify a permitted exempt
-set: a missing skeleton fails an earlier assertion. These checks still do not
-verify member completeness, state controls, accessibility, styles, or cleanup.
-Element and Headless pages have section-order gates (the `page` and Headless
-leaf shape rows); do not infer equivalent coverage for API pages.
+These checks do not verify member completeness, state controls, accessibility,
+styles, or cleanup. Element and Headless pages have section-order gates (the
+`page` and Headless leaf shape rows); do not infer equivalent coverage for UI
+Kit and API pages.
 
 ## `check:dev-docs`: inventories, reading routes, repository links and tables
 
 Implementation: [scripts/docs-catalog.mjs](../../scripts/docs-catalog.mjs).
-`npm run docs:sync` regenerates COMPONENTS and DOCUMENTATION-MAP;
-`npm run check:dev-docs` checks that their bytes match the derived result.
-Regenerate after changing catalog inputs or adding/removing indexed documents,
-rather than editing generated lists by hand.
+`npm run docs:sync` regenerates COMPONENTS, DOCUMENTATION-MAP and
+DECISION-INDEX; `npm run check:dev-docs` checks that their bytes match the
+derived result. Both fail while a decision is filed under no topic or gives no
+date. Regenerate after changing catalog inputs or adding/removing indexed
+documents, rather than editing generated lists by hand.
 
 The inventory uses `git ls-files -co --exclude-standard` to include tracked and
 non-ignored untracked regular Markdown/MDX files. Ignored personal notes stay
@@ -208,11 +213,12 @@ inventories, use
 
 The generated entry map routes every published subpath to one owning page. For
 the Score and Audio families: the `/element`, `/auto`, and `/global` forms to the
-family's `element/index.mdx`, the `/headless` form to its `headless/index.mdx`,
-and the remaining capability entries to their API pages, each with the capability
-anchor. UI presenter subpaths route to their presenter pages, Kernel and Bridge
-entries to their root API pages, and a `./package.json` entry to the manifest
-rather than to a page. Generation throws when an owning page is missing, so
+family's `element/index.mdx` and the `/headless` form to its `headless/index.mdx`,
+each at the capability's anchor, and the remaining capability entries to their
+API pages. A UI object entry routes to the first family page that shows one of its
+objects, a shared UI entry to the shared exports of the `@webmusic/ui` page, a
+Kernel or Bridge entry to its own page, and a `./package.json` entry to the
+manifest rather than to a page. Generation throws when an owning page is missing, so
 removing a family inventory fails `docs:sync` and `check:dev-docs` rather than
 emitting a broken reference. Resolving to a page is not evidence that the page
 routes that entry onward to each member's owner.
@@ -386,7 +392,7 @@ and wiring.
 `check:docs` recognizes the generator's declared Markdown, catalog, manifest,
 source-text and Skill archive paths; these are generated site assets rather
 than checked-in public files. Generation and Skill query tests verify their
-contents separately. Toolkit commands and the default release context follow main.
-The additive Audio/Bridge adapter describes this checkout as a source snapshot,
-selected through the existing `--base-url` or `--context-dir` options. It does not
-replace the release fingerprints or claim that modified source is published.
+contents separately. The context describes this checkout as a source snapshot of
+the five packages and records, package by package, whether it equals the last
+release (`doc/scripts/agent-context-release.mjs`). It does not claim that
+modified source is published.

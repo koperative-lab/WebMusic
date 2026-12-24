@@ -51,8 +51,8 @@ The source of every route below is under `doc/src/content/docs/`:
 | `/quick-start/` | `quick-start.mdx` |
 | `/agent-toolkit/…` | Agent context downloads, skills and application instructions |
 | `/score/…`, `/audio/…` | The two domain families |
-| `/bridge/…` | Cross-family composition |
-| `/uikit/…` | Presenter overview, catalog, and reference |
+| `/bridge/…` | Cross-family composition, components and apps |
+| `/uikit/…` | The UI Kit's object families, theming, styling and reference |
 | `/kernel/…` | Shared platform contracts |
 
 The [site information architecture](../.agents/docs/DOCS-SITE-PLAN.md) owns route and page

@@ -31,11 +31,12 @@ Normally, each object a reader looks up by name has one semantic owning page:
 - Small helpers follow the objects they serve, in an API Helpers group.
 - Every export has an explanation owner. Inventory rows and cross-references may
   repeat its name, but not maintain duplicate complete definitions.
-- Bridge has no published `/headless` subpath. Import `ScoreAudioSync` and its
-  factories from the root; explain their lifecycle here and list links in the
-  Bridge root API Reference. Its group keeps a capability Overview of its own
-  shape at `/bridge/headless/`, ordered 0 with the sidebar label `Overview`; the
-  domain families have no such leaf.
+- Bridge has no published `/headless` subpath. `createScoreAudioSession` and
+  `registerAudioParticipant` are root exports: explain their lifecycle here and
+  list links in the Bridge root API Reference. Bridge's group and Kernel's keep
+  an Overview of their own at `/bridge/headless/` and `/kernel/headless/`,
+  ordered 0 with the sidebar label `Overview`; a capability group of the domain
+  families has no such leaf.
 
 Use stable object slugs, such as `score-player.mdx` or `analysis-session.mdx`.
 The public barrel, options/events types, implementation, and JSDoc are evidence;
@@ -120,8 +121,9 @@ Construction, Commands, State, Events, Lifecycle, Helpers.
 
 Order: main demo → introduction → Import → Ports and composition → optional
 topics (Ownership among them) → API → Related — the Component page shape
-without Styling, so both kinds of page read the same way. Every Score, Audio
-and Bridge Headless page has all of them except the optional topics, in this
+without Styling, so both kinds of page read the same way. Every Score, Audio,
+Bridge and Kernel Headless page has all of them except the optional topics, and
+a Kernel page may leave out the demo, in this
 order: `npm run check:docs` fails a page that departs from it
 (`headlessShapeProblems` in `scripts/element-docs-policy.mjs`). Even a complete
 working demo does not replace Import and API reference content.
@@ -194,9 +196,10 @@ transfers release responsibility.
 
 Required for every module runtime under
 [DEC-068](../DECISIONS.md#dec-068--modular-composition-is-the-only-composition-model).
-State the `ModuleHandle` the instance exposes, its ports by family, how it receives a `ModuleContext`, and how it joins
-or owns a Session. A pure data object that is not a module says so in one line
-and names the module that consumes its result.
+State the `ModuleHandle` the instance exposes, its ports by family, how it
+receives a `ModuleContext`, and how it joins or owns a Session. A pure data
+object that is not a module says so in one line and names the module that
+consumes its result.
 
 ### Topic sections
 
@@ -258,8 +261,8 @@ catalogs: an existing tag does not prove the stated relationship.
 
 `<family>/headless/index.mdx` is the family's Headless inventory, one section per
 capability. The [Site Plan](DOCS-SITE-PLAN.md) owns its responsibilities: each
-entry's purpose, the shared layer boundary, and export navigation. It is hidden
-from the sidebar and reached by link from the family page and the API pages, so it
+entry's purpose, the shared layer boundary, and export navigation. The sidebar
+lists it as the Overview of the Headless group, and it
 carries navigation rather than a demo or a second complete member reference.
 
 Its export table gives every value the capability's `/headless` barrel publishes
@@ -276,9 +279,9 @@ fails. The gate matches recognized value names only — it does not verify types
 unique ownership, signatures, or table contents, so authors still reconcile the
 barrel by hand.
 
-Bridge has no family inventory, and no export gate reads its root barrel;
-`/bridge/headless/` carries the same content shape for the root exports
-documented under this template.
+Bridge has no family inventory; the check holds every export of its root to the
+root API page. `/bridge/headless/` carries the same content shape for the root
+exports documented under this template.
 
 ## Acceptance
 

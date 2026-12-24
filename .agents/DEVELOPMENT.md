@@ -132,8 +132,8 @@ helps select commands; it does not define another execution chain.
 | `npm run lint` | Run repository ESLint. |
 | `npm run check:architecture` | Check package boundaries and public-surface policy. |
 | `npm run check:docs` | Check the documentation contracts described in [DOCS-CONVENTIONS.md](docs/DOCS-CONVENTIONS.md). |
-| `npm run docs:sync` | Regenerate the component index and repository documentation map from current catalogs, manifests and files. Run after adding/moving documentation or changing catalog descriptions. |
-| `npm run check:dev-docs` | Verify generated inventories, current Markdown local-file links and maintained routes from AGENTS to every guide and toolkit resource in `.agents/`. This is part of `check:source`; semantic prose and historical examples still require review. |
+| `npm run docs:sync` | Regenerate the component index, the repository documentation map and the decision index from current catalogs, manifests and files. Run after adding or moving documentation, recording a decision or changing catalog descriptions. |
+| `npm run check:dev-docs` | Verify generated inventories, current Markdown local-file links, the shape of every Markdown table and maintained routes from AGENTS to every guide and toolkit resource in `.agents/`. This is part of `check:source`; semantic prose and historical examples still require review. |
 | `npm run check:doc-snippets` | Run scanner regression tests and compile supported TS/JS/JSX fences, inline scripts and literal MDX code exports against built declarations. Names the prose gives are looked up in the same declarations. Fragment inputs may use synthetic `any`; literal exports must be self-contained. See [DOCS-CONVENTIONS.md](docs/DOCS-CONVENTIONS.md) for selection and limits; no examples execute. |
 | `npm run typecheck` | Run workspace source typechecks where defined. |
 | `npm run typecheck:tests` | Typecheck the kernel, UI, Audio, Score, bridge and documentation tests listed in [tsconfig.test.json](../tsconfig.test.json). |

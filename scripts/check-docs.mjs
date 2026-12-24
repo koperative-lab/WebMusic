@@ -331,11 +331,6 @@ function checkTitles(files) {
       if (title !== entry) fail('title', `${page}: title is "${title}", expected '${entry}'`);
     }
 
-    const uikit = /^uikit\/[a-z-]+\/([a-z-]+)\.mdx$/.exec(page);
-    if (uikit && title !== `@webmusic/ui/${uikit[1]}`) {
-      fail('title', `${page}: title is "${title}", expected '@webmusic/ui/${uikit[1]}'`);
-    }
-
     // The UI Kit root API page follows the same rule as every other API page:
     // its title is the entry as imported.
     if (page === 'uikit/api.mdx' && title !== '@webmusic/ui') {
@@ -957,7 +952,7 @@ checkCapabilityGroups(files);
 await checkUiKitLabels();
 // Kernel organizes its entries by concern, one reference page each (DEC-174):
 // a page per entry, titled with its path, and its API Reference names every
-// value the entry exports.
+// value and every type the entry exports.
 checkEntryPages(`${DOCS}/kernel/api`, 'packages/kernel/package.json', '@webmusic/kernel');
 checkRootEntryCoverage(`${DOCS}/kernel/api/index.mdx`, 'packages/kernel/package.json', '@webmusic/kernel');
 checkRootEntryCoverage(`${DOCS}/score/api/index.mdx`, 'packages/score/package.json', '@webmusic/score');
@@ -966,8 +961,8 @@ checkRootEntryCoverage(`${DOCS}/uikit/api.mdx`, 'packages/ui/package.json', '@we
 // The UI Kit names every export on the page that owns it (DEC-176).
 await checkUiReferenceNames();
 // The Bridge organizes its entries by concern as Kernel does (DEC-174): the
-// root page maps all four, each component entry has its page, and every page's
-// API Reference names every value its barrel exports.
+// root page maps them all, each has its page, and every page's API Reference
+// names every value and every type its barrel exports.
 checkRootEntryCoverage(`${DOCS}/bridge/api/index.mdx`, 'packages/bridge/package.json', '@webmusic/bridge');
 checkEntryPages(`${DOCS}/bridge/api`, 'packages/bridge/package.json', '@webmusic/bridge');
 checkReferenceNames(`${DOCS}/bridge/api/index.mdx`, 'packages/bridge/src/index.ts', '@webmusic/bridge');
