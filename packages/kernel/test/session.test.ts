@@ -900,6 +900,41 @@ describe('a place where nothing is left to play', () => {
     w.session.dispose();
   });
 
+  // They arrive one by one: a media element takes its time to start, and what had a moment left has run out by then.
+  it.each([['with the others', 0.01, null], ['at once', 0.001, null], ['with the others, at the end of a loop', 0.01, {startSeconds: 0.5, endSeconds: 2}]] as const)(
+    'goes on where a member that has started %s runs out before another one has', async (how, late, loop) => {
+      const w = world(), short = sampled(w, 2), start = short.play.getMockImplementation()!;
+      if (how === 'at once') short.play.mockImplementation(() => start(w.now()));
+      let arrive = () => {};
+      const slow = {play: vi.fn(() => new Promise<void>(go => { arrive = go; })), pause: vi.fn(), stop: vi.fn(), seek: vi.fn(), position: 0, running: true};
+      w.session.register(short, {axis: 'mix-seconds', durationSeconds: 2, endPolicy: 'position'});
+      w.session.register(slow, {axis: 'media-seconds', durationSeconds: 20, endPolicy: 'position'});
+      await w.session.setLoop(loop);
+      const played = w.session.play();
+      await vi.waitFor(() => expect(slow.play).toHaveBeenCalledTimes(1));
+      arrive();
+      await played;
+      w.advance(0.5);
+      const sought = w.session.seek(1.997);
+      await vi.waitFor(() => expect(slow.play).toHaveBeenCalledTimes(2));
+      w.advance(0.05 + late);
+      arrive();
+      await expect(sought).resolves.toMatchObject({status: 'committed'});
+      expect([short.starts, short.running, w.session.snapshot.paused]).toEqual([[0, 1.997], false, false]);
+      w.session.dispose();
+    });
+
+  it('still tells of a member that has not started while it has something left', async () => {
+    const w = world(), dead = sampled(w, 2);
+    w.session.register(dead, {axis: 'mix-seconds', durationSeconds: 2, endPolicy: 'position'});
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    dead.play.mockImplementation(() => {});
+    await w.session.seek(1.8);
+    await expect(w.session.play()).rejects.toThrow('Follower transport did not start.');
+    expect(w.session.snapshot.paused).toBe(true);
+    w.session.dispose();
+  });
+
   it('starts a member that does not know its length wherever the Session is', async () => {
     const w = world(), mix = w.leaf();
     w.session.register(mix, {axis: 'mix-seconds', durationSeconds: () => 0, endPolicy: 'position'});

@@ -887,9 +887,11 @@ export class TransportGroup {
     const failure = settled.find((result) => result.status === 'rejected');
     if (failure?.status === 'rejected') throw failure.reason;
     if (strict && this.#isCurrent(generation)) {
+      // They start one by one: what had a moment left may have run out before the last of them was there.
+      const played = Math.max(0, this.#now() + this.#leadIn - when) * clock.rate;
       for (const record of members) {
         // One that has nothing left to play has not failed to start.
-        if (!this.#followers.includes(record) || record.reach?.over(this.#folded(position))) continue;
+        if (!this.#followers.includes(record) || record.reach?.over(this.#folded(position) + played)) continue;
         const followerClock = record.transport.clock;
         const running = followerClock ? !followerClock.paused : record.transport.running;
         if (running === false) throw new Error('Follower transport did not start.');
