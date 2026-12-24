@@ -248,7 +248,8 @@ drives the same command**:
   stage, and one more for each stage that bends — that submit through the same
   path as dragging the curve;
 - EQ's visually hidden frequency/gain ranges remain in tab order and announce
-  hertz or decibels. Focus fills and outlines the actual band point;
+  hertz or decibels. In both the focus outlines the whole editor, and fills the
+  handle or the point that the keys move;
 - the timeline's seek is a visually hidden range over its lane.
 
 Where the drawing is the control itself, it is the slider: `mountSurfaceSlider`
@@ -464,7 +465,8 @@ timeline and the signal objects, whose marks are drawn, carry a
 `:focus-within` where a visually-hidden native input backs a custom surface. It
 is one line in every stylesheet: `--wm-focus` is its colour, and
 `--wm-focus-ring` replaces it whole. It lies on the control, so an inverted cell
-and a black key are outlined in the colour written on them. Disabled states are
+and a black key are outlined in the colour written on them, and a plot that a
+page may invert in the colour of its curve. Disabled states are
 reduced opacity plus a default cursor rather than a color change, so they
 survive forced-colors mode.
 

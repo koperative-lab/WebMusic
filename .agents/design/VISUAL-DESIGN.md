@@ -115,7 +115,9 @@ is ink, not colour.
   outlined on its outside. On an inverted face the outline is drawn in the
   colour written there, two pixels further in, so that ink shows on both sides
   of it. A box framed in ink, such as a mapping target, has it as far in, clear
-  of its frame and of what is written in it.
+  of its frame and of what is written in it. So has a plot without a frame, which
+  a page may invert, in the colour of its curve. An editor whose fields are
+  hidden is outlined whole; its filled handle says which field has the focus.
 - Native select arrows, rounded native controls and platform popups are
   replaced by square equivalents.
 - A pressed state never relies on colour alone: it inverts fill and content.

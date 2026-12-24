@@ -256,18 +256,19 @@ function rulesFor(css: string, nodes: readonly Element[]): MetRule[] {
   });
 }
 
-/** What `css` outlines `node` with while the focus is on it or in it, as written; empty when that is left to the browser. */
-export function focusOutline(css: string, node: Element): string {
+/** What `css` outlines `node` with while the focus is on it or in it, or gives another `property` then, as written; empty when that is left to the browser. */
+export function focusOutline(css: string, node: Element, property = 'outline'): string {
   return rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && /:focus/.test(selector))
-    .map(({style}) => style.getPropertyValue('outline')).filter(Boolean).at(-1) ?? '';
+    .map(({style}) => style.getPropertyValue(property)).filter(Boolean).at(-1) ?? '';
 }
 
 /**
  * What hides the outline of a focused `node`: a clip, which cuts the outline
- * with the box; a line of ink of its own, on which an outline of ink only looks
- * like a thicker line; or, on a face its state or part fills with ink, an
- * outline of ink or one of another colour at its very edge, where it reads as
- * the ground round a smaller face. Empty when it is seen.
+ * with the box; a canvas in it, which WebKit paints over the outline unless it
+ * lies under the node; a line of ink of its own, on which an outline of ink
+ * only looks like a thicker line; or, on a face its state or part fills with
+ * ink, an outline of ink or one of another colour at its very edge, where it
+ * reads as the ground round a smaller face. Empty when it is seen.
  */
 export function focusLost(css: string, node: Element): string {
   const rules = rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && !/::|:(?:hover|active|disabled)/.test(selector));
@@ -275,6 +276,8 @@ export function focusLost(css: string, node: Element): string {
   const ink = (value: string): boolean => /var\(--wm-foreground[,)]/.test(value);
   const outline = last('outline'), offset = Number.parseFloat(last('outline-offset'));
   if (!/^(?:none)?$/.test(last('clip-path'))) return 'clipped';
+  const under = (canvas: Element): boolean => last('isolation') === 'isolate' && rulesFor(css, [canvas]).some(({style}) => Number(style.getPropertyValue('z-index')) < 0);
+  if (offset < 0 && ![...node.querySelectorAll(':scope > canvas')].every(under)) return 'under a canvas';
   if (offset < 0 && offset > -4 && ink(last('border')) && !ink(last('background'))) return 'on its own line';
   if (!(offset < 0) || !ink(last('background'))) return '';
   if (ink(/currentColor/i.test(outline) ? last('color') : outline)) return 'ink on ink';

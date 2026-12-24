@@ -173,6 +173,8 @@ const SYNTH_ENVELOPE_COMPATIBILITY_STYLE = `
   background: var(--wm-envelope-surface-background, transparent);
   color: var(--synth-graph, var(--wm-envelope-foreground, ${INK}));
 }
+/* The panel gives a graph no frame, so the outline of the focus lies on its plot, in the colour of the curve. */
+:where(.graph.env:focus-within) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--synth-graph, var(--wm-envelope-curve, currentColor)))); outline-offset: -4px; }
 :where(.graph.env [part~="svg"]) {
   height: var(--wm-envelope-height, 140px);
   border-color: var(--synth-box-border, var(--wm-envelope-border, ${LINE}));
@@ -206,6 +208,7 @@ const SYNTH_EQ_COMPATIBILITY_STYLE = `
   background: var(--wm-eq-surface-background, transparent);
   color: var(--synth-graph-text, var(--wm-eq-text, ${MUTED}));
 }
+:where(.graph.eq:focus-within) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--synth-graph, var(--wm-eq-curve, ${INK})))); outline-offset: -4px; }
 :where(.graph.eq [part~="svg"]) {
   height: var(--wm-eq-height, 160px);
   border-color: var(--synth-box-border, var(--wm-eq-border, ${LINE}));

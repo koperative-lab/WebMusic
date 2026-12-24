@@ -254,9 +254,10 @@ ranges are labelled Attack, Decay, Sustain and Release and expose formatted `ari
 their native keys are the keyboard-equivalent editing path. Where the binding gives `curve`, three
 more — Attack curve, Decay curve and Release curve, `−1…1` — bend the stages and read out
 `straight`, `slow start` or `fast start` with how far; without `curve` they are not there. SVG curve and handles
-are `aria-hidden`, so they do not duplicate the ranges. Focus on a range fills its related
-SVG handle and widens its ink edge. Disabled state reaches every native input and drops the root to
-30% opacity; forced-colors rules retain curve, handle and focus contrast.
+are `aria-hidden`, so they do not duplicate the ranges. While a range has the focus the whole
+editor is outlined, and the range's handle is filled and has a wider ink edge. Disabled state
+reaches every native input and drops the root to 30% opacity; forced-colors rules retain curve,
+handle and focus contrast.
 
 </details>
 
@@ -406,9 +407,9 @@ no crosshair.
 **Accessibility.** The root is a named `role="group"` and reflects disabled state through
 `aria-disabled`. Every band has two visually hidden, focusable native ranges: frequency and gain.
 Tab selects a range and the native arrow keys edit it; `aria-valuetext` announces hertz or
-decibels rather than normalized coordinates. Focus fills the corresponding band point. With
-`addBand` or `removeBand` each frequency field names Enter and Delete in `aria-keyshortcuts`.
-SVG graphics are decorative pointer targets.
+decibels rather than normalized coordinates. While a range has the focus the whole EQ is outlined,
+and its band's point is filled. With `addBand` or `removeBand` each frequency field names Enter and
+Delete in `aria-keyshortcuts`. SVG graphics are decorative pointer targets.
 The empty message is a live status region.
 
 </details>

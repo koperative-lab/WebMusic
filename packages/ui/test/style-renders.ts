@@ -113,8 +113,15 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .8}, {level: .25}]})}, {animate: false}),
     (host) => mountLevel(host, {read: () => ({channels: [{level: .5, peak: .7}]})}, {animate: false, orientation: 'horizontal'}),
   ),
-  trace: () => render((host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1]})}, {animate: false})),
-  spectroscope: () => render((host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000})}, {animate: false})),
+  // A trace and a spectroscope to look at, and one whose cursor is set (DEC-119).
+  trace: () => render(
+    (host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1]})}, {animate: false}),
+    (host) => mountTrace(host, {read: () => ({samples: [0, 1, 0, -1], cursor: .5}), setCursor: noop}, {animate: false}),
+  ),
+  spectroscope: () => render(
+    (host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000})}, {animate: false}),
+    (host) => mountSpectroscope(host, {read: () => ({magnitudes: [0, .5, .25], sampleRate: 48000, cursor: 1000}), setCursor: noop}, {animate: false}),
+  ),
   history: () => render((host) => mountHistory(host, {read: () => ({values: [.2, .8], threshold: .5})}, {animate: false})),
   list: () => render(
     (host) => mountList(host, choice),

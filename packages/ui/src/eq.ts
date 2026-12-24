@@ -165,7 +165,10 @@ ${componentSurfaceCss('eq')}
 .wui-eq__inputs { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .wui-eq__empty[hidden] { display: none; }
 .wui-eq__input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Its ranges are hidden, so the EQ is outlined for the one that has the focus. In a box its host sized the line
+   lies on the plot, in the colour of the curve. */
 :where(.wui-eq:focus-within) { outline: ${focusRing()}; outline-offset: -2px; }
+:where(.wui-eq[data-fill='true']:focus-within) { outline: ${focusRing(`var(--wm-eq-curve, var(--wm-foreground, ${neutralColor('foreground')}))`)}; outline-offset: -4px; }
 @media (forced-colors: active) {
   .wui-eq { border-color: CanvasText; }
   .wui-eq__svg { border-color: CanvasText; background: Canvas; }

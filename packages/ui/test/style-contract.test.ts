@@ -23,7 +23,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** The theme's focus outline: a page's whole one, or two pixels in a page's colour, or in the ink. */
 const FOCUS_RING = /^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/;
 /** The part that shows the focus of another: an input nobody sees leaves it to what it moves, a played keyboard to the key that would sound. */
-const SHOWN_ON: Readonly<Record<string, string>> = {'eq-input': 'eq-root', 'timeline-seek': 'timeline-lane', 'keyboard-root': 'keyboard-key'};
+const SHOWN_ON: Readonly<Record<string, string>> = {'eq-input': 'eq-root', 'envelope-input': 'envelope-root', 'timeline-seek': 'timeline-lane', 'keyboard-root': 'keyboard-key'};
 const tokensOf = (element: Element): string[] => (element.getAttribute('part') ?? '').split(/\s+/).filter(Boolean);
 const declaredOn = (element: Element): StylePart[] => tokensOf(element).flatMap((name) => PARTS.has(name) ? [PARTS.get(name)!.part] : []);
 const within = (roots: readonly Element[]): Element[] => roots.flatMap((root) => [root, ...root.querySelectorAll('*')]).filter((element) => element.localName !== 'style');
@@ -206,8 +206,6 @@ describe('the style contracts (DEC-101)', () => {
       const nodes = within(rendered.roots);
       for (const node of nodes.filter((each) => each.matches('[tabindex]:not([tabindex="-1"]), button, input, textarea'))) {
         const part = declaredOn(node)[0]?.name ?? node.localName;
-        // The handle of an envelope's hidden input is drawn heavier, in ink, and has no outline.
-        if (part === 'envelope-input') continue;
         const shown = SHOWN_ON[part] ? nodes.filter((each) => tokensOf(each).includes(SHOWN_ON[part]!)) : [node];
         expect(shown.map((each) => focusOutline(rendered.css, each)).find(Boolean) ?? '', part).toMatch(FOCUS_RING);
         expect(shown.map((each) => focusLost(rendered.css, each)).filter(Boolean), `${part} ${node.getAttribute('aria-label')}`).toEqual([]);
@@ -239,6 +237,22 @@ describe('the style contracts (DEC-101)', () => {
       const over = [...root.children].filter((child) => authored(child, 'position') && authored(child, 'width') !== '1px'
         && !(authored(root, 'isolation') === 'isolate' && Number(authored(child, 'z-index')) < 0));
       expect(over.map((child) => child.getAttribute('part')), name).toEqual([]);
+      rendered.destroy();
+    }
+  });
+
+  it('outlines a plot that a page may invert in the colour of its curve, clear of the edge', () => {
+    // An editor that fills its box has no frame, and a signal whose cursor is set only a hairline: the outline lies on the plot.
+    for (const [name, curve] of [
+      ['envelope', 'var(--wm-envelope-curve, currentColor)'], ['eq', 'var(--wm-eq-curve, '], ['trace', 'var(--wm-trace-ink, '], ['spectroscope', 'var(--wm-spectroscope-ink, '],
+    ] as const) {
+      const rendered = RENDER[name]!();
+      const root = rendered.roots.find((each) => each.getAttribute('role') === 'slider') ?? rendered.roots[0]!;
+      if (name === 'envelope' || name === 'eq') root.setAttribute('data-fill', 'true');
+      expect(focusOutline(rendered.css, root), name).toMatch(FOCUS_RING);
+      expect(focusOutline(rendered.css, root), name).toContain(`var(--wm-focus, ${curve}`);
+      // At the edge a light line on a dark plot reads as the page round it.
+      expect(focusOutline(rendered.css, root, 'outline-offset'), name).toBe('-4px');
       rendered.destroy();
     }
   });

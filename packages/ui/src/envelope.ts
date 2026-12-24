@@ -2,7 +2,7 @@ import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createUpdateLoop} from "./internal/lifecycle";
 import {addClassNames, clamp01, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
-import {surfaceHeight} from './internal/control';
+import {focusRing, surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {bendAt} from './internal/bend';
 import {
@@ -243,7 +243,11 @@ ${componentSurfaceCss('envelope')}
 }
 /* A stage too short or too flat for its diamond shows it while its key has the focus. */
 :where(.wui-envelope__bend.is-focused) { visibility: visible; }
-/* Focus on a hidden range is shown on its handle: filled, and a wider ink edge, not a hue. */
+/* Its ranges are hidden, so the editor is outlined for the one that has the focus. In a box its host sized the
+   line lies on the plot, in the colour of the curve. */
+:where(.wui-envelope:focus-within) { outline: ${focusRing()}; outline-offset: -2px; }
+:where(.wui-envelope[data-fill='true']:focus-within) { outline: ${focusRing('var(--wm-envelope-curve, currentColor)')}; outline-offset: -4px; }
+/* The handle says which range it is: filled, and a wider ink edge, not a hue. */
 :where(.wui-envelope__handle.is-focused) {
   stroke: var(--wm-foreground, ${neutralColor('foreground')});
   stroke-width: 2.5;

@@ -6,6 +6,7 @@ import {
   SynthPanelElement,
   type Envelope,
 } from "../../src/play/element";
+import { focusOutline } from "../../../../test/style-contract";
 
 let nextTag = 0;
 
@@ -96,6 +97,23 @@ describe("<score-synth-panel> envelope presenter composition", () => {
     )?.textContent;
     expect(style).toContain("--synth-graph-bg");
     expect(style).toContain("--wm-envelope-background");
+  });
+
+  it("outlines a graph, which the page may invert, in the colour of its curve and clear of its edge", () => {
+    const panel = document.createElement(
+      synthTag,
+    ) as InspectableSynthPanelElement;
+    const node = () => ({connect() {}, disconnect() {}, getFrequencyResponse() {}, frequency: {value: 0}, gain: {value: 0}, Q: {value: 0}});
+    panel.context = {createGain: node, createBiquadFilter: node, sampleRate: 48_000} as unknown as AudioContext;
+    panel.sections = ["envelope", "eq"];
+    document.body.append(panel);
+    const root = panel.shadowRoot!;
+    const css = [...root.querySelectorAll("style")].map((style) => style.textContent).join("\n");
+    const graphs = [...root.querySelectorAll(".graph")];
+    expect(graphs.map((graph) => graph.className)).toEqual([expect.stringContaining("env"), expect.stringContaining("eq")]);
+    expect(graphs.map((graph) => focusOutline(css, graph))).toEqual(["envelope", "eq"].map((name) =>
+      expect.stringContaining(`var(--wm-focus-ring, 2px solid var(--wm-focus, var(--synth-graph, var(--wm-${name}-curve, `)));
+    expect(graphs.map((graph) => focusOutline(css, graph, "outline-offset"))).toEqual(["-4px", "-4px"]);
   });
 
   it("keeps event/apply order and the existing partial setter contract", () => {
