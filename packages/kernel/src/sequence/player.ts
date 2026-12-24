@@ -69,10 +69,10 @@ export interface SequenceSink {
   event(played: SequencePlayedEvent): void;
   /**
    * The timeline broke at clock time `time` (pause, seek, loop jump, change of
-   * rate, stop): release what is sounding and drop what was scheduled; what
-   * playback comes to again, and what had begun only a moment before, is handed
-   * out again. A jump is told a little ahead, as events are, with its own time,
-   * before the events of the pass it begins.
+   * rate, stop): release at that time what began before it, and drop what was
+   * scheduled for later; what playback comes to again, and what had begun only a
+   * moment before, is handed out again. A jump is told a little ahead, as events
+   * are, with its own time, before the events of the pass it begins.
    *
    * With `until`, playback goes on where it was, at another tempo or in another
    * loop: ask it of everything there is. What it gives a clock time for sounds

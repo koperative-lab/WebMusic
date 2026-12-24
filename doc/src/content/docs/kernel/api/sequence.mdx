@@ -139,8 +139,9 @@ in every pass, exactly at the jump. Pause, stop, seek, a loop's jump and a
 change of rate or loop break the timeline: each sink's optional
 `invalidate(time)` is called, so a note held across the jump ends there, and the
 player goes on from the transport's position. The jump is told a little ahead
-with its own time, as events are. A tempo map's changes along the way break
-nothing.
+with its own time, as events are: a sink of your own releases at `time` what began
+before it, and drops only what was to begin later. A tempo map's changes along the
+way break nothing.
 
 Another tempo stops nothing that sounds. A sink then gets `invalidate(time,
 until)`, and asks `until(played)` of everything it holds: the clock time the event
