@@ -29,6 +29,7 @@ import {sharedBuffersFor, type SharedBuffers} from '@webmusic/audio/play/headles
 import {TempoMap, barsBeatsTicksAt, ticksPerBar, ticksPerBeat, type BarsBeatsTicks, type MusicalTempo} from '@webmusic/kernel/transport';
 import {componentPorts} from '../component/manifest';
 import {readComponentProject} from '../component/saved-form';
+import {adoptStyleRules} from '../component/rules';
 import {createStyleAssets} from '../component/style-assets';
 import {mountComponent, type ComponentHandle, type MountComponentOptions} from '../component/mount';
 import {
@@ -419,6 +420,12 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   const style = document.createElement('style');
   style.textContent = [APP_PAGE_CSS, checkedRules(page, scope, report)].filter(Boolean).join('\n');
   root.prepend(style);
+  // A site's policy may take no style element and yet let through the nodes' own styles, which the root has to hold:
+  // the rules then stand in a sheet made by script, as a component's do.
+  if (root.isConnected && !style.sheet) {
+    const rules = adoptStyleRules(root.getRootNode(), root, style.textContent);
+    releases.push(() => rules.remove());
+  }
   const elements = new Map(pageNodes(page).map(node => [node.id, root.querySelector<HTMLElement>(`[data-node="${node.id}"]`)!] as const));
   const places = new Map(pageNodes(page).flatMap(node => node.type === 'component' ? [[node.module, elements.get(node.id)!] as const] : []));
   // Every component of the app runs on its Session (DEC-155): one the page does not show still plays and

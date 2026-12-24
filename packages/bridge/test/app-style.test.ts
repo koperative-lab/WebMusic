@@ -239,6 +239,38 @@ describe('what an app holds stays in it (DEC-155)', () => {
       expect(contained(written)).toBe('none');
     } finally { style.remove(); }
   });
+
+  it('holds them also on a site whose policy takes no style element, by a sheet its script makes', async () => {
+    // Such a browser leaves the element without a sheet. It may still take the nodes' own styles, `position: fixed` among them.
+    class Sheet { readonly cssRules: unknown[] = []; text = ''; replaceSync(text: string) { this.text = text; } }
+    const view = document.defaultView!, own = Object.getOwnPropertyDescriptor(view, 'CSSStyleSheet')!;
+    const given = {text: 'the site\'s own'}, tree = document as Document & {adoptedStyleSheets?: unknown[]};
+    const texts = () => tree.adoptedStyleSheets!.map(sheet => (sheet as Sheet).text);
+    vi.stubGlobal('CSSStyleSheet', Sheet);
+    Object.defineProperty(view, 'CSSStyleSheet', {value: Sheet, configurable: true});
+    Object.defineProperty(document, 'adoptedStyleSheets', {value: [given], writable: true, configurable: true});
+    const blocked = vi.spyOn(HTMLStyleElement.prototype, 'sheet', 'get').mockReturnValue(null);
+    try {
+      const {handle, host} = await mount(page({css: '.a { color: red }'}));
+      const element = [...host.querySelectorAll('style')].find(style => style.textContent!.includes('.a { color: red }'))!;
+      expect(texts()).toEqual([given.text, element.textContent]);
+      expect(texts()[1]).toContain(':where([data-wm-app]) { contain: layout paint style;');
+      // Another document's page has its own, and an app that goes leaves the site's alone.
+      await handle.load(project(page({css: '.b { color: blue }'})));
+      expect(texts()).toHaveLength(2);
+      expect(texts()[1]).toContain('.b { color: blue }');
+      handle.destroy();
+      expect(texts()).toEqual([given.text]);
+      // Where the element is taken it is all there is.
+      blocked.mockRestore();
+      await mount(page());
+      expect(texts()).toEqual([given.text]);
+    } finally {
+      blocked.mockRestore();
+      Object.defineProperty(view, 'CSSStyleSheet', own);
+      delete tree.adoptedStyleSheets;
+    }
+  });
 });
 
 describe('a page before and after its script', () => {
