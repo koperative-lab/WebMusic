@@ -88,6 +88,9 @@ describe('the arrange component (DEC-145, APPS-A12)', () => {
     const card = root.querySelector('[role="dialog"]')!;
     // The card ends where the arrangement does, whatever cuts the page there, and scrolls when it is longer.
     expect([getComputedStyle(card).maxHeight, getComputedStyle(card).overflow]).toEqual([expect.stringMatching(/^calc\(100% - /), 'auto']);
+    // No scrollbar shows, in an engine that has only a pseudo-element for one either.
+    const css = [...root.querySelectorAll('style')].map(style => style.textContent).join('\n');
+    expect([/:where\(\.card\) \{[^}]*scrollbar-width: none;/.test(css), css.includes(':where(.card)::-webkit-scrollbar { display: none; }')]).toEqual([true, true]);
     choice.click();
     expect(root.querySelector('[role="dialog"]')).toBeNull();
     const [region] = view.arrangement!.sequence.tracks[0]!.events;

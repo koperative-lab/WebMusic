@@ -89,6 +89,7 @@ const STYLE = `
 /* A card stays inside the arrangement, under its toolbar: one longer than that scrolls. */
 :where(.card) { position: absolute; z-index: 21; top: var(--wm-control-size, 2rem); left: 0; width: min(20rem, 100%); max-height: calc(100% - var(--wm-control-size, 2rem)); overflow: auto; scrollbar-width: none; box-sizing: border-box; background: var(--wm-surface, light-dark(#fff, #111));
   border: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); box-shadow: 0 0.5rem 1.5rem rgb(0 0 0 / 18%); }
+:where(.card)::-webkit-scrollbar { display: none; }
 :where(.card .head-row) { display: flex; align-items: center; height: var(--wm-control-size, 2rem); border-bottom: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); }
 :where(.card .caption) { flex: 1; padding-inline: 0.5rem; font: 600 0.625rem/1 var(--wm-font-mono, ui-monospace, monospace); text-transform: uppercase; letter-spacing: 0.08em; color: var(--wm-foreground-muted, light-dark(#777, #aaa)); }
 :where(.card .choices) { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); }
