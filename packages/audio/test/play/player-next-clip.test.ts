@@ -290,12 +290,15 @@ describe('the next clip of an <audio-player>', () => {
     expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 1}), expect.objectContaining({clip: 5, from: 1})]);
   });
 
-  it('stops its Session when its clip is taken away', async () => {
+  it.each<[string, (element: AudioPlayerElement) => void]>([
+    ['.clip', (element) => { element.clip = undefined; }],
+    ['.player', (element) => { element.player = undefined; }],
+  ])('stops its Session when its clip is taken away with %s', async (_name, takeAway) => {
     const element = mount();
     element.clip = clipOf(4);
     await element.play();
     await page.pass(1);
-    element.clip = undefined;
+    takeAway(element);
     page.heard();
     expect(element.sessionTransport!.snapshot).toMatchObject({paused: true, position: 0});
     element.clip = clipOf(3);

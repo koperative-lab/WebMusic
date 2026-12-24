@@ -119,6 +119,7 @@ document or a borrowed queue. It starts at zero, whatever the last one was doing
 | --- | --- |
 | plays | plays on from its start, as soon as it is ready |
 | is paused or stopped, or has ended | waits at its start for `play()` |
+| was taken away: no `src`, or `undefined` for `.clip` or `.player` | waits at its start for `play()` |
 
 Commands given in the turn that sets it belong to it, in any order, so a chain of
 songs needs no waiting (only a document takes `play()` after its

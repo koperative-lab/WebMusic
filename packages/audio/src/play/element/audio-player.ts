@@ -392,6 +392,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.clipOrigin = player ? 'property' : null;
     this.loadedSrc = undefined;
     this.ownsPlayer = false;
+    // The own Session has nothing to go on with, as without a clip.
+    if (!player) this.startTimeline(undefined, undefined);
     // A Session root adopts the borrowed player's context: remount so the
     // scope's audio environment is that context (DEC-068).
     const borrowedContext = player?.peekAudioContext();
