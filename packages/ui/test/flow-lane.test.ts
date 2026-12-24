@@ -539,11 +539,13 @@ describe('mountFlowLane and the playhead', () => {
     handle.destroy();
   });
 
-  it('leaves `outline` to the playhead alone', () => {
-    // Six assertions across two packages detect "is it lit" by looking for that
-    // substring in a style string, and `outline-offset` matches it too. One
-    // rule — no other live state may use the property — keeps all six green.
-    expect(harmonyPresenterStyle).not.toContain('outline');
+  it('leaves `outline` on a band or a chip to the playhead alone', () => {
+    // A playhead lights one with an outline and takes it away again, so no other
+    // state of a band or a chip may use the property.
+    for (const [, selector] of harmonyPresenterStyle.matchAll(/([^{}]+)\{[^{}]*outline[^{}]*\}/g)) {
+      expect(selector).toContain(':focus-visible');
+      expect(selector).not.toMatch(/__(?:band|item)/);
+    }
     const handle = lane({focusGroup: 'x', bands: [{id: 'a', start: 0, end: 2, group: 'x'}]});
     const band = handle.band('a')!;
     expect(band.dataset.focus).toBe('true');

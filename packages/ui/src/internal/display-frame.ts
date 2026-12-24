@@ -13,6 +13,7 @@
 
 import type {StyleContract, StyleState, StyleToken} from '../style';
 import {colorWatch, onColorChange} from './canvas-ink';
+import {focusRing} from './control';
 
 /** Size presets: each caps the adaptive height at one of the UI Kit's surface tiers. */
 export type DisplaySize = 'sm' | 'md' | 'lg';
@@ -140,7 +141,7 @@ export function displayFrameStyle(options: DisplayFrameOptions): string {
     // The stage inside the frame is the drawing viewport, not a second card.
     '--wm-stage-surface-background:transparent;--wm-stage-surface-border:0;--wm-stage-surface-padding:0;--wm-stage-surface-radius:0;' +
     '--wm-stage-background:transparent;--wm-stage-border:0;--wm-stage-radius:0}' +
-    ':where(.frame:focus-visible){outline:var(--wm-focus-ring,2px solid var(--wm-foreground,light-dark(#111,#eee)));outline-offset:-2px}' +
+    `:where(.frame:focus-visible){outline:${focusRing()};outline-offset:-2px}` +
     ':where(.frame[data-seeks]){cursor:pointer}' +
     // The probe stands above the frame's corner, where the frame cuts it off and nothing can scroll to it.
     ':where(.palette){position:absolute;right:100%;bottom:100%;visibility:hidden;pointer-events:none;' +

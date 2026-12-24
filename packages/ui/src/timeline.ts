@@ -3,7 +3,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import {followDrag} from './internal/drag';
 import {componentSurfaceCss, controlBorderFallback, embeddedSurfaceDeclarations} from './internal/surface';
-import {surfaceHeight} from './internal/control';
+import {focusRing, surfaceHeight} from './internal/control';
 const timelinePart = partTokens('timeline');
 /** A span of a timeline: its `start` and `end` in the timeline's own unit. */
 export interface TimelineRange {
@@ -254,8 +254,13 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
 .wui-timeline:has(.wui-timeline__seek:focus-visible) .wui-timeline__lane,
 .wui-timeline__region:focus-visible {
   z-index: 4;
-  outline: 2px solid var(--wm-focus, currentColor);
+  outline: ${focusRing('currentColor')};
   outline-offset: -2px;
+}
+
+.wui-timeline__region[data-colored="true"]:focus-visible,
+.wui-timeline__region[aria-pressed="true"]:focus-visible {
+  outline-offset: -4px;
 }
 
 .wui-timeline__region {

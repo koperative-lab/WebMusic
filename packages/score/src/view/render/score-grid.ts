@@ -163,7 +163,7 @@ const GRID_STYLE = `
 /* The roll runs on under its ruler and keys and past the viewport: its focus is drawn round the whole grid. */
 :where([data-score-grid]:has([part~="viewport"]:focus-visible, [part~="surface"]:focus-visible))::after {
   content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
-  outline: var(--wm-focus-ring, 2px solid var(--sg-ink)); outline-offset: -2px;
+  outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--sg-ink))); outline-offset: -2px;
 }
 :where([data-score-grid] [part~="overlay"]) {
   position: absolute; inset: 0; z-index: 10; display: flex; align-items: flex-start; justify-content: center;

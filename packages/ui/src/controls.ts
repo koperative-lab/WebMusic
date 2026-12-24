@@ -4,7 +4,7 @@ import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {followDrag, followLift} from './internal/drag';
 import {followTaps} from './internal/tap';
-import {controlHeight} from './internal/control';
+import {controlHeight, focusRing} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
@@ -82,7 +82,7 @@ const RAISED = 'var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c))';
 const MUTED = 'var(--wm-foreground-muted, light-dark(#777, #aaa))';
 const MONO = 'var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)';
 const SIZE = controlHeight('control');
-const FOCUS = `var(--wm-focus-ring, 2px solid ${INK})`;
+const FOCUS = focusRing();
 // The roles DEC-101 adds, each ending in what the controls drew before it.
 const HAIR = 'var(--wm-line-width, 1px)';
 const FACE = `var(--wm-control-background, ${SURFACE})`;
@@ -110,6 +110,10 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control__cell:disabled, .wui-control[data-disabled="true"]) { opacity: .3; cursor: default; }
 :where(.wui-control :focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
+/* An inverted cell is outlined in the colour written on it, with its ink on both sides of the line. */
+:where(.wui-control__cell[aria-pressed="true"]:focus-visible, .wui-control__target[aria-pressed="true"]:focus-visible, .wui-control__cell[aria-checked="true"]:focus-visible, .wui-control__cell[aria-selected="true"]:focus-visible, .wui-control__cell[data-flash="true"]:focus-visible) {
+  outline: ${focusRing('currentColor')}; outline-offset: -4px;
+}
 :where(.wui-control__cell > svg, .wui-control__cell > span > svg) { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: square; stroke-linejoin: miter; }
 :where(.wui-control--button .wui-control__cell, .wui-control--toggle .wui-control__cell) { width: ${SIZE}; padding: 0; }
 :where(.wui-control--button .wui-control__cell[data-text="true"], .wui-control--toggle .wui-control__cell[data-text="true"]) { gap: .25rem; width: auto; padding: 0 .375rem; }
@@ -303,7 +307,8 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
   position: absolute; top: 50%; width: var(--wm-fader-handle, 12px); height: var(--wm-fader-thumb-thickness, var(--wm-fader-handle, 12px)); transform: translate(-50%, -50%);
   border-radius: var(--wm-fader-thumb-radius, var(--wm-mark-radius, 0)); background: var(--wm-fader-thumb, ${INK}); cursor: ew-resize; touch-action: none;
 }
-:where(.wui-control__span-end:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; z-index: 1; }
+/* A handle is ink through and through, so its outline stands round it, as a slider's does. */
+:where(.wui-control__span-end:focus-visible) { outline: ${FOCUS}; outline-offset: 2px; z-index: 1; }
 :where(.wui-control--range[data-fill="true"] .wui-control__span) { height: 100%; min-height: 0; }
 :where(.wui-control--modmatrix) { display: inline-grid; gap: 0; align-items: stretch; }
 /* The names of the columns come first, and leave the corner over the names of the rows empty. */
@@ -331,11 +336,12 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; min-width: 0; padding: 0 .25rem; border: var(--wm-line-width, 1px) dashed ${INK}; background: transparent; color: ${INK};
-  font-size: .625rem; align-items: flex-start; justify-content: flex-end; pointer-events: auto;
+  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: 0 .25rem;
+  border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); background: transparent; color: ${INK};
+  font: inherit; font-size: .625rem; cursor: pointer; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }
-:where(.wui-control__target[aria-pressed="true"]) { border-width: 2px; }
+:where(.wui-control__target[aria-pressed="true"]) { background: ${INK}; color: ${ON_INK}; }
 /* Fill: the control takes its host's whole size; the host decides what that is. */
 :where(.wui-control[data-fill="true"]) {
   display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0;
@@ -3241,7 +3247,7 @@ export function mountMappingOverlay(host: HTMLElement, binding: MappingOverlayBi
       root.replaceChildren(...state.targets.map(target => {
         const rect = target.element.getBoundingClientRect();
         const outline = cell(root.ownerDocument, 'mapping', `${target.label}${target.mapped ? `, mapped to ${target.mapped}` : ', not mapped'}`);
-        outline.className = 'wui-control__cell wui-control__target';
+        outline.className = 'wui-control__target';
         setParts(outline, 'target mapping-target');
         outline.dataset.target = target.id;
         outline.dataset.mapped = String(!!target.mapped);

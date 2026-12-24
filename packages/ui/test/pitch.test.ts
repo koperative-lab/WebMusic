@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {ruleBodies} from '../../../test/style-contract';
+import {focusOutline, ruleBodies} from '../../../test/style-contract';
 import {
   fretPositionsFor,
   mountFretboard,
@@ -383,6 +383,40 @@ describe('mountKeyboard played (DEC-114)', () => {
     expect(pitchStyle).toContain('.wui-pitch-keyboard__key[data-held="true"]');
     expect(pitchStyle).toContain('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]');
     expect(pitchStyle).toContain('.wui-pitch-keyboard[data-playable="true"] .wui-pitch-keyboard__board');
+  });
+
+  it('scrolls to the key that would sound when the keyboard moves it, and leaves the keys under a pointer where they are', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 36, high: 84, marks: []}), setNote: () => {}});
+    const root = handle.element;
+    Object.defineProperties(root, {clientWidth: {value: 240}, scrollWidth: {value: 1160}});
+    for (let midi = 36; midi <= 84; midi += 1) Object.defineProperties(handle.key(midi)!, {offsetLeft: {value: (midi - 36) * 20}, offsetWidth: {value: 20}});
+    // `:focus-visible`: no after a press of the pointer, yes after Tab.
+    const visible = vi.spyOn(root, 'matches').mockReturnValue(false);
+    root.focus();
+    expect(root.scrollLeft).toBe(0);
+    root.blur();
+    visible.mockReturnValue(true);
+    root.focus();
+    // The middle key, 60, in the middle of its place.
+    expect(root.scrollLeft).toBe(370);
+    press(root, 'End');
+    expect(root.scrollLeft).toBe(850);
+    press(root, 'Home');
+    expect(root.scrollLeft).toBe(0);
+    root.scrollLeft = 900;
+    press(root, ' ');
+    expect(root.scrollLeft).toBe(0);
+    handle.destroy();
+  });
+
+  it('outlines the key that would sound in a colour its face shows', () => {
+    const handle = mountKeyboard(host(), {snapshot: () => ({low: 60, high: 64, marks: []}), setNote: () => {}});
+    const outline = () => focusOutline(pitchStyle, handle.element.querySelector('[data-focus="true"]')!);
+    handle.element.dispatchEvent(new FocusEvent('focus'));
+    expect(outline()).toBe('var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wui-pitch-key-ink, var(--wm-foreground, light-dark(#111, #eee)))))');
+    press(handle.element, 'ArrowRight');
+    expect(outline()).toBe('var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wui-pitch-key-ink, light-dark(#fff, #eee))))');
+    handle.destroy();
   });
 });
 

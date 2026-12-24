@@ -196,16 +196,14 @@ their role-specific accent defaults, and recording uses the shared
   --wm-control-border: #8291a5;
   --wm-control-radius: 6px;
   --wm-focus: #146dcc;
-  --wm-focus-ring: 2px solid #146dcc;
 }
 ```
 
 `--wm-component-*` styles the outer surface. The border value is a complete CSS
 border such as `1px solid #8291a5` or `none`; `--wm-border` and
 `--wm-control-border` are colors. `--wm-component-padding` accepts CSS spacing.
-`--wm-focus-ring` is a complete outline declaration used by icon buttons and
-other controls that draw focus inside their edge; `--wm-focus` is the colour of
-the outline a timeline draws itself.
+`--wm-focus` is the colour of the outline round whatever has the keyboard focus;
+`--wm-focus-ring` replaces that outline whole, for example `3px solid #146dcc`.
 A Component's or an object's own `--wm-<name>-surface-*` values take precedence
 when a surface needs its own background, border, radius or padding.
 

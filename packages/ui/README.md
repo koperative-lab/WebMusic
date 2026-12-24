@@ -460,10 +460,12 @@ resolution properties are not a second public theme system.
 timeline and the signal objects, whose marks are drawn, carry a
 `@media (forced-colors: active)` block using system color keywords or
 `forced-color-adjust`. Focus is a 2px outline applied with `:focus-visible`, or
-`:focus-within` where a visually-hidden native input backs a custom surface: the
-whole outline is `--wm-focus-ring`, and the timeline and the harmony read-outs
-take only its colour, `--wm-focus`. Disabled states are reduced opacity plus a default cursor
-rather than a color change, so they survive forced-colors mode.
+`:focus-within` where a visually-hidden native input backs a custom surface. It
+is one line in every stylesheet: `--wm-focus` is its colour, and
+`--wm-focus-ring` replaces it whole. It lies on the control, so an inverted cell
+and a black key are outlined in the colour written on them. Disabled states are
+reduced opacity plus a default cursor rather than a color change, so they
+survive forced-colors mode.
 
 **The legacy-compatibility pattern.** A migrated domain element keeps one
 memoized `<style>` element in its own shadow root that maps its historical

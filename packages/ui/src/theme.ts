@@ -47,7 +47,7 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze(([
   {name: '--wm-recording', kind: 'color', role: 'Recording and armed inputs', fallback: 'light-dark(#c62828, #ef5350)'},
   {name: '--wm-playhead', kind: 'color', role: 'Playheads and sounding notes', fallback: 'rgb(240, 84, 119)'},
   {name: '--wm-scrim', kind: 'color', role: 'The veil behind an adjustment card', fallback: 'rgb(0 0 0 / .45)'},
-  {name: '--wm-focus-ring', kind: 'border', role: 'The outline of the focused control', fallback: '2px solid var(--wm-foreground)'},
+  {name: '--wm-focus-ring', kind: 'border', role: 'The outline of the focused control', fallback: '2px solid var(--wm-focus)'},
   {name: '--wm-control-radius', kind: 'length', role: 'Corners of controls', fallback: '0'},
   {name: '--wm-control-size', kind: 'length', role: 'The height of buttons, fields and toolbar rows', fallback: '2rem'},
   {name: '--wm-component-radius', kind: 'length', role: 'Corners of a component\'s frame', fallback: 'var(--wm-control-radius)'},
@@ -58,7 +58,7 @@ export const THEME_TOKENS: readonly ThemeToken[] = Object.freeze(([
   // value a presenter drew with before it was listed, so nothing changes
   // until one is set; where presenters differ, the fallback named here is
   // the controls' and each stylesheet keeps its own as the last step.
-  {name: '--wm-focus', kind: 'color', role: 'A focus outline a presenter draws itself', fallback: 'var(--wm-foreground)'},
+  {name: '--wm-focus', kind: 'color', role: 'The colour of that outline, where a page gives no whole one', fallback: 'var(--wm-foreground)'},
   {name: '--wm-line-width', kind: 'length', role: 'The width of frames, dividers and fields', fallback: '1px'},
   {name: '--wm-mark-radius', kind: 'length', role: 'Corners of thumbs, caps and handles', fallback: '0'},
   {name: '--wm-component-background', kind: 'paint', role: 'The background of a component\'s frame', fallback: 'var(--wm-surface)'},

@@ -1,3 +1,5 @@
+import {neutralColor} from './palette';
+
 /**
  * Canonical geometry for the controls inside a presenter.
  *
@@ -30,6 +32,15 @@ export const controlHeight = (component: string): string =>
 /** Corner radius of a control surface or a bar. Square by default, by design. */
 export const controlRadius = (component: string): string =>
   `var(--wm-${component}-radius, var(--wm-control-radius, 0))`;
+
+/**
+ * The outline of whatever has the focus: a page's whole `--wm-focus-ring`, or
+ * two pixels in a page's `--wm-focus`, or else in `ink`. It is drawn inside the
+ * control. On an inverted face it takes the colour written there, two pixels
+ * further in: at the edge it would only make the face look smaller.
+ */
+export const focusRing = (ink = `var(--wm-foreground, ${neutralColor('foreground')})`): string =>
+  `var(--wm-focus-ring, 2px solid var(--wm-focus, ${ink}))`;
 
 /**
  * Corner radius of a slider thumb. Separate from {@link controlRadius} so a

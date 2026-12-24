@@ -241,6 +241,8 @@ ${componentSurfaceCss('envelope')}
   fill: var(--wm-envelope-handle, currentColor);
   stroke: var(--wm-envelope-handle, currentColor);
 }
+/* A stage too short or too flat for its diamond shows it while its key has the focus. */
+:where(.wui-envelope__bend.is-focused) { visibility: visible; }
 /* Focus on a hidden range is shown on its handle: filled, and a wider ink edge, not a hue. */
 :where(.wui-envelope__handle.is-focused) {
   stroke: var(--wm-foreground, ${neutralColor('foreground')});
@@ -581,7 +583,7 @@ export function mountEnvelope(
       const middle = stageMiddle(from, to, bent?.[stage] ?? 0);
       diamond.setAttribute("data-cx", String(middle.at[0]));
       diamond.setAttribute("data-cy", String(middle.at[1]));
-      // A stage too short or too flat to show a bend has no diamond; its key still bends it.
+      // A stage too short or too flat to show a bend has no diamond until its key, which still bends it, has the focus.
       diamond.setAttribute("visibility", bent && middle.open ? "visible" : "hidden");
       // A binding of straight stages has no bend fields at all; one that bends them has all three.
       if (bent && !input.isConnected) inputs.append(input);

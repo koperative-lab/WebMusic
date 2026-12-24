@@ -12,7 +12,7 @@
 // ============================================================================
 
 import {canvasPaint, isClearPaint} from './internal/canvas-ink';
-import {surfaceHeight} from './internal/control';
+import {focusRing, surfaceHeight} from './internal/control';
 import {addClassNames, clamp01, finite, setParts} from './internal/dom';
 import {followDrag} from './internal/drag';
 import {claimHost, createErrorSink} from './internal/lifecycle';
@@ -84,7 +84,7 @@ const cursorTokens = (kind: string): string => `
 :where(.wui-${kind}__plot) { border-right-color: var(--wm-${kind}-cursor, ${INK}); }
 :where(.wui-${kind}[role="slider"]) { isolation: isolate; cursor: crosshair; touch-action: none; }
 :where(.wui-${kind}[role="slider"] .wui-${kind}__plot) { position: relative; z-index: -1; }
-:where(.wui-${kind}[role="slider"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid ${INK}); outline-offset: -2px; }`;
+:where(.wui-${kind}[role="slider"]:focus-visible) { outline: ${focusRing()}; outline-offset: -2px; }`;
 
 /** The stylesheet of the signal entry's objects, at zero specificity; a mount installs it unless its `stylesheet` option is false. */
 export const signalStyle = /* @__PURE__ */ zeroSpecificity(String.raw`

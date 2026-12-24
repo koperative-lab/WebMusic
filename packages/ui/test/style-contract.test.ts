@@ -8,9 +8,8 @@ import {
 } from '../src';
 import {faderStyle} from '../src/fader';
 import {knobStyle} from '../src/knob';
-import {harmonyStyle} from '../src/harmony-style';
 import {zeroSpecificity} from '../src/internal/style';
-import {declaredInline, readTokenChain, tokenReaders, tokensRead} from '../../../test/style-contract';
+import {authored, declaredInline, focusLost, focusOutline, readTokenChain, tokenReaders, tokensDrawn, tokensRead} from '../../../test/style-contract';
 import {RENDER, clearRenders, stubCanvas} from './style-renders';
 
 beforeEach(stubCanvas);
@@ -21,6 +20,10 @@ const SHARED = new Set(THEME_TOKENS.map((token) => token.name));
 const PARTS = new Map(STYLE_CONTRACTS.flatMap((item) => item.parts.map((part) => [part.name, {part, item}] as const)));
 const PRESENTERS = STYLE_CONTRACTS.filter((item) => item.parts.length > 0);
 const SVG = 'http://www.w3.org/2000/svg';
+/** The theme's focus outline: a page's whole one, or two pixels in a page's colour, or in the ink. */
+const FOCUS_RING = /^var\(--wm-focus-ring, 2px solid var\(--wm-focus, .+\)\)$/;
+/** The part that shows the focus of another: an input nobody sees leaves it to what it moves, a played keyboard to the key that would sound. */
+const SHOWN_ON: Readonly<Record<string, string>> = {'eq-input': 'eq-root', 'timeline-seek': 'timeline-lane', 'keyboard-root': 'keyboard-key'};
 const tokensOf = (element: Element): string[] => (element.getAttribute('part') ?? '').split(/\s+/).filter(Boolean);
 const declaredOn = (element: Element): StylePart[] => tokensOf(element).flatMap((name) => PARTS.has(name) ? [PARTS.get(name)!.part] : []);
 const within = (roots: readonly Element[]): Element[] => roots.flatMap((root) => [root, ...root.querySelectorAll('*')]).filter((element) => element.localName !== 'style');
@@ -190,18 +193,54 @@ describe('the style contracts (DEC-101)', () => {
       }
       rendered.destroy();
     });
+
+    it('draws something with each token it declares', () => {
+      const rendered = RENDER[item.name]!();
+      const drawn = tokensDrawn(rendered.css, within(rendered.roots));
+      expect(item.tokens.map((token) => token.name).filter((name) => !drawn.has(name)), 'declared, and nothing is drawn with it').toEqual([]);
+      rendered.destroy();
+    });
+
+    it('outlines what the keyboard reaches with the theme’s focus ring', () => {
+      const rendered = RENDER[item.name]!();
+      const nodes = within(rendered.roots);
+      for (const node of nodes.filter((each) => each.matches('[tabindex]:not([tabindex="-1"]), button, input, textarea'))) {
+        const part = declaredOn(node)[0]?.name ?? node.localName;
+        // The handle of an envelope's hidden input is drawn heavier, in ink, and has no outline.
+        if (part === 'envelope-input') continue;
+        const shown = SHOWN_ON[part] ? nodes.filter((each) => tokensOf(each).includes(SHOWN_ON[part]!)) : [node];
+        expect(shown.map((each) => focusOutline(rendered.css, each)).find(Boolean) ?? '', part).toMatch(FOCUS_RING);
+        expect(shown.map((each) => focusLost(rendered.css, each)).filter(Boolean), `${part} ${node.getAttribute('aria-label')}`).toEqual([]);
+      }
+      rendered.destroy();
+    });
   });
 
-  it('declares every token the harmony family shares', () => {
+  it('shares, as the harmony family, the tokens its presenters draw with, through the chain each reads', () => {
     const family = styleContract('harmony')!;
-    const read = tokensRead(harmonyStyle);
+    const rendered = PRESENTERS.filter((item) => item.uses?.includes(family.name)).map((item) => RENDER[item.name]!());
+    const drawn = new Set(rendered.flatMap(({css, roots}) => [...tokensDrawn(css, within(roots))]));
+    expect(family.tokens.map((token) => token.name).filter((name) => !drawn.has(name)), 'declared, and nothing is drawn with it').toEqual([]);
+    const read = rendered.flatMap(({css, roots}) => [css, ...within(roots).flatMap((node) => [...node.attributes].map((attribute) => attribute.value))]).join('\n');
     for (const token of family.tokens) {
-      expect(read.has(token.name), token.name).toBe(true);
-      const chain = readTokenChain(harmonyStyle, token.name)!;
+      const chain = readTokenChain(read, token.name)!;
       expect(chain.via, token.name).toEqual(token.via);
       expect(chain.fallback, token.name).toBe(token.fallback);
     }
-    for (const name of read) expect(SHARED.has(name) || family.tokens.some((token) => token.name === name), `${name} is read and not declared`).toBe(true);
+    for (const each of rendered) each.destroy();
+  });
+
+  it('outlines a pitch surface that scrolls, which the keyboard reaches too, over what it holds', () => {
+    for (const name of ['keyboard', 'staff', 'fretboard']) {
+      const rendered = RENDER[name]!();
+      const [root] = rendered.roots as [Element];
+      expect(focusOutline(rendered.css, root), name).toMatch(FOCUS_RING);
+      // What is positioned is painted after the outline of what holds it, unless it lies under it there.
+      const over = [...root.children].filter((child) => authored(child, 'position') && authored(child, 'width') !== '1px'
+        && !(authored(root, 'isolation') === 'isolate' && Number(authored(child, 'z-index')) < 0));
+      expect(over.map((child) => child.getAttribute('part')), name).toEqual([]);
+      rendered.destroy();
+    }
   });
 });
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
+import { authored } from "../../../test/style-contract";
 import {
   envelopeStyle,
   mountEnvelope,
@@ -145,6 +146,21 @@ describe("mountEnvelope", () => {
     ).toEqual(["0.625", "3.125", "28.125"]);
     expect(host.querySelector(".curve")?.getAttribute("fill")).toBe("none");
     expect(host.querySelector(".area")?.getAttribute("fill")).toBe("none");
+  });
+
+  it("shows the diamond of a stage too short for one while the keyboard is on its bend", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const binding = new FakeEnvelope();
+    binding.state = {envelope: {attack: 0.001, decay: 0.5, sustain: 0.5, release: 1, curve: {attack: 0, decay: 0, release: 0}}, ranges: {attackMax: 2, decayMax: 2, releaseMax: 2}};
+    mountEnvelope(host, binding);
+    const diamond = host.querySelector('.wui-envelope__bend[data-bend="attack"]')!, bend = host.querySelector<HTMLInputElement>('input[data-bend="attack"]')!;
+    const shown = () => authored(diamond, "visibility") || diamond.getAttribute("visibility");
+    expect(shown()).toBe("hidden");
+    bend.focus();
+    expect(shown()).toBe("visible");
+    bend.blur();
+    expect(shown()).toBe("hidden");
   });
 
   it("bends its timed stages where the binding plays bent stages, by a diamond in the middle of each (DEC-178)", () => {

@@ -182,7 +182,7 @@ const SHEET_STYLE = `
 /* The pages lie over the viewport's own outline: its focus is drawn round the whole sheet. */
 :where([data-score-sheet]:has([part~="viewport"]:focus-visible))::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  outline: var(--wm-focus-ring, 2px solid var(--ss-ink)); outline-offset: -2px;
+  outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--ss-ink))); outline-offset: -2px;
 }
 :where([data-score-sheet] [part~="message"]) {
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap;

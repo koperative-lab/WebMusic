@@ -60,3 +60,24 @@ export function literalLineWidths(directory: string): string[] {
   }
   return found;
 }
+
+/** How a focus outline begins in each package: with the kit's own builder, or with the chain that writes. */
+const FOCUS_OUTLINE = /^(?:'?none\b|«?(?:FOCUS\b|focusRing\()|var\(--wm-focus-ring, 2px solid var\(--wm-focus, )/;
+
+/**
+ * Each outline a `:focus` rule in the sources under `directory` draws that a
+ * page cannot replace whole with `--wm-focus-ring` and colour with
+ * `--wm-focus`, as `file: outline`. A forced-colours rule keeps the system's.
+ */
+export function fixedFocusOutlines(directory: string): string[] {
+  const found: string[] = [];
+  for (const file of sources(directory)) {
+    // A template's own braces would end the rule they stand in.
+    const text = readFileSync(file, 'utf8').replace(/\$\{([^{}]*)\}/g, '«$1»');
+    for (const [, body] of text.matchAll(/:focus(?:-visible|-within)?\b[^{};]*\{([^{}]*)\}/g)) {
+      const outline = /(?:^|[;\s])outline:\s*([^;}]+)/.exec(body!)?.[1]?.trim();
+      if (outline && !/\b(?:Highlight|CanvasText)\b/.test(outline) && !FOCUS_OUTLINE.test(outline)) found.push(`${path.relative(directory, file)}: ${outline}`);
+    }
+  }
+  return found;
+}

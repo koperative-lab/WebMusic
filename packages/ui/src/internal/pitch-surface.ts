@@ -21,6 +21,7 @@ import {
   type ToneRole,
 } from '../harmony-style';
 import type {Declarations} from '../styles';
+import {focusRing} from './control';
 import {clamp} from './dom';
 import {hiddenScrollbarCss, visuallyHiddenDeclarations} from './icons';
 import {neutralColor} from './palette';
@@ -90,6 +91,9 @@ const KEY_WHITE = 'var(--wui-pitch-key-white, var(--wm-note-key, var(--wm-surfac
 const KEY_BLACK = 'var(--wui-pitch-key-black, var(--wm-note-key-alt, var(--wm-surface-inverse, light-dark(#222, #111))))';
 const KEY_BORDER = `var(--wui-pitch-key-border, var(--wm-note-border, var(--wm-control-border, var(--wm-border, ${neutralColor('border')}))))`;
 const KEY_LABEL = 'var(--wui-pitch-key-label, var(--wm-note-label, var(--wm-foreground-muted, var(--wm-foreground, light-dark(#666, #aaa)))))';
+/** The outline of a focused key lies on its face: in the ink of its mark, else in the ink of the page, and light on a black key. */
+const KEY_FOCUS = `var(--wui-pitch-key-ink, var(--wm-foreground, ${neutralColor('foreground')}))`;
+const KEY_BLACK_FOCUS = 'var(--wui-pitch-key-ink, light-dark(#fff, #eee))';
 const KEY_RADIUS = 'var(--wui-pitch-key-radius, var(--wm-note-radius, var(--wm-control-radius, 0)))';
 export const KEY_BLACK_HEIGHT = 'var(--wui-pitch-key-black-height, 62%)';
 export const KEY_MIN_WIDTH = 'var(--wui-pitch-key-min-width, var(--wui-pitch-key-width-default, 2.5rem))';
@@ -177,13 +181,16 @@ const pitchViewport: Declarations = {
 };
 
 export const pitchParts = {
+  // What is positioned is painted over the outline of what holds it, so the keys and the ruler lie under the root, in a stacking context of its own.
   keyboardRoot: {
     ...pitchViewport,
+    isolation: 'isolate',
     color: INK,
     'font-family': FONT,
   },
   keyboardBoard: {
     position: 'relative',
+    'z-index': '-1',
     width: '100%',
     'min-width': 'var(--wui-pitch-keyboard-width, 0px)',
     height: KEYBOARD_HEIGHT,
@@ -233,6 +240,7 @@ export const pitchParts = {
   keyboardRuler: {
     width: '100%', 'min-width': 'var(--wui-pitch-keyboard-width, 0px)',
     position: 'relative',
+    'z-index': '-1',
     height: '1.1em',
     'margin-top': '.15rem',
     'font-family': FONT_MONO,
@@ -339,6 +347,9 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule(pitchRoots('[data-scheme="light"]'), harmonyScheme.light),
   harmonyRule(pitchRoots('[data-scheme="dark"]'), harmonyScheme.dark),
 
+  // A surface wider than its place scrolls with the arrow keys, so the keyboard reaches it.
+  harmonyRule(pitchRoots(':focus-visible'), {outline: focusRing(), 'outline-offset': '-2px'}),
+
   harmonyRule('.wui-pitch-keyboard', pitchParts.keyboardRoot),
   harmonyRule('.wui-pitch-keyboard__board', pitchParts.keyboardBoard),
   harmonyRule('.wui-pitch-keyboard__key', pitchParts.keyboardKey),
@@ -373,8 +384,10 @@ export const pitchStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('.wui-pitch-keyboard[data-playable="true"]:focus-visible', {outline: 'none'}),
   harmonyRule('.wui-pitch-keyboard__key[data-held="true"]', {'box-shadow': HELD_SHADOW}),
   harmonyRule('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-focus="true"]', {
-    outline: 'var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee)))', 'outline-offset': '-2px',
+    outline: focusRing(KEY_FOCUS), 'outline-offset': '-2px',
   }),
+  harmonyRule('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key[data-active="true"][data-focus="true"]', {'outline-offset': '-4px'}),
+  harmonyRule('.wui-pitch-keyboard:focus-visible .wui-pitch-keyboard__key--black[data-focus="true"]', {outline: focusRing(KEY_BLACK_FOCUS), 'outline-offset': '-4px'}),
 
   harmonyRule('.wui-pitch-staff', pitchParts.staffRoot),
   harmonyRule('.wui-pitch-staff__svg', pitchParts.staffSvg),

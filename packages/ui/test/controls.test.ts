@@ -2,6 +2,7 @@
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountPlot, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer} from '../src/controls';
+import {authored} from '../../../test/style-contract';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -779,9 +780,13 @@ describe('single-value controls', () => {
     state.set({...state.get(), active: true});
     const outline = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(outline.getAttribute('aria-label')).toBe('Cutoff, mapped to CC 74');
+    expect(authored(outline, 'background')).toBe('transparent');
     outline.click();
     const learning = handle.element.querySelector<HTMLButtonElement>('[data-target="f"]')!;
     expect(learning.getAttribute('aria-pressed')).toBe('true');
+    // The one that is learning is inverted: its face in ink, its text in the colour written on ink.
+    expect(authored(learning, 'background')).toMatch(/^var\(--wm-foreground,/);
+    expect(authored(learning, 'color')).toMatch(/^var\(--wm-accent-foreground,/);
     key(learning, 'Delete');
     expect(calls).toEqual(['learn f', 'unmap f']);
   });

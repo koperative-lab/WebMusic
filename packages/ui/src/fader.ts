@@ -1,3 +1,4 @@
+import {focusRing} from './internal/control';
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
 import {attachSkin} from './internal/skin';
@@ -173,7 +174,7 @@ export const faderStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-fader--horizontal > .wui-fader__modulated) { left: auto; top: 50%; width: var(--wm-fader-modulated-width, 2px); height: ${CAP}; margin-bottom: 0; margin-left: calc(var(--wm-fader-modulated-width, 2px) / -2); transform: translateY(-50%); }
 
 :where(.wui-fader:focus-visible) {
-  outline: 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)));
+  outline: ${focusRing()};
   outline-offset: 2px;
 }
 

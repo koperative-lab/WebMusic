@@ -6,7 +6,6 @@ import {
   harmonyInline,
   harmonyMotion,
   harmonyParts,
-  harmonyRootDeclarations,
   harmonyScheme,
   harmonyTokens,
   harmonyValues,
@@ -19,54 +18,31 @@ import {
 } from '../src/harmony-style';
 
 /**
- * The name each `--wui-*` token must still reach.
+ * The name each `--wui-*` token a pitch surface declares must still reach.
  *
- * The eight compatibility tokens carry a documented `--webscore-analyze-*`
- * predecessor: those names are printed on five live docs pages and read by
- * pages this repo does not own, so a chain that stops short of one silently
- * un-themes somebody's site. Everything else is a new concept whose oldest
- * name is its own public `--wm-*` token.
+ * The four colours carry a documented `--webscore-analyze-*` predecessor: those
+ * names are read by pages this repo does not own, so a chain that stops short of
+ * one silently un-themes somebody's site. Everything else is a new concept whose
+ * oldest name is its own public `--wm-*` token.
  *
  * The table is exhaustive in both directions — a new token with no recorded
  * predecessor fails here rather than shipping unthemed.
  */
 const PREDECESSOR: Readonly<Record<string, string>> = {
   '--wui-harmony-ink': '--webscore-analyze-color',
-  '--wui-harmony-paint': '--wm-harmony-paint',
   '--wui-harmony-ink-muted': '--webscore-analyze-muted',
-  '--wui-harmony-surface': '--webscore-analyze-bg',
-  '--wui-harmony-on-accent': '--wm-accent-foreground',
   '--wui-harmony-line': '--webscore-analyze-rule',
-  '--wui-harmony-border': '--webscore-analyze-border',
-  '--wui-harmony-pad': '--webscore-analyze-padding',
   '--wui-harmony-accent': '--webscore-analyze-accent',
-  '--wui-harmony-track': '--webscore-analyze-track',
-  '--wui-harmony-danger': '--wm-analysis-error',
-  '--wui-harmony-warning': '--wm-harmony-warning',
-  '--wui-harmony-info': '--wm-harmony-info',
-  '--wui-harmony-focus': '--wm-focus',
-  '--wui-harmony-radius': '--wm-control-radius',
   '--wui-harmony-font': '--wm-harmony-font',
   '--wui-harmony-font-mono': '--wm-harmony-font-mono',
-  '--wui-harmony-font-display': '--wm-harmony-font-display',
-  '--wui-harmony-space-1': '--wm-harmony-space-1',
-  '--wui-harmony-space-2': '--wm-harmony-space-2',
-  '--wui-harmony-space-3': '--wm-harmony-space-3',
-  '--wui-harmony-space-4': '--wm-harmony-space-4',
-  '--wui-harmony-space-5': '--wm-harmony-space-5',
   '--wui-harmony-motion-ease': '--wm-harmony-motion-ease',
   '--wui-harmony-motion-tone': '--wm-harmony-motion-tone',
   '--wui-harmony-motion-chip': '--wm-harmony-motion-chip',
-  '--wui-harmony-size-display': '--wm-harmony-size-display',
-  '--wui-harmony-size-title': '--wm-harmony-size-title',
-  '--wui-harmony-size-body': '--wm-harmony-size-body',
   '--wui-harmony-size-label': '--wm-harmony-size-label',
   '--wui-harmony-size-micro': '--wm-harmony-size-micro',
   '--wui-harmony-keyboard-height': '--wm-keyboard-height',
   '--wui-harmony-staff-space': '--wm-staff-space',
   '--wui-harmony-fretboard-height': '--wm-fretboard-height',
-  '--wui-harmony-flow-height': '--wm-harmony-flow-height',
-  '--wui-harmony-lane-height': '--wm-harmony-lane-height',
   '--wui-degree-root': '--wm-degree-root',
   '--wui-degree-third': '--wm-degree-third',
   '--wui-degree-fifth': '--wm-degree-fifth',
@@ -76,55 +52,32 @@ const PREDECESSOR: Readonly<Record<string, string>> = {
   '--wui-degree-other': '--wm-degree-other',
   '--wui-degree-ghost': '--wm-degree-ghost',
   '--wui-degree-ink': '--wm-degree-ink',
-  '--wui-progression-tone-0': '--wm-progression-tone-0',
-  '--wui-progression-tone-1': '--wm-progression-tone-1',
-  '--wui-progression-tone-2': '--wm-progression-tone-2',
-  '--wui-progression-tone-3': '--wm-progression-tone-3',
-  '--wui-progression-tone-4': '--wm-progression-tone-4',
-  '--wui-progression-tone-5': '--wm-progression-tone-5',
-  '--wui-progression-tone-6': '--wm-progression-tone-6',
-  '--wui-progression-tone-7': '--wm-progression-tone-7',
-  '--wui-progression-tone-8': '--wm-progression-tone-8',
-  '--wui-progression-tone-9': '--wm-progression-tone-9',
-  '--wui-progression-tone-10': '--wm-progression-tone-10',
-  '--wui-progression-tone-11': '--wm-progression-tone-11',
 };
 
-/** The eight names an existing page may already be theming with. */
-const COMPAT_TOKENS = [
-  '--wui-harmony-ink',
-  '--wui-harmony-ink-muted',
-  '--wui-harmony-surface',
-  '--wui-harmony-line',
-  '--wui-harmony-border',
-  '--wui-harmony-pad',
-  '--wui-harmony-accent',
-  '--wui-harmony-track',
-] as const;
+/** Each chain an existing page may already be theming with: what a pitch surface declares, and what a read-out reads. */
+const COMPAT_CHAINS: readonly (readonly [name: string, chain: string])[] = [
+  ...['--wui-harmony-ink', '--wui-harmony-ink-muted', '--wui-harmony-line', '--wui-harmony-accent']
+    .map((name) => [name, harmonyTokens[name]!] as const),
+  ...(['ink', 'inkMuted', 'surface', 'line', 'accent', 'track'] as const).map((name) => [name, harmonyValues[name]] as const),
+];
 
 /**
- * What each chain resolves to on an unthemed page in the LIGHT scheme, and the
- * byte the equivalent inline literal ended at before this module existed.
- *
- * This is the table that makes the refactor a refactor. Five documentation
- * pages print these values as the family's defaults — `transparent` root,
- * `inherit` text, `#fff` active chip, `#777` muted, `#eee` track, `#111`
- * accent, `#d8d8d8` rule, `.75rem` padding — and a token layer that quietly
- * moved any of them would make all five wrong while every test still passed.
- * Dark mode is added strictly as a second branch that only a page declaring a
- * `color-scheme` can reach.
+ * What each chain resolves to on an unthemed page in the LIGHT scheme: the
+ * literals this family has always ended in. A dark scheme is a second branch
+ * that only a page declaring a `color-scheme` can reach.
  */
 const LIGHT_DEFAULT: Readonly<Record<string, string>> = {
   '--wui-harmony-ink': 'inherit',
-  '--wui-harmony-surface': 'transparent',
-  '--wui-harmony-on-accent': '#fff',
   '--wui-harmony-ink-muted': '#777',
   '--wui-harmony-line': '#d8d8d8',
-  '--wui-harmony-pad': '.75rem',
   '--wui-harmony-accent': '#111',
-  '--wui-harmony-track': '#eee',
-  '--wui-harmony-danger': '#c0392b',
-  '--wui-harmony-info': '#888',
+  ink: 'inherit',
+  inkMuted: '#777',
+  surface: 'transparent',
+  onAccent: '#fff',
+  line: '#d8d8d8',
+  accent: '#111',
+  track: '#eee',
 };
 
 /** The light side of a chain: the first arm of its twin, or its last fallback. */
@@ -159,79 +112,68 @@ describe('the token record', () => {
   });
 
   it('puts the host layers ahead of the old name, and the old name ahead of the literal', () => {
-    for (const token of COMPAT_TOKENS) {
-      const chain = harmonyTokens[token]!;
+    for (const [name, chain] of COMPAT_CHAINS) {
       const harmony = chain.indexOf('--wm-harmony-');
       const analysis = chain.indexOf('--wm-analysis-');
       const legacy = chain.indexOf('--webscore-analyze-');
-      expect(harmony, `${token} has no --wm-harmony-* layer`).toBeGreaterThan(-1);
-      expect(analysis, `${token} has no --wm-analysis-* layer`).toBeGreaterThan(-1);
-      expect(legacy, `${token} has no --webscore-analyze-* layer`).toBeGreaterThan(-1);
+      expect(harmony, `${name} has no --wm-harmony-* layer`).toBeGreaterThan(-1);
+      expect(analysis, `${name} has no --wm-analysis-* layer`).toBeGreaterThan(-1);
+      expect(legacy, `${name} has no --webscore-analyze-* layer`).toBeGreaterThan(-1);
       // Outermost wins in CSS, so a later index is a deeper fallback.
       expect(harmony).toBeLessThan(analysis);
       expect(analysis).toBeLessThan(legacy);
     }
   });
 
-  it('ends every documented chain at the byte the docs page prints', () => {
-    for (const [token, expected] of Object.entries(LIGHT_DEFAULT)) {
-      expect(terminalLight(harmonyTokens[token]!), `${token} moved its light default`).toBe(
-        expected,
-      );
-    }
-    // The border is a shorthand, so it delegates its colour rather than
-    // carrying one — that is what keeps `-border` and `-rule` distinguishable.
-    expect(harmonyTokens['--wui-harmony-border']).toContain('var(--wm-line-width, 1px) solid var(--wui-harmony-line)');
+  it('ends every chain at the literal it has always ended at', () => {
+    const chains: Readonly<Record<string, string>> = {...harmonyTokens, ...harmonyValues};
+    for (const [name, expected] of Object.entries(LIGHT_DEFAULT)) expect(terminalLight(chains[name]!), `${name} moved its light default`).toBe(expected);
   });
 
   it('keeps selected text independent from a transparent background', () => {
-    for (const chain of [harmonyTokens['--wui-harmony-on-accent']!, harmonyValues.onAccent]) {
-      expect(chain).toContain('--wm-accent-foreground');
-      expect(chain).toContain('--cp-accent-foreground');
-      expect(chain).not.toContain('--wm-analysis-background');
-      expect(chain).not.toContain('--webscore-analyze-bg');
-      expect(chain).not.toContain('--wm-surface');
-    }
+    expect(harmonyValues.onAccent).toContain('--wm-accent-foreground');
+    expect(harmonyValues.onAccent).toContain('--cp-accent-foreground');
+    expect(harmonyValues.onAccent).not.toContain('--wm-analysis-background');
+    expect(harmonyValues.onAccent).not.toContain('--webscore-analyze-bg');
+    expect(harmonyValues.onAccent).not.toContain('--wm-surface');
   });
 
-  it('darkens the one light literal it deliberately moved', () => {
+  it('gives each severity its public token, and a warning a colour that stands out on white', () => {
+    expect(severityFill('error')).toContain('var(--wm-harmony-danger, var(--wm-analysis-error, var(--wm-error, var(--wm-danger, ');
+    expect(severityFill('warning')).toContain('var(--wm-harmony-warning, ');
+    expect(severityFill('info')).toContain('var(--wm-harmony-info, ');
+    expect(severityFill(undefined)).toBe(severityFill('info'));
+    expect([severityFill('error'), severityFill('warning'), severityFill('info')].map(terminalLight)).toEqual(['#c0392b', '#a86a00', '#888']);
     // #d98c00 on white is 2.73:1, under the 3:1 floor for a graphic — and the
     // severity bead IS the graphic that tells a warning row from an error one.
-    expect(harmonyTokens['--wui-harmony-warning']).not.toContain('#d98c00');
-    expect(terminalLight(harmonyTokens['--wui-harmony-warning']!)).toBe('#a86a00');
-    expect(severityFill('warning')).toContain('#a86a00');
+    expect(severityFill('warning')).not.toContain('#d98c00');
   });
 
   it('resolves light and dark from one value rather than a media query', () => {
     // The inline path cannot carry an @media block, so the scheme has to live
     // in the value. Every token that ends at a COLOUR ends at a light-dark().
-    for (const [token, chain] of Object.entries(harmonyTokens)) {
+    const colours = [...Object.entries(harmonyTokens), ...Object.entries(harmonyValues), ...(['error', 'warning', 'info'] as const).map((each) => [each, severityFill(each)] as const)];
+    for (const [name, chain] of colours) {
       if (!/#[0-9a-f]{3,8}|rgba?\(/.test(chain)) continue;
-      expect(chain, `${token} has a literal colour outside a light-dark()`).toContain('light-dark(');
+      expect(chain, `${name} has a literal colour outside a light-dark()`).toContain('light-dark(');
     }
-    // The two that defer to the page instead of answering: a card that painted
+    // The two that defer to the page instead of answering: a read-out that painted
     // its own opaque ground would stop being able to sit on the host's.
     expect(harmonyTokens['--wui-harmony-ink']).not.toContain('light-dark(');
-    expect(harmonyTokens['--wui-harmony-surface']).not.toContain('light-dark(');
-    expect(harmonyTokens['--wui-harmony-pad']).not.toContain('light-dark(');
+    expect(harmonyValues.surface).not.toContain('light-dark(');
   });
 
   it('never lets a PAINT bottom out at a CSS-wide keyword', () => {
     // A var() that substitutes `inherit` is invalid at computed-value time, so
     // the property falls back to its inherited value: `fill` paints black and
     // `stroke` paints nothing. A rule can afford to defer to the page; an SVG
-    // presentation attribute cannot, which is the whole reason `paint` exists
-    // beside `ink`. Chrome, unthemed page: `stroke` reads `none` and `fill`
-    // reads `rgb(0, 0, 0)` the moment a paint ends at `inherit`.
+    // presentation attribute cannot, so only the ink defers.
     for (const [name, value] of Object.entries(harmonyValues)) {
-      if (name === 'ink' || name.startsWith('font')) continue;
+      if (name === 'ink') continue;
       expect(value, `harmonyValues.${name} defers instead of painting`).not.toMatch(
         /\b(?:inherit|initial|unset|revert|revert-layer)\b/,
       );
     }
-    expect(harmonyTokens['--wui-harmony-paint']).not.toContain('inherit');
-    expect(harmonyValues.paint).toContain('--wui-harmony-paint');
-    // The deferring twin is still there, and still defers.
     expect(harmonyValues.ink).toContain('inherit');
   });
 
@@ -244,7 +186,7 @@ describe('the token record', () => {
     expect(harmonyScheme.dark['color-scheme']).toBe('dark');
   });
 
-  it('gives both densities the same five sizes and five geometries', () => {
+  it('gives both densities the same sizes and geometries', () => {
     expect(Object.keys(harmonyDensity.compact)).toEqual(Object.keys(harmonyDensity.comfortable));
     for (const [token, value] of Object.entries(harmonyDensity.compact)) {
       // A host that names a size explicitly outranks the density default.
@@ -256,23 +198,6 @@ describe('the token record', () => {
   it('gives both motion budgets the same durations to spend', () => {
     expect(Object.keys(harmonyMotion.reduced)).toEqual(Object.keys(harmonyMotion.full));
     for (const value of Object.values(harmonyMotion.reduced)) expect(value).toBe('0s');
-  });
-
-  it('composes a root in the one order where an override wins', () => {
-    // `harmonyTokens` embeds the comfortable density so it is complete alone,
-    // which makes `harmonyInline(harmonyDensity.compact, harmonyTokens)` a
-    // silent no-op. This is the composer that cannot be held wrong way round.
-    const comfortable = harmonyRootDeclarations();
-    const compact = harmonyRootDeclarations({density: 'compact', motion: 'reduced'});
-    expect(comfortable['--wui-harmony-size-body']).toBe(
-      harmonyDensity.comfortable['--wui-harmony-size-body'],
-    );
-    expect(compact['--wui-harmony-size-body']).toBe(
-      harmonyDensity.compact['--wui-harmony-size-body'],
-    );
-    expect(compact['--wui-harmony-motion-tone']).toBe('0s');
-    expect(comfortable['color-scheme']).toBeUndefined();
-    expect(harmonyRootDeclarations({scheme: 'dark'})['color-scheme']).toBe('dark');
   });
 });
 

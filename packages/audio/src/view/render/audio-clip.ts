@@ -177,7 +177,7 @@ const STYLE = `
 /* The waveform lies over the viewport's own outline: its focus is drawn round the whole clip. */
 :where([data-audio-clip]:has([part~="viewport"]:focus-visible))::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  outline: var(--wm-focus-ring, 2px solid var(--ac-ink)); outline-offset: -2px;
+  outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--ac-ink))); outline-offset: -2px;
 }
 :where([data-audio-clip] [part~="message"]) {
   display: flex; align-items: center; flex: 0 1 auto; min-width: 0; padding: 0 .5rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;

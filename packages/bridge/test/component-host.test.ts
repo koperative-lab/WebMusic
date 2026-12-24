@@ -9,7 +9,7 @@ import {THEME_TOKENS as KIT_TOKENS} from '@webmusic/ui';
 import {COMPONENT_PLUGIN_VERSION, OFFICIAL_COMPONENTS, componentAssetRoles, findComponentManifest, isColorAttribute} from '../src/component';
 import {THEME_TOKENS, componentSettings, mountComponent, themeToken, type ComponentHandle, defineManifestElement} from '../src/component/element';
 import {FakeAudioContext} from '../../../test/web-audio';
-import {singleSchemeFallbacks} from '../../../test/style-fallbacks';
+import {fixedFocusOutlines, literalLineWidths, singleSchemeFallbacks} from '../../../test/style-fallbacks';
 
 const handles: ComponentHandle[] = [];
 afterEach(() => { for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
@@ -93,5 +93,10 @@ describe('the shared roles (DEC-094)', () => {
 
   it('leave no token of the Bridge ending in one grey', () => {
     expect(singleSchemeFallbacks(path.resolve(process.cwd(), 'src'))).toEqual([]);
+  });
+
+  it('reach every border the Bridge draws, and every outline of the focus', () => {
+    expect(literalLineWidths(path.resolve(process.cwd(), 'src'))).toEqual([]);
+    expect(fixedFocusOutlines(path.resolve(process.cwd(), 'src'))).toEqual([]);
   });
 });

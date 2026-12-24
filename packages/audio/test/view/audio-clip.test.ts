@@ -62,7 +62,7 @@ describe('mountAudioClip', () => {
     const ring = () => declaredStyle(handle.element, 'outline', '::after');
     expect(ring()).toBeUndefined();
     (viewport(host) as HTMLElement).focus();
-    expect(ring()).toBe('var(--wm-focus-ring, 2px solid var(--ac-ink))');
+    expect(ring()).toBe('var(--wm-focus-ring, 2px solid var(--wm-focus, var(--ac-ink)))');
   });
 
   it('shows only the offered toolbar groups and takes focus while editable', () => {

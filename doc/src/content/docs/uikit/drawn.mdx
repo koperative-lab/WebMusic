@@ -177,8 +177,9 @@ A binding that plays bent stages gives `envelope.curve` (DEC-178): how the attac
 release each bend, from −1 to 1. The envelope then draws each timed stage bent and a small diamond
 in its middle. Dragging a diamond up bulges its stage up — the attack rises sooner, a fall holds
 longer — and down the other way; a double-click straightens it. A stage too short or too flat to
-show a bend hides its diamond. Without `curve` the stages are straight and there are no diamonds;
-every command then carries no `curve`, so a binding that plays straight stages is unchanged.
+show a bend hides its diamond until the keyboard reaches it. Without `curve` the stages are
+straight and there are no diamonds; every command then carries no `curve`, so a binding that plays
+straight stages is unchanged.
 
 A binding whose times are not drawn evenly from nothing to the longest gives `place` and
 `valueAt` (DEC-104): where a stage's value sits along its segment on `0…1`, and the value at a

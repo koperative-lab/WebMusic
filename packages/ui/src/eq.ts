@@ -2,7 +2,7 @@ import {installStyle, zeroSpecificity} from './internal/style';
 import {createErrorSink, claimHost, createUpdateLoop} from "./internal/lifecycle";
 import {markEmptyState, addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
 import {componentSurfaceCss} from './internal/surface';
-import {surfaceHeight} from './internal/control';
+import {focusRing, surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {createDragFrame, keepSvgCirclesRound, type RoundSvgCirclesHandle} from './internal/svg';
 const eqPart = partTokens('eq');
@@ -165,7 +165,7 @@ ${componentSurfaceCss('eq')}
 .wui-eq__inputs { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .wui-eq__empty[hidden] { display: none; }
 .wui-eq__input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-:where(.wui-eq:focus-within) { outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')})); outline-offset: -2px; }
+:where(.wui-eq:focus-within) { outline: ${focusRing()}; outline-offset: -2px; }
 @media (forced-colors: active) {
   .wui-eq { border-color: CanvasText; }
   .wui-eq__svg { border-color: CanvasText; background: Canvas; }

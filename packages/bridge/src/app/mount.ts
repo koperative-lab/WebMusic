@@ -69,7 +69,7 @@ export const APP_PAGE_CSS = `[data-wm-app] { container-type: inline-size; width:
 [data-wm-component] { box-sizing: border-box; min-width: 0; }
 [data-wm-component][data-fit="fill"] { position: relative; }
 [data-node][role="button"] { cursor: pointer; }
-[data-node][role="button"]:focus-visible { outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, currentColor)); outline-offset: -2px; }
+[data-node][role="button"]:focus-visible { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, currentColor))); outline-offset: -2px; }
 [data-wm-app] [hidden] { display: none !important; }`;
 
 /** The element a node is, the same in markup and in the DOM `mountApp` makes. */

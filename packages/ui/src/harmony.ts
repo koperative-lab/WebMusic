@@ -2,7 +2,6 @@ import {
   harmonyValues,
   harmonyInline,
   harmonyMotion,
-  harmonyParts,
   harmonyRule,
   progressionTone,
   severityFill,
@@ -11,7 +10,7 @@ import {
   type Severity,
   type ToneRole,
 } from './harmony-style';
-import {controlHeight, controlRadius} from './internal/control';
+import {controlHeight, controlRadius, focusRing} from './internal/control';
 import {
   addClassNames,
   clamp,
@@ -155,73 +154,58 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const INK = harmonyValues.ink;
 const INK_MUTED = harmonyValues.inkMuted;
 const SURFACE = harmonyValues.surface;
+const ON_ACCENT = harmonyValues.onAccent;
 const LINE = harmonyValues.line;
 const ACCENT = harmonyValues.accent;
 const METER_BED = harmonyValues.track;
 
-// Standalone mounts can inherit public typography without a Workbench token root.
+// No root declares the private names for these four, so each chain goes on to
+// the public token a page sets.
 const FONT = 'var(--wui-harmony-font, var(--wm-harmony-font, var(--wm-font-family, inherit)))';
 const FONT_MONO = 'var(--wui-harmony-font-mono, var(--wm-harmony-font-mono, var(--wm-font-mono, ui-monospace, monospace)))';
 const FONT_DISPLAY = `var(--wui-harmony-font-display, var(--wm-harmony-font-display, ${FONT}))`;
-const SIZE_DISPLAY = 'var(--wui-harmony-size-display, 2rem)';
-const SIZE_TITLE = 'var(--wui-harmony-size-title, 1rem)';
-const SIZE_BODY = 'var(--wui-harmony-size-body, .8rem)';
-const SIZE_LABEL = 'var(--wui-harmony-size-label, .74rem)';
-const SIZE_MICRO = 'var(--wui-harmony-size-micro, .7rem)';
+const SIZE_DISPLAY = 'var(--wui-harmony-size-display, var(--wm-harmony-size-display, 2rem))';
+const SIZE_TITLE = 'var(--wui-harmony-size-title, var(--wm-harmony-size-title, 1rem))';
+const SIZE_BODY = 'var(--wui-harmony-size-body, var(--wm-harmony-size-body, .8rem))';
+const SIZE_LABEL = 'var(--wui-harmony-size-label, var(--wm-harmony-size-label, .74rem))';
+const SIZE_MICRO = 'var(--wui-harmony-size-micro, var(--wm-harmony-size-micro, .7rem))';
 
-const SPACE_1 = 'var(--wui-harmony-space-1, 4px)';
-const SPACE_2 = 'var(--wui-harmony-space-2, 8px)';
+const SPACE_1 = 'var(--wui-harmony-space-1, var(--wm-harmony-space-1, 4px))';
+const SPACE_2 = 'var(--wui-harmony-space-2, var(--wm-harmony-space-2, 8px))';
 
-const EASE = 'var(--wui-harmony-motion-ease, ease-out)';
-const MOTION_TONE = 'var(--wui-harmony-motion-tone, 90ms)';
-const MOTION_CHIP = 'var(--wui-harmony-motion-chip, 120ms)';
-const MOTION_TURN = 'var(--wui-harmony-motion-turn, 320ms)';
+const EASE = 'var(--wui-harmony-motion-ease, var(--wm-harmony-motion-ease, ease-out))';
+const MOTION_TONE = 'var(--wui-harmony-motion-tone, var(--wm-harmony-motion-tone, 90ms))';
+const MOTION_CHIP = 'var(--wui-harmony-motion-chip, var(--wm-harmony-motion-chip, 120ms))';
+const MOTION_TURN = 'var(--wui-harmony-motion-turn, var(--wm-harmony-motion-turn, 320ms))';
 
 const FLOW_HEIGHT = 'var(--wui-harmony-flow-height, var(--wm-harmony-flow-height, 96px))';
 const MIN_LANE_HEIGHT = 'var(--wui-harmony-lane-height, var(--wm-harmony-lane-height, 48px))';
 const LANE_HEIGHT = `var(--wui-harmony-flow-row-height, ${MIN_LANE_HEIGHT})`;
 /** The ruler owns a line above the tracks; its labels never cover band labels. */
 const RULER_HEIGHT = `calc(${SIZE_MICRO} * 2)`;
-const NOW_LINE =
-  'var(--wui-harmony-flow-now, var(--wm-harmony-flow-now, var(--wui-harmony-accent, light-dark(#111, #eee))))';
+const NOW_LINE = `var(--wui-harmony-flow-now, var(--wm-harmony-flow-now, ${ACCENT}))`;
 // A caller's fill token remains literal. Only the neutral fallback is softened:
 // an opaque ink-coloured band otherwise hides its own inherited ink labels.
 const BAND_TONE =
-  'var(--wm-harmony-flow-tone, var(--wui-harmony-flow-tone, color-mix(in srgb, var(--wui-harmony-accent, var(--wm-accent, light-dark(#111, #eee))) 18%, transparent)))';
+  `var(--wm-harmony-flow-tone, var(--wui-harmony-flow-tone, color-mix(in srgb, ${ACCENT} 18%, transparent)))`;
 
 /**
- * The two motion durations this family spends that `harmonyMotion` does not
- * carry yet. Declared in the sheet so a host can read them, and painted onto
- * the root on every path so a host's own `--wm-*` override is reachable at all.
+ * Every duration above, spent down to nothing for a viewer who asked for less.
  *
- * The budget of §2.5.2 names a third, `--wui-harmony-motion-flow`, for "the
- * re-anchor ease and the zoom transition". It is not declared here, because the
- * lane can honestly ease neither and a token nothing reads is a promise to a
- * caller that nothing keeps. The reel's offset is absolute pixels while every
- * band's box is a percentage of the reel's WIDTH, so easing the width while
- * writing the transform outright describes two different scales for the length
- * of the ease — measured as the material sitting 1890px off the now line for
- * 120ms after a zoom, and worse the further into the piece the listener had
+ * The lane's re-anchoring and its zoom have no duration to spend, because the
+ * lane can honestly ease neither. The reel's offset is absolute pixels while
+ * every band's box is a percentage of the reel's WIDTH, so easing the width
+ * while writing the transform outright describes two different scales for the
+ * length of the ease — measured as the material sitting 1890px off the now line
+ * for 120ms after a zoom, and worse the further into the piece the listener had
  * got. Both are written together instead, in one `place()`, from one scale.
  */
-const HARMONY_MOTION: Readonly<Record<'full' | 'reduced', Declarations>> = {
-  full: {
-    '--wui-harmony-motion-pop': 'var(--wm-harmony-motion-pop, 180ms)',
-    '--wui-harmony-motion-turn': 'var(--wm-harmony-motion-turn, 320ms)',
-  },
-  reduced: {
-    '--wui-harmony-motion-pop': '0s',
-    '--wui-harmony-motion-turn': '0s',
-  },
-};
+const STILL: Declarations = {...harmonyMotion.reduced, '--wui-harmony-motion-turn': '0s'};
 
 /**
- * The nameplate's pop, in milliseconds, written here as well as in the sheet.
- *
- * The Web Animations API takes a number and cannot take a `var()`, so this one
- * duration genuinely lives in two places: `--wui-harmony-motion-pop` for the
- * half CSS owns and this constant for the half the animation owns. It is the
- * only such pair in the family, and a test holds the two equal.
+ * The nameplate's pop, in milliseconds. The Web Animations API takes a number
+ * and cannot take a `var()`, so its length is the `popDuration` option and no
+ * token.
  */
 const DEFAULT_POP_MS = 180;
 
@@ -661,6 +645,15 @@ const nameplateParts = {
     'flex-wrap': 'wrap',
     'min-height': '1.4rem',
   },
+  /** One earlier chord. */
+  chip: {
+    border: `var(--wm-line-width, 1px) solid ${LINE}`,
+    padding: '.15rem .45rem',
+    'font-size': SIZE_LABEL,
+    'font-family': FONT_MONO,
+  },
+  /** The chip that is sounding: the accent, and the ink that survives on it. */
+  chipCurrent: {background: ACCENT, color: ON_ACCENT},
   empty: {margin: '0', 'font-size': SIZE_LABEL, color: INK_MUTED},
   // A live performance readout keeps the same rows as the note set changes,
   // and its name stays in the middle of the plate: the caption's row above it
@@ -925,7 +918,7 @@ const indent = (rule: string): string =>
  * host opts out of this sheet.
  */
 export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
-  harmonyRule('.wui-harmony-flow', HARMONY_MOTION.full, flowParts.root),
+  harmonyRule('.wui-harmony-flow', flowParts.root),
   harmonyRule('.wui-harmony-flow__body', flowParts.body),
   harmonyRule('.wui-harmony-flow__viewport', flowParts.viewport),
   FLOW_CLIP,
@@ -999,7 +992,7 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
     transition: 'none',
   }),
 
-  harmonyRule('.wui-harmony-nameplate', HARMONY_MOTION.full, nameplateParts.root),
+  harmonyRule('.wui-harmony-nameplate', nameplateParts.root),
   harmonyRule('.wui-harmony-nameplate__live', nameplateParts.live),
   harmonyRule('.wui-harmony-nameplate__symbol', nameplateParts.symbol),
   // `hero` is the read-out standing alone on a stage; `display`, the default,
@@ -1017,8 +1010,8 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   harmonyRule('li.wui-harmony-nameplate__alternate', nameplateParts.alternateText),
   harmonyRule('button.wui-harmony-nameplate__alternate', nameplateParts.alternateButton),
   harmonyRule('.wui-harmony-nameplate__history', nameplateParts.history),
-  harmonyRule('.wui-harmony-nameplate__chip', harmonyParts.historyChip),
-  harmonyRule('.wui-harmony-nameplate__chip[data-current="true"]', harmonyParts.historyChipActive),
+  harmonyRule('.wui-harmony-nameplate__chip', nameplateParts.chip),
+  harmonyRule('.wui-harmony-nameplate__chip[data-current="true"]', nameplateParts.chipCurrent),
   harmonyRule('.wui-harmony-nameplate__empty', nameplateParts.empty),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"]', nameplateParts.stableRoot),
   harmonyRule('.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__caption', nameplateParts.stableCaption),
@@ -1034,7 +1027,7 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   ].map((part) => `.wui-harmony-nameplate[data-layout="stable"] .wui-harmony-nameplate__${part}`)
     .concat('.wui-harmony-chip__list[data-layout="ribbon"]').join(', ')).trimEnd(),
 
-  harmonyRule('.wui-harmony-chip', HARMONY_MOTION.full, chipParts.root),
+  harmonyRule('.wui-harmony-chip', chipParts.root),
   harmonyRule('.wui-harmony-chip__list', chipParts.list),
   harmonyRule('.wui-harmony-chip__list[data-layout="flow"]', chipParts.flow),
   harmonyRule('.wui-harmony-chip__list[data-layout="ribbon"]', chipParts.ribbon),
@@ -1058,12 +1051,18 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
     harmonyRule(`.wui-harmony-chip__list:not([data-layout="stack"]) .wui-harmony-chip__${name}`, place)),
   harmonyRule('.wui-harmony-chip__empty', chipParts.empty),
 
-  harmonyRule('.wui-harmony-wheel', HARMONY_MOTION.full, wheelParts.root),
+  harmonyRule('.wui-harmony-wheel', wheelParts.root),
   harmonyRule('.wui-harmony-wheel__svg', wheelParts.svg),
   harmonyRule('.wui-harmony-wheel__sector', wheelParts.sector),
   harmonyRule('.wui-harmony-wheel__needle', wheelParts.needle),
   harmonyRule('.wui-harmony-wheel__status, .wui-harmony-wheel__index', wheelParts.index),
   harmonyRule('.wui-harmony-wheel__empty', wheelParts.empty),
+
+  // What the keyboard reaches: a lane that seeks, a name whose reading scrolls, a reading that can be chosen.
+  harmonyRule(
+    '.wui-harmony-flow__viewport:focus-visible, .wui-harmony-nameplate__symbol:focus-visible, .wui-harmony-nameplate__alternate:focus-visible',
+    {outline: focusRing(), 'outline-offset': '-2px'},
+  ),
 
   // The escape a `cssText` string cannot carry, and the reason it is here as
   // well as in `resolveMotion`: a page whose shell never declared `data-motion`
@@ -1072,7 +1071,7 @@ export const harmonyPresenterStyle = /* @__PURE__ */ zeroSpecificity([
   [
     '@media (prefers-reduced-motion: reduce) {',
     ...HARMONY_ROOTS.flatMap((selector) => [
-      indent(harmonyRule(selector, harmonyMotion.reduced, HARMONY_MOTION.reduced)),
+      indent(harmonyRule(selector, STILL)),
       indent(
         harmonyRule(`${selector}, ${selector} *, ${selector} *::before, ${selector} *::after`, {
           transition: 'none',
@@ -1169,23 +1168,9 @@ function describe(subject: string, names: readonly string[]): string {
   return names.length > 0 ? `${subject}: ${names.join(', ')}` : subject;
 }
 
-/**
- * Declare the whole motion budget on a root, and spend it down to nothing where
- * the viewer asked for less.
- *
- * The full record is written even when the sheet is installed, and it is not
- * redundant: the transitions above read `var(--wui-harmony-motion-chip, 120ms)`,
- * and that chain never reaches `--wm-harmony-motion-chip` unless the `--wui-*`
- * name is declared somewhere on the way down. This is where a host's own
- * override becomes reachable at all — which is why BOTH records are painted.
- * `harmonyMotion` carries tone and chip and `HARMONY_MOTION` carries the three
- * this family added; painting only the second left the two the fill's own
- * transition spends unreachable for any mount not sitting inside an analysis
- * root, and a standalone lane is exactly what the docs site mounts.
- */
+/** Spend a root's motion down to nothing where the viewer, or the caller, asked for less. */
 function dressMotion(root: HTMLElement, stepped: boolean): void {
-  paint(root, harmonyMotion.full, HARMONY_MOTION.full);
-  if (stepped) paint(root, harmonyMotion.reduced, HARMONY_MOTION.reduced);
+  if (stepped) paint(root, STILL);
 }
 
 // ---------------------------------------------------------------------------
@@ -3424,8 +3409,8 @@ export function mountNameplate(
             if (label === primary?.symbol) chip.dataset.current = 'true';
             dress(
               chip,
-              harmonyParts.historyChip,
-              label === primary?.symbol ? harmonyParts.historyChipActive : {},
+              nameplateParts.chip,
+              label === primary?.symbol ? nameplateParts.chipCurrent : {},
             );
             return chip;
           }),

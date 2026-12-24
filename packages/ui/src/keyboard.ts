@@ -238,7 +238,8 @@ function paintHeld(node: HTMLElement, on: boolean, inline: boolean, playable: bo
  * `PointerSurface`; the keyboard path moves a focused key with the arrow keys,
  * Home and End, and holds it with Space or Enter. A screen reader's press
  * holds a key for a moment. A held key says `data-held="true"` and
- * `aria-pressed="true"`.
+ * `aria-pressed="true"`. `reveal` scrolls to a key the keyboard has moved to,
+ * where the board is wider than its place.
  */
 function keyboardPlay(
   root: HTMLElement,
@@ -248,6 +249,7 @@ function keyboardPlay(
   report: (error: unknown) => void,
   inline: boolean,
   heldElsewhere: () => ReadonlySet<number>,
+  reveal: (midi: number) => void,
 ): {rebuilt(): void; destroy(): void; holds(midi: number): boolean; release(): void} {
   const pointerHeld = new Set<number>();
   const held = (midi: number, on: boolean): void => {
@@ -302,12 +304,14 @@ function keyboardPlay(
         : Math.max(0, Math.min(all.length - 1, at < 0 ? Math.floor(all.length / 2) : at + step!));
       if (all[index] !== focused) lift();
       focus(all[index]);
+      reveal(all[index]!);
       return;
     }
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
     if (event.repeat || typed) return;
     if (focused === undefined || !keys.has(focused)) focus(all[Math.floor(all.length / 2)]);
+    reveal(focused!);
     hold(focused!, event.key);
   };
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -319,6 +323,8 @@ function keyboardPlay(
       const all = ordered();
       focus(all[Math.floor(all.length / 2)]);
     }
+    // A press of the pointer brings the focus too, and must find the keys where they are.
+    if (focused !== undefined && root.matches(':focus-visible')) reveal(focused);
   };
   root.addEventListener('keydown', onKeyDown);
   root.addEventListener('keyup', onKeyUp);
@@ -830,7 +836,9 @@ export function mountKeyboard(
       style?.remove();
     },
   };
-  const play = playable ? keyboardPlay(root, board, keys, binding, report, inline, () => heldElsewhere) : undefined;
+  const play = playable
+    ? keyboardPlay(root, board, keys, binding, report, inline, () => heldElsewhere, (midi) => { pendingReveal = [midi]; reveal(); })
+    : undefined;
 
   // Claim the host before destroying the previous surface: its cleanup may
   // mount a replacement, and that replacement must win.

@@ -35,7 +35,7 @@ it.each([
   const ring = () => declaredStyle(handle.element, 'outline', '::after');
   expect(ring()).toBeUndefined();
   host.querySelector<HTMLElement>(`[part~="${part}"]`)!.focus();
-  expect(ring()).toBe(`var(--wm-focus-ring, 2px solid var(${ink}))`);
+  expect(ring()).toBe(`var(--wm-focus-ring, 2px solid var(--wm-focus, var(${ink})))`);
   handle.dispose();
 });
 

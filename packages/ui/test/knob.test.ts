@@ -151,7 +151,7 @@ describe('createKnob', () => {
     expect(knobStyle).toContain('width: var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))));');
     expect(knobStyle).toContain('height: var(--wm-knob-size, var(--wm-knob-height, var(--wm-control-size, var(--wui-row-h, 2rem))));');
     expect(knobStyle).toContain('outline-offset: -2px');
-    expect(knobStyle).toContain('var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee)))');
+    expect(knobStyle).toContain('var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee))))');
     knob.destroy();
   });
 

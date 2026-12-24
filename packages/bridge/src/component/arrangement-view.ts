@@ -68,7 +68,8 @@ const STYLE = `
 :where(button.icon:hover) { color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
 :where(button.icon[aria-pressed="true"]) { color: var(--wm-accent-foreground, light-dark(#fff, #111)); background: var(--wm-foreground, light-dark(#111, #eee)); }
 :where(button.icon:disabled) { opacity: 0.3; cursor: default; }
-:where(button:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee))); outline-offset: -2px; }
+:where(button:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, var(--wm-foreground, light-dark(#111, #eee)))); outline-offset: -2px; }
+:where(button[aria-pressed="true"]:focus-visible, button[aria-current="true"]:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-focus, currentColor)); outline-offset: -4px; }
 :where(.tracks) { display: flex; flex-direction: column; flex: 1 1 auto; }
 :where(.track) { display: grid; grid-template-columns: var(--wm-control-size, 2rem) minmax(0, 1fr); border-bottom: var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333)); }
 :where(.track:last-child) { border-bottom: 0; }

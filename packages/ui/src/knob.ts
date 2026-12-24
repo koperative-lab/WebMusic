@@ -1,7 +1,6 @@
 import {addClassNames, clamp01, setParts} from './internal/dom';
 import {mountSurfaceSlider, type SurfaceSliderHandle} from './stage';
-import {controlHeight} from './internal/control';
-import {neutralColor} from './internal/palette';
+import {controlHeight, focusRing} from './internal/control';
 import {attachSkin} from './internal/skin';
 import {zeroSpecificity} from './internal/style';
 import type {ControlSkin} from './skin';
@@ -131,7 +130,7 @@ export const knobStyle = /* @__PURE__ */ zeroSpecificity(String.raw`
 :where(.wui-knob__modulated) { stroke: var(--wm-knob-modulated, var(--wm-foreground, light-dark(#111, #eee))); stroke-width: var(--wm-knob-modulated-width, 2); stroke-linecap: butt; }
 
 :where(.wui-knob:focus-visible) {
-  outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, ${neutralColor('foreground')}));
+  outline: ${focusRing()};
   outline-offset: -2px;
 }
 

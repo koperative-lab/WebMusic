@@ -1,6 +1,6 @@
 /**
- * The kit's icon and icon-button vocabulary, from Visual design
- * (.agents/design/VISUAL-DESIGN.md#icons and #controls).
+ * The kit's icons, from Visual design (.agents/design/VISUAL-DESIGN.md#icons),
+ * and two fragments of style several presenters share.
  *
  * Icons are inline SVG on a 24-unit grid drawn at 16px with a 1.5
  * `currentColor` stroke, square caps and mitred joins, and are hidden from
@@ -98,50 +98,6 @@ export function strokeIcon(document: Document, paths: string): SVGSVGElement {
   return holder.firstElementChild as SVGSVGElement;
 }
 
-/**
- * Give a button an icon and its name. The name goes to `aria-label` and
- * `title`; any previous content is replaced. An optional short mono readout
- * (`×2`, `MID`) may sit beside the icon.
- */
-export function setIconButton(button: HTMLButtonElement, paths: string, label: string, readout?: string, readoutPart?: string): void {
-  const document = button.ownerDocument;
-  button.replaceChildren(strokeIcon(document, paths));
-  if (readout) {
-    const value = document.createElement('span');
-    value.dataset.readout = '';
-    if (readoutPart) value.setAttribute('part', readoutPart);
-    value.textContent = readout;
-    button.append(value);
-  }
-  button.setAttribute('aria-label', label);
-  button.title = label;
-}
-
-/**
- * Declarations for an icon button: muted idle icon without fill or border,
- * ink with a raised fill on hover, inverted when pressed or expanded, 30% when
- * disabled, and a 2px ink focus outline drawn inside. `selector` is the
- * button's class selector; rules use `:where()` so application CSS wins.
- */
-export function iconButtonCss(selector: string, component: string): string {
-  return `
-:where(${selector}) {
-  display: inline-flex; align-items: center; justify-content: center; gap: .25rem; flex: none; box-sizing: border-box;
-  min-width: var(--wm-${component}-height, var(--wm-control-size, 2rem)); height: var(--wm-${component}-height, var(--wm-control-size, 2rem));
-  margin: 0; padding: 0 .375rem; border: 0; border-radius: var(--wm-control-radius, 0); background: transparent;
-  color: var(--wm-foreground-muted, light-dark(#777, #aaa)); font: 500 .6875rem/1 var(--wm-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  cursor: pointer;
-}
-:where(${selector}:hover:not(:disabled)) { color: var(--wm-foreground, light-dark(#111, #eee)); background: var(--wm-surface-muted, light-dark(#f3f3f3, #1c1c1c)); }
-:where(${selector}[aria-pressed="true"], ${selector}[aria-expanded="true"]) {
-  color: var(--wm-accent-foreground, light-dark(#fff, #111)); background: var(--wm-foreground, light-dark(#111, #eee));
-}
-:where(${selector}:disabled) { opacity: .3; cursor: default; background: transparent; }
-:where(${selector}:focus-visible) { outline: var(--wm-focus-ring, 2px solid var(--wm-foreground, light-dark(#111, #eee))); outline-offset: -2px; }
-:where(${selector} svg[data-icon]) { width: 16px; height: 16px; flex: none; }
-`;
-}
-
 /** Declarations that hide a scrolling region's scrollbar while keeping it scrollable. */
 export function hiddenScrollbarCss(selector: string): string {
   return `:where(${selector}) { scrollbar-width: none; }\n:where(${selector})::-webkit-scrollbar { display: none; }\n`;
@@ -160,6 +116,3 @@ export const visuallyHiddenDeclarations: Readonly<Record<string, string>> = Obje
   'clip-path': 'inset(50%)',
   'white-space': 'nowrap',
 });
-
-/** {@link visuallyHiddenDeclarations} as a CSS rule body. */
-export const visuallyHiddenCss = Object.entries(visuallyHiddenDeclarations).map(([property, value]) => `${property}: ${value};`).join(' ');

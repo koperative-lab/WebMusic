@@ -81,9 +81,14 @@ pressed fill. A button, a toggle and a tab are drawn in ink inside a hairline, t
 `--wm-surface-muted` fill while they are pointed at, invert to a `--wm-foreground` fill with
 `--wm-accent-foreground` content while they are pressed or selected, and drop to 30% opacity
 when disabled; the name of one that shows an icon is in its `aria-label` and `title`.
-`--wm-focus-ring` (default `2px solid var(--wm-foreground)`) is the outline of the focused
-control, drawn inside its edge. `--wm-recording` (default `light-dark(#c62828, #ef5350)`) is
-the shared recording colour used by `<score-recorder>` and `<audio-recorder>`.
+`--wm-recording` (default `light-dark(#c62828, #ef5350)`) is the shared recording colour used
+by `<score-recorder>` and `<audio-recorder>`.
+
+Whatever has the keyboard focus is outlined. `--wm-focus` is the colour of that line, which is
+two pixels wide and `--wm-foreground` by default; `--wm-focus-ring` replaces the line whole, as
+`3px dashed #146dcc` does. It is drawn inside the edge of a control, and round a slider and a
+handle. On an inverted cell, whose fill is the ink itself, it stands further in, and its default
+is the colour written there.
 
 A background is never a text colour, so a transparent surface erases no label. The musical
 palettes (`--wm-degree-*`, `--wm-progression-tone-*`), the black keys of a keyboard
@@ -137,8 +142,8 @@ Component reads the same three tiers as its greatest height at `size="sm"`, `"md
 The shared roles also set line width, shape, depth, type, spacing and motion.
 `THEME_TOKENS` lists every role with its kind and fallback; each of these
 ends in the value that was drawn before it was listed, so nothing changes
-until one is set. The objects of `/controls` read all but the last two, and
-every object's frame reads the line width.
+until one is set. The objects of `/controls` read all but the gap of a player's
+strip, and every object's frame reads the line width.
 
 | Token | Default | Sets |
 | --- | --- | --- |
@@ -151,4 +156,4 @@ every object's frame reads the line width.
 | `--wm-caption-size` · `--wm-caption-spacing` · `--wm-caption-transform` | `.6875rem` · `.08em` · `uppercase` | Captions and readouts. |
 | `--wm-motion-duration` · `--wm-motion-easing` | `0s` · `ease` | How a state change is animated. |
 | `--wm-control-gap` | `0` | The gap between the controls of a player's strip. |
-| `--wm-focus` | `--wm-foreground` | A focus outline a presenter draws itself: the timeline's and the harmony read-outs'. |
+| `--wm-focus` | `--wm-foreground` | The colour of the focus outline, where `--wm-focus-ring` does not replace it whole. |

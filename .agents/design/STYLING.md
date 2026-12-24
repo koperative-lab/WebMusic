@@ -207,9 +207,10 @@ today, so nothing looks different until a role is set.
 `--wm-control-background`, `--wm-font-size`, `--wm-font-weight`,
 `--wm-caption-size`, `--wm-caption-spacing`, `--wm-caption-transform`,
 `--wm-component-padding`, `--wm-control-gap`, `--wm-motion-duration`,
-`--wm-motion-easing`, and `--wm-focus`, the colour of a focus outline a
-presenter draws itself. A test holds every role to at least one reader in the
-kit's stylesheets. The controls, the knob and the fader read all of them
+`--wm-motion-easing`, and `--wm-focus`, the colour of the focus outline, which
+`--wm-focus-ring` replaces whole. A test holds every role to at least one reader
+in the kit's stylesheets, and one in each package refuses a focus outline that
+does not read both. The controls, the knob and the fader read all of them
 (round 2). Line width reaches everything (round 4): every border the UI Kit,
 Score and Audio draw reads `--wm-line-width`, and a source test in each
 package refuses a literal one. The component roles reach every presenter

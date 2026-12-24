@@ -207,6 +207,94 @@ export function tokenReaders(css: string, nodes: readonly Element[], host?: Elem
   return readers;
 }
 
+/** One selector of a rule, the nodes it selects, and whether the rule holds under a condition only: a narrow container, reduced motion. */
+interface MetRule {readonly selector: string; readonly style: CSSStyleDeclaration; readonly on: readonly Element[]; readonly conditional: boolean}
+
+/**
+ * Each selector of `css` that selects one of `nodes`, its dynamic
+ * pseudo-classes taken as met. The kit's rules all weigh the same, so of two
+ * that set one property the later one is the cascade's answer.
+ */
+function rulesFor(css: string, nodes: readonly Element[]): MetRule[] {
+  const document = nodes[0]?.ownerDocument;
+  if (!document) return [];
+  const sheet = document.createElement('style');
+  sheet.textContent = css;
+  document.head.append(sheet);
+  const found: MetRule[] = [];
+  const visit = (rules: CSSRuleList, conditional: boolean): void => {
+    for (const rule of rules) {
+      const {selectorText, style} = rule as CSSStyleRule;
+      const nested = (rule as CSSMediaRule).cssRules;
+      if (selectorText === undefined) { if (nested && !/forced-colors/.test(rule.cssText.slice(0, 40))) visit(nested, true); continue; }
+      for (const each of selectorText.split(/,(?![^()]*\))/)) {
+        const selector = each.trim();
+        let on: Element[] = [];
+        try { on = nodes.filter((node) => node.matches(atRest(selector))); } catch { /* one jsdom cannot read selects nothing */ }
+        if (on.length) found.push({selector, style, on, conditional});
+      }
+    }
+  };
+  visit(sheet.sheet!.cssRules, false);
+  sheet.remove();
+  return found;
+}
+
+/** What `css` outlines `node` with while the focus is on it or in it, as written; empty when that is left to the browser. */
+export function focusOutline(css: string, node: Element): string {
+  return rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && /:focus/.test(selector))
+    .map(({style}) => style.getPropertyValue('outline')).filter(Boolean).at(-1) ?? '';
+}
+
+/**
+ * What hides the outline of a focused `node` whose face its state or part fills
+ * with ink: an outline of ink on it, or one of another colour at its very edge,
+ * where it reads as the ground round a smaller face. Empty when it is seen.
+ */
+export function focusLost(css: string, node: Element): string {
+  const rules = rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && !/::|:(?:hover|active|disabled)/.test(selector));
+  const last = (property: string): string => rules.map(({style}) => style.getPropertyValue(property)).filter(Boolean).at(-1) ?? '';
+  const ink = (value: string): boolean => /var\(--wm-foreground[,)]/.test(value);
+  const outline = last('outline'), offset = Number.parseFloat(last('outline-offset'));
+  if (!(offset < 0) || !ink(last('background'))) return '';
+  if (ink(/currentColor/i.test(outline) ? last('color') : outline)) return 'ink on ink';
+  return offset > -4 ? 'at the edge' : '';
+}
+
+/**
+ * The public tokens something is drawn with: those a property of one of
+ * `nodes` ends up with, from `css` or inline, straight or through the custom
+ * properties the same rendering sets. A token whose property a later rule or an
+ * inline style takes over is not one, nor is one that only gives a value to a
+ * custom property nothing reads, however often it is written.
+ */
+export function tokensDrawn(css: string, nodes: readonly Element[]): Set<string> {
+  const drawn = new Set<string>();
+  const set = new Map<string, Set<string>>();
+  const names = (value: string): string[] => [...value.matchAll(/var\(\s*(--[a-z0-9-]+)/g)].map((match) => match[1]!);
+  const declarations = (body: string): [string, string][] => [...body.matchAll(/(?:^|[;{\s])(-{0,2}[a-z][\w-]*)\s*:\s*([^;{}]+)/g)].map((match) => [match[1]!, match[2]!]);
+  const read = ([property, value]: [string, string]): void => {
+    if (!property.startsWith('--')) names(value).forEach((name) => drawn.add(name));
+    else set.set(property, new Set([...(set.get(property) ?? []), ...names(value)]));
+  };
+  const last = new Map(nodes.map((node) => [node, new Map<string, string>()]));
+  for (const {selector, style, on, conditional} of rulesFor(css, nodes)) {
+    const found = declarations(style.cssText);
+    // A pseudo-element is drawn beside its node; a passing state and a condition take its place for a while only.
+    if (conditional || selector.includes('::') || selector.search(DYNAMIC) >= 0) found.forEach(read);
+    else for (const node of on) for (const [property, value] of found) last.get(node)!.set(property, value);
+  }
+  for (const [node, given] of last) {
+    for (const {name, value} of node.attributes) {
+      if (name === 'style') declarations(value).forEach(([property, own]) => given.set(property, own));
+      else names(value).forEach((each) => drawn.add(each));
+    }
+    [...given].forEach(read);
+  }
+  for (const name of drawn) for (const next of set.get(name) ?? []) drawn.add(next);
+  return new Set([...drawn].filter((name) => PUBLIC.test(name)));
+}
+
 /**
  * Every divider that cannot be seen: a rule drawing `border-inline-start` on a
  * class whose own rules set the colour it reads to `transparent`. A strip's

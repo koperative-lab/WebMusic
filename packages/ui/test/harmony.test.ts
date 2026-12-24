@@ -133,19 +133,15 @@ describe('mountNameplate', () => {
     handle.destroy();
   });
 
-  it('writes the pop’s duration in exactly one number, twice', () => {
-    // The Web Animations API takes a number and cannot take a `var()`, so this
-    // duration genuinely lives in two places. They are held equal here.
-    const declared = /--wui-harmony-motion-pop: var\(--wm-harmony-motion-pop, (\d+)ms\)/.exec(
-      harmonyPresenterStyle,
-    );
-    expect(declared).not.toBeNull();
+  it('pops for 180 ms, or for the `popDuration` it is given', () => {
     const animate = installAnimate();
-    const handle = mountNameplate(host(), {snapshot: () => ({primary: chord('C')})});
-    expect((animate.mock.calls[0]?.[1] as {duration: number}).duration).toBe(
-      Number(declared?.[1]),
-    );
-    handle.destroy();
+    for (const popDuration of [undefined, 60]) {
+      const handle = mountNameplate(host(), {snapshot: () => ({primary: chord('C')})}, {popDuration});
+      expect((animate.mock.lastCall?.[1] as {duration: number}).duration).toBe(popDuration ?? 180);
+      handle.destroy();
+    }
+    // The Web Animations API takes a number and cannot take a `var()`: no token names it.
+    expect(harmonyPresenterStyle).not.toContain('motion-pop');
   });
 
   it('does not pop, and does not throw, where there is no WAAPI', () => {

@@ -368,7 +368,8 @@ const CONTROLS: readonly StyleContract[] = [
       part('mapping-target', 'box', 'The outline of one mappable control', ['mapped', 'pressed'], ['width', 'height']),
     ],
     states: [PRESSED, state('mapped', '[data-mapped="true"]')],
-    tokens: [token('--wm-control-height', 'length', 'mapping-target', ['--wm-control-size'], '2rem')],
+    // Each outline has the size and place of the control under it.
+    tokens: [],
   }),
   contract({
     name: 'skin',
@@ -382,7 +383,7 @@ const CONTROLS: readonly StyleContract[] = [
 ];
 
 
-/** The tokens the harmony and pitch read-outs and the workbench share: one palette, type scale and motion budget. */
+/** The tokens the pitch surfaces and the harmony read-outs share: one palette, type scale and motion budget. */
 const HARMONY: StyleContract = contract({
   name: 'harmony',
   parts: [],
@@ -390,11 +391,9 @@ const HARMONY: StyleContract = contract({
   tokens: [
     token('--wm-analysis-accent', 'color', undefined, ['--wm-accent'], 'light-dark(#111, #eee)'),
     token('--wm-analysis-background', 'color', undefined, ['--wm-surface'], 'transparent'),
-    token('--wm-analysis-border', 'border', undefined, [], 'var(--wm-line-width, 1px) solid var(--wui-harmony-line)'),
     token('--wm-analysis-error', 'color', undefined, ['--wm-error', '--wm-danger'], 'light-dark(#c0392b, #f87171)'),
     token('--wm-analysis-foreground', 'color', undefined, ['--wm-foreground'], 'inherit'),
     token('--wm-analysis-muted', 'color', undefined, ['--wm-foreground-muted', '--wm-foreground'], 'light-dark(#777, #aaa)'),
-    token('--wm-analysis-padding', 'length', undefined, [], '.75rem'),
     token('--wm-analysis-rule', 'color', undefined, ['--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
     token('--wm-analysis-track', 'color', undefined, ['--wm-surface-muted'], 'light-dark(#eee, #222)'),
     token('--wm-degree-bass', 'color', undefined, [], 'light-dark(#9f1239, #fb7185)'),
@@ -410,12 +409,10 @@ const HARMONY: StyleContract = contract({
     token('--wm-fretboard-height', 'length', undefined, [], '104px'),
     token('--wm-harmony-accent', 'color', undefined, ['--wm-analysis-accent', '--wm-accent'], 'light-dark(#111, #eee)'),
     token('--wm-harmony-background', 'color', undefined, ['--wm-analysis-background', '--wm-surface'], 'transparent'),
-    token('--wm-harmony-border', 'border', undefined, ['--wm-analysis-border'], 'var(--wm-line-width, 1px) solid var(--wui-harmony-line)'),
     token('--wm-harmony-danger', 'color', undefined, ['--wm-analysis-error', '--wm-error', '--wm-danger'], 'light-dark(#c0392b, #f87171)'),
     token('--wm-harmony-flow-height', 'length', undefined, [], '96px'),
-    token('--wm-harmony-focus', 'color', undefined, ['--wm-focus'], 'currentColor'),
     token('--wm-harmony-font', 'font', undefined, ['--wm-font-family'], 'inherit'),
-    token('--wm-harmony-font-display', 'font', undefined, [], ''),
+    token('--wm-harmony-font-display', 'font', undefined, ['--wm-harmony-font', '--wm-font-family'], 'inherit'),
     token('--wm-harmony-font-mono', 'font', undefined, ['--wm-font-mono'], 'ui-monospace, monospace'),
     token('--wm-harmony-foreground', 'color', undefined, ['--wm-analysis-foreground', '--wm-foreground'], 'inherit'),
     token('--wm-harmony-fretboard-height', 'length', undefined, ['--wm-fretboard-height'], '104px'),
@@ -427,20 +424,15 @@ const HARMONY: StyleContract = contract({
     token('--wm-harmony-motion-tone', 'time', undefined, [], '90ms'),
     token('--wm-harmony-muted', 'color', undefined, ['--wm-analysis-muted', '--wm-foreground-muted', '--wm-foreground'], 'light-dark(#777, #aaa)'),
     token('--wm-harmony-on-accent', 'color', undefined, ['--wm-accent-foreground'], 'light-dark(#fff, #111)'),
-    token('--wm-harmony-padding', 'length', undefined, ['--wm-analysis-padding'], '.75rem'),
-    token('--wm-harmony-paint', 'color', undefined, ['--wm-harmony-foreground', '--wm-analysis-foreground', '--wm-foreground'], 'light-dark(#111, #eee)'),
     token('--wm-harmony-radius', 'length', undefined, ['--wm-control-radius'], '0'),
     token('--wm-harmony-rule', 'color', undefined, ['--wm-analysis-rule', '--wm-control-border', '--wm-border'], 'light-dark(#d8d8d8, #333)'),
-    token('--wm-harmony-size-body', 'length', undefined, [], '.875rem'),
-    token('--wm-harmony-size-display', 'length', undefined, [], '2.75rem'),
+    token('--wm-harmony-size-body', 'length', undefined, [], '.8rem'),
+    token('--wm-harmony-size-display', 'length', undefined, [], '2rem'),
     token('--wm-harmony-size-label', 'length', undefined, [], '.75rem'),
     token('--wm-harmony-size-micro', 'length', undefined, [], '.6875rem'),
-    token('--wm-harmony-size-title', 'length', undefined, [], '1.0625rem'),
+    token('--wm-harmony-size-title', 'length', undefined, [], '1rem'),
     token('--wm-harmony-space-1', 'length', undefined, [], '4px'),
     token('--wm-harmony-space-2', 'length', undefined, [], '8px'),
-    token('--wm-harmony-space-3', 'length', undefined, [], '12px'),
-    token('--wm-harmony-space-4', 'length', undefined, [], '16px'),
-    token('--wm-harmony-space-5', 'length', undefined, [], '24px'),
     token('--wm-harmony-staff-space', 'length', undefined, ['--wm-staff-space'], '9px'),
     token('--wm-harmony-track', 'color', undefined, ['--wm-analysis-track', '--wm-surface-muted'], 'light-dark(#eee, #222)'),
     token('--wm-harmony-warning', 'color', undefined, [], 'light-dark(#a86a00, #fbbf24)'),
@@ -743,7 +735,7 @@ const PRESENTERS: readonly StyleContract[] = [
     states: [],
     tokens: [
       token('--wm-stage-background', 'color', 'stage-surface', ['--wm-stage-surface-background', '--wm-component-background', '--wm-surface'], 'light-dark(#fff, #111)'),
-      token('--wm-stage-border', 'number', 'stage-surface', [], '0'),
+      token('--wm-stage-border', 'border', 'stage-surface', [], '0'),
       token('--wm-stage-foreground', 'color', 'stage-root', ['--wm-foreground'], 'light-dark(#444, #ccc)'),
       token('--wm-stage-overflow', 'keyword', 'stage-surface', [], 'hidden'),
       token('--wm-stage-radius', 'length', 'stage-surface', ['--wm-control-radius'], '0'),
@@ -886,10 +878,8 @@ const PRESENTERS: readonly StyleContract[] = [
     ],
     states: [state('muted', '[data-muted="true"]'), state('now', '[data-zone="now"]')],
     tokens: [
-      token('--wm-harmony-flow-now', 'color', 'flow-lane-now', [], 'light-dark(#111, #eee)'),
-      token('--wm-harmony-flow-tone', 'color', 'flow-lane-fill', [], 'color-mix(in srgb, var(--wui-harmony-accent, var(--wm-accent, light-dark(#111, #eee))) 18%, transparent)'),
-      token('--wm-harmony-motion-pop', 'time', 'flow-lane-root', [], '180ms'),
-      token('--wm-harmony-motion-turn', 'time', 'flow-lane-root', [], '320ms'),
+      token('--wm-harmony-flow-now', 'color', 'flow-lane-now', ['--wm-harmony-accent', '--wm-analysis-accent', '--wm-accent'], 'light-dark(#111, #eee)'),
+      token('--wm-harmony-flow-tone', 'color', 'flow-lane-fill', [], 'color-mix(in srgb, var(--wui-harmony-accent, var(--wm-harmony-accent, var(--wm-analysis-accent, var(--webscore-analyze-accent, var(--wm-accent, light-dark(#111, #eee)))))) 18%, transparent)'),
       token('--wm-harmony-surface-background', 'color', 'flow-lane-root', ['--wm-component-background', '--wm-harmony-background', '--wm-analysis-background', '--wm-surface'], 'transparent'),
       token('--wm-harmony-surface-border', 'border', 'flow-lane-root', ['--wm-component-border'], 'var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))'),
       token('--wm-harmony-surface-padding', 'length', 'flow-lane-root', ['--wm-component-padding'], '.6rem'),
@@ -916,8 +906,6 @@ const PRESENTERS: readonly StyleContract[] = [
     states: [],
     tokens: [
       token('--wm-harmony-height', 'length', 'nameplate-alternate', ['--wm-control-size'], '2rem'),
-      token('--wm-harmony-motion-pop', 'time', 'nameplate-root', [], '180ms'),
-      token('--wm-harmony-motion-turn', 'time', 'nameplate-root', [], '320ms'),
       token('--wm-harmony-surface-background', 'color', 'nameplate-root', ['--wm-component-background', '--wm-harmony-background', '--wm-analysis-background', '--wm-surface'], 'transparent'),
       token('--wm-harmony-surface-border', 'border', 'nameplate-root', ['--wm-component-border'], 'var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))'),
       token('--wm-harmony-surface-padding', 'length', 'nameplate-root', ['--wm-component-padding'], '.6rem'),
@@ -942,8 +930,6 @@ const PRESENTERS: readonly StyleContract[] = [
     states: [],
     tokens: [
       token('--wm-harmony-chip-width', 'length', 'chip-strip-list', [], '5rem'),
-      token('--wm-harmony-motion-pop', 'time', 'chip-strip-root', [], '180ms'),
-      token('--wm-harmony-motion-turn', 'time', 'chip-strip-root', [], '320ms'),
       token('--wm-harmony-surface-background', 'color', 'chip-strip-root', ['--wm-component-background', '--wm-harmony-background', '--wm-analysis-background', '--wm-surface'], 'transparent'),
       token('--wm-harmony-surface-border', 'border', 'chip-strip-root', ['--wm-component-border'], 'var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))'),
       token('--wm-harmony-surface-padding', 'length', 'chip-strip-root', ['--wm-component-padding'], '.6rem'),
@@ -970,8 +956,7 @@ const PRESENTERS: readonly StyleContract[] = [
     ],
     states: [state('current', '[data-current="true"]')],
     tokens: [
-      token('--wm-harmony-motion-pop', 'time', 'wheel-root', [], '180ms'),
-      token('--wm-harmony-motion-turn', 'time', 'wheel-root', [], '320ms'),
+      token('--wm-harmony-motion-turn', 'time', 'wheel-needle', [], '320ms'),
       token('--wm-harmony-surface-background', 'color', 'wheel-root', ['--wm-component-background', '--wm-harmony-background', '--wm-analysis-background', '--wm-surface'], 'transparent'),
       token('--wm-harmony-surface-border', 'border', 'wheel-root', ['--wm-component-border'], 'var(--wm-line-width, 1px) solid var(--wm-border, light-dark(#d8d8d8, #333))'),
       token('--wm-harmony-surface-padding', 'length', 'wheel-root', ['--wm-component-padding'], '.6rem'),

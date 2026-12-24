@@ -58,6 +58,8 @@ const BANDS = [
   {id: 'b', start: 4, end: 8, track: 1, primary: 'Dm', tone: 2},
 ];
 
+const ROLES = ['root', 'third', 'fifth', 'seventh', 'extension', 'bass', 'other', 'ghost'] as const;
+
 /** A skin with one layer of each kind, for the renderings and tests that need one. */
 export const SKIN = {
   width: 64, height: 64,
@@ -143,9 +145,9 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     snapshot: () => ({nodes: [{x: .2, y: .2, radius: .3}], cursor: {x: .5, y: .5}, weights: [1]}), setCursor: noop, moveNode: noop,
   })),
   mapping: () => render((host) => {
-    const target = document.createElement('div');
-    renderHost().append(target);
-    return mountMappingOverlay(host, {snapshot: () => ({active: true, targets: [{id: 'a', label: 'Cutoff', element: target}]}), learn: noop, unmap: noop});
+    const target = (id: string, label: string, mapped?: string) => ({id, label, element: renderHost().appendChild(document.createElement('div')), ...(mapped ? {mapped} : {})});
+    const targets = [target('a', 'Cutoff'), target('b', 'Level', 'CC 74'), target('c', 'Depth')];
+    return mountMappingOverlay(host, {snapshot: () => ({active: true, targets, learning: 'c'}), learn: noop, unmap: noop});
   }),
 
   envelope: () => render((host) => mountEnvelope(host, {
@@ -159,6 +161,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
     (host) => mountEq(host, {snapshot: () => ({bands: []}), setBand: noop}),
   ),
   keyboard: () => render(
+    // Every role a mark can have, each in its own colour.
+    (host) => mountKeyboard(host, {snapshot: () => ({low: 60, high: 72, marks: ROLES.map((role, step) => ({midi: 60 + step, role}))})}),
     (host) => mountKeyboard(host, {snapshot: () => ({low: 48, high: 72, marks: [{midi: 60, role: 'root', label: 'C'}], ghostPitchClasses: [4], labels: 'all', octaveLabels: new Map([[60, 'C4']])})}),
     (host) => mountKeyboard(host, {snapshot: () => ({marks: [{midi: 60, role: 'root', label: 'C'}], octaveLabels: new Map([[60, 'C4']])})}, {orientation: 'vertical'} as never),
     // A played keyboard (DEC-114): one key held and one focused.
@@ -198,7 +202,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   ),
   timeline: () => render((host) => mountTimeline(host, {
     snapshot: () => ({
-      duration: 10, playhead: 2, ticks: [{id: 't0', position: 0, label: '0', level: 'major'}, {id: 't5', position: 5, label: '5', level: 'minor'}], selection: {start: 1, end: 2}, loop: {start: 3, end: 4},
+      duration: 10, playhead: 2, ticks: [{id: 't0', position: 0, label: '0', level: 'major'}, {id: 't5', position: 5, label: '5', level: 'minor'}, {id: 't8', position: 8, label: '8', level: 'major'}], selection: {start: 1, end: 2}, loop: {start: 3, end: 4},
       regions: [{id: 'r', start: 1, end: 3, label: 'A', selected: true}, {id: 'm', start: 5, label: 'M'}],
     }),
     seek: noop, selectRegion: noop,
@@ -209,21 +213,24 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       flags: [{id: 'f', at: 2, track: 0, severity: 'warning', label: 'Parallel fifths'}, {id: 'g', at: 3}],
       brackets: [{id: 'k', start: 1, end: 3, from: 0, to: 1, severity: 'error', label: 'Crossing'}],
       ruler: [{at: 0, label: '1', major: true}, {at: 4, label: '2'}], future: true, pinned: BANDS[0]!.readout,
-    })}, {animate: false} as never),
+    }), seek: noop}, {animate: false} as never),
     (host) => mountFlowLane(host, {snapshot: () => ({bands: [], now: 0, emptyLabel: 'No chords'})}, {animate: false} as never),
   ),
   nameplate: () => render(
     (host) => mountNameplate(host, {snapshot: () => ({
       primary: {symbol: 'Am7', full: 'A minor seventh'}, next: {symbol: 'Dm'}, alternates: [{symbol: 'C6', full: 'C sixth'}],
-      voicing: [{midi: 57, label: 'A', role: 'root'}, {midi: 60, label: 'C'}], caption: 'Sounding now', history: ['F', 'G'], confidence: .8,
+      voicing: [{midi: 57, label: 'A', role: 'root'}, {midi: 60, label: 'C'}], caption: 'Sounding now', history: ['F', 'Am7'], confidence: .8,
     })} as never),
-    // Another reading is text until a binding takes a choice; then it is a button, with a control's height and corners.
+    // Another reading is text until a binding takes a choice; then it is a button, with a control's height and corners, lower in the layout that keeps its height.
     (host) => mountNameplate(host, {snapshot: () => ({primary: {symbol: 'Am7'}, alternates: [{symbol: 'C6'}]}), selectAlternate: () => {}} as never),
+    (host) => mountNameplate(host, {snapshot: () => ({primary: {symbol: 'Am7'}, alternates: [{symbol: 'C6'}]}), selectAlternate: () => {}} as never, {stableLayout: true}),
     (host) => mountNameplate(host, {snapshot: () => ({emptyLabel: 'Waiting'})}),
   ),
   'chip-strip': () => render(
     (host) => mountChipStrip(host, {snapshot: () => ({items: [
       {id: 'a', start: 0, end: 4, primary: 'C major', secondary: 'I', roman: 'I', trailing: '80%', meter: .5, meterGhost: .7, occurrences: [0, 8], tone: 0, severity: 'warning'},
+      // Each other tone and severity, in its own colour.
+      ...Array.from({length: 11}, (_, index) => ({id: `t${index + 1}`, start: 4, end: 8, primary: 'D', tone: index + 1, severity: index % 2 ? 'info' as const : 'error' as const})),
     ]})}),
     (host) => mountChipStrip(host, {snapshot: () => ({items: [], emptyLabel: 'Nothing found'})}),
   ),

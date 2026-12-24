@@ -13,7 +13,7 @@ import {
   componentSurfaceDeclarations,
   controlBorderFallback,
 } from '../src/internal/surface';
-import {harmonyTokens} from '../src/harmony-style';
+import {harmonyTokens, harmonyValues, severityFill} from '../src/harmony-style';
 import {ruleBodies} from '../../../test/style-contract';
 
 function expectRuleToContain(style: string, selector: string, value: string): void {
@@ -103,8 +103,9 @@ describe('shared theme composition', () => {
 
   it('uses achromatic neutrals in both color schemes without stripping musical palettes', () => {
     const neutralChains = Object.entries(harmonyTokens)
-      .filter(([name]) => /-(paint|on-accent|ink-muted|line|accent|track|info)$/.test(name))
+      .filter(([name]) => /-(ink-muted|line|accent)$/.test(name))
       .map(([, value]) => value);
+    neutralChains.push(...Object.values(harmonyValues), severityFill('info'));
     for (const match of pitchStyle.matchAll(/var\(--wui-pitch-(?:key-white|key-black|key-border|key-label|staff-line|fret-neck|fret-wire|fret-nut|fret-string|fret-inlay),[^;\n]+/g)) {
       neutralChains.push(match[0]);
     }
