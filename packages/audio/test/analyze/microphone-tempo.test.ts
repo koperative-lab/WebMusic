@@ -1318,56 +1318,61 @@ describe('device routes and automatic calibration', () => {
     'a stamp without the latency reported beside it': (age: number) => ({
       heard: age < .06 ? 0 : age, stamped: age >= .06, baseLatency: .003, outputLatency: .016}),
   };
-  it.each(Object.entries(outputs))('restores the measured round trip behind %s', async (_, output) => {
+  // Measure 260 ms on a known output, then restore it in a run whose microphone opens before the device has said anything.
+  async function restoreBehind(output: (typeof outputs)[keyof typeof outputs]) {
     const {nodes, track, stream, Context} = setup();
     track.getSettings.mockReturnValue({deviceId: 'input-a', latency: .01});
     const storage = memory();
     const open = async (age: number) => {
       const ctx = new Context();
-      const at = (seconds: number) => {
+      const at = (seconds: number, deeper = 0) => {
         const {heard, stamped, baseLatency, outputLatency} = output(seconds);
-        Object.assign(ctx, {currentTime: seconds, baseLatency, outputLatency});
-        ctx.getOutputTimestamp.mockReturnValue({contextTime: heard, performanceTime: stamped ? 1000 * seconds : 0});
+        Object.assign(ctx, {currentTime: seconds, baseLatency, outputLatency: outputLatency + deeper});
+        ctx.getOutputTimestamp.mockReturnValue({contextTime: heard - deeper, performanceTime: stamped ? 1000 * seconds : 0});
       };
       at(age);
       const tracker = createMicrophoneTempoTracker({
         context: ctx as unknown as AudioContext, stream, persistCalibration: {storage},
       });
       await tracker.start();
-      const run = (from: number, to: number) => {
+      const run = (from: number, to: number, deeper = 0) => {
         const sums: number[] = [];
         for (let i = Math.round(from * 30); i <= to * 30; i++) {
-          at(i / 30);
+          at(i / 30, deeper);
           nodes.at(-1)!.port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: i * 1600, pulses: []}}));
           const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
           sums.push(inputLatencySeconds + outputLatencySeconds);
         }
         return sums;
       };
-      return {tracker, ctx, run};
+      return {tracker, run};
     };
     const first = await open(10);
     const measuring = first.tracker.calibrate();
     measured(nodes[0], .26);
     const saved = await measuring;
     first.tracker.stop();
-    // The microphone of the next run opens before the device has said anything.
-    const {tracker, ctx, run} = await open(.005);
-    expect(tracker.calibrationSource).toBe('restored');
+    const next = await open(.005);
+    expect(next.tracker.calibrationSource).toBe('restored');
+    return {...next, saved};
+  }
+
+  it.each(Object.entries(outputs))('restores the measured round trip behind %s', async (_, output) => {
+    const {tracker, run, saved} = await restoreBehind(output);
     for (const sum of run(.1, 6)) expect(sum).toBeCloseTo(.26, 9);
     const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
     expect(outputLatencySeconds).toBeCloseTo(saved.outputLatencySeconds, 9);
     expect(tracker.calibration!.roundTripSeconds).toBe(.26);
     expect(tracker.calibration!.inputLatencySeconds).toBeCloseTo(inputLatencySeconds, 9);
     expect(tracker.calibration!.outputLatencySeconds).toBeCloseTo(outputLatencySeconds, 9);
-    // Once the output is known, a deeper buffer still lengthens the path it was measured on.
-    const depth = ctx.getOutputTimestamp;
-    for (let i = 181; i <= 240; i++) {
-      const at = i / 30, {heard, outputLatency} = output(at);
-      Object.assign(ctx, {currentTime: at, outputLatency: outputLatency + .04});
-      depth.mockReturnValue({contextTime: heard - .04, performanceTime: 1000 * at});
-      nodes.at(-1)!.port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: i * 1600, pulses: []}}));
-    }
+    tracker.stop();
+  });
+
+  it('lengthens a measured path by a buffer that becomes deeper once the output is known', async () => {
+    const {tracker, run} = await restoreBehind(outputs['a slow output']);
+    run(.1, 6);
+    const {inputLatencySeconds, outputLatencySeconds} = tracker.snapshot!.timing!;
+    run(6.1, 8, .04);
     expect(tracker.snapshot!.timing!.outputLatencySeconds).toBeCloseTo(outputLatencySeconds + .04, 9);
     expect(tracker.snapshot!.timing!.inputLatencySeconds).toBeCloseTo(inputLatencySeconds, 9);
     tracker.stop();
