@@ -53,7 +53,7 @@ const join = (session: ModuleSession, options: Partial<SessionParticipantOptions
   let running = false;
   session.register({
     play: async () => { running = true; }, pause: () => { running = false; }, stop: () => { running = false; }, seek: () => {},
-    get running() { return running; },
+    get running() { return running; }, position: 0,
   }, {axis: 'recording-seconds', durationSeconds: () => 6, endPolicy: 'position', ...options});
 };
 async function player(setup?: (element: ScorePlayerElement) => void) {
