@@ -720,6 +720,20 @@ describe('a command given in the turn that sets the next clip', () => {
       expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 2})]);
     });
 
+    it('is for the next one in a later turn too, once the last one is over', async () => {
+      const element = await mountWithHistory('plays');
+      element.setAttribute('src', 'slow.wav');
+      await page.pass(1.5);
+      expect(page.heard()).toEqual([{clip: 2, from: 1, seconds: 1}]);
+      element.seek(1.5);
+      await page.pass(.3);
+      expect(page.heard()).toEqual([]);
+      expect(element.playing).toBe(true);
+      loads.at(-1)!.resolve(clipOf(3));
+      await page.pass(.5);
+      expect(page.heard()).toEqual([expect.objectContaining({clip: 3, from: 1.5})]);
+    });
+
     it('moves what sounds in a later turn', async () => {
       const element = await mountWithHistory('plays');
       element.setAttribute('src', 'next.wav');
@@ -872,6 +886,33 @@ describe('a next source that does not come', () => {
     void element.play();
     await page.pass(.5);
     expect(page.heard()).toEqual([expect.objectContaining({clip: 2, from: 0})]);
+  });
+
+  it.each<[string, (element: AudioPlayerElement) => void]>([
+    ['nothing', () => {}],
+    ['seek(1)', (element) => { element.seek(1); }],
+    ['pause()', (element) => { element.pause(); }],
+    ['pause() and play()', (element) => { element.pause(); element.play().catch(() => {}); }],
+  ])('leaves the last one to start over when that has ended meanwhile, whatever was told then: %s', async (_name, tell) => {
+    for (const end of ['withdrawn', 'failed']) {
+      const element = mount();
+      element.clip = clipOf(2);
+      await element.play();
+      await page.pass(1.06);
+      element.setAttribute('src', 'slow.wav');
+      await page.pass(1.5);
+      page.heard();
+      tell(element);
+      await page.pass(.2);
+      if (end === 'failed') loads.at(-1)!.reject(new Error('404'));
+      element.removeAttribute('src');
+      await page.pass(.5);
+      expect(page.heard(), end).toEqual([]);
+      expect(element.playing, end).toBe(false);
+      await Promise.all([element.play(), page.pass(.5)]);
+      expect(page.heard(), end).toEqual([expect.objectContaining({clip: 2, from: 0})]);
+      element.remove();
+    }
   });
 
   it('leaves the player at rest when the last one had ended before', async () => {
@@ -1177,5 +1218,30 @@ describe('the place of an <audio-player> that keeps its clip', () => {
     void element.play();
     await page.pass(.5);
     expect(page.heard()).toEqual([expect.objectContaining({clip: 4, from: 1})]);
+  });
+
+  it.each<[string, (element: AudioPlayerElement) => void, number | undefined]>([
+    ['nothing', () => {}, undefined],
+    ['play()', (element) => { void element.play(); }, 0],
+    ['seek(1)', (element) => { element.seek(1); }, undefined],
+    ['seek(1) and play()', (element) => { element.seek(1); void element.play(); }, 1],
+  ])('is the start again when it ends while the src is loaded again, which tells no second end: %s', async (_name, tell, from) => {
+    const element = mount({src: 'song.wav'});
+    const ends = vi.fn();
+    element.addEventListener('webaudio:end', ends);
+    loads[0]!.resolve(clipOf(2));
+    await element.play();
+    await page.pass(1.56);
+    element.setAttribute('format', 'wav');
+    await page.pass(1);
+    expect(ends).toHaveBeenCalledOnce();
+    page.heard();
+    tell(element);
+    await page.pass(.2);
+    loads.at(-1)!.resolve(clipOf(2.5));
+    await page.pass(.5);
+    expect(page.heard()).toEqual(from === undefined ? [] : [expect.objectContaining({clip: 2.5, from})]);
+    expect(element.playing).toBe(from !== undefined);
+    expect(ends).toHaveBeenCalledOnce();
   });
 });

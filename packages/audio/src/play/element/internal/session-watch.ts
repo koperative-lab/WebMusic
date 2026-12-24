@@ -12,6 +12,8 @@ export class SessionWatch {
   private move?: {readonly revision: number; readonly seconds: number};
   /** Its last source has come to the end, and nothing was started or moved since. */
   over = false;
+  /** So has its only one, but the Session runs on because the next one is still to come. */
+  idle = false;
 
   /** `stop` puts the Session back to its start. */
   constructor(private readonly session: SessionTransport, private readonly stop: () => void) {}
@@ -26,7 +28,7 @@ export class SessionWatch {
   get sounds(): boolean { return this.starting || !this.session.clock.paused && !this.over; }
 
   /** Where it stands, once a seek that waits has had its turn. The end is its start again. */
-  get place(): number { return this.over ? 0 : this.move?.seconds ?? this.session.position; }
+  get place(): number { return this.over || this.idle ? 0 : this.move?.seconds ?? this.session.position; }
 
   /** Nothing plays in the Session, nor is it about to come. */
   get empty(): boolean { return !this.session.participantCount && !this.session.snapshot.pendingSourceCount; }
@@ -38,8 +40,9 @@ export class SessionWatch {
 
   /** A source has come to its end after `seconds`. With that the Session is over, unless it loops, has a longer source or waits for the next one. */
   end(seconds: number): void {
-    const {loop, durationSeconds} = this.session.snapshot;
+    const {loop, durationSeconds, pendingSourceCount} = this.session.snapshot;
     this.over = !loop && durationSeconds !== null && seconds >= durationSeconds;
+    this.idle = !loop && pendingSourceCount > 0 && this.session.participantCount === 1;
   }
 
   /** Take in every event of the Session, in its order. */
@@ -54,7 +57,7 @@ export class SessionWatch {
       else if (type === 'seek') this.move = {revision, seconds: command.position};
       // A stop comes after a seek that still waits, and leaves nothing of it.
       if (type === 'stop' && this.move) this.move = {...this.move, seconds: 0};
-      if (type === 'play' || type === 'stop' || type === 'seek') this.over = false;
+      if (type === 'play' || type === 'stop' || type === 'seek') this.over = this.idle = false;
     } else if (event.type === 'source-error') {
       // Every start that waits for its sources fails with one of them.
       this.start = undefined;

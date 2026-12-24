@@ -147,9 +147,10 @@ next one, whenever they come.
 A source that fails, or that you take away while it loads, takes its commands
 along: the last one stands where it stood or plays on, and nothing starts later by
 itself. After a failure, `play()` rejects with it until another source is set or the
-`src` is removed. A `src` that still loads when its player is moved in the page, or
-gets another `.audioContext` or `session`, is loaded there again and keeps the place
-it was given. A `load()` input is given up with the move.
+`src` is removed; with that goes a clip that an earlier `src` had brought. A `src`
+that still loads when its player is moved in the page, or gets another
+`.audioContext` or `session`, is loaded there again and keeps the place it was
+given. A `load()` input is given up with the move.
 
 The same clip in another [`engine`](#another-engine) or `format` keeps its place.
 So does a clip whose player is moved in the page or gets another `.audioContext`

@@ -1152,7 +1152,7 @@ export class AudioPlayerElement extends WebMusicElement {
    */
   private cueStart(): void {
     const session = this.ownedSession, watch = this.sessionWatch, next = this.nextLoad;
-    if (!session || !watch || !watch.over && !(next && session.clock.paused && !watch.starting)) return;
+    if (!session || !watch || !(watch.over || watch.idle && !next) && !(next && session.clock.paused && !watch.starting)) return;
     const place = next && this.givenPlace?.load === next ? this.givenPlace.seconds : 0;
     if (next) {
       this.lent ??= {seconds: watch.place, plays: false};
@@ -1165,14 +1165,14 @@ export class AudioPlayerElement extends WebMusicElement {
   /**
    * Put the own Session where a seek is carried out: one that is over would
    * play on from there until it notices that. Returns whether nothing is left
-   * to do, for the seek was given with the next source and is meant for that
-   * one: the last one sounds on where it is until then.
+   * to do, for the seek was given with the next source, or after the last one
+   * was over, and is meant for the next one: the Session runs on until then.
    */
   private cueSeek(seconds: number): boolean {
-    const session = this.ownedSession, next = this.nextLoad;
-    if (!session) return false;
-    if (this.sessionWatch?.over) this.putSession(session, 0, true);
-    if (!next || next !== this.givenLoad || session.clock.paused || !(seconds >= 0 && seconds < Infinity)) return false;
+    const session = this.ownedSession, watch = this.sessionWatch, next = this.nextLoad;
+    if (!session || !watch) return false;
+    if (watch.over || watch.idle && !next) this.putSession(session, 0, true);
+    if (!next || next !== this.givenLoad && !watch.idle || session.clock.paused || !(seconds >= 0 && seconds < Infinity)) return false;
     this.givenPlace = {load: next, seconds};
     return true;
   }
@@ -1191,6 +1191,8 @@ export class AudioPlayerElement extends WebMusicElement {
     if (this.timelineSource === load || sameSong && this.timelineSource === this._clip) this.timelineSource = clip;
     if (this.givenPlace?.load === load) this.keptPlace = {source: clip, seconds: this.givenPlace.seconds};
     this.givenPlace = this.lent = undefined;
+    // It has come to its end meanwhile, and would join there to end once more.
+    if (sameSong && this.sessionWatch?.idle) this.putSession(this.ownedSession!, 0, true);
   }
 
   /**
@@ -1210,7 +1212,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** Note what the own Session is told, which its state alone does not show, and what of it is meant for the next source. */
   private followTimeline(event: SessionTransportEvent): void {
-    const watch = this.sessionWatch!, {place, starting} = watch, load = this.loadController;
+    const watch = this.sessionWatch!, {place, starting, idle} = watch, load = this.loadController;
     watch.hear(event);
     if (event.type === 'commit' || event.type === 'error') this.releaseFailedLoad();
     if (event.type !== 'invalidate') return;
@@ -1223,7 +1225,7 @@ export class AudioPlayerElement extends WebMusicElement {
       // The last source is silent and gives its Session to the next one.
       if (this.moduleSource) this.lent ??= {seconds: place, plays: starting};
       if (type === 'seek') { this.timelineSource = load; this.givenPlace = undefined; }
-    } else if (type === 'seek' && load === this.givenLoad) this.givenPlace = {load, seconds: command.position};
+    } else if (type === 'seek' && (load === this.givenLoad || idle)) this.givenPlace = {load, seconds: command.position};
   }
 
   /** Remember where the source stands before its own Session goes, or before it leaves a shared one; the end is its start again. */

@@ -63,8 +63,9 @@ it in the same turn act on it.
 A source that loads leaves the Session to the last one while that sounds. Then a
 start is no command to the Session, which would silence it to wait: the last source
 sounds on, and the next one plays on in its place. A seek is meant for the next one
-only in the turn that set it, because later it may come from the slider of the song
-that is heard; the Element keeps the place until the source comes. While nothing
+in the turn that set it and once the last one is over; in between it may come from
+the slider of the song that is heard. The Element keeps the place until the source
+comes, for the Session runs on at the time of the last one. While nothing
 sounds, the Session is the next source's at the first command, and the Element
 remembers where the last one stood. A source given up before it came, or that
 failed, takes its commands along: the last one gets its Session back there, with no
