@@ -352,11 +352,12 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
   // In a small frame the default vertical padding gives its room to the drawing. The frame is measured, since a padding
   // cannot follow a height in per cent: its own percentages count the width. The border box does not change with it.
   const pad = FRAME_TOKENS.padding.fallback;
-  const Observer = document.defaultView?.ResizeObserver;
-  const observer = Observer && new Observer(() => {
+  const fitPadding = () => {
     const room = Math.max(0, frame.offsetHeight - DISPLAY_FRAME_LEAST) / 2;
     frame.style.setProperty('--wui-display-padding', `min(${room}px,${pad}) ${pad}`);
-  });
+  };
+  const Observer = document.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(fitPadding);
   observer?.observe(frame, {box: 'border-box'});
 
   let wroteWidth = false;
@@ -388,6 +389,8 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
         host.style.removeProperty('width');
         wroteWidth = false;
       }
+      // The browser tells of the new size in the next frame only; the stage paints before that.
+      fitPadding();
     },
     palette(time, theme) {
       if (dirty || cached.theme !== theme || !(time - readAt < PALETTE_REFRESH_MS)) {

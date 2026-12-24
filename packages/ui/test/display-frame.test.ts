@@ -88,13 +88,16 @@ describe('the display frame (DEC-168)', () => {
       disconnect() { watchers.clear(); }
     });
     const {frame, setBox, destroy} = mountDisplayFrame(host().root, {tag: 'audio-meter'});
-    setBox({aspect: 3, size: 'md', height: '100%'});
-    const paddingAt = (height: number) => {
-      vi.spyOn(frame, 'offsetHeight', 'get').mockReturnValue(height);
-      watchers.get(frame)?.();
+    const height = vi.spyOn(frame, 'offsetHeight', 'get');
+    const paddingAt = (pixels: number, told: () => void) => {
+      height.mockReturnValue(pixels);
+      told();
       return frame.style.getPropertyValue('--wui-display-padding');
     };
-    expect([DISPLAY_FRAME_LEAST, 40, 144].map(paddingAt)).toEqual(['min(0px,.6rem) .6rem', 'min(4px,.6rem) .6rem', 'min(56px,.6rem) .6rem']);
+    // At once where the box is set, for what is measured or drawn before the browser tells of a new size.
+    expect(paddingAt(40, () => setBox({aspect: 3, size: 'md', height: '100%'}))).toBe('min(4px,.6rem) .6rem');
+    expect([DISPLAY_FRAME_LEAST, 40, 144].map((pixels) => paddingAt(pixels, watchers.get(frame)!)))
+      .toEqual(['min(0px,.6rem) .6rem', 'min(4px,.6rem) .6rem', 'min(56px,.6rem) .6rem']);
     // A padding of the page's own wins.
     expect(displayFrameStyle({tag: 'audio-meter'})).toContain(
       'padding:var(--wm-audio-meter-padding,var(--wm-component-padding,var(--wui-display-padding,.6rem)))');
