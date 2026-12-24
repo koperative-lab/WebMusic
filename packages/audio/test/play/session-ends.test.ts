@@ -123,7 +123,7 @@ describe('an <audio-player> whose clip has nothing left to play', () => {
     const f = await mounted({kind});
     await f.play(0.56);
     f.element.seek(f.element.duration); await f.run(0.5);
-    expect([f.starts.length, f.state(), f.errors]).toEqual([1, [true, true, 1.2], []]);
+    expect([f.starts.length, f.state(), f.ends, f.errors]).toEqual([1, [true, true, 1.2], ['over'], []]);
     await f.play(0.56);
     expect([f.starts.length, f.starts[1]![2], f.state()]).toEqual([2, 0, [false, false, 0.5]]);
   });
@@ -222,9 +222,10 @@ describe('an <audio-player> with a queue that stands at the end of an entry', ()
 });
 
 describe('a mix that follows a Session', () => {
-  it('is not started again behind its end beside a longer member', async () => {
-    const f = context(), session = new SessionTransport(f.time), mixer = new AudioMixer({audioContext: f.ctx}), errors: string[] = [];
+  it('is not started again behind its end beside a longer member, and tells an end where a seek takes it there while it plays', async () => {
+    const f = context(), session = new SessionTransport(f.time), mixer = new AudioMixer({audioContext: f.ctx}), errors: string[] = [], ends: string[] = [];
     mixer.add({id: 'a', clip: clip(1.2)}); mixer.add({id: 'b', clip: clip(1)});
+    mixer.on('memberEnd', ({id}) => ends.push(id)); mixer.on('end', () => ends.push('over'));
     releases.push(() => { session.dispose(); mixer.dispose(); });
     session.subscribe(event => { if (event.type === 'participant-error') errors.push(String(event.error)); });
     // As <audio-mixer> joins it.
@@ -236,7 +237,12 @@ describe('a mix that follows a Session', () => {
     f.starts.length = 0;
     await f.passing(0.1, session.pause()); await f.passing(0.6, session.play()); await f.passing(0.6, session.seek(5));
     expect([f.starts, mixer.playing, session.snapshot.paused, errors]).toEqual([[], false, false, []]);
+    expect(ends.splice(0)).toEqual(['b', 'a', 'over']);
     await f.passing(0.2, session.seek(0.5));
-    expect(f.starts.map(([name]) => name).sort()).toEqual(['a', 'b']);
+    expect(f.starts.splice(0).map(([name]) => name).sort()).toEqual(['a', 'b']);
+    await f.passing(0.2, session.seek(5));
+    expect([f.starts, mixer.playing, mixer.seconds, ends.splice(0).sort()]).toEqual([[], false, 1.2, ['a', 'b', 'over']]);
+    await f.passing(0.2, session.seek(6));
+    expect([f.starts, ends, session.snapshot.paused, errors]).toEqual([[], [], false, []]);
   });
 });

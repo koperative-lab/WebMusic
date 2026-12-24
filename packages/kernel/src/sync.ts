@@ -833,6 +833,12 @@ export class TransportGroup {
     return record.reach?.byPosition === true && record.reach.over(this.#folded(position));
   }
 
+  /** When followers join a playing master: after the lead-in, or at its own start, where that is still to come. */
+  #joinTime(): number {
+    const now = this.#now(), {clock} = this;
+    return clock.holding && clock.state.originTime > now ? clock.state.originTime : now + this.#leadIn;
+  }
+
   /**
    * Schedule followers to (re)join the running master: one reference-clock
    * read, the seek target exact-by-construction for `when` — the same
@@ -846,15 +852,16 @@ export class TransportGroup {
     // External callbacks may remove members while this operation is visiting
     // them. Preserve the visit order without skipping the next live member.
     const members = [...targets];
+    // One that has nothing left there is not paused for it: moved there while it plays, it ends by itself, and tells so.
+    const soon = this.clock.positionAt(this.#joinTime());
+    const ending = new Set(this.clock.paused ? [] : members.filter((record) => this.#behindEnd(record, soon)));
     for (const record of members) {
       if (!this.#isCurrent(generation)) return;
-      if (this.#followers.includes(record)) record.transport.pause();
+      if (this.#followers.includes(record) && !ending.has(record)) record.transport.pause();
     }
     const clock = this.clock;
     if (clock.paused) return;
-    const now = this.#now();
-    const armedOrigin = clock.holding ? clock.state.originTime : -Infinity;
-    const when = armedOrigin > now ? armedOrigin : now + this.#leadIn;
+    const when = this.#joinTime();
     const position = clock.positionAt(when);
     const starts: Array<Promise<void> | void> = [];
     for (const record of members) {
@@ -869,7 +876,7 @@ export class TransportGroup {
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
         record.transport.seek(this.#localPosition(record, position));
         if (!this.#isCurrent(generation) || !this.#followers.includes(record)) continue;
-        if (!this.#behindEnd(record, position)) starts.push(record.transport.play(when));
+        if (!ending.has(record) && !this.#behindEnd(record, position)) starts.push(record.transport.play(when));
       } catch (error) {
         starts.push(Promise.reject(error));
         break;

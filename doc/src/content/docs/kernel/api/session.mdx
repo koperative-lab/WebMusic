@@ -105,11 +105,12 @@ Session loop has no such place, and neither has a Session with a pending source.
 
 Beside a member that goes on, one with `endPolicy: 'position'` is not started at or
 behind its own end, whatever the Session is told: a pause and a start, a seek, a new
-rate or a drift correction. It is put at its place and rests there, and the first
-command that takes the Session back before its end brings it in again. For the
-Session such a member has started, and so has one whose `ended` says that it is over;
-neither makes a start fail. A length of `null` or 0 tells nothing about the end: that
-member is started wherever the Session is.
+rate or a drift correction. It is put at its place and rests there. Where a seek
+takes it there while it plays, it is moved without being paused, so that it ends by
+itself and tells its end. The first command that takes the Session back before its end
+brings it in again. For the Session such a member has started, and so has one whose
+`ended` says that it is over; neither makes a start fail. A length of `null` or 0
+tells nothing about the end: that member is started wherever the Session is.
 
 ## Pending sources
 

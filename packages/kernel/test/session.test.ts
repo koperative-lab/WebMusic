@@ -796,18 +796,22 @@ describe('scheduled Session starts', () => {
 });
 
 describe('a place where nothing is left to play', () => {
-  /** A follower of `seconds` that is only sampled, as a mix or a media element is: told to play at its end, it begins again. */
+  /** A follower of `seconds` that is only sampled, as a mix or a media element is: told to play at its end, it begins again, and moved there while it plays, it tells that it has ended. */
   function sampled(w: ReturnType<typeof world>, seconds: number) {
-    const clock = new TransportClock(w.now), starts: number[] = [];
+    const clock = new TransportClock(w.now), starts: number[] = [], ended = vi.fn();
     return {
-      starts, clockOf: clock,
+      starts, ended, clockOf: clock,
       play: vi.fn((when = w.now()) => {
         const from = clock.positionAt(w.now());
         clock.startAt(when, from >= seconds ? 0 : from);
         starts.push(clock.state.originPosition);
       }),
       pause: vi.fn(() => clock.pause(w.now())), stop: vi.fn(() => clock.pause(w.now())),
-      seek: vi.fn((position: number) => clock.seekTo(Math.min(position, seconds), w.now())),
+      seek: vi.fn((position: number) => {
+        const played = !clock.paused && clock.positionAt(w.now()) < seconds;
+        clock.seekTo(Math.min(position, seconds), w.now());
+        if (played && position >= seconds) { clock.pause(w.now()); ended(); }
+      }),
       setRate: vi.fn((rate: number) => clock.setRate(rate, w.now())),
       get position() { return Math.min(seconds, clock.positionAt(w.now())); },
       get running() { return !clock.paused && clock.positionAt(w.now()) < seconds; },
@@ -832,6 +836,23 @@ describe('a place where nothing is left to play', () => {
     expect(long.position).toBeCloseTo(w.session.position, 6);
     await w.session.seek(0.5);
     expect(short.starts).toEqual([0, 0.5]);
+    w.session.dispose();
+  });
+
+  it('lets a member end there by itself where a seek takes it behind its end while it plays, and only then', async () => {
+    const w = world(), short = sampled(w, 2);
+    w.session.register(short, {axis: 'mix-seconds', offsetSeconds: 0.5, durationSeconds: 2, endPolicy: 'position'});
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20, endPolicy: 'position'});
+    await w.session.play();
+    w.advance(0.5);
+    await w.session.seek(1.5);
+    expect([short.starts, short.ended.mock.calls.length, short.running, short.position]).toEqual([[0.5], 1, false, 2]);
+    await w.session.seek(8);
+    await w.session.pause();
+    await w.session.seek(0.2);
+    await w.session.seek(9);
+    await w.session.play();
+    expect([short.starts, short.ended.mock.calls.length, w.session.snapshot.paused]).toEqual([[0.5], 1, false]);
     w.session.dispose();
   });
 

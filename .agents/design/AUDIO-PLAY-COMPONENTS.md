@@ -258,8 +258,9 @@ the facade's borrowed transport interface.
   stands at its end gives way to the one after it instead.
 - A Session makes that choice for its members, so what it does to a follower (pause,
   seek, start, again at every seek, rate or drift correction) never begins one anew
-  beside others. Kernel does not start a member behind its own end, and begins the
-  whole Session at 0 where nothing is left in it. A queue tells its end itself: its
+  beside others. Kernel does not start a member behind its own end, moves one that
+  plays there without pausing it, so that it ends by itself and tells so, and begins
+  the whole Session at 0 where nothing is left in it. A queue tells its end itself: its
   last entry, taken there while it plays, is let run out from the last moment before
   it, so the end is told as ever.
 - Mixer starts prepare participants before assigning a future context anchor.
