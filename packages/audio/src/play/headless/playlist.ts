@@ -24,7 +24,8 @@ import {EventEmitter, type AudioClip, type AudioFormat} from '../../core';
 import {AudioClipPlayer, type PlayerEngineKind} from './player';
 import type {MediaPlaybackAdapterFactory} from './engines/media-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
-import {AudioOutputPort} from '@webmusic/kernel/module';
+import {AudioOutputPort, holdOfflineRender, isOfflineModuleContext} from '@webmusic/kernel/module';
+import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 
 /** One queue entry: an already-decoded clip, or a URL to resolve on demand. */
 export interface AudioPlaylistEntry {
@@ -131,6 +132,8 @@ export class AudioPlaylist {
   private readonly failed = new Set<EntryState>();
   /** The failure its player told last; the start that failed with it does not tell it again. */
   private told: unknown;
+  /** The ticks of an offline render the queue plays in, while an entry is to come. */
+  private renderTicks: TickSource | null = null;
   /** Clip-relative position requested before the selected entry has a player. */
   private pendingSeek: {seconds: number} | {fraction: number} | null = null;
 
@@ -266,6 +269,8 @@ export class AudioPlaylist {
     });
     const request = {generation: this.generation, promise};
     this.playRequest = request;
+    if (this.context) holdOfflineRender(this.context, promise);
+    this.followRender();
     // Publish before loaders or event listeners can reenter play.
     void this.playCurrent(request.generation, when).then(
       () => {
@@ -390,6 +395,7 @@ export class AudioPlaylist {
   setLoop(loop: boolean): void {
     if (this.disposed) return;
     this.loopEnabled = loop;
+    this.followRender();
     if (this.playing) this.schedulePrefetch();
   }
 
@@ -490,6 +496,8 @@ export class AudioPlaylist {
     this.generation++;
     this.wantsPlayback = false;
     this.teardownPlayer();
+    this.renderTicks?.dispose();
+    this.renderTicks = null;
     const port = this.busPort;
     const bus = this.bus;
     this.busPort = this.bus = null;
@@ -544,6 +552,28 @@ export class AudioPlaylist {
       const context = this.ensureContext();
       if (context.state === 'suspended') void context.resume().catch(() => {});
     } catch { /* The start meets the same obstacle and tells it. */ }
+  }
+
+  /**
+   * An offline render runs ahead of all that the page hears of, the end of an
+   * entry included. So the queue looks for that end at the render's own ticks
+   * as long as an entry is to come, and the render stands still until that one
+   * has been started. A browser that cannot stop a render for its ticks refuses
+   * it, instead of leaving out every entry but the first.
+   */
+  private followRender(): void {
+    const {context} = this;
+    if (!context || !isOfflineModuleContext(context)) return;
+    if (!this.wantsPlayback || this.currentIndex >= this.states.length - 1 && !this.loopEnabled) {
+      this.renderTicks?.stop();
+      return;
+    }
+    if (this.renderTicks?.running) return;
+    this.renderTicks ??= createTickSource({context});
+    this.renderTicks.start(() => {
+      const {player} = this;
+      if (player && this.playRequest?.generation !== this.generation && player.seconds >= player.duration) void this.onTrackEnd();
+    });
   }
 
   private setStatus(state: EntryState, status: AudioPlaylistEntryStatus): void {
@@ -731,7 +761,7 @@ export class AudioPlaylist {
     this.player = player;
     this.playerOff = [
       player.on('timeupdate', (data) => this.emit('timeupdate', data)),
-      player.on('end', () => void this.onTrackEnd()),
+      player.on('end', () => { if (!this.renderTicks?.running) void this.onTrackEnd(); }),
       player.on('error', (error) => this.onPlayerError(player, error)),
     ];
     const {pendingSeek} = this;
@@ -904,6 +934,7 @@ export class AudioPlaylist {
   }
 
   private notify(observers = this.subscribers): void {
+    this.followRender();
     for (const notify of [...observers]) {
       if (!observers.has(notify)) continue;
       try { notify(); } catch { /* One observer cannot break queue state. */ }

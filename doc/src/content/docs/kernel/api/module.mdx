@@ -308,7 +308,9 @@ clip in a longer Session loop, and in a browser that cannot stop the render also
 the whole of an editor document. Both therefore render whole in Firefox too. A
 `tickSeconds` of your own must stay below the shortest lookahead in the graph,
 or what falls between two steps is missing: a Score player looks 0.1 s ahead, an
-editor document 0.2 s, automation and a `SessionLFO` 0.25 s.
+editor document 0.2 s, automation and a `SessionLFO` 0.25 s. An
+[`AudioPlaylist`](/audio/headless/play/audio-playlist/#time-ownership-and-contract-source)
+starts each further entry at the first step after the end of the one before.
 
 ```ts
 import {renderModuleGraph} from '@webmusic/kernel/module';

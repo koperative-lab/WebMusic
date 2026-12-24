@@ -1,4 +1,5 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {createOfflineModuleEnvironment} from '@webmusic/kernel/module';
 import {createAudioClip, type AudioClip} from '../../src/core';
 import {
   AudioPlaylist,
@@ -944,5 +945,89 @@ describe('AudioPlaylist selection validation and live policies', () => {
     await queue.play();
     expect(queue.current?.id).toBe('b');
     expect(queue.playing).toBe(true);
+  });
+});
+
+describe('AudioPlaylist in an offline render', () => {
+  /** A render of two seconds that stands still every 25 ms, where the browser can stop it at all. */
+  function render(options: AudioPlaylistOptions & {stops?: boolean; told?: 'between the steps' | 'in the end'; onStep?: (seconds: number) => void}) {
+    const {context, sources} = fakeContext(), {stops = true, told = 'in the end', onStep, ...rest} = options;
+    const steps: {at: number; go: () => void}[] = [], starts: number[] = [];
+    let now = 0, goOn = () => {};
+    Object.defineProperty(context, 'currentTime', {get: () => now});
+    const create = context.createBufferSource.bind(context);
+    context.createBufferSource = () => { const source = create(); source.start = (at = 0) => { starts.push(Math.round(Math.max(at, now) * 1000) / 1000); }; return source; };
+    Object.assign(context, {length: 2 * 5120, sampleRate: 5120, resume: async () => { goOn(); },
+      ...(stops && {suspend: (at: number) => new Promise<void>(go => { steps.push({at, go}); })}),
+      startRendering: async () => {
+        for (const {at, go} of steps) {
+          // The page hears of an end whenever it happens to, while the render goes on.
+          for (const [index, source] of told === 'in the end' ? [] : sources.entries()) {
+            const over = starts[index]! + 0.51;
+            if (over > at || over <= now) continue;
+            now = over; source.onended?.(); await new Promise(resolve => setTimeout(resolve));
+          }
+          now = at;
+          const resumed = new Promise<void>(resolve => { goOn = resolve; });
+          go(); await resumed;
+        }
+        now = 2;
+        for (const source of sources) source.onended?.();
+        return {};
+      }});
+    const offline = createOfflineModuleEnvironment({sampleRate: 5120, durationSeconds: 2, create: () => context as never, ...(onStep && {onStep})});
+    return {offline, starts, queue: createAudioPlaylist({audioContext: context, ...rest})};
+  }
+  const entries = (...ids: string[]) => ids.map(id => ({id, clip: clip(0.51)}));
+
+  it.each(['between the steps', 'in the end'] as const)('goes on at the first step after the end of an entry, when the page is told of it %s', async (told) => {
+    const f = render({entries: [...entries('a'), {id: 'b', src: 'b.wav'}, ...entries('c')], told, prefetch: false,
+      // The render has to wait for what is loaded on the way.
+      loadEntry: () => new Promise(resolve => { setTimeout(() => resolve(clip(0.51)), 10); })});
+    const ended = vi.fn(), over = vi.fn(); f.queue.on('trackend', ended); f.queue.on('playlistend', over);
+    await f.queue.play();
+    await f.offline.render();
+    expect(f.starts).toEqual([0, 0.525, 1.05]);
+    expect(ended.mock.calls.map(([detail]) => (detail as {id: string}).id)).toEqual(['a', 'b', 'c']);
+    expect(over).toHaveBeenCalledOnce();
+    f.queue.dispose();
+  });
+
+  it('waits for a start that was asked for just before, and comes back as often as a list loops', async () => {
+    const f = render({entries: entries('a', 'b'), loop: true});
+    void f.queue.play();
+    await f.offline.render();
+    expect(f.starts).toEqual([0, 0.525, 1.05, 1.575]);
+    f.queue.dispose();
+  });
+
+  it('starts an entry over that stands at its end when a step asks for it, and does not take that for its end', async () => {
+    const f = render({entries: entries('a', 'b'), onStep: (seconds) => { if (seconds === 0.5) void f.queue.play(); }});
+    await f.queue.preload(); f.queue.seek(0.51);
+    await f.offline.render();
+    expect(f.starts).toEqual([0.5, 1.025]);
+    f.queue.dispose();
+  });
+
+  it('is refused where the browser cannot stop it for the entries to come', async () => {
+    const outcome = async (settle: (queue: AudioPlaylist) => unknown) => {
+      const f = render({entries: entries('a', 'b'), stops: false});
+      void f.queue.play();
+      const settling = settle(f.queue);
+      // A render asked for in the same turn as the start has to know of the entries too.
+      if (settling) await settling;
+      const told = await f.offline.render().then(() => 'rendered', (error: Error) => error.message);
+      f.queue.dispose();
+      return told;
+    };
+    const refused = expect.stringContaining('cannot stop an offline render') as string;
+    expect(await outcome(() => {})).toEqual(refused);
+    expect(await outcome(async queue => { await queue.select('b'); queue.setLoop(true); })).toEqual(refused);
+    // One that is over with what plays now has all of it.
+    expect(await outcome(queue => queue.select('b'))).toBe('rendered');
+    expect(await outcome(queue => { queue.setLoop(true); return queue.select('b').then(() => queue.setLoop(false)); })).toBe('rendered');
+    expect(await outcome(queue => { queue.setEntries(entries('a')); })).toBe('rendered');
+    expect(await outcome(queue => { queue.pause(); })).toBe('rendered');
+    expect(await outcome(queue => { queue.dispose(); })).toBe('rendered');
   });
 });

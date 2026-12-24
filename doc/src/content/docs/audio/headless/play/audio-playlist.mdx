@@ -138,6 +138,14 @@ whole list again.
 Prefetching uses the injected loader and does not imply sample-accurate gapless
 transitions.
 
+In an [offline module render](/kernel/api/module/) each further entry starts at the
+render's first step after the end of the one before, 25 ms later at most by default.
+The render waits there until the entry is loaded and started. A browser that cannot
+stop a render on its way, such as Firefox, refuses one with an entry still to come.
+For a file without these gaps, give every clip an
+[`AudioClipPlayer`](/audio/headless/play/audio-clip-player/) of its own and start it at
+its time with `play(when)`.
+
 The public barrel and `packages/audio/src/play/headless/playlist.ts` define the value, option, state and event
 contracts described below. The reference does not turn private implementation
 fields into public API.
