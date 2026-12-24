@@ -343,6 +343,28 @@ describe('streaming tempo worklet', () => {
     expect(hit.pulses[0].time).toBeCloseTo(offset / sampleRate, 8);
   });
 
+  // Chromium does not renew the frame number of a quantum while the page changes its audio graph, as it does for
+  // every note it plays, and catches up with a later one.
+  it.each(['beats', 'probe'])('keeps its clock where the browser repeats a frame number: %s', async mode => {
+    const {context, port, reports, calibrations, render} = harness(sampleRate);
+    await createTempoNode(context);
+    const block = new Float32Array(128), output = new Float32Array(128);
+    let shown = 0;
+    if (mode === 'probe') port.onmessage!({data: {type: 'calibrate', id: 1}});
+    for (let i = 0; i < 1500; i++) {
+      block[0] = i % 200 ? 0 : 1;
+      if (i % 9 < 7) shown = sampleRate + i * 128;
+      render([block], 128, shown, output);
+    }
+    if (mode === 'probe') {
+      expect(calibrations).toEqual([{type: 'calibration', id: 1, error: expect.stringMatching(/No consistent/)}]);
+      return;
+    }
+    expect(reports.every(r => r.originFrame === sampleRate && !r.reset)).toBe(true);
+    expect(reports.at(-1)!.frames).toBeGreaterThan(1480 * 128);
+    expect(reports.flatMap(r => r.pulses.map(p => Math.round(p.time * sampleRate)))).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map(i => i * 25600));
+  });
+
   it('leaves the processor of another copy of the package in the same context alone', async () => {
     const {context, evaluate, reports, render} = harness();
     // Each copy knows only the contexts it has prepared itself.

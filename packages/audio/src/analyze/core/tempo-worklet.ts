@@ -47,6 +47,8 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
     private onsets?: StreamingTempoOnsets;
     private layout = 0;
     private elapsed = 0;
+    private shown = -1;
+    private due = 0;
     private closed = false;
     private calibration?: {
       id: number; render: ReturnType<typeof createTempoCalibration>; layout: number;
@@ -86,11 +88,21 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       this.port.postMessage({type: 'calibration', id, ...result} satisfies TempoCalibrationReport);
     }
 
+    // Chromium does not renew the number of a quantum while the page changes
+    // its audio graph, as every note it plays does, and catches up later.
+    private frame(length: number) {
+      const {currentFrame} = scope, frame = currentFrame === this.shown ? this.due : currentFrame;
+      this.shown = currentFrame;
+      this.due = frame + length;
+      return frame;
+    }
+
     process(inputs: Float32Array[][], outputs: Float32Array[][]) {
       const output = outputs[0][0];
       output.fill(0);
       if (this.closed) return false;
       const input = inputs[0];
+      const start = this.frame(output.length);
       const probe = this.calibration;
       if (probe) {
         // Firefox gives a stream no channels while it is silent, which a
@@ -99,14 +111,14 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
         const layout = Math.min(2, input.length) || (probe.patience > 0 ? 0 : probe.layout);
         // A newly connected MediaStream can negotiate its channel count
         // over several quanta. Require 120 ms of continuous input first.
-        const changed = probe.next !== scope.currentFrame || (probe.layout > 0 && layout !== probe.layout);
+        const changed = probe.next !== start || (probe.layout > 0 && layout !== probe.layout);
         if (probe.started && changed) {
           this.calibration = undefined;
           this.reply(probe.id, {interrupted: true, error: 'Input changed during calibration.'});
         } else {
           if (changed) probe.stable = 0;
           probe.layout = layout;
-          probe.next = scope.currentFrame + output.length;
+          probe.next = start + output.length;
           if (!layout && probe.patience > 0) {
             probe.patience -= output.length;
             return true;
@@ -132,7 +144,6 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       const {report, channels} = this;
       // Anchor the first rendered sample, independent of permission wait,
       // FFT lookahead or message delivery. A gap invalidates pending attacks.
-      const start = scope.currentFrame;
       if (!this.onsets || this.layout !== layout || start !== report.originFrame + report.frames) {
         report.reset = report.reset || this.layout !== 0;
         this.layout = layout;
