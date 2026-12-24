@@ -140,7 +140,8 @@ describe.skipIf(!hasDist)('Score browser imports', () => {
       expect(bytes, name).toBeLessThan(limit);
       expect(files.some(engraves), `${name} loads the engraving library`).toBe(notation.includes(name));
     }
-  });
+    // One bundle after another: a busy machine needs more than the usual five seconds.
+  }, 30_000);
 
   it.each(['play/element', 'play/auto', 'analyze/element', 'analyze/auto'])('/%s reaches no engraving library, bundled or not', (name) => {
     const reached = reachedBy(`@webmusic/score/${name}`);

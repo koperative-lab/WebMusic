@@ -119,5 +119,6 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
     for (const [name, limit] of Object.entries(defines)) {
       expect(pageLoad(`export {${name}} from '@webmusic/audio/${capability}/element'`).bytes, name).toBeLessThan(limit);
     }
-  });
+    // One bundle after another: a busy machine needs more than the usual five seconds.
+  }, 30_000);
 });
