@@ -150,7 +150,7 @@ AudioContext and is the project's own outside:
 | MIDI notes the host schedules (`wam-midi`) | Every note inlet of its own level, at each event's time |
 | MIDI controllers, pitch bends, program changes and channel pressures the host sends (`wam-midi`) | Its bindings and mappings, when the event arrives; the plugin listens to no MIDI input itself |
 | Parameters (`getParameterInfo`, `getParameterValues`, `setParameterValues`, `wam-automation`) | The parameters it publishes: range, unit, `float`, `int`, `boolean` or `choice` with its choices |
-| State (`getState`, `setState`) | `{params}`, the values of those parameters; a trigger is not fired by a restored state |
+| State (`getState`, `setState`) | `{params}`, the values of those parameters, but one published over running state, such as whether the Session plays; a restored state fires no trigger and starts nothing |
 | Interface (`createGui`, `destroyGui`) | Its presentation, as `mountComponent` shows it; the same element each time |
 
 `descriptor` — on the constructor and on each instance — says what the

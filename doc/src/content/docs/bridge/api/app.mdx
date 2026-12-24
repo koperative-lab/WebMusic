@@ -180,7 +180,7 @@ buffer written since it was made (`SharedBuffers.edited`), kept as 16-bit
 WAV bytes in base64. `app.load(document)` mounts a document, or a project,
 in place: the page and its components are made again in the same audio
 context and the takes are written back; one that does not read leaves the
-app as it was. A take no module declares belongs to the document it was
+app as it was. A document opens paused, also one saved while it played. A take no module declares belongs to the document it was
 written under: what was written since a document was mounted is let go
 (`SharedBuffers.forget`) when another takes its place, so a new document
 starts without the takes of the one before and an opened one holds only its

@@ -422,9 +422,11 @@ inside end of each.
 A target follows the published parameter, not the reverse: at activation and
 on every change the target is set, so a target's own saved value gives way.
 A target that appears later is set when it appears, and one that refuses a
-write is reported while the others still follow. In a poly, one published
-parameter sets the same parameter of every voice; what differs by voice stays
-inside the voice.
+write is reported while the others still follow. A target that is running
+state (`saved: false`) is not set at activation: the published parameter
+reads it, so a component whose `play` was saved on opens paused and shows it
+is off. In a poly, one published parameter sets the same parameter of every
+voice; what differs by voice stays inside the voice.
 
 A `PublishedParameter` with no shell that declares its name — in a
 component's own root context, or beside a shell that is out of step — owns
@@ -502,6 +504,7 @@ the one numeric base value.
 | A write to any type but `number` is rounded to the nearest whole number | A dial, a message, a binding and a preset morph all write continuous values; none has to know the type |
 | Those types take no modulation and no scheduled automation | A signal summed into an index or a ramp across a switch has no meaning |
 | A project saves a trigger at rest and never fires a saved one | Opening a file must not play it |
+| A parameter of any type may be running state (`saved: false`): a project neither saves it nor reads it, a preset leaves it, and a published parameter or a binding over it sets it on a change alone and not when it finds it | What a module does now — whether a Session plays, the score a judge counted, an offset measured on this device — is not what the author or the user set |
 | A published parameter carries `type` and `choices` | A component offers a waveform switch as it offers a cutoff |
 
 A `ParameterControl` shows any type. Its `control` may be `toggle`, `menu`,
@@ -527,7 +530,7 @@ component behaves in a page as it did in its editor.
 | Source | Reads | Applied |
 |---|---|---|
 | `cc`, `pitchbend`, `program`, `pressure`, `key` | A control device, the kinds a mapping has; a key flips its target between the ends on each press, from where the target stands, whoever moved it last | On each event handed to `runtime.control(event)` |
-| `parameter` | Another parameter's base value | When bound and on every change: the target follows, and its own saved value gives way |
+| `parameter` | Another parameter's base value | When bound and on every change: the target follows, and its own saved value gives way; a target that is running state is set on a change alone |
 | `message` | The first number of each message from a module's message output | On each message, with no cord |
 | `expression` | Up to nine of those, as `$f1`…`$f9`, compiled by `compileExpr` with no `eval` | Whenever an input says something |
 

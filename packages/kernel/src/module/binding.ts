@@ -105,7 +105,9 @@ interface Live {
  * device event. A binding from a parameter is applied when it is bound and
  * whenever that parameter's base value changes, so the target follows it and
  * its own saved value gives way; one from a message output or a device is
- * applied on each message or event.
+ * applied on each message or event. Running state (`saved: false`), such as
+ * whether a Session plays, is set by a change of the source alone: a project
+ * that opens starts nothing.
  */
 export class ParameterBindings {
   readonly #host: ParameterBindingHost;
@@ -188,7 +190,7 @@ export class ParameterBindings {
           });
         }
       }
-      if (appeared) this.#apply(live);
+      if (appeared && this.#host.parameter(live.record.target)?.descriptor.saved !== false) this.#apply(live);
     }
   }
 

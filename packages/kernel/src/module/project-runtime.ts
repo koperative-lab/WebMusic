@@ -274,8 +274,12 @@ export class ModuleProjectRuntime {
         const instance = graph.instances.get(record.id);
         if (!instance) return record;
         const params: Record<string, number> = {...record.params};
-        // A trigger rests at 0 (DEC-100): one caught while it fires is not saved as fired.
-        for (const handle of instance.module.params ?? []) params[handle.descriptor.id] = handle.descriptor.type === 'trigger' ? 0 : handle.snapshot.baseValue;
+        for (const {descriptor, snapshot} of instance.module.params ?? []) {
+          // Running state is not the project's: whether it plays now says nothing about how it opens.
+          if (descriptor.saved === false) delete params[descriptor.id];
+          // A trigger rests at 0 (DEC-100): one caught while it fires is not saved as fired.
+          else params[descriptor.id] = descriptor.type === 'trigger' ? 0 : snapshot.baseValue;
+        }
         return {...record, config: withLook(instance.exportConfig?.() ?? record.config, graph.looks.get(record.id)), params};
       }),
       macros: graph.project.macros.map(record => ({...record, value: graph.macros.get(record.id)?.value ?? record.value})),
@@ -997,8 +1001,8 @@ export class ModuleProjectRuntime {
     for (const [id, value] of Object.entries(moduleRecord.params ?? {})) {
       const parameter = instance.module.params?.get(id);
       if (!parameter) throw new Error(`Unknown saved parameter ${moduleRecord.id}.${id}.`);
-      // A trigger is not fired by opening a project (DEC-100).
-      if (parameter.descriptor.type === 'trigger') continue;
+      // Opening a project fires no trigger (DEC-100) and takes up no running state: an earlier version wrote `playing`.
+      if (parameter.descriptor.type === 'trigger' || parameter.descriptor.saved === false) continue;
       checkSavedValue(parameter, value);
       // The tempo is the project's own (DEC-143): a saved dial of it that says another one does not set it back.
       this.#writingSaved = true;

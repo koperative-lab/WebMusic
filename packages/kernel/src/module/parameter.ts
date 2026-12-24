@@ -35,6 +35,11 @@ export interface ParamDescriptor {
   readonly type?: ParamType;
   /** An `enum` parameter's choices, by index; required for one and refused for any other type. */
   readonly choices?: readonly string[];
+  /**
+   * False for running state: what a module is doing now and nobody set, such as whether a Session plays. A project
+   * neither saves it nor sets it when it opens, and a preset leaves it as it is. Default true.
+   */
+  readonly saved?: boolean;
 }
 
 const PARAM_TYPES: readonly string[] = ['number', 'integer', 'enum', 'boolean', 'trigger'];
@@ -65,6 +70,7 @@ export function assertParamDescriptor(descriptor: ParamDescriptor): void {
     displayRange.min > displayRange.max || displayRange.min < min || displayRange.max > max)) {
     throw new RangeError('Parameter displayRange must be a finite ordered subset of its legal range.');
   }
+  if (descriptor.saved !== undefined && typeof descriptor.saved !== 'boolean') throw new TypeError(`Parameter ${descriptor.id} is saved or not: true or false.`);
   const type = descriptor.type ?? 'number';
   if (!PARAM_TYPES.includes(type)) throw new TypeError(`Parameter ${descriptor.id} has an unknown type.`);
   if (descriptor.choices !== undefined && type !== 'enum') throw new TypeError(`Parameter ${descriptor.id} lists choices but is not an enum.`);

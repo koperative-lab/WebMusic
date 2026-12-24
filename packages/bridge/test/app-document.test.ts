@@ -9,6 +9,7 @@ import {SessionControl} from '@webmusic/kernel/message';
 import {parseWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
 import {BROWSER_DOCUMENT_LIMIT, browserDocumentStore, mountApp, parseAppDocument, type AppHandle} from '../src/app';
+import {mountComponent} from '../src/component/element';
 import {FakeAudioContext, fakeAudioBuffer} from '../../../test/web-audio';
 
 const handles: AppHandle[] = [];
@@ -94,6 +95,32 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     await expect(browserDocumentStore('big', memory()).save(big, 'big')).rejects.toThrow(/keep it as a file/);
     expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 2, project: app()})).toThrow(/version 2/);
     expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: [{name: 'a b', wav: ''}]})).toThrow(/buffer name/);
+  });
+
+  it('opens a document paused, also one saved while the music played', async () => {
+    const {handle} = await mount();
+    key('KeyA');
+    handle.act({session: 'play'});
+    await settled();
+    expect(handle.component.runtime.session!.snapshot.paused).toBe(false);
+    const saved = await handle.document();
+    const session = (project: ModuleProject) => project.modules.find(module => module.id === 'session')!;
+    // The tempo and the rate are its user's; whether it played is not the document's.
+    expect(session(saved.project).params).toEqual({tempo: 120, rate: 1});
+    // A document kept by an earlier version names it.
+    const older = {...saved, project: {...saved.project, modules: saved.project.modules.map(module => module.id === 'session' ? {...module, params: {...module.params, playing: 1}} : module)}};
+    for (const document of [saved, older]) {
+      const other = await mount();
+      await other.handle.load(document);
+      await settled();
+      expect([title(other.host), other.handle.component.runtime.session!.snapshot.paused, other.handle.read({session: 'playing'})]).toEqual(['Score 1', true, 0]);
+      const placed = mountComponent(globalThis.document.body.appendChild(globalThis.document.createElement('div')), document.project, {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})});
+      await placed.ready;
+      await settled();
+      expect(placed.runtime.session!.snapshot.paused).toBe(true);
+      placed.destroy();
+      other.handle.destroy();
+    }
   });
 
   it('leaves the takes of one document out of the next: a new one starts without them, and one opened holds only its own', async () => {

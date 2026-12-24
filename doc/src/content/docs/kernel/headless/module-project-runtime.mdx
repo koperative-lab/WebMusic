@@ -42,7 +42,8 @@ plugin is registered.
 The runtime owns its graphs, their Sessions, routes and leases; it borrows
 the audio environment and the plugin registry and never closes either.
 Assets, storage, undo and user gestures are the application's: the runtime
-fetches nothing on its own and restores paused unless `play` is set.
+fetches nothing on its own and restores paused unless `play` is set: whether
+the Session played is not part of a saved project.
 
 A project may hold code: with the plugins of scripts, drawings or processors
 registered, restoring it runs that code with the rights of your site. [Restore

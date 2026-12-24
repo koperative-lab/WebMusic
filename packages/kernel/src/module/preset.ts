@@ -74,24 +74,24 @@ export class PresetBank {
   }
 }
 
-/** The base values of every parameter of `modules`, keyed `moduleId.parameterId`. */
+/** The base values of every parameter of `modules`, keyed `moduleId.parameterId`; running state (`saved: false`) is left out. */
 export function captureParameters(modules: Iterable<ModuleHandle>): Record<string, number> {
   const values: Record<string, number> = {};
   for (const module of modules) {
     for (const handle of module.params ?? []) {
-      if (!handle.snapshot.disposed) values[`${module.id}.${handle.descriptor.id}`] = handle.snapshot.baseValue;
+      if (!handle.snapshot.disposed && handle.descriptor.saved !== false) values[`${module.id}.${handle.descriptor.id}`] = handle.snapshot.baseValue;
     }
   }
   return values;
 }
 
-/** Set every parameter of `modules` that `values` names, clamped to its range. Returns how many were set. */
+/** Set every parameter of `modules` that `values` names, clamped to its range, but running state (`saved: false`). Returns how many were set. */
 export function applyParameters(modules: Iterable<ModuleHandle>, values: PresetValues): number {
   let applied = 0;
   for (const module of modules) {
     for (const handle of module.params ?? []) {
       const value = values[`${module.id}.${handle.descriptor.id}`];
-      if (typeof value !== 'number' || handle.snapshot.disposed) continue;
+      if (typeof value !== 'number' || handle.snapshot.disposed || handle.descriptor.saved === false) continue;
       const {min, max} = handle.descriptor.range;
       try { handle.setBaseValue(Math.min(max, Math.max(min, value))); applied++; } catch { /* A refused write leaves that parameter. */ }
     }

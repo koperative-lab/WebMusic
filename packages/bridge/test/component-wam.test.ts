@@ -6,6 +6,7 @@ import {
   ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, PublishedParameter, parseModuleProject, wamPlugin,
   type NoteEvent,
 } from '@webmusic/kernel/module';
+import {SessionControl} from '@webmusic/kernel/message';
 import {componentWamSource, projectManifest} from '../src/component';
 import {createComponentWam, type ComponentWamInstance} from '../src/component/element';
 import {FakeAudioContext} from '../../../test/web-audio';
@@ -123,6 +124,25 @@ describe('a component as a Web Audio Module (DEC-100, PARAM-A12)', () => {
     await again.audioNode.setState(state);
     expect((await again.audioNode.getParameterValues()).cutoff!.value).toBe(3200);
     await again.audioNode.setState('not a state');
+  });
+
+  it('keeps whether it plays out of the host\'s session: one saved while it played opens paused', async () => {
+    const player = parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'player', contexts: [{id: 'root'}], modules: [
+      {id: 'play', contextId: 'root', plugin: {id: PublishedParameter.type, version: '1.0.0'}, config: {name: 'play', type: 'boolean', targets: [{module: 'session', parameter: 'playing'}]}},
+      {id: 'speed', contextId: 'root', plugin: {id: PublishedParameter.type, version: '1.0.0'}, config: {name: 'speed', min: 0.5, max: 2, value: 1, targets: [{module: 'session', parameter: 'rate'}]}},
+      {id: 'session', contextId: 'root', plugin: {id: SessionControl.type, version: '1.0.0'}, config: {}},
+    ]});
+    const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+    const {audioNode: node} = await create(player);
+    const paused = (of: typeof node) => of.component.runtime.session!.snapshot.paused;
+    await node.setParameterValues({play: {id: 'play', value: 1, normalized: false}, speed: {id: 'speed', value: 1.5, normalized: false}});
+    await settled();
+    expect(paused(node)).toBe(false);
+    expect(await node.getState()).toEqual({params: {speed: 1.5}});
+    // A state an earlier version wrote holds it.
+    const {audioNode: opened} = await create(player, {}, {params: {play: 1, speed: 1.5}});
+    await settled();
+    expect([paused(opened), opened.component.runtime.session!.snapshot.rate]).toEqual([true, 1.5]);
   });
 
   it('passes the host\'s audio through the project and out of its node', async () => {

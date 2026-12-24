@@ -249,7 +249,7 @@ export class PublishedParameter extends GraphModule {
       const first = this.#followers.length === 1;
       entry.follower = followParameter(this.context, target, this, handle => {
         if (first) this.#watch(target, handle);
-        if (handle && this.active) this.#apply(target, handle);
+        if (handle && this.active) this.#meet(target, handle);
       });
     }
   }
@@ -264,13 +264,18 @@ export class PublishedParameter extends GraphModule {
     const release = handle.subscribe(snapshot => {
       if (snapshot.disposed || snapshot.baseRevision === revision) return;
       revision = snapshot.baseRevision;
-      if (this.#applying || this.disposed || this.handle.snapshot.disposed) return;
-      const value = publishedValueOf(this.handle.descriptor, snapshot.baseValue, target, handle.descriptor);
-      if (Math.abs(value - this.value) < 1e-9) return;
-      this.#reflecting = true;
-      try { this.handle.setBaseValue(value); } catch (error) { this.fail(error); } finally { this.#reflecting = false; }
+      if (!this.#applying) this.#reflect(target, handle);
     });
     this.#watched = {handle, release};
+  }
+
+  /** Take the value the first target has. */
+  #reflect(target: PublishedParameterTarget, handle: ParamHandle): void {
+    if (this.disposed || this.handle.snapshot.disposed) return;
+    const value = publishedValueOf(this.handle.descriptor, handle.snapshot.baseValue, target, handle.descriptor);
+    if (Math.abs(value - this.value) < 1e-9) return;
+    this.#reflecting = true;
+    try { this.handle.setBaseValue(value); } catch (error) { this.fail(error); } finally { this.#reflecting = false; }
   }
 
   /** This module's own parameter surface; undefined when the enclosing component owns the handle. */
@@ -302,8 +307,11 @@ export class PublishedParameter extends GraphModule {
 
   /** The graph is whole: the targets take the value, and the graph inside hears it once. */
   protected override onActivate(): void {
-    for (const entry of this.#followers) entry.follower.resolve();
-    this.#applyAll();
+    this.#silent = true;
+    try {
+      for (const entry of this.#followers) entry.follower.resolve();
+      for (const {target, follower} of this.#followers) if (follower.handle) this.#meet(target, follower.handle);
+    } finally { this.#silent = false; }
     this.outputs.value.send(floatMessage(this.value));
   }
 
@@ -329,6 +337,16 @@ export class PublishedParameter extends GraphModule {
 
   #applyAll(): void {
     for (const {target, follower} of this.#followers) if (follower.handle) this.#apply(target, follower.handle);
+  }
+
+  /**
+   * A target that is there now takes the value. Running state, such as whether
+   * the Session plays, is not set by a graph that opens but by the next change:
+   * until then the parameter says what its first target does.
+   */
+  #meet(target: PublishedParameterTarget, handle: ParamHandle): void {
+    if (handle.descriptor.saved !== false) this.#apply(target, handle);
+    else if (this.#watched?.handle === handle) this.#reflect(target, handle);
   }
 
   #apply(target: PublishedParameterTarget, handle: ParamHandle): void {

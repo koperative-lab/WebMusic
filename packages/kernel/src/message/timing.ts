@@ -212,9 +212,9 @@ export class TimingJudge extends GraphModule {
     this.played = new NoteInputPort({accept: event => this.guard(() => this.#play(event))}, {id: 'played'});
     this.addPort(this.expected, {id: 'expected', label: 'the notes expected, ahead of their time', kind: 'note', direction: 'input'});
     this.addPort(this.played, {id: 'played', label: 'the notes played, with the time they were played', kind: 'note', direction: 'input'});
-    this.#score = new ParamHandle({id: 'score', label: 'Score', unit: 'value', type: 'integer', range: {min: 0, max: 1e7}, defaultValue: 0}, {baseValue: 0});
-    this.#combo = new ParamHandle({id: 'combo', label: 'Combo', unit: 'value', type: 'integer', range: {min: 0, max: 1e5}, defaultValue: 0}, {baseValue: 0});
-    this.#accuracy = new ParamHandle({id: 'accuracy', label: 'Accuracy', unit: 'value', range: {min: 0, max: 1}, defaultValue: 1}, {baseValue: 1});
+    this.#score = new ParamHandle({id: 'score', label: 'Score', unit: 'value', type: 'integer', range: {min: 0, max: 1e7}, defaultValue: 0, saved: false}, {baseValue: 0});
+    this.#combo = new ParamHandle({id: 'combo', label: 'Combo', unit: 'value', type: 'integer', range: {min: 0, max: 1e5}, defaultValue: 0, saved: false}, {baseValue: 0});
+    this.#accuracy = new ParamHandle({id: 'accuracy', label: 'Accuracy', unit: 'value', range: {min: 0, max: 1}, defaultValue: 1, saved: false}, {baseValue: 1});
     this.params = new ParamSurface([this.#score, this.#combo, this.#accuracy]);
     this.#session = options.session ?? this.context?.session;
     this.#lent = options.clock;
@@ -443,7 +443,7 @@ export class LatencyCheck extends GraphModule {
     super(LatencyCheck.type, options);
     this.clicks = Math.max(4, Math.min(32, Math.trunc(options.clicks ?? 8)));
     this.interval = Math.max(0.25, Math.min(2, options.interval ?? 0.5));
-    this.#offset = new ParamHandle({id: 'offset', label: 'Offset', unit: 'ms', range: {min: -500, max: 500}, defaultValue: 0, step: 1}, {baseValue: 0});
+    this.#offset = new ParamHandle({id: 'offset', label: 'Offset', unit: 'ms', range: {min: -500, max: 500}, defaultValue: 0, step: 1, saved: false}, {baseValue: 0});
     this.params = new ParamSurface([this.#offset]);
   }
 

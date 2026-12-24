@@ -16,6 +16,7 @@ import {
   type Message, type MessageClock,
 } from './message';
 import {MUSICAL_TIME, type MusicalTimeSource} from './musical-time';
+import {whileOpening} from './opening';
 import type {ControlSignal} from './param-audio';
 import type {ProjectJsonObject, ProjectPortDescriptor, ProjectSignalKind} from './project-types';
 import {assertModuleId, type ModuleHandle, type ModulePort} from './registry';
@@ -103,7 +104,7 @@ export abstract class GraphModule implements ModuleHandle {
   activate(): void {
     if (this.#disposed || this.#active) return;
     this.#active = true;
-    this.guard(() => this.onActivate());
+    whileOpening(() => this.guard(() => this.onActivate()));
   }
 
   /** Be told after each change of the module's displayed state. Returns the cleanup. */

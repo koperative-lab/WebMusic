@@ -18,8 +18,8 @@
 // `audioNode.destroy()`. The AudioContext is the host's.
 
 import {
-  AudioOutputPort, ModuleAudioEnvironment, NoteOutputPort, isWholeParameter,
-  type BoundaryInlet, type BoundaryOutlet, type ComponentBoundary, type NoteEvent, type ParamHandle,
+  AudioOutputPort, ModuleAudioEnvironment, NoteOutputPort, PublishedParameter, isWholeParameter,
+  type BoundaryInlet, type BoundaryOutlet, type ComponentBoundary, type NoteEvent, type ParamHandle, type PublishedParameterOptions,
   type WamConstructorLike, type WamInstanceLike, type WamNodeLike, type WamParameterInfoLike,
 } from '@webmusic/kernel/module';
 import {midiControlEvent} from './devices';
@@ -208,6 +208,13 @@ export function createComponentWam(input: unknown, options: ComponentWamOptions 
     const published = options.context === undefined ? undefined : new Set(manifest.parameters.map(parameter => parameter.name));
     const handles = (): readonly ParamHandle[] => published ? [...component.params].filter(handle => published.has(handle.descriptor.id)) : [...component.params];
     const chosen = (ids: readonly string[]) => ids.length ? handles().filter(handle => ids.includes(handle.descriptor.id)) : handles();
+    const {runtime} = component;
+    /** Whether a parameter stands for what the component does now, as one published over a Session's `playing` does. */
+    const isRunningState = (handle: ParamHandle): boolean => project.modules.some(record => {
+      if (record.plugin.id !== PublishedParameter.type || runtime.getModule(record.id)?.params?.get(handle.descriptor.id) !== handle) return false;
+      const [target] = (record.config as Partial<PublishedParameterOptions>).targets ?? [];
+      return !!target && runtime.getModule(target.module)?.params?.get(target.parameter)?.descriptor.saved === false;
+    });
     const span = (handle: ParamHandle) => handle.descriptor.range.max - handle.descriptor.range.min;
     const normalize = (handle: ParamHandle, value: number) => span(handle) === 0 ? 0 : (value - handle.descriptor.range.min) / span(handle);
     const denormalize = (handle: ParamHandle, value: number) => handle.descriptor.range.min + Math.min(1, Math.max(0, value)) * span(handle);
@@ -265,7 +272,7 @@ export function createComponentWam(input: unknown, options: ComponentWamOptions 
         }
       },
       async getState() {
-        return {params: Object.fromEntries(handles().map(handle => [handle.descriptor.id, handle.snapshot.baseValue]))};
+        return {params: Object.fromEntries(handles().filter(handle => !isRunningState(handle)).map(handle => [handle.descriptor.id, handle.snapshot.baseValue]))};
       },
       async setState(state: unknown) {
         const params = (state as {params?: unknown} | null | undefined)?.params;
@@ -273,8 +280,8 @@ export function createComponentWam(input: unknown, options: ComponentWamOptions 
         const byId = new Map(handles().map(handle => [handle.descriptor.id, handle]));
         for (const [id, value] of Object.entries(params as Record<string, unknown>)) {
           const handle = byId.get(id);
-          // A trigger is not fired by restoring a session.
-          if (handle && typeof value === 'number' && handle.descriptor.type !== 'trigger') write(handle, value, false);
+          // Restoring a session fires no trigger and starts nothing.
+          if (handle && typeof value === 'number' && handle.descriptor.type !== 'trigger' && !isRunningState(handle)) write(handle, value, false);
         }
       },
       async getCompensationDelay() { return 0; },

@@ -53,7 +53,7 @@ sequencer, MIDI and sound modules and named buffers.
 Register them in Kernel's `ProjectPluginRegistry` and supply an application asset
 resolver to `ModuleProjectRuntime`. The runtime owns a staged graph and Session,
 borrows the audio environment, preserves missing-plugin specifications and
-restores paused by default. File storage, asset retrieval and undo remain with
+restores paused by default, also a project saved while it played. File storage, asset retrieval and undo remain with
 the application.
 
 A project may hold code: scripts and drawings, which run in Workers of your site,

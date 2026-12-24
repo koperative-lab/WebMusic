@@ -242,7 +242,9 @@ part of this contract. A take no module declares belongs to the document it
 was written under: `new` and `open` let go of what was written since the
 document before was mounted, so no take is heard in, or saved with, another
 document; a buffer that was in the context before the app is the host's and
-stays.
+stays. Whether the music played, a judge's count and a measured latency are
+running state, not the document's: a document opens paused, also one saved
+while it played.
 
 ### P11. A picture drawn by code
 

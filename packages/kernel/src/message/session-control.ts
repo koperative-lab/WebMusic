@@ -23,6 +23,7 @@ import {
 } from '../transport';
 import {COMMAND, countWork} from '../module/cascade';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
+import {sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 
@@ -77,7 +78,9 @@ export function sessionPosition(atoms: readonly Atom[], tempo: MusicalTempo = DE
 /**
  * The Session's transport as a module: commands in, beats, bars and changes
  * out, tempo, rate and playing as parameters. Needs a Session to act; without
- * one it takes commands and does nothing.
+ * one it takes commands and does nothing. Whether the Session plays is not
+ * part of a project: `playing` is never saved, and a number that arrives
+ * while the project opens starts nothing. A load bang that sends `play` does.
  */
 export class SessionControl extends GraphModule {
   static readonly type = 'webmusic.session-control';
@@ -120,8 +123,13 @@ export class SessionControl extends GraphModule {
     this.#session = options.session ?? this.context?.session;
     this.#tempo = new ParamHandle({id: 'tempo', label: 'Tempo', unit: 'bpm', range: {...SESSION_CONTROL_TEMPO}, defaultValue: 120, step: 1},
       {baseValue: this.#clampTempo(this.#musicalTempo().bpm), apply: bpm => { if (!this.#syncing) this.setTempo(bpm); }});
-    this.#playing = new ParamHandle({id: 'playing', label: 'Playing', unit: 'value', type: 'boolean', range: {min: 0, max: 1}, defaultValue: 0},
-      {baseValue: this.#session && !this.#session.snapshot.paused ? 1 : 0, apply: on => { if (!this.#syncing) { if (on) this.play(); else this.pause(); } }});
+    this.#playing = new ParamHandle({id: 'playing', label: 'Playing', unit: 'value', type: 'boolean', range: {min: 0, max: 1}, defaultValue: 0, saved: false},
+      {baseValue: this.playing ? 1 : 0, apply: on => {
+        if (this.#syncing) return;
+        // A project opens as it was asked to: a value it holds, sent by a parameter that opens with it, moves nothing.
+        if (sentWhileOpening()) queueMicrotask(() => this.#sync(this.#playing, this.playing ? 1 : 0));
+        else if (on) this.play(); else this.pause();
+      }});
     // Linear, so that a control with a range of its own reads as the rate it sets.
     this.#rate = new ParamHandle({id: 'rate', label: 'Rate', unit: 'ratio', range: {...SESSION_CONTROL_RATE}, defaultValue: 1, step: 0.01},
       {baseValue: this.#clampRate(this.rate), apply: rate => { if (!this.#syncing) this.setRate(rate); }});
@@ -227,7 +235,10 @@ export class SessionControl extends GraphModule {
       case 'pause': this.pause(); return;
       case 'stop': this.stop(); return;
       case 'toggle': case 'bang': this.toggle(); return;
-      case 'int': case 'float': if (seconds(atoms[0]) === 0) this.pause(); else this.play(); return;
+      case 'int': case 'float':
+        if (sentWhileOpening()) return;
+        if (seconds(atoms[0]) === 0) this.pause(); else this.play();
+        return;
       case 'seek': {
         // Bars through the Session's map, as its bar and beat events count them.
         const position = sessionPosition(atoms, this.#musicalTempo(), this.musicalTime?.map?.());
