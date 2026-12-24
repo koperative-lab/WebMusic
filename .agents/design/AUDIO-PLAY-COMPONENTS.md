@@ -88,7 +88,9 @@ one that plays already, and a seek for a move of what sounds, so the Element put
 back to its start first.
 
 A borrowed Session keeps its timeline, and the source joins that where it stands.
-A queue plays at the rate of its Session and keeps its own loop. It is one member
+A queue plays at the rate of its Session and keeps its own loop: a region on the
+Session would keep that running after the queue's end, so the Element takes its own
+`loop` away while a queue plays. It is one member
 whose entries change below it, so it says what the Session cannot know: that another
 entry is current, that it is asked to play and still silent, that it has no entry, and
 that it stopped by itself, for its entry was taken away, could not be played or was
@@ -193,7 +195,7 @@ An `audio-mixer` attaches once per mount, whatever was assigned before it, and i
 declared members are one participant for as long as mixer and Session stay the
 same; the Session refuses a second lease of a mixer it still settles. The Element
 remembers how a strip was set only while that strip is off the desk: over a move,
-another context or destination, and while a nested player has no output. `autoplay`
+another context, destination or effect, and while a nested player has no output. `autoplay`
 starts the Session, never the mix alone, and waits until there is something to
 play. The commands of a linked playlist or mixer go to the player's adapter for
 the same reason: sent to the Headless owner they would bypass its Session.

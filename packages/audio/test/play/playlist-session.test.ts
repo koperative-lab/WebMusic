@@ -167,6 +167,31 @@ describe.each(['inside', 'beside'])('an <audio-player> with an <audio-playlist> 
     expect(errors).toEqual([expect.stringContaining('configure its queue')]);
   });
 
+  it.each(['', '0.2,0.6'])('loops its clip with loop="%s", and not the queue in the place of that', async (loop) => {
+    const {player, list} = make(where === 'inside' ? {} : {input: '#deck'});
+    player.setAttribute('loop', loop);
+    player.clip = clipOf(1);
+    document.body.append(player);
+    void player.play();
+    await page.pass(2.56);
+    expect(page.heard().length).toBeGreaterThan(2);
+    list.entries = entries(2, .8);
+    (where === 'inside' ? player : document.body).append(list);
+    await settle();
+    void player.play();
+    await page.pass(4);
+    // The queue ends, and the Session with it.
+    expect(page.heard()).toEqual([expect.objectContaining({clip: 2, from: 0}), {clip: .8, from: 0, seconds: .8}]);
+    expect(player.playing).toBe(false);
+    expect(player.shadowRoot!.querySelector('button')!.getAttribute('aria-label')).toBe('Play');
+    expect(player.sessionTransport!.snapshot).toMatchObject({paused: true, loop: null});
+    // The next clip loops again.
+    player.clip = clipOf(1);
+    void player.play();
+    await page.pass(2.56);
+    expect(page.heard().length).toBeGreaterThan(2);
+  });
+
   it('silences the queue when it lets go of it for no clip', async () => {
     const {player, list} = await pair(where);
     void player.play();

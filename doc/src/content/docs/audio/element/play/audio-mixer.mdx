@@ -84,12 +84,16 @@ mix's place until the members or the mixer are assigned again. See
 
 Set `.members`, `.audioContext` and the other properties before or after the desk
 is in the page, in any order. The same members assigned again, as a framework does
-with every render, change nothing. Next to a member that stays, others join where
-the music is. An ensemble with none of the last members starts at zero: it plays
-on if the last one sounded, and waits for Play if not. After the end of the mix,
-Play starts it over. Once the last member or nested player has left, the desk stands
-at its start: a Play that was under way ends, one on an empty desk does nothing, and
-what comes later waits for the next.
+with every render, change nothing. A member is the same with the same `id` and
+`volume` and the very same `clip`, `player` and `effect`, so make an effect once,
+outside the render: another one builds the mix anew, with a short break. The strip
+stays as it was set over that; another clip, player or `volume` sets it anew.
+
+Next to a member that stays, others join where the music is. An ensemble with none of
+the last members starts at zero: it plays on if the last one sounded, and waits for
+Play if not. After the end of the mix, Play starts it over. Once the last member or
+nested player has left, the desk stands at its start: a Play that was under way ends,
+one on an empty desk does nothing, and what comes later waits for the next.
 
 A desk that is moved in the page, or gets another `.audioContext`, keeps its place
 and is paused there; with another `.destination` it plays on. Its strips stay as

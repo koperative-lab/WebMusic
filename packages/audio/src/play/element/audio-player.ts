@@ -228,7 +228,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private moduleGeneration = 0;
   private moduleHandle?: ModuleHandle;
   private releaseSessionObservation?: () => void;
-  private moduleLoopKey?: string;
+  /** The loop this element has given its Session, which begins without one. */
+  private moduleLoopKey = 'null';
   /** Why the last loop region was refused; the same refusal is not reported again. */
   private loopRejection?: string;
 
@@ -947,7 +948,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.moduleContext = parent
         ? parent.derive({id: `audio-element-${++audioElementSequence}`, session, target: null, capabilities})
         : new ModuleContext({id: `audio-element-${++audioElementSequence}`, audio, session, capabilities});
-      this.moduleLoopKey = undefined; this.loopRejection = undefined;
+      this.moduleLoopKey = 'null'; this.loopRejection = undefined;
       this.timelineSource = undefined;
       this.sessionWatch = this.ownedSession && new SessionWatch(this.ownedSession, () => { if (!this.awaitsDocument) this.sessionCommand(this.ownedSession, (own) => own.stop()); });
       // Only an owning boundary maps its declarative rate/loop to Session
@@ -956,7 +957,7 @@ export class AudioPlayerElement extends WebMusicElement {
       this.releaseSessionObservation = session.subscribe((event) => {
         if (session === this.ownedSession) this.followTimeline(event);
         // A command given before another one is carried out would take its place.
-        if (this.setsSession('loop') && this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
+        if (this.knobGiven('loop') && event.type !== 'invalidate') this.applyModuleLoop();
         this.notifyUI(); this.scheduleRender();
       });
       if (this._player && this.ownsPlayer) this.rebuildPlayer(true);
@@ -1986,7 +1987,7 @@ export class AudioPlayerElement extends WebMusicElement {
   private applyModuleLoop(): void {
     const session = this.ownedSession;
     if (!session) return;
-    const loop = this.loopSetting();
+    const loop = this.setsSession('loop') && this.loopSetting();
     const duration = session.snapshot.durationSeconds;
     if (loop === true && !(duration !== null && Number.isFinite(duration) && duration > 0)) return;
     const region = !loop ? null : loop === true
@@ -2001,7 +2002,7 @@ export class AudioPlayerElement extends WebMusicElement {
       if (this.loopRejection === rejection) return;
       this.loopRejection = rejection;
       if ((session.snapshot.loop?.endSeconds ?? 0) > duration) {
-        this.moduleLoopKey = undefined;
+        this.moduleLoopKey = 'null';
         this.sessionCommand(session, (owned) => owned.setLoop(null));
       }
       this.onPlayerError(new RangeError(rejection));

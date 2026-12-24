@@ -69,8 +69,8 @@ and editor documents report `shared-anchor` timing. Media playback reports
 over a borrowed queue registers the queue once as a queue source on the
 `queue-entry-seconds` axis: its controls command the Session, each entry
 change re-anchors the Session at 0, and the Session ends with the queue. The
-queue plays at the player's `rate` and keeps its own loop. A borrowed mix keeps
-its own commands, rate and loop.
+queue plays at the player's `rate` and keeps its own loop: the player's `loop` is
+for a clip or a document. A borrowed mix keeps its own commands, rate and loop.
 
 `play(when)` defers the Session start to `when`. The newest `play()` decides when
 that is: one without a time starts at once, and a clip that is set meanwhile waits

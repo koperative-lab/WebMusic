@@ -1363,6 +1363,27 @@ describe('the place of an <audio-player> that keeps its clip', () => {
     expect(page.heard()).toEqual([expect.objectContaining({clip: 4, from: 1})]);
   });
 
+  it('goes on from there at the rate and in the loop an edited document is given while it plays, as a clip does', async () => {
+    const element = mount();
+    const editor = createAudioClipEditor(clipOf(4));
+    element.editor = editor;
+    await element.waitForDocumentRevision(editor.getSnapshot());
+    void element.play();
+    await page.pass(1.06);
+    element.rate = 2;
+    await page.pass(1);
+    expect(element.seconds).toBeCloseTo(3, 1);
+    expect(element.sessionTransport!.snapshot.rate).toBe(2);
+    element.setAttribute('loop', '2.5,3.5');
+    await page.pass(1);
+    expect(element.playing).toBe(true);
+    expect(element.sessionTransport!.position).toBeLessThan(3.5);
+    // Without its loop it ends, and the Session with it.
+    element.removeAttribute('loop');
+    await page.pass(1);
+    expect(element.sessionTransport!.snapshot).toMatchObject({paused: true, loop: null});
+  });
+
   it('survives an engine change that has to load the src again', async () => {
     const element = mount({src: 'song.wav'});
     loads[0]!.resolve(clipOf(4));

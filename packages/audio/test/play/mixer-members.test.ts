@@ -190,6 +190,27 @@ describe('the declared members of an <audio-mixer>', () => {
     expect(strips(desk)[0]!.volume).toBe(.5);
   });
 
+  it('keep the strip of one that gets another effect, and set it anew for another volume or clip', async () => {
+    const desk = mount(), clip = clipOf(4);
+    // An effect made in the render is another one every time.
+    const given = (spec: Partial<AudioMixerMemberSpec>) => { desk.members = [{id: 'piano', clip, volume: .8, effect: {createAudioNodes: (audio) => { const node = audio.createGain(); return {input: node, output: node}; }}, ...spec}]; };
+    given({});
+    await settle();
+    await sound(desk);
+    desk.mixer!.setVolume('piano', .5);
+    desk.mixer!.solo('piano');
+    page.heard();
+    given({});
+    await page.pass(.5);
+    expect(strips(desk)[0]).toEqual({id: 'piano', volume: .5, muted: false, solo: true});
+    expect(page.heard()[0]!.from).toBeGreaterThan(.99);
+    for (const spec of [{volume: .7}, {volume: .7, clip: clipOf(3)}]) {
+      given(spec);
+      expect(strips(desk)[0]).toEqual({id: 'piano', volume: .7, muted: false, solo: false});
+      desk.mixer!.setVolume('piano', .5);
+    }
+  });
+
   it('are joined by another where the Session is, and keep their faders', async () => {
     const desk = mount(), specs = members(4, 5);
     desk.members = specs;

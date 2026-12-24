@@ -66,8 +66,9 @@ let mixerElementSequence = 0;
 
 const sameSource = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean =>
   a.id === b.id && a.clip === b.clip && a.player === b.player;
-const sameMember = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean =>
-  sameSource(a, b) && a.effect === b.effect && a.volume === b.volume;
+/** Whether a member keeps the strip that was set by hand: another effect says nothing of it. */
+const sameStrip = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean => sameSource(a, b) && a.volume === b.volume;
+const sameMember = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean => sameStrip(a, b) && a.effect === b.effect;
 
 export class AudioMixerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
@@ -219,7 +220,7 @@ export class AudioMixerElement extends WebMusicElement {
     this.replaceMixer(() => {
       this._mixer = undefined;
       this.memberSpecs = next.length ? next : undefined;
-      for (const spec of next) if (!last.some((old) => sameMember(old, spec))) this.strips.delete(spec.id);
+      for (const spec of next) if (!last.some((old) => sameStrip(old, spec))) this.strips.delete(spec.id);
       if (last.length && !next.some((spec) => last.some((old) => sameSource(old, spec)))) this.rewind();
     });
   }
