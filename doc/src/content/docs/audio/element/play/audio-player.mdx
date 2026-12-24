@@ -142,7 +142,8 @@ A `src` or a `load()` input takes a while to load. A last source that plays soun
 on until then, also after `play()`, which resolves once the next one plays. A
 `seek()` in the turn that sets the next one is the place that one starts at; a later
 `seek()` moves what sounds. While nothing sounds, `play()` and `seek()` are for the
-next one, whenever they come.
+next one, whenever they come. With `engine="media"` nothing is loaded in advance: the
+next song takes the last one's place at once and is heard when enough of it has come.
 
 A source that fails, or that you take away while it loads, takes its commands
 along: the last one stands where it stood or plays on, and nothing starts later by
