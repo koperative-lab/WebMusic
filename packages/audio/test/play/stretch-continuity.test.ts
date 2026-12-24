@@ -279,6 +279,21 @@ describe('controls during stretched playback', () => {
     } finally { session.dispose(); player.dispose(); }
   });
 
+  // Its transport stands still for the lead-in, and so do all its members.
+  it.each([['before it has started', .02], ['while it sounds', .5]])('starts on the new time when a Session plays again %s', async (_name, after) => {
+    const {context, nodes} = stretchContext(sr);
+    const session = new SessionTransport(() => context.currentTime, {leadInSeconds: .06});
+    const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch'});
+    joinSession(session, player);
+    try {
+      await session.setRate(.8);
+      await session.play();
+      nodes[0].render(after * sr);
+      await session.play();
+      expect(Math.abs(nodes[0].render(.2 * sr).findIndex(x => x !== 0) - .06 * sr)).toBeLessThan(3);
+    } finally { session.dispose(); player.dispose(); }
+  });
+
   it('falls silent at once when a Session pauses', async () => {
     const {context, nodes} = stretchContext(sr);
     const session = new SessionTransport(() => context.currentTime, {leadInSeconds: 0});
