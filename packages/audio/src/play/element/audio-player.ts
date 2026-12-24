@@ -193,7 +193,7 @@ export class AudioPlayerElement extends WebMusicElement {
   private announcedLoadError?: Error;
   private compatibilityStyle?: HTMLStyleElement;
   private readonly uiSubscribers = new Set<() => void>();
-  private readonly failures = new FailureLog();
+  private readonly failures = new FailureLog(() => this.moduleContext?.session);
   /** The borrowed queue has reported a failure since the last start. */
   private queueFailed = false;
   private modular = false;
@@ -1122,15 +1122,15 @@ export class AudioPlayerElement extends WebMusicElement {
       };
       // Report every failed attempt where it happens. A retried preparation
       // gets a fresh readiness promise, so observing only the first misses
-      // later failures; the same error reached twice is reported once.
-      let reported: unknown;
-      const report = (error: unknown): void => {
-        if (generation !== this.moduleGeneration || error === reported) return;
-        reported = error;
-        this.onPlayerError(error);
-      };
-      const observed = async (operation: () => Promise<void>): Promise<void> => {
-        try { await operation(); } catch (error) { report(error); throw error; }
+      // later failures.
+      const report = (error: unknown): void => { if (generation === this.moduleGeneration) this.onPlayerError(error); };
+      const told = (error: unknown): never => { report(error); throw error; };
+      let unprepared: Error | undefined;
+      const prepare = async (): Promise<void> => {
+        try { await this.prepareModuleSource(player, context, generation); unprepared = undefined; } catch (error) {
+          // Every preload of the Session, also one for another member, tries again what has failed.
+          told(unprepared = this.failures.again(error, unprepared));
+        }
       };
       try {
         this.participant = context.session.register(transport, queue ? {
@@ -1139,16 +1139,16 @@ export class AudioPlayerElement extends WebMusicElement {
           axis: 'queue-entry-seconds', identity: queue,
           durationSeconds: () => player.duration > 0 ? player.duration : queueRested || over() || queue.empty ? 0 : null,
           endPolicy: 'participant', ended: () => queueRested || over() || queue.ended === true || queue.empty === true,
-          prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
+          prepare,
         } : {
           axis: 'clip-seconds', identity: player,
           durationSeconds: () => player.clip || player.documentSource ? player.duration : null,
           endPolicy: 'position',
-          prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
+          prepare,
           ...(player.timingCapabilities.sharedSessionClock ? {
-            activate: () => observed(() => player.activateScheduling()),
+            activate: () => player.activateScheduling().catch(told),
             attachScheduling: (binding) => {
-              try { return player.attachScheduling(binding); } catch (error) { report(error); throw error; }
+              try { return player.attachScheduling(binding); } catch (error) { return told(error); }
             },
           } : {}),
         });
@@ -2055,7 +2055,10 @@ export class AudioPlayerElement extends WebMusicElement {
   private runPreload(): void {
     // A blocked editor binding preloads after its first applied revision instead.
     if (this.documentError) return;
-    void this.preload().catch((error: unknown) => this.onPlayerError(error));
+    const preloaded = this.preload(), borrows = this.sessionDriven && !this.ownedSession;
+    // A Session prepares every member, and each Element tells what its own source meets. What a member that only
+    // borrows the Session hears of here may be another one's.
+    void preloaded.catch((error: unknown) => { if (!borrows) this.onPlayerError(error); });
   }
 
   // --- rendering ---

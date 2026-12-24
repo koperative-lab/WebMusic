@@ -71,6 +71,11 @@ remembers where the last one stood. A source given up before it came, or that
 failed, takes its commands along: the last one gets its Session back there, with no
 start it was not given itself, and no failed load holds up its end or a desk's Play.
 
+A failure is told by the Element whose source it is. The others in its Session meet
+it too, because each preload prepares every member and each start waits for all of
+them, and say nothing: the Elements of a Session share what they have told. A new
+start tries again and tells again what fails.
+
 An end is told before the Session notices it. Until then it would take a start for
 one that plays already, and a seek for a move of what sounds, so the Element puts it
 back to its start first.

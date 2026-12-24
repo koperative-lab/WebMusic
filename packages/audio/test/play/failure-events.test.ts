@@ -92,15 +92,17 @@ describe('a failure of an <audio-player>', () => {
     expect(messages).toEqual(['missing', 'not audio']);
   });
 
-  it('is told again by each new start, also for the same reason', async () => {
-    const element = player({src: 'missing.wav'});
+  it.each(['missing', 'no buffer'])('is told again by each new start, also for the same reason: %s', async (reason) => {
+    refuseClips();
+    const element = player();
+    if (reason === 'missing') element.setAttribute('src', 'missing.wav'); else element.clip = clipOf(2);
     const messages = told(element);
     document.body.append(element);
     await settle();
-    await failLoad();
+    if (reason === 'missing') await failLoad();
     await press(element);
-    await press(element);
-    expect(messages).toEqual(['missing', 'missing', 'missing']);
+    await expect(element.play()).rejects.toThrow(reason);
+    expect(messages).toEqual(reason === 'missing' ? [reason, reason] : [reason, reason, reason]);
   });
 
   it('is one event when the Session refuses a clip, before a start or while the last one plays', async () => {
@@ -151,6 +153,51 @@ describe('a failure of an <audio-player>', () => {
     expect(messages).toEqual(['no buffer']);
     await press(element);
     expect(messages).toEqual(['no buffer', 'no buffer']);
+  });
+
+  it.each<[string, () => HTMLElement]>([
+    ['a desk', () => create<AudioMixerElement>('audio-mixer')],
+    ['a player with a clip of its own', () => { const element = create<AudioPlayerElement>('audio-player'); element.clip = clipOf(6); return element; }],
+  ])('is told by the member it belongs to, not by those that share its Session: in %s', async (_name, make) => {
+    const {createBuffer} = page;
+    for (const attributes of [{}, {preload: ''}] as Record<string, string>[]) for (const fault of ['missing', 'no buffer']) {
+      page.createBuffer = (channels, length, sampleRate) => {
+        if (length === 2_000) throw new Error('no buffer');
+        return createBuffer.call(page, channels, length, sampleRate);
+      };
+      const outer = make() as AudioPlayerElement | AudioMixerElement;
+      outer.id = 'outer';
+      outer.audioContext = page.audio;
+      const events: string[] = [];
+      outer.addEventListener('webaudio:error', (event) => events.push(`${(event.target as Element).id}: ${(event as CustomEvent<Error>).detail.message}`));
+      for (const id of ['first', 'bad', 'last']) {
+        const member = create<AudioPlayerElement>('audio-player', {id, ...attributes});
+        if (id !== 'bad') member.clip = clipOf(4);
+        else if (fault === 'missing') member.setAttribute('src', 'missing.wav');
+        else member.clip = clipOf(2);
+        outer.append(member);
+      }
+      document.body.append(outer);
+      await settle();
+      if (fault === 'missing') await failLoad();
+      expect(events).toEqual([`bad: ${fault}`]);
+      // Nor does one that joins later, whose preload meets it again.
+      outer.append(Object.assign(create<AudioPlayerElement>('audio-player', attributes), {clip: clipOf(5)}));
+      await settle();
+      expect(events).toHaveLength(1);
+      // Each start tries the clip again, whichever player is asked for it. A file is not loaded again: the one that was pressed says why.
+      for (const asked of [outer, outer.querySelector('#first')!]) {
+        events.length = 0;
+        await press(asked);
+        expect(events).toEqual([fault === 'missing' ? `${asked.id}: missing` : 'bad: no buffer']);
+      }
+      if ('play' in outer) {
+        await expect(outer.play()).rejects.toThrow(fault);
+        expect(events.slice(1)).toEqual(fault === 'missing' ? [] : ['bad: no buffer']);
+      }
+      outer.remove();
+      await settle();
+    }
   });
 });
 
@@ -224,6 +271,30 @@ describe('a failure of a queue', () => {
     await settle();
     await failLoad();
     expect([atPlayer, atList]).toEqual([['missing'], ['missing']]);
+  });
+
+  it('is one event for each start of a list whose file is missing, in a player and in one among others', async () => {
+    for (const among of [false, true]) {
+      const element = player(), member = among ? create<AudioPlayerElement>('audio-player') : element, list = create<AudioPlaylistElement>('audio-playlist');
+      const messages = told(element);
+      list.entries = [{id: 'a', src: 'missing.wav'}];
+      member.append(list);
+      if (among) element.append(member, Object.assign(create<AudioPlayerElement>('audio-player'), {clip: clipOf(4)}));
+      document.body.append(element);
+      await settle();
+      await failLoad();
+      expect(messages).toEqual(['missing']);
+      for (const start of [() => press(element), () => element.play(), () => list.play()]) {
+        messages.length = 0;
+        const started = Promise.resolve(start()).catch(() => {});
+        await settle();
+        while (loads.length) await failLoad();
+        await started;
+        expect(messages).toEqual(['missing']);
+      }
+      element.remove();
+      await settle();
+    }
   });
 
   it('is no second failure of the Session that stays paused', async () => {
