@@ -404,6 +404,8 @@ abstract class QueueClock implements MessageClock {
   }
 
   protected get pending(): number { return this.#events.size; }
+  /** When the next event that waits is due; `Infinity` when none does. */
+  get next(): number { return this.#events.peek()?.time ?? Infinity; }
   protected wake(): void {}
 }
 
@@ -484,14 +486,18 @@ const dueClocks = new WeakMap<BaseAudioContext, AudioMessageClock>();
 
 /**
  * Let an offline render move `context`'s message clocks (DEC-186): the
- * returned function delivers what is due, and is called at each rendered
- * step. Without it a timed message waits on the page's timers, which say
+ * returned function delivers what is due, is called at each rendered step,
+ * and says when the next message that waits is due, `Infinity` when none
+ * does. Without it a timed message waits on the page's timers, which say
  * nothing of rendered time.
  */
-export function offlineMessageSteps(context: BaseAudioContext): () => void {
-  const due = new AudioMessageClock(context, {lookahead: 0});
+export function offlineMessageSteps(context: BaseAudioContext): () => number {
+  const due = new AudioMessageClock(context, {lookahead: 0}), clocks = [due, messageClockFor(context)];
   dueClocks.set(context, due);
-  return () => { due.tick(); messageClockFor(context).tick(); };
+  return () => {
+    for (const clock of clocks) clock.tick();
+    return Math.min(...clocks.map(clock => clock.next));
+  };
 }
 
 /** The clocks that deliver timed parameter values when they fall due, whatever the page's own timers do. */

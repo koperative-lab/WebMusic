@@ -323,8 +323,10 @@ nothing in a context that sounds live.
 
 Firefox cannot stop an offline render on its way: it has no
 `OfflineAudioContext.suspend`. There `render()` rejects and renders nothing
-when a scheduler is still running after the first tick or `onStep` is given,
-because the sound would stop after the first lookahead window. A graph that is
+when a scheduler is still running after the first tick, when a timed message
+waits for a moment before the end, as the next step of a sequencer or the next
+bang of a metronome does, or when `onStep` is given, because all that comes
+after the start would be missing. A graph that is
 scheduled whole at the start renders there as elsewhere: clips, effects, a free
 LFO, and [`renderScoreToBuffer`](/score/api/play/#export--render-to-audio-offline),
 which schedules every note at once where it has to.
@@ -1298,7 +1300,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `MAX_WAVETABLE_TABLES` | constant | The most tables a wavetable control holds. |
 | `message` | function | A message with an explicit selector. |
 | `messageClockFor` | function | The one shared message clock of an AudioContext. |
-| `offlineMessageSteps` | function | Let an offline render move its context's message clocks: the returned function delivers what is due, and is called at each rendered step. |
+| `offlineMessageSteps` | function | Let an offline render move its context's message clocks: the returned function delivers what is due, is called at each rendered step, and says when the next message that waits is due, `Infinity` when none does. |
 | `MessageDebugger` | class | Watchpoints over a runtime's cords. |
 | `messageFromAtoms` | function | The message a list of atoms makes, as Max forms it: nothing is a bang, one number is an int or float, a leading number makes a list, and a leading symbol becomes the selector — alone, it is a message with no atoms. |
 | `MessageInputPort` | class | Consumer side of the message family. |

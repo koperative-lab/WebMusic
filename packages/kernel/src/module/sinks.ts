@@ -208,8 +208,9 @@ export interface OfflineModuleEnvironment {
    * Render everything connected to the offline destination, ticking schedulers
    * in rendered time. Rejects, rendering nothing, in a browser that cannot
    * stop a render on its way — Firefox has no `OfflineAudioContext.suspend` —
-   * when a scheduler is still running after the first tick or `onStep` is
-   * given: what they do later would be missing from the sound.
+   * when a scheduler is still running after the first tick, a timed message
+   * still waits, or `onStep` is given: what they do later would be missing
+   * from the sound.
    */
   render(): Promise<AudioBuffer>;
 }
@@ -290,7 +291,8 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
   const environment = new ModuleAudioEnvironment({context, createTickSource: () => ticks.create()});
   const frames = length;
   const messages = offlineMessageSteps(context);
-  const advance = () => { ticks.tick(); messages(); };
+  /** Move all that goes by the rendered time; says when the next message is due. */
+  const advance = () => { ticks.tick(); return messages(); };
   let failure: {error: unknown} | undefined;
   const standStill = async (seconds: number) => {
     if (failure) return;
@@ -327,8 +329,8 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
           }).catch(() => {});
         }
       }
-      advance();
-      assertWhole(!ticks.active);
+      const next = advance();
+      assertWhole(!ticks.active && next >= end);
       if (options.onStep) { await standStill(0); advance(); }
       if (holds.size) await arrived();
       const buffer = await context.startRendering();

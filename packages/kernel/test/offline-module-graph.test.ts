@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {FakeAudioNode, fakeAudioBuffer} from '../../../test/web-audio';
-import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource, holdOfflineRender} from '../src/module';
+import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource, holdOfflineRender, MessageOutputPort, connectMessageToParameter, floatMessage} from '../src/module';
 import {SessionLFO, attachSessionAutomation, type ModuleSession} from '../src/session';
 import {Metro} from '../src/message';
 import {Sequencer, createSequence} from '../src/sequence';
@@ -104,6 +104,25 @@ describe('a render in a browser that cannot stop one (Firefox)', () => {
     expect(onStep).not.toHaveBeenCalled();
   });
 
+  it('refuses one with a message that waits for a later moment, also one that the first message of all asked for', async () => {
+    const level = new ParamHandle({id: 'level', unit: 'ratio', defaultValue: 0, range: {min: 0, max: 1}});
+    const waiting: readonly [string, (context: BaseAudioContext, played: () => void) => void][] = [
+      ['the next bang of a metro', (context, played) => { const beat = (time: number) => { played(); messageClockFor(context).schedule(time + 0.5, beat); }; messageClockFor(context).schedule(0, beat); }],
+      ['a value for a parameter', (context, played) => {
+        const outlet = new MessageOutputPort();
+        connectMessageToParameter(outlet, level, context);
+        messageClockFor(context).schedule(0, () => { played(); outlet.send(floatMessage(1, 0.5)); });
+      }],
+    ];
+    for (const [what, plan] of waiting) {
+      const made = offline(), played = vi.fn();
+      plan(made.context, played);
+      await expect(made.render(), what).rejects.toThrow('This browser cannot stop an offline render on its way');
+      expect([played.mock.calls.length, made.start.mock.calls.length, level.snapshot.baseValue], what).toEqual([1, 0, 0]);
+    }
+    level.dispose();
+  });
+
   it('renders one that is scheduled whole, or that ends before the first step', async () => {
     const whole = offline(), source = whole.environment.createTickSource!(25);
     // A scheduler that has nothing left to schedule stops its ticks.
@@ -113,6 +132,13 @@ describe('a render in a browser that cannot stop one (Firefox)', () => {
     short.environment.createTickSource!(25).start(onStep);
     expect(await short.render()).toBe(short.fake.buffer);
     expect(onStep).toHaveBeenCalledOnce();
+    // Of the messages that wait, one is not wanted any more and one is for when the sound has ended.
+    const said = offline(), clock = messageClockFor(said.context), heard = vi.fn();
+    clock.schedule(0.02, heard);
+    clock.schedule(0.5, heard)();
+    clock.schedule(1, () => {});
+    expect(await said.render()).toBe(said.fake.buffer);
+    expect(heard.mock.calls).toEqual([[0.02]]);
   });
 });
 
