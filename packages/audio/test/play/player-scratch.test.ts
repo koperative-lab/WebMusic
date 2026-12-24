@@ -229,6 +229,33 @@ describe('AudioClipPlayer audible scratch ownership', () => {
     expect(player.seconds).toBeCloseTo(3.26);
   });
 
+  it.each(['buffer', 'media'] as const)('ends a playing clip that is let go at its end, and starts over at the next play (%s)', async (engine) => {
+    const adapter = {
+      duration: 10, paused: true, ended: false, currentTime: 0, playbackRate: 1, loop: false,
+      onended: null as (() => void) | null, connect: vi.fn(), disconnect: vi.fn(),
+      play: vi.fn(async () => { adapter.paused = false; }),
+      pause: vi.fn(() => { adapter.paused = true; }),
+    };
+    const fixture = contextFixture();
+    const clip = createAudioClip({sampleRate: 8000, channelData: pcm().channels()!, sourceUrl: 'https://example.test/file.wav'});
+    const player = new AudioClipPlayer(clip, {audioContext: fixture.context, engine, mediaAdapterFactory: () => adapter});
+    players.push(player);
+    const ended = vi.fn();
+    player.on('end', ended);
+    await player.play();
+    const scratch = player.beginScratch()!;
+    fixture.advance(0.05);
+    scratch.moveToSeconds(10);
+    const release = scratch.end();
+    fixture.advance(0.4);
+    vi.advanceTimersByTime(16);
+    await release;
+    expect([player.playing, player.seconds]).toEqual([false, 10]);
+    expect(ended).toHaveBeenCalledOnce();
+    await player.play();
+    expect([player.playing, player.seconds]).toEqual([true, 0]);
+  });
+
   it('does not replay a grain while pushing against a clamped clip edge', () => {
     const {player, advance, sources} = setup();
     player.seek(1);

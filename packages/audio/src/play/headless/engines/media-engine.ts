@@ -41,6 +41,12 @@ export interface MediaEngineOptions {
   adapterFactory?: MediaPlaybackAdapterFactory;
 }
 
+/**
+ * How far short of the end of a file a place at that end is set. Firefox never
+ * finishes a seek to the very end, nor any seek after it.
+ */
+const SHORT_OF_END_SECONDS = 5e-4;
+
 export class MediaEngine implements PlaybackEngine {
   readonly output: GainNode;
   private readonly context: BaseAudioContext;
@@ -92,9 +98,9 @@ export class MediaEngine implements PlaybackEngine {
   }
 
   get currentTime(): number {
-    return this.adapter
-      ? Math.max(0, Math.min(this.duration, this.adapter.currentTime - this.sourceOffset))
-      : 0;
+    if (!this.adapter) return 0;
+    if (this.atEnd(this.adapter)) return this.duration;
+    return Math.max(0, Math.min(this.duration, this.adapter.currentTime - this.sourceOffset));
   }
 
   /**
@@ -113,7 +119,10 @@ export class MediaEngine implements PlaybackEngine {
     if (this.playing) return;
     const generation = ++this.playbackGeneration;
     this.wantsPlayback = true;
-    if (offsetSeconds !== undefined) adapter.currentTime = this.sourceTime(offsetSeconds);
+    // A media element rewinds a whole file by itself, but not a slice, and a
+    // host's adapter need not do either.
+    const from = offsetSeconds ?? (this.atEnd(adapter) ? 0 : undefined);
+    if (from !== undefined) adapter.currentTime = this.sourceTime(from);
     const wait = when === undefined ? 0 : (when - this.context.currentTime) * 1000;
     if (wait > 1) {
       await new Promise<void>((resolve) => setTimeout(resolve, wait));
@@ -313,11 +322,15 @@ export class MediaEngine implements PlaybackEngine {
     if (!this.adapter) return;
     const end = bounds?.end ?? this.duration;
     if (this.currentTime < end) return;
-    if (bounds) this.adapter.currentTime = this.sourceTime(bounds.start);
+    if (bounds && this.adapter.ended) this.wrapAtNaturalEnd();
+    else if (bounds) this.adapter.currentTime = this.sourceTime(bounds.start);
     else {
       this.wantsPlayback = false;
       this.clearLoopTimer();
       this.adapter.pause();
+      // Stand at the end itself: the tick comes late, and a paused element can
+      // report a place just before the one it had reached.
+      this.adapter.currentTime = this.sourceTime(this.duration);
       this.endedCb?.();
     }
   }
@@ -333,11 +346,11 @@ export class MediaEngine implements PlaybackEngine {
     const bounds = this.loopBounds();
     const adapter = this.adapter;
     if (!bounds || !adapter) return;
-    adapter.currentTime = this.sourceTime(bounds.start);
+    if (this.playing) { adapter.currentTime = this.sourceTime(bounds.start); return; }
     // Route the automatic replay through the same generation guard as public
     // play(). A pause/stop/dispose while the host promise is pending must
     // retract a late start. No caller awaits this event-driven restart.
-    void this.play().catch(() => {});
+    void this.play(bounds.start).catch(() => {});
   }
 
   private clearLoopTimer(): void {
@@ -347,9 +360,17 @@ export class MediaEngine implements PlaybackEngine {
     }
   }
 
+  /** Whether playback stands at the end of a known length, or within the millisecond before it. */
+  private atEnd(adapter: MediaPlaybackAdapter): boolean {
+    const length = this.boundedSource ? this.duration : adapter.duration;
+    return Number.isFinite(length) && length > 0 && length - (adapter.currentTime - this.sourceOffset) < 1e-3;
+  }
+
   private sourceTime(clipSeconds: number): number {
     const position = Math.max(0, clipSeconds);
-    return this.sourceOffset + (this.boundedSource ? Math.min(position, this.duration) : position);
+    const time = this.sourceOffset + (this.boundedSource ? Math.min(position, this.duration) : position);
+    const end = this.adapter?.duration ?? NaN;
+    return time >= end ? Math.max(0, end - SHORT_OF_END_SECONDS) : time;
   }
 }
 

@@ -256,6 +256,82 @@ describe('MediaEngine play/seek contract', () => {
     }
   });
 
+  it('starts a slice over at its first second once it has ended, and a whole file at 0', async () => {
+    vi.useFakeTimers();
+    try {
+      const source = createAudioClip({sampleRate: 10, length: 100, numberOfChannels: 2,
+        sourceUrl: 'https://example.test/stream.mp3'});
+      const slice = loopAdapter(10);
+      const engine = new MediaEngine(fakeContext(), source.slice(5, 8), {adapterFactory: () => slice});
+      const ended = vi.fn();
+      engine.onEnded(ended);
+      for (const times of [1, 2, 3]) {
+        await engine.play();
+        expect(slice.currentTime).toBe(5);
+        slice.currentTime = 8.02;
+        vi.advanceTimersByTime(35);
+        expect(ended).toHaveBeenCalledTimes(times);
+        expect([engine.playing, engine.currentTime]).toEqual([false, 3]);
+      }
+      // It stands at the end itself: a paused element can report a place just before.
+      expect(slice.currentTime).toBe(8);
+      // Reached by a seek, or with a loop region set since, the end starts over too.
+      engine.seek(3);
+      engine.setLoop({start: 1, end: 3});
+      await engine.play();
+      expect(slice.currentTime).toBe(5);
+      engine.pause();
+      slice.currentTime = 7.5;
+      await engine.play();
+      expect(slice.currentTime).toBe(7.5);
+      engine.dispose();
+
+      // An adapter of a host need not rewind by itself, as a media element does.
+      const whole = loopAdapter(10);
+      const file = new MediaEngine(fakeContext(), source, {adapterFactory: () => whole});
+      file.prepare();
+      file.seek(10);
+      // Firefox never finishes a seek to the very end of a file, so it stands just short of it.
+      expect(whole.currentTime).toBeLessThan(10);
+      expect(file.currentTime).toBe(10);
+      await file.play();
+      expect(whole.currentTime).toBe(0);
+      file.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('goes back into its loop from the end of the file by a new start, once the element has ended', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = loopAdapter(10);
+      const play = vi.spyOn(adapter, 'play');
+      const engine = new MediaEngine(fakeContext(), streamingClip(), {adapterFactory: () => adapter, loop: {start: 6, end: 10}});
+      const ended = vi.fn();
+      engine.onEnded(ended);
+      await engine.play();
+      // The element says it has ended before its event arrives, and a seek alone would not run it again.
+      Object.assign(adapter, {currentTime: 10, ended: true});
+      vi.advanceTimersByTime(35);
+      expect(play).toHaveBeenCalledTimes(2);
+      expect(adapter.currentTime).toBe(6);
+      expect(ended).not.toHaveBeenCalled();
+      engine.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the place of a stream without a length to the element', async () => {
+    const stream = loopAdapter(Infinity);
+    stream.currentTime = 42;
+    const engine = new MediaEngine(fakeContext(), streamingClip(), {adapterFactory: () => stream});
+    await engine.play();
+    expect(stream.currentTime).toBe(42);
+    engine.dispose();
+  });
+
   it('loops only inside a bounded streaming slice', async () => {
     vi.useFakeTimers();
     try {

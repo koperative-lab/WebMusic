@@ -6,7 +6,7 @@ import {
 } from '../../core';
 import {insertEffect} from '../core/effect';
 import type {AudioClipPlayerOptions} from './player';
-import {normalizeLoopOption} from './engines/buffer-engine';
+import {atClipEnd, normalizeLoopOption} from './engines/buffer-engine';
 
 type Loop = boolean | {start: number; end: number};
 interface Chunk {buffer: AudioBuffer; bytes: number; pins: number; used: number}
@@ -67,7 +67,13 @@ export class AudioSequenceEngine {
   get sequence(): AudioSequence | undefined { return this.content; }
   get assetReader(): AudioAssetReader | undefined { return this.assets; }
   get duration(): number { return this.content ? this.content.length / this.content.sampleRate : 0; }
-  get seconds(): number { return Math.max(0, Math.min(this.duration, this.wrap(this.transport.position))); }
+  get seconds(): number {
+    const {paused, position} = this.transport, {duration} = this;
+    // An ended document stands at its end, whatever loop is set since.
+    if (paused && position >= duration) return duration;
+    const seconds = this.wrap(position), sampleRate = this.content?.sampleRate ?? 1;
+    return atClipEnd(seconds, {duration, sampleRate}, !!this.loop) ? duration : Math.max(0, seconds);
+  }
   get playing(): boolean { return !this.disposed && !this.transport.paused; }
   get clock(): TransportClockReader { return this.transport; }
   get analyser(): AnalyserNode | undefined { return this.tap; }
@@ -112,7 +118,10 @@ export class AudioSequenceEngine {
     try { oldLease?.release(); } catch (error) { this.report(error); }
     return !this.disposed && this.generation === generation;
   }
-  async play(when?: number): Promise<void> {
+  /** Go on from the current position, or start over at 0 from the end. */
+  play(when?: number): Promise<void> { return this.start(undefined, when); }
+  /** A named `place` is kept, so one at the end ends there instead of starting over. */
+  private async start(place: number | undefined, when?: number): Promise<void> {
     if (this.disposed || this.playing || !this.content || this.content.length === 0) return;
     if (when !== undefined && !Number.isFinite(when)) throw new RangeError('Playback time must be finite');
     const generation = ++this.generation;
@@ -122,7 +131,7 @@ export class AudioSequenceEngine {
     if (this.disposed || generation !== this.generation) return;
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
-    const offset = this.wrap(this.seconds >= this.duration ? 0 : this.seconds);
+    const offset = this.wrap(place ?? (this.seconds >= this.duration ? 0 : this.seconds));
     const at = Math.max(when ?? 0, this.now());
     this.nextFrame = Math.round(offset * this.content.sampleRate);
     this.nextTime = at;
@@ -163,7 +172,7 @@ export class AudioSequenceEngine {
     // Like a clip, a seek to the unlooped end settles there; only a later play() rewinds.
     const ended = wasPlaying && !this.loop && target >= this.duration;
     const generation = this.generation;
-    if (wasPlaying && !ended) void this.play(when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
+    if (wasPlaying && !ended) this.resume(when);
     this.notify();
     if (ended && !this.disposed && generation === this.generation) for (const notify of [...this.ends]) notify();
   }
@@ -173,7 +182,7 @@ export class AudioSequenceEngine {
     const playing = this.playing;
     const when = this.transport.holding ? Math.max(this.now(), this.transport.state.originTime) : this.now();
     this.pause(); this.transport.setRate(rate, this.now());
-    if (playing) void this.play(when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
+    if (playing) this.resume(when);
   }
   setVolume(volume: number): void { this.volume = volume; if (this.gain) this.gain.gain.value = volume; }
   setPan(pan: number): void { this.pan = pan; if (this.panner) this.panner.pan.value = pan; }
@@ -184,7 +193,11 @@ export class AudioSequenceEngine {
     const playing = this.playing;
     const when = this.transport.holding ? Math.max(this.now(), this.transport.state.originTime) : this.now();
     this.pause(); this.loop = accepted;
-    if (playing) void this.play(when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
+    if (playing) this.resume(when);
+  }
+  /** Go on from exactly where a seek, rate or loop change interrupted playback. */
+  private resume(when: number): void {
+    void this.start(this.transport.position, when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
   }
   preload(): void {
     if (this.disposed || !this.content?.length) return;

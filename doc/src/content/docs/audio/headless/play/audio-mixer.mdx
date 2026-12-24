@@ -103,7 +103,10 @@ The mixer issues commands; it is not a sampled position model. Start/seek
 alignment is best-effort for arbitrary PlayerLike implementations, and borrowing a
 player does not reroute that player into another context or audio graph.
 
-During a running group, seeking before a naturally ended member's end position
+A member that stands at its own end has ended. `play()` leaves it silent while
+the others go on, and a group that has ended as a whole starts over at 0. During
+a running group, seeking a member to its end emits its `memberEnd`, and seeking
+before a naturally ended member's end position
 rejoins that member with the still-playing members. Independently paused members
 stay paused. Duration is the end boundary when available, with the member's
 reported position as fallback; a structural player exposing neither cannot
@@ -171,7 +174,7 @@ See [the mixed module example](/bridge/modular-composition/).
 | --- | --- | --- |
 | `add(init)` | this | Requires clip or player; subscribes to member end. |
 | `remove(id)` | void | Detaches the member, clears its solo if selected, reapplies gains and releases owned resources. Attempts all cleanup before rethrowing the first synchronous failure. |
-| `play()` | `Promise<void>` | Prepares built-in members and proposes a shared start; does not await track completion. |
+| `play()` | `Promise<void>` | Prepares built-in members and starts them together from where they stand. A member at its own end stays silent while others go on; once all have ended, the group starts over at 0. Does not await track completion. |
 | `pause()` | void | Pauses members and invalidates pending start intent. |
 | `stop()` | void | Stops members and clears ended tracking. |
 | `seek(seconds)` | void | Seeks in clip seconds; running members and eligible naturally ended stems rejoin on a future origin. Independently paused members stay paused. Async restart failures emit error. |

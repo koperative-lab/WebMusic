@@ -302,6 +302,7 @@ Both accepted position and scratch sound follow that signed velocity transition;
 a previously paused source decelerates to rest, while a playing source converges
 to its configured forward rate before ordinary playback resumes. A silent click
 or release after motion has stopped restores directly, without a stale fling.
+A playing clip without a loop that is let go at its end stops there and emits `end`.
 Context suspension cancels a pending coast. Volume/pan changes retain the session.
 Rate/loop changes retain a held gesture, but finish an active coast at its current
 accepted position and restore the prior state with the new configuration.
@@ -447,7 +448,7 @@ when admitting an output to a mixer or adding a side tap.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `play(when?)` | `Promise<void>` | Starts/resumes; when is absolute AudioContext seconds for buffer and stretch. Resolution means start preparation completed, not clip completion. |
+| `play(when?)` | `Promise<void>` | Starts or resumes from the current position. From the end of the clip it starts over at 0, whatever loop is set. `when` is absolute AudioContext seconds, scheduled on buffer and stretch and waited out on a timer by media. Resolution means start preparation completed, not clip completion. |
 | `pause()` | void | Holds position and invalidates a pending start. |
 | `stop()` | void | Stops and returns to the start. |
 | `seek(seconds)` | void | Clip-second position; clamped/wrapped by the selected engine. Buffer and stretch pre-roll retain its scheduled start. |

@@ -114,7 +114,9 @@ The playlist owns selection and list progression. Clip positions reset on entry
 changes; it does not expose a continuous session clock across the entire queue.
 If the selected entry has no player yet, `seek` and `seekFraction` retain the
 requested position and apply it when that entry starts. A later selection or
-`stop()` clears that pending position.
+`stop()` clears that pending position. After `playlistend` the last entry stays
+selected and `play()` starts it over at 0; call `select(0)` first to play the
+whole list again.
 Prefetching uses the injected loader and does not imply sample-accurate gapless
 transitions.
 

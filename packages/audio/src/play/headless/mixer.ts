@@ -376,12 +376,16 @@ export class AudioMixer {
 
   // --- transport: owned members share a context, not a writable clock ---
 
+  /**
+   * Start the members together from where they stand. One that has ended stays
+   * silent while the others go on; once every member has, the group starts
+   * over at 0.
+   */
   async play(): Promise<void> {
     if (this.disposed) return;
     this.commandRevision++;
     const generation = ++this.generation;
     this.intent = 'playing';
-    this.endedIds.clear();
     try {
       const context = this.ensureContext();
       if (context.state === 'suspended') await context.resume();
@@ -427,7 +431,8 @@ export class AudioMixer {
    * during that member's own call, so seeking in place would re-scatter the
    * stems this mixer exists to keep aligned. Naturally ended members rejoin
    * when the group still intends playback and the target precedes their end;
-   * independently paused members remain paused.
+   * a running member sought to its end has ended. Independently paused members
+   * remain paused.
    */
   seek(seconds: number): void {
     if (this.disposed) return;
@@ -616,20 +621,26 @@ export class AudioMixer {
       }
       this.applyGains();
       if (!this.isCurrent(generation)) return;
+      // A member at its own end has nothing to add at this place, and a start
+      // would take it back to 0 under the others.
+      const over = targets.filter(({player}) => standsAtEnd(player));
+      const startsOver = !members && over.length === targets.length;
+      const starting = startsOver ? targets : targets.filter((member) => !over.includes(member));
+      for (const member of starting) this.endedIds.delete(member.id);
       const when = context.currentTime + MIXER_START_LEAD_SECONDS;
-      await Promise.all(
-        targets.map(async (m) => {
-          // A member removed or replaced while warming no longer belongs to
-          // this start. Recheck per member because play may call host listeners.
-          if (!this.isCurrent(generation) || this.members.get(m.id) !== m) return;
-          await (m.player instanceof AudioClipPlayer || m.player instanceof AudioPlayer ? m.player.play(when) : m.player.play());
-          // Structural players can finish an async start after pause/stop.
-          if (!this.isCurrent(generation) && this.members.get(m.id) === m) {
-            if (this.intent === 'paused') m.player.pause();
-            else if (this.intent === 'stopped') m.player.stop();
-          }
-        }),
-      );
+      const starts = starting.map(async (m) => {
+        // A member removed or replaced while warming no longer belongs to
+        // this start. Recheck per member because play may call host listeners.
+        if (!this.isCurrent(generation) || this.members.get(m.id) !== m) return;
+        await (m.player instanceof AudioClipPlayer || m.player instanceof AudioPlayer ? m.player.play(when) : m.player.play());
+        // Structural players can finish an async start after pause/stop.
+        if (!this.isCurrent(generation) && this.members.get(m.id) === m) {
+          if (this.intent === 'paused') m.player.pause();
+          else if (this.intent === 'stopped') m.player.stop();
+        }
+      });
+      if (!startsOver) for (const member of over) this.onMemberEnd(member);
+      await Promise.all(starts);
     } catch (error) {
       if (this.isCurrent(generation)) this.rollbackStart(targets, generation);
       throw error;
@@ -794,6 +805,11 @@ export class AudioMixer {
 /** Build an {@link AudioMixer} (the `createX` convention). */
 export function createAudioMixer(options?: AudioMixerOptions): AudioMixer {
   return new AudioMixer(options);
+}
+
+/** Whether a player stands at its own end. One that tells no place or no length never does. */
+function standsAtEnd({seconds, duration}: PlayerLike): boolean {
+  return seconds !== undefined && duration !== undefined && duration > 0 && seconds >= duration;
 }
 
 function normalizeVolume(volume: number): number {

@@ -333,6 +333,29 @@ describe('bounded sequence scheduling', () => {
     await player.play(); expect(player.playing).toBe(true); expect(sources.at(-1)!.starts[0]).toEqual([0, 0, 1]);
     player.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
+  it('starts an ended document over at 0 when a loop has been set since', async () => {
+    const doc = document(); const {ctx, sources, advance} = context();
+    const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
+    engine.seek(1); engine.setLoop({start: 0.5, end: 1});
+    await engine.play(); expect(sources[0].starts[0]).toEqual([0, 0, 1]);
+    // A pause inside the loop is not the end: it goes on there.
+    advance(1.2); expect(engine.seconds).toBeCloseTo(0.7); engine.pause();
+    const started = sources.length; await engine.play();
+    expect(sources[started].starts[0][1]).toBeCloseTo(0.7);
+    engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
+  it.each(['rate', 'loop'] as const)('ends once when a %s change comes after the last sample, instead of starting over', async (setting) => {
+    vi.useFakeTimers(); const doc = document(); const {ctx, sources, advance} = context();
+    const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);
+    const ended = vi.fn(); engine.onEnd(ended);
+    await engine.play(); const started = sources.length;
+    advance(1.01); // The next lookahead tick, which would report the end, is still due.
+    if (setting === 'rate') engine.setRate(2); else engine.setLoop(false);
+    await vi.advanceTimersByTimeAsync(50);
+    expect([engine.playing, engine.seconds]).toEqual([false, 1]);
+    expect(ended).toHaveBeenCalledOnce(); expect(sources).toHaveLength(started);
+    engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
   it('schedules a module-scope document on the scope tick source, not a wall-clock interval', async () => {
     vi.useFakeTimers();
     const doc = document(); const {ctx, sources, advance} = context();

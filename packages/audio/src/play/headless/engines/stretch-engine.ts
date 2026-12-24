@@ -6,7 +6,7 @@ import type {AudioClip} from '../../../core';
 import {formantRatio, pitchRatio, validatePreservesFormants} from '../../core/stretch-config';
 import {StretchClock, wrapStretchPosition, type StretchAnchor, type StretchLoop} from '../../core/stretch-clock';
 import type {StretchControl} from '../../core/stretch-worklet';
-import {normalizeLoopOption, type PlaybackEngine, type PlaybackSchedulingMode, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
+import {atClipEnd, normalizeLoopOption, type PlaybackEngine, type PlaybackSchedulingMode, type PlaybackTimingCapabilities, type BufferEngineOptions} from './buffer-engine';
 
 export const STRETCH_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.freeze({
   engine: 'stretch', sharedSessionClock: true, futureStart: true, nativeLoop: false,
@@ -98,8 +98,9 @@ export class StretchEngine implements PlaybackEngine {
 
   get duration() { return this.clip.duration; }
   get currentTime() {
-    if (!this.scheduling) return this.timing.currentTime;
-    return Math.max(0, Math.min(this.duration, this.scheduling.binding.positionAt(this.context.currentTime)));
+    if (this.scheduling) return Math.max(0, Math.min(this.duration, this.scheduling.binding.positionAt(this.context.currentTime)));
+    const position = this.timing.currentTime;
+    return atClipEnd(position, this.clip, !!this.anchor.loop) ? this.duration : position;
   }
   get clock() { return this.scheduling?.binding.clock ?? this.timing.reader; }
   get tempoClock() { return this.scheduling?.tempo ?? this.timing.tempoClock; }
@@ -310,8 +311,10 @@ export class StretchEngine implements PlaybackEngine {
     else this.commit({});
   }
   setLoop(value: boolean | {start: number; end: number}) {
-    const loop = loopFor(value, this.duration);
-    this.commit({loop, position: wrapStretchPosition(this.currentTime, loop)});
+    const loop = loopFor(value, this.duration), position = this.currentTime;
+    // A clip that has ended has no place inside the loop. It starts over, as play() does from the end.
+    const ended = loop && !this.playing && position >= this.duration;
+    this.commit({loop, position: ended ? 0 : wrapStretchPosition(position, loop)});
   }
 
   private release() {

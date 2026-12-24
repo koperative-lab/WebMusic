@@ -238,7 +238,15 @@ the facade's borrowed transport interface.
   loop configuration is rejected before replacing valid configuration.
 - Seeking while a Buffer start is still scheduled preserves its future origin;
   changing position does not implicitly begin sound early. Disposal is terminal.
+- A start without a place goes on from the current position, and from 0 when that
+  is the end: on every engine, for a document and for a playlist's last entry,
+  whatever loop is set since. A position within the last frame of a decoded clip,
+  or the last millisecond of a media element, reads as the end, so every caller
+  can compare `seconds` with `duration`. Resuming after a command inside a running
+  transport is not a start and never goes back to 0.
 - Mixer starts prepare participants before assigning a future context anchor.
+  A member at its own end stays silent while others go on, and a group that has
+  ended as a whole starts over at 0.
   A backward group seek can rejoin members that naturally ended; independently
   paused members remain paused. Group intent and natural completion are distinct.
   Engines still own separate clocks; this is not shared-instance injection.

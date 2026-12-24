@@ -78,7 +78,15 @@ guards a loop range by watching position instead of looping natively.
 
 On either engine, `play(offsetSeconds, when)` is a no-op while already playing,
 including its offset argument. Use `seek(seconds)` to relocate running playback.
-MediaEngine accepts and ignores `when`; it has no Kernel clock reader.
+Without an offset, playback goes on from the current position. From the end of
+the clip it starts over at 0, whatever loop is set.
+MediaEngine waits for `when` on a timer and then starts its element, so the start
+is not sample-accurate; it has no Kernel clock reader.
+
+An adapter over a browser's media element needs care at the end of a file. After
+the end, the engine sets `currentTime` and then calls `play()`. In WebKit, wait
+for the element's `seeked` event before playing it: an element that has not left
+its end ends again at the new place. The Elements' own adapter does this.
 
 Range bounds must be finite. Negative starts clamp to zero; an empty or reversed
 range throws `RangeError` before replacing an accepted option. Engines copy the
@@ -184,10 +192,10 @@ fields into public API.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `output` | AudioNode | Owned engine output for caller routing; no engine setVolume method. |
-| `currentTime` | number | Clip position in seconds; 0 before media readiness. |
+| `currentTime` | number | Clip position in seconds; exactly `duration` at the end, and 0 before media readiness. |
 | `duration` | number | Clip duration, or valid media metadata once available. |
 | `playing` | boolean | Engine running state. |
-| `play(offsetSeconds?, when?)` | void or `Promise<void>` | Start offset in clip seconds, optional absolute reference time; no-op while running. |
+| `play(offsetSeconds?, when?)` | void or `Promise<void>` | Start at an offset in clip seconds. Without one, go on from the current position, or start over at 0 from the end. Optional absolute reference time; no-op while running. |
 | `pause()` | void | Hold position and stop sounding. |
 | `stop()` | void | Stop and return to start. |
 | `seek(seconds)` | void | Relocate a paused or running playhead; BufferEngine preserves an armed future start. |

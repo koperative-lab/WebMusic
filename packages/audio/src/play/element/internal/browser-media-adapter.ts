@@ -14,6 +14,11 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
   media.src = sourceUrl;
   let node: MediaElementAudioSourceNode | null = null;
   let endedListener: (() => void) | null = null;
+  // Set while an element that has run out is on its way to another place.
+  // WebKit, told to play before it has left its end, runs into that end again
+  // at the new place, takes it for the length of the file and stops there.
+  let leavingEnd: Promise<void> | null = null;
+  let command = 0;
 
   const adapter: MediaPlaybackAdapter = {
     get duration() {
@@ -29,7 +34,13 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
       return media.currentTime;
     },
     set currentTime(value: number) {
+      const ended = media.ended;
+      if (ended) media.pause();
       media.currentTime = value;
+      if (!ended || !media.seeking) return;
+      const left = (leavingEnd = seekSettled(media).then(() => {
+        if (leavingEnd === left) leavingEnd = null;
+      }));
     },
     get playbackRate() {
       return media.playbackRate;
@@ -57,9 +68,12 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
       media.onended = listener ? () => listener() : null;
     },
     play() {
-      return media.play();
+      const issued = ++command;
+      if (!leavingEnd) return media.play();
+      return leavingEnd.then(() => (issued === command ? media.play() : undefined));
     },
     pause() {
+      command++;
       media.pause();
     },
     connect(destination: AudioNode) {
@@ -79,6 +93,7 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
       node = null;
     },
     dispose() {
+      command++;
       endedListener = null;
       media.onended = null;
       media.pause();
@@ -88,3 +103,15 @@ export const browserMediaAdapterFactory: MediaPlaybackAdapterFactory = (
   };
   return adapter;
 };
+
+/** Settles when a running seek is over, or the element has let go of its file. */
+function seekSettled(media: HTMLMediaElement): Promise<void> {
+  return new Promise((resolve) => {
+    const names = ["seeked", "emptied", "error"];
+    const settle = () => {
+      for (const name of names) media.removeEventListener(name, settle);
+      resolve();
+    };
+    for (const name of names) media.addEventListener(name, settle);
+  });
+}

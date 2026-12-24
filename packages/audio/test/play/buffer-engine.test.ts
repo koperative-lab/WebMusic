@@ -293,6 +293,113 @@ describe('BufferEngine natural end', () => {
     void engine.play(0);
     expect(sources).toHaveLength(2);
   });
+
+  it('starts over at 0 when play() names no place and the clip stands at its end', () => {
+    const {ctx, started, sources} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    // Three plays in a row, each to the end.
+    for (const at of [0, 2, 4]) {
+      (ctx as any).currentTime = at;
+      void engine.play();
+      expect(started.at(-1)).toEqual({when: at, offset: 0});
+      expect(engine.currentTime).toBe(0);
+      (ctx as any).currentTime = at + 2;
+      sources.at(-1).onended?.();
+      expect(engine.currentTime).toBe(2);
+    }
+
+    // The end can also be reached by a seek; less than a frame before it counts as the end.
+    for (const seconds of [2, 1.9996]) {
+      engine.seek(seconds);
+      void engine.play();
+      expect(started.at(-1)!.offset).toBe(0);
+      engine.pause();
+    }
+
+    // A pause anywhere else still resumes there, and a named place is honoured.
+    engine.seek(1.5);
+    void engine.play();
+    expect(started.at(-1)!.offset).toBe(1.5);
+    engine.stop();
+    engine.seek(2);
+    void engine.play(0.75);
+    expect(started.at(-1)!.offset).toBe(0.75);
+  });
+
+  it('starts over at 0 when a loop up to the end is set on an ended clip', () => {
+    const {ctx, started, sources} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    void engine.play();
+    (ctx as any).currentTime = 2;
+    sources[0].onended?.();
+    engine.setLoop({start: 0.5, end: 2});
+    void engine.play();
+
+    // It plays from the start into the loop, as a Session does.
+    expect(started.at(-1)).toEqual({when: 2, offset: 0});
+    (ctx as any).currentTime = 4.25; // 2.25 s later: 1.75 s into the first pass plus a wrap
+    expect(engine.currentTime).toBeCloseTo(0.75, 9);
+    engine.pause();
+    void engine.play(); // A pause inside the loop is not the end.
+    expect(started.at(-1)!.offset).toBeCloseTo(0.75, 9);
+  });
+
+  it.each(['start', 'seek'] as const)('ends once by itself after a %s at the end, where a browser may never end the source', async (how) => {
+    const {ctx, sources} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    let ended = 0;
+    engine.onEnded(() => ended++);
+    if (how === 'seek') { void engine.play(); (ctx as any).currentTime = 0.5; engine.seek(2); }
+    else void engine.play(2);
+    const last = sources.at(-1);
+    // The command returns first: its caller can publish the new position before the end.
+    expect([ended, engine.playing, engine.currentTime]).toEqual([0, true, 2]);
+    await Promise.resolve();
+    expect([ended, engine.playing, engine.currentTime]).toEqual([1, false, 2]);
+    // A browser that does send the event adds nothing.
+    last.onended?.();
+    await Promise.resolve();
+    expect(ended).toBe(1);
+  });
+
+  it('goes on inside a loop that is set when the source has just run out', async () => {
+    const {ctx, started, sources} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    let ended = 0;
+    engine.onEnded(() => ended++);
+    void engine.play();
+    // The last sample has sounded, but its `ended` event is still under way.
+    (ctx as any).currentTime = 2.01;
+    engine.setLoop({start: 0.5, end: 2});
+    sources[0].onended?.();
+    expect([ended, engine.playing]).toEqual([0, true]);
+    expect(started).toHaveLength(2);
+    expect(started[1].offset).toBeCloseTo(0.5, 9);
+    expect(sources[1]).toMatchObject({loop: true, loopStart: 0.5, loopEnd: 2});
+    // The same after a seek to the end, before the engine has reported it.
+    engine.setLoop(false);
+    engine.seek(2);
+    engine.setLoop(true);
+    await Promise.resolve();
+    expect([ended, engine.playing, engine.currentTime]).toEqual([0, true, 0]);
+  });
+
+  it('goes on playing when a seek away from the end follows in the same turn', async () => {
+    const {ctx, started} = fakeContext();
+    const engine = new BufferEngine(ctx, makeClip());
+    let ended = 0;
+    engine.onEnded(() => ended++);
+    void engine.play();
+    engine.seek(2);
+    engine.seek(0.25);
+    await Promise.resolve();
+    expect([ended, engine.playing]).toEqual([0, true]);
+    expect(started.at(-1)!.offset).toBe(0.25);
+    engine.seek(2);
+    engine.pause();
+    await Promise.resolve();
+    expect([ended, engine.playing, engine.currentTime]).toEqual([0, false, 2]);
+  });
 });
 
 describe('BufferEngine live loop changes', () => {

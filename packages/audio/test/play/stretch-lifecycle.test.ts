@@ -182,6 +182,36 @@ describe('stretch transport recovery', () => {
     } finally { player.dispose(); }
   });
 
+  it('starts over at 0 from the end, whatever loop is set since, and resumes a pause inside one', async () => {
+    const {context, nodes, options} = fixture();
+    const player = new AudioClipPlayer(clip, options);
+    const sent = () => nodes[0].port.postMessage.mock.lastCall![0] as {revision: number; anchor: object};
+    try {
+      for (const start of [0, 4, 8]) {
+        await player.play();
+        expect(sent().anchor).toMatchObject({time: start, position: 0, playing: true});
+        context.currentTime = start + 4;
+        nodes[0].port.onmessage!({data: sent().revision});
+        expect([player.playing, player.seconds]).toEqual([false, 4]);
+      }
+      // Less than one frame before the end is the end too.
+      player.seek(4 - .5 / sampleRate);
+      await player.play();
+      expect(sent().anchor).toMatchObject({position: 0, playing: true});
+      player.pause();
+
+      player.seek(4);
+      player.setLoop({start: 1, end: 4});
+      await player.play();
+      expect(sent().anchor).toMatchObject({position: 0, playing: true, loop: {start: 1, end: 4}});
+      context.currentTime += 5;
+      expect(player.seconds).toBeCloseTo(2);
+      player.pause();
+      await player.play();
+      expect(player.seconds).toBeCloseTo(2);
+    } finally { player.dispose(); }
+  });
+
   it('observes a beat once per loop pass even when every pass has the same beat index', async () => {
     const {context, options} = fixture();
     const player = new AudioClipPlayer(clip, {...options, loop: {start: 0, end: .5}});

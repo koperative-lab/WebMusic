@@ -37,7 +37,7 @@ export const EXTERNAL_TIMING_CAPABILITIES: PlaybackTimingCapabilities = Object.f
 export interface PlaybackEngine {
   /** Node to connect into the player's gain stage. */
   readonly output: AudioNode;
-  /** Engine-reported current position in seconds. */
+  /** Engine-reported current position in seconds; exactly `duration` once less than a frame is left. */
   readonly currentTime: number;
   readonly duration: number;
   readonly playing: boolean;
@@ -53,6 +53,9 @@ export interface PlaybackEngine {
    * operation defined to relocate audio that is already sounding, and the only
    * one an engine can honour without desyncing its reported position from what
    * the listener hears.
+   *
+   * Without an offset the start goes on from the current position, and from 0
+   * when that is the end of the clip — whatever loop is set, on every engine.
    */
   play(offsetSeconds?: number, when?: number): Promise<void> | void;
   pause(): void;
@@ -158,7 +161,7 @@ export class BufferEngine implements PlaybackEngine {
     const pos = this.transport.paused
       ? this.transport.position
       : this.wrapIntoLoop(this.transport.position);
-    return this.clampToDuration(pos);
+    return atClipEnd(pos, this.clip, !!this.loop) ? this.duration : this.clampToDuration(pos);
   }
 
   async play(offsetSeconds?: number, when?: number): Promise<void> {
@@ -167,7 +170,8 @@ export class BufferEngine implements PlaybackEngine {
     // playing is a no-op (mutating the anchor without restarting the source
     // would silently desync position from audio).
     if (this.disposed || !this.transport.paused) return;
-    const offset = this.clampToDuration(this.wrapIntoLoop(offsetSeconds ?? this.transport.position));
+    const from = offsetSeconds ?? (this.currentTime >= this.duration ? 0 : this.transport.position);
+    const offset = this.clampToDuration(this.wrapIntoLoop(from));
     this.ensureBuffer();
     this.startSource(offset, when);
   }
@@ -484,27 +488,24 @@ export class BufferEngine implements PlaybackEngine {
     // pre-roll only alters the post-start slope). For immediate starts
     // `at === now`, so the hold is vacuous — `startAt` is safe unconditionally.
     const at = Math.max(when ?? 0, this.context.currentTime);
+    const finish = () => {
+      // Native `onended` fires on stop() too; only report a true end.
+      if (this.source !== source || this.transport.paused) return;
+      const position = this.currentTime;
+      this.teardownSource();
+      // The source ran out before it saw a loop set in the last moment: go on inside it.
+      if (this.loop) return this.startSource(position);
+      const now = this.context.currentTime;
+      this.transport.pause(now);
+      this.transport.seekTo(this.duration, now);
+      this.endedCb?.();
+    };
     try {
       source.buffer = this.buffer;
       source.playbackRate.value = this.transport.rate;
       this.applyLoop(source);
       source.connect(this.output);
-      source.onended = () => {
-        // Native `onended` fires on stop() too; only report a true end.
-        if (this.source === source && !this.transport.paused && !this.loop) {
-          this.source = null;
-          source.onended = null;
-          try {
-            source.disconnect();
-          } catch {
-            /* already disconnected */
-          }
-          const now = this.context.currentTime;
-          this.transport.pause(now);
-          this.transport.seekTo(this.duration, now);
-          this.endedCb?.();
-        }
-      };
+      source.onended = finish;
       source.start(at, Math.max(0, offset));
     } catch (error) {
       source.onended = null;
@@ -522,6 +523,11 @@ export class BufferEngine implements PlaybackEngine {
     }
     this.source = source;
     this.transport.startAt(at, offset);
+    // Browsers need not send `ended` for a source started where nothing is left.
+    // The command returns first, so its caller can publish the position it asked for.
+    if (atClipEnd(offset, this.clip, !!this.loop)) {
+      queueMicrotask(() => { if (source.onended === finish) finish(); });
+    }
   }
 
   private teardownSource(): void {
@@ -589,6 +595,15 @@ export class BufferEngine implements PlaybackEngine {
   private clampToDuration(seconds: number): number {
     return Math.max(0, Math.min(this.duration, seconds));
   }
+}
+
+/**
+ * Whether nothing is left to play at `position`: less than one sample frame. A
+ * loop comes round from there, so with one only the end itself counts.
+ * Internal, like {@link normalizeLoopOption}.
+ */
+export function atClipEnd(position: number, clip: {readonly duration: number; readonly sampleRate: number}, looping = false): boolean {
+  return looping ? position >= clip.duration : (clip.duration - position) * clip.sampleRate < 0.999;
 }
 
 /** Internal option validation, intentionally absent from public entry barrels. */

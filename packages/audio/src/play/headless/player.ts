@@ -224,7 +224,8 @@ export class AudioClipPlayer {
   peekOutputPort(): AudioOutputPort | undefined { return this.port; }
 
   /**
-   * Start playback. `when` is an absolute `AudioContext.currentTime` at which
+   * Start playback from the current position, or over again from 0 when that
+   * is the end. `when` is an absolute `AudioContext.currentTime` at which
    * sound should begin (scheduled on buffer and stretch; the media
    * engine waits it out on a timer, then starts the element). Omitted or
    * already past starts now.
@@ -939,7 +940,7 @@ export class AudioClipPlayer {
     this.emitTimeupdate();
     if (!resume || !state.wasPlaying || !this.isCurrentGeneration(generation) || !this.isCurrentObservation(revision) || this.scratch) return;
     if (handOverAt !== undefined) { if (this.playing) this.startCursor(); return; }
-    // Let go at the end, the clip has ended there.
+    // Let go at the end, the clip has ended there. A start would take it back to 0.
     if (this.endsAt(state, seconds)) { host?.rest(seconds); this.emitter.emit('end', this.clip); return; }
     if (host) { host.play(seconds); return; }
     const resumed = this.startPlayback(undefined, true);

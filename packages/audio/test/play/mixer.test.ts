@@ -3,6 +3,7 @@ import {createAudioClip} from '../../src/core';
 import {AudioMixer, createAudioMixer} from '../../src/play/headless/mixer';
 import {AudioClipPlayer, type PlayerLike} from '../../src/play/headless/player';
 import {AudioPlayer} from '../../src/play/headless/audio-player';
+import {FakeAudioContext} from '../../../../test/web-audio';
 
 // ---------------------------------------------------------------------------
 // A fake PlayerLike that records transport calls and the most recent volume.
@@ -776,6 +777,73 @@ describe('AudioMixer naturally ended stem re-entry', () => {
     await Promise.resolve();
     expect(short.playing).toBe(false);
     expect(long.playing).toBe(false);
+    mixer.dispose();
+  });
+});
+
+describe('AudioMixer stems that stand at their own end', () => {
+  // A one-second and a four-second stem on stand-in sources a test can end.
+  function stems() {
+    const context = new FakeAudioContext();
+    const mixer = new AudioMixer({audioContext: context.native});
+    const stem = (id: string, seconds: number) => {
+      const clip = createAudioClip({sampleRate: 1000, channelData: [new Float32Array(seconds * 1000)]});
+      mixer.add({id, player: new AudioClipPlayer(clip, {audioContext: context.native, engine: 'buffer'})});
+      const sources = () => context.nodes.filter((node) => (node.buffer as AudioBuffer | null)?.length === clip.length);
+      return {
+        starts: () => sources().map((source) => source.start.mock.calls[0]),
+        end: () => sources().at(-1)!.onended!(),
+      };
+    };
+    const short = stem('short', 1), long = stem('long', 4);
+    const events: string[] = [];
+    mixer.on('memberEnd', ({id}) => events.push(id));
+    mixer.on('end', () => events.push('all'));
+    return {context, mixer, short, long, events};
+  }
+
+  it('goes on without a stem that has ended, reports each end once, and starts all over after the last', async () => {
+    const {context, mixer, short, long, events} = stems();
+    await mixer.play();
+    context.currentTime = 1.06;
+    short.end();
+    context.currentTime = 2.06;
+    mixer.pause();
+    await mixer.play();
+    expect(short.starts()).toHaveLength(1);
+    expect(long.starts()[1]![1]).toBeCloseTo(2);
+    context.currentTime = 4.12;
+    long.end();
+    expect(events).toEqual(['short', 'long', 'all']);
+    // The mix is over: this start takes every stem back to 0, together.
+    await mixer.play();
+    expect(short.starts().at(-1)).toEqual([4.18, 0]);
+    expect(long.starts().at(-1)).toEqual([4.18, 0]);
+    mixer.dispose();
+  });
+
+  it('ends a stem that a seek takes past its end, and brings it back with the next one', async () => {
+    const {context, mixer, short, long, events} = stems();
+    await mixer.play();
+    context.currentTime = 0.56;
+    mixer.seek(2);
+    await vi.waitFor(() => expect(long.starts()).toHaveLength(2));
+    expect(short.starts()).toHaveLength(1);
+    expect(events).toEqual(['short']);
+    mixer.seek(0.25);
+    await vi.waitFor(() => expect(long.starts()).toHaveLength(3));
+    expect(short.starts().at(-1)).toEqual(long.starts().at(-1));
+    expect(short.starts().at(-1)![1]).toBe(0.25);
+    // Paused past the short stem's end, a start plays only what is left of the long one.
+    mixer.pause();
+    mixer.seek(3);
+    await mixer.play();
+    expect(short.starts()).toHaveLength(2);
+    expect(long.starts().at(-1)![1]).toBe(3);
+    expect(events).toEqual(['short', 'short']);
+    mixer.seek(9);
+    await vi.waitFor(() => expect(events).toEqual(['short', 'short', 'long', 'all']));
+    expect(mixer.playing).toBe(false);
     mixer.dispose();
   });
 });
