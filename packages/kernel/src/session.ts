@@ -794,7 +794,8 @@ export class SessionTransport implements ModuleSession {
   /** Pause when a member has failed and nothing else sounds or is on its way. */
   #settleLost(): void {
     const members = [...this.#members];
-    if (!this.#disposed && this.#running && members.some(member => member.lost) && !members.some(member => member.preparing)
+    if (!this.#disposed && this.#running && members.some(member => member.lost || this.#group.hasFailed(member.proxy))
+      && this.#pendingSources.size === 0 && !members.some(member => member.preparing)
       && !this.#scheduledSounding() && !this.#group.sounding) this.#group.pause();
   }
 

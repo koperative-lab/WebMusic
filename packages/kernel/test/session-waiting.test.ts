@@ -1049,6 +1049,26 @@ describe('a stream beside members that keep to the clock', () => {
     w.session.dispose();
   });
 
+  it.each([['has ended', false], ['has ended', true], ['stands ready', false], ['stands ready', true]] as const)(
+    'keeps to the time a start was scheduled for when it %s and a loop puts the timeline elsewhere before that (alone: %s)', async (state, alone) => {
+      const w = world(), stream = w.stream(12), seen: SessionTransportEvent[] = [];
+      if (!alone) w.scheduled(60);
+      w.streamed(stream);
+      await w.session.seek(state === 'has ended' ? 20 : 11);
+      if (alone && state === 'has ended') await w.session.setLoop({startSeconds: 19, endSeconds: 30});
+      await w.start(4);
+      await w.advance(1);
+      w.session.subscribe(event => seen.push(event));
+      await w.session.setLoop({startSeconds: 2, endSeconds: 8});
+      const place = w.session.position;
+      await w.advance(2.9);
+      expect([stream.heard, w.session.position]).toEqual([place, place]);
+      expect(seen.filter(({snapshot}) => snapshot.waiting)).toEqual([]);
+      await w.advance(1.1);
+      expect([stream.running, stream.heard, w.session.position]).toEqual([true, ...[place + 1, place + 1].map(value => expect.closeTo(value, 1))]);
+      w.session.dispose();
+    });
+
   it('holds nobody up once it is released or has failed', async () => {
     for (const how of ['release', 'fail'] as const) {
       const w = world(), stream = w.stream(), clip = w.scheduled(60);
@@ -1472,6 +1492,30 @@ describe('the end of the whole', () => {
     expect(stream.heard).toBe(0);
     await w.advance(1);
     expect(w.session.position).toBeCloseTo(stream.heard, 1);
+    w.session.dispose();
+  });
+});
+
+describe('a stream that broke off', () => {
+  it.each([false, true])('leaves nobody to play for once the last one that sounded is released (while a source loads: %s)', async (loads) => {
+    const w = world(), stream = w.stream(60), clip = w.scheduled(60);
+    w.streamed(stream);
+    await w.start();
+    await w.advance(1);
+    stream.pause();
+    await w.advance(1);
+    expect(w.session.snapshot).toMatchObject({paused: false, waiting: false});
+    const next = loads ? w.session.holdPendingSource() : undefined;
+    clip.registration!.release();
+    await w.advance(0.1);
+    // What still loads goes on where it comes in.
+    expect(w.session.snapshot.paused).toBe(!loads);
+    next?.release();
+    await w.advance(0.1);
+    expect(w.session.snapshot).toMatchObject({paused: true, waiting: false, ended: false});
+    await w.start();
+    await w.advance(1.05);
+    expect([stream.running, stream.heard]).toEqual([true, expect.closeTo(w.session.position, 1)]);
     w.session.dispose();
   });
 });

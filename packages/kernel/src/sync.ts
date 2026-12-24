@@ -1116,8 +1116,14 @@ export class TransportGroup {
 
   /** When followers join a playing master: after the headroom they need, or at its own start, where that is still to come. */
   #joinTime(records: readonly FollowerRecord[], moving: boolean): number {
-    const now = this.#now(), {clock} = this;
-    return clock.holding && clock.state.originTime > now ? clock.state.originTime : now + this.#leadInFor(records, moving);
+    const now = this.#now();
+    return this.#standsUntil(now) ?? now + this.#leadInFor(records, moving);
+  }
+
+  /** The time a start is scheduled for, as long as it is still to come. */
+  #standsUntil(now: number): number | undefined {
+    const {holding, state} = this.clock;
+    return holding && state.originTime > now ? state.originTime : undefined;
   }
 
   /** Seconds until a stream is heard: what it says, and for a move what was found besides. */
@@ -1349,7 +1355,7 @@ export class TransportGroup {
 
   /** Put a stream that plays where the timeline will be once the stream is heard there. False when nothing of it is left there. */
   #move(record: FollowerRecord, now: number): boolean {
-    const at = now + this.#latency(record);
+    const at = Math.max(now + this.#latency(record), this.#standsUntil(now) ?? now);
     record.joinAt = at;
     record.pass = this.#passAt(at);
     const left = this.#place(record, this.clock.positionAt(at));
@@ -1409,7 +1415,7 @@ export class TransportGroup {
     const generation = this.#generation;
     this.#applyFollowerRate(record, this.clock.rate);
     if (!this.#isCurrent(generation) || !this.#followers.includes(record)) return;
-    if (this.#move(record, now) && record.transport.running === false) void this.#startStream(record, this.#generation);
+    if (this.#move(record, now) && record.transport.running === false) void this.#startStream(record, this.#generation, this.#standsUntil(now));
   }
 
   /** Whether a stream was told to play and has not stopped. */
