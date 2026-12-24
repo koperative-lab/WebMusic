@@ -3,6 +3,7 @@ import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
 import {followDrag} from './internal/drag';
+import {followTaps} from './internal/tap';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
@@ -171,7 +172,14 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 :where(.wui-control__document-bar .wui-control__cell) { flex: 1 1 0; min-width: 0; padding: 0 .5rem; border-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 :where(.wui-control__document-bar .wui-control__cell + .wui-control__cell) { border-left-width: ${HAIR}; }
 :where(.wui-control__document-bar .wui-control__cell[hidden]) { display: none; }
-:where(.wui-control__canvas) { display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); }
+/* Safari paints a canvas over the outline of what holds it: it lies under its control. */
+:where(.wui-control--canvas) { position: relative; isolation: isolate; }
+:where(.wui-control--canvas:focus-visible) { outline: ${FOCUS}; outline-offset: -2px; }
+/* The keyboard's point is whole at an edge too. */
+:where(.wui-control--canvas > .wui-control__dot) {
+  left: clamp(4.5px, var(--wui-point-x, 50%), 100% - 4.5px); top: clamp(4.5px, var(--wui-point-y, 50%), 100% - 4.5px); pointer-events: none;
+}
+:where(.wui-control__canvas) { position: relative; z-index: -1; display: block; width: 100%; height: 100%; min-height: var(--wm-control-height, var(--wm-control-size, 2rem)); }
 :where(.wui-control__plot rect) { fill: currentColor; }
 :where(.wui-control--matrix) { display: inline-grid; gap: 0; }
 :where(.wui-control--matrix .wui-control__cell) { position: relative; width: ${SIZE}; padding: 0; margin: calc(${HAIR} * -1) 0 0 calc(${HAIR} * -1); container-type: size; }
@@ -1801,10 +1809,13 @@ export interface CanvasSurface {
   frame(): void;
   /** The canvas was resized. */
   resize(size: {readonly width: number; readonly height: number; readonly ratio: number}): void;
-  /** Optional: what a pointer did on the canvas, while the state says it takes one. */
+  /** Optional: what a pointer or the keyboard did on the canvas, while the state says it takes one. */
   pointer?(event: CanvasPointer, gesture: {readonly timeStamp: number}): void;
 }
-/** What a pointer did on a canvas: `x` and `y` in CSS pixels from its top left, also where a held press has left it. */
+/**
+ * What a pointer did on a canvas: `x` and `y` in CSS pixels from its top left,
+ * also where a held press has left it. The keyboard is one too, whose `id` is −1.
+ */
 export interface CanvasPointer {
   readonly type: 'down' | 'move' | 'up' | 'cancel';
   readonly id: number;
@@ -1812,7 +1823,7 @@ export interface CanvasPointer {
   readonly y: number;
   readonly pressed: boolean;
   readonly pressure: number;
-  readonly kind: 'mouse' | 'touch' | 'pen';
+  readonly kind: 'mouse' | 'touch' | 'pen' | 'keyboard';
   readonly shift: boolean;
 }
 /** What a `CanvasBinding`'s `snapshot()` gives to draw: `label`, `error`, `disabled`, and `pointer` where the drawing takes presses. */
@@ -1828,16 +1839,19 @@ export interface CanvasBinding extends Subscribable {
  * A canvas lent to a drawing (DEC-146): it fills the control, is handed to
  * the binding's surface, and asks for a frame each time the page draws one.
  * A surface is given its own canvas element, which it may take off the page
- * once; a new surface is given a new one. Where its state says `pointer`, a
- * mouse, fingers and a pen on it are handed to the surface, and a touch there
- * does not scroll the page; otherwise it takes no input. A screen reader
- * hears its label, and a failure as an alert.
+ * once; a new surface is given a new one. A screen reader hears its label, and
+ * with it what went wrong.
+ *
+ * Where its state says `pointer` it is a button, and what is done on it is
+ * handed to the surface: by a mouse, by fingers, whose touch does not scroll
+ * the page there, by a pen, and by the keyboard, whose arrow keys move a point
+ * over it (Shift: farther) and whose Space or Enter presses there for as long
+ * as it is held. Otherwise it takes no input.
  */
 export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBinding, options: ControlOptions = {}): ControlHandle {
   return mountControl('canvas', host, binding, options, root => {
     const document = root.ownerDocument;
     const view = document.defaultView;
-    root.setAttribute('role', 'img');
     let canvas: HTMLCanvasElement | undefined, lent: {surface: CanvasSurface; release: () => void} | undefined;
     let frame = 0;
     const measure = () => ({width: Math.max(1, Math.round(root.clientWidth || 192)), height: Math.max(1, Math.round(root.clientHeight || 96)), ratio: view?.devicePixelRatio || 1});
@@ -1867,22 +1881,17 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     observer?.observe(root);
     const pressed = new Map<number, CanvasPointer>();
     const takes = (): boolean => { const state = binding.snapshot(); return state.pointer === true && state.disabled !== true && typeof lent?.surface.pointer === 'function'; };
+    const say = (what: Omit<CanvasPointer, 'pressed'>, gesture: {readonly timeStamp: number}): void => {
+      const holds = what.type === 'down' || (what.type === 'move' && pressed.has(what.id));
+      const said: CanvasPointer = {...what, pressed: holds, pressure: holds ? what.pressure || 0.5 : 0};
+      if (holds) pressed.set(said.id, said); else pressed.delete(said.id);
+      try { lent?.surface.pointer?.(said, gesture); } catch (error) { options.onError?.(error); }
+    };
+    const now = () => ({timeStamp: view?.performance?.now?.() ?? 0});
     const tell = (type: CanvasPointer['type'], event: PointerEvent): void => {
       const box = (canvas ?? root).getBoundingClientRect(), size = measure();
-      const holds = type === 'down' || (type === 'move' && pressed.has(event.pointerId));
-      const said: CanvasPointer = {type, id: event.pointerId, pressed: holds,
-        x: box.width > 0 ? (event.clientX - box.left) / box.width * size.width : 0, y: box.height > 0 ? (event.clientY - box.top) / box.height * size.height : 0,
-        pressure: holds ? event.pressure || 0.5 : 0, kind: event.pointerType === 'touch' || event.pointerType === 'pen' ? event.pointerType : 'mouse', shift: event.shiftKey === true};
-      if (holds) pressed.set(event.pointerId, said); else pressed.delete(event.pointerId);
-      try { lent?.surface.pointer?.(said, event); } catch (error) { options.onError?.(error); }
-    };
-    /** A press the canvas can no longer follow ends where it last was. */
-    const letGo = (): void => {
-      const gesture = {timeStamp: view?.performance?.now?.() ?? 0};
-      for (const last of [...pressed.values()]) {
-        pressed.delete(last.id);
-        try { lent?.surface.pointer?.({...last, type: 'cancel', pressed: false, pressure: 0}, gesture); } catch (error) { options.onError?.(error); }
-      }
+      say({type, id: event.pointerId, x: box.width > 0 ? (event.clientX - box.left) / box.width * size.width : 0, y: box.height > 0 ? (event.clientY - box.top) / box.height * size.height : 0,
+        pressure: event.pressure, kind: event.pointerType === 'touch' || event.pointerType === 'pen' ? event.pointerType : 'mouse', shift: event.shiftKey === true}, event);
     };
     root.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !takes()) return;
@@ -1892,11 +1901,57 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     root.addEventListener('pointermove', event => { if (takes() && (pressed.has(event.pointerId) || event.pointerType !== 'touch')) tell('move', event); });
     root.addEventListener('pointerup', event => { if (pressed.has(event.pointerId)) tell('up', event); });
     root.addEventListener('pointercancel', event => { if (pressed.has(event.pointerId)) tell('cancel', event); });
+    // The keyboard's point, in parts of the drawing: a mark shows it while the keyboard is on the control.
+    const mark = document.createElement('div');
+    mark.className = 'wui-control__dot';
+    setParts(mark, 'dot canvas-point');
+    mark.hidden = true;
+    root.append(mark);
+    let x = 0.5, y = 0.5;
+    /** What holds a press at the point: a key, or a screen reader's tap. */
+    let by: string | undefined;
+    const point = (type: CanvasPointer['type'], gesture: {readonly timeStamp: number; readonly shiftKey?: boolean}): void => {
+      const {width, height} = measure();
+      mark.style.setProperty('--wui-point-x', `${at(x)}%`); mark.style.setProperty('--wui-point-y', `${at(y)}%`);
+      mark.dataset.active = String(by !== undefined);
+      // Pointer Events keeps the id −1 for what no pointing device does.
+      say({type, id: -1, x: Math.min(width - 1, x * width), y: Math.min(height - 1, y * height), pressure: 0, kind: 'keyboard', shift: gesture.shiftKey === true}, gesture);
+    };
+    const press = (key: string, gesture: {readonly timeStamp: number}): void => { by = key; point('down', gesture); };
+    const lift = (type: 'up' | 'cancel', gesture: {readonly timeStamp: number}): void => { if (by !== undefined) { by = undefined; point(type, gesture); } };
+    root.addEventListener('keydown', event => {
+      // With Command, Control or Alt a key is the browser's or the system's.
+      if (!takes() || event.altKey || event.ctrlKey || event.metaKey) return;
+      const step = event.shiftKey ? 0.1 : 0.01;
+      const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
+      if (!move && event.key !== ' ' && event.key !== 'Enter') return;
+      event.preventDefault();
+      mark.hidden = false;
+      if (move) { x = round(unit(x + move[0]!)); y = round(unit(y + move[1]!)); point('move', event); }
+      else if (!event.repeat && by === undefined) press(event.key, event);
+    });
+    root.addEventListener('keyup', event => { if (event.key === by) lift('up', event); });
+    const stopTaps = followTaps(root, click => {
+      if (!takes() || by !== undefined) return undefined;
+      press('tap', click);
+      return () => { if (by === 'tap') lift('up', now()); };
+    });
+    root.addEventListener('focus', () => { mark.hidden = root.matches?.(':focus-visible') !== true; });
+    root.addEventListener('blur', event => { mark.hidden = true; lift('cancel', event); });
+    /** A press the canvas can no longer follow ends where it last was. */
+    const letGo = (): void => {
+      lift('cancel', now());
+      for (const last of [...pressed.values()]) say({...last, type: 'cancel'}, now());
+    };
     const paint = () => {
       const state = binding.snapshot();
       if (binding.surface() !== lent?.surface || state.pointer !== true || state.disabled === true) letGo();
       lend();
+      root.dataset.disabled = String(state.disabled === true);
       root.style.touchAction = takes() ? 'none' : '';
+      if (takes()) root.tabIndex = 0; else { root.removeAttribute('tabindex'); mark.hidden = true; }
+      root.setAttribute('role', state.pointer === true ? 'button' : 'img');
+      if (state.pointer === true) root.setAttribute('aria-disabled', String(state.disabled === true)); else root.removeAttribute('aria-disabled');
       root.setAttribute('aria-label', state.error ? `${options.label ?? 'Canvas'}: ${state.error}` : state.label ?? options.label ?? 'Canvas');
       if (state.error) root.dataset.error = 'true'; else delete root.dataset.error;
     };
@@ -1904,6 +1959,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       if (frame) view?.cancelAnimationFrame?.(frame);
       observer?.disconnect();
       letGo();
+      stopTaps();
       lent?.release();
       lent = undefined;
       canvas?.remove();

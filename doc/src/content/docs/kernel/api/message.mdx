@@ -452,21 +452,28 @@ replay past notes. A recording's pitch estimates never create note events.
 Define `pointer(event)` and the canvas takes presses: `type` is `down`,
 `move`, `up` or `cancel`, `id` is the same from a press to its end, `x` and
 `y` are CSS pixels from the top left as `draw` counts them, and `pressed`,
-`pressure` (0–1), `kind` (`mouse`, `touch` or `pen`), `shift` and `time`, the
-gesture's on the audio clock, say the rest. A mouse or a pen also sends
-`move` while it is not held. A press dragged off the canvas goes on, so its
-place may lie outside. A drawing without the function takes nothing, and a
-touch on it scrolls the page.
+`pressure` (0–1), `kind` (`mouse`, `touch`, `pen` or `keyboard`), `shift` and
+`time`, the gesture's on the audio clock, say the rest. All but a finger also
+send `move` while they are not held. A press dragged off the canvas goes on,
+so its place may lie outside. A drawing without the function takes nothing,
+and a touch on it scrolls the page.
 
 ```js
+// Held by the first to press, until that one lifts.
 let held;
 function pointer(event) {
-  if (event.type === 'down') { held = event.id; outlet(0, 'gate', 1); }
+  if (event.type === 'down' && held === undefined) { held = event.id; outlet(0, 'gate', 1); }
   if (event.id !== held) return;
   if (event.pressed) outlet(0, 'place', event.x, event.y);
   else { held = undefined; outlet(0, 'gate', 0); }
 }
 ```
+
+Such a drawing is a button to assistive technology and to the keyboard: the
+arrow keys move a point over it (Shift: farther), which starts in the middle
+and is marked while the keyboard is there, and Space or Enter presses at it
+until it is let go. A screen reader says the drawing's name and not what lies
+where, so give what depends on the place a parameter or a button as well.
 
 The page hands it over through `DrawingSurface.pointer(event, gesture?)`, and
 the control's snapshot says `pointer: true` while the code takes one (DEC-188).

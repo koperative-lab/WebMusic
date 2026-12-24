@@ -49,22 +49,24 @@ export interface ModuleControl {
 }
 
 /**
- * What a pointer does on a drawing (DEC-188): a mouse, a finger or a pen. `x`
- * and `y` are CSS pixels from the drawing's top left, as `draw` counts them;
- * a press that is dragged off the canvas goes on, so they may lie outside it.
+ * What a pointer does on a drawing (DEC-188): a mouse, a finger, a pen or the
+ * keyboard, whose arrow keys move a point and whose Space or Enter presses
+ * there. `x` and `y` are CSS pixels from the drawing's top left, as `draw`
+ * counts them; a press that is dragged off the canvas goes on, so they may lie
+ * outside it.
  */
 export interface DrawingPointer {
-  /** `down` and `up` of a press, `move` while it is held or, for a mouse or a pen, over the canvas, `cancel` when the browser takes the press away. */
+  /** `down` and `up` of a press, `move` while it is held or, but for a finger, over the canvas, `cancel` when the browser takes the press away. */
   readonly type: 'down' | 'move' | 'up' | 'cancel';
-  /** The same for one press from its `down` to its `up`; fingers held together differ. */
+  /** The same for one press from its `down` to its `up`; fingers held together differ, and the keyboard's is −1. */
   readonly id: number;
   readonly x: number;
   readonly y: number;
   /** Whether this pointer is held down now. */
   readonly pressed: boolean;
-  /** 0 to 1; 0.5 for a pressed mouse. */
+  /** 0 to 1; 0.5 for a pressed mouse or key. */
   readonly pressure: number;
-  readonly kind: 'mouse' | 'touch' | 'pen';
+  readonly kind: 'mouse' | 'touch' | 'pen' | 'keyboard';
   readonly shift: boolean;
 }
 

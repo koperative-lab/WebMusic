@@ -43,6 +43,13 @@ describe('drawn boxes in a component (DEC-144, DEC-146)', () => {
     expect(root.querySelector('[part~="canvas-area"]')).not.toBeNull();
     expect(transfer).toHaveBeenCalledTimes(1);
     expect(sent.find(item => item.type === 'canvas')).toMatchObject({type: 'canvas', canvas: offscreen});
+    // Once its code says that it takes a pointer, the drawing is a button that a key presses, in the middle until the arrows move the point.
+    made.onmessage!({data: {type: 'loaded', pointer: true}} as never);
+    const box = root.querySelector<HTMLElement>('[part~="canvas-root"]')!;
+    expect([box.getAttribute('role'), box.tabIndex]).toEqual(['button', 0]);
+    for (const [type, key] of [['keydown', ' '], ['keyup', ' '], ['keydown', 'ArrowRight']] as const) box.dispatchEvent(new KeyboardEvent(type, {key, bubbles: true, cancelable: true}));
+    expect(sent.filter(item => item.type === 'pointer')).toMatchObject([
+      {event: {type: 'down', id: -1, kind: 'keyboard', x: 96, y: 48, pressed: true}}, {event: {type: 'up', id: -1, x: 96, y: 48, pressed: false}}, {event: {type: 'move', pressed: false}}]);
     delete (HTMLCanvasElement.prototype as unknown as {transferControlToOffscreen?: unknown}).transferControlToOffscreen;
   });
 });

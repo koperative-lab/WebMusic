@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer} from '../src/controls';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
 
@@ -975,6 +975,96 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     state.set({});
     expect(said.at(-1)).toEqual({type: 'cancel', x: 50, y: 25, pressed: false});
     handle.destroy();
+  });
+
+  describe('canvas that takes a pointer', () => {
+    /** A canvas of 200 by 100 pixels and what its surface is told, a word for each. */
+    function drawing(state: {pointer?: boolean; disabled?: boolean} = {pointer: true}) {
+      const box = store(state), said: string[] = [], heard: CanvasPointer[] = [];
+      const surface = {attach: () => () => {}, frame: () => {}, resize: () => {}, pointer: (event: CanvasPointer) => { heard.push(event); said.push(`${event.type} ${event.x} ${event.y}`); }};
+      const handle = mountCanvas(host(), {snapshot: () => box.get(), subscribe: box.subscribe, surface: () => surface}, {label: 'Play'});
+      const root = handle.element;
+      Object.defineProperties(root, {clientWidth: {value: 200}, clientHeight: {value: 100}});
+      root.querySelector('canvas')!.getBoundingClientRect = () => ({left: 0, top: 0, width: 200, height: 100} as DOMRect);
+      return {box, said, heard, handle, root, mark: root.querySelector<HTMLElement>('[part~="canvas-point"]')!, take: () => said.splice(0)};
+    }
+    const lift = (root: HTMLElement, name: string) => root.dispatchEvent(new KeyboardEvent('keyup', {key: name, bubbles: true}));
+    const says = (root: HTMLElement) => ['role', 'aria-label', 'tabindex', 'aria-disabled'].map(name => root.getAttribute(name));
+
+    it('is a button in the tab order, and a picture where it takes none', () => {
+      const {box, root} = drawing({});
+      expect(says(root)).toEqual(['img', 'Play', null, null]);
+      box.set({pointer: true});
+      expect(says(root)).toEqual(['button', 'Play', '0', 'false']);
+      box.set({pointer: true, disabled: true});
+      expect([says(root), root.dataset.disabled]).toEqual([['button', 'Play', null, 'true'], 'true']);
+      box.set({});
+      expect(says(root)).toEqual(['img', 'Play', null, null]);
+    });
+
+    it('is pressed by the keyboard: the arrow keys move a point, and Space or Enter presses there until it is let go', () => {
+      const {root, said, heard, mark, take} = drawing();
+      expect(mark.hidden).toBe(true);
+      key(root, ' ');
+      key(root, ' ', {repeat: true});
+      expect([mark.hidden, mark.dataset.active]).toEqual([false, 'true']);
+      // A second key changes nothing until the first is up.
+      key(root, 'Enter');
+      lift(root, 'Enter');
+      expect(said).toEqual(['down 100 50']);
+      key(root, 'ArrowRight', {shiftKey: true});
+      key(root, 'ArrowUp');
+      lift(root, ' ');
+      expect(take()).toEqual(['down 100 50', 'move 120 50', 'move 120 49', 'up 120 49']);
+      expect(heard.map(({id, kind, pressed, pressure, shift}) => [id, kind, pressed, pressure, shift])).toEqual([
+        [-1, 'keyboard', true, 0.5, false], [-1, 'keyboard', true, 0.5, true], [-1, 'keyboard', true, 0.5, false], [-1, 'keyboard', false, 0, false]]);
+      expect([mark.style.getPropertyValue('--wui-point-x'), mark.style.getPropertyValue('--wui-point-y'), mark.dataset.active]).toEqual(['60%', '49%', 'false']);
+      // The point stays on the drawing, and moves without a press as a mouse does.
+      for (let time = 0; time < 6; time++) key(root, 'ArrowRight', {shiftKey: true});
+      expect([take().at(-1), heard.at(-1)!.pressed]).toEqual(['move 199 49', false]);
+      key(root, 'Enter');
+      lift(root, 'Enter');
+      expect(take()).toEqual(['down 199 49', 'up 199 49']);
+      // What it takes the page does not: Space scrolls nothing. Every other key, and the browser's own shortcuts, are left alone.
+      expect([key(root, ' '), key(root, 'ArrowDown')]).toEqual([false, false]);
+      lift(root, ' ');
+      take();
+      expect([key(root, 'Tab'), key(root, 'a'), key(root, 'ArrowLeft', {altKey: true}), key(root, 'ArrowLeft', {metaKey: true}), key(root, 'Enter', {ctrlKey: true}), take()]).toEqual([true, true, true, true, true, []]);
+    });
+
+    it('ends a key’s press when the focus leaves, when it takes none any more and when it goes', () => {
+      const {box, root, mark, take, handle} = drawing();
+      key(root, ' ');
+      root.dispatchEvent(new FocusEvent('blur'));
+      lift(root, ' ');
+      expect([take(), mark.hidden]).toEqual([['down 100 50', 'cancel 100 50'], true]);
+      key(root, ' ');
+      box.set({pointer: true, disabled: true});
+      lift(root, ' ');
+      key(root, ' ');
+      expect([take(), mark.hidden]).toEqual([['down 100 50', 'cancel 100 50'], true]);
+      box.set({pointer: true});
+      key(root, 'Enter');
+      handle.destroy();
+      expect(take()).toEqual(['down 100 50', 'cancel 100 50']);
+    });
+
+    it('is held for a moment by a screen reader’s press, which is a click alone, and not by the click of a pointer', () => {
+      vi.useFakeTimers();
+      const {box, root, take} = drawing();
+      root.click();
+      expect(take()).toEqual(['down 100 50']);
+      vi.runAllTimers();
+      expect(take()).toEqual(['up 100 50']);
+      pointer(root, 'pointerdown', 10, 20);
+      pointer(root, 'pointerup', 10, 20);
+      root.dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 1}));
+      expect(take()).toEqual(['down 10 20', 'up 10 20']);
+      box.set({pointer: true, disabled: true});
+      root.click();
+      vi.runAllTimers();
+      expect(take()).toEqual([]);
+    });
   });
 
   it('pad draws a trace under its point, the reach of a modulation and where the two are now', () => {

@@ -220,10 +220,11 @@ const CONTROLS: readonly StyleContract[] = [
   contract({
     name: 'canvas',
     parts: [
-      part('canvas-root', 'box', 'The control: the frame round the drawing', ['disabled']),
+      part('canvas-root', 'box', 'The control: the frame round the drawing', ['focus', 'disabled']),
       part('canvas-area', 'canvas', 'The canvas the drawing is lent'),
+      part('canvas-point', 'box', 'Where a key presses, on a drawing that takes presses, while the keyboard is on it', ['active']),
     ],
-    states: [state('disabled', '[data-disabled="true"]', 'root')],
+    states: [state('focus', ':focus-visible', 'root'), state('active', '[data-active="true"]'), state('disabled', '[data-disabled="true"]', 'root')],
     tokens: [token('--wm-control-height', 'length', 'canvas-root', ['--wm-control-size'], '2rem')],
   }),
   contract({

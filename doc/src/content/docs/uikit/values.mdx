@@ -174,7 +174,7 @@ Importing the entry needs no DOM.
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
 | `mountDocumentField` | `DocumentFieldState`: `text`, `hint?`, `accept?`, `offer?`, `disabled?` | `setText(text)` when the field is left with another text or a file was read; a file still being read gives way to what is typed or opened after it (parts `document-root`, `document-text`, `document-bar`, `document-cell`, `document-open`, `document-save`; DEC-186) |
-| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`, `pointer?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`, optional `pointer(event, gesture)`, called while the state says `pointer`; DEC-188) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
+| `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`, `pointer?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`, optional `pointer(event, gesture)`, called while the state says `pointer`; DEC-188) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area` and, for the keyboard's point, `canvas-point`; DEC-146) |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
 
@@ -235,6 +235,10 @@ black heads are filled.
 multislider bars are `slider`s that speak their value; tabs are a `radiogroup`;
 the menu card is a modal `dialog` with a `listbox`, returning focus to its
 trigger. The list is a `listbox` of `option` rows with `aria-selected`.
+A canvas is an `img`, and a `button` while it takes presses: the arrow keys
+move a point over it (Shift: farther), marked while the keyboard is on it,
+and Space or Enter presses there until it is let go. Its surface hears that
+as a pointer whose `kind` is `keyboard`.
 Groups use a roving tab stop.
 
 </details>
