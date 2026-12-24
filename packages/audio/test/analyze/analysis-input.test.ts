@@ -277,21 +277,30 @@ describe('a setting that is no number', () => {
     segmentPitchNotes: [options => analyze.segmentPitchNotes(pitches as never, options), ['minNoteSeconds', 'maxGapSeconds', 'toleranceCents']],
     detectNoteOnsets: [options => analyze.detectNoteOnsets(left, 8000, options), ['fftSize', 'hopSeconds', 'delta', 'minIntervalSeconds', 'minMidi', 'maxMidi']],
     detectOnsets: [options => analyze.detectOnsets(left, 8000, options), ['fftSize', 'hopSize', 'windowFrames', 'thresholdFactor', 'delta', 'minIntervalSeconds', 'minFreq', 'maxFreq', 'minStrength']],
+    detectPitch: [options => analyze.detectPitch(left.subarray(0, 2048), 8000, options), ['minFrequency', 'maxFrequency', 'clarityThreshold']],
+    trackPitch: [options => analyze.trackPitch(left, 8000, options), ['frameSize', 'hopSize', 'minFreq', 'maxFreq', 'minFrequency', 'maxFrequency', 'clarityThreshold']],
   };
-  const answer = (run: (options: object) => unknown, options: object) => {
-    try { run(options); return 'answered'; } catch (error) { return String(error); }
+  /** The settings held to a range: an infinite number is the end of it. */
+  const held = ['sensitivity', 'startSeconds', 'endSeconds', 'minNoteSeconds', 'maxGapSeconds', 'toleranceCents', 'detectDrumHits minIntervalSeconds'];
+  const answer = async (run: (options: object) => unknown, options: object) => {
+    try { await run(options); return 'answered'; } catch (error) { return String(error); }
   };
 
-  it.each(Object.entries(settings))('is refused by %s, by its name', (_name, [run, options]) => {
-    for (const option of options) expect(answer(run, {[option]: NaN}), option).toMatch(new RegExp(`^RangeError: .*\\b${option}\\b`));
+  it.each(Object.entries(settings))('is refused by %s, by its name', async (name, [run, options]) => {
+    for (const option of options) {
+      const refused = expect.stringMatching(new RegExp(`^RangeError: .*\\b${option}\\b`));
+      expect(await answer(run, {[option]: NaN}), option).toEqual(refused);
+      expect(await answer(run, {[option]: Infinity}), `infinite ${option}`)
+        .toEqual(held.includes(option) || held.includes(`${name} ${option}`) ? 'answered' : refused);
+    }
   });
 
-  it('is not a window or a hop of no samples, which would read the recording once a sample', () => {
+  it('is not a window or a hop of no samples, which would read the recording once a sample', async () => {
     for (const run of [settings.computeChromaFrames![0], settings.detectAudioChords![0], settings.measureStereoBands![0]]) {
-      for (const fftSize of [0, -1, 0.5, 4, 1000]) expect(answer(run, {fftSize}), `fftSize ${fftSize}`).toMatch(/^RangeError: .*fftSize must be a power of two/);
+      for (const fftSize of [0, -1, 0.5, 4, 1000]) expect(await answer(run, {fftSize}), `fftSize ${fftSize}`).toMatch(/^RangeError: .*fftSize must be a power of two/);
     }
     for (const run of [settings.computeChromaFrames![0], settings.detectAudioChords![0]]) {
-      for (const hopSize of [0, -1, 0.5]) expect(answer(run, {hopSize}), `hopSize ${hopSize}`).toMatch(/^RangeError: .*hopSize must be an integer/);
+      for (const hopSize of [0, -1, 0.5]) expect(await answer(run, {hopSize}), `hopSize ${hopSize}`).toMatch(/^RangeError: .*hopSize must be an integer/);
     }
   });
 });

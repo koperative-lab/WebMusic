@@ -77,9 +77,11 @@ filter needs 3364 Hz. Below that `measureLoudness` throws a `RangeError`,
 while a session still measures the peaks and leaves `integratedLufs` NaN and
 the two curves empty.
 
-A setting that a function cannot use throws a `RangeError` that names it: a
-number that is not finite, a window that is not a power of two, a hop of no
-samples.
+A setting that a function cannot use throws a `RangeError` that names it: NaN,
+a window that is not a power of two, a hop of no samples. An infinite number is
+one too, except where a setting is held to a range: a sensitivity, a limit in
+time or cents. There it stands for the end of the range, so an infinite
+`endSeconds` is the end of the recording.
 
 None of these surfaces is a module. Report functions and sessions take an
 `AudioClip`; the realtime analyzer polls an `AnalyserNode` that a caller taps

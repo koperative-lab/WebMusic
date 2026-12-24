@@ -277,6 +277,7 @@ describe('offline fundamental tracking', () => {
       expect(() => detectPitch(frame, 24000, options)).toThrow(RangeError);
       await expect(trackPitch(frame, 24000, options)).rejects.toThrow(RangeError);
     }
+    expect(() => detectPitch(frame, 24000, {minFrequency: 400, maxFrequency: 200})).toThrow('Pitch minFrequency must not be above maxFrequency.');
     expect(() => detectPitch(new Float32Array(32769), 24000)).toThrow(RangeError);
     for (const options of [{frameSize: 1}, {frameSize: 32769}, {frameSize: 2.25}, {hopSize: 0}, {hopSize: NaN}]) {
       await expect(trackPitch(frame, 24000, options)).rejects.toThrow(RangeError);

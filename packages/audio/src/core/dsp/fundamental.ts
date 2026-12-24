@@ -1,5 +1,5 @@
 import {createFFT, hannWindow, type FFT} from '@webmusic/kernel/processor-worklet';
-import {readable, validateSampleRate} from './analysis-input';
+import {positiveOption, readable, validateSampleRate} from './analysis-input';
 
 // Symmetric half-sample interpolation of the autocorrelation. A narrow
 // periodic peak may land halfway between samples while a later multiple
@@ -73,10 +73,10 @@ export function validatePitchOptions(frameSize: number, options: PitchDetectionO
     throw new RangeError('Pitch frameSize must be an integer from 2 to 32768.');
   }
   const {minFrequency, maxFrequency, clarityThreshold = .6} = options;
-  if ((minFrequency !== undefined && (!Number.isFinite(minFrequency) || minFrequency <= 0)) ||
-      (maxFrequency !== undefined && (!Number.isFinite(maxFrequency) || maxFrequency <= 0)) ||
-      (minFrequency !== undefined && maxFrequency !== undefined && minFrequency > maxFrequency)) {
-    throw new RangeError('Pitch frequency limits must be positive, finite and ordered.');
+  if (minFrequency !== undefined) positiveOption(minFrequency, 'Pitch minFrequency');
+  if (maxFrequency !== undefined) positiveOption(maxFrequency, 'Pitch maxFrequency');
+  if (minFrequency !== undefined && maxFrequency !== undefined && minFrequency > maxFrequency) {
+    throw new RangeError('Pitch minFrequency must not be above maxFrequency.');
   }
   if (!Number.isFinite(clarityThreshold) || clarityThreshold < 0 || clarityThreshold > 1) {
     throw new RangeError('Pitch clarityThreshold must be between 0 and 1.');
