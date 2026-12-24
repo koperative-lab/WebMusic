@@ -121,12 +121,35 @@ describe('a graph and a processor of the audio thread', () => {
     expect(taken.at(-1)).toBe('last');
   });
 
+  it('hands a worklet file built with an earlier kit everything at once, for that never says what it has come to', async () => {
+    const {native, context} = await thread(echo as never), taken: {type: string; data: {values: number[]}}[] = [], errors: unknown[] = [];
+    const createNode: ProcessorNodeFactory = (received, name, options) => {
+      const {port1, port2} = new MessageChannel(), node = new FakeWorkletNode(received as unknown as FakeContext, name, options, []);
+      port2.onmessage = event => { taken.push(event.data); };
+      made.push({dispose: () => port2.close()});
+      return Object.assign(node, {port: port1}) as unknown as AudioWorkletNode;
+    };
+    const module = createProcessorModule(context, talking, {id: 'earlier', createNode, onCleanupError: error => errors.push(error)});
+    made.push(module);
+    // More than may wait for one that does say it.
+    for (let index = 0; index < 120_000; index++) module.messages!.receive(parseMessage(String(index)));
+    module.configure('last');
+    await until(() => taken.length === 120_001);
+    expect(taken).toHaveLength(120_001);
+    expect(taken.slice(0, -1).every(({data}, index) => data.values[0] === index)).toBe(true);
+    expect(taken.at(-1)).toEqual({type: 'config', data: 'last'});
+    expect(errors).toEqual([]);
+    expect(native.state).toBe('running');
+  });
+
   it('counts a long text for what it holds, on the way there and back', async () => {
     const errors: unknown[] = [], long = 'x'.repeat(100_000);
     // It takes a message when the test lets it, as a thread does that has much to do.
     const {context, createNode} = await thread(echo as never);
     const module = createProcessorModule(context, talking, {id: 'long', createNode, onCleanupError: error => errors.push(error)});
     made.push(module);
+    // By now the page has heard that it counts.
+    await next();
     let sent = 0;
     while (!errors.length && sent < 3000) { module.messages!.receive(message('symbol', [symbolAtom(long)])); sent++; }
     expect(sent).toBeLessThan(1500);
@@ -144,8 +167,9 @@ describe('a graph and a processor of the audio thread', () => {
     start();
     for (const data of [1, 2, 3]) setup!.report(data);
     expect(posted).toEqual([1, 2, 3].map(data => ({type: 'data', data})));
-    // Of one that does, no more than that many wait, until it has taken some or says to begin again.
+    // One that does is told first that this kit does too. No more than that many wait, until it has taken some or says to begin again.
     const counted = start(2);
+    expect(posted.shift()).toEqual({type: 'handled', amount: 0});
     for (const data of [1, 2, 3, 4]) setup!.report(data);
     expect(posted).toEqual([{type: 'data', data: 1, cost: 1}, {type: 'data', data: 2, cost: 1}, {type: 'full'}]);
     counted.port.onmessage({data: {type: 'drain'}});
@@ -155,6 +179,7 @@ describe('a graph and a processor of the audio thread', () => {
     expect(posted.slice(3)).toEqual([{type: 'drained'}, {type: 'data', data: 5, cost: 1}, {type: 'data', data: 6, cost: 1}, {type: 'data', data: 7, cost: 1}]);
     // What is long counts for more, in whatever form it comes.
     start(1000);
+    posted.shift();
     for (const data of [{selector: 'list', values: Array.from({length: 256}, () => 0)}, {selector: 'symbol', values: ['x'.repeat(4096)]}, 'x'.repeat(2048), new Float32Array(1024), {frame: new Float32Array(1024), level: 1}]) setup!.report(data);
     expect(posted.map(report => (report as {cost?: number}).cost)).toEqual([3, 5, 3, 5, 5]);
     // A value that leads back to itself is no reason for the processor to end.

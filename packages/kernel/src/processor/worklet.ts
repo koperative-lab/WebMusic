@@ -219,6 +219,8 @@ class PageLink {
   constructor(post: (report: ProcessorReport) => void, most: number | undefined) {
     this.#post = post;
     this.#most = most;
+    // The page holds nothing back for a processor that does not say what it has come to: say first that this one does.
+    if (most !== undefined) post({type: 'handled', amount: 0});
   }
 
   report(data: unknown): void {

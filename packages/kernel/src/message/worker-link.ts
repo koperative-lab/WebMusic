@@ -147,7 +147,7 @@ export const workerError = (error: unknown, fallback: string): Error => {
 };
 
 /** What a `WorkerLink` needs beside what a `ThreadLink` does: the Worker's source, and who hears that it did not start. */
-export interface WorkerLinkOptions extends Omit<ThreadLinkOptions, 'port'> {
+export interface WorkerLinkOptions extends Omit<ThreadLinkOptions, 'port' | 'counts'> {
   readonly source: string;
   readonly createWorker?: (source: string) => ScriptWorkerLike;
   /** Told that the Worker did not start: it will never answer. */
@@ -161,7 +161,7 @@ export class WorkerLink extends ThreadLink {
   constructor({source, createWorker, lost, ...options}: WorkerLinkOptions) {
     const {name, fail, arrived} = options, worker = createWorker ? createWorker(source) : blobWorker(source, name);
     let heard = false;
-    super({...options, port: worker, arrived: data => { heard = true; arrived?.(data); }});
+    super({...options, port: worker, counts: true, arrived: data => { heard = true; arrived?.(data); }});
     this.#worker = worker;
     worker.onerror = event => {
       if (heard) fail(new Error(event?.message || `Error in a ${name}`));

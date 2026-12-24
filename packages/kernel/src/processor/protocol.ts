@@ -142,8 +142,9 @@ export interface ProcessorDataReport {
 /**
  * The processor's part in keeping the queue between the two from filling:
  * `handled` tells the `amount` of the graph's messages it has taken since it
- * last said so, `full` that too many of its reports wait and no more follow,
- * and `drained` that it begins again.
+ * last said so, first of all 0, from which the page knows that it counts them;
+ * `full` that too many of its reports wait and no more follow, and `drained`
+ * that it begins again.
  */
 export interface ProcessorFlowReport {
   readonly type: 'handled' | 'full' | 'drained';

@@ -18,6 +18,10 @@
 // threads bring about meanwhile is dropped, until none is under way.
 //
 // The thread's end is in `message/worker-link.ts` and `processor/worklet.ts`.
+// A Worker's is always of this build. A processor's is in the author's worklet
+// file, which may have been built with an earlier kit, and that never says what
+// it has come to. This one says first that it does; until the page has heard
+// it, everything is handed over at once and nothing is cut for what waits there.
 
 import {MANY, MAX_WAITING_MESSAGES, MessageStackOverflowError, comesOfThread, descent, endThoseWithMany, hear, isOver} from './module/cascade';
 import {Turns, pageTurn} from './turns';
@@ -86,6 +90,8 @@ export interface ThreadLinkOptions {
   readonly name: string;
   /** Takes what the thread says, in order and a turn at a time. */
   readonly take: (data: ThreadData) => void;
+  /** True for a thread that is known to say what it has come to; another is taken to do so once it has. */
+  readonly counts?: boolean;
   /** Told, as soon as it arrives, of what only a thread that takes its messages says: while that comes, its code returns. */
   readonly arrived?: (data: ThreadData) => void;
   /** Told of a limit that was passed. */
@@ -107,6 +113,8 @@ export class ThreadLink {
   readonly #inbox = new Queue<ThreadData>();
   readonly #outbox = new Queue<Told>();
   #working = false;
+  /** Whether the thread says what it has come to. */
+  #counts: boolean;
   /** The cost of what the thread was told and has not come to, and of the part that was handed to it. */
   #waiting = 0;
   #ahead = 0;
@@ -129,6 +137,7 @@ export class ThreadLink {
 
   constructor(options: ThreadLinkOptions) {
     this.#options = options;
+    this.#counts = options.counts === true;
     this.#port = options.port;
     this.#port.onmessage = event => this.#receive(event.data);
   }
@@ -147,13 +156,13 @@ export class ThreadLink {
   /** Hand it over, now or in its turn; false when it is dropped, because too much waits. */
   #put(data: ThreadData, values?: unknown): boolean {
     if (this.#ended || this.#dropping) return false;
-    if (this.#waiting >= MAX_WAITING_MESSAGES) {
+    if (this.#counts && this.#waiting >= MAX_WAITING_MESSAGES) {
       if (!this.#draining) this.#cut(`${MOST_WAITED} for the ${this.#options.name}: its code never returns, or the graph is feeding back into itself.`);
       return false;
     }
     const cost = values === undefined ? 1 : 1 + Math.floor(weigh(values) / LONG_MESSAGE), from = descent();
     const item: Told = {data: from === undefined ? {...data, cost} : {...data, cost, from}, cost, heard: comesOfThread()};
-    if (this.#draining || this.#outbox.length || this.#ahead >= AHEAD) this.#outbox.push(item); else this.#hand(item);
+    if (this.#draining || this.#outbox.length || (this.#counts && this.#ahead >= AHEAD)) this.#outbox.push(item); else this.#hand(item);
     this.#waiting += cost;
     if (this.#waiting < MANY) this.#many = undefined; else this.#many ??= performance.now();
     return true;
@@ -202,6 +211,7 @@ export class ThreadLink {
     switch (data.type) {
       case 'handled': {
         const amount = Number(data.amount) || 0;
+        this.#counts = true;
         this.#ahead -= amount;
         this.#waiting -= amount;
         this.#flush();
