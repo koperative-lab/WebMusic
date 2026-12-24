@@ -2,7 +2,7 @@ import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
-import {followDrag, followLift, type Following, selectNothing} from './internal/drag';
+import {endsEarlier, followDrag, followLift, type Following, selectNothing} from './internal/drag';
 import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
@@ -907,23 +907,24 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
   };
   // A drag that sets a depth (DEC-104): the press is taken before the knob or the fader sees it, the end of the reach
   // starts where it is, and moves as far as the value would have for the same drag.
-  let drag: {pointer: number; x: number; y: number; level: number; box: {width: number; height: number}; unhear: () => void} | undefined;
+  let drag: {pointerId: number; pointerType: string; x: number; y: number; level: number; box: {width: number; height: number}; unhear: () => void} | undefined;
   const levelOf = (state: RangeState, value: number): number => Math.min(1, Math.max(0, fraction({...state, value: Math.min(state.max, Math.max(state.min, value))})));
   const valueAt = (state: RangeState, level: number): number => byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
   const down = (event: PointerEvent): void => {
-    if (stopped || drag || event.button > 0) return;
+    if (stopped || event.button > 0 || (drag && !endsEarlier(event, drag))) return;
+    letGo();
     let state: RangeState;
     try { state = binding.snapshot(); } catch (error) { report(error); return; }
     if (!setting(state)) return;
     event.stopPropagation();
     event.preventDefault();
     const box = root.getBoundingClientRect();
-    drag = {pointer: event.pointerId, x: event.clientX, y: event.clientY, level: levelOf(state, finite(state.value) + finite(state.modulation?.depth)), box: {width: box.width, height: box.height},
+    drag = {pointerId: event.pointerId, pointerType: event.pointerType, x: event.clientX, y: event.clientY, level: levelOf(state, finite(state.value) + finite(state.modulation?.depth)), box: {width: box.width, height: box.height},
       unhear: followLift(root, event.pointerId, () => { drag = undefined; })};
     try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
   };
   const move = (event: PointerEvent): void => {
-    if (!drag || event.pointerId !== drag.pointer) return;
+    if (!drag || event.pointerId !== drag.pointerId) return;
     event.stopPropagation();
     try {
       const state = binding.snapshot();
@@ -936,10 +937,10 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
   };
   const letGo = (): void => {
     if (!drag) return;
-    const {pointer, unhear} = drag;
+    const {pointerId, unhear} = drag;
     drag = undefined;
     unhear();
-    try { root.releasePointerCapture?.(pointer); } catch { /* It may be gone already. */ }
+    try { root.releasePointerCapture?.(pointerId); } catch { /* It may be gone already. */ }
   };
   root.addEventListener('pointerdown', down as EventListener, true);
   root.addEventListener('pointermove', move as EventListener, true);
@@ -1906,14 +1907,20 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     };
     root.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !takes()) return;
+      for (const last of [...pressed.values()]) {
+        if (!endsEarlier(event, {pointerId: last.id, pointerType: last.kind})) continue;
+        lifts.get(last.id)?.();
+        lifts.delete(last.id);
+        say({...last, type: 'cancel'}, event);
+      }
       try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
       lifts.get(event.pointerId)?.();
-      lifts.set(event.pointerId, followLift(root, event.pointerId, left => {
+      lifts.set(event.pointerId, followLift(root, event.pointerId, (left, lifted) => {
         lifts.delete(left.pointerId);
         const last = pressed.get(left.pointerId);
         if (!last) return;
         // A press that is taken away ends where it last was.
-        if (left.type === 'pointerup') tell('up', left); else say({...last, type: 'cancel'}, left);
+        if (lifted) tell('up', left); else say({...last, type: 'cancel'}, left);
       }));
       tell('down', event);
     });

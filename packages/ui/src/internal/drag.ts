@@ -26,17 +26,28 @@ export function hearPage<T extends Event>(node: Element, types: readonly string[
 /**
  * Hear once how a pointer that pressed on `node` leaves it: it lifts
  * (`pointerup`), or the browser or something else on the page takes it.
- * Returns what stops listening.
+ * `lifted` says that it lifted on the node, which then has a place to read
+ * the pointer at: one taken out of its page meanwhile has none. Returns what
+ * stops listening.
  */
-export function followLift(node: Pressed, pointerId: number, left: (event: PointerEvent) => void): () => void {
+export function followLift(node: Pressed, pointerId: number, left: (event: PointerEvent, lifted: boolean) => void): () => void {
+  const onPage = node.isConnected;
   const stop = hearPage<PointerEvent>(node, ['pointerup', 'pointercancel', 'lostpointercapture'], event => {
     // A part of the control that loses the pointer to the whole is no end of its press.
     if (event.pointerId !== pointerId || (event.type === 'lostpointercapture' && event.target !== node)) return;
     stop();
-    left(event);
+    left(event, event.type === 'pointerup' && node.isConnected === onPage);
   });
   return stop;
 }
+
+/**
+ * Whether a press says that an earlier one is over, though nobody heard it
+ * lift, as when a dialog of the browser opened under it: the same pointer
+ * presses again, or the first finger on a screen does.
+ */
+export const endsEarlier = (press: PointerEvent, earlier: {readonly pointerId?: number; readonly pointerType?: string}): boolean =>
+  press.pointerId === earlier.pointerId || (press.isPrimary && press.pointerType === earlier.pointerType);
 
 /**
  * While a pointer holds `node`, its mouse selects no text of the page, and
@@ -74,10 +85,6 @@ export interface Drag {
 export function followDrag(node: Pressed, start: (press: PointerEvent) => Drag | undefined): Following {
   let held: {readonly press: PointerEvent; readonly drag: Drag; readonly unhear: () => void} | undefined;
   let given = 0;
-  // Only the first finger on a screen is primary. If a primary one presses while another is held, that one has left
-  // and nobody was told, as when a dialog of the browser opened under it.
-  const byAnother = (event: PointerEvent): boolean => held !== undefined && held.press.pointerId !== event.pointerId &&
-    !(event.isPrimary && event.pointerType === held.press.pointerType);
   const end = (event?: PointerEvent): void => {
     if (!held) return;
     const {press, drag, unhear} = held;
@@ -89,7 +96,7 @@ export function followDrag(node: Pressed, start: (press: PointerEvent) => Drag |
   };
   const letGo = (): void => { given++; end(); };
   const down = (press: PointerEvent): void => {
-    if (press.button > 0 || byAnother(press)) return;
+    if (press.button > 0 || (held && !endsEarlier(press, held.press))) return;
     end();
     const before = given, drag = start(press);
     if (!drag) return;

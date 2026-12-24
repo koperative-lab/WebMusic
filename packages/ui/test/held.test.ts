@@ -80,7 +80,8 @@ it('a pad names the keys that hold it, which its role does not say, only where s
 it.each(names)('%s is pressed by the first and let go by the last of the keys that hold it', name => {
   const {key, take} = held(name);
   expect([key('keydown', ' '), key('keydown', ' ', {repeat: true}), key('keydown', 'Enter')]).toEqual([false, false, false]);
-  key('keyup', ' ');
+  // Chromium would click a button that a finger has just let go of as Space comes up.
+  expect(key('keyup', ' ')).toBe(false);
   expect(take()).toEqual(['down']);
   key('keyup', 'Enter');
   expect(take()).toEqual(['up']);

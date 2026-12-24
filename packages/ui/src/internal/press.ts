@@ -18,8 +18,12 @@ function followKey(node: HTMLElement, down: KeyboardEvent, left: Lift): () => vo
   return hearPage(node, ['keyup', 'blur'], (event: Event) => {
     if (event.type === 'blur') { left(); return; }
     const {key, code} = event as KeyboardEvent;
-    // Option gives a key another character, and macOS tells nothing of one that comes up while Command is down.
-    if (key === down.key || (code && code === down.code) || key === 'Meta') left(event as KeyboardEvent);
+    // Option gives a key another character.
+    const up = key === down.key || (!!code && code === down.code);
+    // The page does not get it either: Chromium would click a button that a finger has just let go of as Space comes up.
+    if (up) event.preventDefault();
+    // macOS tells nothing of a key that comes up while Command is down.
+    if (up || key === 'Meta') left(event as KeyboardEvent);
   });
 }
 

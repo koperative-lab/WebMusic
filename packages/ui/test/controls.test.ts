@@ -1169,6 +1169,28 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
       finger('pointerup', document.body);
       finger('pointerup', document.body);
       expect([take(), heard.at(-1)!.pressed]).toEqual([['down 40 30', 'up 40 30'], false]);
+      // Out of the page it has no place to say, and the press ends where it last was.
+      finger('pointerdown');
+      root.remove();
+      finger('pointerup', document.body);
+      expect([take(), heard.at(-1)!.pressed]).toEqual([['down 40 30', 'cancel 40 30'], false]);
+    });
+
+    it('ends a press whose lift nobody heard, as under a dialog, with the next one', () => {
+      const {root, take, heard} = drawing();
+      const down = (pointerId: number, pointerType: string, clientX: number, isPrimary = true) =>
+        root.dispatchEvent(new PointerEvent('pointerdown', {pointerId, pointerType, isPrimary, clientX, clientY: 30, bubbles: true}));
+      down(1, 'mouse', 40);
+      down(1, 'mouse', 60);
+      expect(take()).toEqual(['down 40 30', 'cancel 40 30', 'down 60 30']);
+      // A finger has another number each time: the first on the screen says that no other is on it, and the second does not.
+      down(7, 'touch', 80);
+      down(8, 'touch', 100, false);
+      expect(take()).toEqual(['down 80 30', 'down 100 30']);
+      down(9, 'touch', 120);
+      expect([take(), heard.at(-1)!.id]).toEqual([['cancel 80 30', 'cancel 100 30', 'down 120 30'], 9]);
+      root.dispatchEvent(new PointerEvent('pointerup', {pointerId: 1, pointerType: 'mouse', clientX: 60, clientY: 30, bubbles: true}));
+      expect(take()).toEqual(['up 60 30']);
     });
 
     it('tells what fails in its surface, and a failure of what it tells goes no further', () => {

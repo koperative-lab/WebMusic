@@ -178,6 +178,43 @@ it.each(Object.keys(dragged))('%s hears no more of the finger on it once it is d
   expect(said.length).toBe(told);
 });
 
+/** Those whose value is where the pointer is on them. */
+const byPlace = ['a slider', 'a dial', 'the depth a dial is modulated by', 'the depth a slider is modulated by'];
+it.each(byPlace)('%s that is taken out of its page under the finger is not moved by its lift', name => {
+  const said: unknown[][] = [];
+  const on = dragged[name]!((...what) => { said.push(what); });
+  // Out of the page a browser lays nothing out.
+  const laid = on.getBoundingClientRect;
+  on.getBoundingClientRect = () => on.isConnected ? laid.call(on) : new DOMRect();
+  finger(1, on, 'pointerdown', 40, 80);
+  finger(1, on, 'pointermove', 60, 60);
+  const told = said.length;
+  document.body.replaceChildren();
+  capture.clear();
+  finger(1, document.body, 'pointerup', 620, 5);
+  expect(said.slice(told)).toEqual([]);
+});
+
+it.each(Object.keys(dragged))('%s whose drag ended under a dialog, where nobody hears it, follows the next press as it does any other', name => {
+  // The mouse, which is the same pointer again, and the first finger on a screen, which has another number each time.
+  for (const [pointerType, next] of [['mouse', 1], ['touch', 3]] as const) {
+    const play = (on: Element, pointerId: number, types: readonly string[], far = 20) => {
+      types.forEach((type, step) => on.dispatchEvent(new PointerEvent(type, {pointerId, pointerType, isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, clientX: 40 + step * far, clientY: 80 - step * far, bubbles: true, cancelable: true})));
+      vi.runOnlyPendingTimers();
+    };
+    const said: unknown[][] = [], say: Say = (...what) => { said.push(what); };
+    const whole = ['pointerdown', 'pointermove', 'pointerup'];
+    play(dragged[name]!(say), 1, whole);
+    const alone = said.splice(0), on = dragged[name]!(say);
+    expect(alone.length).toBeGreaterThan(0);
+    play(on, 1, ['pointerdown', 'pointermove'], 9);
+    said.length = 0;
+    play(on, next, whole);
+    // It says as much as it does alone, and before that what was held is let go of.
+    expect(said.length).toBeGreaterThanOrEqual(alone.length);
+  }
+});
+
 /** Read-outs, which are drawn as long as they are there. */
 const always = ['the cursor of a trace', 'the cursor of a spectrum'];
 it.each(Object.keys(dragged).filter(name => !always.includes(name)))('%s gives its drag up when it is disabled under the finger', name => {

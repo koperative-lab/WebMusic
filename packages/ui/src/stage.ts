@@ -1,7 +1,7 @@
 import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {finitePositive, addClassNames, setParts, partTokens} from './internal/dom';
-import {followLift} from './internal/drag';
+import {endsEarlier, followLift} from './internal/drag';
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {focusRing} from './internal/control';
@@ -558,6 +558,8 @@ export function mountSurfaceSlider(
 
   interface Gesture {
     key: number | 'fallback';
+    pointerId: number;
+    pointerType: string;
     startClientX: number;
     startClientY: number;
     startValue: number;
@@ -740,16 +742,19 @@ export function mountSurfaceSlider(
     activeGesture?.key === pointerKey(event) ? activeGesture : undefined;
 
   const onPointerDown = (event: PointerEvent): void => {
-    if (destroyed || activeGesture || event.isPrimary === false ||
-        (event.button !== undefined && event.button !== 0)) return;
+    if (destroyed || event.isPrimary === false || (event.button !== undefined && event.button !== 0)) return;
+    if (activeGesture) {
+      if (!endsEarlier(event, activeGesture)) return;
+      cancelGesture();
+    }
     update();
     if (destroyed || state.disabled || activeGesture) return;
     const gesture: Gesture = {
-      key: pointerKey(event), startClientX: event.clientX, startClientY: event.clientY,
+      key: pointerKey(event), pointerId: event.pointerId, pointerType: event.pointerType, startClientX: event.clientX, startClientY: event.clientY,
       startValue: state.value, moved: false,
     };
     activeGesture = gesture;
-    gesture.unhear = followLift(surface, event.pointerId, left => { if (left.type === 'pointerup') onPointerUp(left); else onPointerCancel(left); });
+    gesture.unhear = followLift(surface, event.pointerId, (left, lifted) => { if (lifted) onPointerUp(left); else onPointerCancel(left); });
     setGestureCursor(true);
     notifyGesture('start');
     if (!isCurrent(gesture)) return;
