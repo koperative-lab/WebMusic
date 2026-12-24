@@ -131,6 +131,35 @@ describe('the assets a style may load (DEC-101, STYLE-A8)', () => {
     expect(withStyleAssets('red', to)).toBeUndefined();
   });
 
+  // A project file may come from anyone. Each value is read short first, where a reader that goes back over what it has
+  // read already takes a second or more, and then at a length no project can hold.
+  it('are read from a value in time that grows with its length alone, whatever it holds', () => {
+    const took = (read: () => unknown) => { const start = performance.now(); read(); return performance.now() - start; };
+    const values: Record<string, (length: number) => string> = {
+      'spaces and no end': length => `asset(${' '.repeat(length)}`,
+      'spaces before the ID': length => `asset(${' \n\t'.repeat(length / 3)}cap`,
+      'spaces after the ID': length => `asset(cap${' '.repeat(length)}x(`,
+      'spaces after a quoted ID': length => `asset("cap"${' '.repeat(length)}"`,
+      'a quote without an end': length => `asset("${'a '.repeat(length / 2)}`,
+      'one start after another': length => 'asset( '.repeat(length / 7),
+      'quoted starts': length => `asset("asset('`.repeat(length / 14),
+      'spaces before the bracket': length => `asset${' '.repeat(length)}`,
+    };
+    for (const [name, of] of Object.entries(values)) for (const length of [2_000, 100_000]) {
+      const value = of(length);
+      expect(took(() => [styleAssetIds(value), withStyleAssets(value, () => 'none')]), `${name}, ${length} characters`).toBeLessThan(300);
+    }
+    // The ID is what stands between the brackets, less the spaces around it, however many there are.
+    expect(styleAssetIds(`asset(${' '.repeat(50_000)}wood  grain${' '.repeat(50_000)}) center`)).toEqual(['wood  grain']);
+    // So is the file name an asset without a media type is known by.
+    for (const length of [8_000, 100_000]) {
+      const uri = `${'?'.repeat(length)}\ncap.png`;
+      let kind: unknown;
+      expect(took(() => { for (let time = 0; time < 20; time++) kind = styleAssetKind({uri}); }), `a file name after ${length} question marks`).toBeLessThan(300);
+      expect(kind).toBeUndefined();
+    }
+  });
+
   it('resolve only for a declared ID of the kind asked for', () => {
     const assets = createStyleAssets({assets: ASSETS, base: BASE});
     expect(assets.address('cap', 'image')).toBe('https://example.test/app/skins/cap.png');

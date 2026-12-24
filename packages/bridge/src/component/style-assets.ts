@@ -35,7 +35,7 @@ const kindOfType = (type: string): StyleAssetKind => type.startsWith('image/') ?
 const KIND_OF_TYPE = new Map<string, StyleAssetKind>([...Object.values(STYLE_ASSET_MEDIA_TYPES), 'video/webm'].map(type => [type, kindOfType(type)]));
 
 const typeOfData = (uri: string): string | undefined => /^data:([^;,]*)/i.exec(uri)?.[1]?.trim().toLowerCase();
-const extensionOf = (uri: string): string | undefined => /\.([a-z0-9]+)$/i.exec(uri.replace(/[?#].*$/, ''))?.[1]?.toLowerCase();
+const extensionOf = (uri: string): string | undefined => /\.([a-z0-9]+)$/i.exec(uri.split(/[?#]/, 1)[0]!)?.[1]?.toLowerCase();
 
 /**
  * What kind of style asset `asset` is, or undefined when a style may not
@@ -73,7 +73,9 @@ export function styleAssetUrl(address: string): string {
 
 // --- asset() in a value --------------------------------------------------------------
 
-const ASSET = /\basset\(\s*(?:"([^"]*)"|'([^']*)'|([^()"']*?))\s*\)/g;
+// The spaces around an unquoted ID are read as part of it and trimmed, so that no two parts of the expression can share a run
+// of them: a file's value of any length is read once, not over and over.
+const ASSET = /\basset\((?:\s*"([^"]*)"\s*|\s*'([^']*)'\s*|([^()"']*))\)/g;
 const idOf = (match: RegExpMatchArray): string => (match[1] ?? match[2] ?? match[3] ?? '').trim();
 
 /** The asset IDs a value names with `asset(<id>)`, in order; an ID may be quoted. */
