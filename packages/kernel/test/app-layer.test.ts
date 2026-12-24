@@ -590,6 +590,15 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
+  // A clock that calls once the time has come starts later than the bar each time, and so begins it again and again.
+  it.runIf(clock === 'ahead').each<[number, string[]]>([[1, ['stop', 'play']], [3, ['seek 3.1.0']]])('plays on from bar %d, though %j puts playback right back on it', async (bar, texts) => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onBar(bar, ...texts)});
+    await it.play();
+    await it.run(5);
+    expect([it.log('bar'), it.errors]).toEqual([['1@0', '2@2', '3@4'], []]);
+    expect(it.session.position).toBeCloseTo(5, 6);
+  });
+
   it('gives a jump, and each line there, once, though the tempo changes between the telling of a command and its time', async () => {
     // The rate is for the jump at 4 s, and a hand moves the tempo in the 40 ms before it.
     const it = await sessionRig({clock, tracks: [quarters(20)]});
