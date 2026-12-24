@@ -1,0 +1,305 @@
+// A cascade is one message sent from outside and every delivery it sets off.
+// Messages arrive at once and depth first, so a graph that feeds back into
+// itself would hold the page for good. Two limits end it: how deep deliveries
+// nest, and how many there are. Depth alone ends only a loop of one cord. With
+// two, each level delivers twice as often as the one above, and every branch
+// that is cut leaves as many to go.
+//
+// Time does not hide a loop. A clock event set for the same moment goes on with
+// what is left of its cascade, so a loop through a timer of no length ends too.
+// One a millisecond or more ahead begins afresh, so a metro outlives a tick
+// that was cut; but it is still of the message it descends from, and a loop
+// that multiplies from one moment to the next ends when too many events of one
+// message wait.
+//
+// Nor does another thread. What a script says while it handles a message is of
+// the same descent, which each names to the other by a number; so a loop that
+// leads through scripts ends as a whole when too much waits for one of them.
+//
+// Nor does a promise. A module may answer when a command has settled, as the
+// Session does, and that answer lead to the next command: each is a message of
+// its own, but the page gets no turn between them. Such rounds are cut when the
+// page has waited for half a second.
+//
+// A cascade that was cut says so once, when it is over: from there a handler
+// may send again, and the next message finds the graph as it was.
+
+import {pageWait} from '../turns';
+
+/** Nesting limit for synchronous deliveries, shared by every message port. */
+export const MAX_MESSAGE_DEPTH = 512;
+/**
+ * How many deliveries one message from outside may set off, all levels
+ * together. A message counts as one more for each 4 atoms, and a branch cut at
+ * `MAX_MESSAGE_DEPTH` as 1,000: a loop of several cords is over in milliseconds.
+ */
+export const MAX_MESSAGE_DELIVERIES = 200_000;
+/** How many messages may wait: a module's clock events, those one message leads to, or what the page and a script, a drawing or a processor have not taken from each other. */
+export const MAX_WAITING_MESSAGES = 100_000;
+
+/** What ended a cascade: its nesting, its number of deliveries, or how many messages waited, for their time or for another thread. */
+export type MessageLimit = 'depth' | 'deliveries' | 'waiting';
+
+const REASONS: Readonly<Record<MessageLimit, string>> = {
+  depth: `Message delivery nested deeper than ${MAX_MESSAGE_DEPTH}`,
+  deliveries: `One message used up the ${MAX_MESSAGE_DELIVERIES} deliveries it may set off`,
+  waiting: `More than ${MAX_WAITING_MESSAGES} messages were waiting`,
+};
+
+/** Raised when a message sets off more than the graph may deliver: `limit` says which of the limits it passed. */
+export class MessageStackOverflowError extends Error {
+  /** Stable across releases, as the families' error codes are (DEC-174). */
+  readonly code = 'kernel-message-stack-overflow';
+  readonly limit: MessageLimit;
+  constructor(limit: MessageLimit = 'depth', reason = `${REASONS[limit]}; the graph is probably feeding back into itself.`) {
+    super(reason);
+    this.name = 'MessageStackOverflowError';
+    this.limit = limit;
+  }
+}
+
+type Report = (error: unknown) => void;
+
+/** Everything one message leads to, however much later. */
+interface Lineage {
+  waiting: number;
+  over: boolean;
+  /** Its name for other threads, once it was told to one. */
+  number?: number;
+  /** True for what another thread said, and all that comes of it. */
+  heard?: boolean;
+}
+
+/** The deliveries of one moment. */
+interface Cascade {
+  readonly lineage: Lineage;
+  /** Deliveries left; below 0 nothing is delivered any more. */
+  left: number;
+  /** The clock whose event it runs in, that event's time, and the time at which it last had its whole budget. */
+  clock?: CascadeClock;
+  at: number;
+  since: number;
+  limit?: MessageLimit;
+  report?: Report;
+  told: boolean;
+  /** True for what another thread said: what it sets for later is a descendant, though no delivery set it. */
+  readonly heard?: boolean;
+}
+
+/** What a clock event keeps of the message that scheduled it: its descent, for the same moment its cascade, and where a limit is told. */
+export interface CascadeOrigin { readonly lineage: Lineage; readonly cascade?: Cascade; readonly report?: Report }
+
+interface CascadeClock { now(): number }
+
+/** Closer than this, in seconds, is the same moment. A little under a millisecond: a sum of times is not exact. */
+const MOMENT = 0.001 - 1e-9;
+/** An audio clock moves on while messages are delivered: what is set for "now" may be so late when the clock looks again. */
+const LATE = 0.02;
+/** What a chain of moments may deliver is counted anew each second of its clock. */
+const RENEWED = 1;
+/** How many deliveries a branch cut for its depth counts as. */
+const CUT_BRANCH = 1000;
+/** More events than a message that does not multiply has waiting. */
+export const MANY = 1000;
+/** How long messages that set each other off by promises may keep the page waiting, in milliseconds. */
+const HELD = 500;
+
+let running: Cascade | undefined;
+let depth = 0;
+/** True while a clock event runs: its sends are one cascade, which ends with it. */
+let inEvent = false;
+/** Where each level reports: the handler of its port, or of the nearest port above that has one. */
+const reports: (Report | undefined)[] = [];
+let telling = false;
+
+const begin = (lineage: Lineage = {waiting: 0, over: false}): Cascade => ({lineage, left: MAX_MESSAGE_DELIVERIES, at: 0, since: 0, told: false});
+
+/** How deep the message being delivered now is: 0 outside delivery, 1 for a first send. */
+export function currentMessageDepth(): number { return depth; }
+
+/** Note which limit the running cascade passed and where. A branch too deep is told only when nothing worse follows. */
+function cut(limit: MessageLimit, report: Report | undefined): void {
+  const cascade = running!;
+  if (cascade.limit !== undefined && (limit === 'depth' || cascade.limit !== 'depth')) return;
+  cascade.limit = limit;
+  cascade.report = report ?? reports[depth];
+}
+
+function spend(cascade: Cascade, deliveries: number, report?: Report): boolean {
+  if (cascade.left < 0) return false;
+  cascade.left -= deliveries;
+  if (cascade.left >= 0) return true;
+  cut('deliveries', report);
+  return false;
+}
+
+/** Tell a limit that was passed; what a handler sends in answer is not told in turn. */
+function say(report: Report | undefined, limit: MessageLimit, reason?: string): void {
+  if (telling) return;
+  telling = true;
+  try { report?.(new MessageStackOverflowError(limit, reason)); }
+  catch { /* Diagnostics never re-enter delivery. */ }
+  finally { telling = false; }
+}
+
+/** Tell the end of a cascade that was cut, once. */
+function tell(cascade: Cascade): void {
+  if (cascade.limit === undefined || cascade.told) return;
+  cascade.told = true;
+  say(cascade.report, cascade.limit);
+}
+
+let refusing = false;
+
+/** Whether a message from outside may begin: not while messages have set each other off for so long that the page waits. */
+function mayBegin(report: Report | undefined): boolean {
+  if ((pageWait() ?? 0) < HELD) { refusing = false; return true; }
+  if (!refusing) {
+    refusing = true;
+    say(report, 'deliveries', 'Messages set each other off without end and left the page no time; the graph is probably feeding back into itself.');
+  }
+  return false;
+}
+
+/** Begin one port's delivery, whose failures go to `report`; false when a limit refuses it. */
+export function enterDelivery(report: Report | undefined): boolean {
+  if (running) {
+    if (running.left < 0) return false;
+    if (depth >= MAX_MESSAGE_DEPTH) {
+      cut('depth', report);
+      spend(running, CUT_BRANCH, report);
+      return false;
+    }
+  } else {
+    if (!mayBegin(report)) return false;
+    running = begin();
+  }
+  depth++;
+  reports[depth] = report ?? reports[depth - 1];
+  return true;
+}
+
+/** Count one listener's delivery of a message with so many atoms; false once the cascade may deliver no more. */
+export const countDelivery = (atoms: number): boolean => spend(running!, 1 + (atoms >> 2));
+
+/** End what `enterDelivery` began. The outermost one ends the cascade. */
+export function leaveDelivery(): void {
+  reports[depth--] = undefined;
+  if (depth || inEvent) return;
+  const over = running!;
+  running = undefined;
+  tell(over);
+}
+
+/** Run `work` with `report` as the place to tell a limit it passes outside a port. */
+export function reportingTo<T>(report: Report, work: () => T): T {
+  const before = reports[depth];
+  reports[depth] = report;
+  try { return work(); } finally { reports[depth] = before; }
+}
+
+/** Deliver nothing more of what the running message led to, now or later: its events still run, but what they send goes nowhere. */
+function endDescent(cascade: Cascade): void {
+  cascade.lineage.over = true;
+  cascade.left = -1;
+}
+
+/** A module has no room for another event. A message that has many waiting itself is what fills it, a loop that multiplies, and ends here. */
+export function refuseEvent(): void { if (running && running.lineage.waiting > MANY) endDescent(running); }
+
+/** The time at which an event asked for `time` runs, and what it goes on with: nothing, outside a cascade and for a moment of its own. */
+export function planEvent(clock: CascadeClock, time: number): {readonly time: number; readonly origin?: CascadeOrigin} {
+  const cascade = running;
+  if (!cascade) return {time};
+  const now = clock.now();
+  if (!cascade.clock) { cascade.clock = clock; cascade.at = cascade.since = now; }
+  const at = cascade.clock === clock ? cascade.at : now;
+  // A message without a time is set for now, and now has moved on since the moment began.
+  const same = time - at < MOMENT || (depth > 0 && time - now < MOMENT && now - time < LATE);
+  // What a timer sets for itself, outside any delivery, is no descendant.
+  if (!same && !depth && !cascade.heard) return {time};
+  const {lineage} = cascade, report = reports[depth];
+  if (++lineage.waiting >= MAX_WAITING_MESSAGES && !lineage.over) {
+    endDescent(cascade);
+    cut('waiting', report);
+  }
+  if (!same) return {time, origin: {lineage, report}};
+  // With its budget gone a chain may still set itself going without a send: it moves on in time, so the clock comes to an end.
+  return {time: cascade.left < 0 ? Math.max(time, at + 0.001) : time, origin: {lineage, cascade, report}};
+}
+
+/** An event no longer waits: it runs, or it was cancelled. */
+export function eventLeft(origin: CascadeOrigin | undefined): void { if (origin) origin.lineage.waiting--; }
+
+/** Run a clock's event at `time` as one cascade: the one it was scheduled in for the same moment, else a new one. */
+export function runEvent(clock: CascadeClock, time: number, origin: CascadeOrigin | undefined, work: (time: number) => void): void {
+  const cascade = origin?.cascade ?? begin(origin?.lineage);
+  if (!origin?.cascade || time - cascade.since >= RENEWED) {
+    cascade.left = MAX_MESSAGE_DELIVERIES;
+    cascade.since = time;
+    cascade.limit = undefined;
+    cascade.told = false;
+  }
+  cascade.clock = clock;
+  cascade.at = time;
+  within(cascade, () => {
+    if (origin?.cascade) spend(cascade, 1, origin.report);
+    work(time);
+  });
+}
+
+/** Run `work` with all it sends in `cascade`, and end that. */
+function within(cascade: Cascade, work: () => void): void {
+  const outer = running, outerEvent = inEvent;
+  if (cascade.lineage.over) cascade.left = -1;
+  running = cascade;
+  inEvent = true;
+  try { work(); } finally {
+    running = outer;
+    inEvent = outerEvent;
+    tell(cascade);
+  }
+}
+
+/** The descents another thread was told of lately, by number. One that goes on is told again and again; of the others the last few thousand are enough. */
+let named = new Map<number, Lineage>(), earlier = named, last = 0;
+const NAMED = 5000;
+const lineageOf = (number: unknown): Lineage | undefined => named.get(number as number) ?? earlier.get(number as number);
+
+/** The number by which another thread names what the running message descends from; undefined outside a cascade. */
+export function descent(): number | undefined {
+  const lineage = running?.lineage;
+  if (!lineage) return undefined;
+  const number = lineage.number ??= ++last;
+  if (!named.has(number)) {
+    if (named.size >= NAMED) { earlier = named; named = new Map(); }
+    named.set(number, lineage);
+  }
+  return number;
+}
+
+/** Take what another thread said, by `work`, as one cascade: of the descent it names, or one of its own. */
+export function hear(number: unknown, work: () => void): void {
+  const lineage = lineageOf(number) ?? {waiting: 0, over: false};
+  lineage.heard = true;
+  within({...begin(lineage), heard: true}, work);
+}
+
+/** Whether the running message comes of what another thread said. */
+export const comesOfThread = (): boolean => running?.lineage.heard === true;
+
+/** Whether the descent of this number was ended. */
+export const isOver = (number: unknown): boolean => lineageOf(number)?.over === true;
+
+/** Of the descents that messages dropped from a full queue had, end those that filled it: no other of theirs is delivered anywhere. */
+export function endThoseWithMany(numbers: readonly unknown[]): void {
+  const counts = new Map<Lineage, number>();
+  for (const number of numbers) {
+    const lineage = lineageOf(number);
+    if (lineage) counts.set(lineage, (counts.get(lineage) ?? 0) + 1);
+  }
+  for (const [lineage, count] of counts) if (count > MANY) {
+    lineage.over = true;
+    if (running?.lineage === lineage) running.left = -1;
+  }
+}

@@ -35,6 +35,13 @@ export class LoadBang extends GraphModule {
   exportOptions(): ModuleOptionsJson { return {}; }
 }
 
+/**
+ * The shortest interval a timer keeps, in milliseconds. Messages are no audio
+ * signal: a shorter one is heard as the same, and an interval near zero would
+ * leave the page no time for anything else.
+ */
+const SHORTEST_INTERVAL = 1;
+
 /** What starts a metronome as its graph loads comes within this of its own start: no one hears two ticks so near as two. */
 const SAME_MOMENT_SECONDS = 0.005;
 
@@ -45,7 +52,7 @@ const SAME_MOMENT_SECONDS = 0.005;
  * follows the Session's transport, and whether it starts ticking.
  */
 export interface MetroOptions extends GraphModuleOptions {
-  /** Milliseconds, or a time value (`4n`, `8nt`, `1.0.0`) that follows the Session's transport. Default 500. */
+  /** Milliseconds, or a time value (`4n`, `8nt`, `1.0.0`) that follows the Session's transport. At least 1 ms: anything shorter ticks once a millisecond. Default 500. */
   readonly interval?: number | string;
   /** Start ticking when activated. Default false. */
   readonly running?: boolean;
@@ -54,11 +61,11 @@ export interface MetroOptions extends GraphModuleOptions {
 type Interval = {readonly kind: 'ms'; readonly ms: number} | {readonly kind: 'musical'; readonly text: string};
 
 function intervalOf(value: unknown, fallback: Interval): Interval {
-  if (finite(value)) return value > 0 ? {kind: 'ms', ms: value} : fallback;
+  const every = (ms: number): Interval => ms > 0 ? {kind: 'ms', ms: Math.max(SHORTEST_INTERVAL, ms)} : fallback;
+  if (finite(value)) return every(value);
   if (typeof value !== 'string') return fallback;
   if (timeValueTicks(value) !== undefined) return {kind: 'musical', text: value};
-  const seconds = timeValueSeconds(value);
-  return seconds > 0 ? {kind: 'ms', ms: seconds * 1000} : fallback;
+  return every(timeValueSeconds(value) * 1000);
 }
 
 /**
@@ -149,7 +156,13 @@ export class Metro extends GraphModule {
       this.#cancel = undefined;
       this.#ticked = time;
       this.outputs.ticks.send(bang(time));
-      this.#scheduleLocked(map ? map.nextLine(position, text, false) : position + step);
+      let next = map ? map.nextLine(position, text, false) : position + step;
+      // Of lines closer than the shortest interval it takes one an interval ahead; the Session's rate says how far that is.
+      const shortest = SHORTEST_INTERVAL / 1000;
+      for (let ahead = shortest; ahead < 1 && (musical.timeAt(next) ?? Infinity) - when < shortest - 1e-9; ahead *= 2) {
+        next = map ? map.nextLine(position + ahead, text) : nextGridTime(position + ahead, step);
+      }
+      this.#scheduleLocked(next);
     });
   }
 
@@ -253,7 +266,7 @@ export class Pipe extends GraphModule {
 export interface LineOptions extends GraphModuleOptions {
   /** Where the ramp starts. Default 0. */
   readonly value?: number;
-  /** Milliseconds between the values of a ramp. Default 20. */
+  /** Milliseconds between the values of a ramp. At least 1: a shorter one is 1. Default 20. */
   readonly grain?: number;
   /** Send floats; otherwise each value is rounded to an int. Default false. */
   readonly float?: boolean;
@@ -274,7 +287,7 @@ export class Line extends GraphModule {
       this.ramp(target, duration, this.timeOf(value));
     }),
     time: this.input('time', 'ramp time (ms)', value => { const n = numberOf(value); if (n === undefined || n < 0) return false; this.#nextTime = n; }),
-    grain: this.input('grain', 'grain (ms)', value => { const n = numberOf(value); if (n === undefined || n <= 0) return false; this.#grain = n; }),
+    grain: this.input('grain', 'grain (ms)', value => { const n = numberOf(value); if (n === undefined || n <= 0) return false; this.#grain = Math.max(SHORTEST_INTERVAL, n); }),
   };
   readonly outputs = {value: this.output('value', 'ramp values'), done: this.output('done', 'bang at the end')};
   readonly #float: boolean;
@@ -288,7 +301,7 @@ export class Line extends GraphModule {
     super(Line.type, options);
     this.#float = options.float === true;
     this.#current = finite(options.value) ? options.value : 0;
-    this.#grain = this.#authoredGrain = finite(options.grain) && options.grain > 0 ? options.grain : 20;
+    this.#grain = this.#authoredGrain = finite(options.grain) && options.grain > 0 ? Math.max(SHORTEST_INTERVAL, options.grain) : 20;
   }
 
   /** The value the ramp has reached. */

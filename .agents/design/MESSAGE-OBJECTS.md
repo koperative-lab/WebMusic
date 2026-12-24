@@ -68,9 +68,47 @@ order is deterministic and saved; `trigger` makes an order explicit, emitting
 its outlets from right to left as in Max.
 
 Each object follows Max's hot and cold inlets: the left inlet triggers output,
-other inlets store a value for the next trigger. Nested deliveries deeper than
-512 stop with a `MessageStackOverflowError`, reported to the port's error
-sink, instead of overflowing the JavaScript stack.
+other inlets store a value for the next trigger.
+
+## Limits on what one message sets off
+
+A graph that feeds back into itself is an ordinary mistake while editing, and
+it must not take the page with it. A limit on nesting alone ends only a loop of
+one cord: with two, each level delivers twice as often as the one above, so a
+branch cut at a depth of 512 leaves as many to go. The limits are therefore on
+the whole cascade, everything one message from outside sets off
+([cascade.ts](../../packages/kernel/src/module/cascade.ts)):
+
+| Limit | Value | What it ends |
+|---|---|---|
+| `MAX_MESSAGE_DEPTH` | 512 | A loop of one cord; the rest of the cascade goes on |
+| `MAX_MESSAGE_DELIVERIES` | 200,000, where a message counts as one more for each 4 atoms and a branch cut for its depth as 1,000 | A loop of several cords. The largest took 0.3 s in a browser before anything else could run |
+| `MAX_WAITING_MESSAGES` | 100,000 clock events of one module or of one descent, or messages between the page and one thread | A loop through a timer or a script that sends more at each round, and a script that sends without end |
+| Half a second in which the page had no turn | — | A loop through promises, such as a Session command and what follows from it |
+
+- A cascade that passes a limit delivers nothing more, now or later, and is
+  reported once, when it is over, as a `MessageStackOverflowError` whose `limit`
+  names the limit. It goes to the handler of the port where it was cut, or of
+  the nearest port above that has one, so a module is named. The next message
+  finds the graph as it was.
+- Time does not hide a loop. A clock event set for the same moment, less than a
+  millisecond away, goes on with what is left of its cascade. A later one has a
+  whole budget again but keeps its descent, which ends when it multiplies.
+- What a timer sets for itself outside any delivery is no descendant, so a
+  metronome outlives a tick that was cut. A loop of one cord that takes time is
+  no error and goes on.
+- A message clock that has fallen behind works for 100 ms at a time and leaves
+  the page 25 ms, and so does the page's end of a script.
+- `Metro` and `Line` keep an interval of at least 1 ms. Messages are no audio
+  signal: a shorter one is not heard as another, and one near zero left the page
+  no time.
+- What takes memory by its length has a maximum that every browser holds: 179 s
+  for a delay, 60 s for a reverb's tail, an hour for a named buffer. A project
+  that asks for more gets that, as it does for other values out of range.
+
+Ordinary heavy work stays far below: a list of thousands of steps through
+several boxes, or a burst of tens of thousands of messages, uses a fraction of
+one budget.
 
 A project connection of kind `message` joins two message ports. A `message`
 connection to a parameter endpoint (`param:<id>`) sets that parameter's base
@@ -142,4 +180,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A recursive graph stops with `MessageStackOverflowError` instead of hanging |
+| MSG-A7 | A graph that feeds back into itself, by one cord or several, through a timer, a script, a processor or the Session, ends within about a second with one `MessageStackOverflowError` on the module where it was cut; the page answers meanwhile, and the next message passes |

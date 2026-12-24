@@ -59,10 +59,11 @@ export class NoteMaker extends GraphModule {
     const seconds = timeValueSeconds(this.#duration, this.musicalTime?.tempo());
     const occurrenceId = `${this.id}-${++this.#count}`;
     const base = {occurrenceId, sourceId: this.id, pitch: {midi: Math.round(pitch)}, axis: 'audio-context-seconds', epoch: this.context?.session?.scheduling.epoch ?? 0} as const;
-    this.notes.emit({...base, velocity: Math.min(1, this.#velocity / 127), gate: 'on', time: start});
+    // Its end is set first: a note whose end the clock refuses is not begun.
     this.clock.schedule(start + Math.max(0.001, seconds), when => {
       if (this.notes.held.some(event => event.occurrenceId === occurrenceId)) this.notes.emit({...base, velocity: 0, gate: 'off', time: when});
     });
+    this.notes.emit({...base, velocity: Math.min(1, this.#velocity / 127), gate: 'on', time: start});
   }
 
   /** The options it was made with; a velocity or duration set later is not saved. */

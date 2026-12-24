@@ -52,9 +52,11 @@ and `ProcessorUnavailableError` (`kernel-processor-unavailable`) from
 
 ## Limits
 
-Limits are named `MAX_*` (DEC-174). `/module` bounds messages
-(`MAX_MESSAGE_DEPTH`), curves (`MAX_CURVE_POINTS`), multichannel modules
-(`MAX_MC_CHANNELS`), modulation matrices (`MAX_MODULATION_MATRIX_SOURCES`,
+Limits are named `MAX_*` (DEC-174). `/module` bounds
+[messages](/kernel/api/module/#what-one-message-may-set-off)
+(`MAX_MESSAGE_DEPTH`, `MAX_MESSAGE_DELIVERIES`, `MAX_WAITING_MESSAGES`), curves
+(`MAX_CURVE_POINTS`), multichannel modules (`MAX_MC_CHANNELS`), modulation
+matrices (`MAX_MODULATION_MATRIX_SOURCES`,
 `MAX_MODULATION_MATRIX_TARGETS`) and wavetables (`MAX_WAVETABLE_TABLES`,
 `MAX_WAVETABLE_FRAMES`, `MAX_WAVETABLE_SAMPLES`); `/transport` bounds tempo
 grids (`MAX_TEMPO_GRID_BPM`, `MAX_TEMPO_GRID_BEATS_PER_BAR`); `/tick` bounds a

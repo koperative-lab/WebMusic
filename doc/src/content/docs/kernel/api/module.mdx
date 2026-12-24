@@ -129,15 +129,17 @@ spaces) and `formatMessage(message)` writes it back. `atomsOf(message)` and
 `messageFromAtoms(atoms)` convert between messages and lists as Max does, and
 `numberOf(message)` reads the first number. `new MessageOutputPort({id?,
 onListenerError?})` delivers each `send(message)` synchronously and depth first
-to its inputs in connection order; nesting deeper than `MAX_MESSAGE_DEPTH`
-(512) stops with a `MessageStackOverflowError` sent to `onListenerError`. `new
-MessageInputPort(handler, {id?, multiplicity?})` takes `connect(output)`, whose
-lease stops delivery on release, and `receive(message)` for direct input.
+to its inputs in connection order, within
+[limits](#what-one-message-may-set-off) that only a graph feeding back into
+itself reaches. `new MessageInputPort(handler, {id?, multiplicity?})` takes
+`connect(output)`, whose lease stops delivery on release, and
+`receive(message)` for direct input.
 
 Timed message modules schedule on a `MessageClock` (`now()`,
 `schedule(time, callback)` returning a cancel function). `messageClockFor(context)`
 returns the shared `AudioMessageClock` of an AudioContext, which delivers
-events in time order up to `lookahead` (50 ms) early while it has any;
+events in time order up to `lookahead` (50 ms) early while it has any. One that
+has fallen behind works for 100 ms at a time and then leaves the page 25 ms.
 `ManualMessageClock` runs due events on `advance(time)` for tests and offline
 work. Both can `hold()` scheduled events (the event being delivered finishes
 first; untimed messages still flow), `resume()` them shifted later by the time
@@ -168,6 +170,28 @@ clock.advance(1);
 error?}` with `status` `committed`, `superseded` or `failed` instead of
 rejecting. A `ModuleContext` lends one command-enabled port per Session as
 `context.transport`; `derive({transport: null})` lends none.
+
+### What one message may set off
+
+A graph that feeds back into itself does not hold the page. One message sent
+from outside may nest deliveries `MAX_MESSAGE_DEPTH` (512) deep and set off
+`MAX_MESSAGE_DELIVERIES` (200,000) of them, in which a message counts as one
+more for each four atoms. What a timer sets for the same moment goes on with
+the same count; a millisecond or more ahead another begins. And
+`MAX_WAITING_MESSAGES` (100,000) may wait: the clock events of one module, those
+that descend from one message, or what the page and a script, a drawing or a
+processor have sent each other.
+
+A message that passes a limit sets off nothing more. A
+`MessageStackOverflowError` is reported once, where it was cut and after it is
+over: to the output's `onListenerError`, which for a graph module is its
+`onError`. Its `limit` says which limit it was: `depth`, `deliveries` or
+`waiting`. The next message passes. Messages that set each other off through
+promises, as a Session command and what follows from it do, give the page no
+turn of its own; they are refused once it has waited for half a second.
+
+A loop that takes time is no error. A `Pipe` of 10 ms back into itself repeats a
+message until it is cleared.
 
 ## Racks, provider scopes and sinks
 
@@ -1017,9 +1041,11 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `ManualMessageClock` | class | A clock advanced by hand, for tests and offline rendering. |
 | `MAX_CURVE_POINTS` | constant | The most points a curve holds. |
 | `MAX_MC_CHANNELS` | constant | The most channels a multichannel module splits a connection into. |
+| `MAX_MESSAGE_DELIVERIES` | constant | How many deliveries one message from outside may set off, all levels together. |
 | `MAX_MESSAGE_DEPTH` | constant | Nesting limit for synchronous deliveries, shared by every message port. |
 | `MAX_MODULATION_MATRIX_SOURCES` | constant | The most rows a matrix holds: the modules that make its control signals. |
 | `MAX_MODULATION_MATRIX_TARGETS` | constant | The most columns a matrix holds: the parameters it modulates. |
+| `MAX_WAITING_MESSAGES` | constant | How many messages may wait for their time in one module, or in one graph that feeds back into itself, and between the page and one script, drawing or processor. |
 | `MAX_WAVETABLE_FRAMES` | constant | The most frames in one table. |
 | `MAX_WAVETABLE_SAMPLES` | constant | The most samples in one frame. |
 | `MAX_WAVETABLE_TABLES` | constant | The most tables a wavetable control holds. |
@@ -1030,7 +1056,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `messageFromAtoms` | function | The message a list of atoms makes, as Max forms it: nothing is a bang, one number is an int or float, a leading number makes a list, and a leading symbol becomes the selector — alone, it is a message with no atoms. |
 | `MessageInputPort` | class | Consumer side of the message family. |
 | `MessageOutputPort` | class | Producer side of the message family. |
-| `MessageStackOverflowError` | error class | Raised when nested message deliveries exceed `MAX_MESSAGE_DEPTH`. |
+| `MessageStackOverflowError` | error class | Raised when a message sets off more than the graph may deliver: `limit` says which of the limits it passed. |
 | `MODULATION_ROUTES` | constant | The capability key under which a context lends its modules the making of modulations. |
 | `ModulationDepth` | class | A control that shows and sets the depth of one modulation of a parameter in the same context. |
 | `ModulationEdit` | class | A switch that chooses a modulation source (DEC-104). |
@@ -1156,6 +1182,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `Message` | type | A graph message: its selector, its atoms and, for a timed event, its logical time in AudioContext seconds. |
 | `MessageClock` | type | Schedules timed message events on an AudioContext-seconds axis. |
 | `MessageInputPortOptions` | type | Options of `MessageInputPort`: its ID, and how many producers it accepts. |
+| `MessageLimit` | type | What a cascade ran out of: `depth`, how far one delivery may nest in another; `deliveries`, how many one message may set off; `waiting`, how many may wait. |
 | `MessageOutputPortOptions` | type | Options of `MessageOutputPort`: its ID, and where a listener's failure goes. |
 | `MessageProbeEvent` | type | A message about to be delivered along a message cord. |
 | `ModulationDepthKind` | type | The control that shows a `ModulationDepth`: a dial, a slider or a number. |

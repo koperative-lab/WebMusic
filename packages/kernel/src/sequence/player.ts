@@ -351,9 +351,10 @@ export function createNoteSink(options: NoteSinkOptions): SequenceSink & {dispos
         occurrenceId, sourceId, pitch: {midi: note.pitch}, velocity: note.velocity ?? defaultVelocity,
         gate: 'on', axis: 'audio-context-seconds', time: played.time, epoch: options.epoch?.() ?? 0,
       };
-      port.emit(on);
       const end = played.time + Math.max(0.001, played.duration ?? defaultDuration);
+      // Its end is set first: a note whose end the clock refuses is not begun.
       pending.set(occurrenceId, {on, cancel: clock.schedule(end, at => release(occurrenceId, at))});
+      port.emit(on);
     },
     invalidate(time) { for (const id of [...pending.keys()]) release(id, time); },
     dispose() {

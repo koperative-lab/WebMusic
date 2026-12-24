@@ -1,0 +1,362 @@
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {
+  AudioMessageClock, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, ManualMessageClock, MessageInputPort, MessageOutputPort, MessageStackOverflowError, NoteMaker,
+  bang, currentMessageDepth, floatAtom, intMessage, message, numberOf, parseMessage,
+} from '../src/module';
+import {Delay, Line, Metro, Pipe} from '../src/message';
+import {TempoMap, createMusicalTempo} from '../src/transport';
+
+/** What would go on for good is stopped by the test itself after so many messages: it then fails by what it counts, and does not hang. */
+const FUSE = 300_000;
+const limits = (errors: readonly unknown[]) => errors.map(error => error instanceof MessageStackOverflowError ? error.limit : String(error));
+
+describe('a message that sets off others', () => {
+  it('ends a loop of two cords in a moment, says so once and delivers the next message', () => {
+    const errors: unknown[] = [], after: number[] = [];
+    const output = new MessageOutputPort({onListenerError: error => errors.push(error)});
+    let calls = 0;
+    const back = () => new MessageInputPort(value => { if (++calls < FUSE) output.send(value); }).connect(output);
+    const cords = [back(), back()];
+    output.send(bang());
+    // Each cord doubles what the level above delivers: a limit on the depth alone would leave 2 to the 512th to go.
+    expect(calls).toBeLessThan(5000);
+    expect(limits(errors)).toEqual(['deliveries']);
+    expect(currentMessageDepth()).toBe(0);
+    for (const cord of cords) cord.release();
+    new MessageInputPort(value => after.push(numberOf(value)!)).connect(output);
+    output.send(intMessage(7));
+    expect(after).toEqual([7]);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('ends a graph whose stages multiply without a loop', () => {
+    const errors: unknown[] = [];
+    const stages = Array.from({length: 30}, () => new MessageOutputPort({onListenerError: error => errors.push(error)}));
+    let calls = 0;
+    for (const [index, stage] of stages.entries()) for (let cord = 0; cord < 2; cord++) stage.subscribe(value => { if (++calls < FUSE * 2) stages[index + 1]?.send(value); });
+    stages[0]!.send(bang());
+    expect(calls).toBeGreaterThan(100_000);
+    expect(calls).toBeLessThan(FUSE);
+    expect(limits(errors)).toEqual(['deliveries']);
+  });
+
+  it('cuts a loop of one cord at its depth only: what else the message reaches still arrives', () => {
+    const errors: unknown[] = [];
+    const output = new MessageOutputPort({onListenerError: error => errors.push(error)}), beside = vi.fn();
+    output.subscribe(value => output.send(value));
+    output.subscribe(beside);
+    output.send(bang());
+    expect(beside).toHaveBeenCalledTimes(MAX_MESSAGE_DEPTH);
+    expect(limits(errors)).toEqual(['depth']);
+  });
+
+  it('delivers heavy work whole: ten thousand messages through ten boxes, and a list of five thousand steps', () => {
+    const errors: unknown[] = [], ports = Array.from({length: 11}, () => new MessageOutputPort({onListenerError: error => errors.push(error)}));
+    for (let index = 1; index < 10; index++) ports[index - 1]!.subscribe(value => ports[index]!.send(value));
+    const burst = new MessageInputPort(() => { for (let step = 0; step < 10_000; step++) ports[0]!.send(intMessage(step)); }), start = new MessageOutputPort();
+    burst.connect(start);
+    let last = -1, count = 0;
+    ports[9]!.subscribe(value => { count++; last = numberOf(value)!; });
+    start.send(bang());
+    expect([count, last]).toEqual([10_000, 9999]);
+    const steps = message('list', Array.from({length: 5000}, (_, index) => floatAtom(index / 2)));
+    const lengths: number[] = [];
+    ports[9]!.subscribe(value => lengths.push(value.atoms.length));
+    ports[0]!.send(steps);
+    expect(lengths).toEqual([5000]);
+    expect(errors).toEqual([]);
+  });
+
+  it('counts a long list for the work it is', () => {
+    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
+    let calls = 0;
+    for (let index = 0; index < 1000; index++) output.subscribe(() => { calls++; });
+    output.send(message('list', Array.from({length: 4000}, (_, index) => floatAtom(index))));
+    expect(calls).toBeLessThan(250);
+    expect(limits(errors)).toEqual(['deliveries']);
+  });
+
+  it('tells the nearest port that listens for failures, once the cascade is over', () => {
+    const told: string[] = [];
+    const outer = new MessageOutputPort({onListenerError: () => told.push(`outer at ${currentMessageDepth()}`)}), relay = new MessageOutputPort();
+    let calls = 0;
+    outer.subscribe(value => relay.send(value));
+    for (let cord = 0; cord < 2; cord++) relay.subscribe(value => { if (++calls < FUSE) relay.send(value); });
+    outer.send(bang());
+    expect(told).toEqual(['outer at 0']);
+  });
+
+  it('does not answer an answer: what a failure handler sends into the same loop is cut without a word', () => {
+    const errors: unknown[] = [];
+    const output = new MessageOutputPort({onListenerError: error => { errors.push(error); if (errors.length < 50) output.send(bang()); }});
+    output.subscribe(value => output.send(value));
+    output.send(bang());
+    expect(limits(errors)).toEqual(['depth']);
+    output.send(bang());
+    expect(limits(errors)).toEqual(['depth', 'depth']);
+  });
+});
+
+describe('a loop through a timer', () => {
+  const looped = <T extends Delay | Pipe>(make: (options: {clock: ManualMessageClock; onError: (error: unknown) => void}) => T, cords: number) => {
+    const clock = new ManualMessageClock(0), errors: unknown[] = [], module = make({clock, onError: error => errors.push(error)});
+    const [input, output] = module instanceof Delay ? [module.inputs.trigger, module.outputs.bang] : [module.inputs.value, module.outputs.value];
+    const relays = Array.from({length: cords}, () => { const relay = new MessageOutputPort(); input.connect(relay); return relay; });
+    let sent = 0;
+    output.subscribe(value => { if (++sent < FUSE) for (const relay of relays) relay.send(value); });
+    return {clock, errors, module, input, sent: () => sent, cut: () => { relays.length = 0; }};
+  };
+
+  it('of no length ends, says so once and lets the next message through', () => {
+    for (const cords of [1, 2]) for (const make of [Delay, Pipe]) {
+      const loop = looped(options => new make({...options, time: 0}), cords);
+      loop.input.receive(intMessage(make === Delay ? 0 : 1));
+      loop.clock.advance(0.01);
+      expect(loop.sent()).toBeLessThan(FUSE);
+      expect(limits(loop.errors)).toEqual(['deliveries']);
+      expect(loop.clock.pendingEvents).toBe(0);
+      const before = loop.sent();
+      loop.cut();
+      loop.input.receive(intMessage(make === Delay ? 0 : 1));
+      loop.clock.advance(0.02);
+      expect(loop.sent()).toBe(before + 1);
+      expect(loop.errors).toHaveLength(1);
+    }
+  });
+
+  it('that multiplies ends when too many of its messages wait, and what else keeps time goes on', () => {
+    const loop = looped(options => new Pipe({...options, time: 1}), 2);
+    const metro = new Metro({clock: loop.clock, interval: 1, running: true});
+    let ticks = 0;
+    metro.outputs.ticks.subscribe(() => { ticks++; });
+    metro.activate();
+    loop.input.receive(intMessage(1));
+    loop.clock.advance(0.1005);
+    expect(loop.sent()).toBeLessThan(MAX_WAITING_MESSAGES + 1);
+    expect(limits(loop.errors)).toEqual(['waiting']);
+    expect(ticks).toBe(101);
+    const before = loop.sent();
+    loop.cut();
+    loop.input.receive(intMessage(2));
+    loop.clock.advance(0.2);
+    expect(loop.sent()).toBe(before + 1);
+    metro.dispose();
+  }, 30_000);
+
+  it('of a length goes round for good, as a loop of a script or of one delay does', () => {
+    const loop = looped(options => new Delay({...options, time: 0.5}), 1);
+    loop.input.receive(bang());
+    loop.clock.advance(60);
+    expect(loop.sent()).toBeGreaterThan(119_000);
+    expect(loop.errors).toEqual([]);
+    loop.module.dispose();
+  });
+
+  it('ends an event that sets itself for the same moment without sending', () => {
+    const clock = new ManualMessageClock(0);
+    let runs = 0;
+    const again = (time: number) => { if (++runs < 2 * FUSE) clock.schedule(time, again); };
+    clock.schedule(0, again);
+    clock.advance(0.05);
+    expect(runs).toBeLessThan(FUSE);
+  });
+
+  it('is told of a metronome tick, which goes on: the next tick finds the graph as it was', () => {
+    const clock = new ManualMessageClock(0), errors: unknown[] = [];
+    const metro = new Metro({clock, interval: 10, running: true, onError: error => errors.push(error)});
+    let calls = 0, ticks = 0;
+    const loop = new MessageOutputPort();
+    metro.outputs.ticks.subscribe(value => { ticks++; loop.send(value); });
+    for (let cord = 0; cord < 2; cord++) loop.subscribe(value => { if (++calls < FUSE) loop.send(value); });
+    metro.activate();
+    clock.advance(0.045);
+    expect(ticks).toBe(5);
+    expect(limits(errors)).toEqual(Array(5).fill('deliveries'));
+    metro.dispose();
+  });
+});
+
+describe('a loop through promises', () => {
+  const page = () => new Promise(resolve => setTimeout(resolve, 0));
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('is cut when the page has waited for half a second, says so once, and a later message passes', async () => {
+    let now = 0, calls = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
+    // As a module answers once a command has settled: every message is one from outside, and none waits for a task.
+    const loop = output.subscribe(value => { now++; void Promise.resolve().then(() => { if (++calls < FUSE) output.send(value); }); });
+    output.send(bang());
+    await page();
+    expect(calls).toBeGreaterThan(500);
+    expect(calls).toBeLessThan(1000);
+    expect(limits(errors)).toEqual(['deliveries']);
+    loop();
+    await page();
+    const heard = vi.fn();
+    output.subscribe(heard);
+    output.send(bang());
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(errors).toHaveLength(1);
+  });
+
+  it('is none where the page has its turns: any number of messages, one after the other', async () => {
+    let now = 0, heard = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const errors: unknown[] = [], output = new MessageOutputPort({onListenerError: error => errors.push(error)});
+    output.subscribe(() => { heard++; now += 100; });
+    for (let index = 0; index < 1000; index++) { output.send(bang()); if (index % 50 === 0) await page(); else await Promise.resolve(); }
+    expect([heard, errors]).toEqual([1000, []]);
+  });
+
+  it('that a clock wakes each time leaves the page its turns', async () => {
+    const clock = new AudioMessageClock({currentTime: 1} as BaseAudioContext);
+    let runs = 0;
+    const again = () => { runs++; void Promise.resolve().then(() => { if (runs < FUSE) clock.schedule(1, again); }); };
+    clock.schedule(1, again);
+    await page();
+    expect(runs).toBeLessThan(1000);
+    clock.dispose();
+  });
+});
+
+describe('messages that wait', () => {
+  it('are bounded in one module, which says so once and takes others when half of them have left', () => {
+    const clock = new ManualMessageClock(0), errors: unknown[] = [];
+    const pipe = new Pipe({clock, time: 1000, onError: error => errors.push(error)}), heard: number[] = [];
+    pipe.outputs.value.subscribe(value => heard.push(numberOf(value)!));
+    for (let index = 0; index < MAX_WAITING_MESSAGES + 500; index++) pipe.inputs.value.receive(intMessage(index));
+    expect(clock.pendingEvents).toBe(MAX_WAITING_MESSAGES);
+    expect(limits(errors)).toEqual(['waiting']);
+    expect(String(errors[0])).toContain('webmusic.pipe');
+    clock.advance(1);
+    expect(heard).toHaveLength(MAX_WAITING_MESSAGES);
+    pipe.inputs.value.receive(intMessage(-1));
+    clock.advance(2);
+    expect(heard.at(-1)).toBe(-1);
+    pipe.dispose();
+  });
+
+  it('are bounded where a metronome begins a loop that multiplies at every tick, and what else hears the tick still does', () => {
+    const clock = new ManualMessageClock(0), errors: unknown[] = [], metro = new Metro({clock, interval: 1, running: true});
+    const pipe = new Pipe({clock, time: 1, onError: error => errors.push(error)});
+    let sent = 0, ticks = 0;
+    pipe.inputs.value.connect(metro.outputs.ticks);
+    for (let cord = 0; cord < 2; cord++) pipe.outputs.value.subscribe(value => { if (++sent < 5 * FUSE) pipe.send(value); });
+    metro.outputs.ticks.subscribe(() => { ticks++; });
+    metro.activate();
+    for (let step = 1; step <= 24; step++) clock.advance(step / 1000 + 0.0005);
+    expect(ticks).toBe(25);
+    expect(clock.pendingEvents).toBeLessThanOrEqual(MAX_WAITING_MESSAGES + 1);
+    // Told where it is cut, once a moment at most: too many wait, or one moment brought too many.
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors.length).toBeLessThan(25);
+    expect(errors.every(error => error instanceof MessageStackOverflowError)).toBe(true);
+    metro.dispose();
+    pipe.dispose();
+  }, 60_000);
+
+  it('never leave a note without its end', () => {
+    const clock = new ManualMessageClock(0), errors: unknown[] = [];
+    const maker = new NoteMaker({clock, duration: 60_000, onError: error => errors.push(error)});
+    let on = 0;
+    maker.notes.subscribe(event => { if (event.gate === 'on') on++; });
+    for (let index = 0; index < MAX_WAITING_MESSAGES + 5; index++) maker.inputs.pitch.receive(intMessage(60));
+    expect(on).toBe(MAX_WAITING_MESSAGES);
+    expect(limits(errors)).toEqual(['waiting']);
+    maker.dispose();
+  });
+
+  it('cost a clock little: many are set, cancelled and run in time and then in the order they were set', () => {
+    const clock = new ManualMessageClock(0), ran: [number, number][] = [];
+    const started = performance.now();
+    const cancels = Array.from({length: 40_000}, (_, index) => { const time = (index * 7919 % 1000) / 1000; return clock.schedule(time, () => ran.push([time, index])); });
+    cancels.forEach((cancel, index) => { if (index % 4 === 0) { cancel(); cancel(); } });
+    expect(clock.pendingEvents).toBe(30_000);
+    clock.advance(1);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(ran).toHaveLength(30_000);
+    expect(clock.pendingEvents).toBe(0);
+    expect(ran.every((event, index) => !index || ran[index - 1]![0] < event[0] || (ran[index - 1]![0] === event[0] && ran[index - 1]![1] < event[1]))).toBe(true);
+  }, 60_000);
+});
+
+describe('a clock that is far behind', () => {
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('works in turns, so that the page has time of its own, and drops nothing', async () => {
+    vi.useFakeTimers();
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const context = {currentTime: 1} as BaseAudioContext, clock = new AudioMessageClock(context), ran: number[] = [];
+    // A thousand events of 5 ms each fall due at once.
+    for (let index = 0; index < 1000; index++) clock.schedule(1, () => { now += 5; ran.push(index); });
+    await Promise.resolve();
+    expect(ran.length).toBeLessThanOrEqual(21);
+    const turn = ran.length;
+    // The timer's next call comes at once, as one that waited behind the turn does: the page is served first.
+    await vi.advanceTimersByTimeAsync(15);
+    expect(ran).toHaveLength(turn);
+    for (let step = 0; step < 200 && ran.length < 1000; step++) { now += 15; await vi.advanceTimersByTimeAsync(15); }
+    expect(ran).toEqual(Array.from({length: 1000}, (_, index) => index));
+    clock.dispose();
+  });
+
+  it('runs all that is due for a renderer that moves the context itself', () => {
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const clock = new AudioMessageClock({currentTime: 1} as BaseAudioContext);
+    let ran = 0;
+    for (let index = 0; index < 1000; index++) clock.schedule(1, () => { now += 5; ran++; });
+    clock.tick();
+    expect(ran).toBe(1000);
+    clock.dispose();
+  });
+});
+
+describe('the shortest interval of a timer', () => {
+  it('is a millisecond for a metronome, whatever gives it a shorter one', () => {
+    const ticksOf = (options: object, message?: string) => {
+      const clock = new ManualMessageClock(0), metro = new Metro({clock, ...options});
+      let ticks = 0;
+      metro.outputs.ticks.subscribe(() => { if (++ticks > 10_000) metro.stop(); });
+      if (message) metro.inputs.interval.receive(parseMessage(message));
+      metro.start(0);
+      clock.advance(0.1005);
+      metro.dispose();
+      return ticks;
+    };
+    for (const interval of [1e-6, 1e-12, 0.4, 1, '0.000001ms', '1000000hz']) expect(ticksOf({interval}), String(interval)).toBe(101);
+    expect(ticksOf({interval: 20}, '0.000001')).toBe(101);
+    expect(ticksOf({interval: 20})).toBe(6);
+    expect(new Metro({clock: new ManualMessageClock(0), interval: 0.25}).exportOptions()).toEqual({interval: 1, running: false});
+    expect(() => new Metro({interval: 0})).toThrow(RangeError);
+  });
+
+  it('is a millisecond for a time value too, at any tempo', () => {
+    const clock = new ManualMessageClock(0), tempo = createMusicalTempo({bpm: 1000});
+    for (const map of [undefined, new TempoMap(tempo)]) {
+      const musicalTime = {playing: () => true, position: () => clock.now(), timeAt: (position: number) => position, tempo: () => tempo,
+        barsBeatsTicks: () => ({bar: 1, beat: 1, tick: 0}), subscribe: () => () => {}, ...(map ? {map: () => map} : {})};
+      const metro = new Metro({clock, interval: '1 ticks', running: true, musicalTime: musicalTime as never}), from = clock.now();
+      let ticks = 0;
+      metro.outputs.ticks.subscribe(() => { if (++ticks > 10_000) metro.stop(); });
+      metro.activate();
+      clock.advance(from + 0.1005);
+      // Its lines are an eighth of a millisecond apart.
+      expect(ticks).toBe(101);
+      metro.dispose();
+    }
+  });
+
+  it('is a millisecond between the values of a ramp', () => {
+    for (const make of [(clock: ManualMessageClock) => new Line({clock, grain: 1e-9, float: true}), (clock: ManualMessageClock) => { const line = new Line({clock, float: true}); line.inputs.grain.receive(parseMessage('0.0001')); return line; }]) {
+      const clock = new ManualMessageClock(0), line = make(clock), values: number[] = [];
+      line.outputs.value.subscribe(value => { values.push(numberOf(value)!); if (values.length > 10_000) line.stop(); });
+      line.ramp(10, 100, 0);
+      clock.advance(0.1);
+      expect(values).toHaveLength(100);
+      expect(values.at(-1)).toBe(10);
+    }
+  });
+});

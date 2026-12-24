@@ -134,6 +134,18 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     module.dispose();
   });
 
+  it('leaves the page a turn between runs that its own result starts', async () => {
+    const {context, module, heard} = job('loudness');
+    const silence = new Float32Array(80);
+    sharedBuffersFor(context).set('take', {numberOfChannels: 1, length: 80, sampleRate: 8000, duration: 0.01, getChannelData: () => silence} as unknown as AudioBuffer);
+    // Its result back into run, as one cord does.
+    module.outputs.result.subscribe(() => { if (heard.length < 2000) module.inputs.run.receive(parseMessage('run')); });
+    module.inputs.run.receive(parseMessage('run'));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(heard.length).toBeLessThan(2000);
+    module.dispose();
+  });
+
   it('reports a missing buffer, changes kind by message, and drops a run that was cancelled or outlived', async () => {
     const {context, module, heard} = job('loudness');
     await module.run('nothing');

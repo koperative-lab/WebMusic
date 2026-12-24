@@ -97,10 +97,10 @@ options it was made with: an operand stored through an input is not saved.
 | Class | Module type and options | Ports | Members |
 | --- | --- | --- | --- |
 | `LoadBang` | `webmusic.load-bang` | `trigger` → `bang` | Sends a bang in `activate()`, and for anything at its input |
-| `Metro` | `webmusic.metro`: `interval` — milliseconds (500), or a time value such as `4n` that follows the Session's beat while it plays; `running` (false) | `control` (on/off, bang, `stop`), `interval` → `ticks` | `start(time?)`, `stop()`, `running`, `interval`. A millisecond interval of 0 or less throws a `RangeError` |
+| `Metro` | `webmusic.metro`: `interval` — milliseconds, at least 1 (500), or a time value such as `4n` that follows the Session's beat while it plays; `running` (false) | `control` (on/off, bang, `stop`), `interval` → `ticks` | `start(time?)`, `stop()`, `running`, `interval`. A millisecond interval of 0 or less throws a `RangeError`; one below 1 is 1 |
 | `Delay` | `webmusic.delay`: `time` ms (0) | `trigger` (bang, `stop`, ms to start), `time` → `bang` | `trigger(from?)`, `cancel()`, `time` |
 | `Pipe` | `webmusic.pipe`: `time` ms (0) | `value` (any value, `clear`), `time` → `value` | `send(message)`, `clear()`, `time` |
-| `Line` | `webmusic.line`: `value` (0), `grain` ms (20), `float` (false) | `target` (target, or target and ms; `stop`; `set`), `time`, `grain` → `value`, `done` | `ramp(target, duration?, start?)`, `stop()`, `value` |
+| `Line` | `webmusic.line`: `value` (0), `grain` ms, at least 1 (20), `float` (false) | `target` (target, or target and ms; `stop`; `set`), `time`, `grain` → `value`, `done` | `ramp(target, duration?, start?)`, `stop()`, `value` |
 | `Counter` | `webmusic.counter`: `minimum` (0), `maximum` (none), `next` | `trigger` (bang, `reset`, `set`, `min`, `max`; a number jumps and counts), `next` → `count`, `wrap` | `count(time?)`, `reset()`, `next` |
 | `Gate` | `webmusic.gate`: `count` outputs (1), `open` (0) | `open` (0 closes), `message` → `out0`… | `open` |
 | `Switch` | `webmusic.switch`: `count` inputs (2), `open` (0) | `in0` chooses; `in1`… are the inputs → `message` | `open` |
@@ -108,6 +108,11 @@ options it was made with: an operand stored through an input is not saved.
 A project saves what each module keeps: a `Metro`'s `interval` and `running`,
 a `Line`'s `value`, a `Counter`'s `next`, a `Gate`'s and a `Switch`'s `open`.
 A time set through a `Delay`'s or `Pipe`'s `time` input is not saved.
+
+A `Delay` or a `Pipe` whose output leads back to its input repeats until it is
+stopped or cleared. A loop that takes no time, or sends more at each round, ends
+by the [limits on what one message may set
+off](/kernel/api/module/#what-one-message-may-set-off).
 
 ## Values with a control
 

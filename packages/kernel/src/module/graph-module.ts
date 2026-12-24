@@ -9,9 +9,10 @@
 // never closed.
 
 import type {ModuleCapabilities} from './capability';
+import {refuseEvent, reportingTo} from './cascade';
 import type {ModuleContext} from './context';
 import {
-  MessageInputPort, MessageOutputPort, messageClockFor,
+  MAX_WAITING_MESSAGES, MessageInputPort, MessageOutputPort, MessageStackOverflowError, messageClockFor,
   type Message, type MessageClock,
 } from './message';
 import {MUSICAL_TIME, type MusicalTimeSource} from './musical-time';
@@ -64,6 +65,8 @@ export abstract class GraphModule implements ModuleHandle {
   readonly #descriptors: ProjectPortDescriptor[] = [];
   readonly #scheduled = new Set<() => void>();
   readonly #watchers = new Set<() => void>();
+  /** Why no other clock event is taken now, once that has happened, and whether it was told: once, until half of those that wait have run. */
+  #crowded?: {readonly error: MessageStackOverflowError; told: boolean};
   #clock?: MessageClock;
   #active = false;
   #disposed = false;
@@ -146,7 +149,11 @@ export abstract class GraphModule implements ModuleHandle {
     return context.audio.prepare();
   }
 
-  /** The module's clock. Everything scheduled through it is cancelled on dispose. */
+  /**
+   * The module's clock. Everything scheduled through it is cancelled on
+   * dispose. While `MAX_WAITING_MESSAGES` of its events wait, another is
+   * refused with a `MessageStackOverflowError`.
+   */
   protected get clock(): MessageClock {
     if (this.#clock) return this.#clock;
     const shared = (): MessageClock => {
@@ -156,13 +163,21 @@ export abstract class GraphModule implements ModuleHandle {
     };
     let resolved: MessageClock | undefined;
     const clock = () => resolved ??= shared();
+    const report = (error: unknown) => this.fail(error);
     return this.#clock = {
       now: () => clock().now(),
       schedule: (time, callback) => {
         if (this.#disposed) return () => {};
+        const waiting = this.#scheduled.size;
+        if (waiting >= MAX_WAITING_MESSAGES) {
+          refuseEvent();
+          this.#crowded ??= {error: new MessageStackOverflowError('waiting', `${MAX_WAITING_MESSAGES} events of ${this.type} wait for their time; it takes no other until some have run.`), told: false};
+          throw this.#crowded.error;
+        }
+        if (waiting <= MAX_WAITING_MESSAGES / 2) this.#crowded = undefined;
         const entry = {cancel: () => {}};
         const stop = () => { entry.cancel(); this.#scheduled.delete(stop); };
-        entry.cancel = clock().schedule(time, at => { this.#scheduled.delete(stop); if (!this.#disposed) this.guard(() => callback(at)); });
+        entry.cancel = reportingTo(report, () => clock().schedule(time, at => { this.#scheduled.delete(stop); if (!this.#disposed) this.guard(() => callback(at)); }));
         this.#scheduled.add(stop);
         return stop;
       },
@@ -199,6 +214,11 @@ export abstract class GraphModule implements ModuleHandle {
 
   /** Report a failure without stopping the graph. */
   protected fail(error: unknown): void {
+    const crowded = this.#crowded;
+    if (crowded && crowded.error === error) {
+      if (crowded.told) return;
+      crowded.told = true;
+    }
     const report = this.#options.onError;
     if (report) { try { report(error); } catch { /* Reporting never stops a module. */ } }
     else queueMicrotask(() => { throw error; });

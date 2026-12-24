@@ -1,7 +1,12 @@
+import {countDelivery, enterDelivery, eventLeft, leaveDelivery, planEvent, runEvent, type CascadeOrigin} from './cascade';
+import {EventQueue} from './event-queue';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
 import type {ParamHandle} from './parameter';
+import {Turns, pageWait} from '../turns';
 import {wakeEvery} from '../wake';
+
+export {MAX_MESSAGE_DELIVERIES, MAX_MESSAGE_DEPTH, MAX_WAITING_MESSAGES, MessageStackOverflowError, currentMessageDepth, type MessageLimit} from './cascade';
 
 // ============================================================================
 // The `message` port family (DEC-075): discrete values between modules, as in
@@ -151,26 +156,14 @@ export function formatMessage(value: Message): string {
   return atomsOf(value).map(formatAtom).join(' ') || 'bang';
 }
 
-/** Raised when nested message deliveries exceed {@link MAX_MESSAGE_DEPTH}. */
-export class MessageStackOverflowError extends Error {
-  /** Stable across releases, as the families' error codes are (DEC-174). */
-  readonly code = 'kernel-message-stack-overflow';
-  constructor() {
-    super(`Message delivery nested deeper than ${MAX_MESSAGE_DEPTH}; a patch is probably feeding back into itself.`);
-    this.name = 'MessageStackOverflowError';
-  }
-}
-
-/** Nesting limit for synchronous deliveries, shared by every message port. */
-export const MAX_MESSAGE_DEPTH = 512;
-let depth = 0;
-
 /** Options of `MessageOutputPort`: its ID, and where a listener's failure goes. */
 export interface MessageOutputPortOptions {
   id?: string;
-  /** Receives a listener's failure and stack overflows; delivery continues to the next input. */
+  /** Receives a listener's failure, after which delivery goes on to the next input, and a cascade that was cut here, once it is over. */
   onListenerError?: (error: unknown) => void;
 }
+
+const countAtoms = (value: Message): boolean => countDelivery(value.atoms.length);
 
 /** Producer side of the message family. */
 export class MessageOutputPort {
@@ -193,15 +186,14 @@ export class MessageOutputPort {
   get disposed(): boolean { return this.#disposed; }
   get readiness(): PortReadiness { return this.#disposed ? 'detached' : 'ready'; }
 
-  /** Deliver to every connected input in connection order, each depth first. A disposed port drops the message. */
+  /**
+   * Deliver to every connected input in connection order, each depth first. A
+   * disposed port drops the message, and so does a cascade that has used up
+   * `MAX_MESSAGE_DEPTH` or `MAX_MESSAGE_DELIVERIES`.
+   */
   send(value: Message): void {
-    if (this.#disposed) return;
-    if (depth >= MAX_MESSAGE_DEPTH) {
-      try { this.#onError?.(new MessageStackOverflowError()); } catch { /* Diagnostics never re-enter delivery. */ }
-      return;
-    }
-    depth++;
-    try { this.#listeners.emit(value); } finally { depth--; }
+    if (this.#disposed || !enterDelivery(this.#onError)) return;
+    try { this.#listeners.emit(value, countAtoms); } finally { leaveDelivery(); }
   }
 
   subscribe(listener: (value: Message) => void): () => void {
@@ -288,14 +280,11 @@ export interface MessageClock {
   schedule(time: number, callback: (time: number) => void): () => void;
 }
 
-interface ScheduledEvent { time: number; order: number; callback: (time: number) => void; cancelled: boolean }
-
-/** How deep the message being delivered now is: 0 outside delivery, 1 for a first send. */
-export function currentMessageDepth(): number { return depth; }
+interface ScheduledEvent { time: number; readonly order: number; readonly callback: (time: number) => void; readonly origin?: CascadeOrigin; over: boolean }
 
 /** Shared queue logic for clocks: events run in time order, then scheduling order. */
 abstract class QueueClock implements MessageClock {
-  readonly #events: ScheduledEvent[] = [];
+  readonly #events = new EventQueue<ScheduledEvent>();
   #order = 0;
   #running = false;
   protected readonly onError?: (error: unknown) => void;
@@ -307,13 +296,11 @@ abstract class QueueClock implements MessageClock {
   schedule(time: number, callback: (time: number) => void): () => void {
     if (!Number.isFinite(time)) throw new RangeError('A clock event requires a finite time.');
     if (typeof callback !== 'function') throw new TypeError('A clock event requires a callback.');
-    const event: ScheduledEvent = {time, order: this.#order++, callback, cancelled: false};
-    let index = this.#events.length;
-    while (index > 0 && (this.#events[index - 1]!.time > time)) index--;
+    const event: ScheduledEvent = {...planEvent(this, time), order: this.#order++, callback, over: false};
     // New events keep time order while held; resume shifts them with the rest.
-    this.#events.splice(index, 0, event);
+    this.#events.push(event);
     this.wake();
-    return () => { event.cancelled = true; };
+    return () => { if (this.#events.cancel(event)) eventLeft(event.origin); };
   }
 
   #heldAt: number | undefined;
@@ -335,40 +322,42 @@ abstract class QueueClock implements MessageClock {
     const heldAt = this.#heldAt;
     if (heldAt === undefined) return;
     this.#heldAt = undefined;
-    const shift = Math.max(0, this.now() - heldAt);
-    for (const event of this.#events) event.time += shift;
+    this.#events.delay(Math.max(0, this.now() - heldAt));
     this.wake();
   }
 
   /** While held, deliver the next queued event now; false when none is queued. */
   step(): boolean {
     if (this.#heldAt === undefined || this.#running) return false;
-    let event: ScheduledEvent | undefined;
-    while ((event = this.#events.shift()) && event.cancelled);
+    const event = this.#events.shift();
     if (!event) return false;
     this.#running = true;
-    try { event.callback(this.now()); } catch (error) { try { this.onError?.(error); } catch { /* Keep the clock running. */ } }
-    finally { this.#running = false; }
+    try { this.#run(event, this.now()); } finally { this.#running = false; }
     // Time passes while stepping; events made since keep their places relative to now.
     this.#heldAt = this.now();
     return true;
   }
 
-  /** Run every event due by `horizon`, including events they schedule within it. */
-  protected flush(horizon: number): void {
+  /** Run every event due by `horizon`, including events they schedule within it, or as many as one of `turns` allows. */
+  protected flush(horizon: number, turns?: Turns): void {
     if (this.#running || this.#heldAt !== undefined) return;
     this.#running = true;
     try {
       // A break during delivery holds the rest of the queue.
-      while (this.#heldAt === undefined && this.#events.length && this.#events[0]!.time <= horizon) {
+      while (this.#heldAt === undefined && (this.#events.peek()?.time ?? Infinity) <= horizon) {
         const event = this.#events.shift()!;
-        if (event.cancelled) continue;
-        try { event.callback(event.time); } catch (error) { try { this.onError?.(error); } catch { /* Keep the clock running. */ } }
+        this.#run(event, event.time);
+        if (turns?.over()) break;
       }
     } finally { this.#running = false; }
   }
 
-  protected get pending(): number { return this.#events.filter(event => !event.cancelled).length; }
+  #run(event: ScheduledEvent, time: number): void {
+    eventLeft(event.origin);
+    try { runEvent(this, time, event.origin, event.callback); } catch (error) { try { this.onError?.(error); } catch { /* Keep the clock running. */ } }
+  }
+
+  protected get pending(): number { return this.#events.size; }
   protected wake(): void {}
 }
 
@@ -404,6 +393,7 @@ export class AudioMessageClock extends QueueClock {
   readonly context: BaseAudioContext;
   readonly lookahead: number;
   readonly #interval: number;
+  readonly #turns = new Turns();
   #sleep?: () => void;
   #disposed = false;
 
@@ -419,16 +409,18 @@ export class AudioMessageClock extends QueueClock {
 
   protected override wake(): void {
     if (this.#disposed || this.#sleep) return;
-    this.#sleep = wakeEvery(this.#interval, () => this.#tick());
-    queueMicrotask(() => this.#tick());
+    const tick = () => { if (this.#turns.begin()) this.#tick(this.#turns); };
+    this.#sleep = wakeEvery(this.#interval, tick);
+    // What is due now need not wait for the timer, unless promises have set it so often that the page waits.
+    if (pageWait() === undefined) queueMicrotask(tick);
   }
 
-  /** Deliver what is due now. The clock's own timer calls it; a renderer that moves the context itself calls it at each step. */
+  /** Deliver all that is due now. A renderer that moves the context itself calls it at each step; the clock's own timer leaves the page room when it is far behind. */
   tick(): void { this.#tick(); }
 
-  #tick(): void {
+  #tick(turns?: Turns): void {
     if (this.#disposed) return;
-    this.flush(this.now() + this.lookahead);
+    this.flush(this.now() + this.lookahead, turns);
     if (!this.pending && this.#sleep) { this.#sleep(); this.#sleep = undefined; }
   }
 

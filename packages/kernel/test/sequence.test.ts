@@ -303,6 +303,16 @@ describe('sequence sinks', () => {
     sink.dispose();
   });
 
+  it('does not begin a note whose end the clock refuses', () => {
+    const port = new NoteOutputPort({id: 'notes'}), full = {now: () => 0, schedule: () => { throw new Error('full'); }};
+    const heard: NoteEvent[] = [];
+    new NoteInputPort({accept: event => heard.push(event)}).connect(port);
+    const sink = createNoteSink({port, clock: full});
+    expect(() => sink.event({track: notes([]).tracks[0]!, event: {id: 'a', time: 0, value: 60}, time: 0, pass: 0})).toThrow('full');
+    expect([heard, port.held]).toEqual([[], []]);
+    sink.dispose();
+  });
+
   it('turns message values into timed messages and skips what is neither text nor number', () => {
     const sent: string[] = [];
     const sink = createMessageSink((track, value) => sent.push(`${track.id} @${value.time}: ${formatMessage(value)}`));
