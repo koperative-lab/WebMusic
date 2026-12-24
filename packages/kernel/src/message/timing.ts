@@ -409,15 +409,16 @@ export class TimingJudge extends GraphModule {
 
   /**
    * Call `work` once `read()` has come to `time`. The clock calls ahead of what it is asked for, and what is heard is
-   * behind it: the rest is waited out. A page that was held up has gestures and notes to hear of first, and gets one
-   * more turn.
+   * behind it: the rest is waited out. One that calls earlier than it says is asked for as much later, or it would call
+   * again at once, without end. A page that was held up has gestures and notes to hear of first, and gets one more turn.
    */
   #when(time: number, read: () => number, work: () => void): () => void {
-    let stop = () => {}, held = false;
+    let stop = () => {}, held = false, ahead = this.clock.lookahead ?? 0;
     const wait = (until: number) => {
-      stop = this.clock.schedule(until + this.clock.now() - read() + (this.clock.lookahead ?? 0), () => {
+      const asked = until + this.clock.now() - read() + ahead;
+      stop = this.clock.schedule(asked, () => {
         const late = read() - time;
-        if (late < -0.001) wait(time);
+        if (late < -0.001) { ahead = Math.max(ahead, asked - this.clock.now()); wait(time); }
         else if (late > HANDLING && this.#listened && !held) { held = true; wait(read() + HANDLING); }
         else work();
       });

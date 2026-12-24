@@ -125,6 +125,20 @@ describe('a judge is the same however it is made', () => {
     expect(other.results).toEqual(['hit 50 great @1.050']);
   });
 
+  it('waits out a clock that calls earlier than it says, and does not ask it again without end', async () => {
+    // A host's wrapper that passes on neither the lookahead of the clock behind it nor its context.
+    const output = new Output(0.03), clock = new AudioMessageClock(output as unknown as BaseAudioContext, {lookahead: 0.25});
+    disposals.push(() => clock.dispose());
+    let asked = 0;
+    const judge = judgeInCode({clock: {now: () => clock.now(), schedule: (time, callback) => { if (++asked > 12) throw new Error('asked without end'); return clock.schedule(time, callback); }}});
+    judge.expected.accept(note(2));
+    judge.expected.accept(note(3));
+    at(2.1, () => judge.played.accept(note(2.1)));
+    await until(4);
+    expect(judge.results).toEqual(['hit 100 good @2.100', 'miss @3.120']);
+    expect(judge.sent[1]).toBeGreaterThanOrEqual(3.119);
+  });
+
   it('makes no audio context until a note comes', () => {
     const create = vi.fn(() => new Output(0.03) as unknown as BaseAudioContext);
     const audio = new ModuleAudioEnvironment({create});
@@ -150,6 +164,15 @@ describe('a press and the notes it may be for', () => {
     await until(3);
     expect(judge.results.slice(1)).toEqual(['hit -110 good @2.390']);
     expect(judge.sent[1]).toBeCloseTo(2.455, 2); // as the note was announced
+  });
+
+  it('grades a press for the nearest of the notes it could be for', async () => {
+    const output = new Output(0.03), judge = judgeInCode({context: contextOf(output)});
+    at(1.9, () => { for (const time of [2, 2.1, 2.2]) judge.expected.accept(note(time)); });
+    press(output, 2.07, judge.played);
+    press(output, 2.08, judge.played);
+    await until(3);
+    expect(judge.results).toEqual(['hit -30 perfect @2.070', 'hit 80 good @2.080', 'miss @2.320']);
   });
 
   it('reports an extra once no note can be announced for it, with the time it was played, and counts nothing for it', async () => {
@@ -328,7 +351,55 @@ describe('a judge follows the Session', () => {
     }
   });
 
-  it('starts the count again at a seek, and when the music is played again after a stop or its end, and drops what it expected', async () => {
+  it('takes back what a source had announced that says no more of it, as a score does not', async () => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), judge = judgeInCode({context: contextOf(output, session)});
+    await session.play();
+    const start = session.clock.timeAt(0);
+    judge.expected.accept(note(start + 0.5));
+    press(output, start + 0.5, judge.played);
+    judge.expected.accept(note(start + 1));
+    await until(start + 0.98);
+    await session.pause();
+    await until(now() + 1);
+    expect(judge.results).toHaveLength(1);
+    await session.play();
+    const second = session.clock.timeAt(1);
+    judge.expected.accept(note(second));
+    press(output, second + 0.01, judge.played);
+    await until(second + 1);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 0 perfect', 'hit 10 perfect']);
+  });
+
+  it('knows a note again where the loop it was played in goes, though the Session counted its passes', async () => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime), judge = judgeInCode({context: contextOf(output, session)});
+    await session.setLoop({startSeconds: 0, endSeconds: 1});
+    await session.play();
+    const third = session.clock.timeAt(0) + 2.5; // the note at 0.5 s, in the third pass
+    judge.expected.accept(note(third));
+    press(output, third - 0.045, judge.played);
+    await until(third - 0.005);
+    await session.setLoop(null);
+    judge.expected.accept(note(session.clock.timeAt(0.5)));
+    await until(third + 1);
+    expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit -45 great']);
+  });
+
+  it('starts the count again when the music is played again after its end, and keeps it to be read until then', async () => {
+    const output = new Output(0.03), session = new SessionTransport(() => output.currentTime, {range: {startSeconds: 0, endSeconds: 1.2}});
+    const judge = judgeInCode({context: contextOf(output, session)});
+    await session.play();
+    const start = session.clock.timeAt(0);
+    for (const time of [0.5, 1]) judge.expected.accept(note(start + time));
+    press(output, start + 0.5, judge.played);
+    await until(start + 2);
+    expect(session.snapshot.ended).toBe(true);
+    expect(judge.results.map(result => result.split(' ')[0])).toEqual(['hit', 'miss']);
+    expect([judge.value('score'), judge.value('accuracy')]).toEqual([300, 0.5]);
+    await session.play();
+    expect([judge.value('score'), judge.value('accuracy')]).toEqual([0, 1]);
+  });
+
+  it('starts the count again at a seek, and when the music is played again after a stop, and drops what it expected', async () => {
     const output = new Output(0.03), {session, judge} = await projectWith(output, {sequence: line(1, 2, 3)});
     await session.play();
     press(output, session.clock.timeAt(beat), judge.played);
