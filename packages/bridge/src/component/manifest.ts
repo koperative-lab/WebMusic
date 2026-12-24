@@ -365,7 +365,7 @@ export const OFFICIAL_COMPONENTS: readonly ComponentManifest[] = Object.freeze<C
     attributes: {layout: 'piano', routing: 'manual', 'aria-label': 'Keyboard'},
     // The box is a piano whose notes the host forwards: its fit and width are a piano's.
     locked: ['layout', 'routing'],
-    width: 320, fit: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}},
+    width: 320, fit: {kind: 'token', property: '--wm-note-height', content: '[part~="score-note-input-root"]', surface: '[part~="score-note-input-piano"]', least: 24}},
   // The note input's other two layouts (DEC-107), each a box of its own as `playbar` is of the player: a box is
   // held to one layout, since its size is that layout's. Neither has a height of its own to follow a box with,
   // so each keeps its height and a box too small shows it scaled down (DEC-099).

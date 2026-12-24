@@ -10,7 +10,7 @@ import {
   COMPONENT_FRAME, componentContents, componentFrame, componentStage, withComponentStage, keepComponentSessionPreloaded, componentWamSource,
 } from '../src/component';
 import {
-  defineComponentElement, fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement,
+  defineComponentElement, defineComponentElements, fitComponentElement, mountComponent, type ComponentHandle, bindComponentElement, componentSettings, configureComponentElement,
   createComponentElement, settableAttributes, THEME_TOKENS, applyComponentStyle, defineManifestElement,
 } from '../src/component/element';
 import * as ComponentData from '../src/component';
@@ -252,10 +252,24 @@ describe('mountComponent', () => {
       expect([name, own, typeof element?.least]).toEqual([name, undefined, 'number']);
     }
     // A keyboard's fit is a piano's, which its box is held to.
-    expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24}, element: undefined});
+    expect(declared('keys')).toEqual({own: {kind: 'token', property: '--wm-note-height', content: '[part~="score-note-input-root"]', surface: '[part~="score-note-input-piano"]', least: 24}, element: undefined});
     // A component whose Element declares none keeps its own height in a resized box.
     expect(declared('mixer')).toEqual({own: undefined, element: undefined});
     for (const name of ['scope', 'spectrum', 'level', 'transients']) expect(declared(name).element).toEqual({kind: 'attribute', least: 32});
+  });
+
+  it('measures all that a component draws round the part it makes as tall as the box', () => {
+    defineComponentElements();
+    const measured = OFFICIAL_COMPONENTS.flatMap(manifest => {
+      const element = createComponentElement(manifest, {}) as HTMLElement, fit = manifest.fit ?? elementFitOf(element);
+      if (!fit || !('content' in fit) || fit.content === undefined) return [];
+      document.body.append(element);
+      const root = element.shadowRoot ?? element, content = root.querySelector(fit.content), surface = fit.kind === 'token' ? root.querySelector(fit.surface) : content;
+      // The Element's own outermost part, so no row of tools is left out, with the part that takes the height in it.
+      expect([manifest.name, content?.parentNode === root, !!content?.contains(surface)]).toEqual([manifest.name, true, true]);
+      return [manifest.name];
+    });
+    expect(measured).toContain('keys');
   });
 
   it('declares which components scroll their music; every other shows all of itself in its box (DEC-099)', () => {
@@ -308,9 +322,9 @@ describe('mountComponent', () => {
       const box = document.createElement('div');
       const keys = document.createElement('div');
       const body = document.createElement('div');
-      body.setAttribute('part', 'root');
+      body.setAttribute('part', 'score-note-input-root');
       const plot = document.createElement('div');
-      plot.setAttribute('part', 'viewport');
+      plot.setAttribute('part', 'score-note-input-piano');
       body.append(plot);
       keys.append(body);
       box.append(keys);
@@ -321,7 +335,6 @@ describe('mountComponent', () => {
       sized(body, 'offsetHeight', () => plotHeight() + 70);
       // The stand-ins below are plain boxes: each is given the fit its component's manifest or Element declares (DEC-094).
       const fitted = (name: string) => { const manifest = findComponentManifest(name)!; return {...manifest, fit: manifest.fit ?? elementFitOf(createComponentElement(manifest, {}))!}; };
-      expect(fitted('keys').fit).toEqual({kind: 'token', property: '--wm-note-height', content: '[part~="root"]', surface: '[part~="viewport"]', least: 24});
       const release = fitComponentElement(keys, fitted('keys'));
       run();
       expect(keys.style.getPropertyValue('--wm-note-height')).toBe('230px');
