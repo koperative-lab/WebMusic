@@ -8,6 +8,7 @@ import {
   type Message, type MessageOutputPort, type ModuleProject,
 } from '../src/module';
 import {SessionControl, sessionPosition} from '../src/message';
+import type {SequenceTrackInit} from '../src/sequence';
 import {createMusicalTempo} from '../src/transport';
 import {moduleRecord, portOf} from '../../../test/module-text';
 import {createKernelPlugins} from './kernel-plugins';
@@ -564,12 +565,28 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     await it.session.setLoop({startSeconds: 0.5, endSeconds: 1.8});
     await it.play();
     await it.run(3);
-    // A clock that calls ahead seeks a hair before the jump, and playback goes on after the lead-in.
+    // Told a hair before the jump, it goes on there at that very time. A clock that calls once the time has come leaves the lead-in to wait for.
     const start = it.session.scheduling.snapshot.originTime - it.started();
-    expect(start).toBeGreaterThan(clock === 'ahead' ? 1.819 : 1.859);
-    expect(start).toBeLessThan(clock === 'ahead' ? 1.86 : 1.866);
+    expect(start).toBeCloseTo(clock === 'ahead' ? 1.8 : 1.8625, clock === 'ahead' ? 9 : 2);
     expect(it.session.position).toBeCloseTo(8 + 3 - start, 6);
     expect([it.session.snapshot.loop, it.log('fx').map(text => text.split('@')[0])]).toEqual([null, ['q0', 'q1', 'q2', 'q3', 'q1', 'q16', 'q17', 'q18']]);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('goes on from the place a bar seeks to on that very bar', async () => {
+    const lead: SequenceTrackInit = {id: 'lead', kind: 'note', events: Array.from({length: 20}, (_, index) => ({time: index * 480, duration: 240, value: {pitch: 60 + index, velocity: 0.8}}))};
+    const it = await sessionRig({clock, tracks: [quarters(20), lead], ...onThird('seek 1.3.0')});
+    await it.play();
+    await it.run(5.9);
+    const on = clock === 'ahead' ? 4 : it.session.scheduling.snapshot.originTime - it.started(), at = (seconds: number) => Math.round((on + seconds) * 1000) / 1000;
+    expect(on).toBeCloseTo(clock === 'ahead' ? 4 : 4.0625, clock === 'ahead' ? 9 : 2);
+    // Bar 3 is bar 1, beat 3, now, and bar 2 comes again a second later. What a clock that calls ahead had sent for bar 3 stays sent, and the new place sends its own.
+    expect(it.log('fx').slice(8)).toEqual([...clock === 'ahead' ? ['q8@4'] : [], `q2@${at(0)}`, `q3@${at(0.5)}`, `q4@${at(1)}`, `q5@${at(1.5)}`]);
+    expect(it.log('bar')).toEqual(['1@0', '2@2', '3@4', `2@${at(1)}`]);
+    expect(it.times('ticks').filter(time => time >= at(0))).toEqual([...clock === 'ahead' ? [4] : [], at(0), at(0.5), at(1), at(1.5)]);
+    // A note can be taken back: nothing of bar 3 is heard.
+    if (clock === 'ahead') expect(it.heard().slice(7)).toEqual(['67@3.5-3.75', '62@4-4.25', '63@4.5-4.75', '64@5-5.25', '65@5.5-5.75']);
+    expect(it.session.position).toBeCloseTo(1 + 5.9 - on, 6);
     expect(it.errors).toEqual([]);
   });
 
@@ -595,7 +612,8 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect([it.session.snapshot.loop, it.runtime.exportProject().session.tempo?.bpm]).toEqual([null, 120]);
     await it.run(4.02);
     expect(it.session.snapshot.loop).toEqual({startSeconds: 4, endSeconds: 6});
-    expect(it.session.position).toBeCloseTo(5, 6);
+    // It is there from the bar on, or waits for the lead-in after it.
+    expect(it.session.position).toBeCloseTo(clock === 'ahead' ? 5.02 : 5, 6);
     expect(it.runtime.exportProject().session.tempo?.bpm).toBe(60);
     // One given for later waits longer, though it was given first.
     await it.send('session', 'rate 2', 4.9);

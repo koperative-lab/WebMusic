@@ -163,10 +163,10 @@ export class SessionControl extends GraphModule {
   pause(when?: number): void { this.#run(session => session.pause(when)); }
   stop(): void { this.#run(session => session.stop()); }
   toggle(): void { if (this.playing) this.pause(); else this.play(); }
-  /** Move to a position in Session seconds. */
-  seek(position: number): void {
+  /** Move to a position in Session seconds; `when` is a clock time that comes in a moment, at which playback goes on there. */
+  seek(position: number, when?: number): void {
     if (!(Number.isFinite(position) && position >= 0)) throw new RangeError('A Session position is a number of seconds from 0.');
-    this.#run(session => session.seek(position));
+    this.#run(session => session.seek(position, when));
   }
   /** Loop between two positions in Session seconds, or stop looping with `null`. */
   loop(start: number | null, end?: number): void {
@@ -242,7 +242,7 @@ export class SessionControl extends GraphModule {
         // Bars through the Session's map, as its bar and beat events count them.
         const position = sessionPosition(atoms, this.#musicalTempo(), this.musicalTime?.map?.());
         if (position === undefined) throw new TypeError('seek takes seconds, bar beat [tick], or bar.beat.tick.');
-        return {moves: true, run: () => this.seek(position)};
+        return {moves: true, run: time => this.seek(position, time)};
       }
       case 'loop': {
         const [first] = atoms;

@@ -180,7 +180,8 @@ export interface ModuleSession {
   /** Pause now; with `when`, a reference-clock time a moment ago or ahead, stand at the place playback has then. */
   pause(when?: number): Promise<TransportCommit>;
   stop(): Promise<TransportCommit>;
-  seek(position: number): Promise<TransportCommit>;
+  /** Move to `position`; with `when`, a reference-clock time that comes in a moment, playback goes on there then. */
+  seek(position: number, when?: number): Promise<TransportCommit>;
   setRate(rate: number): Promise<TransportCommit>;
   setLoop(loop: SyncLoopRegion | null): Promise<TransportCommit>;
   preload(): Promise<void>;
@@ -271,12 +272,12 @@ export class SessionTransport implements ModuleSession {
         clock.seekTo(this.#range?.startSeconds ?? 0, at);
         this.#scheduling.anchor(at);
       },
-      seekPosition: (position, when, isCurrent) => {
+      seekPosition: (position, when, isCurrent, wanted) => {
         this.#ended = false;
         const at = this.#commanded = now(), target = this.#range
           ? Math.max(this.#range.startSeconds, Math.min(this.#range.endSeconds, position))
           : position;
-        if (!clock.paused && when !== undefined) clock.startAt(when, target);
+        if (!clock.paused && when !== undefined) clock.startAt(this.#begins(at, wanted === undefined ? undefined : actsAt(at, wanted)), target);
         else clock.seekTo(target, at);
         // Preserve FIFO position changes (for example seek then rate), but a
         // superseded command cannot arm native work in the newer epoch.
@@ -522,8 +523,17 @@ export class SessionTransport implements ModuleSession {
   }
   /** Stop every participant and return to the start. */
   stop(): Promise<TransportCommit> { return this.dispatch({type: 'stop'}); }
-  /** Move to `position` in Session seconds. */
-  seek(position: number): Promise<TransportCommit> { return this.dispatch({type: 'seek', position}); }
+  /**
+   * Move to `position` in Session seconds. Playback goes on there after the
+   * lead-in or, with `when`, a time on the Session's reference clock that comes
+   * in a moment, at that time, as `play` takes it: told of a seek a hair before
+   * a bar, it goes on from there right on the bar. More than a tenth of a second
+   * ahead, `when` is now.
+   */
+  seek(position: number, when?: number): Promise<TransportCommit> {
+    if (when === undefined) return this.dispatch({type: 'seek', position});
+    return Number.isFinite(when) ? this.dispatch({type: 'seek', position, when}) : Promise.reject(new RangeError('Session seek time must be finite.'));
+  }
   /** Set the playback rate every participant follows, from the place playback has now. */
   setRate(rate: number): Promise<TransportCommit> { return this.dispatch({type: 'rate', rate}); }
   /** Loop the region `{startSeconds, endSeconds}` of Session seconds, or stop looping with `null`. Playback goes on from the place it has now, folded into the loop where that lies past its end. */
@@ -585,11 +595,9 @@ export class SessionTransport implements ModuleSession {
     // It has ended, or a seek has put it where nothing is left to play: this start begins anew.
     const position = this.#ended || this.#finished(at) ? this.#range?.startSeconds ?? 0 : at;
     this.#ended = false;
-    const requested = this.#requestedStart ?? Number.NEGATIVE_INFINITY;
+    const requested = this.#requestedStart;
     this.#requestedStart = undefined;
-    // The lead-in is for those who have to be called, as a stream has. A start on a bar is told a hair before it.
-    const scheduled = [...this.#members].every(({options}) => timingOf(options) === 'shared-anchor');
-    this.#clock.startAt(requested >= time + this.#leadIn * (scheduled ? NEAR_START : 1) ? requested : time + this.#leadIn, position);
+    this.#clock.startAt(this.#begins(time, requested), position);
     // A queued newer seek/rate/loop command owns the next scheduling commit.
     // The clock may be prepared for it, but old play work must not arm voices.
     if (epoch === this.#scheduling.epoch) this.#scheduling.anchor(time);
@@ -608,6 +616,16 @@ export class SessionTransport implements ModuleSession {
     // What a member says of its end may be older than the move to this position.
     return this.#members.size > 0 && [...this.#members].every(({options}) => !options.loop && behindEnd(options, position)
       && (options.endPolicy === 'position' || options.ended?.() === true));
+  }
+
+  /**
+   * The clock time at which playback that is wanted from `when` on begins: then, as long as that leaves time to call
+   * everybody, and otherwise after the lead-in. A bar tells its command a hair before it. Who schedules from the shared
+   * anchor is on time with that; whoever has to be called, as a stream has, needs the whole lead-in.
+   */
+  #begins(time: number, when = Number.NEGATIVE_INFINITY): number {
+    const scheduled = [...this.#members].every(({options}) => timingOf(options) === 'shared-anchor');
+    return when >= time + this.#leadIn * (scheduled ? NEAR_START : 1) ? when : time + this.#leadIn;
   }
 
   #release(member: Member): void {

@@ -79,7 +79,7 @@ first prepares every participant and waits for sources held by
 | `play(when?)` | method | Start every participant from one shared origin. With `when`, a time on the Session's reference clock, they start then, so a caller can schedule a start on a line. That takes the lead-in, or a quarter of it where every participant schedules from the shared anchor; a `when` that is nearer or has passed starts after the lead-in. |
 | `pause(when?)` | method | Pause every participant at the current position; with `when`, a time on the reference clock a moment ago or ahead, at the place playback has then. |
 | `stop()` | method | Stop every participant and return to the start. |
-| `seek(position)` | method | Move to `position` in Session seconds. |
+| `seek(position, when?)` | method | Move to `position` in Session seconds. Playback goes on there after the lead-in or, with `when`, a time on the reference clock a moment ahead, at that time, as `play` takes it. |
 | `setRate(rate)` | method | Set the playback rate every participant follows. |
 | `setLoop(loop)` | method | Loop the region `{start, end}` in Session seconds, or stop looping with `null`. |
 | `checkDrift()` | method | Measure and correct participants that have drifted from the Session position; returns the largest drift found, in seconds. |

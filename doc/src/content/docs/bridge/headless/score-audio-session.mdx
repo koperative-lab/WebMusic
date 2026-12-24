@@ -75,7 +75,7 @@ until the Session prepares or plays.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `session` | `SessionTransport` | The only command authority; `dispatch`, `play(when?)`, `pause`, `stop`, `seek`, `setRate`, `setLoop`, `snapshot`, `subscribe`. |
+| `session` | `SessionTransport` | The only command authority; `dispatch`, `play(when?)`, `pause(when?)`, `stop`, `seek(position, when?)`, `setRate`, `setLoop`, `snapshot`, `subscribe`. |
 | `context` | `ModuleContext` | Shared scope of both participants. |
 | `scoreModule` | `ScorePlayerModule` | The Score engine (`scoreModule.player`) and its ports. |
 | `clipPlayer` | `AudioPlayer` | The clip engine. |

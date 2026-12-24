@@ -821,6 +821,32 @@ describe('scheduled Session starts', () => {
     expect(await begins(5.03)).toBe(0.03);
     session.dispose();
   });
+
+  it('goes on after a seek at the time the seek is for, where that comes in a moment', async () => {
+    let time = 4;
+    const session = new SessionTransport(() => time, {leadInSeconds: 0.08, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+    await expect(session.seek(2, Number.NaN)).rejects.toThrow(/finite/);
+    // Paused, it is there at once.
+    await session.seek(2, 4.03);
+    expect(session.position).toBe(2);
+    await session.play();
+    const found: number[] = [];
+    // One further ahead than a tenth of a second is for now, as a pause is, and one that has passed as well.
+    for (const ahead of [0.05, 0.02, 0.015, -0.01, 0.2]) {
+      time += 1;
+      await session.seek(3, time + ahead);
+      const {originTime, originPosition} = session.scheduling.snapshot;
+      expect([originPosition, session.position]).toEqual([3, 3]);
+      found.push(Math.round((originTime - time) * 1e6) / 1e6);
+    }
+    expect(found).toEqual([0.05, 0.02, 0.08, 0.08, 0.08]);
+    const clock = new TransportClock(() => time);
+    session.register({clock, play() {}, pause() {}, stop() {}, seek() {}, get position() { return 0; }, get running() { return !session.clock.paused; }}, {axis: 'media-seconds', durationSeconds: 9});
+    time += 1;
+    await session.seek(1, time + 0.05);
+    expect(session.scheduling.snapshot.originTime - time).toBeCloseTo(0.08, 9);
+    session.dispose();
+  });
 });
 
 describe('a place where nothing is left to play', () => {

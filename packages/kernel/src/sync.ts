@@ -59,9 +59,11 @@ export interface SyncMasterTransport {
    * group passes a proposed re-entry time the same way {@link play} does.
    * A continuous shared-anchor master also receives `isCurrent`: apply the
    * queued position change, but publish scheduling work only while it returns
-   * true. A later command may already own the invalidation epoch.
+   * true. A later command may already own the invalidation epoch. It receives
+   * `wanted` too, the reference time the command is for, when one was given: it
+   * may re-enter then, sooner than proposed, if it can call everybody in time.
    */
-  seekPosition(position: number, when?: number, isCurrent?: () => boolean): void | Promise<void>;
+  seekPosition(position: number, when?: number, isCurrent?: () => boolean, wanted?: number): void | Promise<void>;
   /** Play at `rate`. A continuous shared-anchor master also receives `isCurrent`, as {@link seekPosition} does. */
   setRate?(rate: number, isCurrent?: () => boolean): void;
   /** Current position on the master's axis. */
@@ -161,7 +163,8 @@ export type TransportCommand =
   | {readonly type: 'play' | 'stop'}
   /** With `when`, a reference time a moment ago or ahead, it stands at the place playback has then. */
   | {readonly type: 'pause'; readonly when?: number}
-  | {readonly type: 'seek'; readonly position: number}
+  /** With `when`, a reference time that comes in a moment, playback goes on there then. */
+  | {readonly type: 'seek'; readonly position: number; readonly when?: number}
   | {readonly type: 'rate'; readonly rate: number}
   | {readonly type: 'loop'; readonly loop: SyncLoopRegion | null};
 
@@ -381,7 +384,7 @@ export class TransportGroup {
           case 'play': operation = this.#play(strict); break;
           case 'pause': operation = this.#pause(command.when); break;
           case 'stop': operation = this.#stop(); break;
-          case 'seek': operation = this.#seek(command.position, strict, revision); break;
+          case 'seek': operation = this.#seek(command.position, strict, revision, command.when); break;
           case 'rate': operation = this.#setRate(command.rate, strict, revision); break;
           case 'loop': operation = this.#setLoop(command.loop, revision); break;
         }
@@ -590,7 +593,7 @@ export class TransportGroup {
     await this.#dispatch({type: 'seek', position}, false);
   }
 
-  async #seek(position: number, strict: boolean, revision: number): Promise<void> {
+  async #seek(position: number, strict: boolean, revision: number, wanted?: number): Promise<void> {
     this.#assertActive();
     assertFiniteNonNegative('position', position);
     this.#pendingTransitions += 1;
@@ -602,11 +605,10 @@ export class TransportGroup {
         const wasRunning = !this.clock.paused;
         // Propose a shared re-entry origin only for a mid-playback seek: a
         // seek while paused must not start playback.
-        await this.#master.seekPosition(
-          position,
-          wasRunning ? this.#now() + this.#leadIn : undefined,
-          ...(this.#master.continuousLoop ? [() => this.#isNewestCommand(revision)] : []),
-        );
+        const when = wasRunning ? this.#now() + this.#leadIn : undefined;
+        await (this.#master.continuousLoop
+          ? this.#master.seekPosition(position, when, () => this.#isNewestCommand(revision), wanted)
+          : this.#master.seekPosition(position, when));
         const settled = this.#readSettledMasterPosition();
         if (!this.#isCurrent(generation)) {
           this.#reconcileStaleSeek(settled);
@@ -1295,10 +1297,10 @@ function assertValidLoop(loop: SyncLoopRegion): void {
 function validateCommand(command: TransportCommand): void {
   switch (command.type) {
     case 'play': case 'stop': return;
-    case 'pause':
-      if (command.when !== undefined && !Number.isFinite(command.when)) throw new RangeError('The time a pause is for must be finite.');
+    case 'pause': case 'seek':
+      if (command.type === 'seek') assertFiniteNonNegative('position', command.position);
+      if (command.when !== undefined && !Number.isFinite(command.when)) throw new RangeError(`The time a ${command.type} is for must be finite.`);
       return;
-    case 'seek': assertFiniteNonNegative('position', command.position); return;
     case 'rate':
       if (!Number.isFinite(command.rate) || command.rate <= 0) throw new RangeError('rate must be finite and > 0.');
       return;

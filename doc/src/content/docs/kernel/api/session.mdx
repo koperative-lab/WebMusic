@@ -41,7 +41,7 @@ audio.dispose();
 | `holdPendingSource()` | Reserve asynchronous data readiness without inventing an engine or incrementing participant count. |
 | `preload()` | Explicitly prepare current participants; registration in a paused Session does not allocate resources. |
 | `dispatch(command)` | Await committed/superseded `TransportCommit`; failures reject through the existing authority. |
-| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `play(when)` starts at a reference-clock time ahead, and `pause(when)` stands at the place playback has at [a time of its own](#a-command-for-a-time-of-its-own). |
+| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `play(when)` starts at a reference-clock time ahead; `pause(when)` and `seek(position, when)` are for [a time of their own](#a-command-for-a-time-of-its-own) too. |
 | `clock`, `position`, `snapshot`, `participantCount` | Read-only observation; `snapshot` is a getter, not a method. |
 | `scheduling` | Borrowed `SessionSchedulingBinding` on `session-seconds`; schedulers consume anchors without acquiring write authority. |
 | `subscribe(listener)` | Immediate snapshot followed by group, membership, participant-error and source-error events. |
@@ -69,13 +69,16 @@ start takes the lead-in, which leaves time to call a participant that does not
 schedule from the shared anchor, as a stream does not. Where all of them do, a
 quarter of it is enough, 15 ms unless you set another, so a start on a bar line
 that is told a hair before begins on the line. A `when` that is nearer than that,
-or has passed, begins after the lead-in.
+or has passed, begins after the lead-in. `seek(position, when)` goes on from the
+new place at `when` in the same way, where that comes within a tenth of a second;
+further ahead, `when` is now, and playback goes on after the lead-in, as it does
+without one.
 
-The others act at once. Where playback was makes no difference to `seek` and
-`stop`. It goes on through `setRate` and `setLoop`, from the place it is at, so
-what plays by itself, a recording or a score scheduled ahead, is heard without a
-break; told of a change before its time, it would jump. A loop that playback is
-past puts it inside.
+The others act at once. Where playback was makes no difference to `stop`. It goes
+on through `setRate` and `setLoop`, from the place it is at, so what plays by
+itself, a recording or a score scheduled ahead, is heard without a break; told of
+a change before its time, it would jump. A loop that playback is past puts it
+inside.
 
 ## Participant metadata
 
@@ -301,7 +304,7 @@ no revision until a drift check finds it.
 | `dispatch(command: TransportCommand)` | Returns `Promise<TransportCommit>`. Play, seek and rate wait for participant preparation/re-entry; pause/stop take effect immediately and await late-start reconciliation. Invalid commands throw before changing revision. Current-operation failure rejects, publishes `error`, and attempts to pause participants after partial application. Cleanup continues if an adapter throws; a superseded failure cannot override a newer command. |
 | `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
 | `subscribe(listener)` | Registers before synchronously delivering `{type: 'snapshot', snapshot}`; returns an idempotent unsubscribe function. An initial listener failure removes its subscription; subsequent listener failures are contained. Detaching leaves playback alive. |
-| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate}`, or `{type: 'loop', loop}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a pause is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
+| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position, when?}`, `{type: 'rate', rate}`, or `{type: 'loop', loop}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a pause or a seek is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
 | `TransportCommit` | `{revision, command, status, snapshot}`. `status` is `committed` or `superseded`: a newer command, background reconciliation or disposal prevents old work claiming the current authority. Settlement describes the adapters' work, not proof of audible output. |
 | `TransportEvent` | Initial/disposal `snapshot`; `invalidate` before a command with its revision/command/snapshot; `commit` with its result/snapshot; `error` with revision/command/error/snapshot; background `reconcile` with operation, `invalidate` or `settled` phase and snapshot; `operation-error` with operation/error/snapshot. |
 

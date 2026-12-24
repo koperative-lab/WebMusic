@@ -178,9 +178,10 @@ code (DEC-097).
    the audio clock, taps from the user, the offset as a result. **Target:** an
    official component that does.
 2. **Commands on the grid.** `pause` takes `when`, a moment ahead or ago, and
-   stands at the place playback has then; `play` arms a start for any time
-   ahead. **Target:** `seek`, `setLoop` and `setRate` with a `when`, and a
-   command armed further ahead: recordings and scores are scheduled ahead by
+   stands at the place playback has then; `seek` takes one a moment ahead, and
+   playback goes on from the new place then; `play` arms a start for any time
+   ahead. **Target:** `setLoop` and `setRate` with a `when`, and another command
+   armed further ahead: recordings and scores are scheduled ahead by
    themselves, and would have to play by the old anchor up to that time and by
    the new one from there on. A `Quantizer` module passes a message on at the
    next grid line, with its time. What waits for a line — a message there, an
@@ -201,12 +202,12 @@ code (DEC-097).
    goes on through another rate, which is therefore told once the time has come:
    told ahead, a recording and a score would jump. A loop is told ahead, and so
    may begin or end on that bar; a message for a jump sets the next loop, or
-   lets this one go, after the jump. A `play` begins at its time, so a stop and
-   a start on one line begin again on that line; where a participant has to be
-   called, as a stream has, they begin after the lead-in. A `play` for a time by
-   which the Session plays already changes nothing. The tempo map's next line,
-   found through the loop's passes by Kernel's `module/transport-reader.ts`, is
-   the one source of "the next beat".
+   lets this one go, after the jump. A `play` begins at its time and a seek goes
+   on at its time, so a stop and a start on one line begin again on that line;
+   where a participant has to be called, as a stream has, they begin after the
+   lead-in. A `play` for a time by which the Session plays already changes
+   nothing. The tempo map's next line, found through the loop's passes by
+   Kernel's `module/transport-reader.ts`, is the one source of "the next beat".
 3. **A tempo with a downbeat and changes.** The Session's tempo has an anchor
    (where bar 1 begins) and optional changes along the Session.
    `MusicalTimeSource` answers through them, and timers, sequences, the
@@ -371,7 +372,7 @@ Object words are Studio's. The Phase column is the dated plan's.
 | Kernel `/module` | Names, descriptions and words on boundary channels | Options of `NestedComponent` | `inlet name`, `outlet name` | 1 |
 | Kernel `/message` | `SessionControl` | Headless class | `session` | 1 |
 | Kernel `/transport` | `InputClock`, `inputClockFor`; gesture times on messages | Headless class, API | — | 4 |
-| Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, a moment ahead or ago. **Target:** `when` on `seek`, `setLoop` and `setRate` | Headless classes; Session API | `quantize` | 4 |
+| Kernel `/message`, `/session` | `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use; `when` on `pause`, a moment ahead or ago, and on `seek`, a moment ahead. **Target:** `when` on `setLoop` and `setRate` | Headless classes; Session API | `quantize` | 4 |
 | Kernel `/message` | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
 | Kernel `/message` | `KeySource`: the keys of the computer keyboard pressed on a target, the page's document by default, as timed messages and notes | Headless class | `key` | 4 |
 | Kernel `/message` | `LatencyCheck`: clicks, taps, an offset. **Target:** a Component for it | Headless class | `latency` | 4 |
