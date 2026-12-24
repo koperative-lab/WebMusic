@@ -1088,7 +1088,9 @@ per AudioContext; `load(url)` defaults to a dynamic import and `allow(url)` to
 http(s) and same-site paths. The module has `input` and `output` when the WAM
 declares audio, a `notes` input when it takes MIDI (sent as `wam-midi` events:
 a note scheduled on the audio clock or the Session at its time, a live one at
-once), one parameter per WAM parameter — an `exponent` of 1 is a
+once; since a plugin cannot take back what it was sent, a note that was begun is
+ended once, and one that is withdrawn before its time ends as it begins), one
+parameter per WAM parameter — an `exponent` of 1 is a
 straight line, and a curved one is shown by ratio where the range is above
 zero — and lends `WAM_MODULE`
 (`instance`, `name`, `createGui()`, `destroyGui(gui)`). `config.state` is passed to

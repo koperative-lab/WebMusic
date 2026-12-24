@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, WAM_MODULE, parseModuleProject, wamPlugin,
-  type NoteInputPort, type WamConstructorLike,
+  type NoteEvent, type NoteInputPort, type WamConstructorLike,
 } from '../src/module';
 import {FakeContext, FakeNode} from './processor-fakes';
 
@@ -60,8 +60,11 @@ describe('wamPlugin', () => {
     const keys = new NoteOutputPort();
     (runtime.getModule('synth')!.ports!()[0] as NoteInputPort).connect(keys);
     keys.emit({occurrenceId: 'a', sourceId: 'k', pitch: {midi: 60}, velocity: 1, gate: 'on', axis: 'audio-context-seconds', time: 2, epoch: 0});
+    keys.emit({occurrenceId: 'b', sourceId: 'k', pitch: {midi: 62}, velocity: 1, gate: 'on', axis: 'performance-seconds', time: 0, epoch: 0});
+    audio.currentTime = 2.5;
     keys.emit({occurrenceId: 'a', sourceId: 'k', pitch: {midi: 60}, velocity: 0, gate: 'off', axis: 'performance-seconds', time: 0, epoch: 0});
-    expect(node.scheduled).toEqual([{type: 'wam-midi', time: 2, data: {bytes: [0x90, 60, 127]}}, {type: 'wam-midi', time: 1, data: {bytes: [0x80, 60, 0]}}]);
+    keys.emit({occurrenceId: 'b', sourceId: 'k', pitch: {midi: 62}, velocity: 0, gate: 'off', axis: 'audio-context-seconds', time: 3, epoch: 0});
+    expect(node.scheduled).toEqual([[2, 0x90, 60, 127], [1, 0x90, 62, 127], [2.5, 0x80, 60, 0], [3, 0x80, 62, 0]].map(([time, ...bytes]) => ({type: 'wam-midi', time, data: {bytes}})));
     expect(runtime.getModule('synth')!.capabilities!.get(WAM_MODULE)!.name).toBe('Fake synth');
     runtime.dispose();
     expect(node.destroyed).toBe(true);
@@ -84,10 +87,87 @@ describe('wamPlugin', () => {
     notes.accept({...note, gate: 'off', time: 0.75});
     const start = runtime.session!.clock.timeAt(0);
     expect(node.scheduled).toEqual([{type: 'wam-midi', time: start + 0.5, data: {bytes: [0x90, 60, 127]}}, {type: 'wam-midi', time: start + 0.75, data: {bytes: [0x80, 60, 0]}}]);
-    // A note is always let go, also when the Session has stopped under it.
-    await runtime.session!.pause();
+    // Let go once, it is not let go again: another note may hold its pitch by then.
     notes.accept({...note, gate: 'off', time: 0.75});
-    expect(node.scheduled.at(-1)).toMatchObject({time: 1.2, data: {bytes: [0x80, 60, 0]}});
+    expect(node.scheduled).toHaveLength(2);
+    // A note is always let go, also when the Session has stopped under it.
+    audio.currentTime = start + 1;
+    notes.accept({...note, occurrenceId: 'b', time: 1, gate: 'on'});
+    audio.currentTime = start + 1.2;
+    await runtime.session!.pause();
+    notes.accept({...note, occurrenceId: 'b', gate: 'off', time: 1.5});
+    expect(node.scheduled.at(-1)).toMatchObject({time: start + 1.2, data: {bytes: [0x80, 60, 0]}});
+  });
+
+  describe('never ends a note before it begins, for what was sent to the plug-in cannot be taken back', () => {
+    /** A hosted plug-in, a cable into it and the notes it is left with: each time and MIDI's status and key. */
+    async function hosted() {
+      let node!: FakeWamNode;
+      const {audio, runtime} = setup(async () => ({async createInstance(_group, context) {
+        node = new FakeWamNode(context as unknown as FakeContext, 'wam');
+        return {audioNode: node as never, descriptor: {hasMidiInput: true}};
+      }}));
+      await runtime.restore(project(record('synth', 'https://plugins.example/synth/index.js')));
+      const cable = new NoteOutputPort(), input = runtime.getModule('synth')!.ports!()[0] as NoteInputPort;
+      const sent = () => (node.scheduled as {time: number; data: {bytes: number[]}}[]).map(({time, data}) => [Math.round(time * 1000) / 1000, data.bytes[0] === 0x90 ? 'on' : 'off', data.bytes[1]]);
+      return {audio, session: runtime.session!, input, cable, lease: input.connect(cable), sent};
+    }
+    const note = (time: number, more: Partial<NoteEvent> = {}): NoteEvent =>
+      ({occurrenceId: 'a', sourceId: 'line', pitch: {midi: 60}, velocity: 1, gate: 'on', axis: 'session-seconds', time, epoch: 0, ...more});
+
+    type Hosted = Awaited<ReturnType<typeof hosted>>;
+    const moves: Record<string, (session: Hosted['session']) => Promise<unknown>> = {
+      'the Session pauses': session => session.pause(), 'the Session stops': session => session.stop(),
+      'the Session plays twice as fast': session => session.setRate(2), 'the Session goes on elsewhere': session => session.seek(4),
+    };
+    const ends: Record<string, (hosted: Hosted) => void> = {
+      'let go': ({cable}) => cable.emit(note(0.52, {gate: 'off'})), 'taken back': ({cable}) => cable.emit(note(0.5, {gate: 'cancel'})),
+      'left by its cable': ({lease}) => lease.release(),
+    };
+    it.each(Object.keys(moves).flatMap(move => Object.keys(ends).map(end => [move, end])))('%s before it begins, and it is %s', async (move, end) => {
+      const test = await hosted(), {audio, session, cable, sent} = test;
+      await session.play();
+      const start = session.clock.timeAt(0);
+      audio.currentTime = start + 0.45;
+      cable.emit(note(0.5));
+      await moves[move]!(session);
+      ends[end]!(test);
+      const begins = Math.round((start + 0.5) * 1000) / 1000;
+      expect(sent()).toEqual([[begins, 'on', 60], [begins, 'off', 60]]);
+    });
+
+    it('a note on the audio clock as well, whose source goes away before it begins', async () => {
+      const {audio, cable, sent} = await hosted();
+      cable.emit(note(2, {axis: 'audio-context-seconds'}));
+      audio.currentTime = 1.95;
+      cable.dispose(1.95); // as a note maker takes back what it holds
+      expect(sent()).toEqual([[2, 'on', 60], [2, 'off', 60]]);
+    });
+
+    it('and ends one that sounds at once when it is taken back, wherever the Session is by then', async () => {
+      const {audio, session, cable, sent} = await hosted();
+      await session.play();
+      await session.seek(5);
+      const start = session.clock.timeAt(5);
+      audio.currentTime = start;
+      cable.emit(note(5.1));
+      audio.currentTime = start + 0.3;
+      await session.seek(1);
+      cable.emit(note(5.1, {gate: 'cancel'}));
+      expect(sent().map(([time, gate]) => [Math.round((time as number - start) * 1000) / 1000, gate])).toEqual([[0.1, 'on'], [0.3, 'off']]);
+    });
+
+    it('nor ends another cable\'s note, though its own never began and both have one name for theirs', async () => {
+      const {session, input, cable, sent} = await hosted(), other = new NoteOutputPort();
+      input.connect(other);
+      other.emit(note(0, {axis: 'performance-seconds'}));
+      cable.emit(note(0.5)); // the Session is paused, so this one does not begin
+      cable.emit(note(0.6, {gate: 'off'}));
+      expect(session.snapshot.paused).toBe(true);
+      expect(sent()).toEqual([[1, 'on', 60]]);
+      other.emit(note(0, {axis: 'performance-seconds', gate: 'off'}));
+      expect(sent()).toEqual([[1, 'on', 60], [1, 'off', 60]]);
+    });
   });
 
   it('leaves a module unresolved when the WAM fails to load or its URL is refused', async () => {

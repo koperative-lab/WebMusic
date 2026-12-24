@@ -1,8 +1,8 @@
 import {AudioOutputPort} from './audio-port';
 import {createCapabilityKey, ModuleCapabilities, type CapabilityKey} from './capability';
-import {routeModuleOutput} from './context';
+import {routeModuleOutput, type ModuleContext} from './context';
 import type {ConnectionLease} from './lease';
-import {NoteInputPort, type NoteEvent} from './note-port';
+import {NoteInputPort, type NoteOutputPort} from './note-port';
 import {noteAudioTime} from './note-time';
 import {ParamHandle, ParamSurface} from './parameter';
 import type {ModuleHandle} from './registry';
@@ -92,6 +92,41 @@ async function defaultLoad(url: string): Promise<WamConstructorLike> {
 const MIDI_AXIS = 'audio-context-seconds';
 
 /**
+ * A plugin's note input: each note as MIDI, at its time on the audio clock.
+ * What was sent to a plugin cannot be taken back, and MIDI names a note by its
+ * pitch alone. So a note that was begun is ended once, and never before it
+ * begins, and the end of one that was not begun is not sent.
+ */
+function wamNotes(node: WamNodeLike, audio: BaseAudioContext, context: ModuleContext): NoteInputPort {
+  /** The notes not ended yet, by their producer, since two may use the same labels. */
+  const begun = new Map<NoteOutputPort | undefined, Map<string, {readonly time: number; readonly pitch: number}>>();
+  const send = (time: number, ...bytes: readonly [number, number, number]) => node.scheduleEvents({type: 'wam-midi', time, data: {bytes}});
+  return new NoteInputPort({
+    accept(event, producer) {
+      const {session} = context, now = audio.currentTime, key = `${event.sourceId}\u0000${event.occurrenceId}`;
+      const notes = begun.get(producer) ?? new Map<string, {readonly time: number; readonly pitch: number}>();
+      // A scheduled note plays at its time, and any other at once.
+      const scheduled = event.axis === MIDI_AXIS || event.axis === 'session-seconds' && session !== undefined;
+      const at = scheduled ? noteAudioTime(event, {session, audio: () => audio}) : now;
+      if (event.gate === 'on') {
+        if (at === undefined) return; // The Session does not come to it.
+        const time = Math.max(now, at), pitch = Math.max(0, Math.min(127, Math.round(event.pitch.midi)));
+        begun.set(producer, notes.set(key, {time, pitch}));
+        send(time, 0x90, pitch, Math.max(1, Math.round(event.velocity * 127)));
+        return;
+      }
+      const note = notes.get(key);
+      if (!note) return;
+      notes.delete(key);
+      // One taken back ends at once: on the Session's axis it names its own place, which the Session may come to again.
+      const end = event.gate === 'cancel' && event.axis === 'session-seconds' ? now : at ?? now;
+      send(Math.max(now, note.time, end), 0x80, note.pitch, 0);
+    },
+    disconnect: producer => { begun.delete(producer); },
+  }, {id: 'notes'});
+}
+
+/**
  * A project plugin that runs Web Audio Modules. A record's `config.url` names
  * the WAM; `config.state`, when present, is passed to `createInstance` and
  * refreshed from the plugin after parameter changes. The module has an
@@ -148,16 +183,7 @@ export function wamPlugin(options: WamPluginOptions): ProjectPluginFactory {
         const params = new ParamSurface(handles);
         const descriptor = instance.descriptor ?? {};
         const output = descriptor.hasAudioOutput === false ? undefined : new AudioOutputPort(node, {id: 'output'});
-        const notes = descriptor.hasMidiInput ? new NoteInputPort({accept: (event: NoteEvent) => {
-          const pitch = Math.max(0, Math.min(127, Math.round(event.pitch.midi)));
-          const on = event.gate === 'on';
-          // A scheduled note plays at its time and any other at once; one the Session does not come to never begins.
-          const scheduled = event.axis === MIDI_AXIS || event.axis === 'session-seconds' && context.session !== undefined;
-          const at = scheduled ? noteAudioTime(event, {session: context.session, audio: () => audio}) : audio.currentTime;
-          if (at === undefined && on) return;
-          const time = Math.max(audio.currentTime, at ?? 0);
-          node.scheduleEvents({type: 'wam-midi', time, data: {bytes: on ? [0x90, pitch, Math.max(1, Math.round(event.velocity * 127))] : [0x80, pitch, 0]}});
-        }}, {id: 'notes'}) : undefined;
+        const notes = descriptor.hasMidiInput ? wamNotes(node, audio, context) : undefined;
         const lend: WamModule = Object.freeze({
           instance, name: descriptor.name || url,
           createGui: () => instance.createGui?.(),
