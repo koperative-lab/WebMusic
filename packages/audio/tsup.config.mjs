@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {defineConfig} from 'tsup';
 import {workletDefines} from './scripts/worklets.mjs';
 
@@ -53,6 +53,19 @@ export const moduleEntries = [
   'src/react/index.tsx',
 ];
 
+/**
+ * Each Element's own module, built as a file beside the entry that exports
+ * it. A bundler keeps a class with static fields wherever it keeps the file,
+ * so Elements that shared one would come together: a page that defines one
+ * Element would carry the others with all they use. As files, `sideEffects`
+ * in package.json lets a bundler leave them out. They publish nothing, so
+ * they are not among `moduleEntries`.
+ */
+const elementModules = ['view', 'play', 'analyze'].flatMap((capability) =>
+  readdirSync(new URL(`src/${capability}/element/`, import.meta.url))
+    .filter((file) => file.startsWith('audio-'))
+    .map((file) => `src/${capability}/element/${file}`));
+
 function embedWorklets(options) {
   options.define = {...options.define, ...workletDefines()};
 }
@@ -80,11 +93,11 @@ export default defineConfig([
   // dist, and a per-config clean sweep deletes the other configs' fresh
   // output. `scripts/clean-dist.mjs` prunes dist once, after every step has written.
   {
-    entry: moduleEntries,
+    entry: [...moduleEntries, ...elementModules],
     format: ['esm'],
     esbuildOptions: embedWorklets,
     tsconfig: 'tsconfig.build.json',
-    dts: true,
+    dts: {entry: moduleEntries},
     sourcemap: true,
   },
   // tsup also splits CJS through Rollup. Keep one Core implementation per
@@ -93,12 +106,12 @@ export default defineConfig([
   // `import.meta.url` is compiled away so the worker clients fall back
   // to configured/explicit workers.
   {
-    entry: moduleEntries,
+    entry: [...moduleEntries, ...elementModules],
     format: ['cjs'],
     esbuildOptions: embedWorklets,
     tsconfig: 'tsconfig.build.json',
     splitting: true,
-    dts: true,
+    dts: {entry: moduleEntries},
     sourcemap: true,
     define: {'import.meta.url': 'undefined'},
   },

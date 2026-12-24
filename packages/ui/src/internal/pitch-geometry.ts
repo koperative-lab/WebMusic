@@ -2,11 +2,10 @@
  * The arithmetic behind every pitch surface: where a key sits, where a step of
  * the ladder sits, and where a fret wire sits. No DOM, no tokens, no theory.
  *
- * Three surfaces draw the same pitches three ways, and each of them needs a
- * number the other two also need — the keyboard's black-key offset, the staff's
- * ledger runs, the fretboard's window. Keeping the numbers here is what lets
- * `pitch.ts` stay a DOM module and lets every one of these be tested with
- * integers.
+ * Three surfaces draw the same pitches three ways, each from arithmetic of its
+ * own — the keyboard's black-key offset, the staff's ledger runs, the
+ * fretboard's window. Keeping it here leaves the three as DOM modules and lets
+ * every one of these be tested with integers.
  *
  * ## What this module is NOT allowed to know
  *
@@ -16,12 +15,6 @@
  * why `staffPlacement` takes a diatonic step rather than a MIDI number: F#4 and
  * Gb4 are the same key and different lines, and only the caller knows which
  * spelling it meant.
- *
- * `isBlackKey` / `pianoKeyLayout` moved here out of `../note` so that
- * `@webmusic/ui/pitch` can reuse the keyboard geometry without dragging
- * `PointerSurface` and `NoteSurfaceInteractions` — some 470 lines of input
- * machinery a read-out surface never runs — into its chunk. `../note`
- * re-exports both, so its published surface is unchanged.
  */
 
 // ---------------------------------------------------------------------------

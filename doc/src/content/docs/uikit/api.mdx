@@ -31,10 +31,19 @@ npm install @webmusic/ui
 ```
 
 It has no required peers, and one dependency: VexFlow, which the staff of
-`@webmusic/ui/pitch` engraves with (DEC-157); only `/pitch` and the root entry
-load it. Score declares it as an
+`@webmusic/ui/pitch` engraves with (DEC-157). Score declares the kit as an
 **optional** peer: package roots and `/headless` entries never reach it, so a
 headless-only install does not pull it in.
+
+### What a page loads
+
+No entry registers anything when it is imported, so a bundler leaves out every
+object a page does not name, whichever entry it was imported from. VexFlow, some
+550 KB before compression, is in a bundle only when the page mounts a staff.
+
+A page without a bundler loads every file an entry reaches. `/pitch` and the
+root entry reach VexFlow, which such a page's import map then has to name;
+`/keyboard` and `/fretboard` hold the other two pitch surfaces without it.
 
 ## Object entries
 
@@ -47,7 +56,9 @@ entry; import a subpath to keep the rest out of your bundle.
 | `@webmusic/ui/envelope` | envelope | [Drawn controls](/uikit/drawn/#envelope) |
 | `@webmusic/ui/eq` | EQ | [Drawn controls](/uikit/drawn/#eq) |
 | `@webmusic/ui/timeline` | timeline | [Readouts](/uikit/readouts/#timeline) |
-| `@webmusic/ui/pitch` | keyboard, which is also played, staff, fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/pitch` | staff; the keyboard and the fretboard, which also have entries of their own | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
+| `@webmusic/ui/keyboard` | keyboard, which is also played | [Readouts](/uikit/readouts/#a-keyboard-that-is-played) |
+| `@webmusic/ui/fretboard` | fretboard | [Readouts](/uikit/readouts/#keyboard-staff-and-fretboard) |
 | `@webmusic/ui/signal` | level, trace, spectroscope, history; steps | [Signals](/uikit/signals/); steps on [Readouts](/uikit/readouts/#steps) |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip, wheel | [Readouts](/uikit/readouts/#harmony-read-outs) |
 

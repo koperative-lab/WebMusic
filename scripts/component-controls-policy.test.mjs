@@ -74,7 +74,7 @@ test('finds what a Score element, renderer or React view draws itself (DEC-156)'
     "import {Stave} from 'vexflow/bravura';",
   ]) assert.equal(drawsItself(render, text), true, text);
   for (const text of [
-    "import {mountKeyboard} from '@webmusic/ui/pitch';",
+    "import {mountKeyboard} from '@webmusic/ui/keyboard';",
     'const now = this.host.getContext()?.currentTime;',
     "// The old staff was a <svg> engraved with VexFlow.\nconst span = document.createElement('span');",
   ]) assert.equal(drawsItself(render, text), false, text);

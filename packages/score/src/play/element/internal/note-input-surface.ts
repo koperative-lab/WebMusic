@@ -5,7 +5,7 @@
 // count of what holds each note are this package's own; the objects are the
 // kit's.
 import {mountButton, mountToggle, type ControlHandle} from '@webmusic/ui/controls';
-import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/pitch';
+import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
 import {QWERTY_GRID_COLS} from '../../core/note-input-model';
 
 export type NoteInputSurfaceLayout = 'piano' | 'grid' | 'chords';

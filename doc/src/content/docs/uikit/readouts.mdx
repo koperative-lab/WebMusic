@@ -295,6 +295,11 @@ marks without a sound.
 
 ### Import
 
+`@webmusic/ui/pitch` exports all three. The keyboard and the fretboard also have
+entries of their own, `@webmusic/ui/keyboard` and `@webmusic/ui/fretboard`, for a
+page that shows no staff: they never reach VexFlow, with or without a bundler
+([what a page loads](/uikit/api/#what-a-page-loads)).
+
 ```ts
 import {fretPositionsFor, mountKeyboard, mountStaff, staffPlacement} from '@webmusic/ui/pitch';
 
@@ -336,7 +341,7 @@ staff.destroy();
 ### A keyboard that is played
 
 ```ts
-import {mountKeyboard} from '@webmusic/ui/pitch';
+import {mountKeyboard} from '@webmusic/ui/keyboard';
 
 const keys = mountKeyboard(host, {
   snapshot: () => ({low: 48, high: 72, marks: store.held.map((midi) => ({midi}))}),
@@ -457,7 +462,7 @@ keyboard and a whole one on the staff.
 with `setNote` the keyboard is played (DEC-114). `KeyboardHandle` is
 `{element, board, key(midi), release(), update(), destroy()}`; `release()`
 lets go every key a played keyboard holds (DEC-122).
-`KeyboardDirection` is exported from `@webmusic/ui/pitch`. Direction belongs to
+`KeyboardDirection` is exported with the keyboard. Direction belongs to
 mount options; remounting changes geometry while the caller retains musical state.
 
 For `left` or `right`, provide the host with a measurable CSS height. That is
@@ -1226,7 +1231,7 @@ harmony read-outs share:
 
 ## API Reference
 
-Every value and type of `@webmusic/ui/timeline`, `@webmusic/ui/pitch` and `@webmusic/ui/harmony`, and the steps' own from `@webmusic/ui/signal`; the rest of that entry is on [Signals](/uikit/signals/#api-reference). Each row gives the first sentence of its documentation.
+Every value and type of `@webmusic/ui/timeline`, `@webmusic/ui/pitch` (the keyboard's and the fretboard's are also in `@webmusic/ui/keyboard` and `@webmusic/ui/fretboard`) and `@webmusic/ui/harmony`, and the steps' own from `@webmusic/ui/signal`; the rest of that entry is on [Signals](/uikit/signals/#api-reference). Each row gives the first sentence of its documentation.
 
 ### Values
 

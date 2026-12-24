@@ -482,6 +482,13 @@ the defined fallback without `import.meta.url`. Build entries and exports must m
 in both directions. Relative source imports stay inside their package; cross-package
 imports use public subpaths.
 
+A bundler leaves out what a page does not use by file, so how a build divides its
+source decides what a page loads. Score and Audio build each Element's module as a
+file of its own, which publishes nothing, and VexFlow is imported only by files
+that engrave a staff: a page that defines one Element loads that one, and the
+library only if it draws notation. The packages' `dist-exports` tests bundle each
+Element and bound its size.
+
 ## Executable policy and documentation authority
 
 Architecture is enforced by several explicit sources. A change can be architectural

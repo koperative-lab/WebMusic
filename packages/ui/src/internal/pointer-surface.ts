@@ -1,8 +1,6 @@
 /**
- * Reusable multi-pointer interaction for discrete pitch surfaces: piano keys,
- * pads and cells. It lives here so both the note surface and the playable
- * keyboard of `@webmusic/ui/pitch` (DEC-114) use it, and `@webmusic/ui/note`'s
- * published surface re-exports it unchanged.
+ * Reusable multi-pointer interaction for discrete pitch surfaces: the keys of
+ * a keyboard that is played (DEC-114).
  */
 
 export interface PointerSurfaceOptions {

@@ -7,7 +7,7 @@ import {
 } from '../render/score-grid';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
-import {parseColorAttr} from './score-view';
+import {parseColorAttr} from './internal/color-attribute';
 import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {ScoreGridFeature, ScoreGridSettings, ScoreGridSnap, ScoreGridTool} from '../render/score-grid';

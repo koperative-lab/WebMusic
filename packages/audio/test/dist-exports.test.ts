@@ -3,6 +3,7 @@ import {createRequire} from 'node:module';
 import {relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
+import {pageLoad} from '../../../test/page-load';
 
 // Exercises the BUILT dist files, unlike the other suites which import src/.
 // Each published format must keep one Core implementation shared by its
@@ -87,5 +88,36 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
       expect(file.text).not.toMatch(/webmusic\.(buffer-recorder|microphone)|getUserMedia/);
     }
     expect(initial.reduce((total, file) => total + file.contents.length, 0)).toBeLessThan(100000);
+  });
+
+  /** Minified bytes a page loads to define one Element, with room for a feature and none for a second Element's player. */
+  it.each(Object.entries({
+    play: {
+      defineAudioEffectElement: 75_000,
+      defineAudioMicrophoneElement: 380_000,
+      defineAudioMixerElement: 550_000,
+      defineAudioPanelElement: 380_000,
+      defineAudioPlayerElement: 560_000,
+      defineAudioPlaylistElement: 280_000,
+      defineAudioRecorderElement: 270_000,
+    },
+    view: {
+      defineAudioClipElement: 450_000,
+      defineAudioLiveElement: 82_000,
+      defineAudioViewElement: 400_000,
+    },
+    analyze: {
+      defineAudioLevelAnalyzerElement: 80_000,
+      defineAudioMeterElement: 125_000,
+      defineAudioOscilloscopeElement: 80_000,
+      defineAudioSpectrumAnalyzerElement: 82_000,
+      defineAudioTransientAnalyzerElement: 82_000,
+    },
+  }))('each %s Element comes without the others', async (capability, defines) => {
+    const names = Object.keys(await load(`${capability}/element/index`, 'js')).filter((name) => /^define(?!All).*Element$/.test(name));
+    expect(names.sort()).toEqual(Object.keys(defines).sort());
+    for (const [name, limit] of Object.entries(defines)) {
+      expect(pageLoad(`export {${name}} from '@webmusic/audio/${capability}/element'`).bytes, name).toBeLessThan(limit);
+    }
   });
 });

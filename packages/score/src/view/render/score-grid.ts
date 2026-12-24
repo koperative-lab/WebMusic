@@ -2,7 +2,7 @@ import {NoteId, PartId, Pitch, Rational, ScoreEditError, VoiceId, makeId,
   type Note, type Score, type ScoreDraftResult, type ScoreEditOperation, type ScoreEditResult} from '../../core';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {mountButton, mountMenu, mountNumber, mountText, mountToggle, type ControlGlyph, type ControlHandle} from '@webmusic/ui/controls';
-import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/pitch';
+import {mountKeyboard, type KeyboardHandle} from '@webmusic/ui/keyboard';
 import {mountTimeline, type TimelineHandle, type TimelineTick} from '@webmusic/ui/timeline';
 
 /** Editing features a grid can offer. Selection is always available while editing. */

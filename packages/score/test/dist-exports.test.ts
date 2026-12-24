@@ -2,6 +2,7 @@ import {existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {describe, expect, it} from 'vitest';
+import {engraves, pageLoad, reachedBy} from '../../../test/page-load';
 
 // Regression guard for the bundled output: these tests exercise the BUILT
 // dist files, unlike the other suites which import src/. They catch entries
@@ -98,5 +99,53 @@ describe.skipIf(!hasDist)('@webmusic/score built dist', () => {
 
   it('react entry is populated', async () => {
     expect(Object.keys(await entry('react/index.js')).length).toBeGreaterThan(0);
+  });
+});
+
+describe.skipIf(!hasDist)('Score browser imports', () => {
+  /** Minified bytes a page loads to define one Element, with room for a feature and none for a second Element's library. */
+  const limits: Readonly<Record<string, Readonly<Record<string, number>>>> = {
+    play: {
+      defineNoteInputElement: 390_000,
+      defineRackControlElement: 710_000,
+      defineRackPartElement: 350_000,
+      defineScoreEffectElement: 280_000,
+      defineScoreMetronomeElement: 570_000,
+      defineScorePlayerElement: 760_000,
+      defineScoreRecorderElement: 810_000,
+      defineSynthPanelElement: 700_000,
+    },
+    view: {
+      definePitchViewElement: 1_070_000,
+      defineScoreGridViewElement: 530_000,
+      defineScoreLiveElement: 360_000,
+      defineScoreViewElement: 1_130_000,
+      defineSheetViewElement: 1_150_000,
+    },
+    analyze: {
+      defineChordAnalysisElement: 450_000,
+      defineIntervalAnalysisElement: 430_000,
+      defineRhythmAnalysisElement: 390_000,
+      defineScaleAnalysisElement: 430_000,
+    },
+  };
+  /** The Elements that draw notation; the staff of `<score-pitch>` is one of its types. */
+  const notation = ['definePitchViewElement', 'defineScoreViewElement', 'defineSheetViewElement'];
+
+  it.each(Object.entries(limits))('each %s Element comes without the others', async (capability, defines) => {
+    const names = Object.keys(await entry(`${capability}/element/index.js`)).filter((name) => /^define(?!All).*Element$/.test(name));
+    expect(names.sort()).toEqual(Object.keys(defines).sort());
+    for (const [name, limit] of Object.entries(defines)) {
+      const {bytes, files} = pageLoad(`export {${name}} from '@webmusic/score/${capability}/element'`);
+      expect(bytes, name).toBeLessThan(limit);
+      expect(files.some(engraves), `${name} loads the engraving library`).toBe(notation.includes(name));
+    }
+  });
+
+  it.each(['play/element', 'play/auto', 'analyze/element', 'analyze/auto'])('/%s reaches no engraving library, bundled or not', (name) => {
+    const reached = reachedBy(`@webmusic/score/${name}`);
+    expect(reached.length).toBeGreaterThan(1);
+    expect(reached.filter(engraves)).toEqual([]);
+    expect(pageLoad(`import * as all from '@webmusic/score/${name}'; console.log(all)`).files.filter(engraves)).toEqual([]);
   });
 });

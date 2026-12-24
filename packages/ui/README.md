@@ -297,14 +297,18 @@ plain Node.
 
 ### 4.11 One entry per presenter
 
-Nine public subpaths plus the root barrel, `"sideEffects": false`, and
+Eleven public subpaths plus the root barrel, `"sideEffects": false`, and
 one runtime dependency: `vexflow`, with which `/pitch`'s staff engraves as a
-score is engraved (DEC-157); `/pitch` and the root barrel load it, no other
-entry does. Importing `@webmusic/ui/eq` pulls the EQ presenter and
-its shared chunk, nothing else; because no entry registers anything on
+score is engraved (DEC-157). Importing `@webmusic/ui/eq` pulls the EQ presenter
+and its shared chunk, nothing else; because no entry registers anything on
 evaluation, a bundler may drop every presenter an application does not name.
+VexFlow says nothing of its own side effects, so a bundler keeps all 550 KB of
+it with any file that imports it. The staff's file is the only one that does:
+`/pitch` and the root barrel reach it, for a page that mounts a staff;
+`/keyboard` and `/fretboard` never do, even without a bundler.
 *Enforced:* exports, build entries and the side-effect declaration are
-cross-checked in both directions.
+cross-checked in both directions, and the tests bundle a keyboard and a
+fretboard from every entry that has them and bound what comes with each.
 
 ## 5. Runtime model
 
@@ -521,7 +525,9 @@ not change the npm subpath.
 | `@webmusic/ui/envelope` | ADSR envelope dragged by its handles | Drawn controls |
 | `@webmusic/ui/eq` | EQ response curve and draggable bands | Drawn controls |
 | `@webmusic/ui/timeline` | ruler, regions, loop, selection, playhead and seek | Readouts |
-| `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles; the keyboard is played when its binding has `setNote` | Readouts |
+| `@webmusic/ui/pitch` | engraved staff read-out coloured by caller-supplied tone roles, exported with the keyboard and the fretboard | Readouts |
+| `@webmusic/ui/keyboard` | keyboard read-out, played when its binding has `setNote` | Readouts |
+| `@webmusic/ui/fretboard` | fretboard read-out whose window follows the hand | Readouts |
 | `@webmusic/ui/signal` | level meter, waveform trace, spectroscope and history of an audio signal | Signals |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
 | `@webmusic/ui/status` | the shared ready/loading/waiting/empty/error status part every object and component shows (DEC-126) | — |

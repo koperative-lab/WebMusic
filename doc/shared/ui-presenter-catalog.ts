@@ -16,7 +16,9 @@ export type UiPresenterName =
   | 'controls'
   | 'envelope'
   | 'eq'
+  | 'fretboard'
   | 'harmony'
+  | 'keyboard'
   | 'pitch'
   | 'signal'
   | 'stage'
@@ -98,9 +100,9 @@ export const UI_OBJECT_FAMILIES: readonly UiObjectFamily[] = [
     objects: [
       {name: 'timeline', label: 'Timeline', entry: 'timeline', mount: 'mountTimeline'},
       {name: 'steps', label: 'Steps', entry: 'signal', mount: 'mountSteps'},
-      {name: 'keyboard', label: 'Keyboard', entry: 'pitch', mount: 'mountKeyboard'},
+      {name: 'keyboard', label: 'Keyboard', entry: 'keyboard', mount: 'mountKeyboard'},
       {name: 'staff', label: 'Staff', entry: 'pitch', mount: 'mountStaff'},
-      {name: 'fretboard', label: 'Fretboard', entry: 'pitch', mount: 'mountFretboard'},
+      {name: 'fretboard', label: 'Fretboard', entry: 'fretboard', mount: 'mountFretboard'},
       {name: 'flow-lane', label: 'Flow lane', entry: 'harmony', mount: 'mountFlowLane'},
       {name: 'nameplate', label: 'Nameplate', entry: 'harmony', mount: 'mountNameplate'},
       {name: 'chip-strip', label: 'Chip strip', entry: 'harmony', mount: 'mountChipStrip'},
@@ -144,6 +146,13 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     consumerTags: ['score-synth-panel'],
   },
   {
+    presenter: 'fretboard',
+    level: 'object',
+    label: 'Fretboard',
+    summary: 'A fretboard that stops strings for the pitches it is given, in a window that slides to follow the hand.',
+    consumerTags: [],
+  },
+  {
     presenter: 'harmony',
     level: 'object',
     label: 'Harmony read-outs',
@@ -151,10 +160,17 @@ export const UI_PRESENTER_CATALOG: readonly UiPresenterEntry[] = [
     consumerTags: [],
   },
   {
+    presenter: 'keyboard',
+    level: 'object',
+    label: 'Keyboard',
+    summary: 'A keyboard that presses and releases with the pitches it is given, and is played when its binding has setNote.',
+    consumerTags: ['score-note-input', 'score-grid'],
+  },
+  {
     presenter: 'pitch',
     level: 'object',
     label: 'Pitch read-outs',
-    summary: 'A keyboard, a staff and a fretboard that press, spell and slide with the pitches they are given; the keyboard is also played when its binding has setNote.',
+    summary: 'An engraved staff that spells and slides with the pitches it is given, exported with the keyboard and the fretboard.',
     consumerTags: ['score-pitch'],
   },
   {

@@ -4,7 +4,6 @@
 export {
   ScoreViewElement,
   defineScoreViewElement,
-  parseColorAttr,
   type ScoreViewType,
   type ScoreViewElementType,
   type ScoreViewRenderOptions,
@@ -12,6 +11,7 @@ export {
   type ScoreViewOptionsByType,
   type ScoreViewDirection,
 } from './score-view';
+export {parseColorAttr} from './internal/color-attribute';
 export {
   ScoreGridViewElement,
   defineScoreGridViewElement,

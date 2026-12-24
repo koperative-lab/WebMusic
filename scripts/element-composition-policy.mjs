@@ -16,7 +16,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Play', 'score-rack-part', 'packages/score/src/play/element/score-rack-part.ts', [], true),
   entry('Score', 'Play', 'score-effect', 'packages/score/src/play/element/score-effect.ts', [], true),
   entry('Score', 'Play', 'score-recorder', 'packages/score/src/play/element/score-recorder.ts', ['controls', 'signal', 'status']),
-  entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['controls', 'pitch']),
+  entry('Score', 'Play', 'score-note-input', 'packages/score/src/play/element/score-note-input.ts', ['controls', 'keyboard']),
   entry('Score', 'Play', 'score-synth-panel', 'packages/score/src/play/element/score-synth-panel.ts', ['controls', 'signal', 'envelope', 'eq', 'status']),
   // DEC-108: a metronome over the Session's musical time, and a score rendered offline to audio.
   entry('Score', 'Play', 'score-metronome', 'packages/score/src/play/element/score-metronome.ts', ['controls', 'signal']),
@@ -27,7 +27,7 @@ export const elementCompositionPolicy = Object.freeze([
   entry('Score', 'Analyze', 'score-rhythm', 'packages/score/src/analyze/element/score-rhythm.ts', ['stage']),
 
   entry('Score', 'View', 'score-view', 'packages/score/src/view/element/score-view.ts', ['stage', 'status']),
-  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['controls', 'pitch', 'status', 'timeline']),
+  entry('Score', 'View', 'score-grid', 'packages/score/src/view/element/score-grid.ts', ['controls', 'keyboard', 'status', 'timeline']),
   entry('Score', 'View', 'score-sheet', 'packages/score/src/view/element/score-sheet.ts', ['controls', 'status']),
   entry('Score', 'View', 'score-pitch', 'packages/score/src/view/element/score-pitch.ts', ['pitch', 'status']),
   entry('Score', 'View', 'score-live', 'packages/score/src/view/element/score-live.ts', ['stage']),
@@ -52,7 +52,7 @@ export const elementCompositionPolicy = Object.freeze([
 ]);
 
 /** Main presenters available without a domain Element consumer. */
-export const standaloneUiPresenters = Object.freeze(['timeline', 'controls', 'signal', 'harmony']);
+export const standaloneUiPresenters = Object.freeze(['timeline', 'controls', 'signal', 'harmony', 'fretboard']);
 
 /**
  * Musical editing surfaces own their focus entry and keyboard interpretation.

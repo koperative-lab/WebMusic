@@ -1,3 +1,4 @@
+import {readdirSync} from 'node:fs';
 import {defineConfig} from 'tsup';
 
 /**
@@ -48,6 +49,20 @@ export const moduleEntries = [
 const capabilitiesWithGlobals = ['play', 'view', 'analyze'];
 const globalDeclarationEntries = capabilitiesWithGlobals.map((capability) => `src/${capability}/element/global.ts`);
 const declarationEntries = moduleEntries.filter((entry) => !globalDeclarationEntries.includes(entry));
+
+/**
+ * Each Element's own module, built as a file beside the entry that exports
+ * it. A bundler keeps a class with static fields wherever it keeps the file,
+ * so Elements that shared one would come together: a page that defines one
+ * Element would carry the others with all they use. As files, `sideEffects`
+ * in package.json lets a bundler leave them out. They publish nothing, so
+ * they are not among `moduleEntries`.
+ */
+const elementModules = capabilitiesWithGlobals.flatMap((capability) =>
+  readdirSync(new URL(`src/${capability}/element/`, import.meta.url))
+    .filter((file) => file.startsWith('score-'))
+    .map((file) => `src/${capability}/element/${file}`));
+
 // Tonal's package metadata can drift from its published files across patch
 // versions. Bundle this internal music-theory implementation so Score's public
 // entries resolve from our built artifact alone in an external install.
@@ -60,7 +75,7 @@ export default defineConfig([
   // dist, and a per-config clean sweep deletes the other configs' fresh
   // output. `scripts/clean-dist.mjs` prunes dist once, after every step has written.
   {
-    entry: moduleEntries,
+    entry: [...moduleEntries, ...elementModules],
     format: ['esm'],
     tsconfig: 'tsconfig.build.json',
     dts: {entry: declarationEntries},
@@ -72,7 +87,7 @@ export default defineConfig([
   // `import.meta.url` is compiled away so worker clients take their
   // documented in-process fallback (guarded by scripts/check-cjs-worker-client.mjs).
   {
-    entry: moduleEntries,
+    entry: [...moduleEntries, ...elementModules],
     format: ['cjs'],
     tsconfig: 'tsconfig.build.json',
     splitting: true,

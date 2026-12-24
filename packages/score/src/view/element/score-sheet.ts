@@ -7,7 +7,7 @@ import {
 } from '../render/score-sheet';
 import type {ScoreViewEditing} from '../headless/score-editing';
 import {boolAttr, defineOnce, numAttr, upgradeProperties} from './base';
-import {parseColorAttr} from './score-view';
+import {parseColorAttr} from './internal/color-attribute';
 import {SCORE_VIEW_STYLE_CONTRACTS} from './internal/style-contracts';
 
 export type {ScoreSheetDuration, ScoreSheetFeature, ScoreSheetLayout, ScoreSheetSettings} from '../render/score-sheet';

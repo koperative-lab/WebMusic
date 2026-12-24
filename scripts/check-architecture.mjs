@@ -36,7 +36,7 @@ const rootManifest = JSON.parse(await readFile(path.join(root, 'package.json'), 
 // were removed in 0.5.0 (DEC-176). Keep the lists explicit so moving an entry
 // between them is a reviewed change.
 const uiEntryLevelPolicy = Object.freeze({
-  object: ['controls', 'envelope', 'eq', 'harmony', 'pitch', 'signal', 'timeline'],
+  object: ['controls', 'envelope', 'eq', 'fretboard', 'harmony', 'keyboard', 'pitch', 'signal', 'timeline'],
   shared: ['stage', 'status'],
 });
 

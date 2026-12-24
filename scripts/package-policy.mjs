@@ -49,6 +49,8 @@ export const expectedPublicEntries = Object.freeze({
     "./harmony",
     "./controls",
     "./pitch",
+    "./keyboard",
+    "./fretboard",
     "./signal",
     "./stage",
     "./status",
@@ -127,9 +129,12 @@ export const expectedPublicEntries = Object.freeze({
  * Build entries that intentionally have no public export, per package.
  * `worker-url.ts` anchors the analyze worker URL to `dist/analyze/` (entry
  * modules keep a deterministic dist path even when their code is hoisted
- * into chunks).
+ * into chunks). `style.ts` holds the tables of the style contracts, which the
+ * UI Kit's root exports: as a file of their own, a bundler leaves them out of
+ * a page that takes one presenter from the root.
  */
 export const internalBuildEntries = Object.freeze({
+  "@webmusic/ui": ["style.ts"],
   "@webmusic/score": ["analyze/worker-url.ts"],
 });
 
