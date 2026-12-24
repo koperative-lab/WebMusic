@@ -23,9 +23,12 @@ export function stretchContext(sampleRate: number) {
   class StretchNode {
     /** Called after each message from the host has reached the processor. */
     delivered?: () => void;
+    /** How many blocks go by before a message from the host reaches the processor. */
+    delay = 0;
+    private readonly coming: {data: unknown; blocks: number}[] = [];
     port: Port = {postMessage: (data, transfer = []) => {
-      this.remote.onmessage?.({data: structuredClone(data, {transfer})});
-      this.delivered?.();
+      this.coming.push({data: structuredClone(data, {transfer}), blocks: this.delay});
+      this.deliver();
     }, close: vi.fn(), onmessage: null};
     remote: Port = {postMessage: data => this.port.onmessage?.({data}), close: vi.fn(), onmessage: null};
     onprocessorerror: (() => void) | null = null;
@@ -36,6 +39,12 @@ export function stretchContext(sampleRate: number) {
       nodes.push(this);
       this.processor = new registered();
     }
+    private deliver() {
+      while (this.coming.length && this.coming[0].blocks <= 0) {
+        this.remote.onmessage?.({data: this.coming.shift()!.data});
+        this.delivered?.();
+      }
+    }
     /** Render on from where the context stands, and move its clock with it. */
     render(count: number) {
       const out = new Float32Array(count), start = Math.round(context.currentTime * sampleRate);
@@ -43,6 +52,8 @@ export function stretchContext(sampleRate: number) {
         scope.currentFrame = start + i;
         context.currentTime = scope.currentFrame / sampleRate;
         this.processor.process([], [[out.subarray(i, i + 128)]]);
+        for (const message of this.coming) message.blocks--;
+        this.deliver();
       }
       context.currentTime = (start + count) / sampleRate;
       return out;

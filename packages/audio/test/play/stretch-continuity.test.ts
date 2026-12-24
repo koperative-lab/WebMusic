@@ -14,6 +14,14 @@ function tone() {
   return createAudioClip({channelData: [data], sampleRate: sr});
 }
 
+interface Setting {
+  rate: number;
+  /** How far the end of a loop is ahead. */
+  ahead?: number;
+  /** Whether the pitch follows the speed. */
+  follows?: boolean;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe('controls during stretched playback', () => {
@@ -50,6 +58,8 @@ describe('controls during stretched playback', () => {
     ['the same pitch setting is made again', player => player.setPreservesPitch(true)],
     ['the pitch follows the speed again', player => player.setPreservesPitch(false)],
     ['the pitch follows the speed no longer', player => player.setPreservesPitch(true), player => player.setPreservesPitch(false)],
+    ['the pitch setting goes there and back', player => { player.setPreservesPitch(false); player.setPreservesPitch(true); }],
+    ['the pitch setting goes back and forth', player => { player.setPreservesPitch(true); player.setPreservesPitch(false); }, player => player.setPreservesPitch(false)],
   ])('goes on through a held tone when %s', async (_name, act, before) => {
     expect(await change(act, before)).toBeLessThan(1.2 * own);
   });
@@ -68,7 +78,99 @@ describe('controls during stretched playback', () => {
     } finally { player.dispose(); }
   });
 
-  it('starts from the new place when the loop leaves out the playhead', async () => {
+  // The audio thread hears of a command some blocks after its time. Until then
+  // it plays on as before, perhaps round a loop that is no more. The tone turns
+  // an octave higher at 1.5 s, so that its pitch tells where the sound is from.
+  it.each<[string, Setting, Setting]>([
+    ['the speed rises to 4×', {rate: .8}, {rate: 4}],
+    ['the speed falls to 0.25×', {rate: 4}, {rate: .25}],
+    ['a loop is switched off 5 ms before its end', {rate: .8, ahead: .005}, {rate: .8}],
+    ['the end of a loop moves away 5 ms ahead of it', {rate: .8, ahead: .005}, {rate: .8, ahead: 1}],
+    ['the end of a loop is put 5 ms ahead', {rate: .8, ahead: 1}, {rate: .8, ahead: .005}],
+    ['speed and pitch rise together', {rate: .8, follows: true}, {rate: 1.25, follows: true}],
+    ['speed and pitch fall together', {rate: 1.25, follows: true}, {rate: .8, follows: true}],
+    ['speed and pitch rise far', {rate: 1, follows: true}, {rate: 3.5, follows: true}],
+    ['speed and pitch fall far', {rate: 4, follows: true}, {rate: .25, follows: true}],
+  ])('goes on when %s and the message takes 16 ms', async (_name, before, after) => {
+    const turn = 1.5 * sr, wave = (frame: number) => amplitude * Math.sin(2 * Math.PI * hz / sr * (frame < turn ? frame : 2 * frame - turn));
+    const data = Float32Array.from({length: 5 * sr}, (_, i) => wave(i));
+    for (let k = 0; k < 3; k++) {
+      const {context, nodes} = stretchContext(sr), at = 1.2 + k * .0007;
+      const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch'});
+      const set = ({rate, ahead}: Setting) => {
+        player.setRate(rate);
+        player.setLoop(ahead ? {start: .2, end: at + ahead} : false);
+      };
+      try {
+        player.setPreservesPitch(!after.follows);
+        set(before);
+        player.seek(at - .1);
+        await player.play();
+        const first = nodes[0].render(Math.round(.1 / before.rate * sr));
+        nodes[0].delay = 3;
+        set(after);
+        const next = nodes[0].render(.6 * sr), position = player.seconds * sr, last = next.length - 1;
+        const fastest = after.follows ? 1.4 * Math.max(before.rate, after.rate) : 1.1;
+        expect(largestStep(Float32Array.of(...first, ...next))).toBeLessThan(fastest * 2 * own);
+        if (after.follows) {
+          for (let i = last - 100; i <= last; i++) expect(next[i]).toBeCloseTo(wave(position + (i - last - 1) * after.rate), 2);
+          continue;
+        }
+        let cycles = 0;
+        for (let i = last - .1 * sr; i < last; i++) if (next[i] < 0 && next[i + 1] >= 0) cycles++;
+        expect(cycles / .1 / hz).toBeCloseTo(position < turn ? 1 : 2, 0);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('goes on when the pitch setting changes in every block', async () => {
+    const {context, nodes} = stretchContext(sr);
+    const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: .8});
+    try {
+      await player.play();
+      const parts = [nodes[0].render(1280)];
+      for (let k = 0; k < 40; k++) {
+        player.setPreservesPitch(k % 2 === 1);
+        parts.push(nodes[0].render(128 * (k < 20 ? 1 : 2)));
+      }
+      expect(largestStep(Float32Array.of(...parts.flatMap(part => [...part])))).toBeLessThan(1.2 * own);
+    } finally { player.dispose(); }
+  });
+
+  // Until the message comes, the old speed may play a stroke that the new one
+  // has not got to, or leave out one that the new one is past.
+  describe.each([[2, .5], [2, .25], [.5, 2], [.5, 4]])('when the speed changes from %f× to %f× and the message takes 16 ms', (before, after) => {
+    const strokes = async (first: number, act: (player: AudioClipPlayer) => void) => {
+      const data = new Float32Array(2 * sr), at = .5 * sr;
+      for (let i = 0; i < .03 * sr; i++) data[at + i] = i ? .3 * Math.sin(i * i) * Math.exp(-i / (.01 * sr)) : .95;
+      const {context, nodes} = stretchContext(sr);
+      const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate: before});
+      try {
+        player.setLoop({start: .49, end: .99});
+        player.seek(first - .1);
+        await player.play();
+        nodes[0].render(Math.round(.1 / before * sr));
+        nodes[0].delay = 3;
+        act(player);
+        return nodes[0].render(Math.round(.4 / after * sr)).filter(x => x > .9).length;
+      } finally {
+        player.dispose();
+        vi.unstubAllGlobals();
+      }
+    };
+
+    it('plays the first stroke of a loop once', async () => {
+      for (const ahead of [.004, .008, .012, .016]) expect(await strokes(.99 - ahead, player => player.setRate(after)), `${ahead} s`).toBe(1);
+    });
+
+    it('plays a stroke once if the loop changes, too', async () => {
+      const act = (player: AudioClipPlayer) => { player.setLoop({start: .3, end: 1.2}); player.setRate(after); };
+      for (const ahead of [.008, .012, .016, .02]) expect(await strokes(.5 - ahead, act), `${ahead} s`).toBe(1);
+    });
+  });
+
+  it('fades over to the new place when the loop leaves out the playhead', async () => {
     const {context, nodes} = stretchContext(sr);
     const data = tone().channels()![0].map((x, i) => i < 2 * sr ? x : 0);
     const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate: sr}), {audioContext: context, engine: 'stretch', rate: .8});
@@ -79,18 +181,22 @@ describe('controls during stretched playback', () => {
       player.setLoop({start: .5, end: 1.25});
       expect(player.seconds).toBeGreaterThanOrEqual(.5);
       expect(player.seconds).toBeLessThan(1.25);
-      expect(Math.max(...nodes[0].render(128))).toBeGreaterThan(.45);
+      const next = nodes[0].render(512);
+      expect(largestStep(next)).toBeLessThan(1.2 * own);
+      expect(Math.max(...next.subarray(-60))).toBeGreaterThan(.45);
     } finally { player.dispose(); }
   });
 
   // A Session parks its members and gives them a new anchor a moment later.
   // The audio thread may render between the two messages.
-  it.each<[string, boolean, (session: SessionTransport) => Promise<unknown>]>([
-    ['a loop is set', false, session => session.setLoop({startSeconds: .1, endSeconds: 3})],
-    ['a loop is set', true, session => session.setLoop({startSeconds: .1, endSeconds: 3})],
-    ['the speed changes', false, session => session.setRate(.9)],
-    ['the speed changes', true, session => session.setRate(.9)],
-  ])('goes on when %s through a Session (a block between its messages: %s)', async (_name, between, act) => {
+  it.each<[string, number, (session: SessionTransport) => Promise<unknown>]>([
+    ['a loop is set', 0, session => session.setLoop({startSeconds: .1, endSeconds: 3})],
+    ['a loop is set', 1, session => session.setLoop({startSeconds: .1, endSeconds: 3})],
+    ['a loop is set', 9, session => session.setLoop({startSeconds: .1, endSeconds: 3})],
+    ['the speed changes', 0, session => session.setRate(.9)],
+    ['the speed changes', 1, session => session.setRate(.9)],
+    ['the speed changes', 9, session => session.setRate(.9)],
+  ])('goes on when %s through a Session (blocks between its messages: %i)', async (_name, between, act) => {
     for (let k = 0; k < 6; k++) {
       const {context, nodes} = stretchContext(sr);
       const session = new SessionTransport(() => context.currentTime, {leadInSeconds: 0});
@@ -101,7 +207,7 @@ describe('controls during stretched playback', () => {
         await session.play();
         const parts = [nodes[0].render(128 * (80 + 7 * k))];
         let messages = 0;
-        nodes[0].delivered = () => { if (++messages === 1 && between) parts.push(nodes[0].render(128)); };
+        nodes[0].delivered = () => { if (++messages === 1) parts.push(nodes[0].render(128 * between)); };
         await act(session);
         expect(messages).toBe(2);
         parts.push(nodes[0].render(2560));

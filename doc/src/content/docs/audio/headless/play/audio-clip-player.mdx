@@ -110,9 +110,14 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   the direct one within 8 ms. The stored pitch and formant settings resume with
   `setPreservesPitch(true)`. To obtain new PCM arrays use
   [offline pitch shifting](/audio/api/play/#offline-pitch-shifting).
-- `setLoop()` also leaves the running sound alone. The new range shapes the
-  grains that follow. Only a playhead outside the new range moves into it and
-  starts there. The same holds for a loop that a Session sets.
+- A new speed or loop leaves the running sound alone and shapes the grains
+  that follow. A playhead outside the new loop moves into it, and the sound
+  fades over to there. The audio thread hears of a command a few milliseconds
+  after its time. The next grain then starts where the new speed or loop has
+  led, and an attack passed in the meantime sounds once, a little late. Direct
+  resampling catches up within about 0.2 s, which bends the pitch briefly. It
+  fades over within 8 ms instead where that would bend the pitch by more than
+  half. The same holds for a speed or a loop that a Session sets.
 - Matched grains reserve space for the overlap at the end of the clip.
   A seek into a shorter tail reflects the missing samples within the grain.
   At native pitch and sample rate, fractional grain offsets use a full-band
@@ -126,8 +131,8 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   its end. Where the last frame of the loop runs smoothly into its first one,
   grains play on across the cut, and a held note repeats without a step or a
   dip. Any other cut disappears in the overlap of two matched grains.
-  At the recording's own speed and pitch every pass is the recording itself,
-  together with a click that its cut may have.
+  At the recording's own speed and pitch, and in direct resampling, every pass
+  is the recording itself, together with a click that its cut may have.
 - Each separated attack sounds once, at its recorded level, in the channels
   that have it. Nothing of it is heard early at any speed or pitch. A sound
   underneath that has a clear period goes on, and the attack is added to it if
