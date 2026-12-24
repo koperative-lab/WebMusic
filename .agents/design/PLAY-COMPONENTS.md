@@ -139,6 +139,12 @@ clock cannot cause early noteOn merely because wall-clock timers continue.
 Backends with timestamp and cancellation support can schedule ahead; JIT
 backends remain subject to thread wakeup latency.
 
+A player's strip commands the Session and asks it whether it plays, because
+other members can play on when the player's own piece has ended. A start still
+being prepared counts as playing, whoever asked for it: a second press gives it
+up. The position and the length on the strip are the piece's own, which stands
+at its end while the others play on.
+
 The Rack transport observes its members; it does not create another music clock.
 Sharing an AudioContext alone does not establish a common transport epoch; the
 Session's [scheduling anchor](SHARED-CLOCK-INJECTION.md) does. Exact audible

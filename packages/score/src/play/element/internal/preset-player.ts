@@ -1,3 +1,4 @@
+import type {ModuleSession} from '@webmusic/kernel/session';
 import {type Note, type Score, type ScoreDocumentSource, type TimePosition} from '../../../core';
 import type {HeadlessSynth} from '../../headless/audio-contracts';
 import type {PlayerController} from '../../headless/controller';
@@ -6,6 +7,7 @@ import {reportPlaybackOperationFailure} from '../../headless/playback-events';
 import type {Rack} from '../../headless/rack';
 import {RackTransportController} from '../../headless/rack-transport';
 import {ScorePlayer} from '../../headless/score-player';
+import {followSession, isPause, type SessionFollower} from './module-transport';
 import {mountPlayerStrip, type PlayerStrip, type PlayerStripBinding} from './player-strip';
 
 /**
@@ -52,14 +54,20 @@ export interface PresetPlayerOptions {
   onError?: (error: unknown) => void;
   /**
    * Route transport commands to the player's Session instead of the engine
-   * (DEC-068). The engine stays the source of displayed state; once it is a
-   * Session participant only the Session may command it.
+   * (DEC-068): once the engine is a Session participant only the Session may
+   * command it. The position and the length shown stay the engine's.
    */
   transport?: PresetTransportCommands;
 }
 
 /** Session-backed commands in the engine's own coordinates. */
 export interface PresetTransportCommands {
+  /**
+   * The Session these commands go to. The strip reads there whether it plays,
+   * for others of it can play on when this piece has ended. Without it the
+   * engine answers.
+   */
+  readonly session?: ModuleSession;
   play(): Promise<void>;
   pause(): void;
   stop(): void;
@@ -244,6 +252,12 @@ export function mountPresetPlayer(
   let unavailableError: unknown;
   let displayProgress: number | undefined;
   let resetTimer: ReturnType<typeof setTimeout> | undefined;
+  const session = options.transport?.session;
+  let follower: SessionFollower | undefined;
+  /** Whether what this strip commands runs: its Session, which can outlast this piece, or the engine. */
+  const running = () => session ? !session.snapshot.paused : player.isPlaying();
+  /** The same, or a start is on its way: what a pause gives up. */
+  const playing = () => starting || (follower?.playing ?? running());
   // The engine has no volume read-back, so the chrome's slider position is
   // tracked here and seeded from whatever the owner already applied.
   let volumeState = Math.max(0, options.volume ?? 1);
@@ -285,8 +299,9 @@ export function mountPresetPlayer(
         options.onEnd?.();
       } finally {
         // An end callback may synchronously replay or destroy the facade. Never
-        // let the old pass arm a reset timer against that newer generation.
-        if (!destroyed && generation === playGeneration) {
+        // let the old pass arm a reset timer against that newer generation. In a
+        // Session the piece stands at its end, where the others may play on.
+        if (!destroyed && !session && generation === playGeneration) {
           resetTimer = setTimeout(() => {
             resetTimer = undefined;
             if (destroyed || generation !== playGeneration) return;
@@ -317,7 +332,7 @@ export function mountPresetPlayer(
 
   const play = async () => {
     if (unavailableError !== undefined) throw unavailableError;
-    if (destroyed || starting || player.isPlaying()) return;
+    if (destroyed || starting || running()) return;
     clearReset();
     displayProgress = undefined;
     const generation = ++playGeneration;
@@ -349,7 +364,7 @@ export function mountPresetPlayer(
     }
   };
   const pause = () => {
-    if (!starting && !player.isPlaying()) return;
+    if (!playing()) return;
     playGeneration += 1;
     starting = false;
     if (options.transport) options.transport.pause(); else player.pause();
@@ -393,7 +408,7 @@ export function mountPresetPlayer(
 
   const binding: PlayerStripBinding = {
     snapshot: () => ({
-      playing: starting || player.isPlaying(),
+      playing: playing(),
       disabled: unavailableError !== undefined || Boolean(player.documentSource && player.documentBinding.status !== 'ready'),
       progress: displayProgress ?? player.progress,
       seconds: player.seconds,
@@ -420,6 +435,15 @@ export function mountPresetPlayer(
   };
   let transport: CompatibilityTransport;
   try {
+    if (session) {
+      follower = followSession(session, (event) => {
+        if (destroyed) return;
+        // Somebody else gave up the start this strip asked for.
+        if (isPause(event)) starting = false;
+        notify();
+      });
+      playerUnsubscribes.push(follower.release);
+    }
     transport = mountCompatibilityTransport(container, binding, {
       className: options.className,
       label: 'Score player',
@@ -459,7 +483,8 @@ export function mountPresetPlayer(
     update: () => transport.update(),
     setUnavailable: (error) => {
       unavailableError = error;
-      if (error !== undefined) pause();
+      // Others of the Session play on when this piece had already ended.
+      if (error !== undefined && (starting || player.isPlaying())) pause();
       notify();
     },
     player,
@@ -497,9 +522,7 @@ export function mountPresetPlayer(
       }
       if (cleanupError !== undefined) throw cleanupError;
     },
-    isPlaying() {
-      return player.isPlaying();
-    },
+    isPlaying: running,
   };
 }
 

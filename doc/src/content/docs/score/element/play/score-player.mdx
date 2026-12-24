@@ -71,6 +71,11 @@ The outermost player owns a `SessionTransport` — a standalone player is a Sess
 player borrows the nearest Session, including through layout wrappers and mixer
 scopes. A player with a source registers its actual engine once as a
 participant; its transport bar sends play, pause, stop and seek to the Session.
+The button says what the Session does: it stays on Pause while another member
+plays on after this player's own piece has ended, and it turns to Pause as soon
+as anybody asks for a start, which a second press gives up while it is still
+being prepared. The bar and the clock are those of its own piece, and stand at
+its end meanwhile.
 A source-free outer player conducts its nested members. `session="local"`
 creates an independent boundary. `session="conduct"` makes a player with no
 score the transport of the Session it borrows or owns from the start: its
@@ -328,11 +333,11 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `.currentTime` | property (read-only) | `0` | Live transport seconds from the native player, borrowed controller or longest built Rack member. |
 | `.duration` | property (read-only) | `0` | Live transport duration from the same owner. Rack duration remains `0` before member players are built. |
 | `.play()` | method | — | Start; returns `Promise<void>`. Native/Rack startup is awaited; borrowed-controller mode delegates immediately and reports failures through events. |
-| `.pause()` | method | — | Pause where it is. |
+| `.pause()` | method | — | Pause where it is, with every member of its Session, also when its own piece has ended and others play on. |
 | `.stop()` | method | — | Stop and rewind to the start. |
 | `.seek(seconds)` | method | — | Seek transport seconds, clamped to the mounted timeline. Rack mode uses the longest built member's axis and clamps each shorter member to its end. Async native seek/restart failures emit `webscore:error`. |
 | `.seekNominal(seconds)` | method | — | Returns `Promise<void>` for nominal score seconds. Native mode delegates to the engine; controller mode divides by its rate. Rack mode rejects: use `seek()` or `seekFraction()`. Await/catch this method's rejection. |
-| `.getPlaybackSnapshot()` | method | `undefined` | Native `ScorePlayerPlaybackSnapshot`: timeupdate fields plus required `rate`, `playing` and `activeNotes: readonly {midi, startTime}[]`; undefined before native mount or in Rack/controller modes. Allocates no audio. |
+| `.getPlaybackSnapshot()` | method | `undefined` | Native `ScorePlayerPlaybackSnapshot`: timeupdate fields plus required `rate`, `playing` (whether this piece plays; `.sessionTransport` tells it of the Session) and `activeNotes: readonly {midi, startTime}[]`; undefined before native mount or in Rack/controller modes. Allocates no audio. |
 | `.seekFraction(fraction)` | method | — | Seek the mounted transport, `0` = start and `1` = end. Rack mode uses the longest built member's duration; async native seek/restart failures emit `webscore:error`. |
 
 Supported settings apply in place without rebuilding the player. Each native

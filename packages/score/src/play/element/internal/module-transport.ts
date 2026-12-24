@@ -1,4 +1,4 @@
-import type {ModuleSession} from '@webmusic/kernel/session';
+import type {ModuleSession, SessionTransportEvent} from '@webmusic/kernel/session';
 import type {ScorePlayerModule} from '../../headless/score-module';
 import {mountPlayerStrip, type PlayerStripBinding} from './player-strip';
 import type {PresetPlayerHandle, TimeControl, VolumeControl} from './preset-player';
@@ -27,15 +27,24 @@ function cancelFrame(handle: number): void {
   else globalThis.clearTimeout(handle);
 }
 
+/** What a strip that commands a Session follows of it. */
+export interface SessionFollower {
+  /** It runs, or a start is still being prepared, whoever asked for it: a pause gives either up. */
+  readonly playing: boolean;
+  release(): void;
+}
+
 /**
- * Session events mark state changes only; its position advances between them.
- * Redraw on every event, and once per frame while the Session runs.
+ * Call `notify` at every event of a Session and, with `frames`, once per frame
+ * while it runs: its events mark state changes only, and its position advances
+ * between them.
  */
-function followSession(session: ModuleSession, notify: () => void): () => void {
+export function followSession(session: ModuleSession, notify: (event?: SessionTransportEvent) => void, frames = false): SessionFollower {
   let frame: number | undefined;
   let closed = false;
+  let starting = session.snapshot.pending;
   const schedule = () => {
-    if (closed || frame !== undefined) return;
+    if (!frames || closed || frame !== undefined) return;
     const state = session.snapshot;
     if (state.paused || state.disposed) return;
     frame = requestFrame(() => {
@@ -45,18 +54,30 @@ function followSession(session: ModuleSession, notify: () => void): () => void {
       schedule();
     });
   };
-  const unsubscribe = session.subscribe(() => {
+  const unsubscribe = session.subscribe((event) => {
     if (closed) return;
-    notify();
+    const {paused, pending} = event.snapshot;
+    // A start may go on under a later seek or rate; only a pause or a stop gives it up.
+    if (event.type === 'invalidate' && event.command.type === 'play') starting = true;
+    else if (!paused || !pending || isPause(event)) starting = false;
+    notify(event);
     schedule();
   });
   schedule();
-  return () => {
-    closed = true;
-    unsubscribe();
-    if (frame !== undefined) cancelFrame(frame);
-    frame = undefined;
+  return {
+    get playing() { return starting || !session.snapshot.paused; },
+    release() {
+      closed = true;
+      unsubscribe();
+      if (frame !== undefined) cancelFrame(frame);
+      frame = undefined;
+    },
   };
+}
+
+/** Whether a Session event is a command to stand still, whoever gave it. */
+export function isPause(event: SessionTransportEvent | undefined): boolean {
+  return event?.type === 'invalidate' && (event.command.type === 'pause' || event.command.type === 'stop');
 }
 
 /** A control view of Session authority; participant engines are never commanded here. */
@@ -74,12 +95,13 @@ export function mountModuleTransport(
     if (duration === null) return;
     await seek(Math.max(0, Math.min(1, value)) * duration);
   };
+  let follower: SessionFollower | undefined;
   const binding: PlayerStripBinding = {
     snapshot: () => {
       const state = session.snapshot;
       const duration = state.durationSeconds ?? 0;
       return {
-        playing: !state.paused,
+        playing: follower?.playing ?? !state.paused,
         seconds: state.position,
         duration,
         progress: duration > 0 ? Math.max(0, Math.min(1, state.position / duration)) : 0,
@@ -91,7 +113,10 @@ export function mountModuleTransport(
     pause: () => { void session.pause().catch(options.onError); },
     seekFraction,
     ...(module ? {setVolume: (value: number) => options.onVolumeChange(value)} : {}),
-    subscribe: (notify) => followSession(session, notify),
+    subscribe: (notify) => {
+      const following = follower = followSession(session, () => notify(), true);
+      return () => following.release();
+    },
   };
   const ui = mountPlayerStrip(container, binding, {label: 'Score session', onError: options.onError});
   setModuleTransportVisibility(ui.element, options.visible);

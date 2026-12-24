@@ -972,7 +972,8 @@ export class ScorePlayerElement extends WebMusicElement {
     this.documentFault = fault;
     handle?.setUnavailable?.(error);
     if (!current()) return;
-    handle?.pause();
+    // Others of the Session play on when this player's piece had already ended.
+    if (handle && (!handle.setUnavailable || handle.player?.isPlaying?.())) handle.pause();
     if (!current()) return;
     if (state !== 'source-conflict') handle?.player?.setDocumentSource(undefined);
     if (!current()) return;
@@ -1229,6 +1230,7 @@ export class ScorePlayerElement extends WebMusicElement {
     const session = context.session;
     const candidate = this.mountScore(score, {
       transport: {
+        session,
         play: () => session.play().then(() => undefined),
         pause: () => { void session.pause().catch((error) => this.reportPlaybackError(error)); },
         stop: () => {
