@@ -493,7 +493,18 @@ export function mountTimeline(
   let resizeObserver: ResizeObserver | undefined;
   let rulerLabels: Array<{tick: HTMLElement; label: HTMLElement; position: number; fraction: number; major: boolean}> = [];
   let regionSignature = '';
-  const regionElements = new Map<string, HTMLButtonElement>();
+  /** A region or a marker in the lane, where the binding has it and, while it is dragged, where the drag has it. */
+  interface PlacedRegion {
+    readonly button: HTMLButtonElement;
+    readonly label: HTMLElement;
+    marker: boolean;
+    start: number;
+    end: number;
+    moved?: {start: number; end: number};
+    stopDrag(): void;
+  }
+  /** What is in the lane, by its id. It keeps its button while it is there, and with it the finger and the focus that are on it. */
+  const placed = new Map<string, PlacedRegion>();
 
   const reportError = createErrorSink(options.onError);
 
@@ -647,57 +658,75 @@ export function mountTimeline(
     return best;
   };
   const EDGE = 6;
-  function bindRegionEdits(button: HTMLButtonElement, region: TimelineRegion, start: number, end: number): void {
-    followDrag(button, press => {
-      if (button.disabled) return undefined;
+  const place = (region: PlacedRegion): void => {
+    const {start, end} = region.moved ?? region, left = positionPercent(start);
+    region.button.style.left = `${left}%`;
+    region.button.style.width = region.marker ? 'var(--wm-timeline-marker-width, 2px)' : `${positionPercent(end) - left}%`;
+  };
+  const createRegion = (id: string): PlacedRegion => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.regionId = id;
+    const label = document.createElement('span');
+    label.className = 'wui-timeline__region-label';
+    addClassNames(label, options.classNames?.label);
+    setParts(label, timelinePart('label'), options.parts?.label);
+    button.append(label);
+
+    const stopDrag = followDrag(button, press => {
+      if (button.disabled || region.marker) return undefined;
       const rect = button.getBoundingClientRect();
       const mode = binding.trimRegion && press.clientX - rect.left < EDGE ? 'start' : binding.trimRegion && rect.right - press.clientX < EDGE ? 'end' : binding.moveRegion ? 'move' : undefined;
       if (!mode) return undefined;
-      const from = positionAtClient(press.clientX);
-      let next: {start: number; end: number} | undefined;
+      const {start, end} = region, from = positionAtClient(press.clientX);
       return {
         move: event => {
           // A click may tremble by less than that.
-          if (!next && Math.abs(event.clientX - press.clientX) < 3) return;
+          if (!region.moved && Math.abs(event.clientX - press.clientX) < 3) return;
           const delta = positionAtClient(event.clientX) - from, free = event.altKey;
-          if (mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); next = {start: moved, end: moved + end - start}; }
-          else if (mode === 'start') next = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
-          else next = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
-          button.style.left = `${positionPercent(Math.max(next.start, viewport.start))}%`;
-          button.style.width = `${positionPercent(Math.min(next.end, viewport.end)) - positionPercent(Math.max(next.start, viewport.start))}%`;
+          if (mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); region.moved = {start: moved, end: moved + end - start}; }
+          else if (mode === 'start') region.moved = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
+          else region.moved = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
+          place(region);
         },
         end: event => {
-          const change = next;
-          if (!change) return;
-          // The drag moved the region by hand: the next update draws it where the binding has it.
+          const {moved} = region;
+          region.moved = undefined;
+          if (!moved) return;
+          if (event.type !== 'pointerup' || button.disabled) { place(region); return; }
+          // It stays where it was dropped until the next update, which draws it where the binding has it.
           regionSignature = '';
-          if (event.type !== 'pointerup') { update(); return; }
           dragged = true;
           setTimeout(() => { dragged = false; });
-          if (mode === 'move') runCommand(() => binding.moveRegion?.(region.id, change.start));
-          else runCommand(() => binding.trimRegion?.(region.id, change.start, change.end));
+          if (mode === 'move') runCommand(() => binding.moveRegion?.(id, moved.start));
+          else runCommand(() => binding.trimRegion?.(id, moved.start, moved.end));
         },
       };
     });
+    button.addEventListener('click', event => {
+      event.stopPropagation();
+      if (!binding.selectRegion || button.disabled) return;
+      runCommand(() => binding.selectRegion!(id, {additive: event.metaKey || event.ctrlKey}));
+    });
     button.addEventListener('dblclick', event => {
-      if (!binding.splitRegion) return;
+      if (region.marker || !binding.splitRegion) return;
       event.stopPropagation();
       const at = snapped(positionAtClient(event.clientX), event.altKey);
-      runCommand(() => binding.splitRegion!(region.id, at));
+      runCommand(() => binding.splitRegion!(id, at));
     });
     button.addEventListener('keydown', event => {
-      if (!event.altKey || !binding.moveRegion || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+      if (region.marker || !event.altKey || !binding.moveRegion || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
       event.preventDefault();
       const step = options.keyboardStep ?? (viewport.end - viewport.start) / 32;
-      runCommand(() => binding.moveRegion!(region.id, Math.max(0, start + (event.key === 'ArrowLeft' ? -step : step))));
+      runCommand(() => binding.moveRegion!(id, Math.max(0, region.start + (event.key === 'ArrowLeft' ? -step : step))));
     });
-  }
+    const region: PlacedRegion = {button, label, marker: false, start: 0, end: 0, stopDrag};
+    return region;
+  };
 
   const renderRegions = (state: TimelineState): void => {
-    const nodes: HTMLElement[] = [];
+    const shown = new Set<PlacedRegion>();
     const ids = new Set<string>();
-    const focused = [...regionElements.values()].find(button => button.matches(':focus'))?.dataset.regionId;
-    regionElements.clear();
 
     for (const region of state.regions ?? []) {
       if (!region.id || ids.has(region.id)) continue;
@@ -716,25 +745,29 @@ export function mountTimeline(
         continue;
       }
 
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `wui-timeline__region${marker ? ' wui-timeline__marker' : ''}`; button.setAttribute('part', 'timeline-region');
-      button.dataset.regionId = region.id;
+      let item = placed.get(region.id);
+      if (!item) placed.set(region.id, item = createRegion(region.id));
+      shown.add(item);
+      const {button, label} = item;
+      item.marker = marker;
+      item.start = start;
+      item.end = end;
+      place(item);
+      button.className = `wui-timeline__region${marker ? ' wui-timeline__marker' : ''}`;
       button.dataset.kind = marker ? 'marker' : 'region';
-      button.style.left = `${positionPercent(visibleStart)}%`;
-      button.style.width = marker
-        ? 'var(--wm-timeline-marker-width, 2px)'
-        : `${positionPercent(visibleEnd) - positionPercent(visibleStart)}%`;
       if (region.color) {
         button.style.setProperty('--wui-timeline-region-color', region.color);
         button.dataset.colored = 'true';
+      } else {
+        button.style.removeProperty('--wui-timeline-region-color');
+        delete button.dataset.colored;
       }
       const editable = !marker && (binding.moveRegion !== undefined || binding.trimRegion !== undefined || binding.splitRegion !== undefined);
       button.disabled =
         state.disabled === true ||
         region.disabled === true ||
         (binding.selectRegion === undefined && !editable);
-      if (editable) button.dataset.editable = 'true';
+      if (editable) button.dataset.editable = 'true'; else delete button.dataset.editable;
       button.setAttribute('aria-pressed', String(region.selected === true));
       button.setAttribute(
         'aria-label',
@@ -751,31 +784,23 @@ export function mountTimeline(
         ].filter(Boolean).join(' '),
       );
 
-      const label = document.createElement('span');
-      label.className = 'wui-timeline__region-label';
       label.textContent = region.label ?? region.id;
-      addClassNames(label, options.classNames?.label);
-      setParts(label, timelinePart('label'), options.parts?.label);
-      button.append(label);
-
-      if (editable) bindRegionEdits(button, region, start, end);
-      button.addEventListener('click', (event) => {
-        event.stopPropagation();
-        if (!binding.selectRegion || button.disabled) return;
-        const pointer = event as MouseEvent;
-        runCommand(() =>
-          binding.selectRegion!(region.id, {
-            additive: pointer.metaKey || pointer.ctrlKey,
-          }),
-        );
-      });
-      nodes.push(button);
-      regionElements.set(region.id, button);
     }
 
-    lane.replaceChildren(gridLines, ...nodes);
-    // A key that moves or selects a region draws it anew, and the next key is for it too.
-    if (focused !== undefined) regionElements.get(focused)?.focus({preventScroll: true});
+    for (const [id, item] of placed) {
+      if (shown.has(item)) continue;
+      item.stopDrag();
+      item.button.remove();
+      placed.delete(id);
+    }
+    const focused = [...shown].find(({button}) => button.matches(':focus'));
+    let last: Element = gridLines;
+    for (const {button} of shown) {
+      if (last.nextElementSibling !== button) last.after(button);
+      last = button;
+    }
+    // One that changes places with another can lose the focus on the way.
+    if (focused && !focused.button.matches(':focus')) focused.button.focus({preventScroll: true});
   };
 
   const update = (): void => {
@@ -950,12 +975,13 @@ export function mountTimeline(
     lane,
     seek,
     regionElement(id: string): HTMLButtonElement | undefined {
-      return regionElements.get(id);
+      return placed.get(id)?.button;
     },
     update,
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
+      for (const {stopDrag} of placed.values()) stopDrag();
       resizeObserver?.disconnect();
       resizeObserver = undefined;
       view?.removeEventListener('resize', layoutRulerLabels);

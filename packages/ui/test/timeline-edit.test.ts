@@ -63,6 +63,32 @@ describe('editing regions on the timeline (DEC-145)', () => {
     expect([left(), calls]).toEqual(['20%', ['move a 3']]);
   });
 
+  it('goes on with a drag while the regions round it change, and gives it up when its own is gone or disabled', () => {
+    const {calls, pointer, handle, state, region} = setup();
+    const [own] = state.regions;
+    pointer('pointerdown', 300);
+    pointer('pointermove', 420);
+    // Another finger selects another region meanwhile, or somebody else adds one before it.
+    state.regions = [{id: 'b', start: 0, end: 1}, own!, {id: 'c', start: 7, end: 8, selected: true}];
+    handle.update();
+    expect([handle.regionElement('a') === region, region.style.left]).toEqual([true, '30%']);
+    pointer('pointermove', 520);
+    pointer('pointerup', 520);
+    expect(calls.splice(0)).toEqual(['move a 4']);
+    for (const regions of [[{...own!, disabled: true}], []]) {
+      state.regions = [own!];
+      handle.update();
+      handle.regionElement('a')!.getBoundingClientRect = region.getBoundingClientRect;
+      const on = handle.regionElement('a')!, send = (type: string, clientX: number) => on.dispatchEvent(new PointerEvent(type, {clientX, button: 0, pointerId: 1, bubbles: true}));
+      send('pointerdown', 300);
+      send('pointermove', 420);
+      state.regions = regions;
+      handle.update();
+      (on.isConnected ? on : document.body).dispatchEvent(new PointerEvent('pointerup', {clientX: 420, pointerId: 1, bubbles: true}));
+      expect([calls, on.style.left]).toEqual([[], regions.length ? '20%' : '30%']);
+    }
+  });
+
   it('tells a click from a drag: one that trembles moves nothing, and the one that ends a drag selects nothing and does not seek', () => {
     vi.useFakeTimers();
     const {calls, handle, pointer, region} = setup();

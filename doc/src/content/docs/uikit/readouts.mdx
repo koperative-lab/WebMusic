@@ -103,8 +103,8 @@ the tick's exact position. A ruler shown alone stays read-only. Region buttons c
 A region that can be moved or trimmed is dragged with a mouse, a pen or a finger, whose way up or
 down still scrolls the page. A drag that is taken away, or that the binding refuses, leaves the
 region where the binding has it. With `moveRegion()`, Alt and the left or right arrow key move the
-focused region by `keyboardStep`, by default a thirty-second of the viewport. A region keeps the
-focus while it is there.
+focused region by `keyboardStep`, by default a thirty-second of the viewport. A region keeps its
+button while it is in the lane, so that a drag and the focus outlast what changes round it.
 
 <details class="component-section">
 <summary>API</summary>
@@ -167,7 +167,7 @@ sets its pressed state; strict `disabled: true` disables only that region.
 | `ruler` | `HTMLElement` | Always-present ruler node. |
 | `lane` | `HTMLElement` | Always-present region and overlay lane. |
 | `seek` | `HTMLInputElement` | Always-created visually hidden range; disabled and interaction-hidden when `seek` is absent. |
-| `regionElement(id)` | `(string) => HTMLButtonElement \| undefined` | Returns a currently rendered region or marker button by id. |
+| `regionElement(id)` | `(string) => HTMLButtonElement \| undefined` | Returns the button of a region or marker in the lane, the same one for as long as it is there. |
 | `update()` | `() => void` | Re-reads state immediately and repaints; becomes a no-op after destruction. |
 | `destroy()` | `() => void` | Idempotently cancels a pending frame, disposes the subscription and resize observation/listener, and removes presenter DOM and stylesheet. |
 
