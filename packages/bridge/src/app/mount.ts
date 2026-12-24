@@ -540,7 +540,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   }
 
   // --- actions ------------------------------------------------------------------------------------
-  /** Command the Session: a start no earlier than clock time `time`, a pause where playback was at a `time` that has passed. */
+  /** Command the Session: a start no earlier than clock time `time`, a pause at the place playback has at `time`, a moment ahead or ago. */
   const sessionCommand = (command: 'play' | 'pause' | 'stop' | 'toggle', time?: number) => {
     const session = runtime.session;
     if (!session) return;
@@ -574,8 +574,9 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   };
   /**
    * Do `work` on the next line of `at`, there or after clock time `from`, with the line's time: a little ahead of it, so
-   * that sound can be scheduled, or, for a command to the Session, when it has come. False where nothing is to be waited
-   * for: without `at`, while the Session does not play, and in a loop without such a line.
+   * that sound can be scheduled, or, for a command to the Session, a hair before it, so that nothing of that line sounds
+   * first. False where nothing is to be waited for: without `at`, while the Session does not play, and in a loop without
+   * such a line.
    */
   const lands = (at: AppGrid | undefined, from: number | undefined, due: boolean, work: (time: number) => void): boolean => {
     const wait = at && waiting(), now = wait ? audioContext()!.currentTime : 0;

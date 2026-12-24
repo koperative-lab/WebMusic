@@ -633,7 +633,7 @@ describe('time for interaction on a page (DEC-143)', () => {
     expect(page.interactions![0]!.do).toEqual([{session: 'play', at: 'bar'}, {session: 'stop'}, {send: {module: 'x', port: 'y', text: 'go'}, at: '8n'}]);
   });
 
-  it('delivers a timed message in the lookahead and waits for the bar line to pause', async () => {
+  it('delivers a timed message in the lookahead, and pauses for the bar line a hair before it', async () => {
     const context = new FakeAudioContext() as unknown as BaseAudioContext & {currentTime: number};
     const clock = messageClockFor(context);
     const project = app({id: 'page', type: 'box', version: 2, children: []});
@@ -657,17 +657,18 @@ describe('time for interaction on a page (DEC-143)', () => {
     context.currentTime = bar - 1.5 * clock.lookahead;
     clock.tick();
     expect(received).toHaveLength(0);
-    context.currentTime = bar - .5 * clock.lookahead;
+    context.currentTime = bar - .8 * clock.lookahead;
     clock.tick();
     await settled();
     expect(received).toHaveLength(1);
     expect(received[0]!.time).toBeCloseTo(bar, 6);
     expect(session.snapshot.paused).toBe(false);
-    context.currentTime = bar + .000001;
+    // Before anything that begins with the bar can sound, and at the place of the bar all the same.
+    context.currentTime = bar - .4 * clock.lookahead;
     clock.tick();
     await settled();
     expect(session.snapshot.paused).toBe(true);
-    expect(session.position).toBeCloseTo(2, 4);
+    expect(session.position).toBeCloseTo(2, 9);
     off();
   });
 

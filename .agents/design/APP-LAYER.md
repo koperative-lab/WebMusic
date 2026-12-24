@@ -164,20 +164,25 @@ code (DEC-097).
    device data a host keeps; it is not project data. An official component
    measures it: clicks on the Session, taps from the user, the offset as a
    result.
-2. **Commands on the grid.** `seek`, `setLoop` and `setRate` take `when`, as
-   `play` does. A `Quantizer` module passes a message on at the next grid
-   line, with its time. What waits for a line — a message there, an action
-   with `at` — waits for the line and not for a clock time reckoned at the
-   press: a seek, another tempo, rate or loop puts it on the next line from the
-   new place, a pause holds it, and a stop or the Session's end drops it. In a
-   loop the line at the loop's end is the one the next pass begins on; a loop
-   without such a line, like a Session that does not play, has nothing to wait
-   for, and the action runs at once. A command with a time — one on a line, or
-   one a timed message asks for — acts at that time and not when the message is
-   delivered: after "when bar 3 begins, pause" the Session stands on bar 3, and
-   playing on goes past it without beginning bar 3 again. The tempo map's next
-   line, found through the loop's passes by Kernel's `module/transport-reader.ts`,
-   is the one source of "the next beat".
+2. **Commands on the grid.** `pause`, `setRate` and `setLoop` take `when`, a
+   moment ahead or ago, and act for the place playback has then; `play` arms a
+   start for any time ahead. `seek` with a `when`, and a command armed further
+   ahead, are still to come. A `Quantizer` module passes a message on at the
+   next grid line, with its time. What waits for a line — a message there, an
+   action with `at` — waits for the line and not for a clock time reckoned at
+   the press: a seek, another tempo, rate or loop puts it on the next line
+   from the new place, a pause holds it, and a stop or the Session's end drops
+   it. In a loop the line at the loop's end is the one the next pass begins
+   on; a loop without such a line, like a Session that does not play, has
+   nothing to wait for, and the action runs at once. A command with a time —
+   one on a line, or one a timed message asks for — acts for that time and not
+   when the message is delivered: after "when bar 3 begins, pause" the Session
+   stands on bar 3, and playing on goes past it without beginning bar 3 again.
+   It is told to the Session a hair before its time, at most 25 ms, so that
+   what begins on the bar is taken back before it sounds: told once the bar
+   has come, the bar's first notes would sound for a moment and be cut. The
+   tempo map's next line, found through the loop's passes by Kernel's
+   `module/transport-reader.ts`, is the one source of "the next beat".
 3. **A tempo with a downbeat and changes.** The Session's tempo gains an
    anchor (where bar 1 begins) and optional changes along the Session.
    `MusicalTimeSource` answers through them, and timers, sequences, the
@@ -287,7 +292,7 @@ column is the dated plan's.
 | Kernel `/module` | Names and descriptions on boundary channels | Options of `NestedComponent` | `inlet name`, `outlet name` | 1 |
 | Kernel `/module` | `SessionControl` | Headless class | `session` | 1 |
 | Kernel | Input clock and gesture times on messages | Headless class, capability | — | 4 |
-| Kernel | `when` on `seek`, `setLoop`, `setRate`, and on `pause` for a time that has come; `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use | Session API; Headless classes | `quantize` | 4 |
+| Kernel | `when` on `pause`, `setRate` and `setLoop`, a moment ahead or ago, and on `seek`; `Quantizer`; `GridWait` and `TimedCommands`, which the app's actions use | Session API; Headless classes | `quantize` | 4 |
 | Kernel | `judgeTiming`, `TimingJudge` | API; Headless class | `judge` | 4 |
 | Kernel | A key of the computer keyboard as timed messages, from the control events a host hands over | Headless class | `key` | 4 |
 | Kernel | Tempo anchor and changes; `MusicalTimeSource` over them | Session state, API | `transport`, `metro`, `seq` follow | 5 |
@@ -336,7 +341,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A6 | A scene change keeps the Session's position and every sounding note; the address follows the scene | 3 |
 | APPS-A7 | A gesture's time on the audio clock is within one render quantum of a stand-in truth, with and without an offset | 4 |
 | APPS-A8 | `judgeTiming` grades early, late, doubled and missing gestures; `TimingJudge` matches by pitch and by lane and resets on a seek | 4 |
-| APPS-A9 | A command sent `at 1n` takes effect on the next bar line of the Session, not when it was handled, and a seek, another tempo or a pause before the line moves it with the line | 4 |
+| APPS-A9 | A command sent `at 1n` takes effect on the next bar line of the Session, not when it was handled, and a seek, another tempo or a pause before the line moves it with the line; nothing that begins on a line which pauses the Session sounds before it plays on | 4 |
 | APPS-A10 | Timers, sequences and the metronome stay on the beats of a tempo with changes, across a seek and in every pass of a loop | 5 |
 | APPS-A11 | An analyzer's output is timed and bounded in rate; an offline analysis reports once and is cancelled with its module | 6 |
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
