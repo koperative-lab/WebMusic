@@ -37,7 +37,7 @@ function harness(initialFrame = 0) {
     get currentFrame() { return currentFrame; },
     AudioWorkletProcessor: class {port = port;},
     registerProcessor(name: string, constructor: new () => Processor) {
-      expect(name).toBe('webmusic.audio.tempo@6');
+      expect(name).toBe('webmusic.audio.tempo@7');
       if (registered) throw new DOMException('A class with the same name is already registered.', 'NotSupportedError');
       registered = constructor;
     },
@@ -56,7 +56,7 @@ function harness(initialFrame = 0) {
     disconnect = vi.fn();
     constructor(audio: AudioContext, name: string, options: AudioWorkletNodeOptions) {
       expect(audio).toBe(context);
-      expect(name).toBe('webmusic.audio.tempo@6');
+      expect(name).toBe('webmusic.audio.tempo@7');
       expect(options).toMatchObject({
         channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
@@ -200,17 +200,61 @@ describe('streaming tempo worklet', () => {
     expect(calibrations).toHaveLength(0);
   });
 
-  it.each(['gap', 'layout', 'disconnect'])('abandons a probe on %s and resets beat analysis', async mode => {
+  it.each(['gap', 'layout'])('abandons a probe on %s and resets beat analysis', async mode => {
     const {context, port, reports, calibrations, render} = harness();
     await createTempoNode(context);
     const block = new Float32Array(64);
     port.onmessage!({data: {type: 'calibrate', id: 2}});
     for (let i = 0; i < 90; i++) render([block], 64);
     render([block], 64, undefined, new Float32Array(64));
-    render(mode === 'disconnect' ? [] : mode === 'layout' ? [block, block] : [block], 64, mode === 'gap' ? 96 : undefined);
+    render(mode === 'layout' ? [block, block] : [block], 64, mode === 'gap' ? 96 : undefined);
     expect(calibrations).toEqual([{type: 'calibration', id: 2, interrupted: true, error: expect.any(String)}]);
     render([block], 64);
     expect(reports[0]).toMatchObject({reset: true, frames: 64, pulses: []});
+  });
+
+  // Firefox gives a stream no channels while it is silent. A loop that carries nothing but the probe is that most of
+  // the time, a microphone only until it delivers.
+  it.each([
+    ['a digital loop that is silent', '', 0, .5],
+    ['a microphone that starts late', 'desk', 2, 2.5],
+  ])('measures %s', async (_, deviceId, silentFor, begunBy) => {
+    const {context, reports, calibrations, render} = harness();
+    const track = Object.assign(new EventTarget(), {readyState: 'live', getSettings: () => ({deviceId})});
+    const stream = {getAudioTracks: () => [track]} as unknown as MediaStream;
+    const tracker = createMicrophoneTempoTracker({context, stream, outputLatencySeconds: 0});
+    await tracker.start();
+    const measured = tracker.calibrate();
+    const size = 128, delay = 3360, speaker = new Float32Array(sampleRate * 8), probe = new Float32Array(size);
+    let frame = 0, begun = 0;
+    for (; frame < speaker.length && !calibrations.length; frame += size) {
+      const back = speaker.subarray(Math.max(0, frame - delay), Math.max(0, frame + size - delay));
+      const heard = deviceId ? frame >= silentFor * sampleRate : back.some(x => x !== 0);
+      const block = Float32Array.from({length: size}, (_, i) => back[i] ?? 0);
+      render(heard ? [block, block] : [], size, undefined, probe);
+      speaker.set(probe, frame);
+      if (!begun && probe.some(x => x !== 0)) begun = frame / sampleRate;
+    }
+    expect(begun).toBeGreaterThan(silentFor);
+    expect(begun).toBeLessThan(begunBy);
+    const result = await measured;
+    expect(result.roundTripSeconds).toBeCloseTo(delay / sampleRate, 4);
+    expect(result.measurements).toBe(5);
+    // The input that follows is dated from its first sample.
+    render([]);
+    render([new Float32Array(size)]);
+    expect(reports).toEqual([{reset: true, frames: size, originFrame: frame + size, pulses: []}]);
+    tracker.stop();
+  });
+
+  it('finds no return, and no interruption, where the input falls silent during the probe', async () => {
+    const {context, port, calibrations, render} = harness();
+    await createTempoNode(context);
+    port.onmessage!({data: {type: 'calibrate', id: 4}});
+    const block = new Float32Array(128), probe = new Float32Array(128);
+    for (let i = 0; i < 50; i++) render([block], 128, undefined, probe);
+    for (let i = 0; i < 4 * sampleRate / 128 && !calibrations.length; i++) render([], 128, undefined, probe);
+    expect(calibrations).toEqual([{type: 'calibration', id: 4, error: expect.stringMatching(/No consistent/)}]);
   });
 
   it('passes only sparse attack measurements and timing, preserving antiphase stereo', async () => {

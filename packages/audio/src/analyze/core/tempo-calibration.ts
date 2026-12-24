@@ -57,7 +57,7 @@ export function createTempoCalibration(rate: number) {
   const delays = new Float64Array(SLOTS.length), scores = new Float64Array(SLOTS.length);
   const channels = [new Float32Array(size), new Float32Array(size)];
   const threshold = Math.max(.22, 4.2 / Math.sqrt(length));
-  let slot = 0, frame = 0, stored = 0, offset = 0;
+  let slot = 0, frame = 0, stored = 0, offset = 0, count = 0;
 
   function correlate(data: Float32Array) {
     // IFFT(input × conjugate(reference)). Only the first half has complete
@@ -92,10 +92,12 @@ export function createTempoCalibration(rate: number) {
   }
 
   return (input: Float32Array[], output: Float32Array) => {
-    const count = Math.min(2, input.length);
+    // An input can lack channels while it is silent. Each one that has
+    // been heard stays in the search, on the clock of the probe.
+    count = Math.max(count, Math.min(2, input.length));
     for (let i = 0; i < output.length; i++) {
       output[i] = frame < probe.length ? probe[frame] : 0;
-      for (let c = 0; c < count; c++) channels[c][stored] += input[c][i] / group;
+      for (let c = 0; c < count; c++) channels[c][stored] += (input[c]?.[i] ?? 0) / group;
       frame++;
       if (frame % group === 0 && ++stored === size) {
         for (let c = 0; c < count; c++) correlate(channels[c]);

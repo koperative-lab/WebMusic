@@ -23,6 +23,8 @@ export interface TempoInput {
   track: MediaStreamTrack;
   signal: AbortSignal;
   defaults: DeviceDefaults;
+  /** Seconds that the tracker itself adds to the way of a probe. */
+  probeDelay: number;
 }
 
 export interface DeviceDefaults {input?: string; output?: string}
@@ -170,8 +172,20 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     const source = context.createMediaStreamSource(tracks.length === 1 ? stream : new MediaStream([track]));
     releases.push(() => source.disconnect());
     source.connect(node);
-    node.connect(options.calibrationOutput ?? context.destination);
-    return {node, borrowed, track, defaults, signal};
+    const {calibrationOutput} = options;
+    let probeDelay = 0;
+    if (!calibrationOutput) node.connect(context.destination);
+    else {
+      // Firefox mutes a cycle in the audio graph that holds no delay, and a
+      // digital return closes one. Add the least that a cycle can have.
+      probeDelay = 128 / context.sampleRate;
+      const delay = context.createDelay(probeDelay);
+      delay.delayTime.value = probeDelay;
+      releases.push(() => delay.disconnect());
+      node.connect(delay);
+      delay.connect(calibrationOutput);
+    }
+    return {node, borrowed, track, defaults, signal, probeDelay};
   }
   const ready = Promise.race([prepare(), cancelled]);
   return {ready, dispose};

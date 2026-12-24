@@ -46,6 +46,12 @@ function setup() {
     destination = {};
     source = {connect: vi.fn(), disconnect: vi.fn()};
     createMediaStreamSource = vi.fn(() => this.source);
+    delays: {delayTime: {value: number}; connect: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>}[] = [];
+    createDelay = vi.fn(() => {
+      const delay = {delayTime: {value: 0}, connect: vi.fn(), disconnect: vi.fn()};
+      this.delays.push(delay);
+      return delay;
+    });
     constructor() {
       super();
       contexts.push(this);
@@ -709,7 +715,7 @@ describe('active latency calibration', () => {
     expect(tracker.snapshot).toMatchObject({status: 'listening', bpm: 0});
     expect(tracker.calibrate()).toBe(measurement);
     expect(tracker.calibrating).toBe(true);
-    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({type: 'calibrate', id: 1});
+    expect(port.postMessage).toHaveBeenCalledExactlyOnceWith({type: 'calibrate', id: 1, patienceSeconds: 3});
     port.onmessage!(beats(2));
     expect(tracker.snapshot?.timing).toBeUndefined();
     context.currentTime = 9;
@@ -759,12 +765,26 @@ describe('active latency calibration', () => {
       outputLatencySeconds: 0,
     });
     await tracker.start();
-    expect(nodes[0].connect).toHaveBeenCalledExactlyOnceWith(route);
+    // Firefox mutes a cycle in the audio graph that has no delay, and a digital return closes one.
+    const [delay] = context.delays;
+    expect(nodes[0].connect).toHaveBeenCalledExactlyOnceWith(delay);
+    expect(delay.connect).toHaveBeenCalledExactlyOnceWith(route);
+    expect(delay.delayTime.value).toBe(128 / 48000);
     const measurement = tracker.calibrate();
-    nodes[0].port.onmessage!(reply(1, .08));
-    expect(await measurement).toMatchObject({inputLatencySeconds: .08, outputLatencySeconds: 0});
+    expect(nodes[0].port.postMessage).toHaveBeenLastCalledWith({type: 'calibrate', id: 1, patienceSeconds: .25});
+    // That delay is the tracker's own and no part of the measured path.
+    nodes[0].port.onmessage!(reply(1, .08 + 128 / 48000));
+    const result = await measurement;
+    expect(result.roundTripSeconds).toBeCloseTo(.08, 12);
+    expect(result.inputLatencySeconds).toBeCloseTo(.08, 12);
+    expect(result.outputLatencySeconds).toBe(0);
+    // A direct return is shorter than the probe can resolve, never negative.
+    const direct = tracker.calibrate();
+    nodes[0].port.onmessage!(reply(2, 127.9 / 48000));
+    expect((await direct).roundTripSeconds).toBe(0);
     tracker.stop();
     expect(tracker.calibration).toBeUndefined();
+    expect(delay.disconnect).toHaveBeenCalledOnce();
     expect(route.disconnect).not.toHaveBeenCalled();
     expect(track.stop).not.toHaveBeenCalled();
     expect(context.close).not.toHaveBeenCalled();
@@ -1102,14 +1122,14 @@ describe('device routes and automatic calibration', () => {
     track.getSettings.mockReturnValue({deviceId: 'virtual-1', channelCount: 2});
     const first = createMicrophoneTempoTracker(options);
     await first.start();
-    const result = first.calibrate();
+    const pending = first.calibrate();
     measured(nodes[0], .1);
-    await result;
+    const {roundTripSeconds} = await pending;
     first.stop();
     track.getSettings.mockReturnValue({deviceId: 'virtual-2', channelCount: 2});
     const second = createMicrophoneTempoTracker(options);
     await second.start();
-    expect(second.calibration?.roundTripSeconds).toBe(.1);
+    expect(second.calibration?.roundTripSeconds).toBe(roundTripSeconds);
     second.stop();
   });
 

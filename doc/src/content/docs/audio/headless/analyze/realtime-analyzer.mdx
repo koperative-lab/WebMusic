@@ -407,8 +407,7 @@ history. The contract lives in
 Offer a separate calibration action while the tracker is running. Explain
 the sound before starting. For acoustic calibration use speakers near the
 microphone in a quiet room and pause other playback. A closed headphone
-path can prevent the probe from reaching the microphone. A digital loop can
-use `calibrationOutput`, a borrowed return stream and `outputLatencySeconds: 0`.
+path can prevent the probe from reaching the microphone.
 
 ```ts
 import type {MicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
@@ -419,13 +418,33 @@ export async function calibrateInput(tracker: MicrophoneTempoTracker) {
 }
 ```
 
-`calibrate()` waits for 120 ms of stable input, then emits five quiet
-18 ms sweeps over about 3.1 seconds. The processor uses normalized FFT
-correlation to find returns up to 500 ms later. It requires at least three
-returns within 3 ms of the median. The tracker suspends beat reports and
-starts a fresh input timeline afterwards, keeping probe sounds out of the
-BeatGrid. Concurrent calls share one promise. `calibrating` is true while
-the measurement is pending.
+A digital loop has no loudspeaker or microphone in it. Give the tracker the
+node at which the path to be measured begins and the stream in which it ends:
+
+```ts
+import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+
+export function trackLoop(path: AudioNode, end: MediaStreamAudioDestinationNode) {
+  return createMicrophoneTempoTracker({
+    context: path.context as AudioContext, stream: end.stream,
+    calibrationOutput: path, outputLatencySeconds: 0,
+  });
+}
+```
+
+Any nodes can lie between the two, or none. Firefox mutes a cycle in the
+audio graph that holds no `DelayNode`. The tracker therefore puts one render
+quantum of delay in front of `calibrationOutput` and takes it off the result.
+
+`calibrate()` waits for 120 ms of stable input, then emits five quiet 18 ms
+sweeps over about 3.1 seconds. Firefox delivers a silent stream without
+channels. That counts as silence after a quarter of a second, or after three
+seconds from a device, which may be slow to start. The processor uses
+normalized FFT correlation to find returns up to 500 ms later. It requires
+at least three returns within 3 ms of the median. The tracker suspends beat
+reports and starts a fresh input timeline afterwards, keeping probe sounds
+out of the BeatGrid. Concurrent calls share one promise. `calibrating` is
+true while the measurement is pending.
 
 The promise resolves to a frozen `MicrophoneLatencyCalibration` and the
 tracker applies it to subsequent reports in the same run.

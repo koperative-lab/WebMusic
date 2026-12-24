@@ -3,7 +3,8 @@ import {createTempoCalibration} from '../../src/analyze/core/tempo-calibration';
 
 // Simulate a speaker/microphone path. Generate the reference separately so
 // that even a zero-latency return can be supplied in the current block.
-function measure(rate: number, block: number, mic: (read: (delay: number) => number, t: number) => number) {
+function measure(rate: number, block: number, mic: (read: (delay: number) => number, t: number) => number,
+                 channels = (input: Float32Array) => [input]) {
   const speaker = createTempoCalibration(rate), listen = createTempoCalibration(rate);
   const history = new Float32Array(rate * 4 + block);
   const output = new Float32Array(block), input = new Float32Array(block);
@@ -13,7 +14,7 @@ function measure(rate: number, block: number, mic: (read: (delay: number) => num
     speaker([input.fill(0)], output);
     history.set(output, frame);
     for (let j = 0; j < block; j++, frame++) input[j] = mic(read, frame / rate);
-    const result = listen([input], output);
+    const result = listen(channels(input), output);
     if (result) return result;
   }
   throw new Error('The probe sequence did not terminate.');
@@ -30,6 +31,21 @@ describe('matched-filter round-trip estimate', () => {
     expect(result.measurements).toBe(5);
     expect(result.confidence).toBeGreaterThan(.7);
     expect(result.confidence).toBeLessThanOrEqual(1);
+  });
+
+  // Firefox gives a stream no channels while it is silent, and a stream can turn from one channel to two.
+  it.each([
+    ['without channels', (input: Float32Array) => input.some(x => x !== 0) ? [input, input] : []],
+    ['on one channel, the return on a second', (input: Float32Array) => {
+      const silence = new Float32Array(input.length);
+      return input.some(x => x !== 0) ? [silence, input] : [silence];
+    }],
+  ])('measures a path that is silent %s', (_, channels) => {
+    const result = measure(48000, 128, read => read(.0707), channels);
+    if ('error' in result) throw new Error(result.error);
+    expect(result.roundTripSeconds).toBeCloseTo(.0707, 4);
+    expect(result.measurements).toBe(5);
+    expect(result.confidence).toBeGreaterThan(.9);
   });
 
   it('prefers a direct return to a stronger reflection with broadband noise and filtering', () => {

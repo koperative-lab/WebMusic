@@ -1,4 +1,4 @@
-import type {TempoCalibrationReport} from '../core/tempo-worklet';
+import type {TempoCalibrationReport, TempoCalibrationRequest} from '../core/tempo-worklet';
 import {createCalibrationStore, type CalibrationStore} from './calibration-store';
 import type {MicrophoneTempoTrackerOptions, CalibrationSource} from './microphone-tempo';
 import {inputRoute, readDefaults, type DeviceDefaults, type TempoInput} from './tempo-input';
@@ -238,8 +238,10 @@ export class RouteCalibration {
       },
     };
     void this.noteDefaults();
+    // A device can take a while to deliver, a digital loop is simply silent.
+    const patienceSeconds = this.input.borrowed && !this.inputId ? .25 : 3;
     try {
-      node.port.postMessage({type: 'calibrate', id});
+      node.port.postMessage({type: 'calibrate', id, patienceSeconds} satisfies TempoCalibrationRequest);
       this.withdraw('restart');
     } catch (error) { this.pending?.reject(error); }
     return ready;
@@ -261,7 +263,7 @@ export class RouteCalibration {
     try {
       if ('error' in data) throw new Error(data.error);
       if (this.context.state !== 'running') throw new Error('Calibration interrupted.');
-      const value = this.latency.apply(data);
+      const value = this.latency.apply({...data, roundTripSeconds: Math.max(0, data.roundTripSeconds - this.input.probeDelay)});
       pending.resolve(value);
       this.store?.save(value);
       this.notify(value, pending.automatic ? 'automatic' : 'manual');

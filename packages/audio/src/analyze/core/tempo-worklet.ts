@@ -2,10 +2,13 @@ import {StreamingTempoOnsets, type Pulse} from './tempo-onsets';
 import {createTempoCalibration, type TempoCalibrationResult} from './tempo-calibration';
 
 export const tempoDefinition = {
-  id: 'webmusic.audio.tempo', version: '6',
+  id: 'webmusic.audio.tempo', version: '7',
   audioInputs: [{id: 'input', channels: 2}],
   audioOutputs: [{id: 'probe', channels: 1}],
 };
+
+/** Measure the way back to the input. One without channels counts as silent after `patienceSeconds`. */
+export interface TempoCalibrationRequest {type: 'calibrate'; id: number; patienceSeconds: number}
 
 export type TempoCalibrationReport = {type: 'calibration'; id: number} & (TempoCalibrationResult | {error: string; interrupted?: boolean});
 
@@ -47,7 +50,7 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
     private closed = false;
     private calibration?: {
       id: number; render: ReturnType<typeof createTempoCalibration>; layout: number;
-      next: number; stable: number; started: boolean;
+      next: number; stable: number; patience: number; started: boolean;
     };
 
     constructor() {
@@ -71,7 +74,7 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
           this.report.reset = true;
           this.calibration = {
             id: data.id, render: createTempoCalibration(scope.sampleRate), layout: 0,
-            next: 0, stable: 0, started: false,
+            next: 0, stable: 0, patience: (data.patienceSeconds || 0) * scope.sampleRate, started: false,
           };
         } else if (data?.type === 'cancelCalibration' && this.calibration?.id === data.id) {
           this.calibration = undefined;
@@ -90,22 +93,29 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       const input = inputs[0];
       const probe = this.calibration;
       if (probe) {
-        const layout = Math.min(2, input.length);
+        // Firefox gives a stream no channels while it is silent, which a
+        // digital loop is until the first sweep, nor a device that has yet
+        // to deliver. Give that some time, then take it for silence.
+        const layout = Math.min(2, input.length) || (probe.patience > 0 ? 0 : probe.layout);
         // A newly connected MediaStream can negotiate its channel count
         // over several quanta. Require 120 ms of continuous input first.
-        const changed = probe.layout !== layout || probe.next !== scope.currentFrame;
+        const changed = probe.next !== scope.currentFrame || (probe.layout > 0 && layout !== probe.layout);
         if (probe.started && changed) {
           this.calibration = undefined;
-          this.reply(probe.id, {interrupted: true, error: 'Input changed or disconnected during calibration.'});
+          this.reply(probe.id, {interrupted: true, error: 'Input changed during calibration.'});
         } else {
           if (changed) probe.stable = 0;
           probe.layout = layout;
           probe.next = scope.currentFrame + output.length;
-          if (!layout) return true;
+          if (!layout && probe.patience > 0) {
+            probe.patience -= output.length;
+            return true;
+          }
           if (probe.stable < scope.sampleRate * .12) {
             probe.stable += output.length;
             return true;
           }
+          probe.patience = 0;
           probe.started = true;
           const result = probe.render(input, output);
           if (result) {
