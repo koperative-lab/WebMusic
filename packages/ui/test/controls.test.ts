@@ -92,6 +92,21 @@ describe('single-value controls', () => {
     expect(sent).toEqual([0.25]);
   });
 
+  it('number box keeps what is typed, pasted or erased when its value changes meanwhile', () => {
+    const state = store({value: 125, min: 0, max: 1000});
+    const handle = mountNumber(host(), {snapshot: () => state.get(), setValue: value => state.set({...state.get(), value}), subscribe: state.subscribe});
+    const field = handle.element.querySelector('input')!;
+    // Erasing and pasting are typing too, whichever key or menu does them.
+    field.value = '12';
+    field.dispatchEvent(new Event('input'));
+    state.set({...state.get(), value: 7});
+    expect(field.value).toBe('12');
+    field.dispatchEvent(new FocusEvent('blur'));
+    expect([state.get().value, field.value]).toEqual([12, '12']);
+    state.set({...state.get(), value: 7});
+    expect(field.value).toBe('7');
+  });
+
   it('slider and dial map their 0…1 control onto the value range and speak the value', () => {
     const state = store({value: 64, min: 0, max: 127});
     const binding = {snapshot: () => state.get(), setValue: (value: number) => state.set({...state.get(), value}), subscribe: state.subscribe};
@@ -1295,6 +1310,13 @@ describe('mountText (DEC-133)', () => {
     // A blur with nothing typed sends nothing.
     field.dispatchEvent(new Event('blur'));
     expect(sent).toEqual(['7/3', '1']);
+    // While an input method is choosing a word, Enter and Escape are its own.
+    field.value = 'にほん';
+    field.dispatchEvent(new Event('input'));
+    for (const name of ['Enter', 'Escape']) field.dispatchEvent(new KeyboardEvent('keydown', {key: name, isComposing: true}));
+    expect([sent, field.value]).toEqual([['7/3', '1'], 'にほん']);
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    expect(sent).toEqual(['7/3', '1', 'にほん']);
     handle.destroy();
     expect(host.querySelector('[part~="text-field"]')).toBeNull();
     host.remove();
@@ -1318,8 +1340,8 @@ describe('a document field (DEC-186)', () => {
     // What is being typed is not written over by another change.
     state = {...state, accept: ''}; notify();
     expect([area.value, open!.hidden]).toEqual(['time,value\n0,1', true]);
-    area.dispatchEvent(new Event('change'));
-    area.dispatchEvent(new Event('change'));
+    area.dispatchEvent(new Event('blur'));
+    area.dispatchEvent(new Event('blur'));
     expect(told).toEqual(['time,value\n0,1']);
     state = {...state, offer: {name: 'tune.mid', bytes: [77, 84, 104, 100]}}; notify();
     expect([save!.hidden, save!.textContent, saved]).toEqual([false, 'Save tune.mid', []]);
@@ -1328,5 +1350,73 @@ describe('a document field (DEC-186)', () => {
     handle.destroy();
     expect(box.querySelector('textarea')).toBeNull();
     box.remove();
+  });
+
+  /** A field on a store, what it told, and how a person types, leaves it and chooses a file. */
+  function field(text: string) {
+    const state = store({text}), told: string[] = [];
+    const handle = mountDocumentField(host(), {snapshot: state.get, setText: next => { told.push(next); state.set({text: next}); }, subscribe: state.subscribe});
+    const area = handle.element.querySelector('textarea')!;
+    const type = (next: string) => { area.value = next; area.dispatchEvent(new Event('input')); };
+    const leave = () => area.dispatchEvent(new Event('blur'));
+    /** The file is read when the function this returns is called. */
+    const choose = (content: string) => {
+      const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+      handle.element.querySelector('button')!.click();
+      const input = click.mock.contexts[0] as HTMLInputElement;
+      click.mockRestore();
+      let read!: (text: string) => void;
+      Object.defineProperty(input, 'files', {configurable: true, value: [{text: () => new Promise(resolve => { read = resolve; })}]});
+      input.dispatchEvent(new Event('change'));
+      return async () => { read(content); await Promise.resolve(); await Promise.resolve(); };
+    };
+    return {state, told, handle, area, type, leave, choose};
+  }
+
+  it('never writes over what a person is typing: a text set meanwhile waits until the field is left', () => {
+    const {state, told, area, type, leave} = field('first');
+    type('first and more');
+    state.set({text: 'from elsewhere'});
+    expect([area.value, told]).toEqual(['first and more', []]);
+    leave();
+    expect([area.value, told, state.get().text]).toEqual(['first and more', ['first and more'], 'first and more']);
+    // Nothing is left of what was typed: the text that waited is shown, and nothing is told.
+    type('first and more?');
+    state.set({text: 'from elsewhere'});
+    type('first and more');
+    leave();
+    expect([area.value, told]).toEqual(['from elsewhere', ['first and more']]);
+    // An input method has begun a word before it is in the field.
+    area.dispatchEvent(new Event('compositionstart'));
+    state.set({text: 'again'});
+    expect(area.value).toBe('from elsewhere');
+    leave();
+    expect([area.value, told]).toEqual(['again', ['first and more']]);
+  });
+
+  it('keeps the line ends of a text that was not changed', () => {
+    const {told, area, type, leave} = field('a\r\nb');
+    type('a\nb!');
+    type('a\nb');
+    leave();
+    expect([area.value, told]).toEqual(['a\nb', []]);
+  });
+
+  it('gives way to the last thing chosen or typed, whichever file is read first', async () => {
+    const {told, handle, area, type, leave, choose} = field('');
+    const large = choose('large'), small = choose('small');
+    await small();
+    await large();
+    expect([area.value, told]).toEqual(['small', ['small']]);
+    const slow = choose('slow');
+    type('typed since');
+    await slow();
+    expect([area.value, told]).toEqual(['typed since', ['small']]);
+    leave();
+    expect(told).toEqual(['small', 'typed since']);
+    const late = choose('late');
+    handle.destroy();
+    await late();
+    expect(told).toEqual(['small', 'typed since']);
   });
 });

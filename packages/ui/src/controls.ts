@@ -475,6 +475,9 @@ function command(report: (error: unknown) => void, run: () => unknown): void {
   } catch (error) { report(error); }
 }
 
+/** Whether an input method takes this key, as Enter to choose a word. WebKit tells the last one by its key code only. */
+const composing = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
+
 const cell = (document: Document, kind: string, label: string): HTMLButtonElement => {
   const button = document.createElement('button');
   button.type = 'button';
@@ -772,12 +775,13 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     };
     field.addEventListener('pointerup', endDrag);
     field.addEventListener('pointercancel', () => { drag = undefined; });
+    field.addEventListener('input', () => { editing = true; });
     field.addEventListener('keydown', event => {
+      if (composing(event)) return;
       const delta = {ArrowUp: 1, ArrowDown: -1, PageUp: 10, PageDown: -10}[event.key];
       if (delta !== undefined) { event.preventDefault(); editing = false; set(state().value + delta * step() * (event.shiftKey ? 0.1 : 1)); return; }
       if (event.key === 'Enter') { event.preventDefault(); commitText(); return; }
-      if (event.key === 'Escape') { editing = false; paint(); return; }
-      if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) editing = true;
+      if (event.key === 'Escape') { editing = false; paint(); }
     });
     field.addEventListener('blur', () => { if (editing) commitText(); });
     const paint = () => {
@@ -1141,6 +1145,7 @@ export function mountText(host: HTMLElement | ShadowRoot, binding: TextBinding, 
     };
     field.addEventListener('input', () => { editing = true; });
     field.addEventListener('keydown', event => {
+      if (composing(event)) return;
       if (event.key === 'Enter') { event.preventDefault(); commit(); return; }
       if (event.key === 'Escape' && editing) { event.preventDefault(); editing = false; paint(); }
     });
@@ -1715,8 +1720,10 @@ export interface DocumentFieldOptions extends ControlOptions {
 /**
  * A text of several lines a person types, pastes or opens from a file, and a
  * file they may save (DEC-186). The text is told when the field is left or a
- * file was read, not at each key. The save button is there while a file is
- * offered, and nothing is saved unless it is pressed.
+ * file was read, not at each key. Until then what they type is theirs: a text
+ * the binding is given meanwhile is not shown, and a file that is still being
+ * read gives way to what they type or open after it. The save button is there
+ * while a file is offered, and nothing is saved unless it is pressed.
  */
 export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: DocumentFieldBinding, options: DocumentFieldOptions = {}): ControlHandle {
   return mountControl('document', host, binding, options, (root, report) => {
@@ -1742,14 +1749,28 @@ export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: Docu
     const file = document.createElement('input');
     file.type = 'file';
     root.append(area, bar);
-    let told = '', destroyed = false;
+    /** The text the binding holds, as far as the area follows it. */
+    let told = '';
+    let typing = false;
+    /** Counts what a person typed or opened: a file is taken only if nothing followed it. */
+    let entered = 0;
     const tell = (text: string) => { if (text === told) return; told = text; command(report, () => binding.setText(text)); };
-    area.addEventListener('change', () => tell(area.value));
+    const type = () => { typing = true; entered++; };
+    area.addEventListener('compositionstart', type);
+    area.addEventListener('input', type);
+    area.addEventListener('blur', () => {
+      if (!typing) return;
+      typing = false;
+      // An area ends its lines with \n, whatever ended them in the text it was given.
+      if (area.value !== told.replace(/\r\n?/g, '\n')) tell(area.value);
+      paint();
+    });
     open.addEventListener('click', () => { file.value = ''; file.click(); });
     file.addEventListener('change', () => {
       const chosen = file.files?.[0];
       if (!chosen) return;
-      command(report, async () => { const text = await chosen.text(); if (destroyed) return; area.value = text; tell(text); });
+      const turn = ++entered;
+      command(report, async () => { const text = await chosen.text(); if (turn !== entered) return; area.value = text; tell(text); });
     });
     save.addEventListener('click', () => command(report, () => {
       const offer = binding.snapshot().offer;
@@ -1765,8 +1786,8 @@ export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: Docu
     const paint = () => {
       const state = binding.snapshot();
       root.dataset.disabled = String(state.disabled === true);
-      // What is being typed is the person's until they leave the field.
-      if (state.text !== told) { told = state.text; area.value = state.text; }
+      // Writing over what is being typed would lose it, and with it what undo can bring back.
+      if (!typing && state.text !== told) { told = state.text; area.value = state.text; }
       area.placeholder = state.hint ?? '';
       area.disabled = open.disabled = save.disabled = state.disabled === true;
       file.accept = state.accept ?? '';
@@ -1775,7 +1796,7 @@ export function mountDocumentField(host: HTMLElement | ShadowRoot, binding: Docu
       save.textContent = state.offer ? `${options.saveLabel ?? 'Save'} ${state.offer.name}` : '';
       bar.hidden = open.hidden && save.hidden;
     };
-    return {paint, destroy: () => { destroyed = true; }};
+    return {paint, destroy: () => { entered++; }};
   });
 }
 const PLOT_NS = 'http://www.w3.org/2000/svg';

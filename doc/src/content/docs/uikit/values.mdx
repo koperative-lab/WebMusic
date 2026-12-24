@@ -56,6 +56,12 @@ Every object re-reads its binding on mount, on each notification and on
 promise; a thrown or rejected command reaches `onError` and the object keeps
 showing the binding's value.
 
+What a person types is theirs until they leave the field. A value the binding
+is given meanwhile waits, so that it destroys neither their words nor what
+undo can bring back, and leaving the field sends what they typed in its place.
+A key an input method takes, such as the Enter that chooses a word, neither
+sends nor cancels.
+
 | Object | Pointer | Keyboard |
 | --- | --- | --- |
 | Button, message | Click presses and flashes | Enter or Space |
@@ -164,7 +170,7 @@ Importing the entry needs no DOM.
 | `mountList` | `ListState`: `items` — each a string or a `ListItem` `{label, detail?, mark?}` with `mark` `'loading'` or `'error'` — `index`, `disabled?` | `select(index: number)` |
 | `mountMultislider` | `MultisliderState`: `values`, `min`, `max`, `float?`, `disabled?` | `setValues(values: readonly number[])` |
 | `mountPlot` | `PlotState`: `values`, `mode` (`line`, `bars` or `map`), `min`, `max`, `disabled?` | — (it draws what it is given; parts `plot-root`, `plot-area`, `plot-mark`; DEC-144) |
-| `mountDocumentField` | `DocumentFieldState`: `text`, `hint?`, `accept?`, `offer?`, `disabled?` | `setText(text)` when the field is left or a file was read (parts `document-root`, `document-text`, `document-bar`, `document-cell`, `document-open`, `document-save`; DEC-186) |
+| `mountDocumentField` | `DocumentFieldState`: `text`, `hint?`, `accept?`, `offer?`, `disabled?` | `setText(text)` when the field is left with another text or a file was read; a file still being read gives way to what is typed or opened after it (parts `document-root`, `document-text`, `document-bar`, `document-cell`, `document-open`, `document-save`; DEC-186) |
 | `mountCanvas` | `CanvasState`: `label?`, `error?`, `disabled?`, `pointer?`; the binding's `surface()` is what the canvas is lent to (`CanvasSurface`: `attach(canvas, size)`, `frame()`, `resize(size)`, optional `pointer(event, gesture)`, called while the state says `pointer`; DEC-188) | — (a canvas filling the control, a new one for each surface, asked for a frame each time the page draws one; parts `canvas-root`, `canvas-area`; DEC-146) |
 | `mountMatrix` | `MatrixState`: `columns`, `rows`, `cells` (row-major, 1 is on), `disabled?` | `setCell(column, row, on)` |
 | `mountPresetGrid` | `PresetGridState`: `count`, `stored` (slot numbers), `current`, `disabled?` | `recall(slot)`, `store(slot)`, optional `clear(slot)` |
