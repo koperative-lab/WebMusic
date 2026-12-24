@@ -52,7 +52,7 @@ npm install @webmusic/audio @webmusic/kernel @webmusic/ui
 
 `io`, `play`, `analyze`, `view`, and `react` are export subpaths of that one installed package; import them as shown throughout this page rather than installing them separately.
 
-`@webmusic/kernel` is required. The heavy, format-specific engines are **optional peer dependencies** — installed only when you opt in, and selected by entry or feature. UI composition entries import the presenter peer statically: `@webmusic/ui` for the `/element` forms, and `react` for `/react`.
+`@webmusic/kernel` is required. The heavy, format-specific engines are **optional peer dependencies** — installed only when you opt in, and selected by entry or feature. The entries that draw import the presenter peer statically: `@webmusic/ui` for the `/element` and `/auto` forms, `/view/render`, `/analyze/render` and `/react`, which also needs `react`.
 
 - The [`@webmusic/audio/io`](/audio/api/io/) capability uses optional decoder peers (`mpg123-decoder` for mp3, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis`, and `ogg-opus-decoder`) and `music-metadata` for tags. WAV needs no decoder peer. AAC relies on native `decodeAudioData` support.
 - [Time stretching](/audio/api/play/#offline-time-stretching), [pitch shifting](/audio/api/play/#offline-pitch-shifting) and [live stretch playback](/audio/headless/play/audio-clip-player/#live-time-stretching) use built-in processing.

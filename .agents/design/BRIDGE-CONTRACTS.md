@@ -41,8 +41,8 @@ Three rules from [ARCHITECTURE.md](../ARCHITECTURE.md) shape this package:
    both families belongs in Bridge, not in an application's private copy.
 
 Bridge has no workspace dependencies of its own. Kernel, Score and Audio are
-required peers; the UI Kit is an optional peer that only
-`/component/element` uses.
+required peers; the UI Kit is an optional peer that `/component/element` and
+`/app` use.
 
 ## 2. Entries
 
@@ -55,7 +55,8 @@ DOM is separate from the one that does not.
 | `@webmusic/bridge` | Score and Audio under one Session, conversions between their time models, offline render, transcription to a Score, and the standard project plugins | Free at import; the Session's engines use Web Audio when they play |
 | `@webmusic/bridge/component` | Components as data: manifests of the official components, box settings, themes and the rules a project keeps, decorations, style assets, what each level shows and the frame and stage round it, saved scores, devices, the plugins a component runs on, and the code an exporter writes | Free; reaches no Element and no UI Kit module |
 | `@webmusic/bridge/component/element` | A component on a page: mounted in a host or defined as a custom element, the Elements its manifests name, controls drawn by the UI Kit, settings applied to Elements, compiled rules and skins, a theme's fonts, and a component as a Web Audio Module | Uses the DOM, the UI Kit and the families' Elements |
-| `@webmusic/bridge/component/global` | Both component entries as one classic browser bundle, the `WebMusicComponent` global, with the five packages inside (DEC-095) | Browser only; registers no element until `defineComponentElement` is called |
+| `@webmusic/bridge/app` | An app as a page (DEC-142): its page read from data, drawn and run over its project by `mountApp`, the app's document, and the one HTML page it is exported as | Uses the DOM, the UI Kit and, through `/component/element`, the families' Elements |
+| `@webmusic/bridge/component/global` | Both component entries and `/app` as one classic browser bundle, the `WebMusicComponent` global, with the five packages inside (DEC-095) | Browser only; registers no element until `defineComponentElement` is called |
 
 The architecture checker holds the first two entries DOM-free and keeps
 `/component` from reaching `/component/element`'s modules
@@ -179,7 +180,7 @@ never creates a second player or clock.
 
 | Layer | Mechanism |
 |---|---|
-| Entry policy | [package-policy.mjs](../../scripts/package-policy.mjs) lists the entries, keeps `@webmusic/bridge` and `/component` DOM-free, keeps `/component` from reaching the page modules, and allows only `/component/element` to import the UI Kit |
+| Entry policy | [package-policy.mjs](../../scripts/package-policy.mjs) lists the entries, keeps `@webmusic/bridge` and `/component` DOM-free, keeps `/component` from reaching the page modules, and allows only `/component/element` and `/app` to import the UI Kit |
 | Session | `test/session.test.ts` drives one Session with both participants: mappings, preparation, ownership and disposal |
 | Parity | `test/player-parity.test.ts`, `effect-parity`, `analyze-parity` and `desk-recorder-parity` hold Score's and Audio's same-named members to the same behavior |
 | Conversions | `test/mapping.test.ts` and `test/transcription.test.ts` cover the limits above |

@@ -1,16 +1,22 @@
 # @webmusic/bridge
 
 Compose `@webmusic/score` and `@webmusic/audio` under one Session, with offline
-rendering and timeline/note conversion, and run components made of their
-modules. Score and Audio remain independent packages; Bridge supplies the
+rendering and timeline/note conversion, and run components and apps made of
+their modules. Score and Audio remain independent packages; Bridge supplies the
 integration between them.
+
+```sh
+npm install @webmusic/bridge                 # npm adds its required peers: Kernel, Score and Audio
+npm install @webmusic/bridge @webmusic/ui    # and the UI Kit, for /component/element and /app
+```
 
 | Entry | What it holds |
 |---|---|
 | `@webmusic/bridge` | One Session for Score and Audio, conversions, offline render, transcription and the standard project plugins |
 | `@webmusic/bridge/component` | Components as data: manifests, settings, themes, saved scores, plugins and exported code; no DOM |
 | `@webmusic/bridge/component/element` | A component on a page: mounted, defined as a custom element or made a Web Audio Module; needs `@webmusic/ui` |
-| `@webmusic/bridge/component/global` | Both component entries as the `WebMusicComponent` browser bundle |
+| `@webmusic/bridge/app` | An app as a page: `mountApp` draws its page and runs it over its project, beside the app's document and the one HTML page it is exported as; needs `@webmusic/ui` |
+| `@webmusic/bridge/component/global` | `/component`, `/component/element` and `/app` as the `WebMusicComponent` browser bundle, with the five packages inside |
 
 ## Playback
 
@@ -58,10 +64,10 @@ owns exact IDs, configuration and ports; the
 [runnable guide](../../doc/src/content/docs/bridge/modular-composition.mdx)
 shows save/load, missing-plugin recovery and keyboard-accessible graph editing.
 
-## Components
+## Components and apps
 
 A component is a project of modules with a presentation (DEC-078, DEC-081).
-The runtime is two entries (DEC-174).
+The runtime is two entries (DEC-174), and an app's page a third (DEC-142).
 
 `@webmusic/bridge/component` holds a component as data, with no DOM:
 `createComponentPlugins` registers everything such a project may use,
@@ -77,9 +83,15 @@ shows its presentation, with no transport of its own round it (DEC-098);
 `defineComponentElement` makes it a custom element; `createComponentWam`
 makes it a Web Audio Module; `ComponentHandle.save()` resolves to the project
 with the boxes' current values. Which settings an Element takes is checked
-against the attributes it observes. This entry needs `@webmusic/ui`; the
-others do not. The [component guide](../../doc/src/content/docs/bridge/components.mdx)
-and [reference](../../doc/src/content/docs/bridge/api/component.mdx) own the
+against the attributes it observes. The
+[component guide](../../doc/src/content/docs/bridge/components.mdx) and
+[reference](../../doc/src/content/docs/bridge/api/component.mdx) own the
+contract.
+
+`@webmusic/bridge/app` runs an app: a page of boxes, text, images and
+components over one project on one Session. `mountApp` draws the page the
+project keeps, puts each component in its place and does what the page says.
+The [app reference](../../doc/src/content/docs/bridge/api/app.mdx) owns its
 contract.
 
 ## Conversion
@@ -100,9 +112,17 @@ uses `maxNotes` and `maxMeasures` to bound work.
 `dispose()` on the composition releases the engines it created and an owned
 context. A context passed in `options.context` stays caller-owned.
 
-Kernel, Score and Audio are required peers; UI is an optional peer used only by `/component/element`. Install compatible versions in the
-application; Bridge externalizes them. Sharing package implementations does not
-itself share live clocks, contexts or players. Bridge boundaries live in
+| Peer | Needed by |
+|---|---|
+| `@webmusic/kernel`, `@webmusic/score`, `@webmusic/audio` | Every module entry (required) |
+| `@webmusic/ui` | `/component/element` and `/app` (optional: the root and `/component` never reach it) |
+
+`/component/global` is a classic script with all of them inside. A component
+that plays a SoundFont or reads a compressed file with no AudioContext also
+needs the optional peer Score or Audio names for that. Install compatible
+versions in the application; Bridge externalizes them. Sharing package
+implementations does not itself share live clocks, contexts or players. Bridge
+boundaries live in
 [Bridge contracts](../../.agents/design/BRIDGE-CONTRACTS.md). Accepted session
 time requirements and remaining injection work are described in the
 [clock design note](../../.agents/design/SHARED-CLOCK-INJECTION.md) and

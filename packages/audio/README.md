@@ -11,7 +11,7 @@ npm install @webmusic/audio
 ```
 
 That installation keeps the model, API and Headless paths UI-free. Install the
-optional presenter peer for Components and the browser renderers:
+optional presenter peer for Components, the browser renderers and React:
 
 ```bash
 npm install @webmusic/audio @webmusic/ui
@@ -95,19 +95,25 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 | `@webmusic/audio/play/headless` | `AudioPlayer`, `AudioClipPlayer`, `AudioPlaylist`, `AudioMixer`, `AudioRecorder`, effects, playback engines and sample synthesis with `AdditiveVoice` and `StringVoice`. |
 | `@webmusic/audio/play/drivers` | Pointer / scroll / orientation / value transport adapters — Kernel's, shared with Score. |
 | `@webmusic/audio/play/element` | `<audio-player>`, `<audio-playlist>`, `<audio-mixer>`, `<audio-recorder>`. |
+| `@webmusic/audio/play/auto` | Import for side effect: registers every play element. |
+| `@webmusic/audio/play/global` | Browser IIFE bundle (`window.WebMusicAudioPlay`). |
 | `@webmusic/audio/view` | Stateless view data: peaks, pitch contours, live columns, geometry and colormaps, plus sequence operations, document contracts and range-processor recipes for editing. |
 | `@webmusic/audio/view/headless` | `createAudioView`, the view models, the timeline, `createLiveAudioView` and `AudioClipEditor` (one document, transactions/history and interaction sessions). |
 | `@webmusic/audio/view/render` | Imperative browser visualizers. |
 | `@webmusic/audio/view/element` | `<audio-view>`, `<audio-live>` and `<audio-clip>`. |
+| `@webmusic/audio/view/auto` | Import for side effect: registers every view element. |
+| `@webmusic/audio/view/global` | Browser IIFE bundle (`window.WebMusicAudioView`). |
 | `@webmusic/audio/analyze` | One-shot MIR analysis of key, tempo, pitch, loudness, onsets, spectrogram, summaries, drum hits, downbeats, notes, chroma and chords, the stereo field and sections. Includes meter arithmetic and pitch, glide and harmonic checks with `verifyPitchCurve`. |
 | `@webmusic/audio/analyze/headless` | Stateful analysis sessions, live trackers and the analysis worker client; `AudioMeterController` and the `AudioMeterDisplay` reductions behind the eight meter displays. |
 | `@webmusic/audio/analyze/render` | The meter display painters and palette helpers. |
 | `@webmusic/audio/analyze/element` | Canonical live `<audio-meter>`, `<audio-level>`, `<audio-spectrum>`, `<audio-oscilloscope>` and `<audio-transient>` tools; offline onset, beat and whole-clip reports use Analyze API/Headless entries. |
 | `@webmusic/audio/analyze/transcribe` | Audio→note transcription emitting family-neutral note events (assemble a `Score` with `@webmusic/bridge`). |
-| `@webmusic/audio/analyze/worker-client` / `…/worker-protocol` / `…/worker` | The analysis Worker trio. |
-| `@webmusic/audio/react` | React provider, hooks, views, controls and presets in the shape of `@webmusic/score/react` (optional `react>=18` peer). |
-| `@webmusic/audio/{play,view,analyze}/auto` | Import-side-effect element registration per capability. |
-| `@webmusic/audio/{play,view,analyze}/global` | CDN `<script>` IIFE per capability (`WebMusicAudioPlay` / `…View` / `…Analyze` globals). |
+| `@webmusic/audio/analyze/auto` | Import for side effect: registers every analyze element. |
+| `@webmusic/audio/analyze/global` | Browser IIFE bundle (`window.WebMusicAudioAnalyze`). |
+| `@webmusic/audio/analyze/worker-client` | Main-thread client for analysis in a Worker (`createAnalysisWorker`). |
+| `@webmusic/audio/analyze/worker-protocol` | The analysis wire types and constants for a custom host. |
+| `@webmusic/audio/analyze/worker` | The self-registering analysis Worker runtime. |
+| `@webmusic/audio/react` | React provider, hooks, views, controls and presets in the shape of `@webmusic/score/react`. |
 
 ## Tempo and beat tracking
 
@@ -214,18 +220,18 @@ to lower the envelope by two semitones relative to the recording. See
 
 ## Optional engines stay optional
 
-Everything heavy is an optional peer, reached only when you use the feature:
-WASM decoders (`mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/*`),
-metadata (`music-metadata`), and analysis engines
-(`essentia.js`, `@tensorflow/tfjs`, `@spotify/basic-pitch`, `aubiojs`,
-`pitchfinder`, `@magenta/music`). Install
-none of them and WAV decoding, playback, views and the pure-JS analyzers
-still work.
+Everything heavy is an optional peer, reached only when you use the feature.
+Install none of them and WAV decoding, playback, view models and the pure-JS
+analyzers still work.
 
-`@webmusic/ui` is also optional. Package roots and `/headless` entries never
-reach it; install it only for `/element`, `/auto`, visible analysis elements,
-`view/render`'s clip editor and meter painters, or the React entry that imports
-that renderer.
+| Peer | Needed by |
+|---|---|
+| `@webmusic/ui` | Everything drawn, each of which imports it: `/view/element`, `/play/element`, `/analyze/element`, `/view/auto`, `/play/auto`, `/analyze/auto`, `/view/render`, `/analyze/render` and `/react`. Package roots and `/headless` entries never reach it, and the `/global` bundles carry their own copy. |
+| `react` | `/react` |
+| `mpg123-decoder`, `ogg-opus-decoder`, `@wasm-audio-decoders/flac`, `@wasm-audio-decoders/ogg-vorbis` | MP3, Opus, FLAC and Ogg Vorbis files read where no AudioContext decodes them |
+| `music-metadata` | Reading a file's tags, with the loader's `metadata` option |
+| `essentia.js`, `aubiojs`, `pitchfinder` | The tempo and pitch engines of those names; the built-in ones need none |
+| `@spotify/basic-pitch`, `@magenta/music`, each with `@tensorflow/tfjs` | `/analyze/transcribe` |
 
 ## Workers
 
@@ -555,10 +561,10 @@ render a completely custom UI with no presenter package in the build; or
 import the side-effect-free `/element` classes and register your own tags.
 
 `@webmusic/ui` stays an **optional** peer because of that middle path — roots
-and `/headless` never reach it. One documented exception: `/view/render`
-imports it statically — its clip editor draws with the kit's controls — so a
-`/view/render` consumer resolves the presenter peer even when only the canvas
-waveform, spectrogram or pitch is wanted.
+and `/headless` never reach it. The two renderers do: `/view/render`, whose clip
+editor draws with the kit's controls, and `/analyze/render`, whose painters take
+its display palette, import it statically, so a consumer of either resolves the
+presenter peer even when only a canvas waveform or a meter is wanted.
 
 ### Modules and ports
 

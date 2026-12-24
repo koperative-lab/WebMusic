@@ -41,7 +41,7 @@ boundary is not necessarily a separate npm package.
 | `packages/ui` | `@webmusic/ui`: DOM presenters, structural bindings and semantic styling hooks; no workspace dependencies. |
 | `packages/score` | `@webmusic/score`: immutable Score model, MIDI/MusicXML/MXL/ABC I/O, playback, analysis, views and React composition. |
 | `packages/audio` | `@webmusic/audio`: AudioClip, decoding, playback, recording, analysis, views and React composition; format support depends on the selected decoder. |
-| `packages/bridge` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion at its root; the component runtime — components as data in `/component`, on a page in `/component/element` (DEC-174). |
+| `packages/bridge` | `@webmusic/bridge`: Score/Audio synchronization, rendering and model conversion at its root; the component runtime — components as data in `/component`, on a page in `/component/element` (DEC-174) — and an app's page in `/app` (DEC-142). |
 | `doc` | Astro documentation app with its own page shell (`src/site/`, DEC-070); content is organized under `kernel/`, `uikit/`, `bridge/`, `score/` and `audio/`. |
 | `doc/shared` | Shared documentation `ui.css`, `ui.ts` and `ui-catalog.ts`; not a separate workspace package. |
 | `scripts/` | Package, source, component, documentation and release-manifest checks. |
@@ -67,7 +67,7 @@ specified by each package manifest.
 | UI | None | None |
 | Score | None | Kernel required; UI optional |
 | Audio | None | Kernel required; UI optional |
-| Bridge | None | Kernel, Score and Audio required; UI optional, for `/component/element` only |
+| Bridge | None | Kernel, Score and Audio required; UI optional, for `/component/element` and `/app` only |
 
 Required peers let the application select compatible Kernel/domain implementations
 and keep those packages external to consumer builds. They do not allocate a shared

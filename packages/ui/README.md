@@ -82,10 +82,11 @@ values, has no dependency on kernel, score or audio, and must not touch
 **ui is an optional peer of both families.** A headless-only install never pulls
 the presenter package. "Optional" describes installation, not runtime
 degradation: the family entries that compose presenters (`/element`, `/auto`,
-the visible analysis elements, Audio's `/view/render` and React adapter) import
-ui statically, so opting into them means installing one compatible
-`@webmusic/ui` explicitly. The build gate enforces exactly this — a build entry
-may reach an optional peer only if the policy allowlist names it.
+`/view/render`, `/analyze/render` and `/react` of both families) and Bridge's
+`/component/element` and `/app` import ui statically, so opting into them means
+installing one compatible `@webmusic/ui` explicitly. The build gate enforces
+exactly this — a build entry may reach an optional peer only if the policy
+allowlist names it.
 
 ## 3. The core contract
 
@@ -523,11 +524,8 @@ not change the npm subpath.
 | `@webmusic/ui/pitch` | keyboard, staff and fretboard read-outs coloured by caller-supplied tone roles; the keyboard is played when its binding has `setNote` | Readouts |
 | `@webmusic/ui/signal` | level meter, waveform trace, spectroscope and history of an audio signal | Signals |
 | `@webmusic/ui/harmony` | flow lane, nameplate, chip strip and wheel: read-outs for material that is still arriving | Readouts |
-
-`@webmusic/ui/status` is the shared ready/loading/waiting/empty/error status
-part every object and component shows (DEC-126), and `@webmusic/ui/stage` the
-API a drawing is hosted in — a DPR-aware canvas or DOM stage and a slider drawn
-on any surface (DEC-127). Neither is an object of a family.
+| `@webmusic/ui/status` | the shared ready/loading/waiting/empty/error status part every object and component shows (DEC-126) | — |
+| `@webmusic/ui/stage` | the API a drawing is hosted in: a DPR-aware canvas or DOM stage and a slider drawn on any surface (DEC-127) | — |
 
 The eighteen entries `0.4.0` published that drew a component's interface —
 `/transport`, `/mixer`, `/recorder`, `/meter`, `/workbench` and the others,

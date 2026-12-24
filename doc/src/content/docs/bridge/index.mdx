@@ -30,6 +30,8 @@ These jobs need both domains:
   modules, cabled together — on any page: `@webmusic/bridge/component` holds
   it as data, with no DOM, and `@webmusic/bridge/component/element` mounts it,
   defines it as a custom element or makes it a Web Audio Module (DEC-174).
+- **Run an app** — a page of boxes, text, images and components over one
+  project: `mountApp` from `@webmusic/bridge/app` (DEC-142).
 
 ## Where it sits
 
@@ -40,7 +42,7 @@ These jobs need both domains:
 ```
 
 Both families are **peer dependencies**, along with `@webmusic/kernel`; the
-UI Kit is an optional peer that only `/component/element` needs. The
+UI Kit is an optional peer that `/component/element` and `/app` need. The
 application selects compatible package instances. Runtime factories declare
 which players they create and own; supplied resources retain their documented
 borrowed lifetime. Bridge publishes after both families.
@@ -50,7 +52,8 @@ borrowed lifetime. Bridge publishes after both families.
 | [`@webmusic/bridge`](/bridge/api/) | One Session for Score and Audio, conversions, offline render, transcription and the standard project plugins |
 | [`@webmusic/bridge/component`](/bridge/api/component/) | Components as data: manifests, settings, themes, saved scores, plugins and exported code |
 | [`@webmusic/bridge/component/element`](/bridge/api/component/element/) | A component on a page: mounted, a custom element or a Web Audio Module |
-| [`@webmusic/bridge/component/global`](/bridge/api/component/global/) | Both component entries as one browser bundle, `WebMusicComponent` |
+| [`@webmusic/bridge/app`](/bridge/api/app/) | An app as a page: `mountApp`, the app's document and the HTML page it is exported as |
+| [`@webmusic/bridge/component/global`](/bridge/api/component/global/) | Both component entries and `/app` as one browser bundle, `WebMusicComponent` |
 
 ## The smallest example
 

@@ -87,6 +87,7 @@ its main objects have [Headless pages](../../doc/src/content/docs/kernel/headles
 
 | Entry | Contract |
 |---|---|
+| `@webmusic/kernel` | Every entry below except `/react`, from one import |
 | `@webmusic/kernel/events` | Hardened typed `EventEmitter` |
 | `@webmusic/kernel/element` | `WebMusicElement` connected-lifetime cleanup, SSR-safe helpers and scoped modular context/target discovery |
 | `@webmusic/kernel/worker` | `WorkerLike`, `RequestTracker` correlation plumbing, `dedicatedWorkerScope()` |
@@ -103,7 +104,7 @@ its main objects have [Headless pages](../../doc/src/content/docs/kernel/headles
 | `@webmusic/kernel/processor-worklet` | Audio-thread authoring kit: `defineProcessor` over a reused render block |
 | `@webmusic/kernel/message` | Message functions on values with the adapter that gives one ports, and Headless classes for timers, counters, values with a control, control sources, scripts and device input |
 | `@webmusic/kernel/sequence` | Timed events on tracks: immutable data with pure edits, `SequenceDocument`, and `SequencePlayer` over a borrowed transport |
-| `@webmusic/kernel/react` | `useSessionSnapshot` and `useModulePorts`, React readings of a borrowed Session and module; React is an optional peer, and both families' `/react` carry them |
+| `@webmusic/kernel/react` | `useSessionSnapshot` and `useModulePorts`, React readings of a borrowed Session and module; the one entry that needs the optional peer `react`, and both families' `/react` carry them |
 
 Pure time math remains in `/transport` and wakeups in `/tick`. The modular
 entries build the one composition model (DEC-068) on those foundations:

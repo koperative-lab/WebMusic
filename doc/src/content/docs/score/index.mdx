@@ -82,14 +82,14 @@ third-party dependencies from your configured registry. Continue with the
 
 ### Entries and optional peers
 
-`io`, `edit`, `play`, `analyze`, `view`, and `react` are export subpaths of that one installed package; use their public import paths rather than installing them separately.
+`io`, `play`, `analyze`, `view`, and `react` are export subpaths of that one installed package; use their public import paths rather than installing them separately.
 
 `@webmusic/kernel` is required. Add optional peers for the entries and features
 you use; importing a visual Element requires `@webmusic/ui`.
 
 | Peer | When it is needed |
 | --- | --- |
-| `@webmusic/ui` | Score Components and renderers that compose UI presenters. |
+| `@webmusic/ui` | Score Components (`/element` and `/auto`), the renderers `/view/render` and `/analyze/render`, and `/react`. |
 | `tone` | An application-supplied Tone.js transport or instrument. |
 | `spessasynth_lib` | `.sf2` / `.sf3` SoundFont playback. |
 | `react` | The `/react` components and hooks. |

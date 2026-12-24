@@ -11,9 +11,9 @@ links to each Element's behavior and composition contract.
 
 ## 1. The shape in one paragraph
 
-Score is one npm package containing six **capabilities** — `io`, `edit`, `view`,
+Score is one npm package containing five **capabilities** — `io`, `view`,
 `play`, `analyze`, `react` — over one shared **`core`** model. Each
-capability has a source boundary and public subpaths. The concrete `edit`,
+capability has a source boundary and public subpaths. The concrete
 `play`, `view` and `analyze` capabilities have the four-layer stack
 (`@webmusic/score/play`, `/play/headless`, `/play/element`, …).
 `io` and `react` do not duplicate that stack.
@@ -93,7 +93,7 @@ in, or it will contradict the map's own beat spacing.
 
 ## 3. The four-layer contract inside each capability
 
-Every concrete capability (`edit`, `play`, `view`, `analyze`) has the same four
+Every concrete capability (`play`, `view`, `analyze`) has the same four
 source directories. Arrows below mean "imports", from higher to lower layers:
 
 ```
@@ -149,9 +149,10 @@ domain logic nor a component:
 core → io → { view, play, analyze } → react
 ```
 
-`react` composes the existing I/O, Play, View and Analyze surfaces. `edit`,
+`react` composes the existing I/O, Play, View and Analyze surfaces.
 `view`, `play` and `analyze` may use `core` and `io`, and **may not import one
-another**. The persistent editor stays independent from rendering and playback.
+another**. The persistent editor, in `view`, stays independent from rendering
+and playback.
 
 The obvious question is: how does a view follow playback, then? Through a
 **DOM CustomEvent seam**, not an import. `<score-view>` listens for

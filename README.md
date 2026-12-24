@@ -27,7 +27,7 @@ separate closed-source `WebMusic-studio` repository.
 |---|---|
 | [@webmusic/score](packages/score/README.md) | Symbolic music: Score data, MIDI/MusicXML/MXL/ABC, playback, analysis, and views |
 | [@webmusic/audio](packages/audio/README.md) | Digital audio: clips, decoding, playback, mixing, recording, analysis, and views |
-| [@webmusic/bridge](packages/bridge/README.md) | Cross-domain synchronization, time mapping, score rendering, and transcription-result assembly |
+| [@webmusic/bridge](packages/bridge/README.md) | Cross-domain synchronization, time mapping, score rendering, and transcription-result assembly; the runtime of components and apps made of the packages' modules |
 | [@webmusic/ui](packages/ui/README.md) | Domain-neutral presenters, accessible interaction, and public styling hooks |
 | [@webmusic/kernel](packages/kernel/README.md) | Domain-neutral timing, lifecycle, events, worker, and interoperability contracts |
 

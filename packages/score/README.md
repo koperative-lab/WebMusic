@@ -14,7 +14,7 @@ npm install @webmusic/score
 > reasoning behind them.
 
 The command above is enough for the model, IO, API and Headless entries. Add
-the optional presenter peer when using Components:
+the optional presenter peer for Components, the browser renderers and React:
 
 ```bash
 npm install @webmusic/score @webmusic/ui
@@ -63,7 +63,7 @@ Use the owning public reference and exported types to establish implemented beha
 ## Which entry do I import?
 
 Subpaths follow a two-level grammar. The **first level is a capability** —
-`io`, `edit`, `view`, `play`, `analyze`, `react`; the package root is the core model.
+`io`, `view`, `play`, `analyze`, `react`; the package root is the core model.
 The **second level is a form** of that capability: **`headless`** is stateful
 code with no UI DOM (operations still have entry-specific environment and
 resource requirements); **`element`** is
@@ -845,7 +845,7 @@ The core install stays lean; each optional peer unlocks one capability:
 | `spessasynth_lib` | `^4.0.0` | `Sound.soundfont2()` — `.sf2` / `.sf3` SoundFont playback (see the `workletUrl` recipe above). |
 | `tone` | `>=14.0.0` | `Sound.from(toneInstrument)` — play a Tone.js instrument as a synth. |
 | `react` | `>=18` | `@webmusic/score/react` hooks and components. |
-| `@webmusic/ui` | `^0.5.0` | `/element`, `/auto`, visible analysis elements, default Component presenters, and `/view/render` (with the React entry that imports it), whose note grid composes UI Kit controls. |
+| `@webmusic/ui` | `^0.5.0` | Everything drawn, each of which imports it: `/view/element`, `/play/element`, `/analyze/element`, `/view/auto`, `/play/auto`, `/analyze/auto`, `/view/render`, `/analyze/render` and `/react`. The `/global` bundles carry their own copy. |
 
 Everything else — parsing, the built-in oscillator / FM / wavetable / sampler
 sounds, Headless views and analysis — works without optional peers.

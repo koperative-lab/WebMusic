@@ -71,6 +71,12 @@ covers `.md` and `.mdx` under `doc/src/content/docs/`.
 | `vocabulary` | No tracked page, README, current guidance file or source comment uses the two retired names for a package's tag and for the Headless form that [Product](../PRODUCT.md#objects-components-and-apps) lists, across a line break or in bold; dated records, the packages' historical notes, AGENTS.md and PRODUCT.md are exempt | The third retired name, a graph of objects called a patch, which shares its word with patching a value or a cord; whether the rest of the wording follows the layers |
 | `link` | Markdown `](/...)` links resolve to a page or a public file directly; `](#...)` resolves against the current page, with fragments checked against collected anchors. A link that resolves only through a parsed redirect FAILS, naming the destination, because the redirect is for a bookmark and drops the fragment | Relative links, HTML hrefs, dynamic links, external URLs, redirects declared outside the parsed `redirects:` block, or whether a redirect target is itself sensible |
 
+`scripts/package-readme.test.mjs` runs first: each package's README lists
+every entry of its export map in a table row and none it does not have, and
+the row of an optional peer names every entry that imports it, as
+`staticOptionalPeerEntries` in the package policy has it. It does not judge
+what a row says.
+
 Most checks use constrained text parsing. A matching string is not evidence of
 complete AST validation, browser output, or runtime behavior.
 
