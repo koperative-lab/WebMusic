@@ -124,7 +124,7 @@ Each slot from zero to `voices - 1` has two ramps.
 | `release(voice)`, `reset()` | Clear one slot or all slots and their bends. Invalid indices, non-finite values and negative durations throw `RangeError`. |
 
 `new MpeZone(options?)` reads a fixed zone, with one current note per
-member. Channels start at zero. The `zone` defaults to `'lower'` with
+channel. Channels start at zero. The `zone` defaults to `'lower'` with
 `master` 0. The `'upper'` zone has `master` 15. The adjacent `members`
 count defaults to 15 and must be 1–15. The `bendRange` and
 `masterBendRange` are positive semitone ranges up to 96, defaulting to
@@ -135,18 +135,31 @@ root. Defaults are twelve equal divisions, A4 at 440 Hz and MIDI key 69.
 
 Call `receive(bytes, seconds)` once per complete MIDI message. It returns
 false for malformed or unsupported messages, stale note-offs and channels
-outside the zone. Note-on replaces that channel's note. Note-off or a
-zero-velocity note-on releases it. A member's wheel works before and
-during a note. The manager's wheel bends all members. The receiver
-accepts channel pressure, matching key pressure, CC74, whole-semitone
-bend sensitivity via RPN 0, manager sustain and CC120, CC121 and CC123.
+outside the zone. It follows the MPE specification:
+
+| Message | On a member | On the manager (`master`) |
+| --- | --- | --- |
+| Note-on, note-off | Play its note in place of the one before. A note-on of velocity zero lets go with a release velocity of 64. | The same, for a note of the manager's own. A keyboard that sends everything on this channel is heard one note at a time; [`MidiNoteSource`](#note-sources-and-sinks) plays its chords. |
+| Pitch bend, channel pressure, CC74 | For its own note. | For the whole zone: the wheel bends every note, and pressure and timbre wait in `voice(master)` for you to combine with each note's. |
+| Key pressure | Counts as channel pressure when it is for the note the channel plays. | Unsupported. |
+| Bend range (RPN 0), 0–96 whole semitones | For all members, whichever sent it last. | For the manager's wheel. |
+| Sustain (CC64) | Unsupported. | Holds every note let go until it lifts. |
+| All Sound Off (CC120), All Notes Off (CC123) | Silence its note, or let go of its key, which the pedal can still hold. | The same for every note. Wheels, pressure and pedal stay where they are. |
+| Reset All Controllers (CC121) | Center its bend and timbre and clear its pressure. | The same for the whole zone, and lift the pedal. |
+
+A channel's bend, pressure and timbre outlast its note: the next one starts
+with what the channel sent last, whether or not a note was playing then. Once
+its key is up a note no longer follows its channel, so one that the pedal holds
+keeps what it had. The zone stays as you made it: a zone configuration message
+(RPN 6) and the data of any other parameter are unsupported.
 
 `voice(channel)` returns a live `MpeVoice` view with `channel`, `active`,
 `sustained`, `occurrence`, `midi`, `bendCents` and normalized `velocity`,
 `releaseVelocity`, `pressure` and `timbre`. `hzAt(seconds, channel)` returns
-the current member frequency including both bends, or zero for a silent
-channel. A channel outside the zone throws `RangeError`. Call `reset()`
-when disconnecting a device or replacing the input to silence every member
+the pitch of the channel's note including both bends, or zero for a silent
+channel. Read `master` as well as the members to hear every note.
+A channel outside the zone throws `RangeError`. Call `reset()`
+when disconnecting a device or replacing the input to silence every note
 and restore the configured ranges.
 
 ### Note sources and sinks
