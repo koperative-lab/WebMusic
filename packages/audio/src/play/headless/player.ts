@@ -117,6 +117,8 @@ const HOST_LEAD_SECONDS = 0.08;
 const HAND_OVER_LEAD_SECONDS = 0.03;
 /** An engine told to stop may sound so long still: less than a host needs for its next start. */
 const TAIL_SECONDS = 0.05;
+/** A start that puts the playhead back by more than this begins anew; less is how exactly an engine tells its position. */
+const RESTART_SECONDS = 0.01;
 
 interface ScratchState {
   session: AudioScratchSession;
@@ -176,8 +178,10 @@ export class AudioClipPlayer {
   private preservesPitch: boolean | undefined;
   private cursorTimer: ReturnType<typeof setInterval> | null = null;
   private readonly activeRegions = new Set<string>();
-  private lastBeatIndex = -1;
-  private lastBeatPass = 0;
+  /** The beat the playhead was in when it was last looked at, reported or not. */
+  private lastBeat = {index: -1, pass: 0, seconds: 0, due: false};
+  /** Ends a Session command that has begun; see {@link holdBeat}. */
+  private settleBeat?: (starts?: boolean) => void;
   private disposed = false;
   private schedulingLease?: ConnectionLease;
   private schedulingBinding?: SessionSchedulingBinding;
@@ -251,9 +255,11 @@ export class AudioClipPlayer {
       if (!this.isCurrentGeneration(generation)) return;
       const engine = this.engine;
       if (scratchHandoff && engine) this.fadeIn(engine);
+      const settle = this.holdBeat();
       await engine?.play(undefined, when);
       this.checkContext();
       if (!this.isCurrentGeneration(generation) || this.engine !== engine) return;
+      settle(true);
       if (engine?.playing) this.startCursor();
     } catch (error) {
       const normalized = error instanceof Error ? error : new Error(String(error));
@@ -275,9 +281,11 @@ export class AudioClipPlayer {
     this.yieldScratch();
     this.lifecycleGeneration++;
     this.observationRevision++;
+    const settle = this.holdBeat();
     try {
       this.engine?.pause();
     } finally {
+      settle();
       this.stopCursor();
     }
   }
@@ -293,7 +301,7 @@ export class AudioClipPlayer {
     } finally {
       this.stopCursor();
       this.activeRegions.clear();
-      this.lastBeatIndex = -1;
+      this.forgetBeat();
       this.emitTimeupdate();
     }
   }
@@ -305,7 +313,7 @@ export class AudioClipPlayer {
     const revision = ++this.observationRevision;
     this.ensureGraph();
     if (!this.isCurrentObservation(revision)) return;
-    this.engine?.seek(seconds);
+    this.moveTo(seconds);
     if (!this.isCurrentObservation(revision)) return;
     // The engine may clamp or wrap the requested position. Annotations always
     // describe the actual playhead, including a seek while paused.
@@ -353,8 +361,10 @@ export class AudioClipPlayer {
       },
     };
     this.scratch = state;
+    const settle = this.holdBeat();
     try {
       if (!host) this.engine?.pause();
+      settle();
       this.stopCursor();
       const context = this.ensureContext();
       if (context.state === 'closed') throw new Error('AudioContext is closed');
@@ -461,7 +471,9 @@ export class AudioClipPlayer {
     this.assertLocalAuthority();
     this.observationRevision++;
     this.rate = this.options.engine === 'stretch' ? stretchRate(rate) : Math.max(0.25, Math.min(4, rate));
+    const settle = this.holdBeat();
     this.engine?.setRate(this.rate);
+    settle();
     this.finishCoastForConfiguration();
   }
 
@@ -512,9 +524,11 @@ export class AudioClipPlayer {
     // Record it for an engine that does not exist yet: the graph is built on
     // first play and reads the stored value at construction.
     const normalized = normalizeLoopOption(loop);
+    const settle = this.holdBeat();
     // A rejected engine update must not replace the facade's accepted option.
     this.engine?.setLoop(normalized);
     this.loop = normalized;
+    settle();
     this.observationRevision++;
     this.finishCoastForConfiguration();
   }
@@ -582,31 +596,40 @@ export class AudioClipPlayer {
     this.lifecycleGeneration++;
     let unsubscribe: (() => void) | undefined;
     const lease = createConnectionLease(() => {
-      let failure: unknown;
+      let failure: unknown, settle: (() => void) | undefined;
       if (this.schedulingLease === lease) {
-        // Match the rate retained by the detached engine for local playback.
         try {
+          settle = this.holdBeat();
+          // Match the rate retained by the detached engine for local playback.
           this.rate = this.engine instanceof StretchEngine ? stretchRate(binding.clock.rate) : binding.clock.rate;
         } catch (error) { failure = error; }
         this.schedulingLease = undefined;
         this.schedulingBinding = undefined;
+        this.settleBeat = undefined;
         this.lifecycleGeneration++;
         this.observationRevision++;
         this.stopCursor();
       }
       try { unsubscribe?.(); } catch (error) { failure ??= error; }
       try { engineLease.release(); } catch (error) { failure ??= error; }
+      try { settle?.(); } catch (error) { failure ??= error; }
       if (failure !== undefined) throw failure;
     });
     this.schedulingLease = lease;
     this.schedulingBinding = binding;
-    this.lastBeatIndex = -1;
+    this.forgetBeat();
     try {
       const stop = binding.subscribe(event => {
         if (!lease.active || this.disposed) return;
         if (event.type === 'dispose') { lease.release(); return; }
         ++this.observationRevision;
-        if (event.type === 'anchor' && (event.cause === 'stop' || event.cause === 'seek')) this.lastBeatIndex = -1;
+        // Between the two the Session moves the clock.
+        if (event.type === 'invalidate') this.settleBeat ??= this.holdBeat();
+        else {
+          this.settleBeat?.(event.cause === 'play');
+          this.settleBeat = undefined;
+          if (event.cause === 'stop') this.forgetBeat();
+        }
         if (event.type === 'anchor' && this.playing && event.snapshot.phase === 'ready') this.startCursor();
         else this.stopCursor();
         this.emitTimeupdate();
@@ -792,7 +815,7 @@ export class AudioClipPlayer {
   private placeScratch(state: ScratchState, seconds: number): number {
     if (!state.host) {
       const revision = ++this.observationRevision;
-      this.engine?.seek(seconds);
+      this.moveTo(seconds);
       return revision;
     }
     state.seconds = this.scratchPlace(state, seconds);
@@ -1040,6 +1063,7 @@ export class AudioClipPlayer {
         if (this.disposed || this.engine !== installedEngine) return;
         this.lifecycleGeneration++;
         this.observationRevision++;
+        this.forgetBeat();
         this.stopCursor();
         this.emitter.emit('end', this.clip);
       });
@@ -1110,7 +1134,7 @@ export class AudioClipPlayer {
     this.emitTimeupdate();
     if (!this.isCurrentObservation(revision)) return;
     this.refreshRegions(seconds, revision);
-    if (this.isCurrentObservation(revision)) this.emitBeats(seconds);
+    if (this.isCurrentObservation(revision)) this.emitBeats();
   }
 
   private emitTimeupdate(): void {
@@ -1149,35 +1173,62 @@ export class AudioClipPlayer {
     }
   }
 
-  /** Emit a `beat` event whenever the playhead crosses a new beat boundary. */
-  private emitBeats(seconds: number): void {
+  /** Where the playhead is on the clip and in which pass of its loop, read at one instant, even after a slow UI tick. */
+  private playhead(): {seconds: number; pass: number; loopStart: number; sounding: boolean} {
+    const {duration, context, schedulingBinding: binding} = this;
+    const within = (seconds: number) => seconds >= 0 && !(duration > 0 && seconds >= duration);
+    if (binding) {
+      const {holding, originTime, loop, referenceTime} = binding.snapshot, seconds = binding.positionAt(referenceTime);
+      return {seconds, loopStart: loop?.startSeconds ?? 0, sounding: within(seconds) && !(holding && referenceTime < originTime),
+        pass: loop ? loopIterationAt(binding.clock.positionAt(referenceTime), loop.startSeconds, loop.endSeconds) : 0};
+    }
+    const {seconds, clock, lastBeat} = this, now = context?.currentTime ?? 0;
+    const {start, end} = typeof this.loop === 'object' ? this.loop : {start: 0, end: duration}, span = Math.min(end, duration) - start;
+    return {seconds, loopStart: start, sounding: within(seconds) && !(clock?.holding && now < clock.state.originTime),
+      // A media element counts no passes: one has begun when it is back by most of the loop.
+      pass: !this.loop || span <= 0 ? 0 : clock ? loopIterationAt(clock.positionAt(now), start, start + span)
+        : lastBeat.pass + (lastBeat.seconds - seconds > span / 2 ? 1 : 0)};
+  }
+
+  /**
+   * Called before a command that moves the clock, and what it returns once it
+   * has: the clock may count the passes anew, while the beat stays the one it
+   * was. A pass that began since the last look stays due, and a start that
+   * goes back, as from the end, begins without a beat.
+   */
+  private holdBeat(): (starts?: boolean) => void {
+    if (!this.clip.beatGrid) return () => {};
+    const before = this.playhead(), due = this.lastBeat.due || before.pass > this.lastBeat.pass;
+    return (starts = false) => {
+      this.lastBeat = {...this.lastBeat, seconds: this.seconds, due};
+      const {pass, seconds} = this.playhead();
+      this.lastBeat = {...this.lastBeat, pass, seconds};
+      if (starts && before.seconds - seconds > RESTART_SECONDS) this.lastBeat.index = -1;
+    };
+  }
+
+  private forgetBeat(): void {
+    const {pass, seconds} = this.playhead();
+    this.lastBeat = {index: -1, pass, seconds, due: false};
+  }
+
+  private moveTo(seconds: number): void {
+    const settle = this.holdBeat();
+    this.engine?.seek(seconds);
+    settle();
+  }
+
+  /** Emit `beat` when the playhead has come to one: another one, or any in a new pass of the loop. */
+  private emitBeats(): void {
     const grid = this.clip.beatGrid;
     if (!grid) return;
-    // A single-beat loop has the same local index on every pass. Read the
-    // Session pass and local position at one instant, even after a slow UI tick.
-    let pass = 0, start = 0;
-    if (this.schedulingBinding && this.context) {
-      const binding = this.schedulingBinding;
-      const {holding, originTime, loop, referenceTime} = binding.snapshot;
-      if (holding && referenceTime < originTime) return;
-      seconds = binding.positionAt(referenceTime);
-      if (seconds < 0 || seconds >= this.duration) return;
-      if (loop) {
-        start = loop.startSeconds;
-        pass = loopIterationAt(binding.clock.positionAt(referenceTime), start, loop.endSeconds);
-      }
-    } else if (this.loop && this.clock && this.context) {
-      start = this.loop === true ? 0 : this.loop.start;
-      const end = this.loop === true ? this.duration : Math.min(this.loop.end, this.duration);
-      pass = loopIterationAt(this.clock.positionAt(this.context.currentTime), start, end);
-    }
-    const index = Math.floor(grid.secondsToBeat(seconds));
-    if (pass > 0 && grid.beatToSeconds(index) < start) return;
-    if ((index !== this.lastBeatIndex || pass !== this.lastBeatPass) && index >= 0) {
-      this.lastBeatIndex = index;
-      this.lastBeatPass = pass;
-      this.emitter.emit('beat', {index, seconds: grid.beatToSeconds(index)});
-    }
+    const {seconds, pass, loopStart, sounding} = this.playhead(), last = this.lastBeat;
+    if (!sounding) return;
+    const index = Math.floor(grid.secondsToBeat(seconds)), again = last.due || pass > last.pass;
+    this.lastBeat = {index, pass, seconds, due: false};
+    // Of a beat that began before the loop, a new pass brings only the rest.
+    if (index < 0 || (again ? grid.beatToSeconds(index) < loopStart : index === last.index)) return;
+    this.emitter.emit('beat', {index, seconds: grid.beatToSeconds(index)});
   }
 
   private isCurrentObservation(revision: number): boolean {

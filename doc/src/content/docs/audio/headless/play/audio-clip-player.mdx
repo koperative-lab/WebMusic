@@ -502,7 +502,7 @@ when admitting an output to a mixer or adding a side tap.
 | `end` | AudioClip | Natural end of the input clip. |
 | `regionenter` | Region | Entered a clip annotation. |
 | `regionleave` | Region | Left a clip annotation. |
-| `beat` | object | `{index, seconds}` from BeatGrid crossings observed at cursor polling intervals. Buffer and stretch loops distinguish repeated passes through the same beat. Session playback skips beats during pre-roll and outside the clip. Use the audio clock for scheduling. |
+| `beat` | object | `{index, seconds}` once each time playback reaches a beat of the clip's BeatGrid, observed at cursor polling intervals. A new pass of a loop reaches its beats again, also when the loop is no longer than one, and so does a start after `stop()` or from the end. A pause, a seek inside the beat, a new rate or a new loop does not. There are none before a scheduled start sounds or outside the clip. Use the audio clock for scheduling. |
 | `load` | object | `{duration}` when graph setup completes. |
 | `error` | Error | Playback failure; await operations to handle their Promise failures too. |
 
