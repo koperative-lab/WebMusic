@@ -319,7 +319,7 @@ describe('AudioAnalysisSummary', () => {
     }
     const {rerender} = render(<Summary current={clip('same-id', 1)} />);
     await act(async () => mocks.analysisRequests[0].request.resolve({
-      tempo: {bpm: 120, confidence: .8}, key: {tonic: 'E', mode: 'major'},
+      tempo: {bpm: 120, confidence: .8}, key: {tonic: 'E', mode: 'major', confidence: .4},
       loudness: {integratedLufs: -18, truePeakDb: -1},
     }));
     expect(screen.getByText('120 BPM')).toBeTruthy();
@@ -338,7 +338,7 @@ describe('AudioAnalysisSummary', () => {
     expect(screen.getByText('2:05')).toBeTruthy();
     expect(screen.getAllByText('…')).toHaveLength(4);
     await act(async () => mocks.analysisRequests[0].request.resolve({
-      tempo: {bpm: 96.4, confidence: .8}, key: {tonic: 'E', mode: 'major'}, loudness: {integratedLufs: -18.25, truePeakDb: -0.5},
+      tempo: {bpm: 96.4, confidence: .8}, key: {tonic: 'E', mode: 'major', confidence: .4}, loudness: {integratedLufs: -18.25, truePeakDb: -0.5},
     }));
     expect(screen.getByText('96 BPM')).toBeTruthy();
     expect(screen.getByText('E major')).toBeTruthy();

@@ -172,9 +172,11 @@ export function Views({ clip }: { clip: AudioClip }) {
 `AudioAnalysisSummary` shows length, tempo, key, integrated loudness in LUFS and
 [estimated true peak](/audio/api/analyze/#loudness) in dBTP. When the clip
 changes, its length updates immediately. The other readings show `…` while
-analysis is pending and `—` if it fails. Tempo shows `—` when the estimate
-has zero confidence, including the 120 BPM fallback on silence. A detected
-120 BPM pulse with positive confidence displays as `120 BPM`.
+analysis is pending and `—` if it fails. A reading the clip does not have is
+`—` too: a tempo or key without confidence, as in silence and noise, and a
+level that is not finite, as the loudness of silence. A detected 120 BPM pulse
+with positive confidence displays as `120 BPM`. A `tasks` list of your own
+leaves out what it does not ask for; the peak needs `'loudness'`.
 
 Pass [key detection options](/audio/api/analyze/#key) as
 `keyOptions` on the summary because React reserves the JSX `key` prop.

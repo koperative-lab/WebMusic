@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import type {ReactElement} from 'react';
 import type {AudioClip} from '../core';
 import type {AudioAnalysisResult, AudioAnalysisTask} from '../analyze/api';
+import {isFound} from '../analyze/core/analysis-messages';
 import {createAudioAnalysisSession, type AudioAnalysisSessionOptions} from '../analyze/headless';
 import {useOptionalAudioClip} from './context';
 import {componentSurfaceStyle} from './surface';
@@ -76,6 +77,7 @@ const SUMMARY_TASKS: readonly AudioAnalysisTask[] = ['loudness', 'tempo', 'key']
 /**
  * The handful of facts a reader wants before any single analysis — length,
  * tempo, key, loudness and peak — as `ScoreAnalysisSummary` reads a score's.
+ * What the clip does not hold, such as the key of silence, is a dash.
  */
 export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMARY_TASKS, ...options}: AudioAnalysisSummaryProps): ReactElement {
   const provided = useOptionalAudioClip();
@@ -88,13 +90,14 @@ export function AudioAnalysisSummary({clip, className, keyOptions, tasks = SUMMA
   if (!summarised) throw new Error('AudioAnalysisSummary needs a clip: pass one or render it inside AudioProvider');
   const busy = pending || requestedClip !== summarised;
   const waiting = busy ? '…' : error ? '—' : undefined;
-  const tempo = result?.tempo;
+  const {tempo, key, loudness} = result ?? {};
+  const level = (value: number | undefined, unit: string) => value !== undefined && Number.isFinite(value) ? `${value.toFixed(1)} ${unit}` : '—';
   const rows: Array<[string, string]> = [
     ['Length', formatClock(summarised.duration)],
-    ['Tempo', waiting ?? (tempo && tempo.confidence > 0 ? `${Math.round(tempo.bpm)} BPM` : '—')],
-    ['Key', waiting ?? (result?.key ? `${result.key.tonic} ${result.key.mode}` : '—')],
-    ['Loudness', waiting ?? (result ? `${result.loudness.integratedLufs.toFixed(1)} LUFS` : '—')],
-    ['Peak', waiting ?? (result ? `${result.loudness.truePeakDb.toFixed(1)} dBTP` : '—')],
+    ['Tempo', waiting ?? (tempo && isFound(tempo.confidence) ? `${Math.round(tempo.bpm)} BPM` : '—')],
+    ['Key', waiting ?? (key && isFound(key.confidence) ? `${key.tonic} ${key.mode}` : '—')],
+    ['Loudness', waiting ?? level(loudness?.integratedLufs, 'LUFS')],
+    ['Peak', waiting ?? level(loudness?.truePeakDb, 'dBTP')],
   ];
   return (
     <dl className={className} style={{...componentSurfaceStyle('analysis'), margin: 0}} aria-busy={busy || undefined}>
