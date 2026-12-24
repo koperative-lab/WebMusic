@@ -334,6 +334,24 @@ describe('<score-metronome> on a Session that loops', () => {
     }
   });
 
+  it('clicks on the bar at which a command acts that is told a moment before it, and on the bar that paused it when it plays on', async () => {
+    const it = await follow();
+    it.element.start();
+    await it.play();
+    const start = it.session.scheduling.snapshot.originTime;
+    await it.run(1.975);
+    await it.session.setRate(2, start + 2);
+    await it.run(2.975);
+    await it.session.pause(start + 3);
+    await it.run(3.5);
+    // The click of the bar it stands on, scheduled by then, is taken back.
+    expect([it.clicks(), it.session.position]).toEqual([['0!', '0.5', '1', '1.5', '2!', '2.25', '2.5', '2.75'], expect.closeTo(4, 9)]);
+    await it.session.play();
+    const again = it.session.scheduling.snapshot.originTime - start;
+    await it.run(again + 0.3);
+    expect(it.clicks()).toEqual([`${round(again)}!`, `${round(again + 0.25)}`]);
+  });
+
   it('clicks each beat once while the tempo is dragged, also one that a faster tempo passes over', async () => {
     const it = await follow({loop: {startSeconds: 0, endSeconds: 4}});
     it.element.start();

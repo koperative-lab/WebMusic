@@ -258,7 +258,7 @@ export class ScoreMetronomeElement extends WebMusicElement {
     this.#scope = context;
     const musical = this.#musical = context?.capabilities.get(MUSICAL_TIME);
     this.#lines = musical && new GridReader(musical, () => this.#context().audio.peek()?.currentTime ?? 0, () => 'beat');
-    if (musical) this.#unmusical = musical.subscribe(change => { if (this.#running) this.#moved(change); this.#paint(); });
+    if (musical) this.#unmusical = musical.subscribe((change, at) => { if (this.#running) this.#moved(change, at); this.#paint(); });
     if (running) this.start();
     this.#paint();
   }
@@ -285,11 +285,11 @@ export class ScoreMetronomeElement extends WebMusicElement {
   }
 
   /** A command, or a new tempo, moved the Session: what was scheduled ahead is taken back, and scheduled at once where it lies now. */
-  #moved(change?: TransportChange): void {
+  #moved(change?: TransportChange, at?: number): void {
     const now = this.#context().audio.peek()?.currentTime ?? 0;
     this.#tell(now);
     this.#silence(now);
-    this.#lines!.changed(change);
+    this.#lines!.changed(change, at);
     this.#lines!.back();
     // Playback that goes on keeps showing the beat it is in.
     if (change !== 'tempo' && change !== 'rate' && change !== 'loop') { this.#scheduled = []; this.#show(undefined); }
