@@ -285,7 +285,7 @@ describe('decoded worklet playback', () => {
     } finally { player.dispose(); }
   });
 
-  it('keeps formant settings across clip changes without imposing them on a borrowed source or document', async () => {
+  it('keeps formant settings across clip changes, and tells and imposes none on a borrowed source or document', async () => {
     const {ctx, nodes} = context();
     const options = {audioContext: ctx, engine: 'stretch' as const};
     const player = new AudioPlayer(undefined, options);
@@ -297,13 +297,19 @@ describe('decoded worklet playback', () => {
       player.setTransport(borrowed);
       expect(() => player.setPreservesFormants(false)).toThrow(/owned/i);
       expect(() => player.setFormantSemitones(3)).toThrow(/owned/i);
-      expect(borrowed.preservesFormants).toBe(false);
-      expect(borrowed.formantSemitones).toBe(0);
+      expect([borrowed.preservesFormants, borrowed.formantSemitones]).toEqual([false, 0]);
+      expect([player.preservesFormants, player.formantSemitones]).toEqual([false, 0]);
       player.setTransport(undefined);
+      expect([player.preservesFormants, player.formantSemitones]).toEqual([true, 12]);
+      expect(() => player.setDocumentSource(editor)).toThrow(/preservesFormants, formantSemitones/);
+      player.setPreservesFormants(false);
+      player.setFormantSemitones(0);
       player.setDocumentSource(editor);
-      expect(() => player.setPreservesFormants(false)).toThrow(/owned/i);
+      expect(() => player.setPreservesFormants(true)).toThrow(/owned/i);
       expect(() => player.setFormantSemitones(3)).toThrow(/owned/i);
       player.setDocumentSource(undefined);
+      player.setPreservesFormants(true);
+      player.setFormantSemitones(12);
       player.setClip(vowel());
       expect(player.preservesFormants).toBe(true);
       expect(player.formantSemitones).toBe(12);
@@ -423,6 +429,7 @@ describe('decoded worklet playback', () => {
       player.setTransport(borrowed);
       expect(() => player.setPitchSemitones(7)).toThrow(/owned/i);
       expect(borrowed.pitchSemitones).toBe(-12);
+      expect(player.pitchSemitones).toBe(0);
       player.setClip(tone());
       expect(player.pitchSemitones).toBe(12);
       await player.play();

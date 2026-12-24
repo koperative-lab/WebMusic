@@ -3,7 +3,7 @@ import {
   createAudioClip, createMemoryAudioAssetStore, createAudioSequence, createAudioPositionMap,
   type AudioDocumentSnapshot, type AudioDocumentSource, type AudioPositionStep, type AudioSequence, type AudioAssetSegment,
 } from '../../src/core';
-import {AudioPlayer} from '../../src/play/headless/audio-player';
+import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audio-player';
 import {ModuleAudioEnvironment, ModuleContext, createOfflineModuleEnvironment} from '@webmusic/kernel/module';
 import {AudioSequenceEngine} from '../../src/play/headless/sequence-engine';
 
@@ -164,6 +164,38 @@ describe('document playback application', () => {
     expect(() => player.setDocumentSource(doc.source)).toThrow(RangeError);
     expect(player.documentSource).toBeUndefined();
     player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
+  it.each<[string, AudioPlayerOptions]>([
+    ['preservesPitch', {preservesPitch: true}],
+    ['pitchSemitones', {engine: 'stretch', pitchSemitones: 5}],
+    ['preservesFormants', {engine: 'stretch', preservesFormants: true}],
+    ['formantSemitones', {engine: 'stretch', formantSemitones: -2}],
+  ])('refuses a document that cannot be played with %s, and takes it once that is off', async (name, options) => {
+    const doc = document(); const {ctx} = context();
+    const player = new AudioPlayer(undefined, {audioContext: ctx, ...options});
+    const errors: unknown[] = []; player.on('error', (error) => errors.push(error));
+    expect(() => player.setDocumentSource(doc.source)).toThrow(expect.objectContaining({
+      name: 'AudioDocumentApplicationError', code: 'unsupported-option', message: expect.stringContaining(name)}));
+    expect(player.documentSource).toBeUndefined(); expect(player.documentBinding.status).toBe('empty');
+    expect(player.transport).toBeUndefined(); expect(doc.listeners.size).toBe(0); expect(errors).toEqual([]);
+    player.setPreservesPitch(false);
+    if (options.engine) { player.setPitchSemitones(0); player.setPreservesFormants(false); player.setFormantSemitones(0); }
+    player.setDocumentSource(doc.source);
+    expect((await wait(player, doc.source)).status).toBe('applied');
+    expect([player.pitchSemitones, player.preservesFormants, player.formantSemitones]).toEqual([0, false, 0]);
+    expect(() => player.setPreservesPitch(true)).toThrow(expect.objectContaining({code: 'unsupported-option'}));
+    await player.play(); expect(player.playing).toBe(true);
+    player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+  });
+  it('takes a document whatever an engine does by itself, and options that are left undefined', async () => {
+    const doc = document(); const {ctx} = context();
+    for (const options of [{engine: 'stretch'}, {engine: 'media'}, {engine: 'stretch', preservesPitch: undefined, pitchSemitones: 0}] as const) {
+      const player = new AudioPlayer(undefined, {audioContext: ctx, ...options});
+      player.setDocumentSource(doc.source);
+      expect((await wait(player, doc.source)).status).toBe('applied');
+      player.dispose();
+    }
+    doc.initialLease.release(); doc.assets.dispose();
   });
   it('keeps the configured loop when an edit supersedes the first request before adoption', async () => {
     const doc = document(); const player = new AudioPlayer(undefined, {loop: true});
@@ -429,7 +461,7 @@ describe('bounded sequence scheduling', () => {
     engine.adopt(content, doc.assets, 0, false);
     expect(() => engine.setLoop({start: 0, end: 1 / 48000})).toThrow(/512 scheduled voices/);
     expect(engine.loopOption).toBe(false); expect(ctx.createBufferSource).not.toHaveBeenCalled();
-    expect(() => engine.setPreservesPitch(true)).toThrow(/pitch preservation/);
+    expect(() => engine.setPreservesPitch(true)).toThrow(/preservesPitch/);
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
   it('uses one frame-quantized loop for scheduling and the observed timeline', async () => {

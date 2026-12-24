@@ -280,10 +280,12 @@ The waveform uses that distinction to hide stale playback overlays. `engine`
 controls standalone clips; a document always uses bounded sequence playback.
 `preserves-pitch="true"` is unsupported for sequences: binding reports an error
 and `data-editor-state="error"`, and removing the attribute (or setting it false)
-binds again. `preload` warms the sequence after each attachment's first applied
-revision. While bound, `.setTransport(undefined)` and `.clip = undefined` keep the
-document transport; remove the editor to detach it. Assigning `.player = undefined`
-binds the editor to a fresh owned player.
+binds again. A transposition or formant control set on `.player` is refused the
+same way; turn it off and assign `.editor` again. `preload` warms the sequence
+after each attachment's first applied revision. While bound,
+`.setTransport(undefined)` and `.clip = undefined` keep the document transport;
+remove the editor to detach it. Assigning `.player = undefined` binds the editor
+to a fresh owned player.
 Disconnecting a player releases its owned sequence engine and subscriptions,
 never the borrowed editor; the application disposes it. See the
 [editing waveform](/audio/element/view/audio-view/) for the complete workflow.

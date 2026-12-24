@@ -415,6 +415,15 @@ describe('AudioPlayer borrowed transport authority', () => {
     player.dispose();
   });
 
+  it('leaves a borrowed group its own settings where an option is given as undefined', () => {
+    const {source} = transport();
+    const player = new AudioPlayer(undefined, {volume: undefined, rate: undefined, pan: undefined, preservesPitch: undefined});
+    const setPan = vi.fn(), setPreservesPitch = vi.fn();
+    player.setTransport({...source, setPan, setPreservesPitch});
+    for (const set of [source.setVolume, source.setRate, setPan, setPreservesPitch]) expect(set).not.toHaveBeenCalled();
+    player.dispose();
+  });
+
   it('never turns a configured clip loop into a borrowed queue list loop', () => {
     const queue = new AudioPlaylist({entries: [{id: 'entry', clip: clip()}], loop: false}); const setLoop = vi.spyOn(queue, 'setLoop');
     const player = new AudioPlayer(undefined, {loop: {start: 0, end: 0.5}});

@@ -70,6 +70,7 @@ with optional `target`, `attempt` and `error`. These outcomes belong to the
 | `invalid-source` | `setDocumentSource()` or `.editor` receives a value that is not an `AudioDocumentSource`, or its `subscribe()` does not return an unsubscribe function. |
 | `invalid-snapshot` | A published snapshot is malformed, changes content without a new revision, or its sequence length disagrees with its segments. |
 | `source-conflict` | A document source is combined with an independent clip, transport, `src` or player. |
+| `unsupported-option` | A document is given to a player that was asked to keep the pitch, transpose or control formants, or one is asked to keep its pitch. The message names the options to turn off. |
 
 A disposed editor is not an error: it returns the binding to `empty`, and the
 Element reports `not-ready`.

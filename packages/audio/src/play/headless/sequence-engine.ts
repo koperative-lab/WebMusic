@@ -1,7 +1,7 @@
 import {TransportClock, type TransportClockReader} from '@webmusic/kernel/transport';
 import {createTickSource, type TickSource} from '@webmusic/kernel/tick';
 import {
-  readAudioSequenceRange, retainAudioSequence, sameAudioTimeline,
+  AudioDocumentApplicationError, readAudioSequenceRange, retainAudioSequence, sameAudioTimeline,
   type AudioSequence, type AudioAssetReader, type AudioAssetLease,
 } from '../../core';
 import {insertEffect} from '../core/effect';
@@ -12,6 +12,12 @@ import {unstoppableRenderEnd} from './engines/offline';
 type Loop = boolean | {start: number; end: number};
 interface Chunk {buffer: AudioBuffer; bytes: number; pins: number; used: number}
 interface Voice {source: AudioBufferSourceNode; chunk: Chunk; end: number}
+/** A document's pitch follows its rate: tuning that was asked for is refused, not dropped. */
+export function unsupportedTuning(options: readonly string[]): AudioDocumentApplicationError {
+  return new AudioDocumentApplicationError('unsupported-option',
+    `Document playback does not support pitch preservation, transposition or formant control; turn off ${options.join(', ')}`);
+}
+
 /** Bounded, lazy sequence transport. Document adoption retains references and never reads PCM. */
 export class AudioSequenceEngine {
   private content?: AudioSequence;
@@ -184,7 +190,7 @@ export class AudioSequenceEngine {
   }
   setVolume(volume: number): void { this.volume = volume; if (this.gain) this.gain.gain.value = volume; }
   setPan(pan: number): void { this.pan = pan; if (this.panner) this.panner.pan.value = pan; }
-  setPreservesPitch(value: boolean): void { if (value) throw new Error('Sequence playback does not support pitch preservation'); }
+  setPreservesPitch(value: boolean): void { if (value) throw unsupportedTuning(['preservesPitch']); }
   setLoop(loop: Loop): void {
     const accepted = this.normalizeLoop(loop, this.content);
     this.checkLoopDensity(accepted, this.content, this.transport.rate);

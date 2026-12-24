@@ -1,6 +1,6 @@
 import {EventEmitter, AudioDocumentApplicationError, audioSequenceTempoGrid, isAudioDocumentSource, type AudioDocumentSource, type AudioDocumentPlaybackBinding, type AudioDocumentRevision, type AudioDocumentApplicationResult, type AudioPlaybackSourceSnapshot, type AudioDocumentSnapshot, type AudioClip, type Region} from '../../core';
 import {AudioDocumentBinding} from './audio-document-binding';
-import {AudioSequenceEngine} from './sequence-engine';
+import {AudioSequenceEngine, unsupportedTuning} from './sequence-engine';
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 import {InsertChain, type Effect} from '@webmusic/kernel/effect';
 import {AudioOutputPort, createConnectionLease, SOURCE_SCHEMAS, SourcePublisher, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
@@ -163,8 +163,8 @@ export class AudioPlayer {
   constructor(clip?: AudioClip, options: AudioPlayerOptions = {}) {
     this.options = {...options};
     validateStretchTuning(this.options);
-    for (const key of ['volume', 'pan', 'rate', 'loop', 'preservesPitch']) {
-      if (Object.prototype.hasOwnProperty.call(options, key)) this.configured.add(key);
+    for (const key of ['volume', 'pan', 'rate', 'loop', 'preservesPitch'] as const) {
+      if (options[key] !== undefined) this.configured.add(key);
     }
     this.selectedClip = clip;
     this.announcedClip = clip;
@@ -234,6 +234,7 @@ export class AudioPlayer {
     if (source && (this.selectedClip || (this.borrowed && this.borrowed !== this.sequenceEngine))) {
       throw new AudioDocumentApplicationError('source-conflict', 'Document source conflicts with the selected clip or transport');
     }
+    if (source) this.requireDocumentTuning();
     const generation = ++this.documentGeneration;
     this.documentTarget = source;
     if (this.documentSource) this.documentAttachment.setSource(undefined);
@@ -610,7 +611,19 @@ export class AudioPlayer {
       throw new Error('Pitch and formant changes require an owned stretch source.');
     }
   }
-  get pitchSemitones(): number { return this.options.pitchSemitones ?? 0; }
+  /** A document cannot give the tuning that was asked for; what an engine does unasked counts for its clips only. */
+  private requireDocumentTuning(): void {
+    const {pitchSemitones, preservesFormants, formantSemitones} = this.options;
+    const asked = {preservesPitch: this.configured.has('preservesPitch') && this.storedPreservesPitch, pitchSemitones, preservesFormants, formantSemitones};
+    const names = Object.entries(asked).flatMap(([name, value]) => value ? [name] : []);
+    if (names.length) throw unsupportedTuning(names);
+  }
+  /** Tuning belongs to the player's own clips: a document has none, and a borrowed group keeps its own. */
+  private get tuning(): Pick<AudioPlayerOptions, 'pitchSemitones' | 'preservesFormants' | 'formantSemitones'> {
+    return this.borrowed ? {} : this.options;
+  }
+  /** Semitones this player shifts its own clip by; 0 while a document or a borrowed group plays. */
+  get pitchSemitones(): number { return this.tuning.pitchSemitones ?? 0; }
   setPitchSemitones(semitones: number): void {
     if (this.disposed) return;
     this.requireOwnedTuning();
@@ -618,8 +631,10 @@ export class AudioPlayer {
     this.engine?.setPitchSemitones(value);
     this.options.pitchSemitones = value;
   }
-  get preservesFormants(): boolean { return this.options.preservesFormants ?? false; }
-  get formantSemitones(): number { return this.options.formantSemitones ?? 0; }
+  /** Whether its own clip keeps its formants; false while a document or a borrowed group plays. */
+  get preservesFormants(): boolean { return this.tuning.preservesFormants ?? false; }
+  /** Semitones it shifts the formants of its own clip by; 0 while a document or a borrowed group plays. */
+  get formantSemitones(): number { return this.tuning.formantSemitones ?? 0; }
   setPreservesFormants(value: boolean): void {
     if (this.disposed) return;
     this.requireOwnedTuning();

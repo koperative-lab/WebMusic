@@ -16,7 +16,8 @@ export type AudioDocumentApplicationResult =
   | {readonly status: 'superseded'; readonly target?: AudioDocumentRevision; readonly attempt: number}
   | {readonly status: 'failed'; readonly target?: AudioDocumentRevision; readonly attempt: number; readonly error: unknown};
 export class AudioDocumentApplicationError extends Error {
-  constructor(readonly code: 'unknown-revision' | 'not-ready' | 'disposed' | 'invalid-source' | 'invalid-snapshot' | 'source-conflict', message: string) {
+  constructor(readonly code: 'unknown-revision' | 'not-ready' | 'disposed' | 'invalid-source' | 'invalid-snapshot' | 'source-conflict' |
+    'unsupported-option', message: string) {
     super(message); this.name = 'AudioDocumentApplicationError';
   }
 }

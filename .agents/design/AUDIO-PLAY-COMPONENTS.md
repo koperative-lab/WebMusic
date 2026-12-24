@@ -219,8 +219,11 @@ The sequence engine schedules bounded asset ranges without rendering the whole
 document on commit, seek or undo. Playback caches and initial decode have separate
 budgets; asset leases keep data alive while playback still uses it. The default
 chunk size is 16,384 frames, with a 64 MiB combined active/inactive cache budget,
-200 ms lookahead and a 512-voice scheduling cap. Very short loops and unsupported
-pitch preservation reject explicitly. Graph readiness occurs only after explicit
+200 ms lookahead and a 512-voice scheduling cap. Very short loops reject
+explicitly. So does tuning that only a clip's engine gives: a player that was
+asked to keep the pitch, transpose or control formants refuses the document
+instead of playing it without, and its getters tell the tuning of what plays.
+Graph readiness occurs only after explicit
 play/preload and notifies meter followers through the existing load event. The
 engine owns its scheduler and nodes; the facade closes only a context it created.
 Editor replacement/detach releases the owned sequence engine despite its use of
