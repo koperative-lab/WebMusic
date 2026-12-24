@@ -664,7 +664,9 @@ export function mountTimeline(
         },
         end: event => {
           const change = next;
-          // Taken away, it is where it was, and no click follows.
+          // The drag moved the region by hand: the next update draws it where the binding has it.
+          if (change) regionSignature = '';
+          // No click follows a drag that is taken away.
           if (event.type !== 'pointerup') { dragged = false; update(); }
           else if (change && mode === 'move') runCommand(() => binding.moveRegion?.(region.id, change.start));
           else if (change) runCommand(() => binding.trimRegion?.(region.id, change.start, change.end));

@@ -45,6 +45,21 @@ describe('editing regions on the timeline (DEC-145)', () => {
     expect(calls).toEqual(['move a 3']);
   });
 
+  it('draws a region where the binding has it once its drag is taken away or its move changed nothing', () => {
+    const {calls, pointer, handle} = setup();
+    const left = () => handle.regionElement('a')!.style.left;
+    pointer('pointerdown', 300);
+    pointer('pointermove', 420);
+    expect(left()).toBe('30%');
+    pointer('pointercancel', 420);
+    expect([left(), calls]).toEqual(['20%', []]);
+    handle.regionElement('a')!.getBoundingClientRect = () => ({left: 200, width: 400, right: 600}) as DOMRect;
+    for (const [type, clientX] of [['pointerdown', 300], ['pointermove', 420], ['pointerup', 420]] as const)
+      handle.regionElement('a')!.dispatchEvent(new PointerEvent(type, {clientX, button: 0, pointerId: 1, bubbles: true}));
+    handle.update();
+    expect([left(), calls]).toEqual(['20%', ['move a 3']]);
+  });
+
   it('trims by an edge, freely with Alt, and splits with a double click', () => {
     const {calls, pointer, region} = setup();
     pointer('pointerdown', 597);
