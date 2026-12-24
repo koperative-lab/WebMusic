@@ -190,6 +190,7 @@ describe('figures without an accent', () => {
     ['Alberti eighths', 2, [1, 3, 2, 3], 112], ['Alberti sixteenths', 4, [1, 3, 2, 3], 72],
     ['broken chords in eighths', 2, [0, 1, 2, 3, 2, 1], 120], ['broken chords in sixteenths', 4, [0, 1, 2, 3], 84],
     ['a rising and falling scale', 2, [], 96],
+    ['chords up and down in triplets', 3, [0, 1, 2, 3, 2, 1], 60], ['the same, faster', 3, [0, 1, 2, 3, 2, 1], 69],
   ];
   it.each(figures)('are read at a level of their metre: %s', async (_, parts, figure, tempo) => {
     for (const seed of [1, 2]) {
@@ -199,9 +200,21 @@ describe('figures without an accent', () => {
         return {time: .15 + i * 60 / tempo / parts + late(), midi, level: level(.6)};
       });
       const {bpm, grid} = await detectTempo(strike(notes), RATE);
-      const levels = [.5, 1, 2, 4].map(ratio => Math.abs(bpm / tempo / ratio - 1));
+      const levels = (parts === 3 ? [.5, 1, 3] : [.5, 1, 2, 4]).map(ratio => Math.abs(bpm / tempo / ratio - 1));
       expect.soft(Math.min(...levels), `take ${seed}: ${bpm}`).toBeLessThan(.02);
       expect.soft(matchTimes(grid.beats, notes.map(note => note.time)).extras, `take ${seed}`).toBeLessThan(3);
+    }
+  });
+
+  it('are read at a level of their metre: triplets under a melody on every second beat', async () => {
+    for (const seed of [1, 2]) {
+      const {level, late} = player(seed), notes = Array.from({length: 24}, (_, b) => {
+        const time = .15 + b, chord = CHORDS[b >> 2 & 3]!;
+        return [...b % 2 ? [] : [{time: time + late(), midi: TUNE[b >> 1 & 7]! + 12, level: level(.7), decay: .8}],
+          ...[0, 1, 2].map(k => ({time: time + k / 3 + late(), midi: chord[k]!, level: level(k ? .45 : .8)}))];
+      }).flat().sort((a, b) => a.time - b.time);
+      const {bpm} = await detectTempo(strike(notes), RATE);
+      expect.soft(Math.min(...[.5, 1, 3].map(ratio => Math.abs(bpm / 60 / ratio - 1))), `take ${seed}: ${bpm}`).toBeLessThan(.02);
     }
   });
 });

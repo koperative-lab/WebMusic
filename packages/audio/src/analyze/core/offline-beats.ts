@@ -256,7 +256,7 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
 
 // How well a path explains the music, the higher the better.
 function score({evidence: e, period}: BeatPath, performed: number) {
-  const octaves = Math.log2(60 / period / ORDINARY), slow = Math.max(0, Math.log2(period));
+  const slow = Math.max(0, Math.log2(period));
   // Drums and accompaniment repeat themselves. Their beat is where the
   // pattern comes back after a beat and after bars of beats.
   const pattern = 1.2 * e.bars +
@@ -268,10 +268,7 @@ function score({evidence: e, period}: BeatPath, performed: number) {
     // and of three notes against two from two or four thirds of it.
     .5 * e.thirds - Math.min(e.thirds, e.quarters) - e.sixths - e.elsewhere -
     // A path that jumps from sound to sound explains nothing.
-    .5 * Math.max(0, .5 - e.steady) -
-    // Eighths repeat as well as quarters, and so does every second quarter.
-    // Of levels supported alike the more ordinary one is reported.
-    .4 * octaves * octaves;
+    .5 * Math.max(0, .5 - e.steady);
   // A performance of pitched notes never repeats exactly, and its speed is
   // the player's own. The beat is where notes are struck harder, evenly, and
   // is divided in two or three before it is divided further.
@@ -323,15 +320,23 @@ function bestPath(passage: Passage) {
   // are a pattern even when they are played freely and never repeat exactly.
   const repeats = Math.max(0, ...paths.map(({evidence: e}) => e.covered > .5 ? e.repeat * e.steady : 0));
   const performed = clamp((.7 - repeats) / .1) * clamp((.5 - noisy) / .1);
-  let best: BeatPath | undefined, highest = -Infinity;
-  for (const path of paths) {
-    const value = score(path, performed);
-    if (value > highest && allows(passage, path.period)) {
-      highest = value;
-      best = path;
+  // Eighths repeat as well as quarters, and so does every second quarter. Of
+  // levels supported alike the more ordinary one is reported.
+  const evidence = (path: BeatPath) => score(path, performed);
+  const usual = (path: BeatPath) => evidence(path) - (1 - performed) * .4 * Math.log2(60 / path.period / ORDINARY) ** 2;
+  const best = (value: (path: BeatPath) => number, ...periods: number[]) => {
+    let found: BeatPath | undefined;
+    for (const path of paths) {
+      if (!allows(passage, path.period) || periods.length && !periods.some(p => Math.abs(path.period / p - 1) < .04)) continue;
+      if (!found || value(path) > value(found)) found = path;
     }
-  }
-  return best;
+    return found;
+  };
+  // The pace tells the level of a metre but not the metre. Three notes to a
+  // slow beat are not counted in pairs because the pairs come at a more
+  // ordinary pace, but only if they explain the music better.
+  const first = best(usual), threes = first && best(evidence, 1.5 * first.period);
+  return threes && evidence(threes) > evidence(first!) ? best(usual, threes.period, threes.period / 3) : first;
 }
 
 const quantile = (values: readonly number[], share: number) => [...values].sort((a, b) => a - b)[Math.floor(share * values.length)];
