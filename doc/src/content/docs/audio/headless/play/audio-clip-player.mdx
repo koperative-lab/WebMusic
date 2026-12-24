@@ -197,8 +197,11 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   Smaller inputs and environments without Worker support or permission
   to load the script use the same scan on the main thread. A module runs
   at most two scans concurrently. Queueing happens before the PCM copy.
-  A Worker computation error or a 120-second timeout rejects preparation.
-  Retry with `preload()` or `play()`.
+  A three-and-a-half-minute stereo song takes about one to four seconds on a
+  recent laptop, so call `preload()` well before the first sound. The scan
+  has no time limit of its own. A Worker computation error rejects
+  preparation, as do two minutes without any progress. Retry with `preload()`
+  or `play()`.
 - Reuse the same immutable `AudioClip` instance across players to share
   a pending scan and its result. The in-memory cache holds only sparse
   markers for the lifetime of the clip. A new clip gets a separate scan,

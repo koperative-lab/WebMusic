@@ -16,6 +16,10 @@ export interface FFT {
 /** Create an FFT of `size` (a power of two from 2 to 65536). */
 export function createFFT(size: number): FFT {
   if (!Number.isInteger(size) || size < 2 || size > 65536 || (size & (size - 1)) !== 0) throw new RangeError('FFT size must be a power of two from 2 to 65536.');
+  // Safari's engine keeps the result of `2 ** n` as a double, and then every
+  // index derived from it. Reading typed arrays through such an index makes
+  // the transform some twenty times slower. The same number as an int32 does not.
+  size |= 0;
   const reverse = new Uint32Array(size);
   for (let index = 1; index < size; index++) {
     // Reuse the reversed prefix, then prepend the low bit.

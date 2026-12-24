@@ -14,14 +14,15 @@ function silentReference(input: Float32Array[], start: number, width: number) {
 // Sparse, source-rate metadata only. Each hit owns a disjoint interval,
 // and prediction never reads through an earlier hit. Scanning can therefore
 // finish on the original PCM before any player separates the residuals.
-export function stretchPlan(samples: Float32Array[], sampleRate: number) {
+export function stretchPlan(samples: Float32Array[], sampleRate: number, progress?: () => void) {
   const width = attackWidth(sampleRate);
-  const grains = stretchAttacks(samples, sampleRate, width);
+  const grains = stretchAttacks(samples, sampleRate, width, progress);
   const hits = new Uint32Array(grains.length);
   const lags = new Uint32Array(grains.length);
   const masks = new Uint32Array(grains.length);
   let quietFrames: Uint32Array | undefined;
   for (let i = 0; i < grains.length; i++) {
+    if (progress && i % 64 === 0) progress();
     const {frame, channels} = grains[i];
     hits[i] = frame;
     const clean = i ? hits[i - 1] + width : 0;
@@ -60,7 +61,7 @@ export function installStretchWorker() {
   scope.addEventListener('message', event => {
     const {samples, sampleRate} = event.data as {samples: Float32Array[]; sampleRate: number};
     try {
-      const plan = stretchPlan(samples, sampleRate);
+      const plan = stretchPlan(samples, sampleRate, () => scope.postMessage('progress'));
       const transfer = [...samples.map(data => data.buffer), plan.hits.buffer, plan.lags.buffer, plan.masks.buffer];
       if (plan.quietFrames) transfer.push(plan.quietFrames.buffer);
       scope.postMessage({samples, plan}, transfer);

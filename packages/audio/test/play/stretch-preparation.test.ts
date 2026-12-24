@@ -24,15 +24,22 @@ function fixture() {
     onerror?: (error: Event) => void;
     onmessage?: (event: {data: unknown}) => void;
     postMessage(data: unknown, transfer: Transferable[]) { this.input = structuredClone(data, {transfer}); }
-    async run() {
+    // Spread what the script posts evenly over `seconds` of fake time, as a
+    // scan of that length does. Its last message carries the result.
+    async run(seconds = 0) {
       let receive!: (event: {data: unknown}) => void;
-      const reply = (data: unknown, transfer: Transferable[]) => this.onmessage?.({data: structuredClone(data, {transfer})});
+      const posted: unknown[] = [];
+      const reply = (data: unknown, transfer: Transferable[]) => posted.push(structuredClone(data, {transfer}));
       class WorkerGlobalScope {
         addEventListener(_type: string, listener: typeof receive) { receive = listener; }
         postMessage = reply;
       }
       runInNewContext(await resolveObjectURL(this.url)!.text(), {WorkerGlobalScope, self: new WorkerGlobalScope()});
       receive({data: this.input});
+      for (const data of posted) {
+        if (seconds) await vi.advanceTimersByTimeAsync(1000 * seconds / posted.length);
+        if (!this.terminate.mock.calls.length) this.onmessage?.({data});
+      }
     }
   }
   vi.stubGlobal('Worker', Job);
@@ -157,6 +164,51 @@ describe('stretch preparation', () => {
       expect(sources[0].hits).toEqual(stretchSource(clip).hits);
       expect(workers[0].terminate).toHaveBeenCalledOnce();
     } finally { a.dispose(); b.dispose(); }
+  });
+
+  it('waits for a long recording on a slow device while its scan makes progress', async () => {
+    vi.useFakeTimers();
+    const {workers, sources, player} = fixture();
+    const sampleRate = 8000, data = new Float32Array(120 * sampleRate);
+    data[sampleRate] = .5;
+    const a = player(createAudioClip({sampleRate, channelData: [data]}));
+    try {
+      const prepared = a.preload();
+      await vi.waitFor(() => expect(workers).toHaveLength(1));
+      await workers[0].run(600);
+      await prepared;
+      expect(sources).toHaveLength(1);
+      expect([...sources[0].hits]).toEqual([sampleRate]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { a.dispose(); }
+  });
+
+  it('gives up two minutes after the last sign of progress', async () => {
+    vi.useFakeTimers();
+    const {workers, player} = fixture();
+    const sampleRate = 8000, clip = createAudioClip({sampleRate, channelData: [new Float32Array(120 * sampleRate)]});
+    const a = player(clip);
+    const failed = vi.fn();
+    try {
+      const prepared = a.preload().catch(failed);
+      await vi.waitFor(() => expect(workers).toHaveLength(1));
+      const progress: unknown[] = [];
+      const finish = workers[0].onmessage!;
+      workers[0].onmessage = ({data}) => { progress.push(data); };
+      await workers[0].run();
+      expect(progress.length).toBeGreaterThan(2);
+      finish({data: progress[0]});
+      await vi.advanceTimersByTimeAsync(110000);
+      finish({data: progress[1]});
+      await vi.advanceTimersByTimeAsync(110000);
+      expect(failed).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(10000);
+      await prepared;
+      expect(failed).toHaveBeenCalledOnce();
+      expect(failed.mock.calls[0][0]).toMatchObject({message: expect.stringMatching(/timed out/) as string});
+      expect(workers[0].terminate).toHaveBeenCalledOnce();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { a.dispose(); }
   });
 
   it('releases stalled or failed jobs and allows the same player to retry', async () => {

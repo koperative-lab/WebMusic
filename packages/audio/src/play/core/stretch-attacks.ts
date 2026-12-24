@@ -43,8 +43,11 @@ export function attackWidth(sampleRate: number) {
  * Offline attack anchors in source frames. Keep one previous spectrum per
  * channel so a louder channel cannot mask a quieter one. A shared anchor
  * retains the delays between related channels, including opposite polarity.
+ * `progress` is called at the start and after every few seconds of audio.
  */
-export function stretchAttacks(input: readonly Float32Array[], sampleRate: number, spacing = attackWidth(sampleRate)) {
+export function stretchAttacks(
+  input: readonly Float32Array[], sampleRate: number, spacing = attackWidth(sampleRate), progress?: () => void,
+) {
   const length = input[0].length;
   const size = 2 ** Math.max(5, Math.min(11, Math.round(Math.log2(sampleRate * .016))));
   const half = size / 2, hop = size / 4;
@@ -57,6 +60,7 @@ export function stretchAttacks(input: readonly Float32Array[], sampleRate: numbe
   const attacks: {frame: number; channels: number[]}[] = [];
   let next = 0;
   for (let centre = 0; centre < length + hop; centre += hop) {
+    if (progress && centre % (1024 * hop) === 0) progress();
     let candidate = false;
     for (let c = 0; c < input.length; c++) {
       const samples = input[c], state = history[c], previous = state.spectrum;
