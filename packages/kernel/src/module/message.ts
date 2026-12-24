@@ -1,4 +1,5 @@
 import {currentMessageDepth, deliver, eventLeft, planEvent, runEvent, stackWasFull, weightOf, type CascadeOrigin, type Delivery} from './cascade';
+import {listenerJoined} from './delivery-order';
 import {EventQueue} from './event-queue';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import type {PortMultiplicity, PortReadiness} from './port';
@@ -188,6 +189,7 @@ class MessageListeners implements Delivery {
     if (typeof listener !== 'function') throw new TypeError('Listener must be a function');
     const entry = {listener};
     this.#entries.add(entry);
+    listenerJoined(this.#entries, entry);
     return () => { this.#entries.delete(entry); };
   }
 
