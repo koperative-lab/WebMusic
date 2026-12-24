@@ -352,6 +352,11 @@ Read one step across voices with `ratioAtStep(step, voice)` or
 `hzAt(seconds, voice, bendCents = 0)`. Reads keep no mutable cursor and
 allocate no buffers. Voice indices start at zero.
 
+A glide may last until the next one begins, so a continuous glissando is
+written as `transitions` of `i * beat` with `glideSeconds` of `beat`: an overlap
+of up to a microsecond is taken for rounding, and that glide ends where the
+next begins.
+
 Malformed ratio spellings throw `TypeError`. Invalid ranges, missing voices,
 non-increasing or negative transition times and overlapping glides throw
 `RangeError`. For live note changes, see

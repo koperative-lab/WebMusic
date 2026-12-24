@@ -63,6 +63,20 @@ describe('polyphonic log-pitch glissandi', () => {
     expect(step.hzAt(1, 0)).toBe(440);
   });
 
+  it('takes glides that last until the next begins at every tempo, and joins them', () => {
+    const chords = Array.from({length: 17}, (_, i) => [1 + i]);
+    const compile = (transitions: number[], glideSeconds: number | number[]) =>
+      compileRatioSequence({baseHz: 100, chords: chords.slice(0, transitions.length + 1), transitions, glideSeconds, curve: 'linear'});
+    for (let bpm = 40; bpm <= 240; bpm++) {
+      const beat = 60 / bpm, starts = Array.from({length: 16}, (_, i) => i * beat);
+      const seq = compile(starts, beat);
+      for (const i of [1, 7, 15]) expect(hzToCents(seq.hzAt(starts[i] - 1e-9, 0), 100 * (1 + i))).toBeCloseTo(0, 3);
+    }
+    // A glide that rounding made longer than its room still arrives where the next begins.
+    expect(compile([0.1, 0.1 + 1e-6], [2e-6 - 1e-12, 0]).stepAt(0.1 + 1e-6 - 1e-12)).toBeCloseTo(1, 5);
+    expect(() => compile([0.1, 0.3], 0.20001)).toThrow(RangeError);
+  });
+
   it('rejects malformed chords, overlapping slides and inconsistent timing before rendering', () => {
     const valid = {baseHz: 200, chords: [[1], [2], [1]], transitions: [0, 1]};
     for (const bad of [{chords: []}, {chords: [[1], [2, 1], [2]]}, {glideSeconds: [1]}, {glideSeconds: -1},

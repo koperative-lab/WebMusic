@@ -100,7 +100,7 @@ export interface RatioSequenceOptions {
   readonly chords: readonly (readonly PitchRatio[])[];
   /** Start in seconds of each glide to the next row. */
   readonly transitions: readonly number[];
-  /** One duration for all glides, or one duration per transition. Defaults to zero. */
+  /** One duration for all glides, or one duration per transition, at most until the next begins. Defaults to zero. */
   readonly glideSeconds?: number | readonly number[];
   /** Both curves move in cents. Smooth eases in and out, and is the default. */
   readonly curve?: GlideCurve;
@@ -117,6 +117,9 @@ export interface RatioSequence {
   hzAtStep(step: number, voice: number, bendCents?: number): number;
   hzAt(seconds: number, voice: number, bendCents?: number): number;
 }
+
+/** Seconds by which a glide may outlast its room: what rounding does to times such as `i * beat`, and far below one sample. */
+const ROUNDING_SECONDS = 1e-6;
 
 /**
  * A random-access score for polyphonic glissandi. Compile once outside the audio
@@ -145,9 +148,11 @@ export function compileRatioSequence({
   checkGlide(0, typeof glideSeconds === 'number' ? glideSeconds : 0, curve);
   for (let i = 0; i < starts.length; i++) {
     checkGlide(starts[i], durations[i], curve);
-    if (starts[i] < 0 || (i > 0 && (starts[i] <= starts[i - 1] || starts[i] < starts[i - 1] + durations[i - 1]))) {
+    const room = i ? starts[i] - starts[i - 1] : Infinity;
+    if (starts[i] < 0 || room <= 0 || (i && durations[i - 1] - room > ROUNDING_SECONDS)) {
       throw new RangeError('Transitions must start at increasing non-negative seconds without overlap.');
     }
+    if (i) durations[i - 1] = Math.min(durations[i - 1], room);
   }
   function stepAt(seconds: number): number {
     if (!Number.isFinite(seconds)) throw new RangeError('Expected a finite position in seconds.');
