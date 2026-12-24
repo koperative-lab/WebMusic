@@ -127,7 +127,7 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 |---|---|
 | Value fields in text | A field shows a value or a reading of the last event. Fields, conditions and motion may select a zero-based event argument by `index` (DEC-183). A field has a format: decimals, a unit, an enum's choice, or a position as `bar.beat` or `m:ss`. Text stays text; a field writes no markup, and a line break in a text is one on the page, before its script runs and after. The page follows its outlets before anything in the project acts, so what is sent as it loads is shown and answered |
 | Gestures | Any node may be pressed. `press` and `release` are events with the gesture's time on the audio clock (P7.1). The page may also name keys of the computer keyboard as events. A pressable node is a button to assistive technology, takes focus and answers Enter and Space. Every press has its release, wherever the pointer is let go and when the browser takes the pointer or the focus; a key held with Command, Control or Alt stays the browser's shortcut |
-| Actions | What a `when` does, in order: send a message to a component's inlet; set, step or toggle a value; command the Session; go to a scene. An action may wait for the next beat or bar (P7.2). A `when` may filter by the event's word or compare its first number; it holds no other logic |
+| Actions | What a `when` does, in order: send a message to a component's inlet; set, step or toggle a value; command the Session; go to a scene; ask for a document (P10). An action may wait for the next beat or bar (P7.2). A `when` may filter by the event's word or compare its first number; it holds no other logic |
 | Shown while | A node is shown while a value is in a state. A hidden node's components keep running: nothing is rebuilt and nothing that sounds stops |
 | Scenes | The page's first-level boxes may be scenes. One is shown at a time, by the app's `scene` value; the address fragment follows it. A scene change keeps the Session where it is |
 | Motion from a value | Opacity, scale, rotation, translation, text and background hue, width, height, blur, stroke width, inset clipping and numeric `--wm-` tokens may follow a reading through a range and curve. Event readings can select fields or array items, map values, apply a threshold, invert or smooth the transition (DEC-184). `prefers-reduced-motion` turns motion off |
@@ -145,8 +145,8 @@ entry `@webmusic/bridge/app`.
 | Member | Role |
 |---|---|
 | `parseAppPage(value)` | Reads untrusted page data: the node kinds, the style list and the limits the private editor enforces today, with a `version` |
-| `mountApp(container, project, options?)` | Draws the page, mounts the project through `mountComponent`'s `place`, and runs fields, gestures, interactions, conditions, scenes and motion. Returns an `AppHandle`: the component handle, `scene`, `values`, `save()` and `destroy()`. The container is given back as it was found, by `destroy()` and by a project that does not read. Markup an export wrote is adopted for the page it was written for, and by its first mount alone: any other page is drawn anew |
-| `appPageSource`, `appStandalonePageSource` | The exported page, as `componentStandalonePageSource` writes a component |
+| `mountApp(container, project, options?)` | Draws the page, mounts the project through `mountComponent`'s `place`, and runs fields, gestures, interactions, conditions, scenes and motion. Returns an `AppHandle`: the component handle, the page and its `scene`; `press`, `release`, `act` and `setScene`, which do what a person or the page does; `read`, which gives what a source of the page reads; `save`, `document`, `load` and `exportAudio` for what is made in it (P10); and `destroy`. What is wrong with a page is told once it stands, so a host may end or replace the app as it hears of it. The container is given back as it was found, by `destroy()` and by a project that does not read. Markup an export wrote is adopted for the page it was written for, and by its first mount alone: any other page is drawn anew |
+| `appPageSource(project, options)` | The exported page: its markup and the script that mounts it from the published packages or, with `standalone`, from the runtime and resources it carries, as `componentStandalonePageSource` writes a component |
 
 The App editor's Preview and its export use `mountApp`, so what is previewed
 is what is exported. This closes STATUS LAYER-01's open "public schema for an
@@ -282,8 +282,11 @@ with each editor (DEC-001, DEC-053): one history for a whole app is not
 part of this contract. A take no module declares belongs to the document it
 was written under: `new` and `open` let go of what was written since the
 document before was mounted, so no take is heard in, or saved with, another
-document; a buffer that was in the context before the app is the host's and
-stays. Whether the music played, a judge's count and a measured latency are
+document. A buffer that was in the context before the app is the host's: no
+document takes it along, and it has its own samples again when a document
+that wrote over it, or whose project declares its name, goes, and when the
+app does. An app whose page does not read, or that has none, is saved with
+the column it shows. Whether the music played, a judge's count and a measured latency are
 running state, not the document's: a document opens paused, also one saved
 while it played.
 
@@ -297,6 +300,15 @@ asked of a document and did not get — a file that is no document, a full
 storage — is an `AppDocumentError`, whose message is written for them: a host
 shows it, and an exported page does so itself. A choice of a file that is
 cancelled changes nothing.
+
+What is asked of an app is answered by that app: a load waits until a save
+asked for before it has been read. In a page's list, what stands after a
+document action is done once that has come about, after `open` and `new` to
+the document they mounted, and not at all when it fails or is cancelled, so
+`save` and then `new` starts anew only once the work is kept. What a project
+sends as it starts opens, saves or exports no document: the project it opened
+would ask for the next one, without end. The host is told, and a press, a key
+or a later event is answered.
 
 ### P11. A picture drawn by code
 
@@ -384,7 +396,7 @@ data: `follows`, `hears` and `notes from` are the same `connections`.
 | APPS-A12 | Clip regions start on their sample, are invalidated by a seek and edited without changing their input | 7 |
 | APPS-A13 | A saved document reopens to the same sound and values; a render matches a recording of the same pass within the declared limits | 8 |
 | APPS-A14 | Its own height, the stops it adds to a page that snaps and the names of its keyframes and font faces apart, nothing in a page's style sheet or node styles changes a computed style outside its app, covers, moves or scrolls what stands round it, draws among it, breaks its printed pages, stops the transitions of its site or styles the app's root, in Chromium, Firefox and WebKit | 2 |
-| APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes | 8 |
+| APPS-A15 | A document that does not read, or does not become ready, leaves the app, its values and its takes as they were; of two loads at once the newer stands with its own takes; what is asked for before a load is of the app that stood; a host's own buffers are as they were after every document and after the app; a host may end or replace the app from its `onError` | 8 |
 
 Unit tests use stand-in clocks. Heard timing, a real device's latency, touch,
 a screen reader and a throttled page are the runner's manual checks.

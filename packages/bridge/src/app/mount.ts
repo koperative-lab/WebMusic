@@ -254,7 +254,9 @@ export interface MountAppOptions {
   readonly scene?: string;
   /**
    * A document action the page asks for (DEC-146): the host saves, opens,
-   * starts anew or renders. Without it, the app does them itself with `store`.
+   * starts anew or renders. What follows it in the page's list of actions
+   * waits for the promise this gives, and is left out when that rejects.
+   * Without it, the app does them itself with `store`.
    */
   readonly document?: (action: 'save' | 'open' | 'new' | 'export-audio', app: AppHandle) => unknown;
   /** Where the page's `save` keeps the document and `open` finds one (DEC-146); without it and `document`, those actions fail. */
@@ -262,7 +264,9 @@ export interface MountAppOptions {
   /** The name a saved document and an exported recording are given; the project's ID by default. */
   readonly name?: string;
   /**
-   * Where errors go; the console by default. A document action the app does
+   * Where errors go; the console by default. What is wrong with a page is
+   * told once the page stands, so that a host which hears of it may end the
+   * app or open another document at once. A document action the app does
    * itself and cannot is an {@link AppDocumentError}, whose message is
    * written for the person who asked for it: show it to them.
    */
@@ -318,7 +322,8 @@ export interface AppHandle {
    * so one that does not read rejects and leaves the app as it was, its sound
    * and what was made in it included. One that reads and does not become
    * ready rejects too, and the app that stood before it comes back. Of two
-   * loads at once the newer one stands.
+   * loads at once the newer one stands. What `save()` or `document()` was
+   * asked for before is read first, of the app it was asked of.
    */
   load(document: AppDocument | unknown): Promise<AppLoadResult>;
   /**
@@ -337,6 +342,8 @@ export interface AppHandle {
 
 /** What one mounted page is; the handle keeps the one mounted now. */
 type MountedApp = Omit<AppHandle, 'document' | 'load' | 'exportAudio'> & {readonly project: ModuleProject; readonly root: HTMLElement};
+/** The options a page is mounted with: `mountApp`'s, with a place for its errors, and what does a list of its actions from the first document action on. */
+type PageOptions = Omit<MountAppOptions, 'document'> & {readonly onError: (error: unknown) => void; readonly inTurn: (actions: readonly AppAction[]) => void};
 /** Where a page goes in its host: whether it may adopt markup that stands there, and the node it is put before when there is none. */
 interface PagePlace { readonly adopt: boolean; readonly before: Node | null }
 
@@ -396,11 +403,13 @@ const motionProperty = ({property}: AppMotion) => {
  * cannot be used, is reported. What it adds, listens to and mounts it says in
  * `releases` as it does so, so the caller of one that throws can undo it.
  */
-function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, outer: AppHandle, place: PagePlace, releases: (() => void)[]): MountedApp {
+function mountPage(host: HTMLElement, input: unknown, options: PageOptions, outer: AppHandle, place: PagePlace, releases: (() => void)[]): MountedApp {
   const document = host.ownerDocument;
   const project = readComponentProject(input);
-  const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
+  const report = options.onError;
   const given = (project as {layout?: {page?: unknown}}).layout?.page;
+  /** The page a saved project holds: the one it was given, or the column shown in its place, so that what was saved reads again. */
+  let kept = given;
   let page: AppPage, left: string | undefined;
   try {
     page = parseAppPage(given);
@@ -409,7 +418,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   } catch (error) {
     // No page: the app's components in a column (DEC-092), as an editor makes a first page.
     const modules = ((project as {modules?: readonly ProjectModuleRecord[]}).modules ?? []).filter(record => componentPorts(record) !== undefined).map(record => record.id);
-    page = {id: 'page', type: 'box', children: modules.map(module => ({id: `c-${module.replace(/[^\w-]/g, '-')}`, type: 'component' as const, module}))};
+    kept = page = {id: 'page', type: 'box', children: modules.map((module, index) => ({id: `c${index + 1}`, type: 'component' as const, module}))};
     if (given !== undefined) left = `The project's page does not read, and its components stand in a column. ${reasonOf(error)}`;
   }
   // What a page loses it would else lose without a word: a style sheet is refused whole.
@@ -749,12 +758,22 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
         const start = command === 'play' || command === 'toggle' && !!runtime.session?.snapshot.paused, wait = told ? waiting() : undefined;
         if (wait) wait.commands.run({start, run}, time); else run();
       } else if ('scene' in action) setScene(action.scene);
-      else if ('document' in action) whenLifted(() => { (async () => options.document?.(action.document, outer))().catch(report); });
+      else if ('document' in action) whenLifted(() => options.inTurn([action]));
     } catch (error) { report(error); }
   };
+  /** Whether the project has started, and what its modules sent as they did has been heard. */
+  let started = false;
   const run = (interaction: AppInteraction, message?: Message, time?: number) => {
     if (!passesFilter(message, interaction.when)) return;
-    for (const action of interaction.do) act(action, time ?? message?.time, time === undefined && message?.time !== undefined);
+    const at = time ?? message?.time, told = time === undefined && message?.time !== undefined, asks = interaction.do.findIndex(action => 'document' in action);
+    for (const action of asks < 0 ? interaction.do : interaction.do.slice(0, asks)) act(action, at, told);
+    if (asks < 0) return;
+    const rest = interaction.do.slice(asks), ask = () => whenLifted(() => options.inTurn(rest));
+    // What a project sends by itself as it starts, the project it opens would send again. An event that comes later
+    // leaves the browser its turn, for the same reason.
+    if (!message) ask();
+    else if (started) setTimeout(() => { if (!destroyed) ask(); });
+    else report(new Error(`The interaction ${interaction.id} asks for a document as the project starts, and that was left out: a project opened so would ask for the next one, without end. A press, a key or a later event can ask for it.`));
   };
 
   // --- gestures and keys --------------------------------------------------------------------------
@@ -867,6 +886,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   releases.push(runtime.subscribe(() => { if (!destroyed && runtime.session) wire(); }));
   const ready = component.ready.then(() => {
     if (destroyed) return;
+    started = true;
     wire();
     if (everyFrame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(loop);
   });
@@ -879,7 +899,7 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     setScene, press, release, act, read,
     async save() {
       const saved = await component.save();
-      return {...saved, layout: {...saved.layout, page: (given ?? page) as never}};
+      return {...saved, layout: {...saved.layout, page: kept as never}};
     },
     destroy() {
       if (destroyed) return;
@@ -953,15 +973,25 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   let current!: MountedApp;
   let exporting = false;
   let destroyed = false;
-  const report = (error: unknown) => { if (options.onError) options.onError(error); else console.error(error); };
+  /** How many pages are being put in their place just now. */
+  let placing = 0;
+  /**
+   * `tell`, for what goes wrong while a page is put in its place, once that
+   * is done: a host that hears of it has the app by then, and may end it or
+   * open another document there and then.
+   */
+  const later = (tell: (error: unknown) => void) => (error: unknown) => {
+    if (placing) queueMicrotask(() => { if (!destroyed) tell(error); }); else tell(error);
+  };
+  const report = later(error => { if (options.onError) options.onError(error); else console.error(error); });
 
   // --- takes ----------------------------------------------------------------------------------------
   // A take no module declares is the document's it was written under (DEC-146): what was written since a document was
   // mounted goes when another takes its place, and what was there before the app — a host's own buffers — stays.
   let found = new Map<string, {readonly revision: number; readonly buffer: AudioBuffer}>();
   const takeStore = () => { const context = audio.peek(); return context ? sharedBuffersFor(context) : undefined; };
-  /** The names written since the document was mounted. */
-  const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && store.revision(item) !== found.get(item)?.revision);
+  /** The names written since the document was mounted: its takes. */
+  const takenNames = (store: SharedBuffers) => store.names().filter(item => store.edited(item) && !(store.revision(item) === found.get(item)?.revision && store.get(item) === found.get(item)?.buffer));
   const markTakes = () => { const store = takeStore(); found = new Map((store?.names() ?? []).map(item => [item, {revision: store!.revision(item), buffer: store!.get(item)!}])); };
   const forgetTakes = () => {
     const store = takeStore();
@@ -969,6 +999,16 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
       const own = found.get(item);
       if (own) store.set(item, own.buffer); else store.forget(item);
     }
+  };
+  /**
+   * Let a page go by `end`, and give the host's buffers back that it took
+   * along: a module that declares one of their names makes samples of its own
+   * there, and the name goes with it. A take written there is not touched.
+   */
+  const giveBack = (end: () => void) => {
+    const store = takeStore(), held = [...found].filter(([item]) => store?.get(item));
+    end();
+    for (const [item, {buffer}] of held) if (store!.get(item) !== buffer && !store!.edited(item)) store!.set(item, buffer);
   };
   /** Ends the watch over the takes of the document that is being mounted. */
   let holdTakes = () => {};
@@ -987,27 +1027,55 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     holdTakes = () => { for (const stop of stops.splice(0)) stop(); };
   };
 
-  const name = () => options.name ?? current.project.id ?? 'app';
-  // Without a host's own handling, the page's document actions are the app's (DEC-146).
-  const runDocument = async (action: DocumentAction, app: AppHandle) => {
-    if (action === 'new') { await app.load(given.project); return; }
+  const nameOf = (project: ModuleProject) => options.name ?? project.id ?? 'app';
+  // Without a host's own handling, the page's document actions are the app's (DEC-146). Each gives whether it came
+  // about: a choice may be cancelled, and a document overtaken by a newer one.
+  const runDocument = async (action: DocumentAction): Promise<boolean> => {
+    // As the app was given, a page that does not read included.
+    if (action === 'new') return (await open(() => given)).status === 'committed';
     if (action === 'export-audio') {
-      const played = await app.exportAudio();
-      if (!destroyed) downloadFile(played, `${name()}.wav`, 'audio/wav', host.ownerDocument);
-      return;
+      // Named for the app it plays, which another document may have replaced by the time it ends.
+      const name = nameOf((await standingApp()).project), played = await exportAudio();
+      if (!destroyed) downloadFile(played, `${name}.wav`, 'audio/wav', host.ownerDocument);
+      return true;
     }
     if (!options.store) throw new Error(`The page asks to ${action} a document, and the app was given no store.`);
-    if (action === 'save') { await options.store.save(await app.document(), name()); return; }
+    if (action === 'save') {
+      const saved = await outer.document();
+      await options.store.save(saved, nameOf(saved.project));
+      return true;
+    }
     const opened = await options.store.open();
-    if (opened && !destroyed) await app.load(opened);
+    return opened !== undefined && !destroyed && (await outer.load(opened)).status === 'committed';
   };
-  // One that fails says so in words for the person who asked for it.
-  const handleDocument = async (action: DocumentAction, app: AppHandle) => {
-    try { await runDocument(action, app); } catch (error) {
+  // One that fails says so in words for the person who asked for it; once the app has ended there is nobody to tell.
+  const handleDocument = async (action: DocumentAction): Promise<boolean> => {
+    try { return await runDocument(action); } catch (error) {
+      if (destroyed) return false;
       throw error instanceof AppDocumentError ? error : new AppDocumentError(`${DOCUMENT_FAILS[action]}. ${reasonOf(error)}`, {cause: error});
     }
   };
-  const settings: MountAppOptions = {...options, document: options.document ?? handleDocument, component: {...options.component, audio, destination}};
+  /**
+   * Do what a page's list asks for from its first document action on, each
+   * action once the one before it has ended, after a document it opened to
+   * that one. An action that fails, or does not come about, ends the list,
+   * so that what is to be kept is kept before it goes; and so does a document
+   * that somebody else mounts meanwhile, which the list is not for.
+   */
+  const inTurn = (actions: readonly AppAction[]) => {
+    (async () => {
+      let app = current;
+      for (const action of actions) {
+        if (destroyed || app !== current) return;
+        if (!('document' in action)) { app.act(action); continue; }
+        if (options.document) await options.document(action.document, outer);
+        else if (!await handleDocument(action.document)) return;
+        if (action.document === 'open' || action.document === 'new') app = current;
+      }
+    })().catch(report);
+  };
+  const settings: PageOptions = {...options, onError: report, inTurn,
+    component: {...options.component, audio, destination, ...(options.component?.onError ? {onError: later(options.component.onError)} : {})}};
 
   const exportAudio = async (choice: AppExportOptions = {}): Promise<ArrayBuffer> => {
     if (exporting) throw new Error('An export is already under way.');
@@ -1015,6 +1083,7 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     try {
       let app: MountedApp;
       do { app = await standingApp(); await app.ready; } while (app !== current);
+      if (destroyed) throw new Error('The app is destroyed.');
       /** Whether the app that plays has gone, with the page or for another document: what it played until then is kept. */
       const gone = () => destroyed || current !== app;
       const context = audio.prepare() as AudioContext;
@@ -1129,28 +1198,35 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   // --- what is mounted, and what takes its place ------------------------------------------------------
   /** The node after the app in its host, before which the next page goes. */
   let following: ChildNode | null = null;
+  /** Counts what was mounted: what is called in the middle of it, a plugin or a listener of the host's, may end the app or mount another. */
+  let turns = 0;
   /** Mount `next` in place of what is mounted. One that throws leaves nothing of itself. */
   const mount = (next: Mounting) => {
-    const first = !current;
-    holdTakes();
-    if (current) {
-      if (current.root.parentNode === host) following = current.root.nextSibling;
-      current.destroy();
-      // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
-      // saved with, the document that takes its place.
-      forgetTakes();
-    }
-    markTakes();
+    const first = !current, turn = ++turns;
+    /** Whether that has happened meanwhile. */
+    const passed = () => destroyed || turn !== turns;
     const releases: (() => void)[] = [];
+    placing++;
     try {
-      putTakes(next.takes);
-      current = mountPage(host, next.project, next.back ? {...settings, scene: next.scene ?? settings.scene, component: {...settings.component, keepPosition: true}} : settings,
-        outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases);
-    } catch (error) {
       holdTakes();
-      undo(releases, report);
+      if (current) {
+        if (current.root.parentNode === host) following = current.root.nextSibling;
+        giveBack(() => current.destroy());
+        if (passed()) return;
+        // The buffers its modules declared went with them; the takes nobody declares go here, so none is heard in, or
+        // saved with, the document that takes its place.
+        forgetTakes();
+      }
+      markTakes();
+      putTakes(next.takes);
+      const made = mountPage(host, next.project, next.back ? {...settings, scene: next.scene ?? settings.scene, component: {...settings.component, keepPosition: true}} : settings,
+        outer, {adopt: first, before: following?.parentNode === host ? following : null}, releases);
+      if (passed()) giveBack(() => made.destroy()); else current = made;
+    } catch (error) {
+      if (!passed()) holdTakes();
+      giveBack(() => undo(releases, report));
       throw error;
-    }
+    } finally { placing--; }
   };
   /** Read a document, or a project, whole: its project, its page and every take decoded. Throws what is wrong with it, before anything is let go. */
   const readWhole = (input: unknown): Mounting => {
@@ -1173,14 +1249,16 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
   };
   /** Ends the load under way as superseded: a newer one, or `destroy()`, has come. */
   let overtake = () => {};
-  /** Settles, and never rejects, once the load under way has ended. */
-  let loading: Promise<unknown> = Promise.resolve();
+  /** Settles, and never rejects, once the load under way has ended; there is none otherwise. */
+  let loading: Promise<void> | undefined;
+  /** What is being read of the app that stands, none of which rejects: the app is let go once it has been. */
+  const reads = new Set<Promise<void>>();
   /** Whether `current` became ready, so that it is what comes back when the document that takes its place does not. */
   let stands = false;
   /** The last app that was ready, as it stood when another took its place. It and its takes are kept until one is ready again. */
   let standing = given;
-  /** `current` is ready. */
-  const stand = () => { holdTakes(); standing = given; stands = true; };
+  /** `current` is ready, and what is asked of the app from here on is asked of it. */
+  const stand = () => { holdTakes(); standing = given; stands = true; loading = undefined; };
   /** The app as it stands. One whose state cannot be saved comes back as it was given. */
   const asItStands = async (): Promise<Mounting> => {
     const app = current;
@@ -1194,7 +1272,8 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     const overtaken = new Promise<undefined>(resolve => { overtake = () => { late = true; resolve(undefined); }; });
     const superseded: AppLoadResult = Object.freeze({status: 'superseded'});
     if (stands) {
-      const state = await Promise.race([asItStands(), overtaken]);
+      // What was asked of the app before is answered by it: that is read first.
+      const state = await Promise.race([Promise.all(reads).then(asItStands), overtaken]);
       if (late || !state) return superseded;
       standing = state;
       stands = false;
@@ -1214,23 +1293,44 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     stand();
     return Object.freeze({status: 'committed'});
   };
-  /** The app that stands, once no load is under way. */
-  const standingApp = async (): Promise<MountedApp> => {
-    for (let load = loading; ; load = loading) {
-      await load;
-      if (destroyed) throw new Error('The app is destroyed.');
-      if (load === loading) return current;
+  /** Do `work`, which makes an app ready. Whoever asks for the app that stands waits until it has ended. */
+  const underWay = async <T>(work: () => Promise<T>): Promise<T> => {
+    let end!: () => void;
+    // Before the work: a load made in the middle of it is the one to wait for.
+    const own = loading = new Promise<void>(resolve => { end = resolve; });
+    try { return await work(); } finally {
+      if (loading === own) loading = undefined;
+      end();
     }
   };
-  /** `read` given the project of the app that stands, so that what it reads beside the project is of the same app. */
+  /** Open what `next` gives in place of the app. */
+  const open = async (next: () => Mounting): Promise<AppLoadResult> => {
+    if (destroyed) throw new Error('The app is destroyed.');
+    const made = next();
+    return underWay(() => replace(made));
+  };
+  /** The app that stands, once no load is under way. */
+  const standingApp = async (): Promise<MountedApp> => {
+    while (loading) await loading;
+    if (destroyed) throw new Error('The app is destroyed.');
+    return current;
+  };
+  /**
+   * `read` given the project of the app that stands, so that what it reads
+   * beside the project is of the same app. That is the app it was asked of:
+   * a load that comes afterwards waits for it.
+   */
   const ofStanding = async <T>(read: (project: ModuleProject) => T): Promise<T> => {
-    for (;;) {
-      const app = await standingApp(), load = loading;
-      try {
-        const project = await app.save();
-        if (!destroyed && app === current) return read(project);
-      } catch (error) { if (!destroyed && load === loading) throw error; }
-    }
+    while (loading) await loading;
+    if (destroyed) throw new Error('The app is destroyed.');
+    let end!: () => void;
+    const reading = new Promise<void>(resolve => { end = resolve; });
+    reads.add(reading);
+    try {
+      const project = await current.save();
+      if (!destroyed) return read(project);
+    } catch (error) { if (!destroyed) throw error; } finally { reads.delete(reading); end(); }
+    throw new Error('The app is destroyed.');
   };
 
   const outer: AppHandle = {
@@ -1245,21 +1345,17 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
     read: source => current.read('event' in source ? readSource(source) : source),
     save: () => ofStanding(project => project),
     document: () => ofStanding(project => {
-      // A take is a named buffer recorded or written since it was made; one loaded from an asset is in the project already.
+      // A take is a named buffer recorded or written since it was made; one loaded from an asset is in the project
+      // already, and one that was there before the app is the host's.
       const store = takeStore();
-      const takes = store ? store.names().filter(item => store.edited(item)).map(item => {
+      const takes = store ? takenNames(store).map(item => {
         const buffer = store.get(item)!;
         const data = Array.from({length: buffer.numberOfChannels}, (_, channel) => buffer.getChannelData(channel));
         return {name: item, wav: bytesToBase64(serializeWav(data, buffer.sampleRate))};
       }) : [];
       return parseAppDocument({schema: APP_DOCUMENT_SCHEMA, version: APP_DOCUMENT_VERSION, project, takes});
     }),
-    async load(next) {
-      if (destroyed) throw new Error('The app is destroyed.');
-      const work = replace(readWhole(next));
-      loading = work.catch(() => {});
-      return work;
-    },
+    load: next => open(() => readWhole(next)),
     exportAudio,
     destroy() {
       if (destroyed) return;
@@ -1267,12 +1363,13 @@ export function mountApp(host: HTMLElement, project: unknown, options: MountAppO
       overtake();
       holdTakes();
       standing = given;
-      current.destroy();
+      giveBack(() => current.destroy());
       leaveAudio();
     },
   };
-  try { mount(standing); } catch (error) { leaveAudio(); throw error; }
+  try { mount(standing); } catch (error) { destroyed = true; leaveAudio(); throw error; }
+  // The first app is under way as a document is: until it is ready, or another takes its place.
   const first = current;
-  first.ready.then(() => { if (first === current) stand(); }, () => { /* Reported by the page. */ });
+  underWay(() => Promise.race([first.ready.then(() => { if (first === current) stand(); }), new Promise<void>(resolve => { overtake = resolve; })])).catch(() => { /* Reported by the page. */ });
   return outer;
 }

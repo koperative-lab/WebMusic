@@ -58,7 +58,6 @@ export const fromJson = (input: unknown): unknown => {
   try { return JSON.parse(input) as unknown; } catch (cause) { throw new AppDocumentError('It is not an app document: it does not read as JSON.', {cause}); }
 };
 
-const NAME = /^[\w.-]{1,128}$/;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 /**
@@ -79,7 +78,8 @@ export function parseAppDocument(input: unknown): AppDocument {
   const seen = new Set<string>();
   const takes = ((item.takes as unknown[] | undefined) ?? []).map((take, index) => {
     const entry = take as Record<string, unknown> | null;
-    if (!entry || typeof entry.name !== 'string' || !NAME.test(entry.name)) throw new AppDocumentError(`Take ${index} in the document has no buffer name.`);
+    // Any name a buffer may have: what an app holds it also saves.
+    if (!entry || typeof entry.name !== 'string' || !entry.name.trim()) throw new AppDocumentError(`Take ${index} in the document has no buffer name.`);
     if (typeof entry.wav !== 'string' || !BASE64.test(entry.wav)) throw new AppDocumentError(`Take ${entry.name} in the document does not hold its WAV bytes in base64.`);
     if (seen.has(entry.name)) throw new AppDocumentError(`The document has two takes named ${entry.name}.`);
     seen.add(entry.name);

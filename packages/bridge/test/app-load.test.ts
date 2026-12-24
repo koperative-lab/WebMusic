@@ -2,13 +2,14 @@
 // What takes an app's place, and what it leaves (DEC-146): a document is read
 // whole before anything is let go, one that does not become ready gives the
 // app back, the newer of two loads stands, an exported page opens a document
-// of another page, and a host gets back what stood in it.
+// of another page, and a host gets back what stood in it, its own samples
+// included, whatever it does when it hears of an error.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, PublishedParameter, type JsonValue, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {GraphModule, ModuleAudioEnvironment, PublishedParameter, bang, modulePlugin, type GraphModuleOptions, type JsonValue, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {SessionControl} from '@webmusic/kernel/message';
 import {serializeWav} from '@webmusic/audio/io';
 import {sharedBuffersFor} from '@webmusic/audio/play/headless';
-import {AppDocumentError, appPageMarkup, bytesToBase64, mountApp, parseAppPage, type AppHandle, type MountAppOptions} from '../src/app';
+import {AppDocumentError, appPageMarkup, bytesToBase64, mountApp, parseAppPage, type AppDocument, type AppHandle, type MountAppOptions} from '../src/app';
 import {FakeAudioContext, fakeAudioBuffer} from '../../../test/web-audio';
 
 const handles: AppHandle[] = [];
@@ -18,23 +19,33 @@ const settled = async (times = 3) => { for (let index = 0; index < times; index+
 const module = (id: string, type: string, config: Record<string, JsonValue> = {}) => ({id, contextId: 'root', plugin: {id: type, version: '1.0.0'}, config});
 const cord = (id: string, from: readonly [string, string], to: readonly [string, string]) => ({id, kind: 'message', from: {moduleId: from[0], port: from[1]}, to: {moduleId: to[0], port: to[1]}});
 /** An app of two scenes with one value of its own, whose page is named for `id`. */
-function app(id: string, more: {readonly modules?: readonly object[]; readonly connections?: readonly object[]; readonly children?: readonly object[]} = {}) {
+function app(id: string, more: {readonly modules?: readonly object[]; readonly connections?: readonly object[]; readonly children?: readonly object[]; readonly page?: object} = {}) {
   return {schema: 'webmusic.module-project', version: 1, id, contexts: [{id: 'root'}],
     modules: [module('score', PublishedParameter.type, {name: 'score', type: 'integer', min: 0, max: 10}), module('session', SessionControl.type), ...(more.modules ?? [])],
     connections: more.connections ?? [],
     layout: {modules: [], page: {id: 'page', type: 'box', version: 2, scenes: true, children: [
       {id: 'title', type: 'text', as: 'h1', text: `${id} {points}`, fields: [{key: 'points', from: {value: {module: 'score', param: 'score'}}}]},
       {id: 'first', type: 'box', children: []}, {id: 'second', type: 'box', children: []}, ...(more.children ?? []),
-    ]}}};
+    ], ...more.page}}};
 }
 const wav = (value: number, frames = 480) => bytesToBase64(serializeWav([new Float32Array(frames).fill(value)], 48_000));
 const documentOf = (project: unknown, takes: readonly {readonly name: string; readonly wav: string}[] = []) => ({schema: 'webmusic.app-document', version: 1, project, takes});
 const samples = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
 
-/** Module types of the tests: `test.silent` never says it is ready, `test.broken` fails to be. */
+/** Bangs a little after its project has started, without waiting for the browser's turn. */
+class Echo extends GraphModule {
+  static readonly type = 'test.echo';
+  readonly outputs = {bang: this.output('bang', 'bang')};
+  constructor(options: GraphModuleOptions = {}) { super(Echo.type, options); }
+  protected override onActivate(): void { void (async () => { for (let turn = 0; turn < 50; turn++) await undefined; if (!this.disposed) this.outputs.bang.send(bang()); })(); }
+  exportOptions() { return {}; }
+}
+/** Module types of the tests: `test.silent` never says it is ready, `test.broken` fails to be, and `test.sticky` fails to go. */
 const extra: readonly ProjectPluginFactory[] = [
   {id: 'test.silent', version: '1.0.0', create: () => new Promise(() => {})},
   {id: 'test.broken', version: '1.0.0', create: async () => { await settled(1); throw new Error('No sounds were found.'); }},
+  {id: 'test.sticky', version: '1.0.0', create: ({record}) => ({module: {id: record.id, kind: 'sticky'}, dispose() { throw new Error('It does not let go.'); }})},
+  modulePlugin(Echo.type, options => new Echo(options)),
 ];
 async function mount(project: unknown = app('Study'), options: MountAppOptions = {}) {
   const host = document.createElement('div');
@@ -197,14 +208,208 @@ describe('a document in place of the app that stands (DEC-146)', () => {
     expect(store.get('loop')!.getChannelData(0)[9]).toBe(0.75);
   });
 
-  it('gives a host its own samples back when a document that wrote over them goes', async () => {
+  it('gives a host its own samples back when a document that wrote over them, or declared a buffer of their name, goes', async () => {
     const context = new FakeAudioContext(), store = sharedBuffersFor(context.native);
+    const drums = () => store.get('drums')?.getChannelData(0)[9] ?? 'nothing';
     store.set('drums', samples(0.1));
     const {handle} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
-    await handle.load(documentOf(app('A'), [{name: 'drums', wav: wav(0.5)}]));
-    expect(store.get('drums')!.getChannelData(0)[9]).toBeCloseTo(0.5, 3);
-    await handle.load(app('B'));
-    expect(store.get('drums')!.getChannelData(0)[9]).toBeCloseTo(0.1, 6);
+    const declares = (id: string) => app(id, {modules: [module('buffer', 'webmusic.buffer', {name: 'drums', seconds: 1})]});
+    for (const [document, during] of [[documentOf(app('A'), [{name: 'drums', wav: wav(0.5)}]), 0.5], [declares('B'), 0], [documentOf(declares('C'), [{name: 'drums', wav: wav(0.5)}]), 0.5]] as const) {
+      await handle.load(document);
+      expect(drums()).toBeCloseTo(during, 3);
+      await handle.load(app('Between'));
+      expect(drums()).toBeCloseTo(0.1, 6);
+    }
+    // The same when the app goes: what its project declared goes with it, and a take written over a buffer nobody declares stays.
+    await handle.load(declares('Last'));
+    store.set('take', samples(0.7));
+    handle.destroy();
+    expect([drums(), store.names()]).toEqual([expect.closeTo(0.1, 6), ['drums', 'take']]);
+  });
+
+  it('asks for no document what a project sends as it starts, which the one it opened would ask for again', async () => {
+    const asking = (action: string, type = 'webmusic.load-bang', more: readonly object[] = []) => app('Study', {modules: [module('go', type), ...more],
+      page: {interactions: [{id: 'again', on: {event: {module: 'go', port: 'bang'}}, do: [{step: points, by: 1}, {document: action}]}, {id: 'press', on: {press: 'title'}, do: [{document: action}]}]}});
+    for (const action of ['new', 'open', 'save', 'export-audio']) {
+      const asked: string[] = [];
+      const {handle, errors, title} = await mount(asking(action), {document: name => { asked.push(name); }});
+      // Its other actions are done, and a host is told of the one that is not.
+      expect([asked, title(), errors.map(String)]).toEqual([[], 'Study 1', [expect.stringMatching(/^Error: The interaction again asks for a document as the project starts/)]]);
+      // What it sends later is answered.
+      handle.act({send: {module: 'go', port: 'trigger', text: 'bang'}});
+      await settled();
+      expect([asked, title(), errors.length]).toEqual([[action], 'Study 2', 1]);
+      // A person's press is, too, also while the project is being made ready.
+      const host = document.body.appendChild(document.createElement('div')), early: string[] = [];
+      handles.push(mountApp(host, asking(action, 'webmusic.load-bang', [module('sounds', 'test.silent')]), {address: false, document: name => { early.push(name); },
+        component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native}), extra}}));
+      host.querySelector('[data-node="title"]')!.dispatchEvent(new PointerEvent('pointerdown', {button: 0, pointerId: 1, bubbles: true}));
+      expect(early).toEqual([action]);
+    }
+  });
+
+  it('answers what was asked of an app before another document took its place by the app it was asked of', async () => {
+    const {handle, store} = await mount();
+    for (const [next, was, takes] of [['Next', 'Study', ['loop']], ['Last', 'Next', []]] as const) {
+      if (takes.length) store.set('loop', samples(0.25));
+      const kept = handle.document(), saved = handle.save();
+      expect(await handle.load(app(next))).toEqual({status: 'committed'});
+      expect([(await kept).project.id, (await kept).takes.map(take => take.name), (await saved).id]).toEqual([was, takes, was]);
+    }
+  });
+
+  it('does what stands after a document action once that has come about, to the document it opened, and not after one that fails or is cancelled', async () => {
+    const list = app('Study', {page: {interactions: [
+      {id: 'over', on: {press: 'title'}, do: [{document: 'save'}, {document: 'new'}, {set: points, to: 1}]},
+      {id: 'other', on: {press: 'first'}, do: [{document: 'open'}, {scene: 'second'}]},
+    ]}});
+    let room = false;
+    const kept: AppDocument[] = [], choice: {document?: AppDocument} = {};
+    const {handle, errors, title} = await mount(list, {store: {open: async () => choice.document, save: async document => {
+      await settled(1);
+      if (!room) throw new Error('The storage is full.');
+      kept.push(document);
+    }}});
+    const after = async (node: string) => { handle.press(node); await settled(8); return [title(), handle.scene]; };
+    handle.act({set: points, to: 7});
+    // What was not kept is not let go.
+    expect(await after('title')).toEqual(['Study 7', 'first']);
+    expect(errors.map(error => (error as Error).message)).toEqual([expect.stringMatching(/cannot be saved.* The storage is full/)]);
+    room = true;
+    expect(await after('title')).toEqual(['Study 1', 'first']);
+    // A choice that is cancelled changes nothing, and what was kept is what stood.
+    expect(await after('first')).toEqual(['Study 1', 'first']);
+    choice.document = kept[0];
+    expect(await after('first')).toEqual(['Study 7', 'second']);
+    // What a host mounts while the list waits, the list is not for.
+    handle.press('title');
+    await handle.load(app('Other'));
+    await settled(8);
+    expect([title(), kept.length, errors.length]).toEqual(['Other 0', 2, 1]);
+  });
+
+  it('waits for what a host that does the documents itself promises, and leaves out what follows one it refuses', async () => {
+    const done: string[] = [], project = app('Study', {page: {interactions: [{id: 'over', on: {press: 'title'}, do: [{document: 'save'}, {document: 'export-audio'}, {set: points, to: 3}]}]}});
+    let refuses = false;
+    const {handle, errors, title} = await mount(project, {document: async name => {
+      done.push(`${name} begins`);
+      await settled(1);
+      if (refuses) throw new Error('Not now.');
+      done.push(`${name} ends`);
+    }});
+    handle.press('title');
+    expect([done, title()]).toEqual([['save begins'], 'Study 0']);
+    await settled(4);
+    expect([done.splice(0), title()]).toEqual([['save begins', 'save ends', 'export-audio begins', 'export-audio ends'], 'Study 3']);
+    refuses = true;
+    handle.press('title');
+    await settled(4);
+    expect([done, errors.map(String)]).toEqual([['save begins'], ['Error: Not now.']]);
+  });
+
+  it('says nothing more of what a person asked for once the app has ended', async () => {
+    let fail!: (reason: Error) => void;
+    const {handle, errors} = await mount(app('Study'), {store: {save: async () => {}, open: () => new Promise((_, reject) => { fail = reject; })}});
+    handle.act({document: 'open'});
+    handle.act({document: 'save'});
+    handle.destroy();
+    fail(new Error('holiday.jpg cannot be opened.'));
+    await settled();
+    expect(errors).toEqual([]);
+  });
+
+  it('leaves the browser its turn before a document that an event asks for', async () => {
+    // Each document it starts anew asks for the next one a moment after it has started.
+    const project = app('Study', {modules: [module('go', 'test.echo')], page: {interactions: [{id: 'again', on: {event: {module: 'go', port: 'bang'}}, do: [{document: 'new'}]}]}});
+    let started = 0;
+    const {handle} = await mount(project, {document: (_, running) => { if (++started < 40) void running.load(project); }});
+    const seen = started;
+    await settled(1);
+    expect([seen < 10, started - seen < 5]).toEqual([true, true]);
+    handle.destroy();
+  });
+});
+
+describe('a host that is told what went wrong', () => {
+  const lost = (id: string) => app(id, {page: {css: '.a & { color: red }'}}), unread = (id: string) => app(id, {page: {children: [{id: 'a', type: 'song'}]}});
+  const options = (onError: (error: unknown) => void): MountAppOptions => ({address: false, onError, component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native}), extra}});
+  const place = () => document.body.appendChild(document.createElement('div'));
+  const shown = (host: HTMLElement) => [...host.querySelectorAll('h1')].map(element => element.textContent);
+
+  it('hears what a page lost once it has the app, and may end it there and then', async () => {
+    for (const project of [lost('Study'), unread('Study')]) {
+      const host = place(), told: string[] = [];
+      const handle: AppHandle = mountApp(host, project, options(error => { told.push((error as Error).message); handle.destroy(); }));
+      handles.push(handle);
+      expect(told).toEqual([]);
+      await settled();
+      expect([told, host.innerHTML]).toEqual([[expect.stringMatching(/was left out|does not read/)], '']);
+      // Of an app that has gone by then nothing is said.
+      const quiet: unknown[] = [];
+      mountApp(host, project, options(error => quiet.push(error))).destroy();
+      await settled();
+      expect([quiet, host.innerHTML]).toEqual([[], '']);
+    }
+  });
+
+  it('may end the app, or open another document, as it hears of one that takes its place', async () => {
+    let handle: AppHandle, other: Promise<unknown> | undefined;
+    const ended = place();
+    handles.push(handle = mountApp(ended, app('Study'), options(() => handle.destroy())));
+    await handle.ready;
+    expect([await handle.load(lost('Next')), ended.innerHTML]).toEqual([{status: 'superseded'}, '']);
+    const replaced = place();
+    handles.push(handle = mountApp(replaced, app('Study'), options(() => { other ??= handle.load(app('Fallback')); })));
+    await handle.ready;
+    expect([await handle.load(lost('Next')), await other, shown(replaced), (await handle.document()).project.id]).toEqual([{status: 'superseded'}, {status: 'committed'}, ['Fallback 0'], 'Fallback']);
+    handle.destroy();
+    expect(replaced.innerHTML).toBe('');
+  });
+
+  it('leaves no page behind, whatever it does in the middle of a change of documents', async () => {
+    const ends = (handle: AppHandle) => handle.destroy(), opens = (handle: AppHandle) => { void handle.load(app('Fallback')); };
+    // One document fails to let go, before the next stands; the other is made with a module of the host's own.
+    for (const [from, to] of [['test.sticky', 'webmusic.toggle'], ['webmusic.toggle', 'test.own']] as const) for (const [act, left] of [[ends, []], [opens, ['Fallback 0']]] as const) {
+      const host = place();
+      let acted = false;
+      const once = () => { if (!acted) { acted = true; act(handle); } };
+      const own: ProjectPluginFactory = {id: 'test.own', version: '1.0.0', create: ({record}) => { once(); return {module: {id: record.id, kind: 'own'}, dispose() {}}; }};
+      const {component, ...more} = options(() => {});
+      const handle: AppHandle = mountApp(host, app('Study', {modules: [module('part', from)]}), {...more, component: {...component, extra: [...extra, own], onError: once}});
+      handles.push(handle);
+      await handle.ready;
+      expect([await handle.load(app('Next', {modules: [module('part', to)]})), acted]).toEqual([{status: 'superseded'}, true]);
+      await settled();
+      expect([shown(host), host.childElementCount]).toEqual([left, left.length]);
+      handle.destroy();
+      expect(host.innerHTML).toBe('');
+    }
+  });
+});
+
+describe('an app whose page does not read, or that has none (DEC-092)', () => {
+  const column = (project: object, page?: object) => ({...project, layout: {modules: [], ...(page ? {page} : {})}});
+  // Names no node of a page could have, or could have twice.
+  const ids = ['left.hand', 'left-hand', '1', 'a'.repeat(256)], parts = ids.map(id => module(id, 'webmusic.surface.keys'));
+
+  it('is saved as it is shown, so that what was made in it opens again, and starts anew as it was given', async () => {
+    for (const page of [undefined, {id: 'page', type: 'box', version: 2, children: [{id: 'x', type: 'song'}]}]) {
+      const {handle, host, errors} = await mount(column(app('Study', {modules: parts}), page));
+      const places = () => [...host.querySelectorAll('[data-node="page"] > [data-wm-component]')].map(element => [element.getAttribute('data-wm-component'), element.childElementCount > 0]);
+      const each = ids.map(id => [id, true]);
+      expect([places(), errors.length]).toEqual([each, page ? 1 : 0]);
+      handle.act({set: points, to: 7});
+      const saved = JSON.stringify(await handle.document());
+      handle.act({document: 'new'});
+      await settled(5);
+      // It is told of the page again, and of nothing else.
+      expect([handle.read({value: points}), places(), errors.map(String)]).toEqual([0, each, page ? Array(2).fill(expect.stringMatching(/page does not read/)) : []]);
+      expect(await outcome(handle.load(saved))).toEqual({status: 'committed'});
+      expect([handle.read({value: points}), places(), errors.length]).toEqual([7, each, page ? 2 : 0]);
+      // A project that is opened must read whole all the same.
+      if (page) expect(await outcome(handle.load(column(app('Other'), page)))).toBeInstanceOf(AppDocumentError);
+      handle.destroy();
+    }
   });
 });
 
@@ -225,6 +430,22 @@ describe('an export and the app it plays', () => {
       handle.destroy();
       expect(await next).toBeInstanceOf(ArrayBuffer);
     }
+  });
+
+  it('is offered under the name of the app it played, when another document ends it', async () => {
+    const context = new FakeAudioContext(), browser = context as unknown as Record<string, unknown>, offered: string[] = [];
+    browser.createScriptProcessor = () => Object.assign(context.createGain(), {onaudioprocess: null});
+    browser.createChannelSplitter = browser.createChannelMerger = () => context.createGain();
+    vi.stubGlobal('URL', Object.assign(URL, {createObjectURL: () => 'blob:recording', revokeObjectURL() {}}));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { offered.push(this.download); });
+    try {
+      const {handle, title} = await mount(app('Study'), {component: {audio: new ModuleAudioEnvironment({context: context.native})}});
+      handle.act({document: 'export-audio'});
+      await vi.waitFor(() => expect(handle.component.runtime.session!.snapshot.paused).toBe(false));
+      await handle.load(app('Next'));
+      await vi.waitFor(() => expect(offered).toEqual(['Study.wav']));
+      expect(title()).toBe('Next 0');
+    } finally { click.mockRestore(); vi.unstubAllGlobals(); }
   });
 });
 

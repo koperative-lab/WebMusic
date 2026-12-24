@@ -30,9 +30,11 @@ app.setScene('play');
 
 A project that does not read makes `mountApp` throw, and the element is left
 as it was found. One whose page alone does not read, or that has none, shows
-its components in a column. What is wrong with a page, and what fails later,
-goes to `onError`, or to the console without one. `app.destroy()` ends the
-app and gives the element back what stood in it.
+its components in a column, and is saved with that column as its page. What
+is wrong with a page, and what fails later, goes to `onError`, or to the
+console without one. It is told once the page stands, so `onError` may end
+the app, or open another document in it, there and then. `app.destroy()`
+ends the app and gives the element back what stood in it.
 
 An image may name one of the project's image assets by `asset` in place of a
 `src`: `mountApp` resolves it as a style's pictures are resolved — by the
@@ -194,6 +196,13 @@ does the same from `app.component.runtime.subscribe(listener)`: the listener
 is told of the project before it acts. One that waits for `ready` comes after
 those first messages.
 
+What a project sends as it starts opens, saves or exports no document: the
+project it opened would ask for the next one, without end. Such a `document`
+action is left out, with what follows it in its list, and `onError` is told.
+A press, a key or an event that comes later is answered. A host that starts
+with the document it kept gives `app.load()` what its store's `open()` gives,
+if there is one.
+
 For numbers, each of these optional properties inside `event` applies in order.
 
 | Property | Effect |
@@ -226,12 +235,12 @@ applies the current readings again.
 
 What the user of an app makes is its document (DEC-146): `app.document()`
 gives the project as it stands — edited scores and sequences, its values,
-its page — and the takes recorded into its named buffers, each a named
-buffer written since it was made (`SharedBuffers.edited`), kept as 16-bit
-WAV bytes in base64. `app.load(document)` mounts a document, a project, or
-the JSON text of either, in place: the page and its components are made again
-in the same audio context, with the takes in their buffers before anything
-acts.
+its page — and the takes recorded into its named buffers: each buffer, of
+whatever name, written since it was made (`SharedBuffers.edited`) and since
+the document was mounted, kept as 16-bit WAV bytes in base64.
+`app.load(document)` mounts a document, a project, or the JSON text of either,
+in place: the page and its components are made again in the same audio
+context, with the takes in their buffers before anything acts.
 
 A document is read whole before anything is let go: its project, its page
 and every take. One that does not read rejects with an `AppDocumentError`,
@@ -241,25 +250,37 @@ with its values, its takes, its scene and its position. `load` resolves to
 `{status: 'committed'}` once the document is mounted and ready, or to
 `{status: 'superseded'}` when a newer one, or `destroy()`, came before that:
 of two loads at once the newer one stands, with its own takes alone. `save()`,
-`document()` and `exportAudio()` wait for a load under way.
+`document()` and `exportAudio()` wait for a load under way. A `save()` or
+`document()` asked for before a load gives the app that stood then: the load
+waits until it has been read.
 
 A document opens paused, also one saved while it played. A take no module declares belongs to the document it was written under: what
 was written since a document was mounted is let go (`SharedBuffers.forget`)
 when another takes its place, so a new document starts without the takes of
-the one before and an opened one holds only its own. A buffer that was in the
-context before the app stays the host's, and gets its own samples back if a
-take wrote over it. In an audio environment the host lends, the takes stay in
-their buffers after `destroy()`; the host forgets those it does not keep. Undo
-stays with each editor.
+the one before and an opened one holds only its own. In an audio environment
+the host lends, the takes stay in their buffers after `destroy()`; the host
+forgets those it does not keep. Undo stays with each editor.
+
+A buffer that was in that environment before the app stays the host's. No
+document takes it along, and it has its own samples again when a document
+goes that wrote over it, or whose project declares a buffer of its name; so
+it does after `destroy()`, unless a take stands there. What is written into
+it while a document is mounted counts as that document's take, whoever writes
+it: a host changes its own before it mounts the app.
 
 The page's `document` actions are the app's own unless the host passes
 `document`: `save` keeps `app.document()` in `store` under `name` (the
 project's ID by default), `open` mounts the one the store gives, `new`
-mounts the project the app started from, and `export-audio` offers
-`exportAudio()`'s bytes as `<name>.wav`. One that fails, such as an `open`
-given a file that is no document, or a `save` or `open` with no store, gives
-`onError` an `AppDocumentError`. Its message is written for the person who
-asked, so show it to them:
+mounts the project as `mountApp` was given it, and `export-audio` offers
+`exportAudio()`'s bytes as `<name>.wav`. What stands after one in a list of
+actions is done once it has come about, after `open` and `new` to the document
+they mounted, and not at all when it fails or its choice is cancelled: a
+button that does `save` and then `new` starts anew only once the work is
+kept. A host's own `document` may give a promise, which the list waits for.
+
+One that fails, such as an `open` given a file that is no document, or a
+`save` or `open` with no store, gives `onError` an `AppDocumentError`. Its
+message is written for the person who asked, so show it to them:
 
 ```ts
 import {AppDocumentError, fileDocumentStore, mountApp} from '@webmusic/bridge/app';
@@ -315,7 +336,7 @@ export is under way.
 | `AppPage` · `PageNode` · `BoxNode` · `TextNode` · `ImageNode` · `ComponentNode` · `TextLevel` · `BoxLayout` · `NodeStyle` | types | The page: a box with an optional `version`, `scenes` (its first-level boxes are scenes, by name), `interactions` and `css`, its own style sheet (DEC-155). Any node may carry `class`, `style`, `narrow` (the style a page 640 px wide or less adds), `shownWhile`, `motion` and `label`; a component node may `fit: 'fill'`. A box lays out as a `column` (default), `row`, `grid` of `columns` or `stack`; it may `pin` to the top or bottom and be a `stage` of a fixed width and height scaled to fit. Text may hold `fields`; a line break in it is one on the page. |
 | `AppSource` · `AppValueRef` · `AppEventRef` · `AppSessionReading` | types | A parameter (`{value: {module, param}}`), the [latest event](#read-one-value-from-an-event) (`{event: {module, port}}` with optional selection and numeric transformations), the Session (`position`, `bar`, `beat`, `beat-phase`, `bar-phase`, `tempo`, `playing`) or the scene. Bars, beats, their phases and the tempo use the Session's tempo map. |
 | `AppField` · `AppFormat` | types | `{key}` in a text replaced by its source, as a `number` with `decimals` and a `unit`, a `word`, a `position` (bar.beat) or a `time` (m:ss). |
-| `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set` or `step` a value in its legal range, `toggle` it between the ends of its display range (its legal range when none is given), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask the host for a `document` action. Every press has its release: a pointer let go off the node or taken by the browser, and a node that loses the focus with its key down, release it. A key held with Command, Control or Alt is the browser's shortcut: the page does nothing and cancels nothing. A key that is [for what has the focus](/kernel/api/element/#keys-heard-from-a-whole-page), on the page or inside a component, is left to it: any key in a field, an arrow on a slider, Space and Enter on a button. |
+| `AppInteraction` · `AppTrigger` · `AppFilter` · `AppAction` · `AppSessionCommand` | types | When a node is pressed or released, a key goes down or an event arrives — filtered by its `word` or one comparison of its first number — do each action in order: `send` message text to an inlet, `set` or `step` a value in its legal range, `toggle` it between the ends of its display range (its legal range when none is given), command the Session (`play`, `pause`, `stop`, `toggle`), go to a `scene`, or ask for a `document` action, which [what follows it waits for](#an-app-keeps-a-document). Every press has its release: a pointer let go off the node or taken by the browser, and a node that loses the focus with its key down, release it. A key held with Command, Control or Alt is the browser's shortcut: the page does nothing and cancels nothing. A key that is [for what has the focus](/kernel/api/element/#keys-heard-from-a-whole-page), on the page or inside a component, is left to it: any key in a field, an arrow on a slider, Space and Enter on a button. |
 | `AppCondition` · `AppMotion` | types | Shown while a source `is` a number or a word, or is `above` or `below` a number. A hidden node's components keep running. [Motion](#move-and-style-a-node) maps the source's `range` onto `to` each frame. |
 | `mountApp` · `MountAppOptions` · `AppHandle` | function · types | Draw and run the page of a project, given as an object or as its JSON text. Options: `component` (how the project is mounted; `place` is the app's), `address` (follow the scene in `#scene=name`, default true), `scene`, `document` (the host's own save, open, new and export-audio), `store` and `name` (see [An app keeps a document](#an-app-keeps-a-document)) and `onError`. The handle has `component`, `ready`, `page`, `scene`, `setScene`, `press`, `release`, `act`, `read(source)`, `save()`, `document()`, `load()`, `exportAudio()` and `destroy()`. `read` gives what an `AppSource` reads now, as the page's texts, conditions and motions read it: a value (a choice as its word), the last event of an outlet the page watches, the scene, or a Session reading counted through its tempo map; undefined for what is not there yet. A pressed node is a button to assistive technology and answers Enter and Space; a key typed into a field is the field's. Markup `appPageSource` wrote is adopted where it stands by the app of that very page; a page of another project, or a document loaded later, is drawn anew in its place. `destroy()` puts back what stood there. |
 | `appPageMarkup` · `APP_PAGE_CSS` | function · constant | A page as plain markup, and the rules every page needs. |

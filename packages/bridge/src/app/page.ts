@@ -95,7 +95,7 @@ export type AppGrid = 'beat' | 'bar' | `${number}${'n' | 'nd' | 'nt'}`;
 const GRID = /^(beat|bar|\d+(n|nd|nt))$/;
 const gridOf = (value: unknown): AppGrid | undefined => typeof value === 'string' && GRID.test(value) ? value as AppGrid : undefined;
 
-/** One action of an interaction, done in order (DEC-142). */
+/** One action of an interaction, done in order (DEC-142). What stands after a document action waits until that has come about, and is left out when it fails or is cancelled. */
 export type AppAction =
   | {readonly send: AppEventRef & {readonly text: string}; readonly at?: AppGrid}
   | {readonly set: AppValueRef; readonly to: number}
@@ -382,6 +382,8 @@ function readClasses(value: unknown): string | undefined {
 const ID = /^[A-Za-z][\w-]{0,63}$/;
 const KEY = /^[A-Za-z][\w-]{0,31}$/;
 const NAME = (value: unknown, most = 128): value is string => typeof value === 'string' && value.length > 0 && value.length <= most;
+/** The longest ID a project gives a module. */
+const MODULE_LENGTH = 256;
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const SESSION_READINGS: readonly AppSessionReading[] = ['position', 'bar', 'beat', 'beat-phase', 'bar-phase', 'tempo', 'playing'];
@@ -396,12 +398,12 @@ const cleanStyle = (style: unknown): NodeStyle | undefined => {
 
 /** Read a value reference, or throw. */
 function valueRef(value: unknown, at: string): AppValueRef {
-  if (!isObject(value) || !NAME(value.module) || !NAME(value.param)) throw new TypeError(`${at} names a module and a parameter.`);
+  if (!isObject(value) || !NAME(value.module, MODULE_LENGTH) || !NAME(value.param)) throw new TypeError(`${at} names a module and a parameter.`);
   return {module: value.module, param: value.param};
 }
 /** Read an event reference, or throw. */
 function eventRef(value: unknown, at: string): AppEventRef {
-  if (!isObject(value) || !NAME(value.module) || !NAME(value.port)) throw new TypeError(`${at} names a module and a port.`);
+  if (!isObject(value) || !NAME(value.module, MODULE_LENGTH) || !NAME(value.port)) throw new TypeError(`${at} names a module and a port.`);
   return {module: value.module, port: value.port};
 }
 const pair = (item: unknown): readonly [number, number] | undefined => Array.isArray(item) && item.length === 2 && item.every(finite) ? [item[0] as number, item[1] as number] : undefined;
@@ -537,7 +539,7 @@ function readNode(value: unknown, seen: Set<string>, depth: number): PageNode {
   }
   if (node.type === 'image') return {...base, type: 'image', src: isImageSource(node.src) ? node.src : '', alt: typeof node.alt === 'string' ? node.alt.slice(0, 500) : '',
     ...(typeof node.asset === 'string' && ID.test(node.asset) ? {asset: node.asset} : {})};
-  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= 128) return {...base, type: 'component', module: node.module, ...(node.fit === 'fill' ? {fit: 'fill' as const} : {})};
+  if (node.type === 'component' && typeof node.module === 'string' && node.module.length <= MODULE_LENGTH) return {...base, type: 'component', module: node.module, ...(node.fit === 'fill' ? {fit: 'fill' as const} : {})};
   throw new TypeError(`A page node cannot be of the type ${String(node.type)}.`);
 }
 

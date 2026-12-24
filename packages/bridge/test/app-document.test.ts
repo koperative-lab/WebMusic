@@ -94,7 +94,7 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     const big = {...parseAppDocument(storage.items.get('workstation')!), takes: [{name: 'long', wav: 'A'.repeat(BROWSER_DOCUMENT_LIMIT)}]};
     await expect(browserDocumentStore('big', memory()).save(big, 'big')).rejects.toThrow(/keep it as a file/);
     expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 2, project: app()})).toThrow(/version 2/);
-    expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: [{name: 'a b', wav: ''}]})).toThrow(/buffer name/);
+    for (const name of ['', ' \n', 7, undefined]) expect(() => parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app(), takes: [{name, wav: ''}]})).toThrow(/buffer name/);
   });
 
   it('opens a document paused, also one saved while the music played', async () => {
@@ -144,25 +144,41 @@ describe('an app\'s document (DEC-146, APPS-A13)', () => {
     await expect(store.save(parseAppDocument({schema: 'webmusic.app-document', version: 1, project: app()}), 'kept')).rejects.toMatchObject({name: 'AppDocumentError', message: expect.stringMatching(/keep it as a file/), cause: full});
   });
 
+  const buffer = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
+
+  it('keeps a take under any name a buffer may have', async () => {
+    const names = ['my take', 'Prélude', '左手', '1', 'a'.repeat(300), '__proto__'];
+    const {handle, context} = await mount(), store = sharedBuffersFor(context.native);
+    for (const name of names) store.set(name, buffer(0.25));
+    const saved = JSON.stringify(await handle.document());
+    await handle.load(app());
+    expect(store.names()).toEqual([]);
+    await handle.load(saved);
+    expect(store.names()).toEqual([...names].sort());
+    expect(names.map(name => store.get(name)!.getChannelData(0)[9])).toEqual(names.map(() => expect.closeTo(0.25, 3)));
+  });
+
   it('leaves the takes of one document out of the next: a new one starts without them, and one opened holds only its own', async () => {
     // A buffer that was in the context before the app is the host's, not a take of any document mounted here.
     const context = new FakeAudioContext();
-    const buffer = (value: number) => { const made = fakeAudioBuffer(1, 480, 48_000); made.getChannelData(0).fill(value); return made as unknown as AudioBuffer; };
     const store = sharedBuffersFor(context.native);
     store.set('host', buffer(0.1));
     const {handle} = await mount({component: {audio: new ModuleAudioEnvironment({context: context.native})}});
     store.set('take', buffer(0.25));
     const first = await handle.document();
-    expect(first.takes.map(item => item.name)).toEqual(['host', 'take']);
+    expect(first.takes.map(item => item.name)).toEqual(['take']);
     // Starting anew: the take recorded under the document before is gone, and is not saved with the new one.
     await handle.load(app());
-    expect([store.names(), (await handle.document()).takes.map(item => item.name)]).toEqual([['host'], ['host']]);
+    expect([store.names(), (await handle.document()).takes]).toEqual([['host'], []]);
     // Another document's take, then the first opened again: only its own takes are there.
     store.set('other', buffer(0.5));
     await handle.load(first);
     await settled();
     expect(store.names()).toEqual(['host', 'take']);
     expect(store.get('take')!.getChannelData(0)[100]).toBeCloseTo(0.25, 3);
+    expect((await handle.document()).takes.map(item => item.name)).toEqual(['take']);
+    // Written over, it is a take of the document as well.
+    store.set('host', buffer(0.75));
     expect((await handle.document()).takes.map(item => item.name)).toEqual(['host', 'take']);
   });
 
@@ -263,19 +279,21 @@ describe('a document kept as a file (DEC-146)', () => {
     Object.defineProperty(navigator, 'userActivation', {value: activation, configurable: true});
     try {
       const project = app(), layout = project.layout.page as {children: object[]; interactions: object[]};
-      const asked: string[] = [];
+      const asked: string[] = [], step = {step: {module: 'score', param: 'score'}, by: 1};
       const host = document.body.appendChild(document.createElement('div'));
-      const handle = mountApp(host, {...project, layout: {...project.layout, page: {...layout, interactions: [{id: 'tap', on: {press: 'title'}, do: [{document: 'open'}, {step: {module: 'score', param: 'score'}, by: 1}]}]}}},
+      const handle = mountApp(host, {...project, layout: {...project.layout, page: {...layout, interactions: [{id: 'tap', on: {press: 'title'}, do: [step, {document: 'open'}, step]}]}}},
         {document: action => { asked.push(`${action} ${activation.isActive}`); if (asked.length > 2) throw new Error('No room.'); }, onError: error => asked.push(String(error)), component: {audio: new ModuleAudioEnvironment({context: new FakeAudioContext().native})}});
       handles.push(handle);
       await handle.ready;
       const node = host.querySelector('[data-node="title"]')!;
       const pointer = (type: string, pointerType: string, active: boolean, pointerId = 1) => { activation.isActive = active; node.dispatchEvent(new PointerEvent(type, {button: 0, pointerId, pointerType, bubbles: true})); };
       pointer('pointerdown', 'touch', false);
-      // What is not the document's is done at once.
+      // What stands before the document in the list is done at once, and what stands after it, after it.
       expect([asked, title(host)]).toEqual([[], 'Score 1']);
       pointer('pointerup', 'touch', true);
       expect(asked).toEqual(['open true']);
+      await settled();
+      expect(title(host)).toBe('Score 2');
       // A scroll takes the finger: nothing is opened, then or by the next finger that lifts.
       pointer('pointerdown', 'touch', false); pointer('pointercancel', 'touch', false);
       activation.isActive = true;
