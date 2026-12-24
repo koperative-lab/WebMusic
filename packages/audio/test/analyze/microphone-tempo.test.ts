@@ -1459,6 +1459,137 @@ describe('device routes and automatic calibration', () => {
     again.stop();
   });
 
+  function pause(context: ReturnType<typeof setup>['contexts'][number], state = 'suspended') {
+    context.state = state;
+    context.dispatchEvent(new Event('statechange'));
+    vi.advanceTimersByTime(200);
+    context.state = 'running';
+    context.dispatchEvent(new Event('statechange'));
+  }
+
+  // What a source node has buffered while its context stood still delays all that follows.
+  it.each(['microphone', 'stream', 'loop'])('connects a suspended %s anew and says that its calibration is of the former connection', async kind => {
+    vi.useFakeTimers();
+    const {Context, nodes, stream, track} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const ctx = new Context(), context = ctx as unknown as AudioContext, sources: (typeof ctx.source)[] = [];
+    ctx.createMediaStreamSource.mockImplementation(() => {
+      sources.push({connect: vi.fn(), disconnect: vi.fn()});
+      return sources.at(-1)!;
+    });
+    const storage = memory(), onCalibration = vi.fn();
+    const options = {
+      context, stream: kind === 'microphone' ? undefined : stream, persistCalibration: {storage, key: 'a'}, onCalibration,
+      calibrationOutput: kind === 'loop' ? {context} as unknown as AudioNode : undefined,
+    };
+    const tracker = createMicrophoneTempoTracker(options);
+    await tracker.start();
+    // Nothing is measured yet, and nothing to say.
+    pause(ctx);
+    expect(sources).toHaveLength(2);
+    expect(onCalibration).not.toHaveBeenCalled();
+    const pending = tracker.calibrate();
+    measured(nodes[0], .11);
+    const exact = await pending;
+    expect(exact.approximate).toBeUndefined();
+    onCalibration.mockClear();
+    for (const state of ['suspended', 'interrupted']) pause(ctx, state);
+    expect(sources).toHaveLength(4);
+    expect(ctx.createMediaStreamSource).toHaveBeenLastCalledWith(stream);
+    for (const [i, source] of sources.entries()) {
+      expect(source.connect).toHaveBeenCalledExactlyOnceWith(nodes[0]);
+      expect(source.disconnect).toHaveBeenCalledTimes(i < 3 ? 1 : 0);
+    }
+    // It stays the best that is known, under the same name, and is reported once.
+    expect(tracker.calibration).toStrictEqual({...exact, approximate: true});
+    expect(tracker.calibrationSource).toBe('manual');
+    expect(onCalibration).toHaveBeenCalledExactlyOnceWith(tracker.calibration, 'manual');
+    ctx.currentTime = 5.75;
+    nodes[0].port.onmessage!(beats());
+    expect(tracker.snapshot!.timing!.inputLatencySeconds).toBeCloseTo(exact.inputLatencySeconds, 9);
+    // Nobody but the page measures again.
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(tracker.calibrating).toBe(false);
+    const again = tracker.calibrate();
+    measured(nodes[0], .13, 2);
+    expect(await again).not.toHaveProperty('approximate');
+    expect(tracker.calibration).toBe(await again);
+    tracker.stop();
+    expect(sources.map(source => source.disconnect.mock.calls.length)).toEqual([1, 1, 1, 1]);
+    // A saved result was measured on another connection as well. The record itself is exact.
+    expect(JSON.parse([...storage.values.values()][0]).calibration).not.toHaveProperty('approximate');
+    const next = createMicrophoneTempoTracker(options);
+    await next.start();
+    expect(next.calibration).toMatchObject({roundTripSeconds: (await again).roundTripSeconds, approximate: true});
+    expect(onCalibration).toHaveBeenLastCalledWith(next.calibration, 'restored');
+    onCalibration.mockClear();
+    pause(ctx);
+    expect(onCalibration).not.toHaveBeenCalled();
+    next.stop();
+  });
+
+  it('measures again after a suspension with autoRecalibrate, once and only what was measured before', async () => {
+    vi.useFakeTimers();
+    const {nodes, contexts, stream} = setup();
+    const onCalibration = vi.fn();
+    let act: (() => void) | undefined;
+    const tracker = createMicrophoneTempoTracker({
+      autoRecalibrate: true, onCalibration(result, source) { onCalibration(result.approximate, source); act?.(); },
+    });
+    await tracker.start();
+    const [context] = contexts, probes = () => nodes[0].port.postMessage.mock.calls.filter(([m]) => m.type === 'calibrate').length;
+    pause(context);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(probes()).toBe(0);
+    void tracker.calibrate();
+    measured(nodes[0], .1);
+    pause(context);
+    expect(onCalibration.mock.calls).toEqual([[undefined, 'manual'], [true, 'manual']]);
+    await vi.advanceTimersByTimeAsync(300);
+    // Another pause starts the wait anew. What has already been marked is not reported again.
+    pause(context);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(probes()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(probes()).toBe(2);
+    measured(nodes[0], .13, 2);
+    expect(tracker.calibration).toMatchObject({roundTripSeconds: .13});
+    expect(onCalibration.mock.calls.slice(2)).toEqual([[undefined, 'automatic']]);
+    // The browser suspends the context for a moment while it changes the speakers. That is one reason to measure, not two.
+    context.state = 'suspended';
+    context.dispatchEvent(new Event('statechange'));
+    context.sinkId = 'speaker-b';
+    context.dispatchEvent(new Event('sinkchange'));
+    context.state = 'running';
+    context.dispatchEvent(new Event('statechange'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(probes()).toBe(3);
+    measured(nodes[0], .14, 3);
+    onCalibration.mockClear();
+    // The page may act on the report.
+    act = () => { act = undefined; tracker.clearCalibration(); };
+    pause(context);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(probes()).toBe(3);
+    expect(tracker.calibration).toBeUndefined();
+    void tracker.calibrate();
+    measured(nodes[0], .1, 4);
+    act = () => { act = undefined; void tracker.calibrate(); };
+    pause(context);
+    expect(probes()).toBe(5);
+    measured(nodes[0], .12, 5);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(probes()).toBe(5);
+    expect(tracker.calibrationSource).toBe('manual');
+    act = () => tracker.stop();
+    pause(context);
+    expect(tracker.state).toBe('idle');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(probes()).toBe(5);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(stream.active).toBe(true);
+  });
+
   it('coalesces a sink change and an unchanged device list, even for an opaque route', async () => {
     vi.useFakeTimers();
     const {nodes, devices, contexts} = setup();

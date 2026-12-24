@@ -25,6 +25,8 @@ export interface TempoInput {
   defaults: DeviceDefaults;
   /** Seconds that the tracker itself adds to the way of a probe. */
   probeDelay: number;
+  /** Take the stream by a new source node, which starts with the present. */
+  reconnect(): void;
 }
 
 export interface DeviceDefaults {input?: string; output?: string}
@@ -169,9 +171,19 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     if (!track) throw new Error('Tempo tracking requires a live audio track.');
     // A source node plays one track. Which one of several differs between
     // browsers, and can be one that has ended. Leave it no choice.
-    const source = context.createMediaStreamSource(tracks.length === 1 ? stream : new MediaStream([track]));
+    const open = () => {
+      const [first, second] = stream.getAudioTracks();
+      return context.createMediaStreamSource(first === track && !second ? stream : new MediaStream([track]));
+    };
+    let source = open();
     releases.push(() => source.disconnect());
     source.connect(node);
+    const reconnect = () => {
+      const next = open();
+      source.disconnect();
+      source = next;
+      source.connect(node);
+    };
     const {calibrationOutput} = options;
     let probeDelay = 0;
     if (!calibrationOutput) node.connect(context.destination);
@@ -185,7 +197,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
       node.connect(delay);
       delay.connect(calibrationOutput);
     }
-    return {node, borrowed, track, defaults, signal, probeDelay};
+    return {node, borrowed, track, defaults, signal, probeDelay, reconnect};
   }
   const ready = Promise.race([prepare(), cancelled]);
   return {ready, dispose};

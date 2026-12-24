@@ -375,9 +375,9 @@ whose `cause` is the browser's own error.
 | `context` | Optional borrowed `AudioContext`. The tracker resumes it if necessary and leaves it open. Otherwise it creates and closes its own context. The context supplies the sample rate. |
 | `stream` | Optional borrowed `MediaStream`. Providing one skips the device request. Its tracks remain caller-owned. The tracker listens to the first live track in `getAudioTracks()` and takes the capture delay, the device and the end of the input from that one. Without a live audio track `start()` rejects. |
 | `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
-| `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch. Starting the tracker never emits a probe. |
+| `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch, and after a [suspension](#suspended-audio) that a calibration has gone through. Starting the tracker never emits a probe. |
 | `persistCalibration` | Off by default. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
-| `onCalibration(result, source)` | Receives each accepted calibration. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
+| `onCalibration(result, source)` | Receives each accepted calibration, and the one in force again when a [suspension](#suspended-audio) has made it approximate. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
 | `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
 | `constraints` | Audio-only `MediaTrackConstraints` for the device request. Whatever they leave out, the tracker asks for no echo cancellation, noise suppression or automatic gain control, which are made for speech and distort music. Set one of the three to `true` to turn it on. |
 | `minBpm`, `maxBpm`, `historySize`, `beatsPerBar` | Same defaults and limits as [streaming tempo](#streaming-tempo). |
@@ -464,6 +464,7 @@ tracker applies it to subsequent reports in the same run.
 | `inputLatencySeconds`, `outputLatencySeconds` | Estimated split of the measured total. A fixed side wins. Otherwise the split uses the reported output delay, then capture metadata. Without either, the entire delay is attributed to input. |
 | `measurements`, `confidence` | Number of consistent returns (3–5) and their combined correlation score divided by five (0–1). |
 | `contextTime` | AudioContext time when the host received the measurement, in seconds. |
+| `approximate` | `true` once the input has been connected anew since the measurement, by a [suspension](#suspended-audio) or in [another run](#saving-a-calibration). Its delay can then differ by some tens of milliseconds. Absent from a measurement of the present connection. |
 
 The tracker exposes the last successful result as `calibration`. A single
 loop cannot independently identify both one-way delays. A context that has
@@ -537,6 +538,25 @@ can be a digital loop, which stands still with its context, or come from a
 player that goes on. The tracker keeps its pulse however long the pause is,
 hears a whole beat after the resume and goes by the strongest attack in it.
 
+A browser holds back what an input delivers during the pause, and hands it
+over late from then on. After a resume the tracker therefore connects the
+input anew. The new connection can still take a little longer or shorter
+than the one that was calibrated. The calibration stays in use, is marked
+`approximate` and goes to `onCalibration` once more, with its former source.
+With `autoRecalibrate` the tracker measures again after 350 ms. Without it,
+offer the user a new measurement:
+
+```ts
+import {createMicrophoneTempoTracker} from '@webmusic/audio/analyze/headless';
+
+export function trackPrecisely(offerCalibration: (offer: boolean) => void) {
+  return createMicrophoneTempoTracker({
+    persistCalibration: true,
+    onCalibration(result) { offerCalibration(!!result.approximate); },
+  });
+}
+```
+
 An input that begins or comes back sets in at once, which looks like an
 attack. The first 150 ms after `start()`, a switch, a calibration or a
 resume therefore do not count. A pause of less than 40 ms, as a browser
@@ -563,7 +583,8 @@ entry that is damaged or expired is removed when its route opens, and so are
 those of routes that never open again, each by the lifetime it was saved
 with. Restoration uses the current context time and re-estimates the one-way
 split from the measured round trip, which stays the sum of both delays while
-[the output settles](#latency-calibration). It emits no probe. Call
+[the output settles](#latency-calibration). It emits no probe. Every start
+connects the input anew, so a restored result is `approximate`. Call
 `tracker.clearCalibration()` while running to cancel pending probes, reset
 the active estimate and remove that route's saved entry if storage permits.
 

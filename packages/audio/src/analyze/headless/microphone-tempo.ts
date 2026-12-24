@@ -26,10 +26,11 @@ export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions,
   constraints?: MediaTrackConstraints;
   /** Borrow a probe destination on the supplied context. Defaults to the speakers. */
   calibrationOutput?: AudioNode;
-  /** Opt in to audible probes after device switches. Never probes on initial startup. */
+  /** Opt in to audible probes after device switches, and to renew a calibration after a suspension. Never probes on initial startup. */
   autoRecalibrate?: boolean;
   /** Persist successful measurements by audio route. Disabled unless explicitly enabled. */
   persistCalibration?: boolean | CalibrationPersistenceOptions;
+  /** Receives each result that comes into force, and the one in force once more when a suspension has made it approximate. */
   onCalibration?: (result: MicrophoneLatencyCalibration, source: CalibrationSource) => void;
   /** Nonfatal failures of automatic probes. Manual probe failures reject calibrate(). */
   onCalibrationError?: (error: Error) => void;

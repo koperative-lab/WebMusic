@@ -90,7 +90,7 @@ export class RouteCalibration {
     const cached = this.store?.load();
     // The storage may be the caller's, and have acted on the tracker.
     if (!cached || this.disposed || this.invalidated || this.clearedAt === this.revision) return;
-    this.notify(this.latency.apply(cached), 'restored');
+    this.notify(this.latency.apply(cached, true), 'restored');
   }
 
   activate(changed: boolean, cleared = false) {
@@ -109,7 +109,7 @@ export class RouteCalibration {
     if (changed && this.options.autoRecalibrate) {
       this.retryOnGap = true;
       this.waiting = true;
-      this.resume();
+      this.schedule();
     }
     if (!retired) this.restore();
   }
@@ -192,7 +192,24 @@ export class RouteCalibration {
     this.pending?.reject(new DOMException('Context suspended during calibration.', 'AbortError'));
   }
 
+  /**
+   * The context runs again. A source node that has waited goes on with what
+   * it buffered and stays late by that. Connect the input by a new one, whose
+   * delay is close to the measured one and yet to be measured itself.
+   */
   resume() {
+    if (this.disposed) return;
+    try { this.input.reconnect(); }
+    catch { /* The present connection goes on. */ }
+    const {latency: {calibration}, source} = this;
+    if (calibration && source) {
+      if (this.options.autoRecalibrate) this.retryOnGap = this.waiting = true;
+      if (!calibration.approximate) this.notify(this.latency.markApproximate()!, source);
+    }
+    this.schedule();
+  }
+
+  private schedule() {
     if (!this.waiting || this.disposed || this.context.state !== 'running') return;
     clearTimeout(this.timer);
     // Coalesce the sink and device list notifications for a single switch.
@@ -257,7 +274,7 @@ export class RouteCalibration {
       this.retryOnGap = false;
       pending.reject(new DOMException(data.error, 'AbortError'));
       this.waiting = true;
-      this.resume();
+      this.schedule();
       return;
     }
     try {

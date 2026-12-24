@@ -15,6 +15,11 @@ export interface MicrophoneLatencyCalibration {
   readonly confidence: number;
   /** Number of consistent probe returns. */
   readonly measurements: number;
+  /**
+   * Set where the input has been connected anew since, after a suspension or in another run: its
+   * delay can now differ from the measured one by some tens of milliseconds.
+   */
+  readonly approximate?: true;
 }
 
 type Measurement = Omit<MicrophoneLatencyCalibration, 'inputLatencySeconds' | 'outputLatencySeconds'>;
@@ -187,7 +192,13 @@ export class TempoLatency {
     return this.calibration = Object.freeze({...measured, inputLatencySeconds, outputLatencySeconds});
   }
 
-  apply(report: TempoCalibrationResult) {
+  /** Keep the calibration in use, but as one of a former connection. */
+  markApproximate() {
+    if (this.calibration) this.calibration = Object.freeze({...this.calibration, approximate: true});
+    return this.calibration;
+  }
+
+  apply(report: TempoCalibrationResult, approximate?: true) {
     const {roundTripSeconds: total, confidence, measurements} = report;
     const {inputLatencySeconds: input, outputLatencySeconds: output} = this.options;
     if (!(total >= 0 && total <= .5 && confidence > 0 && confidence <= 1 &&
@@ -198,6 +209,8 @@ export class TempoLatency {
       throw new RangeError('Fixed latency exceeds the measured round trip.');
     }
     this.anchor();
-    return this.divide(this.sampledAt, {contextTime: this.sampledAt, roundTripSeconds: total, confidence, measurements});
+    return this.divide(this.sampledAt, {
+      contextTime: this.sampledAt, roundTripSeconds: total, confidence, measurements, ...(approximate && {approximate}),
+    });
   }
 }

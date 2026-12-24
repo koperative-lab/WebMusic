@@ -139,9 +139,9 @@ from the same entry for live input. Start from a user gesture and call
 the microphone. An explicit [`calibrate()`](../../doc/src/content/docs/audio/headless/analyze/realtime-analyzer.mdx#latency-calibration)
 plays five short probes and applies the measured round trip. The one-way
 delays are estimates. Use `switchInput()` to replace a live stream. Opt in
-to `autoRecalibrate` for probes after device changes or `persistCalibration`
-to save and restore route-specific results. Automatic sides track observable
-drift during playback. Both streaming paths compare
+to `autoRecalibrate` for probes after device changes and suspensions, or to
+`persistCalibration` to save and restore route-specific results. Automatic
+sides track observable drift during playback. Both streaming paths compare
 bass accents and subdivisions before locking to the pulse. The microphone
 snapshot's `timing` maps beats onto the AudioContext clock, compensates for
 capture and output delay and skips late deadlines. After a suspension an
