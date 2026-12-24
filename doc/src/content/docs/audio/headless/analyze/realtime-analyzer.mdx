@@ -530,13 +530,18 @@ Elapsed wall time only serves to find the beat again. The dates of beats
 always come from audio frames.
 
 If the pause outlasts the three-beat forecast, the pulse of a live input is
-discarded and the tracker listens anew on the same input clock. Before lock,
-the limit is six seconds, or three periods at an explicit `minBpm`.
+discarded and the tracker listens anew on the same input clock. After a
+shorter one it is given up as after any rest: if no attack confirms it by the
+third beat after the last one heard. Before lock, the limit is six seconds,
+or three periods at an explicit `minBpm`.
 
 A borrowed stream without a device ID or with a dedicated calibration return
 can be a digital loop, which stands still with its context, or come from a
 player that goes on. The tracker keeps its pulse however long the pause is,
 hears a whole beat after the resume and goes by the strongest attack in it.
+Nothing tells how many beats the stream was away for if the pause was one of
+whole beats or longer than the forecast. `grid.downbeats` can then be wrong
+until new accents show the bars.
 
 A browser holds back what an input delivers during the pause, and hands it
 over late from then on. After a resume the tracker therefore connects the

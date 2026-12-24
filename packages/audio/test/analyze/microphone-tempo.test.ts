@@ -624,15 +624,17 @@ describe('microphone beat timing', () => {
 
   // Reports at 40 Hz on the clock of the context, which stands still in a pause. The attacks go by the wall clock,
   // except those of a loop, whose player pauses with the context. The splice of a resumed input is an attack too.
+  // An uneven performer is up to so many milliseconds early.
   function playing(ctx: ReturnType<typeof setup>['contexts'][number], port: ReturnType<typeof processor>['port'],
-                   {step = 500, levels = [1], loop = false} = {}) {
+                   {step = 500, levels = [1], loop = false, uneven = 0} = {}) {
     let missed = 0, splice = -1;
     const clock = () => Math.round(ctx.currentTime * 1000), pass = (ms: number) => { vi.advanceTimersByTime(ms); };
     const advance = () => {
       pass(25);
       ctx.currentTime = (clock() + 25) / 1000;
       const at = clock() + missed;
-      return at % step ? [] : [{time: ctx.currentTime, strength: levels[at / step % levels.length], bass: .5}];
+      const strength = at % step ? 0 : levels[at / step % levels.length], early = uneven * (at / step * 5 % 7) / 6000;
+      return strength ? [{time: ctx.currentTime - early, strength, bass: .5}] : [];
     };
     const report = (pulses: TempoWorkletReport['pulses']) => {
       port.onmessage!(new MessageEvent('message', {data: {originFrame: 0, frames: clock() * 48, pulses}}));
@@ -723,6 +725,76 @@ describe('microphone beat timing', () => {
         for (const beat of beats.slice(before.length)) expect(stage.error(beat)).toBe(0);
         stage.run(4000);
       }
+    } finally { tracker.stop(); vi.useRealTimers(); }
+  });
+
+  // The attack that tells where the performer has got to is often the third beat after the last one heard. A performer is
+  // seldom quite even: whether that beat still belongs to the forecast must not depend on some milliseconds.
+  it.each([
+    ['microphone', 800, 500, [1, .5, .5, .5]], ['graph', 500, 500, [1, .5, .5, .5]], ['graph', 800, 500, [1, .5, .5, .5]],
+    ['graph', 1200, 500, [1]], ['loop', 500, 500, [1]], ['loop', 1200, 500, [1, .5, .5, .5]],
+    // The beat before a rest falls into the pause.
+    ['loop', 300, 500, [1, .7, .7, .7, .8, .7, .7, 0], 10700],
+    // Almost whole beats: a loop that stood still is likelier than a player that went on.
+    ['loop', 2050, 500, [1, .5, .5, .5]],
+    // Of a player that was away for longer than the forecast an offbeat comes where a loop would have its beat, or close to it.
+    ['graph', 2250, 250, [1, .3]], ['graph', 3250, 250, [1, .3]], ['graph', 5200, 250, [1, .4]],
+    // After a sixth of a beat a swung note can look like the beat of a player that went on, just before that of the loop.
+    ['loop', 60, 125, [1, 0, .5], 9225],
+  ] as [string, number, number, number[], number?][])('keeps the pulse of a %s through a pause of %i ms wherever in the beat it begins: every %i ms %o', async (kind, pause, step, levels, from = 8100) => {
+    const period = step === 500 ? step : step * levels.length;
+    vi.useFakeTimers();
+    try {
+      for (const uneven of [0, 12]) for (let begin = 0; begin < period; begin += 50) {
+        const {stream, nodes, Context} = setup();
+        const ctx = new Context(), seen: MicrophoneTempoTrackerSnapshot[] = [];
+        const tracker = createMicrophoneTempoTracker({
+          context: ctx as unknown as AudioContext, stream: kind === 'microphone' ? undefined : stream, onUpdate: s => { seen.push(s); },
+        });
+        await tracker.start();
+        const stage = playing(ctx, nodes[0].port, {step, levels: [...levels], loop: kind === 'loop', uneven});
+        const toBeat = (seconds: number) => Math.abs((stage.error(seconds) + period / 2) % period - period / 2);
+        stage.run(from + begin);
+        const {seconds, grid} = tracker.snapshot!;
+        seen.length = 0;
+        await stage.pause(pause);
+        stage.run(3000);
+        for (const s of seen) {
+          expect(s.status).toBe('tracking');
+          expect(Math.abs(s.bpm - 60000 / period)).toBeLessThan(3);
+          if (s.nextBeat !== undefined) expect(toBeat(s.nextBeat)).toBeLessThan(uneven ? 40 : 10);
+          if (levels.length !== 4) continue;
+          expect(s.beatsPerBar).toBe(4);
+          for (const beat of s.grid!.downbeats!) if (beat > seconds) expect(stage.error(beat)).toBeLessThan(15);
+        }
+        expect(seen.find(s => s.nextBeat !== undefined)!.seconds - seconds).toBeLessThan(kind === 'microphone' ? .8 : 1.2);
+        // Every attack keeps its date.
+        const {beats} = tracker.snapshot!.grid!;
+        expect(beats).toEqual(expect.arrayContaining(grid!.beats.slice(-4).filter(beat => beat < seconds)));
+        for (const beat of beats) if (beat > seconds) expect(toBeat(beat)).toBeLessThanOrEqual(uneven && 15);
+        tracker.stop();
+      }
+    } finally { vi.useRealTimers(); }
+  });
+
+  it.each([true, false])('still tracks a fast passage while it hears a whole beat after a pause, loop %s', async loop => {
+    vi.useFakeTimers();
+    const {stream, nodes, Context} = setup();
+    const ctx = new Context(), seen: MicrophoneTempoTrackerSnapshot[] = [];
+    const tracker = createMicrophoneTempoTracker({context: ctx as unknown as AudioContext, stream, onUpdate: s => { seen.push(s); }});
+    try {
+      await tracker.start();
+      const stage = playing(ctx, nodes[0].port, {step: 225, loop});
+      // Almost a beat after the last one heard: with the beat that is waited for more than three have passed.
+      stage.run(8300);
+      const {seconds, bpm, grid} = tracker.snapshot!;
+      seen.length = 0;
+      await stage.pause(300);
+      stage.run(700);
+      const [first] = seen.filter(s => s.confidence);
+      expect(first.seconds - grid!.beats.at(-1)!).toBeGreaterThan(.7);
+      for (const s of seen) if (s.seconds < first.seconds) expect(s).toMatchObject({status: 'tracking', bpm, grid});
+      expect(first.seconds - seconds).toBeLessThan(.6);
     } finally { tracker.stop(); vi.useRealTimers(); }
   });
 
