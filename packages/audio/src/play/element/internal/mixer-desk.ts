@@ -114,7 +114,8 @@ function installDeskStyle(element: HTMLElement): HTMLStyleElement | undefined {
   if (target !== element && installed.get(target)?.isConnected) return undefined;
   const style = document.createElement('style');
   style.dataset.wamDesk = '';
-  style.textContent = `${audioMixerDeskStyle}\n${statusStyle}`;
+  // The status line's own rules first: they weigh as much as those here that set its height.
+  style.textContent = `${statusStyle}\n${audioMixerDeskStyle}`;
   if (target === document) (document.head ?? document.documentElement).append(style);
   else target.appendChild(style);
   if (target !== element) installed.set(target, style);

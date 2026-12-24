@@ -44,7 +44,7 @@ function parsedSurfaceRule(element: HTMLElement, purpose: string): CSSStyleDecla
   const rule = [...(parser.sheet?.cssRules ?? [])].find(
     (candidate) =>
       candidate.type === CSSRule.STYLE_RULE &&
-      (candidate as CSSStyleRule).style.getPropertyValue('background') !== '',
+      (candidate as CSSStyleRule).style.getPropertyValue('background').includes(`--wm-${purpose}-surface-background`),
   ) as CSSStyleRule | undefined;
   parser.remove();
   if (!rule) throw new Error(`surface rule for ${purpose} did not parse`);
