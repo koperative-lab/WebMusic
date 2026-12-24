@@ -282,6 +282,7 @@ export class AudioMixerElement extends WebMusicElement {
 
   /** Seek every member to the same position; the mixer re-aligns them. */
   seek(seconds: number): void {
+    this.leaveEnd();
     // A paused declared mix shows the new position at once; the Session
     // commit applies it to every participant.
     if (this.mixParticipant?.active && this._mixer && !this._mixer.playing) this._mixer.seek(seconds);
@@ -476,6 +477,9 @@ export class AudioMixerElement extends WebMusicElement {
     if (!watch.restsAt(0) || watch.starting && !this.memberSpecs?.length) this.command((session) => session.stop());
   }
 
+  /** Put an own Session that is over back to its start, before it is told something: until it notices the end it would play on from there. */
+  private leaveEnd(): void { if (this.sessionWatch?.over) this.command((session) => session.stop()); }
+
   private command(run: (session: ModuleSession) => Promise<unknown>): void {
     const session = this.moduleContext?.session;
     if (session) this.run(run(session));
@@ -651,6 +655,7 @@ export class AudioMixerElement extends WebMusicElement {
     this.offFns.push(
       mixer.on('change', () => { this.notifyUI(); this.startAutoplay(); }),
       mixer.on('end', () => {
+        this.sessionWatch?.end(mixer.duration);
         this.notifyUI();
         this.dispatch('end', undefined);
       }),
@@ -795,6 +800,7 @@ export class AudioMixerElement extends WebMusicElement {
     const joins = this.ownsMixer || this.ownedSession?.participantCount;
     // Without anything to play, the Session would count on for what comes later.
     if (joins && this.sessionWatch?.empty) return;
+    this.leaveEnd();
     await (this.connection.commands ?? (joins ? this.moduleContext?.session : this._mixer))?.play();
   }
 

@@ -261,6 +261,28 @@ describe('the declared members of an <audio-mixer>', () => {
     }
   });
 
+  it.each(['in the end listener', '0.1 s after the end'])('start over from Play, and rest where a seek puts them, %s', async (moment) => {
+    for (const [what, act] of Object.entries<(desk: AudioMixerElement) => void>({
+      play: (desk) => press(desk, 'Play'),
+      seek: (desk) => { desk.seek(.5); },
+    })) {
+      const desk = Object.assign(mount(), {members: members(1)});
+      if (moment === 'in the end listener') desk.addEventListener('webaudio:end', () => act(desk), {once: true});
+      press(desk, 'Play');
+      await page.pass(1.06);
+      expect(page.heard()).toContainEqual({clip: 1, from: 0, seconds: 1});
+      if (moment !== 'in the end listener') { await page.pass(.1); act(desk); }
+      await page.pass(.5);
+      if (what === 'play') expect(page.heard()).toEqual([expect.objectContaining({clip: 1, from: 0})]);
+      else {
+        expect(page.heard().filter(({seconds}) => seconds)).toEqual([]);
+        expect(desk.mixer!.playing).toBe(false);
+        expect(desk.sessionTransport!.snapshot).toMatchObject({paused: true, position: .5});
+      }
+      desk.remove();
+    }
+  });
+
   it('do not take over a seek that was meant for others', async () => {
     const desk = mount();
     desk.members = members(4, 5);
