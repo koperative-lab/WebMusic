@@ -595,9 +595,19 @@ export class AudioPlayerElement extends WebMusicElement {
   private async startSession(session: ModuleSession, when?: number): Promise<void> {
     const started = this.playsOn !== undefined && this.playsOn.start === this.sessionWatch?.start;
     const waits = !session.clock.paused && session.snapshot.pendingSourceCount > 0;
-    if (when !== undefined || !started && !waits || this.moduleContext?.audio.peek()?.state !== 'running') { await session.play(when); return; }
-    if (!started) { this.playsOn = undefined; await session.preload(); }
-    await this.playsOn?.done;
+    if (when === undefined && (started || waits) && this.moduleContext?.audio.peek()?.state === 'running') {
+      if (!started) { this.playsOn = undefined; await session.preload(); }
+      await this.playsOn?.done;
+      return;
+    }
+    const start = session.play(when), own = this.ownedSession;
+    // A queue without entries has nothing to start, unless this turn brings some.
+    const bare = () => session === own && !!this._player?.transport?.empty && own.participantCount < 2 && !own.snapshot.pendingSourceCount;
+    if (bare()) {
+      await undefined;
+      if (own && bare() && this.sessionWatch?.starting) this.putSession(own, 0, true);
+    }
+    await start;
   }
 
   pause(): void {
@@ -612,8 +622,8 @@ export class AudioPlayerElement extends WebMusicElement {
     this.syncModuleSource();
     this.scratch?.cancel();
     if (this.sessionDriven) {
-      if (this.inSession && this._player && !this._player.followsSession) this._player.stop();
       this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
+      if (this.inSession && this._player && !this._player.followsSession) this._player.stop();
     } else this._player?.stop();
     this.notifyUI();
     // Announced as `<score-player>` announces its stop (DEC-159).
@@ -1013,33 +1023,64 @@ export class AudioPlayerElement extends WebMusicElement {
       if (generation !== this.moduleGeneration || !this.isConnected || !clip || !context.session) return;
       const session = context.session;
       // Queue source: Session time is the selected entry's time. An entry
-      // change re-anchors the Session at 0 (one committed seek every member
-      // follows) without seeking the queue, which already starts there.
+      // change re-anchors the Session where the entry starts (one committed
+      // seek every member follows) without seeking the queue, which is there.
       let reanchoring = false;
+      /** Nothing of the queue is left to hear: it has come to its end, or to rest by itself. */
       let queueEnded = false;
+      /** The Session has started the queue and has not stopped it since. */
+      let queueStarted = false;
       if (queue) {
-        const offTrack = queue.onTrackChange!(() => {
+        /** The Session goes on with its other members, and an own one without any rests where the queue does. */
+        const rest = () => {
+          queueStarted = false;
+          queueEnded = true;
+          this.participant?.refresh();
+          const own = this.ownedSession, watch = this.sessionWatch;
+          if (!own || !watch || session !== own || own.participantCount !== 1) return;
+          if (own.snapshot.pendingSourceCount) watch.end(0);
+          else if (watch.starting || !watch.restsAt(player.seconds)) this.putSession(own, player.seconds, true);
+        };
+        const offTrack = queue.onTrackChange!((stopped) => {
           if (generation !== this.moduleGeneration) return;
+          if (stopped) { rest(); return; }
           queueEnded = false;
           // The new entry's length is the Session duration now.
           this.participant?.refresh();
-          // The first entry's start is already the Session origin.
-          if (session.position < 0.05) return;
+          // At 0, or where a seek has put it. The first entry's start is already the Session origin.
+          const start = player.seconds;
+          if (Math.abs(session.position - start) < 0.05) return;
           reanchoring = true;
-          void session.seek(0).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
+          void session.seek(start).catch((error) => this.onPlayerError(error)).finally(() => { reanchoring = false; });
         });
         const offEnd = queue.onEnd?.(() => { if (generation === this.moduleGeneration) queueEnded = true; });
-        this.queueRelease = () => { offTrack(); offEnd?.(); };
+        // It stops by itself at an entry that it cannot play, and when it is told to directly.
+        const offRest = queue.subscribe?.(() => {
+          if (generation !== this.moduleGeneration || player.transport !== queue || !queueStarted) return;
+          if (session.clock.paused || queue.playing || queue.waiting !== false) return;
+          // The Session notices an end itself where it knows the length of the last entry.
+          if (queueEnded && player.duration > 0) queueStarted = false; else rest();
+        });
+        this.queueRelease = () => { offTrack(); offEnd?.(); offRest?.(); };
       }
       const transport = {
-        play: (when?: number) => { queueEnded = false; return player.play(when); },
-        pause: () => player.pause(), stop: () => player.stop(),
+        play: (when?: number) => {
+          queueEnded = false;
+          const started = player.play(when);
+          queueStarted = true;
+          return started;
+        },
+        // A queue that the player has let go of still leaves the Session, and is silent then.
+        pause: () => { queueStarted = false; (queue ?? player).pause(); },
+        stop: () => { queueStarted = false; (queue ?? player).stop(); },
         seek: (seconds: number) => {
           if (reanchoring) { reanchoring = false; return; }
           player.seek(seconds);
         },
         setRate: (rate: number) => player.setRate(rate),
-        get position() { return player.seconds; }, get running() { return player.playing; },
+        // A queue without entries keeps nobody waiting: it is wherever the Session is.
+        get position() { return queue?.empty ? session.position : player.seconds; },
+        get running() { return player.playing || queue?.empty === true; },
         get clock() { return player.clock; },
       };
       // Report every failed attempt where it happens. A retried preparation
@@ -1059,8 +1100,8 @@ export class AudioPlayerElement extends WebMusicElement {
           // Each entry is one pass of the Session timeline; the queue, not the
           // entry length, decides when the Session ends.
           axis: 'queue-entry-seconds', identity: queue,
-          durationSeconds: () => player.duration > 0 ? player.duration : null,
-          endPolicy: 'participant', ended: () => queueEnded,
+          durationSeconds: () => player.duration > 0 ? player.duration : queueEnded || queue.empty ? 0 : null,
+          endPolicy: 'participant', ended: () => queueEnded || queue.empty === true,
           prepare: () => observed(() => this.prepareModuleSource(player, context, generation)),
         } : {
           axis: 'clip-seconds', identity: player,
@@ -1244,7 +1285,14 @@ export class AudioPlayerElement extends WebMusicElement {
   }
 
   private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {
-    await player.preload();
+    // Another entry that a queue selects meanwhile does not wait for the last one to load.
+    const queue = player.transport?.onTrackChange ? player.transport : undefined;
+    for (let changed = !!queue; changed;) {
+      let release!: () => void;
+      const selected = new Promise<boolean>((resolve) => { release = queue!.onTrackChange!(() => resolve(true)); });
+      try { changed = await Promise.race([player.preload().then(() => false), selected]); } finally { release(); }
+    }
+    if (!queue) await player.preload();
     if (generation !== this.moduleGeneration || !this.isConnected) return;
     this.routeOutput(player, context);
   }

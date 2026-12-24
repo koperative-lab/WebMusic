@@ -76,7 +76,13 @@ one that plays already, and a seek for a move of what sounds, so the Element put
 back to its start first.
 
 A borrowed Session keeps its timeline, and the source joins that where it stands.
-A queue plays at the rate of its Session and keeps its own loop. A Session
+A queue plays at the rate of its Session and keeps its own loop. It is one member
+whose entries change below it, so it says what the Session cannot know: that another
+entry is current, that it is asked to play and still silent, that it has no entry, and
+that it stopped by itself, for its entry was taken away, could not be played or was
+stopped directly. The Session then goes on with its other members, and one that the
+queue has alone rests with it. Preparing a queue ends with the entry that is selected
+last, not with a slower one that was selected before. A Session
 that an `audio-player` or `audio-mixer` owns does not run without a source: it would
 count on where no command of the Element reaches it, and the next source would sound
 by itself, in the middle. It stops at zero unless another one joins in the same turn.

@@ -433,6 +433,74 @@ describe('AudioPlaylist queue', () => {
     expect(queue.current?.id).toBe('b');
   });
 
+  it('tells which entry has become current when others take its place, unless that begins again itself', async () => {
+    const {context} = fakeContext();
+    const queue = createAudioPlaylist({audioContext: context, entries: [{id: 'a', clip: clip()}]});
+    const changes: string[] = [];
+    queue.on('trackchange', ({id, index, entry}) => { changes.push(`${id} ${index} ${entry === queue.current}`); });
+
+    queue.setEntries([{id: 'b', clip: clip()}, {id: 'c', clip: clip()}]);
+    expect(changes).toEqual(['b 0 true']);
+    await queue.play();
+    changes.length = 0;
+    // It stays current among others, and gets another source while it plays.
+    queue.setEntries([{id: 'x', clip: clip()}, ...queue.entries]);
+    expect(changes).toEqual([]);
+    queue.setEntries([{id: 'x', clip: clip()}, {id: 'b', clip: clip(3)}]);
+    await queue.play();
+    expect(changes).toEqual(['b 1 true']);
+    // None is, once all are taken away, and the first of a new list is told when it plays, as that of any list.
+    queue.setEntries([]);
+    queue.setEntries([{id: 'd', clip: clip()}]);
+    expect(changes).toEqual(['b 1 true']);
+    await queue.play();
+    expect(changes).toEqual(['b 1 true', 'd 0 true']);
+  });
+
+  it('tells a borrowing player whether the last entry was taken away or another one was chosen', async () => {
+    const {context} = fakeContext();
+    const queue = createAudioPlaylist({audioContext: context, entries: [{id: 'a', clip: clip()}, {id: 'b', clip: clip()}]});
+    const told: string[] = [];
+    const off = queue.onTrackChange((stopped) => { told.push(`${queue.index} ${stopped ? 'stopped' : 'chosen'} ${queue.empty ? 'empty' : ''}`.trim()); });
+
+    await queue.next();
+    expect(told).toEqual(['1 chosen']);
+    queue.setEntries([{id: 'c', clip: clip()}]);
+    expect(told).toEqual(['1 chosen', '0 stopped']);
+    queue.setEntries([]);
+    expect(told).toEqual(['1 chosen', '0 stopped', '-1 stopped empty']);
+    queue.setEntries([{id: 'd', clip: clip()}]);
+    await queue.play();
+    expect(told).toEqual(['1 chosen', '0 stopped', '-1 stopped empty', '0 chosen']);
+    off();
+    queue.setEntries([]);
+    expect(told).toHaveLength(4);
+  });
+
+  it('waits from a start until it plays, and not once it has given up', async () => {
+    const {context} = fakeContext();
+    let bring!: (loaded: AudioClip) => void;
+    const queue = createAudioPlaylist({
+      audioContext: context, prefetch: false, skipFailed: false,
+      loadEntry: () => new Promise((resolve) => { bring = resolve; }),
+      entries: [{id: 'a', src: 'a.wav'}, {id: 'nothing'}],
+    });
+    const seen: boolean[] = [];
+    queue.subscribe(() => { if (seen.at(-1) !== queue.waiting) seen.push(queue.waiting); });
+
+    expect(queue.waiting).toBe(false);
+    const started = queue.play();
+    expect(queue.waiting).toBe(true);
+    await Promise.resolve();
+    bring(clip());
+    await started;
+    expect([queue.playing, queue.waiting]).toEqual([true, false]);
+    await queue.next();
+    expect([queue.playing, queue.waiting]).toEqual([false, false]);
+    // Everyone who follows it has been told.
+    expect(seen.at(-1)).toBe(false);
+  });
+
   it('applies volume and rate to the entry that is playing', async () => {
     const {context} = fakeContext();
     const queue = createAudioPlaylist({

@@ -54,7 +54,9 @@ const dispose = () => playlist.dispose();
 Session participant of its own. Every entry plays into one queue bus, so the
 queue has one stable output: `outputPort` (an `AudioOutputPort` with ID
 `output`, prepared on first read) and `peekOutputPort()` (without preparing).
-`onTrackChange(notify)` is the queue capability a borrowing player reads.
+`onTrackChange(notify)` is the queue capability a borrowing player reads: `notify(stopped)`
+is called when another entry becomes current or none is left, with `stopped` true when
+`setEntries` took the last one away, which stops the queue.
 `preload()` loads the selected entry and builds its player without starting it
 (rejecting with the entry's error when it failed), and
 `adoptAudioContext(context)` makes the queue play in a borrowed context before
@@ -161,7 +163,7 @@ fields into public API.
 
 | Member | Kind | Description |
 | --- | --- | --- |
-| `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player, removal stops it. |
+| `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player and starts over if it played; without the current entry the queue stops at the new first one, which `trackchange` tells. |
 | `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now, and an entry reached by skipping a failed one starts now. |
 | `pause()` | void | Holds current playback. |
 | `stop()` | void | Stops current playback. |
@@ -191,6 +193,8 @@ fields into public API.
 | `loadError` | Error or undefined | Selected entry's last load failure, cleared on retry, source replacement or disposal. |
 | `activePlayer` | AudioClipPlayer or undefined | Current player; caller may inspect but must not dispose it. |
 | `playing` | boolean | Current playback state. |
+| `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started. False again once the queue has given up. |
+| `empty` | boolean | Whether the queue has no entry. `play()` does nothing then. |
 | `seconds` | number | Position in current clip, not total queue elapsed time. |
 | `duration` | number | Current clip duration. |
 | `progress` | number | Current clip progress. |
@@ -201,7 +205,7 @@ fields into public API.
 | --- | --- | --- |
 | `on(event, listener)` | unsubscribe function | Typed subscription; this class has no once method. |
 | `off(event, listener)` | void | Remove the matching listener. |
-| `trackchange` | object | `{id, index, entry}` when current selection changes. |
+| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and when the entry that starts has got its player. |
 | `trackend` | object | `{id, index}` at natural end before advancement. |
 | `playlistend` | void payload | Final entry ends without list looping. |
 | `timeupdate` | object | `{seconds, duration, progress}` for the active entry. |

@@ -313,8 +313,9 @@ reports the first cleanup error to the caller.
 `AudioPlayerTransport` requires seconds/duration/playing, play/pause/stop/seek.
 Optional loading/loadError, clip/currentClip, analyser, clock, rate/volume/pan/pitch configuration,
 preload/scratch and subscribe/onLoad/onEnd/onError ports expose backend
-capabilities without DOM; clip loops are not part of it. An `AudioPlaylist`
-implements this contract; use `AudioMixer.transport` for a mix. Backends with
+capabilities without DOM; clip loops are not part of it. A queue also declares
+`onTrackChange(notify)`, `waiting` (asked to play and silent) and `empty` (nothing to
+play). An `AudioPlaylist` implements this contract; use `AudioMixer.transport` for a mix. Backends with
 readiness ports notify their `subscribe` observers whenever that state changes.
 Loading describes the selected input, not unrelated prefetch.
 An external backend may also declare `timingCapabilities`, `schedulingMode` and `followsSession`,

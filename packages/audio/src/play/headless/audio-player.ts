@@ -22,6 +22,8 @@ export interface AudioPlayerTransport {
   readonly seconds: number;
   readonly duration: number;
   readonly playing: boolean;
+  /** Asked to play and silent: its input is still loaded, prepared or started. */
+  readonly waiting?: boolean;
   /** Preparation of the selected input, excluding unrelated speculative prefetch. */
   readonly loading?: boolean;
   readonly loadError?: Error;
@@ -30,8 +32,14 @@ export interface AudioPlayerTransport {
   readonly analyser?: AnalyserNode;
   /** The group's stable output (a queue bus or a mix master), without preparing it. */
   peekOutputPort?(): AudioOutputPort | undefined;
-  /** Queue capability: the selected entry changed (DEC-068 queue source). */
-  onTrackChange?(notify: () => void): () => void;
+  /**
+   * Queue capability: another entry is selected, or none is left (DEC-068
+   * queue source). `stopped` when the last one was taken out of the queue,
+   * which stops it, be it about to play.
+   */
+  onTrackChange?(notify: (stopped?: boolean) => void): () => void;
+  /** Queue capability: it has no entry, and nothing to play. */
+  readonly empty?: boolean;
   /** Play in a scope's AudioContext so the group and its Session share one clock. */
   adoptAudioContext?(context: AudioContext): void;
   readonly clock?: TransportClockReader;
@@ -487,10 +495,7 @@ export class AudioPlayer {
     const prepared = this.endPreparation();
     if (this.disposed || (!this.borrowed && clip === this.selectedClip)) { if (prepared && !this.disposed) this.publishState(); return; }
     const revision = ++this.generation;
-    if (clip && !this.followsSession) (this.borrowed ?? this.engine)?.pause();
-    if (this.disposed || revision !== this.generation) return;
-    this.releaseSource();
-    if (this.disposed || revision !== this.generation) return;
+    if (!this.leaveSource(revision, !!clip)) return;
     this.selectedClip = clip;
     this.publishSource();
     if (revision === this.generation && !this.disposed) this.publishState();
@@ -508,10 +513,7 @@ export class AudioPlayer {
       throw new TypeError('AudioPlayer cannot borrow another AudioPlayer; connect the playlist or mixer transport directly');
     }
     const revision = ++this.generation;
-    if (transport && !this.followsSession) (this.borrowed ?? this.engine)?.pause();
-    if (this.disposed || revision !== this.generation) return;
-    this.releaseSource();
-    if (this.disposed || revision !== this.generation) return;
+    if (!this.leaveSource(revision, !!transport)) return;
     this.selectedClip = undefined;
     this.borrowed = transport;
     if (transport) {
@@ -839,6 +841,17 @@ export class AudioPlayer {
       }));
     }
     return engine;
+  }
+
+  /** Let go of the source, which is silent before `another` follows it. False when a listener has changed the source again. */
+  private leaveSource(revision: number, another: boolean): boolean {
+    const {borrowed} = this, group = borrowed === this.sequenceEngine ? undefined : borrowed, pauses = another && !this.followsSession;
+    const current = () => !this.disposed && revision === this.generation;
+    if (pauses && !group) (borrowed ?? this.engine)?.pause();
+    if (!current()) return false;
+    // A borrowed group is paused once it is let go: until then, who follows it here would take that for a stop of its own.
+    try { this.releaseSource(); } finally { if (pauses) group?.pause(); }
+    return current();
   }
 
   private releaseSource(): void {

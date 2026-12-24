@@ -98,6 +98,10 @@ interface EntryState {
 export class AudioPlaylist {
   private readonly emitter = new EventEmitter<AudioPlaylistEvents>();
   private readonly subscribers = new Set<() => void>();
+  /** Told what `trackchange` cannot say: that no entry is current any more. */
+  private readonly selectionObservers = new Set<() => void>();
+  /** The current entry is being taken out of the queue. */
+  private removing = false;
   private readonly options: AudioPlaylistOptions;
   private states: EntryState[] = [];
   private context: AudioContext | null = null;
@@ -144,6 +148,7 @@ export class AudioPlaylist {
   /**
    * Replace the queue. The current entry keeps playing when it survives the
    * change (matched by id), so re-rendering a list does not interrupt audio.
+   * Without it the queue stops at its new first entry.
    */
   setEntries(entries: readonly AudioPlaylistEntry[]): void {
     if (this.disposed) return;
@@ -170,13 +175,31 @@ export class AudioPlaylist {
     const generation = ++this.generation;
     // Changed sources replace their player; removed entries stop the queue.
     this.currentIndex = nextIndex >= 0 ? nextIndex : this.states.length > 0 ? 0 : -1;
-    this.wantsPlayback = false;
+    this.wantsPlayback = resume;
     this.pendingSeek = null;
     this.teardownPlayer();
-    this.notify();
-    if (resume && generation === this.generation && !this.disposed) {
-      void this.play().catch((error: unknown) => this.emitError(error));
+    if (generation !== this.generation || this.disposed) return;
+    if (resume || !currentState) {
+      this.notify();
+      if (resume && generation === this.generation && !this.disposed) void this.play().catch((error: unknown) => this.emitError(error));
+      return;
     }
+    this.removing = nextIndex < 0;
+    this.tellSelection();
+    this.removing = false;
+  }
+
+  /** Announce the entry that has become current and waits for a start, so a list repaints its row, or that none is. */
+  private tellSelection(): void {
+    const {current: entry, currentIndex: index} = this;
+    if (entry) { this.emit('trackchange', {id: entry.id, index, entry}); return; }
+    this.notify(this.selectionObservers);
+    this.notify();
+  }
+
+  /** Whether there is no entry, and nothing to play. */
+  get empty(): boolean {
+    return this.states.length === 0;
   }
 
   get index(): number {
@@ -368,6 +391,11 @@ export class AudioPlaylist {
     return this.player?.playing ?? false;
   }
 
+  /** Asked to play and silent: an entry is still loaded, prepared or started. */
+  get waiting(): boolean {
+    return this.wantsPlayback && !this.playing;
+  }
+
   get seconds(): number {
     if (this.player) return this.player.seconds;
     if (this.pendingSeek) return 'seconds' in this.pendingSeek
@@ -402,8 +430,13 @@ export class AudioPlaylist {
   /** The output port once an entry has played or {@link outputPort} was read; never prepares. */
   peekOutputPort(): AudioOutputPort | undefined { return this.busPort ?? undefined; }
 
-  /** Queue capability for a borrowing player: the selected entry changed. */
-  onTrackChange(notify: () => void): () => void { return this.on('trackchange', notify); }
+  /** Queue capability for a borrowing player: another entry is selected, or none is left; `stopped` when the last one was taken away. */
+  onTrackChange(notify: (stopped: boolean) => void): () => void {
+    const tell = () => notify(this.removing);
+    const off = this.on('trackchange', tell);
+    this.selectionObservers.add(tell);
+    return () => { off(); this.selectionObservers.delete(tell); };
+  }
 
   /** Observe existing queue state without creating another player or timer. */
   subscribe(notify: () => void): () => void {
@@ -443,6 +476,7 @@ export class AudioPlaylist {
     try { bus?.disconnect(); } catch { /* Teardown continues. */ }
     this.notify();
     this.subscribers.clear();
+    this.selectionObservers.clear();
     this.emitter.removeAllListeners();
     if (this.context && this.ownsContext) {
       try {
@@ -557,6 +591,7 @@ export class AudioPlaylist {
       }
       if (!this.skipFailed) {
         this.wantsPlayback = false;
+        this.notify();
         return;
       }
       const nextIndex = this.currentIndex + 1;
@@ -566,7 +601,9 @@ export class AudioPlaylist {
       }
       if (remaining > 0) this.currentIndex = nextIndex < this.states.length ? nextIndex : 0;
     }
-    if (this.isCurrentPlayback(generation)) this.wantsPlayback = false;
+    if (!this.isCurrentPlayback(generation)) return;
+    this.wantsPlayback = false;
+    this.notify();
   }
 
   /** Build (or reuse) the player for the current entry. */
@@ -678,11 +715,7 @@ export class AudioPlaylist {
     this.teardownPlayer();
     if (generation !== this.generation || this.disposed) return;
     if (!resume) {
-      // Still announce the move so a list repaints its current row.
-      const state = this.states[target];
-      if (state) {
-        this.emit('trackchange', {id: state.entry.id, index: target, entry: state.entry});
-      }
+      this.tellSelection();
       return;
     }
     await this.play();
@@ -718,9 +751,9 @@ export class AudioPlaylist {
     this.notify();
   }
 
-  private notify(): void {
-    for (const notify of [...this.subscribers]) {
-      if (!this.subscribers.has(notify)) continue;
+  private notify(observers = this.subscribers): void {
+    for (const notify of [...observers]) {
+      if (!observers.has(notify)) continue;
       try { notify(); } catch { /* One observer cannot break queue state. */ }
     }
   }
