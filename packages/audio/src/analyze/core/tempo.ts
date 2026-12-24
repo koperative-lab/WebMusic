@@ -1,5 +1,7 @@
 import {BeatGrid} from '../../core';
+import {channelLength, validateSampleRate} from '../../core/dsp/analysis-input';
 import {trackBeats} from './beat-tracking';
+import {monoMix} from './signal';
 import type {TempoResult} from './types';
 
 /** The former 'music-tempo' selector remains a source-compatible alias for native. */
@@ -31,20 +33,6 @@ export function tempoLimits({minBpm, maxBpm, beatsPerBar}: TempoOptions) {
 
 /** Accept a multi-channel clip, an array of channels, or one channel. */
 type TempoInput = Float32Array | Float32Array[];
-
-function monoMix(input: TempoInput): Float32Array {
-  if (input instanceof Float32Array) return input;
-  if (input.length === 1) return input[0];
-  const length = input[0].length;
-  const out = new Float32Array(length);
-  for (let c = 0; c < input.length; c++) {
-    const ch = input[c];
-    for (let i = 0; i < length; i++) out[i] += ch[i];
-  }
-  const inv = 1 / input.length;
-  for (let i = 0; i < length; i++) out[i] *= inv;
-  return out;
-}
 
 /** Confidence from the regularity of the detected beat intervals (0..1). */
 function beatRegularity(beats: number[]): number {
@@ -85,15 +73,12 @@ export async function detectTempo(
 ): Promise<TempoResult> {
   const channels = Array.isArray(input) ? input : [input];
   const {engine = 'native', beatsPerBar} = options;
-  if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be positive and finite.');
-  if (!channels.length || channels.some(c => c.length !== channels[0].length)) {
-    throw new RangeError('Tempo analysis requires one or more equal-length channels.');
-  }
+  validateSampleRate(sampleRate);
+  const duration = channelLength(channels) / sampleRate;
   const {minBpm, maxBpm} = tempoLimits(options);
 
-  const duration = channels[0].length / sampleRate;
   if (engine === 'essentia' || engine === 'aubio') {
-    const advanced = await tryAdvancedEngine(engine, monoMix(input), sampleRate, duration);
+    const advanced = await tryAdvancedEngine(engine, monoMix(channels), sampleRate, duration);
     if (advanced) return advanced;
   }
 

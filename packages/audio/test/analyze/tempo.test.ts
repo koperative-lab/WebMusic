@@ -21,6 +21,19 @@ function expectMarkers(actual: readonly number[], expected: number[]) {
 }
 
 describe('detectTempo', () => {
+  it('refuses samples of another type by name', async () => {
+    const samples = clickTrain(100, 6, 16000), wrong: [string, unknown][] = [
+      ['a list of numbers', Array.from(samples)], ['integers', Int16Array.from(samples, x => 32767 * x)],
+      ['integer channels', [Int16Array.from(samples, x => 32767 * x)]], ['double precision', Float64Array.from(samples)],
+      ['a buffer', samples.buffer], ['nothing', undefined],
+    ];
+    for (const [name, input] of wrong) {
+      await expect(detectTempo(input as Float32Array, 16000), name).rejects.toThrow(new TypeError('Expected Float32Array PCM.'));
+    }
+    await expect(detectTempo([], 16000)).rejects.toThrow(RangeError);
+    await expect(detectTempo([samples, samples.subarray(1)], 16000)).rejects.toThrow(RangeError);
+  });
+
   it.each([[80, 16000], [120, 44100], [160, 48000]])(
     'tracks %i BPM at %i Hz from a click on frame zero without folding the octave',
     async (tempo, sr) => {
