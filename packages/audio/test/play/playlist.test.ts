@@ -146,10 +146,10 @@ describe('AudioPlaylist queue', () => {
 
     await queue.play();
     endCurrentTrack(sources);
-    await vi.waitFor(() => expect(queue.index).toBe(1));
+    await vi.waitFor(() => expect(changes).toEqual(['a', 'b']));
 
+    expect(queue.index).toBe(1);
     expect(ended).toEqual(['a']);
-    expect(changes).toEqual(['a', 'b']);
   });
 
   it('never sets loop on the track player', async () => {

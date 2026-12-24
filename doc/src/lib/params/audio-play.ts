@@ -206,7 +206,7 @@ export const AUDIO_PLAY_PARAMS: ElementParamCatalog = {
         name: 'skip-failed',
         kind: 'bool',
         fallback: 'on',
-        note: 'Advance past an entry that fails to load instead of stopping there. Updates policy without replacing the current entry.',
+        note: 'Go on past an entry that cannot be loaded or played instead of stopping there. Updates policy without replacing the current entry.',
       },
     ],
     properties: [

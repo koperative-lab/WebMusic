@@ -259,6 +259,13 @@ the facade's borrowed transport interface.
   `setSkipFailed` update policy without replacing the current player, position or
   retained clips. Disabling prefetch prevents new speculative loads; current
   transport remains usable. Element autoplay changes use the existing queue.
+- One entry of a playlist can fail in three ways: it does not load, the browser
+  cannot play what was loaded, or its sound breaks off. All three mark it, are told
+  once, and follow `skipFailed`: go on, or stop there. The queue therefore builds and
+  warms an entry's player before it announces the entry or lets a Session count on
+  it, and a preparation skips as a start does. A pass tries each entry once. A refusal
+  that meets every entry (no press yet, a closed context) marks none. A Session that
+  runs for a queue alone rests with it.
 
 Media scheduling/range looping remain best-effort. Buffer rate changes transpose
 pitch. Queue prefetch does not promise gapless playback or crossfade.

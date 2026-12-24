@@ -57,10 +57,11 @@ queue has one stable output: `outputPort` (an `AudioOutputPort` with ID
 `onTrackChange(notify)` is the queue capability a borrowing player reads: `notify(stopped)`
 is called when another entry becomes current or none is left, with `stopped` true when
 `setEntries` took the last one away, which stops the queue.
-`preload()` loads the selected entry and builds its player without starting it
-(rejecting with the entry's error when it failed), and
-`adoptAudioContext(context)` makes the queue play in a borrowed context before
-it builds audio; an `AudioPlayer` with a `moduleContext` calls both while it
+`preload()` loads the selected entry, builds its player and warms it without a
+start. An entry that fails gives way to the next as it does at a start; where none
+can be played, the selected one stays selected and `preload()` rejects with its
+failure. `adoptAudioContext(context)` makes the queue play in a borrowed context
+before it builds audio. An `AudioPlayer` with a `moduleContext` calls both while it
 prepares, so the queue shares the scope's clock.
 
 An [`AudioPlayer`](/audio/headless/play/audio-player/#ports-and-composition)
@@ -82,12 +83,29 @@ a ready `clip` needs no loader at all.
 dominant cost — but not its audio graph, which is still built when that entry
 starts.
 
-## List loop, not track loop
+## Entries that fail
 
-When failed entries are skipped, one play request attempts at most one pass
-through the queue. If no entry loads, playback stops even with `loop: true`;
-call `play()` again to retry after resolving the load error. Concurrent play
+An entry fails when it does not load, when the browser cannot play what was loaded
+(a sample rate it has no buffer for, a stream it cannot read), or when its sound
+breaks off in the middle, as it does when a stretch processor dies. Its status
+becomes `error`, `loadError` gives the reason while the entry is selected, and
+`error` is emitted once. `trackchange` announces an entry when it is ready to start,
+so an entry that fails before that is not announced.
+
+The queue then goes on with the next entry. A start that was asked for a later time
+applies to that one, a position that was sought in the failed entry does not. After
+the last entry the list is over. Each entry is tried once for a request, and again
+only after some entry has been played to its end. So a list in which nothing can be
+played stops, even with `loop: true`. With `skipFailed: false` the queue stops at the
+entry that failed. In both cases the next `play()` tries again. Concurrent play
 requests share the same pending start.
+
+Some refusals are the fault of no entry: the browser wants a press before it plays a
+stream, or the context was closed. The queue emits that once, marks no entry and
+waits for the next `play()`. Call `play()` in the user's press: it asks for a
+suspended context there, before it loads anything.
+
+## List loop, not track loop
 
 `loop` restarts the list after the last entry, and it must live here rather
 than on the players: a looping *player* never emits `end`, so forwarding the
@@ -101,8 +119,8 @@ are distinct names — `trackchange` and `playlistend` rather than an overloaded
 preserve the current selection, player, position, playback intent and resolved
 clips. Enabling prefetch while playing starts the next missing load; disabling it
 prevents future prefetches but does not cancel a load already in flight. Its result
-may still enter the cache. The latest skip-failed policy applies when a pending
-load fails; with skipping disabled the queue stops at that entry.
+may still enter the cache. The latest skip-failed policy applies when an entry
+fails, also one that was loading already.
 
 `select(idOrIndex)` requires an existing id or an integer index in range. Invalid
 selection rejects with `RangeError` before changing the active entry, position or
@@ -143,7 +161,7 @@ fields into public API.
 | `destination` | option | context destination | Routing for created players. |
 | `loop` | option | `false` | Repeat the list, not each clip. |
 | `prefetch` | option | `true` | Resolve the next clip early. |
-| `skipFailed` | option | `true` | Attempt later entries after failure; one pass per start request. |
+| `skipFailed` | option | `true` | Go on past an entry that cannot be loaded or played, or that breaks off; one pass per start request. |
 | `volume` | option | `1` | Initial entry-player volume. |
 | `rate` | option | `1` | Initial entry-player rate. |
 | `engine` | option | `'auto'` | PlayerEngineKind for created players. |
@@ -166,7 +184,8 @@ fields into public API.
 | Member | Kind | Description |
 | --- | --- | --- |
 | `setEntries(entries)` | void | Reconciles by id/source; changed current material replaces its player and starts over if it played; without the current entry the queue stops at the new first one, which `trackchange` tells. |
-| `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now, and an entry reached by skipping a failed one starts now. |
+| `play(when?)` | `Promise<void>` | Starts/resumes selected entry; concurrent starts share pending work, resolution is not playlist completion. `when` is an `AudioContext.currentTime` to start at (a Session's shared start instant); omitted starts now. The first entry that can be played takes the start. |
+| `preload()` | `Promise<void>` | Prepares the start: the player of the selected entry, or of the next one that can be played. Rejects with the failure of the selected entry where none can. |
 | `pause()` | void | Holds current playback. |
 | `stop()` | void | Stops current playback. |
 | `toggle()` | `Promise<void>` | Pause or play according to current state. |
@@ -179,7 +198,7 @@ fields into public API.
 | `setRate(rate)` | void | Retain/apply entry-player rate. |
 | `setLoop(loop)` | void | Change list-loop policy without resetting selection or playback. |
 | `setPrefetch(prefetch)` | void | Change future prefetch policy; enabling while playing may begin the next load. In-flight loads can still finish and cache. |
-| `setSkipFailed(skipFailed)` | void | Choose whether the next load failure advances; applies to pending loads too. |
+| `setSkipFailed(skipFailed)` | void | Choose whether the queue goes on after the next entry that fails; applies to one that is loading too. |
 
 **State**
 
@@ -192,7 +211,7 @@ fields into public API.
 | `clipOf(id)` | AudioClip or undefined | Resolved clip for an entry. |
 | `currentClip` | AudioClip or undefined | Resolved current material. |
 | `loading` | boolean | Selected entry fetch/decode is pending; excludes background prefetch. |
-| `loadError` | Error or undefined | Selected entry's last load failure, cleared on retry, source replacement or disposal. |
+| `loadError` | Error or undefined | Why the selected entry could not be loaded or played, cleared on retry, source replacement or disposal. |
 | `activePlayer` | AudioClipPlayer or undefined | Current player; caller may inspect but must not dispose it. |
 | `playing` | boolean | Current playback state. |
 | `waiting` | boolean | Asked to play and silent: an entry is still loaded, prepared or started. False again once the queue has given up. |
@@ -207,12 +226,12 @@ fields into public API.
 | --- | --- | --- |
 | `on(event, listener)` | unsubscribe function | Typed subscription; this class has no once method. |
 | `off(event, listener)` | void | Remove the matching listener. |
-| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and when the entry that starts has got its player. |
+| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and once the entry that starts is ready to start. |
 | `trackend` | object | `{id, index}` at natural end before advancement. |
-| `playlistend` | void payload | Final entry ends without list looping. |
+| `playlistend` | void payload | Final entry ends, or fails and is skipped, without list looping. |
 | `timeupdate` | object | `{seconds, duration, progress}` for the active entry. |
 | `statuschange` | object | `{id, status}` when load state changes. |
-| `error` | Error | Entry loading or playback failure, once for each entry and start. |
+| `error` | Error | An entry could not be loaded or played, or broke off; once for each start of it. |
 
 **Lifecycle and types**
 

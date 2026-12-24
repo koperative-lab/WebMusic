@@ -54,7 +54,7 @@ export interface AudioPlaylistOptions {
    * graph is still built when that entry starts.
    */
   prefetch?: boolean;
-  /** Advance past an entry that fails to load instead of stopping. Default true. */
+  /** Go on past an entry that cannot be loaded or played instead of stopping there. Default true. */
   skipFailed?: boolean;
   volume?: number;
   rate?: number;
@@ -79,6 +79,7 @@ export interface AudioPlaylistEvents {
   timeupdate: {seconds: number; duration: number; progress: number};
   /** An entry's load state changed — repaint the row. */
   statuschange: {id: string; status: AudioPlaylistEntryStatus};
+  /** An entry could not be loaded or played, or failed while it played. Told once for each start of it. */
   error: Error;
 }
 
@@ -108,6 +109,8 @@ export class AudioPlaylist {
   private ownsContext = false;
   private player: AudioClipPlayer | null = null;
   private playerOff: Array<() => void> = [];
+  /** The player `trackchange` was told for. */
+  private announced: AudioClipPlayer | null = null;
   /** Queue bus every entry plays into; its port is the queue's one stable output. */
   private bus: GainNode | null = null;
   private busPort: AudioOutputPort | null = null;
@@ -121,9 +124,13 @@ export class AudioPlaylist {
   private skipFailed: boolean;
   /** Invalidates async work that resumes after the queue moved on. */
   private generation = 0;
-  /** The failure told last: an entry's player reports a failed start and rejects it with the same error. */
-  private told?: unknown;
   private playRequest: {generation: number; promise: Promise<void>} | null = null;
+  /** The search for an entry that can be played: a preparation and a start share it. */
+  private search: {generation: number; promise: Promise<AudioClipPlayer | undefined>} | null = null;
+  /** Entries that failed in this pass, which tries each once: since the last request, or since one was played to its end. */
+  private readonly failed = new Set<EntryState>();
+  /** The failure its player told last; the start that failed with it does not tell it again. */
+  private told: unknown;
   /** Clip-relative position requested before the selected entry has a player. */
   private pendingSeek: {seconds: number} | {fraction: number} | null = null;
 
@@ -229,7 +236,7 @@ export class AudioPlaylist {
     return !this.disposed && this.states[this.currentIndex]?.status === 'loading';
   }
 
-  /** Failure of the selected entry, cleared when that entry is retried or replaced. */
+  /** Why the selected entry could not be loaded or played, cleared when that entry is retried or replaced. */
   get loadError(): Error | undefined {
     return this.disposed ? undefined : this.states[this.currentIndex]?.error;
   }
@@ -241,6 +248,12 @@ export class AudioPlaylist {
    * start, the shared instant a Session arms its members for; omitted starts now.
    */
   play(when?: number): Promise<void> {
+    this.beginPass();
+    this.unlock();
+    return this.start(when);
+  }
+
+  private start(when?: number): Promise<void> {
     if (this.disposed || this.states.length === 0) return Promise.resolve();
     this.wantsPlayback = true;
     if (this.currentIndex < 0) this.currentIndex = 0;
@@ -261,6 +274,7 @@ export class AudioPlaylist {
       },
       (error: unknown) => {
         if (this.playRequest === request) this.playRequest = null;
+        if (request.generation === this.generation) this.rest();
         reject(error);
       },
     );
@@ -285,17 +299,24 @@ export class AudioPlaylist {
   }
 
   /**
-   * Load the selected entry and build its player without starting it, the
-   * preparation a Session runs before a shared start. A failed entry keeps its
-   * error; the next play request may retry it.
+   * Load the selected entry, build its player and warm it without a start: the
+   * preparation a Session runs before a shared one. Where the queue skips, an
+   * entry that cannot be played gives way to the next. Where none can, this
+   * rejects with the failure of the selected entry and leaves it selected; the
+   * next request may retry it.
    */
   async preload(): Promise<void> {
     if (this.disposed || this.states.length === 0) return;
     if (this.currentIndex < 0) this.currentIndex = 0;
-    await this.ensurePlayer();
-    // A Session must not start over an entry that failed to load.
-    const error = this.loadError;
-    if (error && !this.player) throw error;
+    const {generation} = this, selected = this.states[this.currentIndex]!;
+    this.beginPass();
+    if (await this.findPlayer() || generation !== this.generation) return;
+    if (!this.wantsPlayback && this.isActiveState(selected)) {
+      this.currentIndex = this.states.indexOf(selected);
+      this.notify();
+    }
+    // A Session must not start over an entry that cannot be played.
+    if (this.loadError) throw this.loadError;
   }
 
   pause(): void {
@@ -379,7 +400,7 @@ export class AudioPlaylist {
     if (prefetch && this.playing) this.schedulePrefetch();
   }
 
-  /** The next failed load follows this policy, including a currently pending load. */
+  /** The next entry that fails follows this policy, including one that is loading. */
   setSkipFailed(skipFailed: boolean): void {
     if (this.disposed) return;
     this.skipFailed = skipFailed;
@@ -516,6 +537,15 @@ export class AudioPlaylist {
     return this.context;
   }
 
+  /** A browser may grant sound only in the user's press, and an entry can take longer than that to load. */
+  private unlock(): void {
+    if (this.disposed || this.states.length === 0) return;
+    try {
+      const context = this.ensureContext();
+      if (context.state === 'suspended') void context.resume().catch(() => {});
+    } catch { /* The start meets the same obstacle and tells it. */ }
+  }
+
   private setStatus(state: EntryState, status: AudioPlaylistEntryStatus): void {
     if (state.status === status) return;
     state.status = status;
@@ -575,80 +605,204 @@ export class AudioPlaylist {
   }
 
   private async playCurrent(generation: number, when?: number): Promise<void> {
-    // A failed pass is bounded even for a looping queue. Retrying is an
-    // explicit new play request, rather than an endless microtask chain.
-    let remaining = this.states.length;
-    while (remaining-- > 0 && this.isCurrentPlayback(generation)) {
-      this.told = undefined;
-      const player = await this.ensurePlayer();
+    while (this.isCurrentPlayback(generation)) {
+      const player = await this.findPlayer();
       if (!this.isCurrentPlayback(generation)) return;
-      if (player && player === this.player) {
-        // A skipped failed entry ends the scheduled start: a later entry starts now.
-        await this.guard(() => player.play(when));
-        this.notify();
-        if (this.isCurrentPlayback(generation) && this.player === player) this.schedulePrefetch();
-        return;
-      }
-      if (!this.skipFailed) {
-        this.wantsPlayback = false;
-        this.notify();
-        return;
-      }
-      const nextIndex = this.currentIndex + 1;
-      if (nextIndex >= this.states.length && !this.loopEnabled) {
-        await this.advance();
-        return;
-      }
-      if (remaining > 0) this.currentIndex = nextIndex < this.states.length ? nextIndex : 0;
+      // The first entry that can be played takes the start: at `when`, or now once that has passed.
+      if (player && await this.startPlayer(player, generation, when)) return;
+      if (!this.isCurrentPlayback(generation)) return;
+      const onward = this.afterFailure();
+      if (onward === 'end') return this.advance();
+      if (onward === 'stop') return this.rest();
+      this.selectNext();
     }
-    if (!this.isCurrentPlayback(generation)) return;
+  }
+
+  /** A request from outside tries every entry anew, unless one is under way that it joins. */
+  private beginPass(): void {
+    const {generation} = this;
+    if (this.search?.generation !== generation && this.playRequest?.generation !== generation) this.failed.clear();
+  }
+
+  /** Where playback goes from an entry that failed. */
+  private afterFailure(): 'next' | 'end' | 'stop' {
+    if (!this.skipFailed) return 'stop';
+    const next = this.states[this.currentIndex + 1] ?? (this.loopEnabled ? this.states[0] : undefined);
+    if (!next) return 'end';
+    // Retrying is for a new request, also in a looping queue, rather than an endless chain.
+    return this.failed.has(next) ? 'stop' : 'next';
+  }
+
+  private selectNext(): void {
+    this.currentIndex = (this.currentIndex + 1) % this.states.length;
+    this.pendingSeek = null;
+    this.notify();
+  }
+
+  /** Come to rest at the selected entry; the next play request starts from there. */
+  private rest(): void {
     this.wantsPlayback = false;
     this.notify();
   }
 
-  /** Build (or reuse) the player for the current entry. */
-  private async ensurePlayer(): Promise<AudioClipPlayer | undefined> {
-    if (this.player) return this.player;
+  /**
+   * The player of the selected entry, ready to start, or of the next one that
+   * can be played where the queue skips. Nothing where no entry is left, whose
+   * failures are marked and told by then, or where the queue was paused or
+   * moved meanwhile.
+   */
+  private findPlayer(): Promise<AudioClipPlayer | undefined> {
+    const {generation} = this;
+    if (this.search?.generation === generation) return this.search.promise;
+    let settle!: (result: Promise<AudioClipPlayer | undefined>) => void;
+    const search = {generation, promise: new Promise<AudioClipPlayer | undefined>((resolve) => { settle = resolve; })};
+    // Publish before loaders or event listeners can ask for it again.
+    this.search = search;
+    settle(this.searchPlayer(generation).finally(() => { if (this.search === search) this.search = null; }));
+    return search.promise;
+  }
+
+  private async searchPlayer(generation: number): Promise<AudioClipPlayer | undefined> {
+    while (generation === this.generation) {
+      const player = await this.ensurePlayer(generation);
+      if (generation !== this.generation) return undefined;
+      if (player || this.afterFailure() !== 'next') return player;
+      this.selectNext();
+    }
+    return undefined;
+  }
+
+  /** Build (or reuse) the player for the current entry, and warm it before anybody hears of it. */
+  private async ensurePlayer(generation: number): Promise<AudioClipPlayer | undefined> {
     const state = this.states[this.currentIndex];
     if (!state) return undefined;
-    const generation = this.generation;
-    const clip = await this.resolveClip(state);
-    if (generation !== this.generation || this.disposed || this.states[this.currentIndex] !== state) return undefined;
-    if (!clip) return undefined;
-    if (this.player) return this.player;
+    const isSelected = () => generation === this.generation && this.states[this.currentIndex] === state;
+    let player = this.player ?? undefined;
+    const clip = player ? undefined : await this.resolveClip(state);
+    if (!isSelected()) return undefined;
+    if (!player && !clip) {
+      this.failed.add(state);
+      return undefined;
+    }
+    // A page without audio has no way out for any entry: that is told to the caller, and marks none.
+    const context = this.ensureContext(), {bus} = this.ensureBus();
+    if (!isSelected()) return undefined;
+    this.told = undefined;
+    try {
+      // The entry is tried again: its last failure is over.
+      state.error = undefined;
+      this.setStatus(state, 'ready');
+      if (!isSelected()) return undefined;
+      if (clip) {
+        player = new AudioClipPlayer(clip, {
+          audioContext: context,
+          volume: this.volume,
+          rate: this.rate,
+          destination: bus,
+          ...(this.options.engine ? {engine: this.options.engine} : {}),
+          ...(this.options.mediaAdapterFactory
+            ? {mediaAdapterFactory: this.options.mediaAdapterFactory}
+            : {}),
+          // Deliberately NO loop: the buffer engine suppresses its ended callback
+          // while looping, so a looping track player would never let the queue
+          // advance. List loop is this controller's job.
+        });
+        this.installPlayer(player);
+      }
+      // What a browser refuses to play it refuses here, so that no listener and no Session counts on the entry.
+      if (context.state !== 'closed') await player!.preload();
+    } catch (error) {
+      // Another entry, or another player of this one, is none of its business.
+      if (this.disposed || this.states[this.currentIndex] !== state || this.player !== (player ?? null)) return undefined;
+      this.failEntry(state, error);
+      this.teardownPlayer();
+      this.report(error);
+      return undefined;
+    }
+    if (!isSelected() || this.player !== player) return undefined;
+    if (this.announced !== player) {
+      this.announced = this.player;
+      this.emit('trackchange', {id: state.entry.id, index: this.currentIndex, entry: state.entry});
+    }
+    return isSelected() ? player : undefined;
+  }
 
-    const player = new AudioClipPlayer(clip, {
-      audioContext: this.ensureContext(),
-      volume: this.volume,
-      rate: this.rate,
-      destination: this.ensureBus().bus,
-      ...(this.options.engine ? {engine: this.options.engine} : {}),
-      ...(this.options.mediaAdapterFactory
-        ? {mediaAdapterFactory: this.options.mediaAdapterFactory}
-        : {}),
-      // Deliberately NO loop: the buffer engine suppresses its ended callback
-      // while looping, so a looping track player would never let the queue
-      // advance. List loop is this controller's job.
-    });
+  private installPlayer(player: AudioClipPlayer): void {
     this.player = player;
     this.playerOff = [
       player.on('timeupdate', (data) => this.emit('timeupdate', data)),
       player.on('end', () => void this.onTrackEnd()),
-      player.on('error', (error) => this.emitError(error)),
+      player.on('error', (error) => this.onPlayerError(player, error)),
     ];
-    const pendingSeek = this.pendingSeek;
+    const {pendingSeek} = this;
     this.pendingSeek = null;
-    if (pendingSeek) {
-      if ('seconds' in pendingSeek) player.seek(pendingSeek.seconds);
-      else player.seekFraction(pendingSeek.fraction);
-      if (this.player !== player || generation !== this.generation) return undefined;
+    if (!pendingSeek) return;
+    if ('seconds' in pendingSeek) player.seek(pendingSeek.seconds);
+    else player.seekFraction(pendingSeek.fraction);
+  }
+
+  /** Start the entry's player. False where the entry has failed, and what follows it is for the caller. */
+  private async startPlayer(player: AudioClipPlayer, generation: number, when?: number): Promise<boolean> {
+    const state = this.states[this.currentIndex]!;
+    this.told = undefined;
+    let failure: {error: unknown} | undefined;
+    try {
+      await player.play(when);
+      // A processor that dies while it is started tells that, and the start ends without a word.
+      if (this.told && !player.playing) failure = {error: this.told};
+    } catch (error) {
+      failure = {error};
     }
-    this.emit('trackchange', {
-      id: state.entry.id,
-      index: this.currentIndex,
-      entry: state.entry,
-    });
-    return player;
+    const isCurrent = this.isCurrentPlayback(generation) && this.player === player;
+    if (!failure) {
+      this.notify();
+      if (isCurrent) this.schedulePrefetch();
+      return true;
+    }
+    const {error} = failure, refused = this.refusesAll(error);
+    if (isCurrent && !refused) {
+      this.failEntry(state, error);
+      this.teardownPlayer();
+    }
+    this.report(error);
+    if (isCurrent && refused) this.rest();
+    return refused;
+  }
+
+  /** What is refused to every entry is the fault of none: a start without a press, or in a context that was closed. */
+  private refusesAll(error: unknown): boolean {
+    return (error as {name?: string} | null)?.name === 'NotAllowedError' || this.context?.state === 'closed';
+  }
+
+  /** The entry cannot be played; the next request may try it again. */
+  private failEntry(state: EntryState, error: unknown): void {
+    this.failed.add(state);
+    state.error = error instanceof Error ? error : new Error(String(error));
+    this.setStatus(state, 'error');
+  }
+
+  /** Tell a failure, unless the player has told it already. */
+  private report(error: unknown): void {
+    if (error !== this.told) this.emitError(error);
+    this.told = undefined;
+  }
+
+  /** The player tells a failure: one that silences it in the middle of its entry ends that as one that keeps it from being loaded. */
+  private onPlayerError(player: AudioClipPlayer, error: Error): void {
+    const {generation} = this, state = this.states[this.currentIndex];
+    this.told = error;
+    const broken = Boolean(state) && !player.playing && this.isCurrentPlayback(generation);
+    if (broken && !this.refusesAll(error)) this.failEntry(state!, error);
+    this.emitError(error);
+    // A start under way sees to what follows.
+    if (!broken || this.playRequest?.generation === generation || !this.isCurrentPlayback(generation)) return;
+    const onward = this.refusesAll(error) ? 'stop' : this.afterFailure();
+    if (onward !== 'stop') {
+      void this.advance();
+      return;
+    }
+    this.teardownPlayer();
+    this.rest();
   }
 
   private teardownPlayer(): void {
@@ -661,7 +815,7 @@ export class AudioPlaylist {
     }
     this.playerOff = [];
     const player = this.player;
-    this.player = null;
+    this.player = this.announced = null;
     if (!player) return;
     try {
       player.dispose();
@@ -675,19 +829,20 @@ export class AudioPlaylist {
   private async onTrackEnd(): Promise<void> {
     const generation = this.generation;
     const state = this.states[this.currentIndex];
+    this.failed.clear();
     if (state) this.emit('trackend', {id: state.entry.id, index: this.currentIndex});
     if (this.isCurrentPlayback(generation) && this.states[this.currentIndex] === state) await this.advance();
   }
 
-  /** Auto-advance after an end: next entry, list loop, or stop. */
+  /** Auto-advance after an end or a failure: next entry, list loop, or stop. */
   private async advance(): Promise<void> {
     const nextIndex = this.currentIndex + 1;
     if (nextIndex < this.states.length) {
-      await this.goTo(nextIndex, {wrap: false});
+      await this.moveTo(nextIndex);
       return;
     }
     if (this.loopEnabled && this.states.length > 0) {
-      await this.goTo(0, {wrap: false});
+      await this.moveTo(0);
       return;
     }
     // End the old request before notifying observers; a playlistend listener
@@ -707,6 +862,11 @@ export class AudioPlaylist {
       if (!wrap) return;
       target = 0;
     }
+    this.failed.clear();
+    await this.moveTo(target);
+  }
+
+  private async moveTo(target: number): Promise<void> {
     const resume = this.wantsPlayback || this.playing;
     const generation = ++this.generation;
     this.currentIndex = target;
@@ -718,7 +878,7 @@ export class AudioPlaylist {
       this.tellSelection();
       return;
     }
-    await this.play();
+    await this.start();
   }
 
   /** Resolve the next entry's clip while the current one plays. */
@@ -729,14 +889,6 @@ export class AudioPlaylist {
     // Best-effort: a prefetch failure is reported through statuschange and is
     // retried when the entry actually becomes current.
     void this.resolveClip(next).catch(() => {});
-  }
-
-  private async guard(work: () => Promise<void> | void): Promise<void> {
-    try {
-      await work();
-    } catch (error) {
-      this.emitError(error);
-    }
   }
 
   private emit<K extends keyof AudioPlaylistEvents>(
@@ -759,8 +911,6 @@ export class AudioPlaylist {
   }
 
   private emitError(error: unknown): void {
-    if (error !== undefined && error === this.told) return;
-    this.told = error;
     const normalized = error instanceof Error ? error : new Error(String(error));
     try {
       this.emitter.emit('error', normalized);
