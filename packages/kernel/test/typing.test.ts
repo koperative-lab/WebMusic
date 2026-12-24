@@ -48,6 +48,10 @@ describe('a key that is typed', () => {
       [[element('button', {role: 'radio'}), element('div', {role: 'option', tabindex: '-1'}), element('div', {role: 'tree', tabindex: '0'}), input('radio')], [...presses, ...moves]],
       [[element('button'), element('div', {role: 'switch', tabindex: '0'}), element('summary'), input('checkbox'), input('button'), input('color')], presses],
       [[element('a', {href: '#'}), element('div', {role: 'link', tabindex: '0'})], ['Enter']],
+      // A whole that moves a mark among its parts, and a control that names what it takes besides, as UI Kit's played keyboard and its pad.
+      [[element('div', {role: 'group', tabindex: '0', 'aria-activedescendant': 'key-60'})], [...presses, ...moves]],
+      [[element('div', {role: 'slider', tabindex: '0', 'aria-keyshortcuts': 'Space Enter'})], [...presses, ...moves]],
+      [[element('div', {role: 'group', tabindex: '0', 'aria-keyshortcuts': 'Home A'})], ['a', 'Home']],
       [[element('div', {tabindex: '0'}), element('div', {role: 'group', tabindex: '0'})], []],
     ] as const) {
       for (const control of controls) {

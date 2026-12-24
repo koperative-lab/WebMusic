@@ -122,6 +122,8 @@ path: an event that leaves a shadow tree names the tree's host as its
 | A button, a check box, a switch, or an `<input>` for a colour or a file | Space and Enter, which press it |
 | A radio button, a tab, or an item of a menu, a list, a tree or a grid | Both, those that move and those that press |
 | A link | Enter |
+| A whole that moves a mark among its parts and says which has it by `aria-activedescendant`, as UI Kit's played keyboard does | Both, those that move and those that press |
+| A control that names keys in `aria-keyshortcuts`, as UI Kit's pad does where it can be pressed | Those, beside the keys of its `role` |
 | Something inside a closed shadow tree, which shows nothing of itself: the key appears to come from a custom element that has no `tabindex` | Every key |
 | Anything else | None |
 

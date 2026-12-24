@@ -67,6 +67,13 @@ const names = Object.keys(holdable);
 /** Longer than a screen reader's press is held. */
 const moment = (): void => { vi.advanceTimersByTime(200); };
 
+it('a pad names the keys that hold it, which its role does not say, only where somebody hears of a press', () => {
+  expect(held('a pad').keys.getAttribute('aria-keyshortcuts')).toBe('Space Enter');
+  const axis = {value: .5, min: 0, max: 1};
+  const still = mountPad(host(), {snapshot: () => ({x: axis, y: axis}), setValue: () => {}});
+  expect(still.element.querySelector('[part~="pad-plot"]')!.hasAttribute('aria-keyshortcuts')).toBe(false);
+});
+
 it.each(names)('%s is pressed by the first and let go by the last of the keys that hold it', name => {
   const {key, take} = held(name);
   expect([key('keydown', ' '), key('keydown', ' ', {repeat: true}), key('keydown', 'Enter')]).toEqual([false, false, false]);

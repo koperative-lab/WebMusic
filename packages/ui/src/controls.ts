@@ -2701,8 +2701,9 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       const lift = hold(press);
       return {move: put, end: () => { dragged = false; lift?.(); showTag(); }};
     });
-    // Where nobody is told of a press, the keys are the page's.
+    // Where nobody is told of a press, the keys are the page's. A slider takes neither, so this one names them.
     const presses = binding.setPressed ? followPresses(frame, event => binding.snapshot().disabled ? undefined : hold(event)) : undefined;
+    if (presses) frame.setAttribute('aria-keyshortcuts', 'Space Enter');
     frame.addEventListener('keydown', event => {
       const state = binding.snapshot();
       if (state.disabled) return;
