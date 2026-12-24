@@ -128,6 +128,15 @@ retain presentation subscriptions, not duplicate volume/mute/solo maps. Multiple
 presenters and custom UI observe the same Headless instance. A source's direct
 out-of-band gain changes are not a second mixer-state authority.
 
+An `audio-mixer` attaches once per mount, whatever was assigned before it, and its
+declared members are one participant for as long as mixer and Session stay the
+same; the Session refuses a second lease of a mixer it still settles. The Element
+remembers how a strip was set only while that strip is off the desk: over a move,
+another context or destination, and while a nested player has no output. `autoplay`
+starts the Session, never the mix alone, and waits until there is something to
+play. The commands of a linked playlist or mixer go to the player's adapter for
+the same reason: sent to the Headless owner they would bypass its Session.
+
 ## Document playback (DEC-053)
 
 [Editing capabilities](EDIT-COMPONENTS.md) and

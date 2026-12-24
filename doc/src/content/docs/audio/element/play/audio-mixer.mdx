@@ -79,6 +79,18 @@ mix master as its own `output` for taps. See
 <audio-meter input="#desk" port="master"></audio-meter>
 ```
 
+## Other members, another place
+
+Set `.members`, `.audioContext` and the other properties before or after the desk
+is in the page, in any order. The same members assigned again, as a framework does
+with every render, change nothing. Next to a member that stays, others join where
+the music is. An ensemble with none of the last members starts at zero: it plays
+on if the last one sounded, and waits for Play if not.
+
+A desk that is moved in the page, or gets another `.audioContext`, keeps its place
+and is paused there; with another `.destination` it plays on. Its strips stay as
+they were set. So does the strip of a nested player that is moved or changes its
+clip or engine: a strip belongs to the player's `id`.
 
 <details class="component-section">
 <summary>API</summary>
@@ -109,16 +121,16 @@ document.querySelector<AudioMixerElement>('audio-mixer')!.members = [
 | `.player` | property | Assign/read the central `AudioPlayer` or its Element; explicit assignment wins over the selector. |
 | `loading` / `.loading` | boolean attribute / property | Caller-owned asynchronous preparation, default `false`; the property reflects the attribute. Clearing it returns to ready or source waiting without replacing data or stopping playback. |
 | `master-volume` | attribute | Master fader level, applied live. |
-| `autoplay` | attribute | Start the ensemble on mount. Browsers still gate audio until the user interacts. |
+| `autoplay` | attribute | Start the ensemble once, through its Session or the linked player: on mount, or as soon as its first members or nested players arrive. What comes later waits for Play. Browsers still gate audio until the user interacts. |
 | `solo` | attribute | Id of the member to solo, applied live. Solo is exclusive across strips. Absent, bare or `true` solos nothing; `false` (or `0`, `no`, `off`) removes the solo toggles — the words `<score-rack-control>` reads (DEC-161). |
 | `master` | attribute | Show the master strip. Absent means shown; `master="false"` leaves the channel strips alone. |
 | `mute` | attribute | Show per-channel mute toggles; `mute="false"` removes them. |
 | `.mixer` | property | An existing (shared) `AudioMixer` to drive — never disposed by the element. |
-| `.members` | property | `AudioMixerMemberSpec[]` — each `{ id, clip?, player?, effect?, volume? }`. `clip` is optional when you pass an existing `player` (any structural `PlayerLike`). Reads back the applied specs. |
+| `.members` | property | `AudioMixerMemberSpec[]` — each `{ id, clip?, player?, effect?, volume? }`. `clip` is optional when you pass an existing `player` (any structural `PlayerLike`). Reads back the applied specs. See [Other members, another place](#other-members-another-place). |
 | `.audioContext` / `.destination` | property | Share the page's context and output node instead of letting the mixer mint its own. Re-mints only a mixer the element owns; a borrowed one is left alone. |
 | `.masterVolume` | property | Reads the attached mixer snapshot and writes its master level. Without a mixer, retains the next owned mixer's construction input. |
 | `.seek(seconds)` | method | Seek members to the same requested position. During a running group, eligible naturally ended stems rejoin with the running members; independently paused members stay paused. |
-| `.add(spec)` / `.remove(id)` | method | Add or remove a member live. `remove()` with no argument is still the DOM's own detach. |
+| `.add(spec)` / `.remove(id)` | method | Add or remove a member live. One added while the mix plays is heard from the next start. `remove()` with no argument is still the DOM's own detach. |
 | `webaudio:end` | event | The whole ensemble finished (every member ended). |
 | `webaudio:memberend` | event | `detail = { id }` when one member's clip finishes. |
 | `webaudio:error` | event | An engine failure — a failed start or seek-restart, or a member spec carrying neither `clip` nor `player`. One failure is one event; one that a nested member has told is not told again. |

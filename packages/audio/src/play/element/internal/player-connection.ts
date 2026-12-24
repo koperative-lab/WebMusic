@@ -10,6 +10,8 @@ export interface AudioPlayerAdapter {
   clip?: unknown;
   play(): Promise<void>;
   stop(): void;
+  pause?(): void;
+  seek?(seconds: number): void;
 }
 
 export {AUDIO_PLAYER_OWNER};
@@ -60,6 +62,11 @@ export class AudioPlayerConnection {
     const target = this.target as Partial<AudioPlayerAdapter> | undefined;
     return target && target !== this.owner && typeof target.play === 'function' && typeof target.stop === 'function'
       && 'clip' in target ? target as AudioPlayerAdapter : undefined;
+  }
+  /** Takes the transport commands of a companion: an adapter that has them all, or else the Headless owner. */
+  get commands(): Pick<AudioPlayer, 'play' | 'pause' | 'stop' | 'seek'> | undefined {
+    const {adapter, owner} = this;
+    return owner && (adapter?.pause && adapter.seek ? adapter as Required<AudioPlayerAdapter> : owner);
   }
   get requested(): boolean {
     return this.explicit || (this.implicit && this.contextOwner !== undefined);

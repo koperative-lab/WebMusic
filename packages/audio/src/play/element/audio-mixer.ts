@@ -22,12 +22,12 @@
 // ============================================================================
 
 import type {AudioClip} from '../../core';
-import {AudioMixer, type AudioMixerOptions} from '../headless/mixer';
+import {AudioMixer, type AudioMixerMemberSnapshot, type AudioMixerOptions} from '../headless/mixer';
 import type {PlayerLike} from '../headless/player';
 import type {AudioPlayer} from '../headless/audio-player';
 import {AudioPlayerConnection, type AudioPlayerTarget} from './internal/player-connection';
 import {FailureLog} from './internal/failure-log';
-import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleContext, ModuleRegistry, createConnectionLease, moduleScopeChange, routeModuleOutput, type AudioOutputPort, type ConnectionLease, type ModuleHandle} from '@webmusic/kernel/module';
 import {mixerSoloAttr, provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease} from '@webmusic/kernel/session';
 import {
@@ -63,6 +63,11 @@ export interface AudioMixerMemberSpec {
 const PROPS = ['player', 'mixer', 'members', 'audioContext', 'destination', 'masterVolume', 'loading'] as const;
 let mixerElementSequence = 0;
 
+const sameSource = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean =>
+  a.id === b.id && a.clip === b.clip && a.player === b.player;
+const sameMember = (a: AudioMixerMemberSpec, b: AudioMixerMemberSpec): boolean =>
+  sameSource(a, b) && a.effect === b.effect && a.volume === b.volume;
+
 export class AudioMixerElement extends WebMusicElement {
   /** What of this Element can be styled (DEC-101): the presenters it mounts, its own parts and tokens, and its style attributes. */
   static readonly styleContract = AUDIO_PLAY_STYLE_CONTRACTS['audio-mixer'];
@@ -89,6 +94,8 @@ export class AudioMixerElement extends WebMusicElement {
   private destinationRef?: AudioNode;
   private readonly subscribers = new Set<() => void>();
   private readonly failures = new FailureLog();
+  /** From the upgraded properties to the teardown: until then an assignment is only remembered. */
+  private mounted = false;
   private modular = false;
   private parentModuleContext?: ModuleContext;
   private moduleContext?: ModuleContext;
@@ -100,6 +107,15 @@ export class AudioMixerElement extends WebMusicElement {
   private moduleReleases: Array<() => void> = [];
   private ownedSession?: SessionTransport;
   private mixParticipant?: SessionParticipantLease;
+  /** What that membership stands for; it stays while neither changes. */
+  private mixJoined?: {readonly mixer: AudioMixer; readonly session: ModuleSession};
+  /** A mixer that has left the Session while its last start still settles there. */
+  private mixSettling?: {readonly mixer: AudioMixer; readonly lease: SessionParticipantLease};
+  /** Where this desk stood when its mix or its Session was taken apart, for the next one. */
+  private keptSeconds = 0;
+  /** Strips that were set by hand when they left a mix of this desk, for when they are back. */
+  private readonly strips = new Map<string, AudioMixerMemberSnapshot>();
+  private autoplayed = false;
   private moduleSyncedMixer?: AudioMixer;
   /** The Session this desk owns when it is outermost; nested desks borrow. */
   get sessionTransport(): ModuleSession | undefined { return this.moduleContext?.session; }
@@ -110,15 +126,18 @@ export class AudioMixerElement extends WebMusicElement {
     this.own(() => { this.connection.disconnect(); this.teardown(); });
     this.own(this.failures.hear(this));
     upgradeProperties(this, PROPS);
+    this.mounted = true;
     if (!this.root) this.root = this.attachShadow({mode: 'open'});
     // A mixer explicitly linked to a player (`input=` or `.player`) is that
     // player's mix backend; otherwise it is a module Rack (DEC-068).
     this.modular = !this.connection.explicit;
     if (this.modular) this.mountModules();
-    if (!this._mixer && this.memberSpecs?.length) this.buildOwnedMixer();
-    this.attach();
+    // A desk whose scope has resolved is attached by now.
+    if (!this.moduleContext) {
+      if (!this._mixer && this.memberSpecs?.length) this.buildOwnedMixer();
+      this.attach();
+    }
     if (!this.modular) this.connection.connect();
-    if (boolAttr(this, 'autoplay')) this.startAutoplay();
   }
 
   /**
@@ -126,7 +145,7 @@ export class AudioMixerElement extends WebMusicElement {
    * would restart the very stems this desk exists to keep aligned.
    */
   attributeChangedCallback(name: string): void {
-    if (!this.isConnected) return;
+    if (!this.mounted) return;
     if (name === 'loading') { this.notifyUI(); return; }
     if (name === 'input') {
       // Linking or unlinking switches between backend and Rack roles.
@@ -145,7 +164,8 @@ export class AudioMixerElement extends WebMusicElement {
       if (solo.shown !== this.soloShown) this.render();
       // Removing the attribute clears the solo rather than freezing it.
       this.applySolo(solo.channel);
-    } else if (name === 'autoplay' && boolAttr(this, 'autoplay')) {
+    } else if (name === 'autoplay') {
+      this.autoplayed = false;
       this.startAutoplay();
     }
   }
@@ -155,7 +175,7 @@ export class AudioMixerElement extends WebMusicElement {
   /** Borrow the central owner; the desk supplies its existing mixer backend. */
   set player(player: AudioPlayerTarget | undefined) {
     this.connection.set(player);
-    if (!this.isConnected) return;
+    if (!this.mounted) return;
     if (this.modular === this.connection.explicit) { this.remount(); return; }
     this.render();
   }
@@ -178,25 +198,28 @@ export class AudioMixerElement extends WebMusicElement {
     this._mixer = mixer;
     this.memberSpecs = undefined;
     this.ownsMixer = false;
-    if (this.isConnected) this.attach();
+    this.rewind();
+    if (this.mounted) this.attach();
   }
   get mixer(): AudioMixer | undefined {
     return this._mixer;
   }
 
-  /** Declare the membership and let the element build (and own) the mixer. */
+  /**
+   * Declare the membership and let the element build (and own) the mixer. The
+   * members it has, assigned once more, change nothing. Beside a member that
+   * stays, others join where the Session is; an ensemble with none of the last
+   * one's members starts at zero, and plays on if that one sounded.
+   */
   set members(specs: readonly AudioMixerMemberSpec[] | undefined) {
-    this.detach();
-    this._mixer = undefined;
-    this.memberSpecs = specs?.length ? [...specs] : undefined;
-    if (!this.memberSpecs && !this.modular) {
-      if (this.isConnected) this.render();
-      return;
-    }
-    if (this.isConnected) {
-      this.buildOwnedMixer();
-      this.attach();
-    }
+    const last = this.memberSpecs ?? [], next = [...(specs ?? [])];
+    if (this.ownsMixer && next.length === last.length && next.every((spec, index) => sameMember(spec, last[index]!))) return;
+    this.replaceMixer(() => {
+      this._mixer = undefined;
+      this.memberSpecs = next.length ? next : undefined;
+      for (const spec of next) if (!last.some((old) => sameMember(old, spec))) this.strips.delete(spec.id);
+      if (last.length && !next.some((spec) => last.some((old) => sameSource(old, spec)))) this.rewind();
+    });
   }
 
   /**
@@ -219,7 +242,7 @@ export class AudioMixerElement extends WebMusicElement {
     this.contextRef = context;
     // The root Session and every channel must borrow the same environment,
     // even when the host supplies its context after connecting the desk.
-    if (this.isConnected && this.ownsMixer && this.moduleEnvironment) {
+    if (this.mounted && this.ownsMixer && this.moduleEnvironment) {
       this.remount();
       return;
     }
@@ -260,8 +283,8 @@ export class AudioMixerElement extends WebMusicElement {
     // A paused declared mix shows the new position at once; the Session
     // commit applies it to every participant.
     if (this.mixParticipant?.active && this._mixer && !this._mixer.playing) this._mixer.seek(seconds);
-    if (this.modular && !this.directTransport && this.moduleContext?.session) void this.moduleContext.session.seek(seconds).catch((error: unknown) => this.onMixerError(error));
-    else if (this.owner) this.owner.seek(seconds);
+    if (this.modular && !this.directTransport && this.moduleContext?.session) this.command((session) => session.seek(seconds));
+    else if (this.owner) this.connection.commands?.seek(seconds);
     else if (!this.connection.requested) this._mixer?.seek(seconds);
     this.notifyUI();
   }
@@ -273,12 +296,12 @@ export class AudioMixerElement extends WebMusicElement {
     if (this.ownsMixer || !this._mixer) this.rememberSpec(spec);
     if (this._mixer) {
       this.addMember(this._mixer, spec);
-      if (!this.mixParticipant?.active) this.registerMixParticipant();
+      this.registerMixParticipant();
       this.notifyUI();
       return;
     }
     // Nothing to add to yet: the spec materialises when the desk builds.
-    if (this.isConnected) {
+    if (this.mounted) {
       this.buildOwnedMixer();
       this.attach();
     }
@@ -295,6 +318,7 @@ export class AudioMixerElement extends WebMusicElement {
       return;
     }
     this._mixer?.remove(id);
+    this.strips.delete(id);
     if (this.memberSpecs) {
       this.memberSpecs = this.memberSpecs.filter((spec) => spec.id !== id);
       if (!this.memberSpecs.length) this.registerMixParticipant();
@@ -331,19 +355,15 @@ export class AudioMixerElement extends WebMusicElement {
       // An outermost desk commands the Session it owns; a nested desk has no
       // transport of its own.
       ...(this.ownedSession ? {
-        play: async () => {
-          this.failures.renew();
-          await (this.directTransport ? mixer : this.ownedSession)?.play();
-          this.notifyUI();
-        },
+        play: async () => { await this.start(); this.notifyUI(); },
         pause: () => {
           if (this.directTransport) mixer?.pause();
-          else void this.ownedSession?.pause().catch((error: unknown) => this.onMixerError(error));
+          else this.command((session) => session.pause());
           this.notifyUI();
         },
         stop: () => {
           if (this.directTransport) mixer?.stop();
-          else void this.ownedSession?.stop().catch((error: unknown) => this.onMixerError(error));
+          else this.command((session) => session.stop());
           this.notifyUI();
         },
       } : !this.modular && !this.connection.requested ? {
@@ -397,6 +417,7 @@ export class AudioMixerElement extends WebMusicElement {
       }
       this.moduleRoute?.release(); this.moduleRoute = undefined;
       this.moduleRegistration?.release(); this.moduleRegistration = undefined;
+      this.keepPlace();
       this.detach();
       this.moduleRegistry?.dispose();
       try { this.ownedSession?.dispose(); } catch (error) { this.onMixerError(error); }
@@ -417,21 +438,73 @@ export class AudioMixerElement extends WebMusicElement {
         this.ownedSession = new SessionTransport(() => audio.peek()?.currentTime ?? 0, {
           onOperationError: (_operation, error) => this.onMixerError(error),
         });
+        this.ownedSession.subscribe((event) => { if (event.type === 'participants') this.startAutoplay(); });
         return parent
           ? parent.derive({id: `audio-desk-${++mixerElementSequence}`, session: this.ownedSession})
           : new ModuleContext({id: `audio-desk-${++mixerElementSequence}`, audio, session: this.ownedSession});
       })();
       this.moduleContext = base.derive({
         id: `audio-desk-${++mixerElementSequence}`, registry: this.moduleRegistry, target: null,
-        admit: (module, port) => {
-          this.prepareModuleMixer();
-          return this._mixer!.admitAudio(module.id, port);
-        },
+        admit: (module, port) => this.admitStrip(this._mixer!, module, port),
       });
       if (!this._mixer) this.buildOwnedMixer();
       this.attach();
       notifyModuleContext(this);
+      const {keptSeconds} = this;
+      this.keptSeconds = 0;
+      if (this.ownedSession && keptSeconds > 0) this.command((session) => session.seek(keptSeconds));
     }));
+  }
+
+  /** Remember the place of the Session this desk is in, or of the mix it lends to a player; an end is no place to go on from. */
+  private keepPlace(): void {
+    const session = this.moduleContext?.session, mixer = !this.modular && this.ownsMixer ? this._mixer : undefined;
+    if (!session && !mixer) return;
+    const seconds = session?.position ?? mixer!.seconds, end = session ? session.snapshot.durationSeconds : mixer!.duration;
+    this.keptSeconds = seconds < (end ?? Infinity) ? seconds : 0;
+  }
+
+  /** Forget the place, and put an own Session that nobody else is in back to its start. */
+  private rewind(): void {
+    this.keptSeconds = 0;
+    const {ownedSession: session} = this;
+    if (session && !session.participantCount && (!session.clock.paused || session.position > 0)) this.command((own) => own.stop());
+  }
+
+  private command(run: (session: ModuleSession) => Promise<unknown>): void {
+    const session = this.moduleContext?.session;
+    if (session) this.run(run(session));
+  }
+
+  private run(command: Promise<unknown>): void {
+    void command.then(() => this.notifyUI(), (error: unknown) => this.onMixerError(error));
+  }
+
+  /** Give an output its strip on `mixer`, set as it was when it left this desk. */
+  private admitStrip(mixer: AudioMixer, module: ModuleHandle, port: AudioOutputPort): ConnectionLease {
+    this.prepareModuleMixer();
+    const {id} = module, lease = mixer.admitAudio(id, port);
+    this.restoreStrip(mixer, id);
+    return createConnectionLease(() => {
+      if (lease.active) this.keepStrips(mixer, id);
+      lease.release();
+    });
+  }
+
+  private keepStrips(mixer: AudioMixer, id?: string): void {
+    for (const strip of mixer.snapshot().members) {
+      const declared = this.memberSpecs?.find((spec) => spec.id === strip.id)?.volume ?? 1;
+      if ((id ?? strip.id) === strip.id && (strip.volume !== declared || strip.muted || strip.solo)) this.strips.set(strip.id, strip);
+    }
+  }
+
+  private restoreStrip(mixer: AudioMixer, id: string): void {
+    const strip = this.strips.get(id);
+    if (!strip) return;
+    this.strips.delete(id);
+    mixer.setVolume(id, strip.volume);
+    if (strip.muted) mixer.mute(id);
+    if (strip.solo) mixer.solo(id);
   }
 
   private syncModuleMixer(): void {
@@ -452,10 +525,7 @@ export class AudioMixerElement extends WebMusicElement {
       subscribe: (listener) => mixer.module.subscribe?.(listener) ?? (() => {}),
       // A channel for an output that is not a nested element, as a Rack's
       // `admit` gives one: a cord into the desk's box in a graph (DEC-084).
-      admit: (module, port) => {
-        this.prepareModuleMixer();
-        return mixer.admitAudio(module.id, port);
-      },
+      admit: (module, port) => this.admitStrip(mixer, module, port),
     };
     this.moduleHandle = handle;
     this.moduleRegistration = this.parentModuleContext?.registry.register(this.moduleHandle);
@@ -464,10 +534,7 @@ export class AudioMixerElement extends WebMusicElement {
       target: this.moduleHandle,
       // A new desk changes route ownership. Publish a new admission identity
       // so existing descendants withdraw old channels before joining it.
-      admit: (module, port) => {
-        this.prepareModuleMixer();
-        return mixer.admitAudio(module.id, port);
-      },
+      admit: (module, port) => this.admitStrip(mixer, module, port),
     });
     notifyModuleChange(this);
     notifyModuleContext(this);
@@ -512,19 +579,32 @@ export class AudioMixerElement extends WebMusicElement {
     this.render();
     if (this.modular) this.syncModuleMixer();
     this.registerMixParticipant();
+    this.startAutoplay();
   }
 
   /**
    * Members declared on this desk play as one mix; that mix joins the
    * Session as a single (media-follower) participant so Session commands
-   * reach it (DEC-068).
+   * reach it (DEC-068). It stays one while mixer and Session are the same.
    */
   private registerMixParticipant(): void {
-    this.mixParticipant?.release();
-    this.mixParticipant = undefined;
     const mixer = this._mixer;
     const session = this.moduleContext?.session;
-    if (!this.modular || !mixer || !session || !this.ownsMixer || !this.memberSpecs?.length) return;
+    const joins = this.modular && this.ownsMixer && !!this.memberSpecs?.length;
+    if (joins && this.mixParticipant?.active && this.mixJoined?.mixer === mixer && this.mixJoined?.session === session) return;
+    this.leaveSession();
+    if (!mixer || !session || !joins) return;
+    const settling = this.mixSettling?.mixer === mixer ? this.mixSettling.lease : undefined;
+    if (settling && settling.cancellationError === undefined) {
+      // The Session refuses a mixer that it still settles, and waits for it meanwhile.
+      const hold = session.holdPendingSource();
+      void settling.settled.then(() => {
+        if (this._mixer === mixer) this.registerMixParticipant();
+        hold.release();
+      });
+      return;
+    }
+    this.mixJoined = {mixer, session};
     try {
       this.mixParticipant = session.register({
         play: () => this.playMix(mixer), pause: () => mixer.pause(), stop: () => mixer.stop(),
@@ -532,6 +612,15 @@ export class AudioMixerElement extends WebMusicElement {
         get position() { return mixer.seconds; }, get running() { return mixer.playing; },
       }, {axis: 'mix-seconds', identity: mixer, durationSeconds: () => mixer.duration, endPolicy: 'position', timing: 'media-follower'});
     } catch (error) { this.onMixerError(error); }
+  }
+
+  private leaveSession(): void {
+    const lease = this.mixParticipant, mixer = this.mixJoined?.mixer;
+    this.mixParticipant = this.mixJoined = undefined;
+    if (!lease || !mixer) return;
+    const settling = this.mixSettling = {mixer, lease};
+    void lease.settled.then(() => { if (this.mixSettling === settling) this.mixSettling = undefined; });
+    try { lease.release(); } catch (error) { this.onMixerError(error); }
   }
 
   // A desk with declared members may have no child module or tap to
@@ -547,6 +636,7 @@ export class AudioMixerElement extends WebMusicElement {
     if (previous?.transport === this._mixer?.transport) previous?.setTransport(undefined);
     if (player && this._mixer) player.setTransport(this._mixer.transport);
     this.render();
+    this.startAutoplay();
   }
 
   private subscribeMixer(): void {
@@ -554,7 +644,7 @@ export class AudioMixerElement extends WebMusicElement {
     const mixer = this._mixer;
     if (!mixer) return;
     this.offFns.push(
-      mixer.on('change', () => this.notifyUI()),
+      mixer.on('change', () => { this.notifyUI(); this.startAutoplay(); }),
       mixer.on('end', () => {
         this.notifyUI();
         this.dispatch('end', undefined);
@@ -573,8 +663,8 @@ export class AudioMixerElement extends WebMusicElement {
   }
 
   private detach(): void {
-    try { this.mixParticipant?.release(); } catch (error) { this.onMixerError(error); }
-    this.mixParticipant = undefined;
+    if (this.ownsMixer && this._mixer) this.keepStrips(this._mixer);
+    this.leaveSession();
     this.moduleRoute?.release(); this.moduleRoute = undefined;
     this.moduleRegistration?.release(); this.moduleRegistration = undefined;
     this.moduleHandle = undefined;
@@ -594,6 +684,8 @@ export class AudioMixerElement extends WebMusicElement {
   }
 
   private teardown(): void {
+    this.mounted = this.autoplayed = false;
+    this.keepPlace();
     this.moduleRoute?.release(); this.moduleRoute = undefined;
     this.moduleRegistration?.release(); this.moduleRegistration = undefined;
     for (const release of this.moduleReleases.splice(0).reverse()) release();
@@ -619,16 +711,28 @@ export class AudioMixerElement extends WebMusicElement {
       ...(this.modular && !this.parentModuleContext && this.moduleContext ? {moduleContext: this.moduleContext} : {}),
     });
     for (const spec of specs ?? []) this.addMember(mixer, spec);
+    if (!this.modular && this.keptSeconds > 0) { mixer.seek(this.keptSeconds); this.keptSeconds = 0; }
     this._mixer = mixer;
     this.ownsMixer = true;
   }
 
   /** Re-mint only what this element owns: a borrowed graph is not ours to rebuild. */
   private rebuildOwnedMixer(): void {
-    if (!this.ownsMixer) return;
+    if (this.ownsMixer) this.replaceMixer();
+  }
+
+  /** Build the mix anew, after a `change` of what it is made of. It goes on as the last one did. */
+  private replaceMixer(change?: () => void): void {
+    const sounded = this.ownsMixer && this._mixer!.playing;
+    if (!this.modular) this.keepPlace();
     this.detach();
+    change?.();
+    if (!this.mounted) return;
+    if (!this.memberSpecs && !this.modular) { this.render(); return; }
     this.buildOwnedMixer();
-    if (this.isConnected) this.attach();
+    this.attach();
+    // A Session that still runs has taken it along.
+    if (sounded && this.memberSpecs && this.moduleContext?.session?.clock.paused !== false) this.run(this.start());
   }
 
   private addMember(mixer: AudioMixer, spec: AudioMixerMemberSpec): void {
@@ -640,6 +744,7 @@ export class AudioMixerElement extends WebMusicElement {
         ...(spec.effect ? {effect: spec.effect} : {}),
         ...(spec.volume !== undefined ? {volume: spec.volume} : {}),
       });
+      this.restoreStrip(mixer, spec.id);
     } catch (error) {
       // A spec carrying neither clip nor player costs its own strip, not the
       // whole desk.
@@ -649,6 +754,7 @@ export class AudioMixerElement extends WebMusicElement {
 
   /** Same id replaces, mirroring the engine's own add(). */
   private rememberSpec(spec: AudioMixerMemberSpec): void {
+    this.strips.delete(spec.id);
     const kept = (this.memberSpecs ?? []).filter((existing) => existing.id !== spec.id);
     kept.push(spec);
     this.memberSpecs = kept;
@@ -678,14 +784,21 @@ export class AudioMixerElement extends WebMusicElement {
     if (channel) this.applySolo(channel);
   }
 
-  private startAutoplay(): void {
-    const mixer = this._mixer;
-    if (!mixer || (!this.owner && this.connection.requested)) return;
+  /** Start what this desk plays: with the player it is linked to, by itself a borrowed mixer that joins no Session, else with the Session. */
+  private async start(): Promise<void> {
     this.failures.renew();
-    void (this.owner ? this.owner.play() : this.playMix(mixer)).then(
-      () => this.notifyUI(),
-      (error: unknown) => this.onMixerError(error),
-    );
+    const joins = this.ownsMixer || this.ownedSession?.participantCount;
+    await (this.connection.commands ?? (joins ? this.moduleContext?.session : this._mixer))?.play();
+  }
+
+  /** `autoplay` starts the ensemble once, as soon as there is one: members and nested players can come after the desk itself. */
+  private startAutoplay(): void {
+    if (this.autoplayed || !this.mounted || !boolAttr(this, 'autoplay')) return;
+    if (this.connection.requested && !this.owner) return;
+    const members = this.ownsMixer ? this.memberSpecs : this._mixer?.snapshot().members;
+    if (!members?.length && !this.ownedSession?.participantCount) return;
+    this.autoplayed = true;
+    this.run(this.start());
   }
 
   // --- rendering ---
