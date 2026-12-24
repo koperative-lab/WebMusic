@@ -21,12 +21,12 @@ model. STATUS records verification.
 
 | Component | Task and owner | Composition boundary |
 |---|---|---|
-| AudioPlayer / `audio-player` | Select and control one active clip, queue, mix or editing document | Stable Headless command facade; one transport presenter; borrows group backends and owns its document sequence engine |
-| AudioPlaylist / `audio-playlist` | Select entries and sequence them | Supplies its queue backend to the linked player; linked UI shows selection without another transport |
+| AudioPlayer / `audio-player` | Select and control one active clip, queue, mix or editing document | Stable Headless command facade; one strip of playback controls; borrows group backends and owns its document sequence engine |
+| AudioPlaylist / `audio-playlist` | Select entries and sequence them | Supplies its queue backend to the linked player; linked UI shows selection without another strip |
 | AudioMixer / `audio-mixer` | Control simultaneous sources and gains | Supplies its mix backend to the linked player; Headless owns member/master gain, mute and solo |
 | AudioRecorder / `audio-recorder` | Acquire microphone input and retain a take | Owns capture resources; linked take audition uses the central player |
 | MicrophoneInput / `audio-microphone` | Offer the microphone as a live source (DEC-108) | Its module's `output` port carries the microphone while it is open and follows no default route; tools tap it through `input` or `.inputModule` |
-| — / `audio-panel` | Edit the parameters of a player and its inserts (DEC-108) | Borrows the target's `ParamSurface` and each `InsertChain` instance's; owns only its subscriptions and the UI Kit parameter rack |
+| — / `audio-panel` | Edit the parameters of a player and its inserts (DEC-108) | Borrows the target's `ParamSurface` and each `InsertChain` instance's; owns only its subscriptions and its dials |
 
 `audio-meter` belongs to [Audio Analyze](AUDIO-ANALYZE-COMPONENTS.md).
 Monitoring borrows a signal and owns no transport, and Play imports neither
@@ -39,7 +39,7 @@ with `input="#session"`, or an explicit `.player` reference. The player selects 
 active backend at a time: an owned clip engine or a borrowed queue/mixer.
 This follows Score's transport-over-Rack composition without copying Score time
 units. Queue and mixer remain distinct nonvisual backends; neither introduces a
-second transport presenter when attached. AudioClipPlayer remains the immutable
+second strip of playback controls when attached. AudioClipPlayer remains the immutable
 low-level clip engine, including its scratch implementation.
 
 The central AudioPlayer owns no additional clock. It delegates time and commands

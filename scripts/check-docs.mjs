@@ -854,9 +854,9 @@ function checkDocsCssNamespace() {
 //
 //     Live means one of three things in package source: the value is READ
 //     (`var(--x`), WRITTEN for callers to read (`setProperty('--x'`), or
-//     DECLARED in a stylesheet string (`--x:`). Kit `--wm-*` tokens are out of
-//     scope — those are the kit's own vocabulary, checked by the architecture
-//     gate from the other side.
+//     DECLARED in a stylesheet string (`--x:`). The `--wm-*` tokens are held to
+//     the style contracts instead, which need the built packages:
+//     `doc/test/style-tokens.test.ts`.
 // ---------------------------------------------------------------------------
 
 function checkDocumentedCssVariables(files) {

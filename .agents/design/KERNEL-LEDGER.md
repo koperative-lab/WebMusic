@@ -57,8 +57,8 @@ migration checklist.
 | `/message` | Message modules (DEC-097): functions given ports and Headless classes for timers, counters, values, control sources, scripts and device, network and Session sources. The message port family itself is `/module`'s. | Object names, argument text and palettes, which are Studio's. |
 | `/react` | `useSessionSnapshot` and `useModulePorts`, extracted from Score's React entry (DEC-173); React is Kernel's optional peer, and both families' `/react` carry them. | The provider, players, views and controls each family's React entry owns. |
 
-`dedicatedWorkerScope()` serves Score `io`/`analyze` and Audio `play`/`analyze`
-runtimes.
+`dedicatedWorkerScope()` serves the `io` and `analyze` runtimes of Score and
+Audio, and the scan of attacks that Audio `play` runs in a Blob Worker.
 It prevents accidental registration on the main thread, during SSR or in
 Shared/Service worker scopes. Protocol and request-completion policy remain
 with each client.

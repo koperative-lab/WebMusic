@@ -207,16 +207,16 @@ AudioMeterElement.styleContract.attributes; // ['theme', 'size', 'width', 'heigh
 An element's own parts are named `<tag>-<role>` — `audio-clip-toolbar`,
 `audio-meter-frame` — beside the short token each has always carried
 (`toolbar`, `frame`). A canvas takes its colours from tokens the contract
-lists: a meter's from `--wm-meter-fill`, `--wm-meter-track`, `--wm-meter-peak`,
-`--wm-meter-muted` and `--wm-meter-warning`, a waveform's from `--wm-waveform`,
-`--wm-waveform-progress`, `--wm-playhead` and `--wm-audio-view-region`, the
-fill of a region that names no colour. A spectrogram is drawn in its colour
+lists: an analysis display's from the eight [below](#analysis-variables), a
+waveform's from `--wm-waveform`, `--wm-waveform-progress`, `--wm-playhead` and
+`--wm-audio-view-region`, the fill of a region that names no colour. A spectrogram is drawn in its colour
 map, which no token changes. A line an element draws reads `--wm-line-width`.
 
 ### Analysis variables
 
 Analyze hosts use the same neutral outer surface as Play: `--wm-component-background`,
 `--wm-component-border`, `--wm-component-padding` and `--wm-component-radius`.
-The level, oscilloscope, spectrum and transient tools use their respective
-[UI Kit presenters](/uikit/). Each tag's Styling section names its relevant
-public hooks.
+Every tool draws on one canvas in the same frame, and takes the same eight colours
+under its own tag: `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
+`-playhead`, `-warning` and `-danger`, as in `--wm-audio-level-active`. Each tag's
+Styling section gives them with their defaults.

@@ -245,9 +245,8 @@ alignment when the rate changes.
 
 The accepted architecture gives each music session one authority for transport
 commands and position. Multiple sessions may remain independent, including when
-they borrow one AudioContext. Legacy Bridge groups select a master reader and
-coordinate followers. Standalone engines retain private clocks; modular native
-participants instead borrow a mapped `SessionSchedulingBinding` after preparation.
+they borrow one AudioContext. Standalone engines keep private clocks; the native
+participants of a Session borrow a mapped `SessionSchedulingBinding` after preparation.
 It supplies authority identity, invalidation epoch, coherent anchors and future
 loop segments, without giving a participant the writable Session clock.
 
@@ -255,8 +254,8 @@ loop segments, without giving a participant the writable Session clock.
 defines the implemented writer/invalidation/rescheduling protocol and its limits.
 Score retracts obsolete occurrences before consuming replacement anchors. Native
 lookahead schedules across loop segments; callback backends retain their timing
-capabilities, and long scheduling stalls can underrun. Legacy group loops still
-detect boundaries on ticks. Device latency and effect tails remain explicit
+capabilities, and long scheduling stalls can underrun. A participant that only
+follows commands is put back into a loop by the Session's drift check. Device latency and effect tails remain explicit
 backend concerns rather than consequences of a shared clock read.
 
 ### 5.5 Sound backends

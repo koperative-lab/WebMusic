@@ -612,10 +612,12 @@ defineAllScorePlayElements();              // …or the whole set (what './play/
 | Element | Purpose |
 |---|---|
 | `<score-player>` | One player: load a `src` or assign `.score`; transport plus live rate / volume / pan / loop. Assign `.controller` to present a headless `PlayerController` you already own. |
-| `<score-rack-control>` | Mixer for a shared `Rack`. |
+| `<score-rack-control>` | Mixer for a shared `Rack`; a `<score-rack-part>` inside it declares one member. |
 | `<score-recorder>` | Capture a live performance into a `Score`; replay + MIDI / MusicXML export. |
 | `<score-note-input>` | Discrete note surface — `layout="piano\|grid\|chords"`, `keyboard` for QWERTY. |
 | `<score-synth-panel>` | Control panel — `sections="sound,effects,envelope,eq,lfo,macros"`. |
+| `<score-effect>` | One insert effect of the player or desk it sits in; it draws nothing. |
+| `<score-metronome>` | A click on every beat; in a graph or an app it follows the Session's tempo. |
 
 Assign `.score`, `.sound`, `.effect`, or `.rack` as properties to override
 attribute-driven defaults.
@@ -637,19 +639,12 @@ Session; nested players and Racks borrow it unless `session="local"`.
 The former `<simple-score-player>` compatibility tag is retired; use
 `<score-player>` for transport.
 
-`<score-synth-panel>` directly composes reusable Score Headless
-controllers with structural presenters from `@webmusic/ui`, with no standalone
-Element Adapter module between them. `<score-player>` reaches the same
-transport presenter through its existing public imperative mounter, whose
-signature remains a compatibility surface. Every `<score-synth-panel>` section uses a
-published presenter, and its LFO section binds the same `LfoController`. Hiding
-the LFO section
-removes only its presenter, so an already-running modulation continues;
-disconnecting the panel disposes the controller and stops it. The panel's
-Headless boundary remains Partial, and callback-owned boundaries remain
-Partial rather than inventing a Headless controller solely to satisfy the
-diagram. Score depends on UI for presenters across its complete visible element
-catalog, while UI does not depend back on Score, Audio or kernel.
+Each of them binds Score's Headless classes to objects of `@webmusic/ui`: a page
+of your own can do the same with the same two. `<score-synth-panel>`'s LFO
+section binds an `LfoController`; hiding the section takes only its controls
+away, so a modulation that runs goes on, and disconnecting the panel disposes
+the controller and stops it. Score depends on UI for what its Elements draw, and
+UI depends on neither Score, Audio nor Kernel.
 
 ## Analysis (`@webmusic/score/analyze`)
 

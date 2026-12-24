@@ -55,7 +55,7 @@ dated evidence are not restored by this decision.
 A player produces Score data, note activity, state and authoritative time.
 API/Headless performs inspection and produces plain evidence and lane models.
 The Element maps attributes, observation and gestures to those operations and
-to existing neutral Harmony/Workbench presenters. Custom UI uses the same
+draws them on a canvas in the UI Kit's display frame (DEC-113, DEC-168). Custom UI uses the same
 `projectBasicInspection` data rather than requiring a custom element.
 
 Score input precedence is explicit `.score`, then `src`, then the selected

@@ -22,10 +22,8 @@ Source: [Audio View](../../packages/audio/src/view/).
 These Elements retain different data and lifecycle contracts. A type selects
 one drawing; it does not create a player. AudioView can display
 regions and a whole-clip waveform through its existing data and viewport APIs.
-Applications can compose the independent UIKit minimap and track-list presenters
-when those interactions are useful. Core/Headless project numeric data without
-DOM; Render owns canvas/browser work; Elements compose these capabilities with
-neutral UIKit presenters. DEC-044 retires the three narrower Audio View tags.
+Core/Headless project numeric data without DOM; Render owns canvas/browser work;
+Elements compose these capabilities with neutral UI Kit presenters. DEC-044 retires the three narrower Audio View tags.
 
 ### Alignment with Score View (DEC-169)
 

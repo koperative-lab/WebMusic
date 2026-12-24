@@ -1,14 +1,5 @@
 # @webmusic/kernel
 
-> **2026-11-07 (DEC-068, MOD-15 round 8):** Bridge's master/follower sync family
-> (`ScoreAudioSync`, `createSyncedPlayback`, `createAudioMasteredPlayback`,
-> `clipAsMaster`, `scoreAsFollower`, `transport-contracts.ts`), Score's `TonePlayer`
-> and Kernel's public `@webmusic/kernel/sync` entry are removed. Score and Audio now
-> play together under one Session — `createScoreAudioSession` in code, nested
-> players and Racks in markup. Sections below that describe `TransportGroup`,
-> the removed `MirrorClockMaster` and the pair factories are a historical record of the 0.2
-> design; the [modular composition contract](../../.agents/design/MODULAR-COMPOSITION.md) is current.
-
 The zero-domain shared kernel of the WebMusic ecosystem: the contracts and
 pure logic that both `@webmusic/score` (symbolic music) and `@webmusic/audio`
 (digital audio) build on. It knows nothing about scores or clips —
@@ -53,7 +44,7 @@ clock.pause(2);              // Position now holds at 7.
 ```
 
 The clock allocates no resource and needs no disposal. In contrast, owners of
-tick sources, transport groups and analyser taps must call their `dispose()`.
+tick sources, Sessions and analyser taps must call their `dispose()`.
 TypeScript declarations for browser contracts use DOM types; pure `/events`
 and `/transport` imports also work with an ES-only TypeScript `lib`.
 
@@ -183,7 +174,7 @@ members everywhere, and a failed guard means "absent", never "error".
 
 **Purity, with time injected.** `TransportClock` never reads a clock unless
 one is handed to it; every mutator takes the current reference time
-explicitly. `TransportGroup` takes `now()` as a constructor argument and is
+explicitly. `SessionTransport` takes `now()` as a constructor argument and is
 Web-Audio-free. `RequestTracker` is bookkeeping with no worker attached.
 `aggregateSpectrumBars` is a pure function beside the live meter. This is what
 makes the timing core testable against a counter and reusable against
@@ -269,19 +260,18 @@ type TransportClockReader = Pick<TransportClock,
   'state' | 'rate' | 'paused' | 'holding' | 'positionAt' | 'timeAt'>;
 ```
 
-The reader is what a transport *owner* exposes to consumers: a sync group,
-a view, a follower can anchor against its affine map without estimating that map
+The reader is what a transport *owner* exposes to consumers: a Session,
+a view or a follower can anchor against its affine map without estimating that map
 from sampled positions. The reader exposes no mutator in its TypeScript surface;
 it is not an immutable snapshot or a runtime access-control boundary. It also
 provides no anchor-change notification. Exact mapping reads do not confer audio
 scheduling precision on a backend, timer or UI callback.
 
 The accepted architecture is one timeline authority per session, with independent
-sessions. TransportGroup supplies a master-based authority; modular
-SessionTransport provides a source-free conductor and a separate
-`SessionSchedulingBinding` with authority identity, epoch, invalidation and
-future loop segments. Native domain schedulers borrow this mapped anchor;
-independent engines and legacy groups retain their own clocks. The pure reader
+sessions. `SessionTransport` is that authority: a source-free conductor with a
+separate `SessionSchedulingBinding`, which carries the authority's identity, its
+epoch, invalidation and future loop segments. Native domain schedulers borrow this
+mapped anchor; an engine outside a Session keeps its own clock. The pure reader
 alone does not provide that scheduling protocol. See
 [the shared-clock design](../../.agents/design/SHARED-CLOCK-INJECTION.md).
 
@@ -321,13 +311,15 @@ about what the tick does.
 `SessionTransport` owns one timeline and registers each participant through
 `register(transport, options)`, which reports the participant's real
 `ParticipantTiming` (`shared-anchor`, `callback`, `media-follower` or
-`external`). Internally it delegates the follower choreography to a private
-`TransportGroup`, described here because its rules define how participants
-join; it is not a public entry.
+`external`). A participant that attaches scheduling borrows the Session's anchor
+and arms its own work against it. One that only takes commands, such as a media
+element, is a follower, and the Session leaves its choreography to a private
+`TransportGroup`. The group is not a public entry; it is described here because
+its rules define how a follower joins and because every command runs through it.
 
-Its implementation references only Kernel types. One **master** whose
-clock is the group's timeline, N **followers** that join it, all positions on
-the master's axis against one shared reference clock.
+One **master** whose clock is the group's timeline — here the Session's own,
+which has no source of its own — and N **followers** that join it, all positions
+on the master's axis against one shared reference clock.
 
 ```text
 master.clock (TransportClockReader)          ← the timeline, read never written
@@ -340,7 +332,8 @@ master.clock (TransportClockReader)          ← the timeline, read never writte
    ├─ drift:  every driftCheckIntervalMs, compare each follower against
    │          mapped local phase; re-join past master-unit tolerance
    │
-   └─ loop:   every tick, wrap at the boundary through the same join dance
+   └─ loop:   the clock counts on through the passes, localPhase folds into them;
+              the drift check re-joins a follower that ran past the end
 ```
 
 The role contracts encode the design:
@@ -376,13 +369,13 @@ into tolerance, the group stops re-joining it and reports instead — each
 correction restarts a follower audibly, so a mismatch corrections cannot fix
 must not stutter forever. Any explicit command re-arms the corrections.
 
-The same group now exposes a revisioned command protocol: `dispatch(command)`
-returns an observable `TransportCommit`, `snapshot` reads one coherent state, and
-`subscribe(listener)` delivers the initial state before following invalidation,
-settlement, background reconciliation and errors. Existing controls remain
-migration surfaces. Strict dispatch checks observable failures and distinguishes
-superseded commands; the engines cancel and re-arm through their existing methods,
-retaining their private clocks. See the complete
+The Session's commands are revisioned: `dispatch(command)` returns an observable
+`TransportCommit`, `snapshot` reads one coherent state, and `subscribe(listener)`
+delivers the initial state before following invalidation, settlement, background
+reconciliation and errors. `play()`, `pause()`, `stop()`, `seek()`, `setRate()` and
+`setLoop()` dispatch the same commands. A dispatch rejects on an observable failure
+and tells a superseded command from a committed one; the engines cancel and re-arm
+through their own methods. See the complete
 [command contract](../../doc/src/content/docs/kernel/api/session.mdx#command-authority-and-participants).
 
 `FollowerOptions.positionScale` adds a positive constant local-axis scale to the
@@ -390,7 +383,9 @@ offset, applied to both positions and rates. Optional `loop` metadata maps into
 an already configured native loop; followers can retain independent periods while
 the master continues. Drift compares local phase and reports master-axis seconds.
 The group does not configure native loops, consume nonlinear mappings or perform
-audio warping. Group-level loop re-entry still waits for a delivered watcher tick.
+audio warping. In a loop of the Session, a participant that attaches scheduling
+places the passes ahead; a follower waits for the drift check, 250 ms apart by
+default, so its wrap is heard late.
 
 ## Error and lifetime policy
 
@@ -409,17 +404,17 @@ each connected lifetime a fresh cleanup scope, so a cleanup returned by an
 `onMount` that synchronously disconnected and reconnected is released against
 the lifetime it belonged to rather than attached to the new one; cleanups run
 once, in reverse order, and failures are collected and routed through
-`onLifecycleError` instead of aborting the rest. `TransportGroup` applies the
+`onLifecycleError` instead of aborting the rest. `SessionTransport` applies the
 same discipline to commands: a FIFO serializes them, a generation counter
 invalidates superseded work, and a recorded intent (`playing`/`paused`/
 `stopped`) is re-applied when an older async command settles late — so a
 `pause()` issued during an in-flight `play()` stays authoritative.
 
-**Fire-and-forget work gets an observer.** Drift and rate re-joins, loop
-wraps and stop reconciliation run behind the command queue with no caller
-promise to reject; on failure they settle the group into a paused state.
-`onOperationError(operation, error)` is how that settlement becomes visible
-rather than silent.
+**Fire-and-forget work gets an observer.** Drift and rate re-joins and stop
+reconciliation run behind the command queue with no caller promise to reject;
+on failure they settle the Session into a paused state. The
+`onOperationError(operation, error)` option and the `operation-error` event are
+how that settlement becomes visible rather than silent.
 
 ## What the kernel deliberately does not do
 
@@ -430,19 +425,20 @@ Recorded so the boundaries are visible rather than discovered:
   applications can implement scrubbing through explicit seeks.
 - **No mutable-clock injection.** `TransportClock` remains pure time math with
   no event surface. Native modular schedulers borrow `SessionSchedulingBinding`
-  with explicit invalidation and anchors; they never receive write authority.
-  Legacy groups publish their command outcomes while independent engines retain
-  private clocks. Direct local commands must not compete with an attached Session. See
+  with explicit invalidation and anchors; they never receive write authority. An
+  engine outside a Session keeps its own clock. Direct local commands must not
+  compete with an attached Session. See
   [`.agents/design/SHARED-CLOCK-INJECTION.md`](../../.agents/design/SHARED-CLOCK-INJECTION.md).
 - **No nonlinear mapped alignment.** `TimelineMapping` is published and both
-  families ship adapters. The group consumes constant offset/scale and optional
-  native-loop phase, not nonlinear rubato or audio-warp mappings.
+  families ship adapters. A Session maps a participant by a constant offset and
+  scale and an optional native-loop phase, not by nonlinear rubato or audio-warp
+  mappings.
 - **No shared tick.** `TickSource` is single-callback by contract, so each
   consumer owns a worker; several transports in one page mean several
   workers.
 - **No loop inside the clock.** Wrapping is `seekTo(loopStart, t)` at the
-  consumer, where the domain's boundary policy lives. Group loops currently
-  detect boundaries on ticks and do not promise sample-accurate wrap.
+  consumer, where the domain's boundary policy lives. A Session folds its
+  position into its loop and lets its clock count on.
 
 ## Using the kernel from outside
 
@@ -458,7 +454,7 @@ To take part in synchronized playback, implement `SyncFollowerTransport`
 (honor `play(when)` sample-accurately when you can) and register it on a
 `SessionTransport` with the `ParticipantTiming` you honestly provide. To join a
 module graph, expose a `ModuleHandle` whose `ports()` enumerate its audio, note,
-control, transport and source ports, and run the Kernel conformance kit
+control, transport, source and message ports, and run the Kernel conformance kit
 (`checkModuleConformance`) in your tests.
 
 ## Gates

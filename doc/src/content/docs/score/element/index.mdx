@@ -204,32 +204,32 @@ their role-specific accent defaults, and recording uses the shared
 border such as `1px solid #8291a5` or `none`; `--wm-border` and
 `--wm-control-border` are colors. `--wm-component-padding` accepts CSS spacing.
 `--wm-focus-ring` is a complete outline declaration used by icon buttons and
-other controls that draw focus inside their edge; `--wm-focus` is the colour
-that older focus outlines still read.
-Presenter-specific `--wm-<presenter>-surface-*` values take precedence when a
-surface needs its own background, border, radius or padding.
+other controls that draw focus inside their edge; `--wm-focus` is the colour of
+the outline a timeline draws itself.
+A Component's or an object's own `--wm-<name>-surface-*` values take precedence
+when a surface needs its own background, border, radius or padding.
 
 Inner drawing surfaces and controls have separate tokens. For example, making
 the outer frame transparent does not erase the contrast between white and black
 piano keys. For a completely transparent drawing surface, also set the relevant
-`--wm-surface`, `--wm-surface-muted`, `--wm-surface-inverse`, or the specific
-background token listed by its owner. Pair dark surfaces with readable
-`--wm-foreground`, `--wm-foreground-muted` and `--wm-foreground-on-inverse`.
+`--wm-surface`, `--wm-surface-muted`, or the specific background token listed by
+its owner. Pair dark surfaces with readable `--wm-foreground` and
+`--wm-foreground-muted`.
 Keep `--wm-accent-foreground` visible against the accent color; it is independent
 of the component background.
 
 | Surface | Owning styling reference |
 | --- | --- |
-| Transport and compatibility alias | [Score player](/score/element/play/score-player/) |
+| Playback controls | [Score player](/score/element/play/score-player/) |
 | Piano/grid/chord input and recorder | [Note input](/score/element/play/score-note-input/) |
 | Channel mixer | [Rack control](/score/element/play/score-rack-control/) |
-| Parameters, envelope, EQ, LFO and macros | [Synth panel](/score/element/play/score-synth-panel/) |
+| Instrument parameters, envelope, EQ and LFOs | [Synth panel](/score/element/play/score-synth-panel/) |
 | Score drawings and active notes | [Score view](/score/element/view/score-view/) |
 | Piano-roll grid and editing toolbar | [Score grid view](/score/element/view/score-grid/) |
 | Keyboard, staff and fretboard readouts | [Pitch view](/score/element/view/score-pitch/) |
 | Engraved paper and ink | [Sheet view](/score/element/view/score-sheet/) |
 | Live notes scrolling | [`<score-live>`](/score/element/view/score-live/) |
-| Live analysis | Each [Analyze component](#analyze) and its UIKit Harmony/Workbench tokens |
+| Analysis displays | Each [Analyze component](#analyze) |
 
 Existing legacy variables and explicit renderer color options retain their
 documented precedence. CSS changes update DOM/SVG colors without replacing the
@@ -237,10 +237,11 @@ score or player. CSS cannot override an explicit renderer
 color option that takes precedence over the theme.
 
 Use `::part(...)` for the documented parts of Shadow DOM components such as
-`score-note-input` and `score-synth-panel`. Score player, Analyze and View render in light
-DOM: target their public `[part~="..."]` hooks instead. Do not select private
-UIKit child classes. UIKit can also be mounted directly with the same variables,
-parts and named handle nodes; see [UIKit styling](/uikit/).
+`score-note-input`, `score-synth-panel` and the Analyze components. The Score player
+and the View components render in light DOM: target their public `[part~="..."]`
+hooks instead. Do not select private UI Kit child classes. A UI Kit object can also
+be mounted directly with the same variables, parts and named handle nodes; see
+[UI Kit styling](/uikit/styling/).
 `score-rack-part` is a nonvisual declaration. Demo wrapper elements inherit their
 theme into the components they compose.
 

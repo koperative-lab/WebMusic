@@ -242,8 +242,8 @@ analyzers still work.
 `createDecoderWorker()` / `createAnalysisWorker()` spawn the bundled module
 workers with a statically analyzable `new URL(...)`. Confirm that the consumer's
 bundler emits the worker asset at the expected URL. Pass your own `Worker` or a
-factory to control spawning; classic `<script>` consumers get the worker URL
-from the `/auto` entry automatically.
+factory to control spawning. The `/global` bundles hold the Components, which
+use neither worker.
 
 For decoded [stretch playback](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#live-time-stretching),
 `preload()` or the first `play()` loads the processor and analysis code in
@@ -333,7 +333,7 @@ core ──▶ headless ──▶ api ──▶ element
 | Layer | Holds | May it touch the DOM? |
 |---|---|---|
 | `core/` | Stateless algorithms, contracts, data transforms. Internal — never a published entry, so helpers do not become permanent semver surface. | No |
-| `headless/` | Stateful, code-only components: engines, sessions, controllers, view models. | No |
+| `headless/` | Stateful, code-only classes: engines, sessions, controllers, view models. | No |
 | `api/` | The supported code-facing facade the capability root re-exports. **The capability root is the API**; `api/` is its implementation. | No |
 | `element/` | Styled Components. Each class composes a Headless instance with a `@webmusic/ui` presenter. | Yes — it is the only layer that may |
 
@@ -352,21 +352,20 @@ an explicit `/render` adapter instead.
 ### Which capability may see which
 
 ```
-core ◀── play ◀── view
-       ▲       ◀── analyze
-       └──────────── react (may use all)
+core ◀── io ◀── play ◀──┬── view
+                        └── analyze
+react may use them all
 ```
 
-`view` and `analyze` may depend on `core` and `play`; `play` never depends on
-either. The editing API and `AudioClipEditor` depend only on Core and injected
-ports; `loadAudioClipEditor` loads URLs through Play's loader over View's
-existing Play dependency. `<audio-meter>`, its controller, display reduction
-and painters are Analyze's (DEC-167); four View files re-export them so the
-View entries keep their names, and `scripts/package-policy.mjs` lists those
-files as reviewed aliases that may consist of nothing but that re-export.
-View's pitch drawing tracks with the package core's pitch frames, which
-Analyze's `trackPitch` also runs (DEC-169), so View depends on no Analyze code. The checker enforces the aliases and the rest of
-the table, so the DAG cannot quietly acquire a cycle.
+`play` depends on `core` and `io`, the decoders, loaders and encoders; `view`
+and `analyze` depend on those and on `play`, which never depends on either. The
+editing API and `AudioClipEditor` depend only on Core and injected ports, and
+`loadAudioClipEditor` loads a URL through I/O's loader. `<audio-meter>`, its
+controller, display reduction and painters are Analyze's (DEC-167), and no View
+entry exports them (DEC-172). View's pitch drawing tracks with the package
+core's pitch frames, which Analyze's `trackPitch` also runs (DEC-169), so View
+depends on no Analyze code. The checker enforces the table, so the DAG cannot
+quietly acquire a cycle.
 
 Across packages the rule is starker: **`@webmusic/audio` never imports
 `@webmusic/score`, in either direction, no exceptions.** Anything needing both
@@ -375,6 +374,7 @@ families lives in `@webmusic/bridge`. That is why transcription
 (`{startSeconds, endSeconds, midi, velocity}`) instead of a `Score` — the
 symbolic assembly step is the bridge's job, and this package stays unaware
 that `Score` exists.
+
 ### What the kernel provides, and why
 
 `@webmusic/kernel` is a **required** peer, not a dependency. Element identity
@@ -386,13 +386,13 @@ implement. Key Audio integrations include the following entries.
 
 | Kernel entry | Used by | For |
 |---|---|---|
-| `/transport` | `buffer-engine.ts`, `stretch-clock.ts`, `timeline-mapping.ts` | `TransportClock` affine anchor math, `TempoClock` and `TimelineMapping` |
+| `/transport` | `buffer-engine.ts`, `stretch-clock.ts`, `core/time/timeline-mapping.ts` | `TransportClock` affine anchor math, `TempoClock` and `TimelineMapping` |
 | `/session` | clip players, buffer and stretch engines | Read-only mapped anchors, scheduling invalidation and attachment lifetime |
 | `/tick` | `media-engine.ts` | Throttle-resistant loop watching |
 | `/player` | `player.ts`, `playerlike-contract.ts` | The `PlayerLike` control contract and its capability tiers |
 | `/effect` | `play/core/effect.ts` | `Effect` / `EffectNodes` over `BaseAudioContext` |
 | `/audio-context` | player, mixer, recorder | One AudioContext construction path |
-| `/meter` | `view/headless/meter.ts` | The shared analyser-meter core both families read frames through |
+| `/meter` | `analyze/headless/meter.ts` | The shared analyser-meter core both families read frames through |
 | `/events` | `core/events/EventEmitter.ts` | The hardened emitter (a one-line re-export shim) |
 | `/element`, `/worker` | element bases, Worker runtimes and clients | Connected-lifetime cleanup; `WorkerLike` + `RequestTracker` + `dedicatedWorkerScope()` |
 
@@ -476,9 +476,10 @@ engine.output ─▶ gain ─▶ panner ─▶ [effect] ─▶ analyser ─▶ d
 the streaming source and its graph connection, so the engine is testable in
 Node and a non-browser runtime can inject its own implementation; the element
 layer supplies the browser adapter. The `clock` being optional on the contract
-is honest rather than convenient: consumers feature-test for it, and the
-bridge refuses to build a synced player on any engine that lacks it instead of
-pretending the sync will hold.
+is honest rather than convenient: consumers feature-test for it, and an engine
+that lacks it joins a Session as a `media-follower`, which follows the commands
+and is brought back when it drifts instead of claiming the shared clock.
+
 ### Rendering: view models and adapters are separate on purpose
 
 The `view` capability splits in two, and the split is the point:
@@ -556,8 +557,7 @@ structural binding the presenter needs — and that mapping stays *in the
 class*, not in a separate adapter layer. `<audio-meter>` is the reference
 shape: `createMeterController`, `createMeterDisplay`, `createMeterPainter`,
 `mountMeterUI`, `paintMeterFrame` and `onMeterError` are `protected`, so an
-application can subclass, override one hook and register its own tag. Analyze is its canonical Element entry; the
-former View import remains a compatibility alias for the same implementation.
+application can subclass, override one hook and register its own tag.
 
 This is why there are three independent consumer paths rather than one blessed
 one: import `/auto` and get registered components; import `/headless` and
@@ -604,7 +604,7 @@ forbids any entry from *statically* reaching an optional peer, and
 `test/optional-peers.test.ts` holds every dynamic import to a literal name the
 manifest declares optional.
 
-The decoding ladder is explicit in `src/play/core/decode.ts`: WAV uses the
+The decoding ladder is explicit in `src/io/decode.ts`: WAV uses the
 pure-JavaScript parser, including in Node and Workers. For compressed formats,
 a supplied context's `decodeAudioData` is tried first; failure or absence of a
 context falls through to format-specific optional WASM decoders. Installing a
@@ -622,14 +622,16 @@ becomes a hard dependency.
   package manifest, build configuration and applicable policies described in
   [ARCHITECTURE.md](../../.agents/ARCHITECTURE.md).
 - **`sideEffects` is an explicit list**, not `false` and not absent: exactly
-  the two Worker runtimes and four capability `/auto` entries. Everything else must
-  be pure, so a bundler can drop what an app does not import.
+  the two Worker runtimes and the three capability `/auto` entries with their
+  `/global` bundles. Everything else must be pure, so a bundler can drop what an
+  app does not import.
 - **Every export maps to a build entry and back** — no orphan builds, no
   exported target that does not exist on disk or in the `npm pack` file list.
 - **The built packages are checked, not just the sources**: every ESM target
   imports and every CJS target requires under Node, each browser IIFE
   evaluated in a VM sandbox exposes its global and registers its elements, and
   CommonJS worker clients fall back without constructing a `Worker`.
+
 ### Trade-offs and known edges
 
 The design buys its properties with real costs. The honest list:
@@ -670,7 +672,7 @@ The design buys its properties with real costs. The honest list:
 | How does the player wire its graph? | `src/play/headless/player.ts` |
 | How is a component composed? | `src/analyze/element/audio-meter.ts` |
 | How does a renderer stay cheap? | `src/view/render/waveform.ts` |
-| How is analysis offloaded? | `src/analyze/api/worker-protocol.ts` |
+| How is analysis offloaded? | `src/analyze/headless/worker-protocol.ts` and `worker-client.ts` beside it |
 | What is enforced, and where? | `scripts/package-policy.mjs` |
 
 ## The WebMusic ecosystem

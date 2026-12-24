@@ -370,7 +370,7 @@ two records, `attributes` (attribute name to value) and `style` (custom
 property to value), beside the keys its box arguments write:
 
 ```json
-{"low": 48, "high": 71, "attributes": {"keyboard": ""}, "style": {"--wm-note-key-min-width": "1.5rem"}}
+{"low": 48, "high": 71, "attributes": {"keyboard": ""}, "style": {"--wm-note-height": "96px"}}
 ```
 
 `componentSettings(manifest, config)` reads the ones that may be applied, and

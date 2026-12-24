@@ -172,7 +172,7 @@ The capability DAG is enforced by `capabilityDependencies` in
 
 Audio Play exposes a stable `AudioPlayer` command facade over its selected clip,
 queue, mix or document sequence backend. Linked playlist/mixer/recorder Elements compose with that
-owner; they do not add another transport presenter or clock. View draws along
+owner; they do not add another set of playback controls or another clock. View draws along
 time only — a recording's waveform, spectrogram or pitch, a live signal scrolling
 past and the clip editor (DEC-169); it no longer carries the meter's names
 (DEC-172). Audio reads and writes files at `io`, as Score does (DEC-172). The independent `audio-meter` tag is a compact Analyze monitor beside sampled
@@ -392,10 +392,11 @@ Behavior/declaration elements may have no visual presenter when explicitly liste
 in the composition policy.
 
 Internal `wui-*__` classes are not UI API. Consumers use `[part~="…"]`, semantic
-CSS tokens and public control references on presenter handles. Parameter racks
-represent scalar rotary controls; automation, `AudioParam`, scaling and effect
-graphs stay with the domain. Mixer, envelope and LFO have dedicated presenters.
-Timeline uses a domain-neutral numeric axis whose binding supplies the meaning.
+CSS tokens and public control references on presenter handles. A control holds
+one value; automation, `AudioParam`, scaling and effect graphs stay with the
+domain, and the strips, desks and racks of controls are the Components' own
+(DEC-176). Timeline uses a domain-neutral numeric axis whose binding supplies the
+meaning.
 The presenter inventory belongs in [COMPONENTS.md](COMPONENTS.md) and the
 [UI README](../packages/ui/README.md).
 

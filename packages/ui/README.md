@@ -164,8 +164,9 @@ subscription. It never disposes a player, controller, analyser or
 Presenters expose significant nodes on their handles — every control its
 `element`, a button `flash()`, eq (`svg`, `emptyElement()`), timeline
 (`ruler`, `lane`, `seek`, `regionElement(id)`), keyboard (`board`, `key(midi)`),
-staff (`svg`, `note(id)`), fretboard (`svg`, `dot(id)`), the harmony
-read-outs (`band(id)`, `item(id)`, `segment(id)`), stage (`surface`, or
+staff (`svg`, `note(column, diatonic)`), fretboard (`svg`,
+`dot(stringIndex, fret)`), the harmony read-outs (`band(id)`, `item(id)`,
+`segment(id)`, the nameplate's `symbol`), stage (`surface`, or
 `canvas` for a canvas stage) and status (`message`).
 
 This exists because decorating presenter output is a legitimate need and
@@ -243,26 +244,25 @@ Where a control is a pointer gesture over a drawing, a **real native control
 drives the same command**:
 
 - envelope renders four visually-hidden `<input type=range>` — one per ADSR
-  stage — that submit through the same path as dragging the curve;
+  stage, and one more for each stage that bends — that submit through the same
+  path as dragging the curve;
 - EQ's visually hidden frequency/gain ranges remain in tab order and announce
-  hertz or decibels. Focus outlines the actual band point and identifies its
-  axis in the readout below the graph;
-- the slider and the dial go further and make the native control *be* the
-  gesture: the dial's drag surface is a transparent full-size range input over
-  the decorative SVG, and the slider is a styled range whose own `input` event
-  issues the command;
-- `mountSurfaceSlider` exposes the same pointer and keyboard interaction
-  through an ARIA slider over any surface, and a played keyboard owns pointer,
-  key and focus state for the notes its binding plays.
+  hertz or decibels. Focus fills and outlines the actual band point;
+- the timeline's seek is a visually hidden range over its lane.
+
+Where the drawing is the control itself, it is the slider: `mountSurfaceSlider`
+gives any surface the role, the value, the arrow keys, Home and End beside the
+pointer, and the dial and the slider are made with it. A played keyboard owns
+pointer, key and focus state for the notes its binding plays.
 
 Decorative graphics are `aria-hidden` with `focusable="false"`; composite
 controls announce themselves through `role="group"` with an overridable label;
 `aria-valuetext` turns raw slider numbers into domain-meaningful announcements,
 fed by the same formatter that produces the visible readout. Live regions are
 used sparingly and deliberately: status uses a polite status for loading/empty
-messages and an assertive alert for errors, while a time readout is
-explicitly `aria-live="off"` so a moving playhead does not flood a screen
-reader.
+messages and an assertive alert for errors, and the nameplate and the wheel say
+politely what they conclude. A playhead, a level and a trace are none, so what
+moves on every frame does not flood a screen reader.
 
 These are implementation mechanisms, not evidence of a completed library-wide
 assistive-technology or device audit. Validate the composed interaction,
@@ -351,7 +351,7 @@ Three layers, with different contract strength:
 | Layer | Example | Contract |
 |---|---|---|
 | Block class | `.wui-control`, `.wui-timeline` | public hook, safe to select |
-| `part` token | `::part(play)`, `[part~="envelope-curve"]` | public, caller-extensible; `<presenter>-<role>` is unique to one presenter |
+| `part` token | `::part(toggle-root)`, `[part~="envelope-curve"]` | public, caller-extensible; `<presenter>-<role>` is unique to one presenter |
 | Element class | `.wui-timeline__lane` | **private**, may change any release |
 | Custom property | `--wm-timeline-region` | public, the intended styling surface |
 
@@ -378,18 +378,18 @@ with the chain and the part that reads it
 ([Styling](../../.agents/design/STYLING.md), STATUS STYLE-01).
 
 **Skins (DEC-101).** A presenter whose contract names a `skin` kind — the
-knob, the fader and the slider, dial, toggle, button and message of
-`/controls` — takes a `skin` option: a `ControlSkin` that is mounted in the
-presenter's focusable root and painted with a `SkinFrame` (`value` on `0…1`,
-`on`, `disabled`, and the value as `text` where the control reads one out).
-The presenter keeps the root, its ARIA, the gestures and the focus ring; its
-own drawing is then not in the document, and without the option it draws as
-it always has. `createLayeredSkin(definition, assets)` makes a skin from
-data: one inline SVG at a design size, with image, strip, rotate, slide,
-fill, shape and text layers, each a `skin-layer` part. An asset is a name
-the host resolves; the kit ships no pictures, textures or finished skins. A
-skin writes attributes only, so a rule overrides any paint, and its `size` is
-the control's natural one under the control's own size tokens
+slider, dial, toggle, button and message of `/controls` — takes a `skin`
+option: a `ControlSkin` that is mounted in the presenter's focusable root and
+painted with a `SkinFrame` (`value` on `0…1`, `on`, `disabled`, and the value
+as `text` where the control reads one out). The presenter keeps the root, its
+ARIA, the gestures and the focus ring; its own drawing is then not in the
+document, and without the option it draws as it always has.
+`createLayeredSkin(definition, assets)` makes a skin from data: one inline SVG
+at a design size, with image, strip, rotate, slide, fill, arc, shape and text
+layers, each a `skin-layer` part. An asset is a name the host resolves; the kit
+ships no pictures, textures or finished skins. A skin writes attributes only, so
+a rule overrides any paint, and its `size` is the control's natural one under the
+control's own size tokens
 (`src/skin.ts`, `src/internal/skin.ts`, `test/skin.test.ts`).
 
 **Part names.** A part is `<presenter>-<role>`, the first `<presenter>-root`
@@ -417,52 +417,58 @@ handle's named accessors.
 
 Most mounts accept `classNames`/`parts`; each family page's API Reference lists the named slots.
 
-All visible presenter families accept the outer-surface quartet:
+The envelope, the EQ, the timeline, the stage, the status and the harmony and
+pitch read-outs accept the outer-surface quartet:
 `--wm-<presenter>-surface-background`, `-border`, `-padding`, and `-radius` resolve
 through `--wm-component-background`, `-border`, `-padding`, and `-radius`, then
 existing presenter and semantic fallbacks. `--wm-component-border` is a complete
 border shorthand; `--wm-border` is a colour. Backgrounds accept `transparent`.
-Harmony and Pitch retain unframed defaults.
+The timeline and the pitch read-outs have no padding by default, and a pitch
+read-out has no background until `--wm-surface` is set. A control is its own box,
+drawn with `--wm-control-border` and `--wm-control-background`, and a signal
+object has a `--wm-<object>-border` and a `--wm-<object>-background`.
 
 Set shared `--wm-surface`, `--wm-foreground`, `--wm-foreground-muted`,
 `--wm-accent`, `--wm-accent-foreground`, `--wm-border` and `--wm-control-radius`
 on the containing element. Specific surface/paint tokens and historical
-compatibility prefixes retain their existing override positions. Selected text
-uses an explicit accent foreground, never a background: the former Analyze
-background-as-text fallback was removed so transparent surfaces do not erase
-labels. Musical role palettes and inverse surfaces retain separate public
-colour tokens. Envelope and EQ graph surfaces
-pair `--wm-surface-inverse` with `--wm-foreground-on-inverse`; generic surface
-and foreground values do not recolor those inverse plots. Set both inverse
-tokens when replacing that palette. Use `--wm-font-family` for UI text and
-`--wm-font-mono` for fixed-width readouts; component-specific overrides and
-legacy `--wm-font` fallbacks remain entry-specific.
+compatibility prefixes retain their existing override positions. What is drawn
+over a pressed fill takes `--wm-accent-foreground`, never a background, so a
+transparent surface erases no label. Musical role palettes retain separate public
+colour tokens. The envelope and the EQ draw `--wm-foreground` ink on
+`--wm-surface`, as every plot does, and `--wm-envelope-*` and `--wm-eq-*` recolor
+one of them; `--wm-surface-inverse` is the black keys of a keyboard alone. Use
+`--wm-font-family` for UI text and `--wm-font-mono` for fixed-width readouts;
+component-specific overrides and legacy `--wm-font` fallbacks remain
+entry-specific.
 
-A compound owner should paint one outer frame. Harmony and Pitch mounts accept
-`surface: 'none'` to leave their background, border, padding and radius to that
-owner; marks, internal controls and palette remain independent. This option also
-works with `stylesheet: false`. It avoids repeated borders and alpha blending.
+A compound owner should paint one outer frame. The harmony and pitch read-outs,
+the timeline and the signal objects accept `surface: 'none'` to leave their frame
+to that owner; marks, internal controls and palette remain independent. This
+option also works with `stylesheet: false`. It avoids repeated borders and alpha
+blending.
 
 `stylesheet: false` skips stylesheet installation and propagates to children
-owned by compound presenters. Harmony and Pitch retain inline declarations;
-other mounts require caller-supplied exported styles or replacement CSS. The
-dial and the slider keep their box and paint in `controlsStyle` (DEC-101), so
-a control mounted with `stylesheet: false` needs it, or replacement CSS, to
-have a box. Inline styles cannot replace pseudo states, native range
+owned by compound presenters. The harmony and pitch read-outs then write the same
+declarations inline; other mounts require caller-supplied exported styles or
+replacement CSS. The dial and the slider keep their box and paint in
+`controlsStyle` (DEC-101), so a control mounted with `stylesheet: false` needs
+it, or replacement CSS, to have a box. Inline styles cannot replace pseudo states, native range
 pseudo elements, focus rules or container queries. Private `--wui-*` data and
 resolution properties are not a second public theme system.
 
-**Forced colors and focus.** Seven stylesheets carry a
+**Forced colors and focus.** The stylesheets of the envelope, the EQ, the
+timeline and the signal objects, whose marks are drawn, carry a
 `@media (forced-colors: active)` block using system color keywords or
-`forced-color-adjust`. Focus is a 2px `var(--wm-focus, …)` outline applied with
-`:focus-visible`, or `:focus-within` where a visually-hidden native input backs
-a custom surface. Disabled states are reduced opacity plus a default cursor
+`forced-color-adjust`. Focus is a 2px outline applied with `:focus-visible`, or
+`:focus-within` where a visually-hidden native input backs a custom surface: the
+whole outline is `--wm-focus-ring`, and the timeline and the harmony read-outs
+take only its colour, `--wm-focus`. Disabled states are reduced opacity plus a default cursor
 rather than a color change, so they survive forced-colors mode.
 
 **The legacy-compatibility pattern.** A migrated domain element keeps one
 memoized `<style>` element in its own shadow root that maps its historical
-variable prefix onto the presenter's `--wm-*` names — `--meter-*`, `--synth-*`,
-`--rc-*`, `--wap-*` and friends. The legacy variable comes first in the chain,
+variable prefix onto the presenter's `--wm-*` names — `--synth-*`, `--rc-*`,
+`--wap-*` and friends. The legacy variable comes first in the chain,
 so an application's existing declarations keep working. Where such a sheet
 must select presenter internals it uses `[part~="token"].alias`, never
 `wui-*__*`.
@@ -516,12 +522,12 @@ The kit holds **objects** (DEC-110): each draws one value, one drawn control or
 one read-out over one binding. A component's interface — a transport strip, a
 desk, a toolbar over a drawing — is written from objects by the component's
 author. The documentation shows the objects in four families; grouping does
-not change the npm subpath.
+not change the npm subpath: the steps, a read-out, are an object of `/signal`.
 
 | Entry | Objects | Family |
 |---|---|---|
 | `@webmusic/ui` | complete stable surface (barrel over published subpaths), with `THEME_TOKENS`, `STYLE_CONTRACTS` and the skin API | — |
-| `@webmusic/ui/controls` | button, toggle, number, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
+| `@webmusic/ui/controls` | button, toggle, number, text, slider, range, dial, message, menu, tabs, list, multislider, matrix, preset grid; curve, pad, nodes, wavetable, modulation matrix; mapping overlay and tooltips | Values, Drawn controls |
 | `@webmusic/ui/envelope` | ADSR envelope dragged by its handles | Drawn controls |
 | `@webmusic/ui/eq` | EQ response curve and draggable bands | Drawn controls |
 | `@webmusic/ui/timeline` | ruler, regions, loop, selection, playhead and seek | Readouts |

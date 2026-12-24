@@ -73,8 +73,7 @@ Metadata requires `axis` and `durationSeconds` (number, null, or a callback).
 `identity` names the actual engine so different adapters cannot register it twice.
 Finite `offsetSeconds` and `positionScale > 0` mean
 `localSeconds = offsetSeconds + sessionSeconds * positionScale`; the same scale
-applies to playback rate. A negative offset requires `attachScheduling`; legacy
-followers require a nonnegative offset. Optional `prepare` runs before scheduling;
+applies to playback rate. A negative offset requires `attachScheduling`. Optional `prepare` runs before scheduling;
 `assertStartable` is called synchronously for each play, before anything is
 prepared, and what it throws rejects that play, while a preload does not ask
 (DEC-094);
@@ -82,18 +81,17 @@ prepared, and what it throws rejects that play, while a preload does not ask
 from resource-only preload. `ended`
 reports actual completion, and `endPolicy: 'position'` explicitly opts into a
 finite mapped-endpoint policy. Optional `attachScheduling(binding)` returns a
-`ConnectionLease` after preparation; this participant consumes the mapped shared
-anchor instead of becoming an additional legacy group follower. A local `loop`
-describes an already native-looping legacy participant; it does not configure the
-engine's loop.
+`ConnectionLease` after preparation; this participant reads the mapped shared
+anchor. One without it follows the Session's commands. A local `loop` describes a
+follower that already loops natively; it does not configure the engine's loop.
 
 ## The snapshot
 
 The snapshot adds `axis: 'session-seconds'`, `durationSeconds`, `participantCount`,
 `pendingSourceCount`, `membershipRevision`, `ended`, `range`, `schedulingEpoch`
 and `schedulingMode` to `TransportSnapshot`. `schedulingMode` is `shared-anchor`
-when every member supplies scheduling attachment (including an empty Session),
-`legacy` when none do, and `mixed` otherwise. Unknown duration
+when every participant reports that timing (also in an empty Session), `legacy`
+when none attaches scheduling, and `mixed` otherwise. Unknown duration
 is null and live/unbounded duration is Infinity. Default completion requires all
 finite members to report ended; a paused member is not inferred to be finished.
 An explicit range or Session loop overrides the default end policy.
@@ -262,37 +260,34 @@ late async settlement cannot reorder state.
 
 ### Session commands and observation
 
-The group is one command authority on the master's **stable position axis**.
-`dispatch()` uses the same participant engines as the existing controls; it
-creates no second player or writable clock. Commands should go through the group
-while those participants form a session. Direct engine changes cannot receive a
-group revision until observed reconciliation detects them.
+The Session is one command authority on its own **stable position axis**.
+`play`, `pause`, `stop`, `seek`, `setRate` and `setLoop` dispatch the commands
+below; none creates a second player or a writable clock. While participants are
+registered, send commands to the Session: a change made on an engine directly has
+no revision until a drift check finds it.
 
 | Member | Contract |
 | --- | --- |
 | `dispatch(command: TransportCommand)` | Returns `Promise<TransportCommit>`. Play, seek and rate wait for participant preparation/re-entry; pause/stop take effect immediately and await late-start reconciliation. Invalid commands throw before changing revision. Current-operation failure rejects, publishes `error`, and attempts to pause participants after partial application. Cleanup continues if an adapter throws; a superseded failure cannot override a newer command. |
 | `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
 | `subscribe(listener)` | Registers before synchronously delivering `{type: 'snapshot', snapshot}`; returns an idempotent unsubscribe function. An initial listener failure removes its subscription; subsequent listener failures are contained. Detaching leaves playback alive. |
-| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate, when?}`, or `{type: 'loop', loop, when?}`. Positions/bounds use the master's content axis; rate is finite and positive. `when`, the [time a command is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
+| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate, when?}`, or `{type: 'loop', loop, when?}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a command is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
 | `TransportCommit` | `{revision, command, status, snapshot}`. `status` is `committed` or `superseded`: a newer command, background reconciliation or disposal prevents old work claiming the current authority. Settlement describes the adapters' work, not proof of audible output. |
 | `TransportEvent` | Initial/disposal `snapshot`; `invalidate` before a command with its revision/command/snapshot; `commit` with its result/snapshot; `error` with revision/command/error/snapshot; background `reconcile` with operation, `invalidate` or `settled` phase and snapshot; `operation-error` with operation/error/snapshot. |
 
 `dispatch({type: 'rate', rate})` checks accepted rates where readers expose them;
 transports without observable rate state cannot prove they honored a request.
-A master that remains paused after a running seek is a rejected dispatch, even
-when its adapter resolves instead of throwing. Older `play`, `pause`, `stop`,
-`seek`, `setRate` and `setLoop` methods retain their signatures and compatibility
-behavior, including best-effort optional rate matching. Their changes also pass
-through the observation surface; use `dispatch` when command failure must be
-awaited. Background errors are visible through both `operation-error` events and
-the optional `onOperationError` construction callback.
+The methods return the promise `dispatch` returns, so each rejects when its
+command fails. Background errors are visible through both `operation-error`
+events and the optional `onOperationError` construction callback.
 
-Use `snapshot.position` or `clock.positionAt(referenceTime)` for moving display
-positions. Subscription events describe state transitions rather than animation
-frames. Invalidation precedes engine commands: engines cancel and re-arm through
-their existing methods. It is not a callback enabling unrelated engines to share
-a writable `TransportClock`. Disposal publishes a final snapshot, removes
-observers and invokes registered optional participant disposers; its snapshot
+Use `position`, `snapshot.position` or `scheduling.positionAt(referenceTime)` for
+moving display positions; in a loop they are folded into it, while `clock` counts
+on through the passes. Subscription events describe state transitions rather than
+animation frames. Invalidation precedes engine commands: engines cancel and re-arm
+through their own methods. It is not a callback enabling unrelated engines to share
+a writable `TransportClock`. Disposal releases every participant without disposing
+its engine, publishes a final snapshot and removes the observers; that snapshot
 retains the last readable position and is not a continuing playback observation.
 
 ### Participant-local time and native loops
@@ -302,34 +297,25 @@ to a participant's own seconds:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `offsetSeconds` | `0` | Finite nonnegative local position at master zero. |
-| `positionScale` | `1` | Finite positive scale; local position is `offset + masterPosition × scale`, local rate is `masterRate × scale`. A non-unit scale requires `setRate`. |
-| `loop` | absent | `{startSeconds, endSeconds}` in the follower's local seconds, for a participant **already configured to loop natively**. This option maps phase; it does not enable a loop on the transport. |
+| `offsetSeconds` | `0` | Finite local position at Session zero. A negative one requires `attachScheduling`. |
+| `positionScale` | `1` | Finite positive scale; local position is `offset + sessionPosition × scale`, local rate is `sessionRate × scale`. A non-unit scale requires `setRate` or `attachScheduling`. |
+| `loop` | absent | `{startSeconds, endSeconds}` in the participant's local seconds, for one **already configured to loop natively**. This option maps phase; it does not enable a loop on the transport. |
 
 Before the local loop end, intro positions pass through. At/past the end, local
 positions fold into `[startSeconds, endSeconds)`. Scheduled joins and seeks use
 this mapped phase; drift reads normalize wrapped or unwrapped clocks and compare
-shortest circular phase error, converted back to master units for the tolerance.
-Several followers may have different periods while the master remains continuous.
+shortest circular phase error, converted back to Session seconds for the tolerance.
+Several participants may have different periods while the Session goes on.
 All mappings and loops are copied on registration; remove/re-add to change them.
 Releasing the lease leaves that participant's engine and resources with its
 caller.
 
 These mappings support affine scaling and native-loop phase. They do not consume
-arbitrary nonlinear `TimelineMapping`, implement audio warping, or make tick-watched
-**group** loops sample accurate. A native-loop adapter must expose consistent
-local seconds, rate and scheduling behavior; incorrect metadata can produce
-incorrect alignment even when its shape is valid.
-
-Internally, a transport that has **no readable clock** is adapted into the
-master role by a mirror clock: it dead-reckons a mirror `TransportClock` across the command
-surface and reconciles it against the transport's real position at drift checks
-or periodic lifecycle samples when drift checks are disabled. Once forward
-motion has established an observed position step, a long enough stationary
-interval can report `stalled`; before any observed motion, repeated positions
-alone are inconclusive. A moving transport that diverged re-anchors the mirror.
-This is the one home of the sampled fallback
-the bridge used to interleave through its clocked path.
+arbitrary nonlinear `TimelineMapping`, implement audio warping, or make a loop of
+the **Session** sample accurate for a participant that only follows commands: it
+plays past the end and the next drift check puts it back. A native-loop adapter
+must expose consistent local seconds, rate and scheduling behavior; incorrect
+metadata can produce incorrect alignment even when its shape is valid.
 
 ### Element target discovery
 

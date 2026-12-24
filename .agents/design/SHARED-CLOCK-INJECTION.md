@@ -106,9 +106,10 @@ BeatGrid intervals. Under Session scheduling the affine clip axis determines
 playback, and the beat clock reads a constant grid on that axis. See
 [stretch timing and limits](../../doc/src/content/docs/audio/headless/play/audio-clip-player.mdx#shared-session-scheduling).
 
-Legacy `TransportGroup` looping still uses watcher reconciliation. A mixed
-Session keeps its continuous native anchor while legacy participants reconcile
-approximately. Native timing is not inferred from matching display positions.
+A loop of the Session is continuous: its clock counts on through the passes, and
+native participants place each pass ahead. A participant that only follows
+commands plays on past the end and is put back by the drift check, so its wrap is
+approximate. Native timing is not inferred from matching display positions.
 The default watcher cadence and lead-in are configuration values, not a bound on
 browser stalls or preparation time. A lookahead scheduler can still underrun if
 its execution is suspended beyond the prepared horizon.

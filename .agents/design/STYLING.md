@@ -97,7 +97,7 @@ interface StyleToken { readonly name: string; readonly kind: StyleValueKind; rea
 ```
 
 - A part's `name` is a `part` token, the same word `[part~="…"]` and
-  `::part()` select, and it is `<presenter>-<role>`: `mixer-label`,
+  `::part()` select, and it is `<presenter>-<role>`: `timeline-label`,
   `knob-arc`, and `<presenter>-root` for the presenter's own box, always the
   first. No other presenter uses the name, so one selector reaches that part
   and nothing else — not a label of another presenter on the page, and not
@@ -118,7 +118,7 @@ interface StyleToken { readonly name: string; readonly kind: StyleValueKind; rea
   (`fallback`).
 - A contract with no parts is a family of tokens several presenters read,
   which they name in `uses`: `harmony` holds the palette, type scale and
-  motion budget the harmony and pitch read-outs and the workbench share.
+  motion budget the harmony and pitch read-outs share.
 - An Element's contract is its own parts and tokens plus the contracts in
   `uses`, the presenters it mounts. Its name is its tag, and its own parts
   are `<tag>-<role>` (`score-grid-toolbar`); a renderer more than one
@@ -229,7 +229,7 @@ A rule sets declared properties of one part.
 
 | Field | Meaning |
 |---|---|
-| `part` | A part of a contract, by its name: `knob-arc`, `mixer-label`, `dial-root`. The name says which presenter it is a part of, so a theme's rule needs no target beside it: it reaches that part in every box that renders it. The box itself is a part too, `component-box` |
+| `part` | A part of a contract, by its name: `knob-arc`, `timeline-label`, `dial-root`. The name says which presenter it is a part of, so a theme's rule needs no target beside it: it reaches that part in every box that renders it. The box itself is a part too, `component-box` |
 | `state` | A state of that part's contract which the part declares; absent for every state |
 | `declarations` | CSS properties and values; a `--wm-` token is a property here as well, set on the part for what is inside it |
 
@@ -532,20 +532,18 @@ be made to look as if it had been drawn for it.
 - **Parts taken out.** A rule's `display: none`, above.
 - **A canvas painted from tokens.** A plot is a `canvas` part: a rule
   reaches its box, and what it paints comes from tokens its contract
-  declares. The UI Kit's oscilloscope presenter takes `--wm-oscilloscope-trace`,
-  `-trace-width`, `-grid`, `-axis`, `-cursor` and `-plot-background`, and
-  its spectrum analyzer the same under `--wm-spectrum-`, with `-peak` for
-  its held maxima. Score's and Audio's Analyze components draw in the UI
-  Kit's display frame (DEC-168), whose probe reads eight roles under each
-  tag: `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`, `-raised`,
-  `-playhead`, `-warning` and `-danger`. The UI Kit's meters
-  (`--wm-meter-fill`, `-peak`, `-track`, `-warning`, `-muted`), the waveform views (`--wm-waveform`,
-  `--wm-waveform-progress`, `--wm-audio-clip-wave`, `-playhead`,
-  `-background`) and the piano roll (`--wm-score-view-note`,
-  `-active-note`, `-background`) already took every colour from tokens. Each
+  declares. The UI Kit's trace takes `--wm-trace-ink`, `-grid`, `-fill`,
+  `-width`, `-level`, `-cursor` and `-background`, its spectroscope the same
+  kind of names with `-held` for the held maxima, and its history with
+  `-threshold`, `-mark` and `-peak`. Score's and Audio's Analyze components
+  draw in the UI Kit's display frame (DEC-168), whose probe reads eight roles
+  under each tag: `--wm-<tag>-foreground`, `-muted`, `-line`, `-active`,
+  `-raised`, `-playhead`, `-warning` and `-danger`. The waveform views
+  (`--wm-waveform`, `--wm-waveform-progress`, `--wm-audio-clip-wave`,
+  `-playhead`, `-background`) and the piano roll (`--wm-score-view-note`,
+  `-active-note`, `-background`) take every colour from tokens as well. Each
   is given to a property of the canvas, so it is read resolved and a change
-  of it repaints the plot. A colour that paints nothing leaves its lines or
-  numbers out; without the numbers the trace has the whole plot.
+  of it repaints the plot; a transparent one leaves its lines out.
 - **A sized stage.** `layout.stage` is `{width, height}` in pixels, from 1
   to 16384. The stage is then that size with its corner at the
   presentation's origin: a background drawn for it stays where it was
