@@ -264,6 +264,44 @@ describe('ScorePlayer push-clock scheduler', () => {
     expect(synth.ons).toEqual([]);
     expect(player.isPlaying()).toBe(false);
   });
+
+  it('starts from a place that is chosen while its synth gets ready', async () => {
+    vi.useFakeTimers();
+    const {ctx, advance} = mockAudio();
+    let resolve!: () => void;
+    const synth = Object.assign(recordingSynth(), {preload: () => new Promise<void>((done) => { resolve = done; })});
+    const player = new ScorePlayer(buildTwoNoteScore(), {audioContext: ctx, synth, reverb: false});
+
+    const start = player.play();
+    await Promise.resolve();
+    await player.seek(0.5);
+    expect(player.isPlaying()).toBe(false);
+    resolve();
+    await start;
+    run(advance, 100);
+
+    expect([synth.ons.map((note) => note.midi), player.isPlaying()]).toEqual([[Pitch.parse('D4').midi], true]);
+    expect(player.seconds).toBeCloseTo(0.6, 5);
+    player.stop();
+  });
+
+  it('goes on from the last of several places that are chosen in one turn while it plays', async () => {
+    vi.useFakeTimers();
+    const {ctx, advance} = mockAudio();
+    // A synth that has something to prepare is asked, and waited for, at every start.
+    const synth = Object.assign(recordingSynth(), {preload: async () => {}});
+    const player = new ScorePlayer(buildTwoNoteScore(), {audioContext: ctx, synth, reverb: false});
+    await player.play();
+    run(advance, 100);
+    synth.ons.length = 0;
+
+    await Promise.all([player.seek(1.5), player.seek(1), player.seek(0.5)]);
+    run(advance, 100);
+
+    expect([synth.ons.map((note) => note.midi), player.isPlaying()]).toEqual([[Pitch.parse('D4').midi], true]);
+    expect(player.seconds).toBeCloseTo(0.6, 5);
+    player.stop();
+  });
 });
 
 describe('ScorePlayer transport surface (rate / progress / scrub / seekFraction)', () => {

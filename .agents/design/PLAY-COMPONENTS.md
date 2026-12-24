@@ -80,6 +80,11 @@ from the last applied revision, including skipped revisions and undo/redo.
 Newer stop, seek, rate or loop commands supersede captured transport intent;
 completion cannot restore an old position or restart playback.
 
+A start can also wait for its context or for the samples of its instrument. A
+seek, rate or loop that comes meanwhile belongs to that start and never drops it,
+nor does a second seek drop the restart of the first; a pause, a stop or a new
+revision calls it off.
+
 Revision application reports applied, superseded or failed for the requested revision.
 Failure preserves edited content and the last applied revision for diagnosis,
 but gates playback until retry or explicit detachment resolves the mismatch.

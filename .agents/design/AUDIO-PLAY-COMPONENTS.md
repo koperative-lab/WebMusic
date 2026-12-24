@@ -249,6 +249,9 @@ the facade's borrowed transport interface.
   active loop. Region events use the accepted, normalized position.
 - Commands from synchronous callbacks supersede stale observation work. Region
   sets are committed before notifications, preventing same-region recursive entry.
+- A start can wait: for the context, for a stream, for a revision. A place, rate
+  or loop that is given meanwhile belongs to that start and never drops it; a
+  pause, a stop, another source or an edit does.
   Graph-ready callbacks can cancel playback before a source starts. Invalid media
   loop configuration is rejected before replacing valid configuration.
 - Seeking while a Buffer start is still scheduled preserves its future origin;

@@ -380,6 +380,38 @@ describe('bounded sequence scheduling', () => {
     }
     engine.dispose(); doc.initialLease.release(); doc.assets.dispose();
   });
+  describe('whose start waits for its context', () => {
+    /** A context that runs once the browser lets it. */
+    const held = () => {
+      const made = context(); let go!: () => void;
+      const hold = () => { Object.assign(made.ctx, {state: 'suspended', resume: () => new Promise<void>(resolve => { go = () => { Object.assign(made.ctx, {state: 'running'}); resolve(); }; })}); };
+      hold();
+      return {...made, hold, run: async () => { go(); await Promise.resolve(); await Promise.resolve(); }};
+    };
+    it.each<[string, (player: AudioPlayer) => void, [playing: boolean, from: number | undefined, rate: number | undefined, seconds: number]]>([
+      ['its rate is changed', player => { player.setRate(2); }, [true, 0, 2, 0.5]],
+      ['another place is chosen', player => { player.seek(0.4); }, [true, 0.4, 1, 0.65]],
+      ['a loop is set', player => { player.setLoop({start: 0, end: 0.2}); }, [true, 0, 1, 0.05]],
+      ['it is paused', player => { player.pause(); }, [false, undefined, undefined, 0]],
+      ['it is stopped', player => { player.stop(); }, [false, undefined, undefined, 0]],
+    ])('starts as it was asked to, or not at all, when %s meanwhile', async (_, command, expected) => {
+      const doc = document(), {ctx, sources, advance, run} = held(), player = new AudioPlayer(undefined, {audioContext: ctx});
+      player.setDocumentSource(doc.source); await wait(player, doc.source);
+      const started = player.play(0); command(player); expect(player.playing).toBe(false);
+      await run(); await started; advance(0.25);
+      expect([player.playing, sources[0]?.starts[0][1], sources[0]?.playbackRate.value, expect.closeTo(player.seconds, 9)]).toEqual(expected);
+      player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+    });
+    it('goes on from the last place that was chosen while the browser held its context up', async () => {
+      const doc = document(), {ctx, sources, advance, hold, run} = held(), player = new AudioPlayer(undefined, {audioContext: ctx});
+      player.setDocumentSource(doc.source); await wait(player, doc.source);
+      void player.play(0); await run(); advance(0.1); hold(); const before = sources.length;
+      player.setRate(2); player.seek(0.3); player.seek(0.7);
+      await run();
+      expect(sources.slice(before).map(source => [source.starts[0][1], source.playbackRate.value])).toEqual([[0.7, 2]]);
+      player.dispose(); doc.initialLease.release(); doc.assets.dispose();
+    });
+  });
   it('starts an ended document over at 0 when a loop has been set since', async () => {
     const doc = document(); const {ctx, sources, advance} = context();
     const engine = new AudioSequenceEngine(() => ctx); engine.adopt(doc.content, doc.assets, 0, false);

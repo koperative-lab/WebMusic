@@ -311,6 +311,8 @@ export class ScorePlayerScheduler {
    * anchor is live again — immediately when paused, or after the async
    * restart (context resume, preload) when seeking during playback. Restart
    * errors are reported through the operation-error hook and do not reject.
+   * A start that {@link play} asked for and that still waits for its context
+   * or samples begins at the new place.
    *
    * `when` makes the mid-playback restart a SCHEDULED one (see
    * {@link play}): the transport arms at that AudioContext time instead of
@@ -320,9 +322,10 @@ export class ScorePlayerScheduler {
    */
   seek(seconds: number, when?: number, rejectRestartFailure = false): Promise<void> {
     if (this.sessionScheduler) return Promise.reject(new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.'));
-    const wasPlaying = this.playing;
-    const generation = this.startGeneration + 1;
-    this.pause();
+    // One that finds the restart of the seek before it still under way comes while it plays, too.
+    const wasPlaying = this.playing || (this.startPromise !== undefined && !this.anew);
+    const generation = this.startGeneration + (wasPlaying ? 1 : 0);
+    if (wasPlaying) this.pause(); else this.transportRevision += 1;
     // pause() releases voices through application callbacks. A newer command
     // issued there takes precedence over this seek's remaining work.
     if (generation !== this.startGeneration) return Promise.resolve();

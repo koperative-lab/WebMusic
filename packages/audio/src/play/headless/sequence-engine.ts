@@ -158,9 +158,9 @@ export class AudioSequenceEngine {
   /** Fall silent at once, until a revision is adopted. A Session that conducts plays on without the document. */
   suspend(): void { this.stale = true; this.sounding = false; this.halt(); }
   /** Go on from the current position, or start over at 0 from the end. */
-  play(when?: number): Promise<void> { return this.start(undefined, when); }
-  /** A named `place` is kept, so one at the end ends there instead of starting over. */
-  private async start(place: number | undefined, when?: number): Promise<void> {
+  play(when?: number): Promise<void> { return this.start(false, when); }
+  /** One that `goesOn` where a change left the transport ends at the end, instead of starting over. */
+  private async start(goesOn: boolean, when?: number): Promise<void> {
     this.assertLocalAuthority();
     if (this.disposed || this.playing || !this.content || this.content.length === 0) return;
     if (when !== undefined && !Number.isFinite(when)) throw new RangeError('Playback time must be finite');
@@ -171,7 +171,7 @@ export class AudioSequenceEngine {
     if (this.disposed || generation !== this.generation) return;
     this.ensureGraph();
     if (this.disposed || generation !== this.generation) return;
-    const position = this.wrap(place ?? (this.seconds >= this.duration ? 0 : this.seconds)), now = this.now();
+    const position = this.wrap(goesOn ? this.transport.position : this.seconds >= this.duration ? 0 : this.seconds), now = this.now();
     const time = Math.max(when ?? now + (isOfflineModuleContext(this.context) ? 0 : START_SECONDS), now);
     this.transport.startAt(time, position);
     this.run({time, position, rate: this.transport.rate, loop: this.loop ? this.bounds() : undefined});
@@ -181,23 +181,19 @@ export class AudioSequenceEngine {
   /** Nothing sounds or is laid out any more. The document stands where it is, unless a Session counts on. */
   private halt(): void {
     this.generation++;
-    if (!this.session) {
-      const position = this.seconds;
-      this.transport.pause(this.now());
-      this.transport.seekTo(position, this.now());
-    }
+    if (!this.session) this.settle();
     this.course = this.next = undefined;
     this.endsAt = Infinity;
     this.ticks?.stop();
     for (const voice of [...this.voices]) this.releaseVoice(voice, true);
   }
+  /** The own clock stands where the document is. */
+  private settle(): void { const {seconds} = this; this.transport.pause(this.now()); this.transport.seekTo(seconds, this.now()); }
   stop(): void { this.pause(); this.transport.seekTo(0, this.now()); this.notify(); }
   seek(seconds: number): void {
     this.assertLocalAuthority();
     if (!Number.isFinite(seconds)) throw new RangeError('Seek position must be finite');
-    const wasPlaying = this.playing;
-    const when = this.transport.holding ? Math.max(this.now(), this.transport.state.originTime) : this.now();
-    this.halt();
+    const wasPlaying = this.playing, when = this.interrupt();
     const frameRate = this.content?.sampleRate ?? 1;
     const target = Math.round(Math.max(0, Math.min(this.duration, this.wrap(seconds))) * frameRate) / frameRate;
     this.transport.seekTo(target, this.now());
@@ -212,9 +208,8 @@ export class AudioSequenceEngine {
     this.assertLocalAuthority();
     if (!Number.isFinite(rate) || rate <= 0) throw new RangeError('Rate must be positive and finite');
     this.checkLoopDensity(this.loop, this.content, rate);
-    const playing = this.playing;
-    const when = this.transport.holding ? Math.max(this.now(), this.transport.state.originTime) : this.now();
-    this.halt(); this.transport.setRate(rate, this.now());
+    const playing = this.playing, when = this.interrupt();
+    this.transport.setRate(rate, this.now());
     if (playing) this.resume(when);
   }
   setVolume(volume: number): void { this.volume = volume; if (this.gain) this.gain.gain.value = volume; }
@@ -224,14 +219,19 @@ export class AudioSequenceEngine {
     this.assertLocalAuthority();
     const accepted = this.normalizeLoop(loop, this.content);
     this.checkLoopDensity(accepted, this.content, this.transport.rate);
-    const playing = this.playing;
-    const when = this.transport.holding ? Math.max(this.now(), this.transport.state.originTime) : this.now();
-    this.halt(); this.loop = accepted;
+    const playing = this.playing, when = this.interrupt();
+    this.loop = accepted;
     if (playing) this.resume(when);
+  }
+  /** Stop what plays for a change of place, rate or loop, and say when to go on. At rest a start that waits for its context stays, and takes the change along. */
+  private interrupt(): number {
+    const {holding, state} = this.transport, when = holding ? Math.max(this.now(), state.originTime) : this.now();
+    if (this.playing) this.halt(); else this.settle();
+    return when;
   }
   /** Go on from exactly where a seek, rate or loop change interrupted playback. */
   private resume(when: number): void {
-    void this.start(this.transport.position, when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
+    void this.start(true, when).catch((error) => { for (const notify of this.errors) notify(asError(error)); });
   }
   preload(): void {
     if (this.disposed || !this.content?.length) return;
