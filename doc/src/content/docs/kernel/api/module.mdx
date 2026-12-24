@@ -887,9 +887,9 @@ or after it is not reached in that pass. `subscribe(listener)` calls back once
 for each command that has moved the Session, with what it was, a
 `TransportChange`: `play`, `pause`, `stop`, `seek`, `rate`, `loop`, `end` when the
 Session reached its end, or `tempo`. The second argument is the clock time it
-was for: now, or, where [a message brought
-it](/kernel/api/message/#command-the-session-at-a-messages-time), the message's
-own time, a moment ahead or ago. What playback came to before that time is as it
+acted at: now, or, for a pause or a tempo that [a message
+brought](/kernel/api/message/#command-the-session-at-a-messages-time), the
+message's own time, a moment ahead or ago. What playback came to before that time is as it
 was, and from then on `passes` has the new way. A loop's own jump is not called
 out, for `passes` has it ahead of time.
 

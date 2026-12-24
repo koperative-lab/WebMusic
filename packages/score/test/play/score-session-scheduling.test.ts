@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {TimingJudge} from '@webmusic/kernel/message';
-import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, type NoteEvent} from '@webmusic/kernel/module';
+import {TimingJudge, SessionControl} from '@webmusic/kernel/message';
+import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, type NoteEvent, AudioMessageClock, parseMessage} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {Duration, NoteId, PartId, Pitch, Rational, ScoreBuilder, VoiceId, type Score, type ScoreDocumentSnapshot, type ScoreDocumentSource} from '../../src/core';
 import {ScorePlayer} from '../../src/play/headless/score-player';
@@ -330,6 +330,29 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(events).toHaveBeenCalledOnce();
   });
 
+  it('plays on what sounds when a loop is set, moved or let go, to where the loop cuts it, and begins again where that puts playback elsewhere', async () => {
+    const f = fixture({notes: [{start: 0, duration: 3, midi: 60}, {start: 0.7, duration: 0.2, midi: 61}], lookahead: 0.1});
+    const scored: string[] = [];
+    f.module.scored.subscribe(event => scored.push(`${event.gate} ${event.pitch.midi}@${Math.round(event.time * 100) / 100}`));
+    await f.session.play();
+    f.at(0.05);
+    // Half a second in, after a lead-in of a tenth.
+    f.at(0.6);
+    await f.session.setLoop({startSeconds: 0, endSeconds: 2});
+    f.at(0.65);
+    await f.session.setLoop(null);
+    expect(f.ons.map(({midi, time}) => `${midi}@${time}`)).toEqual(['60@0.1']);
+    expect(f.cancel).not.toHaveBeenCalled();
+    expect(f.retime.mock.calls.map(([handle, end]) => [handle, Math.round((end as number) * 1e6) / 1e6])).toEqual([[f.ons[0]!.handle, 2.1], [f.ons[0]!.handle, 3.1]]);
+    // An instrument behind the stream has let go of the note at each command, and is given it again.
+    expect(scored).toEqual(['on 60@0.1', 'off 60@3.1', 'on 60@0.6', 'off 60@2.1', 'on 60@0.65', 'off 60@3.1']);
+    // At 0.6 s the loop has playback at its start.
+    f.at(0.7);
+    await f.session.setLoop({startSeconds: 0, endSeconds: 0.6});
+    expect(f.cancel).toHaveBeenLastCalledWith(f.ons[0]!.handle, 0.7);
+    expect(f.ons.filter(({midi}) => midi === 60).map(({time}) => time)).toEqual([0.1, 0.7]);
+  });
+
   it('rebuilds active custom-backend gates when precise retiming was not explicitly promised', async () => {
     const f = fixture({retiming: false});
     await f.session.play();
@@ -423,5 +446,66 @@ describe('Score consumes one Session scheduling authority', () => {
     expect(f.session.snapshot.revision).toBe(commits);
     await f.session.play();
     expect(f.ons.at(-1)!.midi).toBe(72);
+  });
+});
+
+describe('a score under a command that the message of a bar brings', () => {
+  /** Eight notes of a quarter of a second, half a second apart, and one that is held under the first six. */
+  const notes = [{start: 0, duration: 3, midi: 36}, ...Array.from({length: 8}, (_, index) => ({start: index * 0.5, duration: 0.25, midi: 60 + index}))];
+
+  /**
+   * Play them to `end` on the packages' own message clock. A message that says `text` has the time `at` after the start,
+   * and is handed over as far ahead as that clock does. Told are what the synth sounds, from when to when, and how far
+   * playback went on in each step of seven milliseconds, none of which falls on a beat.
+   */
+  async function played(text: string, at: number, end: number, loop?: {startSeconds: number; endSeconds: number}) {
+    vi.useFakeTimers();
+    const f = fixture({notes, lookahead: 0.1});
+    const clock = new AudioMessageClock(f.context as unknown as BaseAudioContext), control = new SessionControl({id: 'control', session: f.session, clock});
+    cleanups.push(() => { control.dispose(); clock.dispose(); });
+    if (loop) await f.session.setLoop(loop);
+    await f.session.play();
+    const origin = f.session.clock.state.originTime, places: number[] = [];
+    let told = false;
+    for (let step = 0; step * 0.007 < origin + end; step++) {
+      const now = step * 0.007;
+      f.at(now);
+      if (!told && now >= origin + at - 0.05) { told = true; control.inputs.command.receive({...parseMessage(text), time: origin + at}); }
+      clock.tick();
+      for (let turn = 0; turn < 24; turn++) await Promise.resolve();
+      if (now >= origin) places.push(f.session.position);
+    }
+    const last = (spy: typeof f.cancel, handle: number) => spy.mock.calls.filter(call => call[0] === handle).map(call => call[1] as number).at(-1);
+    const heard = f.ons.map(({handle, midi, time, duration}) => [midi, time - origin,
+      Math.min(last(f.cancel, handle) ?? Infinity, last(f.off, handle) ?? Infinity, last(f.retime, handle) ?? time + duration) - origin] as const).filter(([, from, to]) => to > from + 1e-6);
+    return {heard, steps: places.slice(1).map((place, index) => place - places[index]!)};
+  }
+  type Sounded = readonly [midi: number, from: number, to: number];
+  const about = (notes: readonly Sounded[]) => notes.map(([midi, from, to]) => [midi, expect.closeTo(from, 1), expect.closeTo(to, 1)]);
+  /** Playback went on without a break: it stepped neither back nor on the spot, and only as fast as one of the `rates`, but for the `jumps` of a loop. */
+  const goesOn = (steps: readonly number[], jumps: number, rates: readonly number[] = [1]) => {
+    expect(steps.filter(step => step < -0.1)).toHaveLength(jumps);
+    for (const step of steps) if (step > -0.1) expect(step > 0.007 * Math.min(...rates) - 1e-9 && step < 0.007 * Math.max(...rates) + 1e-9, `a step of ${step} s`).toBe(true);
+  };
+
+  it.each<readonly [number, readonly Sounded[]]>([[2, [[63, 1.25, 1.375], [64, 1.5, 1.625]]], [0.5, [[63, 2, 2.5]]]])('goes on at rate %d from the bar, with each note once', async (rate, next) => {
+    const {heard, steps} = await played(`rate ${rate}`, 1, 1 + 0.9 / rate);
+    // The bar begins on its time and its first note is held to its new end. The rate changes once the bar has come.
+    expect(heard).toEqual(about([[36, 0, 1 + 2 / rate], [60, 0, 0.25], [61, 0.5, 0.75], [62, 1, 1 + 0.25 / rate], ...next]));
+    expect(heard[3]![1]).toBeCloseTo(1, 9);
+    goesOn(steps, 0, [1, rate]);
+  });
+
+  it('goes back at the bar that sets a loop up to it, on the beat', async () => {
+    const {heard, steps} = await played('loop 0 1', 1, 1.6);
+    expect(heard).toEqual(about([[36, 0, 1], [60, 0, 0.25], [61, 0.5, 0.75], [36, 1, 2], [60, 1, 1.25], [61, 1.5, 1.75]]));
+    expect(heard.slice(3).map(([, from]) => from)).toEqual([expect.closeTo(1, 9), expect.closeTo(1, 9), expect.closeTo(1.5, 9)]);
+    goesOn(steps, 1);
+  });
+
+  it('goes on past a loop that is let go as it comes round, in the pass that begins there', async () => {
+    const {heard, steps} = await played('loop 0', 1, 2.1, {startSeconds: 0, endSeconds: 1});
+    expect(heard).toEqual(about([[36, 0, 1], [60, 0, 0.25], [61, 0.5, 0.75], [36, 1, 4], [60, 1, 1.25], [61, 1.5, 1.75], [62, 2, 2.25]]));
+    goesOn(steps, 1);
   });
 });

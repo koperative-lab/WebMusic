@@ -34,6 +34,9 @@ export function scoreSchedulingCapabilities(synth?: HeadlessSynth): ScoreSchedul
   });
 }
 
+/** How far, in seconds, a new anchor may put playback beside where the old one had it for a note that sounds to go on through it. */
+const GOES_ON_WITHIN = 0.001;
+
 /** Schedules against the borrowed Session anchor; never creates or writes a clock. */
 export class SessionScoreScheduler {
   private readonly records = new Map<string, SessionVoice>();
@@ -46,7 +49,8 @@ export class SessionScoreScheduler {
   private ended = false;
   private lastCursorAt = -Infinity;
   private active = false;
-  private preservingRate = false;
+  /** Where playback was, and how fast it went, when another rate or loop was announced: what sounds goes on, unless that puts playback elsewhere. */
+  private goingOn?: {readonly time: number; readonly position: number; readonly rate: number};
 
   constructor(
     readonly binding: SessionSchedulingBinding,
@@ -59,7 +63,7 @@ export class SessionScoreScheduler {
   connect(): void {
     const unsubscribe = this.binding.subscribe((event) => {
       if (event.type === 'dispose') this.dispose();
-      else this.update(event.snapshot, event.cause);
+      else this.update(event.snapshot, event.cause, event.at);
     });
     if (this.disposed) unsubscribe();
     else this.unsubscribe = unsubscribe;
@@ -97,23 +101,25 @@ export class SessionScoreScheduler {
     this.committed.clear();
   }
 
-  private update(snapshot: SessionSchedulingSnapshot, cause?: string): void {
+  private update(snapshot: SessionSchedulingSnapshot, cause?: string, at?: number): void {
     if (this.disposed) return;
     const generation = ++this.generation;
     this.active = false;
     this.changed();
     this.tickSource?.stop();
     const now = this.host.getContext()?.currentTime ?? snapshot.referenceTime;
-    if (snapshot.phase === 'invalidated' && cause === 'rate') {
-      this.preservingRate = true;
+    const onwards = cause === 'rate' || cause === 'loop', was = this.goingOn;
+    this.goingOn = undefined;
+    if (snapshot.phase === 'invalidated' && onwards) {
+      this.goingOn = {time: now, position: this.binding.positionAt(now), rate: snapshot.rate};
       for (const voice of [...this.records.values()]) {
         if (!(voice.attacked && voice.start <= now && voice.end > now && voice.synth.supportsScheduledDuration === true && voice.synth.supportsScheduledRetiming === true && voice.synth.retimeScheduledNote)) this.retire(voice, now, true);
       }
-    } else if (snapshot.phase === 'ready' && cause === 'rate' && this.preservingRate && !snapshot.paused) {
-      this.preservingRate = false;
-      this.retimePreserved(now);
+    } else if (snapshot.phase === 'ready' && onwards && was && !snapshot.paused
+      && Math.abs(this.binding.positionAt(at ?? now) - was.position - ((at ?? now) - was.time) * was.rate) < GOES_ON_WITHIN) {
+      // A loop's instruments have let go of what the stream of notes gave them, so what sounds on is given out again.
+      this.retimePreserved(now, cause === 'loop');
     } else {
-      this.preservingRate = false;
       this.cancelAll();
       this.committed.clear();
     }
@@ -202,7 +208,7 @@ export class SessionScoreScheduler {
     }
   }
 
-  private retimePreserved(now: number): void {
+  private retimePreserved(now: number, again: boolean): void {
     const generation = this.generation;
     const segment = this.binding.segments(now, now + this.options.lookaheadSeconds)[0];
     const limit = this.binding.snapshot.loop?.endSeconds ?? this.timeline.duration;
@@ -221,6 +227,7 @@ export class SessionScoreScheduler {
         this.report('session retimeScheduledNote', error);
         this.retire(voice, now, true);
       }
+      if (again && this.records.has(voice.key)) this.announce(voice, now, voice.end - now, segment.positionStart);
       if (generation !== this.generation) return;
     }
   }
@@ -240,9 +247,13 @@ export class SessionScoreScheduler {
     }
     voice.handle = handle;
     voice.attacked = true;
-    // Committed to sound (DEC-143): a judge or a lane view hears it now, with its time.
-    try { this.host.onScheduled?.(voice.entry, when, duration, voice.position + (when - voice.start) * this.binding.clock.rate); } catch (error) { this.report('onScheduled', error); }
+    this.announce(voice, when, duration, voice.position + (when - voice.start) * this.binding.clock.rate);
     if (!this.records.has(voice.key) || this.disposed || voice.epoch !== this.binding.epoch) this.release(voice, this.host.getContext()?.currentTime ?? when, true);
+  }
+
+  /** Committed to sound (DEC-143): a judge or a lane view hears it now, with its time and the nominal position it sounds from. */
+  private announce(voice: SessionVoice, when: number, duration: number, position: number): void {
+    try { this.host.onScheduled?.(voice.entry, when, duration, position); } catch (error) { this.report('onScheduled', error); }
   }
 
   private cancelAll(): void {

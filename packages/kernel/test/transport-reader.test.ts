@@ -82,9 +82,10 @@ describe('the passes of a transport', () => {
     await session.pause(10.98);
     await session.play();
     at.now = 12;
-    await session.setRate(2, 12.02);
+    await session.setRate(2);
+    await session.pause(12.02);
     at.now = 12.01;
-    // The rate is still to come, and playback goes by it from then on.
+    // The pause is still to come, and nothing acts before it.
     await session.setLoop({startSeconds: 0, endSeconds: 8});
     time.setTempo!({bpm: 100});
     // A seek leaves nothing of what was to come.
@@ -92,7 +93,7 @@ describe('the passes of a transport', () => {
     time.setTempo!({bpm: 110}, 12.05);
     time.setTempo!({bpm: 120}, 11.99);
     await session.stop();
-    expect(heard).toEqual([['play', 10], ['pause', 10.98], ['play', 11], ['rate', 12.02], ['loop', 12.02], ['tempo', 12.02], ['seek', 12.01], ['tempo', 12.05], ['tempo', 12.01], ['stop', 12.01]]);
+    expect(heard).toEqual([['play', 10], ['pause', 10.98], ['play', 11], ['rate', 12], ['pause', 12.02], ['loop', 12.02], ['tempo', 12.02], ['seek', 12.01], ['tempo', 12.05], ['tempo', 12.01], ['stop', 12.01]]);
   });
 
   it('reckons one pass without an end for a source that lends none', () => {
@@ -365,7 +366,7 @@ describe('a line that a held page has not called for yet', () => {
 describe('commands that come with a time (DEC-141)', () => {
   /** A clock that calls 50 ms ahead, as the audio clock does, or as told, and the commands run on it. */
   function commands(lead?: number, {lookahead = 0.05, says = false} = {}) {
-    const clock = new ManualMessageClock(10), done: string[] = [];
+    const done: string[] = [], clock = new ManualMessageClock(10, error => done.push(String(error)));
     const ahead = {now: () => clock.now(), schedule: (time: number, callback: (at: number) => void) => clock.schedule(time - lookahead, () => callback(time)), ...(says ? {lookahead} : {})};
     const queue = new TimedCommands(ahead, lead);
     const command = (name: string, start = false) => ({start, run: (time?: number) => { done.push(`${name}${time === undefined ? '' : `@${round(time)}`} at ${round(clock.now())}`); }});
@@ -418,5 +419,32 @@ describe('commands that come with a time (DEC-141)', () => {
     queue.clear();
     run(10.5);
     expect([done.length, queue.size]).toEqual([3, 0]);
+  });
+
+  it('come with the time itself where playback goes on through them, and after a pause that came later for the same time', () => {
+    const {queue, command, run, done} = commands();
+    let playing = true;
+    const rate = (name: string) => ({...command(name), waits: () => playing});
+    queue.run(rate('rate'), 10.1);
+    queue.run(command('pause'), 10.1);
+    run(10.2);
+    expect(done.splice(0)).toEqual(['pause@10.1 at 10.06', 'rate@10.1 at 10.1']);
+    // It is asked when it is told: where nothing plays by then, it need not wait.
+    queue.run(rate('rate'), 10.3);
+    playing = false;
+    run(10.4);
+    expect(done).toEqual(['rate@10.3 at 10.26']);
+  });
+
+  it('that put playback elsewhere are told after all that came before them for that time, whatever it waits for or throws', () => {
+    const {queue, command, run, done} = commands();
+    const waits = () => true, moves = true;
+    queue.run({...command('rate'), waits}, 10.1);
+    queue.run({waits, run: () => { throw new Error('refused'); }}, 10.09);
+    queue.run({...command('later'), waits}, 10.11);
+    queue.run({...command('seek'), moves}, 10.1);
+    queue.run({...command('next'), waits}, 10.1);
+    run(10.2);
+    expect([done, queue.size]).toEqual([['rate@10.1 at 10.06', 'seek@10.1 at 10.06', 'Error: refused', 'next@10.1 at 10.1', 'later@10.11 at 10.11'], 0]);
   });
 });

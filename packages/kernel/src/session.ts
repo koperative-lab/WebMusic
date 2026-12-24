@@ -4,7 +4,7 @@ import {SessionSchedulingAuthority, type SessionSchedulingBinding} from './sessi
 export type {SessionSchedulingBinding, SessionSchedulingSnapshot, SessionSchedulingEvent, SessionScheduleSegment} from './session-scheduling';
 // TransportGroup is a Session internal (DEC-068); its participant contracts are public here.
 export type {FollowerOptions, SyncFollowerTransport, SyncLoopRegion, TransportCommand, TransportCommit, TransportEvent, TransportSnapshot} from './sync';
-import {TransportClock, loopIterationAt, type TransportClockReader} from './transport';
+import {TransportClock, type TransportClockReader} from './transport';
 import {
   TransportGroup, foldLoop,
   type FollowerOptions,
@@ -177,14 +177,12 @@ export interface ModuleSession {
   pause(when?: number): Promise<TransportCommit>;
   stop(): Promise<TransportCommit>;
   seek(position: number): Promise<TransportCommit>;
-  /** Play at `rate`; with `when`, as {@link pause} takes it, from the place playback has then. */
-  setRate(rate: number, when?: number): Promise<TransportCommit>;
-  /** Loop a region, or `null` for none; with `when`, as {@link pause} takes it, from the place playback has then. */
-  setLoop(loop: SyncLoopRegion | null, when?: number): Promise<TransportCommit>;
+  setRate(rate: number): Promise<TransportCommit>;
+  setLoop(loop: SyncLoopRegion | null): Promise<TransportCommit>;
   preload(): Promise<void>;
 }
 
-/** How far ahead, in seconds, the time a command is for may lie: a message is delivered less than that before its own. */
+/** How far ahead, in seconds, the time a pause is for may lie: a message is delivered less than that before its own. */
 const MOMENT_AHEAD = 0.1;
 
 // An inactive lease with an unresolved start retains its identity until its
@@ -231,19 +229,10 @@ export class SessionTransport implements ModuleSession {
     }
     if (this.#range) this.#clock.seekTo(this.#range.startSeconds, now());
     const clock = this.#clock;
-    // What is to happen on a line is told a moment before it or after it, and is done for the place playback has on the line.
+    // When a command acts: a pause that is to stand on a line is told a moment before the line or after it, and is done
+    // for the place playback has there. What playback goes on through, another rate or loop, changes now: whatever
+    // plays by itself, a recording or a score, would hear a change ahead of its time as a jump.
     const meant = (when?: number) => { const time = now(); return this.#commanded = Math.max(this.#commanded, when !== undefined && when <= time + MOMENT_AHEAD ? when : time); };
-    // Playback that goes on may change no earlier than a start that is still to come.
-    const armed = () => clock.holding && clock.state.originTime > now();
-    const onwards = (when?: number) => armed() ? Math.min(meant(when), clock.state.originTime) : meant(when);
-    // The clock counts on so that it is at `position` at a time that may be a moment ahead: it goes that way from now on,
-    // which is where this timeline begins, or waits where it would come from before the very start.
-    const count = (position: number, time: number) => {
-      const at = now(), first = this.#range?.startSeconds ?? 0, began = time - (position - first) / clock.rate;
-      if (clock.paused || armed() || time <= at) clock.seekTo(position, time);
-      else if (began > at) clock.startAt(began, first);
-      else clock.seekTo(position - (time - at) * clock.rate, at);
-    };
     this.#reader = Object.freeze({
       get state() { return clock.state; },
       get rate() { return clock.rate; },
@@ -262,18 +251,13 @@ export class SessionTransport implements ModuleSession {
       get position() { return clock.positionAt(now()); },
       continuousLoop: true,
       invalidate: command => this.#scheduling.invalidate(command.type),
-      loopChanged: (loop, isCurrent, when) => {
+      loopChanged: (loop, isCurrent) => {
         // When the loop goes or moves, the clock is put where the music is, so it
-        // goes on from there instead of ahead by the passes it played.
-        const was = folding, same = was === null ? loop === null : loop !== null && loop.startSeconds === was.startSeconds && loop.endSeconds === was.endSeconds;
+        // goes on from there instead of ahead by the passes it played. A loop that
+        // playback is past puts it somewhere else: that way it plays from now on.
+        const was = folding, at = meant(), same = was === null ? loop === null : loop !== null && loop.startSeconds === was.startSeconds && loop.endSeconds === was.endSeconds;
         folding = loop ? {...loop} : null;
-        let at = onwards(when);
-        if (!same) {
-          const counted = clock.positionAt(at), passes = was ? loopIterationAt(counted, was.startSeconds, was.endSeconds) : 0;
-          const position = foldLoop(counted, was, passes), began = passes ? at - (position - was!.startSeconds) / clock.rate : at;
-          // The pass it is for may begin in a moment: playback makes that jump first.
-          if (passes && !clock.paused && !armed() && began > now()) clock.startAt(at = began, was!.startSeconds); else count(position, at);
-        }
+        if (!same) clock.seekTo(foldLoop(clock.positionAt(at), was), at);
         if (isCurrent?.() !== false) this.#scheduling.anchor(at);
       },
       play: () => this.#start(),
@@ -297,12 +281,7 @@ export class SessionTransport implements ModuleSession {
         // superseded command cannot arm native work in the newer epoch.
         if (isCurrent?.() !== false) this.#scheduling.anchor(at);
       },
-      setRate: (rate, isCurrent, when) => {
-        const at = onwards(when), position = clock.positionAt(at);
-        clock.setRate(rate, Math.min(at, now()));
-        count(position, at);
-        if (isCurrent?.() !== false) this.#scheduling.anchor(at);
-      },
+      setRate: (rate, isCurrent) => { const at = meant(); clock.setRate(rate, at); if (isCurrent?.() !== false) this.#scheduling.anchor(at); },
       reconcile: (time) => this.#reconcile(time),
       dispose: () => { ++this.#generation; clock.pause(now()); this.#scheduling.dispose(); },
     }, now, options);
@@ -542,16 +521,10 @@ export class SessionTransport implements ModuleSession {
   stop(): Promise<TransportCommit> { return this.dispatch({type: 'stop'}); }
   /** Move to `position` in Session seconds. */
   seek(position: number): Promise<TransportCommit> { return this.dispatch({type: 'seek', position}); }
-  /** Set the playback rate every participant follows. With `when`, as `pause` takes it, it changes at the place playback has then. */
-  setRate(rate: number, when?: number): Promise<TransportCommit> {
-    if (when === undefined) return this.dispatch({type: 'rate', rate});
-    return Number.isFinite(when) ? this.dispatch({type: 'rate', rate, when}) : Promise.reject(new RangeError('Session rate time must be finite.'));
-  }
-  /** Loop the region `{startSeconds, endSeconds}` of Session seconds, or stop looping with `null`. With `when`, as `pause` takes it, it changes at the place playback has then. */
-  setLoop(loop: SyncLoopRegion | null, when?: number): Promise<TransportCommit> {
-    if (when === undefined) return this.dispatch({type: 'loop', loop});
-    return Number.isFinite(when) ? this.dispatch({type: 'loop', loop, when}) : Promise.reject(new RangeError('Session loop time must be finite.'));
-  }
+  /** Set the playback rate every participant follows, from the place playback has now. */
+  setRate(rate: number): Promise<TransportCommit> { return this.dispatch({type: 'rate', rate}); }
+  /** Loop the region `{startSeconds, endSeconds}` of Session seconds, or stop looping with `null`. Playback goes on from the place it has now, folded into the loop where that lies past its end. */
+  setLoop(loop: SyncLoopRegion | null): Promise<TransportCommit> { return this.dispatch({type: 'loop', loop}); }
   /** Measure and correct participants that have drifted from the Session position; returns the largest drift found, in seconds. */
   checkDrift(): number { return this.#group.checkDrift(); }
 
@@ -605,9 +578,7 @@ export class SessionTransport implements ModuleSession {
       if (observed !== this.#membershipRevision) await this.preload();
     }
     if (this.#disposed || generation !== this.#generation) return;
-    // Playback is held from now on, or from where a command that is still to come has it.
-    const time = this.#commanded = this.#clock.paused ? this.#now() : Math.max(this.#now(), this.#commanded);
-    const at = this.#clock.positionAt(time);
+    const time = this.#commanded = this.#now(), at = this.#clock.positionAt(time);
     // It has ended, or a seek has put it where nothing is left to play: this start begins anew.
     const position = this.#ended || this.#finished(at) ? this.#range?.startSeconds ?? 0 : at;
     this.#ended = false;

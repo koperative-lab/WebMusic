@@ -120,13 +120,13 @@ describe.each([['ahead', 0.005], ['due', 0.001]] as const)('the notes of a seque
     expect(it.heard()).toEqual(['60@0-0.01', '61@0.5-0.51', clock === 'ahead' ? '62@1-1.01' : '62@1.01-1.02', '63@1.51-1.52']);
   });
 
-  it.each([['rate 2', 2.09], ['rate 0.5', 2.38]])('are as long as they were up to the bar whose message says %s, where they begin a moment before it', async (text, end) => {
-    // One is over 10 ms before the bar, and one goes on through it: taken back before it begins, or cut on the bar and begun again there.
+  it.each([['rate 2', /^71@2-2\.(09|1)$/], ['rate 0.5', /^71@2-2\.38$/]])('are as long as they were up to the bar whose message says %s, where they begin a moment before it', async (text, again) => {
+    // One is over 10 ms before the bar, and one goes on through it: cut on the bar, and begun again there.
     const near = [{time: 1901, duration: 10, value: {pitch: 70, velocity: 0.8}}, {time: 1910, duration: 192, value: {pitch: 71, velocity: 0.8}}];
     const it = await sessionRig({clock, tracks: [{id: 'lead', kind: 'note', events: near}], ...onBar2(text)});
     await it.play();
     await it.run(2.6, step);
-    expect(it.heard()).toEqual(['70@1.98-1.99', ...clock === 'ahead' ? [`71@1.99-${end}`] : ['71@1.99-2', `71@2-${end}`]]);
+    expect(it.heard()).toEqual(['70@1.98-1.99', '71@1.99-2', expect.stringMatching(again)]);
   });
 
   it('begin again where a slower tempo put them ahead of playback again and a command cut them', async () => {

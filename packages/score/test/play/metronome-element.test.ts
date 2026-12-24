@@ -336,13 +336,14 @@ describe('<score-metronome> on a Session that loops', () => {
     }
   });
 
-  it('clicks on the bar at which a command acts that is told a moment before it, and on the bar that paused it when it plays on', async () => {
+  it('clicks on the bar the rate changes at, and on the bar that paused it when it plays on', async () => {
     const it = await follow();
     it.element.start();
     await it.play();
     const start = it.session.scheduling.snapshot.originTime;
-    await it.run(1.975);
-    await it.session.setRate(2, start + 2);
+    await it.run(2);
+    await it.session.setRate(2);
+    // Told a moment before the bar.
     await it.run(2.975);
     await it.session.pause(start + 3);
     await it.run(3.5);
@@ -354,22 +355,20 @@ describe('<score-metronome> on a Session that loops', () => {
     expect(it.clicks()).toEqual([`${round(again)}!`, `${round(again + 0.25)}`]);
   });
 
-  it('clicks on a beat that lies just before the time a command is for, as it would have', async () => {
+  it('clicks on a beat that lies just before the time a pause is for, as it would have', async () => {
     const it = await follow();
     it.element.start();
     await it.play();
     const start = it.session.scheduling.snapshot.originTime, made = () => audio.nodes.filter(node => node.type === 'sine').length;
-    // Told 45 ms before it, with a click scheduled 20 ms before it: twice as fast from 1.02 s on.
-    await it.run(0.975);
-    const before = made();
-    await it.session.setRate(2, start + 1.02);
-    await it.run(1.1);
-    expect([it.clicks(), made() - before]).toEqual([['0!', '0.5', '1'], 0]);
-    // At that rate the first beat of bar 2 comes at 1.51 s.
+    await it.run(1.02);
+    await it.session.setRate(2);
+    // At that rate the first beat of bar 2 comes at 1.51 s. The pause is told 50 ms before its time, with that click scheduled.
     await it.run(1.48);
+    const before = made();
     await it.session.pause(start + 1.53);
+    expect(made() - before).toBe(0);
     await it.run(2);
-    expect([it.clicks(), it.told, it.session.position]).toEqual([['1.26', '1.51!'], ['1.1', '1.2', '1.3', '1.4', '2.1'], expect.closeTo(2.04, 9)]);
+    expect([it.clicks(), it.told, it.session.position]).toEqual([['0!', '0.5', '1', '1.26', '1.51!'], ['1.1', '1.2', '1.3', '1.4', '2.1'], expect.closeTo(2.04, 9)]);
     // Nothing is lit while it stands, and it goes on with the next beat.
     expect(it.element.shadowRoot!.querySelector('[data-current]')).toBeNull();
     await it.session.play();

@@ -229,14 +229,13 @@ describe('a drawing (DEC-146)', () => {
     return {at, session, module};
   };
 
-  it.each([[11, undefined], [11.02, 11], [10.98, 11]])('gives a frame what was playing until a rate or a loop that moves playback is heard, told at %f s for %s', async (told, when) => {
+  it('gives a frame what was playing until a rate or a loop that moves playback is heard', async () => {
     for (const [change, after] of [['rate', [1, 1.02, 1.2]], ['loop', [0.4, 0.41, 0.5]]] as const) {
       const {at, session, module} = heard();
       await session.play();
-      expect([10.9, told - 0.01].map(at)).toEqual([0.7, Math.round((told - 10.21) * 100) / 100]);
-      at(told);
-      if (change === 'rate') await session.setRate(2, when); else await session.setLoop({startSeconds: 0, endSeconds: 0.6}, when);
-      expect([told, 11.05, 11.15].map(at)).toEqual([Math.round((told - 10.2) * 100) / 100, 0.85, 0.95]);
+      expect([10.9, 10.99, 11].map(at)).toEqual([0.7, 0.79, 0.8]);
+      if (change === 'rate') await session.setRate(2); else await session.setLoop({startSeconds: 0, endSeconds: 0.6});
+      expect([11, 11.05, 11.15].map(at)).toEqual([0.8, 0.85, 0.95]);
       expect([11.2, 11.21, 11.3].map(at)).toEqual(after);
       module.dispose(); session.dispose();
     }

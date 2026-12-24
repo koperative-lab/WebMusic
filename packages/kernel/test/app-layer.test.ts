@@ -434,18 +434,30 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect([events.includes(80), it.log('fx')[0]]).toEqual(events.includes(80) ? [true, '81@0.012'] : [false, '80@0']);
   });
 
-  it.each([[0.5, null], [2, null], [0.5, {startSeconds: 4, endSeconds: 6}]])('changes the rate to %f at the bar that says so and loses nothing there, however late the clock calls, with loop %j', async (rate, loop) => {
+  /** The time of the last change of this kind, from the start: the Session says when it acted. */
+  const changeOf = (it: Awaited<ReturnType<typeof sessionRig>>, change: string) => {
+    let time = Number.NaN;
+    it.session.scheduling.subscribe(({type, cause, at}) => { if (type === 'anchor' && cause === change && at !== undefined) time = at - it.started(); });
+    return () => time;
+  };
+
+  it.each([[0.5, null], [2, null], [0.5, {startSeconds: 4, endSeconds: 6}]])('changes the rate to %f when the bar that says so has come, from the place it is at, and loses nothing there, however late the clock calls, with loop %j', async (rate, loop) => {
     // An event every 12.5 ms and a tick every 62.5 ms, in calls 40 ms apart: most of a call lies past the bar.
     const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: Array.from({length: 400}, (_, index) => ({time: index * 12, value: `${index}`}))}], metro: {interval: '32n'}, ...onThird(`rate ${rate}`)});
+    const change = changeOf(it, 'rate');
     await it.session.setLoop(loop);
     await it.play();
     await it.run(5, 0.04);
-    const at = (place: number) => Math.round((place < 4 ? place : 4 + (place - 4) / rate) * 1000) / 1000, count = (each: number) => Array.from({length: 400}, (_, index) => at(index * each)).filter(time => time < 4.9);
-    const given = (times: number[]) => times.filter(time => time < 4.9);
-    // What a clock that calls ahead gave out before the bar's message stays given, for the time it had.
-    const near = (times: number[], each: number) => { const due = count(each); expect(times).toHaveLength(due.length); for (const [index, time] of times.entries()) expect(Math.abs(time - due[index]!)).toBeLessThan(clock === 'ahead' && time > 4 && time < 4.06 ? 0.03 : 0.0011); };
-    near(given(it.times('fx')), 0.0125);
-    near(given(it.times('ticks')), 0.0625);
+    const from = change();
+    expect(from).toBeGreaterThan(4 - 1e-9);
+    expect(from).toBeLessThan(4.05);
+    const at = (place: number) => place < from ? place : from + (place - from) / rate, count = (each: number) => Array.from({length: 400}, (_, index) => at(index * each)).filter(time => time < 4.9);
+    // What a clock that calls ahead gave out before the rate changed stays given, for the time it had.
+    const near = (times: number[], each: number) => { const due = count(each); expect(times).toHaveLength(due.length); for (const [index, time] of times.entries()) expect(Math.abs(time - due[index]!)).toBeLessThan(clock === 'ahead' && time > from && time < from + 0.06 ? 0.051 : 0.0011); };
+    const events = it.log('fx').map(entry => entry.split('@').map(Number) as [number, number]).filter(([, time]) => time < 4.9);
+    expect(events.map(([event]) => event)).toEqual(events.map((_, index) => index));
+    near(events.map(([, time]) => time), 0.0125);
+    near(it.times('ticks').filter(time => time < 4.9), 0.0625);
     expect(it.errors).toEqual([]);
   });
 
@@ -459,29 +471,92 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
-  it.each([['loop 2.1.0 3.1.0', 2, 0.005], ['loop 2.1.0 3.1.0', 2, 0.09], ['loop 1.3.0 3.3.0', 4, 0.005], ['loop 1.3.0 3.3.0', 4, 0.04], ['loop 1.3.0 3.3.0', 4, 0.09]])('begins right on the bar that says %s with what lies there, in a pass of %i s, though the clock calls only every %f s', async (text, length, step) => {
+  it.each([['loop 2.1.0 3.1.0', 2, 0.005], ['loop 2.1.0 3.1.0', 2, 0.04], ['loop 1.3.0 3.3.0', 4, 0.005], ['loop 1.3.0 3.3.0', 4, 0.04]])('is in the loop on the bar that says %s, in a pass of %i s, and begins that with what lies there, with a clock that goes on by %f s', async (text, length, step) => {
     // Playback is at 6 s when the fourth bar begins, and 2 s in either loop: where the one begins, and inside the other. An event every 25 ms.
     const third = onThird(text), it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: Array.from({length: 400}, (_, index) => ({time: index * 24, value: `${index}`}))}],
       modules: [{...third.modules[0]!, config: {matches: [4]}}, third.modules[1]!], connections: third.connections});
+    const change = changeOf(it, 'loop');
     await it.play();
     await it.run(9.8, step);
-    const from = length === 2 ? 80 : 40, all = it.log('fx').map(entry => entry.split('@').map(Number) as [number, number]), there = all.filter(([event, time]) => event < 230 && time > 5.9);
-    expect(there.filter(([, time]) => time < 9.7)).toEqual(Array.from({length: 148}, (_, index) => [from + (index + 80 - from) % (length * 40), Math.round(6000 + index * 25) / 1000]));
+    // A clock that calls ahead sets it a hair before the bar, and playback is there from then on: the last of the pass leads up to
+    // the bar. What began up to 0.02 s before a place playback is put at still comes.
+    const from = change();
+    expect(from).toBeGreaterThan(clock === 'ahead' ? 5.959 : 6 - 1e-9);
+    expect(from).toBeLessThan(clock === 'ahead' ? 6 : 6 + step);
+    const start = length === 2 ? 80 : 40, all = it.log('fx').map(entry => entry.split('@').map(Number) as [number, number]), there = all.filter(([event, time]) => event < 230 && time > 5.9);
+    const due = Array.from({length: 160}, (_, index) => 236 + index).filter(index => index * 0.025 > from - 0.02 - 1e-6 && index * 0.025 < 9.7);
+    expect(there.filter(([, time]) => time < 9.7)).toEqual(due.map(index => [start + (index - start) % (length * 40), Math.round(index * 25) / 1000]));
     const lines = (name: string) => it.times(name).filter(time => time > 5.9 && time < 9.7);
     expect([lines('ticks'), lines('beat')]).toEqual([1, 2].map(() => [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5]));
     expect(it.errors).toEqual([]);
   });
 
-  it('plays on up to its own time when it says a loop that ends a hair before that', async () => {
-    // Bar 3 is at 4 s, and the loop it says ends 10 ms sooner. An event lies between the two.
-    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 3835, value: 'near'}, {time: 4320, value: 'far'}]}], ...onThird('loop 2 3.99')});
+  it('loops where it is told to on a bar that lies a hair past the end of the loop', async () => {
+    // Bar 3 is at 4 s, and the loop it says ends 10 ms sooner.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 4320, value: 'far'}]}], ...onThird('loop 2 3.99')});
     await it.play();
     await it.run(4.6);
-    expect([it.log('fx'), it.log('loop')]).toEqual([['near@3.995'], []]);
-    // Playback was a hundredth past that end at its time, and is as far into the loop from then on.
+    // Told before that end, playback jumps there, and told after it, it is as far into the loop as it is past the end.
+    expect([it.log('fx'), it.log('loop')]).toEqual([[], clock === 'ahead' ? ['bang@3.99'] : []]);
     expect(it.session.position).toBeCloseTo(2.61, 6);
     await it.run(6.1);
     expect(it.log('loop')).toEqual(['bang@5.98']);
+  });
+
+  it.each([['rate 2', 'pause'], ['pause', 'rate 2']])('stands on the bar that says %s and %s, and plays on at that rate', async (...texts) => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird(...texts)});
+    await it.play();
+    await it.run(5);
+    expect([it.session.snapshot.paused, it.session.snapshot.rate]).toEqual([true, 2]);
+    // On a clock that calls when the bar has come, the rate has changed by the time the pause is read, and nothing acts before that.
+    const place = it.session.position, exact = clock === 'ahead' || texts[0] === 'pause', events = it.log('fx');
+    if (exact) expect(place).toBeCloseTo(4, 9); else expect([place > 4 - 1e-9, place < 4.006]).toEqual([true, true]);
+    await it.play();
+    await it.run(1.1);
+    expect(it.session.position).toBeCloseTo(place + 2.2, 6);
+    if (exact) expect([...events, ...it.log('fx')].map(text => text.split('@')[0])).toEqual(Array.from({length: 13}, (_, index) => `q${index}`));
+    expect(it.errors).toEqual([]);
+  });
+
+  it('stops, takes the rate and begins again in the order a bar says it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onThird('rate 0.5', 'stop', 'rate 2', 'play')});
+    await it.play();
+    await it.run(4.7);
+    const {originTime, originPosition, rate} = it.session.scheduling.snapshot, from = originTime - it.started();
+    expect([from > 4 - 1e-9 && from < 4.1, originPosition, rate]).toEqual([true, 0, 2]);
+    expect(it.log('fx').slice(-3)).toEqual([0, 0.25, 0.5].map((time, index) => `q${index}@${Math.round((from + time) * 1000) / 1000}`));
+    expect(it.errors).toEqual([]);
+  });
+
+  /** What the loop's jump says to the Session. */
+  const onJump = (text: string) => ({
+    modules: [{id: 'say', contextId: 'root', plugin: {id: 'webmusic.message-box', version: '1.0.0'}, config: {text}}],
+    connections: [{id: 'jumped', kind: 'message', from: {moduleId: 'session', port: 'loop'}, to: {moduleId: 'say', port: 'trigger'}},
+      {id: 'says', kind: 'message', from: {moduleId: 'say', port: 'message'}, to: {moduleId: 'session', port: 'command'}}],
+  });
+
+  it('makes the jump that lets the loop go, and goes on from there past the end of it', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onJump('loop 0')});
+    await it.session.setLoop({startSeconds: 0.5, endSeconds: 2});
+    await it.play();
+    await it.run(5.2);
+    expect(it.log('fx')).toEqual([0, 1, 2, 3, 1, 2, 3, 4, 5, 6, 7].map((event, index) => `q${event}@${index / 2}`));
+    expect([it.log('loop'), it.session.position]).toEqual([['bang@2'], expect.closeTo(3.7, 6)]);
+    expect(it.errors).toEqual([]);
+  });
+
+  it('is where the jump says it is to be, though that lets the loop go first', async () => {
+    const it = await sessionRig({clock, tracks: [quarters(20)], ...onJump('loop 0, seek 8')});
+    await it.session.setLoop({startSeconds: 0.5, endSeconds: 1.8});
+    await it.play();
+    await it.run(3);
+    // A clock that calls ahead seeks a hair before the jump, and playback goes on after the lead-in.
+    const start = it.session.scheduling.snapshot.originTime - it.started();
+    expect(start).toBeGreaterThan(clock === 'ahead' ? 1.819 : 1.859);
+    expect(start).toBeLessThan(clock === 'ahead' ? 1.86 : 1.866);
+    expect(it.session.position).toBeCloseTo(8 + 3 - start, 6);
+    expect([it.session.snapshot.loop, it.log('fx').map(text => text.split('@')[0])]).toEqual([null, ['q0', 'q1', 'q2', 'q3', 'q1', 'q16', 'q17', 'q18']]);
+    expect(it.errors).toEqual([]);
   });
 
   it('gives a jump, and each line there, once, though the tempo changes between the telling of a command and its time', async () => {

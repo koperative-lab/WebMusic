@@ -683,7 +683,7 @@ describe('participant timing reports', () => {
   });
 });
 
-describe('a pause, a rate and a loop for a time of their own', () => {
+describe('a pause for a time of its own, and a rate or a loop that playback goes on through', () => {
   it('stands where playback was then, and goes on from there with its members', async () => {
     const w = world(), leaf = w.leaf();
     w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
@@ -715,17 +715,17 @@ describe('a pause, a rate and a loop for a time of their own', () => {
     w.session.dispose();
   });
 
-  it.each([2.03, 2.05, 2.08])('changes the rate at the place it is for, told at %f s', async told => {
+  it('changes the rate where playback is, which goes on from that place with its members', async () => {
     const w = world(), leaf = w.leaf();
     w.session.register(leaf, {axis: 'clip-seconds', durationSeconds: 100});
     await w.session.play();
-    w.advance(told);
-    await w.session.setRate(2, 2.05);
-    // Playback does not stand still until then.
+    w.advance(2.05);
     const before = w.session.position;
+    await w.session.setRate(2);
+    expect(w.session.position).toBe(before);
     w.advance(0.005);
     expect(w.session.position - before).toBeCloseTo(0.01, 9);
-    w.advance(3.05 - w.now());
+    w.advance(0.995);
     // Two seconds as written, and one twice as fast.
     expect([w.session.position, leaf.position]).toEqual([expect.closeTo(4, 9), expect.closeTo(4, 9)]);
     w.session.dispose();
@@ -736,8 +736,8 @@ describe('a pause, a rate and a loop for a time of their own', () => {
     await w.session.setLoop({startSeconds: 0, endSeconds: 2});
     await w.session.seek(from);
     await w.session.play();
-    await w.session.setRate(2, 0.06);
-    await w.session.setLoop(null, 0.06);
+    await w.session.setRate(2);
+    await w.session.setLoop(null);
     // It starts when it was to start, from its first place.
     expect(w.session.clock.state).toMatchObject({originTime: 0.05, originPosition: from});
     w.advance(0.05);
@@ -747,28 +747,16 @@ describe('a pause, a rate and a loop for a time of their own', () => {
     w.session.dispose();
   });
 
-  it.each([[2.03, 0.08], [2.05, 0.08], [2.08, 0.08], [2.03, 0.3], [4.04, 2.1]])('lets the loop go in the pass it is for, told at %f s', async (told, later) => {
+  // The second pass begins at 2.05 s, and another every second from there.
+  it.each([[2.03, 1.98], [2.05, 1], [2.08, 1.03], [4.04, 1.99]])('goes on from where the loop had it when that is let go, at %f s from %f s', async (told, place) => {
     const w = world();
     await w.session.setLoop({startSeconds: 1, endSeconds: 2});
     await w.session.play();
     w.advance(told);
-    // The second pass begins at 2.05 s, and another every second from there.
-    await w.session.setLoop(null, Math.floor(told) + 0.05);
-    expect(w.session.position).toBeGreaterThanOrEqual(1);
-    w.advance(Math.floor(told) + 0.05 + later - w.now());
-    expect(w.session.position).toBeCloseTo(1 + later, 9);
+    await w.session.setLoop(null);
+    expect(w.session.position).toBeCloseTo(place, 9);
     w.advance(5);
-    expect(w.session.position).toBeCloseTo(6 + later, 9);
-    w.session.dispose();
-  });
-
-  it('goes on past the end of a loop that was let go before it, though it was told after the jump', async () => {
-    const w = world();
-    await w.session.setLoop({startSeconds: 0, endSeconds: 2});
-    await w.session.play();
-    w.advance(2.06);
-    await w.session.setLoop(null, 2.04);
-    expect(w.session.position).toBeCloseTo(2.01, 9);
+    expect(w.session.position).toBeCloseTo(place + 5, 9);
     w.session.dispose();
   });
 
@@ -786,8 +774,6 @@ describe('a pause, a rate and a loop for a time of their own', () => {
     await w.session.pause(w.now() - 0.3);
     expect(w.session.position).toBeCloseTo(10, 9);
     await expect(w.session.pause(Number.NaN)).rejects.toThrow(/finite/);
-    await expect(w.session.setRate(1, Number.NaN)).rejects.toThrow(/finite/);
-    await expect(w.session.setLoop(null, Number.NaN)).rejects.toThrow(/finite/);
     w.session.dispose();
   });
 

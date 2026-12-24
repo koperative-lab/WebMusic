@@ -7,7 +7,8 @@
 //
 // Beats follow the Session's own passes: each is sent with the audio-clock
 // time it sounds, on the content's grid, once in every pass of a loop. A
-// command that comes with a time acts at that time, not when it is delivered.
+// command that comes with a time acts at that time, not when it is delivered:
+// `TimedCommands` says when each is told.
 //
 // Ownership: the module borrows the Session and its musical time and never
 // commands them except as its inputs and parameters ask; it owns its
@@ -25,7 +26,7 @@ import {isGivenSaved, sentWhileOpening} from '../module/opening';
 import {atomsOf, bang, intMessage, type Atom, type Message} from '../module/message';
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import type {MusicalTimeSource} from '../module/musical-time';
-import {GridReader, SAME_MOMENT, type GridLine, type PlaceAhead} from '../module/transport-reader';
+import {GridReader, SAME_MOMENT, transportPasses, type GridLine, type PlaceAhead} from '../module/transport-reader';
 import {musicalTimeOf} from './session-time';
 import {TimedCommands, playsBy, type TimedCommand} from './timed-commands';
 
@@ -167,11 +168,11 @@ export class SessionControl extends GraphModule {
     if (!(Number.isFinite(position) && position >= 0)) throw new RangeError('A Session position is a number of seconds from 0.');
     this.#run(session => session.seek(position));
   }
-  /** Loop between two positions in Session seconds, or stop looping with `null`; `when` is as for `pause`. */
-  loop(start: number | null, end?: number, when?: number): void {
-    if (start === null) { this.#run(session => session.setLoop(null, when)); return; }
+  /** Loop between two positions in Session seconds, or stop looping with `null`. */
+  loop(start: number | null, end?: number): void {
+    if (start === null) { this.#run(session => session.setLoop(null)); return; }
     if (!(Number.isFinite(start) && start >= 0 && end !== undefined && Number.isFinite(end) && end > start)) throw new RangeError('A loop runs from a position to a later one.');
-    this.#run(session => session.setLoop({startSeconds: start, endSeconds: end}, when));
+    this.#run(session => session.setLoop({startSeconds: start, endSeconds: end}));
   }
   /** Set the Session's tempo, where whoever runs the Session lets its modules change it; `when` is as for `pause`. */
   setTempo(bpm: number, when?: number): void {
@@ -182,15 +183,15 @@ export class SessionControl extends GraphModule {
    * Set how fast the Session plays, from 0.25 to 4 times as written. Every
    * player follows it: a score keeps its pitches, and a recording played from
    * memory is heard higher as it plays faster. The tempo stays what the
-   * content is written in. `when` is as for `pause`.
+   * content is written in.
    */
-  setRate(rate: number, when?: number): void {
+  setRate(rate: number): void {
     const {min, max} = SESSION_CONTROL_RATE;
     if (!(rate >= min && rate <= max)) throw new RangeError(`A playback rate is a number from ${min} to ${max}; 1 plays as written.`);
     this.#run(async session => {
       ++this.#rates;
       const follow = following() ?? (work => work());
-      try { await session.setRate(rate, when); } finally {
+      try { await session.setRate(rate); } finally {
         // What the Session says once the last one settled, also when it refused.
         if (--this.#rates === 0) follow(() => this.#sync(this.#rate, this.#clampRate(session.snapshot.rate)));
       }
@@ -227,10 +228,12 @@ export class SessionControl extends GraphModule {
     // A command's words follow its selector; a plain number is its only atom.
     const atoms = value.selector === 'int' || value.selector === 'float' ? atomsOf(value) : value.atoms;
     const play: TimedCommand = {start: true, run: time => this.play(time)}, pause: TimedCommand = {run: time => this.pause(time)};
+    // A loop told for the time of a jump is told of the pass after it, and would keep playback from making that jump.
+    const loop = (start: number | null, end?: number): TimedCommand => ({waits: time => this.#jumpsBy(time), run: () => this.loop(start, end)});
     switch (value.selector) {
       case 'play': return play;
       case 'pause': return pause;
-      case 'stop': return {run: () => this.stop()};
+      case 'stop': return {moves: true, run: () => this.stop()};
       // Whether it starts or pauses is the Session's state when it acts.
       case 'toggle': case 'bang': return {start: !this.playing, run: time => { if (this.playing) this.pause(time); else this.play(time); }};
       // A number a control sends as its project opens is the value it holds, and starts nothing.
@@ -239,15 +242,15 @@ export class SessionControl extends GraphModule {
         // Bars through the Session's map, as its bar and beat events count them.
         const position = sessionPosition(atoms, this.#musicalTempo(), this.musicalTime?.map?.());
         if (position === undefined) throw new TypeError('seek takes seconds, bar beat [tick], or bar.beat.tick.');
-        return {run: () => this.seek(position)};
+        return {moves: true, run: () => this.seek(position)};
       }
       case 'loop': {
         const [first] = atoms;
-        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) return {run: time => this.loop(null, undefined, time)};
+        if (atoms.length === 1 && (seconds(first) === 0 || (first?.type === 'symbol' && first.value === 'off'))) return loop(null);
         const tempo = this.#musicalTempo(), map = this.musicalTime?.map?.();
         const start = sessionPosition(atoms.slice(0, 1), tempo, map), end = sessionPosition(atoms.slice(1, 2), tempo, map);
         if (start === undefined || end === undefined) throw new TypeError('loop takes a start and an end, or 0 to stop looping.');
-        return {run: time => this.loop(start, end, time)};
+        return loop(start, end);
       }
       case 'tempo': {
         const bpm = seconds(atoms[0]);
@@ -257,7 +260,7 @@ export class SessionControl extends GraphModule {
       case 'rate': {
         const rate = seconds(atoms[0]);
         if (rate === undefined) throw new TypeError('rate takes a number of times as written, such as 0.5 or 2.');
-        return {run: time => this.setRate(rate, time)};
+        return {waits: time => !!this.#session && playsBy(this.#session, time), run: () => this.setRate(rate)};
       }
       default: {
         // A text sent whole — `seek 0` as one value — arrives as a symbol: say what was sent and how it is written apart.
@@ -266,6 +269,12 @@ export class SessionControl extends GraphModule {
         throw new TypeError(`The Session does not take ${beginning(value.selector)}.`);
       }
     }
+  }
+
+  /** Whether the loop jumps back by clock time `time`, a moment ahead. */
+  #jumpsBy(time: number): boolean {
+    const [pass] = this.playing && this.#time ? transportPasses(this.#time, this.clock.now()) : [];
+    return !!pass && pass.referenceEnd <= time + SAME_MOMENT;
   }
 
   #run(command: (session: ModuleSession) => Promise<unknown>): void {

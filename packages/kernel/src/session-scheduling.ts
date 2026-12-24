@@ -69,7 +69,7 @@ export interface SessionSchedulingEvent {
   readonly type: 'invalidate' | 'anchor' | 'dispose';
   readonly snapshot: SessionSchedulingSnapshot;
   readonly cause?: TransportCommand['type'];
-  /** Of an anchor a command made: the reference time it acted at. A pause, a rate or a loop can be given for a moment ahead, or ago. */
+  /** Of an anchor a command made: the reference time it acted at. A pause can be given for a moment ahead, or ago. */
   readonly at?: number;
 }
 

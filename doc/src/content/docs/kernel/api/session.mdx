@@ -41,7 +41,7 @@ audio.dispose();
 | `holdPendingSource()` | Reserve asynchronous data readiness without inventing an engine or incrementing participant count. |
 | `preload()` | Explicitly prepare current participants; registration in a paused Session does not allocate resources. |
 | `dispatch(command)` | Await committed/superseded `TransportCommit`; failures reject through the existing authority. |
-| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `play(when)` starts no earlier than a reference-clock time. `pause(when)`, `setRate(rate, when)` and `setLoop(loop, when)` act for the place playback has at [a time of their own](#a-command-for-a-time-of-its-own). |
+| `play`, `pause`, `stop`, `seek`, `setRate`, `setLoop` | Promise-returning command conveniences; seek uses Session seconds. `play(when)` starts no earlier than a reference-clock time, and `pause(when)` stands at the place playback has at [a time of its own](#a-command-for-a-time-of-its-own). |
 | `clock`, `position`, `snapshot`, `participantCount` | Read-only observation; `snapshot` is a getter, not a method. |
 | `scheduling` | Borrowed `SessionSchedulingBinding` on `session-seconds`; schedulers consume anchors without acquiring write authority. |
 | `subscribe(listener)` | Immediate snapshot followed by group, membership, participant-error and source-error events. |
@@ -50,11 +50,10 @@ audio.dispose();
 
 ## A command for a time of its own
 
-A clock that schedules sound calls a little ahead, so what is to happen on a
-bar line is told a hair before that line, or a little after it. `pause`,
-`setRate` and `setLoop` therefore take `when`, a time on the reference clock,
-and act for the place playback has then. Told for a bar line, the Session
-stands exactly on it, or goes on from it at the new rate or in the new loop:
+A clock that schedules sound calls a little ahead, so a pause on a bar line is
+told a hair before that line, or a little after it. `pause` therefore takes
+`when`, a time on the reference clock, and the Session stands at the place
+playback has then:
 
 ```ts
 // Bar 3 begins 15 ms from now, or began 10 ms ago.
@@ -64,8 +63,13 @@ await session.pause(barThree);
 `when` may have passed, or come within a tenth of a second; further ahead, it is
 now. The place is never before the one playback last started from or was moved
 to, and no command acts for an earlier time than the one before it. `play(when)`
-arms a start for any time ahead. `seek` and `stop` act at once, for where
-playback was makes no difference to them.
+arms a start for any time ahead.
+
+The others act at once. Where playback was makes no difference to `seek` and
+`stop`. It goes on through `setRate` and `setLoop`, from the place it is at, so
+what plays by itself, a recording or a score scheduled ahead, is heard without a
+break; told of a change before its time, it would jump. A loop that playback is
+past puts it inside.
 
 ## Participant metadata
 
@@ -161,8 +165,8 @@ counted through the passes (a once-policy curve then reads that position).
 
 Events also include optional `cause`, the triggering transport command type.
 The anchor a command makes has `at` as well, the reference time at which the
-command acted: now, or the time a pause, a rate or a loop was given for. What
-playback came to before `at` is as it was.
+command acted: now, or the time a pause was given for. What playback came to
+before `at` is as it was.
 Snapshot `phase` is `invalidated`, `ready` or `disposed`. Invalidation advances
 the epoch before old work is retracted; an anchor publishes its replacement.
 Superseded queued commands cannot publish a ready anchor in the latest epoch.
@@ -291,7 +295,7 @@ no revision until a drift check finds it.
 | `dispatch(command: TransportCommand)` | Returns `Promise<TransportCommit>`. Play, seek and rate wait for participant preparation/re-entry; pause/stop take effect immediately and await late-start reconciliation. Invalid commands throw before changing revision. Current-operation failure rejects, publishes `error`, and attempts to pause participants after partial application. Cleanup continues if an adapter throws; a superseded failure cannot override a newer command. |
 | `snapshot` | `TransportSnapshot` read at one reference instant: `revision`, `referenceTime`, stable `position`, `rate`, `paused`, pre-roll `holding`, `loop`, `pending`, `disposed`. This is a frozen value, not a ticking event source. |
 | `subscribe(listener)` | Registers before synchronously delivering `{type: 'snapshot', snapshot}`; returns an idempotent unsubscribe function. An initial listener failure removes its subscription; subsequent listener failures are contained. Detaching leaves playback alive. |
-| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate, when?}`, or `{type: 'loop', loop, when?}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a command is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
+| `TransportCommand` | `{type: 'play'}`, `{type: 'pause', when?}`, `{type: 'stop'}`, `{type: 'seek', position}`, `{type: 'rate', rate}`, or `{type: 'loop', loop}`. Positions and bounds are Session seconds; rate is finite and positive. `when`, the [time a pause is for](#a-command-for-a-time-of-its-own), reaches a continuous shared-anchor master alone, as a Session's own is. `loop` is `{startSeconds, endSeconds}` or `null`; bounds must be finite, nonnegative and ordered. |
 | `TransportCommit` | `{revision, command, status, snapshot}`. `status` is `committed` or `superseded`: a newer command, background reconciliation or disposal prevents old work claiming the current authority. Settlement describes the adapters' work, not proof of audible output. |
 | `TransportEvent` | Initial/disposal `snapshot`; `invalidate` before a command with its revision/command/snapshot; `commit` with its result/snapshot; `error` with revision/command/error/snapshot; background `reconcile` with operation, `invalidate` or `settled` phase and snapshot; `operation-error` with operation/error/snapshot. |
 

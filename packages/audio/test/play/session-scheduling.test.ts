@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createOfflineModuleEnvironment} from '@webmusic/kernel/module';
+import {createOfflineModuleEnvironment, AudioMessageClock, parseMessage} from '@webmusic/kernel/module';
+import {SessionControl} from '@webmusic/kernel/message';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {createAudioClip} from '../../src/core';
 import {AudioClipPlayer} from '../../src/play/headless/player';
@@ -11,9 +12,9 @@ function fixture(duration = 8) {
   const context = {} as AudioContext;
   const node = () => ({context, connect: vi.fn(), disconnect: vi.fn()});
   const sources: Array<ReturnType<typeof source>> = [];
-  const source = () => ({...node(), buffer: null, playbackRate: {value: 1},
-    loop: false, loopStart: 0, loopEnd: 0, onended: null as (() => void) | null,
-    start: vi.fn((_when: number, _offset: number, _duration?: number) => {}), stop: vi.fn()});
+  const source = () => { const made = {...node(), buffer: null, playbackRate: {value: 1},
+    loop: false, loopStart: 0, loopEnd: 0, onended: null as (() => void) | null, stoppedAt: Infinity,
+    start: vi.fn((_when: number, _offset: number, _duration?: number) => {}), stop: vi.fn(() => { made.stoppedAt = now; })}; return made; };
   Object.assign(context, {
     sampleRate: 1000, destination: node(),
     createGain: () => ({...node(), gain: {value: 1}}),
@@ -205,6 +206,34 @@ describe('Audio shared Session scheduling', () => {
     await f.session.play();
     await offline.render();
     expect(f.sources.map(source => source.start.mock.calls[0])).toEqual([[expect.closeTo(1.1, 8), 0, 1]]);
+  });
+
+  it.each([
+    {text: 'rate 2', loop: null, then: {rate: 2, loop: false}}, {text: 'rate 0.5', loop: null, then: {rate: 0.5, loop: false}},
+    {text: 'loop 0 1', loop: null, then: {rate: 1, loop: true}}, {text: 'loop 0', loop: {startSeconds: 0, endSeconds: 1}, then: {rate: 1, loop: false}},
+  ])('plays on from the same place, without a silence, when the message of a bar says $text', async ({text, loop, then}) => {
+    vi.useFakeTimers();
+    const f = fixture(), clock = new AudioMessageClock(f.context), control = new SessionControl({id: 'control', session: f.session, clock});
+    cleanups.push(() => { control.dispose(); clock.dispose(); });
+    f.attach();
+    await f.session.setLoop(loop);
+    await f.session.play();
+    // The bar is a second after the start, and its message comes as far ahead as the clock tells it; no poll falls on it.
+    let told = false;
+    for (let step = 0; step * 0.007 < 1.3; step++) {
+      f.time(step * 0.007);
+      if (!told && step * 0.007 >= 1.05) { told = true; control.inputs.command.receive({...parseMessage(text), time: 1.1}); }
+      clock.tick();
+      for (let turn = 0; turn < 24; turn++) await Promise.resolve();
+    }
+    expect(f.sources).toHaveLength(2);
+    const [before, after] = f.sources, [when, offset] = after!.start.mock.calls[0]!;
+    expect(when).toBe(before!.stoppedAt);
+    expect(offset).toBeCloseTo(loop ? (when - 0.1) % 1 : when - 0.1, 9);
+    expect({rate: after!.playbackRate.value, loop: after!.loop}).toEqual(then);
+    // A loop up to the bar is there before it, so that the first jump is the recording's own; the others wait for the bar.
+    expect(when < 1.1).toBe(text === 'loop 0 1');
+    expect(Math.abs(when - 1.1)).toBeLessThan(0.04);
   });
 
   it('schedules short clips once per wider loop and leaves the remainder silent', async () => {
