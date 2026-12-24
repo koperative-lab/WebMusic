@@ -89,8 +89,12 @@ An entry fails when it does not load, when the browser cannot play what was load
 (a sample rate it has no buffer for, a stream it cannot read), or when its sound
 breaks off in the middle, as it does when a stretch processor dies. Its status
 becomes `error`, `loadError` gives the reason while the entry is selected, and
-`error` is emitted once. `trackchange` announces an entry when it is ready to start,
-so an entry that fails before that is not announced.
+`error` is emitted once. An entry that fails while it is only fetched ahead gets the
+status at once, is tried again when its turn comes, and is told as an `error` then.
+
+`trackchange` announces an entry once: when it is selected at rest, and during
+playback when it is ready to start, so an entry that fails before that is not
+announced.
 
 The queue then goes on with the next entry. A start that was asked for a later time
 applies to that one, a position that was sought in the failed entry does not. After
@@ -235,12 +239,12 @@ fields into public API.
 | --- | --- | --- |
 | `on(event, listener)` | unsubscribe function | Typed subscription; this class has no once method. |
 | `off(event, listener)` | void | Remove the matching listener. |
-| `trackchange` | object | `{id, index, entry}` when another entry becomes current, and once the entry that starts is ready to start. |
+| `trackchange` | object | `{id, index, entry}` once each time an entry is selected or comes round: at rest at once, during playback when it is ready to start. |
 | `trackend` | object | `{id, index}` at natural end before advancement. |
 | `playlistend` | void payload | Final entry ends, or fails and is skipped, without list looping. |
 | `timeupdate` | object | `{seconds, duration, progress}` for the active entry. |
 | `statuschange` | object | `{id, status}` when load state changes. |
-| `error` | Error | An entry could not be loaded or played, or broke off; once for each start of it. |
+| `error` | Error | The selected entry could not be loaded or played, or broke off; once for each start of it. One that is only fetched ahead shows by `statuschange`. |
 
 **Lifecycle and types**
 

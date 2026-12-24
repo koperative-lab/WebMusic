@@ -80,7 +80,7 @@ export interface AudioPlaylistEvents {
   timeupdate: {seconds: number; duration: number; progress: number};
   /** An entry's load state changed — repaint the row. */
   statuschange: {id: string; status: AudioPlaylistEntryStatus};
-  /** An entry could not be loaded or played, or failed while it played. Told once for each start of it. */
+  /** The selected entry could not be loaded or played, or failed while it played. Told once for each start of it; one that is only fetched ahead shows by its status. */
   error: Error;
 }
 
@@ -110,8 +110,8 @@ export class AudioPlaylist {
   private ownsContext = false;
   private player: AudioClipPlayer | null = null;
   private playerOff: Array<() => void> = [];
-  /** The player `trackchange` was told for. */
-  private announced: AudioClipPlayer | null = null;
+  /** What `trackchange` was told for: the player of the selected entry, or the entry itself where it was selected at rest. */
+  private announced: AudioClipPlayer | EntryState | null = null;
   /** Queue bus every entry plays into; its port is the queue's one stable output. */
   private bus: GainNode | null = null;
   private busPort: AudioOutputPort | null = null;
@@ -205,7 +205,11 @@ export class AudioPlaylist {
   /** Announce the entry that has become current and waits for a start, so a list repaints its row, or that none is. */
   private tellSelection(): void {
     const {current: entry, currentIndex: index} = this;
-    if (entry) { this.emit('trackchange', {id: entry.id, index, entry}); return; }
+    if (entry) {
+      this.announced = this.states[index] ?? null;
+      this.emit('trackchange', {id: entry.id, index, entry});
+      return;
+    }
     this.notify(this.selectionObservers);
     this.notify();
   }
@@ -629,7 +633,8 @@ export class AudioPlaylist {
         if (this.isActiveState(state)) {
           state.error = error instanceof Error ? error : new Error(String(error));
           this.setStatus(state, 'error');
-          if (this.isActiveState(state)) this.emitError(error);
+          // One that is fetched ahead is tried again when its turn comes, and told then.
+          if (this.isActiveState(state) && this.states[this.currentIndex] === state) this.emitError(error);
         }
         return undefined;
       } finally {
@@ -773,10 +778,9 @@ export class AudioPlaylist {
       return undefined;
     }
     if (!isSelected() || this.player !== player) return undefined;
-    if (this.announced !== player) {
-      this.announced = this.player;
-      this.emit('trackchange', {id: state.entry.id, index: this.currentIndex, entry: state.entry});
-    }
+    const {announced} = this;
+    this.announced = this.player;
+    if (announced !== player && announced !== state) this.emit('trackchange', {id: state.entry.id, index: this.currentIndex, entry: state.entry});
     return isSelected() ? player : undefined;
   }
 
@@ -934,8 +938,8 @@ export class AudioPlaylist {
     if (!this.prefetchEnabled) return;
     const next = this.following;
     if (!next || next.clip || next.status === 'loading' || next.status === 'error') return;
-    // Best-effort: a prefetch failure is reported through statuschange and is
-    // retried when the entry actually becomes current.
+    // Best-effort: a prefetch failure is reported through statuschange alone
+    // and is retried when the entry actually becomes current.
     void this.resolveClip(next).catch(() => {});
   }
 

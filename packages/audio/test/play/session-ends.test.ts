@@ -5,7 +5,7 @@ import {createAudioClip, type AudioClip} from '../../src/core';
 import type {MediaPlaybackAdapter} from '../../src/play/headless/engines/media-engine';
 import type {AudioPlayer, AudioPlayerOptions} from '../../src/play/headless/audio-player';
 import {AudioMixer} from '../../src/play/headless/mixer';
-import {createAudioPlaylist, type AudioPlaylistEntry} from '../../src/play/headless/playlist';
+import {createAudioPlaylist, type AudioPlaylistEntry, type AudioPlaylistOptions} from '../../src/play/headless/playlist';
 import {AudioPlayerElement} from '../../src/play/element/audio-player';
 
 /** Frames a second. The clips differ in their length, which names what is heard: a is 1.2 seconds long, b is 1, c is 0.8. */
@@ -85,13 +85,13 @@ class Player extends AudioPlayerElement {
 customElements.define('ends-player', Player);
 
 /** An `<audio-player>` with a clip or a queue, and what it tells. */
-async function mounted(source: {kind: Kind; clip?: AudioClip} | {entries: AudioPlaylistEntry[]}) {
+async function mounted(source: {kind: Kind; clip?: AudioClip} | Pick<AudioPlaylistOptions, 'loadEntry'> & {entries: AudioPlaylistEntry[]}) {
   const made = context(), element = document.createElement('ends-player') as Player, errors: string[] = [], ends: string[] = [];
   Player.streams = made.stream;
   element.addEventListener('webaudio:error', event => errors.push((event as CustomEvent<Error>).detail.message));
   element.addEventListener('webaudio:end', () => ends.push('over'));
   element.audioContext = made.ctx;
-  const queue = 'entries' in source ? createAudioPlaylist({audioContext: made.ctx, entries: source.entries}) : undefined;
+  const queue = 'entries' in source ? createAudioPlaylist({audioContext: made.ctx, ...source}) : undefined;
   queue?.on('trackend', ({id}) => ends.push(id));
   if ('kind' in source) { element.setAttribute('engine', source.kind); element.clip = source.clip ?? (source.kind === 'media' ? streamed(1.2) : clip(1.2)); }
   document.body.append(element);
@@ -179,6 +179,16 @@ describe('an <audio-player> with a queue that stands at the end of an entry', ()
     expect(f.starts.some(([name]) => name === 'a')).toBe(false);
     expect([f.queue.index, f.ends, f.errors, f.session.snapshot.paused]).toEqual([1, ['a'], [], false]);
     expect(Math.abs(f.session.position - f.queue.seconds)).toBeLessThan(0.03);
+  });
+
+  it('starts the Session with an entry that was chosen at rest once that has loaded, and gives it the length of it', async () => {
+    const f = await mounted({entries: [{id: 'a', clip: clip(1.2)}, {id: 'b', src: '/b.wav'}],
+      loadEntry: () => new Promise(resolve => { setTimeout(() => resolve(clip(1)), 400); })}), told: (number | null)[] = [];
+    await f.queue.select('b');
+    f.session.subscribe(({snapshot}) => { told.push(snapshot.durationSeconds); });
+    await f.play(0.96);
+    expect([f.element.duration, f.session.snapshot.durationSeconds, told.at(-1), f.state()]).toEqual([1, 1, 1, [false, false, 0.5]]);
+    expect([f.starts, Math.abs(f.session.position - f.queue.seconds) < 0.005]).toEqual([[['b', expect.any(Number), 0]], true]);
   });
 
   it('begins the last one anew at Play, once', async () => {

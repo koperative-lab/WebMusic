@@ -222,6 +222,43 @@ describe('a queue and an entry that loads but cannot be played', () => {
   });
 });
 
+describe('a queue that fetches its next entry ahead, as it does by default', () => {
+  const entries = (): AudioPlaylistEntry[] => [{id: 'a', clip: clip()}, {id: 'b', src: missing}, {id: 'c', clip: clip()}];
+
+  it('marks a file that is missing as soon as it knows, and tells that once, when its turn comes', async () => {
+    const {queue, log, state} = makeQueue({prefetch: undefined, entries: entries()});
+    await queue.play();
+    await vi.waitFor(() => expect(state()).toEqual(['a', true, undefined, 'ready error ready']));
+    expect(log).toEqual(['a']);
+    endEntry();
+    await vi.waitFor(() => expect(state()).toEqual(['c', true, undefined, 'ready error ready']));
+    expect(log).toEqual(['a', 'a ended', NO_FILE, 'c']);
+  });
+
+  it('tells it once where its turn comes while it is still fetched', async () => {
+    let fail!: (error: Error) => void;
+    const {queue, log, state} = makeQueue({prefetch: undefined, entries: entries(), loadEntry: () => new Promise((_, reject) => { fail = reject; })});
+    await queue.play();
+    await vi.waitFor(() => expect(queue.statusOf('b')).toBe('loading'));
+    endEntry();
+    await vi.waitFor(() => expect(queue.waiting).toBe(true));
+    fail(new Error(NO_FILE));
+    await vi.waitFor(() => expect(state()).toEqual(['c', true, undefined, 'ready error ready']));
+    expect(log).toEqual(['a', 'a ended', NO_FILE, 'c']);
+  });
+
+  it('plays an entry that is there after all when its turn comes, without a word', async () => {
+    let there = false;
+    const {queue, log, state} = makeQueue({prefetch: undefined, entries: entries(), loadEntry: async () => { if (!there) throw new Error(NO_FILE); return clip(); }});
+    await queue.play();
+    await vi.waitFor(() => expect(queue.statusOf('b')).toBe('error'));
+    there = true;
+    endEntry();
+    await vi.waitFor(() => expect(state()).toEqual(['b', true, undefined, 'ready ready ready']));
+    expect(log).toEqual(['a', 'a ended', 'b']);
+  });
+});
+
 describe('a queue and an entry that fails while it plays', () => {
   const DIED = 'The time stretch worklet stopped processing.';
   const setup = (options: AudioPlaylistOptions = {}, ids = ['a', 'b']) => makeQueue({engine: 'stretch', entries: ids.map((id) => ({id, clip: clip(4)})), ...options});
@@ -371,6 +408,17 @@ describe('the entries of an <audio-playlist> that cannot be played', () => {
     await list.play();
     expect([list.index, list.playing, marks()]).toEqual([1, true, ['error', 'selected']]);
     expect(errors).toEqual([NO_BUFFER]);
+  });
+
+  it('are marked when they are fetched ahead, and told when their turn comes', async () => {
+    const {list, errors, marks} = await mount();
+    list.entries = [{id: 'a', clip: clip()}, {id: 'b', src: 'data:,'}, {id: 'c', clip: clip()}];
+    await list.play();
+    await vi.waitFor(() => expect(marks()).toEqual(['selected', 'error', '']));
+    expect(errors).toEqual([]);
+    endEntry();
+    await vi.waitFor(() => expect([list.index, list.playing]).toEqual([2, true]));
+    expect(errors).toHaveLength(1);
   });
 
   it('stop it where it must not skip them', async () => {

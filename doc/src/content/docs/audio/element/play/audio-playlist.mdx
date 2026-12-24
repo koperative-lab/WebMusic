@@ -132,12 +132,12 @@ start: `play()` starts only the other members, if there are any.
 | `.seek(seconds)` | method | Seek within the current entry; linked, as the player does. |
 | `.clip` / `.seconds` / `.currentTime` / `.duration` / `.analyser` | property | The `PlayerLike` facade, so [`<audio-view input="#id">`](/audio/element/view/audio-view/) can visualize the queue itself rather than one entry. |
 | `.loading` / `.loadError` | property (get) | Selected entry fetch/decode state, and why it could not be loaded or played; background prefetch does not make the selected entry busy or failed. Retry and source replacement clear its error. |
-| `webaudio:trackchange` | event | `detail = { id, index }` — a different entry became current, including the first: by playback, once it is ready to start, by a command, or because new `.entries` no longer hold the last one. |
+| `webaudio:trackchange` | event | `detail = { id, index }` — a different entry became current, including the first: by playback, once it is ready to start, by a command, or because new `.entries` no longer hold the last one. Playing an entry that was selected at rest does not tell it again. |
 | `webaudio:trackend` | event | `detail = { id, index }` — one entry played to its natural end. The queue advances next. |
 | `webaudio:playlistend` | event | The last entry ended, or failed and was skipped, and the list is not looping. |
 | `webaudio:timeupdate` | event | `detail = { seconds, duration, progress }` for the current entry. |
 | `webaudio:seek` | event | `detail = { seconds, progress }` when the user drags the seek bar. |
-| `webaudio:error` | event | A load or playback failure, once for each entry and start. A failed entry is marked in the list and skipped, or stops the queue with `skip-failed="false"`. A linked player tells its own listeners as well. |
+| `webaudio:error` | event | The selected entry could not be loaded or played, told once for each start of it. It is marked in the list and skipped, or stops the queue with `skip-failed="false"`. A linked player tells its own listeners as well. |
 | `webaudio:loadstatechange` | event | `{loading, error}` when the selected entry's load state changes, including selection and retry. |
 | `webaudio:sourcechange` | event | `{clip, revision}` when the selected clip identity changes, including already decoded entry selection. Revision increases before listeners run. |
 | `webaudio:playerchange` | event | `{player}` when the selected entry's low-level player is created or replaced; observers can re-read `.analyser` without treating source data as graph readiness. |
@@ -159,7 +159,7 @@ continuously retry failed entries in the background.
 
 **Live configuration.** Loop, prefetch and skip-failed changes retain the current player, position and cache. Autoplay does not rebuild the queue. Changing the engine still rebuilds it because it selects a different backend. Source-list changes reconcile entries by id/source: the entry that plays goes on, begins again if its own source is another, and stops if it is gone. An explicit `.entries` assignment continues to take precedence.
 
-**What prefetch covers.** It fetches and decodes the next entry's clip — the dominant cost — while the current one plays. The per-entry audio graph is still built when that entry starts. A prefetch failure is not fatal: the entry is marked and retried when it actually becomes current.
+**What prefetch covers.** It fetches and decodes the next entry's clip — the dominant cost — while the current one plays. The per-entry audio graph is still built when that entry starts. A prefetch failure is not fatal: the entry is marked, and retried when it actually becomes current. `webaudio:error` tells it only then.
 
 For the queue without a custom element, use `createAudioPlaylist(options)` from [`@webmusic/audio/play/headless`](/audio/api/play/). The element is that controller plus attribute plumbing and a queue built from UI Kit objects — and it is the element that supplies the controller's `loadEntry`, since the headless layer may not reach the loading API itself.
 

@@ -976,7 +976,7 @@ describe('AudioPlaylist at the end of an entry', () => {
     expect(f.queue.ended).toBe(false);
     await f.queue.play();
     expect([f.queue.index, f.queue.playing, f.queue.seconds]).toEqual([0, true, 0]);
-    expect(f.told).toEqual(['trackchange b', 'trackchange b', 'trackend b', 'trackchange a']);
+    expect(f.told).toEqual(['trackchange b', 'trackend b', 'trackchange a']);
     f.queue.dispose();
   });
 
@@ -987,7 +987,21 @@ describe('AudioPlaylist at the end of an entry', () => {
     f.queue.seek(1);
     await f.queue.play();
     expect([f.starts(), f.queue.index, f.queue.playing]).toEqual([[[0, 0]], 1, true]);
-    expect(f.told).toEqual(['trackchange b', 'trackchange b']);
+    expect(f.told).toEqual(['trackchange b']);
+    f.queue.dispose();
+  });
+
+  it('announces an entry once each time it is chosen or comes round, however often it is started', async () => {
+    const f = list(['a'], {loop: true});
+    await f.queue.select('a');
+    await f.queue.play();
+    f.queue.pause();
+    await f.queue.play();
+    expect(f.told).toEqual(['trackchange a']);
+    f.sources.at(-1)!.onended?.();
+    await vi.waitFor(() => expect(f.told.slice(1)).toEqual(['trackend a', 'trackchange a']));
+    await f.queue.select('a');
+    expect(f.told.slice(3)).toEqual(['trackchange a']);
     f.queue.dispose();
   });
 
