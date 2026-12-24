@@ -423,12 +423,13 @@ export function mountPresetPlayer(
     setVolume: (level) => {
       volumeState = Math.max(0, level);
       player.setVolume(volumeState);
-      notify();
+      // The owner learns it first: what it answers from `getVolume` is what the control draws.
       try {
         options.onVolumeChange?.(volumeState);
       } catch (error) {
         reportPlaybackOperationFailure('PresetPlayer', 'onVolumeChange callback', error);
       }
+      notify();
     },
     subscribe: (subscriber) => {
       subscribers.add(subscriber);

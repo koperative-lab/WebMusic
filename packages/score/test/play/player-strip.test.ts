@@ -1,0 +1,23 @@
+// @vitest-environment jsdom
+
+import {afterEach, expect, it} from 'vitest';
+import {mountPlayerStrip} from '../../src/play/element/internal/player-strip';
+
+afterEach(() => { document.body.replaceChildren(); });
+
+it.each(['fader', 'knob'] as const)('says the volume of its %s in per cent, as the desks do', (shape) => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const listeners = new Set<() => void>();
+  let volume = 1;
+  const strip = mountPlayerStrip(host, {
+    snapshot: () => ({playing: false, progress: 0, duration: 4, volume}), play() {}, pause() {}, seekFraction() {},
+    setVolume: (value) => { volume = value; for (const listener of listeners) listener(); },
+    subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  });
+  strip.setChrome({time: 'full', volume: shape});
+  const control = host.querySelector<HTMLElement>('[role="slider"][aria-label="Volume"]')!;
+  expect(control.getAttribute('aria-valuetext')).toBe('100%');
+  control.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true}));
+  expect(control.getAttribute('aria-valuetext')).toBe('0%');
+  strip.destroy();
+});

@@ -110,6 +110,9 @@ export const audioPlayerStripStyle = [
   ':where(.wap-strip__volume[data-shape="knob"]){padding:0;width:var(--wm-transport-height,var(--wm-control-size,2rem))}',
 ].join('\n');
 
+/** A level as the desks say it. */
+const percent = (value: number): string => `${Math.round(value * 100)}%`;
+
 const installed = new WeakMap<Node, HTMLStyleElement>();
 
 /**
@@ -237,8 +240,8 @@ export function mountAudioPlayerStrip(
         subscribe,
       };
       volume = shape === 'knob'
-        ? mountDial(volumeHost, volumeBinding, {...common, label: 'Volume', readout: false})
-        : mountSlider(volumeHost, volumeBinding, {...common, label: 'Volume', orientation: 'horizontal'});
+        ? mountDial(volumeHost, volumeBinding, {...common, label: 'Volume', readout: false, valueText: percent})
+        : mountSlider(volumeHost, volumeBinding, {...common, label: 'Volume', orientation: 'horizontal', valueText: percent});
     };
 
     const paintClock = (): void => {
