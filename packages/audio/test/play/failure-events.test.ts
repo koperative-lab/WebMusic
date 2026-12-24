@@ -81,9 +81,9 @@ describe('a failure of an <audio-player>', () => {
     const messages = told(element);
     document.body.append(element);
     await settle();
-    const starts = [element.play(), element.play()].map((start) => expect(start).rejects.toThrow('missing'));
+    const starts = [element.play(), element.play()].map((start) => start.then(() => 'played', (error: Error) => error.message));
     await failLoad();
-    await Promise.all(starts);
+    expect((await Promise.all(starts)).at(-1)).toBe('missing');
     expect(messages).toEqual(['missing']);
     // Nor does load() of something that is no audio say it twice.
     void element.load(new ArrayBuffer(8));

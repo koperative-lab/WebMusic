@@ -33,6 +33,9 @@ export class SessionWatch {
       if (type === 'play') this.start = event.revision;
       else if (type === 'pause' || type === 'stop') this.start = undefined;
       else if (type === 'seek') this.move = event.revision;
+    } else if (event.type === 'source-error') {
+      // Every start that waits for its sources fails with one of them.
+      this.start = undefined;
     } else {
       const settled = event.type === 'commit' ? event.commit.revision : event.type === 'error' ? event.revision : undefined;
       if (settled === this.start) this.start = undefined;

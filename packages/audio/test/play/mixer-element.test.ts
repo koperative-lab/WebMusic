@@ -311,7 +311,7 @@ describe('<audio-mixer>', () => {
 
   it('starts the desk from the autoplay attribute', async () => {
     const element = document.createElement('audio-mixer') as AudioMixerElement;
-    const drums = fakePlayer();
+    const drums = Object.assign(fakePlayer(), {duration: 4});
     element.setAttribute('autoplay', '');
     element.members = [{id: 'drums', player: drums}];
     document.body.append(element);
