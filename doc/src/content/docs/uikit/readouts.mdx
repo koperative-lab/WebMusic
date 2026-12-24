@@ -150,7 +150,7 @@ sets its pressed state; strict `disabled: true` disables only that region.
 |---|---|---|---|
 | `label` | `string` | `'Timeline'` | Accessible name of the root group and prefix for the hidden playhead range. |
 | `majorStep` | `number` | Derived readable interval | Fixed generated-tick interval. Non-positive or non-finite values use the derived interval. |
-| `keyboardStep` | `number` | `majorStep / 4` | Step of the hidden range. Non-positive or non-finite values use the default. |
+| `keyboardStep` | `number` | `majorStep / 4` | Step of the hidden range, and of Alt with an arrow key on a region, whose default is a thirty-second of the viewport. Non-positive or non-finite values use the default. |
 | `formatPosition` | `(position: number) => string` | Adaptive numeric formatter | Formats generated tick labels and seek `aria-valuetext`; supplied tick labels take precedence. |
 | `classNames` | `TimelineClassNames` | `{}` | Adds compatibility classes for `root`, `ruler`, `tick`, `tickLabel`, `lane`, `region`, `marker`, `label`, `selection`, `loop`, `playhead`, and `seek`. |
 | `parts` | `TimelineParts` | `{}` | Adds part tokens for the same twelve node roles. |

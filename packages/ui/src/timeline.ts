@@ -493,6 +493,8 @@ export function mountTimeline(
   let resizeObserver: ResizeObserver | undefined;
   let rulerLabels: Array<{tick: HTMLElement; label: HTMLElement; position: number; fraction: number; major: boolean}> = [];
   let regionSignature = '';
+  /** What the options ask a key to move by. A step that is not above zero is none. */
+  const keyboardStep = Number.isFinite(options.keyboardStep) && options.keyboardStep! > 0 ? options.keyboardStep : undefined;
   /** A region or a marker in the lane, where the binding has it and, while it is dragged, where the drag has it. */
   interface PlacedRegion {
     readonly button: HTMLButtonElement;
@@ -717,7 +719,7 @@ export function mountTimeline(
     button.addEventListener('keydown', event => {
       if (region.marker || !event.altKey || !binding.moveRegion || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
       event.preventDefault();
-      const step = options.keyboardStep ?? (viewport.end - viewport.start) / 32;
+      const step = keyboardStep ?? (viewport.end - viewport.start) / 32;
       runCommand(() => binding.moveRegion!(id, Math.max(0, region.start + (event.key === 'ArrowLeft' ? -step : step))));
     });
     const region: PlacedRegion = {button, label, marker: false, start: 0, end: 0, stopDrag};
@@ -899,17 +901,11 @@ export function mountTimeline(
 
       if (binding.seek) {
         const position = clamp(rawPlayhead, viewport.start, viewport.end);
-        const keyboardStep =
-          typeof options.keyboardStep === 'number' &&
-          Number.isFinite(options.keyboardStep) &&
-          options.keyboardStep > 0
-            ? options.keyboardStep
-            : majorStep / 4;
         seek.hidden = false;
         seek.disabled = state.disabled === true;
         seek.min = String(viewport.start);
         seek.max = String(viewport.end);
-        seek.step = String(keyboardStep);
+        seek.step = String(keyboardStep ?? majorStep / 4);
         seek.value = String(position);
         seek.setAttribute(
           'aria-valuetext',

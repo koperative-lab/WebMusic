@@ -4,11 +4,11 @@
 // the ticks unless Alt is held, and each told to the binding once, on release.
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {declaredStyle} from '../../../test/declared-style';
-import {mountTimeline, type TimelineState} from '../src/timeline';
+import {mountTimeline, type TimelineOptions, type TimelineState} from '../src/timeline';
 
 afterEach(() => { document.body.replaceChildren(); });
 
-function setup() {
+function setup(options?: TimelineOptions) {
   const calls: string[] = [];
   const state: TimelineState = {duration: 10, regions: [{id: 'a', start: 2, end: 6, label: 'Arabesque'}],
     ticks: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(position => ({id: `t${position}`, position}))};
@@ -20,7 +20,7 @@ function setup() {
     moveRegion: (id, start) => { calls.push(`move ${id} ${start}`); },
     trimRegion: (id, start, end) => { calls.push(`trim ${id} ${start} ${end}`); },
     splitRegion: (id, at) => { calls.push(`split ${id} ${at}`); },
-    addRegion: at => { calls.push(`add ${at}`); }});
+    addRegion: at => { calls.push(`add ${at}`); }}, options);
   // The lane is 1000 px wide from 0: a tenth of a second is ten pixels.
   handle.lane.getBoundingClientRect = () => ({left: 0, width: 1000, right: 1000, top: 0, bottom: 20, height: 20, x: 0, y: 0, toJSON() {}}) as DOMRect;
   const region = handle.regionElement('a')!;
@@ -127,6 +127,13 @@ describe('editing regions on the timeline (DEC-145)', () => {
     }
     expect(calls).toEqual(['move a 2.3125', 'move a 2.625']);
   });
+
+  it.each([[0.5, 'move a 2.5', '0.5'], [0, 'move a 2.3125', '0.25'], [NaN, 'move a 2.3125', '0.25']])(
+    'steps a region and the playhead by a keyboardStep of %s, or by the defaults if it is not above zero', (keyboardStep, move, playhead) => {
+      const {calls, handle, region} = setup({keyboardStep, majorStep: 1});
+      region.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', altKey: true, bubbles: true}));
+      expect([calls, handle.element.querySelector<HTMLInputElement>('input[type="range"]')!.step]).toEqual([[move], playhead]);
+    });
 
   it('trims by an edge, freely with Alt, and splits with a double click', () => {
     const {calls, pointer, region} = setup();
