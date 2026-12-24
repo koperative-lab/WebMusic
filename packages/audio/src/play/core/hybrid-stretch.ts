@@ -41,7 +41,7 @@ export function renderHybrid(
     return {start, anchor: outputAt(hit), lag, quietFrom, channels};
   });
 
-  // The FFT reads overlapping windows and folds both edges. Follow that
+  // The FFT reads both ends first and then overlapping windows. Follow that
   // cursor in either direction, including when switching stereo channels.
   let index = 0;
   renderPhaseVocoder(input, output, sampleRate, sourceAt, phaseLocking, (c, p) => {

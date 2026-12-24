@@ -1,4 +1,5 @@
 import {createFFT, hannWindow} from '@webmusic/kernel/processor-worklet';
+import {continuation} from './waveform-match';
 
 const tau = 2 * Math.PI;
 
@@ -54,13 +55,12 @@ function limitEdge(
 export function renderPhaseVocoder(
   input: readonly Float32Array[], output: Float32Array[], sampleRate: number,
   sourceAt: (outputFrame: number) => number, phaseLocking: boolean,
-  // Hybrid mode separates the attack after folding the source index, so
-  // even reflected samples cannot leak a second attack into the spectrum.
-  read?: (channel: number, frame: number) => number,
+  // Hybrid mode takes the attacks out of the sound. Reading the ends in the
+  // same way keeps an attack near one of them from returning beyond it.
+  read: (channel: number, frame: number) => number = (channel, frame) => input[channel][frame],
 ): void {
   const length = input[0].length;
   const frames = output[0].length;
-  const period = 2 * (length - 1);
   // Aim for 160 ms to separate neighbouring bass partials. Shorten the
   // window for brief excerpts, keeping the FFT size a power of two.
   const target = Math.min(sampleRate * .16, length);
@@ -79,6 +79,14 @@ export function renderPhaseVocoder(
   const frequency = Float64Array.from(power, (_, k) => tau * k / size);
   let previous = 0;
 
+  // The windows at both ends reach past the clip. Let them see a sound that
+  // goes on there: a step or a turned phase would spread back into the clip.
+  const reach = Math.min(length, Math.round(sampleRate * .07));
+  const beyond = (frame: (i: number) => number) => continuation(
+    input.map((_, c) => Float32Array.from({length: reach}, (_, i) => read(c, frame(i)))), half, sampleRate,
+  );
+  const before = beyond(i => reach - 1 - i), after = beyond(i => length - reach + i);
+
   for (let out = 0; out < frames; out += hop) {
     const centre = Math.min(length - 1, Math.round(sourceAt(out)));
     const step = centre - previous;
@@ -86,17 +94,10 @@ export function renderPhaseVocoder(
     crossReal.fill(0);
     crossImag.fill(0);
     for (let c = 0; c < input.length; c++) {
-      const samples = input[c];
       const {real, imag, prevReal, prevImag} = spectra[c];
-      // Reflect at the two ends to avoid a step against artificial silence.
       for (let i = 0; i < size; i++) {
-        let p = Math.abs(centre + i - half);
-        if (p >= length) {
-          // An excerpt shorter than the minimum window can wrap repeatedly.
-          const folded = period ? p % period : 0;
-          p = Math.min(folded, period - folded);
-        }
-        real[i] = (read ? read(c, p) : samples[p]) * window[i];
+        const p = centre + i - half;
+        real[i] = window[i] * (p < 0 ? before[c][-p - 1] : p < length ? read(c, p) : after[c][p - length]);
       }
       imag.fill(0);
       fft.forward(real, imag);

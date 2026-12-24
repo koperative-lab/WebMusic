@@ -157,9 +157,13 @@ export function slowDown(clip: AudioClip) {
   the nearest power of two in frames, bounded to 32–16384. The output hop
   is one eighth of that window. The longer window helps separate low chord
   tones but can spread sharp attacks. Window overlap is normalized at
-  both edges. A ramp of up to 4 ms limits each channel against its own
-  boundary sample so a sustained part in another channel can continue.
-  Timing within a window is approximate for all four algorithms.
+  both edges. Timing within a window is approximate for all four algorithms.
+- At the ends of the clip the phase vocoder works on a sound that goes on.
+  It repeats the earlier stretch that is most like the last 20 ms, at the
+  level of the last 4 ms. A note that the clip cuts short keeps its level up
+  to the cut, and a fade ends in silence. A ramp of up to 4 ms limits each
+  channel against its own boundary sample so a sustained part in another
+  channel can continue.
 - Use finite positive rates and sample rates. A missing or invalid rate, map
   or algorithm name raises a `RangeError` that names it. Missing, unequal or
   invalid channels raise a `TypeError`.
