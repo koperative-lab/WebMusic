@@ -61,7 +61,7 @@ export interface TempoResult {
 export interface AudioKeyResult {
   tonic: string;
   mode: 'major' | 'minor';
-  /** 0..1 — gap between the best and runner-up candidate. */
+  /** 0..1 — gap between the best and runner-up candidate; 0 where no key was found, in silence and noise. */
   confidence: number;
   /** All 24 candidates ranked best-first (correlation score each). */
   scores?: Array<{tonic: string; mode: 'major' | 'minor'; score: number}>;

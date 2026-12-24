@@ -14,7 +14,7 @@
 // ============================================================================
 
 import type {BeatGrid} from '../../core';
-import {type ChromaOptions, computeChromaFrames} from './chroma';
+import {type ChromaOptions, holdsNotes, type PeakWeight, weighChromaFrames} from './chroma';
 import type {AnalysisInput} from './signal';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -219,8 +219,8 @@ export function chordFromChroma(chroma: ArrayLike<number>, options: ChordOptions
  * The chords are chosen together, not window by window: a change of chord
  * costs `changePenalty`, so a beat whose melody note leans toward a related
  * chord stays with the bar it is in, and a tie between two chords is settled
- * by the windows around it. A window that matches no chord to `minScore`
- * carries none, so the segments need not touch.
+ * by the windows around it. A window that matches no chord to `minScore`, or
+ * whose sound is noise, carries none, so the segments need not touch.
  */
 export function detectAudioChords(input: AnalysisInput, sampleRate: number, options: AudioChordOptions = {}): AudioChordSegment[] {
   const qualities = resolveQualities(options.qualities);
@@ -229,7 +229,8 @@ export function detectAudioChords(input: AnalysisInput, sampleRate: number, opti
   if (!Number.isFinite(minScore) || !Number.isFinite(changePenalty) || changePenalty < 0) {
     throw new RangeError('detectAudioChords minScore must be finite and changePenalty finite and not negative');
   }
-  const {times, chroma, frames} = computeChromaFrames(input, sampleRate, options);
+  const weights: PeakWeight[] = [];
+  const {times, chroma, frames} = weighChromaFrames(input, sampleRate, options, (frame, weight) => { weights[frame] = weight; });
   if (frames === 0) return [];
   const length = input instanceof Float32Array ? input.length : (input[0]?.length ?? 0);
   const duration = length / sampleRate;
@@ -258,7 +259,7 @@ export function detectAudioChords(input: AnalysisInput, sampleRate: number, opti
     end: number;
     /** Mean summed magnitude of the window's frames. */
     level: number;
-    /** Candidate scores, or undefined for a window without energy. */
+    /** Candidate scores, or undefined for a window without notes. */
     scores?: Float32Array;
     chosen?: number;
   }
@@ -271,10 +272,17 @@ export function detectAudioChords(input: AnalysisInput, sampleRate: number, opti
     const end = bounds[index + 1]!;
     if (!(end > start)) continue;
     sum.fill(0);
+    const weight: PeakWeight = {all: 0, standing: 0, count: 0};
+    const take = (at: number): void => {
+      for (let pitchClass = 0; pitchClass < 12; pitchClass++) sum[pitchClass] += chroma[at * 12 + pitchClass]!;
+      weight.all += weights[at]!.all;
+      weight.standing += weights[at]!.standing;
+      weight.count += weights[at]!.count;
+    };
     while (frame < frames && times[frame]! < start) frame++;
     let used = 0;
     for (let at = frame; at < frames && times[at]! < end; at++) {
-      for (let pitchClass = 0; pitchClass < 12; pitchClass++) sum[pitchClass] += chroma[at * 12 + pitchClass]!;
+      take(at);
       used++;
     }
     // A window shorter than the hop holds no frame center: read the nearest frame.
@@ -282,11 +290,11 @@ export function detectAudioChords(input: AnalysisInput, sampleRate: number, opti
       const middle = (start + end) / 2;
       let nearest = Math.min(frames - 1, frame);
       if (nearest > 0 && Math.abs(times[nearest - 1]! - middle) < Math.abs(times[nearest]! - middle)) nearest--;
-      for (let pitchClass = 0; pitchClass < 12; pitchClass++) sum[pitchClass] = chroma[nearest * 12 + pitchClass]!;
+      take(nearest);
     }
     const level = totalOf(sum) / Math.max(1, used);
     loudest = Math.max(loudest, level);
-    windows.push({start, end, level, ...(level > 0 ? {scores: Float32Array.from(candidates, (candidate) => correlation(sum, candidate.template))} : {})});
+    windows.push({start, end, level, ...(holdsNotes(weight) ? {scores: Float32Array.from(candidates, (candidate) => correlation(sum, candidate.template))} : {})});
   }
   // The tail of a recording still correlates with some chord; 60 dB under the
   // loudest window it is not one.

@@ -4,8 +4,9 @@
 import {describe, expect, it} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, parseMessage, type Message} from '@webmusic/kernel/module';
 import {AnalysisJob} from '../../src/analyze/headless/job';
-import {ANALYSIS_KINDS, analysisFrame, analysisItems, analysisMessage, type AnalysisResult} from '../../src/analyze/core/analysis-messages';
+import {ANALYSIS_KINDS, analysisFrame, analysisItems, analysisMessage, type AnalysisKind, type AnalysisResult} from '../../src/analyze/core/analysis-messages';
 import {beatFixture} from './beat-fixture';
+import {midiToHz, whiteNoise} from './signals';
 import {sharedBuffersFor} from '../../src/play/headless/buffers';
 
 /** A buffer of clicks: a short burst every half second at 8 kHz. */
@@ -17,7 +18,7 @@ function clicks(context: BaseAudioContext, name: string) {
   sharedBuffersFor(context).set(name, buffer);
 }
 
-function job(kind: 'onsets' | 'notes' | 'loudness' | 'tempo', buffer = 'take') {
+function job(kind: AnalysisKind, buffer = 'take') {
   const context = {currentTime: 0, sampleRate: 8000, state: 'running'} as unknown as BaseAudioContext;
   const scope = new ModuleContext({id: 'job', audio: new ModuleAudioEnvironment({context})});
   const module = new AnalysisJob({context: scope, clock: new ManualMessageClock(0), kind, buffer});
@@ -118,6 +119,42 @@ describe('an analysis job (DEC-144, APPS-A11)', () => {
     await module.run();
     expect(heard[0]?.atoms.map(atom => atom.value)).toEqual([-120, -120]);
     module.dispose();
+  });
+
+  it('sends no beat, bar line or key that it did not find, and says so in its summary', async () => {
+    const rate = 22050, length = 5 * rate;
+    const click = new Float32Array(length);
+    click.fill(0.9, rate, rate + 4);
+    const chord = Float32Array.from({length}, (_, i) => [57, 61, 64].reduce((sum, midi) => sum + 0.1 * Math.sin(2 * Math.PI * midiToHz(midi) * i / rate), 0));
+    const said = async (kind: AnalysisKind, pcm: Float32Array) => {
+      const {context, module, heard} = job(kind);
+      const items: string[] = [];
+      module.outputs.found.subscribe(value => items.push(value.selector));
+      sharedBuffersFor(context).set('take', {numberOfChannels: 1, length: pcm.length, sampleRate: rate, duration: pcm.length / rate, getChannelData: () => pcm} as unknown as AudioBuffer);
+      const result = await module.run();
+      module.dispose();
+      return {result, items, summary: heard.map(value => [value.selector, ...value.atoms.map(atom => atom.value)].join(' '))};
+    };
+    for (const [name, pcm] of [['silence', new Float32Array(length)], ['noise', whiteNoise(5, rate, 0.4)], ['near silence', whiteNoise(5, rate, 1e-5)], ['one click', click], ['a held chord', chord]] as const) {
+      const tempo = await said('tempo', pcm);
+      expect(tempo, name).toMatchObject({items: [], summary: ['tempo 0 0 0'], result: {bpm: 0, confidence: 0, beats: []}});
+      expect(await said('downbeats', pcm), name).toMatchObject({items: [], summary: ['downbeats 0 0']});
+      const key = await said('key', pcm);
+      expect(key.summary[0], name).toMatch(name === 'a held chord' ? /^key A major 0\.\d+$/ : /^key none$/);
+    }
+    // What is there is sent as before, the bars now with their confidence.
+    const {left, sampleRate, bpm} = beatFixture({sampleRate: rate});
+    expect(sampleRate).toBe(rate);
+    const take = left.subarray(0, 12 * rate);
+    const tempo = await said('tempo', take), bars = await said('downbeats', take);
+    expect(tempo.summary[0]).toMatch(new RegExp(`^tempo \\d+(\\.\\d+)? 0\\.\\d+ ${tempo.items.length}$`));
+    expect((tempo.result as {bpm: number}).bpm).toBeCloseTo(bpm, 0);
+    expect(tempo.items.length).toBeGreaterThan(15);
+    expect(bars.summary[0]).toMatch(new RegExp(`^downbeats ${bars.items.length} (0\\.\\d+|1)$`));
+    expect(bars.items.length).toBeGreaterThan(3);
+    // A host that sends a result itself is held to the same.
+    expect(analysisItems({kind: 'tempo', bpm: 120, confidence: 0.004, beats: [0, 0.5]})).toEqual([]);
+    expect(analysisMessage({kind: 'key', tonic: 'C', mode: 'major', confidence: 0.004}).atoms.map(atom => atom.value)).toEqual(['none']);
   });
 
   it('analyzes a named buffer once and sends one message, keeping the whole result', async () => {

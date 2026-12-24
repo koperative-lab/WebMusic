@@ -10,6 +10,7 @@ import {
   type AnalyzeWorkerRequest,
 } from '../../src/analyze/headless/worker-protocol';
 import {beatFixture, matchTimes} from './beat-fixture';
+import {midiToHz, whiteNoise} from './signals';
 
 /**
  * A Worker in miniature: every message is structured-cloned on the way in and
@@ -36,6 +37,28 @@ class LoopbackWorker {
   }
   terminate(): void {}
 }
+
+describe('a recording without a pulse', () => {
+  const sampleRate = 22050;
+  const chord = (midis: readonly number[]) => (_: unknown, i: number) => midis.reduce((sum, midi) => sum + 0.1 * Math.sin(2 * Math.PI * midiToHz(midi) * i / sampleRate), 0);
+  // One chord held, then another: harmony to read, and no beat to cut it at.
+  const held = Float32Array.from({length: 7 * sampleRate}, (_, i) => chord(i < 3.2 * sampleRate ? [57, 61, 64] : [50, 57, 62, 66])(_, i));
+  const click = new Float32Array(7 * sampleRate);
+  click.fill(0.9, sampleRate, sampleRate + 4);
+
+  it('has no bars, and is cut into chords and sections as if no beats had been asked for', async () => {
+    for (const [name, pcm] of [['silence', new Float32Array(5 * sampleRate)], ['noise', whiteNoise(5, sampleRate, 0.4)], ['a held chord', held], ['one click', click]] as const) {
+      const clip = createAudioClip({sampleRate, channelData: [pcm]});
+      const free = await analyzeAudioClip(clip, {tasks: ['chords', 'sections']});
+      const result = await analyzeAudioClip(clip, {tasks: ['tempo', 'downbeats', 'chords', 'sections']});
+      expect(result.tempo!.confidence, name).toBe(0);
+      expect(result.downbeats!.confidence, name).toBe(0);
+      expect(result.chords, name).toEqual(free.chords);
+      expect(result.sections, name).toEqual(free.sections);
+      if (name === 'a held chord') expect(result.chords!.map(found => found.name)).toEqual(['A', 'D']);
+    }
+  });
+});
 
 describe('the tasks that read a mix', () => {
   const fixture = beatFixture();

@@ -13,7 +13,7 @@
 // no cross-dependency on the symbolic analyzer.
 // ============================================================================
 
-import {foldPeaks} from './chroma';
+import {foldPeaks, holdsNotes, type PeakWeight} from './chroma';
 import {frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
 import {createFftJsBackend, spectrumReader} from './spectrogram';
 import type {AudioKeyResult} from './types';
@@ -36,7 +36,8 @@ export interface KeyOptions {
 }
 
 /**
- * Detect the musical key of decoded audio.
+ * Detect the musical key of decoded audio. A recording without notes, silence
+ * or noise, has none: its `confidence` is 0, whatever the best guess says.
  *
  * ```ts
  * const {tonic, mode, confidence} = detectAudioKey(clip.channels()!, clip.sampleRate);
@@ -47,8 +48,9 @@ export function detectAudioKey(
   sampleRate: number,
   options: KeyOptions = {},
 ): AudioKeyResult {
-  const chroma = computeChromagram(channels, sampleRate, options);
-  return keyFromChroma(chroma);
+  const weight = {all: 0, standing: 0, count: 0};
+  const key = keyFromChroma(foldRecording(channels, sampleRate, options, weight));
+  return holdsNotes(weight) ? key : {...key, confidence: 0};
 }
 
 /** Build a 12-bin pitch-class chromagram from decoded channels. */
@@ -57,6 +59,10 @@ export function computeChromagram(
   sampleRate: number,
   options: KeyOptions = {},
 ): Float64Array {
+  return foldRecording(channels, sampleRate, options);
+}
+
+function foldRecording(channels: Float32Array[], sampleRate: number, options: KeyOptions, weight?: PeakWeight): Float64Array {
   validateSampleRate(sampleRate);
   const fftSize = frameCountOption(options.fftSize ?? 4096, 'fftSize', 2);
   const hopSize = frameCountOption(options.hopSize ?? fftSize / 2, 'hopSize');
@@ -75,7 +81,7 @@ export function computeChromagram(
   const chroma = new Float64Array(12);
   const last = Math.max(0, channels[0].length - fftSize);
   for (let start = 0; start <= last; start += hopSize) {
-    foldPeaks(read(start), binsPerFrame, sampleRate / fftSize, minFreq, maxFreq, false, chroma, 0);
+    foldPeaks(read(start), binsPerFrame, sampleRate / fftSize, minFreq, maxFreq, false, chroma, 0, weight);
   }
   return chroma;
 }

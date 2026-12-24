@@ -4,7 +4,7 @@ import {chordFromChroma, detectAudioChords, type ChordQuality} from '../../src/a
 import {chromaFromSpectrum, computeChromaFrames} from '../../src/analyze/core/chroma';
 import {createFftJsBackend} from '../../src/analyze/core/spectrogram';
 import {beatFixture} from './beat-fixture';
-import {cMajorArpeggio, midiToHz, silence, sine} from './signals';
+import {cMajorArpeggio, darkNoise, midiToHz, silence, sine, struckChords, whiteNoise} from './signals';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const strongest = (chroma: ArrayLike<number>, offset = 0): number => {
@@ -165,6 +165,21 @@ describe('detectAudioChords', () => {
     const bars = detectAudioChords(channels, fixture.sampleRate, {grid: new BeatGrid({bpm: fixture.bpm, beats}), beatsPerSegment: 4});
     expect(chordAt(bars, fixture.firstDownbeat + 2.5 * fixture.barSeconds)).toBe('G');
     expect(chordAt(bars, fixture.firstDownbeat + 3.5 * fixture.barSeconds)).toBe('A');
+  });
+
+  it('names no chord in noise, and the chords on either side of it', () => {
+    for (const noise of [whiteNoise(6, 44100, 0.5), darkNoise(6, 44100, 0.5), darkNoise(4, 96000, 0.5), whiteNoise(6, 44100, 1e-5)]) {
+      expect(detectAudioChords(noise, 44100)).toEqual([]);
+    }
+    const take = new Float32Array(6 * 44100);
+    take.set(struckChords([[45, 57, 61, 64]], 2));
+    take.set(whiteNoise(2, 44100, 0.3), 2 * 44100);
+    take.set(struckChords([[50, 57, 62, 66]], 2), 4 * 44100);
+    const chords = detectAudioChords(take, 44100);
+    expect(chords.map(chord => chord.name)).toEqual(['A', 'D']);
+    // Within the half-second windows a chord is read in.
+    expect(Math.abs(chords[0]!.endSeconds - 2)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(chords[1]!.startSeconds - 4)).toBeLessThanOrEqual(0.5);
   });
 
   it('returns nothing for silence and rejects bad windows', () => {

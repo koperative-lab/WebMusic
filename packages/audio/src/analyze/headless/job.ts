@@ -13,7 +13,7 @@ import {nextTask} from '@webmusic/kernel/tick';
 import {GraphModule, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {silenceBroken} from '../../core/dsp/analysis-input';
 import {createAudioClipFromOwnedChannels} from '../../core/model/AudioClip';
-import {analysisFrame} from '../core/analysis-messages';
+import {analysisFrame, isFound} from '../core/analysis-messages';
 import {acquireAudioAnalysis} from './shared';
 import {sharedBuffersFor} from '../../play/headless/buffers';
 import {ANALYSIS_KINDS, analysisItems, analysisMessage, detectAudioKey, detectOnsetEvents, detectTempo, measureLoudness, noteOnsetSteps, type AnalysisKind, type AnalysisResult} from '../core';
@@ -83,7 +83,7 @@ export class AnalysisJob extends GraphModule {
     try {
       if (kind === 'tempo') {
         const found = await detectTempo(channels, buffer.sampleRate);
-        result = {kind, bpm: found.bpm, confidence: found.confidence, beats: [...found.grid.beats], ...(found.grid.downbeats ? {downbeats: [...found.grid.downbeats]} : {})};
+        result = !isFound(found.confidence) ? {kind, bpm: 0, confidence: 0, beats: []} : {kind, bpm: found.bpm, confidence: found.confidence, beats: [...found.grid.beats], ...(found.grid.downbeats ? {downbeats: [...found.grid.downbeats]} : {})};
       } else if (kind === 'onsets') {
         const events = detectOnsetEvents(channels, buffer.sampleRate);
         result = {kind, onsets: events.map(event => event.seconds), strengths: events.map(event => event.strength)};

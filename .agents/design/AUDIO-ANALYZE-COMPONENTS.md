@@ -163,7 +163,18 @@ convert the resulting `BeatGrid.beats` seconds to point `Region` values and
 assign them to a sibling `audio-view.regions`. That View can already borrow the
 player's clip position and perform its documented region interactions. This
 does not make the Analyze API own a player or a UI. A zero-confidence synthetic
-tempo fallback must not be presented as detected pulse evidence.
+tempo fallback must not be presented as detected pulse evidence. The package
+holds itself to that: an analysis cuts chords and sections at a grid only when
+the tempo has confidence, gives the bars of a fallback grid none, and a job
+sends no beat, bar line or key without it.
+
+Key and chords are read from the peaks of the spectrum, and noise has peaks
+too. `holdsNotes` in
+[`chroma.ts`](../../packages/audio/src/analyze/core/chroma.ts) tells them
+apart: the share of the peaks' magnitude that stands at three times the level
+around it. It stays near 1% in white, pink and dark noise at every window and
+sample rate, and music keeps several percent even under louder noise. A gap
+between the two best keys does not tell: noise reaches 0.2.
 
 ## What an analysis makes of its input
 

@@ -523,6 +523,11 @@ frequency limits, frame sizes, hops or modes raise `RangeError`.
 
 The [`AudioKeyResult`](#shared-result-types) carries `tonic`, `mode`, a `confidence` in `[0, 1]` (the gap between the best and runner-up candidate), and the full ranked `scores`.
 
+A recording without notes has no key, yet the peaks of its noise always lean
+toward one. `confidence` is therefore 0 when hardly any peak stands above the
+spectrum around it, as in silence and noise; check it before showing the key.
+`keyFromChroma` sees only the histogram and cannot tell.
+
 ## Chroma over time
 
 `computeChromaFrames` returns the twelve pitch classes of each frame of a
@@ -612,8 +617,8 @@ const chords = detectAudioChords(clip.channels()!, clip.sampleRate, {grid: tempo
 The chords are chosen together, not window by window: a beat whose melody
 note leans toward a related chord stays with the bar it is in, and a tie
 between two chords is settled by the windows around it. A window 60 dB under
-the loudest, or one that matches no chord to `minScore`, carries none, so the
-segments need not touch. This names root and quality from energy; inversions,
+the loudest, one whose sound is noise, or one that matches no chord to
+`minScore` carries none, so the segments need not touch. This names root and quality from energy; inversions,
 spelling and Roman numerals belong to
 [`@webmusic/score/analyze`](/score/api/analyze/), which names chords from
 notes. `AudioChordResult`, `AudioChordCandidate`, `AudioChordSegment`,
@@ -822,7 +827,9 @@ starts the bar.
 
 `beatsPerBar` (default `4`, an integer from 1 to 64) is given, not detected.
 Music whose accents and harmony do not mark the bar — four equal kicks under
-one chord — has no answer here and reports a confidence near 0.
+one chord — has no answer here and reports a confidence near 0. The grid is
+taken as given: check the tempo's own confidence first, because the bars of
+its 120 BPM fallback say nothing about the recording.
 
 [`BeatGrid.positionAt`](/audio/api/#beatgrid--beat--seconds) reads bar, beat
 in the bar and phase at a time; a sixteenth step is
@@ -1330,9 +1337,13 @@ keeps the full result. Event positions and interval boundaries are in seconds.
 | `tempo <bpm> <confidence> <beats>` | `beat <seconds>` |
 | `onsets <count>` | `onset <seconds> <strength>`, rise relative to the largest (0–1), kept in `strengths` beside `onsets` |
 | `notes <count>` | `note <seconds> <midi> <strength>` from [note onsets](#note-onsets) |
-| `key <tonic> <mode> <confidence>`, `loudness <lufs> <peak dBTP>` | None. Nonfinite levels in the message read −120. |
-| `drums <count>`, `downbeats <count>` | `drum <seconds> <kind> <strength>` or `downbeat <seconds>` |
+| `key <tonic> <mode> <confidence>` or `key none`, `loudness <lufs> <peak dBTP>` | None. Nonfinite levels in the message read −120. |
+| `drums <count>`, `downbeats <count> <confidence>` | `drum <seconds> <kind> <strength>` or `downbeat <seconds>` |
 | `chords <count>`, `sections <count>` | `chord <start> <end> <name> <confidence>` or `section <start> <end> <role> <energy>` |
+
+What was not found is not sent. A recording without a pulse (silence, noise,
+one held chord) has no `beat` or `downbeat` events, and its summary is
+`tempo 0 0 0` or `downbeats 0 0`; one without a key says `key none`.
 
 The last four kinds and the seven dense analyses below keep an
 `AudioAnalysisResult` in `result.report`. For dense analyses, send
@@ -1370,7 +1381,7 @@ client.dispose();                          // terminate the worker; in-flight re
 ```
 
 - **Register once, analyze by id.** `analyze` registers defensive copies of the clip's channels the first time it sees a `clipId`; later `update` calls ship only the `ClipEditDescriptor[]` and the worker replays them onto the cached samples, so the session's incremental caches still apply.
-- **Tasks that read a mix.** `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` run the functions [above](#read-a-mix) and fill the result fields of the same name; `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` in the options override each one's defaults. `downbeats` computes the tempo grid and `notes` the pitch track (configured by `pitch`) when the task list does not, and returns them too. Chords and sections follow the best grid the analysis computed: the one with downbeats, else the beats, else fixed windows. After an `update` they are recomputed in full.
+- **Tasks that read a mix.** `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` run the functions [above](#read-a-mix) and fill the result fields of the same name; `drums`, `downbeats`, `notes`, `chords`, `sections` and `stereo` in the options override each one's defaults. `downbeats` computes the tempo grid and `notes` the pitch track (configured by `pitch`) when the task list does not, and returns them too. Chords and sections follow the best grid the analysis computed: the one with downbeats, else the beats, else fixed windows. A tempo without confidence has no grid to follow: chords and sections then use fixed windows, and `downbeats.confidence` is 0. After an `update` they are recomputed in full.
 - **Beat grids keep their methods.** On both `analyze` and `update`, the client restores `tempo.grid` and `downbeats.grid` as `BeatGrid` instances after the Worker copies the marker data.
 - **Fallback.** When `Worker` is unavailable (Node, SSR) — or constructing one throws — the client transparently runs an in-process session behind the same Promise API.
 - **Custom bundling.** Pass your own Worker or factory — `createAnalysisWorker(worker)` or `createAnalysisWorker(() => worker)` — if the default `new Worker(new URL('./worker.js', import.meta.url), {type: 'module'})` does not suit your bundler.

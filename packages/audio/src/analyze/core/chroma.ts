@@ -60,9 +60,29 @@ function resolveRange(minFreq: number | undefined, maxFreq: number | undefined):
   return {min, max};
 }
 
+/** @internal What the peaks of some frames weigh together, and the part of it that stands out of its surroundings. */
+export interface PeakWeight {
+  all: number;
+  standing: number;
+  count: number;
+}
+
+/**
+ * @internal Whether the peaks are partials of notes. Noise is made of peaks as
+ * well, and folded they always lean toward some key or chord. But next to none
+ * of them reaches three times the level around it, as a partial of any note
+ * does: at most 1.2% of the peaks' magnitude in white, pink and brown noise,
+ * against 3.5% and more in music under louder noise. Few peaks scatter, so
+ * they have four average ones to pass on top.
+ */
+export function holdsNotes({all, standing, count}: PeakWeight): boolean {
+  return standing > all * Math.min(0.5, 0.02 + 4 / count);
+}
+
 /**
  * @internal Add one frame's spectral peaks to `out` (12 classes from
- * `offset`). `binHz` is the width of a bin. Shared with `computeChromagram`.
+ * `offset`), and to `weight` when it is given. `binHz` is the width of a bin.
+ * Shared with `computeChromagram`.
  */
 export function foldPeaks(
   magnitudes: ArrayLike<number>,
@@ -73,11 +93,17 @@ export function foldPeaks(
   decibels: boolean,
   out: Float32Array | Float64Array,
   offset: number,
+  weight?: PeakWeight,
 ): void {
   const linear = (index: number): number => {
     const value = magnitudes[index]!;
     if (!decibels) return value > 0 ? value : 0;
     return Number.isFinite(value) ? 10 ** (value / 20) : 0;
+  };
+  const mean = (from: number, to: number): number => {
+    let sum = 0, bins = 0;
+    for (let bin = Math.max(0, from); bin <= to && bin < count; bin++, bins++) sum += linear(bin);
+    return bins ? sum / bins : 0;
   };
   const first = Math.max(1, Math.floor(min / binHz));
   const last = Math.min(count - 2, Math.ceil(max / binHz));
@@ -93,6 +119,13 @@ export function foldPeaks(
       if (frequency >= min && frequency <= max) {
         const pitch = Math.round(69 + 12 * Math.log2(frequency / 440));
         out[offset + (((pitch % 12) + 12) % 12)] += here;
+        // The louder side of the peak, its own lobe left out, so that the slope of a
+        // dark noise is no partial. Under the fourth bin the slope is all there is.
+        if (weight && bin >= 4) {
+          weight.all += here;
+          weight.count++;
+          if (here > 3 * Math.max(mean(bin - 24, bin - 2), mean(bin + 2, bin + 24))) weight.standing += here;
+        }
       }
     }
     below = here;
@@ -141,6 +174,13 @@ export function chromaFromSpectrum(
  * ```
  */
 export function computeChromaFrames(input: AnalysisInput, sampleRate: number, options: ChromaOptions = {}): ChromaFrames {
+  return weighChromaFrames(input, sampleRate, options);
+}
+
+/** @internal {@link computeChromaFrames}, telling `weigh` what each frame's peaks weigh. */
+export function weighChromaFrames(
+  input: AnalysisInput, sampleRate: number, options: ChromaOptions, weigh?: (frame: number, weight: PeakWeight) => void,
+): ChromaFrames {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) {
     throw new RangeError('computeChromaFrames sampleRate must be a positive finite number');
   }
@@ -156,7 +196,9 @@ export function computeChromaFrames(input: AnalysisInput, sampleRate: number, op
   const binHz = sampleRate / fftSize;
   scanSpectrum(mono, sampleRate, {fftSize, hopSize}, (frame, magnitudes, seconds) => {
     times[frame] = seconds;
-    foldPeaks(magnitudes, bins, binHz, min, max, false, chroma, frame * 12);
+    const weight = weigh && {all: 0, standing: 0, count: 0};
+    foldPeaks(magnitudes, bins, binHz, min, max, false, chroma, frame * 12, weight);
+    if (weight) weigh(frame, weight);
   });
   return {times, chroma, frames};
 }

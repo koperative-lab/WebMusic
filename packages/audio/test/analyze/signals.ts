@@ -37,6 +37,28 @@ export function whiteNoise(seconds: number, sampleRate = 44100, amplitude = 1, s
   return out;
 }
 
+/** Noise that loses level toward the high frequencies, as wind, rumble and tape do: white noise through one pole. */
+export function darkNoise(seconds: number, sampleRate = 44100, amplitude = 1, seed = 1): Float32Array {
+  const out = whiteNoise(seconds, sampleRate, 0.1 * amplitude, seed);
+  for (let i = 1; i < out.length; i++) out[i]! += 0.995 * out[i - 1]!;
+  return out;
+}
+
+/** Struck chords, half a second each, with a few harmonics. */
+export function struckChords(chords: readonly (readonly number[])[], seconds: number, sampleRate = 44100): Float32Array {
+  return Float32Array.from({length: Math.round(seconds * sampleRate)}, (_, i) => {
+    const step = Math.floor(i / sampleRate / 0.5);
+    const at = i / sampleRate - step * 0.5;
+    let sum = 0;
+    for (const midi of chords[step % chords.length]!) {
+      for (let harmonic = 1; harmonic <= 5; harmonic++) {
+        sum += Math.sin(2 * Math.PI * midiToHz(midi) * harmonic * at) / harmonic ** 1.4 * Math.exp(-at * (1.5 + harmonic * 0.8));
+      }
+    }
+    return 0.12 * sum;
+  });
+}
+
 /**
  * A click train at a given BPM: short decaying impulses spaced one beat apart.
  * The default 120 BPM = a click every 0.5 s.
