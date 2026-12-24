@@ -292,6 +292,11 @@ ${componentSurfaceCss('timeline', {padding: '0'})}
 
 .wui-timeline__marker {
   min-width: 2px;
+}
+
+/* Neither a mark a few pixels wide nor the outline of the focus gives up its end. */
+.wui-timeline__marker,
+.wui-timeline__region:focus-visible {
   clip-path: none;
 }
 

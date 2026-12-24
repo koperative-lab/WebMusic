@@ -247,15 +247,17 @@ export function focusOutline(css: string, node: Element): string {
 }
 
 /**
- * What hides the outline of a focused `node` whose face its state or part fills
- * with ink: an outline of ink on it, or one of another colour at its very edge,
- * where it reads as the ground round a smaller face. Empty when it is seen.
+ * What hides the outline of a focused `node`: a clip, which cuts the outline
+ * with the box, or, on a face its state or part fills with ink, an outline of
+ * ink or one of another colour at its very edge, where it reads as the ground
+ * round a smaller face. Empty when it is seen.
  */
 export function focusLost(css: string, node: Element): string {
   const rules = rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && !/::|:(?:hover|active|disabled)/.test(selector));
   const last = (property: string): string => rules.map(({style}) => style.getPropertyValue(property)).filter(Boolean).at(-1) ?? '';
   const ink = (value: string): boolean => /var\(--wm-foreground[,)]/.test(value);
   const outline = last('outline'), offset = Number.parseFloat(last('outline-offset'));
+  if (!/^(?:none)?$/.test(last('clip-path'))) return 'clipped';
   if (!(offset < 0) || !ink(last('background'))) return '';
   if (ink(/currentColor/i.test(outline) ? last('color') : outline)) return 'ink on ink';
   return offset > -4 ? 'at the edge' : '';
