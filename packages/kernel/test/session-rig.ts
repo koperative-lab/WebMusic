@@ -7,7 +7,7 @@
 import {vi} from 'vitest';
 import {
   AudioMessageClock, ManualMessageClock, ModuleAudioEnvironment, ModuleProjectRuntime, NoteInputPort, ProjectPluginRegistry,
-  parseMessage, parseModuleProject, type Message, type NoteEvent, type NoteOutputPort,
+  parseMessage, parseModuleProject, staysScheduled, type Message, type NoteEvent, type NoteOutputPort, type ProjectPluginFactory,
 } from '../src/module';
 import type {ModuleSession} from '../src/session';
 import {SessionControl} from '../src/message';
@@ -29,6 +29,8 @@ export interface SessionRigOptions {
   /** Modules and cords beside the Session (`session`), the sequence (`seq`) and the timer (`metro`). */
   readonly modules?: readonly object[];
   readonly connections?: readonly object[];
+  /** Plugins of those modules that the Kernel's own do not have. */
+  readonly plugins?: readonly ProjectPluginFactory[];
   /** The most the clock is asked to schedule in one step of time. */
   readonly cap?: number;
   /** How far ahead of the page's clock, in seconds, the instrument has sounded already: what is taken back begins at least that much later, or is heard for a moment. Default 0. */
@@ -37,30 +39,31 @@ export interface SessionRigOptions {
 
 type Port<T> = {subscribe(listener: (value: T) => void): () => void};
 
-/** What an instrument sounds of one note, on the clock: from when, and until when. */
-interface Voice { readonly midi: number; readonly from: number; to: number }
+/** What an instrument sounds of one note, on the clock: from when, and until when; and whether the note's source follows the Session. */
+interface Voice { readonly midi: number; readonly from: number; to: number; readonly follows: boolean }
 
 /**
  * An instrument as the packages' own are: it schedules a note for its time, or
  * at once where that has passed, takes only notes of the Session's generation
- * now, and lets go of all it has when a command moves the Session. What it has
- * sounded by `now` it cannot take back.
+ * now, and lets go of all it has at a command to the Session, but at a rate
+ * and a loop for the notes whose source follows it. What it has sounded by
+ * `now` it cannot take back.
  */
 function instrument(session: ModuleSession, now: () => number) {
   const voices: Voice[] = [], sounding = new Map<string, Voice>();
   const end = (id: string, at: number) => { const voice = sounding.get(id); if (voice) voice.to = Math.max(voice.from, at); sounding.delete(id); };
   session.scheduling.subscribe(event => {
     if (event.type !== 'invalidate') return;
+    const goes = (voice: Voice) => !staysScheduled(voice, event.cause);
     // Also what is to end later is scheduled, and goes.
-    for (const voice of voices) if (voice.to > now()) voice.to = Math.max(voice.from, now());
-    sounding.clear();
+    for (const voice of voices) if (goes(voice) && voice.to > now()) voice.to = Math.max(voice.from, now());
+    for (const [id, voice] of sounding) if (goes(voice)) sounding.delete(id);
   });
   const input = new NoteInputPort({accept: (event: NoteEvent) => {
-    if (event.gate === 'cancel') { end(event.occurrenceId, now()); return; }
-    if (event.epoch !== session.scheduling.epoch) return;
     const at = Math.max(now(), event.time);
-    if (event.gate === 'off') { end(event.occurrenceId, at); return; }
-    const voice = {midi: event.pitch.midi, from: at, to: Infinity};
+    if (event.gate !== 'on') { end(event.occurrenceId, event.gate === 'cancel' ? now() : at); return; }
+    if (event.epoch !== session.scheduling.epoch) return;
+    const voice = {midi: event.pitch.midi, from: at, to: Infinity, follows: event.follows === true};
     voices.push(voice); sounding.set(event.occurrenceId, voice);
   }});
   return {input, voices};
@@ -91,6 +94,7 @@ export async function sessionRig(options: SessionRigOptions = {}) {
   };
   const plugins = new ProjectPluginRegistry();
   for (const plugin of createKernelPlugins({clock: () => clock, onError: error => errors.push(error instanceof Error ? error.message : String(error))})) plugins.register(plugin);
+  for (const plugin of options.plugins ?? []) plugins.register(plugin);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio as unknown as BaseAudioContext}), plugins});
   rigs.push(() => { runtime.dispose(); if (clock instanceof AudioMessageClock) clock.dispose(); });
   await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'rig', contexts: [{id: 'root'}],

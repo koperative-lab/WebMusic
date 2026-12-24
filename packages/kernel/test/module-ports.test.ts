@@ -3,7 +3,7 @@ import {AudioInputPort, AudioOutputPort} from '../src/module/audio-port';
 import {checkModuleConformance} from '../src/module/conformance';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange} from '../src/module/context';
 import {createControlPort} from '../src/module/control-port';
-import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../src/module/note-port';
+import {NoteInputPort, NoteOutputPort, staysScheduled, type NoteEvent} from '../src/module/note-port';
 import {ParamHandle, ParamSurface} from '../src/module/parameter';
 import {assertPortInfo, PortListeners} from '../src/module/port';
 import {getModulePort, type ModuleHandle, type ModulePort} from '../src/module/registry';
@@ -103,8 +103,17 @@ describe('note ports', () => {
     expect(() => output.emit(note({pitch: {midi: 128}}))).toThrow(/midi/);
     expect(() => output.emit(note({epoch: -1}))).toThrow(/epoch/);
     expect(() => output.emit(note({gate: 'off'}))).toThrow(/Unknown note occurrence/);
-    output.emit(note());
+    expect(() => output.emit(note({follows: 1 as never}))).toThrow(/follows/);
+    output.emit(note({follows: true}));
     expect(() => output.emit(note())).toThrow(/already held/);
+    expect([output.holds('n1'), output.holds('n2'), output.held.map(event => event.follows)]).toEqual([true, false, [true]]);
+    output.emit(note({gate: 'off'}));
+    expect(output.holds('n1')).toBe(false);
+  });
+
+  it('says which notes an instrument keeps where the Session invalidates its schedule: those that follow it, where playback goes on', () => {
+    const kept = (follows?: boolean) => (['play', 'rate', 'loop', 'pause', 'stop', 'seek', undefined] as const).filter(cause => staysScheduled({follows}, cause));
+    expect([kept(true), kept(false), kept()]).toEqual([['rate', 'loop'], [], []]);
   });
 
   it('releases same-pitch occurrences from different sources independently', () => {

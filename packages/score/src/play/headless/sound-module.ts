@@ -10,7 +10,7 @@
 // own voices with it, including release tails already scheduled.
 
 import {
-  AudioOutputPort, MODULE_PLUGIN_VERSION, NoteInputPort, assertStructuredOptions, routeModuleOutput,
+  AudioOutputPort, MODULE_PLUGIN_VERSION, NoteInputPort, assertStructuredOptions, routeModuleOutput, staysScheduled,
   type ConnectionLease, type ModuleContext, type ModuleHandle, type ModulePort, type NoteEvent, type NoteOutputPort, type ParamSurface,
   type ProjectFactoryRequest, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory,
 } from '@webmusic/kernel/module';
@@ -31,6 +31,8 @@ export interface SoundModuleOptions {
 interface Occurrence {
   handle: unknown;
   scheduled: boolean;
+  /** Whether its source follows the Session and ends it itself. */
+  follows?: boolean;
   releaseSeconds: number;
   expires: number;
   producer?: NoteOutputPort;
@@ -71,10 +73,10 @@ export class SoundModule implements ModuleHandle {
     }, {id: 'notes'});
     try {
       this.#registration = this.#context.registry.register(this);
-      // A seek, a rate change or a pause retires what was scheduled; live notes stay.
+      // A command to the Session retires what was scheduled, but where playback goes on a note whose source follows it; live notes stay.
       this.#unsubscribe = this.#context.session?.scheduling.subscribe(event => {
         if (event.type !== 'invalidate' && event.type !== 'dispose') return;
-        this.#cancelWhere(entry => entry.scheduled);
+        this.#cancelWhere(entry => entry.scheduled && !(event.type === 'invalidate' && staysScheduled(entry, event.cause)));
       });
     } catch (error) { try { this.dispose(); } catch { /* The creation failure is the one to report. */ } throw error; }
   }
@@ -143,13 +145,15 @@ export class SoundModule implements ModuleHandle {
       }
       return;
     }
+    // Only a note that is held here is let go, in whatever epoch it began.
+    if (event.gate === 'off' && !held) return;
     const scheduled = event.axis !== 'performance-seconds';
     const binding = this.#context.session?.scheduling;
     if (event.axis !== 'performance-seconds' && event.axis !== 'audio-context-seconds' && event.axis !== 'session-seconds') {
       throw new TypeError(`A sound module cannot place notes on the ${event.axis} axis.`);
     }
     if (event.axis === 'session-seconds' && !binding) throw new TypeError('The session-seconds note axis requires a Session.');
-    if (scheduled && binding && (event.epoch !== binding.epoch || binding.snapshot.phase !== 'ready')) return;
+    if (event.gate === 'on' && scheduled && binding && (event.epoch !== binding.epoch || binding.snapshot.phase !== 'ready')) return;
     if (event.axis === 'session-seconds' && binding!.snapshot.paused) return;
     this.prepare();
     const now = this.#context.audio.peek()!.currentTime;
@@ -163,7 +167,7 @@ export class SoundModule implements ModuleHandle {
       const frequency = 440 * 2 ** ((pitch - 69) / 12);
       if (!Number.isFinite(frequency) || frequency <= 0) throw new RangeError('A note pitch must map to a finite positive frequency.');
       const handle = this.sound.noteOn(pitch, event.velocity * 127, time, Infinity);
-      this.#occurrences.set(key, {handle, scheduled, producer, expires: Infinity,
+      this.#occurrences.set(key, {handle, scheduled, follows: event.follows, producer, expires: Infinity,
         releaseSeconds: this.sound.params.get('releaseSeconds')?.snapshot.baseValue ?? 0});
     } else if (held && held.expires === Infinity) {
       this.sound.noteOffById(held.handle, time);

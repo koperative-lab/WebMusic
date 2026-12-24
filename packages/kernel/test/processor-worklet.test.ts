@@ -192,13 +192,13 @@ describe('defineProcessor note queue', () => {
       note(_state, event) { seen.push({gate: event.gate, occurrence: event.occurrence, midi: event.midi, frameOffset: event.frameOffset, frame: scope.currentFrame, epoch: event.epoch}); },
     }, scope);
     const instance = new (registered.get('test.synth@1.0.0')!)();
-    const note = (gate: 'on' | 'off' | 'cancel', occurrence: number, frame: number, epoch = 0, midi = 60) =>
-      instance.port.onmessage!({data: {type: 'note', gate, occurrence, midi, cents: 0, velocity: 1, frame, epoch}});
+    const note = (gate: 'on' | 'off' | 'cancel', occurrence: number, frame: number, epoch = 0, midi = 60, follows?: true) =>
+      instance.port.onmessage!({data: {type: 'note', gate, occurrence, midi, cents: 0, velocity: 1, frame, epoch, follows}});
     const render = (frame: number) => {
       scope.currentFrame = frame;
       return instance.process([], [[new Float32Array(128)]], {});
     };
-    const flush = (epoch: number) => instance.port.onmessage!({data: {type: 'flush', epoch}});
+    const flush = (epoch: number, goesOn?: true) => instance.port.onmessage!({data: {type: 'flush', epoch, goesOn}});
     return {seen, posted, note, render, flush, scope};
   }
 
@@ -357,6 +357,31 @@ describe('defineProcessor note queue', () => {
     note('off', 2, -1);
     render(384);
     expect(seen.at(-1)).toMatchObject({gate: 'off', occurrence: 2});
+  });
+
+  it('leaves the notes that follow the Session where playback goes on, begun or queued with their release, and flushes them where it does not', () => {
+    const {seen, note, render, flush} = instrument();
+    note('on', 1, 0);
+    note('on', 2, 0, 0, 60, true);
+    render(0);
+    note('on', 3, 300);
+    note('on', 4, 300, 0, 60, true);
+    note('off', 4, 310);
+    note('on', 5, 700, 0, 60, true);
+    flush(1, true);
+    render(128);
+    render(256);
+    note('off', 2, 400);
+    render(384);
+    expect(seen.map(event => `${event.gate}${event.occurrence}@${event.frame + event.frameOffset}`)).toEqual([
+      'on1@0', 'on2@0', 'cancel1@128', 'on4@300', 'off4@310', 'off2@400',
+    ]);
+    // One of them sounds and one is queued: a pause ends both.
+    note('on', 6, 512, 1, 60, true);
+    render(512);
+    flush(2);
+    render(640);
+    expect(seen.slice(6).map(event => `${event.gate}${event.occurrence}@${event.frame + event.frameOffset}`)).toEqual(['on6@512', 'cancel6@640']);
   });
 
   it('cancels a flushed note once, even when its release was already queued', () => {

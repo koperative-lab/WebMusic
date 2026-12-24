@@ -102,28 +102,42 @@ application. A document owns no clock, player or view.
   is the one at that position. The clock time of a position comes from the pass
   that reaches it, never from the clock that counts on through the loop: from
   the second pass on that time lies in the past.
-- **Breaks.** Pause, stop, seek, a loop jump and a change of rate or loop
-  break the timeline: sinks are told through `invalidate(time)` and release what
-  they hold — a note that sounds ends (`off`), one handed out that has not begun
-  is taken back (`cancel`) — and the player continues from the transport's
-  position. A jump is told a moment ahead with its exact time, so that a held
-  note ends on it.
-  Another tempo stops nothing that sounds: a sink asks `until`, which comes with
-  `invalidate(time, until)`, of everything it holds, and lets go of what has no
-  end to go on to, for playback comes to it again or has left it.
+- **Breaks.** Pause, stop, start, seek and a loop jump break the timeline:
+  sinks are told through `invalidate(time)` and release what they hold — a note that sounds ends (`off`), one handed out that has not begun
+  is taken back (`cancel`) — and the
+  player continues from the transport's
+  position. A jump is told a moment ahead
+  with its exact time, so that a held
+  note ends on it. Another tempo, rate or
+  loop stops nothing that sounds while playback goes on from the same place: a
+  sink with `retime(time, until)` asks `until` of everything it holds, and lets
+  go of what has no end to go on to, for playback comes to it again or has left
+  it. A sink declares by that method that it can; one that has `invalidate` alone
+  is told to let go of everything, and each is handed what it lacks then.
   Resuming where it paused repeats nothing. Where a start, a seek or a loop puts
   playback, an event that began up to `catchUp` seconds earlier (0.02 by
   default) still plays, unless it has played; a start asked for at a clock time
   plays nothing from before that time. A loop that puts playback somewhere else
   begins right there, with whatever lies at that place.
+- **Who is in charge of a note.** An instrument on a Session withdraws at a
+  command everything it has scheduled, for its source gives again what is to
+  sound. That was the rule for every source, and a hosted plug-in or a MIDI
+  output, which know nothing of the Session, then got a note twice: once before
+  the command and once after it. Where playback goes on, at a rate and a loop,
+  the player is therefore in charge of its own notes. It marks them `follows`,
+  instruments keep them (`staysScheduled` in Kernel), and it ends, moves or takes
+  back what the command changes. So nothing need be given again, whoever plays
+  it. At a pause, a stop, a seek and a start instruments still let go of
+  everything, as they must for a source that schedules once; a note that does not
+  say `follows` is withdrawn at a rate and a loop too.
 - **What a break takes back.** An event handed out ahead of a change of tempo,
-  rate or loop is handed out again at its new time to a sink that took it back,
-  and not to one without `invalidate`, whose messages are gone. An instrument
-  drops more than that: at every command to the Session it lets go of all it
-  has. What had begun up to `catchUp` before the command, and what began right
-  where a pause was, is therefore handed out again as well, so that a command
-  next to a beat, or on it, leaves no hole. A pause for a time of its own is told
-  a moment before that time. What was to begin in between, as a chord does that
+  rate or loop, whose place lies more than 0.02 s from its time then, is handed
+  out again at its new time to a sink that took it back, and not to one without
+  `invalidate`, whose messages are gone. That holds for the first events of a
+  loop's next pass as well, where a change comes between the call for them and
+  the jump. What began right where a pause was is handed out again too, so that a
+  command on a beat leaves no hole. A pause for a time of its own is told a
+  moment before that time. What was to begin in between, as a chord does that
   was played around the bar line, is taken back before it sounds, and is handed
   out when playback goes on, as far before that place as it lies.
 - **The time of a change.** The time source says what changed and when,
@@ -146,9 +160,11 @@ application. A document owns no clock, player or view.
   pause it again as soon as someone slows the tempo a little and plays on.
 - **On its way.** Browsers go on sounding what is taken back less than about
   20 ms before it begins, so a note taken back there and handed out again sounds
-  twice. What is to begin within 0.02 s of a change of tempo made by hand
-  begins as it was to, where it is the same beat still, and only its end moves.
-  A command that a message brings is told 40 ms ahead for the same reason.
+  twice. What is to begin within 0.02 s of a change of tempo, rate or loop begins
+  as it was to, where it is the same beat still, and only its end moves. So does
+  what that change moves by no more than 0.02 s, for a MIDI device or a hosted
+  plug-in cannot take back what it was sent, however far ahead. A pause that a
+  message brings is told 40 ms ahead for the same reason.
 - **End.** `onEnd` is called in each pass that reaches the end of a sequence
   that does not loop, at its exact time, and once when playback is put beyond
   it, by a seek or by a tempo that passes over it, at the time that is for. A

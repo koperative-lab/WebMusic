@@ -209,6 +209,31 @@ describe('a wavetable sound module in a project', () => {
     expect(voice.edges.size).toBe(0);
   });
 
+  it('leaves a note whose source follows the Session to that where playback goes on, and withdraws it at a pause', async () => {
+    const {audio, session, notes} = await instrument();
+    audio.currentTime = 5;
+    await session.play();
+    const {epoch} = session.scheduling, scheduled = {axis: 'audio-context-seconds', epoch} as const;
+    notes.accept(note('given', {...scheduled, time: 6}));
+    notes.accept(note('following', {...scheduled, time: 6, follows: true}));
+    notes.accept(note('held', {...scheduled, time: 6, follows: true}));
+    const [given, following, held] = audio.createOscillator.mock.results.map(({value}) => value);
+    await session.setRate(1.25);
+    await session.setLoop({startSeconds: 0, endSeconds: 8});
+    expect(given.stop).toHaveBeenLastCalledWith(5);
+    expect([following, held].map(({stop}) => stop.mock.calls.length)).toEqual([0, 0]);
+    // Its source lets go of it in the epoch it began in, and a new note of that epoch is none any more.
+    notes.accept(note('following', {...scheduled, time: 7, gate: 'off'}));
+    expect(following.stop.mock.calls.at(-1)![0]).toBeGreaterThanOrEqual(7);
+    notes.accept(note('late', {...scheduled, time: 7, follows: true}));
+    expect(audio.createOscillator).toHaveBeenCalledTimes(3);
+    await session.pause();
+    expect(held.stop).toHaveBeenLastCalledWith(5);
+    // One it does not hold is not let go, and is no reason to make a sound.
+    notes.accept(note('held', {...scheduled, time: 7, gate: 'off'}));
+    expect(audio.createOscillator).toHaveBeenCalledTimes(3);
+  });
+
   it('maps unwrapped Session seconds through rate and future origin, and ignores paused and stale epochs', async () => {
     const {audio, notes, session} = await instrument();
     notes.accept(note('paused', {axis: 'session-seconds', time: 8, epoch: session.scheduling.epoch}));

@@ -459,9 +459,11 @@ function draw(ctx, frame) {
 }
 ```
 
-Ignore stale scheduling epochs. On `cancel`, withdraw
-that occurrence immediately. Releasing the connection cancels the notes
-it still holds. The program owns any history it retains, including pairs
+Ignore an `on` of a stale scheduling epoch. On `cancel`,
+withdraw that occurrence immediately. Another tempo, rate or loop takes back
+only what lies somewhere else then: a note that
+[follows the Session](/kernel/api/module/#port-families) comes once. Releasing
+the connection cancels the notes it still holds. The program owns any history it retains, including pairs
 whose `off` has already arrived. Seeking or freezing a frame does not
 replay past notes. A recording's pitch estimates never create note events.
 

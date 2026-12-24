@@ -621,8 +621,10 @@ time on the audio clock, whether the Session plays or not, so a `NoteMaker`
 is heard in a stopped one. Notes on `session-seconds` play when the Session
 reaches their position, and are ignored while it is paused. Notes on both of
 these axes are ignored when their epoch is stale, and withdrawn by the
-Session's next command, such as a pause, a seek or a rate change. A producer
-that disconnects
+Session's next command: a start, a seek, a pause, a stop, and a rate or a loop
+as well, but for the notes that
+[follow the Session](/kernel/api/module/#port-families), as those of a sequence
+do, which sound on. A producer that disconnects
 or is disposed takes its own voices with it, including release tails already
 scheduled; two producers that use the same labels stay apart. `prepare()`
 creates the output and its default route, which a cord replaces; nothing is

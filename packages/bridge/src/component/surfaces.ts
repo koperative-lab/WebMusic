@@ -692,7 +692,7 @@ export class ComponentSurfaces {
         };
         const input: NoteInputPort = new CabledNoteInput({accept: (event: NoteEvent) => {
           if (relay.disposed) return;
-          if (event.gate !== 'on' && !relay.held.some(held => held.occurrenceId === event.occurrenceId)) return;
+          if (event.gate !== 'on' && !relay.holds(event.occurrenceId)) return;
           relay.emit(event);
         }, disconnect: recable}, {id: port.id, multiplicity: 'sum'});
         cabling.set(input, recable);
@@ -729,7 +729,7 @@ export class ComponentSurfaces {
         // and the new one must not see a release it never started.
         const forward = (event: NoteEvent) => {
           if (notes.disposed) return;
-          if (event.gate !== 'on' && !notes.held.some(held => held.occurrenceId === event.occurrenceId)) return;
+          if (event.gate !== 'on' && !notes.holds(event.occurrenceId)) return;
           notes.emit(event);
         };
         const release = slot.notes.provide(forward, behind);

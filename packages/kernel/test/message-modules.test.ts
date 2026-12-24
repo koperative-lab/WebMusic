@@ -7,7 +7,7 @@ import {
   Counter, FunctionModule, Metro, NumberValue, TextField, Toggle, compileExpr, createMessagePlugins, expr, functionModule, pack, print, random, route,
   scale, seededRandom, select, trigger, unpack,
 } from '../src/message';
-import {checkModuleConformance, createStructurePlugins, moduleControlOf} from '../src/module';
+import {NoteMaker, checkModuleConformance, createStructurePlugins, moduleControlOf} from '../src/module';
 import {sequencerPlugin} from '../src/sequence';
 import {inputOf, moduleRecord, outputOf} from '../../../test/module-text';
 import {FakeContext, FakeNode, FakeParam} from './processor-fakes';
@@ -374,6 +374,15 @@ describe('message classes without a project runtime (FORM-A2)', () => {
     for (const time of [1.125, 1.25, 1.3]) clock.advance(time);
     expect(beats.map(time => Math.round(time * 1000))).toEqual([1000, 1125, 1250]);
     locked.dispose();
+  });
+
+  it('a note maker gives and ends very many notes of one moment, and none costs more for those that sound beside it', () => {
+    const clock = new ManualMessageClock(0), maker = new NoteMaker({clock, duration: 100}), gates = {on: 0, off: 0, cancel: 0};
+    maker.notes.subscribe(event => { gates[event.gate]++; });
+    for (let index = 0; index < 40_000; index++) maker.play(60);
+    clock.advance(1);
+    expect([gates, maker.notes.held.length]).toEqual([{on: 40_000, off: 40_000, cancel: 0}, 0]);
+    maker.dispose();
   });
 
   it('a value with a control is read, set and watched', () => {

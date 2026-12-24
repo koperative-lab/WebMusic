@@ -114,7 +114,8 @@ refuses an axis it cannot place:
 
 `NoteOutputPort.emit(event)` validates an event,
 tracks held occurrences and rejects `off`/`cancel` for an occurrence that is not
-held. `subscribe(listener, onDispose?)` returns one cleanup for both callbacks;
+held; `held` lists them, and `holds(occurrenceId)` asks for one.
+`subscribe(listener, onDispose?)` returns one cleanup for both callbacks;
 the optional terminal callback runs after held notes are cancelled.
 `dispose(time?)` marks the output terminal, cancels what is still held, and
 releases its input connections. Listener failures reach `onListenerError` and
@@ -130,6 +131,33 @@ release tails whose future `off` was already delivered. The handler owns their
 completion tracking; the port retains only held occurrences. Cleanup leaves
 other producers intact, finishes before reporting its first error, and rejects
 reconnecting the same producer from inside its release callbacks.
+
+An instrument on a Session drops an `on` of a stale epoch, and withdraws what it
+has scheduled, sounding or still to begin, when the
+[scheduling binding](/kernel/api/session/#shared-scheduling-binding) says
+`invalidate`: its source gives again what is to sound. A note that `follows` the
+Session is an exception at a rate and a loop, where playback goes on. `Sequencer`,
+`createNoteSink` and `NoteMaker` give such notes: they know which of them go on,
+end or take back the others themselves, and give none a second time. So a loop set
+in the middle of a note neither cuts it nor strikes it twice, and a plug-in or a
+MIDI device, which knows nothing of the Session, plays the same as the packages'
+own instruments. `staysScheduled(event, cause)` answers whether an instrument
+keeps a note, for the `cause` of the `invalidate`; an instrument of your own asks
+it, or loses notes there. An `off` or a `cancel` ends its occurrence whatever its
+epoch.
+
+```ts
+import {staysScheduled, type NoteEvent} from '@webmusic/kernel/module';
+import type {ModuleSession} from '@webmusic/kernel/session';
+
+/** Lets go of the scheduled notes an instrument has when a command moves the Session. */
+declare const session: ModuleSession;
+const scheduled = new Map<string, {readonly note: NoteEvent; stop(): void}>();
+session.scheduling.subscribe(event => {
+  if (event.type !== 'invalidate') return;
+  for (const [id, {note, stop}] of scheduled) if (!staysScheduled(note, event.cause)) { stop(); scheduled.delete(id); }
+});
+```
 
 `new SourcePublisher(schemaId, {id?, schemaVersion?})` is the owner side of a
 source port. `loading()`, `ready(value)`, `fail(error)` and `clear()` each commit
@@ -1031,7 +1059,7 @@ an `ofParameter` that is false unless the subclass overrides them.
 
 | Class | Module type and options | Ports | Notes |
 | --- | --- | --- | --- |
-| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later — a time value is as long as the tempo where the note plays makes it —, stamped with the Session's scheduling epoch. Instruments let go of what they have at a command to the Session: where playback goes on, a note still to come or begun up to 0.02 s before plays again. One at the very place of a pause, or that a pause for a bar line took back before it began, plays when playback goes on. Velocity 0 plays nothing |
+| `NoteMaker` | `webmusic.note-maker`: `velocity` 0–127 (100), `duration` — ms or a time value such as `8n` (250) | `pitch` (a pitch, or pitch velocity duration), `velocity`, `duration` → note output `notes` | `play(pitch, time?)`; a note sounds at the message's time and is released a duration later — a time value is as long as the tempo where the note plays makes it —, stamped with the Session's scheduling epoch. It plays once and whole through another tempo, rate or loop, for its notes [follow the Session](#port-families); a pause, a stop and a seek end it. One at the very place of a pause, or that a pause for a bar line took back before it began, plays when playback goes on. Velocity 0 plays nothing |
 | `NestedComponent` | `webmusic.nested`: `inlets`, `outlets` — each channel's kind (`message`, `audio`, `note` or `source`), or a `BoundaryChannel` that also names it (DEC-147) — and `parameters`, the `PublishedParameterSpec` of each parameter it publishes | `in0`…, `out0`…, one per channel | Owns a child context whose modules are its contents and lends it a `ComponentBoundary` under `COMPONENT_BOUNDARY` (DEC-076, DEC-089). Its first audio outlet follows the default route. With `parameters` it owns one `ParamHandle` for each, lists them as its `params` and lends them to its child context under `PUBLISHED_PARAMETERS`, the same handles to every voice of a poly (DEC-100) |
 | `PolyComponent` | `webmusic.poly`: `voices` 1–64 (4), `inlets`, `outlets` | note input `notes`, then the channels | Owns one child context per voice and gives each note to one voice, stealing the oldest; lends each context a `PolyVoice` under `POLY_VOICE` (DEC-077) |
 | `InletModule`, `OutletModule` | `webmusic.inlet`, `webmusic.outlet`: `kind` (`message`), `index` (0), and optionally `name`, `description`, for messages `words`, and `order`, where the channel is listed on its side (DEC-147) | `output`; `input` | Inside a component: what crosses channel `index` of the enclosing component's boundary. A source inlet carries a `SourceRelay`. `channel` is what it declares, the `BoundaryChannel` a host copies to the shell |
@@ -1343,6 +1371,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `sourceOrigin` | function | The module a source finally comes from: through every relay it crosses, to the first module that is not one. |
 | `SourcePublisher` | class | Owner side of a source port. |
 | `SourceRelay` | class | What a source cord carries across a boundary (DEC-089): a module that stands for whichever module is cabled into it. |
+| `staysScheduled` | function | Whether an instrument keeps what it has scheduled of a note when the Session invalidates its schedule, for the `cause` that its scheduling event names. |
 | `symbolAtom` | function | A `symbol` atom. |
 | `symbolMessage` | function | A `symbol` message of one atom, at `time` when given. |
 | `transportPasses` | function | The passes a transport plays from clock time `from` on, `now` by default: those it lends, or, for a source that lends none, one without an end, reckoned from its `position()` and `timeAt()`. |

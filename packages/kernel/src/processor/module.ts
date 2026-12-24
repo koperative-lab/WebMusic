@@ -4,7 +4,7 @@ import {AudioInputPort, AudioOutputPort} from '../module/audio-port';
 import {createControlPort, type ControlPort} from '../module/control-port';
 import type {ConnectionLease} from '../module/lease';
 import {ParamHandle, ParamSurface} from '../module/parameter';
-import {NoteInputPort, type NoteEvent, type NoteInputHandler} from '../module/note-port';
+import {NoteInputPort, staysScheduled, type NoteEvent, type NoteInputHandler} from '../module/note-port';
 import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as graphMessage, symbolAtom} from '../module/message';
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
@@ -73,7 +73,7 @@ export const defaultProcessorNoteTime: ProcessorNoteTime = event =>
  * anything else is ignored.
  */
 class ProcessorNoteBridge implements NoteInputHandler {
-  readonly #occurrences = new Map<string, {readonly occurrence: number; readonly scheduled: boolean}>();
+  readonly #occurrences = new Map<string, {readonly occurrence: number; readonly scheduled: boolean; readonly follows?: boolean}>();
   #next = 1;
   #closed = false;
 
@@ -94,7 +94,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
     if (event.gate === 'on') {
       if (occurrence !== undefined) return;
       occurrence = this.#next++;
-      this.#occurrences.set(key, {occurrence, scheduled: at !== 'now'});
+      this.#occurrences.set(key, {occurrence, scheduled: at !== 'now', follows: event.follows});
     } else {
       if (occurrence === undefined) return;
       this.#occurrences.delete(key);
@@ -103,18 +103,19 @@ class ProcessorNoteBridge implements NoteInputHandler {
       type: 'note', gate: event.gate, occurrence,
       midi: event.pitch.midi, cents: event.pitch.cents ?? 0, velocity: event.velocity,
       frame: at === 'now' ? PROCESSOR_IMMEDIATE_FRAME : Math.max(0, Math.round(at * this.sampleRate)),
-      epoch: event.epoch,
+      epoch: event.epoch, ...(event.follows && {follows: true}),
     });
   }
 
   /**
    * The Session invalidated its schedule: forget scheduled occurrences (the
    * processor cancels them) so a producer's later release of one is ignored.
+   * Where playback goes on, one whose source follows the Session stays.
    */
-  flush(epoch: number): void {
+  flush(epoch: number, cause: SessionSchedulingEvent['cause']): void {
     if (this.#closed) return;
-    for (const [key, entry] of this.#occurrences) if (entry.scheduled) this.#occurrences.delete(key);
-    this.link.play({type: 'flush', epoch});
+    for (const [key, entry] of this.#occurrences) if (entry.scheduled && !staysScheduled(entry, cause)) this.#occurrences.delete(key);
+    this.link.play({type: 'flush', epoch, ...(staysScheduled({follows: true}, cause) && {goesOn: true})});
   }
 
   /** Cancel every note this bridge started, then stop accepting. */
@@ -148,7 +149,7 @@ function followSession(
   };
   return binding.subscribe((event: SessionSchedulingEvent) => {
     const {snapshot} = event;
-    if (event.type === 'invalidate') notes?.flush(snapshot.epoch);
+    if (event.type === 'invalidate') notes?.flush(snapshot.epoch, event.cause);
     if (!definition.transport) return;
     const running = event.type === 'anchor' && snapshot.phase === 'ready' && !snapshot.paused;
     link.play({
@@ -324,7 +325,8 @@ export class ProcessorModule implements ModuleHandle {
  * In a scope with a Session, a module with note input or transport borrows
  * the Session's scheduling binding: when the Session invalidates its
  * schedule (seek, pause, stop, loop or rate change), queued scheduled notes
- * are withdrawn and sounding ones cancelled, while live gestures continue; a
+ * are withdrawn and sounding ones cancelled, while live gestures continue, and
+ * at a loop or rate change the notes of a source that follows the Session; a
  * `transport` definition receives each anchor and reads the Session position
  * in `block.transport`. Without a Session, `block.transport` reports stopped.
  */

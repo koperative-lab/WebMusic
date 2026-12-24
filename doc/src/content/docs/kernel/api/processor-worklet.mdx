@@ -65,7 +65,9 @@ means stop at once. A cancel before its onset withdraws the note entirely, a
 release never moves ahead of its own onset, a later release replaces one still
 queued, and epochs are passed through but never compared across sources. When the module's Session invalidates its schedule, the kit withdraws
 queued scheduled onsets and cancels sounding scheduled notes; immediate live
-gestures are untouched. The event object is reused.
+gestures are untouched, and so are, at a rate or a loop, notes that
+[follow the Session](/kernel/api/module/#port-families). The event object is
+reused.
 
 ## WebAssembly and the transport
 

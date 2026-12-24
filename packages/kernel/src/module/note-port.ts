@@ -1,3 +1,4 @@
+import type {SessionSchedulingEvent} from '../session-scheduling';
 import {createConnectionLease, type ConnectionLease} from './lease';
 import {PortListeners, type PortMultiplicity, type PortReadiness} from './port';
 
@@ -29,8 +30,9 @@ export interface NoteEvent {
   readonly axis: string;
   readonly time: number;
   /**
-   * Scheduling epoch the event was produced in; consumers drop stale epochs. On a scheduled axis a producer
-   * in a Session gives that Session's `scheduling.epoch`; without a Session it is 0.
+   * Scheduling epoch the event was produced in; consumers drop an `on` of a stale epoch, and an `off` or a `cancel` ends
+   * its occurrence whatever its epoch. On a scheduled axis a producer in a Session gives that Session's
+   * `scheduling.epoch`; without a Session it is 0.
    */
   readonly epoch: number;
   /**
@@ -44,6 +46,22 @@ export interface NoteEvent {
    * knows the note it was told of. The name is `sourceId`'s own: another source may use the same.
    */
   readonly noteId?: string;
+  /**
+   * Whether the note's source follows the Session itself, and ends the note or takes it back where playback goes on and
+   * the note does not: an instrument leaves it to that ({@link staysScheduled}). Absent for a source that gives a note
+   * once, whose notes an instrument withdraws at every command to the Session.
+   */
+  readonly follows?: boolean;
+}
+
+/**
+ * Whether an instrument keeps what it has scheduled of a note when the Session invalidates its schedule, for the `cause`
+ * that its scheduling event names. At a `rate` and a `loop` playback goes on, and a note that `follows` the Session stays,
+ * begun or not: its source ends it, or takes it back, itself, and gives it no second time. At any other command, which
+ * stops playback or begins it, and where no cause is named, everything goes.
+ */
+export function staysScheduled({follows}: Pick<NoteEvent, 'follows'>, cause: SessionSchedulingEvent['cause']): boolean {
+  return follows === true && (cause === 'rate' || cause === 'loop');
 }
 
 function nonempty(value: unknown, name: string): void {
@@ -65,6 +83,7 @@ export function assertNoteEvent(event: NoteEvent): void {
   if (!Number.isInteger(event.epoch) || event.epoch < 0) throw new RangeError('epoch must be a nonnegative integer');
   if (event.continued !== undefined && typeof event.continued !== 'boolean') throw new TypeError('continued must be a boolean');
   if (event.noteId !== undefined) nonempty(event.noteId, 'noteId');
+  if (event.follows !== undefined && typeof event.follows !== 'boolean') throw new TypeError('follows must be a boolean');
 }
 
 /** Options of `NoteOutputPort`: its ID, and where a listener's failure goes. */
@@ -99,6 +118,8 @@ export class NoteOutputPort {
   get readiness(): PortReadiness { return this.#disposed ? 'detached' : 'ready'; }
   /** Occurrences whose `on` has not yet been followed by `off` or `cancel`. */
   get held(): readonly NoteEvent[] { return Object.freeze([...this.#held.values()]); }
+  /** Whether an occurrence is one of those. */
+  holds(occurrenceId: string): boolean { return this.#held.has(occurrenceId); }
 
   /** Commit the gate change, then notify. An `off`/`cancel` for an unknown occurrence is rejected. */
   emit(event: NoteEvent): void {

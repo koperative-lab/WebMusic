@@ -73,7 +73,9 @@ out). It is not a Session participant: it owns no content with a duration.
 When the Session invalidates its schedule — seek, pause, stop, loop or rate
 change — queued scheduled notes are withdrawn and sounding ones cancelled,
 while live gestures continue; a scheduler following the same binding then
-schedules the new pass. A `transport` definition receives every anchor, so the
+schedules the new pass. At a loop or a rate the notes that
+[follow the Session](/kernel/api/module/#port-families), as those of a sequence
+do, stay as they are. A `transport` definition receives every anchor, so the
 processor reads the Session position in `block.transport`. The Session must
 use the module's audio context as its reference clock.
 
@@ -394,7 +396,7 @@ Every value and type `@webmusic/kernel/processor` exports, from its barrel, with
 | `ProcessorErrorReport` | type | The processor threw; Web Audio has stopped calling it. |
 | `ProcessorFlowMessage` | type | The page's part in keeping the queue between the two from filling: `taken` tells the `amount` of the processor's reports it has taken since it last said so, and `drain`, after too much waited on either side, that both begin again. |
 | `ProcessorFlowReport` | type | The processor's part in keeping the queue between the two from filling: `handled` tells the `amount` of the graph's messages it has taken since it last said so, first of all 0, from which the page knows that it counts them; `full` that too many of its reports wait and no more follow, and `drained` that it begins again. |
-| `ProcessorFlushMessage` | type | The Session invalidated its schedule (seek, pause, stop, loop or rate change): withdraw every queued scheduled onset and cancel every sounding scheduled note. |
+| `ProcessorFlushMessage` | type | The Session invalidated its schedule (seek, pause, stop, loop or rate change): withdraw every queued scheduled onset and cancel every sounding scheduled note. With `goesOn`, at a loop or a rate, the notes that say `follows` stay. |
 | `ProcessorGraphMessage` | type | A message of a graph as it crosses to and from a processor (DEC-109): its selector — `list`, `float`, `bang` or a word — and the values of its atoms in order. |
 | `ProcessorInstrumentOptions` | type | Options of `createProcessorInstrument`: borrowed parameter handles that outlive one node, and how the node is made. |
 | `ProcessorInstrumentState` | type | `ready` until the processor fails (`error`) or the instrument is disposed (`detached`, terminal). |

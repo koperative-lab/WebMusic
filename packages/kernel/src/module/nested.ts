@@ -171,7 +171,7 @@ function requireContext(module: string, context: ModuleContext | undefined): Mod
 // Repeat notes onto `relay`; a release the relay never started is dropped (a rebuild can lose a press).
 const repeat = (relay: NoteOutputPort) => (event: NoteEvent) => {
   if (relay.disposed) return;
-  if (event.gate !== 'on' && !relay.held.some(held => held.occurrenceId === event.occurrenceId)) return;
+  if (event.gate !== 'on' && !relay.holds(event.occurrenceId)) return;
   relay.emit(event);
 };
 
@@ -242,7 +242,7 @@ export class NestedComponent extends GraphModule {
             const previous = held.get(stolen);
             held.delete(stolen);
             const port = ports[voice]!;
-            if (previous && port.held.some(item => item.occurrenceId === stolen)) port.emit({...previous, gate: 'cancel', time: event.time, axis: event.axis});
+            if (previous && port.holds(stolen)) port.emit({...previous, gate: 'cancel', time: event.time, axis: event.axis});
           }
           held.set(event.occurrenceId, event);
           ports[voice]!.emit(event);
@@ -251,7 +251,7 @@ export class NestedComponent extends GraphModule {
         const voice = allocator.noteOff(event.occurrenceId);
         held.delete(event.occurrenceId);
         const port = voice === undefined ? undefined : ports[voice];
-        if (port?.held.some(item => item.occurrenceId === event.occurrenceId)) port.emit(event);
+        if (port?.holds(event.occurrenceId)) port.emit(event);
       }}, {id: 'notes'});
       this.addPort(this.voiceInput, {id: 'notes', label: 'notes, one voice each', kind: 'note', direction: 'input'});
     }

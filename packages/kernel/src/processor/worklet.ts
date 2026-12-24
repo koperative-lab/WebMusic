@@ -149,12 +149,13 @@ class NoteQueue {
 
   /**
    * Withdraw every scheduled change still queued, and queue an immediate
-   * cancel for each sounding scheduled occurrence. Immediate gestures stay.
+   * cancel for each sounding scheduled occurrence. Immediate gestures stay,
+   * and so does, where playback goes on, a note that follows it.
    */
-  flush(scheduled: Set<number>, epoch: number): void {
+  flush(scheduled: Set<number>, epoch: number, goesOn = false): void {
     this.#compact();
     const withdrawn = new Set<number>();
-    for (const event of this.#events) if (event.gate === 'on' && event.frame !== PROCESSOR_IMMEDIATE_FRAME) withdrawn.add(event.occurrence);
+    for (const event of this.#events) if (event.gate === 'on' && event.frame !== PROCESSOR_IMMEDIATE_FRAME && !(goesOn && event.follows)) withdrawn.add(event.occurrence);
     this.#events = this.#events.filter(event => !withdrawn.has(event.occurrence) && !scheduled.has(event.occurrence));
     for (const occurrence of scheduled) {
       this.#events.unshift({type: 'note', gate: 'cancel', occurrence, midi: 0, cents: 0, velocity: 0, frame: PROCESSOR_IMMEDIATE_FRAME, epoch});
@@ -277,8 +278,9 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
     readonly #block: ProcessorBlock = {inputs: [], outputs: [], params: {}, frame: 0, sampleRate: scope.sampleRate};
     readonly #notes = new NoteQueue();
     readonly #active = new Set<number>();
-    /** Sounding occurrences that came from a schedule rather than a live gesture. */
+    /** Sounding occurrences that came from a schedule rather than a live gesture, and those whose source follows the Session and ends them itself. */
     readonly #scheduled = new Set<number>();
+    readonly #following = new Set<number>();
     #anchor: ProcessorTransportMessage | undefined;
     readonly #transport: ProcessorTransport = {playing: false, position: 0, rate: 1, loop: null, epoch: 0};
     readonly #event: ProcessorNoteEvent = {gate: 'on', occurrence: 0, midi: 0, cents: 0, velocity: 0, frameOffset: 0, epoch: 0};
@@ -311,7 +313,8 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
         if (message.type === 'note') {
           if (resolved.noteInput) this.#notes.admit(message, this.#active);
         } else if (message.type === 'flush') {
-          if (resolved.noteInput) this.#notes.flush(this.#scheduled, message.epoch);
+          if (!message.goesOn) { for (const occurrence of this.#following) this.#scheduled.add(occurrence); this.#following.clear(); }
+          if (resolved.noteInput) this.#notes.flush(this.#scheduled, message.epoch, message.goesOn);
         } else if (message.type === 'transport') {
           if (resolved.transport) this.#anchor = message;
         } else if (message.type === 'close') {
@@ -351,10 +354,11 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
         if (message.gate === 'on') {
           if (this.#active.has(message.occurrence)) continue;
           this.#active.add(message.occurrence);
-          if (message.frame !== PROCESSOR_IMMEDIATE_FRAME) this.#scheduled.add(message.occurrence);
+          if (message.frame !== PROCESSOR_IMMEDIATE_FRAME) (message.follows ? this.#following : this.#scheduled).add(message.occurrence);
         } else {
           if (!this.#active.delete(message.occurrence)) continue;
           this.#scheduled.delete(message.occurrence);
+          this.#following.delete(message.occurrence);
         }
         if (message.frame === PROCESSOR_IMMEDIATE_FRAME) event.frameOffset = 0;
         else if (message.frame < frame) {

@@ -5,7 +5,8 @@ import {
 } from '@webmusic/kernel/module';
 import {createStructurePlugins} from '@webmusic/kernel/module';
 import {createSequence, sequencerPlugin} from '@webmusic/kernel/sequence';
-import {soundModulePlugin} from '../../src/play/headless';
+import type {ModuleSession} from '@webmusic/kernel/session';
+import {MidiNoteSink, soundModulePlugin} from '../../src/play/headless';
 import {FakeAudioContext} from '../../../../test/web-audio';
 
 const runtimes: ModuleProjectRuntime[] = [];
@@ -13,17 +14,19 @@ afterEach(() => { for (const runtime of runtimes.splice(0)) runtime.dispose(); }
 
 const TYPES = {seq: 'webmusic.sequencer', makenote: 'webmusic.note-maker'};
 
-async function setup(producer: 'seq' | 'makenote') {
+/** The producer's note is one of `duration` seconds at `at`; its clock calls `ahead` seconds early. */
+async function setup(producer: 'seq' | 'makenote', {at = 0, duration = 1, ahead = 0} = {}) {
   const audio = new FakeAudioContext();
   const clock = new ManualMessageClock(0);
   const plugins = new ProjectPluginRegistry();
   const errors: unknown[] = [];
-  const environment = {clock: () => clock, onError: (error: unknown) => errors.push(error)};
+  const early = {now: () => clock.now(), schedule: (time: number, call: (time: number) => void) => clock.schedule(time - ahead, () => call(time))};
+  const environment = {clock: () => early, onError: (error: unknown) => errors.push(error)};
   for (const factory of [...createStructurePlugins(environment), sequencerPlugin(environment), soundModulePlugin()]) plugins.register(factory);
   const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: audio.native}), plugins});
   runtimes.push(runtime);
   const config = producer === 'seq' ? {sequence: createSequence({unit: 'seconds', length: 2,
-    tracks: [{id: 'lead', kind: 'note', events: [{time: 0, duration: 1, value: 60}]}]})} : {velocity: 100, duration: 1000};
+    tracks: [{id: 'lead', kind: 'note', events: [{time: at, duration, value: 60}]}]})} : {velocity: 100, duration: duration * 1000};
   await runtime.restore({schema: 'webmusic.module-project', version: 1, id: 'timed-wave', contexts: [{id: 'root'}], modules: [
     {id: 'producer', contextId: 'root', plugin: {id: TYPES[producer], version: '1.0.0'}, config},
     {id: 'wave', contextId: 'root', plugin: {id: 'webmusic.sound', version: '1.0.0'}, config: {releaseSeconds: 2}},
@@ -36,7 +39,7 @@ async function setup(producer: 'seq' | 'makenote') {
       time = Math.min(end, time + 0.005); audio.currentTime = time; clock.advance(time);
     }
   };
-  const pitch = () => (getModulePort(runtime.getModule('producer')!, 'pitch', 'message', 'input') as MessageInputPort).receive(parseMessage('60'));
+  const pitch = (time?: number) => (getModulePort(runtime.getModule('producer')!, 'pitch', 'message', 'input') as MessageInputPort).receive({...parseMessage('60'), ...(time === undefined ? {} : {time})});
   return {audio, clock, runtime, notes, heard, errors, run, pitch};
 }
 
@@ -82,5 +85,29 @@ describe('scheduled note producers connected to a sound module', () => {
     notes.dispose();
     expect(audio.createOscillator.mock.results[1].value.stop).toHaveBeenLastCalledWith(audio.currentTime);
     expect(errors).toEqual([]);
+  });
+});
+
+describe.each(['seq', 'makenote'] as const)('a scheduled note of a %s in a MIDI output, which sends each gate as it comes', producer => {
+  it.each([
+    ['a loop is set', 1.015, (session: ModuleSession) => session.setLoop({startSeconds: 0, endSeconds: 8})],
+    ['the rate is changed', 1.015, (session: ModuleSession) => session.setRate(1.01)],
+    ['a loop is set', 0.985, (session: ModuleSession) => session.setLoop({startSeconds: 0, endSeconds: 8})],
+    ['the rate is changed', 0.985, (session: ModuleSession) => session.setRate(1.01)],
+  ])('is struck once when %s at %f s, right beside it', async (_, when, command) => {
+    const {runtime, notes, errors, run, pitch} = await setup(producer, {at: 1, duration: 0.2, ahead: 0.05}), sent: string[] = [];
+    const sink = new MidiNoteSink({send: data => sent.push(data[0]! >= 0x90 ? 'on' : 'off')});
+    sink.notes.connect(notes);
+    await runtime.session!.play();
+    const start = runtime.session!.clock.timeAt(0);
+    run(start + 0.96);
+    if (producer === 'makenote') pitch(start + 1);
+    run(start + when);
+    await command(runtime.session!);
+    run(start + 1.1);
+    expect([sent, errors]).toEqual([['on'], []]);
+    run(start + 1.3);
+    expect(sent).toEqual(['on', 'off']);
+    sink.dispose();
   });
 });

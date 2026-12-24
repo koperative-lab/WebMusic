@@ -418,7 +418,7 @@ describe('createProcessorModule', () => {
 
   describe('Session', () => {
     const follower: ProcessorDefinition = {id: 'test.follower', version: '1.0.0', noteInput: true, transport: true};
-    type Posted = {type: string; gate?: string; occurrence?: number; running?: boolean; originFrame?: number; originSeconds?: number; epoch?: number};
+    type Posted = {type: string; gate?: string; occurrence?: number; running?: boolean; originFrame?: number; originSeconds?: number; epoch?: number; follows?: boolean; goesOn?: boolean};
 
     async function inSession(definition: ProcessorDefinition = follower) {
       const world = await setup(definition);
@@ -464,6 +464,25 @@ describe('createProcessorModule', () => {
       expect(posted(nodes[0])).toHaveLength(count);
       module.notes!.accept(note('off', 'live', 'performance-seconds', 3));
       expect(posted(nodes[0]).at(-1)).toMatchObject({type: 'note', gate: 'off', occurrence: 2});
+      session.dispose();
+    });
+
+    it('leaves a note whose source follows the Session to that where playback goes on, and lets go of it at a pause', async () => {
+      const {session, scope, createNode, nodes} = await inSession();
+      const module = createProcessorModule(scope, follower, {id: 'p', createNode});
+      await session.play();
+      for (const [id, follows] of [['given', undefined], ['following', true], ['held', true]] as const) module.notes!.accept({...note('on', id, 'audio-context-seconds'), follows});
+      const since = (() => { let count = posted(nodes[0]).length; return () => posted(nodes[0]).slice(count, count = posted(nodes[0]).length).filter(({type}) => type !== 'transport'); })();
+      expect(posted(nodes[0]).filter(({type}) => type === 'note').map(({occurrence, follows}) => [occurrence, follows])).toEqual([[1, undefined], [2, true], [3, true]]);
+      await session.setRate(1.25);
+      await session.setLoop({startSeconds: 0, endSeconds: 8});
+      expect(since()).toEqual([{type: 'flush', epoch: 2, goesOn: true}, {type: 'flush', epoch: 3, goesOn: true}]);
+      // The one that was given for good is gone, and the other is let go when its source says so, in the epoch it began in.
+      for (const id of ['given', 'following']) module.notes!.accept(note('off', id, 'audio-context-seconds', 3));
+      expect(since()).toEqual([expect.objectContaining({gate: 'off', occurrence: 2, epoch: 0})]);
+      await session.pause();
+      module.notes!.accept(note('off', 'held', 'audio-context-seconds', 3));
+      expect(since()).toEqual([{type: 'flush', epoch: 4}]);
       session.dispose();
     });
 

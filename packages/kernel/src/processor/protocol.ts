@@ -66,6 +66,8 @@ export interface ProcessorNoteMessage {
    */
   readonly frame: number;
   readonly epoch: number;
+  /** Whether the note's source follows the Session and ends the note itself: a flush where playback `goesOn` leaves it. */
+  readonly follows?: boolean;
 }
 
 /** A Session anchor copied to the audio thread. The processor cannot write it. */
@@ -84,11 +86,13 @@ export interface ProcessorTransportMessage {
 /**
  * The Session invalidated its schedule (seek, pause, stop, loop or rate
  * change): withdraw every queued scheduled onset and cancel every sounding
- * scheduled note. Live gestures (immediate frame) are untouched.
+ * scheduled note. Live gestures (immediate frame) are untouched, and so is,
+ * where playback goes on (a rate, a loop), a note that `follows` it.
  */
 export interface ProcessorFlushMessage {
   readonly type: 'flush';
   readonly epoch: number;
+  readonly goesOn?: boolean;
 }
 
 /** The owner released the node: the processor stops at its next block instead of waiting for collection. */

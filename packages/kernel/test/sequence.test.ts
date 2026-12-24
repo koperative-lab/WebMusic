@@ -339,15 +339,15 @@ describe('SequencePlayer', () => {
 
   it.each([
     // It lets go of all it has.
-    ['takes a time alone', 0.5042, {}],
-    ['asks what becomes of each event', 0.5, {asks: true}],
-  ])('gives an event that is about to begin when the tempo changes once: to a sink that %s, at %f s', (_, at, {asks}: {asks?: boolean}) => {
+    ['can only do that', 0.5042, {}],
+    ['can keep what goes on', 0.5, {retimes: true}],
+  ])('gives an event that is about to begin when the tempo changes once: to a sink that %s, at %f s', (_, at, {retimes}: {retimes?: boolean}) => {
     // A clock that calls 50 ms ahead, and what the sink has of the events it was given.
     const inner = new ManualMessageClock(0), clock = {now: () => inner.now() - 0.05, schedule: (time: number, call: (time: number) => void) => inner.schedule(time, call)};
     const time = transport(clock), sink: SequenceSink = {event: played => { has.push(played); }}, run = (to: number) => { while (clock.now() < to - 1e-9) inner.advance(inner.now() + 0.005); };
     let has: SequencePlayedEvent[] = [];
-    if (asks) sink.invalidate = (_time, until) => { has = has.filter(played => until?.(played) !== undefined); };
-    else sink.invalidate = from => { has = has.filter(played => played.time < from); };
+    sink.invalidate = from => { has = has.filter(played => played.time < from); };
+    if (retimes) sink.retime = (_time, until) => { has = has.filter(played => until(played) !== undefined); };
     const player = new SequencePlayer({read: () => line, time: time.source, clock, sinks: {'*': sink}});
     inner.advance(0.05);
     player.start();
@@ -357,6 +357,34 @@ describe('SequencePlayer', () => {
     time.setTempo(119);
     run(0.8);
     expect(has.filter(({event}) => event.id === 'e2').map(played => Number(played.time.toFixed(4)))).toEqual([at]);
+    player.dispose();
+  });
+
+  it('lets each sink keep what it can: one that can retime what goes on, and one that can only let go of everything', () => {
+    const clock = new ManualMessageClock(0), time = transport(clock), log: string[] = [];
+    const say = (name: string) => ({event: ({event, time: at}: SequencePlayedEvent) => { log.push(`${name} ${event.id}@${at.toFixed(3)}`); }});
+    const player = new SequencePlayer({
+      read: () => createSequence({tracks: ['note', 'fx', 'text'].map(kind => ({id: kind, kind, events: [{id: `${kind}1`, time: 480, duration: 960, value: 60}, {id: `${kind}2`, time: 960, value: 62}]}))}),
+      time: time.source, clock,
+      sinks: {
+        note: {...say('note'), invalidate: at => { log.push(`note ends@${at.toFixed(3)}`); },
+          retime: (at, until) => { log.push(`note goes on@${at.toFixed(3)} to ${until({track: undefined as never, event: {id: 'note1', time: 480, duration: 960, value: 60}, time: 0.5, duration: 1, pass: 0})?.toFixed(3)}`); }},
+        fx: {...say('fx'), invalidate: at => { log.push(`fx ends@${at.toFixed(3)}`); }},
+        text: say('text'),
+      },
+    });
+    const run = (to: number) => { while (clock.now() < to - 1e-9) clock.advance(Math.min(to, clock.now() + 0.005)); };
+    player.start();
+    time.play();
+    run(0.51);
+    expect(log.splice(0)).toEqual(['note note1@0.500', 'fx fx1@0.500', 'text text1@0.500']);
+    // A hundredth after they began: the second is given its own again, and nothing is struck twice.
+    time.setTempo(119);
+    expect(log.splice(0)).toEqual(['note goes on@0.510 to 1.513', 'fx ends@0.510']);
+    run(1.2);
+    expect(log.splice(0)).toEqual(['fx fx1@0.500', 'note note2@1.008', 'fx fx2@1.008', 'text text2@1.008']);
+    time.pause();
+    expect(log.splice(0)).toEqual(['note ends@1.200', 'fx ends@1.200']);
     player.dispose();
   });
 

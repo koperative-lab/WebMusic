@@ -37,6 +37,12 @@ export const SAME_TIMELINE = 1e-4;
 const SHORTEST_PASS = 0.001;
 /** The same thing twice within this many seconds is heard as one, doubled. */
 export const ONE_SOUND = 0.05;
+/**
+ * Moved by no more than this many seconds, a note that was given out begins as
+ * it was to: nobody hears that, while a MIDI device or a hosted plug-in, which
+ * cannot take a note back, would strike it twice.
+ */
+export const SAME_TO_THE_EAR = 0.02;
 
 /** What a reader needs of a transport. A `MusicalTimeSource` has it. */
 export type TransportTime = Pick<MusicalTimeSource, 'playing' | 'position' | 'timeAt' | 'passes'>;
@@ -509,12 +515,12 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
 
   /**
    * The lines given out for a time still to come are taken back, and come again wherever they lie now. Those before the
-   * time of the change stay given, and so does, where playback goes on at another tempo or rate or in another loop, one
-   * less than 0.02 s ahead: it is on its way, and would be heard for a moment all the same. Returns the clock time after
-   * which they are taken back. Call it after `changed`.
+   * time of the change stay given, and the one right on it where that is another tempo; and so does, where playback goes
+   * on at another tempo or rate or in another loop, one less than 0.02 s ahead: it is on its way, and would be heard for a
+   * moment all the same. Returns the clock time after which they are taken back. Call it after `changed`.
    */
   back(): number {
-    const from = Math.max(this.#now() + (this.#changed === 'tempo' || this.#changed === 'rate' || this.#changed === 'loop' ? ON_ITS_WAY : 0), (this.#at ?? -Infinity) - 2 * SAME_MOMENT);
+    const tempo = this.#changed === 'tempo', from = Math.max(this.#now() + (tempo || this.#changed === 'rate' || this.#changed === 'loop' ? ON_ITS_WAY : 0), (this.#at ?? -Infinity) + (tempo ? 1 : -2) * SAME_MOMENT);
     this.#out.back(from);
     this.#owed = this.#owed.filter(({line}) => line.time <= from + SAME_MOMENT);
     return from;
@@ -623,5 +629,20 @@ export function whenDue(clock: MessageClock, time: number, callback: (time: numb
     });
   };
   wait();
+  return () => cancel();
+}
+
+/**
+ * Call back for the end of a sound that begins at clock time `start`: as early
+ * as the clock calls for anything at `end`, but not before the sound is on its
+ * way, for one that was given its end already cannot be taken back any more.
+ * Called with the time of the end, moved by as long as the clock was held in
+ * between. Returns a cancel function.
+ */
+export function whenOver(clock: MessageClock, start: number, end: number, callback: (time: number) => void): () => void {
+  let cancel = clock.schedule(end, at => {
+    if (clock.now() < start - ON_ITS_WAY - 1e-6) cancel = whenDue(clock, start, when => callback(at + when - start), ON_ITS_WAY);
+    else callback(at);
+  });
   return () => cancel();
 }

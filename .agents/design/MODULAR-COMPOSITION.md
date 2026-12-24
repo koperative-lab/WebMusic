@@ -464,7 +464,7 @@ section.
 | Family | Additional fields | Notes |
 |---|---|---|
 | `audio` | Node, context identity, channel count and interpretation, declared latency | Input ports are typed too; admission rejects a different context |
-| `note` | Event stream of occurrence ID, source ID, pitch (MIDI number plus optional cents), velocity 0–1, gate `on`/`off`/`cancel`, named time axis, time and scheduling epoch | Input accepts events and releases all of one source; replaces Score's `SCORE_NOTE_INPUT` key |
+| `note` | Event stream of occurrence ID, source ID, pitch (MIDI number plus optional cents), velocity 0–1, gate `on`/`off`/`cancel`, named time axis, time and scheduling epoch, and `follows` where the source follows the Session itself | Input accepts events and releases all of one source; replaces Score's `SCORE_NOTE_INPUT` key. Consumers withdraw scheduled notes at a command to the Session, but at a rate and a loop those that say `follows` |
 | `control` | `ParamHandle`/`ParamSurface` and mappings as today | Unchanged |
 | `transport` | Session ID, axis, revisioned snapshot (position, duration or unknown, playing, rate, loop), subscription, optional commands with committed/superseded/failed outcomes | `ModuleContext.session` exposes this interface, not the `SessionTransport` class |
 | `source` | Schema ID, revision, readiness `empty`/`loading`/`ready`/`error`, snapshot and subscription | The payload stays domain-owned: Score's playback source (DEC-017), Score and Audio documents, AudioClip |
