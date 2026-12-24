@@ -186,6 +186,20 @@ describe.each(['ahead', 'due'] as const)('what waits for a line waits for the li
     expect([it.log('landed'), it.log('bar')]).toEqual([['on@5.783'], ['3@3.84', '4@5.783']]);
   });
 
+  it('comes with that line also where it lies before the time the message was given then, and with the one after where the message was for a time after the tempo', async () => {
+    // Given 30 ms before the bar at 2 s, which another tempo then puts at 1.92 s; and for 1.99 s, where that tempo is one from 1.96 s on.
+    const landed: string[] = [];
+    for (const [given, tempo] of [[1.97, 1.97], [1.99, 1.96]] as const) {
+      const it = await waiting();
+      await it.run(Math.min(given, tempo));
+      await it.send('quantize', 'on', given);
+      await it.send('session', 'tempo 125', tempo);
+      await it.run(4);
+      landed.push(...it.log('landed').filter(line => line.startsWith('on')));
+    }
+    expect(landed).toEqual(['on@1.92', 'on@3.84']);
+  });
+
   it('waits while playback is paused, and comes when it goes on to the line', async () => {
     const it = await waiting();
     await it.run(1.5);

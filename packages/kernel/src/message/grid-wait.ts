@@ -88,12 +88,12 @@ export class GridWait {
    * Session does not play, or its loop has none — and it may be done at once.
    */
   add(grid: string, work: (time: number) => void, options: GridWaitItemOptions = {}): (() => void) | undefined {
-    const from = options.from ?? this.#clock.now(), line = this.landing(grid, from);
-    if (line === undefined) return undefined;
-    const on = this.#grid(grid), item: Waiting = {lines: new GridReader(on.time, () => this.#clock.now(), () => on.lines), from, due: options.due ?? false, work};
+    const {time, lines} = this.#grid(grid), {from = this.#clock.now(), due = false} = options;
+    const item: Waiting = {lines: new GridReader(time, () => this.#clock.now(), () => lines), from, due, work};
     // The lines just before are read too: another tempo may put one ahead, and it has been.
     item.lines.start(from - TRANSPORT_LATE_LIMIT);
-    this.#next(item);
+    const line = this.#next(item);
+    if (line === undefined) return undefined;
     this.#release ??= this.#time.subscribe((change, at) => this.#moved(change, at));
     this.#waiting.add(item);
     this.#place(item, line);
@@ -103,10 +103,13 @@ export class GridWait {
   /** Forget everything that waits. */
   clear(): void { for (const item of [...this.#waiting]) this.#drop(item); }
 
-  /** The clock time of the line that comes next, at the time it was given or after it. */
-  #next({lines, from}: Waiting): number | undefined {
+  /**
+   * The clock time of the line that comes next. One before the time the item was given has been, unless a change since,
+   * at clock time `changed`, put it there: then it was still to come, and comes late.
+   */
+  #next({lines, from}: Waiting, changed = Number.NEGATIVE_INFINITY): number | undefined {
     let line = lines.next();
-    for (; line && line.time < from - SAME_MOMENT; line = lines.next()) lines.take(line);
+    for (; line && Math.max(line.time, changed) < from - SAME_MOMENT; line = lines.next()) lines.take(line);
     return line?.time;
   }
 
@@ -129,16 +132,16 @@ export class GridWait {
   }
 
   #moved(change?: TransportChange, at?: number): void {
-    const now = this.#clock.now(), over = change === 'stop' || change === 'end';
+    const now = this.#clock.now(), over = change === 'stop' || change === 'end', time = at ?? now;
     for (const item of [...this.#waiting]) {
       const come = item.line ?? Infinity;
       item.lines.changed(change, at);
       // It is about to be done: its line is the one whose work moved the Session, or came before that.
-      if (Math.abs(come - (this.#doing ?? NaN)) < SAME_MOMENT || !over && come <= Math.min(now, at ?? now)) continue;
+      if (Math.abs(come - (this.#doing ?? NaN)) < SAME_MOMENT || !over && come <= Math.min(now, time)) continue;
       if (over) { this.#drop(item); continue; }
       item.cancel?.();
       item.line = item.cancel = undefined;
-      const line = this.#next(item);
+      const line = this.#next(item, time);
       if (line !== undefined) this.#place(item, line);
     }
   }
