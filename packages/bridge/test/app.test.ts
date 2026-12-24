@@ -925,6 +925,26 @@ describe('the page as data (DEC-142, APPS-A5)', () => {
     expect(() => parseAppPage({id: 'page', type: 'box', version: 2, children: [{id: 't', type: 'text', as: 'p', text: '', fields: [{key: 'k', from: {session: 'cpu'}}]}]})).toThrow(/reads the Session/);
   });
 
+  it('shows and answers what the project sends while it loads, and a host that follows the runtime hears it too', async () => {
+    const project = app({...page, children: [...page.children, {id: 'tempo', type: 'text', as: 'p', text: '{bpm} bpm', fields: [{key: 'bpm', from: {event: {module: 'box', port: 'message', index: 0}}}]}],
+      interactions: [{id: 'told', on: {event: {module: 'box', port: 'message'}}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]});
+    const loading = parseModuleProject({...project,
+      modules: [...project.modules, {id: 'go', contextId: 'root', plugin: {id: 'webmusic.load-bang', version: '1.0.0'}, config: {}}, {id: 'box', contextId: 'root', plugin: {id: 'webmusic.message-box', version: '1.0.0'}, config: {text: 'tempo 97'}}],
+      connections: [{id: 'a', kind: 'message', from: {moduleId: 'go', port: 'bang'}, to: {moduleId: 'box', port: 'trigger'}}, {id: 'b', kind: 'message', from: {moduleId: 'box', port: 'message'}, to: {moduleId: 'session', port: 'command'}}]});
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountApp(host, loading, {component: {audio: environment()}});
+    handles.push(handle);
+    const {runtime} = handle.component, heard: string[] = [];
+    let box: unknown;
+    runtime.subscribe(() => {
+      const outlet = runtime.getModule('box')?.ports!().find(port => port.id === 'message') as MessageOutputPort | undefined;
+      if (outlet && outlet !== box) { box = outlet; outlet.subscribe(message => { heard.push(message.selector); }); }
+    });
+    await handle.ready;
+    expect([host.querySelector('[data-node="tempo"]')!.textContent, host.querySelector('[data-node="title"]')!.textContent, handle.read({session: 'tempo'}), heard]).toEqual(['97 bpm', 'Score 1 pts', 97, ['tempo']]);
+  });
+
   it('writes the page as markup that its script adopts, with no node made twice', async () => {
     const project = app(page);
     const source = appPageSource(project, {title: 'Score', moduleUrl: './runtime.js'});

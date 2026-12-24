@@ -125,7 +125,7 @@ is positioned by coordinates and nothing loads or runs markup (DEC-092 rules
 
 | Addition | Contract |
 |---|---|
-| Value fields in text | A field shows a value or a reading of the last event. Fields, conditions and motion may select a zero-based event argument by `index` (DEC-183). A field has a format: decimals, a unit, an enum's choice, or a position as `bar.beat` or `m:ss`. Text stays text; a field writes no markup |
+| Value fields in text | A field shows a value or a reading of the last event. Fields, conditions and motion may select a zero-based event argument by `index` (DEC-183). A field has a format: decimals, a unit, an enum's choice, or a position as `bar.beat` or `m:ss`. Text stays text; a field writes no markup. The page follows its outlets before anything in the project acts, so what is sent as it loads is shown and answered |
 | Gestures | Any node may be pressed. `press` and `release` are events with the gesture's time on the audio clock (P7.1). The page may also name keys of the computer keyboard as events. A pressable node is a button to assistive technology, takes focus and answers Enter and Space. Every press has its release, wherever the pointer is let go and when the browser takes the pointer or the focus; a key held with Command, Control or Alt stays the browser's shortcut |
 | Actions | What a `when` does, in order: send a message to a component's inlet; set, step or toggle a value; command the Session; go to a scene. An action may wait for the next beat or bar (P7.2). A `when` may filter by the event's word or compare its first number; it holds no other logic |
 | Shown while | A node is shown while a value is in a state. A hidden node's components keep running: nothing is rebuilt and nothing that sounds stops |

@@ -1,7 +1,7 @@
 import {afterEach, describe, expect, it} from 'vitest';
 import {
   ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ParamHandle, ParamSurface, ProjectPluginRegistry,
-  formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type Message, type ModuleProject, type ProjectPluginFactory,
+  formatMessage, message, parseMessage, parseModuleProject, symbolAtom, type Message, type MessageOutputPort, type ModuleProject, type ProjectPluginFactory,
 } from '../src/module';
 import {
   Counter, FunctionModule, Metro, NumberValue, TextField, Toggle, compileExpr, createMessagePlugins, expr, functionModule, pack, print, random, route,
@@ -117,6 +117,55 @@ describe('message modules in a project', () => {
     expect(harness.printed).toEqual(['print: 0', 'print: 1', 'print: 2', 'print: 3']);
     harness.advance(0.36);
     expect(harness.printed.slice(-1)).toEqual(['print: 4']);
+  });
+
+  it('tells a listener of a restored project before anything in it acts, so it hears what is sent as it loads', async () => {
+    const harness = setup(), {runtime} = harness;
+    const heard: string[] = [];
+    let followed: unknown;
+    runtime.subscribe(() => {
+      const output = runtime.getModule('go')?.ports!().find(port => port.direction === 'output') as MessageOutputPort | undefined;
+      if (!output || output === followed) return;
+      followed = output;
+      output.subscribe(value => { heard.push(value.selector); });
+    });
+    const loading = project([['go', 'loadbang'], ['log', 'print n']], [['go:0', 'log:0']]);
+    await runtime.restore(loading);
+    expect([heard, harness.printed]).toEqual([['bang'], ['n: bang']]);
+    // Each time it is built again, the listener is told in time.
+    await runtime.restore(loading);
+    expect(heard).toEqual(['bang', 'bang']);
+  });
+
+  it('tells it of a module an edit adds or makes again before that acts, and follows it with the project\'s bindings first', async () => {
+    const {runtime} = setup();
+    const heard: string[] = [];
+    let followed: unknown;
+    runtime.subscribe(() => {
+      const output = runtime.getModule('go')?.ports!().find(port => port.direction === 'output') as MessageOutputPort | undefined;
+      if (output) heard.push('told');
+      if (!output || output === followed) return;
+      followed = output;
+      output.subscribe(value => { heard.push(value.selector); });
+    });
+    await runtime.restore(project([['log', 'print n']], []));
+    await runtime.addModule({id: 'go', contextId: 'root', plugin: {id: 'webmusic.load-bang', version: '1.0.0'}, config: {}});
+    // And again once it has, for a listener that reads what came of it.
+    expect(heard).toEqual(['told', 'bang', 'told']);
+    // Made again beside a dial that is bound to what its bang sends on.
+    const now = runtime.exportProject(), box = 'message 7';
+    await runtime.update({...now, modules: [...now.modules.map(record => ({...record, label: 'again'})), moduleRecord('box', box),
+      {id: 'dial', contextId: 'root', plugin: {id: 'webmusic.parameter', version: '1.0.0'}, config: {name: 'dial', min: 0, max: 10}}],
+    connections: [{id: 'sent', kind: 'message', from: {moduleId: 'go', port: outputOf('loadbang', 0)}, to: {moduleId: 'box', port: inputOf(box, 0)}}],
+    bindings: [{id: 'turn', source: {kind: 'message', moduleId: 'box', port: outputOf(box, 0)}, target: {moduleId: 'dial', param: 'dial'}}]});
+    expect([heard.filter(item => item === 'bang'), runtime.getModule('dial')!.params!.get('dial')!.snapshot.baseValue]).toEqual([['bang', 'bang'], 7]);
+  });
+
+  it('lets nothing act in a project its listener has let go of', async () => {
+    const harness = setup(), {runtime} = harness;
+    runtime.subscribe(snapshot => { if (snapshot.project && !snapshot.disposed) runtime.dispose(); });
+    await runtime.restore(project([['go', 'loadbang'], ['log', 'print n']], [['go:0', 'log:0']]));
+    expect([runtime.snapshot().disposed, harness.printed]).toEqual([true, []]);
   });
 
   it('fires trigger right to left and fans out in connection order (MSG-A2)', async () => {

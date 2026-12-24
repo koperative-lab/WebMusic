@@ -143,6 +143,13 @@ contains an array or dictionary, `AppHandle.read` returns `undefined`. A
 field shows a dash, the condition is false and motion restores the authored
 style unless another motion drives the property.
 
+The page follows its outlets before anything in the project acts, so what is
+sent as the project loads, such as a first value from a `LoadBang`, is shown
+and answered like any other message. A host that listens to an outlet itself
+does the same from `app.component.runtime.subscribe(listener)`: the listener
+is told of the project before it acts. One that waits for `ready` comes after
+those first messages.
+
 For numbers, each of these optional properties inside `event` applies in order.
 
 | Property | Effect |

@@ -728,10 +728,11 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   };
   let frame = 0;
   const loop = () => { if (destroyed) return; draw(); frame = requestAnimationFrame(loop); };
+  // The runtime tells of a restored project before anything in it acts, so what its load bangs send is heard here too.
+  releases.push(runtime.subscribe(() => { if (!destroyed && runtime.session) wire(); }));
   const ready = component.ready.then(() => {
     if (destroyed) return;
     wire();
-    releases.push(runtime.subscribe(() => { if (!destroyed) wire(); }));
     if (everyFrame && typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(loop);
   });
   ready.catch(report);
