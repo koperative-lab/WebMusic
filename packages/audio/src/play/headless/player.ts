@@ -81,6 +81,24 @@ export interface AudioScratchSession {
   end(resume?: boolean): Promise<void>;
 }
 
+/**
+ * A Session that drives this player in its place. A scratch asks its host for
+ * what it does to the player's own engine otherwise, and a command that
+ * reaches the player meanwhile is the host's: it does not end the scratch.
+ * @internal
+ */
+export interface ScratchHost {
+  readonly rate: number;
+  readonly loop: boolean | {start: number; end: number};
+  /** Stop ordinary playback, and tell whether there was any. */
+  hold(): boolean;
+  seek(seconds: number): void;
+  /** The scratch was let go: play on from `seconds`, at the context time `when` or soon. */
+  play(seconds: number, when?: number): void;
+  /** It is over at `seconds`, and nothing plays after it. */
+  rest(seconds: number): void;
+}
+
 interface ScratchCoast {
   startedAt: number;
   position: number;
@@ -93,9 +111,20 @@ interface ScratchCoast {
 }
 
 const SCRATCH_COAST_SECONDS = 0.28;
+const SCRATCH_FADE_SECONDS = 0.005;
+/** So long before the end of a coast its host starts at the latest, and the crossfade is scheduled: later than the ticks can be trusted. */
+const HOST_LEAD_SECONDS = 0.08;
+const HAND_OVER_LEAD_SECONDS = 0.03;
+/** An engine told to stop may sound so long still: less than a host needs for its next start. */
+const TAIL_SECONDS = 0.05;
 
 interface ScratchState {
   session: AudioScratchSession;
+  host?: ScratchHost;
+  /** With a host, where the scratch is; the engine has that place otherwise. */
+  seconds: number;
+  /** When the host, which plays already, takes over from the coast: at the place where that ends. */
+  handOverAt?: number;
   wasPlaying: boolean;
   renderer: ScratchEngine | null;
   ready: boolean;
@@ -202,7 +231,7 @@ export class AudioClipPlayer {
    */
   play(when?: number): Promise<void> {
     this.assertLocalAuthority();
-    this.cancelScratch();
+    this.yieldScratch();
     return this.startPlayback(when);
   }
 
@@ -220,16 +249,7 @@ export class AudioClipPlayer {
       // pause or replacement play intent must win before any source starts.
       if (!this.isCurrentGeneration(generation)) return;
       const engine = this.engine;
-      if (scratchHandoff && engine) {
-        // Both owned concrete engines expose a private output GainNode. Fade
-        // that route, not the shared user volume/effect path used by scratch.
-        const gain = (engine.output as GainNode).gain;
-        const now = context.currentTime;
-        this.scratchHandoffGain = gain;
-        gain.cancelScheduledValues(now);
-        gain.setValueAtTime(0, now);
-        gain.linearRampToValueAtTime(1, now + 0.005);
-      }
+      if (scratchHandoff && engine) this.fadeIn(engine);
       await engine?.play(undefined, when);
       this.checkContext();
       if (!this.isCurrentGeneration(generation) || this.engine !== engine) return;
@@ -251,7 +271,7 @@ export class AudioClipPlayer {
   pause(): void {
     if (this.disposed) return;
     this.assertLocalAuthority();
-    this.cancelScratch();
+    this.yieldScratch();
     this.lifecycleGeneration++;
     this.observationRevision++;
     try {
@@ -264,7 +284,7 @@ export class AudioClipPlayer {
   stop(): void {
     if (this.disposed) return;
     this.assertLocalAuthority();
-    this.cancelScratch();
+    this.yieldScratch();
     this.lifecycleGeneration++;
     this.observationRevision++;
     try {
@@ -280,7 +300,7 @@ export class AudioClipPlayer {
   seek(seconds: number): void {
     if (this.disposed) return;
     this.assertLocalAuthority();
-    this.cancelScratch();
+    this.yieldScratch();
     const revision = ++this.observationRevision;
     this.ensureGraph();
     if (!this.isCurrentObservation(revision)) return;
@@ -302,13 +322,24 @@ export class AudioClipPlayer {
    * External play/pause/stop/seek and disposal invalidate the returned owner.
    */
   beginScratch(): AudioScratchSession | undefined {
-    if (this.disposed || this.schedulingLease?.active || !this.clip.hasSamples || this.clip.duration <= 0) return undefined;
-    const wasPlaying = this.scratch?.wasPlaying ?? this.playing;
+    return this.schedulingLease?.active ? undefined : this.openScratch();
+  }
+  /** {@link beginScratch} for a player that `host` drives. @internal */
+  scratchFor(host: ScratchHost): AudioScratchSession | undefined { return this.openScratch(host); }
+
+  private openScratch(host?: ScratchHost): AudioScratchSession | undefined {
+    if (this.disposed || !this.clip.hasSamples || this.clip.duration <= 0) return undefined;
+    const {seconds, scratch: last} = this, held = host?.hold() ?? this.playing;
+    const wasPlaying = last?.wasPlaying ?? held;
     this.cancelScratch();
-    const generation = ++this.lifecycleGeneration;
+    // The host of a coast is on its way to where that would have ended.
+    if (last) host?.seek(seconds);
+    this.lifecycleGeneration++;
     this.observationRevision++;
     const isActive = () => this.scratch === state && !this.disposed;
     const state: ScratchState = {
+      host,
+      seconds,
       wasPlaying,
       renderer: null,
       ready: false,
@@ -322,7 +353,7 @@ export class AudioClipPlayer {
     };
     this.scratch = state;
     try {
-      this.engine?.pause();
+      if (!host) this.engine?.pause();
       this.stopCursor();
       const context = this.ensureContext();
       if (context.state === 'closed') throw new Error('AudioContext is closed');
@@ -330,9 +361,9 @@ export class AudioClipPlayer {
         // Call resume synchronously while the host still has user activation.
         // A late completion never starts a grain or restores old play intent.
         void context.resume().then(() => {
-          if (this.scratch === state && this.isCurrentGeneration(generation)) state.ready = true;
+          if (this.scratch === state) state.ready = true;
         }, (error: unknown) => {
-          if (this.scratch !== state || !this.isCurrentGeneration(generation)) return;
+          if (this.scratch !== state) return;
           this.cancelScratch();
           try { this.emitTimeupdate(); } catch { /* preserve the audio error */ }
           try {
@@ -341,7 +372,7 @@ export class AudioClipPlayer {
         });
       } else state.ready = true;
       this.ensureGraph();
-      if (this.scratch !== state || !this.isCurrentGeneration(generation)) return state.session;
+      if (this.scratch !== state) return state.session;
       state.renderer = new ScratchEngine(context, this.clip, this.gainNode!, this.seconds);
       this.emitTimeupdate();
       return state.session;
@@ -544,7 +575,7 @@ export class AudioClipPlayer {
   attachScheduling(binding: SessionSchedulingBinding): ConnectionLease {
     if (this.followsSession) throw new Error('AudioClipPlayer already follows a Session.');
     if (!this.timingCapabilities.sharedSessionClock) throw new Error('The media engine does not support shared Session scheduling; use approximate transport coordination.');
-    this.cancelScratch();
+    this.yieldScratch();
     this.ensureGraph();
     const engineLease = this.engine!.attachScheduling!(binding);
     this.lifecycleGeneration++;
@@ -645,7 +676,7 @@ export class AudioClipPlayer {
   // --- getters ---
 
   get seconds(): number {
-    return this.engine?.currentTime ?? 0;
+    return this.scratch?.host ? this.scratch.seconds : this.engine?.currentTime ?? 0;
   }
 
   get duration(): number {
@@ -706,14 +737,34 @@ export class AudioClipPlayer {
     if (!gain) return;
     const now = this.context?.currentTime ?? 0;
     try { gain.cancelScheduledValues(now); } catch { /* continue terminal cleanup */ }
-    try { gain.setValueAtTime(1, now); } catch {
+    // What a host has started ahead of the scratch is not to be heard as it stops.
+    try { gain.setValueAtTime(1, this.scratch?.host ? now + TAIL_SECONDS : now); } catch {
       try { gain.value = 1; } catch { /* context or route already released */ }
     }
   }
 
-  private cancelScratch(release = false): void {
-    this.resetScratchHandoff();
-    if (!release) {
+  /** Let the engine's own sound come in, at the context time `at` or now, where a scratch goes out. */
+  private fadeIn(engine: PlaybackEngine, at?: number): void {
+    // Both owned concrete engines expose a private output GainNode. Fade
+    // that route, not the shared user volume/effect path used by scratch.
+    const gain = (engine.output as GainNode).gain;
+    const now = this.context!.currentTime, from = at ?? now;
+    this.scratchHandoffGain = gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(0, now);
+    if (from > now) gain.setValueAtTime(0, from);
+    gain.linearRampToValueAtTime(1, from + SCRATCH_FADE_SECONDS);
+  }
+
+  /** A command from outside ends a scratch. The host of one decides about its own. */
+  private yieldScratch(): void {
+    if (!this.scratch?.host) this.cancelScratch();
+  }
+
+  /** End the scratch at once, or let its sound go out from the context time `releaseAt` on. */
+  private cancelScratch(releaseAt?: number): void {
+    if (releaseAt === undefined) {
+      this.resetScratchHandoff();
       for (const renderer of this.scratchReleases) renderer.dispose();
       this.scratchReleases.clear();
     }
@@ -721,24 +772,53 @@ export class AudioClipPlayer {
     if (!state) return;
     this.scratch = null;
     this.stopScratchCoast(state)?.resolve();
-    const renderer = state.renderer;
+    const {renderer} = state;
     state.renderer = null;
-    if (!renderer) return;
-    if (release) {
+    if (releaseAt === undefined) {
+      renderer?.dispose();
+      if (!this.disposed) state.host?.rest(state.seconds);
+    } else if (renderer) {
       this.scratchReleases.add(renderer);
-      renderer.release(() => this.scratchReleases.delete(renderer));
-    } else renderer.dispose();
+      renderer.release(() => this.scratchReleases.delete(renderer), releaseAt);
+    }
+  }
+
+  private scratchLoop(state: ScratchState): boolean | {start: number; end: number} {
+    return normalizeLoopOption(state.host ? state.host.loop : this.loop, this.clip.duration);
+  }
+
+  /** Put the playhead where the scratch is; returns the revision of that observation. A host that plays already is on its own way there. */
+  private placeScratch(state: ScratchState, seconds: number): number {
+    if (!state.host) {
+      const revision = ++this.observationRevision;
+      this.engine?.seek(seconds);
+      return revision;
+    }
+    state.seconds = this.scratchPlace(state, seconds);
+    if (state.handOverAt === undefined) state.host.seek(state.seconds);
+    return ++this.observationRevision;
+  }
+
+  /** Where a host's transport puts `seconds`: inside the clip, or back inside its loop. */
+  private scratchPlace(state: ScratchState, seconds: number): number {
+    const loop = this.scratchLoop(state), {duration} = this;
+    const {start, end} = typeof loop === 'object' ? loop : {start: 0, end: duration};
+    return loop && seconds >= end ? start + (seconds - start) % (end - start) : Math.max(0, Math.min(duration, seconds));
   }
 
   private moveScratch(state: ScratchState, seconds: number, audible: boolean): void {
     if (this.scratch !== state || this.disposed) return;
     if (!Number.isFinite(seconds)) throw new RangeError('Scratch position must be finite');
     this.stopScratchCoast(state)?.resolve();
-    const revision = ++this.observationRevision;
-    this.engine?.seek(seconds);
+    if (state.handOverAt !== undefined) {
+      state.handOverAt = undefined;
+      this.resetScratchHandoff();
+      state.host!.hold();
+    }
+    const revision = this.placeScratch(state, seconds);
     if (this.scratch !== state || !this.isCurrentObservation(revision)) return;
     try {
-      state.renderer?.move(seconds, this.seconds, audible && state.ready, normalizeLoopOption(this.loop, this.clip.duration));
+      state.renderer?.move(seconds, this.seconds, audible && state.ready, this.scratchLoop(state));
       if (!audible) state.moved = false;
       else if (state.ready && Math.abs(state.renderer?.velocity ?? 0) > 0.001) state.moved = true;
     } catch (error) {
@@ -766,13 +846,34 @@ export class AudioClipPlayer {
       startedAt: this.context.currentTime,
       position: this.seconds,
       fromRate,
-      targetRate: state.wasPlaying ? this.rate : 0,
+      targetRate: state.wasPlaying ? state.host?.rate ?? this.rate : 0,
       timer: null, promise, resolve, reject,
     };
     state.coast = coast;
+    if (state.host && state.wasPlaying) this.startHost(state, coast);
     coast.timer = setInterval(() => this.tickScratchCoast(state, coast), 16);
     this.tickScratchCoast(state, coast);
     return promise;
+  }
+
+  /**
+   * A host needs a moment until it sounds, and its place and its rate are given
+   * from the start. So it plays from the beginning of the coast on, unheard,
+   * to be where that ends when that ends.
+   */
+  private startHost(state: ScratchState, coast: ScratchCoast): void {
+    const {position, fromRate, targetRate, startedAt} = coast;
+    const seconds = this.scratchPlace(state, position + (fromRate + targetRate) * SCRATCH_COAST_SECONDS / 2);
+    if (this.endsAt(state, seconds)) return;
+    const early = Math.min(SCRATCH_COAST_SECONDS - HOST_LEAD_SECONDS, seconds / targetRate);
+    const at = state.handOverAt = startedAt + SCRATCH_COAST_SECONDS;
+    if (this.engine) this.fadeIn(this.engine, at);
+    state.host!.play(seconds - early * targetRate, at - early);
+  }
+
+  /** Nothing is left to play from `seconds` on. */
+  private endsAt(state: ScratchState, seconds: number): boolean {
+    return !this.scratchLoop(state) && seconds >= this.duration;
   }
 
   private stopScratchCoast(state: ScratchState): ScratchCoast | null {
@@ -797,16 +898,15 @@ export class AudioClipPlayer {
     const acceleration = (coast.targetRate - coast.fromRate) / SCRATCH_COAST_SECONDS;
     const position = coast.position + coast.fromRate * elapsed + acceleration * elapsed * elapsed / 2;
     const velocity = coast.fromRate + acceleration * elapsed;
-    const revision = ++this.observationRevision;
     try {
-      this.engine?.seek(position);
+      const revision = this.placeScratch(state, position);
       if (this.scratch !== state || state.coast !== coast || !this.isCurrentObservation(revision)) return;
-      state.renderer?.drive(this.seconds, velocity, normalizeLoopOption(this.loop, this.clip.duration));
+      state.renderer?.drive(this.seconds, velocity, this.scratchLoop(state));
       this.refreshRegions(this.seconds, revision);
       if (this.scratch !== state || state.coast !== coast || !this.isCurrentObservation(revision)) return;
       this.emitTimeupdate();
       if (this.scratch !== state || state.coast !== coast || !this.isCurrentObservation(revision)) return;
-      if (elapsed >= SCRATCH_COAST_SECONDS) {
+      if (elapsed >= SCRATCH_COAST_SECONDS - (state.handOverAt === undefined ? 0 : HAND_OVER_LEAD_SECONDS)) {
         this.stopScratchCoast(state);
         void this.finishScratch(state, true).then(coast.resolve, coast.reject);
       }
@@ -822,21 +922,26 @@ export class AudioClipPlayer {
 
   private finishCoastForConfiguration(): void {
     const state = this.scratch;
-    if (!state?.coast) return;
+    if (!state?.coast || state.host) return;
     const coast = this.stopScratchCoast(state)!;
     void this.finishScratch(state, true).then(coast.resolve, coast.reject);
   }
 
   private async finishScratch(state: ScratchState, resume: boolean): Promise<void> {
     if (this.scratch !== state || this.disposed) return;
+    const {host, handOverAt} = state, {seconds} = this, now = this.context?.currentTime ?? 0;
     const coast = this.stopScratchCoast(state);
-    this.cancelScratch(resume);
+    this.cancelScratch(resume ? Math.max(now, handOverAt ?? now) : undefined);
     const generation = ++this.lifecycleGeneration;
     const revision = ++this.observationRevision;
     // A canceled coast settles without restoring playback, including re-grab.
     coast?.resolve();
     this.emitTimeupdate();
     if (!resume || !state.wasPlaying || !this.isCurrentGeneration(generation) || !this.isCurrentObservation(revision) || this.scratch) return;
+    if (handOverAt !== undefined) { if (this.playing) this.startCursor(); return; }
+    // Let go at the end, the clip has ended there.
+    if (this.endsAt(state, seconds)) { host?.rest(seconds); this.emitter.emit('end', this.clip); return; }
+    if (host) { host.play(seconds); return; }
     const resumed = this.startPlayback(undefined, true);
     await resumed;
     if (this.isCurrentGeneration(generation + 1) && !this.scratch) this.emitTimeupdate();
@@ -985,7 +1090,8 @@ export class AudioClipPlayer {
   }
 
   private startCursor(): void {
-    if (this.disposed) return;
+    // Under a scratch its host may play already, unheard.
+    if (this.disposed || this.scratch) return;
     if (this.cursorTimer != null) return;
     this.cursorTimer = setInterval(() => this.tick(), this.options.cursorIntervalMs ?? 50);
   }

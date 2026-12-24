@@ -72,6 +72,17 @@ that fails, or stays silent, leaves the last one in place. Another source, scope
 or engine ends a change under way; while the Session rests there is nothing to
 bridge and the facades are exchanged at once.
 
+A scratch (DEC-027, DEC-028) needs an owner of the transport who holds it, moves it
+along and lets it go. A clip player is that itself while it stands alone. When it is
+the only member of the Session an `audio-player` owns, the Element is: its Session
+pauses, follows every place the scratch comes to and plays on after it, so nothing
+that reads the Session sees another position than the one that is heard. A Session
+starts its members later than a gesture ends, so the Element starts it as the coast
+begins, muted and ahead by as much as the coast lasts, and the engine fades in where
+the scratch goes out. Commands the Session gets from elsewhere end the gesture first.
+Other members would have to be scratched too, so with them there is none. An engine
+change waits until the clip has been let go.
+
 `audio-player` is the only player Element registration. Retired player/recorder
 Element aliases and old player/meter page redirects are removed (DEC-030).
 Element `.player` injection uses AudioPlayer. AudioClipPlayer remains a supported

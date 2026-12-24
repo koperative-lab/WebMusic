@@ -4,7 +4,7 @@
 // last one when the next cannot be prepared.
 
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {createAudioClip, type AudioClip} from '../../src/core';
+import type {AudioClip} from '../../src/core';
 import {AudioMixerElement, defineAudioMixerElement} from '../../src/play/element/audio-mixer';
 import {AudioPlayerElement, defineAudioPlayerElement} from '../../src/play/element/audio-player';
 import {AudioClipPlayer} from '../../src/play/headless/player';
@@ -12,7 +12,7 @@ import {AudioPlayer, type AudioPlayerOptions} from '../../src/play/headless/audi
 import {AudioPlaylist} from '../../src/play/headless/playlist';
 import type {MediaPlaybackAdapter} from '../../src/play/headless/engines/media-engine';
 import {gain} from '../../src/play/headless/effects';
-import {ListeningContext, clipOf} from './listening-context';
+import {ListeningContext, clipOf, songOf} from './listening-context';
 
 const loads = vi.hoisted(() => [] as Array<{input: unknown; resolve(clip: AudioClip): void}>);
 vi.mock('../../src/io/load', () => {
@@ -52,7 +52,7 @@ const preparing = (seconds: number, failure?: Error) => {
   });
 };
 /** Play, until it has sounded for a second: a Session starts its members a moment after the command. */
-const sound = async (element: {play(): Promise<void>}) => { const started = element.play(); await page.pass(1.06); await started; };
+const sound = async (element: {play(): Promise<unknown>}) => { const started = element.play(); await page.pass(1.06); await started; };
 const playing = async (seconds = 8, attributes?: Record<string, string>, parent?: Element) => {
   const element = mount(attributes, parent);
   element.clip = clipOf(seconds);
@@ -187,18 +187,19 @@ describe('another engine for the clip that plays', () => {
     expect(page.heard()).toEqual([{clip: 8, from: place, seconds: 1}]);
   });
 
-  it('has the volume and the effect given meanwhile', async () => {
-    const element = await playing(8);
+  it('gives the volume and the effect of meanwhile to the engine that sounds and to the next', async () => {
+    const element = await playing(8), effect = gain({value: .5});
     preparing(1);
     element.setAttribute('engine', 'buffer');
     await page.pass(.5);
-    const effect = gain({value: .5});
     element.volume = .25;
     element.effect = effect;
-    await page.pass(2);
-    expect(engineOf(element)).toBe('buffer');
-    expect(element.player!.volume).toBe(.25);
-    expect(element.player!.insertChain!.instances.map(({recipe}) => recipe)).toEqual([effect]);
+    for (const engine of ['auto', 'buffer']) {
+      expect(engineOf(element)).toBe(engine);
+      expect(element.player!.volume).toBe(.25);
+      expect(element.player!.insertChain!.instances.map(({recipe}) => recipe)).toEqual([effect]);
+      await page.pass(2);
+    }
   });
 
   it('tells the end once, wherever the change comes in the clip', async () => {
@@ -334,30 +335,8 @@ class StreamPlayer extends AudioPlayerElement {
   }
 }
 customElements.define('stream-player', StreamPlayer);
-const streamOf = (clip: AudioClip): MediaPlaybackAdapter => {
-  let source: AudioBufferSourceNode | undefined, output: AudioNode | undefined, at = 0, place = 0;
-  const now = () => source ? place + page.currentTime - at : place;
-  const halt = () => { place = now(); source?.stop(); source = undefined; };
-  const stream: MediaPlaybackAdapter = {
-    duration: clip.duration, playbackRate: 1, loop: false, onended: null,
-    get paused() { return !source; },
-    get ended() { return now() >= clip.duration; },
-    get currentTime() { return Math.min(clip.duration, now()); },
-    set currentTime(seconds) { const runs = !!source; halt(); place = seconds; if (runs) void this.play(); },
-    async play() {
-      if (StreamPlayer.failure) throw StreamPlayer.failure;
-      source = page.createBufferSource() as unknown as AudioBufferSourceNode;
-      source.buffer = page.createBuffer(1, clip.length, clip.sampleRate) as unknown as AudioBuffer;
-      source.connect(output!);
-      source.onended = () => { if (now() >= clip.duration) stream.onended?.(); };
-      at = page.currentTime;
-      source.start(at, place);
-    },
-    pause: halt,
-    connect(destination) { output = destination; },
-  };
-  return StreamPlayer.stream = stream;
-};
+const streamOf = (clip: AudioClip): MediaPlaybackAdapter =>
+  StreamPlayer.stream = page.stream(clip, () => { if (StreamPlayer.failure) throw StreamPlayer.failure; });
 
 describe('the media engine for the clip that plays', () => {
   const streaming = async (attributes: Record<string, string> = {}, seconds = 8) => {
@@ -365,7 +344,7 @@ describe('the media engine for the clip that plays', () => {
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
     element.audioContext = page.audio;
     document.body.append(element);
-    element.clip = createAudioClip({sampleRate: 1_000, channelData: [new Float32Array(seconds * 1_000)], sourceUrl: 'song.mp3'});
+    element.clip = songOf(seconds);
     await sound(element);
     return element;
   };

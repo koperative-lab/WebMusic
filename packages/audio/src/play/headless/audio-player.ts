@@ -9,7 +9,7 @@ import {clipTempoGrid} from '../core/clip-tempo-grid';
 import type {SessionSchedulingBinding} from '@webmusic/kernel/session';
 import type {ConnectionLease} from '@webmusic/kernel/module';
 import {EXTERNAL_TIMING_CAPABILITIES, BUFFER_TIMING_CAPABILITIES, MEDIA_TIMING_CAPABILITIES, type PlaybackTimingCapabilities, type PlaybackSchedulingMode} from './engines/buffer-engine';
-import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate} from './player';
+import {AudioClipPlayer, type AudioClipPlayerOptions, type AudioScratchSession, type BeatSyncTarget, type PlayerTimeUpdate, type ScratchHost} from './player';
 import {
   STRETCH_TIMING_CAPABILITIES, stretchPitch, stretchRate, tempoRate,
   validateStretchFormants, validateStretchTuning,
@@ -591,6 +591,10 @@ export class AudioPlayer {
   beginScratch(): AudioScratchSession | undefined {
     if (this.disposed || (!this.borrowed && !this.selectedClip?.hasSamples)) return undefined;
     return (this.borrowed ?? this.ensureEngine())?.beginScratch?.();
+  }
+  /** Scratch the selected clip while `host`, a Session, drives this player. @internal */
+  scratchFor(host: ScratchHost): AudioScratchSession | undefined {
+    return this.disposed || this.borrowed || !this.selectedClip?.hasSamples ? undefined : this.ensureEngine()?.scratchFor(host);
   }
   async preload(): Promise<void> {
     if (this.disposed) return;

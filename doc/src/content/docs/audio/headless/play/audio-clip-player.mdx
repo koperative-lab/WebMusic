@@ -275,7 +275,9 @@ PCM. It captures the current playing/paused state and suspends ordinary playback
 It returns `undefined` without changing playback for a Session-controlled or disposed player, a zero-duration clip or unavailable decoded samples. Callers must check that result; a legacy structural player may not
 provide the method at all. A nonempty decoded clip supports this independently
 of its normal engine selection; media still needs its existing
-`mediaAdapterFactory`.
+`mediaAdapterFactory`. An [`<audio-player>`](/audio/element/play/audio-player/#scrubbing)
+that is alone in its own Session offers the same gesture and holds that Session
+for it.
 
 An `AudioScratchSession` (type exported from `/play/headless` and `/play`) exposes:
 
@@ -375,7 +377,7 @@ While attached, `clock` reads the mapped, unwrapped Session clock. `seconds` fol
 the Session loop and clamps to the playable clip. It can remain at an endpoint
 during scheduled silence. Direct play, pause, stop, seek, rate, tempo and loop
 commands throw because the Session owns those changes. `beginScratch()` returns
-`undefined` and `syncToBeat()` returns `false`. Gain, pan, effects and stretch
+`undefined`, since the player cannot hold a Session, and `syncToBeat()` returns `false`. Gain, pan, effects and stretch
 pitch and formant settings remain local controls.
 
 The `schedulingMode` property identifies the active backend.

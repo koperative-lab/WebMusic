@@ -165,6 +165,48 @@ last one plays on, and the next clip asks for the requested engine again.
 A clip from `src` is loaded again for another `format`, or when it was streamed
 and the next engine needs its samples.
 
+## Scrubbing
+
+`beginScratch()` takes hold of the clip, as a hand does of a record. The clip is
+silent until it is moved, and each movement sounds, backwards too. Let go, it runs
+into its own speed within 0.28 s and plays on from there; a clip that was at rest
+comes to rest there. An
+[`<audio-view drag-mode="scrub">`](/audio/element/view/audio-view/#dragging-and-seeking)
+does this with every drag. Your own control does it like this:
+
+```ts
+import type { AudioPlayerElement } from '@webmusic/audio/play/element';
+
+const player = document.querySelector<AudioPlayerElement>('audio-player')!;
+const wheel = document.querySelector<HTMLElement>('#wheel')!;
+wheel.addEventListener('pointerdown', (press) => {
+  const scratch = player.beginScratch();
+  if (!scratch) return;
+  wheel.setPointerCapture(press.pointerId);
+  // 100 px are a second of the clip.
+  const turn = (move: PointerEvent) => scratch.moveToSeconds(player.seconds + move.movementX / 100);
+  wheel.addEventListener('pointermove', turn);
+  wheel.addEventListener('lostpointercapture', () => {
+    wheel.removeEventListener('pointermove', turn);
+    void scratch.end();
+  }, { once: true });
+});
+```
+
+The gesture holds the player's Session: it is paused, follows each movement and
+plays on afterwards, so every view and readout goes along. That needs the samples
+of a clip, and a Session that this player owns and is the only source of. In a
+Session with other sources, in a provider's Session, while a next source loads, and
+for a stream without samples, a document, a queue or a mix, `beginScratch()`
+returns `undefined`. The view then moves the position only, and what plays goes on.
+
+`play()`, `pause()`, `stop()` and `seek()` end the gesture and are carried out at
+the place that is heard; such a command to the player's Session ends it too. Another
+source also ends it and [starts at zero](#the-next-clip): it plays on if the last one
+had been let go and played on, and waits otherwise. The rate and the loop can change
+meanwhile, and another [engine](#another-engine) takes over after the gesture. Let go
+at the end, the clip has ended.
+
 ## Document composition
 
 ```html
@@ -311,8 +353,8 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |
 | `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. |
-| `.beginScratch()` | method | Forward the current player's optional `AudioScratchSession`; `undefined` without a nonempty decoded clip. See [scratch sessions](/audio/headless/play/audio-clip-player/#scratch-sessions) for movement, restoration and cancellation. |
-| `.scratching` | readonly property | Whether the active player has an exclusive scratch session, including release inertia. |
+| `.beginScratch()` | method | Take hold of the clip and its Session. Returns an [`AudioScratchSession`](/audio/headless/play/audio-clip-player/#scratch-sessions), or `undefined` where the clip has no samples or is not the only source of a Session of its own; see [Scrubbing](#scrubbing). |
+| `.scratching` | readonly property | Whether such a gesture is under way, including the 0.28 s after it is let go. `.playing` is false while the clip is held, and tells from then on whether it plays on. |
 | `.preload()` | method | Warm the context, graph and decoded buffer without starting sound. |
 | `.clock` | property (get) | The engine's read-only `TransportClockReader`, for anchoring a bridge or view against the clip's position axis. `undefined` before a clip engine exists and on the media engine. A document sequence exposes its stable clock before graph creation. |
 | `.tempoGrid` / `.tempoClock` | property (get) | The playing content's Kernel tempo grid (a document's beat grid or the clip's) and that grid read from `.clock`; see [AudioPlayer](/audio/headless/play/audio-player/). `undefined` without a grid or clock. |
@@ -357,12 +399,7 @@ announces its release through `webaudio:sourcechange`, retaining clip data while
 allowing connected companion views to drop the old graph and command binding.
 
 The play button toggles `play()` / `pause()`; clicking the bar seeks via `seekFraction`.
-Those transport actions invalidate an active scratch session, so its later end
-cannot restore older playback intent. `<audio-view drag-mode="scrub">` borrows
-`beginScratch()` automatically; normal release coasts in position and sound before
-restoring the prior state. Its session remains active until that completion;
-cancellation stops the coast immediately and ends paused. The player owns the
-scratch route, clock and resources. For everything else (stop, `scrub`, `setPan`, events), reach the [`AudioPlayer`](/audio/headless/play/audio-player/) through `.player`.
+Both end a [scrub](#scrubbing) that is under way. For everything else (`setPan`, `on()`), reach the [`AudioPlayer`](/audio/headless/play/audio-player/) through `.player`.
 
 </details>
 

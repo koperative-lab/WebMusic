@@ -56,6 +56,9 @@ export class EngineChange {
     void this.run();
   }
 
+  /** How many members of the Session this Element has. */
+  get members(): number { return this.leaving.membership ? 2 : 1; }
+
   /** End it now, whoever has to go. */
   end(): void {
     if (this.ended) return;
@@ -69,17 +72,21 @@ export class EngineChange {
   }
 
   private async run(): Promise<void> {
-    const {next, host} = this;
+    const {last, next, host} = this;
     try {
       await next.preload();
-      if (next.timingCapabilities.engine === 'media') await this.tryOut();
-      if (this.sounding) {
-        const membership = this.leaving.membership = host.join();
-        if (!membership) { this.fail(); return; }
-        await membership.ready;
-        await this.heard(next.timingCapabilities.sharedSessionClock ? 0 : STEADY_SECONDS);
-        await this.playedOut();
-      }
+      do {
+        // A scratch of the last engine holds the Session, which rests or goes on after it.
+        while (!this.ended && last.scratching) await this.look();
+        if (next.timingCapabilities.engine === 'media' && !this.leaving.membership) await this.tryOut();
+        if (this.sounding) {
+          const membership = this.leaving.membership ??= host.join();
+          if (!membership) { this.fail(); return; }
+          await membership.ready;
+          await this.heard(next.timingCapabilities.sharedSessionClock ? 0 : STEADY_SECONDS);
+          await this.playedOut();
+        }
+      } while (!this.ended && last.scratching);
     } catch (error) {
       if (!this.ended) this.fail(error);
       return;

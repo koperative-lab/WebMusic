@@ -63,6 +63,7 @@ import {ModuleAudioEnvironment, ModuleCapabilities, ModuleContext, moduleScopeCh
 import {AUDIO_PLAYER_OWNER} from './internal/player-connection';
 import {EngineChange, soundsIn} from './internal/engine-change';
 import {FailureLog} from './internal/failure-log';
+import {SessionScratch} from './internal/session-scratch';
 import {SessionTransport, type ModuleSession, type SessionParticipantLease, type SessionPendingSourceLease, type SessionTransportEvent} from '@webmusic/kernel/session';
 import {provideModuleContext, observeModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {mountAudioPlayerStrip, type AudioPlayerStripBinding, type AudioPlayerStripHandle} from './internal/player-strip';
@@ -203,6 +204,8 @@ export class AudioPlayerElement extends WebMusicElement {
   private over = false;
   /** Revision of a start the own Session is still working on. */
   private starting?: number;
+  /** The gesture that holds the own Session, or the last one that did. */
+  private scratch?: SessionScratch;
   private registration?: ConnectionLease;
   /** Where the output goes. It stays for the next clip or engine of the same output, so that a desk keeps the channel as it was set. */
   private moduleRoute?: {readonly lease: ConnectionLease; readonly port: AudioOutputPort; readonly id: string};
@@ -550,6 +553,7 @@ export class AudioPlayerElement extends WebMusicElement {
     this.failures.renew();
     this.queueFailed = false;
     this.assertSourceAvailable();
+    this.scratch?.cancel();
     this.cueStart();
     if (this.sessionDriven) {
       try { await this.moduleContext!.session!.play(when); } catch (error) {
@@ -564,6 +568,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   pause(): void {
     this.syncModuleSource();
+    this.scratch?.cancel();
     if (this.sessionDriven) this.sessionCommand(this.moduleContext?.session, (session) => session.pause());
     else this._player?.pause();
     this.notifyUI();
@@ -571,6 +576,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   stop(): void {
     this.syncModuleSource();
+    this.scratch?.cancel();
     if (this.sessionDriven) {
       if (this.inSession && this._player && !this._player.followsSession) this._player.stop();
       this.sessionCommand(this.moduleContext?.session, (session) => session.stop());
@@ -610,11 +616,25 @@ export class AudioPlayerElement extends WebMusicElement {
     this.notifyUI();
   }
 
-  /** Begin audible scrubbing when the current player owns decoded PCM. */
+  /**
+   * Begin audible scrubbing when the current player owns decoded PCM and is
+   * the only one in its own Session. The gesture holds that Session, which
+   * follows it and plays on after it. Others would have to be held and moved
+   * along, and a source that loads is waited for: there it returns undefined.
+   */
   beginScratch(): AudioScratchSession | undefined {
     this.assertSourceAvailable();
-    if (this.sessionDriven) return undefined;
-    return this._player?.beginScratch();
+    const player = this._player, session = this.ownedSession;
+    if (!this.sessionDriven) return player?.beginScratch();
+    if (!session || !player?.clip?.hasSamples || player.transport || !this.participant?.active ||
+      session.participantCount !== (this.engineChange?.members ?? 1) || session.snapshot.pendingSourceCount) return undefined;
+    try {
+      // Nothing may have been prepared yet, and what sounds needs a way out.
+      if (!this.moduleRoute?.lease.active) this.routeOutput(player, this.moduleContext!);
+    } catch (error) { this.onPlayerError(error); return undefined; }
+    const scratch = this.scratch = new SessionScratch({session, sounds: () => this.sounds,
+      seek: (seconds) => this.seek(seconds), command: (run) => this.sessionCommand(session, run)});
+    return scratch.gesture = player.scratchFor(scratch);
   }
 
   scrub(deltaSeconds: number): void {
@@ -1045,7 +1065,7 @@ export class AudioPlayerElement extends WebMusicElement {
    */
   private startTimeline(source: object | undefined, player: AudioPlayer | undefined): boolean {
     const session = this.ownedSession;
-    const last = this.timelineSource, over = this.over;
+    const last = this.timelineSource, {sounds} = this;
     if (!session) return false;
     const kept = this.keptPlace?.source === source ? this.keptPlace : undefined;
     if (source === last && !kept) return false;
@@ -1067,10 +1087,14 @@ export class AudioPlayerElement extends WebMusicElement {
       return false;
     }
     if (paused && session.position === start) return false;
-    const playsOn = !!source && (this.starting !== undefined || (!paused && !over));
     this.sessionCommand(session, (own) => own.stop());
     if (start > 0) this.sessionCommand(session, (own) => own.seek(start));
-    return playsOn;
+    return !!source && sounds;
+  }
+
+  /** Whether the own Session plays, or is about to: it is not over, though it notices that a moment later. */
+  private get sounds(): boolean {
+    return this.starting !== undefined || this.ownedSession?.clock.paused === false && !this.over;
   }
 
   /**
@@ -1094,10 +1118,11 @@ export class AudioPlayerElement extends WebMusicElement {
   private followTimeline(event: SessionTransportEvent): void {
     if (event.type === 'invalidate') {
       const {type} = event.command;
+      const scratched = type !== 'rate' && type !== 'loop' && this.scratch?.commanded();
       if (type === 'play') this.starting = event.revision;
       else if (type === 'pause' || type === 'stop') this.starting = undefined;
       if (type === 'play' || type === 'seek' || type === 'stop') this.over = false;
-      if (type === 'seek' && this.loadController && event.snapshot.paused && this.timelineSource) this.timelineSource = NEXT_SOURCE;
+      if (type === 'seek' && !scratched && this.loadController && event.snapshot.paused && this.timelineSource) this.timelineSource = NEXT_SOURCE;
     } else if ((event.type === 'commit' ? event.commit.revision : event.type === 'error' ? event.revision : undefined) === this.starting) {
       this.starting = undefined;
     }
@@ -1105,6 +1130,7 @@ export class AudioPlayerElement extends WebMusicElement {
 
   /** Remember where the source stands before its own Session goes, or before it leaves a shared one; the end is its start again. */
   private keepPlace(): void {
+    this.scratch?.cancel();
     const source = this.moduleSource, player = this.moduleSourcePlayer, own = this.ownedSession?.snapshot;
     if (!player || !source && !this.aggregate) return;
     const seconds = own ? own.position : player.seconds;
@@ -1115,6 +1141,10 @@ export class AudioPlayerElement extends WebMusicElement {
   private async prepareModuleSource(player: AudioPlayer, context: ModuleContext, generation: number): Promise<void> {
     await player.preload();
     if (generation !== this.moduleGeneration || !this.isConnected) return;
+    this.routeOutput(player, context);
+  }
+
+  private routeOutput(player: AudioPlayer, context: ModuleContext): void {
     const port = player.outputPort;
     if (!port) return;
     if (port.context && port.context !== context.audio.prepare()) throw new Error('A borrowed player must share the module AudioContext');
@@ -1152,6 +1182,7 @@ export class AudioPlayerElement extends WebMusicElement {
   /** Take the source out of its Session. `keepRoute` leaves its output where it goes, for the source that follows on it. */
   private detachModuleSource(keepRoute = false): void {
     this.engineChange?.end();
+    this.scratch?.end();
     this.moduleGeneration++;
     this.endJoining();
     const queue = this.queueRelease;
@@ -1456,7 +1487,7 @@ export class AudioPlayerElement extends WebMusicElement {
     if (last && !force) {
       const member = this.participant?.active === true && this.moduleSourcePlayer === last && this.moduleSource === last.clip;
       const session = member ? this.moduleContext?.session : undefined;
-      const sounds = !!session && !last.transport && clip !== undefined && (clip === last.clip || sameSong) && soundsIn(session, last);
+      const sounds = !!session && !last.transport && clip !== undefined && (clip === last.clip || sameSong) && (soundsIn(session, last) || last.scratching);
       if (player.succeed(last, sounds) && sounds) { this.changeEngine(last, player, engine); return; }
     }
     this.releasePlayer(!force);

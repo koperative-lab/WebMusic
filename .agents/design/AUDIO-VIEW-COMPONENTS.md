@@ -244,7 +244,7 @@ phase and release inertia owned by that same player.
 | `drag-mode` / `.dragMode` | Commands and compatibility |
 |---|---|
 | `seek` (default; unknown values fall back here) | Existing absolute position slider: `interactive` enables press/move and keyboard seeking |
-| `scrub` | With `interactive`, the track moves beneath a fixed center playhead; left advances, right reverses. A supported decoded player suspends normal playback and sounds the movement at gesture speed, then coasts before restoring its prior state |
+| `scrub` | With `interactive`, the track moves beneath a fixed center playhead; left advances, right reverses. A supported decoded player, such as an `audio-player` alone in its Session, suspends normal playback and sounds the movement at gesture speed, then coasts before restoring its prior state |
 | `pan` | With `scrollable`, move only the viewport, including without a player or `interactive`; clicking leaves the viewport unchanged |
 | `none` | With `interactive`, stationary click and keyboard seek remain, but a drag does not issue seeks |
 
@@ -305,7 +305,11 @@ coast rather than leaving timers and completion pending.
 The session belongs to Play; View only borrows and ends it. External transport
 commands, source replacement and a newer session invalidate old work so a late
 completion cannot resume the wrong operation or detach a newer released handle.
-Unsupported/no-PCM players return no session without side effects. Legacy structural players without this method
+Unsupported/no-PCM players return no session without side effects. An `audio-player`
+returns one while a decoded clip is the only member of its own Session, which it holds
+for the gesture ([Audio Play](AUDIO-PLAY-COMPONENTS.md)); a Session with other members,
+or one that a provider owns, keeps position-only scrubbing, because the others would play on.
+Legacy structural players without this method
 retain the relative position-only fallback; the fallback does not claim audible
 reverse processing, release inertia or pause/resume restoration. Failures use the
 existing `webaudio:error` channel.

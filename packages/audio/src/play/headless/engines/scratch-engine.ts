@@ -222,13 +222,14 @@ export class ScratchEngine {
     voice.source.stop(voice.end);
   }
 
-  release(onDisposed: () => void): void {
+  /** Go out with a short fade, from the context time `at` on or now. */
+  release(onDisposed: () => void, at = this.context.currentTime): void {
     if (this.disposed) return;
     this.disposed = true;
     this.onDisposed = onDisposed;
-    this.fadeVoices(this.context.currentTime);
+    this.fadeVoices(at);
     if (this.voices.size === 0) this.dispose();
-    else this.cleanupTimer = setTimeout(() => this.dispose(), 20);
+    else this.cleanupTimer = setTimeout(() => this.dispose(), (at - this.context.currentTime) * 1000 + 20);
   }
 
   dispose(): void {

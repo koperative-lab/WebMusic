@@ -74,9 +74,11 @@ its clip as `source`, and the loading and failure of its own `src` there too
 ```
 
 The view registers no Session participant and owns no transport. Clicks,
-drags and keyboard seeks go through the bound player. A Session-driven
-`<audio-player>` delegates seeks to its Session and provides position-only
-scrubbing. The view never starts a separate scratch on the underlying engine.
+drags and keyboard seeks go through the bound player, and an `<audio-player>`
+gives them to its Session. Scrubbing sounds when that player is the only source
+of a Session of its own; [otherwise](#audible-scratch-support-and-fallback) it
+moves the position of the whole Session, without scratch sound.
+The view never starts a separate scratch on the underlying engine.
 
 ```html
 <audio-player src="/wav/Arabesque%20No.1.wav" controls>
@@ -248,6 +250,10 @@ pitch follow movement. Holding still brakes scratch output and does not keep
 normal playback running. This is sample-speed scratching, not pitch-preserving
 time stretching.
 
+An `<audio-player>` holds its Session meanwhile, which follows the drag and plays
+on after it, so every readout and view of that Session goes along. See the
+player's [Scrubbing](/audio/element/play/audio-player/#scrubbing).
+
 Normal release applies the final coordinate, then coasts for about 280 ms on the
 player's AudioContext clock. Position and sound transition together from the
 signed release speed toward the configured playback rate for a previously
@@ -264,9 +270,12 @@ invalidates older session work so late readiness cannot restart it. Rendering
 follows the player's accepted position throughout; it has no separate momentum
 animation or scratch clock.
 
-The capability is optional. A legacy player without `beginScratch()`, or a player
-that returns no session because decoded PCM is unavailable, keeps position-only
-scrubbing. It does not promise scratch sound, release inertia or playback-state restoration; the
+The capability is optional. A player without `beginScratch()`, or one that returns
+no session, keeps position-only scrubbing: an `<audio-player>` whose clip streams
+without decoded samples, that plays a document, a queue or a mix, that waits for
+its next source, or that shares its Session with other sources or takes it from a
+provider. Whatever plays there goes on from each new position. Position-only
+scrubbing does not promise scratch sound, release inertia or playback-state restoration; the
 unsupported request itself has no player side effects. `pan` never needs this
 capability. A failed supported session is reported through `webaudio:error`.
 See [AudioClipPlayer scratch sessions](/audio/headless/play/audio-clip-player/#scratch-sessions)

@@ -128,8 +128,8 @@ export const AUDIO_PLAY_PARAMS: ElementParamCatalog = {
       {name: 'loop', note: 'Loop the whole clip (true) or none (false); a region loop is written in the attribute.'},
       {name: 'clock', note: 'Read-only TransportClockReader of the active engine; absent before a clip engine exists and on the media engine; sequence bindings expose it before graph creation.'},
       {name: 'analyser', note: 'The player’s AnalyserNode; reading builds a clip graph, while a sequence exposes its tap after explicit play/preload.'},
-      {name: 'beginScratch()', note: 'Borrow an audible scratch session for a nonempty decoded clip; unsupported sources return undefined.'},
-      {name: 'scratching', note: 'Read-only state: an exclusive scratch session owns audible playback, including release inertia.'},
+      {name: 'beginScratch()', note: 'Take hold of a decoded clip that is the only source of its own Session, and sound its movement; undefined otherwise.'},
+      {name: 'scratching', note: 'Read-only state: the clip is taken hold of, or runs into its own speed after it was let go.'},
     ],
     events: [
       {name: 'webaudio:loadstatechange', note: '{loading, error} when current source readiness changes, including external preparation and selected queue loading.'},
