@@ -51,6 +51,7 @@ export function groove(sampleRate: number, seconds: number, human: number, level
 
 interface Setting {
   rate?: number;
+  preservesPitch?: boolean;
   pitchSemitones?: number;
   formantSemitones?: number;
   position?: number;
@@ -59,12 +60,12 @@ interface Setting {
 
 /** The live stretch of some channels, in blocks of 128 frames at their own sample rate. */
 export function stretched(channels: Float32Array[], sampleRate: number, seconds: number, setting: Setting) {
-  const {rate = 1, pitchSemitones = 0, formantSemitones = 0, position = 0, loop = null} = setting;
+  const {rate = 1, preservesPitch = true, pitchSemitones = 0, formantSemitones = 0, position = 0, loop = null} = setting;
   const source = stretchSource(createAudioClip({sampleRate, channelData: channels.map(data => data.slice())}));
   const renderer = new StretchRenderer(source, sampleRate);
   renderer.update({
     anchor: {time: 0, position, rate, playing: true, loop},
-    preservesPitch: true, pitchSemitones, formantSemitones, revision: 1, reset: true,
+    preservesPitch, pitchSemitones, formantSemitones, revision: 1, reset: true,
   });
   const output = channels.map(() => new Float32Array(Math.round(seconds * sampleRate)));
   for (let i = 0; i < output[0].length; i += 128) renderer.render(output.map(data => data.subarray(i, i + 128)), i);

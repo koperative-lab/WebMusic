@@ -52,7 +52,7 @@ interface Voice {
   high: number;
 }
 
-const grain = (): Grain => ({at: 0, low: 0, high: 0, loop: -1});
+const grain = (at = 0): Grain => ({at, low: 0, high: 0, loop: -1});
 
 // The processor is a decoded source. All its reads can look ahead without
 // delaying the output bus or waiting for an input quantum.
@@ -105,11 +105,11 @@ export class StretchRenderer {
   private seamless = false;
   /** Whether the output is the recording at the transport's own position. */
   private straight = false;
-  /** Frames for which a former sound is still heard: a direct read at the place in `former`, or the grains if that is negative. */
+  /** Frames for which a former sound is still heard: the direct read in `former`, or the grains if that stands before 0. */
   private parting = 0;
-  private former = -1;
-  /** Where a direct read goes on, or a negative number after the grains, and how far it still is from the transport. */
-  private onward = -1;
+  private readonly former = grain(-1);
+  /** Where a direct read goes on, before 0 after the grains, and how far it still is from the transport. */
+  private readonly onward = grain(-1);
   private lag = 0;
   /** Whether the grains start where a direct read has got to. */
   private resumes = false;
@@ -238,19 +238,23 @@ export class StretchRenderer {
   // Change between the grains and a direct read. A change that comes before the
   // last one is complete turns the fade round, whose halves add up to one.
   private turn(preservesPitch: boolean) {
-    const {parting, former, onward, resumes} = this, fades = parting > 0 && former >= 0 !== preservesPitch;
+    const {parting, former, onward, resumes} = this, fades = parting > 0 && former.at >= 0 !== preservesPitch;
     this.resumes = preservesPitch && !fades;
     if (this.resumes || resumes) return;
     this.parting = 2 * this.glide - (fades ? parting : 0);
-    this.former = preservesPitch ? onward : -1;
-    if (!preservesPitch) this.onward = fades ? former : -1;
+    if (preservesPitch) Object.assign(former, onward);
+    else {
+      if (fades) Object.assign(onward, former);
+      else onward.at = -1;
+      former.at = -1;
+    }
   }
 
   // The sound of a direct read goes on for a moment while another one begins.
   private cross() {
     if (this.parting) return;
     this.parting = 2 * this.glide;
-    this.former = this.onward;
+    Object.assign(this.former, this.onward);
   }
 
   // Session positions already map to source seconds.
@@ -358,8 +362,9 @@ export class StretchRenderer {
     this.due = this.arrival(at, pass, this.ahead ? now + 1 : now);
     // Fade to the sound just before the attack, so that its edge comes out as
     // recorded. A loop that opens with the attack leads into it from its end.
-    const before = this.opens ? end - this.clear : this.entry - (this.ahead ? loopStart : this.lower);
-    const lead = Math.min(Math.floor(Math.min(margin, before) / this.targetStep), Math.floor((this.due - this.struck) / 2));
+    const before = this.opens ? end - Math.max(loopStart, this.clear) : this.entry - (this.ahead ? loopStart : this.lower);
+    const step = Math.max(this.increment, this.targetStep);
+    const lead = Math.min(Math.floor(Math.min(margin, before) / step), Math.floor((this.due - this.struck) / 2));
     this.lead = Math.max(0, Math.min(lead, this.due - now));
     // What an attack adds to a held sound grows over the whole margin.
     this.replaces = lags?.[this.hit] === 0 || this.opens || before < margin;
@@ -563,6 +568,11 @@ export class StretchRenderer {
     return at - Math.round(at);
   }
 
+  // Whether a read began in a former loop and may leave the present one.
+  private strays({low, high}: {low: number; high: number}) {
+    return this.loopStart >= 0 && (low < this.loopStart || high > this.end);
+  }
+
   // Start the next grain. It takes over from what every channel plays now.
   private splice() {
     const {source: {hits, lags, width}, hop, shortest, half, lower, end, loopStart, seamless, outgoing, incoming, voices} = this;
@@ -572,8 +582,11 @@ export class StretchRenderer {
     incoming.at += this.advance;
     this.advance = 0;
     Object.assign(outgoing, incoming);
+    let leaving = 0;
+    for (let c = 0; c < voices.length; c++) if (this.strays(voices[c])) leaving |= this.sounding & 1 << c;
+    const strays = leaving !== 0 || this.strays(outgoing);
     // No new grain is worth its overlap right before an attack.
-    if (!this.left && until <= shortest) return this.overlap(until, false);
+    if (!this.left && until <= shortest && !strays) return this.overlap(until, false);
 
     const background = outgoing.loop < 0 && outgoing.at >= outgoing.high - 1 ? NaN : fold(outgoing, outgoing.at);
     let length = this.left || hop, tied = this.left > 0, onward = NaN, even = true;
@@ -610,7 +623,8 @@ export class StretchRenderer {
       else if (lags?.[this.hit]) held += half / step;
       wall -= taps(step);
     }
-    let low = this.floor, high = end, time = Infinity, shift = 0;
+    // Below the start of a seamless loop is the end of the pass before.
+    let low = seamless ? this.floor : Math.max(lower, this.floor), high = end, time = Infinity, shift = 0;
     if (until < Infinity && !this.ahead) {
       high = Math.min(end, wall);
       time = held;
@@ -645,7 +659,13 @@ export class StretchRenderer {
           high -= span;
         } else high = end;
       }
-      if (high - low < 2 * shortest * step) return this.overlap(Math.min(until, shortest), false);
+      if (high - low < 2 * shortest * step) {
+        if (!strays) return this.overlap(Math.min(until, shortest), false);
+        // A new loop has no room for a grain that fits. Move into it all the same.
+        this.fading = leaving;
+        this.range(incoming, this.position, lower, end, -1);
+        return this.overlap(shortest);
+      }
       last = high - 1;
       this.range(incoming, 0, low, high, -1);
     } else if (seamless) {
@@ -698,9 +718,16 @@ export class StretchRenderer {
     return this.read(samples[c], Math.max(from, first + at), from, until);
   }
 
-  // The recording at a position before the attack `next`.
+  // The recording at a position before the attack `next`. A loop can end a
+  // little beyond its last whole frame, where the next pass begins. A read that
+  // has gone round may use what a seek has skipped.
   private recorded(c: number, at: number, next: number, low: number, high: number, loop: number) {
     const {hits, samples, width} = this.source;
+    if (loop >= 0 && (at < low || at >= high)) {
+      if (at >= high) at = loop + (at - high) % (high - loop);
+      low = loop;
+      next = this.after(at);
+    }
     const hit = next < hits.length && at >= hits[next] - this.margin ? next : next - 1;
     return hit >= 0 && at < hits[hit] + width && this.mask(hit) >>> c & 1
       ? this.packed(c, hit, at - hits[hit], low, high)
@@ -722,8 +749,8 @@ export class StretchRenderer {
   private approach(c: number, frames: number) {
     const {hit, entry, loopStart, end, source: {hits, samples}} = this, position = entry - frames * this.increment;
     if (this.opens && position < loopStart) {
-      const last = position + end - loopStart;
-      return this.read(samples[c], last, Math.min(Math.floor(last), this.clear), end);
+      const last = Math.max(loopStart, position + end - loopStart);
+      return this.read(samples[c], last, Math.max(loopStart, Math.min(Math.floor(last), this.clear)), end);
     }
     const at = position - hits[hit], low = this.ahead ? loopStart : this.lower, sound = this.packed(c, hit, at, low, end);
     return this.replaces ? sound : sound - this.under(c, hit, at, low, end);
@@ -752,7 +779,7 @@ export class StretchRenderer {
     const {source: {samples, sampleRate, hits, width, quietFrames}, outgoing, incoming, position, advance, former} = this;
     const {preservesPitch} = this.control!, channels = samples.length;
     const shaped = this.formants.active, plain = this.straight || !preservesPitch;
-    const parting = this.parting ? this.rise(this.parting / (2 * this.glide)) : 0, direct = former >= 0 ? parting : 0;
+    const parting = this.parting ? this.rise(this.parting / (2 * this.glide)) : 0, direct = former.at >= 0 ? parting : 0;
     const share = preservesPitch ? 1 - direct : parting - direct, grains = !plain || share > 0 && !preservesPitch;
     const gain = this.rise(1 - this.left * this.pace);
     const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance);
@@ -792,7 +819,7 @@ export class StretchRenderer {
         const x = this.recorded(c, position, this.nextHit, this.lower, this.end, this.loopStart);
         value = grains ? x + parting * (value - x) : x;
       }
-      if (direct) value += direct * (this.recorded(c, former, this.after(former), 0, this.length, -1) - value);
+      if (direct) value += direct * (this.recorded(c, former.at, this.after(former.at), former.low, former.high, former.loop) - value);
       let bare = bypass * (adds ? attack : value);
       if (shaped) bare += lifts * (this.replaces ? value - bare : before);
       if (share < 1) bare *= share;
@@ -805,11 +832,12 @@ export class StretchRenderer {
 
   // Go on by one output frame.
   private tick() {
-    const {voices, source: {hits, width}} = this;
-    this.onward = this.control!.preservesPitch ? -1 : this.position + this.increment;
+    const {voices, former, onward, source: {hits, width}} = this;
+    if (this.control!.preservesPitch) onward.at = -1;
+    else this.range(onward, this.position + this.increment, this.lower, this.end, this.loopStart);
     if (this.parting) {
       this.parting--;
-      if (this.former >= 0) this.former += this.travel(1);
+      if (former.at >= 0) former.at += this.travel(1);
     }
     this.advance += this.increment;
     this.left--;
@@ -835,7 +863,7 @@ export class StretchRenderer {
     if (starts || wraps && (this.loopStart < 0 || this.straight)) this.restart();
     else if (this.resumes) {
       if (far) this.cross();
-      this.restart(far || wraps || Math.abs(this.onward - this.position) < 1e-3 ? this.position : this.onward);
+      this.restart(far || wraps || Math.abs(this.onward.at - this.position) < 1e-3 ? this.position : this.onward.at);
     } else {
       if (wraps) this.wrap();
       if (changed) this.follow(far);
@@ -876,7 +904,7 @@ export class StretchRenderer {
     this.lag = Math.abs(lag) < 1e-4 ? 0 : lag - slide;
     this.nextHit = this.after(this.position + this.tolerance(this.now, this.pass));
     // The grains are still heard.
-    if (this.parting && this.former < 0) return;
+    if (this.parting && this.former.at < 0) return;
     this.straight = false;
     this.sounding = 0;
     this.due = Infinity;
@@ -937,7 +965,7 @@ export class StretchRenderer {
       else if (wraps || changed && p < this.start) this.start = inLoop ? Math.max(0, this.loopStart) : Math.floor(p);
       this.lower = inLoop ? Math.max(this.start, this.loopStart) : this.start;
       if (preservesPitch) this.schedule(starts, wraps, changed, far);
-      else this.release(starts || this.onward < 0 ? 0 : changed ? this.onward - this.position : this.lag);
+      else this.release(starts || this.onward.at < 0 ? 0 : changed ? this.onward.at - this.position : this.lag);
 
       const dry = this.mix(output, i), ahead = this.formants.lookaheadFrames;
       let centre = p;
