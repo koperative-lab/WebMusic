@@ -541,6 +541,50 @@ describe('live stretch renderer', () => {
     expect(out[0][sr / 5]).toBeCloseTo(.3);
   });
 
+  it('falls silent a tenth of a second after a Session has parked it, whatever was to come', () => {
+    const sr = 48000, renderer = new StretchRenderer(source(sr, new Float32Array(sr).fill(.5)), sr);
+    const anchor = {time: 0, position: .1, rate: .8, playing: true, loop: null}, same = {preservesPitch: true, revision: 1, reset: false};
+    renderer.update({...same, anchor, reset: true});
+    const output = [new Float32Array(sr / 2), new Float32Array(sr / 2)];
+    render(renderer, output, 0, 4800, [128]);
+    renderer.update({...same, anchor: {...anchor, time: .12, position: .196, rate: 1.2}});
+    renderer.update({...same, anchor: {...anchor, time: .1, position: .18, playing: false}});
+    render(renderer, output, 4800, sr / 2, [128]);
+    expect(output[0].subarray(0, 9600).every(x => Math.abs(x - .5) < 1e-3)).toBe(true);
+    expect(output[0].subarray(9728).every(x => x === 0)).toBe(true);
+  });
+
+  // A Session loop can end behind the clip.
+  it.each([['takes up a new speed', true, .19], ['falls silent without a new anchor', false, .3]])('%s while the transport is behind the clip', (_what, playing, until) => {
+    const sr = 48000, renderer = new StretchRenderer(source(sr, new Float32Array(sr).fill(.5)), sr);
+    const anchor = {session: true, time: 0, position: .98, rate: 1, playing: true, loop: {start: .5, end: 1.1}};
+    const same = {preservesPitch: false, revision: 1, reset: false};
+    renderer.update({...same, anchor, reset: true});
+    const output = [new Float32Array(.3 * sr), new Float32Array(.3 * sr)];
+    render(renderer, output, 0, 480, [128]);
+    renderer.update({...same, anchor: playing ? {...anchor, time: .05, position: 1.03, rate: .5} : {...anchor, playing}});
+    render(renderer, output, 480, output[0].length, [128]);
+    expect(output[0].subarray(0, 950).every(x => Math.abs(x - .5) < 1e-3)).toBe(true);
+    expect(output[0].subarray(970, until * sr - 10).every(x => x === 0)).toBe(true);
+    expect(output[0].subarray(until * sr + 10).every(x => Math.abs(x - .5) < 1e-3)).toBe(true);
+  });
+
+  // The host hears of the end a moment later. Until then it can set a loop.
+  it.each([true, false])('starts anew in a loop that is set after the end of the clip (preservesPitch %s)', preservesPitch => {
+    const sr = 48000, input = Float32Array.from({length: sr / 2}, (_, i) => .5 * Math.cos(2 * Math.PI * 220 * i / sr));
+    const renderer = new StretchRenderer(source(sr, input), sr), block = [new Float32Array(128), new Float32Array(128)];
+    const anchor = {time: 0, position: .49, rate: 1.3, playing: true, loop: null};
+    renderer.update({anchor, preservesPitch, revision: 1, reset: true});
+    let start = 128;
+    while (renderer.render(block, start - 128) === undefined) start += 128;
+    renderer.update({anchor: {...anchor, time: start / sr, position: .2, loop: {start: .1, end: .4}}, preservesPitch, revision: 2, reset: false});
+    const output = [new Float32Array(start + sr), new Float32Array(start + sr)];
+    render(renderer, output, start, start + sr, [128]);
+    expect(output[0].every(Number.isFinite)).toBe(true);
+    expect(output[0][start]).toBeCloseTo(input[.2 * sr], 4);
+    expect(output[0].subarray(-sr / 100).some(x => x > .45)).toBe(true);
+  });
+
   it.each([[44100, 48000], [48000, 44100]])(
     'changes speed during a held note at %i Hz into a %i Hz context without changing pitch',
     (inputRate, outputRate) => {

@@ -181,6 +181,25 @@ describe('controls during stretched playback', () => {
     expect(actual.findIndex((x, i) => x !== expected[i])).toBe(-1);
   });
 
+  // The second loop comes 5 ms after the first one, before that fade is over.
+  it('goes on when a loop leaves out direct sound that still fades over from one before', async () => {
+    for (let k = 0; k < 6; k++) {
+      const {context, nodes} = stretchContext(sr);
+      const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: .8, preservesPitch: false});
+      try {
+        player.seek(1);
+        await player.play();
+        const parts = [nodes[0].render(128 * (40 + 3 * k))];
+        player.setLoop({start: .2, end: player.seconds - .01});
+        parts.push(nodes[0].render(128));
+        player.setLoop({start: .05, end: player.seconds - .0133});
+        parts.push(nodes[0].render(1280));
+        expect(largestStep(Float32Array.of(...parts.flatMap(part => [...part])))).toBeLessThan(1.3 * own);
+      } finally { player.dispose(); }
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('goes on when the pitch setting changes in every block', async () => {
     const {context, nodes} = stretchContext(sr);
     const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: .8});

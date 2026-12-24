@@ -186,24 +186,27 @@ export class StretchRenderer {
     // A Session parks its members when it changes its speed or loop, and
     // anchors them again a moment later. The sound goes on in between. It
     // falls silent if the new anchor stays away for a tenth of a second.
-    if (!control.reset && !control.anchor.playing && this.control?.anchor.playing) {
+    if (!control.reset && !control.anchor.playing && this.control?.anchor.playing && this.pass >= 0) {
+      this.pending = undefined;
       this.parked = control;
       this.patience = Math.round(this.rate * .1);
       return;
     }
     // A command may precede the quantum it describes. Keep rendering
     // the existing overlap up to that frame, even across block boundaries.
-    if (!control.reset && control.anchor.playing && this.control?.anchor.playing && control.anchor.time > this.control.anchor.time) {
+    // One that comes while a former sound fades out waits until it is gone.
+    if (!control.reset && control.anchor.playing && this.control?.anchor.playing
+      && (this.parting || control.anchor.time > this.control.anchor.time)) {
       this.pending = control;
       return;
     }
+    this.pending = undefined;
     this.apply(control);
   }
 
   private apply(control: StretchControl) {
     const kept = this.control?.preservesPitch, {preservesPitch, anchor: {loop}} = control;
     const starts = control.reset || this.pass < 0;
-    this.pending = this.parked = undefined;
     this.changed = true;
     if (starts) {
       this.pass = this.onward.at = -1;
@@ -241,28 +244,20 @@ export class StretchRenderer {
     else if (next < hits.length && hits[next] < this.end) this.opening = next;
   }
 
-  // Change between the grains and a direct read. A change that comes before the
-  // last one is complete turns the fade round, whose halves add up to one.
+  // Change between the grains and a direct read. The grains go on for a moment
+  // while a direct read begins, and start again where it has got to.
   private turn(preservesPitch: boolean) {
-    const {parting, former, onward, resumes} = this, fades = parting > 0 && former.at >= 0 !== preservesPitch;
-    this.resumes = preservesPitch && !fades;
-    if (this.resumes || resumes) return;
-    this.parting = 2 * this.glide - (fades ? parting : 0);
-    if (preservesPitch) Object.assign(former, onward);
-    else {
-      if (fades) Object.assign(onward, former);
-      else onward.at = -1;
-      former.at = -1;
-    }
+    const {resumes} = this;
+    this.resumes = preservesPitch;
+    if (preservesPitch || resumes) return;
+    this.parting = 2 * this.glide;
+    this.former.at = this.onward.at = -1;
   }
 
-  // The sound of a direct read goes on for a moment while another one begins. It
-  // takes the place of a sound that is more than half gone. Return whether it does.
+  // The sound of a direct read goes on for a moment while another one begins.
   private cross() {
-    if (this.parting > this.glide) return false;
-    this.parting = 2 * this.glide - this.parting;
+    this.parting = 2 * this.glide;
     Object.assign(this.former, this.onward);
-    return true;
   }
 
   // Session positions already map to source seconds.
@@ -944,12 +939,10 @@ export class StretchRenderer {
     const jumps = changed && at >= 0 && (high !== end || loop !== loopStart) && Math.abs(position - at) > 1e-3;
     let slide = 20 * lag / rate;
     if (jumps || Math.abs(slide) > step / 2) {
-      if (this.cross() || jumps) {
-        position = transport;
-        lag = 0;
-        low = this.start = this.lower;
-      }
-      slide = 0;
+      this.cross();
+      position = transport;
+      lag = slide = 0;
+      low = this.start = this.lower;
     }
     this.position = position;
     this.lag = Math.abs(lag) < 1e-4 ? 0 : lag - slide;
@@ -977,10 +970,14 @@ export class StretchRenderer {
       const now = this.now = frame + i, t = now / this.rate;
       if (this.parked && !this.patience--) {
         this.apply(this.parked);
+        this.parked = undefined;
         this.pass = -1;
         return;
       }
-      if (this.pending && t + timeEpsilon >= this.pending.anchor.time) this.apply(this.pending);
+      if (this.pending && !this.parting && t + timeEpsilon >= this.pending.anchor.time) {
+        this.apply(this.pending);
+        this.pending = undefined;
+      }
       const {control} = this, {anchor, preservesPitch} = control;
       if (t + timeEpsilon < anchor.time) continue;
       const frameEpsilon = Math.max(1e-7, timeEpsilon * sampleRate * anchor.rate);
@@ -995,8 +992,10 @@ export class StretchRenderer {
         continue;
       }
       if (p >= this.length - frameEpsilon) {
+        this.parting = 0;
         if (this.pending) continue;
         this.control = undefined;
+        this.pass = -1;
         return control.revision;
       }
       const pass = unwrapped * sampleRate - p, tolerance = this.tolerance(now, pass);
