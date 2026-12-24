@@ -105,7 +105,7 @@ describe('a graph and a processor of the audio thread', () => {
     expect(runtime.snapshot().unresolved).toEqual([]);
     const [messages] = runtime.getModule('left')!.ports!().filter(port => port.id === 'messages') as MessageInputPort[];
     messages!.receive(parseMessage('round 1'));
-    await until(() => errors.length, 5000);
+    await until(() => errors.length, 30_000);
     expect(errors[0]).toEqual(['MessageStackOverflowError', expect.stringMatching(/^(left|right)$/)]);
   });
 

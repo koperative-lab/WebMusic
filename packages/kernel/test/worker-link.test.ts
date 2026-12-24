@@ -95,7 +95,7 @@ describe('a script and its page', () => {
       script.deliver(0, parseMessage('bang'));
       await until(() => errors.length === flood);
       script.deliver(0, parseMessage(String(flood)));
-      await until(() => heard.at(-1) === String(flood + 1), 4000);
+      await until(() => heard.at(-1) === String(flood + 1));
       expect(heard.at(-1)).toBe(String(flood + 1));
     }
     expect(limits(errors)).toEqual(['waiting', 'waiting', 'waiting']);
