@@ -175,9 +175,7 @@ describe('streaming pulse hierarchy', () => {
       expect(matchTimes(result.grid.beats, beats, 6 / bpm).misses).toBe(0);
     } else {
       expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
-      // At 315 BPM the last two quarter notes have no attack of their own.
-      const last = bpm === 315 ? 18 : 20;
-      expect(matchTimes(result.grid.beats, beats.slice(0, last), 6 / bpm)).toMatchObject({misses: 0, extras: 0});
+      expect(matchTimes(result.grid.beats, beats, 6 / bpm)).toMatchObject({misses: 0, extras: 0});
     }
 
     const tracker = createTempoTracker({sampleRate});
@@ -192,6 +190,33 @@ describe('streaming pulse hierarchy', () => {
       frames++;
     }
     expect(frames).toBeGreaterThan(0);
+  });
+
+  // A figure of notes to the beat, or voices that cross. The second may drop a bass note, or change from two notes to three.
+  const layers = (bpm: number, kind: number | Parameters<typeof crossRhythm>[1], level: number, pickup: number) =>
+    typeof kind === 'number' ? arpeggio(bpm, kind, level, pickup) : crossRhythm(bpm, kind, level, pickup);
+
+  // Nobody would tap some of these. Limits still ask for the beat itself: a note before the
+  // first one is none, and the last ones may be hidden behind the notes between them.
+  it.each([
+    [33, 2, .24, .5], [44, 3, .46, .5], [33, 4, .46, 0], [283, 3, .46, 0],
+    [33, 'together', .46, .5], [44, 'missing', .46, 0], [33, 'changing', .24, .5],
+    [192, 'treble', .24, 0], [192, 'treble', .46, .5], [315, 'treble', .46, 0],
+    [245, 'missing', .46, .5], [283, 'missing', .46, 0], [315, 'missing', .46, .5],
+  ] as const)('finds the written beat within limits around %i BPM (%s, level %f, pickup %f)', async (bpm, kind, level, pickup) => {
+    const {bpm: measured, grid, confidence} = await detectTempo(layers(bpm, kind, level, pickup), sampleRate, {minBpm: bpm / 1.4, maxBpm: 1.4 * bpm});
+    expect(confidence).toBeGreaterThan(0);
+    expect(Math.abs(measured / bpm - 1)).toBeLessThan(.04);
+    expect(grid.beats).toHaveLength(typeof kind === 'number' ? 16 : 20);
+    grid.beats.forEach((time, i) => expect(Math.abs(time * bpm / 60 - pickup - i)).toBeLessThan(.15));
+  });
+
+  it.each([
+    [33, 'changing', .46, .5], [192, 'treble', .46, .5], [283, 3, .46, 0],
+  ] as const)('reads %i BPM at one of its levels without limits (%s, level %f, pickup %f)', async (bpm, kind, level, pickup) => {
+    const {bpm: measured, confidence} = await detectTempo(layers(bpm, kind, level, pickup), sampleRate);
+    expect(confidence).toBeGreaterThan(.3);
+    expect(Math.min(...[1 / 4, 1 / 3, 1 / 2, 1, 2, 3, 4].map(ratio => Math.abs(measured / bpm / ratio - 1)))).toBeLessThan(.04);
   });
 
   it.each([

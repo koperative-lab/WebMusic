@@ -304,32 +304,72 @@ function score({evidence: e, period}: BeatPath, performed: number) {
 // Squared, so that several quiet notes do not outweigh a strong one.
 const weigh = (pulses: readonly Pulse[]) => Float64Array.from(pulses, p => Math.min(1, emphasis(p)) ** 2);
 
-/** Follow one tempo along `line`, the attacks that carry the beat, and judge it by all attacks. */
-function pathAt(passage: Passage, period: number, line = passage.pulses) {
-  const {pulses, weights} = passage;
-  return measure(passage, line === pulses ? follow(pulses, weights, period) :
-    follow(line, weigh(line), period).map(beat => ({...beat, index: pulses.indexOf(line[beat.index])})));
-}
+/** Follow one tempo along `line`, the attacks that carry the beat. */
+const alongLine = ({pulses}: Passage, period: number, line: readonly Pulse[]) =>
+  follow(line, weigh(line), period).map(beat => ({...beat, index: pulses.indexOf(line[beat.index])}));
+
+/** Follow one tempo along `line` or all attacks, and judge it by all of them. */
+const pathAt = (passage: Passage, period: number, line = passage.pulses) =>
+  measure(passage, line === passage.pulses ? follow(line, passage.weights, period) : alongLine(passage, period, line));
 
 // Clipping a tempo that lies outside the limits would give beats that run at
 // another speed than the attacks.
 const allows = ({shortest, longest}: Passage, period: number) =>
   period >= shortest - PERIOD_TOLERANCE && period <= longest + PERIOD_TOLERANCE;
 
-// Two registers, crossing figures or accents that repeat without exception
-// show the beat by themselves, at any tempo.
-function observedPath(passage: Passage) {
-  const pattern = observedPattern([...passage.pulses], passage.shortest, passage.longest);
-  const path = pattern && pathAt(passage, pattern.period, pattern.anchor ? pattern.line : undefined);
-  return path && allows(passage, path.period) ? path : undefined;
+/** The share of the attacks that are noise, as those of drums. */
+const noiseOf = (pulses: readonly Pulse[]) => pulses.filter(p => p.broadband).length / pulses.length;
+
+/** What repeats without exception, and whether two registers or crossing figures show it in every few notes. */
+interface Observed {
+  path: BeatPath;
+  layered: boolean;
 }
 
-function bestPath(passage: Passage) {
-  const {pulses} = passage, noisy = pulses.filter(p => p.broadband).length / pulses.length;
+// Two registers, crossing figures or accents that repeat without exception
+// show the beat by themselves, at any tempo.
+function observedPath(passage: Passage): Observed | undefined {
+  const {pulses} = passage;
+  if (noiseOf(pulses) >= .1) return;
+  const pattern = observedPattern([...pulses], passage.shortest, passage.longest);
+  if (!pattern) return;
+  const beats = pattern.anchor ? alongLine(passage, pattern.period, pattern.line) : follow(pulses, passage.weights, pattern.period);
+  const path = measure(passage, pattern.anchor ? prolong(pulses, beats, pattern.period) : beats);
+  // One hand that goes up and down over six notes is no second register.
+  return path && allows(passage, path.period) ? {path, layered: !!pattern.anchor && pulses.length < 4.5 * pattern.line.length} : undefined;
+}
+
+/** Go on from the two ends of a line, whose last notes may be quiet or missing, as long as attacks meet one of the next beats. */
+function prolong(pulses: readonly Pulse[], beats: PathBeat[], period: number) {
+  const next = (from: number, way: 1 | -1) => {
+    for (let i = from + way; i >= 0 && i < pulses.length; i += way) {
+      const away = Math.abs(pulses[i].time - pulses[from].time) / period, steps = Math.round(away);
+      if (steps > MAX_STEPS) break;
+      if (steps && Math.abs(away - steps) < .12) return {index: i, steps};
+    }
+    return undefined;
+  };
+  const path = [...beats];
+  while (path.length) {
+    const more = next(path[path.length - 1].index, 1);
+    if (!more) break;
+    path.push({...more, interval: period});
+  }
+  while (path.length) {
+    const more = next(path[0].index, -1);
+    if (!more) break;
+    path[0] = {...path[0], steps: more.steps};
+    path.unshift({index: more.index, steps: 0, interval: period});
+  }
+  return path;
+}
+
+function bestPath(passage: Passage, observed?: BeatPath) {
+  const {pulses} = passage, noisy = noiseOf(pulses);
   // An exact pattern slower than 50 beats per minute is more likely a bar,
-  // such as that of a waltz with a bass note on every third beat.
-  const observed = noisy < .1 ? observedPath(passage) : undefined;
-  if (observed && observed.period < 1.2) return observed;
+  // such as that of a waltz with a bass note on every third beat. The beat is
+  // then an even part of it, unless the limits allow none.
+  if (observed && (observed.period < 1.2 || observed.period / 2 < passage.shortest)) return observed;
   // Tempos outside the limits are followed too, since what kind of music this
   // is does not depend on them. The steps meet the lower limit.
   const paths: BeatPath[] = [], lowest = Math.max(SLOWEST, 60 / passage.longest);
@@ -360,7 +400,8 @@ function bestPath(passage: Passage) {
   // The pace tells the level of a metre but not the metre. Three notes to a
   // slow beat are not counted in pairs because the pairs come at a more
   // ordinary pace, but only if they explain the music better.
-  const first = best(usual), threes = first && best(evidence, 1.5 * first.period);
+  const first = (observed && best(usual, ...[1, 2, 3, 4].map(parts => observed.period / parts))) ?? best(usual);
+  const threes = first && best(evidence, 1.5 * first.period);
   const path = threes && evidence(threes) > evidence(first!) ? best(usual, threes.period, threes.period / 3) : first;
   return path && noisy < .1 ? onLowNotes(passage, path) : path;
 }
@@ -486,8 +527,11 @@ function evenPath(passage: Passage, before?: BeatPath) {
   return path && {...path, confidence: Math.sqrt(path.evidence.steady * path.evidence.onBeats)};
 }
 
+// Up to this many seconds behind another note a quiet one is not always found.
+const HIDDEN = .14;
+
 /** The beats of a path with the missing ones between them, apart at each rest. */
-function sections({pulses, beats}: BeatPath) {
+function sections({pulses, beats, period}: BeatPath) {
   const out: TrackedBeat[][] = [];
   for (const {index, steps} of beats) {
     const {time, strength, bass} = pulses[index];
@@ -496,6 +540,13 @@ function sections({pulses, beats}: BeatPath) {
     for (let s = 1; s < steps; s++) section.push({time: last + (time - last) * s / steps, accent: 0});
     // The low sounds mark a bar. A snare is louder and falls between them.
     section.push({time, accent: strength * (.05 + bass)});
+  }
+  // The last beats of a fast passage may be hidden behind the notes between them.
+  const last = out[out.length - 1], from = last[last.length - 1].time;
+  for (let s = 1; s < MAX_STEPS; s++) {
+    const time = from + s * period, next = pulses.findIndex(p => p.time >= time);
+    if (next < 1 || time - pulses[next - 1].time > HIDDEN) break;
+    last.push({time, accent: 0});
   }
   // A lone sound before the music is not a beat of it.
   while (out.length > 1 && out[0].length < 3) out.shift();
@@ -590,14 +641,16 @@ export function trackBeats(
   channels: readonly Float32Array[], rate: number, minBpm: number, maxBpm: number, beatsPerBar?: number,
 ): TempoResult | undefined {
   const pulses = tempoOnsets(channels, rate);
-  const line = evenLines(pulses), paths: BeatPath[] = [];
   // Players miss a place by some 20 ms, and by less in fast notes. In
   // proportion to the notes, a recording reads the same at any speed.
   const gaps = pulses.slice(1).map((p, i) => p.time - pulses[i].time).sort((a, b) => a - b);
   const slack = Math.min(.028, .16 * gaps[gaps.length >> 1]);
+  const passageOf = (part: readonly Pulse[]) => ({pulses: part, weights: weigh(part), slack, shortest: 60 / maxBpm, longest: 60 / minBpm});
+  // Two registers may take turns so evenly that together they look like one line.
+  const whole = passageOf(pulses), observed = observedPath(whole);
+  const line = observed?.layered ? undefined : evenLines(pulses), paths: BeatPath[] = [];
   for (const part of line ?? [pulses]) {
-    const passage = {pulses: part, weights: weigh(part), slack, shortest: 60 / maxBpm, longest: 60 / minBpm};
-    const path = line ? evenPath(passage, paths[paths.length - 1]) : bestPath(passage);
+    const path = line ? evenPath(passageOf(part), paths[paths.length - 1]) : bestPath(whole, observed?.path);
     if (path) paths.push(path);
   }
   const marked: TrackedBeat[][] = [];
