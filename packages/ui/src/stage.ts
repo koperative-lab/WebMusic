@@ -301,7 +301,8 @@ export function mountScrollRegion(element: HTMLElement, options: ScrollRegionOpt
     assignMissing('role', 'region');
     if (!element.hasAttribute('aria-labelledby')) assignMissing('aria-label', options.label);
   }
-  const classes = ['wui-scroll-region', ...(options.hideScrollbar ? ['wui-scroll-region--hidden-scrollbar'] : [])]
+  // The class names are what the region's own rules go by, and another region of the page may have installed them.
+  const classes = options.stylesheet === false ? [] : ['wui-scroll-region', ...(options.hideScrollbar ? ['wui-scroll-region--hidden-scrollbar'] : [])]
     .filter((name) => !element.classList.contains(name));
   const style = installStyle(element.ownerDocument, 'scroll-region', scrollRegionStyle, options.stylesheet);
   element.classList.add(...classes);

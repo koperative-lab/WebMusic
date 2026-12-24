@@ -54,6 +54,13 @@ describe('native scroll region ownership', () => {
     expect(viewport.querySelector('style')).toBeNull();
     expect([declaredStyle(viewport, 'outline'), declaredStyle(viewport, 'scrollbar-width')]).toEqual([undefined, undefined]);
     expect([viewport.tabIndex, viewport.getAttribute('role'), viewport.getAttribute('aria-label')]).toEqual([0, 'region', 'Score time window']);
+    // The rules another region of the page brings are not this one's.
+    const other = document.createElement('div');
+    document.body.append(other);
+    const beside = mountScrollRegion(other, {hideScrollbar: true});
+    expect(declaredStyle(other, 'scrollbar-width')).toBe('none');
+    expect(['outline', 'outline-offset', 'scrollbar-width'].map(name => declaredStyle(viewport, name))).toEqual([undefined, undefined, undefined]);
+    beside.destroy();
     handle.destroy();
     expect([...viewport.attributes].map((attribute) => attribute.name).filter((name) => name !== 'class')).toEqual([]);
   });
