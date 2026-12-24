@@ -574,6 +574,15 @@ describe('source-free SessionTransport', () => {
     expect(hold.active).toBe(false);
     expect(w.session.snapshot).toMatchObject({disposed: true, pendingSourceCount: 0});
   });
+
+  it('disposal supersedes every command that waits behind another one', async () => {
+    const w = world();
+    w.session.holdPendingSource();
+    const waiting = [w.session.play(), w.session.setRate(2), w.session.setLoop({startSeconds: 0, endSeconds: 1}),
+      w.session.setLoop(null), w.session.seek(3), w.session.pause()];
+    w.session.dispose();
+    expect((await Promise.all(waiting)).map((commit) => commit.status)).toEqual(waiting.map(() => 'superseded'));
+  });
 });
 
 describe('participant timing reports', () => {

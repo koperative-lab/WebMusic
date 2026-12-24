@@ -468,6 +468,7 @@ export class TransportGroup {
 
   #setLoop(loop: SyncLoopRegion | null, revision: number, when?: number, queued = false): void | Promise<void> {
     if (this.#master.continuousLoop && !queued) return this.#enqueueCommand(() => this.#setLoop(loop, revision, when, true));
+    if (queued && this.#disposed) return;
     this.#assertActive();
     if (loop) assertValidLoop(loop);
     this.#loop = loop ? {...loop} : null;
