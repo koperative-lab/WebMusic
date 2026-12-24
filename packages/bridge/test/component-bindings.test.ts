@@ -88,6 +88,16 @@ describe('bindings in a mounted component (DEC-100, PARAM-A10)', () => {
     host.querySelector('.wmc')!.append(field);
     field.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', bubbles: true}));
     expect(value('bright', 'bright')).toBe(0);
+    // Nor one typed into a field an Element shown in it has in its own shadow tree, where the page sees only the Element.
+    const element = document.createElement('div'), inside = document.createElement('input'), slider = document.createElement('input');
+    slider.type = 'range';
+    element.attachShadow({mode: 'open'}).append(inside, slider);
+    host.querySelector('.wmc')!.append(element);
+    inside.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', bubbles: true, composed: true}));
+    expect(value('bright', 'bright')).toBe(0);
+    // A letter is no slider's.
+    slider.dispatchEvent(new KeyboardEvent('keydown', {key: 'b', bubbles: true, composed: true}));
+    expect(value('bright', 'bright')).toBe(1);
   });
 
   it('draws a typed parameter with the control its options name', async () => {
