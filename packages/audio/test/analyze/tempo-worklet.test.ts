@@ -1,13 +1,15 @@
-import {runInNewContext} from 'node:vm';
+import {createContext, runInContext} from 'node:vm';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createTempoNode, type TempoWorkletReport} from '../../src/analyze/headless/tempo-node';
 import type {TempoCalibrationReport} from '../../src/analyze/core/tempo-worklet';
 import {createMicrophoneTempoTracker} from '../../src/analyze/headless';
 
+declare const __WM_TEMPO_WORKLET__: string;
+
 const sampleRate = 48000;
 
-// Evaluate the bundled Blob in an isolated worklet scope. Clone reports at
-// the port boundary just as the browser does before returning from postMessage.
+// Evaluate the bundled Blob in an isolated worklet scope, one for each context. Clone reports
+// at the port boundary just as the browser does before returning from postMessage.
 function harness(initialFrame = 0) {
   let currentFrame = initialFrame;
   const reports: TempoWorkletReport[] = [];
@@ -28,20 +30,20 @@ function harness(initialFrame = 0) {
     close: vi.fn(),
   };
   type Processor = {process(inputs: Float32Array[][], outputs: Float32Array[][]): boolean};
-  let registered: new () => Processor;
+  let registered: (new () => Processor) | undefined;
   let processor: Processor;
-  const addModule = vi.fn(async (url: string) => {
-    const source = await (await fetch(url)).text();
-    runInNewContext(source, {
-      sampleRate,
-      get currentFrame() { return currentFrame; },
-      AudioWorkletProcessor: class {port = port;},
-      registerProcessor(name: string, constructor: new () => Processor) {
-        expect(name).toBe('webmusic.audio.tempo@6');
-        registered = constructor;
-      },
-    });
+  const scope = createContext({
+    sampleRate,
+    get currentFrame() { return currentFrame; },
+    AudioWorkletProcessor: class {port = port;},
+    registerProcessor(name: string, constructor: new () => Processor) {
+      expect(name).toBe('webmusic.audio.tempo@6');
+      if (registered) throw new DOMException('A class with the same name is already registered.', 'NotSupportedError');
+      registered = constructor;
+    },
   });
+  const evaluate = (source: string) => { runInContext(source, scope); };
+  const addModule = vi.fn(async (url: string) => evaluate(await (await fetch(url)).text()));
   const audio = Object.assign(new EventTarget(), {
     currentTime: initialFrame / sampleRate,
     sampleRate, audioWorklet: {addModule}, state: 'running', destination: {},
@@ -59,7 +61,7 @@ function harness(initialFrame = 0) {
         channelCount: 2, channelCountMode: 'clamped-max', channelInterpretation: 'discrete',
         numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       });
-      processor = new registered();
+      processor = new registered!();
     }
   });
   function render(input: Float32Array[], size = 128, at = currentFrame, probe?: Float32Array) {
@@ -73,7 +75,7 @@ function harness(initialFrame = 0) {
     else if (output.some(x => x !== 0)) throw new Error('Microphone audio reached the destination.');
     return active;
   }
-  return {context, addModule, port, reports, calibrations, render};
+  return {context, addModule, evaluate, port, reports, calibrations, render};
 }
 
 afterEach(() => {
@@ -295,6 +297,16 @@ describe('streaming tempo worklet', () => {
     const hit = reports.find(r => r.pulses.length)!;
     expect(hit.originFrame).toBe(originFrame);
     expect(hit.pulses[0].time).toBeCloseTo(offset / sampleRate, 8);
+  });
+
+  it('leaves the processor of another copy of the package in the same context alone', async () => {
+    const {context, evaluate, reports, render} = harness();
+    // Each copy knows only the contexts it has prepared itself.
+    evaluate(__WM_TEMPO_WORKLET__);
+    await createTempoNode(context);
+    evaluate(__WM_TEMPO_WORKLET__);
+    for (let i = 0; i < 20; i++) render([new Float32Array(128)]);
+    expect(reports).toHaveLength(1);
   });
 
   it('releases both URLs and shares registration after a failed first attempt', async () => {

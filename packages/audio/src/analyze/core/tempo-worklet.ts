@@ -18,16 +18,25 @@ export interface TempoWorkletReport {
   reset?: boolean;
 }
 
+// What this scope has registered. Kernel's processor kit keeps the same list.
+const REGISTRATIONS = Symbol.for('webmusic.processor.registrations');
+
 interface TempoScope {
   AudioWorkletProcessor: new () => {port: MessagePort};
   registerProcessor(name: string, implementation: unknown): void;
   readonly sampleRate: number;
   readonly currentFrame: number;
+  [REGISTRATIONS]?: Map<string, string>;
 }
 
 // Run the shared FFT front end on consecutive render quanta. Only sparse
 // measurements cross the port. Tempo hypotheses stay off the audio thread.
 export function registerTempoWorklet(scope = globalThis as unknown as TempoScope) {
+  // Two copies of this package in a page, such as its ESM and CJS builds,
+  // each load their text into a shared context. One processor serves both.
+  const name = tempoDefinition.id + '@' + tempoDefinition.version;
+  const registered = scope[REGISTRATIONS] ??= new Map<string, string>();
+  if (registered.has(name)) return;
   class Processor extends scope.AudioWorkletProcessor {
     private readonly report: TempoWorkletReport = {originFrame: 0, frames: 0, pulses: []};
     private readonly emit = (pulse: Pulse) => { this.report.pulses.push(pulse); };
@@ -139,5 +148,6 @@ export function registerTempoWorklet(scope = globalThis as unknown as TempoScope
       return true;
     }
   }
-  scope.registerProcessor(tempoDefinition.id + '@' + tempoDefinition.version, Processor);
+  scope.registerProcessor(name, Processor);
+  registered.set(name, name);
 }
