@@ -2,7 +2,7 @@
 // Time for interaction (DEC-143): a gesture's time on the audio clock, a
 // message landed on the Session's grid, a judge's grades, and keys as lanes.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
+import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent, type NoteInputPort} from '../src/module';
 import {GridWait, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, timingGrade} from '../src/message';
 import {SessionTransport} from '../src/session';
 import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset, outputStampOf, reportedOutputDelay, gestureTime} from '../src/transport';
@@ -203,6 +203,59 @@ describe('a judge grades (DEC-143, APPS-A8)', () => {
       expect(heard).toHaveLength(2);
       judge.dispose();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('a judge of what a sequence plays (DEC-143)', () => {
+  type Rig = Awaited<ReturnType<typeof sessionRig>>;
+  /** A sequence with one note on the third beat, at 1 s, given to a judge 50 ms ahead. */
+  const setup = async () => {
+    const rig = await sessionRig({tracks: [{id: 'lead', kind: 'note', events: [{time: 960, duration: 240, value: 60}]}],
+      modules: [{id: 'judge', contextId: 'root', plugin: {id: 'webmusic.judge', version: '1.0.0'}, config: {}}],
+      connections: [{id: 'due', kind: 'note', from: {moduleId: 'seq', port: 'notes'}, to: {moduleId: 'judge', port: 'expected'}}]});
+    rig.listen('judge', 'result');
+    await rig.play();
+    await rig.run(0.96);
+    return rig;
+  };
+  afterEach(endRigs);
+
+  it.each<[string, (rig: Rig) => void | Promise<void>, number]>([
+    ['another tempo moves it', rig => rig.runtime.updateTempo({bpm: 112}), 120 / 112],
+    ['another rate moves it', rig => rig.session.setRate(0.5), 1],
+    ['the Session pauses, and plays on', async rig => { rig.session.pause(); await rig.step(0.3); await rig.session.play(); }, 1],
+    ['the Session pauses on it, and plays on', async rig => { rig.session.pause(rig.started() + 1); await rig.step(0.3); await rig.session.play(); }, 1],
+  ])('expects a note once where %s when it has been given', async (_, command, position) => {
+    for (const plays of [false, true]) {
+      const rig = await setup(), played = rig.runtime.getModule('judge')!.ports!().find(port => port.id === 'played') as NoteInputPort;
+      await command(rig);
+      const due = rig.session.clock.timeAt(position) - rig.started();
+      await rig.run(due + 0.01);
+      if (plays) played.accept({occurrenceId: 'key', sourceId: 'keys', pitch: {midi: 60}, velocity: 0.8, gate: 'on', axis: 'audio-context-seconds', time: rig.started() + due, epoch: 0});
+      await rig.run(due + 1);
+      expect(rig.raw('result').map(({text}) => text)).toEqual([plays ? 'perfect' : '60']);
+      expect(rig.errors).toEqual([]);
+    }
+  });
+
+  it('expects no note that a loop leaves out, and still one that had begun when its source took it back', async () => {
+    const left = await setup();
+    left.session.setLoop({startSeconds: 0, endSeconds: 0.98});
+    await left.run(3);
+    expect(left.log('result')).toEqual([]);
+
+    const clock = new ManualMessageClock(0), judge = new TimingJudge({clock}), heard: string[] = [];
+    judge.outputs.result.subscribe?.((value: Message) => heard.push(`${value.selector}@${value.time}`));
+    judge.activate?.();
+    const note = (occurrenceId: string, time: number, gate: NoteEvent['gate']): NoteEvent => ({occurrenceId, sourceId: 'lead', pitch: {midi: 60}, velocity: 0.8, gate, axis: 'audio-context-seconds', time, epoch: 0});
+    judge.expected.accept(note('a', 1, 'on'));
+    judge.expected.accept(note('b', 1.02, 'on'));
+    clock.advance(1.01);
+    judge.expected.accept(note('a', 1.01, 'cancel'));
+    judge.expected.accept(note('b', 1.02, 'cancel'));
+    clock.advance(2);
+    expect(heard).toEqual(['miss@1.12']);
+    judge.dispose();
   });
 });
 
