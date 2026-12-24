@@ -113,6 +113,15 @@ describe('defineProcessor', () => {
     expect(received).toEqual([1]);
   });
 
+  it('answers a question once it has taken in what was sent before it', () => {
+    const {scope, registered, posted} = fakeScope();
+    defineProcessor(definition, {...gain, message(_state, data) { posted.push(data); }}, scope);
+    const instance = new (registered.get('test.gain@1.0.0')!)();
+    instance.port.onmessage!({data: {type: 'config', data: 'a curve'}});
+    instance.port.onmessage!({data: {type: 'sync', id: 1}});
+    expect(posted).toEqual(['a curve', {type: 'synced', id: 1}]);
+  });
+
   it('reports a process error once, silences the block and stops', () => {
     const {scope, registered, posted} = fakeScope();
     let calls = 0;

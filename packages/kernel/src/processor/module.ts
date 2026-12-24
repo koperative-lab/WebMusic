@@ -9,11 +9,11 @@ import {MessageInputPort, MessageOutputPort, floatAtom, intAtom, message as grap
 import {PortListeners} from '../module/port';
 import type {ModuleHandle, ModulePort} from '../module/registry';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {bindProcessorParams, createProcessorNode, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
+import {bindProcessorParams, createProcessorNode, postToProcessor, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import type {SessionSchedulingBinding, SessionSchedulingEvent} from '../session-scheduling';
-import {PROCESSOR_IMMEDIATE_FRAME, isProcessorGraphMessage, type ProcessorGraphMessage, type ProcessorMessage, type ProcessorNoteMessage} from './protocol';
+import {PROCESSOR_IMMEDIATE_FRAME, isProcessorGraphMessage, type ProcessorGraphMessage, type ProcessorNoteMessage} from './protocol';
 
 export type {ProcessorNodeFactory} from './node';
 
@@ -114,7 +114,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
   flush(epoch: number): void {
     if (this.#closed) return;
     for (const [key, entry] of this.#occurrences) if (entry.scheduled) this.#occurrences.delete(key);
-    this.node.port.postMessage({type: 'flush', epoch} satisfies ProcessorMessage);
+    postToProcessor(this.node, {type: 'flush', epoch});
   }
 
   /** Cancel every note this bridge started, then stop accepting. */
@@ -127,7 +127,7 @@ class ProcessorNoteBridge implements NoteInputHandler {
     this.#occurrences.clear();
   }
 
-  #post(message: ProcessorNoteMessage): void { this.node.port.postMessage(message); }
+  #post(message: ProcessorNoteMessage): void { postToProcessor(this.node, message); }
 }
 
 /**
@@ -143,7 +143,6 @@ function followSession(
   definition: ResolvedProcessorDefinition,
   notes: ProcessorNoteBridge | undefined,
 ): () => void {
-  const post = (message: ProcessorMessage) => node.port.postMessage(message);
   const held = (): number => {
     try { return binding.positionAt(audio.currentTime); } catch { return binding.snapshot.originPosition; }
   };
@@ -152,7 +151,7 @@ function followSession(
     if (event.type === 'invalidate') notes?.flush(snapshot.epoch);
     if (!definition.transport) return;
     const running = event.type === 'anchor' && snapshot.phase === 'ready' && !snapshot.paused;
-    post({
+    postToProcessor(node, {
       type: 'transport',
       originFrame: Math.round(snapshot.originTime * audio.sampleRate),
       originSeconds: running ? snapshot.originPosition : held(),

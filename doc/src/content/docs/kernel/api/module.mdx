@@ -37,7 +37,7 @@ One of Kernel's seventeen entries; the [package map](/kernel/api/#entry-map) lis
 | `RackModule` | Neutral mixing desk: one channel per admitted module ID with fader, pan, post-fader inserts and a `channel:<id>` tap, a real master bus and master inserts. |
 | `createProviderScope(options)` | Session election for provider Elements: the outermost provider owns the Session (and, without a parent, the audio environment); `local` forces an owned Session. |
 | `DeviceSink` · `CaptureSink` · `createOfflineModuleEnvironment()` | Output sinks: the device destination with optional device selection, MediaRecorder capture in the same context, and an offline environment for rendering a module graph. |
-| `renderModuleGraph({build, sampleRate, durationSeconds, …})` · `isOfflineModuleContext(context)` | Build a whole module graph in an offline scope with its own Session, start that Session and render it once to an `AudioBuffer`; whether a context belongs to an offline module environment. |
+| `renderModuleGraph({build, sampleRate, durationSeconds, …})` · `isOfflineModuleContext(context)` · `holdOfflineRender(context, arrival)` | Build a whole module graph in an offline scope with its own Session, start that Session and render it once to an `AudioBuffer`; whether a context belongs to an offline module environment; let its render wait for a message on its way to a worklet. |
 | `ParamHandle` | Numeric base-value authority with native CV bindings, scheduled automation and subscriptions. |
 | `ParamSurface` | Read-only iterable collection of handles with `get(id)`; it does not own the handles. |
 | `ParamAudioBus` | One same-context full-value control bus shared by current and future AudioParam targets. |
@@ -274,6 +274,16 @@ at that rendered time. A step may return a promise, and the render goes on when
 it settles. After a step that throws or rejects no other is called; the rest is
 still rendered to its end, and only then does `render()` reject with that error.
 Timed messages follow the rendered time too.
+
+What runs in an audio worklet gets its notes and commands as messages, and a
+message takes real time. The render waits for those of the
+[stretch engine](/audio/headless/play/audio-clip-player/#live-time-stretching)
+and of [authored processors](/kernel/api/processor/#processor-modules): it
+starts, and goes on after a step, once the worklet has answered that they are
+there, so what they bring falls on its frame however fast the machine renders.
+For a worklet of your own, pass `holdOfflineRender(context, arrival)` a promise
+that settles when your message has arrived, or can no longer arrive. It does
+nothing in a context that sounds live.
 
 Firefox cannot stop an offline render on its way: it has no
 `OfflineAudioContext.suspend`. There `render()` rejects and renders nothing
@@ -1216,6 +1226,7 @@ Every value and type `@webmusic/kernel/module` exports, from its barrel, with th
 | `getModulePort` | function | Resolve a module's port by name and family (and optionally direction). |
 | `GraphModule` | class | The Headless base of the modules a graph places (DEC-097): a subclass names its ports, holds its state and is used from code through its members, while a graph reaches the same instance through `ports()` and a project saves it as its `type` and `exportOptions()`. [Headless page](/kernel/headless/graph-module/) |
 | `GridReader` | class | Reads the lines of a grid as playback reaches them, each once in every pass: a timer's ticks, a metronome's clicks, the beats a Session sends. |
+| `holdOfflineRender` | function | Let the offline render of a context wait for `arrival` before it starts or goes on (DEC-068). |
 | `InletModule` | class | Inside a component: what arrives at inlet `index` of the enclosing component, on the port `output`. |
 | `intAtom` | function | An `int` atom: the value truncated toward zero. |
 | `intMessage` | function | An `int` message of one atom, at `time` when given. |

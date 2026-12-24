@@ -24,6 +24,8 @@ export interface StretchControl {
   pitchSemitones?: number;
   preservesFormants?: boolean;
   formantSemitones?: number;
+  /** Answer with `{received: revision}` once this is taken in: an offline render waits for it. */
+  receipt?: boolean;
 }
 
 type Command = StretchSource | StretchControl | 'dispose';
@@ -476,7 +478,9 @@ export function registerStretchWorklet(scope = globalThis as unknown as StretchS
         } else if ('samples' in data) {
           this.renderer = new StretchRenderer(data, scope.sampleRate);
           this.port.postMessage('ready');
-        } else this.renderer?.update(data);
+        } else {
+          try { this.renderer?.update(data); } finally { if (data.receipt) this.port.postMessage({received: data.revision}); }
+        }
       };
     }
     process(_inputs: Float32Array[][], outputs: Float32Array[][]) {

@@ -571,7 +571,10 @@ backed by that Rack; without one it is a module Rack.
   that report `sharedSessionClock`. Audio needs no ticks where none come: a
   looped clip is always scheduled whole before the render, and a document
   sequence where the browser cannot stop it. The offline Session's own monitor
-  runs on the same ticks, so its end falls in rendered time.
+  runs on the same ticks, so its end falls in rendered time. What runs in an
+  audio worklet gets its notes and commands as messages, which take real time:
+  the render waits for them (`holdOfflineRender`) before it starts and at each
+  tick, for authored processors and the stretch engine alike.
 
 ## Acceptance
 

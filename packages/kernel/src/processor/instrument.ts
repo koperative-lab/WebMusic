@@ -1,6 +1,6 @@
 import {ParamHandle, ParamSurface} from '../module/parameter';
 import {resolveProcessorDefinition, type ProcessorDefinition, type ResolvedProcessorDefinition} from './definition';
-import {bindProcessorParams, createProcessorNode, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
+import {bindProcessorParams, createProcessorNode, postToProcessor, ProcessorLink, processorRingOf, type ProcessorNodeFactory} from './node';
 import type {ProcessorRing} from './ring';
 import {isProcessorPrepared} from './prepare';
 import {PROCESSOR_IMMEDIATE_FRAME, type ProcessorNoteMessage} from './protocol';
@@ -141,7 +141,7 @@ export class ProcessorInstrument {
       type: 'note', gate, occurrence, midi, cents, velocity, epoch: 0,
       frame: time <= audio.currentTime ? PROCESSOR_IMMEDIATE_FRAME : Math.round(time * audio.sampleRate),
     };
-    this.node.port.postMessage(message);
+    postToProcessor(this.node, message);
   }
 }
 

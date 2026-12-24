@@ -1,4 +1,4 @@
-import {renderTicks} from '../render-ticks';
+import {renderHolds, renderTicks} from '../render-ticks';
 import type {TickSource} from '../tick';
 import {AudioInputPort} from './audio-port';
 import {ModuleAudioEnvironment} from './context';
@@ -214,8 +214,8 @@ export interface OfflineModuleEnvironment {
   render(): Promise<AudioBuffer>;
 }
 
-// It stands apart, so that an engine that asks it does not bring the module system along.
-export {isOfflineModuleContext} from '../render-ticks';
+// They stand apart, so that an engine that asks them does not bring the module system along.
+export {holdOfflineRender, isOfflineModuleContext} from '../render-ticks';
 
 /** Tick sources an offline render advances itself, in rendered time. */
 class OfflineTicks {
@@ -275,6 +275,8 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
   const context = create(channels, length, options.sampleRate);
   const ticks = new OfflineTicks();
   renderTicks.set(context, () => ticks.create());
+  const holds = new Set<Promise<unknown>>();
+  renderHolds.set(context, holds);
   // Before rendering, present the context as a live one: preparation paths
   // resume a suspended context, which an unrendered offline context rejects.
   const nativeResume = typeof context.resume === 'function' ? context.resume.bind(context) : undefined;
@@ -294,6 +296,8 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
     if (failure) return;
     try { await options.onStep?.(seconds); } catch (error) { failure = {error}; }
   };
+  /** Until all that was sent to a worklet is there: the render waits for no message by itself. */
+  const arrived = async () => { while (holds.size) await Promise.allSettled(holds); };
   const end = frames / options.sampleRate;
   const stops = typeof context.suspend === 'function' && nativeResume !== undefined;
   /** Refuse a render that would leave out what is done after its start: this browser cannot stop it there. */
@@ -314,17 +318,19 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
           const at = Math.floor(time / quantum) * quantum;
           if (at <= previous) continue;
           previous = at;
-          void context.suspend(at).then(() => {
+          void context.suspend(at).then(async () => {
             advance();
-            if (!options.onStep) return nativeResume!();
             // What a step asks for may itself be timed: the schedulers are ticked again once it is done.
-            return standStill(at).then(() => { advance(); return nativeResume!(); });
+            if (options.onStep) { await standStill(at); advance(); }
+            if (holds.size) await arrived();
+            return nativeResume!();
           }).catch(() => {});
         }
       }
       advance();
       assertWhole(!ticks.active);
       if (options.onStep) { await standStill(0); advance(); }
+      if (holds.size) await arrived();
       const buffer = await context.startRendering();
       if (failure) throw failure.error;
       return buffer;

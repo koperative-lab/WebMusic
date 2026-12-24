@@ -1,4 +1,5 @@
 import {runInNewContext} from 'node:vm';
+import {createOfflineModuleEnvironment} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {BeatGrid, createAudioClip} from '../../src/core';
@@ -862,5 +863,69 @@ describe('stretch on a shared Kernel Session', () => {
       }
       expect(beats).toEqual([0, 0, 0, 0]);
     } finally { session.dispose(); player.dispose(); vi.useRealTimers(); }
+  });
+});
+
+describe('stretch in an offline render', () => {
+  const seconds = .5;
+  /** A render that stands still at each step until it is resumed, in a browser that delivers messages to a worklet when it gets to it. */
+  function offline(onStep?: (at: number) => void) {
+    const made = context(), {audio, nodes} = made;
+    const steps: {at: number; reached: () => void}[] = [];
+    let goOn: (() => void) | undefined, dropped = false;
+    Object.assign(audio, {length: seconds * sr,
+      suspend: (at: number) => new Promise<void>(reached => { steps.push({at, reached}); }),
+      resume: () => { goOn?.(); return Promise.resolve(); },
+      startRendering: async () => {
+        const out = new Float32Array(seconds * sr);
+        let from = 0;
+        for (const {at, reached} of [...steps, {at: seconds, reached: () => {}}]) {
+          const to = Math.round(at * sr);
+          out.set(nodes[0].render(from, to - from), from);
+          if (at === seconds) break;
+          const resumed = new Promise<void>(resolve => { goOn = resolve; });
+          reached();
+          await resumed;
+          from = to;
+        }
+        return {getChannelData: () => out};
+      }});
+    const environment = createOfflineModuleEnvironment({sampleRate: sr, durationSeconds: seconds, tickSeconds: .256, onStep, create: () => made.ctx as never});
+    /** From here on a message takes until the page's next turn; the ones of a node that is dropped never arrive. */
+    const slow = () => {
+      const {port} = nodes[0], deliver = port.postMessage;
+      port.postMessage = (...message) => { setTimeout(() => { if (!dropped) deliver(...message); }, 1); };
+    };
+    return {...made, ...environment, slow, drop: () => { dropped = true; }};
+  }
+
+  it('is heard from the first block, however long its messages take to the worklet', async () => {
+    const made = offline(), player = new AudioClipPlayer(tone(), {audioContext: made.context as never, engine: 'stretch'});
+    await player.preload();
+    made.slow();
+    void player.play();
+    expect(Math.max(...(await made.render()).getChannelData(0).subarray(0, 128))).toBeGreaterThan(.9);
+    player.dispose();
+  });
+
+  it('takes a command of a step in before the render goes on', async () => {
+    const made = offline(at => { if (at > 0) player.setPitchSemitones(12); });
+    const player = new AudioClipPlayer(tone(), {audioContext: made.context as never, engine: 'stretch'});
+    await player.preload();
+    made.slow();
+    void player.play();
+    expectTone((await made.render()).getChannelData(0), 440);
+    player.dispose();
+  });
+
+  it('is not waited for once it is gone', async () => {
+    const made = offline(), player = new AudioClipPlayer(tone(), {audioContext: made.context as never, engine: 'stretch'});
+    await player.preload();
+    made.slow();
+    made.drop();
+    void player.play();
+    const rendered = made.render();
+    player.dispose();
+    expect((await rendered).getChannelData(0).every(sample => sample === 0)).toBe(true);
   });
 });

@@ -316,6 +316,8 @@ function processorBase(scope: ProcessorWorkletScope): ProcessorBase {
           if (resolved.transport) this.#anchor = message;
         } else if (message.type === 'close') {
           this.#closed = true;
+        } else if (message.type === 'sync') {
+          this.port.postMessage({type: 'synced', id: message.id} satisfies ProcessorReport);
         } else if (message.type === 'config' && implementation.message) {
           try { page.answering(message, () => implementation.message!(this.#state, message.data)); } catch (error) { this.#fail(error); }
         }

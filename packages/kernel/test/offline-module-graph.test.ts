@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
 import {FakeAudioNode, fakeAudioBuffer} from '../../../test/web-audio';
-import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource} from '../src/module';
+import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph, createMusicalTimeSource, holdOfflineRender} from '../src/module';
 import {SessionLFO, attachSessionAutomation, type ModuleSession} from '../src/session';
 import {Metro} from '../src/message';
 import {Sequencer, createSequence} from '../src/sequence';
@@ -132,6 +132,51 @@ describe('what is done while a render stands still (DEC-186)', () => {
     const seen: number[] = [];
     await expect(offline(seconds => { seen.push(seconds); if (seconds === 0.25) throw new Error('no such key'); }).render()).rejects.toThrow('no such key');
     expect(seen).toEqual([0, 0.25]);
+  });
+});
+
+describe('what an offline render waits for', () => {
+  /** One whose render stands still at each suspension until it is resumed, as a browser's does. */
+  class Standing extends FakeOffline {
+    readonly log: string[] = [];
+    #go?: () => void;
+    override resume(): Promise<void> { this.#go?.(); return Promise.resolve(); }
+    override async startRendering(): Promise<AudioBuffer> {
+      this.log.push('starts');
+      for (const suspension of [...this.suspensions].sort((a, b) => a.at - b.at)) {
+        this.currentTime = suspension.at;
+        const resumed = new Promise<void>(go => { this.#go = go; });
+        suspension.resolve();
+        await resumed;
+        this.log.push(`goes on from ${suspension.at}`);
+      }
+      return this.buffer;
+    }
+  }
+  const later = (context: Standing, name: string, settle: 'resolve' | 'reject' = 'resolve') => new Promise<void>((resolve, reject) => {
+    setTimeout(() => { context.log.push(name); if (settle === 'resolve') resolve(); else reject(new Error(name)); }, 5);
+  });
+
+  it('starts and goes on once all that was sent to a worklet is there, also what is sent meanwhile', async () => {
+    let fake!: Standing;
+    const made = createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 0.75, tickSeconds: 0.25,
+      create: (channels, length, rate) => (fake = new Standing(channels, length, rate)) as unknown as OfflineAudioContext});
+    const send = (name: string, settle?: 'reject') => { const arrival = later(fake, name, settle); holdOfflineRender(made.context, arrival); return arrival; };
+    const source = made.environment.createTickSource!(25);
+    source.start(() => { if (fake.currentTime > 0) void send(`the message of ${fake.currentTime}`).then(() => fake.currentTime === 0.5 && send('its successor')).catch(() => {}); });
+    void send('the first message');
+    send('one that fails', 'reject').catch(() => {});
+    expect(await made.render()).toBe(fake.buffer);
+    expect(fake.log).toEqual(['the first message', 'one that fails', 'starts', 'the message of 0.25', 'goes on from 0.25', 'the message of 0.5', 'its successor', 'goes on from 0.5']);
+    source.dispose();
+  });
+
+  it('holds back nothing else: neither a live context nor another render', async () => {
+    const live = {currentTime: 0} as unknown as BaseAudioContext, never = new Promise<void>(() => {});
+    holdOfflineRender(live, never);
+    const make = () => createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 0.5, create: (channels, length, rate) => new FakeOffline(channels, length, rate) as unknown as OfflineAudioContext});
+    holdOfflineRender(make().context, never);
+    await expect(make().render()).resolves.toEqual({length: 0});
   });
 });
 

@@ -97,6 +97,16 @@ export interface ProcessorCloseMessage {
 }
 
 /**
+ * Asks the processor to answer with `synced` and this `id` once it has taken in
+ * everything posted before (DEC-068). An offline render waits for the answer:
+ * it would otherwise pass the frame of a note that is still on its way.
+ */
+export interface ProcessorSyncMessage {
+  readonly type: 'sync';
+  readonly id: number;
+}
+
+/**
  * A message of a graph as it crosses to and from a processor (DEC-109): its
  * selector — `list`, `float`, `bang` or a word — and the values of its atoms
  * in order. Plain data, so it is cloned between the threads.
@@ -115,7 +125,7 @@ export function isProcessorGraphMessage(data: unknown): data is ProcessorGraphMe
 }
 
 /** Everything the main thread can post to a processor. */
-export type ProcessorMessage = ProcessorConfigMessage | ProcessorNoteMessage | ProcessorTransportMessage | ProcessorFlushMessage | ProcessorFlowMessage | ProcessorCloseMessage;
+export type ProcessorMessage = ProcessorConfigMessage | ProcessorNoteMessage | ProcessorTransportMessage | ProcessorFlushMessage | ProcessorFlowMessage | ProcessorCloseMessage | ProcessorSyncMessage;
 
 /** The processor threw; Web Audio has stopped calling it. Sent once. */
 export interface ProcessorErrorReport {
@@ -151,5 +161,11 @@ export interface ProcessorFlowReport {
   readonly amount?: number;
 }
 
+/** Everything posted before the `sync` with this `id` has been taken in. */
+export interface ProcessorSyncedReport {
+  readonly type: 'synced';
+  readonly id: number;
+}
+
 /** Everything a processor can post to the main thread. */
-export type ProcessorReport = ProcessorErrorReport | ProcessorLateReport | ProcessorDataReport | ProcessorFlowReport;
+export type ProcessorReport = ProcessorErrorReport | ProcessorLateReport | ProcessorDataReport | ProcessorFlowReport | ProcessorSyncedReport;

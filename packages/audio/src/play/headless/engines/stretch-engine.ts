@@ -1,4 +1,4 @@
-import {createConnectionLease, type ConnectionLease} from '@webmusic/kernel/module';
+import {createConnectionLease, holdOfflineRender, isOfflineModuleContext, type ConnectionLease} from '@webmusic/kernel/module';
 import type {SessionSchedulingBinding, SessionSchedulingEvent, SessionSchedulingSnapshot} from '@webmusic/kernel/session';
 import {TempoClock} from '@webmusic/kernel/transport';
 import {clipTempoGrid} from '../../core/clip-tempo-grid';
@@ -76,6 +76,8 @@ export class StretchEngine implements PlaybackEngine {
   private preparing?: Promise<void>;
   private cancelPrepare?: () => void;
   private releaseWait?: (error?: Error) => void;
+  /** Lets an offline render go on, which waits until the worklet has the last message. */
+  private arrived?: () => void;
   private generation = 0;
   private revision = 0;
   private disposed = false;
@@ -201,6 +203,7 @@ export class StretchEngine implements PlaybackEngine {
     node.port.onmessage = ({data}) => {
       if (node !== this.node) return;
       if (data === 'ready') return this.releaseWait?.();
+      if (data.received === this.revision) return this.arrived?.();
       if (data !== this.revision || !this.playing) return;
       this.commit({playing: false, position: this.duration});
       this.ended?.();
@@ -246,9 +249,16 @@ export class StretchEngine implements PlaybackEngine {
   }
 
   private send(reset: boolean) {
+    const receipt = isOfflineModuleContext(this.context);
     const control: StretchControl = {anchor: this.anchor, reset, revision: ++this.revision,
       preservesPitch: this.preservesPitch, pitchSemitones: this.pitchSemitones,
-      preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones};
+      preservesFormants: this.preservesFormants, formantSemitones: this.formantSemitones, ...(receipt && {receipt})};
+    // The render would pass the anchor's time while the message is still on its way.
+    if (receipt && this.node && !this.arrived) {
+      holdOfflineRender(this.context, new Promise<void>(resolve => {
+        this.arrived = () => { this.arrived = undefined; resolve(); };
+      }));
+    }
     try {
       this.node?.port.postMessage(control);
     } catch (error) {
@@ -319,6 +329,7 @@ export class StretchEngine implements PlaybackEngine {
 
   private release() {
     this.releaseWait?.();
+    this.arrived?.();
     const node = this.node;
     if (!node) return;
     this.node = undefined;

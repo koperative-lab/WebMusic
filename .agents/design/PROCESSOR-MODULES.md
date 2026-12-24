@@ -140,6 +140,21 @@ tick step (5 ms ahead, 25 ms ticks) produced 76 late changes and moved 39
 onsets, so a scheduler only needs to look further ahead than one tick, as live
 schedulers already do. No separate offline path is needed.
 
+**The render waits for the messages (2026-12-24).** That measurement was made in
+Chromium, where a message to the worklet and the next piece of the render are
+tasks of one thread, in order. In WebKit 27.2 and Firefox 140 they have no
+order: the render starts, or goes on after a tick, while notes are still on
+their way. Twenty renders of 2 s with 39 notes, all sent before the start: in
+WebKit each had a note off its frame (32 late), in Firefox three (6 late); with a
+lookahead scheduler all twenty in WebKit (39 late). So in an offline module
+context the main thread asks the processor once a turn, with `sync`, and the kit
+answers `synced` when it has taken in everything before it; the render waits for
+that answer before it starts and at each tick (`holdOfflineRender` in
+[render-ticks.ts](../../packages/kernel/src/render-ticks.ts)). The same renders
+then have every note on its frame, and take about 10 ms longer. The two messages
+are additions, so the protocol version stays: a worklet file bundled with the kit
+of 0.4 does not answer, and the render stops waiting for it after two seconds.
+
 Browser evidence (2026-11-14, in-app Chromium, private runner checks I4–I5,
 with a polyphonic sine "note-probe" instrument written with the public kit):
 

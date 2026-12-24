@@ -109,6 +109,13 @@ frame plays at the next block and is counted in `module.lateNotes`, which
 subscribers hear about. Releasing a producer or disposing the module cancels
 only the notes it started.
 
+In an [offline render](/kernel/api/module/#racks-provider-scopes-and-sinks) the
+render waits until a processor has every note and message sent to it, before the
+start and at each step, so none is late however fast the machine renders. The
+kit answers for the processor. A worklet file bundled with the kit of 0.4 does
+not: the render goes on without its answer after two seconds, and its first
+notes can be late. Bundle the file again.
+
 ```ts
 import {NoteOutputPort} from '@webmusic/kernel/module';
 import {createProcessorModule, type ProcessorDefinition} from '@webmusic/kernel/processor';
@@ -395,6 +402,8 @@ Every value and type `@webmusic/kernel/processor` exports, from its barrel, with
 | `ProcessorReport` | type | Everything a processor can post to the main thread. |
 | `ProcessorSharedRingRequest` | type | A processor's request for a shared ring. |
 | `ProcessorSource` | type | Where a processor's code comes from. |
+| `ProcessorSyncedReport` | type | Everything posted before the `sync` with this `id` has been taken in. |
+| `ProcessorSyncMessage` | type | Asks the processor to answer with `synced` and this `id` once it has taken in everything posted before (DEC-068). |
 | `ProcessorTransportMessage` | type | A Session anchor copied to the audio thread. |
 | `ProcessorWasmSource` | type | A WebAssembly binary: its URL, its bytes, or an already compiled module. |
 | `ProjectProcessorPluginOptions` | type | Options of `projectProcessorPlugin`: how a node is made, and where an instance's reports and failures go. |
