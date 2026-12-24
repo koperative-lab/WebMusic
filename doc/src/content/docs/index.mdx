@@ -13,8 +13,10 @@ directly. These choices share data and runtime contracts so a prototype can
 grow without replacing every layer.
 
 Online music workstations and expressive installations are long-term
-application goals. Project models, undo, persistence, and collaboration remain
-application responsibilities to design on top of the toolkit.
+application goals. The packages keep a project of modules and the document of an
+app as data, and each score, recording or sequence that is edited has its own
+undo. Undo across them, hosted storage and collaboration remain the
+application's to design on top of the toolkit.
 
 Five TypeScript packages organize these capabilities. Two domain families —
 [Score](/score/) for symbolic music and [Audio](/audio/) for digital audio —

@@ -220,7 +220,9 @@ public Play codec exports remain compatible, and sequence rendering in Play
 depends only on Core.
 
 Local history is optional and bounded to one document. Applications retain
-project-wide commands, cross-document history and persistence. Audio documents
+project-wide commands, cross-document history and the choice of where a document
+is kept: Kernel's module project and Bridge's app document are data, and `/app`
+has a store for a browser and one for files (DEC-146). Audio documents
 use shared immutable assets and contiguous segment/silence references from the
 first editor. Undo retains structural roots rather than a complete PCM copy per
 edit. Segment playback belongs to Play. Its binding owns one lazy engine/clock and
@@ -423,8 +425,7 @@ consumes structural bindings without Kernel imports. Headless owns graphs and
 commands; Elements add scoped discovery and presentation. Sharing a context or
 controlling a group does not imply shared-clock injection. A standalone
 player is a Session of one; there is no separate non-modular path.
-[STATUS](STATUS.md) owns delivery and verification; full ADSR, modulation,
-persistence and precision remain later stages.
+[STATUS](STATUS.md) owns delivery and verification.
 
 ## Public entries and build contracts
 

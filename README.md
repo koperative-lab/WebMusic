@@ -37,9 +37,11 @@ and audio time. Score's and Audio's own engines schedule their sound against
 the Session's clock; a media stream follows it approximately. See
 [architecture](.agents/ARCHITECTURE.md) and [current status](.agents/STATUS.md).
 
-An online DAW and expressive musical installations are product goals, rather
-than claims that project editing, undo, persistence, or collaboration already
-ship here. [Product definition](.agents/PRODUCT.md) explains the intended scope.
+An online DAW and expressive musical installations are product goals. The
+packages hold parts of them: saved projects of modules, an arrangement of clips,
+the document of an app, and an undo for each score, recording or sequence that is
+edited. Undo across them, hosted storage and collaboration are the application's.
+[Product definition](.agents/PRODUCT.md) explains the intended scope.
 
 ## Use the toolkit
 

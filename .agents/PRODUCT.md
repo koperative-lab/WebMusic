@@ -180,17 +180,20 @@ the player must not present older content as the current revision.
 | Score audition and explanation | Score loading/building, player, view, analysis, transport UI | Content sources, teaching narrative, interaction sequencing |
 | Sample editing and analysis demo | AudioClip, player, waveform, regions, analysis, meter, document editor and optional local history | Asset persistence, project/global history, operational layout |
 | Synchronized notation and recording | Score, AudioClip, Bridge, views from both families | Alignment source, offsets, tempo/BeatGrid interpretation and calibration |
-| Online music workstation | Parts/tracks, mixing, effects, recording, session time, composable controls; domain edit commands and local history | Arrangement/session project model, project commands and cross-document undo, persistence, export workflow, plugin orchestration |
+| Online music workstation | Parts/tracks, an arrangement of clips, mixing, effects, recording, session time, composable controls; saved module projects, an app's document with its stores and audio export; domain edit commands and local history | Project-wide commands and cross-document undo, hosted storage, collaboration, plugin orchestration |
 | Musical installation | Input drivers, interactive player, parameter mapping, score/audio data, arbitrary visual surfaces | Artistic rules, sensor integration, spatial and visual language, deployment conditions |
 
 These are composition directions, not a list of completed application features. STATUS records capability readiness.
 
 Single-document history is optional: an application may own its history policy
 and integrate editor transactions into a larger command system. Project-wide
-undo, persistence and collaboration remain application responsibilities. Audio
-editing starts with retained assets and an immutable contiguous sequence of
-segment references, so ordinary edits and undo do not copy complete PCM buffers.
-This single-file model does not itself supply multi-track arrangement or mixing.
+undo, hosted storage and collaboration remain application responsibilities; a
+project of modules and an app's document are data the packages read and write
+(DEC-146). Audio editing starts with retained assets and an immutable contiguous
+sequence of segment references, so ordinary edits and undo do not copy complete
+PCM buffers. This single-file model does not itself supply multi-track
+arrangement or mixing: Bridge's `Arrangement` places clips on tracks (DEC-145),
+and a mixer or a Rack mixes them.
 
 ## Existing resources as building blocks
 
