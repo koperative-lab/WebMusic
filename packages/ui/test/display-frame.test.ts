@@ -74,13 +74,31 @@ describe('the display frame (DEC-168)', () => {
     expect(frame.style.getPropertyValue('--wui-display-height')).toBe('32px');
     expect(frame.style.getPropertyValue('--wui-display-max-height')).toBe('32px');
     expect(frame.style.getPropertyValue('--wui-display-min-height')).toBe('0px');
-    expect(frame.style.getPropertyValue('--wui-display-padding')).toContain('var(--wm-audio-meter-height,var(--wui-display-height)) - 32px');
+    setBox({aspect: Number.NaN, size: 'md'});
+    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
+  });
+
+  it('gives its default vertical padding to the drawing where the frame is small, whatever made it so', () => {
+    const watchers = new Map<Element, () => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(readonly resized: () => void) {}
+      observe(element: Element) { watchers.set(element, this.resized); }
+      disconnect() { watchers.clear(); }
+    });
+    const {frame, setBox, destroy} = mountDisplayFrame(host().root, {tag: 'audio-meter'});
+    setBox({aspect: 3, size: 'md', height: '100%'});
+    const paddingAt = (height: number) => {
+      vi.spyOn(frame, 'offsetHeight', 'get').mockReturnValue(height);
+      watchers.get(frame)?.();
+      return frame.style.getPropertyValue('--wui-display-padding');
+    };
+    expect([DISPLAY_FRAME_LEAST, 40, 144].map(paddingAt)).toEqual(['min(0px,.6rem) .6rem', 'min(4px,.6rem) .6rem', 'min(56px,.6rem) .6rem']);
+    // A padding of the page's own wins.
     expect(displayFrameStyle({tag: 'audio-meter'})).toContain(
       'padding:var(--wm-audio-meter-padding,var(--wm-component-padding,var(--wui-display-padding,.6rem)))');
-    setBox({aspect: Number.NaN, size: 'md'});
-    expect(frame.style.getPropertyValue('--wui-display-padding')).toBe('');
-    expect(frame.style.getPropertyValue('--wui-display-aspect')).toBe('3');
     expect(DISPLAY_FRAME_LEAST).toBe(32);
+    destroy();
+    expect(watchers.size).toBe(0);
   });
 
   it('writes a width on its host and removes only the width it wrote', () => {
@@ -151,14 +169,16 @@ describe('the display frame (DEC-168)', () => {
     vi.advanceTimersToNextFrame();
     expect(drawn).toEqual([[4, 5, 6]]);
     // A font that has arrived gives the words in it another size.
-    expect(observers.map(each => each.watched)).toEqual([[handle.probe]]);
+    // Beside the one that measures the frame, one watches the probe's words.
+    const letters = observers.find(each => each.watched.includes(handle.probe))!;
+    expect(letters.watched).toEqual([handle.probe]);
     handle.probe.style.color = 'rgb(7, 8, 9)';
-    observers[0]!.notify();
+    letters.notify();
     expect(drawn).toEqual([[4, 5, 6], [7, 8, 9]]);
     release();
     handle.probe.dispatchEvent(new Event('transitionrun'));
     vi.advanceTimersToNextFrame();
-    expect([drawn.length, observers[0]!.watched]).toEqual([2, []]);
+    expect([drawn.length, letters.watched]).toEqual([2, []]);
   });
 
   it('is drawn again once for all that changes in a frame', () => {

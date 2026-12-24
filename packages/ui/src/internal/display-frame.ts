@@ -347,6 +347,16 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
   frame.append(probe);
   root.append(style, frame);
 
+  // In a small frame the default vertical padding gives its room to the drawing. The frame is measured, since a padding
+  // cannot follow a height in per cent: its own percentages count the width. The border box does not change with it.
+  const pad = FRAME_TOKENS.padding.fallback;
+  const Observer = document.defaultView?.ResizeObserver;
+  const observer = Observer && new Observer(() => {
+    const room = Math.max(0, frame.offsetHeight - DISPLAY_FRAME_LEAST) / 2;
+    frame.style.setProperty('--wui-display-padding', `min(${room}px,${pad}) ${pad}`);
+  });
+  observer?.observe(frame, {box: 'border-box'});
+
   let wroteWidth = false;
   let cached = defaultDisplayPalette();
   let readAt = -Infinity;
@@ -362,15 +372,8 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
         frame.style.setProperty('--wui-display-height', box.height);
         frame.style.setProperty('--wui-display-max-height', box.height);
         frame.style.setProperty('--wui-display-min-height', '0px');
-        // Leave the least supported box for the drawing before adding
-        // vertical space. Explicit page and component padding still win.
-        const height = `var(--wm-${options.tag}-height,var(--wui-display-height))`;
-        const pad = FRAME_TOKENS.padding.fallback;
-        frame.style.setProperty('--wui-display-padding',
-          `clamp(0px, (${height} - ${DISPLAY_FRAME_LEAST}px) / 2, ${pad}) ${pad}`);
       } else {
         frame.style.removeProperty('--wui-display-height');
-        frame.style.removeProperty('--wui-display-padding');
         frame.style.setProperty('--wui-display-max-height', SIZE_CAPS[box.size] ?? SIZE_CAPS.md);
         if (box.minHeight !== undefined && Number.isFinite(box.minHeight)) frame.style.setProperty('--wui-display-min-height', `${Math.max(0, box.minHeight)}px`);
         else frame.style.removeProperty('--wui-display-min-height');
@@ -408,6 +411,7 @@ export function mountDisplayFrame(root: ShadowRoot, options: DisplayFrameOptions
       return release;
     },
     destroy() {
+      observer?.disconnect();
       for (const release of watches) release();
       if (wroteWidth) host.style.removeProperty('width');
       wroteWidth = false;
