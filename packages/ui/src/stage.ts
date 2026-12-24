@@ -162,8 +162,8 @@ export interface SurfaceSliderBinding {
 
 /**
  * Options of `mountSurfaceSlider`: `label`, `orientation`, `pointerTarget`,
- * `pointerMode`, `cursor`, `dragCursor`, `keyboardStep`, `commitOn`,
- * `formatValue()` and `onError()`.
+ * `pointerMode`, `cursor`, `dragCursor`, `keyboardStep`, `keyboardPage`,
+ * `commitOn`, `formatValue()` and `onError()`.
  */
 export interface SurfaceSliderOptions {
   label?: string;
@@ -190,6 +190,11 @@ export interface SurfaceSliderOptions {
    * for instance.
    */
   keyboardStep?: number | ((state: Readonly<SurfaceSliderState>, event: KeyboardEvent) => number);
+  /**
+   * What Page Up and Page Down move by. Defaults to a tenth of the range, as
+   * in a native range, and never less than an arrow key moves.
+   */
+  keyboardPage?: number | ((state: Readonly<SurfaceSliderState>, event: KeyboardEvent) => number);
   /**
    * When a pointer drag reaches the domain. `move` (the default) commits every
    * position; `release` previews the drag and commits once, on pointerup.
@@ -751,7 +756,8 @@ export function mountSurfaceSlider(
       try { surface.setPointerCapture?.(gesture.key); } catch (error) { report(error); }
     }
     if (!isCurrent(gesture)) return;
-    try { element.focus({preventScroll: true}); } catch { element.focus(); }
+    // The ring is for the keyboard: a browser that can be told does not draw it for a press.
+    try { element.focus({preventScroll: true, focusVisible: false} as FocusOptions); } catch { element.focus(); }
     if (!isCurrent(gesture)) return;
     if (pointerMode === 'absolute') commitPointer(event, gesture);
     event.preventDefault();
@@ -782,15 +788,22 @@ export function mountSurfaceSlider(
     const span = state.maximum - state.minimum;
     return Math.max(0, finiteNumber(configured, span > 0 ? span / 100 : 1));
   };
+  const keyboardPage = (event: KeyboardEvent): number => {
+    const configured = typeof options.keyboardPage === 'function'
+      ? options.keyboardPage(state, event) : options.keyboardPage;
+    return Math.max(0, finiteNumber(configured, Math.max(keyboardStep(event), (state.maximum - state.minimum) / 10)));
+  };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (state.disabled || destroyed) return;
-    if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    if (!['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) return;
     cancelGesture();
     if (destroyed || state.disabled) return;
     try {
       let next: number;
       if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next = state.value - keyboardStep(event);
       else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next = state.value + keyboardStep(event);
+      else if (event.key === 'PageUp') next = state.value + keyboardPage(event);
+      else if (event.key === 'PageDown') next = state.value - keyboardPage(event);
       else next = event.key === 'Home' ? state.minimum : state.maximum;
       event.preventDefault();
       commit(next);

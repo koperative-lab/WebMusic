@@ -400,6 +400,29 @@ describe('mountSurfaceSlider drag and focus policy', () => {
     handle.destroy();
   });
 
+  it('moves by a tenth of the range on the page keys, by what it is told, and by an arrow key at least', () => {
+    const moved = (options: Parameters<typeof mountSurfaceSlider>[2]) => {
+      const element = document.createElement('div');
+      let value = 50;
+      const handle = mountSurfaceSlider(element, {
+        snapshot: () => ({minimum: 0, maximum: 100, value}), valueAt: () => 0, commit: (next) => { value = next; },
+      }, options);
+      const places = ['PageUp', 'PageUp', 'PageDown'].map((key) => {
+        const event = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true});
+        element.dispatchEvent(event);
+        // The page must not scroll under a key that moves the slider.
+        expect(event.defaultPrevented).toBe(true);
+        return value;
+      });
+      handle.destroy();
+      return places;
+    };
+    expect(moved({})).toEqual([60, 70, 60]);
+    expect(moved({keyboardStep: 25})).toEqual([75, 100, 75]);
+    expect(moved({keyboardPage: 3})).toEqual([53, 56, 53]);
+    expect(moved({keyboardPage: (state, event) => (event.key === 'PageUp' ? state.maximum / 5 : 1)})).toEqual([70, 90, 89]);
+  });
+
   it('gives the keyboard step the event, and manages tabindex only when it owns it', () => {
     const element = document.createElement('div');
     const commit = vi.fn();

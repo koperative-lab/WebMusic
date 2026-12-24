@@ -967,6 +967,22 @@ const fromFraction = (state: RangeState, level: number) => {
   return state.float ? snapped : Math.round(snapped);
 };
 
+/**
+ * How far a key moves a slider or a dial, as a share of its way: what `keyStep` asks for, else a twentieth of the
+ * range, and a tenth at least for a page key. It is a whole number of the value's own steps and never less than one:
+ * the value would snap back to where it was, and a control of a few places could not be moved from the keyboard.
+ */
+const keyTravel = (state: RangeState, event: KeyboardEvent, keyStep: number | undefined): number => {
+  const way = event.key === 'ArrowLeft' || event.key === 'ArrowDown' || event.key === 'PageDown' ? -1 : 1;
+  const at = fraction(state);
+  const share = (amount: number) => Math.abs(fraction({...state, value: finite(state.value) + way * amount}) - at);
+  const paged = event.key === 'PageUp' || event.key === 'PageDown' ? 0.1 : 0;
+  const asked = Math.max(paged, keyStep !== undefined && keyStep > 0 ? share(keyStep) : 0.05);
+  const one = share(state.step ?? (state.float ? 0 : 1));
+  if (!(one > 0)) return asked;
+  return byRatio(state) ? Math.max(asked, one) : Math.max(1, Math.round(asked / one)) * one;
+};
+
 /** A fader over a value range, horizontal by default. */
 export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBinding, options: SliderOptions = {}): ControlHandle {
   return mountControl('slider', host, binding, options, (root, report) => {
@@ -976,10 +992,7 @@ export function mountSlider(host: HTMLElement | ShadowRoot, binding: RangeBindin
         orientation,
         ...(options.skin ? {skin: options.skin} : {}),
         ...(options.commit === 'release' ? {commitOn: 'release' as const} : {}),
-        ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
-          const state = binding.snapshot();
-          return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
-        }} : {}),
+        keyboardStep: event => keyTravel(binding.snapshot(), event, options.keyStep),
         formatValue: level => options.valueText
           ? options.valueText(fromFraction(binding.snapshot(), level))
           : formatControlNumber(fromFraction(binding.snapshot(), level), binding.snapshot().float),
@@ -1060,10 +1073,7 @@ export function mountDial(host: HTMLElement | ShadowRoot, binding: RangeBinding,
       gesture: 'drag',
       dragDistance: DIAL_DRAG_DISTANCE,
       ...(options.skin ? {skin: options.skin} : {}),
-      ...(options.keyStep !== undefined && options.keyStep > 0 ? {keyboardStep: () => {
-        const state = binding.snapshot();
-        return options.keyStep! / Math.max(Number.EPSILON, Math.abs(state.max - state.min));
-      }} : {}),
+      keyboardStep: event => keyTravel(binding.snapshot(), event, options.keyStep),
       formatValue: level => {
         const value = fromFraction(binding.snapshot(), level);
         return options.valueText ? options.valueText(value) : formatControlNumber(value, binding.snapshot().float);

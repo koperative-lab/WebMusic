@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountPlot, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer} from '../src/controls';
+import {createControlGlyph, controlsStyle, formatControlNumber, mountButton, mountCanvas, mountMappingOverlay, mountNodes, mountPresetGrid, mountDial, mountDocumentField, mountMatrix, mountMenu, mountMessage, mountMultislider, mountNumber, mountCurve, mountList, mountModulationMatrix, mountPad, mountPlot, mountRangeSlider, mountSlider, mountTabs, mountText, mountToggle, mountWavetable, type CanvasPointer, type RangeState} from '../src/controls';
 import {authored} from '../../../test/style-contract';
 
 afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); });
@@ -611,6 +611,28 @@ describe('single-value controls', () => {
     expect(state.get().value).toBe(2);
     expect(handle.element.querySelector('[part~="dial-readout"]')!.textContent).toBe('square');
     handle.destroy();
+  });
+
+  it.each([['slider', mountSlider], ['dial', mountDial]] as const)('moves a %s of any range from the keyboard, by whole steps of its value', (_name, mount) => {
+    const places = (range: Partial<RangeState> & {value: number; min: number; max: number}, keys: string[], keyStep?: number) => {
+      const state = store<RangeState>({float: false, ...range});
+      const handle = mount(host(), {snapshot: () => state.get(), setValue: value => state.set({...state.get(), value}), subscribe: state.subscribe}, keyStep === undefined ? {} : {keyStep});
+      const slider = handle.element.querySelector<HTMLElement>('[role="slider"]')!;
+      const values = keys.map(name => { key(slider, name); return Number(state.get().value.toFixed(6)); });
+      handle.destroy();
+      return values;
+    };
+    const round = ['ArrowRight', 'ArrowUp', 'ArrowLeft', 'PageUp', 'PageDown', 'PageDown'];
+    // Five places, a switch, and steps of two: a twentieth of the range is less than one step.
+    expect(places({value: 2, min: 0, max: 5}, round)).toEqual([3, 4, 3, 4, 3, 2]);
+    expect(places({value: 0, min: 0, max: 1}, ['ArrowRight', 'ArrowRight', 'ArrowLeft'])).toEqual([1, 1, 0]);
+    expect(places({value: 4, min: 0, max: 8, step: 2}, round)).toEqual([6, 8, 6, 8, 6, 4]);
+    expect(places({value: 0.5, min: 0, max: 1, step: 0.25, float: true}, round)).toEqual([0.75, 1, 0.75, 1, 0.75, 0.5]);
+    expect(places({value: 1, min: 1, max: 4, scale: 'logarithmic'}, ['ArrowRight', 'ArrowRight', 'ArrowLeft'])).toEqual([2, 3, 2]);
+    // As far up as down, and a page is a tenth.
+    expect(places({value: 10, min: 0, max: 30}, round)).toEqual([12, 14, 12, 15, 12, 9]);
+    expect(places({value: 0.4, min: 0, max: 1, float: true}, round)).toEqual([0.45, 0.5, 0.45, 0.55, 0.45, 0.35]);
+    expect(places({value: 0, min: -60, max: 6, float: true}, ['ArrowLeft', 'ArrowLeft', 'PageDown'], 1)).toEqual([-1, -2, -8.6]);
   });
 
   it('holds a button that has release, and draws text alone without a glyph (DEC-122)', () => {

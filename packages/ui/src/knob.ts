@@ -38,8 +38,8 @@ export interface KnobOptions {
   value?: number;
   /** Start disabled. Later changes go through {@link KnobHandle.paint}. */
   disabled?: boolean;
-  /** Arrow-key step, as a fraction of the range, or read at each key press. Defaults to `0.05`. */
-  keyboardStep?: number | (() => number);
+  /** What an arrow or a page key moves by, as a fraction of the range, or read at each key press. Defaults to `0.05`. */
+  keyboardStep?: number | ((event: KeyboardEvent) => number);
   /**
    * How the pointer turns the dial. `'angle'` (the default) sets the value
    * under the pointer, measured round the centre. `'drag'` changes the value
@@ -323,7 +323,7 @@ export function createKnob(document: Document, options: KnobOptions): KnobHandle
       orientation: 'vertical',
       ...(dragged ? {pointerMode: 'drag' as const} : {}),
       keyboardStep: typeof options.keyboardStep === 'function'
-        ? (() => { const step = (options.keyboardStep as () => number)(); return Number.isFinite(step) && step > 0 ? step : 0.05; })
+        ? ((_state, event) => { const step = (options.keyboardStep as (event: KeyboardEvent) => number)(event); return Number.isFinite(step) && step > 0 ? step : 0.05; })
         : options.keyboardStep ?? 0.05,
       formatValue: format,
       onError: options.onError,

@@ -295,6 +295,18 @@ describe('<audio-view> drag modes', () => {
     expect(player.seek).not.toHaveBeenCalled();
   });
 
+  it('pans by what it shows on Page Down and Page Up', () => {
+    const {view, player} = mount({'drag-mode': 'pan', interactive: 'false'});
+    view.panTo(4);
+    const span = view.visibleRange()!.endSeconds - view.visibleRange()!.startSeconds;
+    const press = (key: string) => view.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    press('PageUp');
+    expect(view.visibleRange()!.startSeconds).toBeCloseTo(4 + span, 6);
+    press('PageDown');
+    expect(view.visibleRange()!.startSeconds).toBeCloseTo(4, 6);
+    expect(player.seek).not.toHaveBeenCalled();
+  });
+
   it('retains the owner position and reports a failed scrub command', () => {
     const {view, player, surface} = mount({'drag-mode': 'scrub'});
     const failure = new Error('Seek was rejected');

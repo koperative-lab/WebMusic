@@ -37,8 +37,8 @@ export interface FaderOptions {
   orientation?: 'vertical' | 'horizontal';
   /** Start disabled. Later changes go through {@link FaderHandle.paint}. */
   disabled?: boolean;
-  /** Arrow-key step, as a fraction of the range, or read at each key press. Defaults to `0.05`. */
-  keyboardStep?: number | (() => number);
+  /** What an arrow or a page key moves by, as a fraction of the range, or read at each key press. Defaults to `0.05`. */
+  keyboardStep?: number | ((event: KeyboardEvent) => number);
   /** Compatibility classes added alongside the canonical `wui-fader*` names. */
   classNames?: FaderClassNames;
   /** Additional CSS part tokens added alongside the canonical part names. */
@@ -316,7 +316,7 @@ export function createFader(document: Document, options: FaderOptions): FaderHan
       commitOn: options.commitOn === 'release' ? 'release' : 'move',
       orientation: horizontal ? 'horizontal' : 'vertical',
       keyboardStep: typeof options.keyboardStep === 'function'
-        ? (() => { const step = (options.keyboardStep as () => number)(); return Number.isFinite(step) && step > 0 ? step : 0.05; })
+        ? ((_state, event) => { const step = (options.keyboardStep as (event: KeyboardEvent) => number)(event); return Number.isFinite(step) && step > 0 ? step : 0.05; })
         : options.keyboardStep ?? 0.05,
       formatValue: format,
       onError: options.onError,

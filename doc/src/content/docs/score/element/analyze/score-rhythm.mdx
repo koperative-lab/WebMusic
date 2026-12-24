@@ -119,7 +119,7 @@ All emitted events bubble and are composed.
 | `webscore:seek` | `AnalysisSeekDetail`: `{quarters, seconds}` | A display with a time axis moved the playhead; quarter notes and nominal score seconds. |
 | `webscore:error` | `AnalysisErrorDetail`: `{operation, error}` | `src` did not load, or the canvas or a seek failed; `operation` is `score-rhythm` and `error` an `Error`. |
 
-The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Home and End go to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
+The canvas stage is an image named by `aria-label` (or the type's name) followed by its current reading, such as `Chord name: G7 dominant seventh, V7`; passive playback changes the name without announcing it. Loading, waiting for a score and errors show the shared status over the display and are described to screen readers. A display with a time axis is the UI Kit's surface slider: it takes focus, the arrow keys move the playhead one beat, Page Up and Page Down a tenth of the piece, Home and End to the ends, and a click seeks to the point under it. Its value is nominal seconds and its value text the reading.
 
 </details>
 

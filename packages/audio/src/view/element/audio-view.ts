@@ -1721,6 +1721,10 @@ export class AudioViewElement extends WebMusicElement {
       let gestureRevision = 0;
       const trackMode = mode === 'scrub' || mode === 'pan' ? mode : undefined;
       const absoluteSeek = !annotating && mode === 'seek';
+      const visibleSpan = () => {
+        const range = this.visibleRange();
+        return (range?.endSeconds ?? 0) - (range?.startSeconds ?? 0);
+      };
       this.surfaceSlider = mountSurfaceSlider(
         this,
         {
@@ -1842,13 +1846,11 @@ export class AudioViewElement extends WebMusicElement {
           ...(trackMode ? {cursor: 'grab', dragCursor: 'grabbing'} : {}),
           ...(annotating ? {commitOn: 'release' as const} : {}),
           keyboardStep: ({minimum, maximum}, event) => {
-            if (panning) {
-              const range = this.visibleRange();
-              const span = (range?.endSeconds ?? 0) - (range?.startSeconds ?? 0);
-              return Math.max(0.05, span / (event.shiftKey ? 1 : 4));
-            }
+            if (panning) return Math.max(0.05, visibleSpan() / (event.shiftKey ? 1 : 4));
             return Math.max(1, (maximum - minimum) / 100);
           },
+          // A page of a view that pans is what it shows.
+          ...(panning ? {keyboardPage: () => Math.max(0.05, visibleSpan())} : {}),
           onError: (error) => this.onViewError(error),
         },
       );

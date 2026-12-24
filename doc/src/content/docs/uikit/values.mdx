@@ -75,9 +75,9 @@ key changes its value.
 | Toggle | Click flips | Enter or Space |
 | Number | Drag up or down (Shift: finer); click to type | Arrow keys and Page Up/Down step; type, then Enter; Escape cancels |
 | Text | Click to type | Type, then Enter or leave the field to send it; Escape gives back the bound text |
-| Slider | Press or drag along the track | Arrow keys, Page Up/Down, Home and End |
+| Slider | Press or drag along the track | Arrow keys step it (`keyStep`), Page Up/Down by a tenth of the range, Home and End to its ends |
 | Range | Press the track: the nearer handle goes there; drag a handle, which stops at the other; with Shift a drag moves both | On a handle: arrow keys step it, Page Up/Down by ten steps, Home and End as far as it can go |
-| Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | Arrow keys, Page Up/Down, Home and End |
+| Dial | Drag: up or right raises the value, down or left lowers it; a press alone changes nothing | As a slider |
 | Menu | Click opens the choices as a card over a scrim in `cardHost`, or steps to the next item without one | Arrow keys step; in the card, arrows move, Tab cycles, Escape closes |
 | Tabs | Click a cell | Arrow keys choose and move |
 | List | Click a row | Arrow keys choose and move; Home and End go to the first and last row. With `followFocus: false` they only move, and Enter or Space chooses |
@@ -208,12 +208,12 @@ so looking at a value never rounds it to the digits shown.
 | `commit` (slider) | `'continuous'` | `'release'` shows a drag as it goes and sends one `setValue` when it is let go, holding the shown value against repaints meanwhile — a seek that should not restart playback on every move. Keys still send at once. |
 | `valueText` (slider) | — | `(value) => string`: what the slider speaks for a value, such as `'0:12 of 1:30'`, in place of the number. |
 | `orientation` (slider) | `'horizontal'` | `'vertical'` draws an upright fader, the object as wide as the fader (DEC-117). `'auto'` follows the object's shape: upright while it is taller than it is wide, and again when its size changes; use it with `fill`. |
-| `keyStep` (slider) | a twentieth of the range | How far an arrow key moves the value, in the slider's own units, such as one decibel (DEC-119). |
+| `keyStep` (slider) | a twentieth of the range | How far an arrow key moves the value, in the slider's own units, such as one decibel (DEC-119). A value that has steps moves by whole ones, and by one at least. |
 | `skin` (slider, dial, toggle, button, message) | — | A [`ControlSkin`](/uikit/styling/#skins) that draws the object in place of its own drawing. |
 | `caption` (dial) | — | A name shown under the dial. |
 | `readout` (dial) | `true` | `false` draws the knob alone, without the value under it; it still speaks its value (DEC-115). |
 | `valueText` (dial) | — | `(value) => string`: what the dial shows under its knob and speaks for a value, such as `'440 Hz'` or a choice's name (DEC-121). |
-| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-121). |
+| `keyStep` (dial) | a twentieth of the range | How far an arrow key turns the value, in the dial's own units (DEC-121); whole steps, as on a slider. |
 | `cardHost` (menu) | — | The component window the choice card covers. |
 | `glyphs` (menu) | — | A `ControlGlyph` for each item, in order (DEC-135): the menu shows the current item's glyph in place of its text, as a toolbar's icon control does, and the card each choice's glyph before its text, the part `menu-glyph`. The item text stays the name. |
 | `numbered` (list) | `false` | Each row starts with its number from 1, the part `list-number`, hidden from assistive technology (DEC-118). |

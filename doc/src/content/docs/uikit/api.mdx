@@ -427,7 +427,7 @@ Every value and type of the shared entries `@webmusic/ui/status` and `@webmusic/
 | `StyleValueKind` | type | What a token's value is; the kinds a shared role takes. |
 | `SurfaceSliderBinding` | type | The binding `mountSurfaceSlider` takes: `snapshot()`, `gesture()`, `valueAt()`, `commit()`, `preview()` and `subscribe()`. |
 | `SurfaceSliderHandle` | type | What `mountSurfaceSlider` returns: `element`, `surface`, `update()`, `cancelGesture()` and `destroy()`. |
-| `SurfaceSliderOptions` | type | Options of `mountSurfaceSlider`: `label`, `orientation`, `pointerTarget`, `pointerMode`, `cursor`, `dragCursor`, `keyboardStep`, `commitOn`, `formatValue()` and `onError()`. |
+| `SurfaceSliderOptions` | type | Options of `mountSurfaceSlider`: `label`, `orientation`, `pointerTarget`, `pointerMode`, `cursor`, `dragCursor`, `keyboardStep` for the arrow keys (a hundredth of the range), `keyboardPage` for Page Up and Page Down (a tenth), `commitOn`, `formatValue()` and `onError()`. |
 | `SurfaceSliderPoint` | type | Pointer geometry supplied to a surface slider's domain hit-test. |
 | `SurfaceSliderState` | type | Numeric state exposed by a domain-neutral slider drawn on an arbitrary surface. |
 | `ThemeToken` | type | One shared role every presenter and Element falls back to. |
