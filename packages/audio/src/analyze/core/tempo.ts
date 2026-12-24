@@ -1,6 +1,6 @@
 import {BeatGrid} from '../../core';
 import {channelLength, validateSampleRate} from '../../core/dsp/analysis-input';
-import {trackBeats} from './beat-tracking';
+import {trackBeats} from './offline-beats';
 import {monoMix} from './signal';
 import type {TempoResult} from './types';
 
@@ -10,16 +10,16 @@ export type TempoEngine = 'native' | 'music-tempo' | 'essentia' | 'aubio' | 'rea
 export interface TempoOptions {
   /** Offline TypeScript analysis by default. */
   engine?: TempoEngine;
-  /** Optional constraints in BPM. With neither set, infer candidate intervals from the attacks. */
+  /** Limits of the reported tempo in BPM, both included. They choose among the levels at which the music can be counted. */
   minBpm?: number;
   maxBpm?: number;
-  /** Constrain bar length to 2–12 beats. Otherwise compare 2, 3 and 4. */
+  /** Reported beats in a bar, 2–12. Otherwise groups of 2, 3 and 4 are compared. */
   beatsPerBar?: number;
   /** Reserved. The positional sampleRate is authoritative. */
   sampleRate?: number;
 }
 
-/** Validate caller constraints without imposing a search band on the signal. */
+/** Validate a caller's limits. An unset one leaves its side open. */
 export function tempoLimits({minBpm, maxBpm, beatsPerBar}: TempoOptions) {
   if ([minBpm, maxBpm].some(v => v !== undefined && (!Number.isFinite(v) || v <= 0)) ||
       (minBpm !== undefined && maxBpm !== undefined && minBpm > maxBpm)) {
@@ -62,9 +62,11 @@ function gridFromBeats(bpm: number, beats: number[], durationSeconds: number): T
 }
 
 /**
- * Analyse one decoded recording. Markers use clip seconds, with optional
- * bar starts drawn from those exact markers. A zero-confidence grid is a
- * timing fallback and must not be treated as a detected pulse.
+ * Find the tempo and the beats of one decoded recording, in clip seconds, with
+ * bar starts drawn from those beats where the music marks them. Music can be
+ * counted at several levels, so the result may be half or double the tempo of
+ * a score. Treat a confidence below 0.3 as no beat; at zero the grid is only a
+ * fallback at 120 BPM.
  */
 export async function detectTempo(
   input: TempoInput,

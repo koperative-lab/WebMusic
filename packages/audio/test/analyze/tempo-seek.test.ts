@@ -1,9 +1,12 @@
 import {readFileSync} from 'node:fs';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {detectTempo} from '../../src/analyze/core/tempo';
 import {createTempoTracker} from '../../src/analyze/headless/tempo-tracker';
 import {parseWav} from '../../src/io/wav';
 import {resamplePitch} from '../../src/play/core/pitch-resample';
+
+// Some of these read minutes of sound, on a machine shared with other tests.
+vi.setConfig({testTimeout: 30_000});
 
 // The uninterrupted tracker can coast on earlier beats through an ambiguous
 // entrance. Start with no context, as after a seek in a player. The score

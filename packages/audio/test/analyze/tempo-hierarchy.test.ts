@@ -1,9 +1,9 @@
 import {describe, expect, it, vi} from 'vitest';
 import {detectTempo} from '../../src/analyze/api';
-import {trackBeats} from '../../src/analyze/core/beat-tracking';
+import {trackBeats} from '../../src/analyze/core/offline-beats';
 import * as onset from '../../src/analyze/core/tempo-onsets';
 import {createTempoTracker} from '../../src/analyze/headless';
-import {alternatingPulse, arpeggio, crossRhythm, pulsePassage, secondaryAccents} from './beat-fixture';
+import {alternatingPulse, arpeggio, crossRhythm, limitsFor, matchTimes, pulsePassage, secondaryAccents} from './beat-fixture';
 import {clickTrain, silence} from './signals';
 
 const sampleRate = 16000;
@@ -167,9 +167,18 @@ describe('streaming pulse hierarchy', () => {
   ] as const)('keeps the quarter note through %i BPM interleaved voices (%s, level %f, pickup %f)', async (bpm, kind, level, pickup) => {
     const pcm = crossRhythm(bpm, kind, level, pickup);
     const result = await detectTempo(pcm, sampleRate);
-    expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
-    expect(result.grid.beats).toHaveLength(20);
-    result.grid.beats.forEach((t, i) => expect(Math.abs(t * bpm / 60 - pickup - i)).toBeLessThan(.1));
+    const beats = Array.from({length: 20}, (_, i) => (pickup + i) * 60 / bpm);
+    if (bpm === 33) {
+      // Nobody taps this slowly under triplets. They are the beat then, and
+      // every quarter note is one of them.
+      expect(Math.abs(result.bpm / (3 * bpm) - 1)).toBeLessThan(.04);
+      expect(matchTimes(result.grid.beats, beats, 6 / bpm).misses).toBe(0);
+    } else {
+      expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
+      // At 315 BPM the last two quarter notes have no attack of their own.
+      const last = bpm === 315 ? 18 : 20;
+      expect(matchTimes(result.grid.beats, beats.slice(0, last), 6 / bpm)).toMatchObject({misses: 0, extras: 0});
+    }
 
     const tracker = createTempoTracker({sampleRate});
     let frames = 0;
@@ -212,18 +221,22 @@ describe('streaming pulse hierarchy', () => {
     grid.beats.forEach((time, i) => expect(Math.abs(time / period - .25 - i)).toBeLessThan(.1));
   });
 
-  it('keeps a syncopated pulse when weak offbeats fill an omitted accent', async () => {
+  it('reads a syncopated pulse with weak offbeats at either of its levels', async () => {
     const pcm = silence(16, sampleRate);
     // Four bars at 60 BPM. Leave out beat three and the first offbeat.
     for (let i = 0; i < 16; i++) {
       if (i % 4 !== 2) pcm[(i + .25) * sampleRate] = 1 + .3 * Math.sin(3 * i);
       if (i % 4 !== 0) pcm[(i + .75) * sampleRate] = .45 * (1 + .3 * Math.cos(i));
     }
-    const {bpm, grid, confidence} = await detectTempo(pcm, sampleRate);
-    expect(confidence).toBeGreaterThan(0);
-    expect(bpm).toBeCloseTo(60);
-    expect(grid.beats).toHaveLength(16);
-    grid.beats.forEach((t, i) => expect(Math.abs(t - i - .25)).toBeLessThan(.01));
+    // Notes at every half make 120 BPM as good a reading as 60, and the more
+    // ordinary one is reported. A limit chooses the other.
+    const beats = Array.from({length: 16}, (_, i) => i + .25);
+    const both = await detectTempo(pcm, sampleRate), slow = await detectTempo(pcm, sampleRate, {maxBpm: 90});
+    expect(both.bpm).toBeCloseTo(120);
+    expect(matchTimes(both.grid.beats, beats, .01).misses).toBe(0);
+    expect(slow.bpm).toBeCloseTo(60);
+    expect(slow.confidence).toBeGreaterThan(0);
+    expect(matchTimes(slow.grid.beats, beats, .01)).toMatchObject({misses: 0, extras: 0});
   });
 
   it.each([178, 192, 216, 245, 283])('keeps a bass beat under rapid sixteenths at %i BPM', async bpm => {
@@ -277,8 +290,8 @@ describe('tempo from the attacks without search limits', () => {
     onset.normalizePulseLevels(notes);
     const detected = vi.spyOn(onset, 'tempoOnsets').mockReturnValueOnce(notes);
     try {
-      const result = trackBeats([new Float32Array(1)], 16000, 0, Infinity);
-      expect(result?.bpm).toBeCloseTo(bpm);
+      const {minBpm = 0, maxBpm = Infinity} = limitsFor(bpm);
+      expect(trackBeats([new Float32Array(1)], 16000, minBpm, maxBpm)?.bpm).toBeCloseTo(bpm);
     } finally {
       detected.mockRestore();
     }
@@ -289,7 +302,7 @@ describe('tempo from the attacks without search limits', () => {
     [244, 'anticipation'], [310, 'swing'],
   ] as const)('finds the %i BPM pulse with %s', async (bpm, pattern) => {
     const {pcm, start, period} = pulsePassage(bpm, pattern);
-    const result = await detectTempo(pcm, sampleRate);
+    const result = await detectTempo(pcm, sampleRate, bpm === 310 ? limitsFor(bpm) : {});
     expect(Math.abs(result.bpm / bpm - 1)).toBeLessThan(.04);
     expect(result.confidence).toBeGreaterThan(0);
     expect(result.grid.beats).toHaveLength(24);

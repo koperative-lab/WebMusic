@@ -640,9 +640,12 @@ notes. `AudioChordResult`, `AudioChordCandidate`, `AudioChordSegment`,
 ## Tempo
 
 `detectTempo(input, sampleRate, options?)` returns a Promise of a
-[`TempoResult`](#shared-result-types). Pass a mono `Float32Array` or one or
-more equal-length channel arrays, with the recording's sample rate in Hz.
-The default TypeScript algorithm reads the samples without changing them.
+[`TempoResult`](#shared-result-types): the tempo as `bpm`, every beat in a
+`grid` and a `confidence`. Pass a mono `Float32Array` or one or more
+equal-length channel arrays, with the recording's sample rate in Hz. Each
+channel is searched for attacks by itself, so the channels of a stereo
+recording show soft notes more surely than a mono mix of them. The samples are
+not changed.
 
 ```ts
 import type {AudioClip} from '@webmusic/audio';
@@ -652,142 +655,114 @@ export async function withDetectedBeats(clip: AudioClip) {
   const channels = clip.channels();
   if (!channels) throw new Error('Decode the clip before analysing its tempo.');
   const {confidence, grid} = await detectTempo(channels, clip.sampleRate);
-  return confidence > 0 ? clip.withBeatGrid(grid) : clip;
+  // Below 0.3, treat the recording as one without a beat.
+  return confidence < .3 ? clip : clip.withBeatGrid(grid);
 }
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `engine` | `'native'` | Offline TypeScript. The legacy `'music-tempo'` selector runs the same code. Optional adapters are described below. |
-| `minBpm`, `maxBpm` | unset | Optional inclusive constraints on native detection. Each must be positive and finite. If both are set, `minBpm` must not exceed `maxBpm`. |
-| `beatsPerBar` | automatic | Compare groups of 2, 3 and 4 beats. Supply an integer from 2 to 12 to constrain native detection to one group length. The bar phase still needs recurring evidence. |
+| `minBpm`, `maxBpm` | unset | Limits of the native engine's reported tempo, both included. Each must be positive and finite, and `minBpm` must not exceed `maxBpm`. |
+| `beatsPerBar` | automatic | The number of reported beats in a bar, from 2 to 12. Without it, groups of 2, 3 and 4 are compared. |
 | `sampleRate` | reserved | The positional sample rate determines all times. |
 
-The native engine measures rising spectral energy independently in each
-channel with Kernel FFTs and Hann windows. A decaying peak in each bin
-reduces repeated detections within a sustained note. A noisy background
-requires a rise in overall energy. A bass-only attack needs more contrast
-than an attack across several registers.
+The detector finds the attacks in all channels and follows every tempo from
+18 to 420 BPM through them. A path leads from attack to attack, so its beats
+bend with the playing, and up to three beats in a row may lack an attack. The
+result is the path that explains the music best: its beats are played, the
+pattern comes back after a beat and after bars of beats, and the notes between
+the beats divide them in two, three or four. The grid follows rubato, an
+accelerando or a new tempo after a rest. `bpm` is the mean over all tracked
+beats.
 
-With no tempo hint, the detector derives candidate periods from observed
-attack spacings and the length of the recording. There is no preset BPM
-range. To keep the former search limits, pass both `minBpm: 40` and
-`maxBpm: 240`. An explicit upper limit can group a faster pulse into pairs.
-Very close attacks can merge. For two pitched attacks in distinct low and
-high registers, peaks 30 ms apart can count separately when the weaker
-rise is at least half as strong as the other. This threshold decreases
-linearly to zero at 55 ms. Other attacks need 55 ms of separation.
-A short clip may contain too few repetitions to measure a slow pulse.
+### Which level is reported
 
-When pairs and triplets sound together, their lines meet on a common
-beat. The detector checks for repeated attacks at a third, a half and two
-thirds of a beat. A separate lower voice can also mark the beat through
-changes in the upper part, even with occasional missing bass notes.
-With many quiet peaks between attacks, four complete, regular intervals
-in a distinct lower register can establish the pulse. A noisy backbeat
-or an equally strong or louder answering note prevents this grouping.
-Confidence then reflects the timing of the selected voice. A change from two
-upper notes to three alone does not indicate a change of tempo.
+Most music can be counted at several levels. A song at 90 BPM also has a pulse
+at 45 and at 180 BPM, and each of them is a valid reading. Between levels that
+the recording supports alike, the detector reports the one nearest to an
+ordinary pace, about 115 BPM. This preference excludes nothing:
 
-The detector compares recurring accents, changes of timbre and low notes
-under groups of two, three or four upper notes. It distinguishes a lighter
-secondary accent in a bar from a recurring weak subdivision. A repeated
-long and short pair can mark swing. When accents recur four beats apart,
-attacks on both alternating positions can support the intervening beats
-even with an anticipation or an occasional missing note. Alternating
-pitched and noisy attacks of comparable strength can both be beats. With
-uniformly spaced, equally strong attacks it favours the observed pulse.
-In a pitched passage with both pairs and triplets, the detector compares
-how often attacks recur at halves and thirds of the same beat. It also
-checks for fourths and sixths before accepting a slower pulse. In a long
-pitched passage that comparison uses the recording's timing without a
-preferred BPM.
+- A lone line of even notes, such as a metronome, keeps its own pulse up to
+  420 BPM. Louder notes can show that several of them make a beat.
+- In a performance of pitched notes that never repeats exactly, the stronger
+  notes and the division between them decide first. The same performance
+  played faster or slower keeps its level.
 
-For short excerpts the detector also compares local attack levels. This
-helps a quieter line survive a loud entrance. It checks whether alternative
-beat spacings explain more of the excerpt with fewer inferred beats.
-For example, every other note of a triplet can suggest three beats in
-the time of two. If that local path needs inferred beats, the detector
-also tests the pulse of the whole clip on the same section. It can
-keep that pulse when every beat is observed, it covers at least as
-many attacks and its confidence over the covered time is higher.
-When quiet subdivisions obscure the pulse, it also compares paths
-covering much the same time. A faster path can replace a slower one if
-it has substantially more observed beats and higher confidence. This
-extra comparison preserves a slower path with explicit accent anchors.
-For repeated groups of two or three, five low attacks in six beat
-positions can support the faster reading even when one attack is
-missing. Inferred positions do not count as attacks.
-For a single passage with no tempo limits or clear accent pattern,
-the detector can also compare the beginning, middle and end at three
-different lengths. This check needs 24 to 511 attacks and at least
-eight estimated intervals. The detector looks for a majority across
-the nine comparisons with support at all three lengths. A split vote
-can also reveal two levels of the same rhythm. An alternative supported
-by at least four comparisons and as many votes as the original must
-improve the fit over the full passage and put a larger fraction of its
-beats on strong attacks. An alternating strong and weak line can still
-support the original slower pulse.
+The result can still be half or double the tempo in a score or on the label of
+a loop. If you know the style, choose the level with limits. They select among
+the readings of the same music, so leave about a factor of two between them.
 
-To distinguish two notes from a group of three, it compares both inner
-positions of the triplet with the spacing of the stronger attacks.
-When a grid on every second note covers less than two thirds of the
-attack span, a slower grid can win if it covers at least 80% of the
-span, extends the path by at least a quarter and contains three
-consecutive triplets between played beats. This comparison needs no
-prior tempo and runs only without explicit tempo limits.
-Repeated long, short, short, long gaps can reveal two beats when very fast
-triplets merge. The detector uses the spacing of the attacks and their
-accents, or a reliable pulse from the previous section, to compare
-competing periods. There is no preferred BPM. Equal subdivisions can
-support more than one musical reading.
-A plausible average tempo alone does not establish the beat phase.
+```ts
+// Count a fast piece at its full tempo, not at half of it.
+const {bpm, grid} = await detectTempo(clip.channels()!, clip.sampleRate, {minBpm: 120, maxBpm: 240});
+```
 
-Dynamic programming follows changes in spacing. A steady bass line can
-establish the phase even when the upper notes are louder. A low-frequency
-peak can arrive late. The detector uses the midpoint of its two neighbours
-only when their timing independently supports two regular intervals.
+If no level of the music lies within the limits, the result has zero
+confidence, or its beats fit the music only in part, such as two where three
+are played. `beatsPerBar` refers to the reported beats: at half the notated
+tempo, a bar of four has two.
 
-`grid.beats` gives playback positions in clip seconds. These include
-interpolated markers between observed attacks. The tracker can bridge up to
-three missed beats locally. After a longer rest it measures the next section
-independently, favouring the preceding tempo when candidates are close.
-Only supported intervals contribute to the overall `bpm`.
+### What to expect
 
-Between tracked sections the grid estimates how many beats elapsed from
-the local spacing on either side. If the tempos differ substantially it
-uses the outgoing tempo. It rounds the interval count to the nearest whole
-number and spaces the markers evenly between the two recorded endpoints.
-For example, at 120 BPM, eight missing beats between 7.5 and 12 seconds
-occupy their full four seconds. With beat zero at time zero,
-`grid.secondsToBeat(12)` returns 24. The exact count during a free pause
-or an unobserved tempo change remains an estimate. No leading or trailing
-beats are added to a detected section without a second anchor.
+The detector is most reliable with drums, bands and accompanied melodies,
+also when the tempo moves or changes a little between sections. Expect more
+misreadings in these cases:
 
-`grid.downbeats` contains estimated bar starts drawn from those exact beat
-times. The detector compares recurring accents and can also detect changes
-in the bass spectrum. The first beat may be a pickup. The property is
-absent when the bar phase is unclear or sections disagree on the grouping
-or phase after accounting for elapsed beats. Inferred markers carry a
-consistent bar pattern through a rest without adding accent evidence.
-A fixed grouping cannot describe
-changes of metre within a recording.
+- **Short excerpts.** Eight seconds or more give a dependable reading. Four
+  seconds are often counted at half, double or one and a half times the tempo.
+- **Unaccompanied lines.** A walking bass, a solo guitar or fast even notes can
+  be read at twice, half or two thirds of the tempo.
+- **Slow triplets** without clear accents can be counted in pairs.
+- **A sudden change of tempo by a quarter or more** in the middle of busy music.
+  The former pace often still fits the faster notes, and the beats may keep it.
+- **Rhythms that avoid the beat.** The tempo can be right while the beats lie
+  half a beat late.
+- **Very fast notes.** Attacks less than 55 ms apart usually count as one.
 
-`confidence` is a 0–1 pulse estimate based on periodic contrast, timing
-regularity and the proportion of observed beats. Missed strong attacks,
-untracked time between sections and conflicting local tempos reduce it.
-It does not measure bar
-accuracy. On silence or insufficient pulse evidence, the result has zero
-confidence and a synthetic 120 BPM grid without bar markers. Check confidence
-before displaying detected beats or using the grid for
+### Beats, rests and bars
+
+`grid.beats` contains the beat positions in clip seconds, including those
+between two attacks. The grid keeps counting through a rest. It takes the
+tempo on both sides, or the earlier one if they differ, rounds the rest to
+whole beats and spaces them evenly between the recorded ones. At 120 BPM a
+rest from 7.5 to 12 seconds lasts nine beats, and with the first beat at zero
+`grid.secondsToBeat(12)` returns 24. The count in a free pause remains an
+estimate. No beats are added before the first or after the last one detected.
+
+`grid.downbeats` contains estimated bar starts, taken from those same times
+where accents or bass notes recur. The first beat may be a pickup. The property
+is absent if no bar is clear or the sections of a recording disagree. One bar
+length serves the whole recording, so a change of metre is not described.
+
+### Confidence
+
+`confidence` ranges from 0 to 1. It is high when the beats keep time and carry
+the weight of the music, and when the music repeats something after a few beats.
+**Treat a value below 0.3 as no beat.** Nearly all music with a beat scores
+above it. Speech, rain, applause, random knocks and held chords nearly always
+score below when they last for twenty seconds or more. Within ten seconds
+chance can look like a pattern, and about one in eight reaches 0.3. Sections at
+another tempo lower the value, and so does silence between the first and the
+last sound: a recording that is silent for most of that time can fall below 0.3
+although its music has a beat. The value does not tell whether the level or the
+bars are right.
+
+Silence and sounds with too few attacks give zero confidence and an even grid
+at 120 BPM. That grid is a fallback and describes no detected beats. Check the
+confidence before you display beats or use the grid for
 [live tempo sync](/audio/headless/play/audio-clip-player/#live-time-stretching).
-Invalid channel layouts, nonpositive or nonfinite sample rates and invalid
-option ranges reject with `RangeError`.
+
+Samples of any type but `Float32Array` reject with `TypeError`. Missing
+channels, channels of unequal length, a sample rate that is not positive and
+finite, and invalid options reject with `RangeError`.
+
+### Engines and live input
 
 The optional `'essentia'` and `'aubio'` engines use their own mono timing and
-confidence paths. If the peer is unavailable or fails, the native engine runs
-on the original channels. The legacy `'realtime'` selector retains whole-buffer
-native analysis. Analysis runs on the calling thread. Use
+confidence. If the peer is unavailable or fails, the native engine runs on the
+original channels. The legacy `'realtime'` selector also analyses the whole
+buffer with the native engine. Analysis runs on the calling thread. Use
 [a Worker](#analysis-in-a-worker) for long recordings.
 
 For consecutive PCM blocks, use

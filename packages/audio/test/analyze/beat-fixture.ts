@@ -221,6 +221,15 @@ export function matchTimes(
   return {hits, misses: expected.length - hits, extras: found.length - hits, meanOffset: hits > 0 ? offsetSum / hits : Number.NaN};
 }
 
+/**
+ * The limits with which a caller asks for a pattern's own tempo. Nobody taps
+ * a pattern of several voices more slowly than about 50 or faster than about
+ * 210 beats a minute, and the detector then prefers another level of it.
+ */
+export function limitsFor(bpm: number) {
+  return bpm < 50 || bpm > 210 ? {minBpm: bpm / 1.4, maxBpm: 1.4 * bpm} : {};
+}
+
 export function secondaryAccents(bpm: number, sampleRate: number) {
   const period = 60 / bpm;
   const pcm = silence(24 * period, sampleRate);

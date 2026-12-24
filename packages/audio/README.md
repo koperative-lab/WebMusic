@@ -118,13 +118,14 @@ editing is part of View, and sequence rendering/WAV export part of Play.
 ## Tempo and beat tracking
 
 `detectTempo(channels, sampleRate)` from `@webmusic/audio/analyze` uses Kernel
-FFTs to estimate BPM, variable beat times and optional bar starts. On decoded
-clips, check for positive confidence before applying `clip.withBeatGrid(grid)`.
-A zero-confidence grid supplies fallback timing only. The native grid
-interpolates elapsed beats between tracked sections so a rest keeps its
-place during tempo sync. These markers carry no new onset evidence. The
+FFTs to estimate BPM, variable beat times and optional bar starts. Apply
+`clip.withBeatGrid(grid)` from a confidence of 0.3. Below that, treat the
+recording as one without a beat. Most music can be counted at several levels,
+and the result can be half or double the tempo of a score; `minBpm` and
+`maxBpm` choose among them. The grid keeps counting through a rest, so the
+music after it stays in place during tempo sync. The
 [tempo reference](../../doc/src/content/docs/audio/api/analyze.mdx#tempo)
-covers search limits, grouping and offline execution.
+describes levels, limits, confidence and what is read less reliably.
 
 For a continuous PCM stream, use `createTempoTracker({sampleRate})` from
 `@webmusic/audio/analyze/headless`. Push consecutive blocks once each.

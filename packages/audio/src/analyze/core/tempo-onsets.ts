@@ -39,7 +39,7 @@ function attackFrame(channels: readonly Float32Array[], centre: number, radius: 
  * the FFT preserves attacks even if the channels have opposite polarity.
  * The offline and streaming paths share the same frame geometry and flux.
  */
-function createTempoFlux(rate: number, channelCount: number) {
+function createTempoFlux(rate: number, channelCount: number, contrast = .012) {
   const size = 2 ** Math.max(5, Math.min(13, Math.round(Math.log2(rate * .024))));
   const hop = size / 4, half = size / 2;
   const fft = createFFT(size), window = hannWindow(size);
@@ -90,7 +90,7 @@ function createTempoFlux(rate: number, channelCount: number) {
       }
       // Low frequencies can drift in and out of the first few bins as
       // their phases change. Demand more contrast for a bass-only rise.
-      const threshold = firstBin >= .99 * rise ? .2 : .012 + .06 * (bottom / rise) ** 2;
+      const threshold = firstBin >= .99 * rise ? .2 : contrast + .06 * (bottom / rise) ** 2;
       // A diffuse background keeps opening individual bins at random.
       // Compare squared mean magnitude with mean power before weighting.
       // When many bins are active, require the attack to lift the level
@@ -150,7 +150,7 @@ function separateAttacks(a: Pulse, b: Pulse) {
 
 /** Retain three scalars per hop instead of a whole-clip spectrogram. */
 export function tempoOnsets(channels: readonly Float32Array[], rate: number): Pulse[] {
-  const {hop, measure} = createTempoFlux(rate, channels.length);
+  const {hop, measure} = createTempoFlux(rate, channels.length, .02);
   const half = 2 * hop, frames = Math.ceil(channels[0].length / hop);
   const flux = new Float32Array(frames), low = new Float32Array(frames), spreadBins = new Float32Array(frames);
   let maximum = 0;

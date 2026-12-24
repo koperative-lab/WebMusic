@@ -50,10 +50,11 @@ export interface LoudnessResult {
 
 /** Tempo + beat grid estimate (see {@link detectTempo}). */
 export interface TempoResult {
+  /** Mean tempo of the tracked beats, at one of the levels at which the music can be counted. */
   bpm: number;
-  /** 0..1 — how confident the estimate is. */
+  /** 0..1. Treat a recording below 0.3 as one without a beat. */
   confidence: number;
-  /** Playback grid in clip seconds. Native analysis estimates elapsed beats across rests. */
+  /** Beats in clip seconds, counted on through rests, and bar starts where the music marks them. */
   grid: BeatGrid;
 }
 
