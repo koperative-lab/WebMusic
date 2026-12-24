@@ -46,7 +46,7 @@ export class MetricalLevel implements FollowedPulse {
   private bestSince = 0;
   private rival = 0;
   private lead = {count: 0, since: 0};
-  private stranger = {count: 0, since: 0};
+  private strangers = 0;
   private misfits = 0;
   private shifts = 0;
   private loneAt = -Infinity;
@@ -120,7 +120,7 @@ export class MetricalLevel implements FollowedPulse {
 
   private leave() {
     this.steady = false;
-    this.lead.count = this.stranger.count = this.misfits = this.shifts = 0;
+    this.lead.count = this.strangers = this.misfits = this.shifts = 0;
   }
 
   // Forgets the attacks before one of them.
@@ -195,17 +195,16 @@ export class MetricalLevel implements FollowedPulse {
     if (now - notes[0].time > 1.4 * RECENT) {
       const from = latest(RECENT);
       if (this.steady) {
-        // Another piece: the last seconds name a pulse that is no multiple of the remembered one.
+        // Another piece: the last seconds name a pulse that is no multiple of the remembered one, twice in a row.
         const recent = weigh(notes.slice(from), this.minBpm, this.maxBpm);
         if (recent && recent.support(recent.best) >= recent.needed && isStrange(recent, this.period)) {
-          this.stranger.since = this.stranger.count++ ? this.stranger.since : now;
-          if (this.stranger.count >= 3 && now - this.stranger.since >= 2 * Math.max(recent.best, this.period)) {
+          if (++this.strangers >= 2) {
             this.cut(from);
             this.leave();
             found = recent;
             renewed = this.start;
           }
-        } else this.stranger.count = 0;
+        } else this.strangers = 0;
       } else if (!found) {
         // What is played now may be clear although it does not go with what came before.
         const recent = weigh(notes.slice(from), this.minBpm, this.maxBpm);
@@ -396,7 +395,7 @@ function strongest(of: (period: number) => number, near: number) {
 function isStrange(found: Evidence, period: number) {
   const ratio = Math.max(found.best / period, period / found.best);
   return Math.abs(ratio / Math.round(ratio) - 1) >= .08 &&
-    found.support(found.best) > 1.3 * strongest(found.support, period).value;
+    found.support(found.best) > 1.1 * strongest(found.support, period).value;
 }
 
 // How much of the last four beats was also heard one, two, four or eight beats before.

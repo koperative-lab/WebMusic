@@ -87,6 +87,20 @@ describe('the live tempo of played music', () => {
     for (const played of [chord, withNoise(chord, -60)]) expect(listen(played).filter(r => r.bpm).length).toBe(0);
   });
 
+  it('finds the beat of the next song within 8 seconds when it follows without a pause', () => {
+    const names = Object.keys(GROOVES), wrong: string[] = [];
+    let count = 0;
+    for (const [from, to] of [[82, 104], [118, 92], [128, 100], [96, 134], [120, 90]] as const) {
+      for (let i = 0; i < 5; i++) {
+        const [first, second] = [names[(count * 3) % names.length], names[(count * 7 + i) % names.length]], seconds = 9 + 3 * i;
+        const played = join(playGroove(GROOVES[first], from, seconds, ++count), playGroove(GROOVES[second], to, 15, 100 + count));
+        const {right} = judge(listen(withNoise(played, -55, 'pink')), to, seconds + 8);
+        if (right < .8) wrong.push(`${second} at ${to} BPM after ${first} at ${from} BPM: ${(100 * right).toFixed(0)}%`);
+      }
+    }
+    expect(wrong.length, wrong.join('\n')).toBeLessThanOrEqual(2);
+  }, 30000);
+
   it.each(Object.keys(BEFORE))('finds the beat within 8 seconds although %s came before the music', kind => {
     const wrong: string[] = [];
     let count = 0;
