@@ -210,34 +210,50 @@ export function tokenReaders(css: string, nodes: readonly Element[], host?: Elem
 /** One selector of a rule, the nodes it selects, and whether the rule holds under a condition only: a narrow container, reduced motion. */
 interface MetRule {readonly selector: string; readonly style: CSSStyleDeclaration; readonly on: readonly Element[]; readonly conditional: boolean}
 
+/** The selectors of each stylesheet with their declarations, read once: a contract is asked about one node after another. */
+const READ = new Map<string, readonly (Omit<MetRule, 'on'> & {readonly resting: string})[]>();
+
+function selectorsOf(css: string, document: Document): NonNullable<ReturnType<typeof READ.get>> {
+  const read = READ.get(css);
+  if (read) return read;
+  const sheet = document.createElement('style');
+  sheet.textContent = css;
+  document.head.append(sheet);
+  const found: (Omit<MetRule, 'on'> & {readonly resting: string})[] = [];
+  const visit = (rules: CSSRuleList, conditional: boolean): void => {
+    for (const rule of rules) {
+      const {selectorText, style} = rule as CSSStyleRule;
+      const nested = (rule as CSSMediaRule).cssRules;
+      if (selectorText === undefined) { if (nested && !/forced-colors/.test(rule.cssText.slice(0, 40))) visit(nested, true); continue; }
+      for (const each of selectorText.split(/,(?![^()]*\))/)) found.push({selector: each.trim(), resting: atRest(each.trim()), style, conditional});
+    }
+  };
+  visit(sheet.sheet!.cssRules, false);
+  sheet.remove();
+  READ.set(css, found);
+  return found;
+}
+
 /**
  * Each selector of `css` that selects one of `nodes`, its dynamic
  * pseudo-classes taken as met. The kit's rules all weigh the same, so of two
  * that set one property the later one is the cascade's answer.
  */
 function rulesFor(css: string, nodes: readonly Element[]): MetRule[] {
-  const document = nodes[0]?.ownerDocument;
-  if (!document) return [];
-  const sheet = document.createElement('style');
-  sheet.textContent = css;
-  document.head.append(sheet);
-  const found: MetRule[] = [];
-  const visit = (rules: CSSRuleList, conditional: boolean): void => {
-    for (const rule of rules) {
-      const {selectorText, style} = rule as CSSStyleRule;
-      const nested = (rule as CSSMediaRule).cssRules;
-      if (selectorText === undefined) { if (nested && !/forced-colors/.test(rule.cssText.slice(0, 40))) visit(nested, true); continue; }
-      for (const each of selectorText.split(/,(?![^()]*\))/)) {
-        const selector = each.trim();
-        let on: Element[] = [];
-        try { on = nodes.filter((node) => node.matches(atRest(selector))); } catch { /* one jsdom cannot read selects nothing */ }
-        if (on.length) found.push({selector, style, on, conditional});
-      }
-    }
+  if (!nodes.length) return [];
+  // One walk of each tree finds all of its nodes a selector selects; asking them one by one takes many times as long.
+  const given = new Set(nodes);
+  const tops = nodes.filter((node) => !given.has(node.parentElement!));
+  const selected = (selector: string): Element[] => {
+    if (nodes.length === 1) return nodes[0]!.matches(selector) ? [nodes[0]!] : [];
+    const found = new Set(tops.flatMap((top) => [...(top.matches(selector) ? [top] : []), ...top.querySelectorAll(selector)]));
+    return nodes.filter((node) => found.has(node));
   };
-  visit(sheet.sheet!.cssRules, false);
-  sheet.remove();
-  return found;
+  return selectorsOf(css, nodes[0]!.ownerDocument).flatMap(({resting, ...rule}) => {
+    let on: Element[] = [];
+    try { on = selected(resting); } catch { /* one jsdom cannot read selects nothing */ }
+    return on.length ? [{...rule, on}] : [];
+  });
 }
 
 /** What `css` outlines `node` with while the focus is on it or in it, as written; empty when that is left to the browser. */
@@ -248,9 +264,10 @@ export function focusOutline(css: string, node: Element): string {
 
 /**
  * What hides the outline of a focused `node`: a clip, which cuts the outline
- * with the box, or, on a face its state or part fills with ink, an outline of
- * ink or one of another colour at its very edge, where it reads as the ground
- * round a smaller face. Empty when it is seen.
+ * with the box; a line of ink of its own, on which an outline of ink only looks
+ * like a thicker line; or, on a face its state or part fills with ink, an
+ * outline of ink or one of another colour at its very edge, where it reads as
+ * the ground round a smaller face. Empty when it is seen.
  */
 export function focusLost(css: string, node: Element): string {
   const rules = rulesFor(css, [node]).filter(({selector, conditional}) => !conditional && !/::|:(?:hover|active|disabled)/.test(selector));
@@ -258,6 +275,7 @@ export function focusLost(css: string, node: Element): string {
   const ink = (value: string): boolean => /var\(--wm-foreground[,)]/.test(value);
   const outline = last('outline'), offset = Number.parseFloat(last('outline-offset'));
   if (!/^(?:none)?$/.test(last('clip-path'))) return 'clipped';
+  if (offset < 0 && offset > -4 && ink(last('border')) && !ink(last('background'))) return 'on its own line';
   if (!(offset < 0) || !ink(last('background'))) return '';
   if (ink(/currentColor/i.test(outline) ? last('color') : outline)) return 'ink on ink';
   return offset > -4 ? 'at the edge' : '';

@@ -221,14 +221,14 @@ describe('the style contracts (DEC-101)', () => {
     const rendered = PRESENTERS.filter((item) => item.uses?.includes(family.name)).map((item) => RENDER[item.name]!());
     const drawn = new Set(rendered.flatMap(({css, roots}) => [...tokensDrawn(css, within(roots))]));
     expect(family.tokens.map((token) => token.name).filter((name) => !drawn.has(name)), 'declared, and nothing is drawn with it').toEqual([]);
-    const read = rendered.flatMap(({css, roots}) => [css, ...within(roots).flatMap((node) => [...node.attributes].map((attribute) => attribute.value))]).join('\n');
+    const read = [...new Set(rendered.flatMap(({css, roots}) => [css, ...within(roots).flatMap((node) => [...node.attributes].map((attribute) => attribute.value))]))].join('\n');
     for (const token of family.tokens) {
       const chain = readTokenChain(read, token.name)!;
       expect(chain.via, token.name).toEqual(token.via);
       expect(chain.fallback, token.name).toBe(token.fallback);
     }
     for (const each of rendered) each.destroy();
-  });
+  }, 20_000);
 
   it('outlines a pitch surface that scrolls, which the keyboard reaches too, over what it holds', () => {
     for (const name of ['keyboard', 'staff', 'fretboard']) {

@@ -336,12 +336,14 @@ export const controlsStyle = /* @__PURE__ */ zeroSpecificity(String.raw`${faderS
 }
 :where(.wui-control--mapping) { position: absolute; inset: 0; z-index: 15; display: block; pointer-events: none; }
 :where(.wui-control__target) {
-  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: 0 .25rem;
+  position: absolute; display: flex; align-items: flex-start; justify-content: flex-end; margin: 0; padding: .25rem .375rem;
   border: ${HAIR} dashed ${INK}; border-radius: var(--wm-control-radius, 0); background: transparent; color: ${INK};
-  font: inherit; font-size: .625rem; cursor: pointer; pointer-events: auto;
+  font: inherit; font-size: .625rem; line-height: 1; cursor: pointer; pointer-events: auto;
 }
 :where(.wui-control__target[data-mapped="true"]) { border-style: solid; }
 :where(.wui-control__target[aria-pressed="true"]) { background: ${INK}; color: ${ON_INK}; }
+/* A target is framed in ink: the outline of the focus lies between the frame and the name, or it would only look like a thicker frame. */
+:where(.wui-control__target:focus-visible) { outline-offset: -4px; }
 /* Fill: the control takes its host's whole size; the host decides what that is. */
 :where(.wui-control[data-fill="true"]) {
   display: flex; width: 100%; height: 100%; min-width: 0; min-height: 0;

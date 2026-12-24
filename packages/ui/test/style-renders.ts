@@ -45,8 +45,8 @@ const noop = (): void => {};
 function render(...mounts: Mount[]): Rendered {
   const made = mounts.map((mount) => { const host = renderHost(); return {host, handle: mount(host)}; });
   const roots = made.flatMap(({host}) => [...host.children].filter((child) => child.localName !== 'style'));
-  const css = [...made.flatMap(({host}) => [...host.querySelectorAll('style')]), ...document.head.querySelectorAll('style[data-webmusic-ui]')]
-    .map((style) => style.textContent ?? '').join('\n');
+  const sheets = [...made.flatMap(({host}) => [...host.querySelectorAll('style')]), ...document.head.querySelectorAll('style[data-webmusic-ui]')];
+  const css = [...new Set(sheets.map((style) => style.textContent ?? ''))].join('\n');
   return {roots, css, destroy: () => { for (const {handle} of made) handle.destroy(); }};
 }
 
