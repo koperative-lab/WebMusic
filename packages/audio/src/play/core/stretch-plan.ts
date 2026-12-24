@@ -26,6 +26,23 @@ function adds(input: Float32Array[], start: number, width: number, lag: number) 
   return 2 * change < held;
 }
 
+// The rest that a channel has before an attack, if it takes up 2 ms or more
+// since the preceding one. Include very low background noise only below both
+// -80 dBFS and -66 dB relative to this attack.
+function restBefore(data: Float32Array, frame: number, width: number, clean: number) {
+  let peak = 0;
+  for (let j = frame; j < Math.min(data.length, frame + width / 2); j++) {
+    peak = Math.max(peak, Math.abs(data[j]));
+    if (peak >= .2) break;
+  }
+  const floor = Math.max(1e-12, Math.min(.0001, peak * .0005));
+  let end = frame;
+  while (end > Math.max(clean, frame - width / 40) && Math.abs(data[end - 1]) >= floor) end--;
+  let start = end;
+  while (start > clean && Math.abs(data[start - 1]) < floor) start--;
+  return end - start >= width / 10 ? {start, end} : undefined;
+}
+
 // Sparse, source-rate metadata only. Each hit owns a disjoint interval,
 // and prediction never reads through an earlier hit. Scanning can therefore
 // finish on the original PCM before any player separates the residuals.
@@ -44,31 +61,28 @@ export function stretchPlan(samples: Float32Array[], sampleRate: number, progres
     const clean = i ? hits[i - 1] + width : 0;
     const active = channels.map(c => samples[c]);
     cores[i] = attackCore(active, frame, width);
+    // StretchEngine accepts at most 32 channels.
+    for (const c of channels) masks[i] |= 1 << c;
     // What an attack adds to a sound that goes on dies away from its middle on,
     // which is too soon for a second onset.
     if (cores[i] <= width / 2 && frame - clean >= width && !silentReference(active, frame, width)) {
       const lag = predictionLag(active, frame, width, clean);
       if (lag && adds(active, frame, width, lag)) lags[i] = lag;
     }
-    for (const c of channels) {
-      masks[i] |= 1 << c; // StretchEngine accepts at most 32 channels.
-      if (lags[i]) continue;
-      // Bound the rest by the preceding grain. Include very low background
-      // noise only below both -80 dBFS and -66 dB relative to this attack.
-      const data = samples[c];
-      let peak = 0;
-      for (let j = frame; j < Math.min(data.length, frame + width / 2); j++) {
-        peak = Math.max(peak, Math.abs(data[j]));
-        if (peak >= .2) break;
-      }
-      const floor = Math.max(1e-12, Math.min(.0001, peak * .0005));
-      let first = frame;
-      while (first > clean && Math.abs(data[first - 1]) < floor) first--;
-      if (frame - first >= width / 10) {
-        quietFrames ??= new Uint32Array(grains.length * samples.length);
-        quietFrames[i * samples.length + c] = frame - first;
-      }
+    if (lags[i]) continue;
+    const rests = active.map(data => restBefore(data, frame, width, clean));
+    // After a rest the attack begins where its sound sets in, which can be a
+    // few frames before the one that marks it.
+    const first = Math.min(frame, ...rests.map(rest => rest ? rest.end : frame));
+    if (first < frame) {
+      hits[i] = first;
+      cores[i] = attackCore(active, first, width);
     }
+    rests.forEach((rest, k) => {
+      if (!rest) return;
+      quietFrames ??= new Uint32Array(grains.length * samples.length);
+      quietFrames[i * samples.length + channels[k]] = first - rest.start;
+    });
   }
   return {width, hits, lags, masks, cores, quietFrames};
 }

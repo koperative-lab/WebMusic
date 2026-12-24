@@ -41,6 +41,26 @@ describe('attacks of stretched music', () => {
     }
   });
 
+  // Every sound breaks off shortly before the next stroke, as in chopped drums.
+  it.each(settings)('leave a rest before them at its own length at %f× and %i semitones', (rate, pitchSemitones) => {
+    for (const rest of [3, 10]) {
+      const random = noise(17), strokes = Array.from({length: 12}, (_, k) => Math.round((.1 + .127 * k) * sr));
+      const data = new Float32Array(1.7 * sr);
+      strokes.forEach((first, k) => {
+        const end = (strokes[k + 1] ?? data.length) - rest * sr / 1000;
+        for (let i = first; i < end; i++) data[i] = (.12 + .4 * Math.exp((first - i) / 300)) * random();
+      });
+      const {output: [output], hits} = stretched([data], sr, 1.6 / rate, {rate, pitchSemitones});
+      expect([...hits]).toEqual(expect.arrayContaining(strokes.slice(1).map(first => expect.toSatisfy((hit: number) => Math.abs(hit - first) < 24))));
+      for (const first of strokes.slice(1, -1)) {
+        let at = Math.round(first / rate) - 2;
+        while (Math.abs(output[at - 1]) < .002) at--;
+        // Its own length, and the fade out into it.
+        expect(first / rate - at, `${rest} ms at ${first}`).toBeLessThan((rest / rate + 1) * sr / 1000);
+      }
+    }
+  });
+
   // A drum hit replaces a sound that has no period. It is not added to one.
   it.each([[.5, 0], [.75, 0], [.9, 0], [1.1, 0], [1.25, 0], [1, -3], [1, 2]])(
     'are as loud as recorded and stay within full scale at %f× and %i semitones', (rate, pitchSemitones) => {

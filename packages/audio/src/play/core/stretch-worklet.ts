@@ -355,10 +355,21 @@ export class StretchRenderer {
     this.replaces = replaces;
   }
 
-  // Up to where grains may read before the attack to come is due: a little
-  // underneath it, if that is made of frames from `lower` on.
+  // Where a rest of all channels begins that lasts until the attack to come.
+  private pause() {
+    const {hit, source: {hits, quietFrames, samples: {length}}} = this;
+    let frames = quietFrames ? hits[hit] : 0;
+    for (let c = 0; c < length; c++) frames = Math.min(frames, quietFrames?.[hit * length + c] ?? 0);
+    return hits[hit] - frames;
+  }
+
+  // Up to where grains may read before the attack to come is due: to a rest
+  // that the transport has not reached yet, or else a little underneath the
+  // attack, if that is made of frames from `lower` on.
   private wall(lower: number) {
     const {source: {hits, lags}, half} = this, first = hits[this.hit], lag = lags?.[this.hit];
+    const pause = this.ahead ? first : this.pause();
+    if (pause < this.entry && pause > this.position) return pause;
     let under = half;
     if (lag === 0) under = Math.min(half, first - lower);
     else if (lag && first - lag < lower) under = 0;
@@ -532,8 +543,13 @@ export class StretchRenderer {
 
     // The sound that the grain may use, and for how long. It ends at the
     // attack to come or at the end of the loop, whichever is nearer.
-    const wall = until < Infinity ? this.wall(this.ahead ? loopStart : lower) - taps(step) : Infinity;
-    const held = until < Infinity && lags?.[this.hit] ? until + half / step : until;
+    let wall = Infinity, held = until;
+    if (until < Infinity) {
+      wall = this.wall(this.ahead ? loopStart : lower);
+      if (wall < this.entry) held = this.arrival(wall, this.pass, this.now) - this.now;
+      else if (lags?.[this.hit]) held += half / step;
+      wall -= taps(step);
+    }
     let low = this.floor, high = end, time = Infinity, shift = 0;
     if (until < Infinity && !this.ahead) {
       high = Math.min(end, wall);

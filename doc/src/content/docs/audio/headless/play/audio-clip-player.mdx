@@ -179,7 +179,8 @@ export async function playAtTempo(clip: AudioClip, audioContext: AudioContext, b
   When a fast pitch-preserving pass would skip a separated attack at the
   cut, it plays on the last available output frame before the end or wrap.
   The processor protects digital rests and very low noise floors before an
-  attack, playing back the background at the transport position. The noise must
+  attack, playing back the background at the transport position. A rest that
+  all channels share also begins on time. The noise must
   fall below both −80 dBFS and roughly 66 dB below the attack peak.
   If the sound before an attack has no clear period, slow speeds can use up
   to 10 ms of it in reverse to keep a gap from opening before the attack.
