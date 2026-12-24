@@ -583,6 +583,33 @@ describe('source-free SessionTransport', () => {
     w.session.dispose();
     expect((await Promise.all(waiting)).map((commit) => commit.status)).toEqual(waiting.map(() => 'superseded'));
   });
+
+  // A member that joins takes a revision of its own, which is no newer command.
+  it.each((['a start', 'a follower slow to play'] as const).flatMap((behind) => [
+    {behind, what: 'seek', command: (session: SessionTransport) => session.seek(3), at: {position: 3, rate: 1}},
+    {behind, what: 'rate', command: (session: SessionTransport) => session.setRate(2), at: {position: 1, rate: 2}},
+    {behind, what: 'loop', command: (session: SessionTransport) => session.setLoop({startSeconds: 0, endSeconds: 8}), at: {position: 1, rate: 1}},
+  ]))('anchors its members after a $what that waits behind $behind, though a follower joins meanwhile', async ({behind, command, at}) => {
+    const w = world(), phases: string[] = [], slow = w.leaf(), start = slow.play.getMockImplementation()!, plays: Array<() => void> = [];
+    w.session.register(w.leaf(), {axis: 'clip-seconds', durationSeconds: 20,
+      attachScheduling: (binding) => createConnectionLease(binding.subscribe(({type}) => { phases.push(type); }))});
+    w.session.register(slow, {axis: 'media-seconds', durationSeconds: 20});
+    await w.session.play();
+    w.advance(1.05);
+    slow.play.mockImplementation((when) => { start(when); return new Promise<void>((resolve) => { plays.push(resolve); }); });
+    const source = behind === 'a start' ? w.session.holdPendingSource() : undefined;
+    const waiting = [source ? w.session.play() : w.session.seek(1), command(w.session)];
+    w.session.register(w.leaf(), {axis: 'media-seconds', durationSeconds: 20});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(phases.at(-1)).toBe('invalidate');
+    source?.resolve();
+    void Promise.all(waiting).finally(() => { waiting.length = 0; });
+    while (waiting.length) { for (const done of plays.splice(0)) done(); await vi.advanceTimersByTimeAsync(0); }
+    expect(phases.at(-1)).toBe('anchor');
+    expect(w.session.scheduling.snapshot).toMatchObject({phase: 'ready', paused: false, rate: at.rate});
+    expect(w.session.position).toBeCloseTo(at.position);
+    w.session.dispose();
+  });
 });
 
 describe('participant timing reports', () => {

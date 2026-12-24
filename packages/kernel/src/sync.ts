@@ -472,7 +472,7 @@ export class TransportGroup {
     this.#assertActive();
     if (loop) assertValidLoop(loop);
     this.#loop = loop ? {...loop} : null;
-    this.#master.loopChanged?.(this.loop, () => !this.#disposed && revision === this.#revision, when);
+    this.#master.loopChanged?.(this.loop, () => this.#isNewestCommand(revision), when);
     // A master may have stopped outside the group just before this call;
     // preserve the watcher until that stop is reconciled against our intent.
     if (this.#intent === 'playing') {
@@ -588,7 +588,7 @@ export class TransportGroup {
         await this.#master.seekPosition(
           position,
           wasRunning ? this.#now() + this.#leadIn : undefined,
-          ...(this.#master.continuousLoop ? [() => !this.#disposed && revision === this.#revision] : []),
+          ...(this.#master.continuousLoop ? [() => this.#isNewestCommand(revision)] : []),
         );
         const settled = this.#readSettledMasterPosition();
         if (!this.#isCurrent(generation)) {
@@ -661,7 +661,7 @@ export class TransportGroup {
     const generation = this.#generation;
     this.#resetDriftConvergence();
     try {
-      if (this.#master.continuousLoop) this.#master.setRate?.(rate, () => !this.#disposed && revision === this.#revision, when);
+      if (this.#master.continuousLoop) this.#master.setRate?.(rate, () => this.#isNewestCommand(revision), when);
       else this.#master.setRate?.(rate);
     } catch (error) {
       if (strict) throw error;
@@ -1018,6 +1018,11 @@ export class TransportGroup {
 
   #isCurrent(generation: number): boolean {
     return !this.#disposed && generation === this.#generation;
+  }
+
+  /** Whether no newer command owns the next anchor. A member that joins, which takes a revision too, does not. */
+  #isNewestCommand(revision: number): boolean {
+    return !this.#disposed && revision === this.#lastCommandRevision;
   }
 
   #reportOperationError(operation: string, error: unknown): void {
