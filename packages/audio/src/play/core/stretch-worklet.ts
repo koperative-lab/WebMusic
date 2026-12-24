@@ -996,6 +996,7 @@ export function registerStretchWorklet(scope = globalThis as unknown as StretchS
   class Processor extends scope.AudioWorkletProcessor {
     private renderer?: StretchRenderer;
     private disposed = false;
+    private next = 0;
     constructor() {
       super();
       this.port.onmessage = ({data}: MessageEvent<Command>) => {
@@ -1011,8 +1012,12 @@ export function registerStretchWorklet(scope = globalThis as unknown as StretchS
         }
       };
     }
-    process(_inputs: Float32Array[][], outputs: Float32Array[][]) {
-      const ended = this.renderer?.render(outputs[0], scope.currentFrame);
+    process(_inputs: Float32Array[][], [output]: Float32Array[][]) {
+      // While a page changes its audio graph, Chromium can give a block the
+      // frame of the one before it. Count on from there.
+      const frame = Math.max(this.next, scope.currentFrame);
+      this.next = frame + (output[0]?.length ?? 0);
+      const ended = this.renderer?.render(output, frame);
       if (ended !== undefined) this.port.postMessage(ended);
       return !this.disposed;
     }

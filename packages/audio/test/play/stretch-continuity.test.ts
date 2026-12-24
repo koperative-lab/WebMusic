@@ -124,6 +124,29 @@ describe('controls during stretched playback', () => {
     }
   });
 
+  // Chromium does that now and then while the page changes its audio graph.
+  it.each<[string, Setting]>([
+    ['at the recording’s own speed', {rate: 1}],
+    ['slower', {rate: .8}],
+    ['slower and lower', {rate: .8, follows: true}],
+  ])('plays the same %s when some blocks come with the frame of the one before', async (_name, {rate, follows}) => {
+    const play = async (repeats?: (block: number) => boolean) => {
+      const {context, nodes} = stretchContext(sr);
+      const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate, preservesPitch: !follows});
+      try {
+        player.setLoop({start: .05, end: .121});
+        await player.play();
+        nodes[0].repeats = repeats;
+        return nodes[0].render(12800);
+      } finally {
+        player.dispose();
+        vi.unstubAllGlobals();
+      }
+    };
+    const expected = await play(), actual = await play(block => block % 7 === 3 || block % 11 > 8);
+    expect(actual.findIndex((x, i) => x !== expected[i])).toBe(-1);
+  });
+
   it('goes on when the pitch setting changes in every block', async () => {
     const {context, nodes} = stretchContext(sr);
     const player = new AudioClipPlayer(tone(), {audioContext: context, engine: 'stretch', rate: .8});

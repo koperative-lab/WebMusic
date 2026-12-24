@@ -25,6 +25,8 @@ export function stretchContext(sampleRate: number) {
     delivered?: () => void;
     /** How many blocks go by before a message from the host reaches the processor. */
     delay = 0;
+    /** Whether a block comes with the frame of the one before it. */
+    repeats?: (block: number) => boolean;
     private readonly coming: {data: unknown; blocks: number}[] = [];
     port: Port = {postMessage: (data, transfer = []) => {
       this.coming.push({data: structuredClone(data, {transfer}), blocks: this.delay});
@@ -49,8 +51,8 @@ export function stretchContext(sampleRate: number) {
     render(count: number) {
       const out = new Float32Array(count), start = Math.round(context.currentTime * sampleRate);
       for (let i = 0; i < count; i += 128) {
-        scope.currentFrame = start + i;
-        context.currentTime = scope.currentFrame / sampleRate;
+        if (!this.repeats?.(i / 128)) scope.currentFrame = start + i;
+        context.currentTime = (start + i) / sampleRate;
         this.processor.process([], [[out.subarray(i, i + 128)]]);
         for (const message of this.coming) message.blocks--;
         this.deliver();
