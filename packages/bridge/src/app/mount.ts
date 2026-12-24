@@ -19,6 +19,7 @@
 // app's output passes through, which it taps while it exports.
 
 import {GridWait, TimedCommands, playsBy} from '@webmusic/kernel/message';
+import {isTyping} from '@webmusic/kernel/element';
 import {inputClockFor} from '@webmusic/kernel/transport';
 import {MUSICAL_TIME, ModuleAudioEnvironment, messageClockFor, parseMessage, type Message, type ModuleProject, type MusicalTimeSource, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord} from '@webmusic/kernel/module';
 import {sequenceEnd, type Sequence} from '@webmusic/kernel/sequence';
@@ -668,8 +669,8 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
   if (keyed.length) {
     const onKey = (event: KeyboardEvent) => {
       // A key held with Command, Control or Alt is the browser's or the system's shortcut, not the page's.
-      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isEditable(event.target)) return;
-      if ((event.key === ' ' || event.key === 'Enter') && event.target instanceof Element && event.target.closest('button, [role="button"]')) return;
+      if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
+      if ((event.key === ' ' || event.key === 'Enter') && event.composedPath().some(target => target instanceof Element && target.matches('button, [role="button"]'))) return;
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();

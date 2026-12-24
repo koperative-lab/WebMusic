@@ -50,6 +50,19 @@ async function mount(project: ModuleProject, options: Parameters<typeof mountApp
 }
 
 describe('an app page, live (DEC-142, APPS-A4)', () => {
+  it('leaves Space and Enter to a focused button, on the page or in a component', async () => {
+    const {handle} = await mount(app({...page, interactions: [{id: 'go', on: {key: 'Space'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
+    const value = () => handle.read({value: {module: 'score', param: 'score'}});
+    const player = document.createElement('practice-player');
+    player.attachShadow({mode: 'open'}).innerHTML = '<button>Play</button><div tabindex="0"></div>';
+    document.body.append(player);
+    const space = (target: Element) => target.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, composed: true}));
+    space(player.shadowRoot!.querySelector('button')!);
+    expect(value()).toBe(0);
+    space(player.shadowRoot!.querySelector('div')!);
+    expect(value()).toBe(1);
+  });
+
   it('toggles a gain between control endpoints while explicit values keep their native units', async () => {
     const project = app(page);
     const {handle} = await mount(parseModuleProject({...project, modules: [...project.modules,
@@ -110,6 +123,17 @@ describe('an app page, live (DEC-142, APPS-A4)', () => {
     const field = document.createElement('input');
     document.body.append(field);
     field.dispatchEvent(new KeyboardEvent('keydown', {key: 'r', code: 'KeyR', bubbles: true}));
+    expect(title.textContent).toBe('Score 1 pts');
+    // So is one typed into a field of a component, which the page sees as a key on the component.
+    const metronome = document.createElement('practice-metronome'), inside = metronome.attachShadow({mode: 'open'});
+    document.body.append(metronome);
+    inside.innerHTML = '<input type="text"><input type="range"><button><span>Start</span></button>';
+    const typed = (selector: string, init: KeyboardEventInit) => inside.querySelector(selector)!.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, composed: true, ...init}));
+    handle.act({step: {module: 'score', param: 'score'}, by: 5});
+    typed('[type="text"]', {key: 'r', code: 'KeyR'});
+    expect(title.textContent).toBe('Score 6 pts');
+    // A slider takes no letters: the key is the page's.
+    typed('[type="range"]', {key: 'r', code: 'KeyR'});
     expect(title.textContent).toBe('Score 1 pts');
     // The step stops at the value's end.
     handle.act({set: {module: 'score', param: 'score'}, to: 99});

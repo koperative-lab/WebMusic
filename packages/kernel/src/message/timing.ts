@@ -15,6 +15,7 @@
 
 import type {ModuleSession} from '../session';
 import {inputClockFor, writeInputOffset} from '../input-clock';
+import {isTyping} from '../typing';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {AudioMessageClock, floatAtom, intAtom, message, messageClockFor, symbolAtom, type Message, type MessageClock} from '../module/message';
 import {NoteInputPort, NoteOutputPort, type NoteEvent} from '../module/note-port';
@@ -358,9 +359,7 @@ export class KeySource extends GraphModule {
       // Only a press is the field's or a shortcut's: a key that comes up ends its note whatever is held with it and
       // wherever the focus went, so no lane stays down.
       if (down) {
-        if (key.repeat || key.metaKey || key.ctrlKey || key.altKey) return;
-        const element = key.target as {localName?: string; isContentEditable?: boolean} | null;
-        if (element && (element.isContentEditable || ['input', 'textarea', 'select'].includes(element.localName ?? ''))) return;
+        if (key.repeat || key.metaKey || key.ctrlKey || key.altKey || isTyping(key)) return;
       }
       this.press(lane, down, timeOf(key));
     });

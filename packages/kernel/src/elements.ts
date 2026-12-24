@@ -17,6 +17,7 @@ export const HTMLElementBase = (
   typeof HTMLElement !== "undefined" ? HTMLElement : (class {} as unknown)
 ) as typeof HTMLElement;
 
+export {isTyping} from './typing';
 export {
   provideModuleContext,
   requestModuleContext,

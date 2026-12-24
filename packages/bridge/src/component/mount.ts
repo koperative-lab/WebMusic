@@ -22,6 +22,7 @@
 
 import {sharedBuffersFor, type MicrophoneInput} from '@webmusic/audio/play/headless';
 import {MidiAccessSource} from '@webmusic/score/play/headless';
+import {isTyping} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleProjectRuntime, ParamSurface, ProjectModuleUnavailableError, PublishedParameter, ProjectPluginRegistry, moduleControlOf, parseModuleProject,
   type ComponentBoundary, type ModuleProject, type ParamHandle, type ProjectAssetReference, type ProjectModuleRecord, type ProjectPluginFactory} from '@webmusic/kernel/module';
 import {mountModuleControl, type ModuleControlView} from './controls';
@@ -391,15 +392,10 @@ export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, o
   hearPresses(gestures);
   // A key pressed inside the component goes to the project's key bindings and mappings (DEC-100): one plain
   // character, as an editor learns it, and never one typed into a field of the component.
-  const typing = (target: EventTarget | null): boolean => {
-    const element = target as (HTMLElement & {isContentEditable?: boolean}) | null;
-    const tag = element?.localName;
-    return tag === 'input' || tag === 'textarea' || tag === 'select' || element?.isContentEditable === true;
-  };
   const keyed = (event: Event) => {
     const key = event as KeyboardEvent;
     if (key.metaKey || key.ctrlKey || key.altKey || key.repeat || typeof key.key !== 'string' || key.key.length !== 1) return;
-    if (typing(key.composedPath?.()[0] ?? key.target)) return;
+    if (isTyping(key)) return;
     try { runtime.control({kind: 'key', key: key.key.toLowerCase(), down: key.type === 'keydown'}); } catch (error) { report(error); }
   };
   gestures.addEventListener('keydown', keyed);
