@@ -585,14 +585,20 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         button.dataset.text = 'true';
       }
     }
-    let active = false, held = false;
-    const show = (): void => { button.setAttribute('aria-pressed', String(active || held)); draw(); };
+    const holding = typeof binding.release === 'function';
+    let active: boolean | undefined, held = false;
+    const show = (): void => {
+      // Only a button with a state says one: with `aria-pressed` a screen reader calls Undo a toggle.
+      if (!holding && active === undefined) button.removeAttribute('aria-pressed');
+      else button.setAttribute('aria-pressed', String(active === true || held));
+      draw();
+    };
     /** What holds it. */
     let hands: Following[] = [];
     // A press carries the time of the gesture that made it (DEC-143).
     const click = (event: MouseEvent): void => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); };
     // A held button (DEC-122) sounds while it is held; a bang button presses on a click and flashes.
-    if (typeof binding.release === 'function') {
+    if (holding) {
       const hold = holdTogether(
         ({timeStamp}) => { held = true; show(); command(report, () => binding.press({timeStamp})); },
         () => { held = false; show(); command(report, () => binding.release!()); });
@@ -612,7 +618,7 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
       paint: () => {
         const state = binding.snapshot();
         button.disabled = state.disabled === true;
-        active = state.active === true;
+        active = state.active;
         // A disabled button loses its key and may hear nothing of its pointer.
         if (button.disabled) for (const hand of hands) hand.letGo();
         show();

@@ -329,6 +329,7 @@ export function mountParameterDials(host: HTMLElement, binding: ParameterRackBin
     root.replaceChildren();
     if (!state.parameters.length) {
       const empty = node(document, 'div', 'score-synth-panel-empty');
+      empty.setAttribute('role', 'status');
       empty.textContent = options.emptyLabel ?? 'No parameters';
       root.append(empty);
       return;
