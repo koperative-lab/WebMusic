@@ -628,6 +628,7 @@ export function mountEnvelope(
     if (!isCurrent()) return;
     try {
       paint(normalizeSnapshot(binding.snapshot()));
+      if (pointerId !== null && current?.disabled) endDrag();
     } catch (error) {
       if (isCurrent()) reportError(error);
     }

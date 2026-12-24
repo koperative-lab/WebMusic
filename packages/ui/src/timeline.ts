@@ -1,7 +1,7 @@
 import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
-import {followDrag} from './internal/drag';
+import {followDrag, type Following} from './internal/drag';
 import {componentSurfaceCss, controlBorderFallback, embeddedSurfaceDeclarations} from './internal/surface';
 import {focusRing, surfaceHeight} from './internal/control';
 const timelinePart = partTokens('timeline');
@@ -513,7 +513,7 @@ export function mountTimeline(
     start: number;
     end: number;
     moved?: {start: number; end: number};
-    stopDrag(): void;
+    readonly drag: Following;
   }
   /** What is in the lane, by its id. It keeps its button while it is there, and with it the finger and the focus that are on it. */
   const placed = new Map<string, PlacedRegion>();
@@ -685,7 +685,7 @@ export function mountTimeline(
     setParts(label, timelinePart('label'), options.parts?.label);
     button.append(label);
 
-    const stopDrag = followDrag(button, press => {
+    const drag = followDrag(button, press => {
       if (button.disabled || region.marker) return undefined;
       const rect = button.getBoundingClientRect();
       const mode = binding.trimRegion && press.clientX - rect.left < EDGE ? 'start' : binding.trimRegion && rect.right - press.clientX < EDGE ? 'end' : binding.moveRegion ? 'move' : undefined;
@@ -705,7 +705,7 @@ export function mountTimeline(
           const {moved} = region;
           region.moved = undefined;
           if (!moved) return;
-          if (event.type !== 'pointerup' || button.disabled) { place(region); return; }
+          if (event?.type !== 'pointerup') { place(region); return; }
           // It stays where it was dropped until the next update, which draws it where the binding has it.
           regionSignature = '';
           dragged = true;
@@ -732,7 +732,7 @@ export function mountTimeline(
       const step = keyboardStep ?? (viewport.end - viewport.start) / 32;
       runCommand(() => binding.moveRegion!(id, Math.max(0, region.start + (event.key === 'ArrowLeft' ? -step : step))));
     });
-    const region: PlacedRegion = {button, label, marker: false, start: 0, end: 0, stopDrag};
+    const region: PlacedRegion = {button, label, marker: false, start: 0, end: 0, drag};
     return region;
   };
 
@@ -779,6 +779,7 @@ export function mountTimeline(
         state.disabled === true ||
         region.disabled === true ||
         (binding.selectRegion === undefined && !editable);
+      if (button.disabled) item.drag.letGo();
       if (editable) button.dataset.editable = 'true'; else delete button.dataset.editable;
       button.setAttribute('aria-pressed', String(region.selected === true));
       button.setAttribute(
@@ -801,7 +802,7 @@ export function mountTimeline(
 
     for (const [id, item] of placed) {
       if (shown.has(item)) continue;
-      item.stopDrag();
+      item.drag.stop();
       item.button.remove();
       placed.delete(id);
     }
@@ -987,7 +988,7 @@ export function mountTimeline(
     destroy(): void {
       if (destroyed) return;
       destroyed = true;
-      for (const {stopDrag} of placed.values()) stopDrag();
+      for (const {drag} of placed.values()) drag.stop();
       resizeObserver?.disconnect();
       resizeObserver = undefined;
       view?.removeEventListener('resize', layoutRulerLabels);

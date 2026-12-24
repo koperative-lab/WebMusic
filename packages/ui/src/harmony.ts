@@ -19,7 +19,7 @@ import {
   finitePositive,
   markEmptyState,
   setParts, partTokens} from './internal/dom';
-import {followDrag, type Drag} from './internal/drag';
+import {followDrag, type Drag, type Following} from './internal/drag';
 import {
   flowAxis,
   flowBoundaries,
@@ -1626,7 +1626,7 @@ export function mountFlowLane(
   let resizeObserver: ResizeObserver | undefined;
   let intersectionObserver: IntersectionObserver | undefined;
   let dragging = false;
-  let stopDrag: (() => void) | undefined;
+  let drag: Following | undefined;
   let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 
   const report = createErrorSink(options.onError);
@@ -2603,6 +2603,7 @@ export function mountFlowLane(
       setHidden(future, state.future !== false);
       setData(root, 'playing', state.playing ? 'true' : undefined);
       setData(root, 'disabled', state.disabled ? 'true' : undefined);
+      if (state.disabled) drag?.letGo();
       if (options.trackLayout !== 'visible') setData(viewport, 'lanes', String(laneCount()));
       // Only where the viewport is actually a slider. A range on a node with no
       // role is a promise to a reader that nothing keeps.
@@ -2690,8 +2691,8 @@ export function mountFlowLane(
       },
       end(event) {
         dragging = false;
-        if (moved || event.type !== 'pointerup') pressedBandId = undefined;
-        if (moved) emit(position, 'commit');
+        if (moved || event?.type !== 'pointerup') pressedBandId = undefined;
+        if (moved && event) emit(position, 'commit');
       },
     };
   };
@@ -2825,7 +2826,7 @@ export function mountFlowLane(
     viewport.setAttribute('role', 'slider');
     viewport.setAttribute('aria-orientation', 'horizontal');
     setLabel(viewport, options.label ?? 'Position');
-    stopDrag = followDrag(viewport, startDrag);
+    drag = followDrag(viewport, startDrag);
     viewport.addEventListener('keydown', onKeyDown);
   }
   // Safari reports a trackpad pinch as gesture events carrying the cumulative scale.
@@ -2907,7 +2908,7 @@ export function mountFlowLane(
       pulse?.cancel();
       if (wheelTimer !== undefined) clearTimeout(wheelTimer);
       // A pointer still down would stay captured by a detached element until the browser noticed.
-      stopDrag?.();
+      drag?.stop();
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
       try {

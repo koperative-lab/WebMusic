@@ -52,55 +52,63 @@ function lay<T extends Element>(element: T): T {
 const part = (root: ParentNode, name: string, index = 0) => root.querySelectorAll<HTMLElement>(`[part~="${name}"]`)[index]!;
 
 type Say = (...what: unknown[]) => void;
-let mounted: {destroy(): void};
-const mount = <T extends {destroy(): void}>(handle: T): T => { mounted = handle; return handle; };
-const between = {value: 50, min: 0, max: 100};
+type Mounted = {update(): void; destroy(): void};
+let mounted: Mounted;
+const mount = <T extends Mounted>(handle: T): T => { mounted = handle; return handle; };
+/** Whether what is mounted is disabled, for each that can be. */
+let disabled = false;
+const disable = (on: boolean): void => { disabled = on; mounted.update(); };
+beforeEach(() => { disabled = false; });
+const between = () => ({value: 50, min: 0, max: 100, disabled});
+const reached = () => ({...between(), modulation: {min: 40, max: 60, depth: 10, editing: true}});
 /** Everything of the kit one finger drags, on a binding that writes down what it is told: each gives where to press. */
 const dragged: Record<string, (say: Say) => Element> = {
-  'a button that is held': say => mount(mountButton(host(), {snapshot: () => ({}), press: () => say('press'), release: () => say('release')})).element.querySelector('button')!,
-  'a number box': say => mount(mountNumber(host(), {snapshot: () => between, setValue: say})).element.querySelector('input')!,
-  'a slider': say => lay(mount(mountSlider(host(), {snapshot: () => between, setValue: say})).element.querySelector('.wui-fader')!),
-  'a dial': say => lay(mount(mountDial(host(), {snapshot: () => between, setValue: say})).element.querySelector('.wui-knob')!),
-  'a row of bars': say => lay(mount(mountMultislider(host(), {snapshot: () => ({values: [0, 0, 0, 0], min: 0, max: 100}), setValues: say})).element),
-  'a map of nodes': say => lay(part(mount(mountNodes(host(), {snapshot: () => ({nodes: [{x: .5, y: .5, radius: .5}], cursor: {x: .5, y: .5}}), setCursor: say})).element, 'nodes-pad')),
+  'a button that is held': say => mount(mountButton(host(), {snapshot: () => ({disabled}), press: () => say('press'), release: () => say('release')})).element.querySelector('button')!,
+  'a number box': say => mount(mountNumber(host(), {snapshot: between, setValue: say})).element.querySelector('input')!,
+  'a slider': say => lay(mount(mountSlider(host(), {snapshot: between, setValue: say})).element.querySelector('.wui-fader')!),
+  'a dial': say => lay(mount(mountDial(host(), {snapshot: between, setValue: say})).element.querySelector('.wui-knob')!),
+  'the depth a dial is modulated by': say => lay(mount(mountDial(host(), {snapshot: reached, setValue: () => {}, setDepth: say})).element).querySelector('.wui-knob')!,
+  'the depth a slider is modulated by': say => lay(mount(mountSlider(host(), {snapshot: reached, setValue: () => {}, setDepth: say})).element).querySelector('.wui-fader')!,
+  'a row of bars': say => lay(mount(mountMultislider(host(), {snapshot: () => ({values: [0, 0, 0, 0], min: 0, max: 100, disabled}), setValues: say})).element),
+  'a map of nodes': say => lay(part(mount(mountNodes(host(), {snapshot: () => ({nodes: [{x: .5, y: .5, radius: .5}], cursor: {x: .5, y: .5}, disabled}), setCursor: say})).element, 'nodes-pad')),
   'a point of a curve': say => {
-    const {element} = mount(mountCurve(host(), {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1}, {x: 1, y: 0}]}), setPoints: points => say(points[1])}));
+    const {element} = mount(mountCurve(host(), {snapshot: () => ({points: [{x: 0, y: 0}, {x: .5, y: 1}, {x: 1, y: 0}], disabled}), setPoints: points => say(points[1])}));
     lay(part(element, 'curve-area'));
     return part(element, 'curve-point', 1);
   },
   'a pad that is held': say => {
     const axis = {value: .5, min: 0, max: 1};
-    const {element} = mount(mountPad(host(), {snapshot: () => ({x: axis, y: axis}), setValue: say, setPressed: say}));
+    const {element} = mount(mountPad(host(), {snapshot: () => ({x: axis, y: axis, disabled}), setValue: say, setPressed: say}));
     lay(part(element, 'pad-area'));
     return part(element, 'pad-plot');
   },
   'a wavetable': say => {
-    const {element} = mount(mountWavetable(host(), {snapshot: () => ({frames: [[0, 1], [1, 0]], ...between}), setValue: say}));
+    const {element} = mount(mountWavetable(host(), {snapshot: () => ({frames: [[0, 1], [1, 0]], ...between()}), setValue: say}));
     lay(part(element, 'wavetable-area'));
     return part(element, 'wavetable-plot');
   },
-  'a range': say => lay(part(mount(mountRangeSlider(host(), {snapshot: () => ({low: 10, high: 90, min: 0, max: 100}), setSpan: say})).element, 'range-track')),
+  'a range': say => lay(part(mount(mountRangeSlider(host(), {snapshot: () => ({low: 10, high: 90, min: 0, max: 100, disabled}), setSpan: say})).element, 'range-track')),
   'a cell of a modulation matrix': say =>
-    lay(part(mount(mountModulationMatrix(host(), {snapshot: () => ({columns: [{label: 'Cutoff'}], rows: [{label: 'LFO'}], depths: [[0]]}), setDepth: say})).element, 'modmatrix-cell')),
+    lay(part(mount(mountModulationMatrix(host(), {snapshot: () => ({columns: [{label: 'Cutoff'}], rows: [{label: 'LFO'}], depths: [[0]], disabled}), setDepth: say})).element, 'modmatrix-cell')),
   'an envelope': say => {
-    const {element} = mount(mountEnvelope(host(), {snapshot: () => ({envelope: {attack: .2, decay: .2, sustain: .5, release: .2}, ranges: {attackMax: 1, decayMax: 1, releaseMax: 1}}), setEnvelope: say}));
+    const {element} = mount(mountEnvelope(host(), {snapshot: () => ({envelope: {attack: .2, decay: .2, sustain: .5, release: .2}, ranges: {attackMax: 1, decayMax: 1, releaseMax: 1}, disabled}), setEnvelope: say}));
     lay(element.querySelector('svg')!);
     return element.querySelector('[data-h="s"]')!;
   },
   'an equalizer': say => {
-    const {element} = mount(mountEq(host(), {snapshot: () => ({bands: [{frequency: 1000, gain: 0, q: 1}]}), setBand: say}));
+    const {element} = mount(mountEq(host(), {snapshot: () => ({bands: [{frequency: 1000, gain: 0, q: 1}], disabled}), setBand: say}));
     lay(element.querySelector('svg')!);
     return element.querySelector('[data-i="0"]')!;
   },
   'the cursor of a trace': say => lay(mount(mountTrace(host(), {read: () => ({samples: [0, 1], cursor: .5}), setCursor: say}, {animate: false})).element),
   'the cursor of a spectrum': say => lay(mount(mountSpectroscope(host(), {read: () => ({magnitudes: new Float32Array(16), sampleRate: 48000, cursor: 1000}), setCursor: say}, {animate: false})).element),
   'a region of a timeline': say => {
-    const handle = mount(mountTimeline(host(), {snapshot: () => ({duration: 10, regions: [{id: 'a', start: 2, end: 6, label: 'Arabesque'}]}), moveRegion: (_, start) => say(start)}));
+    const handle = mount(mountTimeline(host(), {snapshot: () => ({duration: 10, regions: [{id: 'a', start: 2, end: 6, label: 'Arabesque'}], disabled}), moveRegion: (_, start) => say(start)}));
     lay(handle.lane);
     return lay(handle.regionElement('a')!);
   },
   'a reel of harmony': say =>
-    lay(mount(mountFlowLane(host(), {snapshot: () => ({bands: [{id: 'a', start: 0, end: 10, stampStart: 0, stampEnd: 20, primary: 'E'}], span: {start: 0, end: 10}, now: 5}), seek: say}, {scale: 10, fallbackWidth: 200})).viewport),
+    lay(mount(mountFlowLane(host(), {snapshot: () => ({bands: [{id: 'a', start: 0, end: 10, stampStart: 0, stampEnd: 20, primary: 'E'}], span: {start: 0, end: 10}, now: 5, disabled}), seek: say}, {scale: 10, fallbackWidth: 200})).viewport),
 };
 
 /** The first finger presses, goes to two other places and lifts there. */
@@ -151,6 +159,47 @@ it.each(Object.keys(dragged))('%s hears no more of the finger on it once it is d
   expect(said.length).toBe(told);
 });
 
+/** Read-outs, which are drawn as long as they are there. */
+const always = ['the cursor of a trace', 'the cursor of a spectrum'];
+it.each(Object.keys(dragged).filter(name => !always.includes(name)))('%s gives its drag up when it is disabled under the finger', name => {
+  const said: unknown[][] = [];
+  const on = dragged[name]!((...what) => { said.push(what); });
+  finger(1, on, 'pointerdown', 40, 80);
+  finger(1, on, 'pointermove', 60, 60);
+  vi.runOnlyPendingTimers();
+  disable(true);
+  const told = said.length;
+  finger(1, on, 'pointermove', 80, 40);
+  vi.runOnlyPendingTimers();
+  // Nor does it take up again a drag it gave up.
+  disable(false);
+  finger(1, on, 'pointermove', 100, 20);
+  finger(1, on, 'pointerup', 100, 20);
+  vi.runOnlyPendingTimers();
+  expect(said.slice(told)).toEqual([]);
+  drag(on);
+  expect(said.length).toBeGreaterThan(told);
+});
+
+/** These hear their keys through an `input` or a `button` of the browser, which is disabled with them, or have none. */
+const native = ['the depth a dial is modulated by', 'the depth a slider is modulated by', 'an envelope', 'an equalizer', 'a region of a timeline'];
+it.each(Object.keys(dragged).filter(name => ![...always, ...native].includes(name)))('%s is changed by no key while it is disabled', name => {
+  const said: unknown[][] = [];
+  dragged[name]!((...what) => { said.push(what); });
+  const press = (): void => {
+    for (const on of document.body.querySelectorAll('[tabindex], input:not(:disabled), button:not(:disabled)')) {
+      for (const key of ['ArrowUp', 'ArrowRight', 'PageUp', 'Home', 'Enter', ' ', 'Delete']) on.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+    }
+    vi.runOnlyPendingTimers();
+  };
+  disable(true);
+  press();
+  expect(said).toEqual([]);
+  disable(false);
+  press();
+  expect(said.length).toBeGreaterThan(0);
+});
+
 it('each cell of a modulation matrix follows a finger of its own', () => {
   const setDepth = vi.fn();
   const {element} = mountModulationMatrix(host(), {snapshot: () => ({columns: [{label: 'Cutoff'}, {label: 'Pan'}], rows: [{label: 'LFO'}], depths: [[0, 0]]}), setDepth});
@@ -159,18 +208,19 @@ it('each cell of a modulation matrix follows a finger of its own', () => {
   expect(element.querySelector('[data-active]')).toBeNull();
 });
 
+/** The browser takes the finger from what leaves the page, and tells only the page. */
+function moveInThePage(): void { document.body.append(document.body.firstElementChild!); capture.clear(); }
 it('a control moved in the page under a finger lets go when that finger lifts, or with the next one if nobody heard it', () => {
   const said: unknown[] = [];
   const pad = dragged['a pad that is held']!((...what) => { said.push(what); });
-  /** The browser takes the finger from what leaves the page, and tells only the page. */
-  const move = () => { document.body.append(document.body.firstElementChild!); capture.delete(1); };
   finger(1, pad, 'pointerdown', 40, 80);
-  move();
+  moveInThePage();
   finger(1, document.body, 'pointerup', 160, 20);
   expect(said.splice(0)).toEqual([[.2, .2], [true], [false]]);
   finger(1, pad, 'pointerdown', 40, 80);
-  move();
+  moveInThePage();
   finger(3, pad, 'pointerdown', 160, 20);
   finger(3, pad, 'pointerup', 160, 20);
-  expect(said).toEqual([[.2, .2], [true], [.8, .8], [false]]);
+  // The press whose end nobody heard ends there, so that the next one is heard as another.
+  expect(said).toEqual([[.2, .2], [true], [false], [.8, .8], [true], [false]]);
 });

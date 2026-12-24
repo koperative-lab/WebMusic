@@ -2,9 +2,9 @@ import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
-import {followDrag, followLift} from './internal/drag';
-import {followTaps} from './internal/tap';
+import {followDrag, followLift, type Following} from './internal/drag';
 import {controlHeight, focusRing} from './internal/control';
+import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
 import {createFader, faderStyle} from './fader';
@@ -524,9 +524,9 @@ export interface ButtonBinding extends Subscribable {
    * With it the button is held (DEC-122), as a pad is: `press()` when a
    * pointer goes down on it or Space or Enter is pressed on it, `release()`
    * once nothing holds it any more: the pointer lifts or is lost, the key is
-   * let go or the button loses focus. Disabled, it is let go. A screen
-   * reader's press holds it for a moment. It shows pressed while it is held,
-   * or while the binding says it is `active`, and does not flash.
+   * let go or the button loses focus. Disabled or destroyed, it is let go. A
+   * screen reader's press holds it for a moment. It shows pressed while it is
+   * held, or while the binding says it is `active`, and does not flash.
    */
   release?(): unknown;
 }
@@ -585,55 +585,28 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         button.dataset.text = 'true';
       }
     }
+    let active = false, held = false;
+    const show = (): void => { button.setAttribute('aria-pressed', String(active || held)); draw(); };
+    /** What holds it. */
+    let hands: Following[] = [];
+    // A press carries the time of the gesture that made it (DEC-143).
+    const click = (event: MouseEvent): void => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); };
     // A held button (DEC-122) sounds while it is held; a bang button presses on a click and flashes.
-    const holding = typeof binding.release === 'function';
-    /** What holds it: the pointer, a key by its name, a screen reader's tap. The first of them presses it and the last lets it go. */
-    const held = new Set<string>();
-    let active = false;
-    const pressed = () => button.setAttribute('aria-pressed', String(active || held.size > 0));
-    const hold = (by: string, gesture: {readonly timeStamp: number}): void => {
-      const first = held.size === 0;
-      held.add(by);
-      if (!first) return;
-      pressed(); draw();
-      // A press carries the time of the gesture that made it (DEC-143).
-      command(report, () => binding.press({timeStamp: gesture.timeStamp}));
-    };
-    const lift = (by: string): void => {
-      if (!held.delete(by) || held.size > 0) return;
-      pressed(); draw();
-      command(report, () => binding.release!());
-    };
-    const letGo = (): void => { for (const by of [...held]) lift(by); };
-    const cleanups: Array<() => void> = [];
-    const listen = <K extends keyof HTMLElementEventMap>(type: K, listener: (event: HTMLElementEventMap[K]) => void): void => {
-      button.addEventListener(type, listener as EventListener);
-      cleanups.push(() => button.removeEventListener(type, listener as EventListener));
-    };
-    if (holding) {
+    if (typeof binding.release === 'function') {
+      const hold = holdTogether(
+        ({timeStamp}) => { held = true; show(); command(report, () => binding.press({timeStamp})); },
+        () => { held = false; show(); command(report, () => binding.release!()); });
       // A finger that holds it may move: the page does not scroll with it.
       button.style.touchAction = 'none';
-      cleanups.push(followDrag(button, press => {
-        if (button.disabled) return undefined;
-        press.preventDefault();
-        hold('pointer', press);
-        return {end: () => lift('pointer')};
-      }));
-      listen('keydown', (event) => {
-        if (event.key !== ' ' && event.key !== 'Enter') return;
-        event.preventDefault();
-        if (!event.repeat && !button.disabled) hold(event.key, event);
-      });
-      listen('keyup', (event) => lift(event.key));
-      listen('blur', () => { lift(' '); lift('Enter'); });
-      cleanups.push(followTaps(button, click => {
-        if (button.disabled || held.size > 0) return undefined;
-        hold('tap', click);
-        return () => lift('tap');
-      }));
-    } else {
-      listen('click', (event) => { flash(); command(report, () => binding.press({timeStamp: event.timeStamp})); });
-    }
+      hands = [
+        followDrag(button, press => {
+          if (button.disabled) return undefined;
+          press.preventDefault();
+          return {end: hold(press)};
+        }),
+        followPresses(button, event => button.disabled ? undefined : hold(event)),
+      ];
+    } else button.addEventListener('click', click);
     root.append(button);
     return {
       paint: () => {
@@ -641,14 +614,13 @@ export function mountButton(host: HTMLElement | ShadowRoot, binding: ButtonBindi
         button.disabled = state.disabled === true;
         active = state.active === true;
         // A disabled button loses its key and may hear nothing of its pointer.
-        if (button.disabled) letGo();
-        pressed();
-        draw();
+        if (button.disabled) for (const hand of hands) hand.letGo();
+        show();
       },
       destroy: () => {
         if (timer) clearTimeout(timer);
-        for (const cleanup of cleanups.splice(0)) cleanup();
-        letGo();
+        button.removeEventListener('click', click);
+        for (const hand of hands) hand.stop();
         skinned?.destroy();
       },
     };
@@ -779,7 +751,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       editing = false;
       paint();
     };
-    const stopDrag = followDrag(field, press => {
+    const drag = followDrag(field, press => {
       if (field.disabled || editing) return undefined;
       press.preventDefault();
       const from = state().value;
@@ -792,7 +764,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
           set(from + pixels * step() * (event.shiftKey ? 0.1 : 1));
         },
         // A click without dragging starts typing.
-        end: event => { if (!moved && event.type === 'pointerup') { editing = true; field.focus(); field.select(); } },
+        end: event => { if (!moved && event?.type === 'pointerup') { editing = true; field.focus(); field.select(); } },
       };
     });
     field.addEventListener('input', () => { editing = true; });
@@ -807,6 +779,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     const paint = () => {
       const current = state();
       field.disabled = current.disabled === true;
+      if (field.disabled) drag.letGo();
       const text = formatControlNumber(current.value, current.float);
       if (!editing) field.value = shown = text;
       field.setAttribute('aria-valuenow', String(current.value));
@@ -814,7 +787,7 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       if (Number.isFinite(current.min)) field.setAttribute('aria-valuemin', String(current.min)); else field.removeAttribute('aria-valuemin');
       if (Number.isFinite(current.max)) field.setAttribute('aria-valuemax', String(current.max)); else field.removeAttribute('aria-valuemax');
     };
-    return {paint, destroy: stopDrag};
+    return {paint, destroy: drag.stop};
   });
 }
 
@@ -910,6 +883,7 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
   const setting = (state: RangeState): boolean => state.modulation?.editing === true && typeof binding.setDepth === 'function' && state.disabled !== true;
   const draw = (): boolean => {
     const state = binding.snapshot(), reach = state.modulation;
+    if (state.disabled) letGo();
     // While a drag sets a depth the control says so, whether or not there is a reach to draw yet.
     if (setting(state)) root.dataset.modulationEdit = 'true'; else delete root.dataset.modulationEdit;
     if (!reach || !(reach.max > reach.min)) { show(undefined); return false; }
@@ -927,7 +901,7 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
   };
   // A drag that sets a depth (DEC-104): the press is taken before the knob or the fader sees it, the end of the reach
   // starts where it is, and moves as far as the value would have for the same drag.
-  let drag: {pointer: number; x: number; y: number; level: number; box: {width: number; height: number}} | undefined;
+  let drag: {pointer: number; x: number; y: number; level: number; box: {width: number; height: number}; unhear: () => void} | undefined;
   const levelOf = (state: RangeState, value: number): number => Math.min(1, Math.max(0, fraction({...state, value: Math.min(state.max, Math.max(state.min, value))})));
   const valueAt = (state: RangeState, level: number): number => byRatio(state) ? state.min * Math.pow(state.max / state.min, level) : state.min + level * (state.max - state.min);
   const down = (event: PointerEvent): void => {
@@ -938,7 +912,8 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
     event.stopPropagation();
     event.preventDefault();
     const box = root.getBoundingClientRect();
-    drag = {pointer: event.pointerId, x: event.clientX, y: event.clientY, level: levelOf(state, finite(state.value) + finite(state.modulation?.depth)), box: {width: box.width, height: box.height}};
+    drag = {pointer: event.pointerId, x: event.clientX, y: event.clientY, level: levelOf(state, finite(state.value) + finite(state.modulation?.depth)), box: {width: box.width, height: box.height},
+      unhear: followLift(root, event.pointerId, () => { drag = undefined; })};
     try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
   };
   const move = (event: PointerEvent): void => {
@@ -953,17 +928,15 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
       if (pending && typeof (pending as PromiseLike<unknown>).then === 'function') void Promise.resolve(pending).catch(report);
     } catch (error) { report(error); }
   };
-  const up = (event: PointerEvent): void => {
-    if (!drag || event.pointerId !== drag.pointer) return;
-    event.stopPropagation();
-    const pointer = drag.pointer;
+  const letGo = (): void => {
+    if (!drag) return;
+    const {pointer, unhear} = drag;
     drag = undefined;
+    unhear();
     try { root.releasePointerCapture?.(pointer); } catch { /* It may be gone already. */ }
   };
   root.addEventListener('pointerdown', down as EventListener, true);
   root.addEventListener('pointermove', move as EventListener, true);
-  root.addEventListener('pointerup', up as EventListener, true);
-  root.addEventListener('pointercancel', up as EventListener, true);
   return {
     /** Draw it as the state has it now, and follow it from here if it moves. */
     paint: (): void => { if (frame) { try { draw(); } catch (error) { report(error); } } else tick(); },
@@ -971,11 +944,9 @@ function followModulation(root: HTMLElement, binding: RangeBinding, show: (modul
       stopped = true;
       if (frame) view?.cancelAnimationFrame?.(frame);
       frame = 0;
-      drag = undefined;
+      letGo();
       root.removeEventListener('pointerdown', down as EventListener, true);
       root.removeEventListener('pointermove', move as EventListener, true);
-      root.removeEventListener('pointerup', up as EventListener, true);
-      root.removeEventListener('pointercancel', up as EventListener, true);
     },
   };
 }
@@ -1605,13 +1576,14 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
       const level = 1 - (event.clientY - rect.top) / rect.height;
       setAt(Math.max(0, Math.min(state.values.length - 1, index)), state.min + Math.max(0, Math.min(1, level)) * (state.max - state.min));
     };
-    const stopDrag = followDrag(root, press => {
+    const drag = followDrag(root, press => {
       if (binding.snapshot().disabled) return undefined;
       fromPointer(press);
       return {move: fromPointer};
     });
     const paint = () => {
       const state = binding.snapshot();
+      if (state.disabled) drag.letGo();
       if (bars.length !== state.values.length) {
         bars = state.values.map((_, index) => {
           const bar = root.ownerDocument.createElement('div');
@@ -1625,7 +1597,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
             const span = current.max - current.min;
             const unit = current.float ? span / 100 : 1;
             const delta = {ArrowUp: unit, ArrowDown: -unit, PageUp: unit * 10, PageDown: -unit * 10}[event.key];
-            if (delta !== undefined) { event.preventDefault(); setAt(index, (current.values[index] ?? 0) + delta); return; }
+            if (delta !== undefined && !current.disabled) { event.preventDefault(); setAt(index, (current.values[index] ?? 0) + delta); return; }
             const move = {ArrowRight: 1, ArrowLeft: -1}[event.key];
             if (move !== undefined) { event.preventDefault(); bars[Math.max(0, Math.min(bars.length - 1, index + move))]?.bar.focus(); }
           });
@@ -1651,7 +1623,7 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
         bar.setAttribute('aria-disabled', String(state.disabled === true));
       });
     };
-    return {paint, destroy: stopDrag};
+    return {paint, destroy: drag.stop};
   });
 }
 
@@ -1909,6 +1881,8 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       try { lent?.surface.pointer?.(said, gesture); } catch (error) { report(error); }
     };
     const now = () => ({timeStamp: view?.performance?.now?.() ?? 0});
+    /** What hears each finger leave. */
+    const lifts = new Map<number, () => void>();
     const tell = (type: CanvasPointer['type'], event: PointerEvent): void => {
       const box = (canvas ?? root).getBoundingClientRect(), size = measure();
       say({type, id: event.pointerId, x: box.width > 0 ? (event.clientX - box.left) / box.width * size.width : 0, y: box.height > 0 ? (event.clientY - box.top) / box.height * size.height : 0,
@@ -1917,13 +1891,15 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     root.addEventListener('pointerdown', event => {
       if (event.button !== 0 || !takes()) return;
       try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
-      tell('down', event);
-      followLift(root, event.pointerId, left => {
+      lifts.get(event.pointerId)?.();
+      lifts.set(event.pointerId, followLift(root, event.pointerId, left => {
+        lifts.delete(left.pointerId);
         const last = pressed.get(left.pointerId);
         if (!last) return;
         // A press that is taken away ends where it last was.
         if (left.type === 'pointerup') tell('up', left); else say({...last, type: 'cancel'}, left);
-      });
+      }));
+      tell('down', event);
     });
     root.addEventListener('pointermove', event => { if (takes() && (pressed.has(event.pointerId) || event.pointerType !== 'touch')) tell('move', event); });
     // The keyboard's point, in parts of the drawing: a mark shows it while the keyboard is on the control.
@@ -1933,39 +1909,37 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
     mark.hidden = true;
     root.append(mark);
     let x = 0.5, y = 0.5;
-    /** What holds a press at the point: a key, or a screen reader's tap. */
-    let by: string | undefined;
-    const point = (type: CanvasPointer['type'], gesture: {readonly timeStamp: number; readonly shiftKey?: boolean}): void => {
+    const point = (type: CanvasPointer['type'], gesture: Gesture): void => {
       const {width, height} = measure();
       mark.style.setProperty('--wui-point-x', `${at(x)}%`); mark.style.setProperty('--wui-point-y', `${at(y)}%`);
-      mark.dataset.active = String(by !== undefined);
       // Pointer Events keeps the id −1 for what no pointing device does.
       say({type, id: -1, x: Math.min(width - 1, x * width), y: Math.min(height - 1, y * height), pressure: 0, kind: 'keyboard', shift: gesture.shiftKey === true}, gesture);
+      mark.dataset.active = String(pressed.has(-1));
     };
-    const press = (key: string, gesture: {readonly timeStamp: number}): void => { by = key; point('down', gesture); };
-    const lift = (type: 'up' | 'cancel', gesture: {readonly timeStamp: number}): void => { if (by !== undefined) { by = undefined; point(type, gesture); } };
     root.addEventListener('keydown', event => {
       // With Command, Control or Alt a key is the browser's or the system's.
       if (!takes() || event.altKey || event.ctrlKey || event.metaKey) return;
       const step = event.shiftKey ? 0.1 : 0.01;
       const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
-      if (!move && event.key !== ' ' && event.key !== 'Enter') return;
+      if (!move) return;
       event.preventDefault();
       mark.hidden = false;
-      if (move) { x = round(unit(x + move[0]!)); y = round(unit(y + move[1]!)); point('move', event); }
-      else if (!event.repeat && by === undefined) press(event.key, event);
+      x = round(unit(x + move[0]!)); y = round(unit(y + move[1]!));
+      point('move', event);
     });
-    root.addEventListener('keyup', event => { if (event.key === by) lift('up', event); });
-    const stopTaps = followTaps(root, click => {
-      if (!takes() || by !== undefined) return undefined;
-      press('tap', click);
-      return () => { if (by === 'tap') lift('up', now()); };
+    const hold = holdTogether(gesture => point('down', gesture), gesture => { if (pressed.has(-1)) point(gesture ? 'up' : 'cancel', gesture ?? now()); });
+    const presses = followPresses(root, event => {
+      if (!takes()) return undefined;
+      if (event.type === 'keydown') mark.hidden = false;
+      return hold(event);
     });
     root.addEventListener('focus', () => { mark.hidden = root.matches?.(':focus-visible') !== true; });
-    root.addEventListener('blur', event => { mark.hidden = true; lift('cancel', event); });
+    root.addEventListener('blur', () => { mark.hidden = true; });
     /** Let go of whatever holds the drawing. */
     const letGo = (): void => {
-      lift('cancel', now());
+      presses.letGo();
+      for (const stop of lifts.values()) stop();
+      lifts.clear();
       for (const last of [...pressed.values()]) say({...last, type: 'cancel'}, now());
     };
     const paint = () => {
@@ -1984,7 +1958,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       if (frame) view?.cancelAnimationFrame?.(frame);
       observer?.disconnect();
       letGo();
-      stopTaps();
+      presses.stop();
       lent?.release();
       lent = undefined;
       canvas?.remove();
@@ -2186,7 +2160,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       const rect = pad.getBoundingClientRect();
       return {x: Math.min(1, Math.max(0, (event.clientX - rect.left) / (rect.width || 1))), y: Math.min(1, Math.max(0, (event.clientY - rect.top) / (rect.height || 1)))};
     };
-    const stopDrag = followDrag(pad, press => {
+    const drag = followDrag(pad, press => {
       const {nodes, disabled} = binding.snapshot();
       if (disabled) return undefined;
       const at = point(press);
@@ -2206,13 +2180,14 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     pad.addEventListener('keydown', event => {
       const step = event.shiftKey ? 0.1 : 0.02;
       const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step]}[event.key];
-      if (!move) return;
+      const {cursor, disabled} = binding.snapshot();
+      if (!move || disabled) return;
       event.preventDefault();
-      const {cursor} = binding.snapshot();
       command(report, () => binding.setCursor(Math.min(1, Math.max(0, cursor.x + move[0]!)), Math.min(1, Math.max(0, cursor.y + move[1]!))));
     });
     const paint = () => {
       const state = binding.snapshot();
+      if (state.disabled) drag.letGo();
       if (rings.length !== state.nodes.length) {
         rings = state.nodes.map(() => {
           const ring = document.createElement('div');
@@ -2253,7 +2228,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       pad.setAttribute('aria-valuetext', `x ${Math.round(state.cursor.x * 100)}%, y ${Math.round(state.cursor.y * 100)}%${weights ? `; ${weights}` : ''}`);
       pad.setAttribute('aria-disabled', String(state.disabled === true));
     };
-    return {paint, destroy: stopDrag};
+    return {paint, destroy: drag.stop};
   });
 }
 
@@ -2421,8 +2396,9 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     area.append(head);
     const tag = valueTag(area, 'curve');
     let points: HTMLElement[] = [], bends: HTMLElement[] = [];
-    const drags: Array<() => void> = [];
-    const stopDrags = (): void => { for (const stop of drags.splice(0)) stop(); };
+    /** One for each point and each bend. */
+    const drags: Following[] = [];
+    const stopDrags = (): void => { for (const drag of drags.splice(0)) drag.stop(); };
     /** The handle that is dragged, hovered or focused, in that order: its value is shown by it. */
     type Hot = {kind: 'point' | 'bend'; index: number};
     let active: Hot | undefined, hover: Hot | undefined, focused: Hot | undefined;
@@ -2564,6 +2540,7 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
     const paint = () => {
       const state = binding.snapshot(), now = read();
       frame.setAttribute('aria-disabled', String(state.disabled === true));
+      if (state.disabled) for (const drag of drags) drag.letGo();
       if (points.length !== now.length) {
         stopDrags();
         for (const node of [...points, ...bends]) node.remove();
@@ -2648,7 +2625,11 @@ export interface PadBinding extends Subscribable {
   setValue(x: number, y: number): unknown;
   /** Optional: where the two are now under their modulation; read once a frame while there is a reach to follow. */
   live?(): {x?: number; y?: number} | undefined;
-  /** Optional: the pad is pressed, after the point moved there, or let go — by a pointer, or by Space held on it. */
+  /**
+   * Optional: the pad is pressed, after the point moved there, or let go. A
+   * pointer holds it, as do Space and Enter, and a screen reader's press for
+   * a moment. Disabled or destroyed, it is let go.
+   */
   setPressed?(on: boolean): unknown;
 }
 
@@ -2711,27 +2692,19 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       const state = binding.snapshot(), where = placeIn(area, event);
       command(report, () => binding.setValue(axisValue(state.x, where.x), axisValue(state.y, where.y)));
     };
-    // Held by a pointer, by Space, or by both: let go when neither holds it.
-    let held = false, key = false;
-    const hold = (): void => {
-      const on = dragged || key;
-      if (on === held) return;
-      held = on;
-      if (binding.setPressed) command(report, () => binding.setPressed!(on));
-    };
-    const stopDrag = followDrag(frame, press => {
+    const hold = holdTogether(() => command(report, () => binding.setPressed?.(true)), () => command(report, () => binding.setPressed?.(false)));
+    const drag = followDrag(frame, press => {
       if (binding.snapshot().disabled) return undefined;
       dragged = true;
       put(press);
-      hold();
-      return {move: put, end: () => { dragged = false; hold(); showTag(); }};
+      const lift = hold(press);
+      return {move: put, end: () => { dragged = false; lift?.(); showTag(); }};
     });
-    frame.addEventListener('keyup', event => { if (event.key === ' ' && key) { key = false; hold(); } });
-    frame.addEventListener('blur', () => { key = false; hold(); });
+    // Where nobody is told of a press, the keys are the page's.
+    const presses = binding.setPressed ? followPresses(frame, event => binding.snapshot().disabled ? undefined : hold(event)) : undefined;
     frame.addEventListener('keydown', event => {
       const state = binding.snapshot();
       if (state.disabled) return;
-      if (event.key === ' ' && binding.setPressed) { event.preventDefault(); key = true; hold(); return; }
       const step = event.shiftKey ? 0.1 : 0.01;
       const move = {ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step]}[event.key];
       if (!move) return;
@@ -2749,6 +2722,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
     }, report);
     const paint = () => {
       const state = binding.snapshot();
+      if (state.disabled) { drag.letGo(); presses?.letGo(); }
       const x = axisPlace(state.x, state.x.value), y = axisPlace(state.y, state.y.value);
       point.style.left = `${at(x)}%`; point.style.top = `${at(1 - y)}%`;
       across.setAttribute('x1', '0'); across.setAttribute('x2', '100'); across.setAttribute('y1', at(1 - y)); across.setAttribute('y2', at(1 - y));
@@ -2770,7 +2744,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       showTag();
       follow.start();
     };
-    return {paint, destroy: () => { stopDrag(); dragged = false; key = false; hold(); follow.stop(); }};
+    return {paint, destroy: () => { drag.stop(); presses?.stop(); follow.stop(); }};
   });
 }
 
@@ -2856,10 +2830,10 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
     frame.addEventListener('blur', () => { focused = false; paint(); });
     const place = (state: WavetableState, value: number): number => state.max > state.min ? unit((value - state.min) / (state.max - state.min)) : 0;
     let dragged = false;
-    let stopDrag: (() => void) | undefined;
+    let drag: Following | undefined;
     const move = (state: WavetableState, to: number) => command(report, () => binding.setValue!(state.min + unit(to) * (state.max - state.min)));
     if (movable) {
-      stopDrag = followDrag(frame, press => {
+      drag = followDrag(frame, press => {
         const state = binding.snapshot();
         if (state.disabled) return undefined;
         const from = place(state, state.value);
@@ -2895,6 +2869,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
     let drawn: readonly (readonly number[])[] | undefined;
     const paint = () => {
       const state = binding.snapshot();
+      if (state.disabled) drag?.letGo();
       if (state.frames !== drawn) {
         drawn = state.frames;
         // The table at nine evenly spaced places, however many frames it has: a stack that morphs as the
@@ -2924,7 +2899,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       }
       follow.start();
     };
-    return {paint, destroy: () => { stopDrag?.(); follow.stop(); }};
+    return {paint, destroy: () => { drag?.stop(); follow.stop(); }};
   });
 }
 
@@ -3007,7 +2982,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
       const box = track.getBoundingClientRect();
       return state.min + (box.width ? Math.min(1, Math.max(0, (clientX - box.left) / box.width)) : 0) * (state.max - state.min);
     };
-    const stopDrag = followDrag(track, press => {
+    const drag = followDrag(track, press => {
       const from = read();
       if (from.disabled) return undefined;
       press.preventDefault();
@@ -3042,6 +3017,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
     }
     const paint = () => {
       const state = read();
+      if (state.disabled) drag.letGo();
       const place = (value: number) => state.max === state.min ? 0 : (value - state.min) / (state.max - state.min) * 100;
       fill.style.left = `${place(state.low).toFixed(2)}%`;
       fill.style.width = `${(place(state.high) - place(state.low)).toFixed(2)}%`;
@@ -3057,7 +3033,7 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
         node.setAttribute('aria-disabled', String(state.disabled === true));
       }
     };
-    return {paint, destroy: stopDrag};
+    return {paint, destroy: drag.stop};
   });
 }
 
@@ -3104,13 +3080,13 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     const document = root.ownerDocument;
     root.setAttribute('role', 'group');
     root.setAttribute('aria-label', options.label ?? 'Modulation matrix');
-    let cells: {cell: HTMLElement; fill: HTMLElement}[][] = [];
+    interface Cell { readonly cell: HTMLElement; readonly fill: HTMLElement; readonly drag: Following }
+    let cells: Cell[][] = [];
     let names: {columns: HTMLElement[]; rows: HTMLElement[]} = {columns: [], rows: []};
     let shape = '';
     /** The column each row was last focused in: the row's one tab stop. */
     let focus: number[] = [];
-    const drags: Array<() => void> = [];
-    const stopDrags = (): void => { for (const stop of drags.splice(0)) stop(); };
+    const stopDrags = (): void => { for (const {drag} of cells.flat()) drag.stop(); };
     const bounded = (value: number): number => Math.min(1, Math.max(-1, Number.isFinite(value) ? value : 0));
     const depthOf = (state: ModulationMatrixState, column: number, row: number): number => bounded(state.depths[row]?.[column] ?? 0);
     const off = (state: ModulationMatrixState, column: number, row: number): boolean =>
@@ -3127,7 +3103,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       setParts(node, `${axis} modmatrix-${axis}`);
       return node;
     };
-    const cell = (column: number, row: number): {cell: HTMLElement; fill: HTMLElement} => {
+    const cell = (column: number, row: number): Cell => {
       const node = document.createElement('div');
       node.className = 'wui-control__depth';
       setParts(node, 'cell modmatrix-cell');
@@ -3141,7 +3117,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       // No figures (DEC-177): the bar is the depth; a page that wants the number reads the binding.
       node.append(fill);
       node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
-      drags.push(followDrag(node, press => {
+      const drag = followDrag(node, press => {
         const state = binding.snapshot();
         if (off(state, column, row)) return undefined;
         press.preventDefault();
@@ -3152,7 +3128,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
           move: event => set(column, row, from + (event.clientX - press.clientX) / travel * (event.shiftKey ? .1 : 1)),
           end: () => { delete node.dataset.active; },
         };
-      }));
+      });
       node.addEventListener('dblclick', () => set(column, row, 0));
       node.addEventListener('keydown', event => {
         const state = binding.snapshot();
@@ -3164,7 +3140,7 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         event.preventDefault();
         cells[row]?.[Math.max(0, Math.min(state.columns.length - 1, column + move))]?.cell.focus();
       });
-      return {cell: node, fill};
+      return {cell: node, fill, drag};
     };
     const paint = () => {
       const state = binding.snapshot();
@@ -3190,7 +3166,8 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
         if (node.textContent !== axis.label) { node.textContent = axis.label; node.title = axis.label; }
         node.setAttribute('aria-disabled', String(axis.disabled === true));
       });
-      cells.forEach((line, row) => line.forEach(({cell: node, fill}, column) => {
+      cells.forEach((line, row) => line.forEach(({cell: node, fill, drag}, column) => {
+        if (off(state, column, row)) drag.letGo();
         const depth = depthOf(state, column, row);
         // From the middle: to the right above zero, to the left below.
         fill.dataset.side = depth < 0 ? 'below' : 'above';

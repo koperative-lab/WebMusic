@@ -424,7 +424,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
     event.preventDefault();
     send(next);
   };
-  const letGo = followDrag(root, press => {
+  const drag = followDrag(root, press => {
     try { root.focus({preventScroll: true}); } catch { root.focus(); }
     press.preventDefault();
     follow(press);
@@ -443,7 +443,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
       root.setAttribute('aria-valuetext', spoken);
     },
     destroy(): void {
-      letGo();
+      drag.stop();
       root.removeEventListener('keydown', key);
     },
   };

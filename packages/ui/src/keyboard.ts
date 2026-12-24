@@ -44,7 +44,7 @@ import {
   type PitchMark,
 } from './internal/pitch-surface';
 import {PointerSurface} from './internal/pointer-surface';
-import {followTaps} from './internal/tap';
+import {followPresses} from './internal/press';
 import {installStyle, paint} from './internal/style';
 import {embeddedSurfaceDeclarations} from './internal/surface';
 
@@ -270,8 +270,6 @@ function keyboardPlay(
   });
   pointer.attach(board);
   let focused: number | undefined;
-  /** What is held without a pointer: the key, and what holds it, Space, Enter or a screen reader's tap. */
-  let typed: {readonly midi: number; readonly by: string} | undefined;
   const ordered = (): number[] => [...keys.keys()].sort((a, b) => a - b);
   const focus = (midi: number | undefined): void => {
     if (focused !== undefined) {
@@ -283,77 +281,55 @@ function keyboardPlay(
     if (node) setData(node, 'focus', 'true');
     setAttr(root, 'aria-activedescendant', node?.id);
   };
-  const hold = (midi: number, by: string): void => {
-    typed = {midi, by};
+  /** Start in the middle of the range, where a hand would. */
+  const start = (): void => {
+    if (focused !== undefined && keys.has(focused)) return;
+    const all = ordered();
+    focus(all[Math.floor(all.length / 2)]);
+  };
+  const presses = followPresses(root, event => {
+    // A screen reader presses the key it has found; Space and Enter press the one the arrow keys chose.
+    let midi = Number((event.target as Element).closest<HTMLElement>('.wui-pitch-keyboard__key')?.dataset.midi);
+    if (event.type === 'keydown') { start(); midi = focused ?? NaN; reveal(midi); }
+    if (!keys.has(midi) || (event.type === 'click' && pointerHeld.has(midi))) return undefined;
     pointer.press(midi, keys.get(midi)?.root);
-  };
-  const lift = (): void => {
-    if (!typed) return;
-    const {midi} = typed;
-    typed = undefined;
-    pointer.release(midi, keys.get(midi)?.root);
-  };
+    return () => pointer.release(midi, keys.get(midi)?.root);
+  });
   const onKeyDown = (event: KeyboardEvent): void => {
     const all = ordered();
     if (all.length === 0) return;
     const at = focused === undefined ? -1 : all.indexOf(focused);
     const step = ({ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1} as Record<string, number>)[event.key];
-    if (step !== undefined || event.key === 'Home' || event.key === 'End') {
-      event.preventDefault();
-      const index = event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1
-        : Math.max(0, Math.min(all.length - 1, at < 0 ? Math.floor(all.length / 2) : at + step!));
-      if (all[index] !== focused) lift();
-      focus(all[index]);
-      reveal(all[index]!);
-      return;
-    }
-    if (event.key !== ' ' && event.key !== 'Enter') return;
+    if (step === undefined && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
-    if (event.repeat || typed) return;
-    if (focused === undefined || !keys.has(focused)) focus(all[Math.floor(all.length / 2)]);
-    reveal(focused!);
-    hold(focused!, event.key);
-  };
-  const onKeyUp = (event: KeyboardEvent): void => {
-    if (event.key === typed?.by) lift();
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? all.length - 1
+      : Math.max(0, Math.min(all.length - 1, at < 0 ? Math.floor(all.length / 2) : at + step!));
+    if (all[index] !== focused) presses.letGo();
+    focus(all[index]);
+    reveal(all[index]!);
   };
   const onFocus = (): void => {
-    // Start in the middle of the range, where a hand would.
-    if (focused === undefined || !keys.has(focused)) {
-      const all = ordered();
-      focus(all[Math.floor(all.length / 2)]);
-    }
+    start();
     // A press of the pointer brings the focus too, and must find the keys where they are.
     if (focused !== undefined && root.matches(':focus-visible')) reveal(focused);
   };
   root.addEventListener('keydown', onKeyDown);
-  root.addEventListener('keyup', onKeyUp);
   root.addEventListener('focus', onFocus);
-  root.addEventListener('blur', lift);
-  const stopTaps = followTaps(board, click => {
-    const midi = Number((click.target as Element).closest<HTMLElement>('.wui-pitch-keyboard__key')?.dataset.midi);
-    if (typed || !keys.has(midi)) return undefined;
-    hold(midi, 'tap');
-    return () => { if (typed?.by === 'tap') lift(); };
-  });
   return {
     holds: (midi) => pointerHeld.has(midi),
     release(): void {
-      lift();
+      presses.letGo();
       pointer.releaseAll();
     },
     rebuilt(): void {
       focus(focused !== undefined && keys.has(focused) ? focused : undefined);
     },
     destroy(): void {
-      stopTaps();
-      lift();
+      presses.stop();
       pointer.releaseAll();
       pointer.detach();
       root.removeEventListener('keydown', onKeyDown);
-      root.removeEventListener('keyup', onKeyUp);
       root.removeEventListener('focus', onFocus);
-      root.removeEventListener('blur', lift);
     },
   };
 }

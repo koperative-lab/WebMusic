@@ -44,7 +44,7 @@ shape.destroy(); filter.destroy();
 | Object | Pointer | Keyboard |
 | --- | --- | --- |
 | Curve | Drag a point — Shift lands it on the grid; drag the diamond in the middle of a segment to bend it; double-click the surface to add a point, a point to take it out, a diamond to straighten it | On a point: arrow keys move it (Shift: farther), Enter adds a point halfway to the next, Delete takes it out. On a diamond: arrow keys bend, Home straightens |
-| Pad | Press or drag anywhere: the point goes there | Arrow keys move the point (Shift: farther); with `setPressed`, Space holds it |
+| Pad | Press or drag anywhere: the point goes there | Arrow keys move the point (Shift: farther); with `setPressed`, Space or Enter holds it |
 | Nodes | Drag the cursor; with `moveNode`, Shift-drag a node | Arrow keys move the cursor (Shift: farther) |
 | Wavetable | With `setValue`: drag up or down to move the position | Arrow keys, Page Up/Down, Home and End |
 
@@ -94,7 +94,7 @@ Every mount takes `(host, binding, options?)` with the options of the
 | Mount | Snapshot | Command |
 | --- | --- | --- |
 | `mountCurve` | `CurveState`: `points` (`x`, `y` on the unit square and `bend?` from −1 to 1, in order of `x`, the first at 0 and the last at 1), `most?` (64), `disabled?` | `setPoints(points)`: every edit is the whole curve; optional `phase()`, where something that plays the curve as a cycle is now |
-| `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now; optional `setPressed(on)`: held by the finger that pressed it until that one lifts, or by Space, and told after the point moved there (DEC-188) |
+| `mountPad` | `PadState`: `x` and `y`, each a `PadAxisState` — `value`, `min`, `max`, `scale?`, `label?`, `unit?`, `modulation?` — `trace?` (places on the unit square) and `disabled?` | `setValue(x, y)`; optional `live()`, the two values now; optional `setPressed(on)`: held as a [button with `release()`](/uikit/values/#interaction-and-ownership) is, by a finger, Space, Enter or a screen reader's press, and told after the point moved there (DEC-188) |
 | `mountNodes` | `NodesState`: `nodes` (`x`, `y`, `radius` on the unit square), `cursor`, `weights?`, `disabled?` | `setCursor(x, y)`, optional `moveNode(index, x, y)` |
 | `mountWavetable` | `WavetableState`: `frames` (each one cycle as samples from −1 to 1), `value`, `min`, `max`, `modulation?`, `disabled?` | optional `setValue(value)`; optional `live()`, the position now |
 

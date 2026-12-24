@@ -417,6 +417,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
         paint(next);
         current = next;
         lastGood = next;
+        if (dragIndex >= 0 && (next.disabled || next.bands[dragIndex]?.disabled)) endDrag();
       } catch (error) {
         report(error);
         try {
@@ -530,16 +531,18 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     if (event.pointerId !== pointerId || dragIndex < 0) return;
     dragFrame.schedule(coordinates(event));
   };
-  const releasePointer = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerId) return;
-    if (event.type === "pointerup") dragFrame.flush();
+  /** The finger left, or without an event the band it holds was disabled. */
+  const endDrag = (event?: PointerEvent): void => {
+    if (pointerId === undefined || (event && event.pointerId !== pointerId)) return;
+    if (event?.type === "pointerup") dragFrame.flush();
     dragFrame.cancel();
+    const held = pointerId;
     dragRect = undefined;
     pointerId = undefined;
     points.children[dragIndex]?.classList.remove("is-dragging");
     dragIndex = -1;
     try {
-      svg.releasePointerCapture?.(event.pointerId);
+      svg.releasePointerCapture?.(held);
     } catch {
       // Synthetic pointer.
     }
@@ -622,15 +625,15 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   );
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
-  svg.addEventListener("pointerup", releasePointer);
-  svg.addEventListener("pointercancel", releasePointer);
-  svg.addEventListener("lostpointercapture", releasePointer);
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+  svg.addEventListener("lostpointercapture", endDrag);
   cleanups.push(
     () => svg.removeEventListener("pointerdown", onPointerDown),
     () => svg.removeEventListener("pointermove", onPointerMove),
-    () => svg.removeEventListener("pointerup", releasePointer),
-    () => svg.removeEventListener("pointercancel", releasePointer),
-    () => svg.removeEventListener("lostpointercapture", releasePointer),
+    () => svg.removeEventListener("pointerup", endDrag),
+    () => svg.removeEventListener("pointercancel", endDrag),
+    () => svg.removeEventListener("lostpointercapture", endDrag),
   );
 
   const handle: MountedEqHandle = {

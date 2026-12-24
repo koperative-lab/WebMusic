@@ -85,7 +85,7 @@ describe('editing regions on the timeline (DEC-145)', () => {
       state.regions = regions;
       handle.update();
       (on.isConnected ? on : document.body).dispatchEvent(new PointerEvent('pointerup', {clientX: 420, pointerId: 1, bubbles: true}));
-      expect([calls, on.style.left]).toEqual([[], regions.length ? '20%' : '30%']);
+      expect([calls, on.style.left]).toEqual([[], '20%']);
     }
   });
 

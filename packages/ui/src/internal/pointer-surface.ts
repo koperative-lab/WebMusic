@@ -28,6 +28,8 @@ export interface PointerSurfaceHit {
  */
 export class PointerSurface {
   private readonly pointerKeys = new Map<number, PointerSurfaceHit | null>();
+  /** What hears each pointer leave. */
+  private readonly lifts = new Map<number, () => void>();
   private readonly held = new Map<number, number>();
   private readonly elementHeld = new Map<HTMLElement, number>();
   private activeMidis = new Set<number>();
@@ -129,6 +131,8 @@ export class PointerSurface {
     const sounding = [...this.held.keys()];
     this.held.clear();
     this.pointerKeys.clear();
+    for (const stop of this.lifts.values()) stop();
+    this.lifts.clear();
     for (const pitch of sounding) this.options.fire(pitch, false);
   }
 
@@ -155,7 +159,7 @@ export class PointerSurface {
       // Synthetic pointer events need not support pointer capture.
     }
     this.pointerKeys.set(event.pointerId, hit);
-    followLift(board, event.pointerId, this.onUp);
+    this.lifts.set(event.pointerId, followLift(board, event.pointerId, this.onUp));
     this.press(hit.pitch, hit.element);
   };
 
@@ -176,6 +180,8 @@ export class PointerSurface {
     const current = this.pointerKeys.get(event.pointerId) ?? null;
     const board = this.board;
     this.pointerKeys.delete(event.pointerId);
+    this.lifts.get(event.pointerId)?.();
+    this.lifts.delete(event.pointerId);
     if (current) this.release(current.pitch, current.element);
     try {
       board?.releasePointerCapture?.(event.pointerId);
