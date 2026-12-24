@@ -27,7 +27,7 @@ import {
 import type {Rack} from '../headless/rack';
 import type {Effect} from '../headless/effects';
 import {boolAttr, defineOnce, numAttr, WebMusicElement, upgradeProperties} from './internal/base';
-import {RACK_DESK_TAG, RACK_SHARE_EVENT, isRackDesk} from './internal/rack-part';
+import {RACK_SHARE_EVENT, holdsRackDesk, isRackDesk} from './internal/rack-part';
 import {observeModuleContext, provideModuleContext, notifyModuleContext, notifyModuleChange} from '@webmusic/kernel/element';
 import {ModuleAudioEnvironment, ModuleContext, moduleScopeChange, type ModuleHandle} from '@webmusic/kernel/module';
 import {SessionTransport, type ModuleSession} from '@webmusic/kernel/session';
@@ -172,8 +172,6 @@ export class ScorePlayerElement extends WebMusicElement {
   private volumeValue = 1;
   /** The rack announced by a `<score-rack-control>` written inside this element. */
   private composedRack?: Rack;
-  /** A desk at a tag of the page's own: here when this mounted, or announced since. */
-  private namedDesk?: Element;
   private rackObserver?: MutationObserver;
   /** Where a rack transport is mounted, so it cannot replace the desk below it. */
   private rackHost?: HTMLElement;
@@ -293,10 +291,11 @@ export class ScorePlayerElement extends WebMusicElement {
     this.addEventListener(RACK_SHARE_EVENT, this.onRackShared);
     this.own(() => this.removeEventListener(RACK_SHARE_EVENT, this.onRackShared));
     this.own(() => { this.rackHost?.remove(); this.rackHost = undefined; });
-    this.namedDesk = [...this.querySelectorAll('*')].find(isRackDesk);
     this.adoptComposedRack();
     if (typeof MutationObserver !== 'undefined') {
-      this.rackObserver = new MutationObserver(() => {
+      this.rackObserver = new MutationObserver((records) => {
+        // Another desk is the first only when one came or went: what else changes below, such as a drawing, is not searched.
+        if (!records.some((record) => [...record.addedNodes, ...record.removedNodes].some(holdsRackDesk))) return;
         if (this.isConnected && this.adoptComposedRack() && !this.explicitRack && !this.externalController) this.requestRender();
       });
       this.rackObserver.observe(this, {childList: true, subtree: true});
@@ -1017,16 +1016,13 @@ export class ScorePlayerElement extends WebMusicElement {
     }
   }
 
-  /** The desk below this player: the first at the official tag, else the one a page registered at its own. */
+  /** The first desk below this player, at the official tag or at one of the page's own. */
   private composedDesk(): Element | undefined {
-    if (this.namedDesk && !this.contains(this.namedDesk)) this.namedDesk = undefined;
-    return this.querySelector(RACK_DESK_TAG) ?? this.namedDesk;
+    return [...this.querySelectorAll('*')].find(isRackDesk);
   }
 
   private readonly onRackShared = (event: Event): void => {
-    const target = event.target as Element;
-    if (!this.composedDesk() && isRackDesk(target)) this.namedDesk = target;
-    if (target !== this.composedDesk()) return;
+    if (event.target !== this.composedDesk()) return;
     if (this.adoptComposedRack() && this.isConnected && !this.explicitRack && !this.externalController) this.requestRender();
   };
 

@@ -14,15 +14,16 @@ import type {ModuleHandle} from '@webmusic/kernel/module';
  * element — so nothing below the desk is a custom element. Only this one hop is
  * a DOM concern: which rack the transport above should take.
  *
- * The desk announces, and the player also pulls at its own mount. Both, because
- * custom-element upgrade is grouped by tag rather than by tree position: this
- * package's demo defines `score-player` before `score-rack-control`, so
- * whichever half of the exchange happens depends on which tag was defined
- * first, and neither half is guaranteed to be the one that lands.
+ * The desk announces, and the player also pulls at its own mount and when a
+ * desk comes or goes below it. Both, because custom-element upgrade is grouped
+ * by tag rather than by tree position: this package's demo defines
+ * `score-player` before `score-rack-control`, so whichever half of the exchange
+ * happens depends on which tag was defined first, and neither half is
+ * guaranteed to be the one that lands.
  */
 
-/** Tag a player looks for below it; a desk at a tag of the page's is known by {@link isRackDesk}. */
-export const RACK_DESK_TAG = 'score-rack-control';
+/** The official tag of a desk; one at a tag of the page's is known by {@link isRackDesk}. */
+const RACK_DESK_TAG = 'score-rack-control';
 
 /** Bubbles from a desk when its rack changes. */
 export const RACK_SHARE_EVENT = 'webscore:rack';
@@ -56,6 +57,13 @@ export function isRackPart(node: Element): node is RackPartElementLike {
 export function isRackDesk(node: Element): boolean {
   return node.tagName.toLowerCase() === RACK_DESK_TAG ||
     (typeof (node as Partial<ModuleRackPartHost>).rackPartModule === 'function');
+}
+
+/** Whether a node that came or went is a desk or holds one. */
+export function holdsRackDesk(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const element = node as Element;
+  return isRackDesk(element) || [...element.querySelectorAll('*')].some(isRackDesk);
 }
 
 /** Public structural capability used by custom-tag modular desks and parts. */

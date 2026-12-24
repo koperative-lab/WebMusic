@@ -144,8 +144,6 @@ function mount(
     audioContext?: AudioContext;
     /** A `<score-rack-control>` above this element, which makes it a part. */
     desk?: unknown;
-    /** A `<score-rack-control>` written inside it, which makes it the master. */
-    nestedDesk?: unknown;
   } = {},
   ElementCtor: typeof ScorePlayerElement = ScorePlayerElement,
 ) {
@@ -178,7 +176,7 @@ function mount(
   element.addEventListener = vi.fn();
   element.removeEventListener = vi.fn();
   element.closest = (selector: string) => (options.desk && selector === 'score-rack-control' ? options.desk : null);
-  element.querySelector = () => options.nestedDesk ?? null;
+  element.querySelector = () => null;
   element.querySelectorAll = (() => []) as unknown as typeof element.querySelectorAll;
   element.insertBefore = vi.fn(<T>(node: T) => node) as unknown as typeof element.insertBefore;
   Object.defineProperty(element, 'firstChild', {configurable: true, value: null});

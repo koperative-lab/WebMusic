@@ -301,6 +301,93 @@ describe('score-player lifecycle with real transport owners', () => {
     rack.dispose();
   });
 
+  describe.each(['score-rack-control', 'page-desk'])('finds the first desk below it at <%s>', (tag) => {
+    const racks: Rack[] = [];
+    /** A connected desk over a borrowed Rack whose one member lasts as long as `duration`: 2 s for a whole note, 1 s for a half. */
+    const desk = async (duration = Duration.whole(), at = tag) => {
+      defineRackControlElement('page-desk');
+      const rack = new Rack({audioContext: audioContext()});
+      racks.push(rack);
+      rack.add({id: 'piano', score: score(duration), sound: synth()});
+      await rack.preload();
+      const made = document.createElement(at) as RackControlElement;
+      made.rack = rack;
+      document.body.append(made);
+      await flush();
+      return made;
+    };
+    const player = async () => {
+      const host = element();
+      document.body.append(host);
+      await flush();
+      return host;
+    };
+    afterEach(() => { for (const rack of racks.splice(0)) rack.dispose(); });
+
+    it('moved into the player from elsewhere in the page', async () => {
+      const [host, moved] = [await player(), await desk()];
+      host.append(moved);
+      await flush();
+      expect(host.duration).toBe(2);
+      document.body.append(moved);
+      await flush();
+      expect(host.duration).toBe(0);
+    });
+
+    it('inside something else that is moved in', async () => {
+      const [host, moved] = [await player(), await desk()];
+      const box = document.createElement('div');
+      box.append(document.createElement('span'), moved);
+      host.append(box);
+      await flush();
+      expect(host.duration).toBe(2);
+      box.remove();
+      await flush();
+      expect(host.duration).toBe(0);
+    });
+
+    it('wrapped by a player that comes later', async () => {
+      const wrapped = await desk();
+      const host = element();
+      wrapped.replaceWith(host);
+      host.append(wrapped);
+      await flush();
+      expect(host.duration).toBe(2);
+    });
+
+    it.each([false, true])('left when the first of two is removed (a score assigned at once: %s)', async (assignImmediately) => {
+      const [host, first, second] = [await player(), await desk(), await desk(Duration.half())];
+      host.append(first, second);
+      await flush();
+      expect(host.duration).toBe(2);
+      first.remove();
+      if (assignImmediately) host.score = score(Duration.quarter());
+      await flush();
+      expect(host.duration).toBe(1);
+    });
+
+    it('put before the one it drove', async () => {
+      const [host, driven, earlier] = [await player(), await desk(), await desk(Duration.half())];
+      host.append(driven);
+      await flush();
+      expect(host.duration).toBe(2);
+      host.prepend(earlier);
+      await flush();
+      expect(host.duration).toBe(1);
+    });
+
+    it('beside a desk at the other tag', async () => {
+      const other = tag === 'page-desk' ? 'score-rack-control' : 'page-desk';
+      const [host, first, second] = [await player(), await desk(), await desk(Duration.half(), other)];
+      host.append(first, second);
+      await flush();
+      expect(host.duration).toBe(2);
+      host.append(first);
+      await flush();
+      expect(host.duration).toBe(1);
+    });
+  });
+
   it.each([false, true])('drops a removed owned desk and resumes a direct score (immediate assignment: %s)', async (assignImmediately) => {
     const host = element();
     host.audioContext = audioContext();

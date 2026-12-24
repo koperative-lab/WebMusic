@@ -159,9 +159,11 @@ source error or waiting state; it never cancels or conceals a native load. An
 absent flag, `false`, `0`, `no` or `off` disables caller preparation.
 
 Every mode mounts into an element-owned inner host. Authored children, including
-a nested desk and its declarations, survive mode switches. Removing or replacing
-the selected desk releases the old composed Rack binding; events from another
-desk do not replace the selected one.
+a nested desk and its declarations, survive mode switches. The selected desk is
+the first one below the player, at the official tag or at a tag of the page's
+own. It is chosen again when a desk is moved in, moved or removed, which
+releases the old composed Rack binding; events from another desk do not replace
+the selected one.
 
 In Rack mode, `currentTime` and `duration` read the same mounted transport that
 drives the controls. Duration is `0` until a member player is built, normally by
