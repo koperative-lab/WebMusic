@@ -66,7 +66,7 @@ it.each([
 });
 
 // The default is a tempo people would tap, and its beats are those of the
-// pattern: all of them and some between, or every second, third or fourth.
+// pattern: all of them and some between, or every second or fourth.
 it.each([
   [24, 4, false], [30, 2, true], [33, 3, false],
   [234, 2, false], [260, 3, false], [290, 4, false], [320, 3, false], [420, 2, true],
@@ -78,7 +78,20 @@ it.each([
   expect(confidence).toBeGreaterThan(.3);
   const {hits, misses, extras} = matchTimes(grid.beats, beats);
   expect(bpm < 50 ? misses : extras).toBe(0);
-  expect(hits).toBeGreaterThanOrEqual(16);
+  expect(hits).toBeGreaterThanOrEqual(12);
+});
+
+// A bar also comes back after three of its twelfths, and a kick and a snare in turn after three beats. Nobody
+// plays the first, and the second leaves the turn of the drums between its beats.
+it.each([
+  ...[24, 27, 29, 33].map(bpm => [bpm, 'a kit', () => beatFixture({sampleRate: 32000, bpm})] as const),
+  ...([[292, 4, false], [300, 2, true], [320, 3, false], [350, 2, false], [420, 2, true]] as const)
+    .map(([bpm, divisions, swing]) => [bpm, `a groove with ${divisions} subdivisions`, () => groove(bpm, divisions, swing)] as const),
+])('counts no groups of three at %i BPM in %s that has none', async (bpm, _, make) => {
+  const music = make(), channels = 'left' in music ? [music.left, music.right] : [music.samples];
+  const {bpm: measured, confidence} = await detectTempo(channels, music.sampleRate);
+  expect(confidence).toBeGreaterThan(.3);
+  expect([1 / 4, 1 / 2, 1, 2, 4].filter(level => Math.abs(measured / bpm / level - 1) < .03)).toHaveLength(1);
 });
 
 it('reads a full kit at 180 BPM at half its tempo, with the bars in place', async () => {

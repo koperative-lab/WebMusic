@@ -58,6 +58,8 @@ interface Evidence {
   divided: number;
   /** Difference in kind of sound between one beat and the next. */
   alternation: number;
+  /** The largest share of the attacks on the beats that every third beat has alone: a third, or 1 where the two others are never played. */
+  alone: number;
   /** How evenly the beats follow each other: 1 for a machine, 0 for a path that jumps from sound to sound. */
   steady: number;
   /** Share of all weight between the first and the last beat, and on the beats. */
@@ -214,6 +216,8 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
 
   const period = duration / intervals;
   const positions: number[] = [], heard: Pulse[] = [], sides: number[][] = [[], []];
+  // The kinds of sound one and two thirds after an even and an odd beat, and the beats in each place of three.
+  const inner: number[][][] = [[[], []], [[], []]], places = [0, 0, 0];
   let halves = 0, thirds = 0, quarters = 0, sixths = 0, elsewhere = 0, onBeats = 0, strength = 0, low = 0, lowBetween = 0;
   beats.forEach(({index}, k) => {
     const pulse = pulses[index], next = beats[k + 1];
@@ -223,6 +227,7 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
     onBeats += weights[index];
     if (isLow(pulse)) low++;
     sides[numbers[k] % 2].push(colour(pulse));
+    places[numbers[k] % 3]++;
     if (!next?.steps) return;
     const beat = (pulses[next.index].time - pulse.time) / next.steps, near = Math.min(.08, .03 / beat + .02);
     for (let i = index + 1; i < next.index; i++) {
@@ -231,7 +236,10 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
       heard.push(pulses[i]);
       if (.5 - off < near && isLow(pulses[i])) lowBetween++;
       if (off < near || .5 - off < near) halves += weights[i];
-      else if (Math.abs(off - 1 / 3) < near) thirds += weights[i];
+      else if (Math.abs(off - 1 / 3) < near) {
+        thirds += weights[i];
+        inner[part < .5 ? 0 : 1][(numbers[k] + Math.floor(along)) % 2].push(colour(pulses[i]));
+      }
       else if (Math.abs(off - .25) < near) quarters += weights[i];
       else if (Math.abs(off - 1 / 6) < near) sixths += weights[i];
       else elsewhere += weights[i];
@@ -241,17 +249,22 @@ function measure({pulses, weights, slack}: Passage, beats: PathBeat[]): BeatPath
 
   const back = returns(positions, heard.map(p => Math.min(1.5, p.strength)), slack / period, LAGS);
   const over = (lags: readonly number[]) => mean(lags.map(lag => back[LAGS.indexOf(lag)]).filter(x => x !== undefined));
+  // A third of a bar of four also comes back after every bar, so that three beats also need one beat or two.
+  const bars = Math.max(over(PAIRS), Math.min(over(THREES), .5 + Math.max(back[0] ?? 0, back[1] ?? 0)));
   // The next note within a second is no repeat.
   const repeat = Math.max(0, ...LAGS.map((lag, i) => lag >= 2 && lag * period >= 1 ? back[i] ?? 0 : 0));
   const times = pulses.map(p => p.time);
   const later = (lag: number) => meeting(times, weights, lag, Math.max(.012, Math.min(.035, .05 * lag)));
   const steady = turns ? clamp(1 - jumps / turns / .13) : 0;
+  // Where the sounds at the thirds take turns as well, the turns belong to a faster beat.
+  const differ = ([even, odd]: number[][]) => Math.abs(mean(even) - mean(odd));
+  const faster = inner.map(sounds => sounds.every((s, i) => 2 * s.length > sides[i].length) ? differ(sounds) : 0);
   const evidence: Evidence = {
     strength: strength / slots,
     halves: halves / inside, thirds: thirds / inside, quarters: quarters / inside, sixths: sixths / inside, elsewhere: elsewhere / inside,
-    bars: Math.max(over(PAIRS), over(THREES)), repeat, accents: accents(positions, heard, slack / period),
+    bars, repeat, accents: accents(positions, heard, slack / period),
     divided: later(period / 4) / (later(period) + .3 * sum(weights.map(x => x * x))),
-    alternation: Math.abs(mean(sides[0]) - mean(sides[1])),
+    alternation: Math.max(0, differ(sides) - Math.max(...faster)), alone: Math.max(...places) / beats.length,
     steady, covered: inside / all, onBeats: onBeats / all, low: low / beats.length, lowBetween: lowBetween / beats.length,
   };
   // Something must come back, the beats must keep time and carry the weight,
@@ -273,6 +286,8 @@ function score({evidence: e, period}: BeatPath, performed: number) {
     // and in four at once. This tells the beat of a shuffle, of twelve eight
     // and of three notes against two from two or four thirds of it.
     .5 * e.thirds - Math.min(e.thirds, e.quarters) - e.sixths - e.elsewhere -
+    // Three beats of which only one is ever played are one beat.
+    .6 * clamp((e.alone - .75) / .2) -
     // A path that jumps from sound to sound explains nothing.
     .5 * Math.max(0, .5 - e.steady);
   // A performance of pitched notes never repeats exactly, and its speed is
