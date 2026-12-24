@@ -172,7 +172,8 @@ code (DEC-097).
    action with `at` — waits for the line and not for a clock time reckoned at
    the press: a seek, another tempo, rate or loop puts it on the next line
    from the new place, a pause holds it, and a stop or the Session's end drops
-   it. In a loop the line at the loop's end is the one the next pass begins
+   it. It reads the lines with the reader a metronome uses, so it comes with
+   the click also where a dragged tempo passes over the line. In a loop the line at the loop's end is the one the next pass begins
    on; a loop without such a line, like a Session that does not play, has
    nothing to wait for, and the action runs at once. A command with a time —
    one on a line, or one a timed message asks for — acts for that time and not

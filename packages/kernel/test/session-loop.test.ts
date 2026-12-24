@@ -82,6 +82,24 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     expect([it.work.spun, it.errors]).toEqual([false, []]);
   });
 
+  it('ticks on the line that came since the time a late message starts it for', async () => {
+    const it = await sessionRig({clock, metro: {running: false}});
+    await it.play();
+    await it.run(1.96);
+    // The page is held over the quarter at 2 s, and over the message that starts the timer before it.
+    it.audio.currentTime += 0.06;
+    await it.send('metro', 'bang', 1.97);
+    await it.run(2.7);
+    expect(it.times('ticks')).toEqual([2, 2.5]);
+    // Long after it, it goes on from now.
+    await it.send('metro', 'stop');
+    await it.run(2.9);
+    it.audio.currentTime += 0.3;
+    await it.send('metro', 'bang', 2.95);
+    await it.run(3.7);
+    expect([it.times('ticks'), it.errors]).toEqual([[3.5], []]);
+  });
+
   it('follows a loop that is set, moved and cleared while it plays', async () => {
     const it = await sessionRig({clock});
     await it.play();

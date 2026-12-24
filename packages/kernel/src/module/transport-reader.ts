@@ -40,6 +40,8 @@ export const ONE_SOUND = 0.05;
 
 /** What a reader needs of a transport. A `MusicalTimeSource` has it. */
 export type TransportTime = Pick<MusicalTimeSource, 'playing' | 'position' | 'timeAt' | 'passes'>;
+/** What the reader of a grid needs: the tempo its lines follow as well. */
+export type GridTime = TransportTime & Pick<MusicalTimeSource, 'tempo' | 'map'>;
 
 /** The one pass of a source that lends none, which says the time of a position itself. */
 interface OwnPass extends TransportPass { timeAt(position: number): number | undefined }
@@ -437,7 +439,7 @@ interface ReadMark extends PlaceAhead { readonly line?: true; readonly quarter: 
  * whatever lies at the new place.
  */
 export class GridReader<Line extends PlaceAhead = GridLine> {
-  readonly #time: MusicalTimeSource;
+  readonly #time: GridTime;
   readonly #now: () => number;
   readonly #grid: () => string;
   readonly #jumps: boolean;
@@ -458,16 +460,19 @@ export class GridReader<Line extends PlaceAhead = GridLine> {
    * `beat`, `bar` or a note value such as `8n`. With `jumps`, the loop's jumps
    * are read as well, each before the line it lands on.
    */
-  constructor(time: MusicalTimeSource, now: () => number, grid: () => string, jumps = false) {
+  constructor(time: GridTime, now: () => number, grid: () => string, jumps = false) {
     this.#time = time; this.#now = now; this.#grid = grid; this.#jumps = jumps;
   }
 
-  /** Read from clock time `from` on, now by default, whatever was given out before. */
-  start(from = this.#now()): void { this.#out.clear(); this.#owed = []; this.#timeline = this.#changed = this.#at = undefined; this.#from = from; }
+  /** Read from clock time `from` on, now by default and at most a tenth of a second ago, whatever was given out before. */
+  start(from = this.#now()): void {
+    this.#out.clear(); this.#owed = []; this.#timeline = this.#changed = undefined; this.#from = from;
+    this.#at = from < this.#now() ? from : undefined;
+  }
 
   /** Something moved the transport: what it was, and the time at which it did, as the time source says. */
   changed(change?: TransportChange, at?: number): void {
-    if (change === 'seek' || change === 'stop' || change === 'end') this.start(Number.NEGATIVE_INFINITY);
+    if (change === 'seek' || change === 'stop' || change === 'end') this.start(this.#from);
     this.#changed = change ?? 'unknown';
     this.#at = at;
   }

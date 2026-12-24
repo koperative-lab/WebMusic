@@ -163,10 +163,13 @@ messages whose selector is an address.
 
 What waits for the next beat or bar waits for the line, not for a clock time
 reckoned when it was given. A seek, another tempo or rate, or a loop that is set
-or cleared puts it on the next line from the new place. A pause holds it until
-playback goes on and reaches a line; a stop, or the Session's end, drops it. A
-line at a loop's end is the one the next pass begins on. While the Session does
-not play, or loops where no such line lies, there is nothing to wait for.
+or cleared puts it on the next line from the new place. It reads the lines as a
+metronome does: one that a faster tempo passes over by up to 0.1 s is clicked
+late, and what waits for it comes with that click and not a whole bar later. A
+pause holds it until playback goes on and reaches a line; a stop, or the
+Session's end, drops it. A line at a loop's end is the one the next pass begins
+on. While the Session does not play, or loops where no such line lies, there is
+nothing to wait for.
 
 `Quantizer` does this for messages and an app's page for its actions with `at`.
 In code, `new GridWait(musicalTime, clock)` does it for anything:

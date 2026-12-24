@@ -171,6 +171,21 @@ describe.each(['ahead', 'due'] as const)('what waits for a line waits for the li
     expect(fast.log('landed')).toEqual(['go@1.5']);
   });
 
+  it('comes with the line that a faster tempo passes over, as a metronome clicks it, and not with one before it that a slower tempo puts ahead', async () => {
+    const it = await waiting();
+    // At 125 the bar at 2 s is at 1.92 s, 10 ms behind playback, and is clicked late.
+    await it.run(1.93);
+    await it.send('session', 'tempo 125');
+    await it.run(2.2);
+    expect([it.log('landed'), it.log('bar')]).toEqual([['go@1.92'], ['1@0', '2@1.92']]);
+    // 5 ms after the bar at 3.84 s, for the one after it. At 124.5 that bar lies 10 ms ahead, and has been.
+    await it.run(3.845);
+    await it.send('quantize', 'on', 3.845);
+    await it.send('session', 'tempo 124.5');
+    await it.run(6);
+    expect([it.log('landed'), it.log('bar')]).toEqual([['on@5.783'], ['3@3.84', '4@5.783']]);
+  });
+
   it('waits while playback is paused, and comes when it goes on to the line', async () => {
     const it = await waiting();
     await it.run(1.5);
@@ -224,8 +239,23 @@ describe.each(['ahead', 'due'] as const)('what waits for a line waits for the li
   it('counts a grid that is a length of time from the start of the Session, whatever the tempo', async () => {
     const it = await waiting('250ms');
     await it.send('session', 'tempo 97');
-    await it.run(1);
-    expect(it.log('landed')).toEqual(['go@0.5']);
+    await it.run(0.8);
+    // Nor does the tempo put one behind playback, or ahead of it again.
+    await it.send('quantize', 'on', 0.8);
+    await it.run(0.93);
+    await it.send('session', 'tempo 90');
+    await it.run(1.2);
+    await it.session.setLoop({startSeconds: 0.1, endSeconds: 1.3});
+    await it.send('quantize', 'round', 1.2);
+    await it.run(2);
+    expect(it.log('landed')).toEqual(['go@0.5', 'on@1', 'round@1.25']);
+    const last = await waiting('250ms');
+    await last.run(1.1);
+    await last.session.setLoop({startSeconds: 0.1, endSeconds: 1.2});
+    await last.send('quantize', 'round', 1.1);
+    await last.run(2);
+    // 1.25 s is not reached: from 0.1 s on, a quarter of a second is the first.
+    expect(last.log('landed')).toEqual(['go@0.5', 'round@1.35']);
   });
 });
 

@@ -1,19 +1,19 @@
 // What waits for the Session's grid (DEC-143): a message passed on at the next
 // beat, a command given to an app that acts at the next bar. It waits for the
-// line, not for a clock time reckoned when it was given: whatever moves the
-// Session before the line comes — a seek, another tempo, rate or loop — puts it
-// on the next line from the new place, a pause holds it until playback goes on
-// and reaches a line, and a stop, or the Session's end, drops it. A stop that
-// waited itself leaves what waits for the same line: a start given with it
-// begins again there.
+// line, not for a clock time reckoned when it was given, and reads the lines as
+// a metronome does: whatever moves the Session before the line comes — a seek,
+// another tempo, rate or loop — puts it on the next line from the new place, a
+// pause holds it until playback goes on and reaches a line, and a stop, or the
+// Session's end, drops it. A stop that waited itself leaves what waits for the
+// same line: a start given with it begins again there.
 //
 // Ownership: it borrows the musical time and the clock, and owns the clock
 // events and the subscription it needs while something waits.
 
 import type {MessageClock} from '../module/message';
 import type {MusicalTimeSource, TransportChange} from '../module/musical-time';
-import {COMMAND_LEAD, nextPlace, tempoMapOf, transportPasses, whenDue} from '../module/transport-reader';
-import {DEFAULT_MUSICAL_TEMPO, nextGridTime, timeValueSeconds, timeValueTicks, type MusicalTempo} from '../transport';
+import {COMMAND_LEAD, GridReader, SAME_MOMENT, TRANSPORT_LATE_LIMIT, lineAt, nextPlace, tempoMapOf, transportPasses, whenDue, type GridTime} from '../module/transport-reader';
+import {DEFAULT_MUSICAL_TEMPO, TICKS_PER_QUARTER, timeValueSeconds, timeValueTicks, type MusicalTempo} from '../transport';
 
 /** The length of a grid in Session seconds: `beat`, `bar`, or a time value such as `8n` or `16t`. */
 export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_TEMPO): number {
@@ -25,6 +25,13 @@ export function gridSeconds(grid: string, tempo: MusicalTempo = DEFAULT_MUSICAL_
   return seconds;
 }
 
+/** Musical time read at 60, where a quarter is a second: its lines count from position 0, and no tempo moves them. */
+const inSeconds = (time: MusicalTimeSource): GridTime => ({
+  tempo: () => ({...DEFAULT_MUSICAL_TEMPO, bpm: 60}),
+  playing: () => time.playing(), position: () => time.position(), timeAt: position => time.timeAt(position),
+  ...(time.passes ? {passes: (from: number) => time.passes!(from)} : {}),
+});
+
 /** Options of `GridWait.add`. */
 export interface GridWaitItemOptions {
   /** The clock time it was given: its line is there or after it. Default now. */
@@ -34,7 +41,7 @@ export interface GridWaitItemOptions {
 }
 
 interface Waiting {
-  readonly grid: string;
+  readonly lines: GridReader;
   readonly from: number;
   readonly due: boolean;
   readonly work: (time: number) => void;
@@ -65,11 +72,14 @@ export class GridWait {
    */
   landing(grid: string, from = this.#clock.now()): number | undefined {
     if (!this.#time.playing()) return undefined;
-    const map = tempoMapOf(this.#time);
-    // A plain length of time, such as 250ms, counts from position 0.
-    const step = grid === 'beat' || grid === 'bar' || timeValueTicks(grid) !== undefined ? undefined : gridSeconds(grid);
-    return nextPlace(transportPasses(this.#time, this.#clock.now(), from),
-      position => ({position: step === undefined ? map.nextLine(position, grid) : nextGridTime(position, step)}))?.time;
+    const {time, lines} = this.#grid(grid), map = tempoMapOf(time);
+    return nextPlace(transportPasses(time, this.#clock.now(), from), position => lineAt(map, lines, position))?.time;
+  }
+
+  /** The time and the grid that the lines of `grid` are read on: a plain length of time, such as 250ms, has its own. */
+  #grid(grid: string): {readonly time: GridTime; readonly lines: string} {
+    if (grid === 'beat' || grid === 'bar' || timeValueTicks(grid) !== undefined) return {time: this.#time, lines: grid};
+    return {time: inSeconds(this.#time), lines: `${(gridSeconds(grid) * TICKS_PER_QUARTER).toFixed(9)} ticks`};
   }
 
   /**
@@ -80,8 +90,11 @@ export class GridWait {
   add(grid: string, work: (time: number) => void, options: GridWaitItemOptions = {}): (() => void) | undefined {
     const from = options.from ?? this.#clock.now(), line = this.landing(grid, from);
     if (line === undefined) return undefined;
-    const item: Waiting = {grid, from, due: options.due ?? false, work};
-    this.#release ??= this.#time.subscribe(change => this.#moved(change));
+    const on = this.#grid(grid), item: Waiting = {lines: new GridReader(on.time, () => this.#clock.now(), () => on.lines), from, due: options.due ?? false, work};
+    // The lines just before are read too: another tempo may put one ahead, and it has been.
+    item.lines.start(from - TRANSPORT_LATE_LIMIT);
+    this.#next(item);
+    this.#release ??= this.#time.subscribe((change, at) => this.#moved(change, at));
     this.#waiting.add(item);
     this.#place(item, line);
     return () => this.#drop(item);
@@ -89,6 +102,13 @@ export class GridWait {
 
   /** Forget everything that waits. */
   clear(): void { for (const item of [...this.#waiting]) this.#drop(item); }
+
+  /** The clock time of the line that comes next, at the time it was given or after it. */
+  #next({lines, from}: Waiting): number | undefined {
+    let line = lines.next();
+    for (; line && line.time < from - SAME_MOMENT; line = lines.next()) lines.take(line);
+    return line?.time;
+  }
 
   #place(item: Waiting, line: number): void {
     const act = () => {
@@ -108,18 +128,17 @@ export class GridWait {
     this.#release?.(); this.#release = undefined;
   }
 
-  #moved(change?: TransportChange): void {
-    if (change === 'stop' || change === 'end') {
-      for (const item of [...this.#waiting]) if (item.line === undefined || item.line !== this.#doing) this.#drop(item);
-      return;
-    }
-    const now = this.#clock.now();
+  #moved(change?: TransportChange, at?: number): void {
+    const now = this.#clock.now(), over = change === 'stop' || change === 'end';
     for (const item of [...this.#waiting]) {
-      // Its line has come, or is the one whose work moved the Session, and it is about to be done.
-      if (item.line !== undefined && (item.line <= now || item.line === this.#doing)) continue;
+      const come = item.line ?? Infinity;
+      item.lines.changed(change, at);
+      // It is about to be done: its line is the one whose work moved the Session, or came before that.
+      if (Math.abs(come - (this.#doing ?? NaN)) < SAME_MOMENT || !over && come <= Math.min(now, at ?? now)) continue;
+      if (over) { this.#drop(item); continue; }
       item.cancel?.();
       item.line = item.cancel = undefined;
-      const line = this.landing(item.grid, Math.max(item.from, now));
+      const line = this.#next(item);
       if (line !== undefined) this.#place(item, line);
     }
   }
