@@ -66,8 +66,8 @@ in the nearest enclosing `<audio-player>`. An unresolved explicit selector
 stays detached and never falls back to containment.
 
 A linked queue becomes that player's borrowed backend: the player's controls
-command its Session, which drives the queue at its own rate: set `rate` on the
-player. The queue keeps its own loop. A clip that the player is given takes the
+command its Session, which drives the queue and sets its speed. So write `rate` on
+the player; the loop stays the queue's own. A clip that the player is given takes the
 queue's place until `play()`, `next()`, `previous()` or `select()` asks for the queue
 again. On preparation the queue adopts the player scope's AudioContext, so
 the queue and the Session read one clock. Every entry plays
