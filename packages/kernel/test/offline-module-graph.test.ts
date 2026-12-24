@@ -5,6 +5,7 @@ import {SessionLFO, attachSessionAutomation, type ModuleSession} from '../src/se
 import {Metro} from '../src/message';
 import {Sequencer, createSequence} from '../src/sequence';
 import {createMusicalTempo} from '../src/transport';
+import {TransitionInsertChain} from '../src/transition-insert-chain';
 
 /** A fake OfflineAudioContext whose render runs its suspensions in time order. */
 class FakeOffline {
@@ -85,7 +86,7 @@ describe('what moves a parameter in an offline render', () => {
 
 describe('a render in a browser that cannot stop one (Firefox)', () => {
   /** Without `suspend`, as Firefox's `OfflineAudioContext` is. */
-  class Unstoppable extends FakeOffline { override readonly suspend = undefined as never; }
+  class Unstoppable extends FakeOfflineGraph { override readonly suspend = undefined as never; }
   const offline = (options: {onStep?: () => void; durationSeconds?: number} = {}) => {
     let fake!: Unstoppable;
     const made = createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 1, tickSeconds: 0.25, ...options,
@@ -140,6 +141,27 @@ describe('a render in a browser that cannot stop one (Firefox)', () => {
     expect(await said.render()).toBe(said.fake.buffer);
     expect(heard.mock.calls).toEqual([[0.02]]);
   });
+
+  it('renders an effect chain that was changed with a crossfade, for tidying up behind it is no part of the sound', async () => {
+    const whole = offline(), chain = new TransitionInsertChain(whole.context);
+    chain.replace([]);
+    expect(await whole.render()).toBe(whole.fake.buffer);
+    // What faded out is still there, silent, until the next change or the end of the chain.
+    expect(chain.retiring).toHaveLength(1);
+    chain.replace([]);
+    expect(chain.retiring).toHaveLength(1);
+    chain.dispose();
+  });
+});
+
+it('lets a chain go of what it has faded out while a render can be stopped', async () => {
+  const made = createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 1, tickSeconds: 0.25,
+    create: (channels, length, rate) => new FakeOfflineGraph(channels, length, rate) as unknown as OfflineAudioContext});
+  const chain = new TransitionInsertChain(made.context);
+  chain.replace([]);
+  await made.render();
+  expect(chain.retiring).toHaveLength(0);
+  chain.dispose();
 });
 
 describe('what is done while a render stands still (DEC-186)', () => {

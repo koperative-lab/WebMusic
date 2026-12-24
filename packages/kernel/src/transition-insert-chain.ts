@@ -1,5 +1,6 @@
 import {InsertChain, type EffectNodes, type InsertChainOptions, type InsertSlot} from './effect-chain';
 import {effectGenerationGuards} from './effect-generation-guard';
+import {isOfflineModuleContext} from './render-ticks';
 import {createTickSource, type TickSource, type TickSourceOptions} from './tick';
 
 /** How a `TransitionInsertChain` swaps its graph: the crossfade in seconds, and the tail the outgoing graph keeps. */
@@ -125,8 +126,10 @@ export class TransitionInsertChain {
     try {
       candidate = this.build(slots, 0);
       this.assertAlive();
-      // Acquire the cleanup driver before modifying the audible generation.
-      if (fade + tail > 0) {
+      // Acquire the cleanup driver before modifying the audible generation. Where a render cannot be stopped nothing is ticked:
+      // the old generation then stays, silent, until the next change or the disposal.
+      const ticked = !isOfflineModuleContext(this.context) || typeof (this.context as Partial<OfflineAudioContext>).suspend === 'function';
+      if (fade + tail > 0 && ticked) {
         this.ticker ??= createTickSource({...this.options.tick, context: this.context});
         this.ticker.start(() => this.collect());
       }

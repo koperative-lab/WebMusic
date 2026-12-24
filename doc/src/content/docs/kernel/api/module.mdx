@@ -303,12 +303,13 @@ it, Session automation and a `SessionLFO` therefore keep scheduling past their
 first lookahead window while the render runs faster than real time. A scheduler
 of your own is ticked too when it takes the environment's `createTickSource` or
 [names the context](/kernel/api/tick/#schedulers-in-an-offline-render) to
-Kernel's. Clip buffers start whole and need no ticks. `onStep(seconds)` is called at 0 and at each step while
-the render stands still: send a message or set a parameter there and it happens
-at that rendered time. A step may return a promise, and the render goes on when
-it settles. After a step that throws or rejects no other is called; the rest is
-still rendered to its end, and only then does `render()` reject with that error.
-Timed messages follow the rendered time too.
+Kernel's. Any other clip starts whole and needs no ticks. `onStep(seconds)` is
+called at 0 and at each step while the render stands still: send a message or
+set a parameter there and it happens at that rendered time. A step may return a
+promise, and the render goes on when it settles. After a step that throws or
+rejects no other is called; the rest is still rendered to its end, and only then
+does `render()` reject with that error. Timed messages follow the rendered time
+too.
 
 What runs in an audio worklet gets its notes and commands as messages, and a
 message takes real time. The render waits for those of the
@@ -328,8 +329,9 @@ waits for a moment before the end, as the next step of a sequencer, the next
 bang of a metronome or the next beat of a Session control does, whether or not
 anything is connected to it, or when `onStep` is given, because all that comes
 after the start would be missing. A graph that is
-scheduled whole at the start renders there as elsewhere: clips, effects, a free
-LFO, and [`renderScoreToBuffer`](/score/api/play/#export--render-to-audio-offline),
+scheduled whole at the start renders there as elsewhere: clips, effects, also in
+a `TransitionInsertChain` that was changed with a crossfade, a free LFO, and
+[`renderScoreToBuffer`](/score/api/play/#export--render-to-audio-offline),
 which schedules every note at once where it has to.
 
 `renderModuleGraph(options)` adds the Session: it creates the offline
