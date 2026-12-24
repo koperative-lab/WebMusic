@@ -395,7 +395,7 @@ describe('an app whose page does not read, or that has none (DEC-092)', () => {
   it('is saved as it is shown, so that what was made in it opens again, and starts anew as it was given', async () => {
     for (const page of [undefined, {id: 'page', type: 'box', version: 2, children: [{id: 'x', type: 'song'}]}]) {
       const {handle, host, errors} = await mount(column(app('Study', {modules: parts}), page));
-      const places = () => [...host.querySelectorAll('[data-node="page"] > [data-wm-component]')].map(element => [element.getAttribute('data-wm-component'), element.childElementCount > 0]);
+      const places = () => [...host.querySelectorAll('[data-node="page"] > [data-node^="c-"]')].map(element => [element.getAttribute('data-wm-component'), element.childElementCount > 0]);
       const each = ids.map(id => [id, true]);
       expect([places(), errors.length]).toEqual([each, page ? 1 : 0]);
       handle.act({set: points, to: 7});

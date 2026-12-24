@@ -425,7 +425,7 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   } catch (error) {
     // No page: the app's components in a column (DEC-092), as an editor makes a first page.
     const modules = ((project as {modules?: readonly ProjectModuleRecord[]}).modules ?? []).filter(record => componentPorts(record) !== undefined).map(record => record.id);
-    kept = page = {id: 'page', type: 'box', children: modules.map((module, index) => ({id: `c${index + 1}`, type: 'component' as const, module}))};
+    kept = page = {id: 'page', type: 'box', children: modules.map((module, index) => ({id: `c-${index + 1}`, type: 'component' as const, module}))};
     if (given !== undefined) left = `The project's page does not read, and its components stand in a column. ${reasonOf(error)}`;
   }
   // What a page loses it would else lose without a word: a style sheet is refused whole.
@@ -439,10 +439,8 @@ function mountPage(host: HTMLElement, input: unknown, options: PageOptions, oute
   // A site's policy may take no style element: the rules then stand in a sheet its script makes, as a component's do.
   // An element that is on no page yet has no sheet either, and whether it will be taken nobody can say.
   const tree = [root.getRootNode(), document].find((item): item is Document | ShadowRoot => 'adoptedStyleSheets' in item);
-  if (!style.sheet && tree) {
-    const rules = adoptStyleRules(tree, root, style.textContent);
-    releases.push(() => rules.remove());
-  }
+  const placed = !style.sheet && tree ? adoptStyleRules(tree, root, style.textContent) : undefined;
+  if (placed) releases.push(() => placed.remove());
   const elements = new Map(pageNodes(page).map(node => [node.id, root.querySelector<HTMLElement>(`[data-node="${node.id}"]`)!] as const));
   const places = new Map(pageNodes(page).flatMap(node => node.type === 'component' ? [[node.module, elements.get(node.id)!] as const] : []));
   // Every component of the app runs on its Session (DEC-155): one the page does not show still plays and
