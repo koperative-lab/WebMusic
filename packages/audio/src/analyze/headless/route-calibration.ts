@@ -23,7 +23,11 @@ export class RouteCalibration {
   private revision = 0;
   private invalidated = false;
   private clearedAt = -1;
+  /** The route in force, and as the last event since then found it. */
   private identity = '';
+  private seen = '';
+  /** Whether an event left the route's name as it was. */
+  private renewed = false;
   private inputId?: string;
   private pollAt = 0;
   private waiting = false;
@@ -78,17 +82,20 @@ export class RouteCalibration {
     this.invalidated = false;
     const route = inputRoute(this.context, this.input, this.options);
     const previous = this.identity;
-    this.identity = JSON.stringify(route);
+    this.identity = this.seen = JSON.stringify(route);
+    // The same opaque ID after a sinkchange can denote different hardware.
+    // Never restore the measurement that this event just retired. A route
+    // that was left and is back under its name keeps its measurement.
+    const retired = this.renewed && previous === this.identity;
+    this.renewed = false;
     const changedInput = this.inputId !== undefined && this.inputId !== route.inputId;
     this.inputId = route.inputId;
     this.store = createCalibrationStore(this.options.persistCalibration, route);
     if (changedInput) this.withdraw('interruption');
     if (this.disposed || this.invalidated) return;
-    // A sinkchange with an unchanged opaque ID can denote different
-    // hardware. Never restore the measurement that this event just retired.
-    if (cleared || previous === this.identity) this.store?.clear();
+    if (cleared || retired) this.store?.clear();
     if (cleared) return;
-    const cached = previous !== this.identity && this.store?.load();
+    const cached = retired ? undefined : this.store?.load();
     if (this.disposed || this.invalidated || this.clearedAt === this.revision) return;
     if (changed && this.options.autoRecalibrate) {
       this.retryOnGap = true;
@@ -107,7 +114,9 @@ export class RouteCalibration {
   }
 
   async refresh(sinkChanged = false) {
-    const revision = ++this.revision;
+    const revision = ++this.revision, route = this.describe();
+    if (sinkChanged && route === this.seen) this.renewed = true;
+    this.seen = route;
     if (sinkChanged || this.routeChanged()) this.invalidate();
     if (this.disposed) return;
     if (this.options.persistCalibration || this.options.autoRecalibrate) {
@@ -125,9 +134,8 @@ export class RouteCalibration {
     if (!this.disposed && revision === this.revision) this.activate(true, this.clearedAt === revision);
   }
 
-  private routeChanged() {
-    return this.identity !== JSON.stringify(inputRoute(this.context, this.input, this.options));
-  }
+  private describe() { return JSON.stringify(inputRoute(this.context, this.input, this.options)); }
+  private routeChanged() { return this.identity !== this.describe(); }
 
   private replaceChangedRoute() {
     if (!this.routeChanged()) return false;

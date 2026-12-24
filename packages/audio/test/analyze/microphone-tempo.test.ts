@@ -1144,6 +1144,37 @@ describe('device routes and automatic calibration', () => {
     tracker.stop();
   });
 
+  it('keeps the record of an output that is back before the device list has answered', async () => {
+    const {nodes, track, devices, contexts} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const storage = memory();
+    const tracker = createMicrophoneTempoTracker({persistCalibration: {storage}});
+    await tracker.start();
+    const pending = tracker.calibrate();
+    measured(nodes[0], .1);
+    await pending;
+    const saved = [...storage.values];
+    const lookups: (() => void)[] = [];
+    devices.enumerateDevices.mockImplementation(() => new Promise(resolve => { lookups.push(() => resolve([])); }));
+    const change = (...sinks: string[]) => {
+      for (const sinkId of sinks) {
+        contexts[0].sinkId = sinkId;
+        contexts[0].dispatchEvent(new Event('sinkchange'));
+      }
+      for (const answer of lookups.splice(0)) answer();
+      return new Promise(resolve => setTimeout(resolve));
+    };
+    await change('speaker-b', 'speaker-a');
+    expect([...storage.values]).toEqual(saved);
+    expect(tracker.calibration?.roundTripSeconds).toBe(.1);
+    expect(tracker.calibrationSource).toBe('restored');
+    // A single change under the same name can stand for other hardware behind it.
+    await change('speaker-a');
+    expect(storage.values.size).toBe(0);
+    expect(tracker.calibration).toBeUndefined();
+    tracker.stop();
+  });
+
   it('cancels delayed route work on clear and discards a measurement after an input identity change', async () => {
     vi.useFakeTimers();
     const {nodes, track, contexts} = setup();
