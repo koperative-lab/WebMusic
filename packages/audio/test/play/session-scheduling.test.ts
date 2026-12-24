@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
+import {createOfflineModuleEnvironment} from '@webmusic/kernel/module';
 import {SessionTransport} from '@webmusic/kernel/session';
 import {createAudioClip} from '../../src/core';
 import {AudioClipPlayer} from '../../src/play/headless/player';
@@ -125,6 +126,36 @@ describe('Audio shared Session scheduling', () => {
     expect(f.player.seconds).toBeCloseTo(3.5, 7);
     expect(f.player.clock!.positionAt(10.1)).toBeCloseTo(30.5, 7);
     expect(f.player.schedulingMode).toBe('session-native');
+  });
+
+  it('brings a short clip back in every pass of a wider loop while it is rendered offline', async () => {
+    const f = fixture(1), stops: {at: number; go: () => void}[] = [];
+    // The rendered time is the context's own: it stands still at each step the render asked for.
+    Object.assign(f.context, {
+      suspend: (at: number) => new Promise<void>(go => { stops.push({at, go}); }),
+      startRendering: async () => {
+        for (const {at, go} of stops) { f.time(at); go(); await Promise.resolve(); await Promise.resolve(); }
+        return {};
+      },
+    });
+    const offline = createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds: 5, create: () => f.context as never});
+    f.attach();
+    await f.session.setLoop({startSeconds: 0, endSeconds: 2});
+    await f.session.play();
+    await offline.render();
+    const starts = f.sources.map(source => source.start.mock.calls[0]!);
+    expect(starts).toHaveLength(3);
+    [0.1, 2.1, 4.1].forEach((time, pass) => expect(starts[pass]![0]).toBeCloseTo(time, 8));
+  });
+
+  it('schedules a clip that starts later in the Session whole, so a browser that cannot stop a render has it', async () => {
+    const f = fixture(1);
+    Object.assign(f.context, {startRendering: async () => ({})});
+    const offline = createOfflineModuleEnvironment({sampleRate: 1000, durationSeconds: 5, create: () => f.context as never});
+    f.attach({offsetSeconds: -1});
+    await f.session.play();
+    await offline.render();
+    expect(f.sources.map(source => source.start.mock.calls[0])).toEqual([[expect.closeTo(1.1, 8), 0, 1]]);
   });
 
   it('schedules short clips once per wider loop and leaves the remainder silent', async () => {

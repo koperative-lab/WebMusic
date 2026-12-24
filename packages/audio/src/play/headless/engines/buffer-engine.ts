@@ -359,7 +359,9 @@ export class BufferEngine implements PlaybackEngine {
       try {
         this.scheduleSegments(binding, epoch, revision);
         if (this.scheduling?.binding !== binding || revision !== this.schedulingRevision) return;
-        this.segmentTicker = createTickSource({intervalMs: 25});
+        // Without a loop there is one pass, and it is scheduled whole.
+        if (!loop) return;
+        this.segmentTicker = createTickSource({intervalMs: 25, context: this.context});
         this.segmentTicker.start(() => {
           try { this.scheduleSegments(binding, epoch, revision); } catch (error) {
             this.teardownSource();

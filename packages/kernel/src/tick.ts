@@ -8,6 +8,8 @@
 // strict CSP) fall back to a main-thread interval transparently.
 // ============================================================================
 
+import {renderTicks} from './render-ticks';
+
 /** Minimal Worker surface the tick source needs (a real `Worker` satisfies it). */
 export interface TickWorkerLike {
   postMessage(message: unknown): void;
@@ -21,10 +23,17 @@ export interface TickWorkerLike {
   addEventListener(type: 'error', listener: (event: unknown) => void): void;
 }
 
-/** Options of `createTickSource`: the cadence in milliseconds, and an injected worker factory. */
+/** Options of `createTickSource`: the cadence in milliseconds, the context the scheduler works ahead of, and an injected worker factory. */
 export interface TickSourceOptions {
   /** Tick cadence in milliseconds. Default 25. */
   intervalMs?: number;
+  /**
+   * The audio context the scheduler works ahead of. One that is rendered
+   * offline, in an offline module environment, ticks its schedulers itself at
+   * each rendered step; the page's timers say nothing of rendered time. Any
+   * other context changes nothing.
+   */
+  context?: BaseAudioContext;
   /**
    * Injectable worker factory (tests; custom hosting). Return null to force
    * the main-thread fallback. Default: an inline-Blob interval worker where
@@ -93,7 +102,8 @@ function defaultWorkerFactory(): TickWorkerLike | null {
 
 /**
  * Create a {@link TickSource}. Worker-backed where possible, main-thread
- * `setInterval` otherwise — same surface either way.
+ * `setInterval` otherwise, and ticked by the render for a context that is
+ * rendered offline — same surface every way.
  */
 export function createTickSource(options: TickSourceOptions = {}): TickSource {
   const intervalMs = options.intervalMs ?? 25;
@@ -102,6 +112,8 @@ export function createTickSource(options: TickSourceOptions = {}): TickSource {
       `TickSource intervalMs must be a positive safe integer no greater than ${MAX_TIMER_DELAY_MS}, got ${intervalMs}.`,
     );
   }
+  const rendered = options.context && renderTicks.get(options.context);
+  if (rendered) return rendered();
   const worker = (options.createWorker ?? defaultWorkerFactory)();
 
   let activeWorker = worker;

@@ -53,7 +53,7 @@ export function attachSessionAutomation(binding: SessionSchedulingBinding, conte
   const baseline = options.initialValue ?? parameter.snapshot.baseValue;
   if (!Number.isFinite(baseline) || baseline < parameter.descriptor.range.min || baseline > parameter.descriptor.range.max) throw new RangeError('Automation initialValue must fit the target legal range.');
   const trajectory = validatePoints(points, baseline, parameter.descriptor.range);
-  const ticker = createTickSource(options.tick);
+  const ticker = createTickSource({...options.tick, context});
   let unbind = () => {}, unwatch = () => {};
   let lastTime = NaN, error: unknown;
   let ownedBaseRevision: number | undefined;
@@ -235,7 +235,7 @@ export class SessionLFO {
     this.output = context.createGain();
     this.signal = Object.freeze({output: this.output, rate: 'a-rate', range: Object.freeze({min: -1, max: 1})});
     this.buffer = this.makeBuffer();
-    this.ticker = createTickSource(options.tick);
+    this.ticker = createTickSource({...options.tick, context});
     this.shapeParam = new ParamHandle({id: 'waveform', label: 'Waveform', unit: 'choice', type: 'enum', choices: SESSION_LFO_WAVEFORMS, range: {min: 0, max: SESSION_LFO_WAVEFORMS.length - 1},
       defaultValue: 0, updateTiming: 'synchronous', modulation: 'none'}, {baseValue: SESSION_LFO_WAVEFORMS.indexOf(this.shape), apply: value => {
         const next = SESSION_LFO_WAVEFORMS[Math.round(value)] ?? 'sine';

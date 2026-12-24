@@ -127,7 +127,7 @@ export class TransitionInsertChain {
       this.assertAlive();
       // Acquire the cleanup driver before modifying the audible generation.
       if (fade + tail > 0) {
-        this.ticker ??= createTickSource(this.options.tick);
+        this.ticker ??= createTickSource({...this.options.tick, context: this.context});
         this.ticker.start(() => this.collect());
       }
       // Recipe/worker callbacks may take longer than a fade. The commit anchor

@@ -1,5 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
-import {createOfflineModuleEnvironment, messageClockFor, renderModuleGraph} from '../src/module';
+import {FakeAudioNode, fakeAudioBuffer} from '../../../test/web-audio';
+import {ParamHandle, createOfflineModuleEnvironment, messageClockFor, renderModuleGraph} from '../src/module';
+import {SessionLFO, attachSessionAutomation} from '../src/session';
 
 /** A fake OfflineAudioContext whose render runs its suspensions in time order. */
 class FakeOffline {
@@ -44,6 +46,70 @@ describe('offline module environment', () => {
     expect(fake.resumed).toBe(3);
     source.dispose();
     expect(source.running).toBe(false);
+  });
+});
+
+/** One that a graph can be built in: its nodes remember when they were started and stopped. */
+class FakeOfflineGraph extends FakeOffline {
+  readonly sources: FakeAudioNode[] = [];
+  readonly createGain = () => new FakeAudioNode(this as never);
+  readonly createConstantSource = () => new FakeAudioNode(this as never);
+  readonly createBufferSource = () => { const node = new FakeAudioNode(this as never); this.sources.push(node); return node; };
+  readonly createBuffer = fakeAudioBuffer;
+}
+
+describe('what moves a parameter in an offline render', () => {
+  it('follows an automation lane and a Session oscillator to the end, a step at a time', async () => {
+    const level = new ParamHandle({id: 'gain', unit: 'ratio', defaultValue: 0, range: {min: 0, max: 4}, modulation: 'audio-rate', updateTiming: 'scheduled'});
+    let fake!: FakeOfflineGraph, trajectory: readonly {time: number; value: number}[] = [];
+    await renderModuleGraph({sampleRate: 1280, durationSeconds: 2, create: (channels, length, rate) => (fake = new FakeOfflineGraph(channels, length, rate)) as unknown as OfflineAudioContext,
+      build(scope) {
+        const context = scope.audio.prepare(), session = scope.session!;
+        const lane = attachSessionAutomation(session.scheduling, context, level, [{type: 'set', timeSeconds: 0, value: 0}, {type: 'linear', timeSeconds: 2, value: 2}]);
+        const swing = new SessionLFO(context, session.scheduling, {frequency: 1});
+        level.subscribe(snapshot => { if (snapshot.automation?.length) trajectory = snapshot.automation; });
+        return () => { lane.release(); swing.dispose(); };
+      }});
+    // Both are planned a quarter of a second ahead: the last plan reaches the end of the render.
+    expect(trajectory.at(-1)!.time).toBeGreaterThanOrEqual(2);
+    const played = fake.sources.map(node => [node.start.mock.calls[0]![0] as number, node.stop.mock.calls[0]![0] as number]);
+    expect(played[0]![0]).toBeLessThan(0.1);
+    expect(played.at(-1)![1]).toBeGreaterThanOrEqual(2);
+    for (let index = 1; index < played.length; index++) expect(played[index]![0]).toBeCloseTo(played[index - 1]![1]!, 5);
+    level.dispose();
+  });
+});
+
+describe('a render in a browser that cannot stop one (Firefox)', () => {
+  /** Without `suspend`, as Firefox's `OfflineAudioContext` is. */
+  class Unstoppable extends FakeOffline { override readonly suspend = undefined as never; }
+  const offline = (options: {onStep?: () => void; durationSeconds?: number} = {}) => {
+    let fake!: Unstoppable;
+    const made = createOfflineModuleEnvironment({sampleRate: 512, durationSeconds: 1, tickSeconds: 0.25, ...options,
+      create: (channels, length, rate) => (fake = new Unstoppable(channels, length, rate)) as unknown as OfflineAudioContext});
+    return {...made, fake, start: vi.spyOn(fake, 'startRendering')};
+  };
+
+  it('refuses one whose schedulers or steps would be left behind, and does not render it', async () => {
+    const scheduler = offline(), source = scheduler.environment.createTickSource!(25), ticked = vi.fn();
+    source.start(ticked);
+    await expect(scheduler.render()).rejects.toThrow('This browser cannot stop an offline render on its way');
+    expect(ticked).toHaveBeenCalledOnce();
+    expect(scheduler.start).not.toHaveBeenCalled();
+    const onStep = vi.fn(), steps = offline({onStep});
+    await expect(steps.render()).rejects.toThrow('OfflineAudioContext.suspend');
+    expect(onStep).not.toHaveBeenCalled();
+  });
+
+  it('renders one that is scheduled whole, or that ends before the first step', async () => {
+    const whole = offline(), source = whole.environment.createTickSource!(25);
+    // A scheduler that has nothing left to schedule stops its ticks.
+    source.start(() => source.stop());
+    expect(await whole.render()).toBe(whole.fake.buffer);
+    const short = offline({durationSeconds: 0.2}), onStep = vi.fn();
+    short.environment.createTickSource!(25).start(onStep);
+    expect(await short.render()).toBe(short.fake.buffer);
+    expect(onStep).toHaveBeenCalledOnce();
   });
 });
 

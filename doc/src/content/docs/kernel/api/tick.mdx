@@ -29,6 +29,14 @@ Node timers accept); anything else throws a `RangeError` before a worker is
 made. `createWorker` replaces the inline worker, for custom hosting or a
 test; returning `null` forces the main-thread fallback.
 
+## Schedulers in an offline render
+
+A scheduler that works ahead of an `AudioContext` names it as `context`. When
+that context belongs to an [offline module environment](/kernel/api/module/#racks-provider-scopes-and-sinks), the
+render ticks the source at each step of rendered time, whatever `intervalMs`
+says; the page's timers would leave everything after the first lookahead out.
+Any other context changes nothing.
+
 ## Long work in slices
 
 `await nextTask()` between slices of long work lets input and painting in,
@@ -52,5 +60,5 @@ Every value and type `@webmusic/kernel/tick` exports, from its barrel, with the 
 | Type | Kind | What it is |
 | --- | --- | --- |
 | `TickSource` | type | A steady tick that keeps time in a background tab: start it with a callback, stop it, and read whether it runs. |
-| `TickSourceOptions` | type | Options of `createTickSource`: the cadence in milliseconds, and an injected worker factory. |
+| `TickSourceOptions` | type | Options of `createTickSource`: the cadence in milliseconds, the context the scheduler works ahead of, and an injected worker factory. |
 | `TickWorkerLike` | type | Minimal Worker surface the tick source needs (a real `Worker` satisfies it). |

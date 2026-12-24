@@ -1,3 +1,4 @@
+import {renderTicks} from '../render-ticks';
 import type {TickSource} from '../tick';
 import {AudioInputPort} from './audio-port';
 import {ModuleAudioEnvironment} from './context';
@@ -203,7 +204,13 @@ export interface OfflineEnvironmentOptions {
 export interface OfflineModuleEnvironment {
   readonly environment: ModuleAudioEnvironment;
   readonly context: OfflineAudioContext;
-  /** Render everything connected to the offline destination, ticking schedulers in rendered time. */
+  /**
+   * Render everything connected to the offline destination, ticking schedulers
+   * in rendered time. Rejects, rendering nothing, in a browser that cannot
+   * stop a render on its way — Firefox has no `OfflineAudioContext.suspend` —
+   * when a scheduler is still running after the first tick or `onStep` is
+   * given: what they do later would be missing from the sound.
+   */
   render(): Promise<AudioBuffer>;
 }
 
@@ -253,7 +260,8 @@ class OfflineTicks {
  * it exactly as they borrow a live environment. Until rendering starts the
  * context reports `running` and `resume()` resolves, so modules prepare and
  * start exactly as they do live; rendering then ticks every lookahead
- * scheduler at each rendered step.
+ * scheduler at each rendered step: those given the environment's
+ * `createTickSource`, and those that name the context to Kernel's.
  */
 export function createOfflineModuleEnvironment(options: OfflineEnvironmentOptions): OfflineModuleEnvironment {
   const channels = options.channels ?? 2;
@@ -276,6 +284,7 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
   const context = create(channels, length, options.sampleRate);
   offlineContexts.add(context);
   const ticks = new OfflineTicks();
+  renderTicks.set(context, () => ticks.create());
   // Before rendering, present the context as a live one: preparation paths
   // resume a suspended context, which an unrendered offline context rejects.
   const nativeResume = typeof context.resume === 'function' ? context.resume.bind(context) : undefined;
@@ -295,13 +304,19 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
     if (failure) return;
     try { await options.onStep?.(seconds); } catch (error) { failure = {error}; }
   };
+  const end = frames / options.sampleRate;
+  const stops = typeof context.suspend === 'function' && nativeResume !== undefined;
+  /** Refuse a render that would leave out what is done after its start: this browser cannot stop it there. */
+  const assertWhole = (whole: boolean) => {
+    if (!stops && step < end && !whole) throw new Error('This browser cannot stop an offline render on its way (it has no OfflineAudioContext.suspend), so what is scheduled or done after the start would be missing.');
+  };
   let rendered: Promise<AudioBuffer> | undefined;
   return Object.freeze({
     environment, context,
-    render: () => (rendered ??= (() => {
+    render: () => (rendered ??= (async () => {
+      assertWhole(!options.onStep);
       rendering = true;
-      const end = frames / options.sampleRate;
-      if (typeof context.suspend === 'function' && nativeResume) {
+      if (stops) {
         // One suspension per step; each ticks the schedulers, then resumes.
         const quantum = 128 / options.sampleRate;
         let previous = -1;
@@ -311,16 +326,18 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
           previous = at;
           void context.suspend(at).then(() => {
             advance();
-            if (!options.onStep) return nativeResume();
+            if (!options.onStep) return nativeResume!();
             // What a step asks for may itself be timed: the schedulers are ticked again once it is done.
-            return standStill(at).then(() => { advance(); return nativeResume(); });
+            return standStill(at).then(() => { advance(); return nativeResume!(); });
           }).catch(() => {});
         }
       }
       advance();
-      if (!options.onStep) return context.startRendering();
-      return standStill(0).then(() => { advance(); return context.startRendering(); })
-        .then(buffer => { if (failure) throw failure.error; return buffer; });
+      assertWhole(!ticks.active);
+      if (options.onStep) { await standStill(0); advance(); }
+      const buffer = await context.startRendering();
+      if (failure) throw failure.error;
+      return buffer;
     })()),
   });
 }
