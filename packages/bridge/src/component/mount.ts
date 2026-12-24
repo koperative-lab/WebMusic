@@ -220,7 +220,12 @@ const STYLE = `
 
 
 
-/** Run `project` in `host` and show its presentation. */
+/**
+ * Run `project` in `host` and show its presentation. Mount only projects you
+ * trust: the scripts, drawings and processors in one are code, which runs with
+ * the rights of your site. Show a stranger's in a sandboxed frame of another
+ * origin.
+ */
 export function mountComponent(host: HTMLElement | ShadowRoot, input: unknown, options: MountComponentOptions = {}): ComponentHandle {
   const {project, former} = readSaved(input);
   const document = (host as Node).ownerDocument ?? globalThis.document;

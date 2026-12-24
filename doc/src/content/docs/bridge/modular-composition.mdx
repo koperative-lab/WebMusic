@@ -236,10 +236,12 @@ and a Session LFO adds a 20-cent vibrato to the melody.
    automation and Session state, including its unwrapped position across loop
    iterations. The displayed position remains folded into the loop. This demo supplies the generated assets by URI;
    importing an unrelated asset URI fails visibly and keeps the previous graph.
+   Import only a file you trust: the scripts of a project [run as it is
+   restored](/bridge/components/#mount-only-projects-you-trust).
 5. **Try a missing module**. The filter, incident connection and automation
    remain in the project with unresolved diagnostics. **Make module available**
-   registers the demo's trusted factory and retries the same document. It does
-   not download or execute code from the JSON.
+   registers the demo's own factory and retries the same document. It downloads
+   no code.
 
 The browser save is this page's localStorage entry; export/import uses its own
 file controls. Kernel owns neither storage nor an undo stack. Navigation destroys

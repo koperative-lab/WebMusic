@@ -91,6 +91,10 @@ listen.addEventListener('click', () => { for (const input of inputs) input.conne
 mountComponent(host, project, {microphone: input => input.connect()});
 ```
 
+A project's scripts, drawings and processors are code, which runs with the rights
+of your site: [mount only projects you
+trust](/bridge/components/#mount-only-projects-you-trust).
+
 ## A custom element
 
 `defineComponentElement(tag, project, options?)` defines a custom element that

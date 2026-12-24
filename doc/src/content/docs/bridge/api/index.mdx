@@ -191,7 +191,9 @@ asks for access only when a module needs a device), and `microphone`, what opens
 the microphone of a project ([Audio's option](/audio/api/play/#shared-buffers-and-buffer-modules)),
 without which a microphone module stays unresolved. Register them in
 `ProjectPluginRegistry` explicitly. Calling this function
-creates no graph, loads no asset and registers nothing globally. Each factory
+creates no graph, loads no asset and registers nothing globally. What a project's
+scripts, drawings and processors run is its author's code: [restore only projects
+you trust](/bridge/components/#mount-only-projects-you-trust). Each factory
 creates a fresh instance owned by `ModuleProjectRuntime`; all use the project's
 borrowed audio environment and staged output destination.
 

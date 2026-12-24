@@ -778,6 +778,11 @@ function exportLength(project: ModuleProject): number {
  * Mount an app's page over its project (DEC-092, DEC-142) and keep what its
  * user makes (DEC-146): see {@link AppHandle}. `input` is the project, its
  * page in `layout.page`; without one its components stand in a column.
+ *
+ * Mount only projects you trust. The page and its style sheet are read as
+ * untrusted data, but the project's scripts, drawings and processors are code,
+ * which runs with the rights of your site. Show a stranger's in a sandboxed
+ * frame of another origin.
  */
 export function mountApp(host: HTMLElement, input: unknown, options: MountAppOptions = {}): AppHandle {
   // One audio environment for every document mounted here: takes stay valid, and no new context waits for a gesture.

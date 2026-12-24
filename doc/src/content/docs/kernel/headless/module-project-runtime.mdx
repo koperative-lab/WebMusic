@@ -44,6 +44,10 @@ the audio environment and the plugin registry and never closes either.
 Assets, storage, undo and user gestures are the application's: the runtime
 fetches nothing on its own and restores paused unless `play` is set.
 
+A project may hold code: with the plugins of scripts, drawings or processors
+registered, restoring it runs that code with the rights of your site. [Restore
+only projects you trust](/bridge/components/#mount-only-projects-you-trust).
+
 <details class="component-section">
 <summary>API</summary>
 

@@ -34,6 +34,13 @@ component options' `resolveAsset`, else against `base` and `embedded` — and
 revokes any object URL it made when the app is destroyed; the markup
 `appPageMarkup` writes gives such an image a `data-asset` and no address.
 
+Mount only the apps of people you trust. `mountApp` reads the page and its style
+sheet as untrusted data: they hold no markup and no address that runs code, and a
+style loads nothing and reaches nothing outside the app. The project behind the
+page is not held to that. Its scripts, drawings and processors are code, and they
+run with the rights of your site; see [Mount only projects you
+trust](/bridge/components/#mount-only-projects-you-trust).
+
 ## A page laid out and styled as a web page
 
 A page is laid out and styled as a web page is (DEC-155), from untrusted data

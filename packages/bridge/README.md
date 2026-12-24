@@ -56,6 +56,11 @@ borrows the audio environment, preserves missing-plugin specifications and
 restores paused by default. File storage, asset retrieval and undo remain with
 the application.
 
+A project may hold code: scripts and drawings, which run in Workers of your site,
+and processors on the audio thread. Restore and mount only projects you trust, and
+show the others in a sandboxed frame of another origin
+([how](../../doc/src/content/docs/bridge/components.mdx#mount-only-projects-you-trust)).
+
 Native participants consume mapped read-only Session anchors with invalidation
 epochs and future loop segments. Backend lookahead, media fallback, effect tails
 and device latency retain explicit limits. The

@@ -68,6 +68,34 @@ defineComponentElement('arabesque-roll', project);
 This entry needs `@webmusic/ui`, because the Elements and the controls it
 draws are built from the UI Kit; the data entry does not.
 
+## Mount only projects you trust
+
+A project is more than data. A [script](/kernel/api/message/#scripts), a
+[drawing](/kernel/api/message/#a-picture-drawn-by-code) and a
+[processor](/kernel/api/processor/#project-plugins) in it hold code, which runs
+as soon as the project is mounted. A script cannot touch your page, but its
+Worker belongs to your site: it can send requests with the session of whoever is
+signed in, read what the site stores in the browser and send what it finds
+elsewhere. Without any code, a project can load files from any address, open a
+WebSocket, and use the microphone or MIDI where your visitor allowed them to
+your site.
+
+`mountComponent`, `defineComponentElement` and `mountApp` refuse a project that
+is malformed, not one that means harm. Mount the projects you made, and those of
+people you would let write code for your site. Show anyone else's in a frame
+that has nothing of yours:
+
+```html
+<iframe title="A visitor's component" src="https://player.example/embed.html" sandbox="allow-scripts"></iframe>
+```
+
+`embed.html` mounts the project and does nothing else. With `allow-scripts`
+alone the browser gives it an origin of its own: no cookies, no storage, no
+session of your site. Never add `allow-same-origin`. Keep the page on a domain
+that holds nothing else, since a visitor can also open its address by itself,
+outside the frame. What it loads as a module or by `fetch` has to be served with
+`Access-Control-Allow-Origin: *`.
+
 ## Leave the editor
 
 A component leaves the editor that made it in one of four forms, each written
