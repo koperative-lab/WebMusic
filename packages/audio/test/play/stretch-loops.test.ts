@@ -89,7 +89,7 @@ describe('stretched loops', () => {
   const pad = chord(sr, 2);
   const cut = createAudioClip({sampleRate: sr, channelData: [groove(sr, 2, 8).map((x, i) => x + pad[i]), pad]}), strokes = [...stretchSource(cut).hits];
   // Any sample from beyond the ends of a loop would be far too loud.
-  const seal = ({samples, attacks, width, margin = 0}: StretchSource, first: number, last: number) => {
+  const seal = ({samples, attacks, width, margin}: StretchSource, first: number, last: number) => {
     const inside = (at: number) => at >= first && at < last, stride = width + 2 * margin;
     for (const data of samples) data.forEach((_, i) => { if (!inside(i)) data[i] = 100; });
     for (const data of attacks) {

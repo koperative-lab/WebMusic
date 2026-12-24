@@ -2,12 +2,10 @@ import {describe, expect, it} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {stretchSource} from '../../src/play/core/stretch-source';
 import {StretchRenderer, type StretchSource} from '../../src/play/core/stretch-worklet';
+import {addAttacks, plainSource} from './stretch-music';
 
-function source(rate: number, left: Float32Array): StretchSource {
-  return {
-    sampleRate: rate, samples: [left, left.map(x => -x)], width: 320,
-    hits: new Uint32Array(0), attacks: [new Float32Array(0), new Float32Array(0)],
-  };
+function source(rate: number, left: Float32Array) {
+  return plainSource(rate, [left, left.map(x => -x)], 320);
 }
 
 function render(renderer: StretchRenderer, output: Float32Array[], first: number, end: number, sizes: number[]) {
@@ -35,7 +33,7 @@ function mark(pcm: StretchSource, frame: number) {
   const attack = new Float32Array(pcm.width);
   attack[0] = 1;
   pcm.samples[1] = new Float32Array(pcm.samples[0].length);
-  Object.assign(pcm, {hits: Uint32Array.of(frame), attacks: [new Float32Array(pcm.width), attack], masks: Uint32Array.of(2)});
+  addAttacks(pcm, [frame], [new Float32Array(pcm.width), attack], 2);
 }
 
 function loudest(samples: Float32Array) {
@@ -274,9 +272,8 @@ describe('live stretch renderer', () => {
     pcm.grid = {bpm: 150, beats: [.25, .55, 1.05]};
     // Both paths have advanced by 400 ms of nominal time.
     // Only the independent clock translates that to 300 ms of PCM.
-    pcm.hits = Uint32Array.of(sr * (session ? .65 : .55));
-    pcm.attacks = [Float32Array.of(.75), Float32Array.of(0)];
     pcm.width = 1;
+    addAttacks(pcm, [sr * (session ? .65 : .55)], [Float32Array.of(.75), Float32Array.of(0)]);
     const renderer = new StretchRenderer(pcm, sr);
     const anchor = {time: .1, position: .25, rate: 4, playing: true, session, loop: {start: .25, end: 1.05}};
     renderer.update({anchor, revision: 1, reset: true, preservesPitch: true});
@@ -329,10 +326,9 @@ describe('live stretch renderer', () => {
   it.each([true, false])('keeps residual filter taps inside loop and seek boundaries (preservesPitch %s)', preservesPitch => {
     const sr = 48000;
     const pcm = source(sr, new Float32Array(sr));
-    pcm.hits = new Uint32Array([4799]);
     const residual = new Float32Array(pcm.width);
     residual[0] = residual[193] = .9;
-    pcm.attacks = [residual, residual];
+    addAttacks(pcm, [4799], [residual, residual]);
     for (const loop of [{start: .1, end: .104}, null]) {
       const renderer = new StretchRenderer(pcm, sr);
       const anchor = {time: 0, position: .1, rate: 2, loop, playing: true};
@@ -347,9 +343,8 @@ describe('live stretch renderer', () => {
     const sr = 44100, loop = {start: .125, end: .25};
     const pcm = source(sr, new Float32Array(sr));
     const first = Math.round(loop.start * sr);
-    pcm.hits = new Uint32Array([first - 10]);
     const residual = new Float32Array(pcm.width).fill(-1).fill(.25, 10);
-    pcm.attacks = [residual, residual];
+    addAttacks(pcm, [first - 10], [residual, residual]);
     const renderer = new StretchRenderer(pcm, sr);
     const anchor = {time: 0, position: loop.start, rate: 1, loop, playing: true};
     renderer.update({anchor, revision: 1, reset: true, preservesPitch});
@@ -378,9 +373,8 @@ describe('live stretch renderer', () => {
   it('places transposed attacks on the transport clock and isolates adjacent packed residuals', () => {
     const sr = 24000;
     const pcm = source(sr, new Float32Array(sr));
-    pcm.hits = new Uint32Array([3000, 18000]);
     const pair = new Float32Array(2 * pcm.width).fill(.5, 0, pcm.width).fill(-.5, pcm.width);
-    pcm.attacks = [pair, pair.map(x => -x)];
+    addAttacks(pcm, [3000, 18000], [pair, pair.map(x => -x)]);
     const renderer = new StretchRenderer(pcm, sr);
     const anchor = {time: 0, position: 0, rate: 1.5, playing: true, loop: null};
     renderer.update({anchor, pitchSemitones: 12, preservesPitch: true, revision: 1, reset: true});

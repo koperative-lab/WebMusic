@@ -65,8 +65,8 @@ describe('stretch attack separation', () => {
     expect([...source.hits]).toEqual([frame]);
     expect(source.samples[0].every((x, i) => x === tone[i])).toBe(true);
     // The packed frames start a margin before the hit.
-    expect(source.attacks[1][source.margin!]).toBe(click[frame]);
-    expect(source.attacks[2][source.margin! + 9]).toBe(partner[frame + 9]);
+    expect(source.attacks[1][source.margin]).toBe(click[frame]);
+    expect(source.attacks[2][source.margin + 9]).toBe(partner[frame + 9]);
   });
 
   it('finds the next quiet onset after silent windows and keeps alternating tracks separate', () => {

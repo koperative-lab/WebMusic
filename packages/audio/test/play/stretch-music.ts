@@ -1,6 +1,6 @@
 import {createAudioClip} from '../../src/core';
 import {stretchSource} from '../../src/play/core/stretch-source';
-import {StretchRenderer} from '../../src/play/core/stretch-worklet';
+import {StretchRenderer, type StretchSource} from '../../src/play/core/stretch-worklet';
 
 /** Repeatable noise between −1 and 1. */
 export function noise(seed: number) {
@@ -47,6 +47,18 @@ export function groove(sampleRate: number, seconds: number, human: number, level
     }
   }
   return data;
+}
+
+/** Samples without attacks, as the renderer takes them. */
+export function plainSource(sampleRate: number, samples: Float32Array[], width = sampleRate / 50): StretchSource {
+  const none = new Uint32Array(0);
+  return {sampleRate, samples, width, margin: 0, hits: none, attacks: samples.map(() => new Float32Array(0)), masks: none, cores: none, lags: none};
+}
+
+/** Give a source attacks that add to a sound which goes on: `width` frames for each hit and channel, in the channels of `mask`. */
+export function addAttacks(source: StretchSource, hits: number[], attacks: Float32Array[], mask = 2 ** attacks.length - 1) {
+  const each = (value: number) => Uint32Array.from(hits, () => value);
+  return Object.assign(source, {hits: Uint32Array.from(hits), attacks, masks: each(mask), cores: each(source.width / 2), lags: each(source.width)});
 }
 
 interface Setting {

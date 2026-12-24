@@ -16,16 +16,16 @@ export interface StretchSource {
   hits: Uint32Array;
   /** The recorded `width` frames from each attack on, packed per channel, with `margin` more on either side. */
   attacks: Float32Array[];
-  /** Bits of the channels that have an attack. Every channel by default. */
-  masks?: Uint32Array;
-  /** How many frames of an attack sound alone, to just after its last onset. Half of `width` by default. */
-  cores?: Uint32Array;
-  /** The period of the sound that goes on underneath an attack, or 0 if the attack replaces it. It goes on by default. */
-  lags?: Uint32Array;
+  /** Bits of the channels that have an attack. */
+  masks: Uint32Array;
+  /** How many frames of an attack sound alone, to just after its last onset. */
+  cores: Uint32Array;
+  /** The period of the sound that goes on underneath an attack, or 0 if the attack replaces it. */
+  lags: Uint32Array;
   /** Preceding silence or low noise floor per hit and channel, in source frames. */
   quietFrames?: Uint32Array;
   width: number;
-  margin?: number;
+  margin: number;
 }
 
 export interface StretchControl {
@@ -164,7 +164,7 @@ export class StretchRenderer {
   private fading = 0;
 
   constructor(private readonly source: StretchSource, private readonly rate: number) {
-    const {samples, sampleRate, width, margin = 0} = source, channels = samples.length;
+    const {samples, sampleRate, width, margin} = source, channels = samples.length;
     this.grid = source.grid && new BeatGrid(source.grid);
     this.length = this.end = samples[0].length;
     this.half = Math.floor(width / 2);
@@ -344,10 +344,9 @@ export class StretchRenderer {
     return lo;
   }
 
-  private mask(hit: number) { return this.every & (this.source.masks?.[hit] ?? -1); }
-  private core(hit: number) { return this.source.cores?.[hit] ?? this.half; }
+  private mask(hit: number) { return this.every & this.source.masks[hit]; }
   // How far the background lacks the sound of an attack.
-  private gap(hit: number) { return this.source.lags?.[hit] === 0 ? this.half : this.source.width; }
+  private gap(hit: number) { return this.source.lags[hit] ? this.source.width : this.half; }
   // Where an attack is packed.
   private base(hit: number) { return hit * this.stride + this.margin; }
 
@@ -360,8 +359,8 @@ export class StretchRenderer {
   // How long an attack stays alone. When a loop ends sooner, half of the rest
   // is for the fade.
   private solo(voice: Voice) {
-    const {hit, low, high} = voice, first = this.source.hits[hit], rest = high - first;
-    return this.brief(voice) ? rest : Math.min(this.core(hit), Math.max(low - first, rest / 2));
+    const {hit, low, high} = voice, {hits, cores} = this.source, first = hits[hit], rest = high - first;
+    return this.brief(voice) ? rest : Math.min(cores[hit], Math.max(low - first, rest / 2));
   }
 
   // Find the attack to come, in this pass or at the start of the next one.
@@ -394,7 +393,7 @@ export class StretchRenderer {
     const lead = Math.min(Math.floor(Math.min(margin, before) / step), Math.floor((this.due - this.struck) / 2));
     this.lead = Math.max(0, Math.min(lead, this.due - now));
     // What an attack adds to a held sound grows over the whole margin.
-    this.replaces = lags?.[this.hit] === 0 || this.opens || before < margin;
+    this.replaces = !lags[this.hit] || this.opens || before < margin;
   }
 
   // The next attack after a command that changes the loop or leads round it. The
@@ -471,12 +470,12 @@ export class StretchRenderer {
   // that begins behind `from`, or else a little underneath the attack, if that
   // is made of frames from `lower` on.
   private wall(lower: number, from = this.position) {
-    const {source: {hits, lags}, half} = this, first = hits[this.hit], lag = lags?.[this.hit];
+    const {source: {hits, lags}, half} = this, first = hits[this.hit], lag = lags[this.hit];
     const pause = this.ahead ? first : this.pause();
     if (pause < this.entry.at && pause > from) return pause;
     let under = half;
-    if (lag === 0) under = Math.min(half, first - lower);
-    else if (lag && first - lag < lower) under = 0;
+    if (!lag) under = Math.min(half, first - lower);
+    else if (first - lag < lower) under = 0;
     return Math.max(this.entry.at, first + under);
   }
 
@@ -537,7 +536,7 @@ export class StretchRenderer {
   private leave(hit: number) {
     const {lower, end} = this, first = this.source.hits[hit];
     this.clear = Math.max(lower, Math.min(end, first + this.gap(hit)));
-    this.floor = Math.max(this.clear, Math.min(end, first + this.core(hit)));
+    this.floor = Math.max(this.clear, Math.min(end, first + this.source.cores[hit]));
   }
 
   private range(read: Grain, at: number, low: number, high: number, loop: number) {
@@ -572,7 +571,7 @@ export class StretchRenderer {
       this.hit = last;
       this.range(this.entry, from, lower, end, loopStart);
       this.lead = 0;
-      this.replaces = lags?.[last] === 0;
+      this.replaces = !lags[last];
       this.strike();
     }
     this.aim();
@@ -709,7 +708,7 @@ export class StretchRenderer {
     if (until < Infinity) {
       wall = this.wall(this.ahead ? loopStart : lower);
       if (wall < this.entry.at) held = this.arrival(wall, this.pass, this.now) - this.now;
-      else if (lags?.[this.hit]) held += half / step;
+      else if (lags[this.hit]) held += half / step;
       wall -= taps(step);
     }
     // Below the start of a seamless loop is the end of the pass before.

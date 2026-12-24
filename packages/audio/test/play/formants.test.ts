@@ -1,6 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {pitchShift} from '../../src/play';
 import {StretchRenderer} from '../../src/play/core/stretch-worklet';
+import {addAttacks, plainSource} from './stretch-music';
 
 const sr = 24000, f0 = 100;
 
@@ -64,10 +65,8 @@ describe('independent formant control', () => {
     const width = Math.round(.02 * sr), hit = sr / 2;
     const impulse = new Float32Array(width);
     impulse[0] = .7;
-    const renderer = new StretchRenderer({
-      sampleRate: sr, samples: [vowel(), new Float32Array(sr)], width,
-      hits: Uint32Array.of(hit), attacks: [new Float32Array(width), impulse],
-    }, sr);
+    const source = addAttacks(plainSource(sr, [vowel(), new Float32Array(sr)], width), [hit], [new Float32Array(width), impulse], 2);
+    const renderer = new StretchRenderer(source, sr);
     const anchor = {time: 0, position: 0, rate: 1.25, playing: true, loop: null};
     renderer.update({anchor, preservesPitch: true, pitchSemitones: -7, preservesFormants: true, reset: true, revision: 1});
     const output = [new Float32Array(sr / 2), new Float32Array(sr / 2)];
@@ -103,9 +102,7 @@ describe('independent formant control', () => {
   it('clears filter history on a seek and isolates the new loop from adjacent material', () => {
     const input = vowel();
     input.fill(0, sr / 2, sr * .75);
-    const renderer = new StretchRenderer({
-      sampleRate: sr, samples: [input], hits: new Uint32Array(0), attacks: [new Float32Array(0)], width: 320,
-    }, sr);
+    const renderer = new StretchRenderer(plainSource(sr, [input], 320), sr);
     const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
     const control = {preservesPitch: true, pitchSemitones: 5, preservesFormants: true, reset: true};
     renderer.update({...control, anchor, revision: 1});
@@ -172,9 +169,7 @@ describe('independent formant control', () => {
 
   it('bypasses formant processing in direct resampling mode', () => {
     const input = vowel(sr / 4);
-    const source = {
-      sampleRate: sr, samples: [input], hits: new Uint32Array(0), attacks: [new Float32Array(0)], width: 320,
-    };
+    const source = plainSource(sr, [input], 320);
     const renderer = new StretchRenderer(source, sr);
     const anchor = {time: 0, position: 0, rate: 1.5, playing: true, loop: null};
     renderer.update({anchor, preservesPitch: false, pitchSemitones: 7, preservesFormants: true,
@@ -191,9 +186,7 @@ describe('independent formant control', () => {
 
   it('starts a live formant change from the dry signal without a dropout', () => {
     const input = vowel();
-    const renderer = new StretchRenderer({
-      sampleRate: sr, samples: [input], hits: new Uint32Array(0), attacks: [new Float32Array(0)], width: 320,
-    }, sr);
+    const renderer = new StretchRenderer(plainSource(sr, [input], 320), sr);
     const anchor = {time: 0, position: 0, rate: 1, playing: true, loop: null};
     const output = new Float32Array(sr);
     renderer.update({anchor, preservesPitch: true, reset: true, revision: 1});
@@ -208,11 +201,9 @@ describe('independent formant control', () => {
   it('keeps attacks on scheduled beats through a live formant change', () => {
     const width = 320, attacks = new Float32Array(2 * width);
     attacks[0] = attacks[width] = 1;
-    const renderer = new StretchRenderer({
-      sampleRate: sr, samples: [new Float32Array(2 * sr)], width,
-      hits: new Uint32Array([.375 * sr, sr]), attacks: [attacks],
-      grid: {bpm: 120, beats: [0, .375, 1, 1.375, 2]},
-    }, sr);
+    const source = addAttacks(plainSource(sr, [new Float32Array(2 * sr)], width), [.375 * sr, sr], [attacks]);
+    source.grid = {bpm: 120, beats: [0, .375, 1, 1.375, 2]};
+    const renderer = new StretchRenderer(source, sr);
     const anchor = {time: .1, position: 0, rate: 1.25, playing: true, loop: null};
     const output = new Float32Array(sr);
     const control = {anchor, preservesPitch: true, pitchSemitones: 7, preservesFormants: true};
@@ -231,9 +222,7 @@ describe('independent formant control', () => {
 
   it('changes the live envelope without changing pitch, speed or the end frame', () => {
     const rate = 32000, input = vowel(2 * sr);
-    const renderer = new StretchRenderer({
-      sampleRate: sr, samples: [input], hits: new Uint32Array(0), attacks: [new Float32Array(0)], width: 320,
-    }, rate);
+    const renderer = new StretchRenderer(plainSource(sr, [input], 320), rate);
     const anchor = {time: 0, position: 0, rate: 1.25, playing: true, loop: null};
     const output = new Float32Array(rate * 2 / anchor.rate);
     const changes = [

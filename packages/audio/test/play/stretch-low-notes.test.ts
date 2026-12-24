@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {StretchRenderer} from '../../src/play/core/stretch-worklet';
+import {plainSource} from './stretch-music';
 
 // The pitch between the first and the last rising zero crossing.
 function pitch(samples: Float32Array, rate: number) {
@@ -19,9 +20,7 @@ describe('low notes at another speed or pitch', () => {
     for (const hz of [27.5, 41.2]) {
       const tone = Float32Array.from({length: 1.5 * sr}, (_, i) => .5 * Math.sin(2 * Math.PI * hz * i / sr));
       for (const [rate, pitchSemitones] of [[.9, 0], [1.1, 0], [1, 1], [1, -2]]) {
-        const renderer = new StretchRenderer({
-          sampleRate: sr, samples: [tone], width: sr / 50, hits: new Uint32Array(0), attacks: [new Float32Array(0)],
-        }, sr);
+        const renderer = new StretchRenderer(plainSource(sr, [tone]), sr);
         const anchor = {time: 0, position: 0, rate, playing: true, loop: null};
         renderer.update({anchor, pitchSemitones, preservesPitch: true, revision: 1, reset: true});
         const output = new Float32Array(1.2 * sr);
