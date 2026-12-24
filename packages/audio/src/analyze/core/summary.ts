@@ -22,8 +22,9 @@ export interface ClipSummary {
   /** File-tag artist, if any. */
   artist?: string;
   /**
-   * Integrated loudness in LUFS — present only when the clip carries decoded
-   * samples (streaming-only clips return no samples to measure).
+   * Integrated loudness in LUFS, `-Infinity` for silence — present only when
+   * it can be measured: a streaming-only clip has no decoded samples, and a
+   * sample rate below 3364 Hz cannot hold the K-weighting filter.
    */
   integratedLufs?: number;
 }
@@ -48,7 +49,8 @@ export function summarizeClip(clip: AudioClip): ClipSummary {
 
   const channels = clip.channels();
   if (channels && channels.length > 0 && channels[0].length > 0) {
-    summary.integratedLufs = measurePower(channels, clip.sampleRate).integratedLufs;
+    const {integratedLufs} = measurePower(channels, clip.sampleRate);
+    if (!Number.isNaN(integratedLufs)) summary.integratedLufs = integratedLufs;
   }
 
   return summary;

@@ -11,7 +11,7 @@
 // `round(sample * 128)` clamped. No external dependencies (~100 lines).
 // ============================================================================
 
-import {channelLength, validateSampleRate} from '../../core/dsp/analysis-input';
+import {channelLength, readable, validateSampleRate} from '../../core/dsp/analysis-input';
 import type {AudioPeaks, PeaksLevel} from '../../core';
 
 export interface ComputePeaksOptions {
@@ -130,7 +130,7 @@ export function computePeaks(
   const minPeaksPerLevel = peakSize(options.minPeaksPerLevel ?? 1, 'minPeaksPerLevel');
   const numChannels = channels.length;
 
-  let level = buildBaseLevel(channels, baseSamplesPerPeak);
+  let level = buildBaseLevel(channels.map(readable), baseSamplesPerPeak);
   const levels = [level];
   let count = level.data.length / (numChannels * 2);
   while (count > 1 && count > minPeaksPerLevel) {

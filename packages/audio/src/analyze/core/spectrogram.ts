@@ -8,7 +8,7 @@
 // ============================================================================
 
 import {createFFT, hannWindow as periodicHann} from '@webmusic/kernel/processor-worklet';
-import {channelLength, frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
+import {channelLength, frameCountOption, readable, validateSampleRate} from '../../core/dsp/analysis-input';
 import type {SpectrogramData} from './types';
 
 /**
@@ -141,10 +141,11 @@ function pairedSpectrum(channels: Float32Array[], size: number) {
 /** Read a window, padding before and after the PCM with silence. The next read reuses the
  * spectrum. Reductions such as chroma and flux never need a full STFT. */
 export function spectrumReader(
-  channels: Float32Array[], size: number,
+  input: Float32Array[], size: number,
   {backend, channelMode = 'energy'}: {backend?: FFTBackend; channelMode?: 'energy' | 'mix'} = {},
 ) {
-  const length = channelLength(channels);
+  const length = channelLength(input);
+  const channels = input.map(readable);
   if (channelMode !== 'energy' && channelMode !== 'mix') throw new RangeError('Unknown spectral channel mode.');
   const separate = channelMode === 'energy' && channels.length > 1;
   if (separate && !backend && size <= 65536) return pairedSpectrum(channels, size);

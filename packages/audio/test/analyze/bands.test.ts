@@ -90,7 +90,6 @@ describe('computeBandEnvelopes', () => {
     expect(() => computeBandEnvelopes(signal, RATE, {fftSize: 1000})).toThrow(RangeError);
     expect(() => computeBandEnvelopes(signal, RATE, {bands: []})).toThrow(RangeError);
     expect(() => computeBandEnvelopes(signal, RATE, {bands: [[200, 100]]})).toThrow(RangeError);
-    expect(() => computeBandEnvelopes(signal, RATE, {bands: [[25000, 30000]]})).toThrow(RangeError);
     expect(() => computeBandEnvelopes(signal, RATE, {minFreq: 1000, maxFreq: 500})).toThrow(RangeError);
   });
 });

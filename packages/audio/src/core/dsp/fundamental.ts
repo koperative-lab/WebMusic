@@ -1,5 +1,5 @@
 import {createFFT, hannWindow, type FFT} from '@webmusic/kernel/processor-worklet';
-import {validateSampleRate} from './analysis-input';
+import {readable, validateSampleRate} from './analysis-input';
 
 // Symmetric half-sample interpolation of the autocorrelation. A narrow
 // periodic peak may land halfway between samples while a later multiple
@@ -139,6 +139,7 @@ export class FundamentalTracker {
     validatePitchInput(frame, sampleRate);
     const length = Math.min(this.frameSize, frame.length - start);
     if (length < 8) return this.finish(0, 0);
+    frame = readable(frame);
     const highFraction = this.autocorrelate(frame, start, length);
     if (highFraction === null) return this.finish(0, 0);
     const {energy, real} = this;
@@ -166,13 +167,12 @@ export class FundamentalTracker {
     let mean = 0;
     for (let i = 0; i < length; i++) mean += frame[start + i];
     mean /= length;
-    if (!Number.isFinite(mean)) return null;
     for (let i = 0; i < length; i++) {
       real[i] = frame[start + i] - mean;
       energy[i + 1] = energy[i] + real[i] * real[i];
     }
     const total = energy[length];
-    if (!Number.isFinite(total) || total <= length * 1e-16) return null;
+    if (total <= length * 1e-16) return null;
     // Protect Float32 FFT power bins even for unnormalized PCM.
     if (total > 1e16) {
       const gain = 1 / Math.sqrt(total);

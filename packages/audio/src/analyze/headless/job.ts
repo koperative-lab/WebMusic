@@ -11,6 +11,7 @@
 
 import {nextTask} from '@webmusic/kernel/tick';
 import {GraphModule, message, modulePlugin, moduleBaseOptions, symbolAtom, type GraphModuleOptions, type Message, type ModuleEnvironment, type ModuleOptionsJson, type ProjectPluginFactory} from '@webmusic/kernel/module';
+import {silenceBroken} from '../../core/dsp/analysis-input';
 import {createAudioClipFromOwnedChannels} from '../../core/model/AudioClip';
 import {analysisFrame} from '../core/analysis-messages';
 import {acquireAudioAnalysis} from './shared';
@@ -74,7 +75,7 @@ export class AnalysisJob extends GraphModule {
     const kind = this.#kind;
     const buffer = name ? sharedBuffersFor(this.audio()).get(name) : undefined;
     if (!buffer) { this.#fail(name ? `no buffer ${name}` : 'no buffer named'); return undefined; }
-    const channels = Array.from({length: buffer.numberOfChannels}, (_, index) => buffer.getChannelData(index).slice());
+    const channels = Array.from({length: buffer.numberOfChannels}, (_, index) => silenceBroken(buffer.getChannelData(index).slice()));
     // Every run answers later than it is asked, so a cancel or a new run always reaches it first; a run its own result starts leaves the page a turn.
     await nextTask();
     if (run !== this.#run || this.disposed) return undefined;

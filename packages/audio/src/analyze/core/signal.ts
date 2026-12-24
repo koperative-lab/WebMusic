@@ -4,14 +4,15 @@
 // ============================================================================
 
 import {applyBiquad, designBiquad, type BiquadKind} from '../../core';
+import {readable} from '../../core/dsp/analysis-input';
 import {createBiquadFilter} from '../../core/dsp/k-weighting';
 
 /** One channel, or the channels of a clip. */
 export type AnalysisInput = Float32Array | readonly Float32Array[];
 
-/** The channels of an input, whichever form it took. */
+/** The channels of an input, whichever form it took, with a broken sample read as silence. */
 export function channelsOf(input: AnalysisInput): readonly Float32Array[] {
-  return input instanceof Float32Array ? [input] : input;
+  return (input instanceof Float32Array ? [input] : input).map(readable);
 }
 
 /** Equal-weight mono mix; a single channel is returned as it is, not copied. */

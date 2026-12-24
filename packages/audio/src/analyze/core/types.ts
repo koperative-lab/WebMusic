@@ -38,9 +38,9 @@ export interface LoudnessResult {
   rms: number;
   /** Largest absolute decoded sample in dBFS across all channels. */
   samplePeakDb: number;
-  /** Fourfold oversampled peak estimate in dBTP, including sample peaks. */
+  /** Fourfold oversampled peak estimate in dBTP, including sample peaks. NaN in an analysis whose tasks do not include `loudness`. */
   truePeakDb: number;
-  /** Integrated loudness in LUFS (ITU-R BS.1770 K-weighting + gating). */
+  /** Integrated loudness in LUFS (ITU-R BS.1770 K-weighting + gating). NaN in the analysis of a clip below 3364 Hz. */
   integratedLufs: number;
   /** Optional momentary-loudness curve (LUFS per 400 ms window). */
   momentary?: Float32Array;

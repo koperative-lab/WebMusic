@@ -51,9 +51,9 @@ export interface ChromaFrames {
 const DEFAULT_MIN_FREQ = 80;
 const DEFAULT_MAX_FREQ = 2000;
 
-function resolveRange(minFreq: number | undefined, maxFreq: number | undefined, nyquist: number): {min: number; max: number} {
+function resolveRange(minFreq: number | undefined, maxFreq: number | undefined): {min: number; max: number} {
   const min = minFreq ?? DEFAULT_MIN_FREQ;
-  const max = Math.min(maxFreq ?? DEFAULT_MAX_FREQ, nyquist);
+  const max = maxFreq ?? DEFAULT_MAX_FREQ;
   if (!Number.isFinite(min) || !Number.isFinite(max) || min <= 0 || max <= min) {
     throw new RangeError('chroma minFreq and maxFreq must be finite, with 0 < minFreq < maxFreq');
   }
@@ -126,7 +126,7 @@ export function chromaFromSpectrum(
   const count = magnitudes.length;
   if (count < 3) return out;
   const fftSize = count % 2 === 1 ? 2 * (count - 1) : 2 * count;
-  const {min, max} = resolveRange(options.minFreq, options.maxFreq, sampleRate / 2);
+  const {min, max} = resolveRange(options.minFreq, options.maxFreq);
   foldPeaks(magnitudes, count, sampleRate / fftSize, min, max, options.decibels ?? false, out, 0);
   return out;
 }
@@ -146,7 +146,7 @@ export function computeChromaFrames(input: AnalysisInput, sampleRate: number, op
   }
   const fftSize = Math.max(8, Math.floor(options.fftSize ?? nearestPowerOfTwo(0.186 * sampleRate, 256)));
   const hopSize = Math.max(1, Math.floor(options.hopSize ?? fftSize / 2));
-  const {min, max} = resolveRange(options.minFreq, options.maxFreq, sampleRate / 2);
+  const {min, max} = resolveRange(options.minFreq, options.maxFreq);
   const mono = monoMix(input);
   if (mono.length === 0) return {times: new Float32Array(0), chroma: new Float32Array(0), frames: 0};
   const frames = mono.length >= fftSize ? 1 + Math.floor((mono.length - fftSize) / hopSize) : 1;

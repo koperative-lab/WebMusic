@@ -75,11 +75,8 @@ export function computeChromagram(
   const chroma = new Float64Array(12);
   const last = Math.max(0, channels[0].length - fftSize);
   for (let start = 0; start <= last; start += hopSize) {
-    const magnitudes = read(start);
-    if (!Number.isFinite(magnitudes[0])) throw new RangeError('Non-finite spectrum.');
-    foldPeaks(magnitudes, binsPerFrame, sampleRate / fftSize, minFreq, maxFreq, false, chroma, 0);
+    foldPeaks(read(start), binsPerFrame, sampleRate / fftSize, minFreq, maxFreq, false, chroma, 0);
   }
-  if (!chroma.every(Number.isFinite)) throw new RangeError('Non-finite chromagram.');
   return chroma;
 }
 

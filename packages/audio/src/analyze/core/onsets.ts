@@ -188,7 +188,9 @@ export function measureOnsets(
   }
   const lowBin = Math.max(0, Math.ceil(minFreq / binHz - 1e-9));
   const highBin = Math.min(binsPerFrame - 1, Math.floor(maxFreq / binHz + 1e-9));
-  if (highBin < lowBin) {
+  // A band the sample rate cannot hold is silent: it has no onsets. One too
+  // narrow for the window would miss those it does have.
+  if (highBin < lowBin && minFreq < sampleRate / 2) {
     throw new RangeError(
       `the band ${minFreq}-${maxFreq} Hz holds no FFT bin at fftSize ${fftSize} (${binHz.toFixed(1)} Hz per bin); raise fftSize or widen the band`,
     );
@@ -252,7 +254,6 @@ export function pickOnsets(
   let leadPeak = 0;
   let totalMagnitude = 0;
   for (let f = 1; f < frames; f++) {
-    if (!Number.isFinite(flux[f])) throw new RangeError('Non-finite spectral flux.');
     if (f <= leadFrames) {
       leadPeak = Math.max(leadPeak, flux[f]);
       continue;

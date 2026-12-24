@@ -84,7 +84,7 @@ export function acquireAudioAnalysis(
   const batches = [...pool.keys()];
   const batch = batches.find(entry => tasks.every(task => entry.tasks.has(task)))
     ?? batches.find(entry => !entry.started)
-    ?? {tasks: new Set<AudioAnalysisTask>(['peaks', 'loudness']), started: false};
+    ?? {tasks: new Set<AudioAnalysisTask>(['peaks']), started: false}; // Every result carries the peaks.
   for (const task of tasks) batch.tasks.add(task);
   return acquireReading(pool, batch, async stop => {
     batch.started = true;

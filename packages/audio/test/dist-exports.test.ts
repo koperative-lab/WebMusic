@@ -63,9 +63,9 @@ describe.skipIf(!hasDist)('Audio browser imports', () => {
   it('keeps clip models, feature tables and player capabilities out of standalone loudness', () => {
     const [file] = bundle('measureLoudness', 'analyze').outputFiles;
     expect(file.text).not.toMatch(/AudioClip|audio\.player-owner|perceptualSharpness|sustained|melodic/);
-    // The integrated API also returns the 3-second short-term LUFS curve.
+    // It holds the 3-second short-term curve, the rule for broken samples and the texts that name a refusal.
     expect(file.text).toContain('shortTerm');
-    expect(file.contents.byteLength).toBeLessThan(3400);
+    expect(file.contents.byteLength).toBeLessThan(4200);
   });
 
   it('defers the stretch processor and analysis worker in a split player build', () => {

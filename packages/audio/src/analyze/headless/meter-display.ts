@@ -21,6 +21,7 @@
 // gapless, sample-accurate or certified measurements.
 // ============================================================================
 
+import {isSample} from '../../core/dsp/analysis-input';
 import {FundamentalTracker} from '../../core/dsp/fundamental';
 import {kWeightingBinWeights} from '../../core';
 import {LiveScrollBuffer} from '../../core/live-scroll';
@@ -814,8 +815,7 @@ export class AudioMeterDisplay {
       state.at = time;
       let level = state.level * Math.pow(10, (-PPM_RETURN_DB_PER_SECOND * elapsed) / 20);
       for (let sample = 0; sample < window.length; sample += 1) {
-        const value = window[sample] ?? 0;
-        const magnitude = value < 0 ? -value : value;
+        const magnitude = isSample(window[sample]!) ? Math.abs(window[sample]!) : 0;
         if (magnitude > loudest) loudest = magnitude;
         if (magnitude > level) level += (magnitude - level) * attack;
       }

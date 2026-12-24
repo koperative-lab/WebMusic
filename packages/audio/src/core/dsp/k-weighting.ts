@@ -21,8 +21,8 @@ export interface Biquad {
 
 const shelfFrequency = 1681.974450955533;
 
-/** The prewarped shelf requires a cutoff strictly below Nyquist. */
-function supportsKWeighting(sampleRate: number) {
+/** Whether the filters exist at a sample rate: the prewarped shelf needs its frequency strictly below Nyquist. */
+export function supportsKWeighting(sampleRate: number): boolean {
   return Number.isFinite(sampleRate) && sampleRate > 2 * shelfFrequency;
 }
 
@@ -35,7 +35,7 @@ function supportsKWeighting(sampleRate: number) {
 export function kWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   // --- Stage 1: high-shelf "head"/pre filter ---
   if (!supportsKWeighting(sampleRate)) {
-    throw new RangeError('Invalid K-weighting rate.');
+    throw new RangeError(`Loudness needs a sample rate of 3364 Hz or more, not ${sampleRate}.`);
   }
   const K = Math.tan((Math.PI * shelfFrequency) / sampleRate);
   const damping = K / 0.7071752369554196;

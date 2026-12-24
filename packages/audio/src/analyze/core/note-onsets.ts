@@ -25,6 +25,7 @@
 // made, so a long recording does not hold its spectrogram.
 // ============================================================================
 
+import {readable} from '../../core/dsp/analysis-input';
 import {createFftJsBackend, scanSpectrum} from './spectrogram';
 import type {OnsetEvent} from './onsets';
 
@@ -106,10 +107,11 @@ export function* noteOnsetSteps(channel: Float32Array, sampleRate: number, optio
   if (channel.length === 0) return [];
 
   const leadFrames = (options.fromSilence ?? true) ? Math.ceil(fftSize / hopSize) : 0;
-  let signal = channel;
+  const pcm = readable(channel);
+  let signal = pcm;
   if (leadFrames > 0) {
-    signal = new Float32Array(leadFrames * hopSize + Math.max(channel.length, fftSize));
-    signal.set(channel, leadFrames * hopSize);
+    signal = new Float32Array(leadFrames * hopSize + Math.max(pcm.length, fftSize));
+    signal.set(pcm, leadFrames * hopSize);
   }
 
   // Each bin into its semitone band, from A0 to 16 kHz or the Nyquist frequency.

@@ -71,7 +71,7 @@ describe("handleAnalyzeRequest (pure)", () => {
     await handleAnalyzeRequest(state, {type: "register", clipId: clip.id, clip: clip.toJSON(), channels: clip.channels()!});
     for (const channelMode of ["energy", "mix"] as const) {
       const response = await handleAnalyzeRequest(state, {
-        id: 1, type: "analyze", clipId: clip.id, tasks: ["onsets", "key"],
+        id: 1, type: "analyze", clipId: clip.id, tasks: ["loudness", "onsets", "key"],
         options: {loudness: {channelWeights: [0, 0]}, onsets: {channelMode}, key: {channelMode}},
       });
       if (response?.type !== "analyzed") throw new Error("Worker analysis failed");

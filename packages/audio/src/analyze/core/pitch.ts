@@ -13,7 +13,7 @@
 // `segmentPitchNotes` turns the resulting track into notes.
 // ============================================================================
 
-import {frameCountOption} from '../../core/dsp/analysis-input';
+import {frameCountOption, readable} from '../../core/dsp/analysis-input';
 import {
   acceptedPitch, FundamentalTracker, validatePitchInput, validatePitchOptions, type PitchDetectionOptions,
 } from '../../core/dsp/fundamental';
@@ -126,7 +126,7 @@ export async function trackPitch(
   // without moving the attacks. Keep the gentler high-pass below the register
   // to remove rumble without attenuating the lowest fundamental.
   const nyquist = sampleRate / 2;
-  let signal = channel;
+  let signal = readable(channel);
   if (maxFreq !== undefined && maxFreq * 1.25 < nyquist * 0.9) signal = filterTwice(signal, 'lowpass', sampleRate, maxFreq * 1.25, true);
   if (minFreq !== undefined) signal = filterTwice(signal, 'highpass', sampleRate, minFreq * 0.6);
 

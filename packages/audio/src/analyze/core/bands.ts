@@ -19,7 +19,8 @@ export interface BandEnvelopeOptions {
   /**
    * `[minFreq, maxFreq]` pairs in Hz, each read on its own. When given,
    * `count`, `minFreq` and `maxFreq` are not read. A band reaching above
-   * the Nyquist frequency is cut there.
+   * the Nyquist frequency is cut there, and one that lies above it holds
+   * nothing.
    */
   bands?: readonly (readonly [number, number])[];
   /** Number of bands, spaced evenly on a log scale from `minFreq` to `maxFreq`. Default 8. */
@@ -72,18 +73,17 @@ function resolveBands(options: BandEnvelopeOptions, nyquist: number): [number, n
       if (!Number.isFinite(low) || !Number.isFinite(high) || low < 0 || high <= low) {
         throw new RangeError(`computeBandEnvelopes band [${low}, ${high}] must have 0 <= minFreq < maxFreq`);
       }
-      if (low >= nyquist) throw new RangeError(`computeBandEnvelopes band [${low}, ${high}] lies above the Nyquist frequency ${nyquist} Hz`);
-      return [low, Math.min(high, nyquist)];
+      return [low, low < nyquist ? Math.min(high, nyquist) : high];
     });
   }
   const count = options.count ?? DEFAULT_COUNT;
   if (!Number.isInteger(count) || count < 1) throw new RangeError('computeBandEnvelopes count must be a positive integer');
   const minFreq = options.minFreq ?? DEFAULT_MIN_FREQ;
-  const maxFreq = Math.min(options.maxFreq ?? DEFAULT_MAX_FREQ, nyquist);
+  const maxFreq = options.maxFreq ?? DEFAULT_MAX_FREQ;
   if (!Number.isFinite(minFreq) || !Number.isFinite(maxFreq) || minFreq <= 0 || maxFreq <= minFreq) {
-    throw new RangeError('computeBandEnvelopes minFreq and maxFreq must be finite, with 0 < minFreq < maxFreq <= the Nyquist frequency');
+    throw new RangeError('computeBandEnvelopes minFreq and maxFreq must be finite, with 0 < minFreq < maxFreq');
   }
-  return logBands(count, minFreq, maxFreq);
+  return logBands(count, minFreq, minFreq < nyquist ? Math.min(maxFreq, nyquist) : maxFreq);
 }
 
 /**
@@ -123,6 +123,7 @@ export function computeBandEnvelopes(input: AnalysisInput, sampleRate: number, o
   const binCount = fftSize / 2 + 1;
   const binHz = sampleRate / fftSize;
   const ranges = bands.map(([low, high], index) => {
+    if (low >= sampleRate / 2) return {first: 0, end: -1}; // A band the sample rate cannot hold sums no bin.
     const last = index === bands.length - 1 || high >= sampleRate / 2;
     const first = Math.ceil(low / binHz - 1e-9);
     const end = last ? Math.floor(high / binHz + 1e-9) : Math.ceil(high / binHz - 1e-9) - 1;

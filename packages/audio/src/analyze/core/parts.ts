@@ -25,7 +25,7 @@
 import {computeBandEnvelopes} from './bands';
 import {detectDrumHits, type DrumHit, type DrumHitOptions} from './drums';
 import {trackPitch} from './pitch';
-import {type AnalysisInput, channelsOf, monoMix} from './signal';
+import {type AnalysisInput, channelsOf, monoMix, nearestPowerOfTwo} from './signal';
 import type {PitchTrackResult} from './types';
 
 /** The parts read, in the order their activities are stored. */
@@ -121,7 +121,7 @@ function voiced(track: PitchTrackResult, from: number, to: number): number {
 function newNotes(channels: readonly Float32Array[], sampleRate: number, low: number, high: number): number[] {
   const count = Math.max(1, Math.round(12 * Math.log2(high / low)));
   const bands = Array.from({length: count}, (_, band) => [low * Math.pow(2, band / 12), low * Math.pow(2, (band + 1) / 12)] as const);
-  const fftSize = 2 ** Math.round(Math.log2(sampleRate * NOTE_WINDOW_SECONDS));
+  const fftSize = nearestPowerOfTwo(sampleRate * NOTE_WINDOW_SECONDS);
   // Each channel on its own, the louder kept: in a mono mix two detuned copies of a held note beat, and the beat rises like a note.
   const perChannel = channels.map((channel) => computeBandEnvelopes(channel, sampleRate, {bands, hopSeconds: ENVELOPE_HOP / 2, fftSize}));
   const envelopes = perChannel[0]!;

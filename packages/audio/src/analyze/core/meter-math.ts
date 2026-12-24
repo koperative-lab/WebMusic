@@ -8,6 +8,7 @@
 // ============================================================================
 
 import {aggregateSpectrumBars} from '@webmusic/kernel/meter';
+import {isSample} from '../../core/dsp/analysis-input';
 
 export type AudioMeterDisplayType =
   | 'vu'
@@ -197,14 +198,14 @@ export function spectralCentroid(bins: ArrayLike<number>, sampleRate: number): n
 
 // --- time-domain reductions -----------------------------------------------------
 
-/** Mean square and absolute peak of a window. */
+/** Mean square and absolute peak of a window; here and below, a sample that is NaN or infinite counts as silence. */
 export function windowLevel(samples: ArrayLike<number>): {meanSquare: number; peak: number} {
   let sum = 0;
   let peak = 0;
   const length = samples.length;
   for (let index = 0; index < length; index += 1) {
-    const sample = samples[index] ?? 0;
-    if (!Number.isFinite(sample)) continue;
+    const sample = samples[index]!;
+    if (!isSample(sample)) continue;
     sum += sample * sample;
     const magnitude = sample < 0 ? -sample : sample;
     if (magnitude > peak) peak = magnitude;
@@ -240,8 +241,8 @@ export function stereoCorrelation(left: ArrayLike<number>, right: ArrayLike<numb
   let leftPower = 0;
   let rightPower = 0;
   for (let index = 0; index < length; index += 1) {
-    const l = left[index] ?? 0;
-    const r = right[index] ?? 0;
+    const l = isSample(left[index]!) ? left[index]! : 0;
+    const r = isSample(right[index]!) ? right[index]! : 0;
     cross += l * r;
     leftPower += l * l;
     rightPower += r * r;
@@ -269,8 +270,8 @@ export function stereoField(
   let side = 0;
   const length = Math.min(left.length, right.length);
   for (let index = 0; index < length; index += 1) {
-    const a = left[index] ?? 0;
-    const b = right[index] ?? 0;
+    const a = isSample(left[index]!) ? left[index]! : 0;
+    const b = isSample(right[index]!) ? right[index]! : 0;
     mid += (a + b) * (a + b);
     side += (a - b) * (a - b);
   }
@@ -395,7 +396,7 @@ export function calculateLevelMeter(
   let sumSquares = 0;
   let peak = 0;
   for (let index = 0; index < samples.length; index += 1) {
-    const sample = Number.isFinite(samples[index]) ? samples[index] : 0;
+    const sample = isSample(samples[index]!) ? samples[index]! : 0;
     sumSquares += sample * sample;
     const magnitude = Math.abs(sample);
     if (magnitude > peak) peak = magnitude;

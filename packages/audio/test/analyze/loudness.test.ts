@@ -1,7 +1,15 @@
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
+import type {AudioAnalysisTask} from '../../src/analyze/api';
 import {measureLoudness} from '../../src/analyze/core/loudness';
-import {applyBiquad, kWeightingFilters} from '../../src/core';
+import {truePeak} from '../../src/analyze/core/true-peak';
+import {acquireAudioAnalysis, createAudioAnalysisSession} from '../../src/analyze/headless';
+import {applyBiquad, createAudioClip, kWeightingFilters} from '../../src/core';
 import {sine, silence, whiteNoise} from './signals';
+
+vi.mock('../../src/analyze/core/true-peak', async original => {
+  const {truePeak} = await original<typeof import('../../src/analyze/core/true-peak')>();
+  return {truePeak: vi.fn(truePeak)};
+});
 
 describe('measureLoudness', () => {
   it('rejects unequal channel lengths and invalid sample rates before filtering', () => {
@@ -119,6 +127,39 @@ describe('intersample peaks and channel layouts', () => {
     }
   });
 
+  it('are searched for only where loudness is asked for, and every other level is there without them', async () => {
+    // Steady and loud, as a limited master is: every block has to be interpolated.
+    const pcm = Float32Array.from({length: 24000}, (_, i) => .9 * Math.sin(Math.PI / 2 * (i + .5)));
+    const clip = () => createAudioClip({sampleRate: 48000, channelData: [pcm, pcm]});
+    const measured = measureLoudness([pcm, pcm], 48000);
+    expect(measured.truePeakDb - measured.samplePeakDb).toBeGreaterThan(2.5);
+    for (const tasks of [undefined, ['loudness'], ['peaks', 'loudness']] satisfies (AudioAnalysisTask[] | undefined)[]) {
+      expect((await createAudioAnalysisSession(clip(), {tasks}).analyze()).loudness).toEqual(measured);
+    }
+    vi.mocked(truePeak).mockClear();
+    for (const tasks of [[], ['peaks'], ['stereo'], ['onsets', 'key']] satisfies AudioAnalysisTask[][]) {
+      const session = createAudioAnalysisSession(clip(), {tasks});
+      const edited = createAudioClip({sampleRate: 48000, channelData: [pcm.slice(100), pcm.slice(100)]});
+      for (const {loudness} of [await session.analyze(), await session.update(edited)]) {
+        expect(loudness.truePeakDb, String(tasks)).toBeNaN();
+        expect(loudness.integratedLufs).toBeCloseTo(measured.integratedLufs, 2);
+        expect(loudness.samplePeakDb).toBe(measured.samplePeakDb);
+      }
+      expect({...(await session.analyze()).loudness, truePeakDb: 0}).toEqual({...measureLoudness([pcm.slice(100), pcm.slice(100)], 48000), truePeakDb: 0});
+      vi.mocked(truePeak).mockClear();
+    }
+    // The requests of one task share an analysis: the peak is there when one of them asks for it.
+    const only = acquireAudioAnalysis(clip(), ['peaks']);
+    expect((await only.ready).loudness.truePeakDb).toBeNaN();
+    expect(truePeak).not.toHaveBeenCalled();
+    only.release();
+    const shared = clip(), peaks = acquireAudioAnalysis(shared, ['peaks']), loudness = acquireAudioAnalysis(shared, ['loudness']);
+    expect((await peaks.ready).loudness.truePeakDb).toBe(measured.truePeakDb);
+    expect((await loudness.ready).loudness).toEqual(measured);
+    peaks.release();
+    loudness.release();
+  });
+
   it('checks boundary intervals and excludes samples outside a typed array view', () => {
     const pair = Float32Array.of(20, .9, .9, 20).subarray(1, 3);
     const reading = measureLoudness([pair], 48000);
@@ -164,15 +205,12 @@ describe('intersample peaks and channel layouts', () => {
     }
   });
 
-  it('rejects unsupported K-weighting rates, malformed weights and non-finite PCM', () => {
+  it('rejects unsupported K-weighting rates and malformed weights', () => {
     const pcm = new Float32Array(4);
     for (const rate of [2000, 3000, 3363]) expect(() => measureLoudness([pcm], rate)).toThrow(RangeError);
     for (const channelWeights of [[], [1, 2], [NaN], [Infinity], [-1], new Array<number>(1)]) {
       expect(() => measureLoudness([pcm], 44100, {channelWeights})).toThrow(RangeError);
     }
     expect(() => measureLoudness([Float32Array.of(1)], 44100, {channelWeights: [Number.MAX_VALUE]})).toThrow(RangeError);
-    for (const invalid of [NaN, Infinity, -Infinity]) {
-      expect(() => measureLoudness([Float32Array.of(0, invalid)], 44100)).toThrow(RangeError);
-    }
   });
 });

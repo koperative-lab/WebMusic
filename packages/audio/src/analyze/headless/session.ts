@@ -15,6 +15,7 @@ import { computePeaks, reduceLevel } from "../core/peaks";
 import type { AudioAnalysisResult } from "../core/types";
 import {
   analyzeChannels,
+  clipPcm,
   type AudioAnalysisOptions,
 } from "../core/analyze-clip";
 
@@ -85,7 +86,7 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
 
   analyze(): Promise<AudioAnalysisResult> {
     return this.#serialize(async () => {
-      this.#cache ??= await analyzeChannels(this.#clip.channels(), this.#clip.sampleRate, this.#options);
+      this.#cache ??= await analyzeChannels(clipPcm(this.#clip), this.#clip.sampleRate, this.#options);
       return this.#cache.result;
     });
   }
@@ -98,9 +99,9 @@ class IncrementalAudioAnalysisSession implements AudioAnalysisSession {
       // `channels()` copies defensively, so a retained copy doubled resident
       // PCM per registered clip (an hour of 44.1 kHz stereo is ~1.2 GB); this
       // copy lives only for the diff.
-      const nextChannels = editedClip.channels();
+      const nextChannels = clipPcm(editedClip);
       const sampleRate = editedClip.sampleRate;
-      const prevChannels = prev && sampleRate === this.#clip.sampleRate ? this.#clip.channels() : null;
+      const prevChannels = prev && sampleRate === this.#clip.sampleRate ? clipPcm(this.#clip) : null;
       let peaks: AudioPeaks | undefined;
       let reuse;
       if (prev && prevChannels && nextChannels && prevChannels.length === nextChannels.length) {

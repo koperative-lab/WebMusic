@@ -103,15 +103,15 @@ describe('single-frame pitch detection', () => {
     }
   });
 
-  it('handles extreme finite values and drops a corrupted frame without poisoning the next', async () => {
+  it('reads the loudest and the quietest PCM, and past a corrupted sample', async () => {
     const sr = 48000;
-    const samples = sine(440, 6144 / sr, sr, 1e22);
-    samples[2048] = NaN;
-    const {frequencies, confidences} = await trackPitch(samples, sr, {hopSize: 2048});
-    expect(cents(frequencies[0], 440)).toBeLessThan(5);
-    expect(frequencies[1]).toBe(0);
-    expect(confidences[1]).toBe(0);
-    expect(cents(frequencies[2], 440)).toBeLessThan(5);
+    for (const gain of [2 ** 31, 2 ** -23]) { // Unscaled 32-bit samples, and the last bit of 24.
+      const samples = sine(440, 6144 / sr, sr, gain);
+      samples[2048] = NaN;
+      const {frequencies} = await trackPitch(samples, sr, {hopSize: 2048});
+      expect(frequencies).toHaveLength(3);
+      for (const frequency of frequencies) expect(cents(frequency, 440)).toBeLessThan(5);
+    }
   });
 
   it('rejects out-of-range notes without manufacturing an in-range subharmonic', async () => {

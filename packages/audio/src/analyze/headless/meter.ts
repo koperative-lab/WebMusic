@@ -17,6 +17,7 @@
 // ============================================================================
 
 import {AnalyserMeter} from '@webmusic/kernel/meter';
+import {silenceBroken} from '../../core/dsp/analysis-input';
 import {type LevelMeterFrame} from '../core/meter-math';
 
 export interface AudioMeterControllerOptions {
@@ -169,9 +170,9 @@ export class AudioMeterController {
   }
 
   /**
-   * Read the current float time-domain window (fftSize samples, -1..1). The
-   * returned array is a scratch buffer reused by the next read; copy it to
-   * retain it.
+   * Read the current float time-domain window (fftSize samples, -1..1; one
+   * that is NaN or infinite reads as silence). The returned array is a scratch
+   * buffer reused by the next read; copy it to retain it.
    */
   readTimeDomain(): Float32Array {
     const analyser = this.#assertAnalyser();
@@ -180,7 +181,7 @@ export class AudioMeterController {
       this.#timeDomain = new Float32Array(new ArrayBuffer(length * 4));
     }
     analyser.getFloatTimeDomainData(this.#timeDomain);
-    return this.#timeDomain;
+    return silenceBroken(this.#timeDomain);
   }
 
   /**
@@ -301,7 +302,7 @@ export class AudioMeterController {
     }
     stereo.left.getFloatTimeDomainData(stereo.leftFrame);
     stereo.right.getFloatTimeDomainData(stereo.rightFrame);
-    return {left: stereo.leftFrame, right: stereo.rightFrame};
+    return {left: silenceBroken(stereo.leftFrame), right: silenceBroken(stereo.rightFrame)};
   }
 
   /**

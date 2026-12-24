@@ -1,6 +1,6 @@
 import {createFFT} from '@webmusic/kernel/processor-worklet';
 import {createBarkFeatures, createChroma, createMelFeatures} from './feature-bands';
-import {frameCountOption, validateSampleRate} from '../../core/dsp/analysis-input';
+import {frameCountOption, isSample, validateSampleRate} from '../../core/dsp/analysis-input';
 import {analysisWindow} from './spectrogram';
 import type {AudioFeatureFrames} from './types';
 
@@ -182,7 +182,7 @@ export function extractFeatures(
     let energy = 0, crossings = 0;
     for (let i = 0; i < size; i++) {
       const sample = channel[start + i];
-      frame[i] = Number.isFinite(sample) ? sample * window[i] : 0;
+      frame[i] = isSample(sample) ? sample * window[i] : 0; // Past the end there is none either.
       if (needEnergy) energy += frame[i] ** 2;
       if (scalar.zcr && i && (frame[i] < 0) !== (frame[i - 1] < 0)) crossings++;
     }

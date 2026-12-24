@@ -1,4 +1,5 @@
-import {createBiquadFilter, kWeightingFilters} from '../../core/dsp/k-weighting';
+import {readable} from '../../core/dsp/analysis-input';
+import {createBiquadFilter, kWeightingFilters, supportsKWeighting} from '../../core/dsp/k-weighting';
 import {truePeak} from './true-peak';
 import type {LoudnessResult} from './types';
 
@@ -35,33 +36,51 @@ function channelWeight(count: number, c: number) {
 export function measureLoudness(
   channels: Float32Array[], sampleRate: number, options?: LoudnessOptions,
 ): LoudnessResult {
-  const {squares, peak, powers, integratedLufs, shortTerm} = measurePower(channels, sampleRate, options, true);
+  kWeightingFilters(sampleRate); // Refuses a rate the filters do not exist for.
+  return measureLevels(channels, sampleRate, options, true);
+}
+
+/**
+ * @internal The levels a result carries beside other analyses, which they may
+ * neither fail nor slow down. A sample rate too low for the K-weighting filter
+ * leaves the loudness unmeasured: NaN and two empty curves. The search for a
+ * peak between the samples costs several times the rest on loud material, so
+ * it runs only when it is asked for and `truePeakDb` is NaN otherwise.
+ */
+export function measureLevels(
+  input: Float32Array[], sampleRate: number, options: LoudnessOptions | undefined, searchTruePeak: boolean,
+): LoudnessResult {
+  const {channels, squares, peak, powers, integratedLufs, shortTerm} = measurePower(input, sampleRate, options, true);
   return {
     rms: squares ? Math.sqrt(squares / (channels[0].length * channels.length)) : 0,
     samplePeakDb: 20 * Math.log10(peak),
-    truePeakDb: 20 * Math.log10(truePeak(channels, peak)),
+    truePeakDb: searchTruePeak ? 20 * Math.log10(truePeak(channels, peak)) : NaN,
     integratedLufs,
     momentary: Float32Array.from(powers, lufs),
     shortTerm,
   };
 }
 
-function check(valid: boolean) {
-  if (!valid) throw new RangeError('Invalid loudness input.');
+const badWeights = 'Loudness channelWeights must be one finite, nonnegative number per channel.';
+
+function check(valid: boolean, message: string) {
+  if (!valid) throw new RangeError(message);
 }
 
 /** Internal summary path skips the peak interpolation and momentary curve. */
 export function measurePower(
-  channels: Float32Array[], sampleRate: number, {channelWeights}: LoudnessOptions = {}, includeShortTerm = false,
+  input: Float32Array[], sampleRate: number, {channelWeights}: LoudnessOptions = {}, includeShortTerm = false,
 ) {
-  const [shelf, highPass] = kWeightingFilters(sampleRate);
-  check(Array.isArray(channels));
-  const length = channels[0]?.length ?? 0;
-  if (channelWeights !== undefined) {
-    check(channelWeights?.length === channels.length);
-    for (const weight of channelWeights) check(Number.isFinite(weight) && weight >= 0);
+  check(Array.isArray(input) && [...input].every(channel => channel instanceof Float32Array && channel.length === input[0].length),
+    'Loudness needs Float32Array channels of one length.');
+  const length = input[0]?.length ?? 0;
+  check(channelWeights === undefined || channelWeights?.length === input.length
+    && [...channelWeights].every(weight => Number.isFinite(weight) && weight >= 0), badWeights);
+  const channels = input.map(readable);
+  if (!supportsKWeighting(sampleRate)) {
+    return {channels, ...levelsOf(channels), powers: new Float64Array(0), shortTerm: includeShortTerm ? new Float32Array(0) : undefined, integratedLufs: NaN};
   }
-  for (const channel of channels) check(channel instanceof Float32Array && channel.length === length);
+  const [shelf, highPass] = kWeightingFilters(sampleRate);
   const block = Math.min(length, Math.round(.4 * sampleRate));
   const hop = Math.round(.1 * sampleRate);
   const powers = new Float64Array(length ? 1 + Math.floor((length - block) / hop) : 0);
@@ -74,11 +93,9 @@ export function measurePower(
     const channel = channels[c];
     const weight = channelWeights?.[c] ?? channelWeight(channels.length, c);
     if (!weight) {
-      for (let i = 0; i < length; i++) {
-        const x = channel[i];
-        squares += x * x;
-        peak = Math.max(peak, Math.abs(x));
-      }
+      const level = levelsOf([channel]);
+      squares += level.squares;
+      peak = Math.max(peak, level.peak);
       continue;
     }
     const pre = createBiquadFilter(shelf), rlb = createBiquadFilter(highPass);
@@ -105,16 +122,28 @@ export function measurePower(
       if (stop === start) next++;
     }
   }
-  check(Number.isFinite(peak));
   for (let i = 0; i < powers.length; i++) {
-    check(Number.isFinite(powers[i]));
+    check(Number.isFinite(powers[i]), badWeights);
     powers[i] /= block;
   }
   // The relative gate is 10 LU below the mean power above −70 LUFS.
   const absolute = 10 ** ((-70 + .691) / 10);
   const relative = gatedMean(powers, absolute) / 10;
   const shortTerm = hops ? shortTermLoudness(hops, hop, length) : undefined;
-  return {squares, peak, powers, shortTerm, integratedLufs: lufs(gatedMean(powers, Math.max(absolute, relative)))};
+  return {channels, squares, peak, powers, shortTerm, integratedLufs: lufs(gatedMean(powers, Math.max(absolute, relative)))};
+}
+
+/** Sum of the squares and largest magnitude of channels no filter reads. */
+function levelsOf(channels: readonly Float32Array[]) {
+  let squares = 0, peak = 0;
+  for (const channel of channels) {
+    for (let i = 0; i < channel.length; i++) {
+      const x = channel[i];
+      squares += x * x;
+      peak = Math.max(peak, Math.abs(x));
+    }
+  }
+  return {squares, peak};
 }
 
 function shortTermLoudness(energy: Float64Array, hop: number, length: number): Float32Array {

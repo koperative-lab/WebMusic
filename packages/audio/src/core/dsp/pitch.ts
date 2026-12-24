@@ -8,6 +8,7 @@
 // ============================================================================
 
 import {nextTask} from '@webmusic/kernel/tick';
+import {readable} from './analysis-input';
 import {FundamentalTracker} from './fundamental';
 
 /** Per-frame fundamental-frequency track. */
@@ -51,7 +52,7 @@ export async function trackPitchFrames(
   const yieldEvery = Math.max(0, Math.floor(options.yieldEvery ?? 0));
   const signal = options.signal;
 
-  const channels: readonly Float32Array[] = channel instanceof Float32Array ? [channel] : channel;
+  const channels = (channel instanceof Float32Array ? [channel] : channel).map(readable);
   const length = channels.reduce((longest, samples) => Math.max(longest, samples.length), 0);
   const frameCount = length >= frameSize ? 1 + Math.floor((length - frameSize) / hopSize) : 1;
   const times = new Float32Array(frameCount);

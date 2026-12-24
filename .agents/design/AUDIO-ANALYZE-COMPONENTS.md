@@ -165,6 +165,22 @@ player's clip position and perform its documented region interactions. This
 does not make the Analyze API own a player or a UI. A zero-confidence synthetic
 tempo fallback must not be presented as detected pulse evidence.
 
+## What an analysis makes of its input
+
+One rule says what a sample is, in
+[`core/dsp/analysis-input.ts`](../../packages/audio/src/core/dsp/analysis-input.ts):
+a number that is NaN, infinite or past every PCM format counts as silence. A
+function that takes channels applies it on entry (`readable`, which copies a
+channel only when it holds such a sample), and a reader that owns its window
+applies it there (`silenceBroken`), so no filter, running sum or smoothed
+reading ever holds a value it cannot leave. A new estimator takes its channels
+through `channelsOf`, `monoMix` or `spectrumReader`, which hold the rule.
+`verifyPitchCurve` is the documented exception: it judges a rendering.
+
+A session runs its tasks side by side, so none may fail another. What a sample
+rate cannot hold is left out by the estimator that would need it, and a level
+that could not be measured is NaN. Errors are for wrong options.
+
 ## Acceptance
 
 Assert exactly the five Analyze tool registrations and the absence of tuner and

@@ -14,6 +14,7 @@
 // band two instruments share reports their sum.
 // ============================================================================
 
+import {isSample, readable} from '../../core/dsp/analysis-input';
 import {binRange, nearestPowerOfTwo} from './signal';
 import {scanSpectrum} from './spectrogram';
 
@@ -118,8 +119,8 @@ export function measureStereo(left: ArrayLike<number>, right: ArrayLike<number>)
   let rightSquares = 0;
   let cross = 0;
   for (let index = 0; index < count; index++) {
-    const l = left[index]!;
-    const r = right[index]!;
+    const l = isSample(left[index]!) ? left[index]! : 0;
+    const r = isSample(right[index]!) ? right[index]! : 0;
     leftSquares += l * l;
     rightSquares += r * r;
     cross += l * r;
@@ -130,7 +131,8 @@ export function measureStereo(left: ArrayLike<number>, right: ArrayLike<number>)
 /** Left and right of a clip's channels; one channel stands for both. */
 function pairOf(channels: readonly Float32Array[]): {left: Float32Array; right: Float32Array} {
   if (channels.length === 0) throw new RangeError('a stereo measurement needs at least one channel');
-  return {left: channels[0]!, right: channels[1] ?? channels[0]!};
+  const left = readable(channels[0]!);
+  return {left, right: channels[1] ? readable(channels[1]) : left};
 }
 
 /**

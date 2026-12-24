@@ -5,12 +5,13 @@
 // ============================================================================
 
 import {nextTask} from '@webmusic/kernel/tick';
+import { silenceBroken } from "../../core/dsp/analysis-input";
 import type { AudioClip, AudioPeaks, BeatGrid } from "../../core";
 import { detectAudioChords, type AudioChordOptions } from "./chords";
 import { detectDownbeats, type DownbeatOptions } from "./downbeats";
 import { detectDrumHits, type DrumHitOptions } from "./drums";
 import { computePeaks, type ComputePeaksOptions } from "./peaks";
-import { measureLoudness, type LoudnessOptions } from "./loudness";
+import { measureLevels, type LoudnessOptions } from "./loudness";
 import { detectTempo, type TempoOptions } from "./tempo";
 import { detectAudioKey, type KeyOptions } from "./key";
 import { measureOnsets, pickOnsets, type OnsetFrames, type OnsetOptions } from "./onsets";
@@ -128,6 +129,11 @@ async function checkpoint(signal: AbortSignal) {
 
 const DEFAULT_TASKS: readonly AudioAnalysisTask[] = ["peaks", "loudness"];
 
+/** The clip's samples for one analysis: its own copy, a broken sample read as silence; null for a clip that is not decoded. */
+export function clipPcm(clip: AudioClip): Float32Array[] | null {
+  return clip.channels()?.map((channel) => silenceBroken(channel)) ?? null;
+}
+
 /** Compute a complete result without retaining clip or analysis state. */
 export async function analyzeAudioClip(
   clip: AudioClip,
@@ -135,7 +141,7 @@ export async function analyzeAudioClip(
   signal?: AbortSignal,
 ): Promise<AudioAnalysisResult> {
   if (signal) await checkpoint(signal);
-  return (await analyzeChannels(clip.channels(), clip.sampleRate, options, undefined, undefined, signal)).result;
+  return (await analyzeChannels(clipPcm(clip), clip.sampleRate, options, undefined, undefined, signal)).result;
 }
 
 /** Sessions can provide spliced peaks and unchanged onset measurements.
@@ -160,7 +166,7 @@ export async function analyzeChannels(
 
   const result: AudioAnalysisResult = {
     peaks: peaks ?? computePeaks(channels, sampleRate, options.peaks),
-    loudness: measureLoudness(channels, sampleRate, options.loudness),
+    loudness: measureLevels(channels, sampleRate, options.loudness, tasks.has("loudness")),
   };
 
   if (signal && tasks.has("tempo")) await checkpoint(signal);

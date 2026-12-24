@@ -10,6 +10,7 @@
 // centroid) and shares the native fundamental tracker with offline analysis.
 // ============================================================================
 
+import {silenceBroken} from '../../core/dsp/analysis-input';
 import {FundamentalTracker, type PitchDetectionOptions} from '../../core/dsp/fundamental';
 
 /** A source the realtime analyzer can read: an AnalyserNode, or anything that exposes one. */
@@ -116,6 +117,7 @@ export function createRealtimeAnalyzer(
     const size = analyser.fftSize;
     if (!timeData || timeData.length !== size) timeData = new Float32Array(size);
     analyser.getFloatTimeDomainData(timeData);
+    silenceBroken(timeData);
 
     let sumSquares = 0;
     let peak = 0;

@@ -90,7 +90,7 @@ following or seeking is needed.
 | `peaks` | Every result includes current peaks, even when only `features` was requested. Length-preserving edits can reuse unchanged base blocks. Rebuilds preserve the configured peak size and minimum peaks per level. |
 | `onsets` | Reuses measurements where both adjacent windows still align with unchanged samples. Recomputes thresholds and minimum spacing across the whole clip. |
 | `spectrogram`, `pitch`, `features` | Recomputed in full when requested. |
-| `loudness`, `tempo`, `key` | Whole-signal recomputation; current result always includes loudness. |
+| `loudness`, `tempo`, `key` | Whole-signal recomputation. Every result includes the current loudness levels; `loudness.truePeakDb` is measured when the task list holds `loudness` and NaN otherwise. |
 | `drums`, `downbeats`, `notes`, `chords`, `sections`, `stereo`, `bands`, `parts` | Whole-signal recomputation: each reads the mix as a whole. `downbeats` recomputes the tempo grid and `notes` the pitch track when the task list holds neither; `parts` reads the drum hits `drums` detected, when it is in the list. |
 | No cache / unavailable samples | Falls back to full analysis. |
 

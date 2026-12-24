@@ -2,6 +2,7 @@
 // and decoded audio. Polling owns the clock on a live source. For a clip
 // each window is centered at i / fps, regardless of playback or seek order.
 import {nextTask} from '@webmusic/kernel/tick';
+import {isSample} from '../../core/dsp/analysis-input';
 import {copyClipPcmRange, type AudioClip} from '../../core/model/AudioClip';
 import {chromaFromSpectrum} from '../core/chroma';
 import {stereoCorrelation} from '../core/meter-math';
@@ -28,7 +29,7 @@ function settings(options: AudioFrameOptions) {
 }
 
 export interface AudioFrameReader {
-  /** One complete window per channel, each exactly fftSize samples. */
+  /** One complete window per channel, each exactly fftSize samples. A sample that is NaN or infinite counts as silence. */
   read(channels: readonly Float32Array[]): Record<string, number>;
   /** Discard smoothing and onset history, for example after a seek. */
   reset(): void;
@@ -65,7 +66,7 @@ export function createAudioFrameReader(sampleRate: number, options: AudioFrameOp
       power.fill(0);
       for (const channel of channels) {
         for (let i = 0; i < fftSize; i++) {
-          const sample = channel[i];
+          const sample = isSample(channel[i]) ? channel[i] : 0;
           squares += sample * sample;
           peak = Math.max(peak, Math.abs(sample));
           scratch[i] = sample * window[i];
@@ -89,7 +90,7 @@ export function createAudioFrameReader(sampleRate: number, options: AudioFrameOp
         rms: Math.sqrt(squares / (fftSize * channels.length)), peak,
         stereo: stereoCorrelation(channels[0], channels[1] ?? channels[0]), pitch: frequency(strongest),
       };
-      const chroma = nyquist > 80 ? chromaFromSpectrum(magnitude, sampleRate) : new Float32Array(12);
+      const chroma = chromaFromSpectrum(magnitude, sampleRate);
       const maximum = Math.max(1e-6, ...chroma);
       for (let i = 0; i < 12; i++) frame['chroma' + i] = chroma[i] / maximum;
       for (let i = 0; i < limits.length; i++) {

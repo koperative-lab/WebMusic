@@ -80,7 +80,9 @@ replacement means constructing a new controller.
 | `dispose()` | Releases the stereo branch and every owned node, even if one disconnect fails, then rethrows the first error. Repeated disposal is safe. |
 
 The three window reads and `readStereo()` return scratch buffers that the next
-call of the same method overwrites; copy a frame to retain it.
+call of the same method overwrites; copy a frame to retain it. A sample that is
+NaN or infinite reads as silence in them, so a broken moment of the signal
+costs the windows it stands in and no reading after them.
 
 The pure helpers `calculateLevelMeter(samples, {previousPeak?, peakDecay?})` and
 `calculateSpectrumBars(spectrum, {bars?, normalizeBytes?})` are stateless, so

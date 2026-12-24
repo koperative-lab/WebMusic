@@ -59,6 +59,22 @@ These are estimates from a mix, not a transcription: each section below states
 what the estimate assumes and where it reads wrong. They run in the
 [session and the Worker](#analysis-in-a-worker) as tasks.
 
+### Broken samples and low sample rates
+
+A damaged file can hold a sample that is NaN, infinite or past every PCM
+format (beyond ±2<sup>40</sup>). Every analysis here, every task of a session,
+job or Worker and every live reader counts it as silence. It costs the moment
+it stands in, the frames after it read as usual, and your channels stay as
+they are. Only [`verifyPitchCurve`](#pitch-and-harmonic-checks), which checks
+a rendering, reports it as an error.
+
+A low sample rate leaves out what it cannot hold and nothing else. A band
+above Nyquist reads its floor, and a part, a hit or a partial that lives
+there is not reported. Loudness is the one measurement with a limit: its
+filter needs 3364 Hz. Below that `measureLoudness` throws a `RangeError`,
+while a session still measures the peaks and leaves `integratedLufs` NaN and
+the two curves empty.
+
 None of these surfaces is a module. Report functions and sessions take an
 `AudioClip`; the realtime analyzer polls an `AnalyserNode` that a caller taps
 from a module's audio output port. The Analyze Elements are companions that tap
@@ -159,12 +175,17 @@ The analyzer assumes these layouts from channel count alone.
 | 8 | L, R, C, LFE, rear L/R, side L/R | 1, 1, 1, 0, 1, 1, 1.41, 1.41 |
 | Other | Unspecified | 1 for the first three, 1.41 thereafter |
 
-Supply equal-length `Float32Array` channels with finite PCM. The sample
-rate in Hz must be finite with Nyquist above the K-weighting shelf
-(about 1681.97 Hz). Invalid rates, weights, channel lengths, non-finite PCM
-or filter overflow raise `RangeError`. Silence gives zero RMS and
-`-Infinity` for both peaks and gated loudness. Empty input also gives
-empty momentary and short-term curves.
+Supply equal-length `Float32Array` channels. The sample rate in Hz must be
+finite and at least 3364, so that Nyquist lies above the K-weighting shelf at
+1682 Hz. Invalid rates, weights and channel lengths raise `RangeError`.
+Silence gives zero RMS and `-Infinity` for both peaks and gated loudness.
+Empty input also gives empty momentary and short-term curves.
+
+The search for peaks between samples is most of the work on loud, steady
+material. A [session](/audio/headless/analyze/audio-analysis-session/) runs it
+only when its tasks include `loudness`, as they do by default. For other tasks
+its `truePeakDb` is NaN, and the sample peak, RMS, LUFS and both curves are
+measured as always.
 
 ## Spectrogram
 
@@ -223,7 +244,7 @@ const lowest = levels[frame * bands.length]; // dB; a full-scale sine reads 0
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `bands` | — | `[minFreq, maxFreq]` pairs in Hz, each read on its own; when given, `count`, `minFreq` and `maxFreq` are not read. A band reaching above the Nyquist frequency is cut there. |
+| `bands` | — | `[minFreq, maxFreq]` pairs in Hz, each read on its own; when given, `count`, `minFreq` and `maxFreq` are not read. A band reaching above the Nyquist frequency is cut there; one that lies above it reads the floor. |
 | `count` | `8` | Number of bands, spaced evenly on a log scale from `minFreq` to `maxFreq`. |
 | `minFreq`, `maxFreq` | `40`, `16000` | Edges of the log-spaced bands, in Hz; `maxFreq` stops at the Nyquist frequency. |
 | `hopSeconds` | `0.02` | Seconds between frames: fifty frames a second. |
@@ -244,9 +265,9 @@ band's bins end below its `maxFreq`, except the last band's and a band cut
 at the Nyquist frequency, so adjacent bands share no bin. A non-positive
 `sampleRate` or `hopSeconds`, a `count` that is not a positive integer, an
 `fftSize` that is not a power of two of at least 64, an empty `bands`, and a
-band whose `minFreq` is negative, not below its `maxFreq` or above the
-Nyquist frequency throw `RangeError`. The levels are of the mix, not of
-sources: a band two instruments share reports their sum.
+band whose `minFreq` is negative or not below its `maxFreq` throw
+`RangeError`. The levels are of the mix, not of sources: a band two
+instruments share reports their sum.
 
 ## Parts
 
@@ -522,7 +543,7 @@ const classAt = (frame: number, pitchClass: number) => chroma[frame * 12 + pitch
 | `fftSize` | power of two nearest 186 ms (`8192` at 44.1 and 48 kHz) | STFT window size. |
 | `hopSize` | `fftSize / 2` | Samples between frames. |
 | `minFreq` | `80` | Lowest partial (Hz) counted. |
-| `maxFreq` | `2000` | Highest partial (Hz) counted, capped at Nyquist. |
+| `maxFreq` | `2000` | Highest partial (Hz) counted. |
 
 `ChromaFrames` carries `times` (frame centers in seconds), the flat row-major
 `chroma` (`frames × 12`, C first) and `frames`. An empty signal has no frames;
@@ -866,7 +887,7 @@ For clarity of at least 0.999, estimates just outside an inclusive bound
 snap to it within a quarter cent to absorb interpolation error. Tracking uses
 complete windows and returns one frame for a clip shorter than one window.
 Native detection reads only the available samples. For a single frame,
-`detectPitch` reports zero for fewer than eight samples, silence or non-finite PCM.
+`detectPitch` reports zero for fewer than eight samples or silence.
 
 Pass a `Float32Array` and a positive finite sample rate in Hz. Invalid PCM
 types raise `TypeError`. Invalid numeric settings or a single frame longer
@@ -996,7 +1017,7 @@ Each name belongs to the `AudioFeatureName` union.
 
 Analysis uses complete windows. A shorter or empty input produces one
 zero-padded frame. Each sample is multiplied by a symmetric Hann window,
-including for time-domain measurements. The two-sample case uses a rectangular window. Non-finite samples count as zero.
+including for time-domain measurements. The two-sample case uses a rectangular window.
 The input stays unchanged. Invalid channel types raise `TypeError`. An
 unknown feature, invalid window or hop, or a nonpositive or non-finite
 sample rate in Hz raises `RangeError`.
@@ -1148,7 +1169,7 @@ types.
 
 ## Clip summary
 
-`summarizeClip` is the cheap, headless overview of an `AudioClip` — duration, sample rate, channel count, length, and file-tag title/artist read straight off the clip. Integrated LUFS is included only when the clip actually carries decoded samples (a streaming-only clip has none).
+`summarizeClip` is the cheap, headless overview of an `AudioClip` — duration, sample rate, channel count, length, and file-tag title/artist read straight off the clip. Integrated LUFS is included when it can be measured: a streaming-only clip has no decoded samples, and a clip below 3364 Hz cannot hold the filter.
 
 ```ts
 import {summarizeClip} from '@webmusic/audio/analyze';
@@ -1169,10 +1190,11 @@ their result until the last release drops the cache. Failed work can be retried.
 
 - `acquireAudioAnalysis(clip, tasks?, signal?)` returns an `AudioAnalysisResult`
   through its lease. Choose any of the [sixteen tasks](#an-analysis-as-a-job).
-  Peaks and loudness are always included. Requests on the same clip in one
-  turn share the union of their tasks. Later requests for a subset reuse a
-  held result. The work yields between estimators. An individual estimator
-  can still occupy the calling thread.
+  Peaks and the loudness levels are always included; the true peak needs the
+  `loudness` task. Requests on the same clip in one turn share the union of
+  their tasks. Later requests for a subset reuse a held result. The work
+  yields between estimators. An individual estimator can still occupy the
+  calling thread.
 - `acquireAudioTimeline(clip, options?)` shares an `AudioTimeline` for the same
   clip and settings. The analysis yields between batches of frames. Set
   `signal` to cancel and `fps` for frames per second (1–120, default 20).
