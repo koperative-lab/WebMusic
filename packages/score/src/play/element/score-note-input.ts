@@ -69,10 +69,6 @@ const NOTE_INPUT_THEME = [
   // Pads and chords sit in a hairline grid: the gap is the line.
   ['gap', 'gap', '1px'],
   ['radius', 'radius', 'var(--wm-control-radius,0)'],
-  ['focus', 'focus', 'var(--wm-focus,light-dark(#444,#ccc))'],
-  ['overlay', 'overlay', 'light-dark(rgb(255 255 255 / .82),rgb(17 17 17 / .82))'],
-  ['accent', 'accent', 'var(--wm-accent,light-dark(#111,#eee))'],
-  ['accent-foreground', 'accent-color', 'var(--wm-accent-foreground,light-dark(#fff,#111))'],
 ];
 const NOTE_INPUT_COMPATIBILITY_STYLE = `
 :host{min-width:0;max-width:100%;box-sizing:border-box;${NOTE_INPUT_THEME.map(([name, , fallback]) => `--wui-note-host-${name}:var(--wm-note-${name},${fallback});`).join('')}}

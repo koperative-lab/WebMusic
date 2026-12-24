@@ -161,12 +161,17 @@ export function resolvedStyle(element: Element, property: string): string | unde
 
 const DYNAMIC = /:(?:hover|focus-visible|focus-within|focus|active|disabled|enabled|checked|indeterminate|placeholder-shown)(?![\w-])/g;
 
-/** `selector` as it matches at rest: no pseudo-elements, and its dynamic pseudo-classes taken as met. */
+/**
+ * `selector` as it matches at rest: no pseudo-elements, and its dynamic
+ * pseudo-classes taken as met. What that leaves empty is any element. The
+ * spaces round a combinator go first: `.a > span` has nothing empty in it.
+ */
 function atRest(selector: string): string {
   return selector
     .replace(/::[\w-]+(?:\([^()]*\))?/g, '')
     .replace(DYNAMIC, '')
     .replace(/:(?:where|is|not)\(\s*\)/g, '')
+    .replace(/\s*([>+~,])\s*/g, '$1')
     .replace(/(^|[\s>+~,(])(?=[\s>+~,)]|$)/g, '$1*');
 }
 

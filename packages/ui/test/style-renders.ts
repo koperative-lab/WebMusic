@@ -199,7 +199,7 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
   timeline: () => render((host) => mountTimeline(host, {
     snapshot: () => ({
       duration: 10, playhead: 2, ticks: [{id: 't0', position: 0, label: '0', level: 'major'}, {id: 't5', position: 5, label: '5', level: 'minor'}], selection: {start: 1, end: 2}, loop: {start: 3, end: 4},
-      regions: [{id: 'r', start: 1, end: 3, label: 'A', selected: true}, {id: 'm', start: 5, end: 5, label: 'M'}],
+      regions: [{id: 'r', start: 1, end: 3, label: 'A', selected: true}, {id: 'm', start: 5, label: 'M'}],
     }),
     seek: noop, selectRegion: noop,
   } as never)),
@@ -217,6 +217,8 @@ export const RENDER: Readonly<Record<string, () => Rendered>> = {
       primary: {symbol: 'Am7', full: 'A minor seventh'}, next: {symbol: 'Dm'}, alternates: [{symbol: 'C6', full: 'C sixth'}],
       voicing: [{midi: 57, label: 'A', role: 'root'}, {midi: 60, label: 'C'}], caption: 'Sounding now', history: ['F', 'G'], confidence: .8,
     })} as never),
+    // Another reading is text until a binding takes a choice; then it is a button, with a control's height and corners.
+    (host) => mountNameplate(host, {snapshot: () => ({primary: {symbol: 'Am7'}, alternates: [{symbol: 'C6'}]}), selectAlternate: () => {}} as never),
     (host) => mountNameplate(host, {snapshot: () => ({emptyLabel: 'Waiting'})}),
   ),
   'chip-strip': () => render(

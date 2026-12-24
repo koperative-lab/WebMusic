@@ -3369,6 +3369,7 @@ export function mountNameplate(
           // A real button only where there is something to press. A focusable
           // node with no behaviour is a trap, not an affordance.
           if (binding.selectAlternate) {
+            item.setAttribute('part', 'nameplate-alternate-item');
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'wui-harmony-nameplate__alternate'; button.setAttribute('part', 'nameplate-alternate');

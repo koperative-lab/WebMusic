@@ -80,6 +80,25 @@ describe('<score-note-input> composed from UI Kit objects (DEC-122)', () => {
     }
   });
 
+  it('hands its surface, and lists in its contract, only the theme tokens that something is drawn with', () => {
+    let css = '';
+    for (const layout of ['piano', 'grid', 'chords']) {
+      const element = document.createElement(tag);
+      element.setAttribute('layout', layout);
+      element.setAttribute('keyboard', '');
+      document.body.append(element);
+      css += [...element.shadowRoot!.querySelectorAll('style')].map((style) => style.textContent).join('\n');
+      element.remove();
+    }
+    const handed = new Set([...css.matchAll(/--wm-note-([a-z-]+):var\(--note-input-/g)].map((match) => match[1]!));
+    expect(handed.size).toBeGreaterThan(8);
+    // What a rule draws with, without the copies the host only passes on.
+    const drawn = css.replace(/--wui-note-host-[a-z-]+:[^;]*;/g, '');
+    expect([...handed].filter((name) => !new RegExp(`var\\(--wm-note-${name}[,)]`).test(drawn))).toEqual([]);
+    const listed = NoteInputElement.styleContract.tokens.map((token) => token.name).filter((name) => name.startsWith('--wm-note-'));
+    expect(listed.filter((name) => !new RegExp(`var\\(${name}[,)]`).test(drawn))).toEqual([]);
+  });
+
   it('counts twelve keys per octave from start and restores the inclusive range on reset', () => {
     const element = document.createElement(tag);
     document.body.append(element);
