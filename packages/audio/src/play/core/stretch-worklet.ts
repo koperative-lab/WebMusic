@@ -188,6 +188,7 @@ export class StretchRenderer {
 
   private apply(control: StretchControl) {
     const kept = this.control?.preservesPitch, {preservesPitch, anchor: {loop}} = control;
+    const starts = control.reset || this.pass < 0;
     this.pending = this.parked = undefined;
     this.changed = true;
     if (control.reset || preservesPitch && !kept) this.pass = -1;
@@ -195,7 +196,7 @@ export class StretchRenderer {
     else if (kept && !preservesPitch) this.parting = 2 * this.glide;
     const pitch = preservesPitch ? pitchRatio(control.pitchSemitones ?? 0) : 1;
     const envelope = preservesPitch ? (control.preservesFormants ? 1 : pitch) * formantRatio(control.formantSemitones ?? 0) : 1;
-    this.formants.configure(pitch, envelope, this.pass < 0);
+    this.formants.configure(pitch, envelope, starts);
     const target = this.step * pitch;
     if (this.pass < 0) {
       this.increment = target;
@@ -681,11 +682,13 @@ export class StretchRenderer {
     return this.window[i] + (at - i) * (this.window[i + 1] - this.window[i]);
   }
 
-  // Mix one output frame. An onset is kept out of the resonant filter's
-  // history. It returns whether there is one to restore.
+  // Mix one output frame. The formant filter does not hear an onset. The whole
+  // sound fades past it there, or only what the onset adds to a sound that
+  // goes on. Return whether there is anything to restore behind the filter.
   private mix(output: Float32Array[], i: number) {
     const {source: {samples, sampleRate, hits, width, quietFrames}, outgoing, incoming, position, advance} = this;
-    const channels = samples.length, shaped = this.formants.active, plain = this.straight || !this.control!.preservesPitch;
+    const {preservesPitch} = this.control!, channels = samples.length;
+    const shaped = this.formants.active, plain = this.straight || !preservesPitch;
     const parting = plain && this.parting ? this.rise(this.parting / (2 * this.glide)) : 0;
     const gain = this.rise(1 - this.left * this.pace);
     const a = fold(outgoing, outgoing.at + advance), b = fold(incoming, incoming.at + advance);
@@ -695,9 +698,13 @@ export class StretchRenderer {
     let dry = false;
     for (let c = 0; c < output.length; c++) {
       const bit = 1 << c, sounds = this.sounding & bit, adds = this.layered & bit, fades = this.fading & bit;
-      const bypass = sounds && shaped ? onsetWeight(this.voices[c].at / sampleRate) : 0;
-      let value = 0, bare = 0;
-      if (!plain || parting) {
+      const bypass = sounds && shaped ? onsetWeight(this.voices[c].at / sampleRate) : 0, grains = !plain || parting > 0;
+      // The attack, and the recorded sound just before the one to come. A rest is there already.
+      const attack = sounds && (grains || bypass) ? this.attack(c) : 0;
+      const lifts = coming & bit && (this.opens || !quietFrames?.[this.hit * channels + c]) ? lift : 0;
+      const before = lifts && (grains || shaped) ? this.approach(c, near) : 0;
+      let value = 0;
+      if (grains) {
         if (!sounds || adds || fades) {
           value = this.background(c, incoming, b);
           if (a !== b && gain < 1 && !fades) {
@@ -713,24 +720,17 @@ export class StretchRenderer {
             value += share * (this.bed(c, rest, next) - value);
           }
         }
-        if (sounds) {
-          const attack = this.attack(c);
-          if (adds) value += attack;
-          else value = fades ? attack + gain * (value - attack) : attack;
-          bare = bypass * (adds ? attack : value);
-        }
-        // Fade to the sound just before the attack to come. A rest is there already.
-        if (coming & bit && (this.opens || !quietFrames?.[this.hit * channels + c])) {
-          const before = this.approach(c, near);
-          value += lift * (this.replaces ? before - value : before);
-          if (shaped) bare += lift * (this.replaces ? before - bare : before);
-        }
+        if (adds) value += attack;
+        else if (sounds) value = fades ? attack + gain * (value - attack) : attack;
+        value += lifts * (this.replaces ? before - value : before);
       }
       if (plain) {
         const x = this.recorded(c);
         value = x + parting * (value - x);
-        bare = bypass * value;
       }
+      let bare = bypass * (adds ? attack : value);
+      if (shaped) bare += lifts * (this.replaces ? value - bare : before);
+      if (!preservesPitch) bare *= parting;
       if (bare) dry = true;
       this.onset[c] = bare;
       output[c][i] = value - bare;

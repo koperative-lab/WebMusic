@@ -3,6 +3,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {createAudioClip} from '../../src/core';
 import {AudioClipPlayer} from '../../src/play/headless';
 import {joinSession, largestStep, stretchContext} from './stretch-context';
+import {joined} from './stretch-music';
 
 const sr = 24000, hz = 440, amplitude = .5, seconds = 4;
 // The steepest slope of the tone. A restarted waveform jumps by up to twice its amplitude.
@@ -51,6 +52,20 @@ describe('controls during stretched playback', () => {
     ['the pitch follows the speed no longer', player => player.setPreservesPitch(true), player => player.setPreservesPitch(false)],
   ])('goes on through a held tone when %s', async (_name, act, before) => {
     expect(await change(act, before)).toBeLessThan(1.2 * own);
+  });
+
+  // The formant filter has heard nothing yet, and an onset goes past it.
+  it('goes on with moved formants when the pitch is kept again 6 ms after an attack', async () => {
+    const sampleRate = 48000, first = 19300, {context, nodes} = stretchContext(sampleRate), data = joined(sampleRate, .5, first);
+    const player = new AudioClipPlayer(createAudioClip({channelData: [data], sampleRate}), {audioContext: context, engine: 'stretch', formantSemitones: 4});
+    try {
+      player.setPreservesPitch(false);
+      await player.play();
+      const before = nodes[0].render(first + 284).subarray(-256);
+      player.setPreservesPitch(true);
+      const around = Float32Array.of(...before, ...nodes[0].render(1536));
+      expect(largestStep(around)).toBeLessThan(1.6 * largestStep(data, first - 960, first + 960));
+    } finally { player.dispose(); }
   });
 
   it('starts from the new place when the loop leaves out the playhead', async () => {

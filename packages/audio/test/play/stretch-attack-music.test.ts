@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {largestStep} from './stretch-context';
-import {chord, groove, level, noise, stretched} from './stretch-music';
+import {chord, groove, joined, level, noise, stretched} from './stretch-music';
 
 const sr = 48000;
 const settings = [[.25, 0], [.5, 0], [.8, 0], [.9, 0], [1.25, 0], [1, 3], [1, -5], [.75, 7]];
@@ -38,6 +38,16 @@ describe('attacks of stretched music', () => {
       for (let i = 0; i < .03 * sr; i++) data[hat + i] += .12 * random() * Math.exp(-i / (.006 * sr));
       const [output] = stretched([data], sr, .7 / rate, {rate, pitchSemitones}).output, at = Math.round(hat / rate);
       expect(largestStep(output, at - 48, at + 96), `${gap} ms`).toBeLessThan(1.7 * largestStep(data, hat - 48, hat + 96));
+    }
+  });
+
+  // The formant filter does not see the onset, but the held note must not leave it at once.
+  it.each([[1, 4], [1, -4], [.8, 4], [1.25, -4]])('join a held note without a click at %f× with formants moved by %i semitones', (rate, formantSemitones) => {
+    for (const first of [19200, 19300, 19406]) {
+      const data = joined(sr, .7, first);
+      const {output: [output], hits} = stretched([data], sr, .5 / rate, {rate, formantSemitones}), at = Math.round(hits[0] / rate);
+      expect(hits[0] - first).toBeLessThan(48);
+      expect(largestStep(output, at - 96, at + 24), `${first}`).toBeLessThan(2.5 * largestStep(data, first - 480, first + 48));
     }
   });
 

@@ -17,6 +17,19 @@ export function chord(sampleRate: number, seconds: number, level = .04) {
     level * notes.reduce((sum, hz, k) => sum + Math.sin(2 * Math.PI * hz * i / sampleRate + 1.3 * k), 0));
 }
 
+/** A rich low note that is held, and a higher one that joins it softly at frame `first`. */
+export function joined(sampleRate: number, seconds: number, first: number) {
+  const note = (i: number, hz: number, partials: number) => {
+    let sum = 0;
+    for (let k = 1; k <= partials; k++) sum += Math.sin(2 * Math.PI * hz * k * i / sampleRate + k * k) / k;
+    return .2 * sum;
+  };
+  return Float32Array.from({length: Math.round(seconds * sampleRate)}, (_, i) => {
+    const time = (i - first) / sampleRate;
+    return note(i, 110, 12) + (time < 0 ? 0 : Math.min(1, time / .001) * Math.exp(-time / .3) * note(i - first, 659.26, 4));
+  });
+}
+
 /** Kicks, snares and hats at 100 beats per minute. Each comes up to `human` milliseconds early or late. */
 export function groove(sampleRate: number, seconds: number, human: number, level = 1) {
   const data = new Float32Array(Math.round(seconds * sampleRate)), random = noise(11);
@@ -39,17 +52,19 @@ export function groove(sampleRate: number, seconds: number, human: number, level
 interface Setting {
   rate?: number;
   pitchSemitones?: number;
+  formantSemitones?: number;
   position?: number;
   loop?: {start: number; end: number};
 }
 
 /** The live stretch of some channels, in blocks of 128 frames at their own sample rate. */
 export function stretched(channels: Float32Array[], sampleRate: number, seconds: number, setting: Setting) {
-  const {rate = 1, pitchSemitones = 0, position = 0, loop = null} = setting;
+  const {rate = 1, pitchSemitones = 0, formantSemitones = 0, position = 0, loop = null} = setting;
   const source = stretchSource(createAudioClip({sampleRate, channelData: channels.map(data => data.slice())}));
   const renderer = new StretchRenderer(source, sampleRate);
   renderer.update({
-    anchor: {time: 0, position, rate, playing: true, loop}, preservesPitch: true, pitchSemitones, revision: 1, reset: true,
+    anchor: {time: 0, position, rate, playing: true, loop},
+    preservesPitch: true, pitchSemitones, formantSemitones, revision: 1, reset: true,
   });
   const output = channels.map(() => new Float32Array(Math.round(seconds * sampleRate)));
   for (let i = 0; i < output[0].length; i += 128) renderer.render(output.map(data => data.subarray(i, i + 128)), i);
