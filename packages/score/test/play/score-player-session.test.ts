@@ -184,3 +184,34 @@ describe('the strip of a <score-player> without a score of its own', () => {
     expect([shown.button, session.snapshot.paused]).toEqual(['Play', true]);
   });
 });
+
+describe('a <score-player> whose bar is taken to the end of its piece', () => {
+  it('starts over at the next Play, at the first press', async () => {
+    const element = await player((element) => { element.score = score(); });
+    const session = element.sessionTransport!, shown = strip(element), noteOn = vi.mocked((element.sound as HeadlessSynth).noteOn!);
+    // Before it has ever played, and once more from a pause.
+    for (const starts of [1, 3]) {
+      await element.seek(2); await settle();
+      expect([shown.button, shown.bar]).toEqual(['Play', 1]);
+      await shown.press();
+      const from = clock.currentTime;
+      await runTo(from + 0.5);
+      expect([shown.button, noteOn.mock.calls.length]).toEqual(['Pause', starts]);
+      expect(session.position).toBeCloseTo(0.4, 1);
+      element.pause(); await settle();
+      await element.play(); await runTo(clock.currentTime + 0.2); element.pause(); await settle();
+    }
+  });
+
+  it('is over where the bar is taken there while it plays, and starts over after that as well', async () => {
+    const element = await player((element) => { element.score = score(); });
+    const session = element.sessionTransport!, shown = strip(element), ends = vi.fn();
+    element.addEventListener('webscore:end', ends);
+    await shown.press(); await runTo(0.5);
+    await element.seek(2); await runTo(1.2);
+    expect([shown.button, session.snapshot.ended, ends.mock.calls.length]).toEqual(['Play', true, 1]);
+    await shown.press(); await runTo(1.7);
+    expect([shown.button, ends.mock.calls.length]).toEqual(['Pause', 1]);
+    expect(session.position).toBeCloseTo(0.4, 1);
+  });
+});

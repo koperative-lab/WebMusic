@@ -145,6 +145,14 @@ being prepared counts as playing, whoever asked for it: a second press gives it
 up. The position and the length on the strip are the piece's own, which stands
 at its end while the others play on.
 
+A start at the end of the piece begins again at 0, on the player's own transport
+and in a Session with nothing left to play. A seek there while it plays only goes
+on, so it finishes the piece. A Rack is one timeline: a member whose part is over
+where the others are is neither started again with them nor counted as failed, all
+begin anew once all are over, and a seek back while they play takes such a member
+along again. The Rack decides that, because a player that has ended stands at 0 and
+would start there.
+
 The Rack transport observes its members; it does not create another music clock.
 Sharing an AudioContext alone does not establish a common transport epoch; the
 Session's [scheduling anchor](SHARED-CLOCK-INJECTION.md) does. Exact audible

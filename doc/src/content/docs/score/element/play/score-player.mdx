@@ -332,7 +332,7 @@ or the reverse) and clearing `.sound` rebuild the engine instead.
 | `volume-control` | attribute | `off` | Add a volume control to the chrome, as a horizontal `fader` or a rotary `knob`. Either moves the same knob `volume` sets, and needs the element's own engine, so both are inert in `.rack` and `.controller` mode. |
 | `.currentTime` | property (read-only) | `0` | Live transport seconds from the native player, borrowed controller or longest built Rack member. |
 | `.duration` | property (read-only) | `0` | Live transport duration from the same owner. Rack duration remains `0` before member players are built. |
-| `.play()` | method | — | Start; returns `Promise<void>`. Native/Rack startup is awaited; borrowed-controller mode delegates immediately and reports failures through events. |
+| `.play()` | method | — | Start; returns `Promise<void>`. At the end, also where the bar was left there, it begins again at 0, once nothing else in the Session is left to play. Native/Rack startup is awaited; borrowed-controller mode delegates immediately and reports failures through events. |
 | `.pause()` | method | — | Pause where it is, with every member of its Session, also when its own piece has ended and others play on. |
 | `.stop()` | method | — | Stop and rewind to the start. |
 | `.seek(seconds)` | method | — | Seek transport seconds, clamped to the mounted timeline. Rack mode uses the longest built member's axis and clamps each shorter member to its end. Async native seek/restart failures emit `webscore:error`. |

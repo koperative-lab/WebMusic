@@ -157,7 +157,8 @@ export class ScorePlayerModule implements ModuleHandle {
           timing: player.sessionTiming,
           identity: player,
           durationSeconds: () => player.durationSeconds * player.rate,
-          ended: () => player.playback.snapshot().state === 'ended',
+          // Also where a seek has put it: the next start of a Session with nothing left to play begins anew.
+          ended: () => player.playback.snapshot().state === 'ended' || !player.isPlaying() && player.progress >= 1 - 1e-9,
           prepare: () => this.prepare(),
           // A start is refused while a document is being applied; a preload waits for it in `prepare`.
           assertStartable: () => player.assertDocumentPlayable(),

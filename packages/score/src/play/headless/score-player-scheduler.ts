@@ -18,6 +18,9 @@ type Timer = ReturnType<typeof setTimeout>;
  */
 const SUSPENDED_RECHECK_MS = 25;
 
+/** With less than this left, in nominal seconds, a piece is at its end: a place counted at another rate misses it by a rounding. */
+const AT_END = 1e-6;
+
 /** One score event in the current transport pass, before or after note-on. */
 interface CommittedRecord {
   entry: ScheduledScoreNote;
@@ -135,6 +138,8 @@ export class ScorePlayerScheduler {
   private readonly activeVoices = new Map<number, ActiveVoice>();
   private nextVoiceId = 1;
   private startPromise?: Promise<void>;
+  /** The pending start was asked for, so from the end it begins anew. One by which a seek only goes on is over there. */
+  private anew = false;
   private startGeneration = 0;
   /** Invalidates synchronous scheduling work when extension callbacks re-enter. */
   private transportRevision = 0;
@@ -242,11 +247,17 @@ export class ScorePlayerScheduler {
    * sample-accurate `play(when)`. A `when` already in the past (the context
    * resume or a sample preload consumed the headroom) clamps to an immediate
    * start rather than skipping material. Concurrent calls coalesce onto the
-   * first pending start, including its `when`.
+   * first pending start, including its `when`. At the end of the piece, where
+   * a seek may have left it, playback begins again at 0.
    */
   play(when?: number): Promise<void> {
     if (this.sessionScheduler) return Promise.reject(new Error('ScorePlayer transport is owned by its Session; send commands to SessionTransport.'));
     if (this.playing) return Promise.resolve();
+    this.anew = true;
+    return this.start(when);
+  }
+
+  private start(when?: number): Promise<void> {
     if (this.startPromise) return this.startPromise;
 
     const generation = ++this.startGeneration;
@@ -320,7 +331,7 @@ export class ScorePlayerScheduler {
     this.transport.seekTo(this.wrapNominal(clamped * this.transport.rate), now);
     this.emitCursor();
     if (wasPlaying && generation === this.startGeneration) {
-      return this.play(when).catch((error: unknown) => {
+      return this.start(when).catch((error: unknown) => {
         this.reportOperationError('resume after seek', error);
         if (rejectRestartFailure) throw error;
       });
@@ -474,7 +485,8 @@ export class ScorePlayerScheduler {
     this.timeline.prepare();
     this.playing = true;
     const now = context.currentTime;
-    const resumeNominal = this.wrapNominal(this.transport.state.originPosition);
+    const position = this.wrapNominal(this.transport.state.originPosition);
+    const resumeNominal = this.anew && position > this.timeline.duration - AT_END ? 0 : position;
     if (when !== undefined && when > now) {
       // Arm the scheduled start. The lookahead pipeline needs no special
       // casing: positionAt() holds at the resume position through the
@@ -505,6 +517,7 @@ export class ScorePlayerScheduler {
     this.startGeneration += 1;
     this.transportRevision += 1;
     this.startPromise = undefined;
+    this.anew = false;
   }
 
   private applyTempoScale(scale: number): void {

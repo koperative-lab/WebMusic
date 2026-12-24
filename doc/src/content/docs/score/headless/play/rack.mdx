@@ -189,9 +189,9 @@ player references; do not use them as a second authoritative mixer state store.
 | `get(id)` | `RackMember \| undefined` | Fresh snapshot for one member. |
 | `list()` | `RackMember[]` | Fresh snapshots in insertion order. |
 | `preload()` | `Promise<void>` | Builds/prepares members and ensures the context is running; retries when membership changes during preparation. |
-| `play()` | `Promise<void>` | Prepares members, starts timeline players, and rolls back partial/canceled starts. Concurrent starts coalesce. Does not start an interactive progression. |
+| `play()` | `Promise<void>` | Prepares members, starts timeline players, and rolls back partial/canceled starts. Concurrent starts coalesce. A member whose part is over at the place where the others are stays silent; once all are over, they begin again at 0 together. Does not start an interactive progression. |
 | `pause()` / `stop()` | `this` | Cancel pending starts and pause or stop timeline members. |
-| `seek(seconds)` | `this` | Seeks timeline members in their transport seconds; does not await their returned work. |
+| `seek(seconds)` | `this` | Seeks timeline members in their transport seconds; does not await their returned work. While the others play, a member that has ended sounds again from a place before its end. |
 | `advance(options?)` | `Record<string, BeatNote[]>` | Drives interactive members using `AdvanceOptions`; results keyed by member id. |
 | `setVolume(id, volume)` | `this` | Clamps the member level to 0–1 and emits mix change. |
 | `mute(id, muted?)` | `this` | Sets the member mute flag; default true. |
@@ -235,7 +235,7 @@ runtimes.
 | `pause()` | command | Pauses only when this controller's playback flag is active. |
 | `stop()` | command | Forwards stop and publishes the resulting time state unless destroyed. |
 | `seekFraction(fraction)` | command | Fractional position across the whole rack, in lockstep. |
-| `seek(seconds)` | command | Clamps against the longest member, then seeks each timeline member no later than its own end. Individual seek failures emit `error`. |
+| `seek(seconds)` | command | Clamps against the longest member, then seeks each timeline member no later than its own end. While it plays, a member that has ended sounds again from a place before its end. Individual seek failures emit `error`. |
 | `snapshot` | state | The `RackTransportState` — `playing`, `progress`, `currentTime`, `duration`. |
 | `playing` | state | The controller's playback flag, set before awaiting Rack.play; it is not an audible-onset measurement. |
 | `on(event, listener)` | subscription | `timeupdate` · `transportchange` · `end` (each carries the state) and `error`. Returns the unsubscribe. |

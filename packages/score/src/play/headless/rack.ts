@@ -400,7 +400,11 @@ export class Rack {
         const members = [...this.members.values()].filter(
           (member) => member.mode === 'timeline' && member.player instanceof ScorePlayer,
         );
-        for (const member of members) member.ended = false;
+        // A member whose part is over where the others are stays silent. Once all are, they begin anew together.
+        const at = Math.max(...members.map((member) => (member.player as ScorePlayer).seconds));
+        const done = members.filter(({ended, player}) => isOver(player as ScorePlayer, ended, at));
+        const over = new Set(done.length < members.length ? done : []);
+        for (const member of members) if (!over.has(member)) member.ended = false;
         const mutation = this.waitForMemberMutation(memberGeneration);
         const cancellation = this.waitForStartCancellation(generation);
         const starts: Promise<void>[] = [];
@@ -414,6 +418,7 @@ export class Rack {
           ) {
             break;
           }
+          if (over.has(member)) continue;
           const player = member.player as ScorePlayer;
           players.push(player);
           try {
@@ -485,7 +490,10 @@ export class Rack {
           !this.wantsPlayback
         ) {
           this.pausePlayers(players, 'rollback stale start');
+          return;
         }
+        // One that a seek has left behind its end has not told that yet.
+        for (const member of over) this.onMemberEnd(member.id);
         return;
       }
     } catch (error) {
@@ -521,7 +529,21 @@ export class Rack {
 
   seek(seconds: number): this {
     this.timelinePlayers().forEach((player) => player.seek(seconds));
+    this.rejoin(seconds);
     return this;
+  }
+
+  /** @internal A member that is over sounds again with the others where a seek takes them back before its end. */
+  rejoin(seconds: number): void {
+    const members = [...this.members.values()].filter(({mode, player}) => mode === 'timeline' && player instanceof ScorePlayer);
+    // A start that is still to come looks at that itself.
+    if (!this.wantsPlayback || this.startPromise || members.every(({ended}) => ended)) return;
+    for (const member of members) {
+      const player = member.player as ScorePlayer;
+      if (!member.ended || seconds >= player.durationSeconds - AT_END) continue;
+      member.ended = false;
+      void player.play().catch((error: unknown) => this.reportOperationError(`resume member ${member.id} after seek`, error));
+    }
   }
 
   advance(options: AdvanceOptions = {}): Record<string, BeatNote[]> {
@@ -917,6 +939,15 @@ export class Rack {
       },
     };
   }
+}
+
+/** With less than this left, in seconds, a part is at its end. */
+const AT_END = 1e-6;
+
+/** Whether nothing of a part is left at the place `at` of its rack. One that has played to its end stands at 0 again. */
+function isOver(player: ScorePlayer, ended: boolean, at: number): boolean {
+  const end = player.durationSeconds - AT_END;
+  return at >= end && !player.isPlaying() && (ended || player.seconds >= end);
 }
 
 function effectNodesOverlap(previous: EffectNode | undefined, replacement: EffectNode | undefined): boolean {

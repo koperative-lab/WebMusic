@@ -143,8 +143,8 @@ describe('native document revision application', () => {
     document.replace(music(8, 120, 'D4'));
     await player.waitForDocumentRevision(document.getSnapshot());
     expect(player.playback.snapshot().state).toBe('stopped');
-    await player.seekNominal(4);
     await player.play();
+    await player.seekNominal(4);
     expect(player.playback.snapshot().state).toBe('ended');
     document.replace(music(8, 120, 'E4'));
     await player.waitForDocumentRevision(document.getSnapshot());

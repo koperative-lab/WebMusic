@@ -182,6 +182,7 @@ export class RackTransportController {
         this.emit('error', error);
       }
     }
+    if (this.playingValue) this.rack.rejoin(target);
     this.emit('timeupdate', this.snapshot);
   }
 
