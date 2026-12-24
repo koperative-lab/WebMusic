@@ -233,6 +233,8 @@ say what a host upgrading from `0.4.0` has to know.
   with the value while a handle is dragged. Many tokens have other defaults.
 - A slider or a dial mounted with `stylesheet: false` has no size of its own;
   add `controlsStyle`.
+- The focus rings that took `--wm-focus` or `--wm-note-focus` take
+  `--wm-focus-ring`, a whole outline. Only the timeline's keeps `--wm-focus`.
 - The staff is engraved by VexFlow 4.2.5, a new dependency, with the Bravura
   font. Each staff shows its clef unless `clefs` says otherwise, and heads
   without a `role` are ink.
@@ -314,8 +316,11 @@ say what a host upgrading from `0.4.0` has to know.
 - The four Analyze tools draw on a canvas in a shadow root, 120 to 180 pixels
   high unless `size` or `height` says otherwise.
 - Where an Analyze tool seeks, a click goes to the point under it and an arrow
-  key to the next beat. A drag and the wheel do nothing there. What is wrong in
-  an attribute or missing is told in the console, not in the drawing's place.
+  key to the next beat. A drag and the wheel do nothing there.
+- With a wrong or missing attribute an Analyze tool draws its default or no
+  notes, where it put a message. The console says what is wrong, except of
+  `grouping`, and of `part` and `voice` in `<score-interval>` and
+  `<score-scale>`.
 - Transports, desks, recorders, toolbars, the synth panel and the note input are
   made of the UI Kit's objects. Their parts are named after the tag, and their
   documented tokens stay, except a few that the notes list. `/view/render` and
@@ -325,19 +330,20 @@ say what a host upgrading from `0.4.0` has to know.
 - `<score-player>` shows its clock unless `time-control` says otherwise, also
   for a word it does not know, reads `false`, `0`, `no` and `off` in `controls`
   as `hide`, and hides its transport also when it has no score.
-- A pad of `<score-note-input>` is not played by sliding across it, and its
-  focus ring takes `--wm-focus`, not `--wm-note-focus`.
+- A pad of `<score-note-input>` is not played by sliding across it.
 - `<score-pitch type="staff">` engraves the notes as the score writes them, and
   `<score-pitch type="fretboard">` shows the hand, one place for each note.
 - `<score-scale>` draws without a `tonic`.
 - An arrow key moves `ScorePlayerControls` by a twentieth of the piece.
-- `Effect.tremolo({depth})` takes `depth` off the full level. A gain sweeps 0 to
-  2, filter, delay and compressor have more parameters, and each has a label.
+- `Effect.tremolo({depth})` takes `depth` off the full level; it took off twice
+  that. A gain sweeps 0 to 2, filter, delay and compressor have more parameters,
+  and each effect with parameters has a label.
 - `<score-synth-panel>` names an insert without a label `Insert 1`.
 - `TempoController` reads the median of its taps.
 - Helpers that need no player, sound or page moved to the API entries `/play`,
   `/view` and `/analyze`; the notes list them.
-- `createPlayerIcon` is deprecated; use a toggle with `glyph: 'play'`.
+- `createPlayerIcon` draws its glyph with `stroke`, not with `fill`. It is
+  deprecated; use a toggle with `glyph: 'play'`.
 - `fast-xml-parser` is at 5.12.
 
 **Removed:**
@@ -457,21 +463,23 @@ say what a host upgrading from `0.4.0` has to know.
   session are read the same way.
 - `detectOnsets` finds an onset on the first sample; `fromSilence: false` does
   not.
-- `trackPitch` reads a longer window above 48 kHz, and `RealtimeFrame.pitch` is
-  `0` where the sound is unclear.
+- `trackPitch` gives `0` for noise, finds a tone from 27.5 Hz up, and reads a
+  longer window above 48 kHz. `RealtimeFrame.pitch` is `0` where the sound is
+  unclear.
 - A file over a limit fails with `AudioInputLimitError` or
   `AudioDecodeLimitError`, not with a `RangeError`.
 - The analysis refuses sizes that are not whole and positive, plain arrays,
   channels of unequal length, a chroma that is not twelve numbers of 0 or more,
   and, for a loudness, a sample rate under 3,364 Hz.
-- `detectOnsets`, `computeSpectrogram` and `measureLoudness` refuse samples that
-  are not finite.
+- `detectOnsets`, `computeSpectrogram`, `measureLoudness`, `computeChromagram`
+  and `detectAudioKey` refuse samples that are not finite, and `extractFeatures`
+  counts them as 0.
 - The four Analyze tools are a chart or a readout without controls, in a shadow
   root. Their tokens are named after the tag, such as
   `--wm-audio-level-foreground`.
 - Transports, desks, recorders, the playlist and the clip editor are made of the
   UI Kit's objects. Their parts are named after the tag, and their documented
-  tokens stay.
+  tokens stay, except a few that the notes list.
 - `<audio-clip>` draws dotted grid lines. Its playhead, and that of
   `<audio-view>`, is a hairline with a square at its top. A region of a waveform
   follows the colour scheme, or `--wm-audio-view-region`.
@@ -484,7 +492,7 @@ say what a host upgrading from `0.4.0` has to know.
   its options first and returns `pending`, which was `analyzing`.
 - Loading and decoding moved from `/play` to `/io`, the meter from View to
   Analyze, and API functions out of the Headless and Element entries; the notes
-  list them.
+  list them. `/view/auto` and `/view/global` do not register `<audio-meter>`.
 
 **Removed:**
 
@@ -511,11 +519,12 @@ say what a host upgrading from `0.4.0` has to know.
 
 - `detectTempo` answered 120 for every signal.
 - `extractFeatures` threw for `spectralFlux` and gave zeros for the spectra.
-- `mfcc`, `chroma`, `loudness` and `perceptualSpread` were read with the filters
-  of the first sample rate a page analyzed.
+- `mfcc`, `chroma` and `melBands` were read with the filters of the first sample
+  rate and `bufferSize` a page analyzed; `loudness`, `perceptualSpread` and
+  `perceptualSharpness` with those of the first sample rate.
 - The `grid` of a tempo a Worker found has its methods.
-- `AudioAnalysisSession.update()` keeps the options, and finds onsets in every
-  channel.
+- `AudioAnalysisSession.update()` answers as a new analysis would. It looked for
+  onsets in the first channel only and lost the options for the tempo.
 - An `AudioPlayer` in a Session sends `statechange` when the Session starts or
   stops it, and so does `<audio-player>`, which always has a Session.
 - `<audio-player>` follows a change of `engine` also for a clip given by
@@ -600,7 +609,8 @@ say what a host upgrading from `0.4.0` has to know.
 - A `keys` box without a saved range has 24 keys.
 - A box with a height is filled by its component; `roll`, `view`, `sheet`,
   `level`, `transients`, `chords`, `intervals`, `rhythm` and `degrees` kept
-  their own height or were scaled down.
+  their own height or were scaled down, and `scope` and `spectrum` were scaled
+  down.
 - The boxes `clip` and `live` have new identifiers,
   `webmusic.component.audio-clip` and `webmusic.component.audio-live`.
 - `webmusic.effect` has six more types, `panner`, `limiter`, `tremolo`,
