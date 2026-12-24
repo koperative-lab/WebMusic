@@ -427,7 +427,7 @@ export interface LatencyCheckOptions extends GraphModuleOptions {
 export class LatencyCheck extends GraphModule {
   static readonly type = 'webmusic.latency';
   readonly inputs = {
-    command: this.input('command', 'start plays the clicks, keep keeps the offset, reset forgets the taps', value => this.#command(value)),
+    command: this.input('command', 'start plays the clicks, keep keeps the offset, reset ends the check and forgets its taps', value => this.#command(value)),
     tap: this.input('tap', 'a tap, with the time of its gesture', value => this.tap(this.timeOf(value))),
   };
   readonly outputs = {offset: this.output('offset', 'offset <ms>: what the taps say the device adds')};
@@ -452,8 +452,9 @@ export class LatencyCheck extends GraphModule {
   /** The clicks of the check under way, on the audio clock. */
   get times(): readonly number[] { return this.#times; }
 
-  /** Play the clicks, from half a second from now. */
+  /** Play the clicks, from half a second from now; those of a check still under way are taken back. */
   start(): void {
+    this.#silence();
     const from = this.clock.now() + 0.5;
     this.#times = Array.from({length: this.clicks}, (_, index) => from + index * this.interval);
     this.#errors = [];
@@ -469,10 +470,15 @@ export class LatencyCheck extends GraphModule {
         osc.connect(gain).connect(this.#output);
         osc.start(time);
         osc.stop(time + 0.05);
+        this.#clicking.push(osc);
       }
     } catch { /* No audio: the clicks are kept to set taps against, as a test or a visual cue does. */ }
   }
   #connected = false;
+  #clicking: OscillatorNode[] = [];
+  #silence(): void {
+    for (const osc of this.#clicking.splice(0)) { try { osc.stop(); osc.disconnect(); } catch { /* It is over. */ } }
+  }
 
   /** Set a tap at audio-clock `time` against the nearest click; after four, send the offset. */
   tap(time: number): void {
@@ -501,9 +507,9 @@ export class LatencyCheck extends GraphModule {
   #command(value: Message): void | false {
     if (value.selector === 'start' || value.selector === 'bang') this.start();
     else if (value.selector === 'keep') this.keep();
-    else if (value.selector === 'reset') { this.#times = []; this.#errors = []; }
+    else if (value.selector === 'reset') { this.#silence(); this.#times = []; this.#errors = []; }
     else return false;
   }
 
-  protected override onDispose(): void { try { this.#output?.disconnect(); } catch { /* Already gone. */ } }
+  protected override onDispose(): void { this.#silence(); try { this.#output?.disconnect(); } catch { /* Already gone. */ } }
 }

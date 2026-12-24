@@ -222,4 +222,20 @@ describe('a latency check (DEC-143)', () => {
     expect(check.params.get('offset')!.snapshot.baseValue).toBe(35);
     check.dispose();
   });
+
+  it('plays one set of clicks: one begun again, a reset and its end take back those that have not sounded', () => {
+    const clicks: {connected: boolean; starts: number; stops: number}[] = [];
+    const node = () => ({gain: {setValueAtTime() {}, exponentialRampToValueAtTime() {}}, numberOfOutputs: 1, connect: (to: unknown) => to, disconnect() {}});
+    const context = {state: 'running', sampleRate: 48_000, currentTime: 0, destination: node(), createGain: node, createOscillator: () => {
+      const click = {connected: false, starts: Infinity, stops: Infinity};
+      clicks.push(click);
+      return {...node(), frequency: {value: 0}, connect(to: unknown) { click.connected = true; return to; }, disconnect() { click.connected = false; }, start(at: number) { click.starts = at; }, stop(at = 0) { click.stops = at; }};
+    }} as unknown as BaseAudioContext;
+    const audible = () => clicks.filter(click => click.connected && click.stops > click.starts).length;
+    const check = new LatencyCheck({clicks: 4, clock: new ManualMessageClock(0), context: new ModuleContext({id: 'root', audio: new ModuleAudioEnvironment({context})})});
+    const heard = ['start', 'start', 'reset', 'start'].map(command => { check.inputs.command.receive(parseMessage(command)); return audible(); });
+    expect(heard).toEqual([4, 4, 0, 4]);
+    check.dispose();
+    expect(audible()).toBe(0);
+  });
 });
