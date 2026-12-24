@@ -69,7 +69,9 @@ export function inputRoute(context: AudioContext, input: TempoInput, options: Mi
   const sink = (context as AudioContext & {sinkId?: unknown}).sinkId;
   const output = typeof sink === 'string' ? sink : '';
   const defaults = input.defaults;
-  const id = settings.deviceId ?? '';
+  // Chromium names the stream of an audio graph anew each time, where
+  // others report no device. As an identity it would never match again.
+  const id = settings.deviceId?.startsWith('WebAudio-') ? '' : settings.deviceId ?? '';
   return {
     inputId: id === 'default' ? (defaults.input ?? id) : id,
     outputId: options.calibrationOutput ? '' :

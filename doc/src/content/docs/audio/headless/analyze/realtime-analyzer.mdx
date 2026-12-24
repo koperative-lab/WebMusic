@@ -494,22 +494,23 @@ these `CalibrationPersistenceOptions`.
 
 | Option | Behaviour |
 | --- | --- |
-| `storage` | Borrow a synchronous `CalibrationStorage` with string `getItem`, `setItem` and `removeItem` methods. A missing value is `null`. |
+| `storage` | Borrow a synchronous `CalibrationStorage` with string `getItem`, `setItem` and `removeItem` methods. A missing value is `null`. With the `length` and `key()` of a `Storage` too, the tracker can also remove expired entries of other routes. |
 | `maxAgeSeconds` | Positive finite lifetime from the time of measurement. Defaults to 30 days. Loading a result leaves its expiry unchanged. |
-| `key` | Nonempty, stable application key. Required for unidentified devices or custom outputs. Use a different key for each distinct path. |
+| `key` | Nonempty, stable application key. Required for unidentified devices, custom outputs and streams from an audio graph, which have no device. Use a different key for each distinct path. |
 | `virtualInput` | Set to `true` with a key and a custom loop output to ignore a regenerated virtual input ID. Keep it off for physical microphones. |
 
 The route includes the input and output identities, sample rates, channel
 count, capture processing and fixed delays. A versioned record holds a
-non-cryptographic route hash, a save time and numeric calibration data.
-It contains no raw device IDs, labels or audio samples. Storage can be
-unavailable, blocked or full. Invalid, expired or mismatched entries are
-ignored and tracking continues. Restoration uses the current context time
-and re-estimates the one-way split from the measured round trip, which stays
-the sum of both delays while [the output settles](#latency-calibration). It
-emits no probe. Call `tracker.clearCalibration()` while running to cancel
-pending probes, reset the active estimate and remove that route's saved
-entry if storage permits.
+non-cryptographic route hash, a save time, its lifetime and numeric
+calibration data. It contains no raw device IDs, labels or audio samples.
+Storage can be unavailable, blocked or full, and tracking continues. An
+entry that is damaged or expired is removed when its route opens, and so are
+those of routes that never open again, each by the lifetime it was saved
+with. Restoration uses the current context time and re-estimates the one-way
+split from the measured round trip, which stays the sum of both delays while
+[the output settles](#latency-calibration). It emits no probe. Call
+`tracker.clearCalibration()` while running to cancel pending probes, reset
+the active estimate and remove that route's saved entry if storage permits.
 
 ### Microphone timing
 

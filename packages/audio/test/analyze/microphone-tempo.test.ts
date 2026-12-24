@@ -1092,6 +1092,32 @@ describe('device routes and automatic calibration', () => {
     second.stop();
   });
 
+  it('saves a stream from an audio graph only by key, whatever identity the browser gives it this time', async () => {
+    const {nodes, track, stream} = setup();
+    const storage = memory();
+    let made = 0;
+    const open = async (key?: string) => {
+      const id = `WebAudio-${++made}`;
+      track.getSettings.mockReturnValue({deviceId: id, channelCount: 2});
+      const tracker = createMicrophoneTempoTracker({stream, persistCalibration: {storage, key}});
+      await tracker.start();
+      return tracker;
+    };
+    const calibrated = async (key?: string) => {
+      const tracker = await open(key), pending = tracker.calibrate();
+      measured(nodes.at(-1)!, .1);
+      await pending;
+      tracker.stop();
+    };
+    await calibrated();
+    expect(storage.values.size).toBe(0);
+    await calibrated('mixer');
+    expect(storage.values.size).toBe(1);
+    const again = await open('mixer');
+    expect(again.calibration?.roundTripSeconds).toBe(.1);
+    again.stop();
+  });
+
   it('coalesces a sink change and an unchanged device list, even for an opaque route', async () => {
     vi.useFakeTimers();
     const {nodes, devices, contexts} = setup();

@@ -82,9 +82,33 @@ describe('route-specific latency persistence', () => {
     expect(store.load()).toEqual(result);
     vi.setSystemTime(start + 30 * 86400_000 + 10_000);
     expect(store.load()).toBeUndefined();
+    expect(storage.entries.size).toBe(0);
     store.save(result);
     vi.setSystemTime(start);
     expect(store.load()).toBeUndefined();
+    expect(storage.entries.size).toBe(0);
+  });
+
+  it('clears away what other routes can no longer restore, each by its own lifetime', () => {
+    vi.useFakeTimers();
+    const storage = memory(), {entries} = storage;
+    const listed = Object.defineProperty(Object.assign(storage, {key: (i: number) => [...entries.keys()][i] ?? null}),
+      'length', {get: () => entries.size});
+    const open = (inputId: string, maxAgeSeconds?: number) =>
+      createCalibrationStore({storage: listed, maxAgeSeconds}, {...route, inputId})!;
+    // Devices that are never connected again would otherwise keep their entry for good.
+    open('week', 7 * 86400).save(result);
+    const [[week]] = entries;
+    open('hour', 3600).save(result);
+    const hour = [...entries.keys()][1];
+    entries.set(week.slice(0, -1) + '!', '{damaged');
+    const foreign = {'webmusic:calibration:2:0123': 'a later version', 'webmusic:other': '{', settings: 'keep'};
+    for (const [key, value] of Object.entries(foreign)) entries.set(key, value);
+    vi.advanceTimersByTime(7200_000);
+    expect(open('new', 60).load()).toBeUndefined();
+    expect(entries.has(hour)).toBe(false);
+    expect([...entries.keys()].sort()).toEqual([week, ...Object.keys(foreign)].sort());
+    expect(open('week', 7 * 86400).load()).toEqual(result);
   });
 
   it('rejects damaged, outdated or misplaced records and preserves unrelated entries', () => {
@@ -98,7 +122,11 @@ describe('route-specific latency persistence', () => {
       JSON.stringify({...saved, savedAt: 'today'}), JSON.stringify({...saved, route: 'another'})]) {
       storage.entries.set(key, malformed);
       expect(store.load()).toBeUndefined();
+      expect([...storage.entries.keys()]).toEqual(['other']);
     }
+    storage.entries.set(key, 'x'.repeat(5000));
+    expect(store.load()).toBeUndefined();
+    expect(storage.entries.has(key)).toBe(false);
     for (const change of [
       {confidence: '0.5'}, {measurements: 1}, {measurements: 3.5}, {confidence: 0}, {confidence: 1.01},
       {roundTripSeconds: .55}, {inputLatencySeconds: -.01}, {outputLatencySeconds: null},
@@ -106,6 +134,7 @@ describe('route-specific latency persistence', () => {
     ]) {
       storage.entries.set(key, JSON.stringify({...saved, calibration: {...result, ...change}}));
       expect(store.load()).toBeUndefined();
+      expect(storage.entries.has(key)).toBe(false);
     }
     expect(storage.entries.get('other')).toBe('keep');
     store.save(result);

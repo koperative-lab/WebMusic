@@ -5,6 +5,9 @@ export interface CalibrationStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** Number of entries and the name of each, as a `Storage` has them, to also remove expired entries of other routes. */
+  readonly length?: number;
+  key?(index: number): string | null;
 }
 
 export interface CalibrationPersistenceOptions {
@@ -40,6 +43,7 @@ export interface CalibrationStore {
 
 type Setting = boolean | CalibrationPersistenceOptions | undefined;
 const VERSION = 1;
+const PREFIX = 'webmusic:calibration:' + VERSION + ':';
 const MAX_AGE_SECONDS = 30 * 86400;
 
 export function validatePersistence(setting: Setting) {
@@ -103,6 +107,31 @@ function checked(value: MicrophoneLatencyCalibration, fixedInput?: number, fixed
   return Object.freeze({contextTime, roundTripSeconds, inputLatencySeconds, outputLatencySeconds, measurements, confidence});
 }
 
+/** The result of an entry that is whole and not too old. AudioContext times belong to individual runs: wall time alone gives its age. */
+function restore(raw: string, tag: string, route?: CalibrationRoute, maxAge?: number) {
+  try {
+    if (raw.length > 1024) return;
+    const record = JSON.parse(raw);
+    if (record?.version !== VERSION || record.route !== tag ||
+        !Number.isSafeInteger(record.savedAt) || record.savedAt < 0) return;
+    const age = (Date.now() - record.savedAt) / 1000;
+    if (age >= 0 && age < (maxAge ?? record.maxAgeSeconds)) {
+      return checked(record.calibration, route?.inputLatencySeconds, route?.outputLatencySeconds);
+    }
+  } catch { return undefined; }
+}
+
+// A device that is gone never asks for its entry again. Go by the lifetime
+// each was saved with, and leave the entries of another version alone.
+function sweep(storage: CalibrationStorage) {
+  try {
+    const names = Array.from({length: storage.length ?? 0}, (_, i) => storage.key?.(i));
+    for (const name of names) {
+      if (name?.startsWith(PREFIX) && !restore(storage.getItem(name) ?? '', name.slice(PREFIX.length))) storage.removeItem(name);
+    }
+  } catch { /* What cannot be listed or removed stays unread. */ }
+}
+
 /** Each handle owns one route entry. Storage failures never interrupt capture. */
 export function createCalibrationStore(setting: Setting, route: CalibrationRoute): CalibrationStore | undefined {
   if (!setting) return;
@@ -111,28 +140,24 @@ export function createCalibrationStore(setting: Setting, route: CalibrationRoute
   const storage = options.storage ?? localStore();
   if (!storage) return;
   const tag = routeTag(options.virtualInput && route.customOutput ? {...route, inputId: ''} : route, options.key);
-  const key = 'webmusic:calibration:' + VERSION + ':' + tag;
-  const maxAge = options.maxAgeSeconds ?? MAX_AGE_SECONDS;
-  const {inputLatencySeconds, outputLatencySeconds} = route;
+  const key = PREFIX + tag;
+  const maxAgeSeconds = options.maxAgeSeconds ?? MAX_AGE_SECONDS;
   return {
     load() {
+      sweep(storage);
       try {
         const raw = storage.getItem(key);
-        if (!raw || raw.length > 1024) return;
-        const record = JSON.parse(raw);
-        if (record?.version !== VERSION || record.route !== tag ||
-            !Number.isSafeInteger(record.savedAt) || record.savedAt < 0) return;
-        // AudioContext times belong to individual runs. Only wall time determines age.
-        const age = (Date.now() - record.savedAt) / 1000;
-        if (age < 0 || age >= maxAge) return;
-        return checked(record.calibration, inputLatencySeconds, outputLatencySeconds);
+        if (raw === null || raw === undefined) return;
+        const calibration = restore(raw, tag, route, maxAgeSeconds);
+        if (!calibration) storage.removeItem(key);
+        return calibration;
       } catch { return undefined; }
     },
     save(value) {
-      const calibration = checked(value, inputLatencySeconds, outputLatencySeconds);
+      const calibration = checked(value, route.inputLatencySeconds, route.outputLatencySeconds);
       if (!calibration) return;
       try {
-        storage.setItem(key, JSON.stringify({version: VERSION, route: tag, savedAt: Date.now(), calibration}));
+        storage.setItem(key, JSON.stringify({version: VERSION, route: tag, savedAt: Date.now(), maxAgeSeconds, calibration}));
       } catch { /* A denied write leaves the live measurement usable. */ }
     },
     clear() {
