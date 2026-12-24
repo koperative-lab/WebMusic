@@ -670,10 +670,10 @@ describe.each(['ahead', 'due'] as const)('a Session that loops, on a clock that 
     await it.play();
     await it.run(1.92);
     it.audio.currentTime = it.started() + 2.01;
-    // The end was to come at 1.98, and lies at 1.19 from 1.97 on: the pass goes on to its jump, and says it there.
+    // The end was to come at 1.98, and lies at 1.19 from 1.97 on: it is said then, and the pass goes on to its jump.
     await it.send('session', 'tempo 200', 1.97);
     await it.run(2.25);
-    expect([it.log('done'), it.log('loop'), it.log('fx').at(-1)]).toEqual([bangs(2), bangs(2), 'q0@2']);
+    expect([it.log('done'), it.log('loop'), it.log('fx').at(-1)]).toEqual([bangs(1.97), bangs(2), 'q0@2']);
   });
 
   it('passes over what it missed when it is woken a second late, and goes on in the pass now playing', async () => {

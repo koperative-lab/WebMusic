@@ -520,6 +520,14 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     expect(it.errors).toEqual([]);
   });
 
+  it.each([[2832, 2846.4], [2300, 2400]])('ends a sequence on the bar whose tempo passes over its end, and plays nothing from before it, at %d and %d', async (last, end) => {
+    // At 180 the last event is 33 ms and the end 23 ms before bar 2, at 2 s, or both are a good deal before it. At 120 they are still ahead.
+    const it = await sessionRig({clock, tracks: [{id: 'fx', kind: 'message', events: [{time: 0, value: 'first'}, {time: last, value: 'last'}]}], length: end, ...onBar(2, 'tempo 180')});
+    await it.play();
+    await it.run(3.5);
+    expect([it.log('fx'), it.log('done'), it.log('bar'), it.errors]).toEqual([['first@0'], ['bang@2'], ['1@0', '2@2', '3@2.667'], []]);
+  });
+
   it('says at once what it does not take, and nothing it was told waits for a module that is gone', async () => {
     const it = await sessionRig({clock, tracks: [quarters(20)]});
     await it.play();

@@ -179,6 +179,8 @@ interface Mark extends PlaceAhead, Course {
   readonly end?: true;
   readonly scale: number;
   readonly map: TempoMap | undefined;
+  /** Where reading began: the place of playback at the time of the change that began it, a moment ahead or ago. */
+  readonly began?: PlaceAhead;
 }
 
 /** Where reading begins, and the pass after that one. */
@@ -475,7 +477,7 @@ export class SequencePlayer {
       // Where another tempo puts playback back, what lies behind it still was read before, and only what lies ahead comes again.
     }
     const ended = (course ?? (moved ? undefined : come))?.ended === true && layout.over(turns) < here + SAME_PLACE;
-    const mark = markAt(layout, first, position, {turns, ended, group});
+    const mark = {...markAt(layout, first, position, {turns, ended, group}), began: there};
     if (group) this.#last = mark;
     this.#out.read(mark, now);
     // What had just begun, or was to begin before this, or right where it paused or starts, begins again; what a pause took back
@@ -550,7 +552,7 @@ export class SequencePlayer {
       // Its loop may have been switched on or off, and its end put somewhere else, ahead of playback. Past a jump that is told already, no turn has begun.
       const {group, position, pass} = mark, own = group && near(layout.at(group), position) ? group.own : 0, jumped = pass.iteration !== present.iteration;
       const turns = turnsFrom(layout, mark, jumped ? Number.NEGATIVE_INFINITY : here.position, own), end = layout.over(turns);
-      out.read(mark = {...mark, turns, over: end, ended: mark.ended && (end < (jumped ? position : here.position) + SAME_PLACE || mark.end === true && near(position, end))}, now);
+      out.read(mark = {...mark, began: undefined, turns, over: end, ended: mark.ended && (end < (jumped ? position : here.position) + SAME_PLACE || mark.end === true && near(position, end))}, now);
     }
     this.#timeline = timelineOf(time, Math.min(now, out.come(now)?.time ?? now));
     this.#laid = layout;
@@ -599,12 +601,12 @@ export class SequencePlayer {
       // Told before the tempo, the rate or the loop changed, it is not told again.
       const known = () => out.known({time: due, pass: reached.pass}, mark => mark.end === true, halfPass(second, end));
       let told = known();
-      // One that lies before the place reading began at, or further back than something late, is told where playback is, or begins.
+      // One that lies before the place reading began at, or further back than something late, is told where playback was then, or is now.
       if (end < mark.position - SAME_PLACE || now - due > this.#late) {
-        const gone = present.iteration !== first.iteration;
+        const place = end < mark.position - SAME_PLACE && mark.began || here, gone = place.pass.iteration !== first.iteration;
         // Past the jump already, that is still to be read, and what comes after it.
-        due = gone ? first.referenceEnd : here.time;
-        reached = gone ? {...mark, end: true, ended: true} : markAt(layout, present, here.position, {turns, end: true, ended: true});
+        due = gone ? first.referenceEnd : place.time;
+        reached = gone ? {...mark, end: true, ended: true} : markAt(layout, place.pass, place.position, {turns, end: true, ended: true});
         told ||= known();
       }
       if (told) { out.read(reached, now); this.#schedule(); return; }

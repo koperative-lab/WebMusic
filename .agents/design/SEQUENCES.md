@@ -128,7 +128,9 @@ application. A document owns no clock, player or view.
   `(change, at)`. A message brings a command a moment ahead of its time, and a
   clock may call late, so `at` can lie on either side of now. Up to it the
   sequence plays as it did, also what a clock that was held has not called for
-  yet; from there on it plays the new way.
+  yet; from there on it plays the new way. What was still owed like that when a
+  pause for an earlier time comes was not handed out, and plays when playback
+  goes on from there.
 - **Another tempo.** The Session keeps its position in seconds, so the events
   move past it. One that a faster tempo passes over by up to 0.1 s plays late;
   further on, playback is somewhere else and goes on from there. One that a
@@ -147,8 +149,9 @@ application. A document owns no clock, player or view.
   A command that a message brings is told 40 ms ahead for the same reason.
 - **End.** `onEnd` is called in each pass that reaches the end of a sequence
   that does not loop, at its exact time, and once when playback is put beyond
-  it. A pause and resume there, or a change of tempo a moment before or after it,
-  does not call it again.
+  it, by a seek or by a tempo that passes over it, at the time that is for. A
+  pause and resume there, or a change of tempo a moment before or after it, does
+  not call it again.
 - **Lateness.** When the clock falls more than 0.1 s behind — a throttled
   page — the player does not play the backlog at once; it rejoins the
   transport. Each step of the player goes on from a later place, so the work of

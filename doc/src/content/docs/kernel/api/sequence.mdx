@@ -119,7 +119,7 @@ the one clock event it has pending.
 | `sinks` | required | `SequenceSink` by track kind; `'*'` receives the kinds without a sink of their own |
 | `loop` | `false` | Repeat when the sequence ends, inside the transport's loop as well. Switched off later, it ends with the repetition that plays then |
 | `offset` | `0` | Transport position, in seconds, at which the sequence begins |
-| `onEnd(time)` | — | Called when a sequence that does not loop reaches its end: once, and again in each pass of the transport's loop that reaches it. Playback put beyond the end tells it where it begins; resuming after a pause does not tell it again |
+| `onEnd(time)` | — | Called when a sequence that does not loop reaches its end: once, and again in each pass of the transport's loop that reaches it. Playback put beyond the end, by a seek or by a tempo that passes over it, tells it at the time of that; resuming after a pause does not tell it again |
 | `onError(error)` | — | Receives a sink's or callback's failure; playback continues |
 | `catchUp` | `0.02` | When a start, a seek or a loop puts playback at a place, events that started up to this many seconds before it still play, but none from before the time a start was asked for, and none that have played |
 
