@@ -1,6 +1,7 @@
 import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {finitePositive, addClassNames, setParts, partTokens} from './internal/dom';
+import {followLift} from './internal/drag';
 import {mountStatus, type StatusHandle, type StatusState} from './status';
 import {componentSurfaceCss} from './internal/surface';
 import {focusRing} from './internal/control';
@@ -557,6 +558,8 @@ export function mountSurfaceSlider(
     moved: boolean;
     lastCommittedX?: number;
     lastCommittedY?: number;
+    /** Stops hearing how its pointer leaves. */
+    unhear?: () => void;
   }
   let activeGesture: Gesture | undefined;
   let originalCursor = '';
@@ -627,7 +630,8 @@ export function mountSurfaceSlider(
       report(error);
     }
   };
-  const releaseCapture = (gesture: Gesture): void => {
+  const releasePointer = (gesture: Gesture): void => {
+    gesture.unhear?.();
     if (typeof gesture.key !== 'number') return;
     try {
       surface.releasePointerCapture?.(gesture.key);
@@ -659,7 +663,7 @@ export function mountSurfaceSlider(
     if (!gesture) return;
     activeGesture = undefined;
     setGestureCursor(false);
-    releaseCapture(gesture);
+    releasePointer(gesture);
     notifyGesture('cancel');
     // No stale preview owns the value after cancellation. A callback may
     // destroy/rebind the presenter, so update checks ownership again.
@@ -739,6 +743,7 @@ export function mountSurfaceSlider(
       startValue: state.value, moved: false,
     };
     activeGesture = gesture;
+    gesture.unhear = followLift(surface, event.pointerId, left => { if (left.type === 'pointerup') onPointerUp(left); else onPointerCancel(left); });
     setGestureCursor(true);
     notifyGesture('start');
     if (!isCurrent(gesture)) return;
@@ -764,7 +769,7 @@ export function mountSurfaceSlider(
     if (!isCurrent(gesture)) return;
     activeGesture = undefined;
     setGestureCursor(false);
-    releaseCapture(gesture);
+    releasePointer(gesture);
     if (!destroyed) notifyGesture('end');
   };
   const onPointerCancel = (event: PointerEvent): void => {
@@ -805,9 +810,6 @@ export function mountSurfaceSlider(
       activeGesture = undefined;
       surface.removeEventListener('pointerdown', onPointerDown);
       surface.removeEventListener('pointermove', onPointerMove);
-      surface.removeEventListener('pointerup', onPointerUp);
-      surface.removeEventListener('pointercancel', onPointerCancel);
-      surface.removeEventListener('lostpointercapture', onPointerCancel);
       element.removeEventListener('keydown', onKeyDown);
       element.removeEventListener('blur', onBlur);
       view?.removeEventListener('blur', onBlur);
@@ -816,7 +818,7 @@ export function mountSurfaceSlider(
       releaseCursor();
       claim.release();
       // Restore the borrowed host before callbacks can mount a replacement.
-      if (gesture) { releaseCapture(gesture); notifyGesture('cancel'); }
+      if (gesture) { releasePointer(gesture); notifyGesture('cancel'); }
       try { unsubscribe?.(); } catch (error) { report(error); }
     },
   };
@@ -836,9 +838,6 @@ export function mountSurfaceSlider(
     setGestureCursor(false);
     surface.addEventListener('pointerdown', onPointerDown);
     surface.addEventListener('pointermove', onPointerMove);
-    surface.addEventListener('pointerup', onPointerUp);
-    surface.addEventListener('pointercancel', onPointerCancel);
-    surface.addEventListener('lostpointercapture', onPointerCancel);
     element.addEventListener('blur', onBlur);
     view?.addEventListener('blur', onBlur);
   }

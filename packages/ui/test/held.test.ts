@@ -59,7 +59,7 @@ function held(name: string) {
   const one = holdable[name]!(pressed => { said.push(pressed ? 'down' : 'up'); });
   const key = (type: 'keydown' | 'keyup', name: string, init: KeyboardEventInit = {}, on: Element = one.keys): boolean =>
     on.dispatchEvent(new KeyboardEvent(type, {key: name, bubbles: true, cancelable: true, composed: true, ...init}));
-  const finger = (type: string): void => { one.on.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, composed: true})); };
+  const finger = (type: string): boolean => one.on.dispatchEvent(new PointerEvent(type, {pointerId: 7, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true, composed: true}));
   const click = (init: PointerEventInit = {}): void => { one.on.dispatchEvent(new PointerEvent('click', {bubbles: true, composed: true, ...init})); };
   return {...one, key, finger, click, take: () => said.splice(0)};
 }
@@ -183,6 +183,15 @@ it.each(names.filter(name => name !== 'a key of a piano'))('%s that its own pres
   enable();
   one.on.click();
   expect(said).toEqual(['down', 'up', 'down', 'up', 'down', 'up']);
+});
+
+it.each(names)('%s keeps the mouse that holds it from selecting the page’s text, and from dragging what is selected', name => {
+  const {on, finger} = held(name);
+  const starts = (): boolean[] => ['selectstart', 'dragstart'].map(type => on.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})));
+  // A press the control takes from the page starts neither.
+  if (finger('pointerdown')) expect(starts()).toEqual([false, false]);
+  finger('pointerup');
+  expect(starts()).toEqual([true, true]);
 });
 
 it.each(names)('%s lets go of everything when it is destroyed, and leaves nothing on the page', name => {

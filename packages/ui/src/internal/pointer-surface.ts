@@ -3,7 +3,7 @@
  * a keyboard that is played (DEC-114).
  */
 
-import {followLift} from './drag';
+import {followLift, selectNothing} from './drag';
 
 export interface PointerSurfaceOptions {
   /** Root used for hit-testing; playable nodes are scoped to the attached board. */
@@ -34,6 +34,7 @@ export class PointerSurface {
   private readonly elementHeld = new Map<HTMLElement, number>();
   private activeMidis = new Set<number>();
   private board?: HTMLElement;
+  private select?: () => void;
 
   constructor(private readonly options: PointerSurfaceOptions) {}
 
@@ -44,6 +45,7 @@ export class PointerSurface {
     this.board = board;
     board.addEventListener("pointerdown", this.onDown);
     board.addEventListener("pointermove", this.onMove);
+    this.select = selectNothing(board, () => this.pointerKeys.size > 0);
   }
 
   detach(): void {
@@ -51,6 +53,7 @@ export class PointerSurface {
     if (!board) return;
     board.removeEventListener("pointerdown", this.onDown);
     board.removeEventListener("pointermove", this.onMove);
+    this.select?.();
     this.board = undefined;
   }
 

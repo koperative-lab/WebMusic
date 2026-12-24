@@ -1,10 +1,13 @@
+/** What a pointer presses, of HTML or of SVG. */
+type Pressed = Element & GlobalEventHandlers;
+
 /**
  * Hear once how a pointer that pressed on `node` leaves it: it lifts
  * (`pointerup`), or the browser or something else on the page takes it. The
- * page listens as well, for a node that is moved in it under a finger hears
- * no more of that finger. Returns what stops listening.
+ * page listens as well, for a node that is taken out of it under a finger and
+ * put back hears no more of that finger. Returns what stops listening.
  */
-export function followLift(node: HTMLElement, pointerId: number, left: (event: PointerEvent) => void): () => void {
+export function followLift(node: Pressed, pointerId: number, left: (event: PointerEvent) => void): () => void {
   const ends = ['pointerup', 'pointercancel', 'lostpointercapture'] as const;
   const hear = (event: PointerEvent): void => {
     // A part of the control that loses the pointer to the whole is no end of its press.
@@ -17,6 +20,18 @@ export function followLift(node: HTMLElement, pointerId: number, left: (event: P
   };
   for (const type of ends) { node.addEventListener(type, hear); node.ownerDocument.addEventListener(type, hear, true); }
   return stop;
+}
+
+/**
+ * While a pointer holds `node`, its mouse selects no text of the page, and
+ * what is selected there is not dragged in its place, which would take the
+ * pointer away. Returns what stops that.
+ */
+export function selectNothing(node: Pressed, held: () => boolean): () => void {
+  const starts = ['selectstart', 'dragstart'] as const;
+  const hear = (event: Event): void => { if (held()) event.preventDefault(); };
+  for (const type of starts) node.addEventListener(type, hear);
+  return () => { for (const type of starts) node.removeEventListener(type, hear); };
 }
 
 /** What follows the hands on a control. */
@@ -40,7 +55,7 @@ export interface Drag {
  * control takes none. The first to press is the one. What another finger does
  * on the same control changes nothing until then.
  */
-export function followDrag(node: HTMLElement, start: (press: PointerEvent) => Drag | undefined): Following {
+export function followDrag(node: Pressed, start: (press: PointerEvent) => Drag | undefined): Following {
   let held: {readonly press: PointerEvent; readonly drag: Drag; readonly unhear: () => void} | undefined;
   let given = 0;
   // Only the first finger on a screen is primary. If a primary one presses while another is held, that one has left
@@ -52,7 +67,8 @@ export function followDrag(node: HTMLElement, start: (press: PointerEvent) => Dr
     const {press, drag, unhear} = held;
     held = undefined;
     unhear();
-    if (!event) try { node.releasePointerCapture?.(press.pointerId); } catch { /* It may be gone already. */ }
+    // The browser lets go of a pointer that lifts.
+    if (event?.type !== 'pointerup') try { node.releasePointerCapture?.(press.pointerId); } catch { /* It may be gone already. */ }
     drag.end?.(event);
   };
   const letGo = (): void => { given++; end(); };
@@ -69,8 +85,9 @@ export function followDrag(node: HTMLElement, start: (press: PointerEvent) => Dr
   const move = (event: PointerEvent): void => { if (held?.press.pointerId === event.pointerId) held.drag.move?.(event); };
   node.addEventListener('pointerdown', down);
   node.addEventListener('pointermove', move);
+  const select = selectNothing(node, () => held !== undefined);
   return {
     letGo,
-    stop: () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', move); letGo(); },
+    stop: () => { node.removeEventListener('pointerdown', down); node.removeEventListener('pointermove', move); select(); letGo(); },
   };
 }

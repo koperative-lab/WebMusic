@@ -30,13 +30,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** What a finger does, as a browser sends it: to the element that holds it, or else to what it is on. The second is never the first on the screen. */
-function finger(id: number, on: Element, type: string, clientX = 0, clientY = 0): void {
+/** What a finger does, as a browser sends it: to the element that holds it, or else to what it is on. The second is never the first on the screen. Gives whether the page keeps the event. */
+function finger(id: number, on: Element, type: string, clientX = 0, clientY = 0): boolean {
   const event = (name: string) => new PointerEvent(name, {pointerId: id, pointerType: 'touch', isPrimary: id !== 2, clientX, clientY, buttons: type === 'pointerup' ? 0 : 1, bubbles: true, cancelable: true});
   const target = capture.get(id) ?? on;
-  target.dispatchEvent(event(type));
-  if (type !== 'pointerup' && type !== 'pointercancel') return;
-  if (capture.delete(id)) target.dispatchEvent(event('lostpointercapture'));
+  const kept = target.dispatchEvent(event(type));
+  if ((type === 'pointerup' || type === 'pointercancel') && capture.delete(id)) target.dispatchEvent(event('lostpointercapture'));
+  return kept;
 }
 
 function host(): HTMLElement {
@@ -52,12 +52,12 @@ function lay<T extends Element>(element: T): T {
 const part = (root: ParentNode, name: string, index = 0) => root.querySelectorAll<HTMLElement>(`[part~="${name}"]`)[index]!;
 
 type Say = (...what: unknown[]) => void;
-type Mounted = {update(): void; destroy(): void};
+type Mounted = {update?(): void; destroy(): void};
 let mounted: Mounted;
 const mount = <T extends Mounted>(handle: T): T => { mounted = handle; return handle; };
 /** Whether what is mounted is disabled, for each that can be. */
 let disabled = false;
-const disable = (on: boolean): void => { disabled = on; mounted.update(); };
+const disable = (on: boolean): void => { disabled = on; mounted.update?.(); };
 beforeEach(() => { disabled = false; });
 const between = () => ({value: 50, min: 0, max: 100, disabled});
 const reached = () => ({...between(), modulation: {min: 40, max: 60, depth: 10, editing: true}});
@@ -146,6 +146,25 @@ it.each(Object.keys(dragged))('%s keeps its finger, where the browser would else
   expect(says).toBe(scrolls[name] ?? 'none');
 });
 
+it.each(Object.keys(dragged))('%s keeps the mouse that drags it from selecting the page’s text, and from dragging what is selected', name => {
+  const on = dragged[name]!(() => {});
+  const starts = (): boolean[] => ['selectstart', 'dragstart'].map(type => on.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})));
+  // A press the control takes from the page starts neither.
+  if (finger(1, on, 'pointerdown', 40, 80)) expect(starts()).toEqual([false, false]);
+  finger(1, on, 'pointerup', 40, 80);
+  expect(starts()).toEqual([true, true]);
+});
+
+it.each(Object.keys(dragged))('%s is dragged with the first button of the mouse alone', name => {
+  const said: unknown[][] = [];
+  const on = dragged[name]!((...what) => { said.push(what); });
+  for (const [type, clientX, clientY] of [['pointerdown', 40, 80], ['pointermove', 60, 60], ['pointerup', 80, 40]] as const) {
+    on.dispatchEvent(new PointerEvent(type, {pointerId: 1, pointerType: 'mouse', isPrimary: true, button: type === 'pointermove' ? -1 : 2, buttons: type === 'pointerup' ? 0 : 2, clientX, clientY, bubbles: true, cancelable: true}));
+  }
+  vi.runOnlyPendingTimers();
+  expect(said).toEqual([]);
+});
+
 it.each(Object.keys(dragged))('%s hears no more of the finger on it once it is destroyed, and leaves nothing on the page', name => {
   const added = vi.spyOn(document, 'addEventListener'), removed = vi.spyOn(document, 'removeEventListener');
   const said: unknown[] = [];
@@ -210,6 +229,22 @@ it('each cell of a modulation matrix follows a finger of its own', () => {
 
 /** The browser takes the finger from what leaves the page, and tells only the page. */
 function moveInThePage(): void { document.body.append(document.body.firstElementChild!); capture.clear(); }
+it.each(Object.keys(dragged))('%s that is moved in the page under a finger follows the next one', name => {
+  const said: unknown[][] = [];
+  const on = dragged[name]!((...what) => { said.push(what); });
+  finger(1, on, 'pointerdown', 40, 80);
+  finger(1, on, 'pointermove', 60, 60);
+  moveInThePage();
+  finger(1, document.body, 'pointerup', 80, 40);
+  vi.runOnlyPendingTimers();
+  mounted.update?.();
+  said.length = 0;
+  finger(3, on, 'pointerdown', 40, 80);
+  finger(3, on, 'pointermove', 60, 60);
+  finger(3, on, 'pointerup', 80, 40);
+  expect(said.length).toBeGreaterThan(0);
+});
+
 it('a control moved in the page under a finger lets go when that finger lifts, or with the next one if nobody heard it', () => {
   const said: unknown[] = [];
   const pad = dragged['a pad that is held']!((...what) => { said.push(what); });

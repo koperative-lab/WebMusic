@@ -2,7 +2,7 @@ import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
-import {followDrag, followLift, type Following} from './internal/drag';
+import {followDrag, followLift, type Following, selectNothing} from './internal/drag';
 import {controlHeight, focusRing} from './internal/control';
 import {followPresses, holdTogether, type Gesture} from './internal/press';
 import {neutralColor} from './internal/palette';
@@ -1902,6 +1902,7 @@ export function mountCanvas(host: HTMLElement | ShadowRoot, binding: CanvasBindi
       tell('down', event);
     });
     root.addEventListener('pointermove', event => { if (takes() && (pressed.has(event.pointerId) || event.pointerType !== 'touch')) tell('move', event); });
+    selectNothing(root, () => pressed.size > 0);
     // The keyboard's point, in parts of the drawing: a mark shows it while the keyboard is on the control.
     const mark = document.createElement('div');
     mark.className = 'wui-control__dot';

@@ -5,6 +5,7 @@ import {componentSurfaceCss} from './internal/surface';
 import {focusRing, surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {bendAt} from './internal/bend';
+import {followDrag} from './internal/drag';
 import {
   createDragFrame,
   keepSvgCirclesRound,
@@ -519,7 +520,6 @@ export function mountEnvelope(
   let destroyed = false;
   let current: NormalizedSnapshot | undefined;
   let drag: EnvelopeGrip | null = null;
-  let pointerId: number | null = null;
   let unsubscribe: (() => void) | undefined;
   let roundHandles: RoundSvgCirclesHandle | undefined;
   /** A diamond being dragged: its stage, where the press was in the plot, and the bend it had. */
@@ -628,7 +628,7 @@ export function mountEnvelope(
     if (!isCurrent()) return;
     try {
       paint(normalizeSnapshot(binding.snapshot()));
-      if (pointerId !== null && current?.disabled) endDrag();
+      if ((drag || bending) && current?.disabled) hand.letGo();
     } catch (error) {
       if (isCurrent()) reportError(error);
     }
@@ -773,76 +773,33 @@ export function mountEnvelope(
     reportAsyncError,
   );
 
-  /** `commit` applies the last pointer position (a release); otherwise it is dropped. */
-  const endDrag = (event?: PointerEvent, commitPending = false): void => {
-    if (event && pointerId !== null && event.pointerId !== pointerId) return;
-    if (commitPending && pointerId !== null) dragFrame.flush();
-    dragFrame.cancel();
-    dragBounds = undefined;
-    const captured = pointerId;
-    pointerId = null;
-    handleOf(drag ?? "a")?.classList.remove("is-dragging");
-    if (bending) bends.get(bending.stage)?.classList.remove("is-dragging");
-    drag = null;
-    bending = null;
-    if (captured !== null) {
-      try {
-        svg.releasePointerCapture?.(captured);
-      } catch {
-        // Synthetic events and detached SVG elements need no release.
-      }
-    }
-  };
-
-  listen(svg, "pointerdown", ((event: PointerEvent) => {
-    if (!isCurrent() || current?.disabled || pointerId !== null) return;
+  const hand = followDrag(svg, (press) => {
+    if (!isCurrent() || current?.disabled) return undefined;
     const bounds = plotBounds();
-    const pressed = (event.target as SVGElement).getAttribute?.("data-h");
-    const onBend = (event.target as SVGElement).getAttribute?.("data-bend");
-    const candidate = pressed === "a" || pressed === "ds" || pressed === "s" || pressed === "r" ? pressed : onBend ? undefined : gripNear(event, bounds);
-    const stage = candidate ? undefined : onBend === "attack" || onBend === "decay" || onBend === "release" ? onBend : bendNear(event, bounds);
-    if (stage && current?.envelope.curve) {
-      bending = {stage, y: (event.clientY - bounds.top) / Math.max(1, bounds.height) * HEIGHT, from: current.envelope.curve[stage]};
-      pointerId = event.pointerId;
-      dragBounds = bounds;
-      bends.get(stage)?.classList.add("is-dragging");
-      event.preventDefault();
-      try {
-        svg.setPointerCapture?.(event.pointerId);
-      } catch {
-        // Synthetic pointer events can still exercise the drag contract.
-      }
-      return;
-    }
-    if (!candidate) return;
-    drag = candidate;
-    pointerId = event.pointerId;
+    const pressed = (press.target as SVGElement).getAttribute?.("data-h");
+    const onBend = (press.target as SVGElement).getAttribute?.("data-bend");
+    const candidate = pressed === "a" || pressed === "ds" || pressed === "s" || pressed === "r" ? pressed : onBend ? undefined : gripNear(press, bounds);
+    const stage = candidate ? undefined : onBend === "attack" || onBend === "decay" || onBend === "release" ? onBend : bendNear(press, bounds);
+    if (stage && current?.envelope.curve) bending = {stage, y: (press.clientY - bounds.top) / Math.max(1, bounds.height) * HEIGHT, from: current.envelope.curve[stage]};
+    else if (candidate) drag = candidate;
+    else return undefined;
+    const held = bending ? bends.get(bending.stage) : handleOf(candidate!);
     dragBounds = bounds;
-    handleOf(candidate)?.classList.add("is-dragging");
-    event.preventDefault();
-    try {
-      svg.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Synthetic pointer events can still exercise the drag contract.
-    }
-  }) as EventListener);
-  listen(svg, "pointermove", ((event: PointerEvent) => {
-    if (
-      !isCurrent() ||
-      current?.disabled ||
-      (!drag && !bending) ||
-      pointerId !== event.pointerId ||
-      !current
-    )
-      return;
-    dragFrame.schedule(coords(event));
-  }) as EventListener);
-  listen(svg, "pointerup", ((event: PointerEvent) =>
-    endDrag(event, true)) as EventListener);
-  listen(svg, "pointercancel", ((event: PointerEvent) =>
-    endDrag(event)) as EventListener);
-  listen(svg, "lostpointercapture", ((event: PointerEvent) =>
-    endDrag(event)) as EventListener);
+    held?.classList.add("is-dragging");
+    press.preventDefault();
+    return {
+      move: (event) => dragFrame.schedule(coords(event)),
+      end: (event) => {
+        // The place where the finger lifts is told; one it was taken away from is not.
+        if (event?.type === "pointerup") dragFrame.flush();
+        dragFrame.cancel();
+        dragBounds = undefined;
+        held?.classList.remove("is-dragging");
+        drag = null;
+        bending = null;
+      },
+    };
+  });
 
   // A double-click on a diamond straightens its stage.
   // Found by where it is: the press before it captured the pointer, so the double-click is the plot's.
@@ -891,7 +848,7 @@ export function mountEnvelope(
   const rollback = (): void => {
     destroyed = true;
     updateLoop.cancel();
-    endDrag();
+    hand.stop();
     for (const cleanup of cleanups.splice(0)) {
       try {
         cleanup();
@@ -922,7 +879,7 @@ export function mountEnvelope(
       commandRevision += 1;
       let cleanupError: unknown;
       try {
-        endDrag();
+        hand.stop();
       } catch (error) {
         cleanupError ??= error;
       }

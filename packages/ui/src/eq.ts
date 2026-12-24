@@ -4,6 +4,7 @@ import {markEmptyState, addClassNames, clamp, finite, setParts, partTokens} from
 import {componentSurfaceCss} from './internal/surface';
 import {focusRing, surfaceHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
+import {followDrag} from './internal/drag';
 import {createDragFrame, keepSvgCirclesRound, type RoundSvgCirclesHandle} from './internal/svg';
 const eqPart = partTokens('eq');
 // Domain-neutral graphic equalizer presenter. It owns only DOM and interaction;
@@ -296,7 +297,6 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   let destroyed = false;
   let current = normalizeState(undefined);
   let lastGood = current;
-  let pointerId: number | undefined;
   let dragIndex = -1;
   let focusedInput: HTMLInputElement | undefined;
   const commandRevisions = new Map<number, number>();
@@ -417,7 +417,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
         paint(next);
         current = next;
         lastGood = next;
-        if (dragIndex >= 0 && (next.disabled || next.bands[dragIndex]?.disabled)) endDrag();
+        if (dragIndex >= 0 && (next.disabled || next.bands[dragIndex]?.disabled)) hand.letGo();
       } catch (error) {
         report(error);
         try {
@@ -503,21 +503,6 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     };
   };
 
-  const onPointerDown = (event: PointerEvent): void => {
-    const rawIndex = (event.target as Element | null)?.getAttribute?.("data-i");
-    if (rawIndex == null || pointerId !== undefined) return;
-    const index = Number(rawIndex);
-    if (!Number.isInteger(index) || current.disabled || current.bands[index]?.disabled) return;
-    pointerId = event.pointerId;
-    dragIndex = index;
-    points.children[index]?.classList.add("is-dragging");
-    dragRect = plotBounds();
-    try {
-      svg.setPointerCapture?.(event.pointerId);
-    } catch {
-      // Synthetic pointer.
-    }
-  };
   // One repaint, command and response recalculation per frame, however many
   // pointer events the frame received; a release commits the last position.
   const dragFrame = createDragFrame<{x: number; y: number}>(
@@ -527,26 +512,23 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
     },
     report,
   );
-  const onPointerMove = (event: PointerEvent): void => {
-    if (event.pointerId !== pointerId || dragIndex < 0) return;
-    dragFrame.schedule(coordinates(event));
-  };
-  /** The finger left, or without an event the band it holds was disabled. */
-  const endDrag = (event?: PointerEvent): void => {
-    if (pointerId === undefined || (event && event.pointerId !== pointerId)) return;
-    if (event?.type === "pointerup") dragFrame.flush();
-    dragFrame.cancel();
-    const held = pointerId;
-    dragRect = undefined;
-    pointerId = undefined;
-    points.children[dragIndex]?.classList.remove("is-dragging");
-    dragIndex = -1;
-    try {
-      svg.releasePointerCapture?.(held);
-    } catch {
-      // Synthetic pointer.
-    }
-  };
+  const hand = followDrag(svg, (press) => {
+    const index = Number((press.target as Element | null)?.getAttribute?.("data-i") ?? NaN);
+    if (!Number.isInteger(index) || current.disabled || current.bands[index]?.disabled) return undefined;
+    dragIndex = index;
+    dragRect = plotBounds();
+    points.children[index]?.classList.add("is-dragging");
+    return {
+      move: (event) => dragFrame.schedule(coordinates(event)),
+      end: (event) => {
+        if (event?.type === "pointerup") dragFrame.flush();
+        dragFrame.cancel();
+        dragRect = undefined;
+        points.children[index]?.classList.remove("is-dragging");
+        dragIndex = -1;
+      },
+    };
+  });
   // Bands added and taken out (DEC-178): the binding changes its bands, and the EQ reads them again.
   const changeBands = (run: () => Promise<void> | void, focusAt?: number): void => {
     if (!isCurrent() || current.disabled) return;
@@ -622,18 +604,7 @@ export function mountEq(host: EqHost, binding: EqBinding, options: EqOptions = {
   cleanups.push(
     () => svg.removeEventListener("dblclick", onDoubleClick),
     () => inputs.removeEventListener("keydown", onKeyDown),
-  );
-  svg.addEventListener("pointerdown", onPointerDown);
-  svg.addEventListener("pointermove", onPointerMove);
-  svg.addEventListener("pointerup", endDrag);
-  svg.addEventListener("pointercancel", endDrag);
-  svg.addEventListener("lostpointercapture", endDrag);
-  cleanups.push(
-    () => svg.removeEventListener("pointerdown", onPointerDown),
-    () => svg.removeEventListener("pointermove", onPointerMove),
-    () => svg.removeEventListener("pointerup", endDrag),
-    () => svg.removeEventListener("pointercancel", endDrag),
-    () => svg.removeEventListener("lostpointercapture", endDrag),
+    hand.stop,
   );
 
   const handle: MountedEqHandle = {
