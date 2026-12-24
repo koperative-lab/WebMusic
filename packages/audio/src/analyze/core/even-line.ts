@@ -15,7 +15,7 @@ export function median(values: number[]) {
 
 export const beatAt = (p: Pulse): TrackedBeat => ({time: p.time, accent: emphasis(p) * (1 + .8 * p.bass)});
 
-export const gaps = (notes: Pulse[]) => notes.slice(1).map((p, i) => p.time - notes[i].time);
+export const gaps = (notes: {time: number}[]) => notes.slice(1).map((p, i) => p.time - notes[i].time);
 
 /** The attacks that are more than a trace beside the strongest one of the last 48. */
 export function clear(notes: Pulse[]) {

@@ -24,6 +24,15 @@ describe('the live tempo of played music', () => {
     expect(changes / count).toBeLessThan(.5);
   }, 30000);
 
+  it.each([[96, 120], [120, 96]])('follows drums and bands that go from %i to %i BPM within eight bars', (from, to) => {
+    let right = 0, count = 0;
+    for (const groove of Object.values(GROOVES)) {
+      const tempo = (beat: number) => from + (to - from) * Math.max(0, Math.min(1, (beat - 28) / 32));
+      right += judge(listen(playGroove(groove, tempo, 45, 60 + ++count)), tempo, 15).right;
+    }
+    expect(right / count).toBeGreaterThan(.85);
+  }, 30000);
+
   // Through a microphone no two clicks are quite alike. They vary by some per cent and some milliseconds.
   it.each([[-33, 'white'], [-40, 'white'], [-50, 'pink']] as const)('keeps the beat of a metronome over room noise at %i dB (%s)', (decibels, room) => {
     for (const bpm of [44, 60, 76, 92, 108, 126, 144, 160, 184, 208, 240]) {

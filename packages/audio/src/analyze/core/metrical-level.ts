@@ -141,6 +141,21 @@ export class MetricalLevel implements FollowedPulse {
     this.version++;
   }
 
+  // The attacks as if the last beats had always come at their present distance, when they have not.
+  private evened(pace: number): Pulse[] | undefined {
+    const {beats, notes} = this, steps = gaps(beats);
+    const speeds = steps.map((_, i) => pace / median(steps.slice(Math.max(0, i - 4), i + 5)));
+    if (speeds.every(x => Math.abs(x - 1) < .04)) return;
+    let i = steps.length;
+    const times = [beats[i].time];
+    while (i--) times.unshift(times[0] - steps[i] * speeds[i]);
+    i = 0;
+    return notes.map(p => {
+      while (i < steps.length && p.time >= beats[i + 1].time) i++;
+      return {...p, time: times[i] + (p.time - beats[i].time) * (speeds[i] ?? 1)};
+    });
+  }
+
   // The only place where a level is named, kept or left. Returns the start of another piece.
   private decide(played: PlayedPulse): number | undefined {
     const {notes} = this, now = notes[notes.length - 1].time;
@@ -157,8 +172,18 @@ export class MetricalLevel implements FollowedPulse {
     // One soft note that was missed does not hand the line over.
     if (now - this.loneAt < 4 && played.period) return;
 
-    const running = this.steady ? this.period : played.period;
     let found = weigh(notes, this.minBpm, this.maxBpm), renewed: number | undefined;
+    if (this.steady) {
+      // While the tempo rises or falls, no distance comes back for long. When the attacks agree clearly
+      // better as if they were played at one tempo, the beats have changed their pace.
+      const pace = median(gaps(this.beats).slice(-5)), evened = this.evened(pace);
+      const other = evened && weigh(evened, this.minBpm, this.maxBpm);
+      if (other && strongest(other.support, pace).value > 1.15 * (found ? strongest(found.support, this.period).value : 0)) {
+        found = other;
+        this.period = pace;
+      }
+    }
+    const running = this.steady ? this.period : played.period;
     if (found) {
       if (!same(found.best, this.best)) this.bestSince = now;
       this.best = found.best;
@@ -229,7 +254,7 @@ export class MetricalLevel implements FollowedPulse {
       }
       this.beats = [...played.beats];
     }
-    this.place(line, period, changed);
+    this.place(line.map((p, i) => ({...p, time: notes[i].time})), period, changed);
     this.version++;
     this.steady = true;
     this.period = this.confirmed = period;

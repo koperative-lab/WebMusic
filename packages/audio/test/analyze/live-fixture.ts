@@ -53,9 +53,19 @@ export const GROOVES: Record<string, Groove> = {
   'shuffle band': {kick: 'x.....x.....', snare: '...x.....x..', hat: 'x.xx.xx.xx.x', bass: 'x..x..x..x..', chords: 'x.....x.....'},
 };
 
+/** The tempo at a beat, or one tempo for all of them. */
+export type Tempo = number | ((beat: number) => number);
+
+/** When the parts of a beat come, from the first one until the end. */
+function timesOf(bpm: Tempo, seconds: number, parts: number) {
+  const times = [.1];
+  for (let i = 0; times[i] < seconds; i++) times.push(times[i] + 60 / parts / (typeof bpm === 'number' ? bpm : bpm(i / parts)));
+  return times;
+}
+
 /** A groove as people play it: every note some milliseconds early or late, and no two at the same level. */
-export function playGroove({kick, snare, hat, bass, chords}: Groove, bpm: number, seconds: number, seed: number) {
-  const random = rng(seed), some = normal(random), pcm = silence(seconds, RATE), step = 240 / bpm / kick.length;
+export function playGroove({kick, snare, hat, bass, chords}: Groove, bpm: Tempo, seconds: number, seed: number) {
+  const random = rng(seed), some = normal(random), pcm = silence(seconds, RATE), times = timesOf(bpm, seconds, kick.length / 4);
   const noise = (length: number, decay: number) => render(length, t => (random() * 2 - 1) * Math.exp(-t / decay));
   const highpass = designBiquad('highpass', RATE, 6000);
   const drum = render(.3, t => Math.sin(2 * Math.PI * (48 * t + 3.2 * (1 - Math.exp(-t / .03)))) * Math.exp(-t / .1));
@@ -68,11 +78,11 @@ export function playGroove({kick, snare, hat, bass, chords}: Groove, bpm: number
   const play = (line: string | undefined, bar: number, sound: (i: number) => Float32Array, level: number) => {
     for (let i = 0; line && i < line.length; i++) {
       if (line[i] === '.') continue;
-      const time = .1 + (bar * kick.length + i) * step + .006 * Math.max(-2.5, Math.min(2.5, some()));
+      const time = times[bar * kick.length + i] + .006 * Math.max(-2.5, Math.min(2.5, some()));
       add(pcm, sound(i), time, level * (line[i] === 'o' ? .4 : 1) * (1 + .08 * some()));
     }
   };
-  for (let bar = 0; bar * kick.length * step < seconds; bar++) {
+  for (let bar = 0; bar * kick.length < times.length; bar++) {
     const root = roots[bar % 4];
     play(kick, bar, () => drum, .8);
     play(snare, bar, i => snares[(bar + i) % 3], .6);
@@ -167,7 +177,7 @@ export function listen(pcm: Float32Array, options: {minBpm?: number; maxBpm?: nu
 }
 
 /** How long the tempo was right from a time on, and how often the reading went to another level. */
-export function judge(readings: TempoTrackerSnapshot[], bpm: number, from: number, until = Infinity) {
+export function judge(readings: TempoTrackerSnapshot[], bpm: Tempo, from: number, until = Infinity) {
   const span = readings.filter(r => r.seconds >= from && r.seconds < until);
   let changes = 0, last = 0;
   for (const {bpm: read} of span) {
@@ -175,5 +185,7 @@ export function judge(readings: TempoTrackerSnapshot[], bpm: number, from: numbe
     if (last && Math.abs(Math.log2(read / last)) > .2) changes++;
     last = read;
   }
-  return {right: span.filter(r => Math.abs(r.bpm / bpm - 1) < .05).length / span.length, changes};
+  const times = timesOf(bpm, readings[readings.length - 1].seconds, 4);
+  const at = (seconds: number) => typeof bpm === 'number' ? bpm : bpm((times.findIndex(time => time > seconds) - 1) / 4);
+  return {right: span.filter(r => Math.abs(r.bpm / at(r.seconds) - 1) < .05).length / span.length, changes};
 }
