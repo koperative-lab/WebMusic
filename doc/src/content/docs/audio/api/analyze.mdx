@@ -491,9 +491,10 @@ This is an estimate from a mix. Toms and low struck notes read as kicks, claps
 and rim shots as snares, shakers and cymbals as hats, and a hat under a snare
 is not reported. Every floor is relative to the recording's own strongest
 events, so music without drums still reports the most percussive of its low
-notes as kicks. A register the sample rate cannot hold (hats below a 16 kHz
-rate) is not reported, and no tempo is assumed. `DrumHit`, `DrumKind` and
-`DrumHitOptions` are the types.
+notes as kicks, and steady noise, which holds no hit, reports the ripple of
+its low end: about five kicks a second. A register the sample rate cannot hold
+(hats below a 16 kHz rate) is not reported, and no tempo is assumed.
+`DrumHit`, `DrumKind` and `DrumHitOptions` are the types.
 
 ## Key
 
@@ -1358,9 +1359,12 @@ keeps the full result. Event positions and interval boundaries are in seconds.
 | `drums <count>`, `downbeats <count> <confidence>` | `drum <seconds> <kind> <strength>` or `downbeat <seconds>` |
 | `chords <count>`, `sections <count>` | `chord <start> <end> <name> <confidence>` or `section <start> <end> <role> <energy>` |
 
-What was not found is not sent. A recording without a pulse (silence, noise,
+What was not found is not sent. A recording without a pulse (silence, hiss,
 one held chord) has no `beat` or `downbeat` events, and its summary is
-`tempo 0 0 0` or `downbeats 0 0`; one without a key says `key none`.
+`tempo 0 0 0` or `downbeats 0 0`; one without a key says `key none`. A weak
+reading is sent, as noise with a low rumble can give one, and the summary
+after it carries its confidence. A drum hit has a strength and no confidence:
+[steady noise is read as kicks](#drum-hits).
 
 The last four kinds and the seven dense analyses below keep an
 `AudioAnalysisResult` in `result.report`. For dense analyses, send

@@ -30,7 +30,8 @@
 // kicks, claps and rim shots as snares, shakers and cymbals as hats, and a
 // hat under a snare is not reported. Every floor is relative to the
 // recording's own strongest events, so music without drums still reports the
-// most percussive of its low notes as kicks. No tempo is assumed.
+// most percussive of its low notes as kicks, and steady noise the ripple of its
+// low end. No tempo is assumed.
 //
 // The recording is read as beginning in silence, as it does when it is played:
 // a hit on its first sample — a loop cut on its downbeat — is reported at 0.
