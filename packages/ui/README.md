@@ -73,11 +73,12 @@ structural binding. Everything else in this package follows from it.
 | `@webmusic/audio` | digital audio domain | yes, optional peer |
 | `@webmusic/bridge` | score ↔ audio coordination and the component runtime | yes, optional peer |
 
-`ARCHITECTURE.md` rule 4 states the constraint the package lives under: UI is a
-presenter, not a domain — it owns reusable styles, small structural presenter
-contracts and disposable DOM presenters, may apply caller-supplied `--wm-*`
-values, has no dependency on kernel, score or audio, and must not touch
-`window`, `document` or `customElements` merely on import.
+Rule 4 of the repository's [architecture](../../.agents/ARCHITECTURE.md) states
+the constraint the package lives under: UI is a presenter, not a domain — it
+owns reusable styles, small structural presenter contracts and disposable DOM
+presenters, may apply caller-supplied `--wm-*` values, has no dependency on
+kernel, score or audio, and must not touch `window`, `document` or
+`customElements` merely on import.
 
 **ui is an optional peer of both families.** A headless-only install never pulls
 the presenter package. "Optional" describes installation, not runtime
