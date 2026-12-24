@@ -134,6 +134,12 @@ describe('shared buffers', () => {
     expect(store.get('loop')).toBe(own);
     store.cover('loop', app, lasting(4));
     expect([store.forget('loop'), store.get('loop')]).toEqual([true, own]);
+    // Over a module's samples as well, which are not what the name holds until the take has gone.
+    store.claim('loop', module, 'three seconds', () => lasting(3));
+    store.cover('loop', app, lasting(4));
+    expect([store.get('loop')?.duration, store.declared('loop')]).toEqual([4, false]);
+    store.release('loop', app);
+    expect([store.get('loop')?.duration, store.declared('loop')]).toEqual([3, true]);
   });
 
   it.each([['made empty', {}], ['loaded from its asset', {assets: {source: 'a'}}]])('let go of a name at once with a project that is given up, for a buffer %s', async (_how, extra) => {

@@ -89,7 +89,7 @@ export class SharedBuffers {
 
   /** True when `name` holds samples made as `key`. */
   madeAs(name: string, key: string): boolean { return this.#entries.get(name)?.key === key; }
-  /** True when a module declares `name`. A take nobody declares, or a host's own buffer, is not. */
+  /** True when the samples `name` holds are a module's. A host's own buffer is not declared, nor is a take, also one over a module's samples. */
   declared(name: string): boolean { return this.#entries.get(name)?.key !== undefined; }
 
   /**
@@ -112,8 +112,9 @@ export class SharedBuffers {
 
   /**
    * Let go of samples no module declares (DEC-146): a take that was recorded
-   * or written under `name` and belongs to nothing mounted now. A buffer a
-   * `BufferModule` declares is left as it is. Returns whether it went.
+   * or written under `name` and belongs to nothing mounted now. What it
+   * covered is there again. A buffer a `BufferModule` declares is left as it
+   * is. Returns whether it went.
    */
   forget(name: string): boolean {
     const entry = this.#entries.get(name);
