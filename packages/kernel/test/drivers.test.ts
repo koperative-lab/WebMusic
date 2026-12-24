@@ -63,6 +63,28 @@ describe('browser transport drivers', () => {
     expect(drag.calls).toHaveLength(3);
   });
 
+  it('drags with the finger that pressed first, and plays again when that one lifts', () => {
+    const drag = transport();
+    drag.state.playing = true;
+    const surface = document.createElement('div');
+    bindPointer(drag.value, surface, {pixelsPerSecond: 100});
+    const finger = (pointerId: number, type: string, clientX: number) =>
+      surface.dispatchEvent(new PointerEvent(type, {pointerId, pointerType: 'touch', isPrimary: pointerId !== 2, clientX}));
+    finger(1, 'pointerdown', 0);
+    finger(1, 'pointermove', 50);
+    finger(2, 'pointerdown', 500);
+    finger(2, 'pointermove', 400);
+    finger(2, 'pointerup', 400);
+    finger(1, 'pointermove', 75);
+    finger(1, 'pointerup', 75);
+    expect(drag.calls).toEqual(['pause', 'scrub 0.5', 'scrub 0.25', 'play']);
+    // One whose lift was never heard keeps no later finger away.
+    finger(1, 'pointerdown', 0);
+    finger(3, 'pointerdown', 20);
+    finger(3, 'pointermove', 30);
+    expect(drag.calls.at(-1)).toBe('scrub 0.1');
+  });
+
   it('maps a container\'s scroll position onto the playhead', () => {
     const scroll = transport();
     const container = document.createElement('div');

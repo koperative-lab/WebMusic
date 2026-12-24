@@ -20,6 +20,7 @@ import {
   finitePositive,
   markEmptyState,
   setParts, partTokens} from './internal/dom';
+import {followDrag, type Drag} from './internal/drag';
 import {
   flowAxis,
   flowBoundaries,
@@ -1633,7 +1634,8 @@ export function mountFlowLane(
   let leaveLoop: (() => void) | undefined;
   let resizeObserver: ResizeObserver | undefined;
   let intersectionObserver: IntersectionObserver | undefined;
-  let drag: {pointerId: number; left: number; at: number; moved: boolean} | undefined;
+  let dragging = false;
+  let stopDrag: (() => void) | undefined;
   let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 
   const report = createErrorSink(options.onError);
@@ -1854,7 +1856,7 @@ export function mountFlowLane(
       // commits where it started — the whole gesture discarded. Pointer capture
       // and the wheel's settle timer scope it exactly, and the frame after the
       // release re-syncs from the caller.
-      if (drag || wheelTimer !== undefined) return;
+      if (dragging || wheelTimer !== undefined) return;
       const next = readPosition(tick);
       // Reduced motion is EVENT rate, not frame rate. This is where that saving
       // is actually made: a stepped lane is ticked at the full rate — by its own
@@ -2665,51 +2667,44 @@ export function mountFlowLane(
     }
   };
 
-  const onPointerDown = (event: PointerEvent): void => {
-    if (!binding.seek || state.disabled || event.button !== 0) return;
-    const pressed = (event.target as Element | null)?.closest?.('.wui-harmony-flow__band');
+  let pressedBandId: string | undefined;
+  const startDrag = (press: PointerEvent): Drag | undefined => {
+    if (state.disabled) return undefined;
+    const pressed = (press.target as Element | null)?.closest?.('.wui-harmony-flow__band');
     pressedBandId = (pressed as HTMLElement | null)?.dataset?.band;
     const bounds = viewport.getBoundingClientRect?.();
-    drag = {
-      pointerId: event.pointerId,
-      left: event.clientX,
-      at: 0,
-      moved: false,
-    };
     if (bounds && bounds.width > 0) laneWidth = bounds.width;
-    viewport.setPointerCapture?.(event.pointerId);
-    event.preventDefault();
+    press.preventDefault();
+    dragging = true;
+    let left = press.clientX;
+    let told = 0;
+    let moved = false;
+    return {
+      move(event) {
+        const delta = event.clientX - left;
+        if (Math.abs(delta) < 2 && !moved) return;
+        moved = true;
+        // Dragging moves the MATERIAL, so a drag to the right walks backwards.
+        const next = position - delta / pxPerUnit();
+        left = event.clientX;
+        const at = clockNow();
+        // A seek pauses and restarts the transport, so a drag that emitted on every
+        // pointer move would restart it forty times a second.
+        if (at - told < DRAG_INTERVAL_MS) {
+          place(Math.max(axis.start, Math.min(axis.end, next)), false);
+          return;
+        }
+        told = at;
+        emit(next, 'drag');
+      },
+      end(event) {
+        dragging = false;
+        if (moved || event.type !== 'pointerup') pressedBandId = undefined;
+        if (moved) emit(position, 'commit');
+      },
+    };
   };
 
-  const onPointerMove = (event: PointerEvent): void => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    const delta = event.clientX - drag.left;
-    if (Math.abs(delta) < 2 && !drag.moved) return;
-    drag.moved = true;
-    // Dragging moves the MATERIAL, so a drag to the right walks backwards.
-    const next = position - delta / pxPerUnit();
-    drag.left = event.clientX;
-    const at = clockNow();
-    // A seek pauses and restarts the transport, so a drag that emitted on every
-    // pointer move would restart it forty times a second.
-    if (at - drag.at < DRAG_INTERVAL_MS) {
-      place(Math.max(axis.start, Math.min(axis.end, next)), false);
-      return;
-    }
-    drag.at = at;
-    emit(next, 'drag');
-  };
-
-  const onPointerUp = (event: PointerEvent): void => {
-    if (!drag || event.pointerId !== drag.pointerId) return;
-    const moved = drag.moved;
-    viewport.releasePointerCapture?.(drag.pointerId);
-    drag = undefined;
-    if (moved || event.type === 'pointercancel') pressedBandId = undefined;
-    if (moved) emit(position, 'commit');
-  };
-
-  let pressedBandId: string | undefined;
   const onClick = (event: MouseEvent): void => {
     const target = (event.target as Element | null)?.closest?.('.wui-harmony-flow__band');
     const id = pressedBandId ?? (target as HTMLElement | null)?.dataset?.band;
@@ -2839,10 +2834,7 @@ export function mountFlowLane(
     viewport.setAttribute('role', 'slider');
     viewport.setAttribute('aria-orientation', 'horizontal');
     setLabel(viewport, options.label ?? 'Position');
-    viewport.addEventListener('pointerdown', onPointerDown);
-    viewport.addEventListener('pointermove', onPointerMove);
-    viewport.addEventListener('pointerup', onPointerUp);
-    viewport.addEventListener('pointercancel', onPointerUp);
+    stopDrag = followDrag(viewport, startDrag);
     viewport.addEventListener('keydown', onKeyDown);
   }
   // Safari reports a trackpad pinch as gesture events carrying the cumulative scale.
@@ -2923,18 +2915,8 @@ export function mountFlowLane(
       partLoop();
       pulse?.cancel();
       if (wheelTimer !== undefined) clearTimeout(wheelTimer);
-      // A mount torn down mid-drag never reached `onPointerUp`, so the capture
-      // it took stayed with a node that is about to leave the document — and the
-      // pointer stays captured by a detached element until the browser notices.
-      if (drag) {
-        try {
-          viewport.releasePointerCapture?.(drag.pointerId);
-        } catch {
-          // Already released, or the pointer is long gone. Either is fine; a
-          // teardown does not get to fail over a cursor.
-        }
-        drag = undefined;
-      }
+      // A pointer still down would stay captured by a detached element until the browser noticed.
+      stopDrag?.();
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
       try {

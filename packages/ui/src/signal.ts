@@ -14,6 +14,7 @@
 import {canvasPaint, isClearPaint} from './internal/canvas-ink';
 import {surfaceHeight} from './internal/control';
 import {addClassNames, clamp01, finite, setParts} from './internal/dom';
+import {followDrag} from './internal/drag';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {neutralColor} from './internal/palette';
 import {PLOT_CAP, PLOT_HEAD, drawPlotColumn, drawPlotGrid, drawPlotHead, monotoneBetween, type PlotLine} from './internal/plot-marks';
@@ -402,7 +403,6 @@ const cursorLine = (context: CanvasRenderingContext2D, fraction: number, width: 
  */
 function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) => void, report: (error: unknown) => void) {
   let fraction = 0;
-  let pointer: number | undefined;
   root.setAttribute('role', 'slider');
   root.setAttribute('aria-label', label);
   root.setAttribute('aria-orientation', 'horizontal');
@@ -412,23 +412,9 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
   const send = (next: number): void => {
     try { set(clamp01(next)); } catch (error) { report(error); }
   };
-  const at = (event: PointerEvent): number => {
+  const follow = (event: PointerEvent): void => {
     const box = root.getBoundingClientRect();
-    return box.width > 0 ? (event.clientX - box.left) / box.width : 0;
-  };
-  const down = (event: PointerEvent): void => {
-    if (event.button !== undefined && event.button !== 0) return;
-    pointer = event.pointerId;
-    try { root.setPointerCapture?.(event.pointerId); } catch { /* A synthetic pointer has nothing to capture. */ }
-    try { root.focus({preventScroll: true}); } catch { root.focus(); }
-    event.preventDefault();
-    send(at(event));
-  };
-  const move = (event: PointerEvent): void => { if (pointer === event.pointerId) send(at(event)); };
-  const up = (event: PointerEvent): void => {
-    if (pointer !== event.pointerId) return;
-    pointer = undefined;
-    try { root.releasePointerCapture?.(event.pointerId); } catch { /* Released already. */ }
+    send(box.width > 0 ? (event.clientX - box.left) / box.width : 0);
   };
   const key = (event: KeyboardEvent): void => {
     const step = {ArrowLeft: -.01, ArrowDown: -.01, ArrowRight: .01, ArrowUp: .01, PageDown: -.1, PageUp: .1}[event.key];
@@ -437,10 +423,12 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
     event.preventDefault();
     send(next);
   };
-  root.addEventListener('pointerdown', down);
-  root.addEventListener('pointermove', move);
-  root.addEventListener('pointerup', up);
-  root.addEventListener('pointercancel', up);
+  const letGo = followDrag(root, press => {
+    try { root.focus({preventScroll: true}); } catch { root.focus(); }
+    press.preventDefault();
+    follow(press);
+    return {move: follow};
+  });
   root.addEventListener('keydown', key);
   let shown = '';
   return {
@@ -454,10 +442,7 @@ function cursorSlider(root: HTMLElement, label: string, set: (fraction: number) 
       root.setAttribute('aria-valuetext', spoken);
     },
     destroy(): void {
-      root.removeEventListener('pointerdown', down);
-      root.removeEventListener('pointermove', move);
-      root.removeEventListener('pointerup', up);
-      root.removeEventListener('pointercancel', up);
+      letGo();
       root.removeEventListener('keydown', key);
     },
   };

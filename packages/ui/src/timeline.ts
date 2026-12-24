@@ -1,6 +1,7 @@
 import {installStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, clamp, finite, setParts, partTokens} from './internal/dom';
+import {followDrag} from './internal/drag';
 import {componentSurfaceCss, controlBorderFallback, embeddedSurfaceDeclarations} from './internal/surface';
 import {surfaceHeight} from './internal/control';
 const timelinePart = partTokens('timeline');
@@ -642,38 +643,34 @@ export function mountTimeline(
   };
   const EDGE = 6;
   function bindRegionEdits(button: HTMLButtonElement, region: TimelineRegion, start: number, end: number): void {
-    let drag: {mode: 'move' | 'start' | 'end'; from: number; pointer: number} | undefined;
-    let next: {start: number; end: number} | undefined;
-    button.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || button.disabled) return;
+    followDrag(button, press => {
+      if (button.disabled) return undefined;
       const rect = button.getBoundingClientRect();
-      const mode = binding.trimRegion && event.clientX - rect.left < EDGE ? 'start' : binding.trimRegion && rect.right - event.clientX < EDGE ? 'end' : binding.moveRegion ? 'move' : undefined;
-      if (!mode) return;
-      drag = {mode, from: positionAtClient(event.clientX), pointer: event.pointerId};
-      next = undefined;
-      button.setPointerCapture?.(event.pointerId);
+      const mode = binding.trimRegion && press.clientX - rect.left < EDGE ? 'start' : binding.trimRegion && rect.right - press.clientX < EDGE ? 'end' : binding.moveRegion ? 'move' : undefined;
+      if (!mode) return undefined;
+      const from = positionAtClient(press.clientX);
+      let next: {start: number; end: number} | undefined;
+      return {
+        move: event => {
+          const delta = positionAtClient(event.clientX) - from;
+          if (Math.abs(delta) < 1e-9) return;
+          dragged = true;
+          const free = event.altKey;
+          if (mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); next = {start: moved, end: moved + end - start}; }
+          else if (mode === 'start') next = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
+          else next = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
+          button.style.left = `${positionPercent(Math.max(next.start, viewport.start))}%`;
+          button.style.width = `${positionPercent(Math.min(next.end, viewport.end)) - positionPercent(Math.max(next.start, viewport.start))}%`;
+        },
+        end: event => {
+          const change = next;
+          // Taken away, it is where it was, and no click follows.
+          if (event.type !== 'pointerup') { dragged = false; update(); }
+          else if (change && mode === 'move') runCommand(() => binding.moveRegion?.(region.id, change.start));
+          else if (change) runCommand(() => binding.trimRegion?.(region.id, change.start, change.end));
+        },
+      };
     });
-    button.addEventListener('pointermove', event => {
-      if (!drag || drag.pointer !== event.pointerId) return;
-      const delta = positionAtClient(event.clientX) - drag.from;
-      if (Math.abs(delta) < 1e-9) return;
-      dragged = true;
-      const free = event.altKey;
-      if (drag.mode === 'move') { const moved = Math.max(0, snapped(start + delta, free)); next = {start: moved, end: moved + end - start}; }
-      else if (drag.mode === 'start') next = {start: clamp(snapped(start + delta, free), 0, end - 1e-3), end};
-      else next = {start, end: clamp(snapped(end + delta, free), start + 1e-3, duration)};
-      button.style.left = `${positionPercent(Math.max(next.start, viewport.start))}%`;
-      button.style.width = `${positionPercent(Math.min(next.end, viewport.end)) - positionPercent(Math.max(next.start, viewport.start))}%`;
-    });
-    const finish = () => {
-      const done = drag, change = next;
-      drag = undefined; next = undefined;
-      if (!done || !change) return;
-      if (done.mode === 'move' && binding.moveRegion) runCommand(() => binding.moveRegion!(region.id, change.start));
-      else if (done.mode !== 'move' && binding.trimRegion) runCommand(() => binding.trimRegion!(region.id, change.start, change.end));
-    };
-    button.addEventListener('pointerup', finish);
-    button.addEventListener('pointercancel', () => { drag = undefined; next = undefined; update(); });
     button.addEventListener('dblclick', event => {
       if (!binding.splitRegion) return;
       event.stopPropagation();

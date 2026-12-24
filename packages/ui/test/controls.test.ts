@@ -943,6 +943,11 @@ describe('drawn controls: a curve, a pad and a wavetable (DEC-105)', () => {
     key(frame, ' '); key(frame, ' ');
     frame.dispatchEvent(new KeyboardEvent('keyup', {key: ' ', bubbles: true}));
     expect(said).toEqual([true, false]);
+    // Something else on the page took the pointer.
+    said.length = 0;
+    pointer(frame, 'pointerdown', 50, 25);
+    pointer(frame, 'lostpointercapture', 50, 25);
+    expect(said).toEqual([[0.25, 0.75], true, false]);
     pointer(frame, 'pointerdown', 50, 25);
     handle.destroy();
     expect(said.at(-1)).toBe(false);

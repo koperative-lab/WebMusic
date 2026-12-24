@@ -106,30 +106,31 @@ export interface PointerDriverOptions {
  */
 export function bindPointer(transport: PlaybackTransport, element: Element, options: PointerDriverOptions = {}): () => void {
   const {axis = 'x', pixelsPerSecond = 150, cursor = axis === 'x' ? 'ew-resize' : 'ns-resize'} = options;
-  let dragging = false;
-  let lastPos = 0;
-  let wasPlaying = false;
+  let drag: {press: PointerEvent; at: number; playing: boolean} | undefined;
   const el = element as HTMLElement;
+  const along = (event: PointerEvent): number => axis === 'x' ? event.clientX : event.clientY;
 
   const onDown = (event: PointerEvent) => {
-    dragging = true;
-    lastPos = axis === 'x' ? event.clientX : event.clientY;
-    wasPlaying = transport.playing;
-    if (wasPlaying) transport.pause();
+    // The finger that pressed first drags until it lifts, whatever another one does meanwhile. Only the first on a
+    // screen is primary: if a primary one presses, the one held has left unheard.
+    if (drag && drag.press.pointerId !== event.pointerId && !(event.isPrimary && event.pointerType === drag.press.pointerType)) return;
+    drag = {press: event, at: along(event), playing: transport.playing};
+    if (drag.playing) transport.pause();
     el.setPointerCapture?.(event.pointerId);
     el.style.cursor = cursor;
   };
   const onMove = (event: PointerEvent) => {
-    if (!dragging) return;
-    const pos = axis === 'x' ? event.clientX : event.clientY;
-    transport.scrub((pos - lastPos) / pixelsPerSecond);
-    lastPos = pos;
+    if (!drag || drag.press.pointerId !== event.pointerId) return;
+    const at = along(event);
+    transport.scrub((at - drag.at) / pixelsPerSecond);
+    drag.at = at;
   };
-  const onUp = () => {
-    if (!dragging) return;
-    dragging = false;
+  const onUp = (event: PointerEvent) => {
+    if (!drag || drag.press.pointerId !== event.pointerId) return;
+    const {playing} = drag;
+    drag = undefined;
     el.style.cursor = '';
-    if (wasPlaying) void transport.play();
+    if (playing) void transport.play();
   };
 
   el.addEventListener('pointerdown', onDown);

@@ -2,6 +2,7 @@ import {bendAt} from './internal/bend';
 import {installStyle, shareStyle, zeroSpecificity} from './internal/style';
 import {claimHost, createErrorSink} from './internal/lifecycle';
 import {addClassNames, finite, setParts} from './internal/dom';
+import {followDrag} from './internal/drag';
 import {controlHeight} from './internal/control';
 import {neutralColor} from './internal/palette';
 import {ICON_PATHS, iconMarkup, strokeIcon, visuallyHiddenDeclarations} from './internal/icons';
@@ -735,7 +736,6 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
     let editing = false;
     /** The text last written into the field: what it holds until something is typed. */
     let shown = '';
-    let drag: {pointerId: number; startY: number; startValue: number; moved: boolean} | undefined;
     const state = () => binding.snapshot();
     const clampValue = (value: number) => {
       const current = state();
@@ -753,28 +753,22 @@ export function mountNumber(host: HTMLElement | ShadowRoot, binding: NumberBindi
       editing = false;
       paint();
     };
-    field.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || field.disabled || editing) return;
-      drag = {pointerId: event.pointerId, startY: event.clientY, startValue: state().value, moved: false};
-      field.setPointerCapture?.(event.pointerId);
-      event.preventDefault();
+    followDrag(field, press => {
+      if (field.disabled || editing) return undefined;
+      press.preventDefault();
+      const from = state().value;
+      let moved = false;
+      return {
+        move: event => {
+          const pixels = press.clientY - event.clientY;
+          if (!moved && Math.abs(pixels) < 3) return;
+          moved = true;
+          set(from + pixels * step() * (event.shiftKey ? 0.1 : 1));
+        },
+        // A click without dragging starts typing.
+        end: event => { if (!moved && event.type === 'pointerup') { editing = true; field.focus(); field.select(); } },
+      };
     });
-    field.addEventListener('pointermove', event => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const pixels = drag.startY - event.clientY;
-      if (!drag.moved && Math.abs(pixels) < 3) return;
-      drag.moved = true;
-      set(drag.startValue + pixels * step() * (event.shiftKey ? 0.1 : 1));
-    });
-    const endDrag = (event: PointerEvent) => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const moved = drag.moved;
-      drag = undefined;
-      // A click without dragging starts typing.
-      if (!moved) { editing = true; field.focus(); field.select(); }
-    };
-    field.addEventListener('pointerup', endDrag);
-    field.addEventListener('pointercancel', () => { drag = undefined; });
     field.addEventListener('input', () => { editing = true; });
     field.addEventListener('keydown', event => {
       if (composing(event)) return;
@@ -1566,7 +1560,6 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
     root.setAttribute('aria-label', options.label ?? 'Multislider');
     let bars: {bar: HTMLElement; fill: HTMLElement}[] = [];
     let focus = 0;
-    let drawing: number | undefined;
     const snap = (state: MultisliderState, value: number) => {
       const bounded = Math.min(Math.max(state.min, state.max), Math.max(Math.min(state.min, state.max), value));
       return state.float ? bounded : Math.round(bounded);
@@ -1586,15 +1579,11 @@ export function mountMultislider(host: HTMLElement | ShadowRoot, binding: Multis
       const level = 1 - (event.clientY - rect.top) / rect.height;
       setAt(Math.max(0, Math.min(state.values.length - 1, index)), state.min + Math.max(0, Math.min(1, level)) * (state.max - state.min));
     };
-    root.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || binding.snapshot().disabled) return;
-      drawing = event.pointerId;
-      root.setPointerCapture?.(event.pointerId);
-      fromPointer(event);
+    followDrag(root, press => {
+      if (binding.snapshot().disabled) return undefined;
+      fromPointer(press);
+      return {move: fromPointer};
     });
-    root.addEventListener('pointermove', event => { if (drawing === event.pointerId) fromPointer(event); });
-    root.addEventListener('pointerup', () => { drawing = undefined; });
-    root.addEventListener('pointercancel', () => { drawing = undefined; });
     const paint = () => {
       const state = binding.snapshot();
       if (bars.length !== state.values.length) {
@@ -2110,30 +2099,27 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
     const tag = valueTag(pad, 'nodes');
     let rings: HTMLElement[] = [];
     let links: SVGLineElement[] = [];
-    let drag: {pointerId: number; node?: number} | undefined;
+    let dragged = false;
     let focused = false;
     const point = (event: PointerEvent) => {
       const rect = pad.getBoundingClientRect();
       return {x: Math.min(1, Math.max(0, (event.clientX - rect.left) / (rect.width || 1))), y: Math.min(1, Math.max(0, (event.clientY - rect.top) / (rect.height || 1)))};
     };
-    pad.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || binding.snapshot().disabled) return;
-      const at = point(event);
-      const nodes = binding.snapshot().nodes;
-      const hit = event.shiftKey && binding.moveNode ? nodes.findIndex(node => Math.hypot(node.x - at.x, node.y - at.y) < 0.06) : -1;
-      drag = {pointerId: event.pointerId, ...(hit >= 0 ? {node: hit} : {})};
-      pad.setPointerCapture?.(event.pointerId);
+    followDrag(pad, press => {
+      const {nodes, disabled} = binding.snapshot();
+      if (disabled) return undefined;
+      const at = point(press);
+      const hit = press.shiftKey && binding.moveNode ? nodes.findIndex(node => Math.hypot(node.x - at.x, node.y - at.y) < 0.06) : -1;
+      dragged = true;
       if (hit < 0) command(report, () => binding.setCursor(at.x, at.y));
+      return {
+        move: event => {
+          const {x, y} = point(event);
+          command(report, () => hit < 0 ? binding.setCursor(x, y) : binding.moveNode!(hit, x, y));
+        },
+        end: () => { dragged = false; paint(); },
+      };
     });
-    pad.addEventListener('pointermove', event => {
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const at = point(event);
-      if (drag.node !== undefined) command(report, () => binding.moveNode!(drag!.node!, at.x, at.y));
-      else command(report, () => binding.setCursor(at.x, at.y));
-    });
-    const end = () => { drag = undefined; paint(); };
-    pad.addEventListener('pointerup', end);
-    pad.addEventListener('pointercancel', end);
     pad.addEventListener('focus', () => { focused = pad.matches?.(':focus-visible') === true; paint(); });
     pad.addEventListener('blur', () => { focused = false; paint(); });
     pad.addEventListener('keydown', event => {
@@ -2180,7 +2166,7 @@ export function mountNodes(host: HTMLElement | ShadowRoot, binding: NodesBinding
       vertical.setAttribute('y1', '0'); vertical.setAttribute('y2', '100'); vertical.setAttribute('x1', String(x)); vertical.setAttribute('x2', String(x));
       handle.style.left = `${x}%`; handle.style.top = `${y}%`;
       const shares = (state.weights ?? []).map((weight, index) => ({index, weight})).filter(({weight}) => weight >= 0.01);
-      if ((drag || focused) && shares.length) tag.show(state.cursor.x, 1 - state.cursor.y, shares.map(({index, weight}) => `${index + 1}·${Math.round(weight * 100)}`).join('  '));
+      if ((dragged || focused) && shares.length) tag.show(state.cursor.x, 1 - state.cursor.y, shares.map(({index, weight}) => `${index + 1}·${Math.round(weight * 100)}`).join('  '));
       else tag.hide();
       const weights = (state.weights ?? []).map((weight, index) => `node ${index + 1} ${Math.round(weight * 100)}%`).join(', ');
       pad.setAttribute('aria-valuetext', `x ${Math.round(state.cursor.x * 100)}%, y ${Math.round(state.cursor.y * 100)}%${weights ? `; ${weights}` : ''}`);
@@ -2385,48 +2371,43 @@ export function mountCurve(host: HTMLElement | ShadowRoot, binding: CurveBinding
       node.tabIndex = 0;
       node.dataset.valueTag = '';
       node.setAttribute('role', 'slider');
-      let drag: {pointer: number; y: number; bend: number} | undefined;
       const same = (hot: Hot | undefined) => hot?.kind === kind && hot.index === index;
       node.addEventListener('pointerenter', () => { hover = {kind, index}; showHot(); });
       node.addEventListener('pointerleave', () => { if (same(hover)) hover = undefined; showHot(); });
       node.addEventListener('focus', () => { focused = node.matches?.(':focus-visible') ? {kind, index} : undefined; showHot(); });
       node.addEventListener('blur', () => { if (same(focused)) focused = undefined; showHot(); });
-      node.addEventListener('pointerdown', event => {
-        if (event.button !== 0 || off()) return;
-        event.stopPropagation();
-        drag = {pointer: event.pointerId, y: event.clientY, bend: read()[index]?.bend ?? 0};
+      followDrag(node, press => {
+        if (off()) return undefined;
+        press.stopPropagation();
+        const from = read()[index]?.bend ?? 0;
         active = {kind, index};
         node.dataset.active = 'true';
         showHot();
-        try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+        return {
+          move: event => {
+            const now = read(), point = now[index];
+            if (!point) return;
+            if (kind === 'bend') {
+              const next = now[index + 1];
+              if (!next) return;
+              // Up bulges the segment up: early for a rise, late for a fall.
+              const rise = next.y >= point.y ? -1 : 1;
+              now[index] = {...point, bend: Math.min(1, Math.max(-1, from + rise * (press.clientY - event.clientY) / 60))};
+            } else {
+              const where = placeIn(area, event);
+              const low = index === 0 ? 0 : now[index - 1]!.x, high = index === now.length - 1 ? 1 : now[index + 1]!.x;
+              const x = index === 0 ? 0 : index === now.length - 1 ? 1 : Math.min(high, Math.max(low, event.shiftKey ? snap(where.x, columns) : where.x));
+              now[index] = {...point, x, y: event.shiftKey ? snap(where.y, rows) : where.y};
+            }
+            write(now);
+          },
+          end: () => {
+            delete node.dataset.active;
+            if (same(active)) active = undefined;
+            showHot();
+          },
+        };
       });
-      node.addEventListener('pointermove', event => {
-        if (!drag || drag.pointer !== event.pointerId) return;
-        const now = read(), point = now[index];
-        if (!point) return;
-        if (kind === 'bend') {
-          const next = now[index + 1];
-          if (!next) return;
-          // Up bulges the segment up: early for a rise, late for a fall.
-          const rise = next.y >= point.y ? -1 : 1;
-          now[index] = {...point, bend: Math.min(1, Math.max(-1, drag.bend + rise * (drag.y - event.clientY) / 60))};
-        } else {
-          const where = placeIn(area, event);
-          const low = index === 0 ? 0 : now[index - 1]!.x, high = index === now.length - 1 ? 1 : now[index + 1]!.x;
-          const x = index === 0 ? 0 : index === now.length - 1 ? 1 : Math.min(high, Math.max(low, event.shiftKey ? snap(where.x, columns) : where.x));
-          now[index] = {...point, x, y: event.shiftKey ? snap(where.y, rows) : where.y};
-        }
-        write(now);
-      });
-      const end = (event: PointerEvent) => {
-        if (drag?.pointer !== event.pointerId) return;
-        drag = undefined;
-        delete node.dataset.active;
-        if (same(active)) active = undefined;
-        showHot();
-      };
-      node.addEventListener('pointerup', end);
-      node.addEventListener('pointercancel', end);
       node.addEventListener('dblclick', event => {
         event.stopPropagation();
         if (off()) return;
@@ -2632,12 +2613,12 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
     setParts(point, 'dot pad-point');
     area.append(live, point);
     const tag = valueTag(area, 'pad');
-    let drag: number | undefined;
+    let dragged = false;
     let focused = false;
     const amount = (axis: PadAxisState): string => `${Number(finite(axis.value).toPrecision(3))}${axis.unit ? ` ${axis.unit}` : ''}`;
     const showTag = (): void => {
       const state = binding.snapshot();
-      if (drag === undefined && !focused) { tag.hide(); return; }
+      if (!dragged && !focused) { tag.hide(); return; }
       tag.show(axisPlace(state.x, state.x.value), axisPlace(state.y, state.y.value), `${amount(state.x)}  ${amount(state.y)}`);
     };
     frame.addEventListener('focus', () => { focused = frame.matches?.(':focus-visible') === true; showTag(); });
@@ -2646,25 +2627,21 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       const state = binding.snapshot(), where = placeIn(area, event);
       command(report, () => binding.setValue(axisValue(state.x, where.x), axisValue(state.y, where.y)));
     };
-    frame.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || binding.snapshot().disabled) return;
-      drag = event.pointerId;
-      try { frame.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
-      put(event);
-      hold();
-    });
     // Held by a pointer, by Space, or by both: let go when neither holds it.
     let held = false, key = false;
     const hold = (): void => {
-      const on = drag !== undefined || key;
+      const on = dragged || key;
       if (on === held) return;
       held = on;
       if (binding.setPressed) command(report, () => binding.setPressed!(on));
     };
-    frame.addEventListener('pointermove', event => { if (drag === event.pointerId) put(event); });
-    const end = (event: PointerEvent) => { if (drag === event.pointerId) { drag = undefined; hold(); showTag(); } };
-    frame.addEventListener('pointerup', end);
-    frame.addEventListener('pointercancel', end);
+    followDrag(frame, press => {
+      if (binding.snapshot().disabled) return undefined;
+      dragged = true;
+      put(press);
+      hold();
+      return {move: put, end: () => { dragged = false; hold(); showTag(); }};
+    });
     frame.addEventListener('keyup', event => { if (event.key === ' ' && key) { key = false; hold(); } });
     frame.addEventListener('blur', () => { key = false; hold(); });
     frame.addEventListener('keydown', event => {
@@ -2709,7 +2686,7 @@ export function mountPad(host: HTMLElement | ShadowRoot, binding: PadBinding, op
       showTag();
       follow.start();
     };
-    return {paint, destroy: () => { drag = undefined; key = false; hold(); follow.stop(); }};
+    return {paint, destroy: () => { dragged = false; key = false; hold(); follow.stop(); }};
   });
 }
 
@@ -2794,24 +2771,23 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
     frame.addEventListener('focus', () => { focused = frame.matches?.(':focus-visible') === true; paint(); });
     frame.addEventListener('blur', () => { focused = false; paint(); });
     const place = (state: WavetableState, value: number): number => state.max > state.min ? unit((value - state.min) / (state.max - state.min)) : 0;
-    let drag: {pointer: number; y: number; place: number} | undefined;
+    let dragged = false;
     const move = (state: WavetableState, to: number) => command(report, () => binding.setValue!(state.min + unit(to) * (state.max - state.min)));
     if (movable) {
-      frame.addEventListener('pointerdown', event => {
+      followDrag(frame, press => {
         const state = binding.snapshot();
-        if (event.button !== 0 || state.disabled) return;
-        drag = {pointer: event.pointerId, y: event.clientY, place: place(state, state.value)};
-        try { frame.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+        if (state.disabled) return undefined;
+        const from = place(state, state.value);
+        dragged = true;
+        return {
+          move: event => {
+            // The whole table in the height of the plot, or 120 px where the plot is lower.
+            const travel = Math.max(120, area.getBoundingClientRect().height || 0);
+            move(binding.snapshot(), from + (press.clientY - event.clientY) / travel);
+          },
+          end: () => { dragged = false; paint(); },
+        };
       });
-      frame.addEventListener('pointermove', event => {
-        if (!drag || drag.pointer !== event.pointerId) return;
-        // The whole table in the height of the plot, or 120 px where the plot is lower.
-        const travel = Math.max(120, area.getBoundingClientRect().height || 0);
-        move(binding.snapshot(), drag.place + (drag.y - event.clientY) / travel);
-      });
-      const end = (event: PointerEvent) => { if (drag?.pointer === event.pointerId) { drag = undefined; paint(); } };
-      frame.addEventListener('pointerup', end);
-      frame.addEventListener('pointercancel', end);
       frame.addEventListener('keydown', event => {
         const state = binding.snapshot();
         if (state.disabled) return;
@@ -2854,7 +2830,7 @@ export function mountWavetable(host: HTMLElement | ShadowRoot, binding: Wavetabl
       axis.setAttribute('x1', String(left)); axis.setAttribute('x2', String(left + WAVE_WIDTH));
       axis.setAttribute('y1', String(middle)); axis.setAttribute('y2', String(middle));
       marker.style.left = `${left}%`; marker.style.top = `${middle}%`;
-      if (drag || focused) tag.show(left / 100, 1 - middle / 100, `${Math.round(where * 100)}%`); else tag.hide();
+      if (dragged || focused) tag.show(left / 100, 1 - middle / 100, `${Math.round(where * 100)}%`); else tag.hide();
       frame.setAttribute('aria-disabled', String(state.disabled === true));
       if (movable) {
         frame.setAttribute('aria-valuemin', '0'); frame.setAttribute('aria-valuemax', '100');
@@ -2946,38 +2922,28 @@ export function mountRangeSlider(host: HTMLElement | ShadowRoot, binding: SpanBi
       const box = track.getBoundingClientRect();
       return state.min + (box.width ? Math.min(1, Math.max(0, (clientX - box.left) / box.width)) : 0) * (state.max - state.min);
     };
-    let drag: {pointer: number; which: 'low' | 'high'; x: number; low: number; high: number} | undefined;
-    track.addEventListener('pointerdown', event => {
-      const state = read();
-      if (event.button !== 0 || state.disabled) return;
-      event.preventDefault();
-      const at = valueAt(state, event.clientX);
-      const target = event.target instanceof Element ? (event.target as HTMLElement).dataset.end as 'low' | 'high' | undefined : undefined;
+    followDrag(track, press => {
+      const from = read();
+      if (from.disabled) return undefined;
+      press.preventDefault();
+      const at = valueAt(from, press.clientX);
+      const target = press.target instanceof Element ? (press.target as HTMLElement).dataset.end as 'low' | 'high' | undefined : undefined;
       // On a handle, that handle; on the track, the nearer one, the upper when they stand together and the press is above.
-      const which = target ?? (Math.abs(at - state.low) < Math.abs(at - state.high) || (state.low === state.high && at < state.low) ? 'low' : 'high');
-      drag = {pointer: event.pointerId, which, x: event.clientX, low: state.low, high: state.high};
+      const which = target ?? (Math.abs(at - from.low) < Math.abs(at - from.high) || (from.low === from.high && at < from.low) ? 'low' : 'high');
       ends[which].focus();
-      try { track.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
-      if (!target && !event.shiftKey) move(which, at);
+      if (!target && !press.shiftKey) move(which, at);
+      return {
+        move: event => {
+          const state = read();
+          if (!event.shiftKey) { move(which, valueAt(state, event.clientX)); return; }
+          // Both, as far as the nearer limit lets them, their distance kept.
+          const box = track.getBoundingClientRect();
+          const wanted = box.width ? (event.clientX - press.clientX) / box.width * (state.max - state.min) : 0;
+          const by = Math.min(state.max - from.high, Math.max(state.min - from.low, wanted));
+          set(from.low + by, from.high + by);
+        },
+      };
     });
-    track.addEventListener('pointermove', event => {
-      if (!drag || drag.pointer !== event.pointerId) return;
-      const state = read();
-      if (event.shiftKey) {
-        // Both, as far as the nearer limit lets them, their distance kept.
-        const box = track.getBoundingClientRect();
-        const wanted = box.width ? (event.clientX - drag.x) / box.width * (state.max - state.min) : 0;
-        const by = Math.min(state.max - drag.high, Math.max(state.min - drag.low, wanted));
-        set(drag.low + by, drag.high + by);
-      } else move(drag.which, valueAt(state, event.clientX));
-    });
-    const release = (event: PointerEvent): void => {
-      if (!drag || drag.pointer !== event.pointerId) return;
-      drag = undefined;
-      try { track.releasePointerCapture?.(event.pointerId); } catch { /* It may be gone already. */ }
-    };
-    track.addEventListener('pointerup', release);
-    track.addEventListener('pointercancel', release);
     for (const which of ['low', 'high'] as const) {
       ends[which].addEventListener('keydown', event => {
         const state = read();
@@ -3058,7 +3024,6 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
     let shape = '';
     /** The column each row was last focused in: the row's one tab stop. */
     let focus: number[] = [];
-    let drag: {pointer: number; column: number; row: number; x: number; from: number; travel: number} | undefined;
     const bounded = (value: number): number => Math.min(1, Math.max(-1, Number.isFinite(value) ? value : 0));
     const depthOf = (state: ModulationMatrixState, column: number, row: number): number => bounded(state.depths[row]?.[column] ?? 0);
     const off = (state: ModulationMatrixState, column: number, row: number): boolean =>
@@ -3089,28 +3054,18 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       // No figures (DEC-177): the bar is the depth; a page that wants the number reads the binding.
       node.append(fill);
       node.addEventListener('focus', () => { focus[row] = column; for (const [index, other] of (cells[row] ?? []).entries()) other.cell.tabIndex = index === column ? 0 : -1; });
-      node.addEventListener('pointerdown', event => {
+      followDrag(node, press => {
         const state = binding.snapshot();
-        if (event.button !== 0 || off(state, column, row)) return;
-        event.preventDefault();
+        if (off(state, column, row)) return undefined;
+        press.preventDefault();
         node.focus();
-        const width = node.getBoundingClientRect().width;
-        drag = {pointer: event.pointerId, column, row, x: event.clientX, from: depthOf(state, column, row), travel: Math.max(DEPTH_TRAVEL, width / 2)};
+        const from = depthOf(state, column, row), travel = Math.max(DEPTH_TRAVEL, node.getBoundingClientRect().width / 2);
         node.dataset.active = 'true';
-        try { node.setPointerCapture?.(event.pointerId); } catch { /* A synthetic press needs no capture. */ }
+        return {
+          move: event => set(column, row, from + (event.clientX - press.clientX) / travel * (event.shiftKey ? .1 : 1)),
+          end: () => { delete node.dataset.active; },
+        };
       });
-      node.addEventListener('pointermove', event => {
-        if (!drag || drag.pointer !== event.pointerId || drag.column !== column || drag.row !== row) return;
-        set(column, row, drag.from + (event.clientX - drag.x) / drag.travel * (event.shiftKey ? .1 : 1));
-      });
-      const end = (event: PointerEvent): void => {
-        if (!drag || drag.pointer !== event.pointerId) return;
-        drag = undefined;
-        delete node.dataset.active;
-        try { node.releasePointerCapture?.(event.pointerId); } catch { /* It may be gone already. */ }
-      };
-      node.addEventListener('pointerup', end);
-      node.addEventListener('pointercancel', end);
       node.addEventListener('dblclick', () => set(column, row, 0));
       node.addEventListener('keydown', event => {
         const state = binding.snapshot();
@@ -3129,7 +3084,6 @@ export function mountModulationMatrix(host: HTMLElement | ShadowRoot, binding: M
       const columns = state.columns.length, rows = state.rows.length;
       if (shape !== `${columns}x${rows}`) {
         shape = `${columns}x${rows}`;
-        drag = undefined;
         root.style.gridTemplateColumns = options.fill ? `fit-content(40%) repeat(${columns}, minmax(0, 1fr))` : `auto repeat(${columns}, auto)`;
         root.style.gridTemplateRows = options.fill ? `auto repeat(${rows}, minmax(0, 1fr))` : '';
         names = {columns: state.columns.map(() => name('column')), rows: state.rows.map(() => name('row'))};
