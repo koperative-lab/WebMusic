@@ -103,14 +103,25 @@ describe('a page\'s style sheet, read as a browser reads it (DEC-155)', () => {
     for (const css of ['+ .b { color: red }', '@media all { /* */ ~ .d { color: red } }', '.a, || td { color: red }']) refused(css, /begin with/);
   });
 
-  it('refuses what no root keeps inside its app: the names of transitions and timelines, and where the page round it first scrolls to', () => {
+  it('refuses what no root keeps inside its app: the names of transitions, timelines and printed pages, a scroll marker, and what scrolls the page or drags the window round it', () => {
     for (const css of [
       // An element named as the document's own root is, or as a second one, ends every transition of the page that holds the app.
       '.a { view-transition-name: root }', '.a { color: red; VIEW-Transition-Name : head; }', '.a { /* a */view-transition-name/* b */: head }',
       '@media all { .a { .b { view-transition-class: card } } }', '@keyframes rise { from { opacity: 0 } to { opacity: 1; view-transition-name: root } }',
       '.a { scroll-timeline: --t block }', '.a { scroll-timeline-name: --t }', '.a { view-timeline: --t }', '.a { view-timeline-name: --t }',
       '.a { timeline-trigger: --t view() }', '.a { event-trigger-name: --t }', '.a { scroll-initial-target: nearest }',
-    ]) refused(css, /cannot set (?:view-transition|(?:scroll|view)-timeline|(?:timeline|event)-trigger|scroll-initial-target)/);
+      // In print a browser turns the page before and after what stands on a page of another name.
+      '.a { page: wide }', '.a { app-region: drag }', '.a { -webkit-app-region: drag }',
+    ]) refused(css, /cannot set (?:view-transition|(?:scroll|view)-timeline|(?:timeline|event)-trigger|scroll-initial-target|page:|(?:-webkit-)?app-region)/);
+    // Every property at its start is no name of any; one taken over from the app's root is the name the page round it gave that.
+    for (const value of ['initial', 'unset', 'REVERT', 'revert-layer', 'unset !important', 'unset /* a */ ! important']) expect(pageCssProblem(`.a { color: red; all: ${value} }`), value).toBeUndefined();
+    for (const value of ['inherit', 'INHERIT !important', 'var(--x, inherit)', 'unset inherit', '']) refused(`.a { all: ${value}; color: red }`, /cannot set all/);
+    // One is drawn beside the box that scrolls round its element, with that box's own: in a page that holds the app, too.
+    for (const css of [
+      '.a::scroll-marker { content: "1" }', '@media all { .a, .b::SCROLL-marker { color: red } }', '.a { ::/* a */scroll-marker { color: red } }',
+      '.a { :/* a */:scroll-marker { color: red } }', '.a::column::scroll-marker { color: red }', '.a { @media all { > .b::scroll-marker { color: red } } }',
+    ]) refused(css, /cannot style ::scroll-marker/);
+    expect(pageCssProblem('.a { overflow: auto; scroll-marker-group: after } .a::scroll-marker-group { gap: 4px } [title="::scroll-marker"] { color: red } .page { page-break-before: always }')).toBeUndefined();
     // A name only spoken of, and a timeline without one, stay where they are.
     expect(pageCssProblem(`.view-transition-name { content: "scroll-timeline: --t"; animation-timeline: scroll(); view-timeline-axis: block; anchor-name: --tip; --view-timeline: 1 } /* view-timeline: --t */`)).toBeUndefined();
   });
@@ -127,6 +138,8 @@ describe('the browser\'s own reading of a page\'s style sheet (DEC-155)', () => 
   type Rule = {selectorText?: string; style?: ArrayLike<string | undefined>; cssRules?: Rule[]};
   const rule = (kind: string, more: Rule = {}): Rule => Object.assign(Object.create({[Symbol.toStringTag]: kind}) as Rule, more);
   const nested = (selectorText: string, cssRules: Rule[] = []) => rule('CSSStyleRule', {selectorText, style: {length: 1}, cssRules});
+  /** Declarations as a browser gives them: a list of names, and the value of each. */
+  const sets = (values: Record<string, string>) => Object.assign(Object.keys(values), {getPropertyValue: (name: string) => values[name] ?? ''});
   /** Stand in for a browser that reads any sheet as the rules given, the app's own selector as it is in the text. */
   const reads = (rules: (root: string) => Rule[]) => vi.stubGlobal('CSSStyleSheet', class {
     cssRules: Rule[] = [];
@@ -138,7 +151,9 @@ describe('the browser\'s own reading of a page\'s style sheet (DEC-155)', () => 
     reads(root => [rule('CSSKeyframesRule'), rule('CSSMediaRule', {cssRules: [rule('CSSFontFaceRule')]}),
       rule('CSSStyleRule', {selectorText: root, style: {length: 0}, cssRules: [nested('& > .b, & .c'), rule('CSSMediaRule', {cssRules: [nested('& .a')]}),
         // Inside a rule of the page's, the siblings are the app's too, and a condition's declarations are that rule's.
-        nested('& .a', [nested('& + .b, & ~ .c'), rule('CSSMediaRule', {cssRules: [rule('CSSNestedDeclarations'), nested('&')]}), rule('CSSNestedDeclarations')])]})]);
+        nested('& .a', [nested('& + .b, & ~ .c'), rule('CSSMediaRule', {cssRules: [rule('CSSNestedDeclarations'), nested('&')]}), rule('CSSNestedDeclarations')]), nested('& .a::scroll-marker-group, & [title="::scroll-marker"]'),
+        // `all: unset`, as one engine lists it and as the others do: every property there is.
+        nested('& .c', [rule('CSSNestedDeclarations', {style: sets({all: 'unset'})})]), nested('& .d', [rule('CSSNestedDeclarations', {style: sets({color: 'unset', page: 'unset', 'view-transition-name': 'revert-layer'})})])]})]);
     const errors: unknown[] = [];
     const {sheet} = await mount(page({css}), error => errors.push(error));
     expect(errors).toEqual([]);
@@ -156,8 +171,10 @@ describe('the browser\'s own reading of a page\'s style sheet (DEC-155)', () => 
       'the app itself': own([nested('&')]), 'a sibling of the app': own([nested('& .a, & + .b')]), 'what holds the app': own([nested('body &')]),
       'what holds the app, from inside a rule': own([nested('& .a', [nested('body:has(&)')])]),
       'an at-rule nobody allowed': (root: string) => [rule('CSSPropertyRule'), ...own([])(root)], 'one inside a rule': own([nested('& .a', [rule('CSSLayerBlockRule')])]),
-      'a property no app keeps to itself': own([nested('& .a', [rule('CSSNestedDeclarations', {style: ['color', 'view-transition-name']})])]),
-      'one in keyframes': (root: string) => [rule('CSSKeyframesRule', {cssRules: [rule('CSSKeyframeRule', {style: ['view-transition-name']})]}), ...own([])(root)],
+      'a property no app keeps to itself': own([nested('& .a', [rule('CSSNestedDeclarations', {style: sets({color: 'red', 'view-transition-name': 'head'})})])]),
+      'everything of the app\'s root taken over': own([nested('& .a', [rule('CSSNestedDeclarations', {style: sets({all: 'inherit'})})])]), 'the same, listed one by one': own([nested('& .a', [rule('CSSNestedDeclarations', {style: sets({color: 'inherit', page: 'inherit'})})])]),
+      'a marker drawn beside what scrolls round the app': own([nested('& .a::scroll-marker')]), 'one of a column of it': own([nested('& .b', [nested('& > .a::column::scroll-marker')])]),
+      'one in keyframes': (root: string) => [rule('CSSKeyframesRule', {cssRules: [rule('CSSKeyframeRule', {style: sets({'view-transition-name': 'root'})})]}), ...own([])(root)],
     })) {
       reads(rules);
       const errors: unknown[] = [];

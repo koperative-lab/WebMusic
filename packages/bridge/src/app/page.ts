@@ -14,7 +14,7 @@
 //
 // Pure: plain data in, plain data out. No DOM, no audio.
 
-import {leavesApp, readCss, selectorsOf, trimCss, type CssSheet, type CssStatement} from './css';
+import {leavesApp, readCss, SCROLL_MARKER, selectorsOf, trimCss, type CssSheet, type CssStatement} from './css';
 
 /** A value of a module: a parameter a component, the Session or the app publishes. */
 export interface AppValueRef { readonly module: string; readonly param: string }
@@ -288,9 +288,11 @@ function statementsProblem(statements: readonly CssStatement[], within: string |
           : 'A declaration in the style sheet stands inside a rule: outside every rule it would style the app itself.';
     } else if (block) {
       problem = within !== undefined && selectorsOf(prelude).some(selector => /^(?:[+~]|\|\|)/.test(selector))
-        ? 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.' : statementsProblem(block, undefined);
+        ? 'A selector in the style sheet cannot begin with + or ~: it would reach outside the app.'
+        : SCROLL_MARKER.test(prelude) ? 'A style sheet cannot style ::scroll-marker: a browser draws one beside the box that scrolls round its element, and that box may stand outside the app.'
+          : statementsProblem(block, undefined);
     } else {
-      const property = trimCss(prelude.slice(0, Math.max(0, prelude.indexOf(':')))).toLowerCase(), reason = leavesApp(property);
+      const colon = Math.max(0, prelude.indexOf(':')), property = trimCss(prelude.slice(0, colon)).toLowerCase(), reason = leavesApp(property, trimCss(prelude.slice(colon + 1)));
       if (reason !== undefined) problem = `A style sheet cannot set ${property}: ${reason}.`;
     }
     if (problem) return problem;
@@ -324,9 +326,12 @@ function readPageCss(css: string): CssSheet {
  * puts it (`body:has(&)`, `& ~ *`); a selector outside every rule that begins
  * with `+` or `~`, which reaches the root's siblings; a declaration outside
  * every rule, in a media query as at the top, which would be the root's own;
- * `@property`, `@layer` and `@scope`, which act on the whole document; and a
- * property no root holds back: the name of a view transition or a timeline,
- * and `scroll-initial-target`, which scrolls the page round the app.
+ * `@property`, `@layer` and `@scope`, which act on the whole document; a
+ * property no root holds back: the name of a view transition, a timeline or a
+ * printed page, `scroll-initial-target`, which scrolls the page round the app,
+ * `app-region`, which drags its window, and `all` when it is no reset; and
+ * `::scroll-marker`, which a browser draws beside the box that scrolls, of the
+ * app or of the page round it.
  * Keyframes and font faces stand outside every rule, as a browser wants them.
  * Their names are still the document's, as CSS has them: a page names its own
  * (`flower-rise`, not `fade`), since one a host also uses would replace the

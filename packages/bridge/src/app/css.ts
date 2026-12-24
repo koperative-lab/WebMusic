@@ -144,12 +144,24 @@ const LEAVING: readonly (readonly [RegExp, string])[] = [
   [/^view-transition-/, 'its names are the whole document\'s, and a name that is there twice, or is root, stops the transitions of the page that holds the app'],
   [/^(?:(?:scroll|view)-timeline|(?:timeline|event)-trigger)(?:-name)?$/, 'its name is the whole document\'s, and may be one the page that holds the app uses: an animation follows scroll() or view() without a name'],
   [/^scroll-initial-target$/, 'it scrolls the page that holds the app'],
+  [/^page$/, 'its names are the whole document\'s, and in print the page that holds the app would break round the app'],
+  [/^(?:-webkit-)?app-region$/, 'it says where the window that holds the app is dragged by'],
 ];
-/** Why a page's style sheet cannot set a property; undefined for one it can. */
-export const leavesApp = (property: string): string | undefined => LEAVING.find(([names]) => names.test(property))?.[1];
+/** What puts a property back to its start, where none of them does anything. */
+const RESET = /^(?:initial|unset|revert|revert-layer)(?:\s*!\s*important)?$/i;
+/** Why a page's style sheet cannot set a property to a value; undefined for what it can. */
+export const leavesApp = (property: string, value: string): string | undefined => property !== 'all' ? LEAVING.find(([names]) => names.test(property))?.[1]
+  : RESET.test(value) ? undefined : 'but for initial, unset, revert and revert-layer it takes over what the page that holds the app gave the app\'s root, its names included';
+/**
+ * The one pseudo-element no root keeps inside its app: a browser draws a
+ * scroll marker beside the box that scrolls round its element, among that
+ * box's own, and that box may stand outside the app. A comment may stand
+ * between the colons and the name.
+ */
+export const SCROLL_MARKER = /:\s*:\s*scroll-marker(?![\w\-\u0080-\uffff])/i;
 
 /** What this module looks at in a rule a browser read; a rule of another kind has none of it. */
-interface ReadRule { readonly selectorText?: string; readonly style?: ArrayLike<string>; readonly cssRules?: ArrayLike<object> }
+interface ReadRule { readonly selectorText?: string; readonly style?: ArrayLike<string> & {getPropertyValue?(name: string): string}; readonly cssRules?: ArrayLike<object> }
 /** A rule's kind by the name every engine gives it, whichever window it comes from. */
 const kindOf = (rule: object) => Object.prototype.toString.call(rule).slice(8, -1);
 const CONDITIONS = ['CSSMediaRule', 'CSSSupportsRule', 'CSSContainerRule'];
@@ -162,12 +174,19 @@ const NODE = /^ \[data-node="[\w-]+"\]$/;
  * cannot name; deeper it is a node, whose siblings are the app's too.
  */
 const staysInside = (list: string, deep: boolean) => selectorsOf(list.replace(/\\[^]/g, '').replace(/"[^"]*"|'[^']*'/g, '""'))
-  .every(selector => (deep ? /^&?[^&]*$/ : /^(?:& )?[ \t\n]*(?![+~& \t\n]|\|\|)[^&]+$/).test(selector));
+  .every(selector => (deep ? /^&?[^&]*$/ : /^(?:& )?[ \t\n]*(?![+~& \t\n]|\|\|)[^&]+$/).test(selector) && !SCROLL_MARKER.test(selector));
 
-/** The first property these rules set, however deep, that an app does not keep to itself. */
+/**
+ * The first property these rules set, however deep, that an app does not keep
+ * to itself. One put back to its start is none: for `all: unset` some engines
+ * list every property there is.
+ */
 const strayProperty = (rules: ArrayLike<object>): string | undefined => {
-  for (const {style = [], cssRules = []} of Array.from(rules) as ReadRule[]) {
-    const name = Array.from(style).find(leavesApp) ?? strayProperty(cssRules);
+  for (const {style, cssRules = []} of Array.from(rules) as ReadRule[]) {
+    const name = Array.from(style ?? []).find(property => {
+      const value = style?.getPropertyValue?.(property) ?? '';
+      return !RESET.test(value) && leavesApp(property, value) !== undefined;
+    }) ?? strayProperty(cssRules);
     if (name !== undefined) return name;
   }
   return undefined;

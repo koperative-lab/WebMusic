@@ -95,11 +95,16 @@ reaches the root's siblings; a declaration outside every rule, in an `@media`
 as at the top of the sheet, which would style the root itself; and
 `@property`, `@layer` and `@scope`, which act on the whole document. Write
 `.card:hover`, not `.card { &:hover }`, and style the page's own first box in
-place of the root. A few properties reach the page round the app from any
-rule, and are refused as well: `view-transition-name` and its like, which
-could stop that page's transitions; a name for a timeline (`scroll-timeline`,
+place of the root. What reaches the page round the app from any rule is
+refused as well: `view-transition-name` and its like, which could stop that
+page's transitions; a name for a timeline (`scroll-timeline`,
 `view-timeline`), in place of which an animation follows `scroll()` or
-`view()`; and `scroll-initial-target`, which would scroll that page.
+`view()`; `scroll-initial-target`, which would scroll that page; `page`,
+which would break it in print; `app-region`, which says where its window is
+dragged by; `all` set to anything but `initial`, `unset`, `revert` or
+`revert-layer`, which takes over what that page gave the app's root; and the
+pseudo-element `::scroll-marker`, which a browser draws beside the box that
+scrolls, of the app or of that page.
 `parseAppPage` leaves such a sheet out. `mountApp` also looks at the rules the
 browser itself reads in a sheet before it uses one: if any would leave the
 app, it leaves the whole sheet out and tells `onError`.
