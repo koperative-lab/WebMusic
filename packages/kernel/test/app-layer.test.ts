@@ -591,7 +591,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
   });
 
   // A clock that calls once the time has come starts later than the bar each time, and so begins it again and again.
-  it.runIf(clock === 'ahead').each<[number, string[]]>([[1, ['stop', 'play']], [3, ['seek 3.1.0']]])('plays on from bar %d, though %j puts playback right back on it', async (bar, texts) => {
+  if (clock === 'ahead') it.each<[number, string[]]>([[1, ['stop', 'play']], [3, ['seek 3.1.0']]])('plays on from bar %d, though %j puts playback right back on it', async (bar, texts) => {
     const it = await sessionRig({clock, tracks: [quarters(20)], ...onBar(bar, ...texts)});
     await it.play();
     await it.run(5);
