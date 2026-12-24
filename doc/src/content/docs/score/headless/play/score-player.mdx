@@ -135,7 +135,7 @@ root. Defaults are twelve equal divisions, A4 at 440 Hz and MIDI key 69.
 
 Call `receive(bytes, seconds)` once per complete MIDI message. It returns
 false for malformed or unsupported messages, stale note-offs and channels
-outside the zone. It follows the MPE specification:
+outside the zone. It reads:
 
 | Message | On a member | On the manager (`master`) |
 | --- | --- | --- |
@@ -150,8 +150,16 @@ outside the zone. It follows the MPE specification:
 A channel's bend, pressure and timbre outlast its note: the next one starts
 with what the channel sent last, whether or not a note was playing then. Once
 its key is up a note no longer follows its channel, so one that the pedal holds
-keeps what it had. The zone stays as you made it: a zone configuration message
-(RPN 6) and the data of any other parameter are unsupported.
+keeps what it had.
+
+This, the one bend range of all members and the notes of the manager are as in
+the MPE specification. The zone is not a complete MPE receiver:
+
+- It stays as you made it. A zone configuration message (RPN 6) and the data of
+  any other parameter are unsupported.
+- Key pressure and the messages of the last two rows act on the member they come
+  on, where a device that conforms sends none. Key pressure on the manager, which
+  such a device may send, is unsupported.
 
 `voice(channel)` returns a live `MpeVoice` view with `channel`, `active`,
 `sustained`, `occurrence`, `midi`, `bendCents` and normalized `velocity`,
