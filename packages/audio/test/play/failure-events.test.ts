@@ -121,6 +121,25 @@ describe('a failure of an <audio-player>', () => {
     }
   });
 
+  it('is one event for a next clip that cannot be prepared, whether play() comes with it or not', async () => {
+    const {createBuffer} = page;
+    for (const command of ['none', 'play()']) {
+      page.createBuffer = createBuffer;
+      const element = player();
+      const messages = told(element);
+      document.body.append(element);
+      element.clip = clipOf(4);
+      await element.play();
+      await page.pass(.5);
+      refuseClips();
+      element.clip = clipOf(3);
+      if (command === 'play()') await expect(element.play()).rejects.toThrow('no buffer');
+      await settle();
+      expect(messages).toEqual(['no buffer']);
+      element.remove();
+    }
+  });
+
   it('is one event at the owner when a nested member has told it', async () => {
     refuseClips();
     const element = player(), member = create<AudioPlayerElement>('audio-player');

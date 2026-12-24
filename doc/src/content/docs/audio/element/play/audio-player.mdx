@@ -138,13 +138,18 @@ player.addEventListener('webaudio:end', () => {
 }, { once: true });
 ```
 
-A `src` or a `load()` input takes a while to load. The last source stays playable
-meanwhile: one that plays goes on sounding, and a `play()` given while it is
-silent waits for the next one. So does a `seek()`: it is the place the next one
-starts at. A source that is taken away again takes both along, and nothing starts
-later by itself. A load that fails or is withdrawn leaves the last source where it
-stood. After a failure, `play()` rejects with it until another source is set or the
-`src` is removed.
+A `src` or a `load()` input takes a while to load. A last source that plays sounds
+on until then, also after `play()`, which resolves once the next one plays. A
+`seek()` in the turn that sets the next one is the place that one starts at; a later
+`seek()` moves what sounds. While nothing sounds, `play()` and `seek()` are for the
+next one, whenever they come.
+
+A source that fails, or that you take away while it loads, takes its commands
+along: the last one stands where it stood or plays on, and nothing starts later by
+itself. After a failure, `play()` rejects with it until another source is set or the
+`src` is removed. A `src` that still loads when its player is moved in the page, or
+gets another `.audioContext` or `session`, is loaded there again and keeps the place
+it was given. A `load()` input is given up with the move.
 
 The same clip in another [`engine`](#another-engine) or `format` keeps its place.
 So does a clip whose player is moved in the page or gets another `.audioContext`
@@ -368,7 +373,7 @@ await el.player?.play();                     // stable AudioPlayer facade
 | `.pause()` / `.stop()` | method | Transport. `.stop()` dispatches `webaudio:stop`. |
 | `.seek(seconds)` | method | Seek in content seconds (queue: current-entry seconds; mix: group axis). |
 | `.seconds` / `.currentTime` / `.duration` / `.playing` | readonly property | Read the active backend; empty input reports zero and false. |
-| `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. |
+| `.seekFraction(f)` / `.scrub(deltaSeconds)` | method | Seek by fraction, or nudge relative to the playhead; this `scrub` helper does not produce scratch audio. Both count from the present `.duration` and `.seconds`, which are the last source's while the next one loads. |
 | `.beginScratch()` | method | Take hold of the clip and its Session. Returns an [`AudioScratchSession`](/audio/headless/play/audio-clip-player/#scratch-sessions), or `undefined` where the clip has no samples or is not the only source of a Session of its own; see [Scrubbing](#scrubbing). |
 | `.scratching` | readonly property | Whether such a gesture is under way, including the 0.28 s after it is let go. `.playing` is false while the clip is held, and tells from then on whether it plays on. |
 | `.preload()` | method | Warm the context, graph and decoded buffer without starting sound. |

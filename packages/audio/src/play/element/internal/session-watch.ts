@@ -1,19 +1,32 @@
 // What the state of a Session does not show to the Element that owns it: what
 // it was told and has not carried out yet, for it is paused while it prepares
-// a start and stays where it is until a waiting seek has its turn; and that
-// its last source has left.
+// a start and stays where it is until a waiting seek has its turn; that it is
+// over, which it notices a moment later; and that its last source has left.
 
 import type {SessionTransport, SessionTransportEvent} from '@webmusic/kernel/session';
 
 export class SessionWatch {
-  private start?: number;
-  private move?: number;
+  /** The start that is under way, by its revision. */
+  start?: number;
+  private readonly starts = new Set<number>();
+  private move?: {readonly revision: number; readonly seconds: number};
+  /** Its last source has come to the end, and nothing was started or moved since. */
+  over = false;
 
   /** `stop` puts the Session back to its start. */
   constructor(private readonly session: SessionTransport, private readonly stop: () => void) {}
 
   /** A start is under way. */
   get starting(): boolean { return this.start !== undefined; }
+
+  /** Whether a start has yet to end, be it one that another command has replaced. */
+  get waits(): boolean { return this.starts.size > 0; }
+
+  /** Whether it plays, or is about to. */
+  get sounds(): boolean { return this.starting || !this.session.clock.paused && !this.over; }
+
+  /** Where it stands, once a seek that waits has had its turn. The end is its start again. */
+  get place(): number { return this.over ? 0 : this.move?.seconds ?? this.session.position; }
 
   /** Nothing plays in the Session, nor is it about to come. */
   get empty(): boolean { return !this.session.participantCount && !this.session.snapshot.pendingSourceCount; }
@@ -23,23 +36,33 @@ export class SessionWatch {
     return this.session.clock.paused && this.move === undefined && this.session.position === seconds;
   }
 
+  /** A source has come to its end after `seconds`. With that the Session is over, unless it loops, has a longer source or waits for the next one. */
+  end(seconds: number): void {
+    const {loop, durationSeconds} = this.session.snapshot;
+    this.over = !loop && durationSeconds !== null && seconds >= durationSeconds;
+  }
+
   /** Take in every event of the Session, in its order. */
   hear(event: SessionTransportEvent): void {
     if (event.type === 'participants') {
       // What takes the place of the last source in the same turn goes on with the Session.
       if (this.empty) queueMicrotask(() => { this.rest(); });
     } else if (event.type === 'invalidate') {
-      const {type} = event.command;
-      if (type === 'play') this.start = event.revision;
+      const {command, revision} = event, {type} = command;
+      if (type === 'play') { this.start = revision; this.starts.add(revision); }
       else if (type === 'pause' || type === 'stop') this.start = undefined;
-      else if (type === 'seek') this.move = event.revision;
+      else if (type === 'seek') this.move = {revision, seconds: command.position};
+      // A stop comes after a seek that still waits, and leaves nothing of it.
+      if (type === 'stop' && this.move) this.move = {...this.move, seconds: 0};
+      if (type === 'play' || type === 'stop' || type === 'seek') this.over = false;
     } else if (event.type === 'source-error') {
       // Every start that waits for its sources fails with one of them.
       this.start = undefined;
     } else {
       const settled = event.type === 'commit' ? event.commit.revision : event.type === 'error' ? event.revision : undefined;
+      if (settled !== undefined) this.starts.delete(settled);
       if (settled === this.start) this.start = undefined;
-      if (settled === this.move) this.move = undefined;
+      if (settled === this.move?.revision) this.move = undefined;
     }
   }
 
