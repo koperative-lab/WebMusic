@@ -36,7 +36,7 @@
 import {AudioClip} from '@webmusic/audio';
 import {
   AudioOutputPort, MessageOutputPort, NoteInputPort, NoteOutputPort, ParamHandle, ParamSurface, SOURCE_SCHEMAS, SourcePublisher, SourceRelay, createConnectionLease, routeModuleOutput, sourceOrigin,
-  type ConnectionLease, type Message, type ModuleContext, type ModuleHandle, type NoteEvent, type ProjectConnector,
+  type ConnectionLease, type Message, type ModuleContext, type ModuleEnvironment, type ModuleHandle, type NoteEvent, type ProjectConnector,
   ProjectModuleUnavailableError,
   type ProjectFactoryRequest, type ProjectJson, type ProjectJsonObject, type ProjectModuleInstance, type ProjectPluginFactory, type ProjectPortDescriptor,
 } from '@webmusic/kernel/module';
@@ -47,6 +47,9 @@ import {OFFICIAL_COMPONENTS, componentParameterDescriptor, manifestFor, publishe
 import {startMeasuring, type MeasureKind} from './measures';
 
 const PLUGIN_VERSION = '1.0.0';
+
+/** Where a box says what failed inside it, with its ID. */
+type SurfaceFailure = NonNullable<ModuleEnvironment['onError']>;
 
 /** One provided value, newest wins while it is provided. */
 class Provided<T> {
@@ -413,10 +416,19 @@ export class ComponentSurfaces {
     return origin ? this.#byModule.get(origin) : undefined;
   }
 
-  /** One plugin per official component's manifest. */
-  plugins(): readonly ProjectPluginFactory[] {
+  /**
+   * One plugin per official component's manifest. `onError` hears, with the
+   * box's ID, of what fails inside a box that stays: a setting it cannot
+   * measure with, a message it cannot send. `createComponentPlugins` gives it
+   * the one its modules have.
+   */
+  plugins({onError}: Pick<ModuleEnvironment, 'onError'> = {}): readonly ProjectPluginFactory[] {
+    const fail: SurfaceFailure = (error, id) => {
+      if (onError) { try { onError(error, id); } catch { /* Reporting never stops a box. */ } }
+      else queueMicrotask(() => { throw error; });
+    };
     return Object.freeze(OFFICIAL_COMPONENTS.map(manifest => ({
-      id: manifest.plugin, version: PLUGIN_VERSION, create: (request: ProjectFactoryRequest) => this.#create(manifest, request),
+      id: manifest.plugin, version: PLUGIN_VERSION, create: (request: ProjectFactoryRequest) => this.#create(manifest, request, fail),
     })));
   }
 
@@ -472,14 +484,14 @@ export class ComponentSurfaces {
   };
 
   /** Synchronous unless the box has an asset to load; the asset loads first, so a failed load leaves nothing behind. */
-  #create(manifest: ComponentManifest, request: ProjectFactoryRequest): ProjectModuleInstance | Promise<ProjectModuleInstance> {
+  #create(manifest: ComponentManifest, request: ProjectFactoryRequest, fail: SurfaceFailure): ProjectModuleInstance | Promise<ProjectModuleInstance> {
     manifest = manifestFor(manifest, request.record.config);
     const wanted = manifest.asset;
     if (wanted?.kind === 'entries' || wanted?.kind === 'media') {
       // Every role with the prefix, in number order: `entry2` before `entry10`.
       const roles = Object.keys(request.record.assets ?? {}).filter(role => role.startsWith(wanted.role))
         .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
-      if (!roles.length) return this.#build(manifest, request, undefined);
+      if (!roles.length) return this.#build(manifest, request, fail, undefined);
       return Promise.all(roles.map(role => request.resolveAsset(role))).then(loaded => {
         request.signal.throwIfAborted();
         const entries = loaded.map((value, index) => {
@@ -491,25 +503,25 @@ export class ComponentSurfaces {
           if (!(value instanceof AudioClip)) throw new TypeError(`The ${manifest.name} asset ${role} must resolve to an AudioClip${wanted.kind === 'media' ? ' or a Score' : ''}.`);
           return Object.freeze({id: role, label, clip: value});
         });
-        return this.#build(manifest, request, Object.freeze(entries) as readonly SurfaceEntry[] | readonly SurfaceMedia[]);
+        return this.#build(manifest, request, fail, Object.freeze(entries) as readonly SurfaceEntry[] | readonly SurfaceMedia[]);
       });
     }
-    if (!wanted || !request.asset(wanted.role)) return this.#build(manifest, request, undefined);
+    if (!wanted || !request.asset(wanted.role)) return this.#build(manifest, request, fail, undefined);
     return request.resolveAsset(wanted.role).then(async asset => {
       request.signal.throwIfAborted();
       const loaded = wanted.kind === 'score' ? asset instanceof Score && asset : asset instanceof AudioClip && asset;
       if (!loaded) throw new TypeError(`The ${manifest.name} asset must resolve to ${wanted.kind === 'score' ? 'a Score' : 'an AudioClip'}.`);
-      if (!(loaded instanceof Score)) return this.#build(manifest, request, loaded);
+      if (!(loaded instanceof Score)) return this.#build(manifest, request, fail, loaded);
       // A box that plays a score starts from the one saved with it (DEC-087).
       const leave = this.enter(request.record.id);
       try {
         await this.revive(request.record.id, request.record.config, request.signal);
-        return this.#build(manifest, request, loaded, leave);
+        return this.#build(manifest, request, fail, loaded, leave);
       } catch (error) { leave(); throw error; }
     });
   }
 
-  #build(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, asset: Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[] | undefined, leave?: () => void): ProjectModuleInstance {
+  #build(manifest: ComponentManifest, {record, context}: ProjectFactoryRequest, fail: SurfaceFailure, asset: Score | AudioClip | readonly SurfaceEntry[] | readonly SurfaceMedia[] | undefined, leave?: () => void): ProjectModuleInstance {
     const slot = this.slot(record.id);
     const ports: ProjectPortDescriptor[] = [];
     const inputs = new Map<string, AudioNode>();
@@ -641,7 +653,7 @@ export class ComponentSurfaces {
     if (measures.size) {
       const analyser = [...inputs.values()].find((node): node is AnalyserNode => typeof (node as AnalyserNode).getFloatTimeDomainData === 'function');
       const audio = new Map([...measures].filter(([kind]) => kind !== 'chord').map(([kind, out]) => [kind, (value: Message) => out.send(value)] as const));
-      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, error => queueMicrotask(() => { throw error; }), record.config));
+      if (analyser && audio.size) releases.push(startMeasuring(analyser, audio, {id: record.id, config: record.config, onError: error => fail(error, record.id)}));
       releases.push(slot.measure.provide((kind, value) => measures.get(kind)?.send(value)));
     }
     // Published parameters (DEC-100): made with the module, before any Element, so saved values and cords find them.

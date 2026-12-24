@@ -362,7 +362,7 @@ export function bindComponentElement(element: HTMLElement, manifest: ComponentMa
           unfollow?.();
           followed = output;
           unfollow = output?.subscribe((event: NoteEvent) => {
-            try { slot.notes.current?.(event); } catch (error) { queueMicrotask(() => { throw error; }); }
+            try { slot.notes.current?.(event); } catch (error) { report(error); }
           });
         }
         if (!output && tries++ < 100) retry = setTimeout(relay, 100);

@@ -3,11 +3,14 @@
 // component's outlets send what it measures, timed on the audio clock, at
 // most twenty a second, and nothing after it stops.
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import type {Message} from '@webmusic/kernel/module';
-import {componentPorts, findComponentManifest} from '../src/component';
+import {MessageOutputPort, ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, type Message} from '@webmusic/kernel/module';
+import {COMPONENT_PLUGIN_VERSION, ComponentSurfaces, componentPorts, createComponentPlugins, findComponentManifest} from '../src/component';
+import {mountComponent, type ComponentHandle} from '../src/component/element';
 import {MEASURE_INTERVAL_MS, chordMessage, startMeasuring} from '../src/component/measures';
+import {FakeAudioContext, FakeAudioNode} from '../../../test/web-audio';
 
-afterEach(() => { vi.useRealTimers(); });
+const handles: ComponentHandle[] = [];
+afterEach(() => { vi.useRealTimers(); for (const handle of handles.splice(0)) handle.destroy(); document.body.replaceChildren(); });
 
 /** An analyser that hears a steady 440 Hz sine at half scale. */
 function sine(hz = 440, fftSize = 2048) {
@@ -64,12 +67,11 @@ describe('an analyzer\'s outlets (DEC-144, APPS-A11)', () => {
     expect(startMeasuring({} as AnalyserNode, new Map([['level', () => {}]]))).toBeTypeOf('function');
   });
 
-  it('reads named frequency ranges from PCM and rejects a malformed range before starting the timer', () => {
+  it('reads the frequency ranges a box names from PCM, with its smoothing', () => {
     vi.useFakeTimers();
     const {analyser} = sine();
     const received: Message[] = [];
-    const outlets = new Map([['bands' as const, (value: Message) => received.push(value)]]);
-    const stop = startMeasuring(analyser, outlets, undefined, {bandRanges: [[300, 500], [1400, 1800]], bandSmoothing: .5});
+    const stop = startMeasuring(analyser, new Map([['bands' as const, (value: Message) => received.push(value)]]), {config: {bandRanges: [[300, 500], [1400, 1800]], bandSmoothing: .5}});
     vi.advanceTimersByTime(200);
     stop();
     expect(received).toHaveLength(1);
@@ -77,9 +79,78 @@ describe('an analyzer\'s outlets (DEC-144, APPS-A11)', () => {
     expect(values).toHaveLength(2);
     expect(values[0]).toBeCloseTo(1 - 6.02 / 80, 2);
     expect(values[1]).toBeLessThan(.1);
-    const failed = vi.fn();
-    startMeasuring(analyser, outlets, failed, {bandRanges: [[300, 100]]})();
-    expect(failed).toHaveBeenCalledOnce();
+  });
+});
+
+describe('a wrong setting of a spectrum\'s bands', () => {
+  const two = [[300, 500], [1400, 1800]];
+  // Each is reported once by name, keeps its own default and leaves the other setting as it was written.
+  const wrong: [string, Record<string, unknown>, string, number][] = [
+    ['ranges that are text', {bandRanges: '0-300', bandSmoothing: .5}, 'bandRanges', 3],
+    ['no range', {bandRanges: []}, 'bandRanges', 3],
+    ['more ranges than are read', {bandRanges: Array.from({length: 65}, (_, i) => [i * 10, i * 10 + 10])}, 'bandRanges', 3],
+    ['a range upside down', {bandRanges: [[25, 180], [300, 100]]}, 'bandRanges', 3],
+    ['a range of one edge', {bandRanges: [[300]]}, 'bandRanges', 3],
+    ['ranges that are null', {bandRanges: null}, 'bandRanges', 3],
+    ['smoothing of 1', {bandRanges: two, bandSmoothing: 1}, 'bandSmoothing', 2],
+    ['smoothing of 7', {bandRanges: two, bandSmoothing: 7}, 'bandSmoothing', 2],
+    ['smoothing that is text', {bandRanges: two, bandSmoothing: '0.5'}, 'bandSmoothing', 2],
+  ];
+
+  it.each(wrong)('is reported and leaves the rest measuring: %s', (_name, config, setting, bands) => {
+    vi.useFakeTimers();
+    const {analyser} = sine();
+    const received: Message[] = [], errors: unknown[] = [];
+    const outlets = new Map(['pitch', 'bands'].map(kind => [kind as 'pitch', (value: Message) => received.push(value)] as const));
+    const stop = startMeasuring(analyser, outlets, {config: config as never, onError: error => errors.push(error)});
+    vi.advanceTimersByTime(200);
+    stop();
+    expect(errors.map(String)).toEqual([expect.stringContaining(setting)]);
+    expect(received.map(value => [value.selector, value.atoms.length])).toEqual([['pitch', 3], ['bands', bands]]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  /** A mounted spectrum with `config`, over an analyser that hears the sine, and what its host is told. */
+  async function mountSpectrum(config: Record<string, unknown>) {
+    const context = new FakeAudioContext();
+    const heard = sine().analyser;
+    context.createAnalyser.mockImplementation(() => Object.assign(new FakeAudioNode(context), {getFloatTimeDomainData: heard.getFloatTimeDomainData.bind(heard)}));
+    const errors: unknown[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    const handle = mountComponent(host, parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'measured', contexts: [{id: 'root'}],
+      modules: [{id: 'bands-view', contextId: 'root', label: 'bands', plugin: {id: findComponentManifest('spectrum')!.plugin, version: COMPONENT_PLUGIN_VERSION}, config}],
+      connections: [], layout: {modules: [], presentation: [{moduleId: 'bands-view', x: 0, y: 0}]}}),
+    {audio: new ModuleAudioEnvironment({context: context.native}), onError: error => errors.push(error)});
+    handles.push(handle);
+    await handle.ready;
+    return {handle, errors};
+  }
+
+  it('reaches the host of a mounted component with the box it belongs to, and the box goes on sending', async () => {
+    const {handle, errors} = await mountSpectrum({bandRanges: [[300, 100]], bandSmoothing: 7});
+    expect(errors.map(String)).toEqual([expect.stringMatching(/bandRanges.*bands-view/), expect.stringMatching(/bandSmoothing.*bands-view/)]);
+    expect(handle.runtime.snapshot().unresolved).toEqual([]);
+    const sent = new Set<string>();
+    for (const port of handle.runtime.getModule('bands-view')!.ports!()) if (port instanceof MessageOutputPort) port.subscribe(value => sent.add(value.selector));
+    await vi.waitFor(() => expect([...sent].sort()).toEqual(['bands', 'pitch']));
+    // Right settings are no news.
+    expect((await mountSpectrum({bandRanges: two, bandSmoothing: 0})).errors).toEqual([]);
+  });
+
+  it('reaches the sink a host with a runtime of its own gives its modules', async () => {
+    const told: [string, string][] = [];
+    const spectrum = findComponentManifest('spectrum')!.plugin;
+    // A sink that fails costs the box nothing.
+    const plugins = createComponentPlugins({surfaces: new ComponentSurfaces(), modules: {onError: (error, id) => { told.push([id, String(error)]); throw new Error('no log'); }}});
+    const context = new FakeAudioContext();
+    const registry = new ProjectPluginRegistry();
+    for (const plugin of plugins) registry.register(plugin);
+    const runtime = new ModuleProjectRuntime({audio: new ModuleAudioEnvironment({context: context.native}), plugins: registry});
+    await runtime.restore(parseModuleProject({schema: 'webmusic.module-project', version: 1, id: 'own-runtime', contexts: [{id: 'root'}],
+      modules: [{id: 'spec', contextId: 'root', label: 'spec', plugin: {id: spectrum, version: COMPONENT_PLUGIN_VERSION}, config: {bandSmoothing: 2}}], connections: [], layout: {modules: []}}));
+    expect(told).toEqual([['spec', expect.stringContaining('bandSmoothing')]]);
+    expect(runtime.snapshot().unresolved).toEqual([]);
+    runtime.dispose();
   });
 });

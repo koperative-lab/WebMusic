@@ -29,12 +29,41 @@ export const HIGHEST_HZ = 4186.01;
 const db = (linear: number) => linear > 1e-6 ? Math.round(20 * Math.log10(linear) * 10) / 10 : -120;
 const round = (value: number, digits = 3) => Math.round(value * 10 ** digits) / 10 ** digits;
 
+/** The settings of a `bands` outlet in a box's config, each with the option of Audio's frame reader it sets. */
+const BAND_SETTINGS = [['bandRanges', 'ranges'], ['bandSmoothing', 'smoothing']] as const;
+
+/**
+ * The band settings `config` asks for that Audio accepts. Each is judged on its own: one that is refused is reported by
+ * name and keeps its default, and costs neither the other nor anything else that is measured.
+ */
+function bandOptions(config: ProjectJsonObject, id: string, onError: (error: unknown) => void): Pick<AudioFrameOptions, 'ranges' | 'smoothing'> {
+  const accepted: Record<string, unknown> = {};
+  for (const [setting, option] of BAND_SETTINGS) {
+    const value = config[setting];
+    if (value === undefined) continue;
+    try {
+      createAudioFrameReader(48_000, {fftSize: 64, [option]: value});
+      accepted[option] = value;
+    } catch (error) {
+      onError(new RangeError(`The setting ${setting} of ${id} cannot be used and keeps its default: ${error instanceof Error ? error.message : String(error)}`));
+    }
+  }
+  return accepted;
+}
+
+/** Options of {@link startMeasuring}: the measured box's ID and config, and where its failures go. */
+export interface MeasureOptions {
+  readonly id?: string;
+  readonly config?: ProjectJsonObject;
+  readonly onError?: (error: unknown) => void;
+}
+
 /**
  * Measure `analyser` and send what `outlets` ask for, each frame, timed at
  * the context's current time. Returns the function that stops it; nothing
  * starts on an analyser that cannot be read (a test's stand-in).
  */
-export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, onError: (error: unknown) => void = () => {}, config: ProjectJsonObject = {}): () => void {
+export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<MeasureKind, (value: Message) => void>, {id = 'the analyzer', config = {}, onError = () => {}}: MeasureOptions = {}): () => void {
   if (typeof analyser.getFloatTimeDomainData !== 'function' || typeof analyser.getByteFrequencyData !== 'function') return () => {};
   const wants = (kind: MeasureKind) => outlets.has(kind);
   const live = createRealtimeAnalyzer(analyser, {intervalMs: MEASURE_INTERVAL_MS, pitch: wants('pitch'), includeSpectrum: wants('onset'), includeTimeDomain: wants('bands')});
@@ -47,14 +76,11 @@ export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<Meas
     try { outlets.get(kind)!(value); } catch (error) { onError(error); }
   };
   try {
-    // Use the same Hann window, edges, level reference and smoothing as
-    // acquireAudioTimeline. Audio validates the project data on construction.
-    const ranges = config.bandRanges as AudioFrameOptions['ranges'];
-    const makeReader = (fftSize: number) => createAudioFrameReader(analyser.context.sampleRate, {
-      fftSize, ranges, smoothing: config.bandSmoothing as number | undefined,
-    });
+    // Use the same Hann window, edges, level reference and smoothing as acquireAudioTimeline.
+    const bands = wants('bands') ? bandOptions(config, id, onError) : undefined;
+    const makeReader = (fftSize: number) => createAudioFrameReader(analyser.context.sampleRate, {...bands, fftSize});
     let size = analyser.fftSize;
-    let reader = wants('bands') ? makeReader(size) : undefined;
+    let reader = bands && makeReader(size);
     live.start(frame => {
       const time = analyser.context.currentTime;
       if (wants('level')) send('level', message('level', [floatAtom(db(frame.rms)), floatAtom(db(frame.peak))], time));
@@ -66,7 +92,7 @@ export function startMeasuring(analyser: AnalyserNode, outlets: ReadonlyMap<Meas
       if (frame.timeDomainData && reader) {
         if (frame.timeDomainData.length !== size) reader = makeReader(size = frame.timeDomainData.length);
         const reading = reader.read([frame.timeDomainData]);
-        send('bands', message('bands', Array.from({length: ranges?.length ?? 3}, (_, i) => floatAtom(round(reading['energy' + i]))), time));
+        send('bands', message('bands', Array.from({length: bands?.ranges?.length ?? 3}, (_, i) => floatAtom(round(reading['energy' + i]))), time));
       }
       if (frame.frequencyData && transients) {
         const seen = transients.observe({time: frame.time, rms: frame.rms, frequencyData: frame.frequencyData});

@@ -48,7 +48,7 @@ export function createComponentPlugins(options: ComponentPluginOptions = {}): re
   return Object.freeze([
     ...bridge,
     multichannelPlugin(effect),
-    ...(options.surfaces ? options.surfaces.plugins() : []),
+    ...(options.surfaces ? options.surfaces.plugins({onError: options.modules?.onError}) : []),
     // Authored DSP saved with the project: its definition in the module's options, its worklet in an asset.
     // One that stops on the audio thread is reported where a module's other failures are.
     projectProcessorPlugin({onError: options.modules?.onError}),

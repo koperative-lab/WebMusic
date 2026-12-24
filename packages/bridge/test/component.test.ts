@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import {gzipSync} from 'node:zlib';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {ModuleAudioEnvironment, ModuleProjectRuntime, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
+import {ModuleAudioEnvironment, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, parseModuleProject, sourceOrigin} from '@webmusic/kernel/module';
 import {
   CLIP_PLUGIN, ComponentSurfaces, KEYS_PLUGIN, LEVEL_PLUGIN, OFFICIAL_COMPONENTS, ROLL_PLUGIN, SCOPE_PLUGIN, componentManifestOf, componentModuleSource,
   componentPageSource, componentResources, configOfArguments, componentPorts, componentUsage, findComponentManifest, isListener, manifestFor,
@@ -946,6 +946,19 @@ describe('players and desks in a graph (DEC-084)', () => {
     uncable();
     expect([follower.inputModule, element.getAttribute('mode')]).toEqual([null, null]);
     releaseNotes();
+    release();
+  });
+
+  it('tells the host, not the page, of a note its box could not pass on', () => {
+    const manifest = findComponentManifest('keys')!;
+    const played = new NoteOutputPort({id: 'notes'});
+    const element = Object.assign(document.createElement('div'), {module: {id: 'keys', ports: () => [played]}});
+    const slot = new ComponentSurfaces().slot('keys');
+    slot.notes.provide(() => { throw new Error('refused'); });
+    const errors: unknown[] = [];
+    const release = bindComponentElement(element, manifest, slot, {}, {onError: error => errors.push(error)});
+    played.emit({gate: 'on', occurrenceId: 'n', sourceId: 'test', pitch: {midi: 60}, velocity: 0.8, axis: 'audio-context-seconds', time: 0, epoch: 0} as never);
+    expect(errors.map(String)).toEqual(['Error: refused']);
     release();
   });
 
