@@ -50,17 +50,18 @@ async function mount(project: ModuleProject, options: Parameters<typeof mountApp
 }
 
 describe('an app page, live (DEC-142, APPS-A4)', () => {
-  it('leaves Space and Enter to a focused button, on the page or in a component', async () => {
-    const {handle} = await mount(app({...page, interactions: [{id: 'go', on: {key: 'Space'}, do: [{step: {module: 'score', param: 'score'}, by: 1}]}]}));
-    const value = () => handle.read({value: {module: 'score', param: 'score'}});
+  it('leaves a focused control the keys that work it, on the page or in a component: Space to a button, the arrows to a slider', async () => {
+    const by = (step: number) => [{step: {module: 'score', param: 'score'}, by: step}];
+    const {handle} = await mount(app({...page, interactions: [{id: 'go', on: {key: 'Space'}, do: by(1)}, {id: 'next', on: {key: 'ArrowRight'}, do: by(3)}]}));
     const player = document.createElement('practice-player');
-    player.attachShadow({mode: 'open'}).innerHTML = '<button>Play</button><div tabindex="0"></div>';
+    player.attachShadow({mode: 'open'}).innerHTML = '<button>Play</button><div role="slider" tabindex="0"></div><div tabindex="0"></div>';
     document.body.append(player);
-    const space = (target: Element) => target.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', code: 'Space', bubbles: true, composed: true}));
-    space(player.shadowRoot!.querySelector('button')!);
-    expect(value()).toBe(0);
-    space(player.shadowRoot!.querySelector('div')!);
-    expect(value()).toBe(1);
+    const pressed = (selector: string) => {
+      const from = handle.read({value: {module: 'score', param: 'score'}}) as number;
+      for (const [key, code] of [[' ', 'Space'], ['ArrowRight', 'ArrowRight']]) player.shadowRoot!.querySelector(selector)!.dispatchEvent(new KeyboardEvent('keydown', {key, code, bubbles: true, composed: true}));
+      return (handle.read({value: {module: 'score', param: 'score'}}) as number) - from;
+    };
+    expect([pressed('button'), pressed('[role]'), pressed('div:last-child')]).toEqual([3, 1, 4]);
   });
 
   it('toggles a gain between control endpoints while explicit values keep their native units', async () => {

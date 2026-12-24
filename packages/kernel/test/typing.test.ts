@@ -40,10 +40,20 @@ describe('a key that is typed', () => {
     }
   });
 
-  it.each(places())('is one that moves the slider or the check box it is pressed on %s, and no letter', (_, place) => {
-    for (const type of ['range', 'checkbox', 'radio', 'button', 'color']) {
-      const control = place.appendChild(element('input', {type}));
-      expect(['a', '1', ' ', 'Enter', 'ArrowLeft', 'Home', 'PageUp'].filter(key => pressed(control, key)), type).toEqual([' ', 'Enter', 'ArrowLeft', 'Home', 'PageUp']);
+  it.each(places())('is one that moves or presses the control that has the focus %s, and no other', (_, place) => {
+    const moves = ['ArrowLeft', 'Home', 'PageUp'], presses = [' ', 'Enter'], input = (type: string) => element('input', {type});
+    for (const [controls, keys] of [
+      // What draws a control itself says by its role which it is.
+      [[element('div', {role: 'slider', tabindex: '0'}), element('volume-dial', {role: 'slider', tabindex: '0'}), input('range')], moves],
+      [[element('button', {role: 'radio'}), element('div', {role: 'option', tabindex: '-1'}), element('div', {role: 'tree', tabindex: '0'}), input('radio')], [...presses, ...moves]],
+      [[element('button'), element('div', {role: 'switch', tabindex: '0'}), element('summary'), input('checkbox'), input('button'), input('color')], presses],
+      [[element('a', {href: '#'}), element('div', {role: 'link', tabindex: '0'})], ['Enter']],
+      [[element('div', {tabindex: '0'}), element('div', {role: 'group', tabindex: '0'})], []],
+    ] as const) {
+      for (const control of controls) {
+        place.appendChild(control);
+        expect(['a', '1', ' ', 'Enter', 'ArrowLeft', 'Home', 'PageUp'].filter(key => pressed(control, key)), control.outerHTML).toEqual(keys);
+      }
     }
   });
 

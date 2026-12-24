@@ -472,6 +472,24 @@ describe('keys are lanes (DEC-143)', () => {
     keys.dispose();
   });
 
+  it('leaves a focused control the keys that work it, a drawn slider its arrows and a button Space, and takes the others', () => {
+    const keys = new KeySource({clock: new ManualMessageClock(3), keys: ['ArrowLeft', 'Space', 'KeyA']});
+    const heard: string[] = [];
+    keys.notes.subscribe(event => { if (event.gate === 'on') heard.push(keys.keys[event.pitch.midi - keys.base]!); });
+    keys.activate();
+    const drawn = document.createElement('div');
+    drawn.setAttribute('role', 'slider');
+    for (const [focused, lanes] of [[drawn, ['Space', 'KeyA']], [document.createElement('button'), ['ArrowLeft', 'KeyA']], [document.createElement('div'), ['ArrowLeft', 'Space', 'KeyA']]] as const) {
+      document.body.append(focused);
+      heard.length = 0;
+      for (const [code, key] of [['ArrowLeft', 'ArrowLeft'], ['Space', ' '], ['KeyA', 'a']] as const) {
+        for (const type of ['keydown', 'keyup']) focused.dispatchEvent(new KeyboardEvent(type, {code, key, bubbles: true}));
+      }
+      expect(heard, focused.outerHTML).toEqual(lanes);
+    }
+    keys.dispose();
+  });
+
   it('ends a lane when its key comes up, whatever is held with it and wherever the focus went, and when the window loses the keyboard', () => {
     const target = document;
     const keys = new KeySource({clock: new ManualMessageClock(3), keys: ['KeyA', 'KeyS'], base: 48});

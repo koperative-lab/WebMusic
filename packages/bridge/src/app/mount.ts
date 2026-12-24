@@ -670,7 +670,6 @@ function mountPage(host: HTMLElement, input: unknown, options: MountAppOptions, 
     const onKey = (event: KeyboardEvent) => {
       // A key held with Command, Control or Alt is the browser's or the system's shortcut, not the page's.
       if (event.repeat || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || isTyping(event)) return;
-      if ((event.key === ' ' || event.key === 'Enter') && event.composedPath().some(target => target instanceof Element && target.matches('button, [role="button"]'))) return;
       const matched = keyed.filter(item => keyMatches((item.on as {key: string}).key, event));
       if (!matched.length) return;
       event.preventDefault();

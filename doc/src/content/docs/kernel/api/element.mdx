@@ -112,16 +112,23 @@ DEC-155). It looks where the event began, the first entry of its composed
 path: an event that leaves a shadow tree names the tree's host as its
 `target`, and the field is inside.
 
-| The focus is on | Whose the key is |
+| The focus is on, in the page or in an open shadow tree at any depth | Its own keys; any other is the page's |
 | --- | --- |
-| A text field, a `<textarea>`, a `<select>` or editable text, in the page or in an open shadow tree at any depth | The field's, any key |
-| A slider, a check box or another `<input>` that takes no text | Its own for Space, Enter, the arrows, Home, End and the page keys, which move or press it; any other key is the page's |
-| Something inside a closed shadow tree, which shows nothing of itself: the key appears to come from a custom element that has no `tabindex` | The element's own, any key |
-| Anything else | The page's |
+| A text field, a `<textarea>`, a `<select>` or editable text | Every key |
+| A slider, a spin button or a scroll bar | The arrows, Home, End and the page keys, which move it. Space stays the page's, so it plays and pauses after a slider was moved |
+| A button, a check box, a switch, or an `<input>` for a colour or a file | Space and Enter, which press it |
+| A radio button, a tab, or an item of a menu, a list, a tree or a grid | Both, those that move and those that press |
+| A link | Enter |
+| Something inside a closed shadow tree, which shows nothing of itself: the key appears to come from a custom element that has no `tabindex` | Every key |
+| Anything else | None |
 
-A custom element with a closed shadow tree that takes the focus itself, with a
-`tabindex`, looks the same whether or not a field inside it has the focus: its
-keys are the page's, so give it an open tree, or stop the event inside it.
+A control that is drawn, as UI Kit's are, says by its `role` which of these it
+is. A button that was clicked keeps the focus in most browsers, so a page whose
+lanes are on Space or Enter takes it away (`blur()`): the key would press the
+button again instead. A custom element with a closed shadow tree that takes the
+focus itself, with a `tabindex`, looks the same whether or not a field inside it
+has the focus: its keys are the page's, so give it an open tree, or stop the
+event inside it.
 
 ## Host rules and fit
 
@@ -180,7 +187,7 @@ Every value and type `@webmusic/kernel/element` exports, from its barrel, with t
 | `getModuleContextState` | function | Whether a context reaches `host` now: `ready` with one, `pending` under a provider that has none yet, `missing` under no provider. |
 | `hasModuleContextBoundary` | function | True when `host` sits under a provider, or under a custom element not yet defined inside one, whether or not it lends a context yet. |
 | `HTMLElementBase` | class | `HTMLElement` in a browser and an empty class elsewhere: the base every package Element extends, so its module imports in Node, workers and SSR. [Headless page](/kernel/headless/web-music-element/) |
-| `isTyping` | function | Whether a key press is for what has the focus: typed into a text field, a select or editable text, in the page or inside a component's shadow tree, or one that moves a focused slider or check box. |
+| `isTyping` | function | Whether a key press is for what has the focus: typed into a text field, a select or editable text, in the page or inside a component's shadow tree, or one that works a control there, as an arrow moves a slider and Space presses a button. |
 | `mixerSoloAttr` | function | Read a mixing desk's `solo` attribute as both families' desks read it (DEC-161): absent, bare or `true` draws the solo toggles and solos nothing; a false word (`false` / `0` / `no` / `off`) removes them; any other value names the channel to solo. |
 | `moduleOwner` | function | The Element that exposes `module` (DEC-094), through any source relays it stands behind: the one that announced it with `notifyModuleChange`, as long as that Element still exposes it. |
 | `notifyModuleChange` | function | Tell the companions that follow `host` that its `.module` changed, and remember `host` as that module's owner. |
