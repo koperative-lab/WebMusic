@@ -107,6 +107,10 @@ describe('offline pitch shifting', () => {
     for (const semitones of [NaN, Infinity, -Infinity, 24.01, -24.01]) {
       expect(() => shift({semitones})).toThrow(RangeError);
     }
+    // Without a pitch there is nothing to shift by, with or without options.
+    for (const options of [undefined, {}, {pitch: 3}, {semitones: '3'}]) {
+      expect(() => pitchShift([a], 8000, options as unknown as {semitones: number})).toThrow(/^Pitch must be finite/);
+    }
     expect(() => pitchShift([], 8000, {semitones: 0})).toThrow(TypeError);
     expect(() => pitchShift([a, a.subarray(1)], 8000, {semitones: 0})).toThrow(TypeError);
     expect(() => pitchShift([a], 0, {semitones: 0})).toThrow(RangeError);

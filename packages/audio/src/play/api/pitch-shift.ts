@@ -22,6 +22,8 @@ export interface PitchShiftOptions extends Omit<TimeStretchOptions, 'rate' | 'al
 export function pitchShift(
   channels: readonly Float32Array[], sampleRate: number, options: PitchShiftOptions,
 ): Float32Array[] {
+  // Without options the pitch is what is missing, so let its check say so.
+  options ??= {} as PitchShiftOptions;
   const ratio = pitchRatio(options.semitones);
   const {preservesFormants = false, formantSemitones = 0} = options;
   const target = (validatePreservesFormants(preservesFormants) ? 1 : ratio) * formantRatio(formantSemitones);

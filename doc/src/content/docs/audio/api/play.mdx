@@ -206,7 +206,7 @@ export function transpose(clip: AudioClip, semitones: number) {
 - `PitchShiftOptions.semitones` is required. Positive values raise pitch,
   negative values lower it and zero keeps the original pitch. Zero pitch
   and formant offsets give an exact copy. Fractional values are supported.
-  Values outside −24 to +24 or nonfinite values throw a
+  A missing or nonfinite value, or one outside −24 to +24, throws a
   `RangeError`. A single frame is copied at any valid setting.
 - The hybrid renderer stretches the audio by `2 ** (semitones / 12)`
   before a windowed sinc filter resamples it to the original length.

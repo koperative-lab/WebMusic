@@ -167,7 +167,7 @@ export class StretchEngine implements PlaybackEngine {
     this.timing.commit(anchor);
     this.anchor = anchor;
     // A speed, a loop or another play leaves the playhead where it is, so the
-    // sound goes on. The processor starts anew if it finds itself elsewhere.
+    // sound goes on. The processor fades over if it finds itself elsewhere.
     this.send(cause !== 'rate' && cause !== 'loop' && cause !== 'play');
   }
 
