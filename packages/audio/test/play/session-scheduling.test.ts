@@ -71,6 +71,17 @@ describe('Audio shared Session scheduling', () => {
     expect(states).toEqual([true, false]);
   });
 
+  it('begins on the line a start is for, though that is nearer than the lead-in', async () => {
+    const f = fixture();
+    f.attach();
+    await f.session.play();
+    f.time(2);
+    // A stop and a start on a bar are told a hair before it.
+    void f.session.stop();
+    await f.session.play(2.03);
+    expect(f.sources.at(-1)!.start).toHaveBeenCalledWith(2.03, 0);
+  });
+
   it('prepares without resuming, activates before choosing the origin, and never runs legacy follower commands', async () => {
     const f = fixture();
     f.suspend();

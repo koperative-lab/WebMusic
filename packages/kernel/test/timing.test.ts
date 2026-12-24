@@ -403,8 +403,10 @@ describe.each(['ahead', 'due'] as const)('what waits for a line waits for the li
     wait.add('bar', time => other.push(`later@${time}`), {from: it.audio.currentTime + 2});
     await it.run(2.2);
     // Nothing else outlives the stop: not what waited for the bar after.
-    expect([it.session.snapshot.paused, it.session.position < 0.2, wait.size, other]).toEqual([false, true, 0, []]);
-    expect(it.origin()).toBeGreaterThanOrEqual(2);
+    expect([it.session.snapshot.paused, wait.size, other]).toEqual([false, 0, []]);
+    // Told a hair before the line it begins on it. A clock that calls once the line has come leaves the lead-in to wait for.
+    expect(it.origin()).toBeCloseTo(clock === 'ahead' ? 2 : 2.0625, clock === 'ahead' ? 9 : 2);
+    expect(it.session.position).toBeCloseTo(2.2 - it.origin(), 6);
   });
 
   it('counts a grid that is a length of time from the start of the Session, whatever the tempo', async () => {

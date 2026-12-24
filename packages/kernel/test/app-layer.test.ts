@@ -353,7 +353,21 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     const again = await sessionRig({clock, tracks: [quarters(20)], ...onThird('pause', 'play')});
     await again.play();
     await again.run(5);
-    expect([again.session.snapshot.paused, again.session.position > 4.9, again.log('bar')]).toEqual([false, true, ['1@0', '2@2', '3@4']]);
+    expect([again.session.snapshot.paused, again.session.position, again.log('bar')]).toEqual([false, expect.closeTo(clock === 'ahead' ? 5 : 4.9375, clock === 'ahead' ? 6 : 2), ['1@0', '2@2', '3@4']]);
+  });
+
+  it('starts at the time a message brings, however little before it comes', async () => {
+    // A message is delivered up to 50 ms ahead of its time, and the lead-in of a start is 60 ms.
+    const it = await sessionRig({clock, tracks: [quarters(20)]});
+    for (const ahead of [0.05, 0.035, 0.02]) {
+      const at = it.audio.currentTime + ahead;
+      await it.send('session', 'play', at);
+      expect(it.session.scheduling.snapshot.originTime).toBeCloseTo(at, 9);
+      await it.run(at + 0.6);
+      expect(it.log('fx')).toEqual([`q0@${Math.round(at * 1000) / 1000}`, `q1@${Math.round((at + 0.5) * 1000) / 1000}`]);
+      await it.session.stop();
+    }
+    expect(it.errors).toEqual([]);
   });
 
   it.each([-0.1, 0, 0.03, 0.08])('is not paused by that bar again when the tempo is slowed %f s after it plays on', async after => {
@@ -523,7 +537,7 @@ describe.each(['ahead', 'due'] as const)('a command that comes with a time (DEC-
     await it.play();
     await it.run(4.7);
     const {originTime, originPosition, rate} = it.session.scheduling.snapshot, from = originTime - it.started();
-    expect([from > 4 - 1e-9 && from < 4.1, originPosition, rate]).toEqual([true, 0, 2]);
+    expect([from, originPosition, rate]).toEqual([expect.closeTo(clock === 'ahead' ? 4 : 4.0625, clock === 'ahead' ? 6 : 2), 0, 2]);
     expect(it.log('fx').slice(-3)).toEqual([0, 0.25, 0.5].map((time, index) => `q${index}@${Math.round((from + time) * 1000) / 1000}`));
     expect(it.errors).toEqual([]);
   });

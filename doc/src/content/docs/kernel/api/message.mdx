@@ -179,7 +179,10 @@ it back, or `undefined` when there is no line to wait for. The clock calls a
 little ahead of the line, so that sound can be scheduled at it; with `due`, for
 a command to the Session, it calls a hair before it, at most 40 ms. A stop that
 waited itself leaves what waits for the same line, so a stop and a start given
-together begin again there. `landing(grid, from?)` says when the line comes,
+together begin again there: on the line itself where every participant schedules
+from the [shared anchor](/kernel/api/session/#a-command-for-a-time-of-its-own),
+and after the lead-in where one has to be called, as a stream has.
+`landing(grid, from?)` says when the line comes,
 `size` how many wait, and `clear()` forgets them; `gridSeconds(grid, tempo?)` is
 the length of a grid.
 
@@ -212,17 +215,18 @@ the time has come, at the clock's next call, within some 15 ms. What sounds goes
 on from the same place, a recording and a score as well as a sequence. A pause
 for the same time comes before it, wherever it was given.
 
-A `play` is told ahead, for the Session arms its start for that time; where the
-Session plays by then, it changes nothing. A command whose time passed within the
-last tenth of a second is still done for that time; one from longer ago acts at
-once, as one without a time does.
+A `play` is told ahead, for the Session arms its start, and playback begins at
+that time; where the Session plays by then, it changes nothing. A command whose
+time passed within the last tenth of a second is still done for that time; one
+from longer ago acts at once, as one without a time does.
+
 `new TimedCommands(clock, lead?)` gives commands of your own the same timing:
-`run(command, time?)`, `size` and `clear()`. With a `lead` of 0 none is run before
-its time. A `TimedCommand` has `run(time?)` and may say more of itself: `start`,
-it arms a start; `moves`, it puts playback elsewhere, so that all that came before
-it for its time is run first; `waits(time)`, asked as it is about to be run, whether
-it is for the time itself. `playsBy(session, time)` says whether a Session plays
-by a clock time.
+`run(command, time?)`, `size` and `clear()`. With a `lead` of 0 none is run
+before its time. A `TimedCommand` has `run(time?)` and may say more of itself:
+`start`, it arms a start; `moves`, it puts playback elsewhere, so that all that
+came before it for its time is run first; `waits(time)`, asked as it is about to
+be run, whether it is for the time itself. `playsBy(session, time)` says whether
+a Session plays by a clock time.
 
 ### Judge what is played
 

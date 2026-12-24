@@ -802,6 +802,25 @@ describe('scheduled Session starts', () => {
     expect(session.clock.state.originTime).toBeCloseTo(10.05);
     session.dispose();
   });
+
+  it('begins at a time nearer than the lead-in where everybody schedules it, as long as a quarter of the lead-in is left', async () => {
+    let time = 4;
+    const session = new SessionTransport(() => time, {leadInSeconds: 0.08, driftCheckIntervalMs: 0, tick: {createWorker: () => null}});
+    const begins = async (when: number) => { await session.stop(); await session.play(when); return Math.round((session.clock.state.originTime - time) * 1e6) / 1e6; };
+    const near = async () => { const found: number[] = []; for (const ahead of [0.2, 0.05, 0.02, 0.015, -0.01]) found.push(await begins(time + ahead)); return found; };
+    // Nobody to wait for; then one that schedules from the anchor; then one that has to be called, as a stream is.
+    expect(await near()).toEqual([0.2, 0.05, 0.02, 0.08, 0.08]);
+    const clock = new TransportClock(() => time);
+    const leaf = {clock, play() {}, pause() {}, stop() {}, seek() {}, get position() { return 0; }, get running() { return !session.clock.paused; }};
+    session.register(leaf, {axis: 'clip-seconds', durationSeconds: 9, attachScheduling: () => createConnectionLease(() => {})});
+    expect(await near()).toEqual([0.2, 0.05, 0.02, 0.08, 0.08]);
+    const called = session.register({...leaf}, {axis: 'callback-seconds', durationSeconds: 9, attachScheduling: () => createConnectionLease(() => {}), timing: 'callback'});
+    expect(await near()).toEqual([0.2, 0.08, 0.08, 0.08, 0.08]);
+    called.release();
+    time = 5;
+    expect(await begins(5.03)).toBe(0.03);
+    session.dispose();
+  });
 });
 
 describe('a place where nothing is left to play', () => {

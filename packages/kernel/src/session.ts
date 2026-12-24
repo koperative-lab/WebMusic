@@ -27,6 +27,10 @@ import {
 export type ParticipantTiming = 'shared-anchor' | 'callback' | 'media-follower' | 'external';
 
 const timings: readonly ParticipantTiming[] = ['shared-anchor', 'callback', 'media-follower', 'external'];
+const timingOf = ({timing, attachScheduling}: SessionParticipantOptions): ParticipantTiming => timing ?? (attachScheduling ? 'shared-anchor' : 'media-follower');
+
+/** The part of the lead-in a start for a near time needs where every participant schedules it: sound given to Web Audio that shortly ahead begins on time. */
+const NEAR_START = 1 / 4;
 
 /** With less than this left, in seconds, a member is at its end: a media element counts its time in steps. */
 const AT_END = 1e-3;
@@ -171,7 +175,7 @@ export interface ModuleSession {
   register(transport: SyncFollowerTransport, options: SessionParticipantOptions): SessionParticipantLease;
   holdPendingSource(): SessionPendingSourceLease;
   dispatch(command: TransportCommand): Promise<TransportCommit>;
-  /** Start; `when` (reference-clock time) defers the shared start origin to no earlier than it. */
+  /** Start; with `when`, a reference-clock time still ahead, at that time. */
   play(when?: number): Promise<TransportCommit>;
   /** Pause now; with `when`, a reference-clock time a moment ago or ahead, stand at the place playback has then. */
   pause(when?: number): Promise<TransportCommit>;
@@ -491,9 +495,11 @@ export class SessionTransport implements ModuleSession {
     return this.#group.dispatch(command).then(commit => Object.freeze({...commit, snapshot: this.#extend(commit.snapshot)}));
   }
   /**
-   * Start every participant from one shared origin. With `when` (a time on the
-   * Session's reference clock) the origin is no earlier than `when`, so a
-   * caller can schedule a start; an expired `when` starts after the lead-in.
+   * Start every participant from one shared origin. With `when`, a time on the
+   * Session's reference clock, they start then, so a caller can schedule a
+   * start on a line. That takes the lead-in, or a quarter of it where every
+   * participant schedules from the shared anchor; a `when` that is nearer or
+   * has passed starts after the lead-in.
    */
   play(when?: number): Promise<TransportCommit> {
     if (when !== undefined) {
@@ -579,9 +585,11 @@ export class SessionTransport implements ModuleSession {
     // It has ended, or a seek has put it where nothing is left to play: this start begins anew.
     const position = this.#ended || this.#finished(at) ? this.#range?.startSeconds ?? 0 : at;
     this.#ended = false;
-    const requested = this.#requestedStart;
+    const requested = this.#requestedStart ?? Number.NEGATIVE_INFINITY;
     this.#requestedStart = undefined;
-    this.#clock.startAt(Math.max(time + this.#leadIn, requested ?? -Infinity), position);
+    // The lead-in is for those who have to be called, as a stream has. A start on a bar is told a hair before it.
+    const scheduled = [...this.#members].every(({options}) => timingOf(options) === 'shared-anchor');
+    this.#clock.startAt(requested >= time + this.#leadIn * (scheduled ? NEAR_START : 1) ? requested : time + this.#leadIn, position);
     // A queued newer seek/rate/loop command owns the next scheduling commit.
     // The clock may be prepared for it, but old play work must not arm voices.
     if (epoch === this.#scheduling.epoch) this.#scheduling.anchor(time);
@@ -691,7 +699,7 @@ export class SessionTransport implements ModuleSession {
     let scheduled = 0;
     for (const {options} of this.#members) {
       if (options.attachScheduling) scheduled++;
-      participantTiming[options.timing ?? (options.attachScheduling ? 'shared-anchor' : 'media-follower')]++;
+      participantTiming[timingOf(options)]++;
     }
     const anchored = participantTiming['shared-anchor'];
     return Object.freeze({...snapshot, position: this.scheduling.positionAt(snapshot.referenceTime), axis: 'session-seconds', durationSeconds: this.#duration(),

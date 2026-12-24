@@ -201,10 +201,12 @@ code (DEC-097).
    goes on through another rate, which is therefore told once the time has come:
    told ahead, a recording and a score would jump. A loop is told ahead, and so
    may begin or end on that bar; a message for a jump sets the next loop, or
-   lets this one go, after the jump. A `play` for a time by which the
-   Session plays already changes nothing. The tempo
-   map's next line, found through the loop's passes by Kernel's
-   `module/transport-reader.ts`, is the one source of "the next beat".
+   lets this one go, after the jump. A `play` begins at its time, so a stop and
+   a start on one line begin again on that line; where a participant has to be
+   called, as a stream has, they begin after the lead-in. A `play` for a time by
+   which the Session plays already changes nothing. The tempo map's next line,
+   found through the loop's passes by Kernel's `module/transport-reader.ts`, is
+   the one source of "the next beat".
 3. **A tempo with a downbeat and changes.** The Session's tempo has an anchor
    (where bar 1 begins) and optional changes along the Session.
    `MusicalTimeSource` answers through them, and timers, sequences, the
