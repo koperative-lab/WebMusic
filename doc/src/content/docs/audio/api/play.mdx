@@ -160,12 +160,15 @@ export function slowDown(clip: AudioClip) {
   both edges. A ramp of up to 4 ms limits each channel against its own
   boundary sample so a sustained part in another channel can continue.
   Timing within a window is approximate for all four algorithms.
-- Use finite positive rates and sample rates. Invalid rates, maps and algorithm
-  names raise a `RangeError`. Missing, unequal or invalid channels raise a
-  `TypeError`. Both input and output are checked before output allocation
-  against `maxChannels` (32), `maxDecodedFrames` (30,000,000 per channel)
-  and `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises
-  a `RangeError`.
+- Use finite positive rates and sample rates. A missing or invalid rate, map
+  or algorithm name raises a `RangeError` that names it. Missing, unequal or
+  invalid channels raise a `TypeError`.
+- Both input and output are checked before output allocation against
+  `maxChannels` (32), `maxDecodedFrames` (30,000,000 per channel) and
+  `maxDecodedBytes` (256 MiB across channels). Exceeding a limit raises an
+  `AudioDecodeLimitError` with the `code` `'audio-decode-limit'`. This is the
+  [class that loading uses](/audio/api/io/#failures-and-their-types),
+  exported by `@webmusic/audio/io`. It extends `Error`, not `RangeError`.
 
 ### Output headroom
 

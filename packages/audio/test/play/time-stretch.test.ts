@@ -1,4 +1,5 @@
 import {describe, expect, it} from 'vitest';
+import {AudioDecodeLimitError} from '../../src/io';
 import {timeStretch} from '../../src/play';
 
 function tone(hz: number, sampleRate: number, length = sampleRate): Float32Array {
@@ -121,9 +122,24 @@ describe('timeStretch', () => {
     expect(() => timeStretch([a], 8000, {rate: 1, algorithm: 'invalid' as 'ola'})).toThrow();
   });
 
+  it('names the rate when it is missing or neither a number nor a list of points', () => {
+    const a = tone(333, 8000, 100);
+    // Plain JavaScript passes the string of a range input, misspells the
+    // option or forgets the list around a single point.
+    for (const options of [undefined, {}, {speed: 2}, {rate: null}, {rate: '2'}, {rate: {frame: 0, rate: 2}}]) {
+      const render = () => timeStretch([a], 8000, options as unknown as {rate: number});
+      expect(render).toThrow(RangeError);
+      expect(render).toThrow(/rate must be a number or a list of {frame, rate} points/);
+    }
+    // A list keeps the errors that name what is wrong with its points.
+    expect(() => timeStretch([a], 8000, {rate: []})).toThrow(/start at input frame zero/);
+    expect(() => timeStretch([a], 8000, {rate: [{frame: 0, rate: '2' as unknown as number}]})).toThrow(/rate must be finite and positive/);
+  });
+
   it('checks the expanded output size before allocating channel buffers', () => {
     const a = new Float32Array(8);
     expect(() => timeStretch([a], 8000, {rate: .5, maxDecodedFrames: 15})).toThrow(/maxDecodedFrames/);
+    expect(() => timeStretch([a], 8000, {rate: .5, maxDecodedFrames: 15})).toThrow(AudioDecodeLimitError);
     expect(() => timeStretch([a, a], 8000, {rate: .5, maxDecodedBytes: 127})).toThrow(/maxDecodedBytes/);
     expect(() => timeStretch([a], 8000, {rate: 1e-30})).toThrow();
   });

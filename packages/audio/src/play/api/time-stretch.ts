@@ -27,6 +27,8 @@ export function planTimeStretch(
   channels: readonly Float32Array[], sampleRate: number, options: TimeStretchOptions,
 ): ReturnType<typeof stretchMap> & {algorithm: TimeStretchAlgorithm} {
   if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new RangeError('Sample rate must be finite and positive');
+  // Without options the rate is what is missing, so let its check say so.
+  options ??= {} as TimeStretchOptions;
   const algorithm = options.algorithm ?? 'wsola';
   if (algorithm !== 'ola' && algorithm !== 'wsola' && algorithm !== 'phase-vocoder' && algorithm !== 'hybrid') {
     throw new RangeError('Unknown time stretch algorithm');

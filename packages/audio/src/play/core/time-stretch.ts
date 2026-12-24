@@ -21,9 +21,10 @@ interface Segment extends TimeStretchPoint {
 /** Piecewise constant rates on the original (unstretched) time axis. */
 export function stretchMap(length: number, rate: number | readonly TimeStretchPoint[]) {
   const points = typeof rate === 'number' ? [{frame: 0, rate}] : rate;
-  if (!Array.isArray(points) || !points.length || points[0]?.frame !== 0) {
-    throw new RangeError('The time stretch map must start at input frame zero');
-  }
+  // Plain JavaScript can pass a string or no rate at all. Name the option
+  // rather than a map that the caller never wrote.
+  if (!Array.isArray(points)) throw new RangeError('Time stretch rate must be a number or a list of {frame, rate} points');
+  if (points[0]?.frame !== 0) throw new RangeError('The time stretch map must start at input frame zero');
   const segments: Segment[] = [];
   let previous = -1;
   for (const point of points) {
