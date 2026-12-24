@@ -214,17 +214,8 @@ export interface OfflineModuleEnvironment {
   render(): Promise<AudioBuffer>;
 }
 
-const offlineContexts = new WeakSet<object>();
-
-/**
- * Whether a context belongs to an offline module environment (DEC-068).
- * Engines that otherwise require a live AudioContext accept these: the
- * environment presents them as live until rendering and ticks their
- * schedulers in rendered time.
- */
-export function isOfflineModuleContext(context: BaseAudioContext | undefined): boolean {
-  return !!context && offlineContexts.has(context);
-}
+// It stands apart, so that an engine that asks it does not bring the module system along.
+export {isOfflineModuleContext} from '../render-ticks';
 
 /** Tick sources an offline render advances itself, in rendered time. */
 class OfflineTicks {
@@ -282,7 +273,6 @@ export function createOfflineModuleEnvironment(options: OfflineEnvironmentOption
     return new Offline(count, frames, rate);
   });
   const context = create(channels, length, options.sampleRate);
-  offlineContexts.add(context);
   const ticks = new OfflineTicks();
   renderTicks.set(context, () => ticks.create());
   // Before rendering, present the context as a live one: preparation paths
