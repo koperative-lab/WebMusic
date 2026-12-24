@@ -187,4 +187,4 @@ steps through them in place when there is none.
 | MSG-A4 | `sig` and `ramp` change a modulated parameter on the scheduled sample in an offline render |
 | MSG-A5 | A rebuild keeps a running `metro`, a `counter`'s count and a `toggle`'s value; a failed rebuild emits nothing |
 | MSG-A6 | Every control is operable by pointer and keyboard, announces its value and follows the visual checklist |
-| MSG-A7 | A graph that feeds back into itself, by one cord or several, through a timer, a script, a processor or the Session, ends within about a second with one `MessageStackOverflowError` on the module where it was cut; the page answers meanwhile, and the next message passes |
+| MSG-A7 | A graph that feeds back into itself, by one cord or several, does not hold the page. A loop without time ends within a second as a rule and within two in any case, one through Session commands once the page has waited for half a second. One through a timer, a script or a processor leaves the page its turns and ends when it multiplies. One `MessageStackOverflowError` names the module where it was cut, and the next message passes |
