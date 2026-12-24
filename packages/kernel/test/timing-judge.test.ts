@@ -250,6 +250,14 @@ describe('a press and an expected note are placed from the axis they name', () =
     expect(judge.results.map(result => result.split(' @')[0])).toEqual(['hit 20 perfect', 'hit 20 perfect', 'hit 20 perfect']);
   });
 
+  it('grades a gesture that another clock dated by when the page heard of it', async () => {
+    const output = new Output(0.03), judge = judgeInCode({context: contextOf(output)});
+    judge.expected.accept(note(2));
+    at(2.07, () => judge.played.accept(note(8.2e8, 60, {axis: 'performance-seconds'})));
+    await until(3);
+    expect(judge.results).toEqual([expect.stringMatching(/^hit (39|40) great /)]);
+  });
+
   it('refuses an axis it cannot place, and says which', () => {
     const errors: string[] = [], onError = (error: unknown) => { errors.push((error as Error).message); };
     const judge = judgeInCode({clock: new ManualMessageClock(0), onError});

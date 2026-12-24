@@ -169,14 +169,16 @@ describe('modular note input routing', () => {
     (host.module.ports!()[0] as NoteOutputPort).subscribe(event => heard.push(event));
     const root = host.shadowRoot!.querySelector('[part~="score-note-input-root"]')!;
     const gesture = (type: string, at: number) => root.dispatchEvent(Object.defineProperty(new KeyboardEvent(type, {code: 'KeyA', bubbles: true}), 'timeStamp', {value: at}));
+    const page = vi.spyOn(performance, 'now').mockReturnValue(1700);
     gesture('keydown', 1234);
     gesture('keyup', 1500);
     gesture('keydown', 1600);
-    const before = performance.now() / 1000;
     host.releaseHeld();
-    expect(heard.map(event => [event.gate, event.axis])).toEqual(['on', 'off', 'on', 'off'].map(gate => [gate, 'performance-seconds']));
-    expect(heard.slice(0, 3).map(event => event.time)).toEqual([1.234, 1.5, 1.6]);
-    expect(heard[3]!.time).toBeGreaterThanOrEqual(before);
+    // An event that another clock dated, as some browsers date a click, is a gesture made now.
+    gesture('keydown', 8.2e11);
+    page.mockRestore();
+    expect(heard.map(event => [event.gate, event.axis])).toEqual(['on', 'off', 'on', 'off', 'on'].map(gate => [gate, 'performance-seconds']));
+    expect(heard.map(event => event.time)).toEqual([1.234, 1.5, 1.6, 1.7, 1.7]);
   });
 
   it('keeps manual routes event-only and explicit missing targets unresolved', async () => {

@@ -15,7 +15,8 @@
 
 import type {ModuleSession} from '../session';
 import type {SessionSchedulingEvent, SessionSchedulingSnapshot} from '../session-scheduling';
-import {inputClockFor, writeInputOffset} from '../input-clock';
+import {inputClockFor, writeInputOffset, gestureTime} from '../input-clock';
+import {DEFAULT_MUSICAL_TEMPO, timeValueSeconds, type MusicalTempo} from '../transport';
 import {isTyping} from '../typing';
 import {GraphModule, type GraphModuleOptions, type ModuleOptionsJson} from '../module/graph-module';
 import {floatAtom, intAtom, message, symbolAtom, type Message} from '../module/message';
@@ -501,7 +502,7 @@ export class KeySource extends GraphModule {
   protected override onActivate(): void {
     const target = this.#target ?? (typeof document !== 'undefined' ? document : undefined);
     if (!target) return;
-    const releaseAll = (event: Event) => this.guard(() => { for (const lane of [...this.#held.keys()]) this.press(lane, false, event.timeStamp); });
+    const releaseAll = (event: Event) => this.guard(() => { for (const lane of [...this.#held.keys()]) this.press(lane, false, gestureTime(event)); });
     const listener = (event: Event) => this.guard(() => {
       const key = event as KeyboardEvent;
       const down = key.type === 'keydown';
@@ -514,7 +515,7 @@ export class KeySource extends GraphModule {
       if (down) {
         if (key.repeat || key.metaKey || key.ctrlKey || key.altKey || isTyping(key)) return;
       }
-      this.press(lane, down, key.timeStamp);
+      this.press(lane, down, gestureTime(key));
     });
     // A window that loses the keyboard hears no key come up: its lanes end there.
     const view = (target as {defaultView?: EventTarget | null}).defaultView ?? (typeof window !== 'undefined' ? window : undefined);

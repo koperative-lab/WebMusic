@@ -5,7 +5,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 import {MUSICAL_TIME, ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, ProjectPluginRegistry, createMusicalTimeSource, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {GridWait, KeySource, LatencyCheck, Quantizer, TimingJudge, gridSeconds, judgeTiming, timingGrade} from '../src/message';
 import {SessionTransport} from '../src/session';
-import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset, outputStampOf, reportedOutputDelay} from '../src/transport';
+import {InputClock, createMusicalTempo, readInputOffset, writeInputOffset, outputStampOf, reportedOutputDelay, gestureTime} from '../src/transport';
 import {createKernelPlugins} from './kernel-plugins';
 import {FakeContext} from './processor-fakes';
 import {endRigs, sessionRig, type SessionRigOptions} from './session-rig';
@@ -19,7 +19,7 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
   it('places a gesture on the audio clock within one render quantum of a stand-in truth, with and without an offset', () => {
     // The stand-in: at performance time 5000 ms the speakers were playing context time 10 s.
     const context = {currentTime: 10.2, sampleRate: 48000, getOutputTimestamp: () => ({contextTime: 10, performanceTime: 5000})} as unknown as BaseAudioContext;
-    const clock = new InputClock(context);
+    const clock = new InputClock(context, {now: () => 5100});
     const truth = 10.1;
     expect(Math.abs(clock.audioTimeOf(5100) - truth)).toBeLessThan(QUANTUM);
     expect(Math.abs(clock.timeOfEvent({timeStamp: 4950}) - 9.95)).toBeLessThan(QUANTUM);
@@ -96,6 +96,13 @@ describe('a gesture has a time (DEC-143, APPS-A7)', () => {
     // A pair that is late by a stumble of the output says what it said: what is heard goes on from it.
     const late = {currentTime: 4, state: 'running', baseLatency: 0.005, outputLatency: 0.03, getOutputTimestamp: () => ({contextTime: 3.967, performanceTime: 29975})};
     expect(new InputClock(late, {now: () => 30000}).now()).toBeCloseTo(3.992, 6);
+  });
+
+  it('takes now for an event that another clock dated: a time to come, one longer ago than a page holds an event back, or none', () => {
+    expect([29990, 30001, 21000].map(timeStamp => gestureTime({timeStamp}, 30000))).toEqual([29990, 30000, 21000]);
+    expect([8.2e11, 15000, 0, Number.NaN, undefined].map(timeStamp => gestureTime({timeStamp}, 30000))).toEqual([30000, 30000, 30000, 30000, 30000]);
+    const clock = new InputClock({currentTime: 10, getOutputTimestamp: () => ({contextTime: 9.9, performanceTime: 29950})}, {now: () => 30000});
+    expect(clock.timeOfEvent({timeStamp: 8.2e11})).toBeCloseTo(9.95, 6);
   });
 
   it('keeps a device\'s offset, and refuses one that is not an offset', () => {
@@ -403,11 +410,16 @@ describe('keys are lanes (DEC-143)', () => {
     keys.notes.subscribe(event => notes.push(event));
     keys.outputs.lane.subscribe?.((value: Message) => lanes.push(value.time));
     keys.activate();
-    target.dispatchEvent(Object.defineProperty(new KeyboardEvent('keydown', {code: 'KeyD'}), 'timeStamp', {value: 4980}));
+    const page = vi.spyOn(performance, 'now').mockReturnValue(5015);
+    const key = (type: string, timeStamp: number) => target.dispatchEvent(Object.defineProperty(new KeyboardEvent(type, {code: 'KeyD'}), 'timeStamp', {value: timeStamp}));
+    key('keydown', 4980);
     await session.seek(2);
     keys.press(0, false, 5010);
-    expect(notes.map(event => [event.gate, event.axis, event.time])).toEqual([['on', 'performance-seconds', 4.98], ['off', 'performance-seconds', 5.01]]);
-    expect(lanes).toEqual([expect.closeTo(9.95, 6), expect.closeTo(9.98, 6)]);
+    // One that another clock dated is a key pressed now.
+    key('keydown', 8.2e11);
+    page.mockRestore();
+    expect(notes.map(event => [event.gate, event.axis, event.time])).toEqual([['on', 'performance-seconds', 4.98], ['off', 'performance-seconds', 5.01], ['on', 'performance-seconds', 5.015]]);
+    expect(lanes).toEqual([expect.closeTo(9.95, 6), expect.closeTo(9.98, 6), expect.closeTo(9.985, 6)]);
     keys.dispose(); session.dispose(); audio.dispose();
   });
 

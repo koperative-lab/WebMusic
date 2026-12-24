@@ -3,7 +3,7 @@
 // time and the module's parameters; messages reach its handlers, outlet()
 // leaves the module, and a failure is shown, not thrown at the page.
 import vm from 'node:vm';
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 import {
   ManualMessageClock, ModuleAudioEnvironment, ModuleContext, NoteOutputPort, createMusicalTimeSource, formatMessage, moduleControlOf, parseMessage,
   type DrawingPointer, type Message, type MusicalTimeSource, type NoteEvent,
@@ -106,8 +106,10 @@ describe('a drawing (DEC-146)', () => {
       code: `function noteEvent(e) { post([e.axis, Math.round(e.time * 1000) / 1000]); }
       function pointer(e) { post(['pointer', Math.round(e.time * 1000) / 1000]); }`});
     await settle();
+    const page = vi.spyOn(performance, 'now').mockReturnValue(5000);
     drawing.notes.accept({gate: 'on', sourceId: 'keys', occurrenceId: 'a', pitch: {midi: 60}, velocity: 1, axis: 'performance-seconds', time: 4.98, epoch: 0});
     moduleControlOf(drawing)!.surface!.pointer!({type: 'down', id: 1, x: 0, y: 0, pressed: true, pressure: 0.5, kind: 'mouse', shift: false}, {timeStamp: 4980});
+    page.mockRestore();
     await settle();
     expect(heard).toEqual([['audio-context-seconds', 9.95], ['pointer', 9.95]]);
     drawing.dispose(); audio.dispose();

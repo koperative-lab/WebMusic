@@ -12,6 +12,7 @@ import {numAttr} from './internal/base';
 import {HTMLElementBase, upgradeProperties} from './internal/base';
 import {observeModuleContext, observeModuleTarget} from '@webmusic/kernel/element';
 import {NoteOutputPort, type ModuleHandle, type ModulePort} from '@webmusic/kernel/module';
+import {gestureTime} from '@webmusic/kernel/transport';
 import {NoteInputController, SCORE_NOTE_INPUT} from '../headless/note-input';
 import {
   mountNoteInputSurface,
@@ -377,7 +378,7 @@ export class NoteInputElement extends HTMLElementBase {
   }
 
   private emitNote(detail: NoteInputDetail & {id: string}, on: boolean): void {
-    const time = (this.gesture?.eventPhase ? this.gesture.timeStamp : globalThis.performance?.now() ?? Date.now()) / 1000;
+    const time = gestureTime(this.gesture?.eventPhase ? this.gesture : {}) / 1000;
     this.noteOutput.emit({
       occurrenceId: detail.id, sourceId: this.noteModule.id, pitch: {midi: detail.midi},
       velocity: Math.max(0, Math.min(1, detail.velocity / 127)), gate: on ? 'on' : 'off',

@@ -21,6 +21,9 @@ const LIMIT = 0.5;
 /** How long a page may work at a stretch, in seconds: how old a time it reads may be. */
 const WORKING = 0.1;
 
+/** How long a page may hold an event back, in milliseconds, before its browser offers to end it. */
+const HELD = 10000;
+
 /** Options of `InputClock`: the device's measured offset and the performance clock it reads. */
 export interface InputClockOptions {
   /** Seconds taken away from every gesture: the device's own latency, measured. Default 0. */
@@ -46,6 +49,18 @@ export interface InputOffsetStore {
 
 const performanceNow = () => typeof performance !== 'undefined' ? performance.now() : Date.now();
 const seconds = (value: number | undefined): number => value !== undefined && Number.isFinite(value) && value > 0 ? value : 0;
+
+/**
+ * When a gesture was made, on the page's performance clock in milliseconds:
+ * its event's `timeStamp`. A time still to come, one longer ago than a page
+ * holds an event back, and none at all are not of this clock: a MIDI driver may
+ * date a message from its own start, and WebKit under automation dates a click
+ * years ahead. They count as now.
+ */
+export function gestureTime(event: {readonly timeStamp?: number | undefined}, now: number = performanceNow()): number {
+  const at = event.timeStamp;
+  return at !== undefined && at < now + 2 && now - at < HELD ? Math.min(at, now) : now;
+}
 
 /** What is heard and when: the context time, in seconds, that leaves the speakers at a time of the performance clock, in milliseconds. */
 export interface OutputStamp { readonly contextTime: number; readonly performanceTime: number }
@@ -130,8 +145,8 @@ export class InputClock {
     return (performanceMs <= now ? Math.min(heard, context.currentTime + (runs ? WORKING : 0)) : heard) - this.#offset;
   }
 
-  /** The audio-clock time of an event, by its `timeStamp`. */
-  timeOfEvent(event: {readonly timeStamp: number}): number { return this.audioTimeOf(event.timeStamp); }
+  /** The audio-clock time of an event, by its `timeStamp` as `gestureTime` reads it. */
+  timeOfEvent(event: {readonly timeStamp: number}): number { return this.audioTimeOf(gestureTime(event, this.#now())); }
 
   /** The audio-clock time of now, as heard. */
   now(): number { return this.audioTimeOf(this.#now()); }

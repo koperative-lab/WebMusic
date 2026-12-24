@@ -27,7 +27,7 @@ export function noteAudioTime(event: Pick<NoteEvent, 'axis' | 'time'>, source: N
     let context: BaseAudioContext;
     try { context = source.audio(); }
     catch { throw new TypeError('A note on the performance-seconds axis is placed through an audio context, and there is none.'); }
-    return inputClockFor(context).audioTimeOf(event.time * 1000);
+    return inputClockFor(context).timeOfEvent({timeStamp: event.time * 1000});
   }
   if (event.axis === 'session-seconds') {
     const clock = source.session?.clock;

@@ -1,5 +1,5 @@
 import vm from 'node:vm';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {ManualMessageClock, ModuleAudioEnvironment, ModuleContext, ModuleProjectRuntime, NoteOutputPort, ProjectPluginRegistry, formatMessage, parseMessage, parseModuleProject, type Message, type NoteEvent} from '../src/module';
 import {ScriptModule, ScriptSandbox, scriptMessage, type ScriptWorkerLike} from '../src/message';
 import {moduleRecord} from '../../../test/module-text';
@@ -77,7 +77,9 @@ describe('ScriptSandbox', () => {
     const script = new ScriptModule({createWorker: vmWorker, context: new ModuleContext({id: 'root', audio}), print: text => heard.push(JSON.parse(text)),
       code: 'function noteEvent(event) { post([event.occurrenceId, event.axis, event.time, messagetime].map(value => typeof value === "number" ? Math.round(value * 1000) / 1000 : value)); }'});
     const note: NoteEvent = {gate: 'on', sourceId: 'keys', occurrenceId: 'midi', pitch: {midi: 62}, velocity: 0.8, axis: 'performance-seconds', time: 4.98, epoch: 0};
+    const page = vi.spyOn(performance, 'now').mockReturnValue(5000);
     script.notes.accept(note);
+    page.mockRestore();
     script.notes.accept({...note, occurrenceId: 'score', axis: 'audio-context-seconds', time: 10.1});
     script.notes.accept({...note, occurrenceId: 'other', axis: 'beats', time: 4});
     await settle();

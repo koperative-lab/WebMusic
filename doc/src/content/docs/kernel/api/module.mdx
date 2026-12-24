@@ -104,7 +104,7 @@ refuses an axis it cannot place:
 | --- | --- | --- |
 | `audio-context-seconds` | Seconds of the AudioContext's clock | A scheduled note: a score player, a `Sequencer` |
 | `session-seconds` | Seconds of the Session's own clock, which counts on through a loop's passes; `session.clock.timeAt(time)` is when it sounds | A note scheduled on the Session |
-| `performance-seconds` | Seconds of the page's performance clock: the `timeStamp` of the gesture, divided by 1000. [`inputClockFor(context)`](/kernel/api/transport/) places it on the audio clock | A live gesture: a MIDI keyboard, the computer's keyboard, a key on the screen. A sound plays it at once and holds it until its `off`, whatever the Session does |
+| `performance-seconds` | Seconds of the page's performance clock: [`gestureTime(event)`](/kernel/api/transport/) divided by 1000. `inputClockFor(context)` places it on the audio clock | A live gesture: a MIDI keyboard, the computer's keyboard, a key on the screen. A sound plays it at once and holds it until its `off`, whatever the Session does |
 
 `NoteOutputPort.emit(event)` validates an event,
 tracks held occurrences and rejects `off`/`cancel` for an occurrence that is not
