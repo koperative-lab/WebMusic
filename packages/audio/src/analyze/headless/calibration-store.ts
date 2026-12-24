@@ -38,14 +38,14 @@ export interface CalibrationStore {
   clear(): void;
 }
 
-type Setting = true | CalibrationPersistenceOptions | undefined;
+type Setting = boolean | CalibrationPersistenceOptions | undefined;
 const VERSION = 1;
 const MAX_AGE_SECONDS = 30 * 86400;
 
 export function validatePersistence(setting: Setting) {
-  if (setting === true || setting === undefined) return;
+  if (setting === undefined || typeof setting === 'boolean') return;
   if (!setting || typeof setting !== 'object' || Array.isArray(setting)) {
-    throw new TypeError('persistCalibration expects true or calibration persistence options.');
+    throw new TypeError('persistCalibration expects a boolean or calibration persistence options.');
   }
   const {key, virtualInput, maxAgeSeconds, storage} = setting;
   if (key !== undefined && (typeof key !== 'string' || !key.trim())) {

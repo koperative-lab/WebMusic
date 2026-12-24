@@ -1269,6 +1269,54 @@ describe('device routes and automatic calibration', () => {
     expect(track.stop).toHaveBeenCalledOnce();
   });
 
+  it('names the accepted inputs before a wrong one can open a device or end a pending switch', async () => {
+    const {getUserMedia, contexts, stream, track, nodes} = setup();
+    const wrong = [undefined, null, 'desk', 42, true, [], [track], track];
+    for (const input of wrong) {
+      for (const option of ['stream', 'constraints']) {
+        if (input === undefined) continue;
+        const tracker = createMicrophoneTempoTracker({[option]: input});
+        await expect(tracker.start()).rejects.toThrow(option === 'stream' ? /MediaStream/ : /MediaStream or MediaTrackConstraints/);
+        await expect(tracker.start()).rejects.toBeInstanceOf(TypeError);
+        expect(tracker.state).toBe('idle');
+      }
+    }
+    // Constraints are not a stream either.
+    await expect(createMicrophoneTempoTracker({stream: {deviceId: 'desk'} as unknown as MediaStream}).start())
+      .rejects.toThrow(/MediaStream/);
+    expect(contexts).toHaveLength(0);
+    expect(getUserMedia).not.toHaveBeenCalled();
+    const tracker = createMicrophoneTempoTracker({stream});
+    await tracker.start();
+    let grant!: (stream: MediaStream) => void;
+    getUserMedia.mockReturnValueOnce(new Promise(resolve => { grant = resolve; }));
+    const switching = tracker.switchInput({});
+    await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledOnce());
+    for (const input of wrong) {
+      const refused = tracker.switchInput(input as unknown as MediaStream);
+      await expect(refused).rejects.toBeInstanceOf(TypeError);
+      await expect(refused).rejects.toThrow(/MediaStream or MediaTrackConstraints.*new MediaStream\(\[track\]\)/);
+    }
+    grant(microphone().stream);
+    await switching;
+    expect(nodes).toHaveLength(2);
+    tracker.stop();
+  });
+
+  it('takes false as persistence switched off', async () => {
+    const {nodes, track} = setup();
+    track.getSettings.mockReturnValue({deviceId: 'input-a'});
+    const storage = memory();
+    vi.stubGlobal('localStorage', storage);
+    const tracker = createMicrophoneTempoTracker({persistCalibration: false});
+    await tracker.start();
+    const pending = tracker.calibrate();
+    measured(nodes[0], .1);
+    await pending;
+    expect(storage.values.size).toBe(0);
+    tracker.stop();
+  });
+
   it('releases a late owned grant after supersession', async () => {
     const {getUserMedia, stream} = setup();
     const tracker = createMicrophoneTempoTracker({stream, autoRecalibrate: true});

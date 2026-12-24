@@ -3,6 +3,19 @@ import type {CalibrationRoute} from './calibration-store';
 import type {MicrophoneTempoTrackerOptions} from './microphone-tempo';
 
 export type TempoInputRequest = MediaStream | MediaTrackConstraints;
+
+function isStream(input: unknown): input is MediaStream {
+  return typeof (input as MediaStream | null | undefined)?.getAudioTracks === 'function';
+}
+
+/** Refuse a wrong argument by name, before it can open a device or end a pending switch. */
+export function validateInput(input: unknown, streamOnly = false) {
+  if (isStream(input)) return;
+  if (!streamOnly && input && typeof input === 'object' && !Array.isArray(input) && !('getSettings' in input)) return;
+  throw new TypeError(`A tempo input is a MediaStream${streamOnly ? '' : ' or MediaTrackConstraints'}. ` +
+    'Pass a single track as new MediaStream([track]).');
+}
+
 export interface TempoInput {
   node: AudioWorkletNode;
   borrowed: boolean;
@@ -120,7 +133,7 @@ export function prepareTempoInput(context: AudioContext, request: TempoInputRequ
     });
     const [node] = await Promise.all([ready, resumed]);
     checkRunning();
-    const borrowed = 'getAudioTracks' in request;
+    const borrowed = isStream(request);
     if (!borrowed && !globalThis.navigator?.mediaDevices?.getUserMedia) {
       throw new Error('Microphone input requires getUserMedia in a secure context.');
     }

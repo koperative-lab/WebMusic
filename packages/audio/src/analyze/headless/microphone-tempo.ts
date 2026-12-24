@@ -1,6 +1,6 @@
 import {createWebAudioContext} from '@webmusic/kernel/audio-context';
 import type {TempoWorkletReport} from './tempo-node';
-import {prepareTempoInput, type TempoInputRequest} from './tempo-input';
+import {prepareTempoInput, validateInput, type TempoInputRequest} from './tempo-input';
 import {validatePersistence, type CalibrationPersistenceOptions} from './calibration-store';
 import {RouteCalibration} from './route-calibration';
 import type {TempoCalibrationReport} from '../core/tempo-worklet';
@@ -27,7 +27,7 @@ export interface MicrophoneTempoTrackerOptions extends Omit<TempoTrackerOptions,
   /** Opt in to audible probes after device switches. Never probes on initial startup. */
   autoRecalibrate?: boolean;
   /** Persist successful measurements by audio route. Disabled unless explicitly enabled. */
-  persistCalibration?: true | CalibrationPersistenceOptions;
+  persistCalibration?: boolean | CalibrationPersistenceOptions;
   onCalibration?: (result: MicrophoneLatencyCalibration, source: CalibrationSource) => void;
   /** Nonfatal failures of automatic probes. Manual probe failures reject calibrate(). */
   onCalibrationError?: (error: Error) => void;
@@ -68,7 +68,7 @@ interface Capture {
 
 /** No audio resources or permission requests until the caller explicitly starts. */
 export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOptions = {}): MicrophoneTempoTracker {
-  const {context: borrowed, stream, constraints, calibrationOutput, onUpdate, onError, ...settings} = options;
+  const {context: borrowed, stream, constraints = {}, calibrationOutput, onUpdate, onError, ...settings} = options;
   let active: Capture | undefined;
   let snapshot: MicrophoneTempoTrackerSnapshot | undefined;
 
@@ -88,6 +88,7 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
   }
 
   async function connect(run: Capture) {
+    validateInput(stream === undefined ? constraints : stream, stream !== undefined);
     validateTiming(settings, borrowed);
     validatePersistence(settings.persistCalibration);
     if (settings.autoRecalibrate !== undefined && typeof settings.autoRecalibrate !== 'boolean') {
@@ -232,8 +233,11 @@ export function createMicrophoneTempoTracker(options: MicrophoneTempoTrackerOpti
       }
     }
 
-    run.switchInput = input => attach(input);
-    await attach(stream ?? constraints ?? {}, true);
+    run.switchInput = async input => {
+      validateInput(input);
+      await attach(input);
+    };
+    await attach(stream ?? constraints, true);
   }
 
   return {

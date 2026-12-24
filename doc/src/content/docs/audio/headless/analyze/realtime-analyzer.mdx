@@ -372,7 +372,7 @@ support AudioWorklet and allow loading the processor from a Blob URL.
 | `stream` | Optional borrowed `MediaStream` with live audio. Providing one skips the device request. Its tracks remain caller-owned. |
 | `calibrationOutput` | Optional borrowed `AudioNode` for the probe, defaulting to the context destination. Pass its `context` explicitly. A mismatched route rejects startup before permission. The caller owns any return path. |
 | `autoRecalibrate` | Defaults to false. Opt in to audible probes after a detected device switch. Starting the tracker never emits a probe. |
-| `persistCalibration` | Omit to disable storage. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
+| `persistCalibration` | Off by default. Pass `true` or [persistence options](#saving-a-calibration) to save measurements and restore matching routes. |
 | `onCalibration(result, source)` | Receives each accepted calibration. `CalibrationSource` is `'manual'`, `'automatic'` or `'restored'`. |
 | `onCalibrationError(error)` | Receives a failed automatic measurement. Tracking can continue. Manual failures reject `calibrate()`. |
 | `constraints` | Audio-only `MediaTrackConstraints` for the device request. Whatever they leave out, the tracker asks for no echo cancellation, noise suppression or automatic gain control, which are made for speech and distort music. Set one of the three to `true` to turn it on. |
@@ -385,12 +385,15 @@ support AudioWorklet and allow loading the processor from a Blob URL.
 stay relative to the first connected input sample. Use the optional
 `timing` field for [scheduling and playback](#microphone-timing).
 
-Concurrent `start()` calls share one promise. Permission denial, invalid options,
-unavailable input and worklet setup failures reject it and return to idle.
-`stop()` is repeatable. It clears the snapshot, disconnects the tap and releases
-owned resources. It rejects pending startup with `AbortError` and releases
-any device granted later. The browser controls how long its prompt remains
-open. A new start begins with empty history. The contract lives in
+Concurrent `start()` calls share one promise. Permission denial, invalid
+options, unavailable input and worklet setup failures reject it and return
+to idle. Anything but a `MediaStream` or constraints rejects with a
+`TypeError` before a device is opened. Pass a single track as
+`new MediaStream([track])`. `stop()` is repeatable. It clears the snapshot,
+disconnects the tap and releases owned resources. It rejects pending startup
+with `AbortError` and releases any device granted later. The browser
+controls how long its prompt remains open. A new start begins with empty
+history. The contract lives in
 `packages/audio/src/analyze/headless/microphone-tempo.ts`.
 
 ### Latency calibration
@@ -449,14 +452,14 @@ While running, `await tracker.switchInput(stream)` borrows a new stream.
 `await tracker.switchInput({deviceId: {exact: id}})` requests an audio input
 that the tracker will release, with the same defaults as `constraints`.
 Prepare the switch from a user gesture. The previous input keeps running
-until the replacement connects. A failed request leaves it in place. A newer
-request or `stop()` cancels a pending switch with `AbortError`, including a
-`stop()` inside a callback that the switch itself calls. Success releases
-only owned tracks, resets input time and starts a fresh BeatGrid. Restarting
-uses the original options.
-If the context is suspended while the browser is granting access or listing
-devices, setup rejects and releases any newly acquired tracks. Resume the
-context and retry the operation from a user gesture.
+until the replacement connects. A failed request leaves it in place, and a
+wrong argument leaves a pending switch alone. A newer request or `stop()`
+cancels a pending switch with `AbortError`, including a `stop()` inside a
+callback that the switch itself calls. Success releases only owned tracks,
+resets input time and starts a fresh BeatGrid. Restarting uses the original
+options. If the context is suspended while the browser is granting access or
+listing devices, setup rejects and releases any newly acquired tracks.
+Resume the context and retry the operation from a user gesture.
 
 Suspension withdraws scheduling deadlines. On resume, microphone tracking
 discards its old pulse if the pause exhausted the three-beat forecast. Before
